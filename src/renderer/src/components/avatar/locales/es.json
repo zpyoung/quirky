@@ -417,7 +417,8 @@
         "assignmentRetry": "Reintentar",
         "assignmentCancel": "Cancelar",
         "assignmentWorkerUnverifiable": "no se puede confirmar que el worker siga en marcha",
-        "assignmentWorkerStopNeeded": "Quirky no pudo detener un worker; detenlo tú"
+        "assignmentWorkerStopNeeded": "Quirky no pudo detener un worker; detenlo tú",
+        "assignmentDelegationUnconfirmed": "Quirky no pudo confirmar que la investigación se detuvo; puede que siguiera"
       }
     }
   }

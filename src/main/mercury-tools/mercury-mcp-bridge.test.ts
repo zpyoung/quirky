@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
+import { createGateHarness, REMOTE_HOST } from '../avatar/avatar-gate.test-fixture'
+import { AVATAR_LOCAL_HOST_ID } from '../avatar/avatar-rpc-port'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
   mercuryBotInstructions,
@@ -119,6 +122,7 @@ describe('MercuryMcpBridge', () => {
   let live: Map<string, MercuryLiveSession>
   let store: MercuryProposalStore
   let catalogs: Map<MercuryToolRole, MercuryBridgeTool[]>
+  let sources: Parameters<typeof mercuryToolCatalog>[1]
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'mercury-bridge-'))
@@ -140,7 +144,7 @@ describe('MercuryMcpBridge', () => {
         result: { sessionId, verb: call.verb }
       })
     }
-    const sources = { reads: [mercuryBotRead(port)], operations, proposals, gate }
+    sources = { reads: [mercuryBotRead(port)], operations, proposals, gate }
     catalogs = new Map([
       ['avatar', mercuryToolCatalog('avatar', sources)],
       ['bot', mercuryToolCatalog('bot', sources)]
@@ -208,8 +212,13 @@ describe('MercuryMcpBridge', () => {
     return { gateway, capability }
   }
 
-  function turn(chatKey: string, turnId = 'turn-1'): Record<string, string> {
-    turns.admit(chatKey, turnId)
+  /** An admitted turn Quirky recorded you sending, unless `origin` says otherwise. */
+  function turn(
+    chatKey: string,
+    turnId = 'turn-1',
+    origin: MercuryDispatchOrigin | null = { kind: 'owner' }
+  ): Record<string, string> {
+    turns.admit(chatKey, turnId, origin)
     return {
       'mercury-turn': turnId,
       'mercury-call': callId(),
@@ -289,7 +298,7 @@ describe('MercuryMcpBridge', () => {
       'mercury-call-origin': 'interactive'
     })
     expect(await read(named('never'))).toMatchObject(refused('no_turn'))
-    turns.admit('other-chat', 'turn-9')
+    turns.admit('other-chat', 'turn-9', { kind: 'owner' })
     expect(await read(named('turn-9'))).toMatchObject(refused('no_turn'))
     const once = turn('avatar-chat')
     expect(await read(once)).toMatchObject({ ok: true })
@@ -308,7 +317,7 @@ describe('MercuryMcpBridge', () => {
     const done = turns.submitting('avatar-chat')
     const late = gateway.call('quirky_read_bot_list', { args: {} }, headers('turn-late'))
     setTimeout(() => {
-      turns.admit('avatar-chat', 'turn-late')
+      turns.admit('avatar-chat', 'turn-late', { kind: 'owner' })
       done()
     }, 50)
     expect(await late).toMatchObject({ ok: true })
@@ -316,7 +325,7 @@ describe('MercuryMcpBridge', () => {
     const settled = turns.submitting('avatar-chat')
     const missing = gateway.call('quirky_read_bot_list', { args: {} }, headers('turn-missing'))
     setTimeout(() => {
-      turns.admit('avatar-chat', 'turn-other')
+      turns.admit('avatar-chat', 'turn-other', { kind: 'owner' })
       settled()
     }, 50)
     expect(await missing).toMatchObject(refused('no_turn'))
@@ -336,6 +345,66 @@ describe('MercuryMcpBridge', () => {
       await gateway.call('quirky_bot_get', { botId: 'b2' }, turn('bot-chat', 'turn-2'))
     ).toMatchObject(refused('not_permitted'))
     expect(store.pending()).toEqual([])
+  })
+
+  it('lets a turn propose only when Quirky recorded you sending it, whatever the owner claims', async () => {
+    const { gateway } = await bound('avatar', 'propose')
+    const args = { botId: 'b1', baseRevision: mercuryBotRevision(BOT), name: 'x' }
+    const unattended: MercuryDispatchOrigin = {
+      kind: 'unattended',
+      actor: 'avatar',
+      reason: 'wake',
+      assignmentId: null,
+      budgetRef: null
+    }
+    for (const [turnId, origin] of [
+      ['turn-unmarked', null],
+      ['turn-wake', unattended]
+    ] as const) {
+      const claimed = turn('avatar-chat', turnId, origin)
+      expect(await gateway.call('quirky_bot_update_propose', args, claimed), turnId).toMatchObject(
+        refused('origin_unconfirmed')
+      )
+      expect(
+        await gateway.call(
+          'quirky_bot_get',
+          { botId: 'b1' },
+          { ...claimed, 'mercury-call': callId() }
+        )
+      ).toMatchObject({ ok: true })
+    }
+    expect(store.pending()).toEqual([])
+    const yours = { ...turn('avatar-chat', 'turn-yours'), 'mercury-call-origin': 'delegated' }
+    expect(await gateway.call('quirky_bot_update_propose', args, yours)).toMatchObject(
+      refused('scope_refused')
+    )
+    expect(
+      await gateway.call('quirky_bot_update_propose', args, turn('avatar-chat', 'turn-yours-2'))
+    ).toMatchObject({ ok: true, result: { status: 'pending' } })
+  })
+
+  it('reads a workspace on a paired host from that host through the real gate, never from this one', async () => {
+    const avatar = createGateHarness()
+    avatar.session.sessionId = 'avatar-chat'
+    catalogs.set('avatar', mercuryToolCatalog('avatar', { ...sources, gate: avatar.gate }))
+    const { gateway } = await bound('avatar', 'read')
+    const list = (turnId: string, host?: string) =>
+      gateway.call(
+        'quirky_read_worktree_list',
+        { args: {}, ...(host === undefined ? {} : { host }) },
+        turn('avatar-chat', turnId)
+      )
+
+    expect(await list('turn-remote', REMOTE_HOST)).toMatchObject({ ok: true })
+    expect(await list('turn-unpaired', 'runtime:not-paired')).toMatchObject(
+      refused('host_not_paired')
+    )
+    expect(await list('turn-local')).toMatchObject({ ok: true })
+    expect(
+      avatar.rpc.calls
+        .filter((entry) => entry.method === 'worktree.list')
+        .map((entry) => entry.hostId)
+    ).toEqual([REMOTE_HOST, AVATAR_LOCAL_HOST_ID])
   })
 
   it('narrows to what the chat may do now, and refuses ungranted tools and identity claims', async () => {

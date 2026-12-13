@@ -45,6 +45,7 @@ let stopped: string[]
 let logged: Record<string, unknown>[]
 let revocations: string[][]
 let revokeFails: boolean
+let stopsUnconfirmed: boolean
 
 function bot(id: string): BotDefinition {
   return {
@@ -92,7 +93,7 @@ function launch(): void {
       }
     },
     log: (_botId, body) => logged.push(body),
-    revokeDelegation: async (items) => {
+    revokeDelegation: async (items, outcome) => {
       // the items still open here prove revocation runs before they close
       revocations.push(
         items.map(({ itemId }) => {
@@ -103,6 +104,10 @@ function launch(): void {
       )
       if (revokeFails) {
         throw new Error('the owner never answered')
+      }
+      return {
+        unconfirmedItemIds:
+          stopsUnconfirmed && outcome === 'canceled' ? items.map(({ itemId }) => itemId) : []
       }
     }
   })
@@ -131,11 +136,11 @@ function worker(paneKey: string, sessionId: string | null, itemId: string): BotW
 /** A worker the lead launched from an assignment's item chat, live on the fixture host. */
 function launchWorker(paneKey: string, sessionId: string | null, row: BotAssignmentRow): void {
   panes.set(paneKey, { state: 'live', ptyId: sessionId === null ? `pty-${paneKey}` : null })
-  assignments.linkWorker(
-    worker(paneKey, sessionId, row.itemId),
-    `term_${paneKey}`,
-    'bot-session-lead'
-  )
+  assignments.linkWorker(worker(paneKey, sessionId, row.itemId), {
+    launchHandle: `term_${paneKey}`,
+    launcherSessionId: 'bot-session-lead',
+    launchProof: null
+  })
 }
 
 /** The grants the lead's Mercury chat on `row`'s item would be bound with now. */
@@ -264,6 +269,7 @@ beforeEach(async () => {
   logged = []
   revocations = []
   revokeFails = false
+  stopsUnconfirmed = false
   launch()
   for (const id of ['lead', 'reviewer', 'shepherd', 'fixer', 'b1', 'b2', 'b3', 'b4']) {
     bots.saveBot(bot(id))
@@ -690,6 +696,48 @@ describe('restart, duplicates and cancellation', () => {
         assignmentId: research.assignmentId
       })
     )
+  })
+
+  it('says so on a canceled research item whose running turn was not proven stopped', async () => {
+    const lead = openRoot()
+    const stopped = child(lead, 'stopped', { kind: 'research', executor: { kind: 'native' } })
+    await assignments.cancelAssignment(OWNER, stopped.assignmentId, 'Enough')
+    expect(assignments.view(assignments.require(stopped.assignmentId)).blockers).toEqual([])
+
+    stopsUnconfirmed = true
+    const running = child(lead, 'running', { kind: 'research', executor: { kind: 'native' } })
+    await assignments.cancelAssignment(OWNER, running.assignmentId, 'Enough')
+    const view = assignments.view(assignments.require(running.assignmentId))
+    expect(view).toMatchObject({ state: 'canceled', blockers: ['delegation-unconfirmed'] })
+    // a late result from that turn is still refused
+    expect(
+      await refusal(() =>
+        assignments.submitResult(LEAD, {
+          assignmentId: running.assignmentId,
+          resultId: 'late',
+          attempt: running.attempt,
+          summary: 'What the child found after the cancel'
+        })
+      )
+    ).toBe('canceled')
+    expect(logged).toContainEqual(
+      expect.objectContaining({
+        event: 'assignment-stop-unconfirmed',
+        assignmentId: running.assignmentId
+      })
+    )
+
+    // a revoke that failed outright proves nothing stopped either
+    stopsUnconfirmed = false
+    revokeFails = true
+    const unreachable = child(lead, 'unreachable', {
+      kind: 'research',
+      executor: { kind: 'native' }
+    })
+    await assignments.cancelAssignment(OWNER, unreachable.assignmentId, 'Enough')
+    expect(assignments.view(assignments.require(unreachable.assignmentId)).blockers).toEqual([
+      'delegation-unconfirmed'
+    ])
   })
 
   it('accepts one completion when the result and the completion arrive twice across a restart', async () => {

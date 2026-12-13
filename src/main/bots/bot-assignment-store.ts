@@ -42,7 +42,9 @@ const assignmentBodySchema = z.looseObject({
   reviewOf: z.string().nullable(),
   createdAt: z.number(),
   headSha: z.string().nullable(),
-  cancelReason: z.string().nullable()
+  cancelReason: z.string().nullable(),
+  /** A canceled native item whose running turn Quirky couldn't prove stopped. */
+  delegationStop: z.literal('unconfirmed').nullable().default(null)
 })
 export type BotAssignmentBody = z.infer<typeof assignmentBodySchema>
 
@@ -129,7 +131,8 @@ function bodyOf(row: BotAssignmentRow): BotAssignmentBody {
     reviewOf: row.reviewOf,
     createdAt: row.createdAt,
     headSha: row.headSha,
-    cancelReason: row.cancelReason
+    cancelReason: row.cancelReason,
+    delegationStop: row.delegationStop
   }
 }
 
@@ -268,7 +271,9 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
   /** Moves an assignment on only from the revision the caller read; false when it changed since. */
   update(
     row: BotAssignmentRow,
-    patch: Partial<Pick<BotAssignmentRow, 'state' | 'attempt' | 'headSha' | 'cancelReason'>>,
+    patch: Partial<
+      Pick<BotAssignmentRow, 'state' | 'attempt' | 'headSha' | 'cancelReason' | 'delegationStop'>
+    >,
     at: number
   ): boolean {
     const next: BotAssignmentRow = { ...row, ...patch }

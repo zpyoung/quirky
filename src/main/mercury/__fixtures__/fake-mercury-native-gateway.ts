@@ -22,6 +22,7 @@ import {
   type Json
 } from './fake-mercury-wire'
 import type { MercurySessionTicket } from '../mercury-owner-readiness'
+import type { MercuryRuntimeFeatures } from '../mercury-runtime-capabilities'
 
 export type { FakeAdmission } from './fake-mercury-wire'
 
@@ -38,6 +39,8 @@ export class FakeMercuryNativeGateway {
   describeOverride: (described: Json) => Json = (described) => described
   discoverOverride: (methods: string[]) => string[] = (methods) => methods
   readyOverride: (ready: Json) => Json = (ready) => ready
+  negotiatedOverride: (runtime: MercuryRuntimeFeatures) => MercuryRuntimeFeatures = (runtime) =>
+    runtime
   onSubmit: FakeTurnScript = () => {}
   /** Methods whose next reply is withheld, as a lost acknowledgement is. */
   readonly withhold = new Set<string>()

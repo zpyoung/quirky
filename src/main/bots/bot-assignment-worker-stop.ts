@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { BotWorkerProbe, BotWorkerStopOutcome } from '../../shared/bots/bot-worker-control'
 import { runAsBotSession } from '../avatar/avatar-gate-bots'
-import type { AvatarRpcPort } from '../avatar/avatar-rpc-port'
+import { isLocalAvatarHost, type AvatarRpcPort } from '../avatar/avatar-rpc-port'
 import type { BotAssignmentWorkerControl } from './bot-assignments'
 import type { BotAssignmentWorkerLink } from './bot-assignment-store'
 
@@ -28,8 +28,10 @@ function isMissingMethod(error: unknown): boolean {
 /**
  * Claims, reads and stops assignment workers through `agent.workerClaim`, `agent.workerState` and
  * `agent.workerStop` on the host that runs them, here or paired. Each call goes as the bot session
- * that launched the worker, the only caller that host lets claim it. A host too old to have the
- * methods proves nothing: its workers read as unverifiable and are never stopped.
+ * that launched the worker, the only caller that host lets claim it; a paired host sees just this
+ * desktop, so the claim there also presents the proof that host bound the launch to. A host too
+ * old to bind launches or to have the methods proves nothing: its workers read as unverifiable
+ * and are never stopped, and no claim is asked of it on this desktop's word alone.
  */
 export function assignmentWorkerControl(rpc: AvatarRpcPort): BotAssignmentWorkerControl {
   const asLauncher = <T>(link: BotAssignmentWorkerLink, call: () => Promise<T>): Promise<T> =>
@@ -40,11 +42,15 @@ export function assignmentWorkerControl(rpc: AvatarRpcPort): BotAssignmentWorker
   })
   return {
     claim: async (link) => {
+      if (!isLocalAvatarHost(link.hostId) && link.launchProof === null) {
+        return { refused: 'launch-unbound' }
+      }
       try {
         return claimSchema.parse(
           await asLauncher(link, () =>
             rpc.call(link.hostId, 'agent.workerClaim', {
               ...owner(link),
+              ...(link.launchProof === null ? {} : { launchProof: link.launchProof }),
               worker:
                 link.kind === 'structured' && link.sessionId !== null
                   ? { kind: 'structured', sessionId: link.sessionId }

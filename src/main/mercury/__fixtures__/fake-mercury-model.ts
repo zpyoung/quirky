@@ -19,6 +19,10 @@ type Message = { role?: unknown; content?: unknown }
 export class FakeMercuryModel {
   readonly requests: FakeModelRequest[] = []
   private readonly hung: ServerResponse[] = []
+  private readonly holds = new Map<
+    string,
+    { held: { entry: FakeModelRequest; response: ServerResponse } | null }
+  >()
   private readonly scripted = new Map<string, { name: string; args: unknown }>()
   private server: Server | null = null
   baseUrl = ''
@@ -32,10 +36,36 @@ export class FakeMercuryModel {
     return this
   }
 
-  /** Ends every reply the `slow` scenario left open. */
+  /** Ends every reply the `slow` scenario left open, and every held one. */
   releaseHung(): void {
     for (const response of this.hung.splice(0)) {
       response.destroy()
+    }
+    for (const hold of this.holds.values()) {
+      hold.held?.response.destroy()
+    }
+    this.holds.clear()
+  }
+
+  /**
+   * Keeps the next request of `scenario` waiting, so whatever made it is still running, until
+   * `release` answers it as scripted. Its request counts the moment it arrives.
+   */
+  hold(scenario: string): { arrived(): boolean; release(): void } {
+    const hold: { held: { entry: FakeModelRequest; response: ServerResponse } | null } = {
+      held: null
+    }
+    this.holds.set(scenario, hold)
+    return {
+      arrived: () => hold.held !== null,
+      release: () => {
+        if (this.holds.get(scenario) === hold) {
+          this.holds.delete(scenario)
+        }
+        if (hold.held !== null && !hold.held.response.destroyed) {
+          this.reply(hold.held.entry, hold.held.response)
+        }
+      }
     }
   }
 
@@ -83,6 +113,11 @@ export class FakeMercuryModel {
         tools: readToolNames(body)
       }
       this.requests.push(entry)
+      const hold = scenario === null ? undefined : this.holds.get(scenario)
+      if (hold !== undefined && hold.held === null) {
+        hold.held = { entry, response }
+        return
+      }
       this.reply(entry, response)
     })
   }

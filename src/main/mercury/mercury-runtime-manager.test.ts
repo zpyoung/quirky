@@ -19,6 +19,7 @@ import {
   type MercuryOwnerHandle
 } from './mercury-runtime-manager'
 import type { MercuryManifest } from './mercury-runtime-release'
+import { MERCURY_REFUSED_CAPABILITIES } from '../../shared/mercury-runtime'
 
 const AVATAR: MercuryProfileRef = {
   executionHostId: 'local',
@@ -46,6 +47,7 @@ function manifest(version: string, profileSchema = { min: 1, max: 1 }): MercuryM
       required: true,
       supportedVersions: [1]
     },
+    unsupportedCapabilities: [...MERCURY_REFUSED_CAPABILITIES],
     minimumQuirkyBuild: '2026.1212.0',
     profileSchema,
     archive: { name: `mercury-gateway-${version}-darwin-arm64.tar.gz`, sha256: DIGEST, size: 10 },
@@ -81,7 +83,13 @@ class FakeOwner implements MercuryOwnerHandle {
       instanceId: `instance-${epoch}`,
       authorityEpoch: epoch,
       httpUrl: 'http://127.0.0.1:4100',
-      websocketUrl: 'ws://127.0.0.1:4100/api/ws'
+      websocketUrl: 'ws://127.0.0.1:4100/api/ws',
+      runtime: {
+        capabilities: ['execution-policy-v1'],
+        mcpSessionBinding: null,
+        spendBudget: null,
+        ignored: []
+      }
     }
     this.exited = new Promise((resolve) => (this.settle = resolve))
   }

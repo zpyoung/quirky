@@ -25,6 +25,7 @@ const BLOCKER_TEXT: Readonly<Record<string, string>> = {
   'worker-disconnected': 'worker disconnected; retry to relaunch',
   'worker-unverifiable': 'can’t confirm the worker is still running',
   'worker-stop-needed': 'Quirky couldn’t stop a worker; stop it yourself',
+  'delegation-unconfirmed': 'Quirky couldn’t confirm its research stopped; it may still have run',
   'wake-waiting': 'wake waiting to be delivered'
 }
 
@@ -33,7 +34,10 @@ function stateText(assignment: MobileBotAssignment): string {
     return assignment.parentAssignmentId === null ? 'Ready for you' : 'Done'
   }
   if (assignment.state === 'canceled') {
-    return `Canceled${assignment.cancelReason ? `: ${assignment.cancelReason}` : ''}`
+    return [
+      `Canceled${assignment.cancelReason ? `: ${assignment.cancelReason}` : ''}`,
+      ...assignment.blockers.map((blocker) => BLOCKER_TEXT[blocker] ?? blocker)
+    ].join(' · ')
   }
   return assignment.blockers.length === 0
     ? 'Open'

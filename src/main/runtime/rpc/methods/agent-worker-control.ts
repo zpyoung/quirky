@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { AgentLaunchResult } from '../../../../shared/agent-launch-intent'
+import type { AgentWorkerLaunchOrigin } from '../../../../shared/agent-worker-launch-proof'
 import type { z } from 'zod'
 import {
   claimedLeaseVerdict,
@@ -37,7 +38,8 @@ export function agentWorkerClaims(runtime: QuirkyRuntimeService): AgentWorkerCla
 
 /**
  * Whose launch this is. Every avatar session shares one launch-ledger key, so claims name the
- * session itself: one bot can never claim another's worker. A paired host sees the desktop device.
+ * session itself: one bot can never claim another's worker. A paired host sees only the desktop
+ * device, which may carry several bots, so there the launch's bound proof names the claimant.
  */
 function workerCallerKey(caller: RpcCallerIdentity): string {
   return caller.kind === 'avatar' ? `avatar:${caller.sessionId}` : rpcCallerOperationKey(caller)
@@ -50,18 +52,33 @@ function callerKey(context: Pick<RpcContext, 'caller'>): string {
   return workerCallerKey(context.caller)
 }
 
-/** Records a worker `agent.launch` started here, so only the caller that asked may claim it. */
+/** Only an in-process avatar session is told apart by the host itself; any other caller binds. */
+function mustBindLaunch(context: Pick<RpcContext, 'caller'>): boolean {
+  return context.caller?.kind !== 'avatar'
+}
+
+/** Plays a host from before launch proofs in e2e: it drops `workerOrigin` and echoes nothing. */
+function ignoresWorkerOrigin(): boolean {
+  return process.env.QUIRKY_E2E_OLDER_WORKER_LAUNCH_HOST === '1'
+}
+
+/**
+ * Records a worker `agent.launch` started here, so only the caller that asked, holding the proof
+ * the launch was bound to, may claim it. The result echoes the origin only once it is recorded.
+ */
 export function noteAgentWorkerLaunch(
   context: Pick<RpcContext, 'caller' | 'runtime'>,
   result: AgentLaunchResult,
-  agent: TuiAgent | null
-): void {
+  agent: TuiAgent | null,
+  origin: AgentWorkerLaunchOrigin | undefined
+): AgentLaunchResult {
   if (!context.caller) {
-    return
+    return result
   }
+  const proofHash = origin === undefined || ignoresWorkerOrigin() ? null : origin.proofHash
   const key = workerCallerKey(context.caller)
   const { outcome } = result
-  agentWorkerClaims(context.runtime).noteLaunch(
+  const bound = agentWorkerClaims(context.runtime).noteLaunch(
     key,
     outcome.kind === 'structured'
       ? { kind: 'structured', sessionId: outcome.sessionId }
@@ -71,8 +88,10 @@ export function noteAgentWorkerLaunch(
           paneKey: outcome.paneKey ?? null,
           worktreeId: result.worktreeId,
           agent
-        }
+        },
+    proofHash
   )
+  return bound && proofHash !== null ? { ...result, workerOrigin: { proofHash } } : result
 }
 
 function readLease(sessionId: string): BotClaimedLease | 'no-host' {
@@ -171,18 +190,30 @@ async function claimWorker(
     const key = callerKey(context)
     const claims = agentWorkerClaims(runtime)
     const owner = { assignmentId: params.assignmentId, attempt: params.attempt }
+    const presented = {
+      launchProof: params.launchProof ?? null,
+      requireBound: mustBindLaunch(context)
+    }
+    // ownership first, so a caller with no right to the launch learns nothing about its process
+    claims.assertClaimable(key, params.worker, presented)
     if (params.worker.kind === 'structured') {
       const lease = readLease(params.worker.sessionId)
       if (lease === null || lease === 'no-host' || !OWNED.has(lease.claimStatus)) {
         return { refused: 'unproven' }
       }
-      const claim = claims.claim(key, params.worker, owner, {
-        runtimeFence: lease.runtimeFence,
-        ptyId: null,
-        incarnationId: null,
-        worktreeId: null,
-        agentSeen: false
-      })
+      const claim = claims.claim(
+        key,
+        params.worker,
+        owner,
+        {
+          runtimeFence: lease.runtimeFence,
+          ptyId: null,
+          incarnationId: null,
+          worktreeId: null,
+          agentSeen: false
+        },
+        presented
+      )
       return { claim, ptyId: null }
     }
     const handle = runtime.handles.get(params.worker.launchHandle)
@@ -200,13 +231,13 @@ async function claimWorker(
     const agent = claims.launchedAgent(launch)
     const agentSeen =
       agent !== null && (await runtime.readLaunchedAgentForeground(ptyId, agent)) === 'agent'
-    const claim = claims.claim(key, launch, owner, {
-      runtimeFence: null,
-      ptyId,
-      incarnationId,
-      worktreeId: handle.worktreeId,
-      agentSeen
-    })
+    const claim = claims.claim(
+      key,
+      launch,
+      owner,
+      { runtimeFence: null, ptyId, incarnationId, worktreeId: handle.worktreeId, agentSeen },
+      presented
+    )
     return { claim, ptyId }
   } catch (error) {
     return { refused: refusalReason(error) }

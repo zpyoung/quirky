@@ -179,12 +179,11 @@ export class MercuryProposalService {
     }
   }
 
-  /** Stops waiting on holds; the proposals stay pending and re-open on the next `resume`. */
+  /** Stops waiting on holds and leaves their cards open; the proposals stay pending, and the next
+   *  `resume` waits on the same cards, so an answer given meanwhile still counts once. */
   close(): void {
     this.closed = true
-    for (const controller of this.waits.values()) {
-      controller.abort()
-    }
+    // aborting would cancel each card, and resume would then read that cancel as your rejection
     this.waits.clear()
   }
 

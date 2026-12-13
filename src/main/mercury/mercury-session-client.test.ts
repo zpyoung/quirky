@@ -100,6 +100,16 @@ describe('qualifying the owner before any content', () => {
       'unsupported-host'
     ],
     [
+      'an owner whose own description claims replay its negotiated runtime left out',
+      (fake: FakeMercuryNativeGateway) => {
+        fake.negotiatedOverride = (runtime) => ({
+          ...runtime,
+          capabilities: runtime.capabilities.filter((name) => name !== 'event-replay-v1')
+        })
+      },
+      'unsupported-host'
+    ],
+    [
       'an owner whose policy is optional',
       (fake: FakeMercuryNativeGateway) => {
         fake.describeOverride = (described) => ({

@@ -159,7 +159,7 @@ the script's `TESTS_OUTSIDE_PROGRAM` with a reason. Without that, a test exclude
 
 ### Native render checks
 
-`.github/workflows/mobile-native-render-check.yml` paints a real part of the app on an Android emulator in CI and uploads screenshots with their accessibility trees. Each scene is a pair of files in `render-check/`. `<scene>.entry.tsx` mounts the real component inside `RenderCheckRoot` against a fixed, non-private fake host. `<scene>.steps.json` lists the taps, the text that must be on screen (or must not) before each capture, and the capture names. Only that CI build points `main` at the entry, so no store build ships it. To add a scene, add both files and dispatch the workflow with `-f scene=<scene>`. It doesn't run locally.
+`.github/workflows/mobile-native-render-check.yml` paints a real part of the app on an Android emulator in CI and uploads screenshots with their accessibility trees. Each scene is a pair of files in `render-check/`. `<scene>.entry.tsx` mounts the real component inside `RenderCheckRoot` against a fixed, non-private fake host. `<scene>.steps.json` lists the taps, the text that must be on screen (or must not) before each capture, and the capture names. Only that CI build points `main` at the entry, so no store build ships it. To add a scene, add both files and dispatch the workflow with `-f scene=<scene>`. A pull request that touches the bots screens or the render check paints `mercury-learning`, and `mercury-migration` too once both of its files exist. It doesn't run locally.
 
 ## Protocol Version Compatibility
 

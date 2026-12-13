@@ -27,6 +27,7 @@ import { TerminalTabIdParam } from './agent-session-params'
 import { SessionId } from './structured-agent-session-params'
 import { isStructuredAgentSessionIdFor } from '../structured-agent-session-create'
 import { AgentLaunchAccountEnv } from '../agent-launch-account-env'
+import { AgentWorkerLaunchOrigin } from '../agent-worker-launch-proof'
 
 const LaunchAgent = z
   .unknown()
@@ -178,7 +179,12 @@ export const AgentLaunchFields = z.object({
    * word changes what runs, so it is refused rather than ignored. Inside the replay fingerprint.
    * Read by hosts advertising `agent.launch.surface.v1`; older hosts strip it, so clients gate it.
    */
-  surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
+  surface: z.enum(AGENT_LAUNCH_SURFACES).optional(),
+  /**
+   * Commits the launch to the caller-side record that may later claim its worker. Older hosts
+   * strip it without an echo, so a caller treats a launch whose result lacks the echo as unbound.
+   */
+  workerOrigin: AgentWorkerLaunchOrigin.optional()
 })
 
 /** The launch as the host reads it: `agent` is a real agent, or `chat` while its engine is still

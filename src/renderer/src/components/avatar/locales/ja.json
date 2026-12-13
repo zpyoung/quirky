@@ -417,7 +417,8 @@
         "assignmentRetry": "再試行",
         "assignmentCancel": "キャンセル",
         "assignmentWorkerUnverifiable": "ワーカーが動作中か確認できません",
-        "assignmentWorkerStopNeeded": "Quirky がワーカーを停止できませんでした。手動で停止してください"
+        "assignmentWorkerStopNeeded": "Quirky がワーカーを停止できませんでした。手動で停止してください",
+        "assignmentDelegationUnconfirmed": "Quirky は調査の停止を確認できませんでした。実行が続いた可能性があります"
       }
     }
   }

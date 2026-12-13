@@ -33,11 +33,16 @@ import { mercuryEditingResources } from './mercury-editing-resources'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
-import { planMercuryToolBind, type MercuryToolBindDeps } from './mercury-tool-binder'
+import {
+  mercuryOwnerBindsToolSessions,
+  planMercuryToolBind,
+  type MercuryToolBindDeps
+} from './mercury-tool-binder'
 import { MercuryToolBindings } from './mercury-tool-bindings'
 import { mercuryToolCatalog, type MercuryBridgeTool } from './mercury-tool-catalog'
 import type { MercuryProposalActor, MercuryToolRole } from './mercury-tool-contract'
 import { MercuryToolTurns } from './mercury-tool-turns'
+import { bindMercuryToolsAvailability } from './mercury-tools-capability'
 
 export type MercuryBotTools = MercuryBotPort & { name(botId: string): string }
 
@@ -121,7 +126,7 @@ export function mercuryToolTurns(): MercuryToolTurns {
 /** Plans each bind of a Mercury chat on this host; see `planMercuryToolBind`. */
 export function mercuryChatBinder(userDataPath: string): MercuryChatBinder {
   return async (input) => {
-    if (!available(input.ref.role) || !input.live.connection.supportsMcpSessionBinding) {
+    if (!available(input.ref.role) || !mercuryOwnerBindsToolSessions(input.live.lease.runtime)) {
       return null
     }
     const { bridge, sessions, catalogs } = await startHost(userDataPath)
@@ -301,3 +306,5 @@ async function writeEndpoint(
   await writeFile(temporary, text, { mode: 0o600 })
   await rename(temporary, path)
 }
+
+bindMercuryToolsAvailability(() => available('avatar') || available('bot'))

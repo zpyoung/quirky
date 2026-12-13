@@ -417,7 +417,8 @@
         "assignmentRetry": "Réessayer",
         "assignmentCancel": "Annuler",
         "assignmentWorkerUnverifiable": "impossible de confirmer que le worker tourne encore",
-        "assignmentWorkerStopNeeded": "Quirky n’a pas pu arrêter un worker ; arrêtez-le vous-même"
+        "assignmentWorkerStopNeeded": "Quirky n’a pas pu arrêter un worker ; arrêtez-le vous-même",
+        "assignmentDelegationUnconfirmed": "Quirky n’a pas pu confirmer l’arrêt de la recherche ; elle a pu continuer"
       }
     }
   }

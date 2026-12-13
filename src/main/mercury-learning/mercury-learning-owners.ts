@@ -36,7 +36,7 @@ export function nativeLearningOwners(
         try {
           return await run({
             offers: connection.offers,
-            bindsSessions: connection.supportsMcpSessionBinding,
+            bindsSessions: lease.runtime.mcpSessionBinding !== null,
             request: (method, params, timeoutMs) => connection.request(method, params, timeoutMs)
           })
         } finally {

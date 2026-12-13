@@ -62,9 +62,13 @@ export type BotAssignmentsDeps = {
   log?: (botId: string, body: Record<string, unknown>) => void
   /**
    * Takes Mercury's delegation back from the chats on these native research items at once, while
-   * they are attached; their next bind leaves it out anyway.
+   * they are attached; their next bind leaves it out anyway. On a cancel it also stops what those
+   * chats still run, and names the items whose stop it couldn't confirm.
    */
-  revokeDelegation?: (items: readonly { botId: string; itemId: string }[]) => Promise<void>
+  revokeDelegation?: (
+    items: readonly { botId: string; itemId: string }[],
+    outcome: 'done' | 'canceled'
+  ) => Promise<{ unconfirmedItemIds: readonly string[] } | void>
   /** Asks for an upkeep pass at the soonest open deadline, or for none when null. */
   armDeadline?: (at: number | null) => void
 }
@@ -231,6 +235,7 @@ export class BotAssignmentCore {
         createdAt: at,
         headSha: null,
         cancelReason: null,
+        delegationStop: null,
         state: 'open',
         revision: 1,
         attempt: 1,

@@ -6,9 +6,15 @@ import {
 import type { BotWorker } from '../../shared/bots/bot-worker'
 import type { BotRuntime } from './bot-runtime'
 
-/** Links a launched worker to the assignment its item carries, by the identity it launched with. */
+/**
+ * Links a launched worker to the assignment its item carries, by the identity it launched with
+ * and, on a paired host, the proof that host bound the launch to.
+ */
 export type BotWorkerLinks = {
-  linkWorker(worker: BotWorker, launchHandle: string | null, launcherSessionId: string): void
+  linkWorker(
+    worker: BotWorker,
+    launch: { launchHandle: string | null; launcherSessionId: string; launchProof: string | null }
+  ): void
 }
 
 const launchResult = z.object({
@@ -35,7 +41,8 @@ export function recordBotWorkerLaunch(
   hostId: string,
   params: unknown,
   result: unknown,
-  now: number
+  now: number,
+  launchProof: string | null = null
 ): void {
   const role = runtime.roleOf(sessionId)
   if (role === null) {
@@ -69,5 +76,9 @@ export function recordBotWorkerLaunch(
     createdAt: now
   }
   store.saveWorker(worker)
-  runtime.assignments?.linkWorker(worker, outcome.handle ?? null, sessionId)
+  runtime.assignments?.linkWorker(worker, {
+    launchHandle: outcome.handle ?? null,
+    launcherSessionId: sessionId,
+    launchProof
+  })
 }

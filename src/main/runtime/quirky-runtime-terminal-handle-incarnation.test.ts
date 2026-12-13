@@ -186,6 +186,18 @@ describe('runtime terminal handle incarnation fencing', () => {
     expect(writes).toEqual(['replacement input'])
   })
 
+  it('proves a claimed worker replaced once its PTY id respawns under another incarnation', async () => {
+    const { runtime } = makeRuntime()
+    register(runtime, 'incarnation-old')
+    syncGraph(runtime)
+    // what a worker claim pins: the execution running under the PTY id when it was claimed
+    expect(runtime.currentPtyIncarnation(PTY_ID)).toBe('incarnation-old')
+
+    register(runtime, 'incarnation-new')
+    expect(runtime.currentPtyIncarnation(PTY_ID)).toBe('incarnation-new')
+    await expect(runtime.proveWorkerPty(PTY_ID, 'incarnation-old')).resolves.toBe('replaced')
+  })
+
   it('invalidates the predecessor before registration when spawn notification updates incarnation', async () => {
     const { runtime } = makeRuntime()
     const staleHandle = runtime.preAllocateHandleForPty(PTY_ID)

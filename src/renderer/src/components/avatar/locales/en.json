@@ -460,7 +460,8 @@
         "assignmentRetry": "Retry",
         "assignmentCancel": "Cancel",
         "assignmentWorkerUnverifiable": "can’t confirm the worker is still running",
-        "assignmentWorkerStopNeeded": "Quirky couldn’t stop a worker; stop it yourself"
+        "assignmentWorkerStopNeeded": "Quirky couldn’t stop a worker; stop it yourself",
+        "assignmentDelegationUnconfirmed": "Quirky couldn’t confirm its research stopped; it may still have run"
       }
     }
   }

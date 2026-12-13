@@ -1,6 +1,6 @@
-// Quirky's memory and skill controls against real Mercury owners built from the pinned #1004 fork
-// source (tests/tools/mercury-real-owner/learning-gateway-source.json), in required policy mode
-// with a deterministic loopback model. The Avatar and a Bot are independent owners with their own
+// Quirky's memory and skill controls against real Mercury owners of the build CI pins in
+// MERCURY_REAL_GATEWAY_PIN, run by the real runtime manager in required policy mode with a
+// deterministic loopback model. The Avatar and a Bot are independent owners with their own
 // stores. Every grant here is one Quirky would compose from your opt-ins; no secret, live model or
 // embedding endpoint is used.
 
@@ -28,8 +28,7 @@ import { MercuryMemoryService } from './mercury-memory-service'
 import { MercurySkillShareJournal } from './mercury-skill-share-journal'
 import { MercurySkillService } from './mercury-skill-service'
 
-const BINARY = process.env.MERCURY_LEARNING_GATEWAY
-const BINARY_SHA256 = process.env.MERCURY_LEARNING_GATEWAY_SHA256
+const BINARY = process.env.MERCURY_REAL_GATEWAY
 const ON_MAC = process.platform === 'darwin' && process.arch === 'arm64'
 
 const AVATAR: MercuryProfileRef = {
@@ -108,7 +107,7 @@ function owners(env: Record<string, string> = {}) {
   beforeAll(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     await model.listen()
-    harness = await startRealOwner(BINARY ?? '', model, BINARY_SHA256, env)
+    harness = await startRealOwner(BINARY ?? '', model, env)
     await harness.prepare(AVATAR)
     await harness.prepare(BOT)
   }, 180_000)

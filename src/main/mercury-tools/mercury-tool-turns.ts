@@ -1,11 +1,14 @@
 // The turns Quirky dispatched on each Mercury chat, by the admission id the owner gave each one. A
 // tool call names its turn, and the bridge acts only for a turn found here. A call that beats its
 // receipt waits for that exact id while the send is still in flight, and never takes another turn's.
+// Each turn keeps who Quirky recorded sending it, null when nothing did.
+
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 
 const RECEIPT_WAIT_MS = 10_000
 
 type ChatTurns = {
-  admitted: Set<string>
+  admitted: Map<string, MercuryDispatchOrigin | null>
   submitting: number
   waiters: Set<() => void>
 }
@@ -29,10 +32,15 @@ export class MercuryToolTurns {
     }
   }
 
-  admit(chatKey: string, turnId: string): void {
+  admit(chatKey: string, turnId: string, origin: MercuryDispatchOrigin | null): void {
     const chat = this.chat(chatKey)
-    chat.admitted.add(turnId)
+    chat.admitted.set(turnId, origin)
     this.wake(chat)
+  }
+
+  /** Who Quirky recorded sending an admitted turn; null for an unknown turn or an unmarked one. */
+  originOf(chatKey: string, turnId: string): MercuryDispatchOrigin | null {
+    return this.chats.get(chatKey)?.admitted.get(turnId) ?? null
   }
 
   end(chatKey: string, turnId: string): void {
@@ -88,7 +96,7 @@ export class MercuryToolTurns {
   private chat(chatKey: string): ChatTurns {
     let chat = this.chats.get(chatKey)
     if (!chat) {
-      chat = { admitted: new Set(), submitting: 0, waiters: new Set() }
+      chat = { admitted: new Map(), submitting: 0, waiters: new Set() }
       this.chats.set(chatKey, chat)
     }
     return chat

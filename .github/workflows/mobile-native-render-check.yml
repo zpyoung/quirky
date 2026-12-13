@@ -1,8 +1,9 @@
 name: Mobile native render check
 
-# Paints one real part of the phone app natively on an Android emulator and keeps the screenshots.
-# The APK is built in this job only, with the app's entry pointed at render-check/<scene>.entry.tsx,
+# Paints real parts of the phone app natively on an Android emulator and keeps the screenshots.
+# Each APK is built in its job only, with the app's entry pointed at render-check/<scene>.entry.tsx,
 # so no store build carries it. It uses the debug keystore, no secrets, and is never distributed.
+# A pull request paints mercury-learning, plus mercury-migration once both of its scene files exist.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -27,13 +28,46 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  android:
-    name: Android render of ${{ inputs.scene || 'mercury-learning' }}
+  scenes:
+    name: Choose the scenes to paint
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scenes: ${{ steps.pick.outputs.scenes }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: mobile/render-check
+      - id: pick
+        env:
+          REQUESTED: ${{ inputs.scene }}
+        run: |
+          has() { test -f "mobile/render-check/$1.entry.tsx" && test -f "mobile/render-check/$1.steps.json"; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            scenes=("${REQUESTED:-mercury-learning}")
+          else
+            scenes=(mercury-learning)
+            if has mercury-migration; then scenes+=(mercury-migration); fi
+          fi
+          for scene in "${scenes[@]}"; do
+            [[ "$scene" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::scene names are lowercase words and dashes"; exit 1; }
+            has "$scene" || { echo "::error::render-check/$scene needs both its entry and its steps"; exit 1; }
+          done
+          echo "scenes=$(printf '%s\n' "${scenes[@]}" | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android render of ${{ matrix.scene }}
+    needs: scenes
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: ${{ fromJSON(needs.scenes.outputs.scenes) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
-      SCENE: ${{ inputs.scene || 'mercury-learning' }}
+      SCENE: ${{ matrix.scene }}
     defaults:
       run:
         working-directory: mobile

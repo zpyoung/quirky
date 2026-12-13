@@ -7,6 +7,7 @@ import {
   type MercuryHost
 } from './mercury-runtime-release'
 import { MERCURY_QUALIFIED_RELEASE } from './mercury-qualified-release'
+import { MERCURY_REFUSED_CAPABILITIES } from '../../shared/mercury-runtime'
 
 const DIGEST = 'c'.repeat(64)
 const HOST: MercuryHost = { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' }
@@ -26,6 +27,7 @@ function release(manifest: Record<string, unknown> = {}) {
         required: true,
         supportedVersions: [1]
       },
+      unsupportedCapabilities: [...MERCURY_REFUSED_CAPABILITIES],
       minimumQuirkyBuild: '2026.1212.0',
       profileSchema: { min: 1, max: 1 },
       archive: { name: 'mercury-gateway-0.3.0-darwin-arm64.tar.gz', sha256: DIGEST, size: 1000 },
@@ -108,6 +110,20 @@ describe('Mercury qualified release', () => {
         }
       },
       'execution-policy'
+    ],
+    [
+      HOST,
+      {
+        unsupportedCapabilities: MERCURY_REFUSED_CAPABILITIES.filter(
+          (capability) => capability !== 'reliquary_memory'
+        )
+      },
+      'refused-capabilities'
+    ],
+    [
+      HOST,
+      { unsupportedCapabilities: [...MERCURY_REFUSED_CAPABILITIES, 'remote_skill_hub'] },
+      null
     ],
     [HOST, { profileSchema: { min: 2, max: 3 } }, 'profile-schema'],
     [HOST, {}, null]

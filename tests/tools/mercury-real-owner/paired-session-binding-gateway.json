@@ -1,5 +1,6 @@
 {
   "purpose": "CI-only test input for mcp-session-binding-v1. Unsigned, so the production installer refuses it; never ship or activate it.",
+  "generation": "paired-session-binding",
   "repository": "zpyoung/mercury-hermes-rust-rewrite",
   "forkSha": "12caa570d25c003d8de1ca82aca10d8247fc85e0",
   "runId": 49075439646,

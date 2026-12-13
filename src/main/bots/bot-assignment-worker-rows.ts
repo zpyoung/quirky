@@ -24,6 +24,8 @@ export type BotAssignmentWorkerLink = {
   launchHandle: string | null
   /** The bot session that launched it: the caller the host will let claim it. */
   launcherSessionId: string | null
+  /** The secret a paired host bound the launch to; null for a local launch or an unbound one. */
+  launchProof: string | null
   /** The host's opaque claim, the only thing that authorizes reading or stopping this worker. */
   claimToken: string | null
   ptyId: string | null
@@ -55,6 +57,7 @@ function readWorker(row: unknown): BotAssignmentWorkerLink {
     worktreeId: String(field(row, 'worktree_id')),
     launchHandle: text('launch_handle'),
     launcherSessionId: text('launcher_session_id'),
+    launchProof: text('launch_proof'),
     claimToken: text('claim_token'),
     ptyId: text('pty_id'),
     agent: String(field(row, 'agent')),
@@ -83,9 +86,9 @@ export class BotAssignmentWorkerRows {
       .connection()
       .prepare(
         `INSERT OR IGNORE INTO bot_assignment_workers (assignment_id, attempt, host_id, pane_key,
-           kind, session_id, worktree_id, launch_handle, launcher_session_id, pty_id, agent, state,
-           reason, stop_attempts, linked_ms, updated_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+           kind, session_id, worktree_id, launch_handle, launcher_session_id, launch_proof, pty_id,
+           agent, state, reason, stop_attempts, linked_ms, updated_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
       )
       .run(
         link.assignmentId,
@@ -97,6 +100,7 @@ export class BotAssignmentWorkerRows {
         link.worktreeId,
         link.launchHandle,
         link.launcherSessionId,
+        link.launchProof,
         link.ptyId,
         link.agent,
         link.state,
