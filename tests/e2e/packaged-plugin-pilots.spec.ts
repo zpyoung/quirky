@@ -18,7 +18,6 @@ const executablePath = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
 const key = 'lab.run-history'
 const url = 'https://fixture.invalid/run-history.git'
 const branch = 'releases'
-test.skip(!executablePath, 'Requires the macOS plugin release workflow')
 type Row = {
   pluginKey: string
   revision?: string
@@ -41,7 +40,7 @@ async function git(cwd: string, ...args: string[]) {
   return result.stdout.trim()
 }
 async function entries(host: HeadlessPairedRuntimeHost) {
-  return (await host.client.call<Row[]>('plugins.list', null)).result
+  return (await host.client.call<Row[]>('plugins.list')).result
 }
 async function approve(host: HeadlessPairedRuntimeHost, pluginKey = key) {
   const row = (await entries(host)).find((p) => p.pluginKey === pluginKey)
@@ -55,21 +54,17 @@ async function approve(host: HeadlessPairedRuntimeHost, pluginKey = key) {
 const invoke = async (host: HeadlessPairedRuntimeHost) =>
   (await host.client.call('plugins.invokeCommand', { pluginKey: key, commandId: 'history.list' }))
     .result
-async function binaryHash() {
-  if (!executablePath) {
-    throw new Error('Missing package')
-  }
+async function binaryHash(executablePath: string) {
   return createHash('sha256')
     .update(await readFile(executablePath))
     .digest('hex')
 }
 
-test('one packaged host runs two checkouts and a second profile installs identical signed releases', async () => {
+test('one frozen host runs two checkouts and a second profile installs identical signed releases', async () => {
   test.setTimeout(300000)
   const base = await realpath(await mkdtemp(join(tmpdir(), 'quirky-pilots-')))
   const hosts: HeadlessPairedRuntimeHost[] = []
   try {
-    const binary = await binaryHash()
     const history = await buildPilot(base)
     const follow = await buildPilot(base, 'follow-ups')
     for (const { root } of [history, follow]) {
@@ -114,6 +109,25 @@ test('one packaged host runs two checkouts and a second profile installs identic
       return host
     }
     const author = await launch([history.root, follow.root])
+    const appInfo = await author.app.evaluate(({ app }) => ({
+      path: process.execPath,
+      packaged: app.isPackaged,
+      version: app.getVersion()
+    }))
+    expect(appInfo.packaged).toBe(Boolean(executablePath))
+    const binary = await binaryHash(appInfo.path)
+    const stable = async (host: HeadlessPairedRuntimeHost) => {
+      const { result } = await host.client.call('workstream.get', { id: 'ws_pilot' })
+      expect(result).toMatchObject({
+        workstream: {
+          pipelineRun: {
+            id: 'prun_pilot',
+            stages: { review: { sessions: [{ sessionId: 'session_pilot' }] } }
+          }
+        }
+      })
+    }
+    await stable(author)
     await approve(author)
     await approve(author, 'lab.follow-ups')
     const active = async (host = author) => (await entries(host)).find((p) => p.pluginKey === key)
@@ -151,7 +165,9 @@ test('one packaged host runs two checkouts and a second profile installs identic
     expect((await entries(author)).find((p) => p.pluginKey === 'lab.follow-ups')?.generation).toBe(
       control?.generation
     )
+    await stable(author)
     const consumer = await launch([])
+    expect(await consumer.app.evaluate(() => process.execPath)).toBe(appInfo.path)
     const sourcePin = { kind: 'git', url, ref: firstCommit }
     const preview = (
       await consumer.client.call<PluginManageResult>('plugins.manage', {
@@ -195,10 +211,14 @@ test('one packaged host runs two checkouts and a second profile installs identic
     await approve(consumer)
     expect((await active(consumer))?.revision).toBe(history.first.hash)
     expect(await invoke(consumer)).toMatchObject(live)
-    expect(await binaryHash()).toBe(binary)
+    await stable(author)
+    await stable(consumer)
+    expect(await binaryHash(appInfo.path)).toBe(binary)
     console.log(
       JSON.stringify({
         binary,
+        hostVersion: appInfo.version,
+        packaged: appInfo.packaged,
         firstCommit,
         secondCommit,
         first: history.first.hash,

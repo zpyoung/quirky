@@ -53,7 +53,31 @@ export async function prepareWorkstream(directory: string, running: boolean) {
           definition: pilotPipeline,
           status: 'running',
           currentStageId: 'review',
-          stages: { review: { stageId: 'review', status: 'open', openedAt: at } },
+          stages: {
+            review: {
+              stageId: 'review',
+              status: 'open',
+              openedAt: at,
+              sessions: [
+                {
+                  sessionId: 'session_pilot',
+                  role: 'work',
+                  memberKey: null,
+                  hostId: 'local',
+                  surface: 'chat',
+                  agent: 'claude',
+                  model: null,
+                  family: null,
+                  castReason: 'Pilot session',
+                  round: null,
+                  relaunchOf: null,
+                  taintedAsAuthor: false,
+                  startedAt: at,
+                  endedAt: null
+                }
+              ]
+            }
+          },
           appliedAt: at,
           updatedAt: at
         }
