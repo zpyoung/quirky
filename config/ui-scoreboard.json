@@ -27,8 +27,8 @@
     },
     {
       "id": "mercury-profile-settings",
-      "sourceSha": "e8d01b80d5f3b1b978f033c26e910d32287aca0a",
-      "runId": 49073923227,
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
       "specs": [
         "tests/e2e/mercury-profile-settings.spec.ts",
         "tests/e2e/mercury-runtime-settings.spec.ts"
@@ -44,8 +44,8 @@
     },
     {
       "id": "mercury-spend-settings",
-      "sourceSha": "60b5ec2485bb48520495c68f804d6c80db7eb9ef",
-      "runId": 49094939334,
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
       "specs": [
         "tests/e2e/mercury-spend-settings.spec.ts",
         "tests/e2e/mercury-profile-settings.spec.ts",
@@ -65,19 +65,22 @@
     },
     {
       "id": "mercury-learning-settings",
-      "sourceSha": "2d70f8219df3ec69af7987b104201a75e24e478e",
-      "runId": 49134143533,
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
       "specs": ["tests/e2e/mercury-learning-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
       "id": "mercury-migration-settings",
-      "sourceSha": "451bb8c65e509b2f86b5a6549aaa2e8bca6ebb30",
-      "runId": 49107719967,
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
       "specs": [
         "tests/e2e/mercury-migration-settings.spec.ts",
         "tests/e2e/mercury-profile-settings.spec.ts",
-        "tests/e2e/mercury-runtime-settings.spec.ts"
+        "tests/e2e/mercury-runtime-settings.spec.ts",
+        "tests/e2e/mercury-spend-settings.spec.ts",
+        "tests/e2e/mercury-learning-settings.spec.ts",
+        "tests/e2e/mercury-learning-phone.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }
