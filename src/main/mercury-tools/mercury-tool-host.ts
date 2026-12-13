@@ -29,6 +29,8 @@ import {
   type MercuryMcpEndpoint
 } from './mercury-mcp-bridge'
 import { noteMercuryProposalsAvailable } from './mercury-changes-capability'
+import type { MercuryAssignmentPort } from './mercury-assignment-port'
+import { mercuryAssignmentTools } from './mercury-assignment-tools'
 import { mercuryEditingResources } from './mercury-editing-resources'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
@@ -44,7 +46,11 @@ import type { MercuryProposalActor, MercuryToolRole } from './mercury-tool-contr
 import { MercuryToolTurns } from './mercury-tool-turns'
 import { bindMercuryToolsAvailability } from './mercury-tools-capability'
 
-export type MercuryBotTools = MercuryBotPort & { name(botId: string): string }
+export type MercuryBotTools = MercuryBotPort & {
+  name(botId: string): string
+  /** The assignments bots carry; without them a Mercury bot gets no assignment tools. */
+  assignments?: Pick<MercuryAssignmentPort, 'get'>
+}
 
 type Bindings = {
   avatarGate: Pick<AvatarGate, 'invoke'> | null
@@ -210,9 +216,18 @@ async function buildHost(userDataPath: string): Promise<Host> {
     // plans set up several resources at once, so they come with the editing domains
     plans: editing.operations.length > 0 ? plans : null
   }
+  const botGate = bindings.botGate
+  const assignmentTools =
+    botGate !== null && bots.assignments !== undefined
+      ? mercuryAssignmentTools({
+          gate: botGate,
+          assignments: bots.assignments,
+          turnOrigin: (caller) => turns.originOf(caller.sessionId, caller.turnId)
+        })
+      : []
   const catalogs = new Map<MercuryToolRole, MercuryBridgeTool[]>([
     ['avatar', mercuryToolCatalog('avatar', { ...sources, gate: bindings.avatarGate })],
-    ['bot', mercuryToolCatalog('bot', { ...sources, gate: bindings.botGate })]
+    ['bot', mercuryToolCatalog('bot', { ...sources, gate: botGate, assignments: assignmentTools })]
   ])
   const sessions = new MercuryToolBindings()
   turns.onSessionEnded((chatKey) => sessions.revokeChat(chatKey))

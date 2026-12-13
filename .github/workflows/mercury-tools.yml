@@ -81,6 +81,8 @@ jobs:
             src/main/mercury-tools/mercury-tools-real-gateway.test.ts \
             src/main/mercury-tools/mercury-plan-real-gateway.test.ts \
             src/main/mercury-tools/mercury-delegation-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-assignment-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-assignment-tools.test.ts \
             src/main/mercury-tools/mercury-mcp-bridge.test.ts \
             src/main/mercury-tools/mercury-paired-approval.test.ts \
             src/main/mercury-tools/mercury-paired-transport.test.ts \
@@ -97,7 +99,7 @@ jobs:
         run: |
           node -e '
             const report = require(process.argv[1])
-            const owners = ["mercury-tools-real-gateway.test.ts", "mercury-plan-real-gateway.test.ts", "mercury-delegation-real-gateway.test.ts"]
+            const owners = ["mercury-tools-real-gateway.test.ts", "mercury-plan-real-gateway.test.ts", "mercury-delegation-real-gateway.test.ts", "mercury-assignment-real-gateway.test.ts"]
             const files = report.testResults.filter((entry) => owners.some((name) => entry.name.endsWith(name)))
             if (files.length !== owners.length) process.exit(1)
             const cases = files.flatMap((file) => file.assertionResults)
