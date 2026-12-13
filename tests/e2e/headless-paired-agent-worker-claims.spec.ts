@@ -1,11 +1,12 @@
 /**
  * Worker claims on a real execution host: two paired desktops and the host's own CLI, real PTYs
  * from fake agents, and a serve restart. Only the device that launched a worker can claim, read
- * or stop it; the stop takes exactly that PTY and the sibling terminal keeps working.
+ * or stop it; the stop takes exactly that process and the sibling keeps answering. Each fake
+ * reports its own start, input and exit to a ledger file, so readiness never rests on rendering.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { RuntimeClient } from '../../src/cli/runtime/client'
@@ -14,6 +15,7 @@ import type { BotWorkerProbe, BotWorkerStopOutcome } from '../../src/shared/bots
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../src/shared/electron-remote-runtime-client-capabilities'
 import { pairedRuntimeConnectionFromOffer } from '../../src/shared/paired-runtime-connection'
 import { decodePairingOffer } from '../../src/shared/pairing'
+import type { RuntimeCapability } from '../../src/shared/protocol-version'
 import {
   PAIRING_CREATE_OFFER_METHOD,
   type PairingCreateOfferResult
@@ -27,11 +29,17 @@ import { readFreshTerminalInventory } from './helpers/terminal-inventory-observa
 
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'quirky-worker-claims-'))
 const fakeCodex = path.join(scratch, 'codex')
-// a fake agent that echoes each line and exits on QUIT, so a test can end it like a real worker
+const ledgerPath = path.join(scratch, 'workers.jsonl')
+// a fake agent that reports its start, each input line and its exit to the ledger, by its tag
 writeFileSync(
   fakeCodex,
   [
     '#!/usr/bin/env node',
+    "const { appendFileSync } = require('node:fs')",
+    "const tag = process.argv.slice(2).find((arg) => arg.startsWith('tag-')) ?? 'untagged'",
+    'const note = (event, extra = {}) => appendFileSync(process.env.QUIRKY_E2E_WORKER_LEDGER,',
+    '  JSON.stringify({ event, tag, pid: process.pid, paneKey: process.env.QUIRKY_PANE_KEY ?? null, ...extra }) + "\\n")',
+    "note('ready')",
     "process.stdout.write('FAKE_WORKER_READY\\r\\n')",
     "process.stdin.setEncoding('utf8')",
     "let pending = ''",
@@ -40,8 +48,8 @@ writeFileSync(
     '  const lines = pending.split(/\\r\\n|\\r|\\n/)',
     "  pending = lines.pop() ?? ''",
     '  for (const line of lines) {',
-    "    if (line.includes('QUIT')) process.exit(0)",
-    '    process.stdout.write(`ECHO:${line}\\r\\n`)',
+    "    if (line.includes('QUIT')) { note('exit'); process.exit(0) }",
+    "    note('line', { text: line })",
     '  }',
     '})',
     'process.stdin.resume()',
@@ -52,19 +60,71 @@ chmodSync(fakeCodex, 0o755)
 
 const savedPath = process.env.PATH
 test.beforeAll(() => {
-  // the host resolves `codex` from PATH before it applies the command override
+  // the host resolves `codex` from PATH before it applies the command override; PTYs inherit both
   process.env.PATH = `${scratch}${path.delimiter}${savedPath ?? ''}`
+  process.env.QUIRKY_E2E_WORKER_LEDGER = ledgerPath
 })
 test.afterAll(() => {
   process.env.PATH = savedPath
+  delete process.env.QUIRKY_E2E_WORKER_LEDGER
   rmSync(scratch, { recursive: true, force: true })
 })
+
+type LedgerEntry = {
+  event: string
+  tag: string
+  pid: number
+  paneKey: string | null
+  text?: string
+}
+
+function ledger(): LedgerEntry[] {
+  if (!existsSync(ledgerPath)) {
+    return []
+  }
+  return readFileSync(ledgerPath, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .flatMap((line): LedgerEntry[] => {
+      try {
+        return [JSON.parse(line)]
+      } catch {
+        return []
+      }
+    })
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Waits for the tagged process to report it started; on timeout says what the ledger and pane show. */
+async function started(tag: string, tail: () => Promise<string>): Promise<LedgerEntry> {
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    const entry = ledger().find((line) => line.event === 'ready' && line.tag === tag)
+    if (entry) {
+      return entry
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  throw new Error(
+    `process ${tag} never started. ledger=${JSON.stringify(ledger())} pane=${JSON.stringify(await tail().catch((error: unknown) => String(error)))}`
+  )
+}
 
 type Answer<T> = { ok: true; result: T } | { ok: false; code: string; message: string }
 type Call = <T>(method: string, params: unknown) => Promise<Answer<T>>
 
 /** A paired desktop of its own, speaking a desktop's capabilities, on a fresh offer: its own device. */
-async function pairDesktop(client: RuntimeClient): Promise<{ deviceId: string; call: Call }> {
+async function pairDesktop(
+  client: RuntimeClient
+): Promise<{ deviceId: string; call: Call; bare: Call }> {
   const offer = await client.call<PairingCreateOfferResult>(PAIRING_CREATE_OFFER_METHOD, {
     scope: 'runtime'
   })
@@ -72,23 +132,26 @@ async function pairDesktop(client: RuntimeClient): Promise<{ deviceId: string; c
     throw new Error('the host could not mint a runtime pairing offer')
   }
   const connection = pairedRuntimeConnectionFromOffer(decodePairingOffer(offer.result.pairingUrl))
-  const call = async <T>(method: string, params: unknown): Promise<Answer<T>> => {
-    const response = await sendRemoteRuntimeRequest<T>(
-      connection,
-      method,
-      params,
-      30_000,
-      undefined,
-      undefined,
-      ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
-    )
-    return response.ok
-      ? { ok: true, result: response.result }
-      : { ok: false, code: response.error.code, message: response.error.message }
-  }
+  const speaking =
+    (capabilities: readonly RuntimeCapability[]): Call =>
+    async <T>(method: string, params: unknown): Promise<Answer<T>> => {
+      const response = await sendRemoteRuntimeRequest<T>(
+        connection,
+        method,
+        params,
+        30_000,
+        undefined,
+        undefined,
+        capabilities
+      )
+      return response.ok
+        ? { ok: true, result: response.result }
+        : { ok: false, code: response.error.code, message: response.error.message }
+    }
+  const call = speaking(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES)
   // the host re-offers one pending device until it first signs in, so sign in before the next offer
   await must(call, 'status.get', undefined)
-  return { deviceId: offer.result.deviceId, call }
+  return { deviceId: offer.result.deviceId, call, bare: speaking([]) }
 }
 
 async function must<T>(call: Call, method: string, params: unknown): Promise<T> {
@@ -137,12 +200,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
   test.setTimeout(300_000)
   const host = await launchHeadlessPairedRuntimeHost({
     pinnedServePort: true,
-    initialSettings: {
-      agentCmdOverrides: { codex: fakeCodex },
-      disabledTuiAgents: [],
-      // workers run in background tabs, which a parked view would never let start drawing
-      terminalHiddenViewParking: false
-    }
+    initialSettings: { agentCmdOverrides: { codex: fakeCodex }, disabledTuiAgents: [] }
   })
   try {
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
@@ -159,33 +217,45 @@ test('only the launching paired device claims, reads and stops its worker, acros
     expect(other.deviceId).not.toBe(lead.deviceId)
     const cli = cliCall(host.client)
 
-    const launchWorker = async (): Promise<string> => {
-      const launched = await must<AgentLaunchResult>(lead.call, 'agent.launch', {
-        agent: 'codex',
-        surface: 'terminal',
-        target: { kind: 'existing', worktree: `id:${worktreeId}` },
-        presentation: 'background'
-      })
+    const launchParams = (tag: string) => ({
+      agent: 'codex',
+      surface: 'terminal',
+      target: { kind: 'existing', worktree: `id:${worktreeId}` },
+      presentation: 'background',
+      agentArgs: tag
+    })
+    // a paired client that doesn't declare agent.launch.v2, as an older desktop, is refused
+    const older = await lead.bare('agent.launch', launchParams('tag-older'))
+    expect(older.ok ? 'launched' : older.message).toContain('agent_launch_unsupported')
+
+    const launchWorker = async (tag: string): Promise<{ handle: string; pid: number }> => {
+      const launched = await test.step(`setup: launch ${tag}`, () =>
+        must<AgentLaunchResult>(lead.call, 'agent.launch', launchParams(tag)))
       if (launched.outcome.kind !== 'terminal') {
         throw new Error(`expected a terminal worker, got ${launched.outcome.kind}`)
       }
       const handle = launched.outcome.handle
-      await expect
-        .poll(() => output(host.client, handle), { timeout: 60_000 })
-        .toContain('FAKE_WORKER_READY')
-      return handle
+      const ready = await test.step(`readiness: ${tag} process starts`, () =>
+        started(tag, () => output(host.client, handle)))
+      return { handle, pid: ready.pid }
     }
-    const sibling = (
-      await host.client.call<{ terminal: { handle: string } }>('terminal.create', {
-        worktree: `id:${worktreeId}`,
-        title: 'Sibling',
-        command: `${fakeCodex}`
-      })
+    const siblingHandle = (
+      await test.step('setup: create the sibling terminal', () =>
+        host.client.call<{ terminal: { handle: string } }>('terminal.create', {
+          worktree: `id:${worktreeId}`,
+          title: 'Sibling',
+          command: `${fakeCodex} tag-sibling`
+        }))
     ).result.terminal.handle
-    await expect
-      .poll(() => output(host.client, sibling), { timeout: 30_000 })
-      .toContain('FAKE_WORKER_READY')
-    const worker = await launchWorker()
+    const sibling = {
+      handle: siblingHandle,
+      pid: (
+        await test.step('readiness: sibling process starts', () =>
+          started('tag-sibling', () => output(host.client, siblingHandle)))
+      ).pid
+    }
+    const worker = await launchWorker('tag-worker')
+    expect(ledger().some((line) => line.tag === 'tag-older')).toBe(false)
 
     const claimParams = (handle: string, attempt = 1) => ({
       assignmentId: 'basg_e2e_fix',
@@ -201,14 +271,14 @@ test('only the launching paired device claims, reads and stops its worker, acros
       return answer.refused ?? 'claimed'
     }
     // another paired desktop and the host's own CLI never launched it; nobody launched the sibling
-    expect(await refusedClaim(other.call, worker)).toBe('not-launched-by-caller')
-    expect(await refusedClaim(cli, worker)).toBe('not-launched-by-caller')
-    expect(await refusedClaim(lead.call, sibling)).toBe('not-launched-by-caller')
+    expect(await refusedClaim(other.call, worker.handle)).toBe('not-launched-by-caller')
+    expect(await refusedClaim(cli, worker.handle)).toBe('not-launched-by-caller')
+    expect(await refusedClaim(lead.call, sibling.handle)).toBe('not-launched-by-caller')
 
     const claimed = await must<{ claim: string; ptyId: string }>(
       lead.call,
       'agent.workerClaim',
-      claimParams(worker)
+      claimParams(worker.handle)
     )
     expect(claimed.claim.length).toBeGreaterThan(16)
     const control = (claim: string, attempt = 1) => ({
@@ -241,14 +311,16 @@ test('only the launching paired device claims, reads and stops its worker, acros
 
     // a launch noted but not claimed before the restart is not claimable after it: the ledger
     // lives in memory, so a restarted host proves nothing it didn't see launched
-    const unclaimed = await launchWorker()
-    const ptyOf = async (handle: string) =>
-      (await terminals(host.client, worktreeId))?.find((terminal) => terminal.handle === handle)
-        ?.ptyId ?? null
-    const siblingPty = await ptyOf(sibling)
-    expect(siblingPty).not.toBeNull()
+    const unclaimed = await launchWorker('tag-unclaimed')
+    const siblingPty =
+      (await terminals(host.client, worktreeId))?.find(
+        (terminal) => terminal.handle === sibling.handle
+      )?.ptyId ?? null
+    expect(siblingPty, 'the sibling has a PTY').not.toBeNull()
     await host.restartServeProcess()
 
+    // the daemon kept every process; the claim still names the worker, for its device only
+    expect([worker.pid, sibling.pid, unclaimed.pid].map(alive)).toEqual([true, true, true])
     await expect
       .poll(async () => (await state(lead.call, claimed.claim)).state, { timeout: 60_000 })
       .toBe('live')
@@ -257,29 +329,39 @@ test('only the launching paired device claims, reads and stops its worker, acros
       reason: 'wrong-caller'
     })
     expect(['not-launched-by-caller', 'unproven']).toContain(
-      await refusedClaim(lead.call, unclaimed)
+      await refusedClaim(lead.call, unclaimed.handle)
     )
 
     expect(await stop(lead.call, claimed.claim)).toEqual({ state: 'stopped' })
-    // handles belong to one runtime run, so after the restart terminals are found by PTY
+    // exactly the worker's process ended; the sibling and the other worker still run
+    await expect.poll(() => alive(worker.pid), { timeout: 30_000 }).toBe(false)
+    expect([sibling.pid, unclaimed.pid].map(alive)).toEqual([true, true])
     const livePtys = async () =>
       (await terminals(host.client, worktreeId))
         ?.filter((terminal) => terminal.connected)
         .map((terminal) => terminal.ptyId) ?? null
     await expect.poll(livePtys, { timeout: 30_000 }).not.toContain(claimed.ptyId)
     expect(await livePtys()).toContain(siblingPty)
+    // handles belong to one runtime run, so after the restart the sibling is found by its PTY
     const siblingNow =
       (await terminals(host.client, worktreeId))?.find((terminal) => terminal.ptyId === siblingPty)
         ?.handle ?? ''
-    // the sibling is still the same process and still answers
+    expect(siblingNow, 'the sibling pane is still listed').not.toBe('')
     await host.client.call('terminal.send', {
       terminal: siblingNow,
       text: 'still-here',
       enter: true
     })
     await expect
-      .poll(() => output(host.client, siblingNow), { timeout: 30_000 })
-      .toContain('ECHO:still-here')
+      .poll(
+        () =>
+          ledger().some(
+            (line) =>
+              line.pid === sibling.pid && line.event === 'line' && line.text === 'still-here'
+          ),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
     // the claim is spent: a replayed stop or read can never reach another process
     expect(await stop(lead.call, claimed.claim)).toEqual({ state: 'refused', reason: 'retired' })
     expect(await state(lead.call, claimed.claim)).toEqual({
@@ -288,12 +370,19 @@ test('only the launching paired device claims, reads and stops its worker, acros
     })
 
     // a worker that ends on its own is proven gone by the PTY controller, not inferred
-    const finishing = await launchWorker()
+    const finishing = await launchWorker('tag-finishing')
     const finishingClaim = await must<{ claim: string }>(lead.call, 'agent.workerClaim', {
-      ...claimParams(finishing),
+      ...claimParams(finishing.handle),
       assignmentId: 'basg_e2e_done'
     })
-    await host.client.call('terminal.send', { terminal: finishing, text: 'QUIT', enter: true })
+    await host.client.call('terminal.send', {
+      terminal: finishing.handle,
+      text: 'QUIT',
+      enter: true
+    })
+    await expect
+      .poll(() => ledger().some((line) => line.pid === finishing.pid && line.event === 'exit'))
+      .toBe(true)
     await expect
       .poll(
         async () =>
@@ -305,7 +394,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
         { timeout: 30_000 }
       )
       .toEqual({ state: 'exited', reason: 'pty-exited' })
-    expect(await livePtys()).toContain(siblingPty)
+    expect(alive(sibling.pid)).toBe(true)
   } finally {
     await host.dispose()
   }
