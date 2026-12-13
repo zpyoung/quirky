@@ -48,6 +48,10 @@ export const agentStatusChangedPayloadSchema = z.object({
 })
 
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS: Record<PluginEventName, z.ZodTypeAny> = {
+  'pipeline.run.changed': z.strictObject({
+    runId: z.string().min(1).max(256),
+    revision: z.string().min(1).max(64)
+  }),
   'worktree.created': worktreeCreatedPayloadSchema,
   'worktree.removed': worktreeRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema

@@ -19,6 +19,7 @@ export function buildPluginWorkerSpawnSpec(
       ? {
           prepare: {
             activationId: plugin.generation ?? randomUUID(),
+            events: plugin.manifest.contributes.events.map((e) => e.on),
             commands: plugin.manifest.contributes.commands.map((c) => c.id),
             contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS)
           }

@@ -79,6 +79,7 @@ export class PluginService {
   private refreshChain: Promise<void> = Promise.resolve()
   private contentPacksReady = false
   private disposed = false
+  private stopRunEvents?: () => void
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
     deactivate: async (pluginKey) => {
@@ -163,6 +164,13 @@ export class PluginService {
   }
 
   async initialize(): Promise<void> {
+    const { api2, projectId, currentRuns, subscribeToRuns } = this.options
+    if (api2 && projectId && currentRuns && subscribeToRuns && !this.disposed) {
+      this.stopRunEvents ??= new PluginPipelineRuns(projectId, currentRuns).subscribe(
+        subscribeToRuns,
+        (change) => this.emitEvent('pipeline.run.changed', change)
+      )
+    }
     this.initPromise ??= this.serviceController.sweep().then(() => this.refresh())
     return this.initPromise
   }
@@ -344,9 +352,13 @@ export class PluginService {
         ? method === 'commands.invoke' &&
           invocation.success &&
           plugin.manifest.contributes.panelCommands?.some((c) => c.id === invocation.data.id)
-        : ['storage.get', 'storage.keys', 'pipelines.runs.list', 'pipelines.runs.get'].includes(
-            method
-          )
+        : [
+            'storage.get',
+            'storage.keys',
+            'pipelines.runs.list',
+            'pipelines.runs.get',
+            'panels.publish'
+          ].includes(method)
       if (!allowed) {
         return {
           ok: false,
@@ -522,6 +534,8 @@ export class PluginService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.stopRunEvents?.()
+    this.stopRunEvents = undefined
     this.reloads.cancel()
     this.housekeeping.dispose()
     this.panels.dispose()

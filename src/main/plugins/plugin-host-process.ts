@@ -194,6 +194,8 @@ export async function startPluginWorker(
             if (
               expected &&
               (message.activationId !== expected.activationId ||
+                (message.events?.length ?? 0) !== expected.events.length ||
+                expected.events.some((event) => !message.events?.includes(event)) ||
                 message.commands.length !== expected.commands.length ||
                 expected.commands.some((id) => !message.commands.includes(id)))
             ) {
@@ -235,7 +237,9 @@ export async function startPluginWorker(
         case 'hostCall': {
           if (
             options.prepare &&
-            (message.invocationId === undefined || !pendingCommands.has(message.invocationId))
+            (message.method === 'panels.publish'
+              ? message.eventId === undefined || !pendingEvents.has(message.eventId)
+              : message.invocationId === undefined || !pendingCommands.has(message.invocationId))
           ) {
             sendToChild({
               type: 'hostResult',

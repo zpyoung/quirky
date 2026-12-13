@@ -34,6 +34,13 @@ export type Context = {
 }
 export type Command = (context: Context, input: unknown) => unknown
 export type Registry = {
+  on(
+    event: 'pipeline.run.changed',
+    handler: (
+      ctx: { panels: { publish(topic: string, data: unknown): Promise<{ delivered: number }> } },
+      event: { runId: string; revision: string }
+    ) => void | Promise<void>
+  ): void
   command(id: string, handler: Command): void
 }
 export type Plugin = {

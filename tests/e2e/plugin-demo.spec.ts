@@ -3,12 +3,24 @@
  * consent, then its panel, worker command, and event subscription all work.
  */
 
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { removeWorktreeViaStore } from './helpers/dead-terminal'
+
+async function capturePlugin(page: Page, name: string): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const folder = test.info().outputPath('appearance-screenshots')
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, `${name}.png`), Buffer.from(data, 'base64'))
+  } finally {
+    await cdp.detach()
+  }
+}
 
 async function openPluginSettings(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -118,6 +130,7 @@ test('runs hello-quirky panel, command, and event behind visible consent', async
     await expect(consent).toBeVisible()
     await expect(consent).toContainText('Local folder')
     await expect(consent).toContainText('full access to your files, network, and other processes')
+    await capturePlugin(quirkyPage, 'plugin-consent')
     await expect(consent.getByRole('button', { name: 'Keep Disabled' })).toBeFocused()
     await consent.getByRole('button', { name: 'Enable plugin' }).click()
     await expect(consent).toBeHidden()
@@ -145,6 +158,8 @@ test('runs hello-quirky panel, command, and event behind visible consent', async
       await window.api.plugins.refresh()
     }, pluginRoot)
 
+    await expect(row).toContainText('Revision')
+    await capturePlugin(quirkyPage, 'plugin-development')
     await openDemoPanel(quirkyPage)
 
     const workerPath = join(pluginRoot, 'main.mjs')
@@ -187,6 +202,7 @@ test('runs hello-quirky panel, command, and event behind visible consent', async
     ).toBeVisible({ timeout: 15_000 })
 
     expect(instance(await ping())).toBe(instance(third))
+    await capturePlugin(quirkyPage, 'plugin-reload')
     createdWorktreeId = await createWorktree(quirkyPage, `plugin-event-${Date.now()}`)
     await expect
       .poll(

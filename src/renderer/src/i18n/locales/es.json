@@ -11718,6 +11718,8 @@
           "description": "Los enlaces de la terminal, el chat y markdown se abren en el navegador sin quitar el foco de donde hiciste clic."
         },
         "PluginConsentDialog": {
+          "development": "La aprobación permite futuras compilaciones desde esta carpeta. Cualquier persona con acceso de escritura puede cambiar el código que se ejecuta.",
+          "project": "Proyecto {{project}}",
           "workerTrust": "Proceso en segundo plano — se ejecuta en su propio proceso",
           "instructionalTrust": "Contenido instructivo — se ejecuta más tarde con la autoridad del usuario o del agente",
           "declarativeTrust": "Declarative content — no plugin code",
@@ -11905,6 +11907,13 @@
           "rollbackFailed": "No se pudo revertir este plugin. Es posible que no haya una versión inmutable anterior disponible."
         },
         "PluginSettingsRow": {
+          "reloadFailed": "No se pudo cambiar la compilación de desarrollo. Actualiza la lista e inténtalo de nuevo.",
+          "revision": "Revisión {{revision}}",
+          "reload": "Volver a cargar",
+          "resume": "Reanudar la supervisión",
+          "pause": "Pausar la supervisión",
+          "rollbackBuild": "Volver a {{revision}} y pausar",
+          "unlink": "Desvincular carpeta",
           "needsReview": "Requiere revisión",
           "restarting": "Reiniciando",
           "invalid": "No válido",

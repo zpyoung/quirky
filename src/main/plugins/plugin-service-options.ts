@@ -8,6 +8,7 @@ export type PluginServiceOptions = {
   hostVersion: string
   api2?: boolean
   projectId?: string
+  subscribeToRuns?: (listener: (id: string) => void) => () => void
   currentRuns?: (projectId: string) => CurrentRun[]
   isPluginSystemEnabled: () => boolean
   getDisabledPlugins: () => string[]

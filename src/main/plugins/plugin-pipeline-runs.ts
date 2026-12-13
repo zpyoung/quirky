@@ -44,6 +44,34 @@ export class PluginPipelineRuns {
     private readonly current: (projectId: string) => CurrentRun[]
   ) {}
 
+  subscribe(
+    onChange: (listener: (id: string) => void) => () => void,
+    publish: (change: { runId: string; revision: string }) => void
+  ): () => void {
+    const revisions = new Map(
+      this.current(this.projectId).map(({ workstreamId, run }) => [
+        workstreamId,
+        { runId: run.id, revision: run.updatedAt }
+      ])
+    )
+    return onChange((id) => {
+      const previous = revisions.get(id)
+      const current = this.current(this.projectId).find((row) => row.workstreamId === id)
+      if (previous && previous.runId !== current?.run.id) {
+        revisions.delete(id)
+        publish({ runId: previous.runId, revision: 'removed' })
+      }
+      if (
+        current &&
+        (previous?.runId !== current.run.id || previous.revision !== current.run.updatedAt)
+      ) {
+        const change = { runId: current.run.id, revision: current.run.updatedAt }
+        revisions.set(id, change)
+        publish(change)
+      }
+    })
+  }
+
   list(input: z.output<typeof runListParams>): z.output<typeof runListResult> {
     const rows = this.current(this.projectId)
       .map(summary)

@@ -12757,6 +12757,8 @@
           "leaveToTerminalLabel": "Leave to terminal"
         },
         "PluginConsentDialog": {
+          "development": "Approval allows future builds from this folder. Anyone who can write to it can change the code that runs.",
+          "project": "Project {{project}}",
           "workerTrust": "Background worker — runs its own process",
           "instructionalTrust": "Instructional content — runs later under user or agent authority",
           "declarativeTrust": "Declarative content — no plugin code",
@@ -12952,6 +12954,13 @@
           "rollbackFailed": "Could not roll back this plugin. A previous immutable version may not be available."
         },
         "PluginSettingsRow": {
+          "reloadFailed": "Could not change the development build. Refresh the list and try again.",
+          "revision": "Revision {{revision}}",
+          "reload": "Reload",
+          "resume": "Resume watching",
+          "pause": "Pause watching",
+          "rollbackBuild": "Roll back to {{revision}} and pause",
+          "unlink": "Unlink folder",
           "needsReview": "Needs review",
           "restarting": "Restarting",
           "invalid": "Invalid",

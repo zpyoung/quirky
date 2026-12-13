@@ -71,10 +71,11 @@ export const PLUGIN_EVENT_NAMES = [
 ] as const
 export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
-export type PluginEventName = (typeof PLUGIN_EVENT_NAMES)[number]
+export const PLUGIN_WORKER_EVENT_NAMES = [...PLUGIN_EVENT_NAMES, 'pipeline.run.changed'] as const
+export type PluginEventName = (typeof PLUGIN_WORKER_EVENT_NAMES)[number]
 
 const eventContributionSchema = z.object({
-  on: z.enum(PLUGIN_EVENT_NAMES)
+  on: z.enum(PLUGIN_WORKER_EVENT_NAMES)
 })
 
 export const PLUGIN_V2_CONTRACTS = new Map([
@@ -149,7 +150,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const has = (kind: string) => manifest.capabilities.some((c) => c.kind === kind)
   const reject = (message: string) => ctx.addIssue({ code: 'custom', message })
   if (manifest.pluginApi === 1) {
-    if (panelCommands || manifest.requires || has('pipelines:read')) {
+    if (
+      panelCommands ||
+      manifest.requires ||
+      has('pipelines:read') ||
+      events.some((event) => event.on === 'pipeline.run.changed')
+    ) {
       reject('requires pluginApi 2')
     }
     return
@@ -164,10 +170,11 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   }
   if (
     manifest.capabilities.some(
-      (c) => !['pipelines:read', 'panel:invoke', 'storage'].includes(c.kind)
+      (c) => !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage'].includes(c.kind)
     ) ||
     services?.length ||
-    events.length ||
+    events.length > 1 ||
+    events.some((event) => event.on !== 'pipeline.run.changed' || !has('pipelines:read')) ||
     agents.length ||
     vmRecipes.length ||
     keybindings.length ||

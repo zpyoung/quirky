@@ -56,6 +56,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     api2: process.env.QUIRKY_PLUGIN_API_2 === '1',
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     currentRuns: (projectId) => requireWorkstreamService(runtime).currentPipelineRuns(projectId),
+    subscribeToRuns: (listener) => requireWorkstreamService(runtime).onChanged(listener),
     isPluginSystemEnabled: () =>
       process.env.QUIRKY_PLUGIN_RECOVERY !== '1' &&
       state.store?.getSettings().pluginSystemEnabled === true,

@@ -57,7 +57,10 @@ export function createPluginWorkerRuntime(
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const exit = options.exit ?? ((code: number) => process.exit(code))
   const commandHandlers = new Map<string, (args: unknown, invocationId: number) => unknown>()
-  const eventHandlers = new Map<string, ((payload: unknown) => void | Promise<void>)[]>()
+  const eventHandlers = new Map<
+    string,
+    ((payload: unknown, eventId: number) => void | Promise<void>)[]
+  >()
   const pendingHostCalls = new Map<
     number,
     { resolve: (value: unknown) => void; reject: (error: PluginHostCallError) => void }
@@ -67,7 +70,12 @@ export function createPluginWorkerRuntime(
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
 
-  function callHost(method: string, params: unknown, invocationId?: number): Promise<unknown> {
+  function callHost(
+    method: string,
+    params: unknown,
+    invocationId?: number,
+    eventId?: number
+  ): Promise<unknown> {
     const callId = nextHostCallId++
     return new Promise<unknown>((resolve, reject) => {
       pendingHostCalls.set(callId, { resolve, reject })
@@ -76,6 +84,7 @@ export function createPluginWorkerRuntime(
         callId,
         method,
         params,
+        ...(eventId === undefined ? {} : { eventId }),
         ...(invocationId === undefined ? {} : { invocationId })
       })
     })
@@ -102,9 +111,31 @@ export function createPluginWorkerRuntime(
       ) {
         throw new Error('API 2 requires prepare(registry)')
       }
-      const { commands, activationId, contracts } = input.prepare
+      const { commands, activationId, contracts, events } = input.prepare
       let registering = true
       await activate.prepare({
+        on(event: PluginEventName, handler: (ctx: unknown, payload: unknown) => Promise<void>) {
+          if (
+            !registering ||
+            !events.includes(event) ||
+            typeof handler !== 'function' ||
+            eventHandlers.has(event)
+          ) {
+            throw new Error('invalid event registration')
+          }
+          eventHandlers.set(event, [
+            (payload, eventId) =>
+              handler(
+                {
+                  panels: {
+                    publish: (topic: string, data: unknown) =>
+                      callHost('panels.publish', { topic, data }, undefined, eventId)
+                  }
+                },
+                payload
+              )
+          ])
+        },
         command(id: string, handler: (context: unknown, input: unknown) => unknown) {
           if (
             !registering ||
@@ -136,13 +167,16 @@ export function createPluginWorkerRuntime(
         }
       })
       registering = false
+      if (eventHandlers.size !== events.length) {
+        throw new Error('missing declared event handler')
+      }
       if (commandHandlers.size !== commands.length) {
         throw new Error('missing declared command handler')
       }
       if ('dispose' in activate && typeof activate.dispose === 'function') {
         deactivate = activate.dispose.bind(activate)
       }
-      send({ type: 'ready', activationId, commands: [...commandHandlers.keys()] })
+      send({ type: 'ready', activationId, events, commands: [...commandHandlers.keys()] })
       return
     }
     if (typeof activate !== 'function') {
@@ -221,7 +255,7 @@ export function createPluginWorkerRuntime(
             const handlers = eventHandlers.get(message.event) ?? []
             for (const handler of handlers) {
               try {
-                await handler(message.payload)
+                await handler(message.payload, message.eventId)
               } catch (error) {
                 send({ type: 'log', level: 'error', message: toErrorMessage(error) })
               }
