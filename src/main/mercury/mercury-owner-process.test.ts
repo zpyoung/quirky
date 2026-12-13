@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -141,6 +141,10 @@ describe('MercuryOwnerProcess', () => {
     const { launch, observed } = await rig()
     const owner = await MercuryOwnerProcess.start(launch)
     owners.push(owner)
+    // the launcher keeps the parent-lifetime pipe open, so the owner does not drain by itself
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(owner.running).toBe(true)
+    await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('in-use')
     await expect(owner.drain(15_000)).resolves.toBe('drained')
     expect(owner.running).toBe(false)
     expect((await observed()).verbs.at(-1)).toEqual({ verb: 'rust.drain', keyed: true })
@@ -206,12 +210,20 @@ describe('a profile under a long data folder', () => {
 /** A private socket that records every byte sent to it and never answers. */
 async function listeningDecoy(path: string) {
   const received: string[] = []
+  const accepted = new Set<Socket>()
   const server = createServer((connection) => {
+    accepted.add(connection)
     connection.on('data', (chunk) => received.push(String(chunk)))
   })
   await new Promise<void>((resolve) => server.listen(path, resolve))
   await chmod(path, 0o600)
-  decoys.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  decoys.push(
+    () =>
+      new Promise<void>((resolve) => {
+        accepted.forEach((connection) => connection.destroy())
+        server.close(() => resolve())
+      })
+  )
   return received
 }
 
@@ -259,14 +271,19 @@ describe('probeProfileOwner', () => {
 
   it('treats an unanswered socket as in use, never as proof the owner is gone', async () => {
     const { launch } = await rig()
-    // reading lets the client's close reach the server, so close() can finish
-    const silent = createServer((connection) => connection.resume())
+    const accepted = new Set<Socket>()
+    // consumes and never answers; accepted sockets are destroyed so teardown never waits on them
+    const silent = createServer((connection) => {
+      accepted.add(connection)
+      connection.resume()
+    })
     const path = join(launch.dataDir, 'gateway.sock')
     await new Promise<void>((resolve) => silent.listen(path, resolve))
     await chmod(path, 0o600)
     try {
       await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('in-use')
     } finally {
+      accepted.forEach((connection) => connection.destroy())
       await new Promise((resolve) => silent.close(resolve))
     }
   })
