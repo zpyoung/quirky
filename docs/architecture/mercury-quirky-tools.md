@@ -2,7 +2,7 @@
 
 **Mercury supervisors read Quirky and propose changes; only your answer to the exact proposal changes anything.** Quirky serves its own MCP endpoint to each Mercury profile and offers each chat only the tools its scope allows, pinned in that chat's execution policy. It acts on a call only when the call carries the authenticated session, policy and turn of a bind Quirky made, and it applies a proposal only through the domain service that owns the record, after you approve that proposal's digest.
 
-**The bridge is off for every owner that doesn't advertise `mcp-session-binding-v1`.** The pinned build `3ad08969` doesn't, so against it every Mercury chat binds the empty grant and no request can reach the bridge. The fork extension is #1001's fork-side work; production use also waits on the signed release pin in [`mercury-managed-runtime.md`](./mercury-managed-runtime.md).
+**The bridge is off for every owner whose lease didn't negotiate `mcp-session-binding-v1` with every header the bridge checks.** The binder reads only `lease.runtime`, the capabilities the owner's readiness proof validated (`mercuryOwnerBindsToolSessions`), never what the owner advertises later. The legacy build `3ad08969` binds no MCP session, so a chat on it binds the empty grant and no request can reach the bridge. The combined build `5c61908` binds them and has all nine refusals. Production use still waits on the signed release pin in [`mercury-managed-runtime.md`](./mercury-managed-runtime.md).
 
 This record is for whoever adds resources to the bridge (#1002 for pipelines, settings, bots and automations, #1004 for memory and skills). The code is in [`src/main/mercury-tools/`](../../src/main/mercury-tools/).
 
@@ -53,7 +53,10 @@ The rules for a new resource:
 
 ## Verifying changes
 
-[`mercury-tools.yml`](../../.github/workflows/mercury-tools.yml) runs the bridge, proposal and catalog suites and [`mercury-tools-real-gateway.test.ts`](../../src/main/mercury-tools/mercury-tools-real-gateway.test.ts). Against the pinned `3ad08969` owner, that suite shows the chat binds the empty grant, no endpoint is written, no tool reaches the bridge, and a forced MCP session fails to bind. Its protocol cases run against the paired `mcp-session-binding-v1` build when CI sets `MERCURY_PAIRED_GATEWAY` and its digest: a proven bind, a gate read as the dispatched turn, a native approval followed by a held and then applied proposal, a stale retry, malformed model arguments, and a read-only chat with no propose tool.
+[`mercury-tools.yml`](../../.github/workflows/mercury-tools.yml) runs the bridge, binder, proposal and catalog suites and [`mercury-tools-real-gateway.test.ts`](../../src/main/mercury-tools/mercury-tools-real-gateway.test.ts). It fetches three pinned builds with `fetch-qualified-gateway.sh` and fails unless every real-owner case passes:
+
+- **Combined** (`combined-unsigned-gateway.json`, fork `5c61908`) runs through the runtime manager, with `MERCURY_REAL_GATEWAY_PIN` naming its pin and `testManifest` standing in for the signed manifest. The protocol cases run here: a bind proven on the binding the lease negotiated, a gate read as the dispatched turn, a native approval followed by a held and then applied proposal, a stale retry, malformed model arguments, and a read-only chat with no propose tool.
+- **Legacy** (`qualified-unsigned-gateway.json`, fork `3ad0896`) and **paired** (`paired-session-binding-gateway.json`, fork `12caa570`) each lack refusals Quirky requires, so the manager refuses them with `refused-capabilities` before any launch. The legacy owner then runs directly: its chat binds the empty grant, no endpoint is written, no tool reaches the bridge, and a forced MCP session fails to bind. The paired owner runs directly only to show its readiness negotiates the binding that the manager still keeps from use.
 
 ## Where the tools run
 
@@ -73,4 +76,4 @@ Three suites prove this:
 
 - [`mercury-paired-transport.test.ts`](../../src/main/mercury-tools/mercury-paired-transport.test.ts) pairs a phone and a desktop client with a real runtime server over E2EE. The phone's `agentSession.send` makes a turn that reads and proposes, and its one approval applies once across a reconnect and a resend. A paired desktop's turn, an ended turn and a revoked phone apply nothing.
 - [`mercury-paired-approval.test.ts`](../../src/main/mercury-tools/mercury-paired-approval.test.ts) answers through the production dispatcher: simultaneous answers, a restart, and every caller that may not answer.
-- The paired owner cases in `mercury-tools-real-gateway.test.ts` run against a real owner. A local script's turn may read but not propose. An ended turn and a replayed call id are refused at the bridge the owner bound, a read naming a paired host reaches the gate with that host, and an owner whose endpoint was revoked reads and proposes nothing.
+- The combined owner cases in `mercury-tools-real-gateway.test.ts` run against a real owner. A local script's turn may read but not propose. An ended turn and a replayed call id are refused at the bridge the owner bound, a read naming a paired host reaches the gate with that host, and an owner whose endpoint was revoked reads and proposes nothing.

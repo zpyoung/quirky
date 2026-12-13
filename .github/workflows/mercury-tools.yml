@@ -1,9 +1,11 @@
 name: Mercury tools on a real owner
 
-# Runs Quirky's MCP tool bridge and proposal approvals against a real owner with a deterministic
-# loopback model. The owner is the pinned, qualified unsigned build the real-owner harness fetches
-# and checks by digest. It is a protocol test input only: no secret or live provider is used,
-# nothing is signed, and the product never installs or launches it.
+# Runs Quirky's MCP tool bridge and proposal approvals against real owners with a deterministic
+# loopback model. The manager-backed cases use the combined unsigned build with all nine refusals.
+# The legacy and paired builds lack refusals, so they run directly to prove the manager refuses
+# them and a chat on them gets no tool. The real-owner harness fetches each build and checks it by
+# digest. They are protocol test inputs only: no secret or live provider is used, nothing is
+# signed, and the product never installs or launches them.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -11,6 +13,7 @@ on:
       - 'src/main/mercury/**'
       - 'src/main/mercury-tools/**'
       - 'src/main/mercury-supervisor/**'
+      - 'src/shared/mercury-runtime.ts'
       - 'src/main/avatar/avatar-floor-hold.ts'
       - 'src/main/runtime/rpc/methods/mercury-owner-send-origin.ts'
       - 'src/main/runtime/rpc/methods/fork-ask-question-tool/ask.ts'
@@ -28,7 +31,7 @@ concurrency:
 
 jobs:
   real-owner:
-    name: tool bridge against the qualified gateway
+    name: tool bridge against the combined gateway, with older builds refused
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     # a rebuild from source, once the fork no longer retains the artifact, takes most of this
@@ -43,30 +46,32 @@ jobs:
           native-runtime: node
           node-version: '24'
 
-      - name: Fetch the pinned qualified gateway and check its digests
+      - name: Fetch the combined, legacy and paired gateways and check their digests
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PIN: combined-unsigned-gateway.json
         run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto
-          echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
-
-      - name: Fetch the paired mcp-session-binding-v1 gateway and check its digests
-        if: hashFiles('tests/tools/mercury-real-owner/paired-session-binding-gateway.json') != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MERCURY_GATEWAY_PIN: ${{ github.workspace }}/tests/tools/mercury-real-owner/paired-session-binding-gateway.json
-        run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury-paired" artifact
-          echo "MERCURY_PAIRED_GATEWAY=$(cat "$RUNNER_TEMP/mercury-paired/binary-path")" >> "$GITHUB_ENV"
-          echo "MERCURY_PAIRED_GATEWAY_SHA256=$(node -p 'require(process.argv[1]).binary.sha256' "$MERCURY_GATEWAY_PIN")" >> "$GITHUB_ENV"
+          fetch=tests/tools/mercury-real-owner/fetch-qualified-gateway.sh
+          evidence="$RUNNER_TEMP/mercury-tools"
+          mkdir -p "$evidence"
+          "$fetch" "$RUNNER_TEMP/mercury" auto "$PIN"
+          "$fetch" "$RUNNER_TEMP/mercury-legacy" auto qualified-unsigned-gateway.json
+          "$fetch" "$RUNNER_TEMP/mercury-paired" artifact paired-session-binding-gateway.json
+          {
+            echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")"
+            echo "MERCURY_REAL_GATEWAY_PIN=$PIN"
+            echo "MERCURY_LEGACY_GATEWAY=$(cat "$RUNNER_TEMP/mercury-legacy/binary-path")"
+            echo "MERCURY_PAIRED_GATEWAY=$(cat "$RUNNER_TEMP/mercury-paired/binary-path")"
+          } >> "$GITHUB_ENV"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$evidence/digests-combined.json"
+          cp "$RUNNER_TEMP/mercury-legacy/digests.json" "$evidence/digests-legacy.json"
+          cp "$RUNNER_TEMP/mercury-paired/digests.json" "$evidence/digests-paired.json"
 
       - name: Run the Mercury tool suites on Node
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         run: |
-          mkdir -p "$RUNNER_TEMP/mercury-tools"
           pnpm exec vitest run --config config/vitest.config.ts \
             --reporter=default --reporter=json \
             --outputFile.json="$RUNNER_TEMP/mercury-tools/results.json" \
@@ -75,6 +80,7 @@ jobs:
             src/main/mercury-tools/mercury-paired-approval.test.ts \
             src/main/mercury-tools/mercury-paired-transport.test.ts \
             src/main/mercury-tools/mercury-tools-capability.test.ts \
+            src/main/mercury-tools/mercury-tool-binder.test.ts \
             src/main/mercury-tools/mercury-proposal-service.test.ts \
             src/main/mercury-tools/mercury-tool-catalog.test.ts
 
@@ -86,12 +92,9 @@ jobs:
             const file = report.testResults.find((entry) => entry.name.endsWith("mercury-tools-real-gateway.test.ts"))
             const cases = file ? file.assertionResults : []
             for (const test of cases) console.log(`${test.status}: ${test.title}`)
-            const paired = (test) => test.ancestorTitles.some((title) => title.includes("paired"))
-            // the paired protocol build is optional only until its pin lands
-            const required = cases.filter((test) => process.env.MERCURY_PAIRED_GATEWAY || !paired(test))
-            const passed = required.filter((test) => test.status === "passed").length
-            console.log(`real-owner cases passed: ${passed}/${required.length} (${cases.length} in all)`)
-            if (required.length === 0 || passed !== required.length) process.exit(1)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
           ' "$RUNNER_TEMP/mercury-tools/results.json"
 
       - uses: actions/upload-artifact@v7
