@@ -61,11 +61,7 @@ export type Context = {
   contracts: Readonly<Record<string, number>>
   pipelines: {
     runs: {
-      list(input?: {
-        status?: RunSummary['status']
-        limit?: number
-        cursor?: string
-      }): Promise<{
+      list(input?: { status?: RunSummary['status']; limit?: number; cursor?: string }): Promise<{
         runs: RunSummary[]
         cursor: string | null
         coverage: 'current' | 'history' | 'degraded'

@@ -9,7 +9,8 @@ function cursor(input: unknown) {
 
 export default definePlugin({
   prepare(registry) {
-    registry.command('history.filter', async (ctx, input) => {
+    registry.command('history.filter', (ctx) => ctx.storage.get('status'))
+    registry.command('history.save', async (ctx, input) => {
       if (input && typeof input === 'object' && 'status' in input) {
         const { status } = input
         if (

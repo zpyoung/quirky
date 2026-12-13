@@ -1,0 +1,73 @@
+import { cp, mkdir, symlink, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
+import { makeStage } from '../../../src/main/fork-workstreams/pipeline-test-fixtures'
+import { workstreamSchema } from '../../../src/shared/fork-workstreams/workstream-schema'
+import type { PipelineDefinition } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
+
+export const pilotEnv = { QUIRKY_PLUGIN_API_2: '1', QUIRKY_PLUGIN_PROJECT_ID: 'demo-project' }
+export const pilotPipeline: PipelineDefinition = {
+  id: 'pilot',
+  name: 'History inspection',
+  description: 'Run history pilot',
+  defaultFor: [],
+  stages: [makeStage({ id: 'review', name: 'Review work', gate: { kind: 'approval' } })]
+}
+
+export async function prepareWorkstream(directory: string, running: boolean) {
+  const at = new Date().toISOString()
+  const folderPath = join(directory, 'pilot')
+  await mkdir(folderPath, { recursive: true })
+  const record = workstreamSchema.parse({
+    id: 'ws_pilot',
+    schemaVersion: 1,
+    name: 'History pilot',
+    slug: 'pilot',
+    ownerHostId: 'local',
+    createdAt: at,
+    updatedAt: at,
+    archivedAt: null,
+    tracker: null,
+    branchBase: 'main',
+    settings: {},
+    home: { hostId: 'local', workspaceKey: 'folder:pilot', folderPath },
+    orchestrator: {
+      agent: 'claude',
+      model: null,
+      agentSessionId: null,
+      providerSessionId: null,
+      state: 'stopped',
+      restarts: []
+    },
+    runId: 'run_pilot',
+    members: [],
+    todos: [],
+    activity: [],
+    anchorRepoId: 'demo-project',
+    pipelineRun: running
+      ? {
+          id: 'prun_pilot',
+          pipelineId: 'pilot',
+          definition: pilotPipeline,
+          status: 'running',
+          currentStageId: 'review',
+          stages: { review: { stageId: 'review', status: 'open', openedAt: at } },
+          appliedAt: at,
+          updatedAt: at
+        }
+      : null
+  })
+  await mkdir(join(directory, 'workstreams'), { recursive: true })
+  await writeFile(join(directory, 'workstreams', 'ws_pilot.json'), JSON.stringify(record))
+}
+
+export async function buildPilot(base: string) {
+  const root = await createPlugin(base, 'run-history', 'lab')
+  await cp(resolve('examples', 'plugins', 'run-history'), root, { recursive: true })
+  const modules = join(root, 'node_modules')
+  await mkdir(join(modules, '@quirky'), { recursive: true })
+  await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
+  await symlink(resolve('node_modules', 'esbuild'), join(modules, 'esbuild'), 'dir')
+  const first = await buildPlugin(root, '1.0.0')
+  return { root, first }
+}

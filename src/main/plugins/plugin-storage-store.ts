@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isUnreadableError, writeSecureFile } from '../../shared/secure-file'
@@ -17,6 +18,16 @@ import {
  */
 
 const UNREADABLE_STORE_ERROR = 'storage file exists but could not be read; refusing to overwrite it'
+
+export function pluginStorageRoot(
+  root: string,
+  plugin?: { grantKey?: string; projectId?: string } | null
+) {
+  const origin = plugin?.grantKey ? join(root, '.development', plugin.grantKey) : root
+  return plugin?.projectId
+    ? join(origin, '.projects', createHash('sha256').update(plugin.projectId).digest('hex'))
+    : origin
+}
 
 export function pluginDataDir(pluginsDataDir: string, qualifiedKey: string): string {
   if (!isQualifiedPluginKey(qualifiedKey)) {

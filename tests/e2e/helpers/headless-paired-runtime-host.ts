@@ -98,6 +98,8 @@ export async function launchHeadlessPairedRuntimeHost(
     agentBrowserSocketParent?: string
     executablePath?: string
     initialSettings?: Partial<GlobalSettings>
+    extraEnv?: Record<string, string>
+    prepareProfile?: (directory: string) => Promise<void>
     /**
      * `mobile` makes `offer` a phone pairing (`quirky serve --mobile-pairing`). It is the host's only
      * offer, so no desktop can pair to such a host: a desktop plus a direct phone is unsupported.
@@ -123,6 +125,7 @@ export async function launchHeadlessPairedRuntimeHost(
       path.join(userDataDir, 'quirky-data.json'),
       `${JSON.stringify({ ...profile, settings: { ...profile.settings, ...options.initialSettings } }, null, 2)}\n`
     )
+    await options.prepareProfile?.(userDataDir)
     const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
     void _unused
     const isolation = createElectronHomeIsolation({
@@ -132,7 +135,7 @@ export async function launchHeadlessPairedRuntimeHost(
         QUIRKY_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
         QUIRKY_E2E_HEADLESS: '1'
       },
-      extraEnv: {},
+      extraEnv: options.extraEnv ?? {},
       userDataDir
     })
     if (agentBrowserSocketDir) {
@@ -154,13 +157,15 @@ export async function launchHeadlessPairedRuntimeHost(
         ],
         env: isolation.env
       })
-    app = await launchServeProcess()
+    const launched = await launchServeProcess()
+    app = launched
     const [offer] = await Promise.all([
       readPairingOffer(app),
       retryTransientMainEvaluate(() =>
-        app.evaluate(({ app: electronApp }) => electronApp.getPath('home'))
+        launched.evaluate(({ app: electronApp }) => electronApp.getPath('home'))
       ).then((home) => assertElectronResolvedIsolatedHome(home, isolation))
     ])
+    const socketDir = agentBrowserSocketDir
     let serveProcess = app
     // Why: a failed relaunch leaves only the already-closed app, which dispose must not close again
     // (that throw would replace the launch error).
@@ -201,10 +206,10 @@ export async function launchHeadlessPairedRuntimeHost(
           () => cleanupE2EDaemons(userDataDir),
           () => preserveProfileLogs(userDataDir),
           () => rmSync(userDataDir, PROFILE_REMOVAL),
-          ...(agentBrowserSocketDir
+          ...(socketDir
             ? [
                 () =>
-                  rmSync(agentBrowserSocketDir, {
+                  rmSync(socketDir, {
                     recursive: true,
                     force: true
                   })
@@ -214,17 +219,17 @@ export async function launchHeadlessPairedRuntimeHost(
       }
     }
   } catch (error) {
+    const failed = app
+    const socketDir = agentBrowserSocketDir
     try {
       await cleanupHeadlessHostResources([
-        ...(app
-          ? [() => closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })]
+        ...(failed
+          ? [() => closeElectronAppForE2E(failed, { cleanupDaemonsForUserDataDir: userDataDir })]
           : []),
         () => cleanupE2EDaemons(userDataDir),
         () => preserveProfileLogs(userDataDir),
         () => rmSync(userDataDir, PROFILE_REMOVAL),
-        ...(agentBrowserSocketDir
-          ? [() => rmSync(agentBrowserSocketDir, { recursive: true, force: true })]
-          : [])
+        ...(socketDir ? [() => rmSync(socketDir, { recursive: true, force: true })] : [])
       ])
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Headless runtime startup and cleanup failed')

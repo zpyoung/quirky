@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { join } from 'node:path'
+import { pluginStorageRoot } from './plugin-storage-store'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import {
   capabilityKinds,
@@ -381,16 +380,6 @@ export class PluginService {
     })
   }
 
-  private dataDirectory(pluginKey: string): string {
-    const root = getPluginsDataDir(this.options.userDataPath)
-    const grantKey = this.findValidPlugin(pluginKey)?.grantKey
-    const origin = grantKey ? join(root, '.development', grantKey) : root
-    const project = this.findValidPlugin(pluginKey)?.projectId
-    return project
-      ? join(origin, '.projects', createHash('sha256').update(project).digest('hex'))
-      : origin
-  }
-
   private bindServices(pluginKey: string, delegate: PluginRuntimeDelegate): PluginHostServices {
     const projectId = this.findValidPlugin(pluginKey)?.projectId
     return {
@@ -406,7 +395,10 @@ export class PluginService {
           : undefined,
       ...bindPluginHostServices({
         delegate,
-        pluginsDataDir: this.dataDirectory(pluginKey),
+        pluginsDataDir: pluginStorageRoot(
+          getPluginsDataDir(this.options.userDataPath),
+          this.findValidPlugin(pluginKey)
+        ),
         subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),
