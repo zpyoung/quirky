@@ -25,6 +25,8 @@ export type MercurySessionClientDeps = {
   grant?: MercuryPolicyGrant
   /** Plans each chat's bind, such as Quirky's tool grant; absent, every chat binds `grant`. */
   binder?: MercuryChatBinder
+  /** Ends a chat's tool-bridge bindings before its policy is revoked on the owner. */
+  revokeTools?: (chatKey: string) => Promise<void>
   connect?: (lease: MercuryOwnerLease) => Promise<MercuryNativeConnection>
   reconnectDelaysMs?: readonly number[]
   now?: () => number
@@ -59,6 +61,7 @@ export class MercurySessionClient {
             planBind: (input: Parameters<NonNullable<MercuryChatHost['planBind']>>[0]) =>
               deps.binder?.({ ...input, ref: deps.ref }) ?? Promise.resolve(null)
           }),
+      ...(deps.revokeTools === undefined ? {} : { revokeTools: deps.revokeTools }),
       onSettlementChanged: () => this.syncHold(),
       now: () => (this.deps.now ?? Date.now)()
     }

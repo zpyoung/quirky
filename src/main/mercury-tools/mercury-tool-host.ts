@@ -141,6 +141,12 @@ export function mercuryChatBinder(userDataPath: string): MercuryChatBinder {
   }
 }
 
+/** Ends every tool-bridge binding of one chat; a bridge that never started holds none. */
+export async function revokeMercuryChatTools(chatKey: string): Promise<void> {
+  const running = await host?.catch(() => null)
+  running?.sessions.revokeChat(chatKey)
+}
+
 /** Stops the bridge and removes every endpoint file it wrote, so no token outlives this run. */
 export async function shutdownMercuryTools(): Promise<void> {
   const running = host
