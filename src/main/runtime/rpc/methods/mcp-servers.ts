@@ -59,9 +59,13 @@ import {
   startMcpOAuthSignIn
 } from '../../../mcp-servers/mcp-oauth-sign-in'
 import { STRUCTURED_AGENT_IDS } from '../../structured-agent-ids'
+import { MERCURY_SUPERVISOR_AGENT } from '../../../../shared/mercury-profiles'
 import { defineMethod, type RpcContext } from '../core'
 
-const CHAT_MCP_ENGINES = STRUCTURED_AGENT_IDS.filter((agent) => agent !== 'pi')
+// the Mercury supervisor's tools come only from its execution-policy grant
+const CHAT_MCP_ENGINES = STRUCTURED_AGENT_IDS.filter(
+  (agent) => agent !== 'pi' && agent !== MERCURY_SUPERVISOR_AGENT
+)
 
 const mcpOAuthOwner = (context: RpcContext): string =>
   context.pairedDeviceId ? `device:${context.pairedDeviceId}` : 'owner'
