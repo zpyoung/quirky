@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { hashPluginTree } from './plugin-content-hash'
+import { managePlugin } from './plugin-management'
 import { PluginService } from './plugin-service'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 
@@ -106,6 +107,29 @@ it('keeps serving the verified worker during preparation, drops superseded start
     expect(disposed.sort()).toEqual(['A', 'B'])
     await service.refresh()
     expect(factory).toHaveBeenCalledTimes(3)
+    const currentGeneration = service.findValidPlugin(pluginKey)!.generation!
+    const rollback = {
+      action: 'rollback',
+      pluginKey,
+      expectedGeneration: initial.generation!
+    } as const
+    expect(await managePlugin(service, rollback)).toMatchObject({
+      conflict: true,
+      generation: currentGeneration
+    })
+    await managePlugin(service, { ...rollback, expectedGeneration: currentGeneration })
+    expect(await invoke()).toBe('A')
+    const restored = service.findValidPlugin(pluginKey)!
+    expect(restored.paused).toBe(true)
+    expect(restored.generation).not.toBe(initial.generation)
+    await service.refresh()
+    expect(await invoke()).toBe('A')
+    await managePlugin(service, {
+      action: 'resume',
+      pluginKey,
+      expectedGeneration: restored.generation!
+    })
+    expect(await invoke()).toBe('C')
     const broken = await publish(root, 'broken')
     await service.refresh()
     expect(service.findValidPlugin(pluginKey)).toMatchObject({ revision, failedRevision: broken })
@@ -116,7 +140,7 @@ it('keeps serving the verified worker during preparation, drops superseded start
     )
     await service.refresh()
     expect(await invoke()).toBe('C')
-    expect(factory).toHaveBeenCalledTimes(4)
+    expect(factory).toHaveBeenCalledTimes(6)
     delete consents[initial.grantKey!]
     await service.refresh()
     await expect(invoke()).rejects.toThrow('not enabled')

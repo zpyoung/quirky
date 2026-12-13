@@ -12,6 +12,7 @@ export type PluginServiceOptions = {
   isPluginSystemEnabled: () => boolean
   getDisabledPlugins: () => string[]
   getPluginConsents: () => Record<string, string>
+  setDevPluginPaths?: (paths: string[]) => void
   getDevPluginPaths: () => string[]
   getKeybindings?: () => KeybindingOverrides
   hostEntryPath?: string

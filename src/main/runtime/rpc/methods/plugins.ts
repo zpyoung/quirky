@@ -1,3 +1,4 @@
+import { managePlugin } from '../../../plugins/plugin-management'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-bridge'
 import { listPluginsForClients } from '../../../plugins/plugin-client-list'
@@ -9,6 +10,7 @@ import {
   type PluginConsentRequest
 } from '../../../../shared/plugins/plugin-consent-request'
 import {
+  PluginManageParams,
   PluginInvokeCommandParams,
   PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
@@ -122,6 +124,12 @@ export const PLUGIN_METHODS = [
       await service.setServiceSecret(params.pluginKey, params.name, params.value)
       return listForRpc()
     }
+  }),
+  defineMethod({
+    name: 'plugins.manage',
+    permission: 'host-admin',
+    params: PluginManageParams,
+    handler: async (params) => managePlugin(requirePluginService(), params)
   }),
   defineMethod({
     name: 'plugins.list',

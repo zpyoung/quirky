@@ -136,6 +136,7 @@ export async function installStagedPluginTree(input: {
   source: PluginInstallSource
   resolvedCommit: string | null
   expectedPluginKey?: string
+  expectedHash?: string
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
 }): Promise<PluginInstallResult> {
@@ -146,6 +147,13 @@ export async function installStagedPluginTree(input: {
   })
   if (!sourceInspection.ok) {
     return sourceInspection
+  }
+  if (
+    input.expectedHash &&
+    (sourceInspection.contentHash !== input.expectedHash ||
+      sourceInspection.manifest.pluginApi !== 2)
+  ) {
+    return { ok: false, error: 'Previewed build changed' }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {

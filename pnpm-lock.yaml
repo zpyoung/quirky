@@ -708,6 +708,8 @@ importers:
         specifier: 0.4.1
         version: 0.4.1
 
+  src/packages/plugin-sdk: {}
+
   src/packages/process-host:
     devDependencies:
       '@types/node':

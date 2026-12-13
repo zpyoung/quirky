@@ -82,6 +82,8 @@ export type PluginListEntry = {
   error?: string
   isDev: boolean
   generation?: string
+  previousRevision?: string
+  paused?: boolean
   projectId?: string
   failedRevision?: string
   reloadError?: string
@@ -234,6 +236,8 @@ export async function buildPluginList(
           : {}),
         isDev: plugin.isDev,
         revision: plugin.revision,
+        previousRevision: plugin.previousRevision,
+        paused: plugin.paused,
         projectId: plugin.projectId,
         failedRevision: plugin.failedRevision,
         reloadError: plugin.reloadError,

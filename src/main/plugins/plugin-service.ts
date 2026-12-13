@@ -47,6 +47,7 @@ import { assertPluginWorkerCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { PluginPipelineRuns } from './plugin-pipeline-runs'
 import { commandsInvokeParams } from '../../shared/plugins/plugin-host-api'
+import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
 import { PluginGenerations } from './plugin-generation'
 import { PluginInstallationState } from './plugin-installation-state'
@@ -59,6 +60,7 @@ const SERVICE_PATH_RE = /^\/(?!\/)\S*$/
 
 export class PluginService {
   readonly options: PluginServiceOptions
+  readonly development: PluginDevelopmentState
   private readonly reloads = new PluginReloadCoordinator()
   private readonly generations = new PluginGenerations()
   private readonly registry = createPluginExtensionRegistry()
@@ -88,6 +90,7 @@ export class PluginService {
 
   constructor(options: PluginServiceOptions) {
     this.options = options
+    this.development = new PluginDevelopmentState(options.userDataPath)
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.serviceController = new PluginServiceController({
@@ -205,6 +208,7 @@ export class PluginService {
           api2: this.options.api2,
           projectId: this.options.projectId,
           previous: this.installed.discovered,
+          development: this.development,
           hostVersion: this.options.hostVersion
         })
       : []
@@ -245,6 +249,7 @@ export class PluginService {
     if (this.disposed) {
       return
     }
+    await this.saveSelections()
     this.housekeeping.sync({
       enabled,
       devPaths,
@@ -252,6 +257,16 @@ export class PluginService {
       refresh: () => void this.refresh()
     })
     this.notifyChanged(false)
+  }
+
+  private async saveSelections() {
+    for (const plugin of this.installed.discovered) {
+      if (!isInvalidDiscoveredPlugin(plugin) && this.canStartPluginWork(plugin)) {
+        await this.development.record(plugin).catch(() => {
+          plugin.reloadError = 'Failed to save development selection'
+        })
+      }
+    }
   }
 
   getDiscovered(): readonly DiscoveredPlugin[] {
@@ -489,6 +504,7 @@ export class PluginService {
     await this.workerController.reconcile(nextSpecs)
     await this.reconcileServices()
     this.publishRevisions()
+    await this.saveSelections()
   }
 
   private async reconcileServices(): Promise<void> {

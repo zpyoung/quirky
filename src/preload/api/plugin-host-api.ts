@@ -1,4 +1,8 @@
 import type {
+  PluginManageRequest,
+  PluginManageResult
+} from '../../shared/rpc-contract/plugins-params'
+import type {
   PluginPanelActionOutcome,
   PluginPanelEntry
 } from '../../shared/plugins/plugin-panel-bridge'
@@ -67,6 +71,8 @@ export type PluginHostListEntry = {
   projectId?: string
   revision?: string
   generation?: string
+  previousRevision?: string
+  paused?: boolean
   failedRevision?: string
   reloadError?: string
   official: boolean
@@ -211,6 +217,7 @@ export type PluginsApi = {
   remove: (args: { pluginKey: string }) => Promise<PluginHostListEntry[]>
   getLogs: (args: { pluginKey: string }) => Promise<PluginHostLogLine[]>
   /** Re-discovers after settings edits (feature flag, dev paths). */
+  manage?: (input: PluginManageRequest) => Promise<PluginManageResult>
   refresh: () => Promise<PluginHostListEntry[]>
   /** Opens an http, https or file link through the panel's own session (host consent applies). */
   openLink: (sessionToken: string, href: string) => Promise<PluginPanelActionOutcome>

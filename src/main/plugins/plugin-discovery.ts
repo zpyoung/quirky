@@ -3,6 +3,7 @@ import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import type { PluginDevelopmentState } from './plugin-development-state'
 import { PLUGIN_CONTENT_HASH_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
 import {
   PLUGIN_MANIFEST_FILENAME,
@@ -65,6 +66,8 @@ export type ValidDiscoveredPlugin = {
   failedRevision?: string
   reloadError?: string
   marker?: boolean
+  paused?: boolean
+  previousRevision?: string
   isDev: boolean
 }
 
@@ -278,6 +281,7 @@ type DiscoveryOptions = {
   hostVersion: string
   api2?: boolean
   projectId?: string
+  development?: PluginDevelopmentState
   previous?: readonly DiscoveredPlugin[]
 }
 
@@ -331,7 +335,11 @@ async function readDevelopmentPlugin(
   const previous = options.previous?.find(
     (p): p is ValidDiscoveredPlugin => !isInvalidDiscoveredPlugin(p) && p.devPath === devPath
   )
-  const invalid = (error: string, pluginKey = previous?.pluginKey) => ({
+  const saved = options.api2
+    ? await options.development?.read(devPath).catch(() => undefined)
+    : null
+  const expected = previous?.pluginKey ?? saved?.pluginKey
+  const invalid = (error: string, pluginKey = expected) => ({
     rootDir: devPath,
     pluginKey,
     isDev: true,
@@ -346,12 +354,16 @@ async function readDevelopmentPlugin(
   }
   let failedRevision: string | undefined
   try {
+    if (saved === undefined && options.development) {
+      return invalid('Invalid saved selection')
+    }
+    const pinned = options.development?.target(devPath, saved ?? null)
     const marker = options.api2 ? await readPluginReady(physical) : null
     failedRevision = marker?.hash
-    if (previous?.marker && !marker) {
+    if ((previous?.marker || saved?.marker) && !marker) {
       return invalid('build marker missing')
     }
-    if (previous && marker && previous.pluginKey !== marker.pluginKey) {
+    if (expected && marker && expected !== marker.pluginKey) {
       return invalid('linked plugin identity changed')
     }
     let plugin = marker ? null : await readManifestDir(devPath, options.hostVersion, true)
@@ -369,9 +381,20 @@ async function readDevelopmentPlugin(
     ) {
       return invalid('linked plugin identity changed')
     }
+    if (
+      saved &&
+      plugin &&
+      (plugin.pluginKey !== saved.pluginKey || plugin.manifest.pluginApi !== 2)
+    ) {
+      return invalid('linked plugin identity changed')
+    }
     if (!plugin || (plugin.manifest.pluginApi === 2 && options.api2)) {
-      const cache = join(dirname(options.pluginsDir), 'plugin-dev', developmentIdentity(physical))
-      const build = await snapshotPluginBuild({ root: physical, cache, marker })
+      const cache =
+        options.development?.cache(devPath) ??
+        join(dirname(options.pluginsDir), 'plugin-dev', developmentIdentity(physical))
+      const build = pinned
+        ? { path: join(cache, pinned), hash: pinned }
+        : await snapshotPluginBuild({ root: physical, cache, marker })
       failedRevision = build.hash
       plugin = await readManifestDir(build.path, options.hostVersion, true)
       if (isInvalidDiscoveredPlugin(plugin)) {
@@ -381,12 +404,14 @@ async function readDevelopmentPlugin(
         plugin.revision !== build.hash ||
         plugin.manifest.pluginApi !== 2 ||
         (marker && marker.pluginKey !== plugin.pluginKey) ||
-        (previous && previous.pluginKey !== plugin.pluginKey)
+        (expected && expected !== plugin.pluginKey)
       ) {
         return invalid('linked build identity mismatch')
       }
       plugin.contentHash = build.hash
       plugin.marker = !!marker
+      plugin.paused = !!pinned
+      plugin.previousRevision = saved?.active === build.hash ? saved.previous : saved?.active
     }
     plugin.devPath = devPath
     if (!options.api2 && plugin.manifest.pluginApi === 1) {
@@ -406,6 +431,34 @@ async function readDevelopmentPlugin(
           failedRevision,
           reloadError: 'Build verification failed. Check the manifest and rebuild.'
         }
+      }
+    }
+    if (saved && options.development) {
+      const cached = await readManifestDir(
+        join(options.development.cache(devPath), saved.active),
+        options.hostVersion,
+        true
+      )
+      if (
+        !isInvalidDiscoveredPlugin(cached) &&
+        cached.manifest.pluginApi === 2 &&
+        cached.revision === saved.active &&
+        cached.pluginKey === saved.pluginKey
+      ) {
+        return authorizeSource(
+          {
+            ...cached,
+            devPath,
+            marker: saved.marker,
+            paused: saved.paused,
+            contentHash: saved.active,
+            previousRevision: saved.previous,
+            failedRevision,
+            reloadError: 'Restored the last verified build.'
+          },
+          physical,
+          options
+        )
       }
     }
     return invalid('Invalid development build. Check .quirky/ready.json and quirky-plugin.json.')

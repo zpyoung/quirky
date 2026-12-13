@@ -1,3 +1,5 @@
+import { PluginManageParams } from '../../shared/rpc-contract/plugins-params'
+import { managePlugin } from '../plugins/plugin-management'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import type { Store } from '../persistence'
@@ -267,6 +269,9 @@ export function registerPluginHandlers(
 
   // Re-discover after settings edits (feature flag, dev paths) — the
   // renderer calls this right after updating those settings.
+  ipcMain.handle('plugins:manage', async (_event, input: unknown) =>
+    managePlugin(pluginService, PluginManageParams.parse(input))
+  )
   ipcMain.handle('plugins:refresh', async () => {
     await pluginService.refresh()
     return listPluginsForClients(pluginService)

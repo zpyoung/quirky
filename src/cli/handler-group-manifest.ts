@@ -1,3 +1,4 @@
+import { PLUGIN_COMMAND_SPECS } from './specs/plugin'
 import type { CommandHandler } from './dispatch'
 import { BROWSER_HANDLER_GROUPS } from './browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from './jira-handler-group'
@@ -24,6 +25,11 @@ export type HandlerGroup = {
 // Why: `keys` mirrors each group's exported record and is verified against the
 // real exports by handler-group-manifest.test.ts, so drift fails CI, not dispatch.
 export const HANDLER_GROUPS: readonly HandlerGroup[] = [
+  {
+    name: 'plugin',
+    keys: PLUGIN_COMMAND_SPECS.map((spec) => spec.path.join(' ')),
+    load: async () => (await import('./handlers/plugin.js')).PLUGIN_HANDLERS
+  },
   JIRA_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
