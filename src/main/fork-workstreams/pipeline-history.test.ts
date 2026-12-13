@@ -75,6 +75,31 @@ function query(book: WorkstreamRecordBook, project = 'folder:docs') {
     (p) => book.pipelineHistory(p)
   )
 }
+it('resolves worktree links only for the recorded member, owner host and project', async ({
+  onTestFinished
+}) => {
+  const { store, record } = setup(onTestFinished)
+  const book = new WorkstreamRecordBook(store, {})
+  record.anchorRepoId = 'repo'
+  const session = record.pipelineRun!.stages.brainstorm!.sessions[0]!
+  session.memberKey = 'worktree:repo::/linked'
+  await book.insert(record)
+  const resolve = (workspaceKey: `worktree:${string}`, hostId = 'local', project = 'repo') =>
+    book.resolveHistorySession(
+      { sessionWorkspace: async () => ({ workspaceKey, hostId }) },
+      project,
+      'a',
+      's1'
+    )
+  expect(await resolve('worktree:repo::/linked')).toMatchObject({
+    worktreeId: 'repo::/linked',
+    sessionId: 's1'
+  })
+  expect(await resolve('worktree:repo::/other')).toBeNull()
+  expect(await resolve('worktree:repo::/linked', 'peer')).toBeNull()
+  expect(await resolve('worktree:repo::/linked', 'local', 'other')).toBeNull()
+})
+
 it('records retries before replacement, survives archival and resumes after an interrupted acknowledgment', async ({
   onTestFinished
 }) => {

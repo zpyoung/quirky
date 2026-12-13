@@ -51,6 +51,8 @@ it('keeps serving the verified worker during preparation, drops superseded start
   const consents: Record<string, string> = {}
   const started = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
+  const revoking = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
   const disposed: string[] = []
   const factory = vi.fn<PluginWorkerFactory>(async ({ rootDir, mainEntry, executeHostCall }) => {
     const code = await readFile(join(rootDir, mainEntry), 'utf8')
@@ -58,6 +60,11 @@ it('keeps serving the verified worker during preparation, drops superseded start
       expect(await executeHostCall('storage.get', { key: 'secret' })).toMatchObject({ ok: false })
       started.resolve()
       await release.promise
+    }
+    if (code === 'D') {
+      revoking.resolve()
+      await resume.promise
+      expect(await executeHostCall('storage.get', { key: 'secret' })).toMatchObject({ ok: false })
     }
     if (code === 'broken') {
       throw new Error('invalid export')
@@ -174,10 +181,26 @@ it('keeps serving the verified worker during preparation, drops superseded start
         failedRevision: broken
       })
       expect(await restarted.invokeCommand(pluginKey, 'run')).toBe('C')
+      const panel = await restarted.panels.open('owner', pluginKey, 'home')
+      await publish(root, 'D')
+      const preparing = restarted.refresh()
+      await revoking.promise
       delete consents[initial.grantKey!]
-      await restarted.refresh()
+      const revoked = restarted.reconcileActivationState()
+      resume.resolve()
+      await Promise.all([preparing, revoked])
+      expect(restarted.panels.isCurrent('owner', panel!.sessionToken)).toBe(false)
+      expect(restarted.findValidPlugin(pluginKey)?.revision).toBe(revision)
+      expect(JSON.parse(await readFile(activeFile, 'utf8')).active).toBe(revision)
+      const logs = restarted
+        .getLogs(pluginKey)
+        .map(({ line }) => line)
+        .join(' ')
+      expect(logs).toContain('stale_generation')
+      expect(logs).not.toContain(base)
       await expect(restarted.invokeCommand(pluginKey, 'run')).rejects.toThrow('not enabled')
     } finally {
+      resume.resolve()
       await restarted.dispose()
     }
   } finally {

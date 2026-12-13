@@ -1,3 +1,4 @@
+import type { RunSessionTarget } from '../../shared/plugins/plugin-host-api'
 import type { WorkflowPorts } from './plugin-workflows'
 import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
 import type { CurrentRun } from './plugin-pipeline-runs'
@@ -17,7 +18,7 @@ export type PluginServiceOptions = {
     project: string,
     runId: string,
     sessionId: string
-  ) => Promise<{ sessionId: string; folderId: string; agent: string } | null>
+  ) => Promise<RunSessionTarget | null>
   pipelineHistory?: (projectId: string) => { runs: HistoryRun[]; degraded: boolean }
   currentRuns?: (projectId: string) => CurrentRun[]
   isPluginSystemEnabled: () => boolean

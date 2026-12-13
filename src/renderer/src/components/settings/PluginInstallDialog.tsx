@@ -1,3 +1,4 @@
+import type { PluginManageResult } from '../../../../shared/rpc-contract/plugins-params'
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { PluginHostInstallSource } from '../../../../preload/api-types'
@@ -21,6 +22,7 @@ type PluginInstallDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onInstall: (source: PluginHostInstallSource) => Promise<void>
+  onApplied?: (key: string) => Promise<void>
 }
 
 function installValidationMessage(reason: string): string {
@@ -51,7 +53,8 @@ function installValidationMessage(reason: string): string {
 export function PluginInstallDialog({
   open,
   onOpenChange,
-  onInstall
+  onInstall,
+  onApplied
 }: PluginInstallDialogProps): React.JSX.Element {
   const [kind, setKind] = useState<'local-path' | 'git'>('local-path')
   const [localPath, setLocalPath] = useState('')
@@ -59,7 +62,13 @@ export function PluginInstallDialog({
   const [error, setError] = useState<string | null>(null)
   const [installing, setInstalling] = useState(false)
 
-  const submit = async (): Promise<void> => {
+  const [preview, setPreview] = useState<PluginManageResult | null>(null)
+  const manage = window.api?.plugins?.manage
+  const close = () => {
+    setPreview(null)
+    onOpenChange(false)
+  }
+  const submit = async (mode: 'preview' | 'link' | 'apply' = 'apply'): Promise<void> => {
     const parsed = parsePluginInstallSource(kind, kind === 'git' ? gitUrl : localPath)
     if (!parsed.ok) {
       setError(installValidationMessage(parsed.reason))
@@ -68,8 +77,42 @@ export function PluginInstallDialog({
     setError(null)
     setInstalling(true)
     try {
-      await onInstall(parsed.source)
+      if (!manage || !onApplied || (mode === 'apply' && !preview)) {
+        await onInstall(parsed.source)
+        return
+      }
+      const source =
+        parsed.source.kind === 'git'
+          ? parsed.source
+          : { kind: 'folder' as const, path: parsed.source.path }
+      if (mode === 'preview') {
+        setPreview(await manage({ action: 'preview', source }))
+        return
+      }
+      if (!preview?.hash) {
+        throw new Error('Missing preview')
+      }
+      const target = {
+        pluginKey: preview.pluginKey,
+        expectedGeneration: preview.generation,
+        hash: preview.hash
+      }
+      const result = await manage(
+        mode === 'link' && source.kind === 'folder'
+          ? { action: 'link', path: source.path, ...target }
+          : {
+              action: 'apply',
+              source: source.kind === 'folder' ? source : { ...source, ref: preview.commit ?? '' },
+              ...target
+            }
+      )
+      if (result.conflict) {
+        throw new Error('Preview expired')
+      }
+      setPreview(null)
+      await onApplied(result.pluginKey)
     } catch (cause) {
+      setPreview(null)
       console.warn('[plugins] installation failed:', cause)
       setError(pluginInstallErrorMessage(cause))
     } finally {
@@ -78,7 +121,7 @@ export function PluginInstallDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => !installing && onOpenChange(nextOpen)}>
+    <Dialog open={open} onOpenChange={(nextOpen) => !installing && !nextOpen && close()}>
       <DialogContent surface="security" scrollable className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
@@ -101,6 +144,10 @@ export function PluginInstallDialog({
           <Tabs
             value={kind}
             onValueChange={(value) => {
+              if (installing) {
+                return
+              }
+              setPreview(null)
               setKind(value as 'local-path' | 'git')
               setError(null)
             }}
@@ -129,7 +176,11 @@ export function PluginInstallDialog({
                 id="plugin-local-path"
                 className="font-mono text-xs"
                 value={localPath}
-                onChange={(event) => setLocalPath(event.target.value)}
+                disabled={installing}
+                onChange={(event) => {
+                  setPreview(null)
+                  setLocalPath(event.target.value)
+                }}
                 placeholder={translate(
                   'auto.components.settings.PluginInstallDialog.localPlaceholder',
                   '/Users/you/plugins/my-plugin or C:\\Users\\you\\plugins\\my-plugin'
@@ -157,7 +208,11 @@ export function PluginInstallDialog({
                 id="plugin-git-url"
                 className="font-mono text-xs"
                 value={gitUrl}
-                onChange={(event) => setGitUrl(event.target.value)}
+                disabled={installing}
+                onChange={(event) => {
+                  setPreview(null)
+                  setGitUrl(event.target.value)
+                }}
                 placeholder={translate(
                   'auto.components.settings.PluginInstallDialog.gitPlaceholder',
                   'https://git.example/acme/quirky-notes#v0.1.0'
@@ -174,21 +229,50 @@ export function PluginInstallDialog({
               </p>
             </TabsContent>
           </Tabs>
+          {preview ? (
+            <div
+              role="status"
+              className="space-y-1 break-all rounded-md border bg-muted/40 p-3 font-mono text-xs"
+            >
+              <p>{preview.pluginKey}</p>
+              {preview.commit ? <p>Git · {preview.commit}</p> : null}
+              <p>SHA-256 · {preview.hash}</p>
+            </div>
+          ) : null}
           {error ? (
             <p id="plugin-install-error" className="text-xs text-destructive">
               {error}
             </p>
           ) : null}
           <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={installing}
-              onClick={() => onOpenChange(false)}
-            >
+            <Button type="button" variant="ghost" size="sm" disabled={installing} onClick={close}>
               {translate('auto.components.settings.PluginInstallDialog.cancel', 'Cancel')}
             </Button>
+            {manage && onApplied && !preview ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={installing}
+                onClick={() => void submit('preview')}
+              >
+                {translate(
+                  'auto.components.settings.PluginInstallDialog.previewApi',
+                  'Preview API 2'
+                )}
+              </Button>
+            ) : null}
+            {preview && kind === 'local-path' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={installing}
+                onClick={() => void submit('link')}
+              >
+                {translate('auto.components.settings.PluginInstallDialog.link', 'Link folder')}
+              </Button>
+            ) : null}
             <Button type="submit" size="sm" className="w-31" disabled={installing}>
               {installing ? <Loader2 className="animate-spin" /> : null}
               {installing

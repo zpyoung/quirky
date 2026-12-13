@@ -1,3 +1,5 @@
+import { buildPlugin } from '../../src/cli/plugin-build'
+import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { pairMobileClient } from './helpers/paired-mobile-client'
@@ -93,6 +95,23 @@ test('a paired desktop renders a host plugin and relays calls and pushes over it
 
 async function historyHost(base: string, pairingScope: 'mobile' | 'runtime') {
   const { root } = await buildPilot(base)
+  if (pairingScope === 'mobile') {
+    const worker = join(root, 'src', 'worker.ts')
+    const source = await readFile(worker, 'utf8')
+    await writeFile(
+      worker,
+      source
+        .replace(
+          'return ctx.pipelines.runs.list',
+          'const begin=performance.now(); return ctx.pipelines.runs.list'
+        )
+        .replace(
+          'cursor: cursor(input) })',
+          'cursor: cursor(input) }).then(page => ({...page, hostQueryMs:performance.now()-begin}))'
+        )
+    )
+    await buildPlugin(root, '1.0.0')
+  }
   const host = await launchHeadlessPairedRuntimeHost({
     pairingScope,
     extraEnv: pilotEnv,
@@ -146,7 +165,7 @@ test('a paired phone reads Run History over one leased connection and cannot sav
       const request = async (id: string, method: string, params: unknown) => {
         socket.send(id, method, params)
         const frame = () => socket.frames.find((f) => f.id === id)
-        await expect.poll(frame, { timeout: 15000 }).toMatchObject({ ok: true })
+        await expect.poll(frame, { timeout: 15000, intervals: [5] }).toMatchObject({ ok: true })
         return frame()?.result
       }
       expect(await request('catalog', 'plugins.mobile.catalog', {})).toContainEqual(
@@ -170,7 +189,17 @@ test('a paired phone reads Run History over one leased connection and cannot sav
           action: 'commands.invoke',
           params: { id }
         })
+      const start = performance.now()
       const result = await call('history.list')
+      const roundTripMs = performance.now() - start
+      const queryMs = z
+        .object({
+          outcome: z.object({ value: z.object({ result: z.object({ hostQueryMs: z.number() }) }) })
+        })
+        .parse(result).outcome.value.result.hostQueryMs
+      console.log(
+        JSON.stringify({ queryMs, roundTripMs, transportAndDispatchMs: roundTripMs - queryMs })
+      )
       expect(result, JSON.stringify(result)).toMatchObject({
         outcome: {
           ok: true,

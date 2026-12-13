@@ -144,7 +144,9 @@ export function PluginSettingsRow({
   onRollbackRequest,
   onRemoveRequest
 }: PluginSettingsRowProps): React.JSX.Element {
-  const manage = async (action: 'pause' | 'resume' | 'reload' | 'rollback' | 'unlink') => {
+  const manage = async (
+    action: 'pause' | 'resume' | 'reload' | 'rollback' | 'unlink' | 'update' | 'untrack'
+  ) => {
     try {
       const result = await window.api.plugins.manage?.({
         action,
@@ -379,6 +381,33 @@ export function PluginSettingsRow({
                     </DropdownMenuItem>
                   ))
                 : null}
+              {plugin.pluginApi === 2 &&
+              !plugin.isDev &&
+              !plugin.bundled &&
+              plugin.source?.kind !== 'marketplace' &&
+              plugin.generation ? (
+                <DropdownMenuItem onSelect={() => void manage('rollback')}>
+                  <RotateCcw />
+                  {translate('auto.components.settings.PluginSettingsRow.rollback', 'Roll back')}
+                </DropdownMenuItem>
+              ) : null}
+              {plugin.tracking && plugin.generation ? (
+                <>
+                  <DropdownMenuItem onSelect={() => void manage('update')}>
+                    <RefreshCw />
+                    {translate(
+                      'auto.components.settings.PluginInstallDialog.update',
+                      'Update signed release'
+                    )}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void manage('untrack')}>
+                    {translate(
+                      'auto.components.settings.PluginInstallDialog.untrack',
+                      'Stop tracking'
+                    )}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
               {plugin.source?.kind === 'marketplace' ? (
                 <DropdownMenuItem onSelect={() => onRollbackRequest(plugin.pluginKey)}>
                   <RotateCcw />

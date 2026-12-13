@@ -1,3 +1,4 @@
+import type { PluginLogBuffer } from './plugin-log-buffer'
 import type { PluginDevelopmentState } from './plugin-development-state'
 import type { PluginPanelController } from './plugin-panel-controller'
 import { randomUUID } from 'node:crypto'
@@ -33,6 +34,7 @@ export class PluginReloadCoordinator {
     next: DiscoveredPlugin[]
     signal: AbortSignal
     workers: PluginWorkerController
+    logs: PluginLogBuffer
     development?: PluginDevelopmentState
     panels?: PluginPanelController
     services?: PluginServiceController
@@ -49,6 +51,7 @@ export class PluginReloadCoordinator {
       plugin: ValidDiscoveredPlugin
       previous: ValidDiscoveredPlugin
       index: number
+      report: (errorCode?: string) => void
     }[] = []
     const reject = (
       index: number,
@@ -109,44 +112,110 @@ export class PluginReloadCoordinator {
           continue
         }
         plugin.generation = randomUUID()
-        try {
-          const candidate = plugin.manifest.main
-            ? await input.workers.prepare(plugin, signal)
-            : undefined
-          let services: Awaited<ReturnType<PluginServiceController['prepare']>> | undefined
+        const started = performance.now()
+        const phases: Record<string, number> = {}
+        const report = (errorCode?: string) => {
+          input.logs.append(
+            plugin.pluginKey,
+            errorCode ? 'warn' : 'info',
+            JSON.stringify({
+              action: 'reload',
+              outcome: errorCode ? 'rejected' : 'published',
+              errorCode,
+              origin: plugin.isDev ? 'linked' : plugin.tracking ? 'tracked' : 'installed',
+              active: previous.revision?.slice(0, 12),
+              candidate: plugin.revision?.slice(0, 12),
+              generation: plugin.generation,
+              pending: input.workers.pending(plugin.pluginKey),
+              phases,
+              elapsed: Math.round(performance.now() - started)
+            })
+          )
+        }
+        let failed: string | undefined
+        const phase = async <T>(name: string, run: () => Promise<T> | undefined) => {
+          const start = performance.now()
           try {
-            await input.panels?.preflight(plugin, previous, signal)
-            await input.migrate?.(plugin, signal)
-            if (plugin.manifest.contributes.services?.length) {
-              if (!approved(plugin) || !input.services) {
-                throw new Error('stale_generation')
-              }
-              services = await input.services.prepare(
-                plugin,
-                signal,
-                () => current(previous.pluginKey) === previous && approved(previous)
-              )
+            if (signal.aborted || !approved(plugin)) {
+              throw new Error('stale_generation')
             }
-            const selection = await input.development?.prepareSelection(plugin)
-            candidates.push({ candidate, services, plugin, previous, index, selection })
-          } catch {
-            await services?.discard()
-            await candidate?.discard()
+            return await run()
+          } catch (error) {
+            failed ??= name
+            throw error
+          } finally {
+            phases[name] = Math.round(performance.now() - start)
+          }
+        }
+        let candidate: Prepared | undefined
+        let services: Awaited<ReturnType<PluginServiceController['prepare']>> | undefined
+        const prepareServices = async () => {
+          if (!input.services) {
+            throw new Error('service_unavailable')
+          }
+          services = await input.services.prepare(
+            plugin,
+            signal,
+            () => current(previous.pluginKey) === previous && approved(previous)
+          )
+        }
+        const declared = plugin.manifest.contributes.services
+        const parallel =
+          declared?.length &&
+          !plugin.manifest.requires?.records &&
+          declared.every((s) => s.prepareSafe && s.port === 'auto') &&
+          (previous.manifest.contributes.services ?? []).every((s) => s.prepareSafe)
+        try {
+          const results = await Promise.allSettled([
+            phase('worker', async () => {
+              if (plugin.manifest.main) {
+                candidate = await input.workers.prepare(plugin, signal)
+              }
+            }),
+            phase('panel', () => input.panels?.preflight(plugin, previous, signal)),
+            parallel && phase('service', prepareServices)
+          ])
+          if (results.some((result) => result.status === 'rejected')) {
+            throw new Error('prepare_failed')
+          }
+          await phase('schema', () => input.migrate?.(plugin, signal))
+          if (declared?.length && !parallel) {
+            await phase('service', prepareServices)
+          }
+          const selection = await phase('selection', () =>
+            input.development?.prepareSelection(plugin)
+          )
+          candidates.push({ candidate, services, plugin, previous, index, selection, report })
+        } catch {
+          report(signal.aborted ? 'stale_generation' : failed)
+          await Promise.all([services?.discard(), candidate?.discard()])
+          if (failed === 'worker') {
+            reject(index, previous, plugin)
+          } else {
             next[index] = {
               ...previous,
               failedRevision: plugin.revision,
               reloadError: 'Preparation failed. Check the panel, service health, schema and quota.'
             }
           }
-        } catch {
-          reject(index, previous, plugin)
         }
       }
       if (signal.aborted) {
+        for (const item of candidates) {
+          item.report('stale_generation')
+        }
         return false
       }
       this.preparing = false
-      for (const { selection, candidate, services, plugin, previous, index } of candidates) {
+      for (const {
+        selection,
+        candidate,
+        services,
+        plugin,
+        previous,
+        index,
+        report
+      } of candidates) {
         if (
           !approved(plugin) ||
           current(plugin.pluginKey) !== previous ||
@@ -154,8 +223,10 @@ export class PluginReloadCoordinator {
           (candidate ? !candidate.publish(selection?.publish) : selection && !selection.publish())
         ) {
           reject(index, previous, plugin)
+          report('publication_failed')
         } else {
           services?.publish()
+          report()
         }
       }
       input.commit()

@@ -277,6 +277,45 @@ export function assertOrchestrator(workstream: Workstream, caller: PipelineCalle
   }
 }
 
+// An awaited gate can outlive its run. Apply the same check in the
+// serialized mutation, and on fresh reads used to open subsequent stages.
+export function bindAdvanceToRun(
+  ctx: PipelineRuntimeContext,
+  workstreamId: string,
+  runId: string
+): PipelineRuntimeContext {
+  const source = ctx.deps.workstreams
+  const check = (record: Workstream) => {
+    if (
+      record.id === workstreamId &&
+      (record.pipelineRun?.id !== runId || record.archivedAt !== null)
+    ) {
+      throw workstreamError('pipeline_not_active', 'The pipeline changed during this gate.')
+    }
+  }
+  return {
+    ...ctx,
+    deps: {
+      ...ctx.deps,
+      workstreams: {
+        ...source,
+        activeIds: () => source.activeIds(),
+        get(id) {
+          const value = source.get(id)
+          check(value.workstream)
+          return value
+        },
+        mutate(id, change) {
+          return source.mutate(id, (draft) => {
+            check(draft)
+            change(draft)
+          })
+        }
+      }
+    }
+  }
+}
+
 export function requireActiveStage(
   workstream: Workstream,
   stageId: string | undefined

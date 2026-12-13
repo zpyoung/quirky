@@ -11779,6 +11779,11 @@
           "add": "Añadir ruta"
         },
         "PluginInstallDialog": {
+          "previewApi": "Vista previa de API 2",
+          "link": "Vincular carpeta",
+          "keepData": "¿Quitar {{value0}} de este equipo? Se conservarán las preferencias y los registros del proyecto. Para borrarlos, desactiva el complemento y selecciona Eliminar datos del complemento antes de quitarlo.",
+          "update": "Actualizar versión firmada",
+          "untrack": "Dejar de seguir",
           "localRequired": "Introduce la ruta de la carpeta del plugin.",
           "gitUrlRequired": "Introduce una URL de repositorio.",
           "gitUrlInvalid": "Usa una URL de Git HTTPS o SSH. No se permiten protocolos auxiliares ejecutables de Git.",

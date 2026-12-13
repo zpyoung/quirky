@@ -8,7 +8,8 @@ import type { WorkstreamStore } from './workstream-store'
 import type { WorkstreamPorts } from './workstream-service-ports'
 
 import { PipelineHistoryStore, type ReadPipelineUsage } from './pipeline-history-store'
-import { queueHistory, historyProject } from './pipeline-history-delta'
+import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import { queueHistory, historyDigest, historyProject } from './pipeline-history-delta'
 const ACTIVITY_CAP = 500
 
 export function holdsWorkspace(
@@ -40,6 +41,7 @@ export class WorkstreamRecordBook {
 
   private readonly history: PipelineHistoryStore
   private readonly readUsage?: ReadPipelineUsage
+  private readonly usageVersions = new Map<string, number>()
   private readonly capturing = new Set<string>()
   private readonly dirty = new Set<string>()
   constructor(
@@ -116,19 +118,29 @@ export class WorkstreamRecordBook {
     }
     const location = await ports.sessionWorkspace(sessionId)
     const stream = this.requireOwned(run.workstreamId)
+    if (!location || location.hostId !== this.hostId || historyProject(stream) !== project) {
+      return null
+    }
+    const { workspaceKey, hostId } = location
+    const member = session.memberId === historyDigest([hostId, workspaceKey])
+    const home = stream.home.hostId === hostId && stream.home.workspaceKey === workspaceKey
     if (
-      !location ||
-      location.hostId !== stream.home.hostId ||
-      location.workspaceKey !== stream.home.workspaceKey ||
-      !location.workspaceKey.startsWith('folder:')
+      !home &&
+      !member &&
+      !(stream.oneOff?.hostId === hostId && stream.oneOff.workspaceKey === workspaceKey)
     ) {
       return null
     }
-    return {
-      agent: session.agent,
-      sessionId,
-      folderId: location.workspaceKey.slice('folder:'.length)
+    const target = { agent: session.agent, sessionId }
+    if (workspaceKey.startsWith('folder:')) {
+      return home || workspaceKey === project
+        ? { ...target, folderId: workspaceKey.slice('folder:'.length) }
+        : null
     }
+    const worktreeId = workspaceKey.slice('worktree:'.length)
+    return workspaceKey.startsWith('worktree:') && getRepoIdFromWorktreeId(worktreeId) === project
+      ? { ...target, worktreeId }
+      : null
   }
 
   pipelineHistory(project: string) {
@@ -158,6 +170,7 @@ export class WorkstreamRecordBook {
       .capture(project, id, read)
       .then((changed) => {
         if (changed) {
+          this.usageVersions.set(id, (this.usageVersions.get(id) ?? 0) + 1)
           this.publish(id)
         }
       })
@@ -202,7 +215,8 @@ export class WorkstreamRecordBook {
             {
               workstreamId: record.id,
               run: record.pipelineRun,
-              sequence: record.pipelineHistory?.sequence
+              sequence:
+                (record.pipelineHistory?.sequence ?? 0) + (this.usageVersions.get(record.id) ?? 0)
             }
           ]
         : []

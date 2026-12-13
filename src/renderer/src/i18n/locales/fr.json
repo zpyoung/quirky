@@ -11900,6 +11900,11 @@
           "add": "Ajouter un chemin"
         },
         "PluginInstallDialog": {
+          "previewApi": "Aperçu de l’API 2",
+          "link": "Lier le dossier",
+          "keepData": "Retirer {{value0}} de cet ordinateur ? Les préférences et les données du projet sont conservées. Pour les effacer, désactivez le module et choisissez Supprimer les données du module avant le retrait.",
+          "update": "Mettre à jour la version signée",
+          "untrack": "Arrêter le suivi",
           "localRequired": "Saisissez le chemin du dossier du plugin.",
           "gitUrlRequired": "Saisissez une URL de dépôt.",
           "gitUrlInvalid": "Utilisez une URL Git HTTPS ou SSH. Les protocoles de helper Git exécutables ne sont pas autorisés.",

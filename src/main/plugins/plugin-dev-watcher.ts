@@ -206,7 +206,7 @@ export class PluginDevWatcher {
               (event.type === 'delete' && event.path === resolve(path, '.quirky'))
           )
         ) {
-          this.scheduleRefresh(refresh)
+          this.scheduleRefresh(refresh, markerOnly ? 40 : 300)
         }
       },
       options,
@@ -236,13 +236,13 @@ export class PluginDevWatcher {
     }
   }
 
-  private scheduleRefresh(refresh: () => void): void {
+  private scheduleRefresh(refresh: () => void, delay = 300): void {
     if (this.refreshTimer) {
       clearTimeout(this.refreshTimer)
     }
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null
       refresh()
-    }, 300)
+    }, delay)
   }
 }

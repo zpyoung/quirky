@@ -25,7 +25,7 @@ import { Button } from '@/components/ui/button'
 import { runSessionResult } from '../../../../shared/plugins/plugin-host-api'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../shared/execution-host'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
+import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
 
 type PluginPanelProps = {
   tabKey: string
@@ -128,10 +128,15 @@ export function PluginPanelSurface({
           return { ok: false, code: 'unavailable', error: 'Session unavailable' }
         }
         const executionHostId = client?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-        const workspace = folderWorkspaceKey(target.folderId)
-        activateWorkspaceKey(workspace, executionHostId)
+        const workspace =
+          'folderId' in target
+            ? folderWorkspaceKey(target.folderId)
+            : worktreeWorkspaceKey(target.worktreeId)
+        if (!activateWorkspaceKey(workspace, executionHostId)) {
+          return { ok: false, code: 'unavailable', error: 'Session unavailable' }
+        }
         openStructuredAgentSessionProvisionalTab({
-          worktreeId: workspace,
+          worktreeId: 'worktreeId' in target ? target.worktreeId : workspace,
           executionHostId,
           sessionId: target.sessionId,
           agent: target.agent
