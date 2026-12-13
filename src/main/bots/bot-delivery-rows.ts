@@ -32,6 +32,9 @@ export type BotDeliveryRow = {
   sessionId: string | null
   /** The host operation id the last attempt sent under; null for a new chat's first prompt. */
   operationId: string | null
+  /** Who the last attempt went to, saved before it left, so its receipt is asked of the right
+   *  record even when the host's own is gone. */
+  receiver: 'claude' | 'mercury' | null
   leaseOwner: string | null
   leaseUntil: number | null
   receipt: BotDeliveryReceipt | null
@@ -95,6 +98,8 @@ export function readBotDeliveryRow(raw: unknown): BotDeliveryRow | null {
     submissionId: String(get('submission_id')),
     sessionId: text('session_id'),
     operationId: text('operation_id'),
+    receiver:
+      get('receiver') === 'claude' ? 'claude' : get('receiver') === 'mercury' ? 'mercury' : null,
     leaseOwner: text('lease_owner'),
     leaseUntil: get('lease_until_ms') === null ? null : num('lease_until_ms'),
     receipt: receipt.success ? receipt.data : null,

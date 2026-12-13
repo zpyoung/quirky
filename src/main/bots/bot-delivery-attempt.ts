@@ -7,7 +7,11 @@ export type BotDeliveryAttempt = {
   operationId: string
   /** Persists that this attempt may now reach `sessionId` under `clientMessageId` (null for a new
    *  chat's first prompt); false stops it before anything leaves. */
-  dispatching(sessionId: string, clientMessageId: string | null): boolean
+  dispatching(
+    sessionId: string,
+    clientMessageId: string | null,
+    receiver: 'claude' | 'mercury'
+  ): boolean
 }
 
 /** How one delivery went. Only `delivered` reached the agent; its wake is charged on acceptance. */
@@ -32,6 +36,13 @@ export type BotDeliverOutcome =
 export class BotTurnBusyError extends Error {
   constructor() {
     super('Another turn is running on this Mercury profile.')
+  }
+}
+
+/** A launch failed before the host recorded the chat, in this process: nothing was sent. */
+export class BotLaunchNotStartedError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause))
   }
 }
 

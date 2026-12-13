@@ -8,7 +8,6 @@ import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queue
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat, launchStructuredHostChat } from '../agent-launch/host-chat-launch'
 import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
-import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 import {
   mercuryAdmissionFor,
   takeMercuryTurnBusy
@@ -20,8 +19,8 @@ import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
-import { botReceiptFromJournal } from './bot-delivery-receipts'
-import { BotTurnBusyError } from './bot-delivery-attempt'
+import { botReceiptFromEvidence } from './bot-delivery-receipts'
+import { BotLaunchNotStartedError, BotTurnBusyError } from './bot-delivery-attempt'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 
@@ -113,17 +112,25 @@ export function createBotChatLauncher(
     mintSessionId: (agent = 'claude') => createStructuredAgentSessionId(agent, randomUUID),
     launch: async (args) => {
       const { home, sessionId, prompt, model, title, beforePrompt, agent = 'claude' } = args
-      const launched =
-        agent === 'claude'
-          ? await launchClaudeBotChat({ home, sessionId, prompt, model, beforePrompt })
-          : await launchStructuredHostChat(runtime, {
-              agent,
-              workspaceKey: home.workspaceKey,
-              sessionId,
-              // the seed goes below under the delivery's own operation id, so a lost answer is
-              // settled by its receipt; a review seed also passes its fence there
-              prompt: ''
-            })
+      let launched: { tabId: string | null }
+      try {
+        launched =
+          agent === 'claude'
+            ? await launchClaudeBotChat({ home, sessionId, prompt, model, beforePrompt })
+            : await launchStructuredHostChat(runtime, {
+                agent,
+                workspaceKey: home.workspaceKey,
+                sessionId,
+                // the seed goes below under the delivery's own operation id, so a lost answer is
+                // settled by its receipt; a review seed also passes its fence there
+                prompt: ''
+              })
+      } catch (error) {
+        // checked right after our own call failed, so no later create can still land
+        throw getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) == null
+          ? new BotLaunchNotStartedError(error)
+          : error
+      }
       if (agent !== 'claude' || beforePrompt) {
         const seeded = await send(sessionId, prompt, beforePrompt, args.operationId)
         if (seeded === 'busy') {
@@ -145,24 +152,27 @@ export function createBotChatLauncher(
       return launched
     },
     send,
-    receipt: async (sessionId, clientMessageId) => {
+    receipt: async (sessionId, clientMessageId, receiver) => {
       const host = await installedHost(runtime)
-      if (host.deps.store.getRecord(sessionId) === null) {
-        // the chat's record is written before anything is sent into it
-        return { state: 'absent' }
-      }
-      const submissions = (await host.conversationJournal(sessionId)).submissions()
+      const hostRecord = host.deps.store.getRecord(sessionId) !== null
+      const submissions = hostRecord
+        ? (await host.conversationJournal(sessionId)).submissions()
+        : []
       const submission =
         clientMessageId === null
           ? submissions[0]
           : submissions.find((entry) => entry.clientMessageId === clientMessageId)
-      return botReceiptFromJournal(
+      // Mercury is asked by the stable id the attempt went out under, whatever the host still holds
+      const asked = clientMessageId ?? submission?.clientMessageId ?? null
+      return botReceiptFromEvidence({
+        receiver,
+        hostRecord,
         submission,
-        submission && host.sessionAgent(sessionId) === MERCURY_SUPERVISOR_AGENT
-          ? await mercuryAdmissionFor(sessionId, submission.clientMessageId)
-          : null,
-        clientMessageId === null
-      )
+        mercury:
+          receiver === 'mercury' && asked !== null
+            ? await mercuryAdmissionFor(sessionId, asked)
+            : undefined
+      })
     },
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')

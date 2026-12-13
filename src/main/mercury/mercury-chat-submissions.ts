@@ -142,7 +142,11 @@ export class MercuryChatSubmissions {
     if (admission.admissionId && receipt) {
       return { state: 'admitted', submissionId, receipt }
     }
-    if (admission.admissionId) {
+    if (
+      admission.admissionId &&
+      admission.executionGeneration !== null &&
+      admission.authorityEpoch !== null
+    ) {
       return {
         state: 'admitted',
         submissionId,
@@ -150,8 +154,8 @@ export class MercuryChatSubmissions {
           admissionId: admission.admissionId,
           status: admission.state === 'submitting' ? 'queued' : admission.state,
           outcome: admission.outcome,
-          executionGeneration: admission.executionGeneration ?? 0,
-          authorityEpoch: admission.authorityEpoch ?? 0,
+          executionGeneration: admission.executionGeneration,
+          authorityEpoch: admission.authorityEpoch,
           sequence: null,
           resultText: null,
           unknownExecution: false
