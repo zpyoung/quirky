@@ -37,6 +37,10 @@ type LoadedPluginPanel = {
 }
 
 export class PluginPanelController {
+  private readonly checks = new Map<
+    string,
+    (key: string, id: string, html: string, signal: AbortSignal) => Promise<void>
+  >()
   private readonly sessions = new PluginPanelSessions()
   private readonly boundOwnerSignals = new WeakSet<AbortSignal>()
   private readonly panelAdmission: PluginPanelCallAdmission
@@ -142,7 +146,38 @@ export class PluginPanelController {
     )
   }
 
+  bindPreflight(
+    ownerKey: string,
+    check: (key: string, id: string, html: string, signal: AbortSignal) => Promise<void>
+  ) {
+    this.checks.set(ownerKey, check)
+  }
+  async preflight(
+    plugin: ValidDiscoveredPlugin,
+    previous: ValidDiscoveredPlugin,
+    signal: AbortSignal
+  ) {
+    for (const { id, entry } of plugin.manifest.contributes.panels) {
+      const hash = plugin.panelRevisions?.get(id)
+      if (hash && hash === previous.panelRevisions?.get(id)) {
+        continue
+      }
+      for (const [owner, check] of this.checks) {
+        if (!this.sessions.forOwner(owner, plugin.pluginKey, id)) {
+          continue
+        }
+        signal.throwIfAborted()
+        const html = await readContainedPluginArtifactText(
+          plugin.rootDir,
+          entry,
+          PLUGIN_PANEL_ENTRY_MAX_BYTES
+        )
+        await check(plugin.pluginKey, id, buildPluginPanelShellHtml(html), signal)
+      }
+    }
+  }
   revokeOwner(ownerKey: string): void {
+    this.checks.delete(ownerKey)
     this.sessions.revokeOwner(ownerKey)
   }
 
@@ -159,6 +194,7 @@ export class PluginPanelController {
   }
 
   revokeAll(): void {
+    this.checks.clear()
     this.sessions.clear()
     this.panelAdmission.clear()
   }

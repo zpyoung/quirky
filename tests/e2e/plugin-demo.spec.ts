@@ -344,6 +344,18 @@ test.describe('API 2 development project', () => {
       await expect
         .poll(invoke)
         .toMatchObject({ runs: [{ status: 'running' }, { status: 'stopped' }] })
+      const goodPanel = await readFile(ui, 'utf8')
+      await writeFile(
+        ui,
+        `${goodPanel}<script>throw new Error("fixture failed to render")</script>`
+      )
+      const rejected = await buildPlugin(root, '1.0.0')
+      await expect
+        .poll(async () => (await status())?.failedRevision, { timeout: 15000 })
+        .toBe(rejected.hash)
+      await expect(frame.getByText(/Recent runs/)).toBeVisible()
+      await expect(invoke()).resolves.toMatchObject({ build: 2 })
+      await writeFile(ui, goodPanel)
       await writeFile(worker, 'export default {prepare(){}}')
       const broken = await buildPlugin(root, '1.0.0')
       await expect

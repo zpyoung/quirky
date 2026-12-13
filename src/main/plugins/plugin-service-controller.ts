@@ -9,9 +9,10 @@ import { PluginServicePidLedger } from './plugin-service-pid-ledger'
 import { proxyServiceFetch, type ServiceFetchResult } from './plugin-service-proxy'
 import { PluginServiceRunner } from './plugin-service-runner'
 import { matchServiceEnvNames } from '../../shared/plugins/plugin-service-manifest'
-import { pluginDataDir } from './plugin-storage-store'
+import { pluginDataDir, pluginStorageRoot } from './plugin-storage-store'
 
 export type PluginServiceControllerOptions = {
+  profileDataDir?: string
   pluginsDataDir: string
   resolveLoginShellEnv: () => Promise<NodeJS.ProcessEnv>
   log: (pluginKey: string, level: 'info' | 'warn' | 'error', line: string) => void
@@ -94,9 +95,25 @@ export class PluginServiceController {
 
   private track(plugin: ValidDiscoveredPlugin, resume?: Set<string>): void {
     const { pluginKey } = plugin
-    const pluginsDataDir = plugin.grantKey
-      ? join(this.options.pluginsDataDir, '.development', plugin.grantKey)
-      : this.options.pluginsDataDir
+    const tracked = this.build(plugin)
+    const { runners } = tracked
+    this.tracked.set(pluginKey, tracked)
+    for (const runner of runners.values()) {
+      void runner.refreshPreview().catch(() => undefined)
+      if (runner.contribution.start === 'startup' || resume?.has(runner.serviceId)) {
+        void runner.start()
+      }
+    }
+    this.options.notifyServicesChanged(pluginKey, this.snapshot(pluginKey))
+  }
+  private build(plugin: ValidDiscoveredPlugin): TrackedPlugin {
+    const { pluginKey } = plugin
+    const pluginsDataDir =
+      plugin.manifest.pluginApi === 2
+        ? pluginStorageRoot(this.options.profileDataDir ?? this.options.pluginsDataDir, plugin)
+        : plugin.grantKey
+          ? join(this.options.pluginsDataDir, '.development', plugin.grantKey)
+          : this.options.pluginsDataDir
     const dataDir = pluginDataDir(pluginsDataDir, pluginKey)
     mkdirSync(dataDir, { recursive: true })
     const secrets = new PluginSecretsStore(pluginsDataDir, pluginKey)
@@ -118,6 +135,10 @@ export class PluginServiceController {
           return result.ok ? result.value : []
         },
         ledger: this.ledger,
+        ledgerId:
+          plugin.generation && plugin.manifest.pluginApi === 2
+            ? `${service.id}:${plugin.generation}`
+            : undefined,
         awaitSweep: () => this.sweep(),
         log: (level, line) => this.options.log(pluginKey, level, line),
         onChange: () =>
@@ -144,14 +165,75 @@ export class PluginServiceController {
       })
       runners.set(service.id, runner)
     }
-    this.tracked.set(pluginKey, { pluginsDataDir, signature: this.signature(plugin), runners })
-    for (const runner of runners.values()) {
-      void runner.refreshPreview().catch(() => undefined)
-      if (runner.contribution.start === 'startup' || resume?.has(runner.serviceId)) {
-        void runner.start()
+    return { pluginsDataDir, signature: this.signature(plugin), runners }
+  }
+  async prepare(plugin: ValidDiscoveredPlugin, signal: AbortSignal, restore: () => boolean) {
+    const key = plugin.pluginKey
+    const old = this.tracked.get(key)
+    const next = this.build(plugin)
+    const active = [...next.runners.values()].filter(
+      (r) => r.contribution.start === 'startup' || old?.runners.get(r.serviceId)?.wantsToRun
+    )
+    const former = [...(old?.runners.values() ?? [])]
+    const parallel =
+      active.every((r) => r.contribution.prepareSafe && r.contribution.port === 'auto') &&
+      former.every((r) => r.contribution.prepareSafe)
+    const interrupted = parallel ? [] : former.filter((r) => r.wantsToRun)
+    const stop = async (runners: PluginServiceRunner[]) => Promise.all(runners.map((r) => r.stop()))
+    const cancel = () => {
+      void stop(active)
+    }
+    let published = false
+    const discard = async () => {
+      signal.removeEventListener('abort', cancel)
+      if (published) {
+        await stop(former)
+        return
+      }
+      await stop(active)
+      if (this.tracked.get(key) === old && restore()) {
+        await Promise.all(interrupted.map((r) => r.start()))
       }
     }
-    this.options.notifyServicesChanged(pluginKey, this.snapshot(pluginKey))
+    const ready = () =>
+      !signal.aborted &&
+      this.tracked.get(key) === old &&
+      active.every((r) => r.snapshot().state === 'running')
+    try {
+      await this.sweep()
+      if (signal.aborted) {
+        throw new Error('stale_generation')
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      await stop(interrupted)
+      if (signal.aborted) {
+        throw new Error('stale_generation')
+      }
+      const deadline = setTimeout(cancel, 15000)
+      try {
+        await Promise.all(active.map((r) => r.start()))
+      } finally {
+        clearTimeout(deadline)
+      }
+      if (!ready()) {
+        throw new Error('service_unavailable')
+      }
+      return {
+        ready,
+        discard,
+        publish: () => {
+          signal.removeEventListener('abort', cancel)
+          this.tracked.set(key, next)
+          published = true
+          for (const runner of next.runners.values()) {
+            void runner.refreshPreview().catch(() => undefined)
+          }
+        }
+      }
+    } catch (error) {
+      await discard()
+      throw error
+    }
   }
 
   /** Starts the plugin's `panelOpen` services; safe to call on every panel open. */
@@ -216,6 +298,9 @@ export class PluginServiceController {
     path: string,
     init: PluginServiceFetchInit | undefined
   ): Promise<ServiceFetchResult> {
+    if (!/^\/(?!\/)\S*$/.test(path)) {
+      throw new PluginHostServiceError('invalid_request', 'path must start with a single "/"')
+    }
     const runner = this.tracked.get(pluginKey)?.runners.get(serviceId)
     const endpoint = runner?.endpoint()
     if (!endpoint) {

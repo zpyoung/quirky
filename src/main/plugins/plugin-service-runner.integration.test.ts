@@ -1,3 +1,5 @@
+import { allocateFreeLoopbackPort } from './plugin-service-readiness'
+import { parsePluginManifest } from '../../shared/plugins/plugin-manifest'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
@@ -147,6 +149,87 @@ afterEach(() => {
 })
 
 describe.skipIf(process.platform !== 'darwin')('PluginServiceRunner with a real process', () => {
+  it.each(['auto', 'fixed'])(
+    'rolls back a failed %s service and publishes a healthy replacement',
+    async (mode) => {
+      const controller = new PluginServiceController({
+        pluginsDataDir: tempDir(),
+        resolveLoginShellEnv: async () => ({ PATH: '/usr/bin:/bin' }),
+        log: () => undefined,
+        publishPush: () => undefined,
+        notifyServicesChanged: () => undefined
+      })
+      const port = mode === 'auto' ? 'auto' : await allocateFreeLoopbackPort()
+      const pluginKey = 'acme.hub'
+      async function build(code: string): Promise<ValidDiscoveredPlugin> {
+        const rootDir = tempDir()
+        const listenPort = port === 'auto' ? 'Number(process.env.PORT)' : String(port)
+        await writeFile(
+          join(rootDir, 'service.cjs'),
+          code === 'bad'
+            ? 'process.exit(1)'
+            : `require('node:http').createServer((req,res)=>res.end('${code}:'+process.pid)).listen(${listenPort},'127.0.0.1')`
+        )
+        const manifest = parsePluginManifest({
+          manifestVersion: 1,
+          pluginApi: 2,
+          publisher: 'acme',
+          id: 'hub',
+          name: 'Hub',
+          version: '1.0.0',
+          engines: { quirky: '>=1.0.0' },
+          requires: { services: 1 },
+          capabilities: [{ kind: 'service' }],
+          contributes: {
+            services: [
+              {
+                id: 'web',
+                command: process.execPath,
+                args: ['service.cjs'],
+                port,
+                prepareSafe: mode === 'auto',
+                health: { path: '/health' }
+              }
+            ]
+          }
+        })
+        if (!manifest.ok) {
+          throw new Error(manifest.error)
+        }
+        return {
+          pluginKey,
+          manifest: manifest.manifest,
+          isDev: true,
+          generation: code,
+          rootDir,
+          consentFingerprint: 'approved',
+          contentHash: null
+        }
+      }
+      const read = async () => (await controller.fetch(pluginKey, 'web', '/health', undefined)).body
+      const prepare = async (code: string) =>
+        controller.prepare(await build(code), new AbortController().signal, () => true)
+      try {
+        await controller.reconcile([await build('first')])
+        await waitFor(() => controller.snapshot(pluginKey)[0]?.state === 'running')
+        const before = await read()
+        await expect(prepare('bad')).rejects.toThrow('service_unavailable')
+        expect(await read()).toMatch(/^first:/)
+        const next = await prepare('next')
+        if (port === 'auto') {
+          expect(await read()).toBe(before)
+        }
+        next.publish()
+        await next.discard()
+        expect(await read()).toMatch(/^next:/)
+        await waitFor(() => !alive(Number(before.split(':')[1])))
+      } finally {
+        await controller.dispose()
+      }
+    },
+    45000
+  )
+
   it('serves changed bytes at the same path without restarting an unchanged service', async () => {
     const roots = [tempDir(), tempDir()]
     const pluginsDir = tempDir()

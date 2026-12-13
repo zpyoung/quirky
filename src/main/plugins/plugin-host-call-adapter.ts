@@ -12,6 +12,9 @@ export function allowsPluginV2Call(
   viaPanel: boolean
 ): boolean {
   if (viaPanel) {
+    if (method === 'service.fetch') {
+      return manifest.requires?.services === 1
+    }
     if (method === 'pipelines.runs.session') {
       return manifest.requires?.['pipelines.runs'] === 1
     }

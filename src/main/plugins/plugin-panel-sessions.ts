@@ -70,6 +70,12 @@ export class PluginPanelSessions {
     }
   }
 
+  forOwner(ownerKey: string, key: string, id: string) {
+    return [...this.sessions.values()].some(
+      (s) => s.ownerKey === ownerKey && s.pluginKey === key && s.panelId === id
+    )
+  }
+
   revokeOwner(ownerKey: string): void {
     for (const [token, session] of this.sessions) {
       if (session.ownerKey === ownerKey) {
