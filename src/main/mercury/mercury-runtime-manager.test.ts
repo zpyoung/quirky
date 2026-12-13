@@ -116,6 +116,7 @@ async function rig(options: { idleMs?: number; pinned?: MercuryManifest | null }
   let pinned: MercuryManifest | null =
     options.pinned === undefined ? manifest('1.0.0') : options.pinned
   const owners: FakeOwner[] = []
+  const probe: { owner: 'none' | 'in-use' } = { owner: 'none' }
   const refuse: { count: number; binaryIncludes: string | null } = {
     count: 0,
     binaryIncludes: null
@@ -153,7 +154,7 @@ async function rig(options: { idleMs?: number; pinned?: MercuryManifest | null }
     releaseFolder: (version) => join(releases, version),
     verifyLaunch,
     startOwner,
-    drainStray: async () => false,
+    probeOwner: async () => probe.owner,
     idleMs: options.idleMs ?? 60_000
   })
   const paths = (ref: MercuryProfileRef) => mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref))
@@ -165,6 +166,7 @@ async function rig(options: { idleMs?: number; pinned?: MercuryManifest | null }
     startOwner,
     verifyLaunch,
     refuse,
+    probe,
     paths,
     storeState,
     addRelease,
@@ -322,6 +324,27 @@ describe('MercuryRuntimeManager', () => {
       duringWork = await reasonOf(manager.acquire(AVATAR))
     })
     expect(duringWork).toBe('stopping')
+    expect(await reasonOf(manager.acquire(AVATAR))).toBe('acquired')
+  })
+
+  it('leaves a profile another live owner holds untouched, then recovers once it is free', async () => {
+    const { manager, startOwner, probe, paths } = await rig({
+      pinned: manifest('2.0.0', { min: 1, max: 2 })
+    })
+    const { root, dataDir } = paths(AVATAR)
+    await mkdir(dataDir, { recursive: true })
+    await writeFile(join(dataDir, 'mercury.db'), 'admitted turn awaiting reconciliation')
+    const state = JSON.stringify({ storeSchema: 1, runtimeVersion: '1.0.0' })
+    await writeFile(join(root, 'quirky-store.json'), state)
+    probe.owner = 'in-use'
+    expect(await reasonOf(manager.acquire(AVATAR))).toBe('profile-in-use')
+    expect(startOwner).not.toHaveBeenCalled()
+    // no backup, no seeded settings, no store record: nothing changed under the other owner
+    expect((await readdir(root)).sort()).toEqual(['data', 'quirky-store.json'])
+    expect(await readdir(dataDir)).toEqual(['mercury.db'])
+    expect(await readFile(join(root, 'quirky-store.json'), 'utf8')).toBe(state)
+    expect(manager.describe().fault).toBeNull()
+    probe.owner = 'none'
     expect(await reasonOf(manager.acquire(AVATAR))).toBe('acquired')
   })
 

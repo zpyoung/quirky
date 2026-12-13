@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { MANAGED_RUNTIME_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/managed-runtime-install'
 import { MERCURY_RUNTIME_AGENT, MERCURY_RUNTIME_CAPABILITY } from '../../../shared/mercury-runtime'
+import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
+import { useAppStore } from '@/store'
 import {
   ensureLocalRuntimeCapabilities,
   readLocalRuntimeCapabilitiesOrUnknown,
@@ -10,55 +13,88 @@ import {
   observeManagedRuntimeInstall,
   readManagedRuntimeInstall,
   subscribeManagedRuntimeInstalls,
+  wakeManagedRuntimeInstall,
   type ManagedRuntimeInstallSubject
 } from './managed-runtime-install-status'
 import type { ManagedRuntimeInstallObservation } from './use-managed-runtime-install'
 
-const SUBJECT: ManagedRuntimeInstallSubject = {
-  target: { kind: 'local' },
-  runtimeId: null,
-  agent: MERCURY_RUNTIME_AGENT
-}
+type MercuryCapability = 'removable' | 'installable' | 'none' | null
 
-const capabilityState = (): 'mercury' | 'removable' | 'none' | null => {
-  const capabilities = readLocalRuntimeCapabilitiesOrUnknown()
+function classify(capabilities: readonly string[] | null | undefined): MercuryCapability {
   if (!capabilities) {
     return null
   }
   if (!capabilities.includes(MERCURY_RUNTIME_CAPABILITY)) {
     return 'none'
   }
-  return capabilities.includes(MANAGED_RUNTIME_REMOVE_RUNTIME_CAPABILITY) ? 'removable' : 'mercury'
+  return capabilities.includes(MANAGED_RUNTIME_REMOVE_RUNTIME_CAPABILITY)
+    ? 'removable'
+    : 'installable'
 }
 
-const readSnapshot = () => readManagedRuntimeInstall(SUBJECT)
+const localCapability = (): MercuryCapability => classify(readLocalRuntimeCapabilitiesOrUnknown())
 
-/** The Mercury runtime on this computer, which runs the Avatar. A host that predates Mercury
- *  answers nothing for it, so the row stays hidden there. Subscribes only while `shown`. */
-export function useMercuryRuntimeInstall(shown: boolean): ManagedRuntimeInstallObservation {
-  const capability = useSyncExternalStore(
-    subscribeLocalRuntimeCapabilitiesKnown,
-    capabilityState,
-    capabilityState
+/** The Mercury runtime on the host `target` names: this computer, or a paired server that runs
+ *  Bots. A host that predates Mercury answers nothing for it, so the row stays hidden there.
+ *  Subscribes only while `shown`. */
+export function useMercuryRuntimeInstall(
+  target: RuntimeClientTarget,
+  shown: boolean
+): ManagedRuntimeInstallObservation {
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const remote = useAppStore((state) =>
+    environmentId === null
+      ? null
+      : lastVerifiedRuntimeStatus(state.runtimeStatusByEnvironmentId.get(environmentId))
   )
+  const contactEpoch = useAppStore((state) =>
+    environmentId === null
+      ? 0
+      : (state.runtimeStatusByEnvironmentId.get(environmentId)?.hostContactEpoch ?? 0)
+  )
+  const local = useSyncExternalStore(
+    subscribeLocalRuntimeCapabilitiesKnown,
+    localCapability,
+    localCapability
+  )
+  const capability = environmentId === null ? local : classify(remote?.capabilities)
   useEffect(() => {
-    if (capability === null) {
+    if (environmentId === null && local === null) {
       void ensureLocalRuntimeCapabilities()
     }
-  }, [capability])
-  const supported = capability === 'mercury' || capability === 'removable'
+  }, [environmentId, local])
+  const runtimeId = remote?.runtimeId ?? null
+  const supported = capability === 'installable' || capability === 'removable'
+  const subject = useMemo((): ManagedRuntimeInstallSubject | null => {
+    if (!supported || (environmentId !== null && runtimeId === null)) {
+      return null
+    }
+    const host: RuntimeClientTarget =
+      environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
+    return { target: host, runtimeId, agent: MERCURY_RUNTIME_AGENT }
+  }, [environmentId, runtimeId, supported])
   useEffect(
-    () => (supported && shown ? observeManagedRuntimeInstall(SUBJECT) : undefined),
-    [supported, shown]
+    () => (subject && shown ? observeManagedRuntimeInstall(subject) : undefined),
+    [subject, shown]
   )
-  const snapshot = useSyncExternalStore(subscribeManagedRuntimeInstalls, readSnapshot, readSnapshot)
+  // The host answering again after an outage resubscribes at once, not after its backoff.
+  useEffect(() => {
+    if (subject) {
+      wakeManagedRuntimeInstall(subject)
+    }
+  }, [subject, contactEpoch])
+  const snapshot = useSyncExternalStore(
+    subscribeManagedRuntimeInstalls,
+    () => (subject ? readManagedRuntimeInstall(subject) : null),
+    () => (subject ? readManagedRuntimeInstall(subject) : null)
+  )
   return useMemo((): ManagedRuntimeInstallObservation => {
     if (capability === 'none') {
       return { kind: 'inactive' }
     }
-    if (!supported || !snapshot) {
+    if (!subject || !snapshot) {
       return { kind: 'pending' }
     }
-    return { kind: 'active', subject: SUBJECT, snapshot, removable: capability === 'removable' }
-  }, [capability, snapshot, supported])
+    return { kind: 'active', subject, snapshot, removable: capability === 'removable' }
+  }, [capability, snapshot, subject])
 }

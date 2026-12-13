@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as ArchiveDownload from '../node-runtime/runtime-archive-download'
 import { ManagedRuntimeInstallation } from '../node-runtime/managed-runtime-installation'
 import { resolveInstalledRuntimeRelease } from '../node-runtime/managed-runtime-release'
 import {
@@ -19,7 +20,7 @@ import { MercuryVerificationError, verifyMercuryReleaseFiles } from './mercury-r
 
 // a failed download is retried with real delays; these cases need its final verdict only
 vi.mock('../node-runtime/runtime-archive-download', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../node-runtime/runtime-archive-download')>()),
+  ...(await importOriginal<typeof ArchiveDownload>()),
   RUNTIME_ARCHIVE_RETRY_DELAYS_MS: []
 }))
 
@@ -190,9 +191,11 @@ describe('installing the managed Mercury runtime', () => {
       const next = signedRelease('0.3.0')
       const serve =
         failure === 'offline'
-          ? async () => Promise.reject(new TypeError('fetch failed'))
+          ? async () => {
+              throw new TypeError('fetch failed')
+            }
           : failure === 'a truncated archive'
-            ? ok(next.archive.subarray(0, next.archive.length - 20))
+            ? ok(next.archive.subarray(0, -20))
             : ok(next.archive)
       const upgrade = installationOn(dataDirectory, next.release, serve, signature)
       upgrade.installation.install()

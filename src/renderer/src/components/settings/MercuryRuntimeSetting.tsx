@@ -2,14 +2,17 @@ import { Label } from '@/components/ui/label'
 import { translate } from '@/i18n/i18n'
 import { useMercuryRuntimeInstall } from '@/runtime/use-mercury-runtime-install'
 import { ManagedRuntimeInstallRow } from '../managed-runtime/ManagedRuntimeInstallRow'
+import { useSettingsHostScope } from './settings-host-scope-context'
 
 const MERCURY_LABEL = 'Mercury'
 
-/** The opt-in Mercury runtime on this computer: its version, install progress, failures and the
- *  release kept from before an update. Hidden on a host that predates Mercury. */
+/** The opt-in Mercury runtime on the host the Settings picker names, this computer or a paired
+ *  server that runs Bots: its version, install progress, failures and the release kept from
+ *  before an update. Hidden on a host that predates Mercury. */
 export function MercuryRuntimeSetting(): React.JSX.Element | null {
-  const runtime = useMercuryRuntimeInstall(true)
-  if (runtime.kind !== 'active') {
+  const { scope, hostName } = useSettingsHostScope()
+  const runtime = useMercuryRuntimeInstall(scope.target, scope.available)
+  if (runtime.kind !== 'active' || !scope.available) {
     return null
   }
   const state = runtime.snapshot.kind === 'known' ? runtime.snapshot.state : null
@@ -43,6 +46,11 @@ export function MercuryRuntimeSetting(): React.JSX.Element | null {
                 'Quirky downloads and verifies the signed runtime only when you install it. Claude keeps running the avatar.'
               )}
             </span>
+            {hostName ? (
+              <span className="text-xs text-muted-foreground">
+                {translate('components.mercury-runtime.host', 'On {{host}}', { host: hostName })}
+              </span>
+            ) : null}
             {version ? (
               <span className="text-xs text-muted-foreground tabular-nums">{version}</span>
             ) : null}

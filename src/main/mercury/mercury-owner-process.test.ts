@@ -1,4 +1,6 @@
+import { spawn } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,8 +16,10 @@ const FAKE_GATEWAY = fileURLToPath(
 )
 const roots: string[] = []
 const owners: MercuryOwnerProcess[] = []
+const strays: (() => void)[] = []
 
 afterEach(async () => {
+  strays.splice(0).forEach((kill) => kill())
   await Promise.all(owners.splice(0).map((owner) => owner.terminate()))
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
@@ -65,6 +69,19 @@ async function startFailure(
   return outcome
 }
 
+/** Starts the fake owner the way another Quirky instance would, without this run's readiness. */
+async function startUnverified(launch: { binary: string; dataDir: string; homeDir: string }) {
+  const child = spawn(launch.binary, ['gateway', 'run', '--data-dir', launch.dataDir], {
+    cwd: launch.homeDir,
+    stdio: 'pipe'
+  })
+  child.stderr.resume()
+  child.stdin.write(`${'k'.repeat(43)}\n`)
+  await new Promise<void>((resolve) => child.stdout.once('data', () => resolve()))
+  strays.push(() => child.kill('SIGKILL'))
+  return { alive: () => child.exitCode === null && child.signalCode === null }
+}
+
 describe('MercuryOwnerProcess', () => {
   it('starts in required policy mode with the host key only on stdin and proves readiness', async () => {
     process.env.QUIRKY_TEST_PROVIDER_SECRET = 'must-not-leak'
@@ -105,17 +122,6 @@ describe('MercuryOwnerProcess', () => {
     expect((await observed()).verbs.at(-1)).toEqual({ verb: 'rust.drain', keyed: true })
   })
 
-  it('settles an owner left by an earlier run, whose key it cannot present', async () => {
-    const { launch, observed } = await rig()
-    const stray = await MercuryOwnerProcess.start(launch)
-    owners.push(stray)
-    await expect(drainStrayOwner(launch.dataDir, 50)).resolves.toBe(true)
-    await stray.exited
-    // a keyless lifecycle request is refused in required mode, so the stray was signalled
-    expect((await observed()).verbs).toContainEqual({ verb: 'rust.drain', keyed: false })
-    await expect(drainStrayOwner(launch.dataDir, 50)).resolves.toBe(false)
-  })
-
   it.each([
     ['crash', 'exited'],
     ['non-loopback', 'endpoint'],
@@ -135,6 +141,40 @@ describe('MercuryOwnerProcess', () => {
     const error = await startFailure({ ...launch, startupTimeoutMs: 500 })
     expect(error.failure).toBe('timeout')
     expect(Date.now() - started).toBeLessThan(12_000)
+  })
+})
+
+describe('probeProfileOwner', () => {
+  it.each(['ok', 'misleading-pid'])(
+    'reports a live owner it did not start (%s) as in use without signalling or changing it',
+    async (mode) => {
+      const { launch, observed } = await rig(mode)
+      const conflicting = await startUnverified(launch)
+      const before = (await observed()).verbs.length
+      await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('in-use')
+      expect((await observed()).verbs.slice(before)).toEqual([{ verb: 'identify', keyed: false }])
+      expect(conflicting.alive()).toBe(true)
+    }
+  )
+
+  it('treats an unanswered socket as in use, never as proof the owner is gone', async () => {
+    const { launch } = await rig()
+    const silent = createServer(() => {})
+    await new Promise<void>((resolve) =>
+      silent.listen(join(launch.dataDir, 'gateway.sock'), resolve)
+    )
+    try {
+      await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('in-use')
+    } finally {
+      await new Promise((resolve) => silent.close(resolve))
+    }
+  })
+
+  it('reports a profile free once its owner has exited, even with its socket file left', async () => {
+    const { launch } = await rig()
+    const owner = await MercuryOwnerProcess.start(launch)
+    await owner.drain(1_000)
+    await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('none')
   })
 })
 

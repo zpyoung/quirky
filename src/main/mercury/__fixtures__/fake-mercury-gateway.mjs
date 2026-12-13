@@ -133,7 +133,7 @@ if (mode === 'hang') {
           instance_id: instanceId,
           authority_epoch: authorityEpoch,
           api_origin: origin,
-          pid: process.pid,
+          pid: mode === 'misleading-pid' ? process.ppid : process.pid,
           hermes_home: dataDir,
           capabilities: ['execution-policy-v1']
         })

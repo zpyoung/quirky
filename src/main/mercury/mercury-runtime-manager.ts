@@ -2,20 +2,19 @@
 // acquires it, drained before upgrades, removal and quit, and reclaimed once idle with no holds.
 // Owner credentials stay here: callers get leases that mint one-use tickets, never the host key.
 
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import {
-  mercuryIncompatibilityText,
-  type MercuryIncompatibility
-} from '../../shared/mercury-runtime'
+  Lease,
+  MercuryRuntimeUnavailableError,
+  type MercuryOwnerHandle,
+  type MercuryRetirementReason,
+  type RunningOwner
+} from './mercury-owner-lease'
 import {
-  drainStrayOwner,
   MercuryOwnerProcess,
-  type MercuryOwnerExit,
-  type MercuryOwnerIdentity,
-  type MercuryOwnerLaunch,
-  type MercurySessionTicket
+  probeProfileOwner,
+  type MercuryOwnerLaunch
 } from './mercury-owner-process'
 import {
   backupMercuryStore,
@@ -30,81 +29,29 @@ import {
   type MercuryProfileRef
 } from './mercury-profile-store'
 import {
-  MercuryManifestSchema,
-  mercuryIncompatibility,
-  type MercuryHost,
-  type MercuryManifest
-} from './mercury-runtime-release'
+  chooseMercuryRelease,
+  rememberMercuryManifest,
+  type MercuryLaunchRelease,
+  type MercuryReleaseSource
+} from './mercury-release-choice'
+import type { MercuryManifest } from './mercury-runtime-release'
 
-export type MercuryUnavailableReason =
-  | MercuryIncompatibility
-  | 'not-installed'
-  | 'store-incompatible'
-  | 'start-failed'
-  | 'crash-loop'
-  | 'stopping'
+export {
+  MercuryRuntimeUnavailableError,
+  type MercuryOwnerHandle,
+  type MercuryOwnerLease,
+  type MercuryRetirement,
+  type MercuryRetirementReason,
+  type MercuryUnavailableReason
+} from './mercury-owner-lease'
+export type { MercuryInstalledRelease } from './mercury-release-choice'
 
-export class MercuryRuntimeUnavailableError extends Error {
-  constructor(
-    readonly reason: MercuryUnavailableReason,
-    message: string
-  ) {
-    super(message)
-  }
-}
-
-export type MercuryRetirementReason =
-  | 'crashed'
-  | 'idle'
-  | 'upgrade'
-  | 'removed'
-  | 'quit'
-  | 'activation-failed'
-
-export type MercuryRetirement = { reason: MercuryRetirementReason }
-
-/** A caller's claim on one running owner. Retired leases refuse tickets; every release is idempotent. */
-export type MercuryOwnerLease = {
-  readonly profileId: string
-  readonly instanceId: string
-  readonly authorityEpoch: number
-  readonly runtimeVersion: string
-  readonly websocketUrl: string
-  readonly retired: boolean
-  /** A fresh one-use native ticket with private profile authority (30 s), redeemed in main only. */
-  mintPrivateTicket(): Promise<MercurySessionTicket>
-  /** Keeps the owner from idle reclaim while unsettled work, approvals or unknown outcomes exist. */
-  hold(reason: string): () => void
-  /** Called once when the owner behind this lease stops serving it. */
-  onRetired(listener: (retirement: MercuryRetirement) => void): () => void
-  release(): void
-}
-
-export type MercuryOwnerHandle = {
-  readonly identity: MercuryOwnerIdentity
-  readonly exited: Promise<MercuryOwnerExit>
-  readonly running: boolean
-  mintSessionTicket(): Promise<MercurySessionTicket>
-  drain(graceMs: number): Promise<'drained' | 'terminated'>
-  terminate(): Promise<void>
-}
-
-export type MercuryInstalledRelease = { folder: string; version: string; current: boolean }
-
-export type MercuryRuntimeManagerDeps = {
-  /** This host's folder for Mercury profiles and the manifests of releases it activated. */
-  mercuryRoot: string
-  host: MercuryHost
-  /** The signed manifest this build pins, or null without one. */
-  pinnedManifest: () => MercuryManifest | null
-  /** The release folder launches resolve to, as Quirky's installation reads it. */
-  installedRelease: () => MercuryInstalledRelease | null
-  releaseFolder: (version: string) => string
+export type MercuryRuntimeManagerDeps = MercuryReleaseSource & {
   /** Proves a release folder matches its manifest and signature before its binary runs. */
   verifyLaunch: (folder: string, manifest: MercuryManifest, signal: AbortSignal) => Promise<void>
   startOwner?: (launch: MercuryOwnerLaunch) => Promise<MercuryOwnerHandle>
-  /** Settles an owner of the profile that this run did not start; answers whether one ran. */
-  drainStray?: (dataDir: string, graceMs: number) => Promise<boolean>
+  /** Whether any process may own the profile already; an unknown answer counts as in use. */
+  probeOwner?: (dataDir: string) => Promise<'none' | 'in-use'>
   idleMs?: number
   drainGraceMs?: number
   startupTimeoutMs?: number
@@ -112,16 +59,6 @@ export type MercuryRuntimeManagerDeps = {
   crashLoopLimit?: number
   crashLoopWindowMs?: number
   now?: () => number
-}
-
-type RunningOwner = {
-  handle: MercuryOwnerHandle
-  version: string
-  folder: string
-  leases: Set<Lease>
-  holds: Map<string, string>
-  expectedExit: boolean
-  idleTimer: ReturnType<typeof setTimeout> | null
 }
 
 type Entry = {
@@ -133,7 +70,7 @@ type Entry = {
   failures: number[]
 }
 
-type LaunchRelease = { folder: string; version: string; manifest: MercuryManifest }
+type LaunchRelease = MercuryLaunchRelease
 
 const DEFAULTS = {
   idleMs: 10 * 60_000,
@@ -144,108 +81,6 @@ const DEFAULTS = {
   crashLoopWindowMs: 5 * 60_000
 }
 const QUIT_DRAIN_GRACE_MS = 12_000
-
-class Lease implements MercuryOwnerLease {
-  retired = false
-  private released = false
-  private readonly listeners = new Set<(retirement: MercuryRetirement) => void>()
-  private readonly holdIds = new Set<string>()
-
-  constructor(
-    private readonly owner: RunningOwner,
-    private readonly onHoldsChanged: () => void
-  ) {}
-
-  get profileId(): string {
-    return this.owner.handle.identity.profileId
-  }
-  get instanceId(): string {
-    return this.owner.handle.identity.instanceId
-  }
-  get authorityEpoch(): number {
-    return this.owner.handle.identity.authorityEpoch
-  }
-  get runtimeVersion(): string {
-    return this.owner.version
-  }
-  get websocketUrl(): string {
-    return this.owner.handle.identity.websocketUrl
-  }
-
-  async mintPrivateTicket(): Promise<MercurySessionTicket> {
-    if (this.retired || this.released) {
-      throw new MercuryRuntimeUnavailableError(
-        'stopping',
-        'This Mercury owner no longer serves the lease.'
-      )
-    }
-    const ticket = await this.owner.handle.mintSessionTicket()
-    // a retirement during the mint fences the ticket too
-    if (this.retired || ticket.instanceId !== this.instanceId) {
-      throw new MercuryRuntimeUnavailableError(
-        'stopping',
-        'This Mercury owner no longer serves the lease.'
-      )
-    }
-    return ticket
-  }
-
-  hold(reason: string): () => void {
-    if (this.retired || this.released) {
-      return () => {}
-    }
-    const id = randomUUID()
-    this.holdIds.add(id)
-    this.owner.holds.set(id, reason)
-    this.onHoldsChanged()
-    return () => {
-      if (this.holdIds.delete(id)) {
-        this.owner.holds.delete(id)
-        this.onHoldsChanged()
-      }
-    }
-  }
-
-  onRetired(listener: (retirement: MercuryRetirement) => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
-  }
-
-  release(): void {
-    if (this.released) {
-      return
-    }
-    this.released = true
-    this.dropHolds()
-    this.owner.leases.delete(this)
-    this.onHoldsChanged()
-  }
-
-  retire(retirement: MercuryRetirement): void {
-    if (this.retired) {
-      return
-    }
-    this.retired = true
-    this.dropHolds()
-    this.owner.leases.delete(this)
-    const listeners = [...this.listeners]
-    this.listeners.clear()
-    for (const listener of listeners) {
-      try {
-        listener(retirement)
-      } catch (error) {
-        console.warn('[mercury] a retirement listener failed:', error)
-      }
-    }
-  }
-
-  private dropHolds(): void {
-    for (const id of this.holdIds) {
-      this.owner.holds.delete(id)
-    }
-    this.holdIds.clear()
-  }
-}
 
 export class MercuryRuntimeManager {
   private readonly entries = new Map<string, Entry>()
@@ -383,6 +218,8 @@ export class MercuryRuntimeManager {
   }
 
   private async launch(entry: Entry): Promise<RunningOwner> {
+    // before any change to the store: another live owner, or one that can't be ruled out, keeps it
+    await this.requireProfileFree(entry)
     const release = await this.chooseRelease(entry)
     const activation = await planMercuryActivation(entry.paths.root, release.manifest)
     if (activation.kind === 'refuse') {
@@ -454,17 +291,8 @@ export class MercuryRuntimeManager {
       if (this.blocked) {
         throw new MercuryRuntimeUnavailableError('stopping', this.blocked)
       }
+      await this.requireProfileFree(entry)
       try {
-        if (
-          await (this.deps.drainStray ?? drainStrayOwner)(
-            entry.paths.dataDir,
-            this.options.drainGraceMs
-          )
-        ) {
-          console.warn(
-            '[mercury] settled an owner this run did not start before taking its profile'
-          )
-        }
         const handle = await (this.deps.startOwner ?? MercuryOwnerProcess.start)({
           binary: join(release.folder, release.manifest.binary.path),
           dataDir: entry.paths.dataDir,
@@ -508,9 +336,11 @@ export class MercuryRuntimeManager {
     }
     entry.running = owner
     void handle.exited.then(() => this.onExit(entry, owner))
-    await this.rememberManifest(release.manifest).catch((error: unknown) => {
-      console.warn('[mercury] release manifest not kept for rollback:', describe(error))
-    })
+    await rememberMercuryManifest(this.deps.mercuryRoot, release.manifest).catch(
+      (error: unknown) => {
+        console.warn('[mercury] release manifest not kept for rollback:', describe(error))
+      }
+    )
     this.notify()
     return owner
   }
@@ -597,47 +427,23 @@ export class MercuryRuntimeManager {
     owner.idleTimer.unref?.()
   }
 
-  private async chooseRelease(entry: Entry): Promise<LaunchRelease> {
-    const pinned = this.deps.pinnedManifest()
-    const incompatibility = mercuryIncompatibility(
-      pinned ? { tag: 'pinned', manifest: pinned } : null,
-      this.deps.host
-    )
-    const installed = this.deps.installedRelease()
-    const state = await readMercuryStoreState(entry.paths.root)
-    const candidates: string[] = []
-    if (installed && incompatibility === null) {
-      candidates.push(installed.version)
+  private chooseRelease(entry: Entry): Promise<LaunchRelease> {
+    return chooseMercuryRelease(this.deps, entry.paths.root, this.failedVersions)
+  }
+
+  /** Refuses, without touching the profile, while a process this run did not start may own it.
+   *  Quirky never signals such a process: its pid can't be authenticated. */
+  private async requireProfileFree(entry: Entry): Promise<void> {
+    if (entry.running?.handle.running) {
+      return
     }
-    // the release the store last ran is the rollback target, when Quirky still holds it
-    if (state && !candidates.includes(state.runtimeVersion)) {
-      candidates.push(state.runtimeVersion)
-    }
-    for (const version of candidates) {
-      if (this.failedVersions.has(version)) {
-        continue
-      }
-      const manifest = version === pinned?.version ? pinned : await this.storedManifest(version)
-      if (
-        manifest &&
-        mercuryIncompatibility({ tag: 'stored', manifest }, this.deps.host) === null &&
-        (await stat(this.deps.releaseFolder(version)).catch(() => null))?.isDirectory()
-      ) {
-        return { folder: this.deps.releaseFolder(version), version, manifest }
-      }
-    }
-    if (incompatibility) {
+    const owner = await (this.deps.probeOwner ?? probeProfileOwner)(entry.paths.dataDir)
+    if (owner === 'in-use') {
       throw new MercuryRuntimeUnavailableError(
-        incompatibility,
-        mercuryIncompatibilityText(incompatibility)
+        'profile-in-use',
+        'Another Mercury process is using this profile, such as one from another Quirky. Quit it or wait for it to stop, then try again.'
       )
     }
-    throw new MercuryRuntimeUnavailableError(
-      installed ? 'start-failed' : 'not-installed',
-      installed
-        ? 'No verified Mercury release can start on this host. Repair it in Settings.'
-        : 'Mercury is not installed on this host.'
-    )
   }
 
   /** Full digest and signature proof once per release folder per run; later starts recheck its
@@ -652,31 +458,10 @@ export class MercuryRuntimeManager {
     this.verified.set(release.folder, fingerprint)
   }
 
-  private async rememberManifest(manifest: MercuryManifest): Promise<void> {
-    const dir = join(this.deps.mercuryRoot, 'manifests')
-    await mkdir(dir, { recursive: true, mode: 0o700 })
-    const temporary = join(dir, `.${randomUUID()}`)
-    await writeFile(temporary, JSON.stringify(manifest), { mode: 0o600 })
-    await rename(temporary, join(dir, `${manifest.version}.json`))
-  }
-
-  private async storedManifest(version: string): Promise<MercuryManifest | null> {
-    if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
-      return null
-    }
-    const text = await readFile(
-      join(this.deps.mercuryRoot, 'manifests', `${version}.json`),
-      'utf8'
-    ).catch(() => null)
-    const parsed = text === null ? null : MercuryManifestSchema.safeParse(parseJson(text))
-    return parsed?.success && parsed.data.version === version ? parsed.data : null
-  }
-
   private recordFailure(entry: Entry): void {
     const now = (this.deps.now ?? Date.now)()
-    entry.failures = [...entry.failures, now].filter(
-      (at) => now - at < this.options.crashLoopWindowMs
-    )
+    entry.failures.push(now)
+    entry.failures = entry.failures.filter((at) => now - at < this.options.crashLoopWindowMs)
     if (this.crashLooping(entry)) {
       this.setFault('Mercury stopped unexpectedly several times, so Quirky stopped restarting it.')
     }
@@ -706,12 +491,4 @@ export class MercuryRuntimeManager {
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : error === null ? '' : String(error)
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }
