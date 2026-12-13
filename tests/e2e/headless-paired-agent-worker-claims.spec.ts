@@ -6,7 +6,15 @@
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { RuntimeClient } from '../../src/cli/runtime/client'
@@ -28,11 +36,12 @@ import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runti
 import { readFreshTerminalInventory } from './helpers/terminal-inventory-observation'
 
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'quirky-worker-claims-'))
-const fakeCodex = path.join(scratch, 'codex')
+// a neutral name keeps the sibling a plain command; a `codex` path gets agent startup delivery
+const fakeWorker = path.join(scratch, 'fake-worker')
 const ledgerPath = path.join(scratch, 'workers.jsonl')
 // a fake agent that reports its start, each input line and its exit to the ledger, by its tag
 writeFileSync(
-  fakeCodex,
+  fakeWorker,
   [
     '#!/usr/bin/env node',
     "const { appendFileSync } = require('node:fs')",
@@ -56,11 +65,12 @@ writeFileSync(
     'setInterval(() => {}, 60_000)'
   ].join('\n')
 )
-chmodSync(fakeCodex, 0o755)
+chmodSync(fakeWorker, 0o755)
+symlinkSync(fakeWorker, path.join(scratch, 'claude'))
 
 const savedPath = process.env.PATH
 test.beforeAll(() => {
-  // the host resolves `codex` from PATH before it applies the command override; PTYs inherit both
+  // the host resolves `claude` from PATH before it applies the command override; PTYs inherit both
   process.env.PATH = `${scratch}${path.delimiter}${savedPath ?? ''}`
   process.env.QUIRKY_E2E_WORKER_LEDGER = ledgerPath
 })
@@ -200,7 +210,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
   test.setTimeout(300_000)
   const host = await launchHeadlessPairedRuntimeHost({
     pinnedServePort: true,
-    initialSettings: { agentCmdOverrides: { codex: fakeCodex }, disabledTuiAgents: [] }
+    initialSettings: { agentCmdOverrides: { claude: fakeWorker }, disabledTuiAgents: [] }
   })
   try {
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
@@ -218,7 +228,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
     const cli = cliCall(host.client)
 
     const launchParams = (tag: string) => ({
-      agent: 'codex',
+      agent: 'claude',
       surface: 'terminal',
       target: { kind: 'existing', worktree: `id:${worktreeId}` },
       presentation: 'background',
@@ -244,7 +254,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
         host.client.call<{ terminal: { handle: string } }>('terminal.create', {
           worktree: `id:${worktreeId}`,
           title: 'Sibling',
-          command: `${fakeCodex} tag-sibling`
+          command: `${fakeWorker} tag-sibling`
         }))
     ).result.terminal.handle
     const sibling = {
