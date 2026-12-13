@@ -19,6 +19,7 @@ import type {
   MercuryPlanRecord,
   MercuryPlanStatus,
   MercuryProposalRecord,
+  MercuryProposalStatus,
   MercuryProposalStore
 } from './mercury-proposal-store'
 import {
@@ -209,7 +210,7 @@ export class MercuryPlanService {
     if (decision !== 'approve' || at >= plan.expiresAt) {
       const to = decision === 'reject' ? 'rejected' : 'expired'
       if (!store.transitionPlan(plan.id, 'pending', to, at)) {
-        return { state: 'already-decided', status: 'pending' }
+        return this.settled(plan.id)
       }
       for (const member of this.members(plan)) {
         if (store.transition(member.id, member.digest, 'pending', to, at, { source, planId })) {
@@ -220,7 +221,7 @@ export class MercuryPlanService {
       return { state: 'decided', status: to }
     }
     if (!store.transitionPlan(plan.id, 'pending', 'applying', at)) {
-      return { state: 'already-decided', status: 'pending' }
+      return this.settled(plan.id)
     }
     this.stopWaiting(plan.id)
     for (const member of this.members(plan)) {
@@ -426,6 +427,13 @@ export class MercuryPlanService {
       })
   }
 
+  private settled(planId: string): MercuryDecisionResult {
+    const status = this.deps.store.plan(planId)?.status
+    return status === undefined
+      ? { state: 'unknown' }
+      : { state: 'already-decided', status: PLAN_OUTCOME[status] }
+  }
+
   private stopWaiting(planId: string): void {
     this.waits.get(planId)?.abort()
     this.waits.delete(planId)
@@ -458,6 +466,16 @@ export class MercuryPlanService {
       })
     }
   }
+}
+
+/** A plan's state in the terms one proposal's decision reports. */
+const PLAN_OUTCOME: Record<MercuryPlanStatus, MercuryProposalStatus> = {
+  pending: 'pending',
+  applying: 'approving',
+  applied: 'applied',
+  partial: 'failed',
+  rejected: 'rejected',
+  expired: 'expired'
 }
 
 /** The keys an item depends on: the ones it names, and every `@key` its args target. */

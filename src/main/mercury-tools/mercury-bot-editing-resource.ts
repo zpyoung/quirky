@@ -2,7 +2,6 @@
 // A bot is created through the runtime's own create; a schedule always lands waiting for your
 // confirmation in Bot settings; an assignment opens a planned item that nothing starts by itself.
 
-import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { isRunnableAutomationSchedule } from '../../shared/automation-schedule-parsing'
 import { isKnownTimeZone } from '../../shared/automation-timezone'
@@ -14,13 +13,16 @@ import {
   type BotSchedule
 } from '../../shared/bots/bot-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { MercuryAssignmentConflict, type MercuryAssignmentPort } from './mercury-assignment-port'
+import { botAssign } from './mercury-bot-assign-resource'
 import {
-  MercuryBotWriteRefused,
-  mercuryBotRevision,
-  type MercuryBotGuard,
-  type MercuryBotPort
-} from './mercury-bot-resource'
+  ABSENT,
+  emptyPlan,
+  live,
+  parse,
+  type MercuryBotEditingPort,
+  type ScheduleText
+} from './mercury-bot-editing-port'
+import { MercuryBotWriteRefused, mercuryBotRevision } from './mercury-bot-resource'
 import {
   MercuryToolRefusal,
   plannedId,
@@ -32,27 +34,6 @@ import {
 } from './mercury-tool-contract'
 import { mercuryTextDiff } from './mercury-text-diff'
 
-type ScheduleText = Pick<BotSchedule, 'rrule' | 'timezone' | 'summary'>
-
-export type MercuryBotEditingPort = Pick<MercuryBotPort, 'get'> & {
-  list(): BotDefinition[]
-  create(input: {
-    id: string
-    name: string
-    instructions: string
-    channels: BotChannel[]
-  }): Promise<BotDefinition>
-  remove(botId: string): Promise<BotDefinition | null>
-  /** The runtime's proposeSchedule; `guard` runs between its read and its save. */
-  proposeSchedule(
-    botId: string,
-    schedule: ScheduleText | null,
-    guard: MercuryBotGuard
-  ): BotDefinition | null
-  assignments: MercuryAssignmentPort
-}
-
-const ABSENT = 'absent'
 const BotRef = z.string().min(1).describe('A bot id, or @key for one an earlier plan item creates.')
 
 const createArgs = z
@@ -100,27 +81,6 @@ const scheduleArgs = z
 const schedulePayload = z
   .object({ schedule: scheduleText.nullable(), previous: scheduleText.nullable() })
   .strict()
-
-const assignArgs = z
-  .object({
-    botId: BotRef,
-    title: z.string().trim().min(1).max(200),
-    workstreamId: z.string().min(1).optional(),
-    acceptance: z.array(z.string().trim().min(1).max(300)).max(10).optional()
-  })
-  .strict()
-const assignPayload = z.union([
-  z
-    .object({
-      assignmentId: z.string(),
-      botId: z.string(),
-      title: z.string(),
-      workstreamId: z.string().nullable(),
-      acceptance: z.array(z.string())
-    })
-    .strict(),
-  z.object({ cancel: z.literal(true) }).strict()
-])
 
 export function mercuryBotEditingOperations(
   port: MercuryBotEditingPort
@@ -333,90 +293,6 @@ function botSchedule(port: MercuryBotEditingPort): MercuryProposalOperation {
   }
 }
 
-function botAssign(port: MercuryBotEditingPort): MercuryProposalOperation {
-  const planAssign = (payload: z.infer<typeof assignPayload>, assignmentId: string) => {
-    if ('cancel' in payload) {
-      const record = port.assignments.get(assignmentId)
-      if (record === null || record.state !== 'open') {
-        return emptyPlan('assignment', assignmentId)
-      }
-      return assignmentPlan(
-        assignmentId,
-        record.itemId,
-        payload,
-        `cancel the assignment ${record.title}`,
-        [`Cancel the planned item "${record.title}".`]
-      )
-    }
-    return assignmentPlan(assignmentId, ABSENT, payload, `assign ${payload.title}`, [
-      `Open a planned item "${payload.title}" for ${payload.botId}; nothing starts it by itself.`,
-      ...(payload.workstreamId === null ? [] : [`Workstream: ${payload.workstreamId}`]),
-      ...payload.acceptance.map((line) => `Accept when: ${line}`)
-    ])
-  }
-  return {
-    name: 'bot_assign',
-    description:
-      'Propose assigning work to a bot: a planned item with a title and acceptance criteria. Nothing starts it by itself.',
-    roles: ['avatar'],
-    args: assignArgs,
-    plan: (_caller, args, context) => {
-      const { id: botId, planned } = plannedId(String(args.botId), 'bot', context)
-      if (planned === null && live(port, botId) === null) {
-        throw new MercuryToolRefusal('not_found', `No bot ${botId} exists.`)
-      }
-      const assignmentId = `asg_${randomUUID()}`
-      return planAssign(
-        {
-          assignmentId,
-          botId,
-          title: String(args.title),
-          workstreamId: typeof args.workstreamId === 'string' ? args.workstreamId : null,
-          acceptance: z.array(z.string()).parse(args.acceptance ?? [])
-        },
-        assignmentId
-      )
-    },
-    replan: (_caller, target, payload) => planAssign(parse(assignPayload, payload), target.id),
-    apply: async (actor, target, baseRevision, payload) => {
-      const parsed = assignPayload.safeParse(payload)
-      if (!parsed.success || actor.role !== 'avatar') {
-        return { state: 'refused', reason: 'The proposed assignment no longer validates.' }
-      }
-      if ('cancel' in parsed.data) {
-        const canceled = await port.assignments.cancel(target.id)
-        return canceled
-          ? { state: 'applied', revision: `canceled:${target.id}`, rollback: {} }
-          : { state: 'stale', revision: `closed:${target.id}`, freshDiff: [] }
-      }
-      if (live(port, parsed.data.botId) === null) {
-        return { state: 'refused', reason: 'That bot no longer exists.' }
-      }
-      if (baseRevision !== ABSENT || port.assignments.get(target.id) !== null) {
-        return { state: 'stale', revision: `open:${target.id}`, freshDiff: [] }
-      }
-      try {
-        const record = port.assignments.open({ ...parsed.data, parentAssignmentId: null })
-        return { state: 'applied', revision: record.itemId, rollback: { cancel: true } }
-      } catch (error) {
-        if (error instanceof MercuryAssignmentConflict) {
-          return { state: 'refused', reason: error.message }
-        }
-        throw error
-      }
-    },
-    recover: async (target) => {
-      const record = port.assignments.get(target.id)
-      return record === null
-        ? { state: 'not_applied' }
-        : {
-            state: 'applied',
-            result: { state: 'applied', revision: record.itemId, rollback: { cancel: true } }
-          }
-    }
-  }
-}
-
 /** The bot a schedule targets: a live one at the revision named, or one an earlier item creates. */
 function scheduleTarget(
   port: MercuryBotEditingPort,
@@ -465,51 +341,8 @@ function botPlan(
   }
 }
 
-function assignmentPlan(
-  assignmentId: string,
-  baseRevision: string,
-  payload: Record<string, unknown>,
-  summary: string,
-  diff: string[]
-): MercuryProposalPlan {
-  return {
-    target: { kind: 'assignment', id: assignmentId },
-    baseRevision,
-    payload,
-    summary,
-    affected: [`assignment ${assignmentId}`],
-    permissionChanges: [],
-    diff
-  }
-}
-
-function emptyPlan(kind: string, id: string): MercuryProposalPlan {
-  return {
-    target: { kind, id },
-    baseRevision: ABSENT,
-    payload: {},
-    summary: 'change nothing',
-    affected: [],
-    permissionChanges: [],
-    diff: []
-  }
-}
-
-function live(port: MercuryBotEditingPort, botId: string): BotDefinition | null {
-  const bot = port.get(botId)
-  return bot === null || bot.deletedAt !== null ? null : bot
-}
-
 function stale(bot: BotDefinition | null, freshDiff: string[]): MercuryApplyResult {
   return { state: 'stale', revision: bot === null ? ABSENT : mercuryBotRevision(bot), freshDiff }
-}
-
-function parse<T>(schema: z.ZodType<T>, payload: Record<string, unknown>): T {
-  const parsed = schema.safeParse(payload)
-  if (!parsed.success) {
-    throw new MercuryToolRefusal('invalid_args', 'That change no longer validates.')
-  }
-  return parsed.data
 }
 
 function confirmed(schedule: BotSchedule | null): boolean {
@@ -535,3 +368,5 @@ function scheduleLine(schedule: ScheduleText | null): string {
 function channelList(channels: readonly BotChannel[]): string {
   return channels.length === 0 ? '(none)' : channels.join(', ')
 }
+
+export type { MercuryBotEditingPort } from './mercury-bot-editing-port'

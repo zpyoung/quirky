@@ -4,68 +4,42 @@
 
 import { z } from 'zod'
 import { PIPELINE_STARTER_VALUES } from '../../shared/fork-workstreams/workstream-pipeline-schema'
-import type {
-  PipelineDefinition,
-  PipelineLibraryEntry,
-  PipelineRun
-} from '../../shared/fork-workstreams/workstream-pipeline-types'
+import type { PipelineDefinition } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { starterYamlFor } from '../../shared/fork-workstreams/pipeline-starters'
 import {
   applyPipelinePatchToYaml,
-  isValidPipelineId,
-  parsePipelineYaml,
-  validatePipelineLibrary
+  parsePipelineYaml
 } from '../../shared/fork-workstreams/pipeline-yaml'
 import type {
   PipelineDefaultReplacement,
-  PipelineRevisionWrite,
-  PipelineSnapshot,
-  PipelineStore
+  PipelineSnapshot
 } from '../fork-workstreams/pipeline-store'
 import {
   MercuryToolRefusal,
-  type MercuryApplyResult,
   type MercuryProposalOperation,
   type MercuryProposalPlan,
   type MercuryProposalTarget,
-  type MercuryRecovery,
   type MercuryResourceRead
 } from './mercury-tool-contract'
+import {
+  checkCommands,
+  checkDefaultsKept,
+  checkLibrary,
+  definitionOf
+} from './mercury-pipeline-checks'
+import {
+  PipelineId,
+  pipelineChangeSchema,
+  type MercuryPipelinePort,
+  type PipelineChange
+} from './mercury-pipeline-port'
+import { applyPipelineChange, recoverPipelineChange } from './mercury-pipeline-writes'
 import { mercuryTextDiff } from './mercury-text-diff'
 
-export type MercuryPipelinePort = {
-  store: Pick<
-    PipelineStore,
-    'list' | 'snapshot' | 'archived' | 'writeAt' | 'archiveAt' | 'unarchiveAt'
-  >
-  /** Every workstream's pipeline run, for the references a change shows. */
-  runs(): Promise<{ workstreamId: string; run: PipelineRun }[]>
-}
+export type { MercuryPipelinePort } from './mercury-pipeline-port'
 
-/** What a pipeline write applies; every pipeline operation and rollback has this shape. */
-type PipelineChange =
-  /** `before` is the text at the base revision, so a resumed apply can still name its rollback. */
-  | { action: 'write'; rawYaml: string; before: string | null }
-  | { action: 'archive'; replacement: PipelineDefaultReplacement | null }
-  | { action: 'unarchive'; replacement: PipelineDefaultReplacement | null }
-
-const PipelineId = z
-  .string()
-  .min(1)
-  .refine(isValidPipelineId, 'A pipeline id is lowercase letters, digits and dashes.')
 const Revision = z.string().min(1).describe('The revision quirky_pipeline_get returned.')
 const Yaml = z.string().min(1).max(200_000).describe('The complete pipeline YAML.')
-
-const replacementSchema = z
-  .object({ id: PipelineId, revision: z.string(), rawYaml: z.string() })
-  .strict()
-const changeSchema = z.discriminatedUnion('action', [
-  z
-    .object({ action: z.literal('write'), rawYaml: z.string(), before: z.string().nullable() })
-    .strict(),
-  z.object({ action: z.literal('archive'), replacement: replacementSchema.nullable() }).strict(),
-  z.object({ action: z.literal('unarchive'), replacement: replacementSchema.nullable() }).strict()
-])
 
 const getArgs = z.object({ id: PipelineId }).strict()
 const createArgs = z
@@ -161,12 +135,20 @@ export function mercuryPipelineOperations(port: MercuryPipelinePort): MercuryPro
       proposalTarget: MercuryProposalTarget,
       base: string,
       payload: Record<string, unknown>
-    ) => applyChange(port, proposalTarget, base, payload),
+    ) =>
+      applyPipelineChange(
+        port,
+        async (id, change) =>
+          (await planChange(port, id, await port.store.snapshot(id), change)).diff,
+        proposalTarget,
+        base,
+        payload
+      ),
     recover: (
       proposalTarget: MercuryProposalTarget,
       base: string,
       payload: Record<string, unknown>
-    ) => recoverChange(port, proposalTarget, base, payload)
+    ) => recoverPipelineChange(port, proposalTarget, base, payload)
   }
   return [
     {
@@ -327,7 +309,7 @@ async function refreshed(
 }
 
 function readChange(payload: Record<string, unknown>): PipelineChange {
-  const parsed = changeSchema.safeParse(payload)
+  const parsed = pipelineChangeSchema.safeParse(payload)
   if (!parsed.success) {
     throw new MercuryToolRefusal('invalid_args', 'That pipeline change no longer validates.')
   }
@@ -411,99 +393,6 @@ function emptyPlan(id: string, snapshot: PipelineSnapshot): MercuryProposalPlan 
   }
 }
 
-/** Refuses YAML that fails to parse or that the library would reject beside the others. */
-function checkLibrary(
-  library: readonly PipelineLibraryEntry[],
-  id: string,
-  rawYaml: string,
-  replacement: PipelineDefaultReplacement | null
-): void {
-  const parsed = parsePipelineYaml(id, rawYaml)
-  const candidate: PipelineLibraryEntry = {
-    id,
-    filePath: '',
-    rawYaml,
-    valid: parsed.definition !== null && parsed.issues.length === 0,
-    definition: parsed.definition,
-    issues: parsed.issues,
-    updatedAt: ''
-  }
-  const others = library
-    .filter((entry) => entry.id !== id && entry.id !== replacement?.id)
-    .concat(replacement === null ? [] : [libraryEntry(replacement.id, replacement.rawYaml)])
-  const checked = validatePipelineLibrary([...others, candidate]).find((entry) => entry.id === id)
-  if (!checked?.valid || checked.issues.length > 0) {
-    throw new MercuryToolRefusal('invalid_args', `The YAML for ${id} is not a valid pipeline.`, {
-      issues: (checked?.issues ?? parsed.issues).map((issue) => issue.message)
-    })
-  }
-}
-
-function libraryEntry(id: string, rawYaml: string): PipelineLibraryEntry {
-  const parsed = parsePipelineYaml(id, rawYaml)
-  return {
-    id,
-    filePath: '',
-    rawYaml,
-    valid: parsed.definition !== null,
-    definition: parsed.definition,
-    issues: parsed.issues,
-    updatedAt: ''
-  }
-}
-
-/** A supervisor may move commands Quirky already runs but never introduce one. */
-function checkCommands(
-  library: readonly PipelineLibraryEntry[],
-  before: string,
-  after: string
-): void {
-  const trusted = new Set([
-    ...library.flatMap((entry) => commandsOf(entry.definition)),
-    ...commandsOf(parsePipelineYaml('trusted', before).definition),
-    ...PIPELINE_STARTER_VALUES.flatMap((starter) =>
-      commandsOf(parsePipelineYaml('starter', starterYamlFor(starter, 'starter', 's')).definition)
-    )
-  ])
-  const added = commandsOf(parsePipelineYaml('candidate', after).definition).filter(
-    (command) => !trusted.has(command)
-  )
-  if (added.length > 0) {
-    throw new MercuryToolRefusal(
-      'executable_trust',
-      'A new gate or skip command is added only by your owner in the pipeline editor.',
-      { commands: added }
-    )
-  }
-}
-
-function commandsOf(definition: PipelineDefinition | null): string[] {
-  return (definition?.stages ?? []).flatMap((stage) => [
-    ...(stage.gate.kind === 'evidence' && stage.gate.command ? [stage.gate.command] : []),
-    ...stage.skipConditions.flatMap((condition) =>
-      condition.kind === 'shell' ? [condition.command] : []
-    )
-  ])
-}
-
-/** An edit may not drop an issue kind it is the only default for; archive moves defaults. */
-function checkDefaultsKept(snapshot: PipelineSnapshot, id: string, rawYaml: string): void {
-  const before = definitionOf(snapshot)?.defaultFor ?? []
-  const after = parsePipelineYaml(id, rawYaml).definition?.defaultFor ?? []
-  const dropped = before.filter((kind) => !after.includes(kind))
-  if (dropped.length > 0) {
-    throw new MercuryToolRefusal(
-      'not_permitted',
-      `${id} is the only default for ${dropped.join(', ')}; archive it with a replacementId instead.`
-    )
-  }
-}
-
-function definitionOf(snapshot: PipelineSnapshot): PipelineDefinition | null {
-  const text = snapshot.rawYaml ?? snapshot.archivedYaml
-  return text === null ? null : parsePipelineYaml(snapshot.id, text).definition
-}
-
 async function references(
   port: MercuryPipelinePort,
   id: string,
@@ -524,101 +413,6 @@ async function references(
 
 function sameDefinition(a: PipelineDefinition, b: PipelineDefinition): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
-}
-
-async function applyChange(
-  port: MercuryPipelinePort,
-  proposalTarget: MercuryProposalTarget,
-  baseRevision: string,
-  payload: Record<string, unknown>
-): Promise<MercuryApplyResult> {
-  const parsed = changeSchema.safeParse(payload)
-  if (proposalTarget.kind !== 'pipeline' || !parsed.success) {
-    return { state: 'refused', reason: 'The proposed change no longer validates.' }
-  }
-  const id = proposalTarget.id
-  const change = parsed.data
-  const before = await port.store.snapshot(id)
-  const replaced =
-    change.action === 'write' || change.replacement === null
-      ? null
-      : await port.store.snapshot(change.replacement.id)
-  let written: PipelineRevisionWrite
-  try {
-    written =
-      change.action === 'write'
-        ? await port.store.writeAt(id, baseRevision, change.rawYaml)
-        : change.action === 'archive'
-          ? await port.store.archiveAt(id, baseRevision, change.replacement)
-          : await port.store.unarchiveAt(id, baseRevision, change.replacement)
-  } catch (error) {
-    return { state: 'refused', reason: error instanceof Error ? error.message : String(error) }
-  }
-  if (written.state === 'stale') {
-    const fresh = await planChange(port, id, await port.store.snapshot(id), change).catch(
-      () => null
-    )
-    return { state: 'stale', revision: written.revision, freshDiff: fresh?.diff ?? [] }
-  }
-  return {
-    state: 'applied',
-    revision: written.revision,
-    rollback: rollbackOf(before, change, replaced)
-  }
-}
-
-/** The change that puts the pipeline, and any replacement it edited, back as they were. */
-function rollbackOf(
-  before: PipelineSnapshot,
-  change: PipelineChange,
-  replaced: PipelineSnapshot | null
-): Record<string, unknown> {
-  const replacement =
-    replaced === null || replaced.rawYaml === null
-      ? null
-      : { id: replaced.id, revision: replaced.revision, rawYaml: replaced.rawYaml }
-  if (change.action === 'write') {
-    return before.rawYaml === null
-      ? { action: 'archive', replacement: null }
-      : { action: 'write', rawYaml: before.rawYaml, before: change.rawYaml }
-  }
-  return change.action === 'archive'
-    ? { action: 'unarchive', replacement }
-    : { action: 'archive', replacement }
-}
-
-async function recoverChange(
-  port: MercuryPipelinePort,
-  proposalTarget: MercuryProposalTarget,
-  baseRevision: string,
-  payload: Record<string, unknown>
-): Promise<MercuryRecovery> {
-  const change = changeSchema.safeParse(payload)
-  if (!change.success) {
-    return { state: 'unknown', reason: 'The proposed change no longer validates.' }
-  }
-  const snapshot = await port.store.snapshot(proposalTarget.id)
-  if (snapshot.revision === baseRevision) {
-    return { state: 'not_applied' }
-  }
-  const done =
-    change.data.action === 'write'
-      ? snapshot.rawYaml === change.data.rawYaml
-      : change.data.action === 'archive'
-        ? snapshot.rawYaml === null && snapshot.archivedYaml !== null
-        : snapshot.rawYaml !== null && snapshot.archivedYaml === null
-  const rollback: Record<string, unknown> | null =
-    change.data.action === 'write'
-      ? change.data.before === null
-        ? { action: 'archive', replacement: null }
-        : { action: 'write', rawYaml: change.data.before, before: change.data.rawYaml }
-      : change.data.replacement !== null
-        ? null
-        : { action: change.data.action === 'archive' ? 'unarchive' : 'archive', replacement: null }
-  if (!done || rollback === null) {
-    return { state: 'unknown', reason: 'Quirky stopped while writing this; read the pipeline.' }
-  }
-  return { state: 'applied', result: { state: 'applied', revision: snapshot.revision, rollback } }
 }
 
 function target(id: string): MercuryProposalTarget {
