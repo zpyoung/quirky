@@ -55,7 +55,8 @@ export class PluginDevWatcher {
   start(
     devPaths: readonly string[],
     refresh: () => void,
-    onWatcherError?: (retry?: boolean) => void
+    onWatcherError?: (retry?: boolean) => void,
+    markerPaths: readonly string[] = []
   ): void {
     this.stopSubscriptions()
     const requestedRoots = new Set(devPaths.map((path) => resolve(path)))
@@ -87,7 +88,8 @@ export class PluginDevWatcher {
         process.platform === 'win32' ? { backend: 'windows' } : {},
         false,
         refresh,
-        onWatcherError
+        onWatcherError,
+        markerPaths.some((path) => resolve(path) === requestedRoot)
       )
     }
     for (const [parent, names] of parentNames) {
@@ -158,7 +160,8 @@ export class PluginDevWatcher {
     options: WatcherProcessSubscribeOptions,
     parent: boolean,
     refresh: () => void,
-    onWatcherError?: (retry?: boolean) => void
+    onWatcherError?: (retry?: boolean) => void,
+    markerOnly = false
   ): void {
     const generation = this.generation
     const retrySetupFailure = parent
@@ -195,7 +198,14 @@ export class PluginDevWatcher {
         } else if (parent) {
           // Root replacement stops recursive watching without reporting an error.
           requestRetry()
-        } else {
+        } else if (
+          !markerOnly ||
+          events.some(
+            (event) =>
+              event.path === resolve(path, '.quirky', 'ready.json') ||
+              (event.type === 'delete' && event.path === resolve(path, '.quirky'))
+          )
+        ) {
           this.scheduleRefresh(refresh)
         }
       },

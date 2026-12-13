@@ -62,6 +62,17 @@ export class WorkstreamRecordBook {
     }
   }
 
+  currentPipelineRuns(projectId: string) {
+    return this.all().flatMap((record) =>
+      record.ownerHostId === this.hostId &&
+      record.anchorRepoId === projectId &&
+      record.archivedAt === null &&
+      record.pipelineRun
+        ? [{ workstreamId: record.id, run: record.pipelineRun }]
+        : []
+    )
+  }
+
   all(): Workstream[] {
     return [...this.records.values()]
   }
@@ -132,6 +143,15 @@ export class WorkstreamRecordBook {
     return this.all().find(
       (record) =>
         record.archivedAt === null && record.orchestrator.agentSessionId === agentSessionId
+    )
+  }
+
+  findByAgentSession(agentSessionId: string): Workstream | undefined {
+    return (
+      this.findByOrchestratorSession(agentSessionId) ??
+      this.all().find(
+        (record) => record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
+      )
     )
   }
 

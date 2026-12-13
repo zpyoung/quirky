@@ -114,6 +114,20 @@ export async function inspectPluginInstallTree(input: {
   }
 }
 
+export async function copyPluginTree(sourceRoot: string, stagedVersionDir: string): Promise<void> {
+  const stagingRoot = resolve(sourceRoot)
+  await cp(stagingRoot, stagedVersionDir, {
+    recursive: true,
+    verbatimSymlinks: true,
+    // Source-control metadata is not plugin content. Skip it at the copy
+    // boundary so a large local repository cannot bypass install limits.
+    filter: (source) => {
+      const fromRoot = relative(stagingRoot, resolve(source))
+      return fromRoot !== '.git' && !fromRoot.startsWith(`.git${sep}`)
+    }
+  })
+}
+
 /** Installs a validated staging tree into the hash-addressed layout. */
 export async function installStagedPluginTree(input: {
   pluginsDir: string
@@ -122,6 +136,7 @@ export async function installStagedPluginTree(input: {
   source: PluginInstallSource
   resolvedCommit: string | null
   expectedPluginKey?: string
+  expectedHash?: string
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
 }): Promise<PluginInstallResult> {
@@ -132,6 +147,13 @@ export async function installStagedPluginTree(input: {
   })
   if (!sourceInspection.ok) {
     return sourceInspection
+  }
+  if (
+    input.expectedHash &&
+    (sourceInspection.contentHash !== input.expectedHash ||
+      sourceInspection.manifest.pluginApi !== 2)
+  ) {
+    return { ok: false, error: 'Previewed build changed' }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {
@@ -156,17 +178,7 @@ export async function installStagedPluginTree(input: {
       await mkdir(pluginDir, { recursive: true })
       // Source trees can change while copying. Hashing the destination closes
       // that race before the immutable directory becomes current.
-      const stagingRoot = resolve(input.stagingDir)
-      await cp(stagingRoot, stagedVersionDir, {
-        recursive: true,
-        verbatimSymlinks: true,
-        // Source-control metadata is not plugin content. Skip it at the copy
-        // boundary so a large local repository cannot bypass install limits.
-        filter: (source) => {
-          const fromRoot = relative(stagingRoot, resolve(source))
-          return fromRoot !== '.git' && !fromRoot.startsWith(`.git${sep}`)
-        }
-      })
+      await copyPluginTree(input.stagingDir, stagedVersionDir)
       const copiedHash = await hashPluginTree(stagedVersionDir)
       if (!copiedHash.ok || copiedHash.hash !== sourceInspection.contentHash) {
         return {

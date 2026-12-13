@@ -1,3 +1,4 @@
+import type { PluginPreparation } from '../../shared/plugins/plugin-host-protocol'
 import type { PluginCapabilityKind } from '../../shared/plugins/plugin-capabilities'
 import {
   startPluginWorker,
@@ -11,7 +12,10 @@ export type PluginWorkerSpawnSpec = {
   pluginKey: string
   rootDir: string
   mainEntry: string
+  prepare?: PluginPreparation
   manifestRevision?: string
+  runtimeRevision?: string
+  bundleScope?: string
   grantedCapabilities: readonly PluginCapabilityKind[]
 }
 
@@ -19,6 +23,7 @@ export type PluginWorkerFactory = (options: {
   pluginId: string
   rootDir: string
   mainEntry: string
+  prepare?: PluginPreparation
   entryPath: string
   grantedCapabilities: readonly PluginCapabilityKind[]
   executeHostCall: PluginWorkerHostCallExecutor
@@ -56,6 +61,7 @@ export async function startPluginWorkerAttempt(options: {
       pluginId: options.spec.pluginKey,
       rootDir: options.spec.rootDir,
       mainEntry: options.spec.mainEntry,
+      prepare: options.spec.prepare,
       entryPath: options.entryPath,
       grantedCapabilities: options.spec.grantedCapabilities,
       executeHostCall: options.executeHostCall,

@@ -47,3 +47,35 @@ export const PluginSetSecretParams = z.object({
   name: z.string().min(1),
   value: z.string()
 })
+
+const pluginKey = z.string().refine(isQualifiedPluginKey)
+const digest = z.string().regex(/^[0-9a-f]{64}$/)
+const source = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('folder'), path: z.string().min(1).max(32768) }),
+  z.strictObject({
+    kind: z.literal('git'),
+    url: z.string().min(1).max(32768),
+    ref: z.string().min(1).max(4096)
+  })
+])
+const target = { pluginKey, expectedGeneration: z.uuid().nullable() }
+export const PluginManageParams = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('preview'), source }),
+  z.strictObject({ action: z.literal('apply'), ...target, source, hash: digest }),
+  z.strictObject({
+    action: z.literal('link'),
+    ...target,
+    path: z.string().min(1).max(32768),
+    hash: digest
+  }),
+  z.strictObject({ action: z.enum(['unlink', 'reload', 'rollback', 'pause', 'resume']), ...target })
+])
+export type PluginManageRequest = z.infer<typeof PluginManageParams>
+export type PluginManageResult = {
+  pluginKey: string
+  generation: string | null
+  revision?: string
+  hash?: string
+  commit?: string
+  conflict?: boolean
+}

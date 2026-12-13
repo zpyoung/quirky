@@ -11723,6 +11723,8 @@
           "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置。"
         },
         "PluginConsentDialog": {
+          "development": "批准后将允许此文件夹中的后续构建。任何有写入权限的人都能更改运行的代码。",
+          "project": "项目 {{project}}",
           "workerTrust": "后台工作进程 — 运行自己的进程",
           "instructionalTrust": "指令内容 — 在用户或智能体权限下运行",
           "declarativeTrust": "声明式内容 — 无插件代码",
@@ -11745,6 +11747,10 @@
           "keepDisabled": "保持禁用",
           "enable": "启用插件",
           "capability": {
+            "pipelineRead": "读取已批准项目的当前流水线运行和阶段结果",
+            "pipelineEvents": "接收已批准项目的当前运行变更通知",
+            "panelRead": "允许面板调用已声明的读取命令并接收更新",
+            "storageRead": "读取插件专用存储文件夹中的数据",
             "workspaceRead": "读取您聚焦的工作树的名称、分支和终端列表",
             "terminalSend": "在您可见的终端中输入文本（始终是特定终端）",
             "notificationsShow": "显示标有插件名称的桌面通知",
@@ -11910,6 +11916,13 @@
           "rollbackFailed": "无法回滚此插件。之前的不可变版本可能不可用。"
         },
         "PluginSettingsRow": {
+          "reloadFailed": "无法切换开发构建。请刷新列表后重试。",
+          "revision": "修订版 {{revision}}",
+          "reload": "重新加载",
+          "resume": "继续监视",
+          "pause": "暂停监视",
+          "rollbackBuild": "回退到 {{revision}} 并暂停",
+          "unlink": "取消关联文件夹",
           "needsReview": "需要审查",
           "restarting": "正在重启",
           "invalid": "无效",

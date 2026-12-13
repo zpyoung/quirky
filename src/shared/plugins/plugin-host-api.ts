@@ -182,7 +182,60 @@ const spec = <P extends z.ZodTypeAny, R extends z.ZodTypeAny>(
   }
 ): PluginHostMethodSpec => ({ lane: 'host', ...entry, stability: 'experimental' })
 
+const runId = z.string().min(1).max(256)
+const cursor = z.string().max(128)
+export const runListParams = z.strictObject({
+  cursor: cursor.optional(),
+  limit: z.number().int().min(1).max(100).default(50)
+})
+export const runGetParams = z.strictObject({ runId, cursor: cursor.optional() })
+const runSummary = z.strictObject({
+  runId,
+  workstreamId: runId,
+  status: z.enum(['running', 'completed', 'stopped']),
+  startedAt: z.string().max(64),
+  updatedAt: z.string().max(64)
+})
+const runStage = z.strictObject({
+  stageId: runId,
+  status: z.string().max(64),
+  attempts: z.number().int().nonnegative(),
+  round: z.number().int().nonnegative(),
+  gates: z.array(z.string().max(32)).max(100),
+  moreGates: z.boolean()
+})
+export const runListResult = z.strictObject({
+  runs: z.array(runSummary).max(100),
+  cursor: cursor.nullable(),
+  coverage: z.literal('current')
+})
+export const runGetResult = z.strictObject({
+  run: runSummary,
+  stages: z.array(runStage).max(50),
+  cursor: cursor.nullable()
+})
+
 export const PLUGIN_HOST_API_V0: readonly PluginHostMethodSpec[] = [
+  spec({
+    name: 'pipelines.runs.list',
+    since: '2.0',
+    scope: 'host-project',
+    capability: 'pipelines:read',
+    mutation: false,
+    panel: false,
+    params: runListParams,
+    result: runListResult
+  }),
+  spec({
+    name: 'pipelines.runs.get',
+    since: '2.0',
+    scope: 'host-project',
+    capability: 'pipelines:read',
+    mutation: false,
+    panel: false,
+    params: runGetParams,
+    result: runGetResult
+  }),
   spec({
     name: 'workspace.readContext',
     since: '1.0',

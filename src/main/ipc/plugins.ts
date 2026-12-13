@@ -1,3 +1,5 @@
+import { PluginManageParams } from '../../shared/rpc-contract/plugins-params'
+import { managePlugin } from '../plugins/plugin-management'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import type { Store } from '../persistence'
@@ -122,7 +124,7 @@ export function registerPluginHandlers(
 
   // Why: startup discovery is fire-and-forget; every handler awaits it so an
   // early renderer fetch can't observe the empty pre-discovery list.
-  ipcMain.handle('plugins:list', async () => listPluginsForClients(pluginService))
+  ipcMain.handle('plugins:list', async () => listPluginsForClients(pluginService, true))
   ipcMain.handle('plugins:listLanguagePacks', async () => {
     await pluginService.whenReady()
     return pluginService.contentPacks.languagePacks.list()
@@ -138,7 +140,7 @@ export function registerPluginHandlers(
       decision: parsed.decision,
       originWebContentsId: event.sender.id
     })
-    return listPluginsForClients(pluginService)
+    return listPluginsForClients(pluginService, true)
   })
 
   ipcMain.handle('plugins:setEnabled', async (event, args: unknown) => {
@@ -151,7 +153,7 @@ export function registerPluginHandlers(
       enabled: parsed.enabled,
       originWebContentsId: event.sender.id
     })
-    return listPluginsForClients(pluginService)
+    return listPluginsForClients(pluginService, true)
   })
 
   // Why: the renderer renders panel HTML via a sandboxed iframe srcdoc, so it
@@ -179,13 +181,13 @@ export function registerPluginHandlers(
   ipcMain.handle(
     'plugins:panelAction',
     async (event, args: unknown): Promise<PluginPanelActionOutcome> => {
-      await pluginService.whenReady()
+      await pluginService.whenReady('invocation')
       return pluginService.panels.execute(rendererPanelOwner(event.sender.id), args)
     }
   )
 
   ipcMain.handle('plugins:invokeCommand', async (_event, args: unknown) => {
-    await pluginService.whenReady()
+    await pluginService.whenReady('invocation')
     const parsed = invokeCommandArgsSchema.parse(args)
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args)
   })
@@ -194,14 +196,14 @@ export function registerPluginHandlers(
     await pluginService.whenReady()
     const parsed = restartServiceArgsSchema.parse(args)
     await pluginService.restartService(parsed.pluginKey, parsed.serviceId)
-    return listPluginsForClients(pluginService)
+    return listPluginsForClients(pluginService, true)
   })
 
   ipcMain.handle('plugins:setSecret', async (_event, args: unknown) => {
     await pluginService.whenReady()
     const parsed = setSecretArgsSchema.parse(args)
     await pluginService.setServiceSecret(parsed.pluginKey, parsed.name, parsed.value)
-    return listPluginsForClients(pluginService)
+    return listPluginsForClients(pluginService, true)
   })
 
   ipcMain.handle('plugins:install', async (_event, args: unknown) => {
@@ -257,7 +259,7 @@ export function registerPluginHandlers(
       { notifyListeners: true, originWebContentsId: event.sender.id }
     )
     await pluginService.refresh()
-    return listPluginsForClients(pluginService)
+    return listPluginsForClients(pluginService, true)
   })
 
   ipcMain.handle('plugins:getLogs', async (_event, args: unknown) => {
@@ -267,9 +269,12 @@ export function registerPluginHandlers(
 
   // Re-discover after settings edits (feature flag, dev paths) — the
   // renderer calls this right after updating those settings.
+  ipcMain.handle('plugins:manage', async (_event, input: unknown) =>
+    managePlugin(pluginService, PluginManageParams.parse(input))
+  )
   ipcMain.handle('plugins:refresh', async () => {
     await pluginService.refresh()
-    return listPluginsForClients(pluginService)
+    return listPluginsForClients(pluginService, true)
   })
   if (marketplaceServices) {
     registerPluginMarketplaceHandlers(pluginService, marketplaceServices)

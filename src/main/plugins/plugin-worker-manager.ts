@@ -118,6 +118,95 @@ export class PluginWorkerManager {
     return this.beginActivation(spec, generation)
   }
 
+  async prepare(spec: PluginWorkerSpawnSpec, signal: AbortSignal) {
+    const key = spec.pluginKey
+    const expected = spec.prepare
+    if (!expected || this.activations.has(key)) {
+      throw new Error('busy')
+    }
+    const predecessor = this.workers.get(key)
+    // A marker build can move an unchanged, self-contained worker to a new snapshot.
+    if (
+      predecessor &&
+      spec.bundleScope &&
+      spec.bundleScope === predecessor.spec.bundleScope &&
+      spec.runtimeRevision &&
+      pluginWorkerSpawnSpecsEqual({ ...predecessor.spec, rootDir: spec.rootDir }, spec)
+    ) {
+      return {
+        discard: async () => undefined,
+        publish: () => {
+          if (signal.aborted || this.disposed || this.workers.get(key) !== predecessor) {
+            return false
+          }
+          predecessor.spec = spec
+          this.knownSpecs.set(key, spec)
+          return true
+        }
+      }
+    }
+    if (!this.slots.available) {
+      throw new Error('busy')
+    }
+    const generation = (this.generations.get(key) ?? 0) + 1
+    let published = false
+    const worker = await startPluginWorkerAttempt({
+      spec,
+      generation,
+      signal,
+      slots: this.slots,
+      entryPath: this.options.entryPath,
+      factory: this.options.workerFactory,
+      executeHostCall: async (method, params) => {
+        if (!published || this.workers.get(key) !== worker) {
+          return { ok: false, code: 'unavailable', error: 'inactive worker' }
+        }
+        return this.options.executeHostCall(key, method, params)
+      },
+      log: this.options.log(key),
+      assertActive: () => signal.throwIfAborted(),
+      onExit: (record, code) => this.handleUnexpectedExit(key, record, code)
+    })
+    return {
+      discard: async () => {
+        if (published) {
+          return
+        }
+        await worker.handle.dispose().catch(() => undefined)
+        worker.lease.release()
+      },
+      publish: () => {
+        if (
+          published ||
+          signal.aborted ||
+          this.disposed ||
+          this.workers.get(key) !== predecessor ||
+          this.activations.has(key) ||
+          worker.handle.commands.length !== expected.commands.length ||
+          expected.commands.some((id) => !worker.handle.commands.includes(id)) ||
+          worker.completeStart().exited
+        ) {
+          return false
+        }
+        published = true
+        this.generations.set(key, generation)
+        this.knownSpecs.set(key, spec)
+        this.workers.set(key, worker)
+        this.supervisor.markRunning(key, { resetRestarts: true })
+        if (predecessor) {
+          this.options.onWorkerGone(key)
+          const stop = predecessor.handle
+            .dispose()
+            .catch(() => undefined)
+            .finally(() => predecessor.lease.release())
+          this.stoppingWorkers.add(stop)
+          void stop.then(() => this.stoppingWorkers.delete(stop))
+        }
+        return true
+      }
+    }
+  }
+
   private beginActivation(
     spec: PluginWorkerSpawnSpec,
     generation: number,
@@ -146,19 +235,39 @@ export class PluginWorkerManager {
       firstRestart,
       assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
       start: async () => {
-        const worker = await startPluginWorkerAttempt({
-          spec,
-          generation,
-          signal,
-          slots: this.slots,
-          entryPath: this.options.entryPath,
-          factory: this.options.workerFactory,
-          executeHostCall: (method, params) =>
-            this.options.executeHostCall(spec.pluginKey, method, params),
-          log,
-          assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
-          onExit: (record, code) => this.handleUnexpectedExit(spec.pluginKey, record, code)
-        })
+        let active: StartedPluginWorker | undefined
+        let starting = true
+        let worker: StartedPluginWorker
+        try {
+          worker = await startPluginWorkerAttempt({
+            spec,
+            generation,
+            signal,
+            slots: this.slots,
+            entryPath: this.options.entryPath,
+            factory: this.options.workerFactory,
+            executeHostCall: async (method, params) => {
+              if (
+                (starting && spec.prepare) ||
+                this.isCancelled(spec.pluginKey, generation, signal) ||
+                (!starting && (!active || this.workers.get(spec.pluginKey) !== active))
+              ) {
+                return {
+                  ok: false,
+                  code: 'unavailable',
+                  error: 'worker generation is no longer available'
+                }
+              }
+              return this.options.executeHostCall(spec.pluginKey, method, params)
+            },
+            log,
+            assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
+            onExit: (record, code) => this.handleUnexpectedExit(spec.pluginKey, record, code)
+          })
+        } finally {
+          starting = false
+        }
+        active = worker
         this.workers.set(spec.pluginKey, worker)
         const earlyExit = worker.completeStart()
         if (earlyExit.exited) {

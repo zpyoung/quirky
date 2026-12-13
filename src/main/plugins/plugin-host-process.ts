@@ -1,3 +1,4 @@
+import type { PluginPreparation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,6 +48,7 @@ export type PluginWorkerHandle = {
 
 export type StartPluginWorkerOptions = {
   pluginId: string
+  prepare?: PluginPreparation
   rootDir: string
   mainEntry: string
   /** Absolute path to the compiled plugin-host-entry.js, resolved by caller. */
@@ -188,6 +190,19 @@ export async function startPluginWorker(
       switch (message.type) {
         case 'ready': {
           if (!settled) {
+            const expected = options.prepare
+            if (
+              expected &&
+              (message.activationId !== expected.activationId ||
+                (message.events?.length ?? 0) !== expected.events.length ||
+                expected.events.some((event) => !message.events?.includes(event)) ||
+                message.commands.length !== expected.commands.length ||
+                expected.commands.some((id) => !message.commands.includes(id)))
+            ) {
+              fail(new Error('worker preparation does not match manifest'))
+              child.kill('SIGKILL')
+              return
+            }
             settled = true
             clearTimeout(timer)
             options.signal?.removeEventListener('abort', onAbort)
@@ -220,6 +235,21 @@ export async function startPluginWorker(
           return
         }
         case 'hostCall': {
+          if (
+            options.prepare &&
+            (message.method === 'panels.publish'
+              ? message.eventId === undefined || !pendingEvents.has(message.eventId)
+              : message.invocationId === undefined || !pendingCommands.has(message.invocationId))
+          ) {
+            sendToChild({
+              type: 'hostResult',
+              callId: message.callId,
+              ok: false,
+              errorCode: 'stale_generation',
+              error: 'no active command'
+            })
+            return
+          }
           lastActivityAt = Date.now()
           // Host API calls from the worker: gate + execute in main, then
           // relay the outcome. Never throws — errors become outcomes.
@@ -254,6 +284,7 @@ export async function startPluginWorker(
       type: 'init',
       pluginId,
       pluginRoot: rootDir,
+      ...(options.prepare ? { prepare: options.prepare } : {}),
       mainEntry,
       grantedCapabilities: [...options.grantedCapabilities]
     })

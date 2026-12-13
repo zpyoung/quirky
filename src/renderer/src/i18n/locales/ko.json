@@ -11723,6 +11723,8 @@
           "description": "터미널, 채팅, 마크다운의 링크를 클릭한 위치에서 포커스를 옮기지 않고 브라우저에서 엽니다."
         },
         "PluginConsentDialog": {
+          "development": "승인하면 이 폴더의 향후 빌드도 허용됩니다. 쓰기 권한이 있는 사람은 누구나 실행되는 코드를 변경할 수 있습니다.",
+          "project": "프로젝트 {{project}}",
           "workerTrust": "백그라운드 워커 — 자체 프로세스 실행",
           "instructionalTrust": "지시 내용 — 사용자 또는 에이전트 권한으로 나중에 실행",
           "declarativeTrust": "선언적 내용 — 플러그인 코드 없음",
@@ -11745,6 +11747,10 @@
           "keepDisabled": "비활성화 유지",
           "enable": "플러그인 활성화",
           "capability": {
+            "pipelineRead": "승인된 프로젝트의 현재 파이프라인 실행 및 단계 결과 읽기",
+            "pipelineEvents": "승인된 프로젝트의 현재 실행에 대한 변경 사항 받기",
+            "panelRead": "패널에서 선언된 읽기 명령을 호출하고 업데이트를 받도록 허용",
+            "storageRead": "플러그인 전용 저장 폴더의 데이터 읽기",
             "workspaceRead": "포커스된 워크트리의 이름, 브랜치 및 터미널 목록 읽기",
             "terminalSend": "보이는 터미널에 텍스트 입력 (항상 특정 터미널)",
             "notificationsShow": "플러그인 이름이 표시된 데스크톱 알림 표시",
@@ -11910,6 +11916,13 @@
           "rollbackFailed": "이 플러그인을 롤백할 수 없습니다. 이전 불변 버전이 사용 가능하지 않을 수 있습니다."
         },
         "PluginSettingsRow": {
+          "reloadFailed": "개발 빌드를 변경하지 못했습니다. 목록을 새로 고친 후 다시 시도하세요.",
+          "revision": "리비전 {{revision}}",
+          "reload": "다시 로드",
+          "resume": "감시 재개",
+          "pause": "감시 일시 중지",
+          "rollbackBuild": "{{revision}}(으)로 되돌리고 일시 중지",
+          "unlink": "폴더 연결 해제",
           "needsReview": "검토 필요",
           "restarting": "재시작 중",
           "invalid": "유효하지 않음",

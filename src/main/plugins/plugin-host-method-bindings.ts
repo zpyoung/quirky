@@ -1,7 +1,10 @@
+import type { PluginPipelineRuns } from './plugin-pipeline-runs'
 import {
   browserFocusTabParams,
   browserOpenTabParams,
   commandsInvokeParams,
+  runListParams,
+  runGetParams,
   getPluginHostMethodSpec,
   panelsOpenParams,
   panelsPublishParams,
@@ -32,6 +35,7 @@ export type PluginHostRuntimeServices = Omit<
 /** Structural service surface the facade delegates to. Desktop main binds it
  *  over runtime services; relay policy and conformance tests bind fakes. */
 export type PluginHostServices = {
+  pipelineRuns?: PluginPipelineRuns
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<{ id: string }[]>
   setProjectHidden?(projectId: string, hidden: boolean): Promise<{ hidden: boolean }>
@@ -125,6 +129,18 @@ function definePluginMethod(
 }
 
 const HANDLERS = new Map<string, BoundPluginHostMethod>([
+  definePluginMethod('pipelines.runs.list', async (params, { services }) => {
+    if (!services.pipelineRuns) {
+      throw new PluginHostServiceError('unavailable', 'no approved project')
+    }
+    return services.pipelineRuns.list(runListParams.parse(params))
+  }),
+  definePluginMethod('pipelines.runs.get', async (params, { services }) => {
+    if (!services.pipelineRuns) {
+      throw new PluginHostServiceError('unavailable', 'no approved project')
+    }
+    return services.pipelineRuns.get(runGetParams.parse(params))
+  }),
   definePluginMethod('workspace.readContext', async (_params, { services }) => {
     const context = await services.resolveActiveWorktreeContext()
     if (!context) {

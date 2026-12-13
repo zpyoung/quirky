@@ -116,6 +116,24 @@ function pluginParentSubscription(): PluginWatchSubscription {
 }
 
 describe('PluginDevWatcher', () => {
+  it('ignores unfinished builds until the project swaps its ready marker', async () => {
+    vi.useFakeTimers()
+    const watcher = new PluginDevWatcher()
+    devWatchers.push(watcher)
+    const refresh = vi.fn()
+    watcher.start([devPath], refresh, undefined, [devPath])
+    await Promise.resolve()
+    const { callback } = pluginRootSubscription()
+    callback(null, [
+      { type: 'update', path: join(devPath, 'src', 'worker.ts') },
+      { type: 'create', path: join(devPath, '.quirky', 'stage', 'worker.mjs') }
+    ])
+    vi.advanceTimersByTime(500)
+    expect(refresh).not.toHaveBeenCalled()
+    callback(null, [{ type: 'create', path: join(devPath, '.quirky', 'ready.json') }])
+    vi.advanceTimersByTime(300)
+    expect(refresh).toHaveBeenCalledOnce()
+  })
   it('contains asynchronous watcher errors and requests a retrying refresh', async () => {
     vi.useFakeTimers()
     const { watcher, refresh, onWatcherError } = startDevWatcher()

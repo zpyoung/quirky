@@ -11723,6 +11723,8 @@
           "description": "ターミナル、チャット、Markdown のリンクを、クリックした場所からフォーカスを移さずにブラウザーで開きます。"
         },
         "PluginConsentDialog": {
+          "development": "承認すると、このフォルダの今後のビルドも許可されます。書き込み権限を持つ人は誰でも実行されるコードを変更できます。",
+          "project": "プロジェクト {{project}}",
           "workerTrust": "バックグラウンドワーカー — 自身のプロセスを実行",
           "instructionalTrust": "インストラクショナルコンテンツ — ユーザーまたは Agent の権限で後から実行",
           "declarativeTrust": "宣言型コンテンツ — プラグインコードなし",
@@ -11745,6 +11747,10 @@
           "keepDisabled": "無効のまま維持",
           "enable": "プラグインを有効にする",
           "capability": {
+            "pipelineRead": "承認されたプロジェクトの現在のパイプライン実行とステージ結果を読み取る",
+            "pipelineEvents": "承認されたプロジェクトの現在の実行に関する変更を受け取る",
+            "panelRead": "パネルによる宣言済みの読み取りコマンドの呼び出しと更新の受信を許可する",
+            "storageRead": "プラグイン専用の保存フォルダのデータを読み取る",
             "workspaceRead": "フォーカスされたワークツリーの名前、ブランチ、ターミナルリストを読み取る",
             "terminalSend": "見えるターミナルにテキストを入力（常に特定のターミナル）",
             "notificationsShow": "プラグイン名がラベル付けされたデスクトップ通知を表示",
@@ -11910,6 +11916,13 @@
           "rollbackFailed": "このプラグインをロールバックできませんでした。以前の不変バージョンが利用できない可能性があります。"
         },
         "PluginSettingsRow": {
+          "reloadFailed": "開発ビルドを変更できませんでした。リストを更新してもう一度お試しください。",
+          "revision": "リビジョン {{revision}}",
+          "reload": "再読み込み",
+          "resume": "監視を再開",
+          "pause": "監視を一時停止",
+          "rollbackBuild": "{{revision}} に戻して監視を一時停止",
+          "unlink": "フォルダのリンクを解除",
           "needsReview": "レビュー待ち",
           "restarting": "再起動中",
           "invalid": "無効",

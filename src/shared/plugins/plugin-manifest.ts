@@ -71,13 +71,20 @@ export const PLUGIN_EVENT_NAMES = [
 ] as const
 export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
-export type PluginEventName = (typeof PLUGIN_EVENT_NAMES)[number]
+export const PLUGIN_WORKER_EVENT_NAMES = [...PLUGIN_EVENT_NAMES, 'pipeline.run.changed'] as const
+export type PluginEventName = (typeof PLUGIN_WORKER_EVENT_NAMES)[number]
 
 const eventContributionSchema = z.object({
-  on: z.enum(PLUGIN_EVENT_NAMES)
+  on: z.enum(PLUGIN_WORKER_EVENT_NAMES)
 })
 
-const pluginManifestV1Object = z.object({
+export const PLUGIN_V2_CONTRACTS = new Map([
+  ['commands', 1],
+  ['pipelines.runs', 1],
+  ['storage', 1]
+])
+
+const pluginManifestObject = z.object({
   manifestVersion: z.literal(1),
   id: pluginIdSchema,
   /** Publisher slug; canonical identity is `<publisher>.<id>` — bare-id
@@ -94,11 +101,16 @@ const pluginManifestV1Object = z.object({
   /** Minimum host version gate; the host refuses to load below it. */
   engines: z.object({ quirky: quirkyEngineRangeSchema }),
   /** Host-API major version this plugin targets. */
-  pluginApi: z.literal(1),
+  pluginApi: z.union([z.literal(1), z.literal(2)]),
+  requires: z.record(z.string().min(1).max(128), z.number().int().positive()).optional(),
   /** Node entry executed inside the out-of-process plugin worker. */
   main: pluginRelativePathSchema.optional(),
   contributes: z
     .object({
+      panelCommands: z
+        .array(z.strictObject({ id: pluginCommandIdSchema, access: z.literal('read') }))
+        .max(PLUGIN_COMMAND_LIMIT)
+        .optional(),
       panels: z.array(panelContributionSchema).max(PLUGIN_PANEL_LIMIT).default([]),
       services: z.array(serviceContributionSchema).max(PLUGIN_SERVICE_LIMIT).optional(),
       commands: z.array(commandContributionSchema).max(PLUGIN_COMMAND_LIMIT).default([]),
@@ -123,9 +135,65 @@ const pluginManifestV1Object = z.object({
   capabilities: z.array(pluginCapabilitySchema).max(32).default([])
 })
 
-export const pluginManifestSchema = pluginManifestV1Object.superRefine(
-  validatePluginManifestContributions
-)
+export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, ctx) => {
+  validatePluginManifestContributions(manifest, ctx)
+  const {
+    panelCommands,
+    commands,
+    services,
+    events,
+    agents,
+    vmRecipes,
+    keybindings,
+    languagePacks
+  } = manifest.contributes
+  const has = (kind: string) => manifest.capabilities.some((c) => c.kind === kind)
+  const reject = (message: string) => ctx.addIssue({ code: 'custom', message })
+  if (manifest.pluginApi === 1) {
+    if (
+      panelCommands ||
+      manifest.requires ||
+      has('pipelines:read') ||
+      events.some((event) => event.on === 'pipeline.run.changed')
+    ) {
+      reject('requires pluginApi 2')
+    }
+    return
+  }
+  for (const [name, major] of Object.entries(manifest.requires ?? {})) {
+    if (PLUGIN_V2_CONTRACTS.get(name) !== major) {
+      reject(`unsupported_contract: ${name}@${major}`)
+    }
+  }
+  if (has('storage') && manifest.requires?.storage !== 1) {
+    reject('storage requires storage@1')
+  }
+  if (has('pipelines:read') && manifest.requires?.['pipelines.runs'] !== 1) {
+    reject('pipelines:read requires pipelines.runs@1')
+  }
+  if (
+    manifest.capabilities.some(
+      (c) => !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage'].includes(c.kind)
+    ) ||
+    services?.length ||
+    events.length > 1 ||
+    events.some((event) => event.on !== 'pipeline.run.changed' || !has('pipelines:read')) ||
+    agents.length ||
+    vmRecipes.length ||
+    keybindings.length ||
+    languagePacks.length ||
+    commands.some((c) => c.action)
+  ) {
+    reject('unsupported API 2 contribution or capability')
+  }
+  const allowed = new Set<string>()
+  for (const { id } of panelCommands ?? []) {
+    if (!has('panel:invoke') || allowed.has(id) || !commands.some((c) => c.id === id)) {
+      reject(`invalid panel command: ${id}`)
+    }
+    allowed.add(id)
+  }
+})
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>
 export type PluginPanelContribution = z.infer<typeof panelContributionSchema>

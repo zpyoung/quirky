@@ -80,7 +80,16 @@ export type PluginListEntry = {
   status: PluginListStatus
   needsReconsent: boolean
   error?: string
+  pluginApi?: 1 | 2
   isDev: boolean
+  generation?: string
+  previousRevision?: string
+  paused?: boolean
+  developmentFolder?: string
+  projectId?: string
+  failedRevision?: string
+  reloadError?: string
+  revision?: string
   official: boolean
   bundled: boolean
   capabilities: { kind: PluginCapabilityKind; description: string }[]
@@ -140,7 +149,8 @@ function projectServices(
 
 export async function buildPluginList(
   service: PluginService,
-  lock: PluginLockfile
+  lock: PluginLockfile,
+  localSettings = false
 ): Promise<PluginListEntry[]> {
   const consents = {
     pluginConsents: service.options.getPluginConsents(),
@@ -213,22 +223,38 @@ export async function buildPluginList(
       return {
         pluginKey: plugin.pluginKey,
         consentFingerprint: plugin.consentFingerprint,
-        consentSnapshot: consentSnapshots[plugin.pluginKey] ?? null,
+        consentSnapshot: consentSnapshots[plugin.grantKey ?? plugin.pluginKey] ?? null,
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         publisher: plugin.manifest.publisher,
         ...(plugin.manifest.description ? { description: plugin.manifest.description } : {}),
         status,
-        needsReconsent: needsReconsent(plugin.pluginKey, plugin.consentFingerprint, consents),
+        needsReconsent: needsReconsent(
+          plugin.grantKey ?? plugin.pluginKey,
+          plugin.consentFingerprint,
+          consents
+        ),
         ...(status === 'errored'
           ? { error: activationError ?? 'plugin worker crashed repeatedly' }
           : {}),
         isDev: plugin.isDev,
+        ...(plugin.manifest.pluginApi === 2 ? { pluginApi: plugin.manifest.pluginApi } : {}),
+        revision: plugin.revision,
+        previousRevision: plugin.previousRevision,
+        paused: plugin.paused,
+        ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
+        projectId: plugin.projectId,
+        failedRevision: plugin.failedRevision,
+        reloadError: plugin.reloadError,
+        generation: activation === 'approved' ? plugin.generation : undefined,
         official,
         bundled,
         capabilities: plugin.manifest.capabilities.map((capability) => ({
           kind: capability.kind,
-          description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
+          description:
+            plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
+              ? 'Receive changes to current runs for the approved project'
+              : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({
           id: panel.id,

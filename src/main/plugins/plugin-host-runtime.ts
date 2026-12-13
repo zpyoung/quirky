@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   pluginWorkerParentMessageSchema,
+  type PluginWorkerInit,
   type PluginWorkerChildMessage
 } from '../../shared/plugins/plugin-host-protocol'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
@@ -55,8 +56,11 @@ export function createPluginWorkerRuntime(
   const send = options.send
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const exit = options.exit ?? ((code: number) => process.exit(code))
-  const commandHandlers = new Map<string, (args: unknown) => unknown>()
-  const eventHandlers = new Map<string, ((payload: unknown) => void | Promise<void>)[]>()
+  const commandHandlers = new Map<string, (args: unknown, invocationId: number) => unknown>()
+  const eventHandlers = new Map<
+    string,
+    ((payload: unknown, eventId: number) => void | Promise<void>)[]
+  >()
   const pendingHostCalls = new Map<
     number,
     { resolve: (value: unknown) => void; reject: (error: PluginHostCallError) => void }
@@ -66,11 +70,27 @@ export function createPluginWorkerRuntime(
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
 
-  async function handleInit(input: {
-    pluginRoot: string
-    mainEntry: string
-    grantedCapabilities: string[]
-  }): Promise<void> {
+  function callHost(
+    method: string,
+    params: unknown,
+    invocationId?: number,
+    eventId?: number
+  ): Promise<unknown> {
+    const callId = nextHostCallId++
+    return new Promise<unknown>((resolve, reject) => {
+      pendingHostCalls.set(callId, { resolve, reject })
+      send({
+        type: 'hostCall',
+        callId,
+        method,
+        params,
+        ...(eventId === undefined ? {} : { eventId }),
+        ...(invocationId === undefined ? {} : { invocationId })
+      })
+    })
+  }
+
+  async function handleInit(input: PluginWorkerInit): Promise<void> {
     if (initialized) {
       send({ type: 'log', level: 'warn', message: 'ignoring duplicate init message' })
       return
@@ -82,6 +102,83 @@ export function createPluginWorkerRuntime(
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     const module = (await importModule(entryUrl)) as { default?: unknown; deactivate?: unknown }
     const activate = module?.default
+    if (input.prepare) {
+      if (
+        !activate ||
+        typeof activate !== 'object' ||
+        !('prepare' in activate) ||
+        typeof activate.prepare !== 'function'
+      ) {
+        throw new Error('API 2 requires prepare(registry)')
+      }
+      const { commands, activationId, contracts, events } = input.prepare
+      let registering = true
+      await activate.prepare({
+        on(event: PluginEventName, handler: (ctx: unknown, payload: unknown) => Promise<void>) {
+          if (
+            !registering ||
+            !events.includes(event) ||
+            typeof handler !== 'function' ||
+            eventHandlers.has(event)
+          ) {
+            throw new Error('invalid event registration')
+          }
+          eventHandlers.set(event, [
+            (payload, eventId) =>
+              handler(
+                {
+                  panels: {
+                    publish: (topic: string, data: unknown) =>
+                      callHost('panels.publish', { topic, data }, undefined, eventId)
+                  }
+                },
+                payload
+              )
+          ])
+        },
+        command(id: string, handler: (context: unknown, input: unknown) => unknown) {
+          if (
+            !registering ||
+            typeof handler !== 'function' ||
+            !commands.includes(id) ||
+            commandHandlers.has(id)
+          ) {
+            throw new Error(`invalid command registration: ${id}`)
+          }
+          commandHandlers.set(id, (args, invocationId) =>
+            handler(
+              {
+                contracts,
+                pipelines: {
+                  runs: {
+                    list: (params: unknown = {}) =>
+                      callHost('pipelines.runs.list', params, invocationId),
+                    get: (params: unknown) => callHost('pipelines.runs.get', params, invocationId)
+                  }
+                },
+                storage: {
+                  get: (key: string) => callHost('storage.get', { key }, invocationId),
+                  keys: () => callHost('storage.keys', {}, invocationId)
+                }
+              },
+              args
+            )
+          )
+        }
+      })
+      registering = false
+      if (eventHandlers.size !== events.length) {
+        throw new Error('missing declared event handler')
+      }
+      if (commandHandlers.size !== commands.length) {
+        throw new Error('missing declared command handler')
+      }
+      if ('dispose' in activate && typeof activate.dispose === 'function') {
+        deactivate = activate.dispose.bind(activate)
+      }
+      send({ type: 'ready', activationId, events, commands: [...commandHandlers.keys()] })
+      return
+    }
     if (typeof activate !== 'function') {
       throw new Error(`plugin entry ${input.mainEntry} has no default-exported activate function`)
     }
@@ -104,11 +201,7 @@ export function createPluginWorkerRuntime(
       },
       host: {
         call(method, params) {
-          const callId = nextHostCallId++
-          return new Promise<unknown>((resolve, reject) => {
-            pendingHostCalls.set(callId, { resolve, reject })
-            send({ type: 'hostCall', callId, method, params })
-          })
+          return callHost(method, params)
         }
       },
       grantedCapabilities: input.grantedCapabilities,
@@ -146,7 +239,7 @@ export function createPluginWorkerRuntime(
               return
             }
             try {
-              const value = await handler(message.args)
+              const value = await handler(message.args, message.callId)
               send({ type: 'commandResult', callId: message.callId, ok: true, value })
             } catch (error) {
               send({
@@ -162,7 +255,7 @@ export function createPluginWorkerRuntime(
             const handlers = eventHandlers.get(message.event) ?? []
             for (const handler of handlers) {
               try {
-                await handler(message.payload)
+                await handler(message.payload, message.eventId)
               } catch (error) {
                 send({ type: 'log', level: 'error', message: toErrorMessage(error) })
               }

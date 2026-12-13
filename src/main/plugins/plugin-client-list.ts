@@ -9,9 +9,10 @@ import type { PluginService } from './plugin-service'
  * the same reason preflight and the SSH registry moved.
  */
 export async function listPluginsForClients(
-  pluginService: PluginService
+  pluginService: PluginService,
+  localSettings = false
 ): Promise<PluginListEntry[]> {
   await pluginService.whenReady()
   const lock = await readPluginLockfile(getUserPluginsDir(pluginService.options.userDataPath))
-  return buildPluginList(pluginService, lock)
+  return buildPluginList(pluginService, lock, localSettings)
 }

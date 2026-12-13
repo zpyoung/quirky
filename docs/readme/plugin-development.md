@@ -1,0 +1,117 @@
+# Developing an API 2 plugin
+
+This preview supports trusted Node workers and sandboxed HTML panels on the desktop. The
+SDK ships in the CLI as `@quirky/plugin-sdk` version `2.0.0-alpha.1`. The scaffold copies
+it into your project, so you can develop in an independent repository without importing
+Quirky source or using a package registry for the SDK.
+
+## Start a project
+
+Use Node 24, a CLI and desktop from the same build, and a separate directory for the
+plugin. Launch the host with `QUIRKY_PLUGIN_API_2=1` in its environment and enable
+the plugin system in Settings → Plugins. For the Run History example also set
+`QUIRKY_PLUGIN_PROJECT_ID` to the local repository ID used by the workstream's anchor.
+This preview handles one explicitly chosen project per host process. Changing the
+project requires restarting the host and reviewing permissions again.
+
+```sh
+quirky plugin create my-panel --publisher lab
+cd my-panel
+npm install
+npm test
+quirky plugin pack
+quirky plugin link .
+quirky plugin dev
+```
+
+Keep the last command running. Open Settings → Plugins → Installed and choose
+**Review & enable**. Check the folder, publisher, project and permissions. An approved
+worker has the privileges of a normal process on your account, including filesystem
+and network access. Future builds in the approved folder may run automatically.
+Only link a directory whose writers you trust.
+
+Edit `src/worker.ts` or the panel in `src/ui`. The watcher bundles the worker as one ESM
+file with the project's esbuild and copies self-contained HTML. It writes a completed
+tree to `.quirky/builds/<sha256>` and atomically replaces `.quirky/ready.json`. A compile
+error leaves the previous marker untouched. The host verifies the content hash and
+makes a private copy before loading the project. Don't edit the generated files.
+
+## Worker and panel contract
+
+Use `manifestVersion: 1` and `pluginApi: 2`. Declare required contract majors in
+`requires`. Unknown names and unsupported majors fail validation. See the
+[Run History manifest](../../examples/plugins/run-history/quirky-plugin.json) for the
+complete example. Replace the scaffold's engine placeholder with an explicit minimum
+before distribution if you want to support a particular earlier build. A build with
+the placeholder uses the CLI's stamped version.
+
+- Export the result of `definePlugin({prepare, dispose})` from `@quirky/plugin-sdk`.
+  Register every declared command exactly once inside `prepare(registry)`. The host
+  passes a context to each invocation. Keep preparation free of side effects. Disposal
+  is optional and may be asynchronous.
+- `commands@1` supports `registry.command(id, async (ctx, input) => result)`.
+  Validate inputs and return bounded serializable data. Only commands listed in
+  `contributes.panelCommands` with `access: "read"` can be called from a panel.
+  Grant `panel:invoke` and use `window.quirky.commands.invoke(id, input)` in the frame.
+- `pipelines.runs@1` requires `pipelines:read` and an approved project. Use
+  `ctx.pipelines.runs.list({limit, cursor})` for up to 100 current runs and
+  `get({runId, cursor})` for up to 50 stages per page. Pass the returned cursor back
+  unchanged. Restart from the first page if the snapshot changes. Gate output omits
+  logs, prompts, paths and session data.
+- Declare `pipeline.run.changed` and grant `events:subscribe` to receive a run ID
+  and revision. Use the event context's `panels.publish(topic, data)` to invalidate
+  panel data. Treat events as hints and fetch again on open or refresh.
+- `storage@1` with the `storage` capability provides `ctx.storage.get(key)` and
+  `ctx.storage.keys()`. This preview exposes reads only.
+- The [worker declarations](../../src/packages/plugin-sdk/worker.d.ts) describe the
+  context. The [test helper](../../src/packages/plugin-sdk/test.d.ts) checks command
+  and event registration and allows test contexts. It doesn't simulate host policy.
+
+## Run History example
+
+Create a new directory outside the Quirky tree. Set `EXAMPLE` to an absolute path to
+the directory containing [the example worker test](../../examples/plugins/run-history/test.mjs), then run the following
+commands from the new directory.
+
+```sh
+quirky plugin create run-history --publisher lab
+cp -R "$EXAMPLE"/. run-history/
+cd run-history
+npm install
+npm test
+quirky plugin pack
+quirky plugin link .
+quirky plugin dev
+```
+
+Approve the link and use the workspace jump palette (⌘J) to choose **Open Run History**.
+The panel shows the current run of each unarchived workstream owned by this host
+in the chosen project. Filters apply to loaded pages. It cannot recover switched or
+archived runs. There are no pipeline mutation commands.
+
+## Release and recovery
+
+Run `quirky plugin pack --json` and keep the reported path and hash. Commit just the
+contents of that directory at the root of a clean release tree. Include the generated
+manifest, bundled worker and declared panels. Keep source files, build tooling and
+dependency directories out of the release. Install on another API 2 host with an
+explicit URL and ref, for example `quirky plugin install 'https://github.com/OWNER/REPO.git#TAG' --json`.
+The host resolves the ref and verifies the commit and content hash before installing.
+Compare the hash with the pack result and review permissions on the destination.
+A local release directory also works with `quirky plugin install /absolute/path`.
+Use `quirky plugin unlink lab.run-history` to remove an active development override.
+
+| Symptom                 | Action                                                                                                                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No update               | Check the foreground watcher and run `quirky plugin status lab.run-history --json`. Inspect the active and failed revisions.                                    |
+| Broken worker           | Fix the declared handlers and rebuild. A failed hot preparation keeps the prior verified worker available. Use `quirky plugin reload lab.run-history` to retry. |
+| Need the previous build | Use `quirky plugin rollback lab.run-history`. Development rollback pauses following new builds. Use `pause` or `resume` with the same key to control watching.  |
+| No project grant        | Check the repository ID on the executing host. Choosing a different tab never changes the grant.                                                                |
+| Startup trouble         | Restart with `QUIRKY_PLUGIN_RECOVERY=1` to suppress discovery. Remove the affected path in Settings, quit and restart without the flag.                         |
+
+Existing API 1 plugins can keep their manifest, worker entry and registration function.
+With API 2 enabled, linked sources get separate consent from installed releases.
+To migrate, wrap worker registration in `prepare`, use invocation contexts and declare
+the panel command list. Keep service, agent and other unsupported contributions on API 1.
+API 2 currently has no durable jobs, persisted historical feed, panel state transfer,
+automatic branch tracking or service handoff.

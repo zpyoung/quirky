@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import {
   capabilityKinds,
@@ -19,7 +20,7 @@ import {
 } from './plugin-discovery'
 import { PluginEventBus } from './plugin-event-bus'
 import { PluginAuditLog } from './plugin-audit-log'
-import { executePluginHostCallRequest } from './plugin-host-call-adapter'
+import { allowsPluginV2Call, executePluginHostCallRequest } from './plugin-host-call-adapter'
 import { PluginContentVerifier } from './plugin-content-integrity'
 import { bindPluginHostServices, type PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import {
@@ -44,6 +45,10 @@ import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { assertPluginWorkerCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
+import { subscribeToPipelineRuns, PluginPipelineRuns } from './plugin-pipeline-runs'
+import { PluginDevelopmentState } from './plugin-development-state'
+import { PluginReloadCoordinator } from './plugin-reload-coordinator'
+import { PluginGenerations } from './plugin-generation'
 import { PluginInstallationState } from './plugin-installation-state'
 
 export type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
@@ -54,6 +59,9 @@ const SERVICE_PATH_RE = /^\/(?!\/)\S*$/
 
 export class PluginService {
   readonly options: PluginServiceOptions
+  readonly development: PluginDevelopmentState
+  private readonly reloads = new PluginReloadCoordinator()
+  private readonly generations = new PluginGenerations()
   private readonly registry = createPluginExtensionRegistry()
   private readonly eventBus = new PluginEventBus()
   private readonly audit: PluginAuditLog
@@ -70,6 +78,7 @@ export class PluginService {
   private refreshChain: Promise<void> = Promise.resolve()
   private contentPacksReady = false
   private disposed = false
+  private stopRunEvents?: () => void
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
     deactivate: async (pluginKey) => {
@@ -81,6 +90,7 @@ export class PluginService {
 
   constructor(options: PluginServiceOptions) {
     this.options = options
+    this.development = new PluginDevelopmentState(options.userDataPath)
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.serviceController = new PluginServiceController({
@@ -112,8 +122,15 @@ export class PluginService {
       registry: this.registry,
       contentVerifier: this.contentVerifier,
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
-      isCurrentApproved: (plugin) =>
-        this.findValidPlugin(plugin.pluginKey) === plugin && this.canStartPluginWork(plugin),
+      isCurrentApproved: (plugin) => {
+        const current = this.findValidPlugin(plugin.pluginKey)
+        return (
+          !!current &&
+          (current === plugin ||
+            (!!plugin.generation && current.generation === plugin.generation)) &&
+          this.canStartPluginWork(current)
+        )
+      },
       invokeCommand: (pluginKey, commandId, args) => this.invokeCommand(pluginKey, commandId, args),
       executeHostCall: (pluginKey, method, params) =>
         this.executeHostCall(pluginKey, method, params, { viaPanel: false }),
@@ -132,19 +149,47 @@ export class PluginService {
     return () => this.changeListeners.delete(listener)
   }
 
-  private notifyChanged(contentPacksChanged: boolean): void {
+  private publishRevisions(): void {
+    const approved = this.installed.discovered.filter(
+      (plugin): plugin is ValidDiscoveredPlugin =>
+        !isInvalidDiscoveredPlugin(plugin) && this.canStartPluginWork(plugin)
+    )
+    const events = this.generations.reconcile(approved)
+    if (!events.length) {
+      this.notifyChanged(true)
+    }
+    for (const event of events) {
+      this.notifyChanged(true, event)
+    }
+  }
+
+  private notifyChanged(contentPacksChanged: boolean, change?: PluginChangeEvent): void {
     for (const listener of this.changeListeners) {
-      listener({ contentPacksChanged })
+      listener(change ?? { contentPacksChanged })
     }
   }
 
   async initialize(): Promise<void> {
-    this.initPromise ??= this.serviceController.sweep().then(() => this.refresh())
+    this.initPromise ??= this.serviceController.sweep().then(async () => {
+      if (this.disposed) {
+        return
+      }
+      this.stopRunEvents = subscribeToPipelineRuns(this.options, (change) =>
+        this.emitEvent('pipeline.run.changed', change)
+      )
+      await this.refresh()
+      if (this.development.hasPendingBuild(this.installed.discovered)) {
+        await this.refresh()
+      }
+    })
     return this.initPromise
   }
 
-  async whenReady(): Promise<void> {
+  async whenReady(mode?: 'invocation'): Promise<void> {
     await (this.initPromise ?? Promise.resolve()).catch(() => undefined)
+    if (mode === 'invocation' && this.reloads.servingPrevious) {
+      return
+    }
     // Client reads wait for the complete transaction so rollback-based content
     // validation cannot expose a partially activated plugin between passes.
     await waitForPluginRefreshSettlement(() => this.refreshChain)
@@ -153,11 +198,12 @@ export class PluginService {
   refresh(): Promise<void> {
     // Snapshot settings at request time so a quick off→on sequence still
     // processes the off transition and revokes old workers/panel sessions.
+    const signal = this.reloads.begin()
     const enabled = this.options.isPluginSystemEnabled()
     const devPaths = this.options.getDevPluginPaths()
     const consentLists = snapshotPluginConsentLists(this.options)
     const refresh = this.refreshChain.then(() =>
-      this.performRefresh(enabled, devPaths, consentLists)
+      this.performRefresh(enabled, devPaths, consentLists, signal)
     )
     this.refreshChain = refresh.catch(() => undefined)
     return refresh
@@ -166,12 +212,12 @@ export class PluginService {
   private async performRefresh(
     enabled: boolean,
     devPaths: string[],
-    consentLists: PluginConsentLists
+    consentLists: PluginConsentLists,
+    signal: AbortSignal
   ): Promise<void> {
     if (this.disposed) {
       return
     }
-    this.contentPacksReady = false
     this.contentVerifier.clear()
     if (!enabled) {
       this.panels.revokeAll()
@@ -180,14 +226,37 @@ export class PluginService {
       ? await discoverPlugins({
           pluginsDir: getUserPluginsDir(this.options.userDataPath),
           devPluginPaths: devPaths,
+          api2: this.options.api2,
+          projectId: this.options.projectId,
+          previous: this.installed.discovered,
+          development: this.development,
           hostVersion: this.options.hostVersion
         })
       : []
     if (this.disposed) {
       return
     }
-    // Publish identity before shutdown so triggers cannot restart old code.
-    this.installed.discovered = next
+    const commit = () => {
+      this.contentPacksReady = false
+      this.installed.discovered = next
+    }
+    if (enabled && this.options.api2) {
+      const committed = await this.reloads.prepare({
+        signal,
+        next,
+        workers: this.workerController,
+        commit,
+        current: (key) => this.findValidPlugin(key),
+        approved: (plugin) =>
+          isPluginApproved(enabled, plugin, consentLists) &&
+          this.activationState(plugin) === 'approved'
+      })
+      if (!committed || this.disposed) {
+        return
+      }
+    } else {
+      commit()
+    }
     await this.contentPacks.reconcile(
       next,
       (plugin) => isPluginApproved(enabled, plugin, consentLists),
@@ -196,7 +265,7 @@ export class PluginService {
     this.contentPacksReady = true
     const nextSpecs = collectApprovedWorkerSpecs(next, (plugin) => this.isRuntimeApproved(plugin))
     // Notify before slow shutdown so feature-off unmounts panels immediately.
-    this.notifyChanged(true)
+    this.publishRevisions()
     await this.workerController.reconcile(nextSpecs)
     if (this.disposed) {
       return
@@ -205,9 +274,13 @@ export class PluginService {
     if (this.disposed) {
       return
     }
+    await this.development.recordApproved(this.installed.discovered, (plugin) =>
+      this.canStartPluginWork(plugin)
+    )
     this.housekeeping.sync({
       enabled,
       devPaths,
+      markerPaths: this.development.markerPaths(next),
       reapIdle: () => this.workerController.reapIdle(),
       refresh: () => void this.refresh()
     })
@@ -232,10 +305,17 @@ export class PluginService {
     if (!this.options.isPluginSystemEnabled()) {
       return 'disabled'
     }
-    return getPluginActivationState(plugin.pluginKey, plugin.consentFingerprint, {
-      pluginConsents: this.options.getPluginConsents(),
-      disabledPlugins: this.options.getDisabledPlugins()
-    })
+    if (this.options.getDisabledPlugins().includes(plugin.pluginKey)) {
+      return 'disabled'
+    }
+    return getPluginActivationState(
+      plugin.grantKey ?? plugin.pluginKey,
+      plugin.consentFingerprint,
+      {
+        pluginConsents: this.options.getPluginConsents(),
+        disabledPlugins: this.options.getDisabledPlugins()
+      }
+    )
   }
 
   private canStartPluginWork(plugin: ValidDiscoveredPlugin): boolean {
@@ -275,6 +355,17 @@ export class PluginService {
     params: unknown,
     options: { viaPanel: boolean }
   ): Promise<PluginPanelActionOutcome> {
+    const plugin = this.findValidPlugin(pluginKey)
+    if (
+      plugin?.manifest.pluginApi === 2 &&
+      !allowsPluginV2Call(plugin.manifest, method, params, options.viaPanel)
+    ) {
+      return {
+        ok: false,
+        code: 'capability_denied',
+        error: 'method unavailable for this invocation'
+      }
+    }
     return executePluginHostCallRequest({
       pluginKey,
       request: { method, params },
@@ -289,11 +380,22 @@ export class PluginService {
     })
   }
 
+  private dataDirectory(pluginKey: string): string {
+    const root = getPluginsDataDir(this.options.userDataPath)
+    const grantKey = this.findValidPlugin(pluginKey)?.grantKey
+    return grantKey ? join(root, '.development', grantKey) : root
+  }
+
   private bindServices(pluginKey: string, delegate: PluginRuntimeDelegate): PluginHostServices {
+    const projectId = this.findValidPlugin(pluginKey)?.projectId
     return {
+      pipelineRuns:
+        this.options.currentRuns && projectId
+          ? new PluginPipelineRuns(projectId, this.options.currentRuns)
+          : undefined,
       ...bindPluginHostServices({
         delegate,
-        pluginsDataDir: getPluginsDataDir(this.options.userDataPath),
+        pluginsDataDir: this.dataDirectory(pluginKey),
         subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),
@@ -353,7 +455,12 @@ export class PluginService {
     if (!handle.commands.includes(commandId)) {
       throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
     }
-    return handle.invokeCommand(commandId, args)
+    const result = await handle.invokeCommand(commandId, args)
+    const current = this.findValidPlugin(pluginKey)
+    if (!current || current.generation !== plugin.generation || !this.canStartPluginWork(current)) {
+      throw new Error('plugin generation is no longer available')
+    }
+    return result
   }
 
   emitEvent(event: PluginEventName, payload: unknown): void {
@@ -386,6 +493,7 @@ export class PluginService {
   /** Reconciles live workers and client projections after consent or
    * enablement changes without re-reading plugin files or starting workers. */
   async reconcileActivationState(): Promise<void> {
+    this.reloads.cancel()
     const reconcile = this.refreshChain.then(() => this.performActivationStateReconciliation())
     this.refreshChain = reconcile.catch(() => undefined)
     return reconcile
@@ -404,7 +512,10 @@ export class PluginService {
     )
     await this.workerController.reconcile(nextSpecs)
     await this.reconcileServices()
-    this.notifyChanged(true)
+    this.publishRevisions()
+    await this.development.recordApproved(this.installed.discovered, (plugin) =>
+      this.canStartPluginWork(plugin)
+    )
   }
 
   private async reconcileServices(): Promise<void> {
@@ -422,6 +533,9 @@ export class PluginService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.stopRunEvents?.()
+    this.stopRunEvents = undefined
+    this.reloads.cancel()
     this.housekeeping.dispose()
     this.panels.dispose()
     await this.refreshChain.catch(() => undefined)

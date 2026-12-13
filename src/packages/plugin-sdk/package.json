@@ -1,0 +1,15 @@
+{
+  "name": "@quirky/plugin-sdk",
+  "version": "2.0.0-alpha.1",
+  "files": [
+    "*.js",
+    "*.d.ts"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./worker.js",
+    "./worker": "./worker.js",
+    "./panel": "./panel.js",
+    "./test": "./test.js"
+  }
+}

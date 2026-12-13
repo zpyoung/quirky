@@ -107,6 +107,10 @@ export class WorkstreamService {
 
   // reads
 
+  currentPipelineRuns(projectId: string) {
+    return this.book.currentPipelineRuns(projectId)
+  }
+
   async list(params: { archived?: boolean; query?: string }): Promise<WorkstreamSummary[]> {
     const wantArchived = params.archived === true
     const query = params.query?.trim().toLowerCase() ?? ''
@@ -145,7 +149,9 @@ export class WorkstreamService {
     if (id !== undefined) {
       return id
     }
-    const found = caller.agentSessionId ? this.findByAgentSession(caller.agentSessionId) : undefined
+    const found = caller.agentSessionId
+      ? this.book.findByAgentSession(caller.agentSessionId)
+      : undefined
     if (!found) {
       throw workstreamError(
         'workstream_not_found',
@@ -158,7 +164,7 @@ export class WorkstreamService {
   /** The id of the active workstream this verified session orchestrates or liaises for, or null when it runs none. */
   orchestratedWorkstreamId(caller: WorkstreamCaller): string | null {
     return caller.agentSessionId
-      ? (this.findByAgentSession(caller.agentSessionId)?.id ?? null)
+      ? (this.book.findByAgentSession(caller.agentSessionId)?.id ?? null)
       : null
   }
 
@@ -586,18 +592,6 @@ export class WorkstreamService {
 
   private liveWorkerCount(record: Workstream): number {
     return this.options.ports.liveWorkerCount(record.runId)
-  }
-
-  private findByAgentSession(agentSessionId: string): Workstream | undefined {
-    return (
-      this.book.findByOrchestratorSession(agentSessionId) ??
-      this.book
-        .all()
-        .find(
-          (record) =>
-            record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
-        )
-    )
   }
 
   private assertCallerIs(id: string, caller: WorkstreamCaller, allowed: WorkstreamActor): void {

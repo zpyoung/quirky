@@ -101,6 +101,10 @@ export class PluginServiceRunner {
 
   constructor(private readonly deps: PluginServiceRunnerDeps) {}
 
+  get wantsToRun(): boolean {
+    return this.desired
+  }
+
   get serviceId(): string {
     return this.deps.service.id
   }

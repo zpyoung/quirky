@@ -12757,6 +12757,8 @@
           "leaveToTerminalLabel": "Leave to terminal"
         },
         "PluginConsentDialog": {
+          "development": "Approval allows future builds from this folder. Anyone who can write to it can change the code that runs.",
+          "project": "Project {{project}}",
           "workerTrust": "Background worker — runs its own process",
           "instructionalTrust": "Instructional content — runs later under user or agent authority",
           "declarativeTrust": "Declarative content — no plugin code",
@@ -12779,6 +12781,10 @@
           "keepDisabled": "Keep Disabled",
           "enable": "Enable plugin",
           "capability": {
+            "pipelineRead": "Read current pipeline runs and stage results for the approved project",
+            "pipelineEvents": "Receive changes to current runs for the approved project",
+            "panelRead": "Let panels call declared read commands and receive updates",
+            "storageRead": "Read data in the plugin's own storage folder",
             "workspaceRead": "Read the name, branch, and terminal list of your focused worktree",
             "terminalSend": "Type text into a terminal you can see (always a specific terminal)",
             "notificationsShow": "Show desktop notifications labeled with the plugin name",
@@ -12952,6 +12958,13 @@
           "rollbackFailed": "Could not roll back this plugin. A previous immutable version may not be available."
         },
         "PluginSettingsRow": {
+          "reloadFailed": "Could not change the development build. Refresh the list and try again.",
+          "revision": "Revision {{revision}}",
+          "reload": "Reload",
+          "resume": "Resume watching",
+          "pause": "Pause watching",
+          "rollbackBuild": "Roll back to {{revision}} and pause",
+          "unlink": "Unlink folder",
           "needsReview": "Needs review",
           "restarting": "Restarting",
           "invalid": "Invalid",

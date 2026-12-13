@@ -50,6 +50,7 @@ export const pluginsApi = {
     ipcRenderer.invoke('plugins:remove', args),
   getLogs: (args: { pluginKey: string }): Promise<PluginHostLogLine[]> =>
     ipcRenderer.invoke('plugins:getLogs', args),
+  manage: (input) => ipcRenderer.invoke('plugins:manage', input),
   refresh: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:refresh'),
   openLink: (sessionToken: string, href: string) =>
     ipcRenderer.invoke('plugins:panelAction', {

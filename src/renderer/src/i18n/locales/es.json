@@ -11718,6 +11718,8 @@
           "description": "Los enlaces de la terminal, el chat y markdown se abren en el navegador sin quitar el foco de donde hiciste clic."
         },
         "PluginConsentDialog": {
+          "development": "La aprobación permite futuras compilaciones desde esta carpeta. Cualquier persona con acceso de escritura puede cambiar el código que se ejecuta.",
+          "project": "Proyecto {{project}}",
           "workerTrust": "Proceso en segundo plano — se ejecuta en su propio proceso",
           "instructionalTrust": "Contenido instructivo — se ejecuta más tarde con la autoridad del usuario o del agente",
           "declarativeTrust": "Declarative content — no plugin code",
@@ -11740,6 +11742,10 @@
           "keepDisabled": "Mantener desactivado",
           "enable": "Activar plugin",
           "capability": {
+            "pipelineRead": "Leer las ejecuciones actuales de las canalizaciones y los resultados de sus etapas en el proyecto autorizado",
+            "pipelineEvents": "Recibir cambios de las ejecuciones actuales del proyecto autorizado",
+            "panelRead": "Permitir que los paneles usen los comandos de lectura declarados y reciban actualizaciones",
+            "storageRead": "Leer datos de la carpeta de almacenamiento del complemento",
             "workspaceRead": "Leer el nombre, la rama y la lista de terminales del worktree seleccionado",
             "terminalSend": "Escribir texto en una terminal visible (siempre en una terminal específica)",
             "notificationsShow": "Mostrar notificaciones de escritorio con el nombre del plugin",
@@ -11905,6 +11911,13 @@
           "rollbackFailed": "No se pudo revertir este plugin. Es posible que no haya una versión inmutable anterior disponible."
         },
         "PluginSettingsRow": {
+          "reloadFailed": "No se pudo cambiar la compilación de desarrollo. Actualiza la lista e inténtalo de nuevo.",
+          "revision": "Revisión {{revision}}",
+          "reload": "Volver a cargar",
+          "resume": "Reanudar la supervisión",
+          "pause": "Pausar la supervisión",
+          "rollbackBuild": "Volver a {{revision}} y pausar",
+          "unlink": "Desvincular carpeta",
           "needsReview": "Requiere revisión",
           "restarting": "Reiniciando",
           "invalid": "No válido",

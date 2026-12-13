@@ -1,3 +1,4 @@
+import { PLUGIN_COMMAND_SPECS } from './plugin'
 import { specPaths, type CommandSpec } from '../args'
 import { ASK_COMMAND_SPECS } from '../fork-ask-question-tool/specs'
 import { CONSULT_COMMAND_SPECS } from '../consult/specs'
@@ -53,6 +54,7 @@ import { BRAINSTORM_COMMAND_SPECS } from './brainstorm'
 
 const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
+  ...PLUGIN_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
   ...MCP_COMMAND_SPECS,

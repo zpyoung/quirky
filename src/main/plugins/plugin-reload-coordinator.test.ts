@@ -1,0 +1,178 @@
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { hashPluginTree } from './plugin-content-hash'
+import { managePlugin } from './plugin-management'
+import { PluginService } from './plugin-service'
+import type { PluginWorkerFactory } from './plugin-worker-manager'
+
+const pluginKey = 'lab.history'
+const manifest = {
+  manifestVersion: 1,
+  pluginApi: 2,
+  publisher: 'lab',
+  id: 'history',
+  name: 'History',
+  version: '1.0.0',
+  engines: { quirky: '>=1.0.0' },
+  main: 'worker.mjs',
+  requires: { commands: 1 },
+  capabilities: [{ kind: 'panel:invoke' }],
+  contributes: {
+    commands: [{ id: 'run', title: 'Run' }],
+    panels: [{ id: 'home', title: 'Home', entry: 'home.html' }],
+    panelCommands: [{ id: 'run', access: 'read' }]
+  }
+}
+
+async function publish(root: string, code: string, html = '<p>Home</p>') {
+  const stage = await mkdtemp(join(root, 'stage-'))
+  await writeFile(join(stage, 'quirky-plugin.json'), JSON.stringify(manifest))
+  await writeFile(join(stage, 'worker.mjs'), code)
+  await writeFile(join(stage, 'home.html'), html)
+  const tree = await hashPluginTree(stage)
+  if (!tree.ok) {
+    throw new Error(tree.error)
+  }
+  await mkdir(join(root, '.quirky', 'builds'), { recursive: true })
+  await rename(stage, join(root, '.quirky', 'builds', tree.hash))
+  await writeFile(
+    join(root, '.quirky', 'ready.json'),
+    JSON.stringify({ format: 1, pluginKey, hash: tree.hash })
+  )
+  return tree.hash
+}
+
+it('keeps serving the verified worker during preparation, drops superseded starts and rejects malformed successors', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'plugin-switch-'))
+  const root = join(base, 'project')
+  await mkdir(root)
+  const consents: Record<string, string> = {}
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const disposed: string[] = []
+  const factory = vi.fn<PluginWorkerFactory>(async ({ rootDir, mainEntry, executeHostCall }) => {
+    const code = await readFile(join(rootDir, mainEntry), 'utf8')
+    if (code === 'B') {
+      expect(await executeHostCall('storage.get', { key: 'secret' })).toMatchObject({ ok: false })
+      started.resolve()
+      await release.promise
+    }
+    if (code === 'broken') {
+      throw new Error('invalid export')
+    }
+    return {
+      commands: ['run'],
+      invokeCommand: async () => code,
+      deliverEvent: vi.fn(),
+      lastActivityAt: Date.now,
+      inFlightCount: () => 0,
+      dispose: async () => {
+        disposed.push(code)
+      },
+      kill: vi.fn(),
+      onExit: vi.fn()
+    }
+  })
+  const service = new PluginService({
+    userDataPath: join(base, 'profile'),
+    hostVersion: '1.4.0',
+    api2: true,
+    getDisabledPlugins: () => [],
+    getPluginConsents: () => consents,
+    isPluginSystemEnabled: () => true,
+    getDevPluginPaths: () => [root],
+    workerFactory: factory
+  })
+  const invoke = () => service.invokeCommand(pluginKey, 'run')
+  try {
+    await publish(root, 'A')
+    await service.initialize()
+    const initial = service.findValidPlugin(pluginKey)!
+    expect(initial.rootDir.startsWith(service.options.userDataPath)).toBe(true)
+    consents[pluginKey] = initial.consentFingerprint
+    await expect(invoke()).rejects.toThrow('not enabled')
+    expect(factory).not.toHaveBeenCalled()
+    consents[initial.grantKey!] = initial.consentFingerprint
+    await service.reconcileActivationState()
+    expect(await invoke()).toBe('A')
+    const panel = await service.panels.open('owner', pluginKey, 'home')
+    await publish(root, 'A', '<p>New panel</p>')
+    await service.refresh()
+    expect(service.panels.isCurrent('owner', panel!.sessionToken)).toBe(false)
+    expect((await service.panels.open('owner', pluginKey, 'home'))?.html).toContain('New panel')
+    expect(await invoke()).toBe('A')
+    expect(factory).toHaveBeenCalledTimes(1)
+    await publish(root, 'B')
+    const pending = service.refresh()
+    await started.promise
+    await service.whenReady('invocation')
+    expect(await invoke()).toBe('A')
+    const revision = await publish(root, 'C')
+    const latest = service.refresh()
+    release.resolve()
+    await Promise.all([pending, latest])
+    expect(await invoke()).toBe('C')
+    expect(disposed.sort()).toEqual(['A', 'B'])
+    await service.refresh()
+    expect(factory).toHaveBeenCalledTimes(3)
+    const currentGeneration = service.findValidPlugin(pluginKey)!.generation!
+    const rollback = {
+      action: 'rollback',
+      pluginKey,
+      expectedGeneration: initial.generation!
+    } as const
+    expect(await managePlugin(service, rollback)).toMatchObject({
+      conflict: true,
+      generation: currentGeneration
+    })
+    await managePlugin(service, { ...rollback, expectedGeneration: currentGeneration })
+    expect(await invoke()).toBe('A')
+    const restored = service.findValidPlugin(pluginKey)!
+    expect(restored.paused).toBe(true)
+    expect(restored.generation).not.toBe(initial.generation)
+    await service.refresh()
+    expect(await invoke()).toBe('A')
+    await managePlugin(service, {
+      action: 'resume',
+      pluginKey,
+      expectedGeneration: restored.generation!
+    })
+    expect(await invoke()).toBe('C')
+    const broken = await publish(root, 'broken')
+    await service.refresh()
+    expect(service.findValidPlugin(pluginKey)).toMatchObject({ revision, failedRevision: broken })
+    expect(await invoke()).toBe('C')
+    await writeFile(
+      join(root, '.quirky', 'ready.json'),
+      JSON.stringify({ format: 1, pluginKey, hash: '../C' })
+    )
+    await service.refresh()
+    expect(await invoke()).toBe('C')
+    expect(factory).toHaveBeenCalledTimes(6)
+    await writeFile(
+      join(root, '.quirky', 'ready.json'),
+      JSON.stringify({ format: 1, pluginKey, hash: broken })
+    )
+    await service.dispose()
+    const restarted = new PluginService(service.options)
+    try {
+      await restarted.initialize()
+      expect(restarted.findValidPlugin(pluginKey)).toMatchObject({
+        revision,
+        failedRevision: broken
+      })
+      expect(await restarted.invokeCommand(pluginKey, 'run')).toBe('C')
+      delete consents[initial.grantKey!]
+      await restarted.refresh()
+      await expect(restarted.invokeCommand(pluginKey, 'run')).rejects.toThrow('not enabled')
+    } finally {
+      await restarted.dispose()
+    }
+  } finally {
+    release.resolve()
+    await service.dispose()
+    await rm(base, { recursive: true, force: true })
+  }
+})

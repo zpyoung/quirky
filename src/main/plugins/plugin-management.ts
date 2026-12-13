@@ -1,0 +1,183 @@
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import type {
+  PluginManageRequest,
+  PluginManageResult
+} from '../../shared/rpc-contract/plugins-params'
+import { PLUGIN_COMMIT_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
+import { getUserPluginsDir } from './plugin-discovery'
+import { readPluginReady } from './plugin-dev-build'
+import { checkoutPluginGitSource } from './plugin-git-repository'
+import { inspectPluginInstallTree } from './plugin-install-staging'
+import {
+  installPluginFromGit,
+  installPluginFromLocalPath,
+  rollbackInstalledPlugin
+} from './plugin-install'
+import { pluginInstallTrustError } from './plugin-install-trust'
+import type { PluginService } from './plugin-service'
+
+async function folder(path: string) {
+  if (!isAbsolute(path)) {
+    throw new Error('Expected an absolute path on the executing host')
+  }
+  const root = await realpath(path)
+  const marker = await readPluginReady(root)
+  const rootDir = marker ? join(root, '.quirky', 'builds', marker.hash) : root
+  if (marker && (await realpath(rootDir)) !== rootDir) {
+    throw new Error('Build directory contains a symbolic link')
+  }
+  return { root, marker, rootDir }
+}
+
+async function preview(
+  service: PluginService,
+  request: Extract<PluginManageRequest, { action: 'preview' }>
+): Promise<PluginManageResult> {
+  const { source } = request
+  const stage = source.kind === 'git' ? await mkdtemp(join(tmpdir(), 'quirky-preview-')) : null
+  try {
+    const local = source.kind === 'folder' ? await folder(source.path) : null
+    const commit =
+      source.kind === 'git'
+        ? await checkoutPluginGitSource({
+            url: source.url,
+            ref: source.ref,
+            destination: stage!,
+            workingDirectory: tmpdir()
+          })
+        : undefined
+    const inspected = await inspectPluginInstallTree({
+      rootDir: local?.rootDir ?? stage!,
+      hostVersion: service.options.hostVersion
+    })
+    if (!inspected.ok) {
+      throw new Error(inspected.error)
+    }
+    const { pluginKey, contentHash: hash } = inspected
+    if (inspected.manifest.pluginApi !== 2) {
+      throw new Error('Expected an API 2 release')
+    }
+    const error = pluginInstallTrustError(
+      pluginKey,
+      source.kind === 'folder' ? { kind: 'local-path', path: source.path } : source
+    )
+    if (error) {
+      throw new Error(error)
+    }
+    if (local?.marker && (local.marker.hash !== hash || local.marker.pluginKey !== pluginKey)) {
+      throw new Error('Invalid build marker')
+    }
+    return {
+      pluginKey,
+      hash,
+      commit,
+      generation: service.findValidPlugin(pluginKey)?.generation ?? null
+    }
+  } finally {
+    if (stage) {
+      await rm(stage, { recursive: true, force: true })
+    }
+  }
+}
+
+async function manage(
+  service: PluginService,
+  request: PluginManageRequest
+): Promise<PluginManageResult> {
+  const { options } = service
+  await service.whenReady()
+  if (!options.api2 || !options.isPluginSystemEnabled()) {
+    throw new Error('Enable API 2 and the plugin system on this host')
+  }
+  if (request.action === 'preview') {
+    return preview(service, request)
+  }
+  const { pluginKey, action } = request
+  const status = () => {
+    const current = service.findValidPlugin(pluginKey)
+    return { pluginKey, generation: current?.generation ?? null, revision: current?.revision }
+  }
+  const current = service.findValidPlugin(pluginKey)
+  if (status().generation !== request.expectedGeneration) {
+    return { ...status(), conflict: true }
+  }
+  const base = {
+    pluginsDir: getUserPluginsDir(options.userDataPath),
+    hostVersion: options.hostVersion
+  }
+  if (action === 'link' || action === 'unlink') {
+    if (!options.setDevPluginPaths) {
+      throw new Error('Development links unavailable')
+    }
+    const paths = options.getDevPluginPaths()
+    if (action === 'link') {
+      if (current?.isDev) {
+        throw new Error('Unlink the existing development folder first')
+      }
+      const checked = await preview(service, {
+        action: 'preview',
+        source: { kind: 'folder', path: request.path }
+      })
+      if (
+        checked.hash !== request.hash ||
+        checked.pluginKey !== pluginKey ||
+        checked.generation !== request.expectedGeneration
+      ) {
+        return { ...status(), conflict: true }
+      }
+      options.setDevPluginPaths([...paths, await realpath(request.path)])
+    } else {
+      if (!current?.devPath) {
+        throw new Error('No development link')
+      }
+      options.setDevPluginPaths(paths.filter((path) => path !== current.devPath))
+    }
+  } else if (action === 'apply') {
+    const { source } = request
+    const expected = { expectedPluginKey: pluginKey, expectedHash: request.hash }
+    if (source.kind === 'git' && !PLUGIN_COMMIT_PATTERN.test(source.ref)) {
+      throw new Error('Expected the previewed commit')
+    }
+    const result =
+      source.kind === 'git'
+        ? await installPluginFromGit({ ...base, ...expected, ...source })
+        : await installPluginFromLocalPath({
+            ...base,
+            ...expected,
+            sourcePath: (await folder(source.path)).rootDir
+          })
+    if (!result.ok) {
+      throw new Error(result.error)
+    }
+  } else if (action === 'rollback' && !current?.isDev) {
+    const result = await rollbackInstalledPlugin({ ...base, pluginKey })
+    if (!result.ok) {
+      throw new Error(result.error)
+    }
+  } else if (action !== 'reload') {
+    if (!current?.devPath || !current.grantKey) {
+      throw new Error('No development link')
+    }
+    service.development.select(current, action)
+  }
+  await service.refresh()
+  return status()
+}
+
+const queues = new WeakMap<PluginService, Promise<void>>()
+export function managePlugin(
+  service: PluginService,
+  request: PluginManageRequest
+): Promise<PluginManageResult> {
+  const operation = (queues.get(service) ?? Promise.resolve()).then(() => manage(service, request))
+  queues.set(
+    service,
+    operation.then(
+      () => undefined,
+      () => undefined
+    )
+  )
+  return operation
+}

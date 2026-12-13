@@ -112,8 +112,8 @@ export async function applyPluginConsent(input: {
   const consents = normalizePluginConsents(settings.pluginConsents)
   const snapshots = normalizePluginConsentSnapshots(settings.pluginConsentSnapshots)
   if (input.decision === 'approve') {
-    consents[pluginKey] = plugin.consentFingerprint
-    snapshots[pluginKey] = buildPluginConsentSnapshot(plugin.manifest)
+    consents[plugin.grantKey ?? pluginKey] = plugin.consentFingerprint
+    snapshots[plugin.grantKey ?? pluginKey] = buildPluginConsentSnapshot(plugin.manifest)
     disabled.delete(pluginKey)
   } else {
     disabled.add(pluginKey)

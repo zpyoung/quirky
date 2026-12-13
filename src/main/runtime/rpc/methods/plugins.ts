@@ -1,3 +1,4 @@
+import { managePlugin } from '../../../plugins/plugin-management'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-bridge'
 import { listPluginsForClients } from '../../../plugins/plugin-client-list'
@@ -9,6 +10,7 @@ import {
   type PluginConsentRequest
 } from '../../../../shared/plugins/plugin-consent-request'
 import {
+  PluginManageParams,
   PluginInvokeCommandParams,
   PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
@@ -124,6 +126,12 @@ export const PLUGIN_METHODS = [
     }
   }),
   defineMethod({
+    name: 'plugins.manage',
+    permission: 'host-admin',
+    params: PluginManageParams,
+    handler: async (params) => managePlugin(requirePluginService(), params)
+  }),
+  defineMethod({
     name: 'plugins.list',
     permission: 'workspace',
     params: null,
@@ -170,7 +178,7 @@ export const PLUGIN_METHODS = [
     params: PluginsPanelActionParams,
     handler: async (params, context) => {
       const service = requirePluginService()
-      await service.whenReady()
+      await service.whenReady('invocation')
       return {
         outcome: await service.panels.execute(bindRpcPanelOwner(service, context), params)
       }
@@ -198,7 +206,7 @@ export const PLUGIN_METHODS = [
     params: PluginInvokeCommandParams,
     handler: async (params) => {
       const service = requirePluginService()
-      await service.whenReady()
+      await service.whenReady('invocation')
       return service.invokeCommand(params.pluginKey, params.commandId, params.args)
     }
   })

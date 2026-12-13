@@ -11839,6 +11839,8 @@
           "leaveToTerminalLabel": "Départ au terminal"
         },
         "PluginConsentDialog": {
+          "development": "L’autorisation couvre les futures versions de ce dossier. Toute personne pouvant y écrire peut modifier le code exécuté.",
+          "project": "Projet {{project}}",
           "workerTrust": "Worker en arrière-plan — exécute son propre processus",
           "instructionalTrust": "Contenu instructif — s'exécute plus tard sous l'autorité de l'utilisateur ou d'un agent",
           "declarativeTrust": "Contenu déclaratif — aucun code de plugin",
@@ -11861,6 +11863,10 @@
           "keepDisabled": "Garder désactivé",
           "enable": "Activer le plugin",
           "capability": {
+            "pipelineRead": "Lire les exécutions en cours des pipelines et les résultats des étapes du projet autorisé",
+            "pipelineEvents": "Recevoir les changements des exécutions actuelles du projet autorisé",
+            "panelRead": "Permettre aux panneaux d’appeler les commandes de lecture déclarées et de recevoir des mises à jour",
+            "storageRead": "Lire les données du dossier de stockage de l’extension",
             "workspaceRead": "Lire le nom, la branche et la liste des terminaux de votre worktree actif",
             "terminalSend": "Saisir du texte dans un terminal visible (toujours un terminal spécifique)",
             "notificationsShow": "Afficher des notifications de bureau libellées avec le nom du plugin",
@@ -12026,6 +12032,13 @@
           "rollbackFailed": "Impossible de restaurer ce plugin. Une version immuable précédente n'est peut-être pas disponible."
         },
         "PluginSettingsRow": {
+          "reloadFailed": "Impossible de changer de version de développement. Actualisez la liste et réessayez.",
+          "revision": "Révision {{revision}}",
+          "reload": "Recharger",
+          "resume": "Reprendre la surveillance",
+          "pause": "Suspendre la surveillance",
+          "rollbackBuild": "Revenir à {{revision}} et suspendre la surveillance",
+          "unlink": "Dissocier le dossier",
           "needsReview": "En attente de relecture",
           "restarting": "Redémarrage",
           "invalid": "Non valide",

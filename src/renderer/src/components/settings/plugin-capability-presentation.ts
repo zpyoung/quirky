@@ -1,6 +1,34 @@
 import { translate } from '@/i18n/i18n'
 
-export function pluginCapabilityDescription(kind: string, fallback: string): string {
+export function pluginCapabilityDescription(
+  kind: string,
+  fallback: string,
+  pluginApi?: number
+): string {
+  if (pluginApi === 2) {
+    switch (kind) {
+      case 'pipelines:read':
+        return translate(
+          'auto.components.settings.PluginConsentDialog.capability.pipelineRead',
+          'Read current pipeline runs and stage results for the approved project'
+        )
+      case 'events:subscribe':
+        return translate(
+          'auto.components.settings.PluginConsentDialog.capability.pipelineEvents',
+          'Receive changes to current runs for the approved project'
+        )
+      case 'panel:invoke':
+        return translate(
+          'auto.components.settings.PluginConsentDialog.capability.panelRead',
+          'Let panels call declared read commands and receive updates'
+        )
+      case 'storage':
+        return translate(
+          'auto.components.settings.PluginConsentDialog.capability.storageRead',
+          "Read data in the plugin's own storage folder"
+        )
+    }
+  }
   switch (kind) {
     case 'workspace:read':
       return translate(

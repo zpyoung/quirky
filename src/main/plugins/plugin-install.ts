@@ -66,6 +66,8 @@ async function serializePluginMutation<T>(
 }
 
 export async function installPluginFromLocalPath(input: {
+  expectedPluginKey?: string
+  expectedHash?: string
   pluginsDir: string
   sourcePath: string
   hostVersion: string
@@ -77,6 +79,8 @@ export async function installPluginFromLocalPath(input: {
     return installStagedPluginTree({
       pluginsDir: input.pluginsDir,
       stagingDir: input.sourcePath,
+      expectedHash: input.expectedHash,
+      expectedPluginKey: input.expectedPluginKey,
       hostVersion: input.hostVersion,
       source: { kind: 'local-path', path: input.sourcePath },
       resolvedCommit: null
@@ -104,6 +108,8 @@ export async function installBundledPlugin(input: {
 }
 
 export async function installPluginFromGit(input: {
+  expectedPluginKey?: string
+  expectedHash?: string
   pluginsDir: string
   url: string
   /** `#ref` suffix: branch, tag, or full commit SHA. Empty = default branch. */
@@ -127,6 +133,8 @@ export async function installPluginFromGit(input: {
         pluginsDir: input.pluginsDir,
         stagingDir,
         hostVersion: input.hostVersion,
+        expectedHash: input.expectedHash,
+        expectedPluginKey: input.expectedPluginKey,
         source: { kind: 'git', url: input.url, ref },
         resolvedCommit
       })

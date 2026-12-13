@@ -105,6 +105,65 @@ afterEach(async () => {
 })
 
 describe('PluginService worker reconciliation', () => {
+  it('retires only changed code and rotates panel authority even on rollback', async () => {
+    const root = await pluginRoot()
+    const peer = await pluginRoot({ ...manifest(), id: 'peer' })
+    const peerKey = 'quirky-samples.peer'
+    const workers: ReturnType<typeof testWorker>[] = []
+    const factory = vi.fn<PluginWorkerFactory>(async () => {
+      const worker = testWorker()
+      workers.push(worker)
+      return worker
+    })
+    const consent = fingerprintPluginConsent(manifest())
+    const service = new PluginService({
+      userDataPath: await mkdtemp(join(tmpdir(), 'quirky-data-')),
+      hostVersion: '1.4.0',
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => ({ [pluginKey]: consent, [peerKey]: consent }),
+      getDevPluginPaths: () => [root, peer],
+      workerFactory: factory
+    })
+    roots.push(service.options.userDataPath)
+    services.push(service)
+    await writeFile(join(root, 'dep.js'), 'export default 1')
+    await activate(service)
+    await service.invokeCommand(peerKey, 'run')
+    const open = () => service.panels.open('owner', pluginKey, 'panel')
+    const original = await open()
+    const first = factory.mock.calls[0]![0]
+    await service.refresh()
+    expect(await open()).toEqual(original)
+    await writeFile(join(root, 'panel.html'), '<h1>Updated</h1>')
+    await service.refresh()
+    expect((await open())?.html).toContain('Updated')
+    expect(service.panels.isCurrent('owner', original!.sessionToken)).toBe(false)
+    await writeFile(join(root, 'panel.html'), '<h1>Panel</h1>')
+    await service.refresh()
+    expect((await open())?.sessionToken).not.toBe(original!.sessionToken)
+    await service.invokeCommand(pluginKey, 'run')
+    expect(factory).toHaveBeenCalledTimes(2)
+
+    for (const [file, code] of [
+      ['worker.js', 'import value from "./dep.js"'],
+      ['dep.js', 'export default 2']
+    ] as const) {
+      await writeFile(join(root, file), code)
+      await service.refresh()
+      await service.invokeCommand(pluginKey, 'run')
+      await service.invokeCommand(peerKey, 'run')
+    }
+    expect(factory).toHaveBeenCalledTimes(4)
+    expect(workers[0]!.dispose).toHaveBeenCalledOnce()
+    expect(workers[1]!.dispose).not.toHaveBeenCalled()
+    expect(workers[2]!.dispose).toHaveBeenCalledOnce()
+    await expect(first.executeHostCall('storage.get', { key: 'x' })).resolves.toMatchObject({
+      ok: false,
+      code: 'unavailable'
+    })
+  })
+
   it('blocks every runtime surface until a saved override resolves a content conflict', async () => {
     const conflictingManifest = (id: string): PluginManifest =>
       pluginManifestSchema.parse({
