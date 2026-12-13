@@ -51,6 +51,8 @@ import { bindMercuryBotIntake } from '../mercury-supervisor/mercury-supervisor-c
 import { BotAssignments } from './bot-assignment-outcomes'
 import { assignmentWorkerControl } from './bot-assignment-worker-stop'
 import { assignmentDelegationRevoker, assignmentGrantContributor } from './bot-assignment-grant'
+import { botAssignmentDispatchAuthority } from './bot-assignment-dispatch-authority'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import {
   botMercuryDeliveryBudget,
   botMercuryPort,
@@ -325,6 +327,7 @@ export function startBots(
     armDeadline
   })
   botRuntime.assignments = assignments
+  mercuryDispatchOrigins.bindAssignments(botAssignmentDispatchAuthority(assignments.rows))
   const runner = new BotVerbRunner(
     botRuntime,
     asks,
@@ -482,6 +485,7 @@ export function startBots(
     workerAsks.dispose()
     bindBotWorkerAsks(null)
     bindMercuryBotIntake(null)
+    mercuryDispatchOrigins.bindAssignments(null)
     stopCompletions?.()
     bindBotLaunch(null)
     setBotSessionIdentity(null)

@@ -68,7 +68,8 @@ export function botDispatchOrigin(trigger: BotTrigger): MercuryDispatchOrigin {
     actor: `bot:${trigger.botId}`,
     reason: trigger.kind,
     assignmentId: trigger.assignment?.assignmentId ?? null,
-    budgetRef: trigger.assignment?.budgetRef ?? null
+    budgetRef: trigger.assignment?.budgetRef ?? null,
+    attempt: trigger.assignment?.attempt ?? null
   }
 }
 

@@ -68,8 +68,21 @@ export type MercuryOriginClaim =
     }
   | { ok: false; reason: MercuryOriginRefusal | 'unavailable' }
 
-/** Whether an assignment may still spend: true, false, or null when nothing on this host knows. */
-export type MercuryAssignmentAuthority = (assignmentId: string) => boolean | null
+/** What a wake for an assignment claims to be: which bot, which attempt, which budget. */
+export type MercuryAssignmentWork = Pick<MercuryUnattendedOrigin, 'actor' | 'budgetRef'> & {
+  assignmentId: string
+  attempt: number | null
+}
+
+export type MercuryAssignmentVerdict = { ok: true } | { ok: false; reason: string }
+
+/** Whether a wake for an assignment may still run and spend now, read from the assignments. */
+export type MercuryAssignmentAuthority = (work: MercuryAssignmentWork) => MercuryAssignmentVerdict
+
+const UNCONFIRMED: MercuryAssignmentVerdict = {
+  ok: false,
+  reason: "Quirky can't confirm the assignment behind this message may still spend."
+}
 
 class MercuryDispatchOrigins {
   private binding: MercuryOriginBinding | null = null
@@ -83,8 +96,13 @@ class MercuryDispatchOrigins {
     this.assignments = authority
   }
 
-  assignmentActive(assignmentId: string): boolean | null {
-    return this.assignments?.(assignmentId) ?? null
+  /** Refused unless the bound assignments confirm the wake; a record that can't be read refuses. */
+  assignmentVerdict(work: MercuryAssignmentWork): MercuryAssignmentVerdict {
+    try {
+      return this.assignments?.(work) ?? UNCONFIRMED
+    } catch {
+      return UNCONFIRMED
+    }
   }
 
   /**
