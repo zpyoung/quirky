@@ -81,6 +81,7 @@ export type PluginListEntry = {
   needsReconsent: boolean
   error?: string
   pluginApi?: 1 | 2
+  mobileReadable?: boolean
   isDev: boolean
   generation?: string
   previousRevision?: string
@@ -238,7 +239,14 @@ export async function buildPluginList(
           ? { error: activationError ?? 'plugin worker crashed repeatedly' }
           : {}),
         isDev: plugin.isDev,
-        ...(plugin.manifest.pluginApi === 2 ? { pluginApi: plugin.manifest.pluginApi } : {}),
+        ...(plugin.manifest.pluginApi === 2
+          ? {
+              pluginApi: plugin.manifest.pluginApi,
+              mobileReadable: !!plugin.manifest.contributes.panelCommands?.some(
+                (c) => c.access === 'read'
+              )
+            }
+          : {}),
         revision: plugin.revision,
         previousRevision: plugin.previousRevision,
         paused: plugin.paused,
@@ -253,7 +261,7 @@ export async function buildPluginList(
           kind: capability.kind,
           description:
             plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
-              ? 'Receive changes to current runs for the approved project'
+              ? 'Receive changes to pipeline runs for the approved project'
               : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({

@@ -59,8 +59,14 @@ export class PluginPanelController {
     if (!loaded) {
       return null
     }
-    if (location === 'main' && this.options.resolveApprovedPlugin(pluginKey)?.projectId) {
-      return null
+    if (location === 'main') {
+      const manifest = this.options.resolveApprovedPlugin(pluginKey)?.manifest
+      if (
+        manifest?.pluginApi === 2 &&
+        !manifest.contributes.panelCommands?.some((c) => c.access === 'read')
+      ) {
+        return null
+      }
     }
     this.options.onPanelOpened?.(pluginKey)
     return {
@@ -89,6 +95,26 @@ export class PluginPanelController {
     if (!this.bindingIsCurrent(binding)) {
       return { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
     }
+    if (ownerKey.startsWith('mobile-panel:')) {
+      const manifest = this.options.resolveApprovedPlugin(binding.pluginKey)?.manifest
+      const input = parsed.data.params
+      if (
+        manifest?.pluginApi === 2 &&
+        !(
+          parsed.data.action === 'commands.invoke' &&
+          input &&
+          typeof input === 'object' &&
+          'id' in input &&
+          manifest.contributes.panelCommands?.some((c) => c.access === 'read' && c.id === input.id)
+        )
+      ) {
+        return {
+          ok: false,
+          code: 'capability_denied',
+          error: 'This command requires a desktop client.'
+        }
+      }
+    }
     const result = await this.options.executeHostCall(
       binding.pluginKey,
       parsed.data.action,
@@ -108,6 +134,7 @@ export class PluginPanelController {
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
     return (
       !!plugin &&
+      plugin.projectId === binding.projectId &&
       plugin.generation === binding.generation &&
       plugin.rootDir === binding.rootDir &&
       JSON.stringify(plugin.manifest) === binding.manifestRevision &&
@@ -183,6 +210,7 @@ export class PluginPanelController {
         binding: {
           pluginKey,
           panelId,
+          projectId: plugin.projectId,
           generation: plugin.generation,
           rootDir: plugin.rootDir,
           manifestRevision: JSON.stringify(plugin.manifest)

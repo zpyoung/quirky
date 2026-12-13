@@ -108,7 +108,9 @@ const pluginManifestObject = z.object({
   contributes: z
     .object({
       panelCommands: z
-        .array(z.strictObject({ id: pluginCommandIdSchema, access: z.literal('read') }))
+        .array(
+          z.strictObject({ id: pluginCommandIdSchema, access: z.enum(['read', 'preferences']) })
+        )
         .max(PLUGIN_COMMAND_LIMIT)
         .optional(),
       panels: z.array(panelContributionSchema).max(PLUGIN_PANEL_LIMIT).default([]),
@@ -187,7 +189,10 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     reject('unsupported API 2 contribution or capability')
   }
   const allowed = new Set<string>()
-  for (const { id } of panelCommands ?? []) {
+  for (const { id, access } of panelCommands ?? []) {
+    if (access === 'preferences' && !has('storage')) {
+      reject('Preferences require plugin storage')
+    }
     if (!has('panel:invoke') || allowed.has(id) || !commands.some((c) => c.id === id)) {
       reject(`invalid panel command: ${id}`)
     }

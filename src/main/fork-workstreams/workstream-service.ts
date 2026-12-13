@@ -107,6 +107,10 @@ export class WorkstreamService {
 
   // reads
 
+  resolveHistorySession(project: string, runId: string, sessionId: string) {
+    return this.book.resolveHistorySession(this.options.ports, project, runId, sessionId)
+  }
+
   pipelineHistory(projectId: string) {
     return this.book.pipelineHistory(projectId)
   }

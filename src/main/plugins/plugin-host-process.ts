@@ -77,6 +77,7 @@ export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean)
 }
 
 type PendingCall = {
+  commandId: string
   resolve: (value: unknown) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
@@ -235,11 +236,23 @@ export async function startPluginWorker(
           return
         }
         case 'hostCall': {
+          const invocation =
+            message.invocationId === undefined
+              ? undefined
+              : pendingCommands.get(message.invocationId)
+          const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&
-            (message.method === 'panels.publish'
-              ? message.eventId === undefined || !pendingEvents.has(message.eventId)
-              : message.invocationId === undefined || !pendingCommands.has(message.invocationId))
+            ((readOnly &&
+              ![
+                'storage.get',
+                'storage.keys',
+                'pipelines.runs.get',
+                'pipelines.runs.list'
+              ].includes(message.method)) ||
+              (message.method === 'panels.publish'
+                ? message.eventId === undefined || !pendingEvents.has(message.eventId)
+                : message.invocationId === undefined || !invocation))
           ) {
             sendToChild({
               type: 'hostResult',
@@ -305,7 +318,7 @@ export async function startPluginWorker(
           pendingCommands.delete(callId)
           reject(new Error(`${tag} ${commandId} timed out after ${invokeTimeoutMs}ms`))
         }, invokeTimeoutMs)
-        pendingCommands.set(callId, { resolve, reject, timer })
+        pendingCommands.set(callId, { commandId, resolve, reject, timer })
         sendToChild({ type: 'invokeCommand', callId, commandId, args })
       })
     },

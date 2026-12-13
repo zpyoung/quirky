@@ -31,7 +31,7 @@ it('packs Run History with only the public SDK and forwards invalidations withou
     const plugin = await import(pathToFileURL(join(result.path, 'worker.mjs')).href)
     const invoke = await preparePlugin(
       plugin.default,
-      ['history.list', 'history.get'],
+      ['history.list', 'history.get', 'history.filter', 'history.save'],
       ['pipeline.run.changed']
     )
     const requests: unknown[] = []

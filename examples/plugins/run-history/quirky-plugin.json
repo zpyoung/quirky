@@ -4,13 +4,14 @@
   "publisher": "lab",
   "id": "run-history",
   "name": "Run History",
-  "description": "Inspect current pipeline runs, stage attempts and gate results in one project.",
+  "description": "Compare pipeline attempts, gate results and costs across runs in one project.",
   "version": "0.1.0",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
-  "requires": { "commands": 1, "pipelines.runs": 1 },
+  "requires": { "commands": 1, "pipelines.runs": 1, "storage": 1 },
   "capabilities": [
     { "kind": "pipelines:read" },
+    { "kind": "storage" },
     { "kind": "events:subscribe" },
     { "kind": "panel:invoke" }
   ],
@@ -19,10 +20,14 @@
       { "id": "history", "title": "Run History", "location": "main", "entry": "history.html" }
     ],
     "commands": [
-      { "id": "history.list", "title": "List current pipeline runs" },
+      { "id": "history.save", "title": "Save run history preferences" },
+      { "id": "history.filter", "title": "Run history view preferences" },
+      { "id": "history.list", "title": "List pipeline runs" },
       { "id": "history.get", "title": "Inspect pipeline stages" }
     ],
     "panelCommands": [
+      { "id": "history.save", "access": "preferences" },
+      { "id": "history.filter", "access": "read" },
       { "id": "history.list", "access": "read" },
       { "id": "history.get", "access": "read" }
     ],

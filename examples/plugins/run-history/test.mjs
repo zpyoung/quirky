@@ -6,7 +6,7 @@ import plugin from './src/worker.ts'
 test('projects read requests and publishes a small invalidation', async () => {
   const invoke = await preparePlugin(
     plugin,
-    ['history.list', 'history.get'],
+    ['history.list', 'history.get', 'history.filter', 'history.save'],
     ['pipeline.run.changed']
   )
   const ctx = { pipelines: { runs: { list: (args) => args, get: (args) => args } } }

@@ -3,10 +3,11 @@
  * consent, then its panel, worker command, and event subscription all work.
  */
 
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
+import { join } from 'node:path'
+import { buildPilot, pilotEnv, pilotPipeline, prepareWorkstream } from './helpers/run-history-pilot'
+import { buildPlugin } from '../../src/cli/plugin-build'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { removeWorktreeViaStore } from './helpers/dead-terminal'
@@ -235,7 +236,8 @@ test('runs hello-quirky panel, command, and event behind visible consent', async
 
 test.describe('API 2 development project', () => {
   test.use({
-    quirkyAppExtraEnv: { QUIRKY_PLUGIN_API_2: '1', QUIRKY_PLUGIN_PROJECT_ID: 'demo-project' }
+    quirkyAppExtraEnv: pilotEnv,
+    profileSetup: { prepare: (directory) => prepareWorkstream(directory, false) }
   })
 
   test('links a separate Run History project, switches a live worker and rolls back', async ({
@@ -244,13 +246,7 @@ test.describe('API 2 development project', () => {
     const base = await mkdtemp(join(tmpdir(), 'quirky-run-history-'))
     const key = 'lab.run-history'
     try {
-      const root = await createPlugin(base, 'run-history', 'lab')
-      await cp(resolve('examples', 'plugins', 'run-history'), root, { recursive: true })
-      const modules = join(root, 'node_modules')
-      await mkdir(join(modules, '@quirky'), { recursive: true })
-      await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
-      await symlink(resolve('node_modules', 'esbuild'), join(modules, 'esbuild'), 'dir')
-      const first = await buildPlugin(root, '1.0.0')
+      const { root, first } = await buildPilot(base)
       await page.evaluate(async (path) => {
         const settings = await window.api.settings.set({ pluginSystemEnabled: true })
         window.__store?.setState({ settings })
@@ -274,7 +270,7 @@ test.describe('API 2 development project', () => {
       await row.getByRole('button', { name: 'Review & enable' }).click()
       const consent = page.getByRole('dialog', { name: 'Review permissions' })
       await expect(consent).toContainText('demo-project')
-      await expect(consent).toContainText('Receive changes to current runs')
+      await expect(consent).toContainText('Receive changes to pipeline runs')
       await expect(consent).toContainText('future builds')
       await expect(consent).toContainText('quirky-run-history-')
       await consent.evaluate(async (dialog) => {
@@ -300,6 +296,21 @@ test.describe('API 2 development project', () => {
         .click()
       const frame = page.frameLocator('iframe[title="Run History"]')
       await expect(frame.getByRole('status')).toContainText('No matching runs')
+      await page.evaluate(async (definition) => {
+        await window.api.workstreams.pipelineSaveDefinition({ id: definition.id, definition })
+        await window.api.workstreams.pipelineApply({ id: 'ws_pilot', pipelineId: definition.id })
+      }, pilotPipeline)
+      await expect(frame.getByText('review · open')).toBeVisible({ timeout: 15000 })
+      await frame.locator('#filter').selectOption('running')
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (pluginKey) =>
+              window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.filter' }),
+            key
+          )
+        )
+        .toMatchObject({ value: 'running' })
       await capturePlugin(page, 'plugin-history')
       const worker = join(root, 'src', 'worker.ts')
       const source = await readFile(worker, 'utf8')
@@ -311,13 +322,11 @@ test.describe('API 2 development project', () => {
         )
       )
       const ui = join(root, 'src', 'ui', 'history.html')
-      await writeFile(
-        ui,
-        (await readFile(ui, 'utf8')).replace('Current runs only', 'Latest runs only')
-      )
+      await writeFile(ui, (await readFile(ui, 'utf8')).replace('Saved runs', 'Recent runs'))
       const second = await buildPlugin(root, '1.0.0')
       await expect.poll(invoke, { timeout: 15000 }).toMatchObject({ build: 2 })
-      await expect(frame.getByText(/Latest runs only/)).toBeVisible()
+      await expect(frame.getByText(/Recent runs/)).toBeVisible()
+      await expect(frame.locator('#filter')).toHaveValue('running')
       const status = () =>
         page.evaluate(
           async (pluginKey) =>
@@ -325,6 +334,16 @@ test.describe('API 2 development project', () => {
           key
         )
       expect((await status())?.revision).toBe(second.hash)
+      await page.evaluate(() =>
+        window.api.workstreams.pipelineSwitch({
+          id: 'ws_pilot',
+          pipelineId: 'pilot',
+          startStageId: 'review'
+        })
+      )
+      await expect
+        .poll(invoke)
+        .toMatchObject({ runs: [{ status: 'running' }, { status: 'stopped' }] })
       await writeFile(worker, 'export default {prepare(){}}')
       const broken = await buildPlugin(root, '1.0.0')
       await expect
@@ -343,8 +362,11 @@ test.describe('API 2 development project', () => {
         })
       }, key)
       expect(await status()).toMatchObject({ revision: first.hash, paused: true })
-      await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'history' })
-      await expect(frame.getByText(/Current runs only/)).toBeVisible()
+      await expect(invoke()).resolves.toMatchObject({
+        runs: [{ status: 'running' }, { status: 'stopped' }],
+        coverage: 'history'
+      })
+      await expect(frame.getByText(/Saved runs/)).toBeVisible()
     } finally {
       await rm(base, { recursive: true, force: true })
     }

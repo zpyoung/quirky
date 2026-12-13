@@ -55,6 +55,8 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     // plugin code path runs at all.
     api2: process.env.QUIRKY_PLUGIN_API_2 === '1',
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
+    resolveSession: (project, runId, sessionId) =>
+      requireWorkstreamService(runtime).resolveHistorySession(project, runId, sessionId),
     pipelineHistory: (project) => requireWorkstreamService(runtime).pipelineHistory(project),
     currentRuns: (projectId) => requireWorkstreamService(runtime).currentPipelineRuns(projectId),
     subscribeToRuns: (listener) => requireWorkstreamService(runtime).onChanged(listener),

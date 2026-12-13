@@ -1,0 +1,26 @@
+name: Plugin pilot integration
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'src/main/plugins/**'
+      - 'src/shared/plugins/**'
+      - 'src/packages/plugin-sdk/**'
+      - 'examples/plugins/**'
+      - 'tests/e2e/*plugin*.spec.ts'
+      - 'tests/e2e/helpers/run-history-pilot.ts'
+      - '.github/workflows/plugin-pilots.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: plugin-pilots-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  pilots:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      test_files: '["tests/e2e/plugin-demo.spec.ts","tests/e2e/headless-runtime-plugin-panel.spec.ts"]'
+      artifact_suffix: -plugins

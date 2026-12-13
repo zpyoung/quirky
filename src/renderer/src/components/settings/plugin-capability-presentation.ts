@@ -10,22 +10,22 @@ export function pluginCapabilityDescription(
       case 'pipelines:read':
         return translate(
           'auto.components.settings.PluginConsentDialog.capability.pipelineRead',
-          'Read current pipeline runs and stage results for the approved project'
+          'Read pipeline history, stage diagnostics and costs for the approved project'
         )
       case 'events:subscribe':
         return translate(
           'auto.components.settings.PluginConsentDialog.capability.pipelineEvents',
-          'Receive changes to current runs for the approved project'
+          'Receive changes to pipeline runs for the approved project'
         )
       case 'panel:invoke':
         return translate(
           'auto.components.settings.PluginConsentDialog.capability.panelRead',
-          'Let panels call declared read commands and receive updates'
+          'Let panels call declared commands and receive updates'
         )
       case 'storage':
         return translate(
           'auto.components.settings.PluginConsentDialog.capability.storageRead',
-          "Read data in the plugin's own storage folder"
+          'Read and save data in the plugin’s own storage folder'
         )
     }
   }

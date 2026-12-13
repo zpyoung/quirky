@@ -5,6 +5,7 @@ export type PluginPanelSessionBinding = {
   panelId: string
   rootDir: string
   manifestRevision: string
+  projectId?: string
   generation?: string
 }
 
@@ -20,6 +21,7 @@ function bindingKey(ownerKey: string, binding: PluginPanelSessionBinding): strin
     binding.pluginKey,
     binding.panelId,
     binding.rootDir,
+    binding.projectId,
     binding.generation,
     binding.manifestRevision
   ])
@@ -62,6 +64,7 @@ export class PluginPanelSessions {
       pluginKey: session.pluginKey,
       panelId: session.panelId,
       rootDir: session.rootDir,
+      projectId: session.projectId,
       generation: session.generation,
       manifestRevision: session.manifestRevision
     }

@@ -11,6 +11,9 @@ export function allowsPluginV2Call(
   viaPanel: boolean
 ): boolean {
   if (viaPanel) {
+    if (method === 'pipelines.runs.session') {
+      return manifest.requires?.['pipelines.runs'] === 1
+    }
     const invocation = commandsInvokeParams.safeParse(params)
     return (
       method === 'commands.invoke' &&
@@ -19,6 +22,7 @@ export function allowsPluginV2Call(
     )
   }
   switch (method) {
+    case 'storage.set':
     case 'storage.get':
     case 'storage.keys':
       return manifest.requires?.storage === 1

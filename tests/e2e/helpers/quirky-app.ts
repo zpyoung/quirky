@@ -62,6 +62,7 @@ type QuirkyTestFixtures = {
   // Why: spec-scoped Chromium switches (e.g. --enable-precise-memory-info for
   // memory benchmarks). Prepended before the main entry so Electron forwards
   // them to Chromium without affecting other specs' launches.
+  profileSetup: { prepare: (directory: string) => Promise<void> } | null
   quirkyAppExtraArgs: string[]
   // Why: a few IPC repro specs need to launch the Electron app with a scoped
   // PATH/token environment. Keep this fixture-owned so tests never mutate the
@@ -178,6 +179,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
       dismissOnboarding,
       launchEnv,
       quirkyAppExtraEnv,
+      profileSetup,
       quirkyAppExtraArgs,
       registerPostElectronShutdownCleanup
     },
@@ -201,6 +203,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
         `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
       )
     }
+    await profileSetup?.prepare(userDataDir)
     const headful = shouldLaunchHeadful(testInfo)
     // Why: strip ELECTRON_RUN_AS_NODE before spawning. Some host shells (e.g.
     // Quirky's own agent runtime) set it so Electron behaves as a plain Node
@@ -275,6 +278,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
   minimumSeededWorktreeCount: [2, { option: true }],
   launchEnv: [{}, { option: true }],
   quirkyAppExtraEnv: [{}, { option: true }],
+  profileSetup: [null, { option: true }],
   quirkyAppExtraArgs: [[], { option: true }],
 
   // Test-scoped: grab the first BrowserWindow, add the test repo, and wait

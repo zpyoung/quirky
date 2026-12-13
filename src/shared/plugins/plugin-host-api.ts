@@ -196,6 +196,12 @@ export const runListParams = z.strictObject({
   cursor: cursor.optional(),
   limit: z.number().int().min(1).max(100).default(50)
 })
+export const runSessionParams = z.strictObject({ runId, sessionId: runId })
+export const runSessionResult = z.strictObject({
+  sessionId: runId,
+  folderId: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+  agent: runId
+})
 export const runGetParams = z.strictObject({ runId, cursor: cursor.optional() })
 const runSummary = historyMetadata.partial().extend({
   cost: historyCost.optional(),
@@ -234,6 +240,16 @@ export const runGetResult = z.strictObject({
 })
 
 export const PLUGIN_HOST_API_V0: readonly PluginHostMethodSpec[] = [
+  spec({
+    name: 'pipelines.runs.session',
+    since: '2.0',
+    scope: 'host-project',
+    capability: 'pipelines:read',
+    mutation: false,
+    panel: true,
+    params: runSessionParams,
+    result: runSessionResult
+  }),
   spec({
     name: 'pipelines.runs.list',
     since: '2.0',

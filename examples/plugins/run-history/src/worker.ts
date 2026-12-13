@@ -9,9 +9,30 @@ function cursor(input: unknown) {
 
 export default definePlugin({
   prepare(registry) {
-    registry.command('history.list', (ctx, input) =>
-      ctx.pipelines.runs.list({ limit: 25, cursor: cursor(input) })
-    )
+    registry.command('history.filter', (ctx) => ctx.storage.get('status'))
+    registry.command('history.save', async (ctx, input) => {
+      if (input && typeof input === 'object' && 'status' in input) {
+        const { status } = input
+        if (
+          status !== '' &&
+          status !== 'running' &&
+          status !== 'completed' &&
+          status !== 'stopped'
+        ) {
+          throw new Error('Unknown status')
+        }
+        await ctx.storage.set('status', status)
+      }
+      return ctx.storage.get('status')
+    })
+    registry.command('history.list', (ctx, input) => {
+      const status = input && typeof input === 'object' && 'status' in input ? input.status : null
+      const filter =
+        status === 'running' || status === 'completed' || status === 'stopped'
+          ? ({ status } as const)
+          : {}
+      return ctx.pipelines.runs.list({ limit: 25, ...filter, cursor: cursor(input) })
+    })
     registry.command('history.get', (ctx, input) => {
       if (
         !input ||

@@ -4,6 +4,8 @@ import { PluginPanelSessions } from './plugin-panel-sessions'
 const binding = {
   pluginKey: 'quirky-samples.demo',
   panelId: 'dashboard',
+  projectId: 'demo-project',
+  generation: 'first',
   rootDir: '/plugins/quirky-samples.demo/hash-one',
   manifestRevision: 'manifest-v1'
 }

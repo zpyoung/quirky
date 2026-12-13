@@ -68,7 +68,7 @@ export function mobilePluginPanelMethods(
         return mobilePanelCatalogSchema.parse(
           entries
             .flatMap((entry) => {
-              if (entry.projectId) {
+              if (entry.pluginApi === 2 && !entry.mobileReadable) {
                 return []
               }
               if (

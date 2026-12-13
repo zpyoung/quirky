@@ -5,6 +5,7 @@ import { workstreamError } from './workstream-escalation-port'
 import { appendWorkstreamLog } from './workstream-folder'
 import { PROVISIONING_DIRECTORY, ProvisioningJournal } from './workstream-provisioning-journal'
 import type { WorkstreamStore } from './workstream-store'
+import type { WorkstreamPorts } from './workstream-service-ports'
 
 import { PipelineHistoryStore, type ReadPipelineUsage } from './pipeline-history-store'
 import { queueHistory, historyProject } from './pipeline-history-delta'
@@ -97,6 +98,36 @@ export class WorkstreamRecordBook {
   requireHistoryDrain(record: Workstream) {
     if (!this.history.drain(record)) {
       throw new Error('Pipeline history is unavailable. Retry after storage recovers.')
+    }
+  }
+
+  async resolveHistorySession(
+    ports: Pick<WorkstreamPorts, 'sessionWorkspace'>,
+    project: string,
+    runId: string,
+    sessionId: string
+  ) {
+    const run = this.pipelineHistory(project).runs.find((row) => row.runId === runId)
+    const session = run?.stages
+      .flatMap((stage) => stage.sessions)
+      .find((s) => s.sessionId === sessionId)
+    if (!run || !session) {
+      return null
+    }
+    const location = await ports.sessionWorkspace(sessionId)
+    const stream = this.requireOwned(run.workstreamId)
+    if (
+      !location ||
+      location.hostId !== stream.home.hostId ||
+      location.workspaceKey !== stream.home.workspaceKey ||
+      !location.workspaceKey.startsWith('folder:')
+    ) {
+      return null
+    }
+    return {
+      agent: session.agent,
+      sessionId,
+      folderId: location.workspaceKey.slice('folder:'.length)
     }
   }
 

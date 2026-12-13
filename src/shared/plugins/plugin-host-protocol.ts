@@ -14,6 +14,7 @@ import { PLUGIN_CAPABILITY_KINDS } from './plugin-capabilities'
 
 const preparation = z.strictObject({
   activationId: z.string().uuid(),
+  readOnly: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT).optional(),
   events: z.array(z.enum(PLUGIN_WORKER_EVENT_NAMES)).max(1).default([]),
   contracts: z.record(z.string(), z.number().int().positive()),
   commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
