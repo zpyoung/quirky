@@ -24,6 +24,7 @@ import {
   type MercurySupervisorSession
 } from './mercury-supervisor-sessions'
 import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
+import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
 import {
   isAgentSessionPreSpawnError,
   type StructuredAgentSessionAcquireInput
@@ -198,6 +199,16 @@ describe('Mercury supervisor launch boundary', () => {
   })
 })
 
+function timelineSink(): StructuredAgentSessionEventSink {
+  return {
+    appendItem: () => {},
+    appendTombstone: () => {},
+    publish: () => {},
+    tryAppendTransition: () => ({ accepted: true }),
+    journalItems: () => null
+  }
+}
+
 describe('Mercury supervisor dispatch', () => {
   const spend: MercurySubmissionSpend = {
     authorize: () => ({ token: null }),
@@ -233,8 +244,18 @@ describe('Mercury supervisor dispatch', () => {
     })
     vi.mocked(h.profiles.openOwnerTurn).mockReturnValue(spend)
     const origins = bindDurableDispatchOrigins(mercuryOriginProfile(h.profiles, BOT))
+    // the host acquires with a timeline sink and opens before it hands over any message
+    const attach = async (): Promise<void> => {
+      const acquired = await h.adapter.acquire({ ...input('bot-chat'), events: timelineSink() })
+      await h.adapter.open({
+        sessionId: 'bot-chat',
+        fence: 1,
+        acquisitionGeneration: acquired.acquisitionGeneration,
+        signal: new AbortController().signal
+      })
+    }
     try {
-      await h.adapter.acquire(input('bot-chat'))
+      await attach()
       mercuryDispatchOrigins.mark(
         { sessionId: 'bot-chat', messageId: 'm1', body: send('m1').body },
         { kind: 'owner' }
@@ -245,6 +266,9 @@ describe('Mercury supervisor dispatch', () => {
 
       expect(await h.adapter.dispatch(send('m1'))).toMatchObject({ state: 'rejected' })
       expect(turns.isAdmitted('bot-chat', 'turn-1')).toBe(false)
+      // the refused message is given back, so the chat attached again can still send it
+      await h.adapter.closeSession('bot-chat')
+      await attach()
       expect(await h.adapter.dispatch(send('m1'))).toMatchObject({ state: 'accepted' })
       expect(turns.originOf('bot-chat', 'turn-1')).toEqual({ kind: 'owner' })
 
