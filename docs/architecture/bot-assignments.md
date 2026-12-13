@@ -70,7 +70,8 @@ token. `agent.launch` notes each launch on its own host, keyed by the caller tha
 minutes, `agent.workerClaim` lets that same caller, and no other, claim the worker for one
 assignment attempt. The host proves the process when it is claimed and pins it: a structured
 chat's lease generation, or a terminal's PTY id and incarnation. It stores the claim beside its
-profile data and returns a token. `agent.workerState` and `agent.workerStop` act only on a token
+profile data and returns a token. On this host the caller is the bot session itself; a paired
+host sees the desktop device that sent the launch. `agent.workerState` and `agent.workerStop` act only on a token
 from the same caller and the same assignment attempt:
 
 | Refused                    | When                                                                                  |

@@ -20,7 +20,7 @@ import {
 } from '../../agent-worker-claims'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { defineMethod, type RpcContext } from '../core'
-import { rpcCallerOperationKey } from '../rpc-caller-identity'
+import { rpcCallerOperationKey, type RpcCallerIdentity } from '../rpc-caller-identity'
 
 const claimsByRuntime = new WeakMap<QuirkyRuntimeService, AgentWorkerClaims>()
 
@@ -34,11 +34,19 @@ export function agentWorkerClaims(runtime: QuirkyRuntimeService): AgentWorkerCla
   return claims
 }
 
+/**
+ * Whose launch this is. Every avatar session shares one launch-ledger key, so claims name the
+ * session itself: one bot can never claim another's worker. A paired host sees the desktop device.
+ */
+function workerCallerKey(caller: RpcCallerIdentity): string {
+  return caller.kind === 'avatar' ? `avatar:${caller.sessionId}` : rpcCallerOperationKey(caller)
+}
+
 function callerKey(context: Pick<RpcContext, 'caller'>): string {
   if (!context.caller) {
     throw new AgentWorkerClaimRefused('wrong-caller')
   }
-  return rpcCallerOperationKey(context.caller)
+  return workerCallerKey(context.caller)
 }
 
 /** Records a worker `agent.launch` started here, so only the caller that asked may claim it. */
@@ -49,7 +57,7 @@ export function noteAgentWorkerLaunch(
   if (!context.caller) {
     return
   }
-  const key = rpcCallerOperationKey(context.caller)
+  const key = workerCallerKey(context.caller)
   const { outcome } = result
   agentWorkerClaims(context.runtime).noteLaunch(
     key,
