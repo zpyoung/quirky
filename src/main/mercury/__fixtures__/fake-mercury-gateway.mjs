@@ -31,6 +31,15 @@ const hostKey = await new Promise((resolve) => {
   })
   lines.once('close', () => resolve(''))
 })
+const parentLifetime = args.includes('--parent-lifetime-stdin')
+if (parentLifetime && !args.includes('--host-key-stdin')) {
+  process.exit(2)
+}
+if (parentLifetime && hostKey.length === 0) {
+  // the launcher died before the key: fail before binding anything
+  process.exit(4)
+}
+observed.parentLifetime = parentLifetime
 observed.hostKeyLength = hostKey.length
 observed.hostKeyInArgv = args.some((arg) => hostKey.length > 0 && arg.includes(hostKey))
 observed.hostKeyInEnv = Object.values(process.env).some(
@@ -172,6 +181,20 @@ if (mode === 'hang') {
       scope: 'documented subset'
     })}\n`
   )
+  if (parentLifetime) {
+    // the same drain rust.drain starts: fence intake, settle, exit 0 and remove the endpoint
+    process.stdin.on('end', () => {
+      state = 'draining'
+      process.stderr.write(
+        'The launcher closed standard input; draining for up to 15s before exit\n'
+      )
+      setTimeout(() => {
+        rmSync(socketPath, { force: true })
+        process.exit(0)
+      }, 30)
+    })
+    process.stdin.resume()
+  }
   process.on('SIGTERM', () => {
     rmSync(socketPath, { force: true })
     process.exit(0)

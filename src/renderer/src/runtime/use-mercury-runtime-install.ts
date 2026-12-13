@@ -18,9 +18,37 @@ import {
 } from './managed-runtime-install-status'
 import type { ManagedRuntimeInstallObservation } from './use-managed-runtime-install'
 
-type MercuryCapability = 'removable' | 'installable' | 'none' | null
+export type MercuryCapability = 'removable' | 'installable' | 'none' | null
 
-function classify(capabilities: readonly string[] | null | undefined): MercuryCapability {
+/** Which host answers for Mercury and whether it can: a host whose capabilities lack Mercury
+ *  (an older build) is `none`; one not yet heard from, or a paired server without a verified
+ *  runtime id, has no subject yet. */
+export function resolveMercuryRuntimeHost(
+  target: RuntimeClientTarget,
+  capability: MercuryCapability,
+  runtimeId: string | null
+): { capability: MercuryCapability; subject: ManagedRuntimeInstallSubject | null } {
+  const supported = capability === 'installable' || capability === 'removable'
+  if (!supported || (target.kind === 'environment' && runtimeId === null)) {
+    return { capability, subject: null }
+  }
+  const host: RuntimeClientTarget =
+    target.kind === 'environment'
+      ? { kind: 'environment', environmentId: target.environmentId }
+      : { kind: 'local' }
+  return {
+    capability,
+    subject: {
+      target: host,
+      runtimeId: target.kind === 'environment' ? runtimeId : null,
+      agent: MERCURY_RUNTIME_AGENT
+    }
+  }
+}
+
+export function mercuryCapabilityOf(
+  capabilities: readonly string[] | null | undefined
+): MercuryCapability {
   if (!capabilities) {
     return null
   }
@@ -32,7 +60,8 @@ function classify(capabilities: readonly string[] | null | undefined): MercuryCa
     : 'installable'
 }
 
-const localCapability = (): MercuryCapability => classify(readLocalRuntimeCapabilitiesOrUnknown())
+const localCapability = (): MercuryCapability =>
+  mercuryCapabilityOf(readLocalRuntimeCapabilitiesOrUnknown())
 
 /** The Mercury runtime on the host `target` names: this computer, or a paired server that runs
  *  Bots. A host that predates Mercury answers nothing for it, so the row stays hidden there.
@@ -57,22 +86,24 @@ export function useMercuryRuntimeInstall(
     localCapability,
     localCapability
   )
-  const capability = environmentId === null ? local : classify(remote?.capabilities)
+  const runtimeId = remote?.runtimeId ?? null
+  const remoteCapabilities = remote?.capabilities
   useEffect(() => {
     if (environmentId === null && local === null) {
       void ensureLocalRuntimeCapabilities()
     }
   }, [environmentId, local])
-  const runtimeId = remote?.runtimeId ?? null
-  const supported = capability === 'installable' || capability === 'removable'
-  const subject = useMemo((): ManagedRuntimeInstallSubject | null => {
-    if (!supported || (environmentId !== null && runtimeId === null)) {
-      return null
-    }
-    const host: RuntimeClientTarget =
-      environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
-    return { target: host, runtimeId, agent: MERCURY_RUNTIME_AGENT }
-  }, [environmentId, runtimeId, supported])
+  const { capability, subject } = useMemo(
+    () =>
+      environmentId === null
+        ? resolveMercuryRuntimeHost({ kind: 'local' }, local, null)
+        : resolveMercuryRuntimeHost(
+            { kind: 'environment', environmentId },
+            mercuryCapabilityOf(remoteCapabilities),
+            runtimeId
+          ),
+    [environmentId, local, remoteCapabilities, runtimeId]
+  )
   useEffect(
     () => (subject && shown ? observeManagedRuntimeInstall(subject) : undefined),
     [subject, shown]

@@ -48,6 +48,7 @@ async function rig(mode = 'ok') {
     hostKeyLength: number
     hostKeyInArgv: boolean
     hostKeyInEnv: boolean
+    parentLifetime: boolean
     verbs: { verb: string; keyed: boolean }[]
   }> => JSON.parse(await readFile(join(launch.dataDir, 'fake-observed.json'), 'utf8'))
   return { launch, observed }
@@ -69,17 +70,34 @@ async function startFailure(
   return outcome
 }
 
+function spawnOwner(launch: { binary: string; dataDir: string; homeDir: string }) {
+  const child = spawn(
+    launch.binary,
+    [
+      'gateway',
+      'run',
+      '--data-dir',
+      launch.dataDir,
+      '--require-execution-policy',
+      '--host-key-stdin',
+      '--parent-lifetime-stdin'
+    ],
+    { cwd: launch.homeDir, stdio: 'pipe' }
+  )
+  child.stderr.resume()
+  strays.push(() => child.kill('SIGKILL'))
+  const exited = new Promise<number | null>((resolve) =>
+    child.once('exit', (code) => resolve(code))
+  )
+  return { child, exited }
+}
+
 /** Starts the fake owner the way another Quirky instance would, without this run's readiness. */
 async function startUnverified(launch: { binary: string; dataDir: string; homeDir: string }) {
-  const child = spawn(launch.binary, ['gateway', 'run', '--data-dir', launch.dataDir], {
-    cwd: launch.homeDir,
-    stdio: 'pipe'
-  })
-  child.stderr.resume()
+  const { child, exited } = spawnOwner(launch)
   child.stdin.write(`${'k'.repeat(43)}\n`)
   await new Promise<void>((resolve) => child.stdout.once('data', () => resolve()))
-  strays.push(() => child.kill('SIGKILL'))
-  return { alive: () => child.exitCode === null && child.signalCode === null }
+  return { child, exited, alive: () => child.exitCode === null && child.signalCode === null }
 }
 
 describe('MercuryOwnerProcess', () => {
@@ -92,6 +110,7 @@ describe('MercuryOwnerProcess', () => {
       expect(owner.identity.httpUrl).toMatch(/^http:\/\/127\.0\.0\.1:[0-9]+$/)
       expect(owner.identity.authorityEpoch).toBe(1)
       const seen = await observed()
+      expect(seen.parentLifetime).toBe(true)
       expect(seen.argv).toEqual(
         expect.arrayContaining(['--require-execution-policy', '--host-key-stdin', '--port', '0'])
       )
@@ -120,6 +139,24 @@ describe('MercuryOwnerProcess', () => {
     await expect(owner.drain(15_000)).resolves.toBe('drained')
     expect(owner.running).toBe(false)
     expect((await observed()).verbs.at(-1)).toEqual({ verb: 'rust.drain', keyed: true })
+  })
+
+  it('lets an owner whose launcher is gone drain and exit by itself', async () => {
+    const { launch } = await rig()
+    const owner = await startUnverified(launch)
+    await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('in-use')
+    // a crashed launcher closes the pipe; no signal or socket call is needed to settle the owner
+    owner.child.stdin.end()
+    await expect(owner.exited).resolves.toBe(0)
+    await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('none')
+  })
+
+  it('leaves no owner when the launcher dies before handing over the key', async () => {
+    const { launch } = await rig()
+    const { child, exited } = spawnOwner(launch)
+    child.stdin.end()
+    expect(await exited).not.toBe(0)
+    await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('none')
   })
 
   it.each([

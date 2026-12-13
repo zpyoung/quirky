@@ -24,6 +24,7 @@ export {
 } from './mercury-owner-readiness'
 
 const STDERR_TAIL_BYTES = 8 * 1024
+const PARENT_GRACE_SECONDS = 15
 const TERMINATE_GRACE_MS = 10_000
 const DRAIN_SETTLE_MARGIN_MS = 8_000
 const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
@@ -67,7 +68,11 @@ export function mercuryOwnerArguments(dataDir: string): string[] {
     '--data-dir',
     dataDir,
     '--require-execution-policy',
-    '--host-key-stdin'
+    '--host-key-stdin',
+    // the owner drains and exits by itself when this pipe closes, so a crashed Quirky orphans nothing
+    '--parent-lifetime-stdin',
+    '--parent-grace-seconds',
+    String(PARENT_GRACE_SECONDS)
   ]
 }
 
@@ -115,7 +120,7 @@ export class MercuryOwnerProcess {
       stderr = (stderr + chunk).slice(-STDERR_TAIL_BYTES)
     })
     child.stdin.on('error', () => {})
-    // stdin stays open: its close is how an owner can learn Quirky itself is gone
+    // stdin stays open: with --parent-lifetime-stdin its close drains the owner
     child.stdin.write(`${hostKey}\n`)
     const tail = (): string => redact(stderr, hostKey).trim().split('\n').slice(-3).join(' ')
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -189,9 +194,10 @@ export class MercuryOwnerProcess {
       )
       remaining = typeof reply?.remaining_ms === 'number' ? reply.remaining_ms : graceMs
     } catch (error) {
-      console.warn('[mercury] drain request refused; stopping the owner:', describe(error))
-      await terminate(this.child, this.exited)
-      return 'terminated'
+      // closing its stdin is the owner's own drain signal and needs no reply from the socket
+      console.warn('[mercury] drain request refused; closing the owner stdin:', describe(error))
+      this.child.stdin.end()
+      remaining = PARENT_GRACE_SECONDS * 1000
     }
     const settled = await Promise.race([
       this.exited.then(() => true),
