@@ -1,5 +1,5 @@
 import { renameSync } from 'node:fs'
-import { lstat, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdir, lstat, readFile, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-tab-key'
@@ -12,6 +12,10 @@ import {
 } from './plugin-discovery'
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
+const linkedSource = z.strictObject({
+  pluginKey: z.string().refine(isQualifiedPluginKey),
+  marker: z.boolean()
+})
 const selection = z.strictObject({
   pluginKey: z.string().refine(isQualifiedPluginKey),
   active: hash,
@@ -43,6 +47,25 @@ export class PluginDevelopmentState {
 
   cache(root: string) {
     return join(this.profile, 'plugin-dev', developmentIdentity(root))
+  }
+
+  async bind(root: string, pluginKey: string, marker: boolean) {
+    const dir = this.cache(root)
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await writePluginFileAtomically(join(dir, 'link.json'), JSON.stringify({ pluginKey, marker }))
+  }
+
+  async binding(root: string) {
+    try {
+      return linkedSource.parse(
+        JSON.parse(await readFile(join(this.cache(root), 'link.json'), 'utf8'))
+      )
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return null
+      }
+      throw error
+    }
   }
 
   async read(root: string): Promise<Selection | null> {

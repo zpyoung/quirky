@@ -13,6 +13,7 @@ import {
   createPanelBridgeMessageHandler,
   createPanelPushSender
 } from './plugin-panel-bridge-host'
+import { capturePanelView, type PanelView } from './plugin-panel-view'
 import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
 import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
@@ -73,6 +74,8 @@ export function PluginPanelSurface({
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const pendingView = useRef<PanelView | null>(null)
+  const lastSession = useRef<string | null>(null)
   const themeRevision = usePluginPanelThemeRevision()
 
   const pluginKey = panel?.pluginKey ?? null
@@ -152,6 +155,10 @@ export function PluginPanelSurface({
       getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
       isActive: () => active
     })
+    if (pluginKey && lastSession.current && lastSession.current !== sessionToken) {
+      pushSender.push({ pluginKey, kind: 'publish', topic: 'quirky.resync', data: null })
+    }
+    lastSession.current = sessionToken
     const unsubscribePush = client?.onPanelPush?.((push) => {
       if (push.pluginKey === pluginKey) {
         pushSender.push(push)
@@ -181,6 +188,8 @@ export function PluginPanelSurface({
     }
     let cancelled = false
     let currentHtml: string | null = null
+    let scope: string | undefined
+    pendingView.current = null
     let documentRevision = 0
     setLoadedFrameKey(null)
     setEntryState({ status: 'loading' })
@@ -195,7 +204,7 @@ export function PluginPanelSurface({
       const generation = ++loadGeneration
       client
         .readPanelEntry({ pluginKey, panelId })
-        .then((entry) => {
+        .then(async (entry) => {
           if (cancelled || generation !== loadGeneration) {
             return
           }
@@ -206,11 +215,24 @@ export function PluginPanelSurface({
             setEntryState({ status: 'error' })
             return
           }
+          const replace = entry.html !== currentHtml || entry.viewScope !== scope
+          const frame = iframeRef.current?.contentWindow
+          if (replace) {
+            const view =
+              frame && currentHtml && scope && entry.viewScope === scope
+                ? await capturePanelView(frame)
+                : null
+            if (cancelled || generation !== loadGeneration) {
+              return
+            }
+            pendingView.current = view
+          }
           // Session rotation rebinds authority without replacing an unchanged
           // document or restarting its watchdog.
           setSessionToken(entry.sessionToken)
           setPanelHealth(tabKey, 'healthy')
-          if (entry.html !== currentHtml) {
+          if (replace) {
+            scope = entry.viewScope
             currentHtml = entry.html
             documentRevision += 1
             setPanelHealth(tabKey, 'healthy')
@@ -291,7 +313,20 @@ export function PluginPanelSurface({
       sandbox="allow-scripts"
       name={`${PLUGIN_PANEL_FRAME_NAME_PREFIX}${tabKey}`}
       srcDoc={panelDocument ?? ''}
-      onLoad={() => setLoadedFrameKey(panelFrameKey)}
+      onLoad={(event) => {
+        if (event.currentTarget !== iframeRef.current) {
+          return
+        }
+        const view = pendingView.current
+        pendingView.current = null
+        if (view) {
+          event.currentTarget.contentWindow?.postMessage(
+            { type: 'quirky.view.restore', ...view },
+            '*'
+          )
+        }
+        setLoadedFrameKey(panelFrameKey)
+      }}
       title={panel.title}
       className="h-full w-full flex-1 border-0 bg-background"
     />

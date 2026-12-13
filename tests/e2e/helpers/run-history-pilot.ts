@@ -1,5 +1,7 @@
+import type { Page } from '@stablyai/playwright-test'
 import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
+import { readFileSync } from 'node:fs'
 import { cp, mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
@@ -7,6 +9,9 @@ import { makeStage } from '../../../src/main/fork-workstreams/pipeline-test-fixt
 import { workstreamSchema } from '../../../src/shared/fork-workstreams/workstream-schema'
 import type { PipelineDefinition } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 
+export const pilotVersion: string = JSON.parse(
+  readFileSync(resolve('package.json'), 'utf8')
+).version
 export const pilotEnv = { QUIRKY_PLUGIN_API_2: '1', QUIRKY_PLUGIN_PROJECT_ID: 'demo-project' }
 export const pilotPipeline: PipelineDefinition = {
   id: 'pilot',
@@ -96,6 +101,26 @@ export async function buildPilot(base: string, id = 'run-history') {
   await mkdir(join(modules, '@quirky'), { recursive: true })
   await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
   await symlink(resolve('node_modules', 'esbuild'), join(modules, 'esbuild'), 'dir')
-  const first = await buildPlugin(root, '1.0.0')
+  const first = await buildPlugin(root, pilotVersion)
   return { root, first }
+}
+
+export async function linkPilot(page: Page, root: string) {
+  await page.evaluate(async (path) => {
+    const settings = await window.api.settings.set({ pluginSystemEnabled: true })
+    window.__store?.setState({ settings })
+    await window.api.plugins.refresh()
+    const manage = window.api.plugins.manage
+    if (!manage) {
+      throw new Error('missing management API')
+    }
+    const { pluginKey, hash, generation } = await manage({
+      action: 'preview',
+      source: { kind: 'folder', path }
+    })
+    if (!hash) {
+      throw new Error('missing release hash')
+    }
+    await manage({ action: 'link', pluginKey, path, hash, expectedGeneration: generation })
+  }, root)
 }

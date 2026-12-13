@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { pairMobileClient } from './helpers/paired-mobile-client'
-import { buildPilot, pilotEnv, prepareWorkstream } from './helpers/run-history-pilot'
+import { buildPilot, pilotVersion, pilotEnv, prepareWorkstream } from './helpers/run-history-pilot'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -110,7 +110,7 @@ async function historyHost(base: string, pairingScope: 'mobile' | 'runtime') {
           'cursor: cursor(input) }).then(page => ({...page, hostQueryMs:performance.now()-begin}))'
         )
     )
-    await buildPlugin(root, '1.0.0')
+    await buildPlugin(root, pilotVersion)
   }
   const host = await launchHeadlessPairedRuntimeHost({
     pairingScope,

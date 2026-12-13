@@ -11,6 +11,7 @@ import { publishPluginInstall } from './plugin-install-publication'
 import { serializePluginMutation } from './plugin-install'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import {
+  readTracking,
   verifyRelease,
   writeTracking,
   releaseIdentity,
@@ -24,6 +25,9 @@ export async function checkRelease(
   choice?: Choice
 ) {
   const { pluginKey, tracking, contentHash } = plugin
+  if (service.workerState(pluginKey).state === 'errored') {
+    throw new Error('Worker failed repeatedly. Roll back or pin a verified release.')
+  }
   if (
     plugin.isDev ||
     plugin.manifest.pluginApi !== 2 ||
@@ -52,6 +56,7 @@ export async function checkRelease(
     if (
       (await readPluginCurrentPointer(dir)) !== contentHash ||
       service.findValidPlugin(pluginKey)?.generation !== plugin.generation ||
+      service.workerState(pluginKey).state === 'errored' ||
       service.activationState(plugin) !== 'approved'
     ) {
       throw new Error('stale_generation')
@@ -176,11 +181,38 @@ export async function restoreFailedRelease(
   throw new Error(active.reloadError ?? 'Tracked release failed to activate')
 }
 
+export async function pauseFailedRelease(
+  plugin: Pick<ValidDiscoveredPlugin, 'rootDir' | 'tracking'>
+) {
+  const { tracking } = plugin
+  if (!tracking || tracking.paused) {
+    return
+  }
+  const paused = { ...tracking, paused: true }
+  plugin.tracking = paused
+  const dir = dirname(plugin.rootDir)
+  await serializePluginMutation(dirname(dir), async () => {
+    if ((await readPluginCurrentPointer(dir)) !== tracking.hash) {
+      return
+    }
+    const pin = await readPluginInstallProvenance(dir, tracking.hash)
+    if (pin && (await readTracking(dir, pin))?.signature === tracking.signature) {
+      await writeTracking(dir, paused)
+    }
+  })
+}
+
 export async function stopTracking(plugin: ValidDiscoveredPlugin) {
   if (plugin.isDev || !plugin.tracking) {
     throw new Error('Not tracking')
   }
-  await writeTracking(dirname(plugin.rootDir), null)
+  const dir = dirname(plugin.rootDir)
+  await serializePluginMutation(dirname(dir), async () => {
+    if ((await readPluginCurrentPointer(dir)) !== plugin.contentHash) {
+      throw new Error('stale_generation')
+    }
+    await writeTracking(dir, null)
+  })
 }
 export function watchReleases(
   service: PluginService,
@@ -202,6 +234,7 @@ export function watchReleases(
           !isInvalidDiscoveredPlugin(plugin) &&
           plugin.tracking &&
           !plugin.tracking.paused &&
+          service.workerState(plugin.pluginKey).state !== 'errored' &&
           plugin.generation &&
           service.activationState(plugin) === 'approved'
         ) {

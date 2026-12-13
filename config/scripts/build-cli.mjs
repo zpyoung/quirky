@@ -1,5 +1,4 @@
-import { cp } from 'node:fs/promises'
-import { join } from 'node:path'
+import { buildPluginSdk } from './build-plugin-sdk.mjs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { runProcess } from '@quirky/process-host'
@@ -68,10 +67,7 @@ export async function buildCli({
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
     await buildCli()
-    await cp(join(ROOT, 'src/packages/plugin-sdk'), join(ROOT, 'out/packages/plugin-sdk'), {
-      recursive: true,
-      filter: (path) => !path.endsWith('node_modules')
-    })
+    await buildPluginSdk()
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

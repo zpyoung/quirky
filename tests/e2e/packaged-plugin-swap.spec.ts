@@ -31,10 +31,11 @@ async function compile(root: string, version: number, fail = false) {
   await writeFile(
     join(src, 'services', 'sample.cjs'),
     `
- require('node:http').createServer((req,res)=>{
+ const service=require('node:http').createServer((req,res)=>{
    if(req.headers['x-quirky-service-token']!==process.env.QUIRKY_SERVICE_TOKEN){res.writeHead(403).end();return}
    res.end(JSON.stringify({version:${version},pid:process.pid}))
- }).listen(Number(process.env.PORT),'127.0.0.1')`
+ }).listen(Number(process.env.PORT),'127.0.0.1')
+ process.stdin.resume().once('end',()=>service.close())`
   )
   return buildPlugin(root, '1.0.0')
 }

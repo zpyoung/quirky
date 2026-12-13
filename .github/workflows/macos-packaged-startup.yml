@@ -62,7 +62,7 @@ jobs:
       - name: Package the standalone SDK and pilot source
         run: |
           mkdir -p "$RUNNER_TEMP/plugin-kit"
-          npm pack ./src/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
+          npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
           for pilot in run-history follow-ups
           do
             cp -R "examples/plugins/$pilot" "$RUNNER_TEMP/$pilot"

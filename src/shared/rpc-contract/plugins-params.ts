@@ -108,5 +108,6 @@ export type PluginManageResult = {
   hash?: string
   commit?: string
   proposals?: Proposal[]
+  awaitingBuild?: boolean
   conflict?: boolean
 }

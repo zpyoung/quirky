@@ -273,7 +273,12 @@ export function PluginInstallDialog({
                 {translate('auto.components.settings.PluginInstallDialog.link', 'Link folder')}
               </Button>
             ) : null}
-            <Button type="submit" size="sm" className="w-31" disabled={installing}>
+            <Button
+              type="submit"
+              size="sm"
+              className="w-31"
+              disabled={installing || preview?.awaitingBuild}
+            >
               {installing ? <Loader2 className="animate-spin" /> : null}
               {installing
                 ? translate(

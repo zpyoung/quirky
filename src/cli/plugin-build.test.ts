@@ -8,7 +8,7 @@ import { PluginWorkflowClient } from '../main/plugins/plugin-workflow-client'
 import { PluginWorkflowStore } from '../main/plugins/plugin-workflow-store'
 import { pluginManifestSchema } from '../shared/plugins/plugin-manifest'
 import { expect, it, vi } from 'vitest'
-import { buildPlugin, createPlugin } from './plugin-build'
+import { buildPlugin, createPlugin, packPlugin } from './plugin-build'
 import { readPluginReady } from '../main/plugins/plugin-dev-build'
 import { inspectPluginInstallTree } from '../main/plugins/plugin-install-staging'
 
@@ -210,7 +210,31 @@ it('builds a standalone scaffold and leaves its last complete marker intact afte
   const hostVersion = '2026.1212.0'
   try {
     const root = await authorProject(base, 'example')
+    const ui = join(root, 'src', 'ui')
+    await writeFile(
+      join(ui, 'home.html'),
+      '<!-- quirky:inline theme.css --><p id="out"></p><!-- quirky:inline view.ts -->'
+    )
+    const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'))
+    expect(lock.packages[''].name).toBe('example')
+    expect(lock.packages['node_modules/esbuild'].integrity).toMatch(/^sha512-/)
+    await writeFile(
+      join(ui, 'view.ts'),
+      "import {invoke} from '@quirky/plugin-sdk/panel'; void invoke('hello')"
+    )
+    const release = await packPlugin(root, hostVersion)
+    try {
+      expect(release.path.startsWith(root)).toBe(false)
+      const html = await readFile(join(release.path, 'home.html'), 'utf8')
+      expect(html).toContain('var(--ring)')
+      expect(html).not.toContain('@import')
+      expect(html).toContain('window.quirky.commands.invoke')
+      expect(html).not.toContain('quirky:inline')
+    } finally {
+      await rm(release.path, { recursive: true, force: true })
+    }
     const result = await buildPlugin(root, hostVersion)
+    expect(result.hash).toBe(release.hash)
     expect((await readdir(result.path)).sort()).toEqual([
       'home.html',
       'quirky-plugin.json',

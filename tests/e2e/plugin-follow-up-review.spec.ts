@@ -12,7 +12,7 @@ import {
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 import { expect } from './helpers/quirky-app'
-import { buildPilot, pilotEnv } from './helpers/run-history-pilot'
+import { buildPilot, pilotVersion, pilotEnv } from './helpers/run-history-pilot'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
 
 const pluginKey = 'lab.follow-ups'
@@ -39,7 +39,7 @@ test.use({
         worker,
         (await readFile(worker, 'utf8')).replace('const delay = 60000', 'const delay = 1000')
       )
-      await buildPlugin(root, '1.0.0')
+      await buildPlugin(root, pilotVersion)
       const file = join(directory, 'quirky-data.json')
       const profile = JSON.parse(await readFile(file, 'utf8'))
       repo = createSeededTestRepo({ publishPath: false })
@@ -133,7 +133,7 @@ test('resumes an agent review after hot reload and accepts a single owner decisi
     worker,
     (await readFile(worker, 'utf8')).replace('Review follow-up for', 'Review remaining work for')
   )
-  const replacement = await buildPlugin(root, '1.0.0')
+  const replacement = await buildPlugin(root, pilotVersion)
   const client = new RuntimeClient(userData, 15000, null, null)
   const current = async () =>
     (

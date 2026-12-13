@@ -305,7 +305,11 @@ async function readDevelopmentPlugin(
   const saved = options.api2
     ? await options.development?.read(devPath).catch(() => undefined)
     : null
-  const expected = previous?.pluginKey ?? saved?.pluginKey
+  const linked =
+    options.api2 && options.development
+      ? await options.development.binding(devPath).catch(() => undefined)
+      : null
+  const expected = linked?.pluginKey ?? previous?.pluginKey ?? saved?.pluginKey
   const invalid = (error: string, pluginKey = expected) => ({
     rootDir: devPath,
     pluginKey,
@@ -321,19 +325,33 @@ async function readDevelopmentPlugin(
   }
   let failedRevision: string | undefined
   try {
+    if (linked === undefined || (linked && physical !== devPath)) {
+      return invalid('Development link changed. Unlink and review the source.')
+    }
     if (saved === undefined && options.development) {
       return invalid('Invalid saved selection')
     }
     const pinned = options.development?.target(devPath, saved ?? null)
     const marker = options.api2 ? await readPluginReady(physical) : null
     failedRevision = marker?.hash
-    if ((previous?.marker || saved?.marker) && !marker) {
+    if (linked?.marker && !marker && !saved && !previous) {
+      return invalid('Waiting for the first build. Run quirky plugin dev in the linked project.')
+    }
+    if ((linked?.marker || previous?.marker || saved?.marker) && !marker) {
       return invalid('build marker missing')
     }
     if (expected && marker && expected !== marker.pluginKey) {
       return invalid('linked plugin identity changed')
     }
     let plugin = marker ? null : await readManifestDir(devPath, options.hostVersion, true)
+    if (
+      linked &&
+      plugin &&
+      (plugin.pluginKey !== linked.pluginKey ||
+        (!isInvalidDiscoveredPlugin(plugin) && plugin.manifest.pluginApi !== 2))
+    ) {
+      return invalid('linked plugin identity changed')
+    }
     if (plugin && isInvalidDiscoveredPlugin(plugin)) {
       if (previous?.manifest.pluginApi === 2) {
         throw new Error('invalid candidate')

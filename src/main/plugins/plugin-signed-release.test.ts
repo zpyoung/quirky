@@ -1,3 +1,6 @@
+import { pauseFailedRelease } from './plugin-tracking'
+import { writePluginCurrentPointer } from './plugin-current-pointer'
+import { writePluginInstallProvenance } from './plugin-install-provenance'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -55,6 +58,16 @@ it('requires the exact owner-selected publisher, origin, branch, commit, key and
     await writeTracking(root, release)
     expect(await readTracking(root, pin)).toEqual(release)
     expect(await readTracking(root, { ...pin, resolvedCommit: 'c'.repeat(40) })).toBeUndefined()
+    const plugin = { rootDir: join(root, identity.hash), tracking: release }
+    await writePluginInstallProvenance(root, pin)
+    await writePluginCurrentPointer(root, identity.hash)
+    await pauseFailedRelease(plugin)
+    expect(plugin.tracking.paused).toBe(true)
+    expect((await readTracking(root, pin))?.paused).toBe(true)
+    await writeTracking(root, release)
+    await writePluginCurrentPointer(root, 'c'.repeat(64))
+    await pauseFailedRelease({ ...plugin, tracking: release })
+    expect((await readTracking(root, pin))?.paused).toBe(false)
     await writeTracking(root, null)
     expect(await readTracking(root, pin)).toBeUndefined()
   } finally {

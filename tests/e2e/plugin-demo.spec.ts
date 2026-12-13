@@ -6,7 +6,14 @@
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildPilot, pilotEnv, pilotPipeline, prepareWorkstream } from './helpers/run-history-pilot'
+import {
+  buildPilot,
+  linkPilot,
+  pilotVersion,
+  pilotEnv,
+  pilotPipeline,
+  prepareWorkstream
+} from './helpers/run-history-pilot'
 import { buildPlugin } from '../../src/cli/plugin-build'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
@@ -364,6 +371,18 @@ test.describe('API 2 development project', () => {
           )
         )
         .toMatchObject({ value: 'running' })
+      const selected = frame.locator('#runs button').first()
+      await selected.click()
+      const runId = await selected.getAttribute('data-run')
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (pluginKey) =>
+              window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.filter' }),
+            key
+          )
+        )
+        .toMatchObject({ view: { version: 1, selected: runId } })
       await capturePlugin(page, 'plugin-history')
       const worker = join(root, 'src', 'worker.ts')
       const source = await readFile(worker, 'utf8')
@@ -375,11 +394,23 @@ test.describe('API 2 development project', () => {
         )
       )
       const ui = join(root, 'src', 'ui', 'history.html')
-      await writeFile(ui, (await readFile(ui, 'utf8')).replace('Saved runs', 'Recent runs'))
-      const second = await buildPlugin(root, '1.0.0')
+      await frame.locator('body').evaluate(() => {
+        Reflect.get(window, 'quirky').view(
+          2,
+          () => ({ tab: 'attempts' }),
+          () => {}
+        )
+      })
+      await writeFile(
+        ui,
+        `${(await readFile(ui, 'utf8')).replace('Saved runs', 'Recent runs')}<script>window.quirky.view(2, () => null, state => { document.body.dataset.restored = state.tab })</script>`
+      )
+      const second = await buildPlugin(root, pilotVersion)
       await expect.poll(invoke, { timeout: 15000 }).toMatchObject({ build: 2 })
       await expect(frame.getByText(/Recent runs/)).toBeVisible()
+      await expect(frame.locator('body')).toHaveAttribute('data-restored', 'attempts')
       await expect(frame.locator('#filter')).toHaveValue('running')
+      await expect(frame.locator('#runs [aria-pressed=true]')).toHaveAttribute('data-run', runId!)
       const status = () =>
         page.evaluate(
           async (pluginKey) =>
@@ -402,7 +433,7 @@ test.describe('API 2 development project', () => {
         ui,
         `${goodPanel}<script>throw new Error("fixture failed to render")</script>`
       )
-      const rejected = await buildPlugin(root, '1.0.0')
+      const rejected = await buildPlugin(root, pilotVersion)
       await expect
         .poll(async () => (await status())?.failedRevision, { timeout: 15000 })
         .toBe(rejected.hash)
@@ -410,7 +441,7 @@ test.describe('API 2 development project', () => {
       await expect(invoke()).resolves.toMatchObject({ build: 2 })
       await writeFile(ui, goodPanel)
       await writeFile(worker, 'export default {prepare(){}}')
-      const broken = await buildPlugin(root, '1.0.0')
+      const broken = await buildPlugin(root, pilotVersion)
       await expect
         .poll(async () => (await status())?.failedRevision, { timeout: 15000 })
         .toBe(broken.hash)
@@ -437,23 +468,3 @@ test.describe('API 2 development project', () => {
     }
   })
 })
-
-async function linkPilot(page: Page, root: string) {
-  await page.evaluate(async (path) => {
-    const settings = await window.api.settings.set({ pluginSystemEnabled: true })
-    window.__store?.setState({ settings })
-    await window.api.plugins.refresh()
-    const manage = window.api.plugins.manage
-    if (!manage) {
-      throw new Error('missing management API')
-    }
-    const { pluginKey, hash, generation } = await manage({
-      action: 'preview',
-      source: { kind: 'folder', path }
-    })
-    if (!hash) {
-      throw new Error('missing release hash')
-    }
-    await manage({ action: 'link', pluginKey, path, hash, expectedGeneration: generation })
-  }, root)
-}

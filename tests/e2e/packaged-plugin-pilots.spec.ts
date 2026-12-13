@@ -1,9 +1,9 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, test } from '@stablyai/playwright-test'
+import { expect, test } from './helpers/quirky-app'
 import { runProcess } from '@quirky/process-host'
 import { buildPlugin } from '../../src/cli/plugin-build'
 import { signedReleaseBytes } from '../../src/main/plugins/plugin-signed-release'
@@ -12,7 +12,14 @@ import {
   launchHeadlessPairedRuntimeHost,
   type HeadlessPairedRuntimeHost
 } from './helpers/headless-paired-runtime-host'
-import { buildPilot, pilotEnv, prepareWorkstream } from './helpers/run-history-pilot'
+import {
+  buildPilot,
+  linkPilot,
+  pilotVersion,
+  pilotEnv,
+  pilotPipeline,
+  prepareWorkstream
+} from './helpers/run-history-pilot'
 
 const executablePath = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
 const key = 'lab.run-history'
@@ -60,7 +67,14 @@ async function binaryHash(executablePath: string) {
     .digest('hex')
 }
 
-test('one frozen host runs two checkouts and a second profile installs identical signed releases', async () => {
+test.use({
+  quirkyAppExtraEnv: pilotEnv,
+  profileSetup: { prepare: (directory) => prepareWorkstream(directory, false) }
+})
+
+test('one frozen host runs two checkouts and a second profile installs identical signed releases', async ({
+  electronApp
+}) => {
   test.setTimeout(300000)
   const base = await realpath(await mkdtemp(join(tmpdir(), 'quirky-pilots-')))
   const hosts: HeadlessPairedRuntimeHost[] = []
@@ -116,6 +130,52 @@ test('one frozen host runs two checkouts and a second profile installs identical
     }))
     expect(appInfo.packaged).toBe(Boolean(executablePath))
     const binary = await binaryHash(appInfo.path)
+    expect(await electronApp.evaluate(() => process.execPath)).toBe(appInfo.path)
+    const desktop = await electronApp.firstWindow({ timeout: 90000 })
+    await desktop.waitForFunction(() => Boolean(window.api?.plugins))
+    await linkPilot(desktop, history.root)
+    const liveRunId = await desktop.evaluate(
+      async ({ pluginKey, definition }) => {
+        const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+        if (!plugin?.consentFingerprint) {
+          throw new Error('Missing desktop consent')
+        }
+        await window.api.plugins.consent({
+          pluginKey,
+          reviewedFingerprint: plugin.consentFingerprint,
+          decision: 'approve'
+        })
+        await window.api.workstreams.pipelineSaveDefinition({ id: definition.id, definition })
+        const { workstream } = await window.api.workstreams.pipelineApply({
+          id: 'ws_pilot',
+          pipelineId: definition.id
+        })
+        return workstream.pipelineRun?.id
+      },
+      { pluginKey: key, definition: pilotPipeline }
+    )
+    expect(liveRunId).toBeTruthy()
+    const checkDesktop = async (build?: number) => {
+      await expect
+        .poll(
+          () =>
+            desktop.evaluate(
+              (pluginKey) =>
+                window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.list' }),
+              key
+            ),
+          { timeout: 20000 }
+        )
+        .toMatchObject({
+          runs: [{ runId: liveRunId, status: 'running' }],
+          ...(build ? { build } : {})
+        })
+      const current = await desktop.evaluate(
+        async () => (await window.api.workstreams.get({ id: 'ws_pilot' })).workstream.pipelineRun
+      )
+      expect(current).toMatchObject({ id: liveRunId, status: 'running' })
+    }
+    await checkDesktop()
     const stable = async (host: HeadlessPairedRuntimeHost) => {
       const { result } = await host.client.call('workstream.get', { id: 'ws_pilot' })
       expect(result).toMatchObject({
@@ -152,12 +212,13 @@ test('one frozen host runs two checkouts and a second profile installs identical
           `cursor: cursor(input) }).then(page => ({ ...page, build: ${n} }))`
         )
       )
-      return buildPlugin(history.root, '1.0.0')
+      return buildPlugin(history.root, pilotVersion)
     }
     const second = await change(2)
     await expect.poll(() => invoke(author), { timeout: 20000 }).toMatchObject({ ...live, build: 2 })
+    await checkDesktop(2)
     await writeFile(worker, 'export default {prepare(){}}')
-    const broken = await buildPlugin(history.root, '1.0.0')
+    const broken = await buildPlugin(history.root, pilotVersion)
     await expect
       .poll(async () => (await active())?.failedRevision, { timeout: 20000 })
       .toBe(broken.hash)
@@ -166,6 +227,10 @@ test('one frozen host runs two checkouts and a second profile installs identical
       control?.generation
     )
     await stable(author)
+    await checkDesktop(2)
+    const recovered = await change(2)
+    expect(recovered.hash).toBe(second.hash)
+    await checkDesktop(2)
     const consumer = await launch([])
     expect(await consumer.app.evaluate(() => process.execPath)).toBe(appInfo.path)
     const sourcePin = { kind: 'git', url, ref: firstCommit }
@@ -194,12 +259,28 @@ test('one frozen host runs two checkouts and a second profile installs identical
       })
     await manage('track', { publicKey, branch })
     await approve(consumer)
+    const offline = join(base, 'disconnected')
+    await rename(release, offline)
+    try {
+      await expect(manage('update')).rejects.toThrow()
+      expect(await active(consumer)).toMatchObject({
+        revision: history.first.hash,
+        tracking: { paused: true }
+      })
+      expect(await invoke(consumer)).toMatchObject(live)
+    } finally {
+      await rename(offline, release)
+    }
+    await manage('update')
+    expect((await active(consumer))?.tracking).toMatchObject({ paused: false })
     const secondCommit = await publish(second)
     expect((await active(consumer))?.revision).toBe(history.first.hash)
     await manage('update')
     expect((await active(consumer))?.revision).toBe(second.hash)
     await expect.poll(() => invoke(consumer)).toMatchObject({ ...live, build: 2 })
-    await publish(await change(3), generateKeyPairSync('ed25519').privateKey)
+    const third = await change(3)
+    await checkDesktop(3)
+    await publish(third, generateKeyPairSync('ed25519').privateKey)
     await expect(manage('update')).rejects.toThrow()
     expect(await active(consumer)).toMatchObject({
       revision: second.hash,
@@ -213,11 +294,15 @@ test('one frozen host runs two checkouts and a second profile installs identical
     expect(await invoke(consumer)).toMatchObject(live)
     await stable(author)
     await stable(consumer)
+    await checkDesktop(3)
     expect(await binaryHash(appInfo.path)).toBe(binary)
     console.log(
       JSON.stringify({
         binary,
+        liveRunId,
         hostVersion: appInfo.version,
+        runId: live.runs[0]!.runId,
+        sessionId: 'session_pilot',
         packaged: appInfo.packaged,
         firstCommit,
         secondCommit,

@@ -1,3 +1,4 @@
+import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
 import { pluginStorageRoot } from './plugin-storage-store'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
@@ -140,7 +141,20 @@ export class PluginService {
       executeHostCall: (pluginKey, method, params) =>
         this.executeHostCall(pluginKey, method, params, { viaPanel: false }),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
-      onStateChanged: () => this.notifyChanged(false),
+      onStateChanged: (key) => {
+        const plugin = this.findValidPlugin(key)
+        if (plugin?.tracking && this.workerState(key).state === 'errored') {
+          void pauseFailedRelease(plugin).catch(() =>
+            this.installed.logs.append(key, 'error', 'Could not persist tracking pause')
+          )
+          this.stopTracking = scheduleTrackedUpdates(
+            this,
+            this.approvedPlugins(),
+            this.stopTracking
+          )
+        }
+        this.notifyChanged(false)
+      },
       onWorkerGone: (pluginKey) => this.eventBus.clear(pluginKey)
     })
   }
@@ -163,6 +177,7 @@ export class PluginService {
   private publishRevisions(): void {
     const approved = this.approvedPlugins()
     const events = this.generations.reconcile(approved)
+    this.panels.reconcile()
     this.workflows.reconcile(approved)
     this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
     if (!events.length) {

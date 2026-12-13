@@ -8,7 +8,10 @@ import { _electron as electron, type ElectronApplication } from '@stablyai/playw
 import { RuntimeClient } from '../../../src/cli/runtime/client'
 import type { GlobalSettings } from '../../../src/shared/global-settings-types'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
-import { getQuirkyElectronLaunchArgs } from './electron-launch-args'
+import {
+  getElectronIsolatedKeychainArgs,
+  getQuirkyElectronLaunchArgs
+} from './electron-launch-args'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
@@ -146,7 +149,9 @@ export async function launchHeadlessPairedRuntimeHost(
       electron.launch({
         ...(options.executablePath ? { executablePath: options.executablePath } : {}),
         args: [
-          ...(options.executablePath ? [] : getQuirkyElectronLaunchArgs(mainPath, false)),
+          ...(options.executablePath
+            ? getElectronIsolatedKeychainArgs()
+            : getQuirkyElectronLaunchArgs(mainPath, false)),
           '--serve',
           '--serve-json',
           '--serve-port',
@@ -178,7 +183,9 @@ export async function launchHeadlessPairedRuntimeHost(
       offer,
       userDataDir,
       env: isolation.env,
-      electronArgs: options.executablePath ? [] : getQuirkyElectronLaunchArgs(mainPath, false),
+      electronArgs: options.executablePath
+        ? getElectronIsolatedKeychainArgs()
+        : getQuirkyElectronLaunchArgs(mainPath, false),
       restartServeProcess: async (restartOptions = {}) => {
         if (options.pinnedServePort !== true) {
           throw new Error(

@@ -7,6 +7,10 @@ import { PLUGIN_PANEL_CSP } from './plugin-panel-shell'
 
 export const runtimePluginPanelEntrySchema = z.object({
   html: z.string().max(11 * 1024 * 1024),
+  viewScope: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   sessionToken: panelSessionTokenSchema
 })
 

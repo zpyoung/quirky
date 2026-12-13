@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { watch } from 'node:fs'
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -23,6 +24,10 @@ export async function createPlugin(cwd: string, id: string, publisher: string) {
     recursive: true,
     filter: (path) => !path.endsWith('node_modules')
   })
+  const lockTemplate = join(root, 'sdk', 'scaffold-lock.json')
+  const lock = (await readFile(lockTemplate, 'utf8')).replaceAll('__PLUGIN_ID__', id)
+  await writeFile(join(root, 'package-lock.json'), lock)
+  await rm(lockTemplate)
   const json = (path: string, value: unknown) =>
     writeFile(join(root, path), JSON.stringify(value, null, 2))
   await json('package.json', {
@@ -34,7 +39,7 @@ export async function createPlugin(cwd: string, id: string, publisher: string) {
       dev: 'quirky plugin dev',
       test: 'node --test test.mjs'
     },
-    devDependencies: { '@quirky/plugin-sdk': 'file:./sdk', esbuild: '0.28.2' }
+    devDependencies: JSON.parse(lock).packages[''].devDependencies
   })
   await json('quirky-plugin.json', {
     manifestVersion: 1,
@@ -63,9 +68,13 @@ export default definePlugin({
 })
 `
   )
+  await writeFile(join(root, 'src', 'ui', 'theme.css'), '@import "@quirky/plugin-sdk/panel.css";\n')
   await writeFile(
     join(root, 'src', 'ui', 'home.html'),
-    `<h1 id="title">Loading…</h1>
+    `<!-- quirky:inline theme.css -->
+<main class="quirky-panel">
+  <h1 id="title" aria-live="polite">Loading…</h1>
+</main>
 <script>
 window.quirky.commands.invoke('hello').then(text => {
   document.getElementById('title').textContent = text
@@ -73,6 +82,20 @@ window.quirky.commands.invoke('hello').then(text => {
 </script>
 `
   )
+  const validator = await lstat(join(root, 'sdk', 'manifest.js')).catch(() => null)
+  const schemaTest = validator?.isFile()
+    ? `
+import {readFile} from 'node:fs/promises'
+import {parsePluginManifest} from '@quirky/plugin-sdk/manifest'
+test('manifest',async()=>{
+  const source=await readFile(new URL('./quirky-plugin.json',import.meta.url),'utf8')
+  const raw=JSON.parse(source.replace('__FIRST_V2_HOST__','1.0.0'))
+  const parsed=parsePluginManifest(raw)
+  assert.equal(parsed.ok,true,parsed.error)
+  assert.equal(parsePluginManifest({...raw,pluginApi:99}).ok,false)
+})
+`
+    : ''
   await writeFile(
     join(root, 'test.mjs'),
     `import {test} from 'node:test'
@@ -83,14 +106,55 @@ test('hello',async()=>{
   const invoke=await preparePlugin(plugin,['hello'])
   assert.equal(await invoke('hello',{}),'Hello from ${publisher}.${id}')
 })
-`
+${schemaTest}`
   )
   await writeFile(join(root, '.gitignore'), 'node_modules/\n.quirky/\n')
   await writeFile(
     join(root, 'README.md'),
-    'Use Node 24. Run npm install and npm test, then quirky plugin dev. Link this project in Settings → Plugins → Development and review the folder. Run quirky plugin pack to print the release directory. Publish only its contents.\n'
+    'Use Node 24. Run npm ci --ignore-scripts and npm test, then quirky plugin dev. Link this project in Settings → Plugins → Development and review the folder. Run quirky plugin pack to print the release directory. Publish only its contents.\n'
   )
   return root
+}
+
+async function inlinePanel(root: string, source: string, build: typeof bundle) {
+  const html = await readFile(source, 'utf8')
+  const marker = /<!--\s*quirky:inline\s+([\w./-]+)\s*-->/g
+  let result = ''
+  let start = 0
+  for (const match of html.matchAll(marker)) {
+    const name = match[1]!
+    if (!/^(?:[\w-]+\/)*[\w.-]+\.(?:css|js|ts)$/.test(name)) {
+      throw new Error('Expected a relative panel stylesheet or script')
+    }
+    const style = name.endsWith('.css')
+    const tag = style ? 'style' : 'script'
+    const bundle = await build({
+      absWorkingDir: resolve(root),
+      entryPoints: [join(dirname(resolve(source)), name)],
+      bundle: true,
+      platform: 'browser',
+      format: 'iife',
+      write: false,
+      metafile: true,
+      loader: { '.png': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl' }
+    })
+    for (const file of Object.keys(bundle.metafile.inputs)) {
+      if (
+        !file.startsWith('src/ui/') &&
+        !file.startsWith('sdk/') &&
+        !file.startsWith('node_modules/')
+      ) {
+        throw new Error('Panel import outside the project')
+      }
+    }
+    const output = bundle.outputFiles[0]?.text
+    if (!output || bundle.outputFiles.length !== 1 || output.toLowerCase().includes(`</${tag}`)) {
+      throw new Error('Expected a single inline panel asset')
+    }
+    result += `${html.slice(start, match.index)}<${tag}>${output}</${tag}>`
+    start = match.index + match[0].length
+  }
+  return result + html.slice(start)
 }
 
 export async function buildPlugin(root: string, version: string) {
@@ -150,7 +214,7 @@ export async function buildPlugin(root: string, version: string) {
       if (!(await lstat(source)).isFile()) {
         throw new Error('Expected a regular HTML file')
       }
-      await writeFile(path, await readFile(source))
+      await writeFile(path, await inlinePanel(root, source, build))
     }
     // Only package a declared, self-contained Node service. No install or
     // build scripts from the release tree run on the consuming host.
@@ -192,6 +256,22 @@ export async function buildPlugin(root: string, version: string) {
     return { ...marker, path }
   } finally {
     await rm(stage, { recursive: true, force: true })
+  }
+}
+
+export async function packPlugin(root: string, version: string) {
+  const result = await buildPlugin(root, version)
+  const path = await mkdtemp(join(tmpdir(), 'quirky-release-'))
+  try {
+    await cp(result.path, path, { recursive: true })
+    const verified = await hashPluginTree(path)
+    if (!verified.ok || verified.hash !== result.hash) {
+      throw new Error('Release changed while packaging')
+    }
+    return { ...result, path }
+  } catch (error) {
+    await rm(path, { recursive: true, force: true })
+    throw error
   }
 }
 

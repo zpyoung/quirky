@@ -103,6 +103,21 @@
     selected,
     listVersion = 0,
     detailVersion = 0
+  let restoreScroll, saveTimer
+  function saveView() {
+    if (!selected || restoreScroll !== undefined) return
+    invoke('history.save', {
+      view: { version: 1, selected, scroll: Math.max(0, Math.round(window.scrollY)) }
+    }).catch(() => {})
+  }
+  window.addEventListener(
+    'scroll',
+    () => {
+      clearTimeout(saveTimer)
+      saveTimer = setTimeout(saveView, 400)
+    },
+    { passive: true }
+  )
   function label(tag, text) {
     const node = document.createElement(tag)
     node.textContent = text
@@ -231,6 +246,10 @@
           item.append(label('div', 'Gates · ' + gates + (stage.moreGates ? ' …' : '')))
         detail.append(item)
       }
+      if (restoreScroll !== undefined) {
+        window.scrollTo(0, restoreScroll)
+        restoreScroll = undefined
+      }
       more.hidden = !result.cursor
       more.onclick = () => inspect(runId, result.cursor)
     } catch {
@@ -250,7 +269,11 @@
       button.append(label('small', row.status + ' · ' + new Date(row.startedAt).toLocaleString()))
       button.append(label('small', cost(row.cost) + (row.archivedAt ? ' · Archived' : '')))
       button.dataset.run = row.runId
-      button.onclick = () => inspect(row.runId)
+      button.onclick = () => {
+        restoreScroll = undefined
+        inspect(row.runId)
+        saveView()
+      }
       list.append(button)
     }
     element('notice').textContent = visible.length ? '' : 'No matching runs in the loaded results.'
@@ -300,13 +323,22 @@
   }
   let timer
   window.quirky.on('publish', (push) => {
-    if (push.topic !== 'history.invalidated') return
+    if (push.topic !== 'history.invalidated' && push.topic !== 'quirky.resync') return
     clearTimeout(timer)
     timer = setTimeout(() => load(), 200)
   })
   invoke('history.filter')
     .then((saved) => {
-      if (!listVersion && typeof saved.value === 'string') element('filter').value = saved.value
+      if (listVersion) return
+      if (typeof saved.value === 'string') element('filter').value = saved.value
+      if (
+        saved.view?.version === 1 &&
+        typeof saved.view.selected === 'string' &&
+        Number.isSafeInteger(saved.view.scroll)
+      ) {
+        selected = saved.view.selected
+        restoreScroll = saved.view.scroll
+      }
     })
     .catch(() => {})
     .finally(() => {

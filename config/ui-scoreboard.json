@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-history",
+      "sourceSha": "f622466292f43995d51718d77d0e36edb6694664",
+      "runId": 49118782161,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/packaged-plugin-pilots.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
+      "id": "plugin-release-preview",
+      "sourceSha": "853c138b2329cea98a4212a52a64d4d765295428",
+      "runId": 49115422569,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
       "id": "plugin-data-purge",
       "sourceSha": "67b1ba4f2a275599880cc9634ed3b4b1047b4d17",
       "runId": 49113357239,

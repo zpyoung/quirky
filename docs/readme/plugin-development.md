@@ -1,29 +1,31 @@
 # Developing an API 2 plugin
 
-This preview supports trusted Node workers and sandboxed HTML panels on the desktop. The
+See the [SDK reference](plugin-sdk.md) for grants, limits, client compatibility and recovery. The
 SDK ships in the CLI as `@quirky/plugin-sdk` version `2.0.0-alpha.1`. The scaffold copies
 it into your project, so you can develop in an independent repository without importing
 Quirky source or using a package registry for the SDK.
 
 ## Start a project
 
-Use Node 24, a CLI and desktop from the same build, and a separate directory for the
+Use Node 24, a CLI and host from the same build, and a separate directory for the
 plugin. Launch the host with `QUIRKY_PLUGIN_API_2=1` in its environment and enable
-the plugin system in Settings → Plugins. For the Run History example also set
-`QUIRKY_PLUGIN_PROJECT_ID` to the local repository ID used by the workstream's anchor.
+the plugin system in Settings → Plugins. For both project examples also set
+`QUIRKY_PLUGIN_PROJECT_ID` to the local repository ID used by the workstream's anchor or the folder workspace key.
 This preview handles one explicitly chosen project per host process. Changing the
 project requires restarting the host and reviewing permissions again.
 
 ```sh
 quirky plugin create my-panel --publisher lab
 cd my-panel
-npm install
+npm ci --ignore-scripts
 npm test
 quirky plugin pack
 quirky plugin link .
 quirky plugin dev
 ```
 
+You can also link the generated template before its first build. Quirky saves the folder
+and expected plugin key and waits for a completed build before offering activation.
 Keep the last command running. Open Settings → Plugins → Installed and choose
 **Review & enable**. Check the folder, publisher, project and permissions. An approved
 worker has the privileges of a normal process on your account, including filesystem
@@ -33,7 +35,12 @@ Only link a directory whose writers you trust.
 Edit `src/worker.ts` or the panel in `src/ui`. The watcher bundles the worker as one ESM
 file with the project's esbuild and copies self-contained HTML. It writes a completed
 tree to `.quirky/builds/<sha256>` and atomically replaces `.quirky/ready.json`. A compile
-error leaves the previous marker untouched. The host verifies the content hash and
+error leaves the previous marker untouched. To bundle scripts, styles and their assets,
+put `<!-- quirky:inline view.ts -->` and `<!-- quirky:inline theme.css -->` in a panel.
+Paths are relative to the HTML file under `src/ui/`. The resulting HTML is self-contained.
+The pack command also copies a declared Node service entry such as
+`src/services/sample.cjs` when its first argument is `services/sample.cjs`.
+The host verifies the content hash and
 makes a private copy before loading the project. Don't edit the generated files.
 
 ## Worker and panel contract
@@ -50,19 +57,20 @@ the placeholder uses the CLI's stamped version.
   passes a context to each invocation. Keep preparation free of side effects. Disposal
   is optional and may be asynchronous.
 - `commands@1` supports `registry.command(id, async (ctx, input) => result)`.
-  Validate inputs and return bounded serializable data. Only commands listed in
-  `contributes.panelCommands` with `access: "read"` can be called from a panel.
+  Validate inputs and return bounded serializable data. List panel commands in
+  `contributes.panelCommands` with `access: "read"` or `"preferences"`. Only reads
+  are available on phones.
   Grant `panel:invoke` and use `window.quirky.commands.invoke(id, input)` in the frame.
 - `pipelines.runs@1` requires `pipelines:read` and an approved project. Use
-  `ctx.pipelines.runs.list({limit, cursor})` for up to 100 current runs and
-  `get({runId, cursor})` for up to 50 stages per page. Pass the returned cursor back
-  unchanged. Restart from the first page if the snapshot changes. Gate output omits
-  logs, prompts, paths and session data.
+  `ctx.pipelines.runs.list({limit, cursor})` for up to 100 runs per page and
+  `get({runId, cursor})` for paged stage details. A long stage may span multiple pages.
+  Pass the cursor back unchanged. Restart from the first page if the snapshot changes.
+  Gate output omits raw logs, prompts and paths.
 - Declare `pipeline.run.changed` and grant `events:subscribe` to receive a run ID
   and revision. Use the event context's `panels.publish(topic, data)` to invalidate
   panel data. Treat events as hints and fetch again on open or refresh.
 - `storage@1` with the `storage` capability provides `ctx.storage.get(key)` and
-  `ctx.storage.keys()`. This preview exposes reads only.
+  `ctx.storage.keys()`. Use `ctx.storage.set(key, value)` from a preferences command.
 - The [worker declarations](../../src/packages/plugin-sdk/worker.d.ts) describe the
   context. The [test helper](../../src/packages/plugin-sdk/test.d.ts) checks command
   and event registration and allows test contexts. It doesn't simulate host policy.
@@ -77,7 +85,7 @@ commands from the new directory.
 quirky plugin create run-history --publisher lab
 cp -R "$EXAMPLE"/. run-history/
 cd run-history
-npm install
+npm install --ignore-scripts
 npm test
 quirky plugin pack
 quirky plugin link .
@@ -85,15 +93,39 @@ quirky plugin dev
 ```
 
 Approve the link and use the workspace jump palette (⌘J) to choose **Open Run History**.
-The panel shows the current run of each unarchived workstream owned by this host
-in the chosen project. Filters apply to loaded pages. It cannot recover switched or
-archived runs. There are no pipeline mutation commands.
+The panel lists runs for the granted project, including archived workstreams and
+replaced runs recorded since history was enabled. Older records can have partial coverage.
+Select a run to inspect attempts, gates, decisions and costs. Session links are rechecked
+against the owning host and project. The panel has no pipeline mutation commands.
+
+## Follow-ups example
+
+Use the [Follow-ups project](../../examples/plugins/follow-ups/README.md) with the same setup as
+Run History. Set `QUIRKY_PLUGIN_REVIEW_AGENT` to a configured structured agent and
+`QUIRKY_PLUGIN_LAUNCH_LIMIT` to a small positive integer on the host. The default is
+zero. Each review can incur provider charges. Use a disposable project first.
+
+Link the built folder, approve its grants, then finish a session. Open the Follow-ups
+workspace action. After one minute the plugin asks the host to start a review. Close
+the panel or rebuild the worker during review, then reopen the queue. Review the text
+under Settings → Plugins → Follow-ups → Review issue drafts. Only the owner can
+approve or refuse. Inspect draft status with `quirky plugin proposals lab.follow-ups --json`.
+Disable the plugin before deleting its data. Purging removes that origin's project data.
+The host retains pipeline history and duplicate-prevention receipts.
+
+## Install from Settings
+
+Select **Install plugin**, enter an absolute folder or Git source and choose
+**Preview API 2**. Check the plugin key, SHA-256 and resolved Git commit. Choose
+**Link folder** to follow local builds or **Install** for a copy. Installation and
+execution consent are separate. If a link goes missing, unlink it before linking
+another folder. The host will revalidate the underlying installation.
 
 ## Release and recovery
 
 Run `quirky plugin pack --json` and keep the reported path and hash. Commit just the
 contents of that directory at the root of a clean release tree. Include the generated
-manifest, bundled worker and declared panels. Keep source files, build tooling and
+manifest, bundled worker, declared panels and service files. Keep source files, build tooling and
 dependency directories out of the release. Install on another API 2 host with an
 explicit URL and ref, for example `quirky plugin install 'https://github.com/OWNER/REPO.git#TAG' --json`.
 The host resolves the ref and verifies the commit and content hash before installing.
@@ -112,9 +144,9 @@ Use `quirky plugin unlink lab.run-history` to remove an active development overr
 Existing API 1 plugins can keep their manifest, worker entry and registration function.
 With API 2 enabled, linked sources get separate consent from installed releases.
 To migrate, wrap worker registration in `prepare`, use invocation contexts and declare
-the panel command list. Keep service, agent and other unsupported contributions on API 1.
-API 2 currently has no durable jobs, persisted historical feed, panel state transfer,
-automatic branch tracking or service handoff.
+the panel command list. Keep legacy instructional packs, VM recipes, language packs and
+keybindings on API 1. For durable state, explicitly declare schema compatibility before
+shipping a release. Follow the [migration steps](plugin-sdk.md#migrations-and-downgrades).
 
 ### Signed branch updates
 

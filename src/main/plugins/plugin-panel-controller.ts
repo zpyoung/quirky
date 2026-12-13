@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto'
 import type {
   PluginPanelActionOutcome,
   PluginPanelEntry
@@ -32,7 +33,7 @@ type PluginPanelControllerOptions = {
 }
 
 type LoadedPluginPanel = {
-  entry: { html: string }
+  entry: Omit<PluginPanelEntry, 'sessionToken'>
   binding: PluginPanelSessionBinding
 }
 
@@ -41,6 +42,7 @@ export class PluginPanelController {
     string,
     (key: string, id: string, html: string, signal: AbortSignal) => Promise<void>
   >()
+  private readonly viewKey = randomBytes(32)
   private readonly sessions = new PluginPanelSessions()
   private readonly boundOwnerSignals = new WeakSet<AbortSignal>()
   private readonly panelAdmission: PluginPanelCallAdmission
@@ -186,6 +188,10 @@ export class PluginPanelController {
       }
     }
   }
+  reconcile() {
+    this.sessions.retain((binding) => this.bindingIsCurrent(binding))
+  }
+
   revokeOwner(ownerKey: string): void {
     this.checks.delete(ownerKey)
     this.sessions.revokeOwner(ownerKey)
@@ -251,8 +257,23 @@ export class PluginPanelController {
       if (current !== plugin || current.rootDir !== plugin.rootDir) {
         return null
       }
+      const viewScope =
+        plugin.manifest.pluginApi === 2
+          ? createHmac('sha256', this.viewKey)
+              .update(
+                JSON.stringify([
+                  pluginKey,
+                  panelId,
+                  plugin.projectId,
+                  plugin.grantKey,
+                  plugin.dataNamespace,
+                  plugin.consentFingerprint
+                ])
+              )
+              .digest('hex')
+          : undefined
       return {
-        entry: { html },
+        entry: viewScope ? { html, viewScope } : { html },
         binding: {
           pluginKey,
           panelId,
