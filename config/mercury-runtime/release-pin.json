@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "fork": {
     "repository": "zpyoung/mercury-hermes-rust-rewrite",
-    "sha": "42ec4e6dcdb9f092dc9219634b04c6b53d13b2f3",
+    "sha": "5c61908b4130405909786b1bfe79191d37ebf374",
     "reviewedBranches": ["main", "avatar-bots-mercury"]
   },
   "entrypoint": "packaging/quirky/build-macos-arm64.sh",
