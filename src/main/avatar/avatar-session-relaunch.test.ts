@@ -8,7 +8,7 @@ import { emptyAvatarSessionState, type AvatarLauncher } from './avatar-runtime-p
 function relaunchOnMercury(options: { unattendedReady: boolean; failLaunch?: boolean }) {
   let state: AvatarSessionState = {
     ...emptyAvatarSessionState(0),
-    status: 'up',
+    status: 'running',
     downReason: null,
     sessionId: 'avatar-1',
     engine: MERCURY_SUPERVISOR_AGENT
