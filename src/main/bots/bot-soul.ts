@@ -90,7 +90,7 @@ export class BotSoul {
    * Makes the edit you saw the bot's instructions from its next run. Afterwards SOUL.md is
    * `soulText(bot)` with the marker on its hash, so nothing shows as pending.
    */
-  async apply(botId: string, hash: string): Promise<BotDefinition> {
+  async apply(botId: string, hash: string, via = 'soul-apply'): Promise<BotDefinition> {
     const bot = this.requireBot(botId)
     const instructions = await withSoulLock(this.deps.homePath(botId), async () => {
       const { instructions: proposed } = parseSoul(await this.seenPending(bot, hash))
@@ -108,7 +108,7 @@ export class BotSoul {
       { instructions },
       {
         by: 'owner',
-        via: 'soul-apply',
+        via,
         fromHash: hash,
         toHash: soulHash(soulText({ ...bot, instructions }))
       }
@@ -131,6 +131,47 @@ export class BotSoul {
     })
     this.deps.log(bot.id, { event: 'soul-discarded', by: 'owner', hash })
     return bot
+  }
+
+  /**
+   * Applies instructions you approved in a reviewed proposal along the pending-edit path: offered
+   * as a SOUL.md edit, then applied by its hash like Apply. Another edit already waiting is never
+   * overwritten; `stillCurrent` rechecks the bot record right before the confirmed update, and a
+   * bot that moved gets its SOUL.md put back.
+   */
+  async applyProposed(
+    botId: string,
+    instructions: string,
+    stillCurrent: (bot: BotDefinition) => boolean
+  ): Promise<
+    { state: 'applied'; bot: BotDefinition } | { state: 'edit-waiting' } | { state: 'moved' }
+  > {
+    const bot = this.requireBot(botId)
+    if (!(await this.offer(bot, instructions))) {
+      return { state: 'edit-waiting' }
+    }
+    const file = await readSoul(this.deps.homePath(botId))
+    const latest = this.deps.getBot(botId)
+    if (file === null || latest === null || latest.deletedAt !== null || !stillCurrent(latest)) {
+      if (file !== null) {
+        await this.discard(botId, file.hash).catch(() => undefined)
+      }
+      return { state: 'moved' }
+    }
+    try {
+      return { state: 'applied', bot: await this.apply(botId, file.hash, 'mercury-proposal') }
+    } catch (error) {
+      if (error instanceof BotSoulError && error.code !== 'soul_invalid') {
+        return { state: 'edit-waiting' }
+      }
+      throw error
+    }
+  }
+
+  /** Whether a SOUL.md edit waits for your Apply or Discard. */
+  async hasPending(botId: string): Promise<boolean> {
+    const bot = this.deps.getBot(botId)
+    return bot !== null && (await this.pending(bot)) !== null
   }
 
   /**

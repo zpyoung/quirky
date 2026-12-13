@@ -3,7 +3,6 @@
 // the review repository: those stay in Bot settings, where you pick them yourself.
 
 import { createHash } from 'node:crypto'
-import { diffLines } from 'diff'
 import { z } from 'zod'
 import type { BotChannel, BotDefinition } from '../../shared/bots/bot-types'
 import { BotsUpdateParams } from '../../shared/rpc-contract/bots-params'
@@ -17,15 +16,24 @@ import {
   type MercuryResourceRead,
   type MercuryToolCaller
 } from './mercury-tool-contract'
+import { mercuryTextDiff } from './mercury-text-diff'
 
 export type MercuryBotPort = {
   get(botId: string): BotDefinition | null
   /** The bot runtime's update; its read and write happen before its first await. */
   update(
     botId: string,
-    patch: BotChanges,
+    patch: Omit<BotChanges, 'instructions'>,
     record: Record<string, unknown>
   ): Promise<BotDefinition | null>
+  /** BotSoul's pending-edit path, which never overwrites a SOUL.md edit already waiting. */
+  applyInstructions(
+    botId: string,
+    instructions: string,
+    stillCurrent: (bot: BotDefinition) => boolean
+  ): Promise<{ state: 'applied'; bot: BotDefinition } | { state: 'edit-waiting' } | { state: 'moved' }>
+  /** Whether a SOUL.md edit waits for the owner's Apply or Discard. */
+  soulPending(botId: string): Promise<boolean>
 }
 
 type BotChanges = Partial<Pick<BotDefinition, 'name' | 'instructions' | 'channels'>>
@@ -84,7 +92,7 @@ export function mercuryBotUpdate(port: MercuryBotPort): MercuryProposalOperation
     roles: ['avatar', 'bot'],
     args: updateArgs,
     sensitiveFields: ['model', 'reviewSource'],
-    plan: (caller, args) => {
+    plan: async (caller, args) => {
       const botId = targetBotId(caller, typeof args.botId === 'string' ? args.botId : undefined)
       const bot = liveBot(port, botId)
       const revision = mercuryBotRevision(bot)
@@ -95,11 +103,11 @@ export function mercuryBotUpdate(port: MercuryBotPort): MercuryProposalOperation
           { revision }
         )
       }
-      return planChange(bot, readChanges(args))
+      return checkedPlan(port, caller.role, bot, readChanges(args))
     },
-    replan: (caller, target, payload) => {
+    replan: async (caller, target, payload) => {
       const bot = liveBot(port, targetBotId(caller, target.id))
-      return planChange(bot, readChanges(payload))
+      return checkedPlan(port, caller.role, bot, readChanges(payload))
     },
     apply: (actor, target, baseRevision, payload) =>
       applyChange(port, actor, target, baseRevision, payload)
@@ -129,17 +137,68 @@ async function applyChange(
   if (revision !== baseRevision) {
     return { state: 'stale', revision, freshDiff: planChange(bot, changes).diff }
   }
+  if (actor.role === 'bot' && addsChannels(bot, changes)) {
+    return { state: 'refused', reason: 'A bot may not add channels to itself.' }
+  }
   const rollback: Record<string, unknown> = {}
   for (const field of BOT_CHANGE_FIELDS) {
     if (changes[field] !== undefined) {
       rollback[field] = bot[field]
     }
   }
-  const next = await port.update(target.id, changes, { by: 'owner', via: 'mercury-proposal' })
+  const { instructions, ...others } = changes
+  if (instructions !== undefined) {
+    const soul = await port.applyInstructions(
+      target.id,
+      instructions,
+      (latest) => mercuryBotRevision(latest) === baseRevision
+    )
+    if (soul.state !== 'applied') {
+      const latest = port.get(target.id) ?? bot
+      return {
+        state: 'stale',
+        revision: mercuryBotRevision(latest),
+        freshDiff:
+          soul.state === 'edit-waiting'
+            ? ['SOUL.md has an edit waiting for you in Bot settings; apply or discard it first.']
+            : planChange(latest, changes).diff
+      }
+    }
+  }
+  const next =
+    Object.keys(others).length === 0
+      ? port.get(target.id)
+      : await port.update(target.id, others, { by: 'owner', via: 'mercury-proposal' })
   if (next === null) {
     return { state: 'refused', reason: 'That bot no longer exists.' }
   }
   return { state: 'applied', revision: mercuryBotRevision(next), rollback }
+}
+
+/** The plan, refused when a bot would widen what it takes work from or a SOUL.md edit waits. */
+async function checkedPlan(
+  port: MercuryBotPort,
+  role: MercuryToolCaller['role'],
+  bot: BotDefinition,
+  changes: BotChanges
+): Promise<MercuryProposalPlan> {
+  if (role === 'bot' && addsChannels(bot, changes)) {
+    throw new MercuryToolRefusal(
+      'not_permitted',
+      'A bot may not add channels to itself; your owner adds them in Bot settings.'
+    )
+  }
+  if (changes.instructions !== undefined && (await port.soulPending(bot.id))) {
+    throw new MercuryToolRefusal(
+      'stale_revision',
+      'SOUL.md has an edit waiting for your owner; it must be applied or discarded first.'
+    )
+  }
+  return planChange(bot, changes)
+}
+
+function addsChannels(bot: BotDefinition, changes: BotChanges): boolean {
+  return (changes.channels ?? []).some((channel) => !bot.channels.includes(channel))
 }
 
 function targetBotId(caller: MercuryToolCaller, named: string | undefined): string {
@@ -186,7 +245,7 @@ function planChange(bot: BotDefinition, changes: BotChanges): MercuryProposalPla
   }
   if (changes.instructions !== undefined && changes.instructions !== bot.instructions) {
     payload.instructions = changes.instructions
-    diff.push('Instructions:', ...textDiff(bot.instructions, changes.instructions))
+    diff.push('Instructions:', ...mercuryTextDiff(bot.instructions, changes.instructions))
   }
   if (changes.channels !== undefined && !sameChannels(changes.channels, bot.channels)) {
     payload.channels = [...changes.channels]
@@ -207,16 +266,6 @@ function planChange(bot: BotDefinition, changes: BotChanges): MercuryProposalPla
     permissionChanges,
     diff
   }
-}
-
-function textDiff(before: string, after: string): string[] {
-  return diffLines(before, after).flatMap((part) => {
-    const mark = part.added ? '+ ' : part.removed ? '- ' : '  '
-    return part.value
-      .replace(/\n$/, '')
-      .split('\n')
-      .map((line) => `${mark}${line}`)
-  })
 }
 
 function sameChannels(a: readonly BotChannel[], b: readonly BotChannel[]): boolean {
