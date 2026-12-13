@@ -22526,8 +22526,7 @@
       "soulReview": "Review Mercury’s edit",
       "soulKeep": "Keep confirmed text",
       "resetUnreadable": "Quirky couldn’t read this profile’s open turns, so it won’t reset the store.",
-      "resetUnsettled": "{{count}} turns haven’t settled. Resolve them in the chat first; a reset never drops or resends them.",
-      "previewClosed": "Turn on \"Try Mercury (preview)\" in Settings > Avatar to choose Mercury."
+      "resetUnsettled": "{{count}} turns haven’t settled. Resolve them in the chat first; a reset never drops or resends them."
     },
     "mercury-migration": {
       "preview": "Try Mercury (preview)",

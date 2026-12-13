@@ -435,12 +435,6 @@ export class MercuryProfileService {
     return { model: record.model }
   }
 
-  /** Leaving Mercury: the profile's chats, routes and owner end, and its store keeps whatever
-   *  hadn't settled for the next owner to reconcile. */
-  async drain(slot: MercuryProfileSlot): Promise<void> {
-    await this.stopOwner(slot)
-  }
-
   /** Ends the profile's chats, routes and owner; its next chat starts a fresh client and owner. */
   private async stopOwner(slot: MercuryProfileSlot): Promise<void> {
     const ref = this.ref(slot)

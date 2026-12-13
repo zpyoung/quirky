@@ -235,6 +235,7 @@ export function startBots(
     soul,
     closeChat: (sessionId) => launcher.close(sessionId),
     chatBusy: (sessionId) => botChatBusy(runtime, sessionId),
+    betweenDeliveries: (body) => botRuntime.betweenDeliveries(body),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
   const prs = createBotPRServices(runtime, store, botRuntime, warn)

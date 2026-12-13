@@ -55,7 +55,7 @@ export type MercuryMigrationCoordinatorDeps = {
   registry: Pick<MercuryProfileRegistry, 'readable' | 'setAside' | 'setDefaultEngine'>
   profiles: Pick<
     MercuryProfileService,
-    'readiness' | 'engine' | 'setEngine' | 'status' | 'unsettled' | 'drain' | 'migrationPreview'
+    'readiness' | 'engine' | 'setEngine' | 'status' | 'unsettled' | 'setPaused' | 'migrationPreview'
   >
   supervisors: MercuryMigrationSupervisors
   release: () => MercuryReleaseFacts
@@ -148,17 +148,13 @@ export class MercuryMigrationCoordinator {
     })
   }
 
-  /** Whether you may put one profile on `engine` yourself; leaving Mercury is always allowed. */
+  /** Whether you may put one profile on `engine` yourself: the same host gates as a migration, so
+   *  no per-profile call, from any client, reaches Mercury around them. Leaving is always allowed. */
   assertMayChoose(engine: MercuryEngine): void {
     if (engine === 'claude') {
       return
     }
-    const refusing = this.blockers().filter(
-      (block) =>
-        block === 'journal-unreadable' ||
-        block === 'profiles-unreadable' ||
-        block === 'preview-not-enrolled'
-    )
+    const refusing = this.blockers().filter((block) => !CLEARED_BY_RUN.has(block))
     if (refusing.length > 0) {
       throw new MercuryMigrationRefusedError(refusing)
     }
@@ -362,20 +358,28 @@ export class MercuryMigrationCoordinator {
   ): Promise<MercuryMigrationRunSlot> {
     const from = this.deps.profiles.engine(slot)
     const entry = this.runSlot(slot, from, engine)
+    const leaving = from === 'mercury' && engine !== 'mercury'
+    const wasPaused = this.deps.profiles.status(slot).paused
+    // stopping a running turn fences Mercury first, so the turn can't admit another call meanwhile
+    if (leaving && options.stopRunning) {
+      await this.deps.profiles.setPaused(slot, true)
+    }
     const outcome = await this.deps.supervisors.switchEngine(
       slot,
       engine,
       () => this.deps.profiles.setEngine(slot, engine),
       options
     )
-    if (outcome === 'busy') {
-      return { ...entry, result: 'busy' }
+    if (outcome === 'busy' || !leaving) {
+      return { ...entry, result: outcome === 'busy' ? 'busy' : 'moved' }
     }
-    if (from !== 'mercury') {
-      return { ...entry, result: 'moved' }
+    // pausing is the public fence: it stops the owner and closes grants without releasing a bound
+    await this.deps.profiles.setPaused(slot, true)
+    const ambiguous = await this.deps.profiles.unsettled(slot)
+    if (!wasPaused) {
+      await this.deps.profiles.setPaused(slot, false)
     }
-    await this.deps.profiles.drain(slot)
-    return { ...entry, result: 'moved', ambiguous: await this.deps.profiles.unsettled(slot) }
+    return { ...entry, result: 'moved', ambiguous }
   }
 
   private runSlot(

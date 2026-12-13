@@ -140,6 +140,12 @@ export class BotChats {
     return next
   }
 
+  /** Runs `body` between deliveries, so an engine switch's idle check and its write see no new turn
+   *  start in between. */
+  betweenDeliveries<T>(body: () => Promise<T>): Promise<T> {
+    return this.serialized(body)
+  }
+
   get store(): BotStore {
     return this.deps.store
   }

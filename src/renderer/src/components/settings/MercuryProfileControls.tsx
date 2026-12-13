@@ -33,6 +33,7 @@ import {
   type MercuryResetPreview,
   type MercurySoulReview
 } from '../../../../shared/mercury-profiles'
+import { mercuryMigrationBlockText } from '../../../../shared/mercury-migration'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 const MODEL_LABELS: Record<MercuryModel, string> = {
@@ -110,7 +111,11 @@ export function MercuryProfileControls({
       )
   }
   const onMercury = profile.engine === 'mercury'
-  const previewClosed = profiles.migration?.blockers.includes('preview-not-enrolled') === true
+  // the host refuses a choice of Mercury while any migration gate is shut; name the one you can act on
+  const gates = profiles.migration?.blockers.filter((block) => block !== 'run-interrupted') ?? []
+  const choiceBlock = gates.includes('preview-not-enrolled')
+    ? 'preview-not-enrolled'
+    : (gates[0] ?? null)
   const engineId =
     target.role === 'avatar' ? 'avatar-engine' : `mercury-engine-${profile.profileKey}`
   return (
@@ -121,11 +126,8 @@ export function MercuryProfileControls({
             {translate('components.mercury-profile.engine', 'Engine')}
           </Label>
           <span className="text-xs text-muted-foreground">
-            {previewClosed && !onMercury
-              ? translate(
-                  'components.mercury-profile.previewClosed',
-                  'Turn on "Try Mercury (preview)" in Settings > Avatar to choose Mercury.'
-                )
+            {choiceBlock !== null && !onMercury
+              ? mercuryMigrationBlockText(choiceBlock)
               : runtime.available
                 ? translate(
                     'components.mercury-profile.engineHint',
@@ -144,7 +146,7 @@ export function MercuryProfileControls({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="claude">Claude</SelectItem>
-            <SelectItem value="mercury" disabled={!onMercury && previewClosed}>
+            <SelectItem value="mercury" disabled={!onMercury && choiceBlock !== null}>
               {translate('components.mercury-profile.mercury', 'Mercury (preview)')}
             </SelectItem>
           </SelectContent>

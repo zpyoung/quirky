@@ -248,6 +248,10 @@ describe('Mercury migration', () => {
       await expect(f.coordinator.migrate(keysOf(f))).rejects.toBeInstanceOf(
         MercuryMigrationRefusedError
       )
+      // one profile's own engine control meets the same gates
+      await expect(f.coordinator.switchOne(avatar, 'mercury')).rejects.toBeInstanceOf(
+        MercuryMigrationRefusedError
+      )
       expect(f.coordinator.status().blockers).toContain(expected)
       expect(f.service.engine(avatar)).toBe('claude')
       expect(f.supervisors.switches).toEqual([])
@@ -430,32 +434,40 @@ describe('Mercury migration', () => {
     expect(f.service.engine(bot('bot-1'))).toBe('claude')
   })
 
-  it('exports diagnostics with correlation ids and recovery steps but no key, name or path', async () => {
-    const f = await fixture({ installed: false })
+  it('rolls back when the runtime has gone missing since the migration', async () => {
+    const f = await fixture()
     await makeReady(f, avatar)
-    await f.coordinator.switchOne(avatar, 'mercury')
+    await f.coordinator.migrate(keysOf(f))
+    const missing = await fixture({ root: f.root, installed: false, pinnedTag: null })
+    expect(missing.coordinator.status().blockers).toContain('release-not-qualified')
+    const status = await missing.coordinator.rollback(false)
+    expect(status.decision).toBe('rolled-back')
+    expect(missing.service.engine(avatar)).toBe('claude')
+  })
+
+  it('exports diagnostics with correlation ids and recovery steps but no key, name or path', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    await f.coordinator.migrate(keysOf(f))
     const report: MercuryMigrationDiagnostics = f.coordinator.diagnostics()
     const text = JSON.stringify(report)
 
     expect(report).toMatchObject({
       kind: 'quirky-mercury-migration-diagnostics',
       quirkyVersion: '2026.1213.0',
-      runtime: { pinnedTag: 'mercury-v0.3.0', installedVersion: null, available: false },
-      rollout: { stage: 'default', approvalTag: 'mercury-v0.3.0', decision: 'undecided' }
+      runtime: { pinnedTag: 'mercury-v0.3.0', installedVersion: '0.3.0', available: true },
+      rollout: { stage: 'default', approvalTag: 'mercury-v0.3.0', decision: 'migrated' }
     })
     expect(report.runtime.capabilityDigest).toMatch(/^[0-9a-f]{64}$/)
     expect(report.runs[0]?.correlationId).toMatch(/^[0-9a-f-]{36}$/)
-    expect(report.recoverySteps).toContain('Install or repair Mercury in Settings > Avatar.')
+    // the bots still need their own keys, and the report says so without naming them
+    expect(report.recoverySteps).toContain('Add an Anthropic API key for this profile.')
     for (const secret of [...Object.values(KEYS), 'sk-ant', f.root, 'Helper']) {
       expect(text).not.toContain(secret)
     }
     const fingerprint = f.service.status(avatar).credential.fingerprint
     expect(fingerprint).not.toBeNull()
     expect(text).not.toContain(String(fingerprint))
-    expect(report.profiles[0]).toMatchObject({
-      role: 'avatar',
-      engine: 'mercury',
-      block: 'runtime-unavailable'
-    })
+    expect(report.profiles[0]).toMatchObject({ role: 'avatar', engine: 'mercury', block: null })
   })
 })

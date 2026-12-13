@@ -30,6 +30,7 @@ type SupervisorBinding = {
     closeChat(sessionId: string): Promise<void>
     /** A live, queued or viewed turn the chat still has; an engine switch waits for none. */
     chatBusy(sessionId: string): Promise<boolean>
+    betweenDeliveries<T>(body: () => Promise<T>): Promise<T>
     log(botId: string, body: Record<string, unknown>): void
   } | null
 }
@@ -76,21 +77,23 @@ const migrationSupervisors: MercuryMigrationSupervisors = {
       write()
       return 'switched'
     }
-    const chats = bots.store.listChats(slot.botId)
-    for (const chat of chats) {
-      if (!stopRunning && chat.sessionId !== null && (await bots.chatBusy(chat.sessionId))) {
-        return 'busy'
+    return bots.betweenDeliveries(async () => {
+      const chats = bots.store.listChats(slot.botId)
+      for (const chat of chats) {
+        if (!stopRunning && chat.sessionId !== null && (await bots.chatBusy(chat.sessionId))) {
+          return 'busy'
+        }
       }
-    }
-    write()
-    for (const chat of chats) {
-      if (chat.sessionId !== null) {
-        await bots.closeChat(chat.sessionId)
-        bots.store.retireSession(chat)
+      write()
+      for (const chat of chats) {
+        if (chat.sessionId !== null) {
+          await bots.closeChat(chat.sessionId)
+          bots.store.retireSession(chat)
+        }
       }
-    }
-    bots.log(slot.botId, { event: 'engine-switched', engine })
-    return 'switched'
+      bots.log(slot.botId, { event: 'engine-switched', engine })
+      return 'switched'
+    })
   }
 }
 

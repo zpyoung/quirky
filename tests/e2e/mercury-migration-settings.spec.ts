@@ -34,7 +34,7 @@ test.describe('Mercury migration settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('keeps the move gated, lets you decline it, and moves a preview choice back to Claude', async ({
+  test('keeps the move gated, shows what it would carry, and lets you decline it', async ({
     quirkyPage
   }, testInfo) => {
     await openAvatarSettings(quirkyPage)
@@ -51,6 +51,7 @@ test.describe('Mercury migration settings', () => {
       'Join the Mercury preview on this host to move to Mercury.'
     )
     await expect(migration.getByRole('button', { name: 'Keep Claude' })).toHaveCount(0)
+    await expect(migration.getByRole('button', { name: 'Move back to Claude…' })).toHaveCount(0)
     await capture(quirkyPage, testInfo, 'mercury-migration-gated')
 
     // joining the preview opens the offer but not the release gate
@@ -58,13 +59,17 @@ test.describe('Mercury migration settings', () => {
     await preview.click()
     await expect(preview).toBeChecked({ timeout: 15_000 })
     await expect(migration.getByRole('button', { name: 'Keep Claude' })).toBeVisible()
+    await expect(migration).not.toContainText('Join the Mercury preview on this host')
     await migration.getByRole('button', { name: 'Review move…' }).click()
     const review = quirkyPage.getByRole('dialog', { name: 'Move the avatar and bots to Mercury?' })
     await expect(review).toBeVisible()
     await expect(review).toContainText('billed to your Anthropic account')
-    await expect(review.getByTestId('mercury-migration-plan')).toContainText('Avatar')
-    await expect(review.getByTestId('mercury-migration-plan')).toContainText(
-      "Mercury isn't installed and ready on this host."
+    await expect(review).toContainText('No API key, private memory or tool access is imported.')
+    const plan = review.getByTestId('mercury-migration-plan')
+    await expect(plan).toContainText('Avatar')
+    await expect(plan).toContainText("Mercury isn't installed and ready on this host.")
+    await expect(review).toContainText(
+      'No signed Mercury release this Quirky can run is available yet.'
     )
     await expect(review.getByRole('button', { name: 'Move 0 to Mercury' })).toBeDisabled()
     await expect(review).toHaveCSS('opacity', '1')
@@ -75,32 +80,9 @@ test.describe('Mercury migration settings', () => {
     await migration.getByRole('button', { name: 'Keep Claude' }).click()
     await expect(state).toContainText('You chose to keep Claude.', { timeout: 15_000 })
     await expect(migration.getByRole('button', { name: 'Keep Claude' })).toHaveCount(0)
-    const engine = quirkyPage.locator('#avatar-engine')
-    await expect(engine).toContainText('Claude')
+    await expect(quirkyPage.locator('#avatar-engine')).toContainText('Claude')
 
-    // a preview choice of Mercury can always be moved back, whatever the gates say
-    await engine.click()
-    await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-    await quirkyPage
-      .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-      .getByRole('button', { name: 'Switch to Mercury' })
-      .click()
-    await expect(engine).toContainText('Mercury', { timeout: 15_000 })
-    await migration.getByRole('button', { name: 'Move back to Claude…' }).click()
-    const rollback = quirkyPage.getByRole('dialog', {
-      name: 'Move the avatar and bots back to Claude?'
-    })
-    await expect(rollback).toBeVisible()
-    await expect(rollback).toContainText('Mercury stores stay on this host')
-    await expect(rollback.getByRole('switch', { name: /Stop Mercury turns/ })).not.toBeChecked()
-    await expect(rollback).toHaveCSS('opacity', '1')
-    await capture(quirkyPage, testInfo, 'mercury-migration-rollback')
-    await rollback.getByRole('button', { name: 'Move back to Claude' }).click()
-    await expect(engine).toContainText('Claude', { timeout: 15_000 })
-    await expect(state).toContainText('You moved back to Claude.')
-    await expect(migration).toContainText('1 moved')
-
-    // diagnostics name the runs by correlation id and carry no key, name or path
+    // diagnostics carry the rollout state and recovery steps, with no key, name or path
     await migration.getByRole('button', { name: 'Show diagnostics' }).click()
     const report = quirkyPage.getByTestId('mercury-migration-diagnostics')
     await expect(report).toBeVisible()
@@ -108,9 +90,12 @@ test.describe('Mercury migration settings', () => {
     const parsed: unknown = JSON.parse(text)
     expect(parsed).toMatchObject({
       kind: 'quirky-mercury-migration-diagnostics',
-      rollout: { stage: 'preview', previewEnrolled: true, decision: 'rolled-back' }
+      runtime: { pinnedTag: null, available: false },
+      rollout: { stage: 'preview', approvalTag: null, previewEnrolled: true, decision: 'declined' },
+      blockers: ['release-not-qualified']
     })
-    expect(text).toMatch(/"correlationId": "[0-9a-f-]{36}"/)
+    expect(text).toContain('Update Quirky once a signed Mercury release is qualified for it.')
+    expect(text).toMatch(/"capabilityDigest": "[0-9a-f]{64}"/)
     expect(text).not.toContain('sk-ant')
     expect(text).not.toContain('"label"')
     expect(text).not.toContain('/Users/')
