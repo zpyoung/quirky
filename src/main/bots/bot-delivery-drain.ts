@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { BotDeliveryReceipt } from '../../shared/bots/bot-delivery-types'
 import { botDeliveryOperationId } from './bot-delivery-ids'
 import {
+  BotLaunchNotStartedError,
   BotTurnBusyError,
   type BotDeliverOutcome,
   type BotDeliveryAttempt,
@@ -18,6 +19,8 @@ export const BOT_DELIVERY_LEASE_MS = 120_000
 /** How soon a refused delivery asks admission again; the refusal costs no attempt. */
 export const BOT_DELIVERY_REFUSAL_RECHECK_MS = 15 * 60_000
 const RECONCILE_PER_PASS = 5
+/** How long one receipt lookup may take before the delivery stays unknown for a later pass. */
+export const BOT_DELIVERY_RECEIPT_TIMEOUT_MS = 15_000
 const CURSOR_KEY = 'delivery-cursor'
 const REFUSED_PREFIX = 'refused:'
 
@@ -42,7 +45,11 @@ export type BotDeliveryRuntime = {
   meteringRequired(trigger: BotTrigger): boolean
   deliverAttempt(trigger: BotTrigger, attempt: BotDeliveryAttempt): Promise<BotDeliverOutcome>
   /** What the host can prove about a send, or null when it can't be asked. */
-  receipt(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup> | null
+  receipt(
+    sessionId: string,
+    clientMessageId: string | null,
+    receiver: 'claude' | 'mercury'
+  ): Promise<BotReceiptLookup> | null
   /** Charges the wake of a delivery a receipt proved after its attempt was lost. */
   chargeRecovered(row: BotDeliveryRow): void
   readonly store: {
@@ -56,6 +63,7 @@ export type BotDeliveryDrainDeps = {
   budget?: BotDeliveryBudget
   now?: () => number
   turnTimeoutMs?: number
+  receiptTimeoutMs?: number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
 
@@ -91,6 +99,7 @@ export class BotDeliveryDrain {
   /** This process's lease owner; a lease held under any other is from a process that is gone. */
   readonly owner = `drain_${randomUUID()}`
   private readonly inflight = new Set<string>()
+  private recovering: Promise<void> | null = null
 
   constructor(private readonly deps: BotDeliveryDrainDeps) {}
 
@@ -119,22 +128,33 @@ export class BotDeliveryDrain {
    * never sent goes back to wait, and a send that may have left is asked about by its receipt.
    * Then a few unknown deliveries are asked again, since a late receipt can still prove them.
    */
-  async recover(): Promise<void> {
-    for (const row of this.store.stale(this.owner, this.now())) {
-      if (this.inflight.has(row.botId)) {
-        continue
+  recover(): Promise<void> {
+    // one recovery at a time, so a slow one is never joined by the next pass's
+    this.recovering ??= this.recoverOnce().finally(() => {
+      this.recovering = null
+    })
+    return this.recovering
+  }
+
+  private async recoverOnce(): Promise<void> {
+    // a bot whose receipt stalls is passed over for the rest of the pass
+    const stalled = new Set<string>()
+    const settle = async (row: BotDeliveryRow): Promise<void> => {
+      if (this.inflight.has(row.botId) || stalled.has(row.botId)) {
+        return
       }
       if (row.state === 'leased') {
         this.deps.budget?.release(row)
         this.store.fail(row, 'interrupted')
-      } else {
-        await this.reconcile(row)
+      } else if ((await this.reconcile(row)) === 'timeout') {
+        stalled.add(row.botId)
       }
     }
+    for (const row of this.store.stale(this.now(), RECONCILE_PER_PASS * 2)) {
+      await settle(row)
+    }
     for (const row of this.store.unknownToReconcile(RECONCILE_PER_PASS)) {
-      if (!this.inflight.has(row.botId)) {
-        await this.reconcile(row)
-      }
+      await settle(row)
     }
   }
 
@@ -239,8 +259,8 @@ export class BotDeliveryDrain {
     const work = this.deps.runtime
       .deliverAttempt(trigger, {
         operationId: botDeliveryOperationId(row.submissionId, this.now()),
-        dispatching: (sessionId, clientMessageId) =>
-          this.store.dispatching(row, sessionId, clientMessageId)
+        dispatching: (sessionId, clientMessageId, receiver) =>
+          this.store.dispatching(row, sessionId, clientMessageId, receiver)
       })
       .then(
         (outcome) => this.settle(row, outcome),
@@ -287,7 +307,8 @@ export class BotDeliveryDrain {
     }
     switch (outcome.kind) {
       case 'delivered': {
-        const proof = await this.lookup(outcome.sessionId, outcome.clientMessageId, true)
+        const receiver = this.store.get(row.id)?.receiver ?? null
+        const proof = await this.lookup(outcome.sessionId, outcome.clientMessageId, receiver, true)
         if (proof.state === 'accepted') {
           this.accept(row, proof.receipt, outcome.charge)
         } else {
@@ -325,7 +346,10 @@ export class BotDeliveryDrain {
       return
     }
     this.warn('a bot delivery failed', { botId: row.botId, error: errorText(error) })
-    if (current.state === 'leased') {
+    if (
+      current.state === 'leased' ||
+      (error instanceof BotLaunchNotStartedError && current.state === 'dispatching')
+    ) {
       this.deps.budget?.release(row)
       this.store.fail(current, errorText(error).slice(0, 200))
       return
@@ -333,13 +357,18 @@ export class BotDeliveryDrain {
     await this.reconcile(current, errorText(error).slice(0, 200))
   }
 
-  /** Settles a delivery that may have been sent from what its receipt proves; nothing is resent. */
-  private async reconcile(row: BotDeliveryRow, failure?: string): Promise<void> {
+  /** Settles a delivery that may have been sent from what its receipt proves; nothing is resent.
+   *  `timeout` when the lookup stalled and the delivery stays unknown. */
+  private async reconcile(row: BotDeliveryRow, failure?: string): Promise<'settled' | 'timeout'> {
     if (row.sessionId === null) {
       this.store.fail(row, failure ?? 'interrupted')
-      return
+      return 'settled'
     }
-    const proof = await this.lookup(row.sessionId, row.operationId, false)
+    const proof = await this.lookup(row.sessionId, row.operationId, row.receiver, false)
+    if (proof === 'timeout') {
+      this.store.markUnknown(row, 'receipt-timeout')
+      return 'timeout'
+    }
     if (proof.state === 'accepted') {
       this.accept(row, proof.receipt, () => this.deps.runtime.chargeRecovered(row))
     } else if (proof.state === 'absent') {
@@ -348,6 +377,7 @@ export class BotDeliveryDrain {
     } else {
       this.store.markUnknown(row, failure ?? row.reason ?? 'unconfirmed')
     }
+    return 'settled'
   }
 
   private accept(row: BotDeliveryRow, receipt: BotDeliveryReceipt, charge: () => void): void {
@@ -360,21 +390,47 @@ export class BotDeliveryDrain {
     })
   }
 
-  /** `answered` is whether the host itself just took the send, which proves acceptance where no
-   *  receipt can be read; a lost attempt with no receipt to read stays unknown. */
+  /** `answered`: the host itself just took this Claude send, which proves it where no receipt can
+   *  be read. Mercury sends and lost attempts are proved only by their receipts. */
   private async lookup(
     sessionId: string,
     clientMessageId: string | null,
+    receiver: 'claude' | 'mercury' | null,
+    answered: true
+  ): Promise<BotReceiptLookup>
+  private async lookup(
+    sessionId: string,
+    clientMessageId: string | null,
+    receiver: 'claude' | 'mercury' | null,
+    answered: false
+  ): Promise<BotReceiptLookup | 'timeout'>
+  private async lookup(
+    sessionId: string,
+    clientMessageId: string | null,
+    receiver: 'claude' | 'mercury' | null,
     answered: boolean
-  ): Promise<BotReceiptLookup> {
+  ): Promise<BotReceiptLookup | 'timeout'> {
+    if (receiver === null) {
+      return { state: 'unknown' }
+    }
     try {
-      const pending = this.deps.runtime.receipt(sessionId, clientMessageId)
+      const pending = this.deps.runtime.receipt(sessionId, clientMessageId, receiver)
       if (pending === null) {
-        return answered
+        return answered && receiver === 'claude'
           ? { state: 'accepted', receipt: { kind: 'host', clientMessageId } }
           : { state: 'unknown' }
       }
-      return await pending
+      const read: { proof?: BotReceiptLookup } = {}
+      const settled = await settleWithin(
+        pending.then((proof) => {
+          read.proof = proof
+        }),
+        this.deps.receiptTimeoutMs ?? BOT_DELIVERY_RECEIPT_TIMEOUT_MS
+      )
+      if (read.proof !== undefined) {
+        return read.proof
+      }
+      return settled === 'timeout' && !answered ? 'timeout' : { state: 'unknown' }
     } catch (error) {
       this.warn('a bot delivery receipt could not be read', { error: errorText(error) })
       return { state: 'unknown' }

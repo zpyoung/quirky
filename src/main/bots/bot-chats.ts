@@ -70,7 +70,11 @@ export type BotChatLauncher = {
   ): Promise<boolean | 'busy'>
   /** What the host, and Mercury for a Mercury chat, can prove about one send; null asks about the
    *  chat's first prompt. Absent, every interrupted send is held as unknown. */
-  receipt?(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup>
+  receipt?(
+    sessionId: string,
+    clientMessageId: string | null,
+    receiver: 'claude' | 'mercury'
+  ): Promise<BotReceiptLookup>
   close(sessionId: string): Promise<void>
   /** Commits retirement only while the native chat cannot have a live or queued turn. */
   retireIdle(sessionId: string, retire: () => boolean): Promise<void>
@@ -116,6 +120,7 @@ export type BotRuntimeDeps = {
   /** The spending gate a delivery passes before it is sent; absent, nothing is metered here. */
   deliveryBudget?: BotDeliveryBudget
   deliveryTurnTimeoutMs?: number
+  deliveryReceiptTimeoutMs?: number
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
@@ -149,7 +154,10 @@ export class BotChats {
       ...(deps.deliveryBudget ? { budget: deps.deliveryBudget } : {}),
       ...(deps.deliveryTurnTimeoutMs === undefined
         ? {}
-        : { turnTimeoutMs: deps.deliveryTurnTimeoutMs })
+        : { turnTimeoutMs: deps.deliveryTurnTimeoutMs }),
+      ...(deps.deliveryReceiptTimeoutMs === undefined
+        ? {}
+        : { receiptTimeoutMs: deps.deliveryReceiptTimeoutMs })
     })
   }
 
@@ -289,8 +297,12 @@ export class BotChats {
   }
 
   /** What the host can prove about one send, or null when this host can't be asked. */
-  receipt(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup> | null {
-    return this.deps.launcher.receipt?.(sessionId, clientMessageId) ?? null
+  receipt(
+    sessionId: string,
+    clientMessageId: string | null,
+    receiver: 'claude' | 'mercury'
+  ): Promise<BotReceiptLookup> | null {
+    return this.deps.launcher.receipt?.(sessionId, clientMessageId, receiver) ?? null
   }
 
   /** Told when new work waits to be delivered, so the scheduler runs a pass soon. */
@@ -384,7 +396,8 @@ export class BotChats {
     if (existing !== null && existing.sessionId !== null) {
       const sessionId = existing.sessionId
       const operationId = attempt?.operationId
-      if (attempt !== undefined && !attempt.dispatching(sessionId, operationId ?? null)) {
+      const receiver = botChatAgent(this.deps.mercury, bot.id) === 'claude' ? 'claude' : 'mercury'
+      if (attempt !== undefined && !attempt.dispatching(sessionId, operationId ?? null, receiver)) {
         return dropped('superseded')
       }
       const sent = await this.deps.launcher.send(
@@ -473,7 +486,8 @@ export class BotChats {
       at: this.now()
     })
     const seedId = agent === 'claude' ? null : (attempt?.operationId ?? null)
-    if (attempt !== undefined && !attempt.dispatching(sessionId, seedId)) {
+    const receiver = agent === 'claude' ? 'claude' : 'mercury'
+    if (attempt !== undefined && !attempt.dispatching(sessionId, seedId, receiver)) {
       return null
     }
     this.launching.set(sessionId, chat.kind)

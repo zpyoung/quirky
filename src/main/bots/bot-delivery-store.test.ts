@@ -181,11 +181,11 @@ describe('delivery rows', () => {
     const winner = deliveries.claim(row, 'drain_1', 1_000)
     expect(winner).not.toBeNull()
     expect(deliveries.claim(row, 'drain_2', 1_000)).toBeNull()
-    expect(deliveries.dispatching(row, 'session-1', null)).toBe(false)
+    expect(deliveries.dispatching(row, 'session-1', null, 'claude')).toBe(false)
     if (winner === null) {
       throw new Error('expected a claim')
     }
-    expect(deliveries.dispatching(winner, 'session-1', null)).toBe(true)
+    expect(deliveries.dispatching(winner, 'session-1', null, 'claude')).toBe(true)
     expect(deliveries.markUnknown(winner, 'timed-out')).toBe(true)
     expect(deliveries.ownerRetry(row.id)).toBe(true)
     let charged = 0

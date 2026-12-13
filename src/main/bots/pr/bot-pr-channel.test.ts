@@ -80,10 +80,11 @@ function world(bots: BotDefinition[]) {
     },
     isBotHomeLocation: () => false
   })
-  const deliver = runtime.deliver.bind(runtime)
-  runtime.deliver = async (trigger) => {
+  // PR wakes go out as durable deliveries, so the attempt is where each one shows
+  const attempt = runtime.deliverAttempt.bind(runtime)
+  runtime.deliverAttempt = async (trigger, lent) => {
     delivered.push(trigger)
-    return deliver(trigger)
+    return attempt(trigger, lent)
   }
   let now = 1_765_000_000_000
   const channel = new BotPRChannel({

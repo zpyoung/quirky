@@ -28,6 +28,7 @@ import type { AvatarBotVerbPort, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { isBotChannelVerb, runBotChannelVerb, type BotChannelVerbs } from './bot-channel-verbs'
 import type { BotRuntime } from './bot-runtime'
+import { deliverBotOccurrence } from './bot-delivery-occurrence'
 import { recordBotWorkerLaunch } from './bot-worker-launch'
 import type { BotWorkerAsks } from './bot-worker-asks'
 import type { BotPRAccess } from './pr/bot-pr-access'
@@ -474,12 +475,16 @@ export class BotVerbRunner {
           throw refuse(`${bot.name} doesn't take messages from the avatar.`)
         }
         const queued = !this.runtime.isRunnable(bot.id)
-        const chat = await this.runtime.deliver({
-          botId: bot.id,
-          kind: 'avatar',
-          askedBy: 'avatar',
-          title: text.split('\n')[0].slice(0, 60),
-          text: `[Quirky: a message from the avatar, relaying your owner's request.]\n${text}`
+        const chat = await deliverBotOccurrence(this.runtime, {
+          occurrenceKey: `avatar:${createTimeOrderedId('msg_', this.now())}`,
+          source: 'avatar',
+          trigger: {
+            botId: bot.id,
+            kind: 'avatar',
+            askedBy: 'avatar',
+            title: text.split('\n')[0].slice(0, 60),
+            text: `[Quirky: a message from the avatar, relaying your owner's request.]\n${text}`
+          }
         })
         return { chatId: chat?.id ?? null, queued }
       }

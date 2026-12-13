@@ -3,43 +3,61 @@ import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissi
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import type { BotReceiptLookup } from './bot-delivery-attempt'
 
+/** What is known about one send, gathered after the fact. */
+export type BotReceiptEvidence = {
+  /** Who the attempt went to, as saved before it left. */
+  receiver: 'claude' | 'mercury'
+  /** Whether the host still holds the chat's record. */
+  hostRecord: boolean
+  /** The host journal's write-ahead row for the send, if it still holds one. */
+  submission: AgentJournalSubmission | undefined
+  /** Mercury's record under the send's stable submission id: null when Mercury holds none,
+   *  undefined when it couldn't be asked. */
+  mercury?: MercuryStoredAdmission | null
+}
+
 /**
- * What one host send proves, from the host journal's write-ahead row and, for a Mercury chat, the
- * owner's admission. An admission id is proof Mercury took the turn; a refusal before admission or
- * a send that never left is proof it did not; anything else stays unknown. `firstPrompt` asks about
- * a new chat's seed, whose missing row means the chat started without one being sent yet.
+ * What one send proves. Only positive evidence settles it: an admission Mercury authenticated, a
+ * refusal recorded before admission, a send that provably never left, or, for Claude, the host
+ * journal's own answer. A record that is missing, evicted or unreadable proves nothing, so the send
+ * stays unknown and is never sent again on its own.
  */
-export function botReceiptFromJournal(
-  submission: AgentJournalSubmission | undefined,
-  mercury: MercuryStoredAdmission | null,
-  firstPrompt: boolean
-): BotReceiptLookup {
-  if (mercury?.admissionId) {
-    return {
-      state: 'accepted',
-      receipt: {
-        kind: 'mercury',
-        clientMessageId: submission?.clientMessageId ?? null,
-        admissionId: mercury.admissionId,
-        executionGeneration: mercury.executionGeneration ?? 0,
-        authorityEpoch: mercury.authorityEpoch ?? 0
+export function botReceiptFromEvidence(evidence: BotReceiptEvidence): BotReceiptLookup {
+  const { receiver, hostRecord, submission, mercury } = evidence
+  if (receiver === 'mercury') {
+    if (
+      mercury?.admissionId &&
+      mercury.executionGeneration !== null &&
+      mercury.authorityEpoch !== null
+    ) {
+      return {
+        state: 'accepted',
+        receipt: {
+          kind: 'mercury',
+          clientMessageId: submission?.clientMessageId ?? null,
+          admissionId: mercury.admissionId,
+          executionGeneration: mercury.executionGeneration,
+          authorityEpoch: mercury.authorityEpoch
+        }
       }
     }
+    if (mercury && mercuryAdmissionProvablyUnsent(mercury)) {
+      return { state: 'absent' }
+    }
+    // the adapter refuses before Mercury records anything, so only then does a host refusal stand
+    return mercury === null && hostRecord && submission?.dispatchState === 'rejected'
+      ? { state: 'absent' }
+      : { state: 'unknown' }
   }
-  if (mercury && mercuryAdmissionProvablyUnsent(mercury)) {
-    return { state: 'absent' }
-  }
-  if (submission === undefined) {
-    return firstPrompt ? { state: 'unknown' } : { state: 'absent' }
+  if (!hostRecord || submission === undefined) {
+    return { state: 'unknown' }
   }
   switch (submission.dispatchState) {
     case 'accepted':
-      return mercury === null
-        ? {
-            state: 'accepted',
-            receipt: { kind: 'host', clientMessageId: submission.clientMessageId }
-          }
-        : { state: 'unknown' }
+      return {
+        state: 'accepted',
+        receipt: { kind: 'host', clientMessageId: submission.clientMessageId }
+      }
     case 'rejected':
       return { state: 'absent' }
     case 'pending':

@@ -119,6 +119,15 @@ export class BotDeliveryStore {
     )
   }
 
+  byOccurrence(botId: string, occurrenceKey: string): BotDeliveryRow | null {
+    return readBotDeliveryRow(
+      this.database
+        .connection()
+        .prepare('SELECT * FROM bot_deliveries WHERE bot_id = ? AND occurrence_key = ?')
+        .get(botId, occurrenceKey)
+    )
+  }
+
   pendingCount(botId: string): number {
     const row = this.database
       .connection()
@@ -205,15 +214,18 @@ export class BotDeliveryStore {
       })
   }
 
-  /** Rows whose lease is gone: claimed by another process, or held past its time. */
-  stale(owner: string, now: number): BotDeliveryRow[] {
+  /**
+   * Rows whose lease ran out. Only expiry counts: another drain's lease is live until then, so a
+   * second process never takes over work the first may still be sending.
+   */
+  stale(now: number, limit: number): BotDeliveryRow[] {
     return this.database
       .connection()
       .prepare(
         `SELECT * FROM bot_deliveries WHERE state IN ('leased', 'dispatching')
-           AND (lease_owner <> ? OR lease_until_ms < ?) ORDER BY seq`
+           AND lease_until_ms < ? ORDER BY seq LIMIT ?`
       )
-      .all(owner, now)
+      .all(now, limit)
       .flatMap((raw) => {
         const row = readBotDeliveryRow(raw)
         return row === null ? [] : [row]
@@ -251,17 +263,23 @@ export class BotDeliveryStore {
   }
 
   /** Marks the moment an attempt may reach the agent, naming the session and operation. */
-  dispatching(row: BotDeliveryRow, sessionId: string, operationId: string | null): boolean {
+  dispatching(
+    row: BotDeliveryRow,
+    sessionId: string,
+    operationId: string | null,
+    receiver: 'claude' | 'mercury'
+  ): boolean {
     return (
       this.database.write((db) =>
         db
           .prepare(
             `UPDATE bot_deliveries SET state = 'dispatching', session_id = ?, operation_id = ?,
+               receiver = ?,
                attempts = CASE WHEN state = 'leased' THEN attempts + 1 ELSE attempts END,
                updated_ms = ?
              WHERE id = ? AND epoch = ? AND state IN ('leased', 'dispatching')`
           )
-          .run(sessionId, operationId, this.now(), row.id, row.epoch)
+          .run(sessionId, operationId, receiver, this.now(), row.id, row.epoch)
       ).changes === 1
     )
   }
@@ -347,7 +365,7 @@ export class BotDeliveryStore {
             `UPDATE bot_deliveries SET state = 'retry',
                attempts = CASE WHEN state = 'dispatching' THEN max(attempts - 1, 0) ELSE attempts END,
                available_ms = ?, error_code = ?, session_id = NULL, operation_id = NULL,
-               lease_owner = NULL, lease_until_ms = NULL, updated_ms = ?
+               receiver = NULL, lease_owner = NULL, lease_until_ms = NULL, updated_ms = ?
              WHERE id = ? AND epoch = ? AND state IN ('leased', 'dispatching')`
           )
           .run(until, reason, this.now(), row.id, row.epoch)
@@ -427,7 +445,7 @@ export class BotDeliveryStore {
             `UPDATE bot_deliveries SET state = 'ready', attempts = 0, epoch = epoch + 1,
                available_ms = ?, error_code = NULL, updated_ms = ?,
                submission_id = CASE WHEN state = 'unknown' THEN ? ELSE submission_id END,
-               session_id = NULL, operation_id = NULL
+               session_id = NULL, operation_id = NULL, receiver = NULL
              WHERE id = ? AND state IN ('dead', 'unknown')`
           )
           .run(at, at, `bdlv_${randomUUID()}`, id)

@@ -19,6 +19,11 @@ the first scheduler pass after launch or wake (every 60 seconds), Quirky takes i
 | Check-back | `check-back:<itemId>:<waitingSince>` | Fires once per waiting period. |
 | Slack or Gmail | `channel:<bindingId>:<eventId>` | Each provider event once; the provider dedupe receipt commits with the row. |
 | Paused or deferred | `deferred:<time-ordered id>` | Kept in arrival order until the bot runs again. A replay of the same trigger while one waits is a duplicate. |
+| PR transition | `pr:<itemId>:<digest of the transition>` | Each transition once; a replay finds the first wake. |
+| Hosted review | `review:<itemId>:<digest of the observation>` | Each observation once. Never kept for a paused bot. |
+| Worker ask | `worker-ask:<holdKey>:<revision>:<epoch>` | Each prompt revision once. |
+| Your answer to a bot | `answer:<askId>` | Once per ask. |
+| Avatar message | `avatar:<time-ordered id>` | Each message once. |
 | Before this schema | `legacy:<ordinal>` | Migrated once from the old `queue:<botId>` arrays. |
 
 A paused bot keeps its due waits and schedule cursor, and its waiting rows stay where they are.
@@ -26,8 +31,9 @@ Pausing stops new sends and discards nothing, receipts included. Bot settings, o
 phone, show the next eligible wake (`bots.get` → `nextWakeAt`): the soonest of a waiting delivery's
 retry time, the schedule's next run and a pending wait.
 
-PR and review events, owner Home turns and avatar asks still go out directly when the bot can run,
-as before. When it can't, they wait as `deferred` rows.
+Event-driven wakes are taken in before anything is sent and then tried at once
+(`deliverBotOccurrence`). The turns you send yourself, from Home or by resuming a capped item, still
+go out directly. When the bot can't run they wait as `deferred` rows.
 
 ## How a delivery moves
 
@@ -56,12 +62,20 @@ write as the receipt. Taking in an occurrence key again with a different trigger
 
 ## Interruptions and what settles them
 
+A lease is taken over only once it has expired (two minutes), never because another process holds
+it, so a second live drain can't take work the first may still be sending. One recovery runs at a
+time, each receipt lookup is bounded (15 seconds), and a bot whose lookup stalls is passed over for
+the rest of that pass.
+
 | Last durable state | On restart |
 | --- | --- |
 | Source settled, row `ready` | Sent by the next pass. |
-| `leased` under a gone process | Back to `retry`: nothing left. |
-| `dispatching`, no receipt saved | Asked of the host journal and, for a Mercury chat, of the owner's admission by submission id. An admission or an accepted journal row adopts the receipt. A refusal before admission, a send that never left, or no session record means retry. Anything else is `unknown`. |
+| `leased`, lease expired | Back to `retry`: nothing left. |
+| `dispatching`, lease expired | Asked by its receiver, saved before it left. Mercury: its own record under the stable submission id, whatever the host still holds. An authenticated admission with its generation adopts the receipt. A refusal before admission, or a send that never left, means retry. Claude: the host journal's own answer. A missing chat, journal row or Mercury record proves nothing and stays `unknown`. |
 | `accepted` | Nothing. |
+
+A launch that fails before the host records the chat, checked in the same process right after the
+call failed, is retried with backoff.
 
 Every attempt of one delivery is one Mercury submission. The host ledger accepts only
 `<13-digit ms>-<32 hex>` operation ids minted within a day, and replays a refused one, so an

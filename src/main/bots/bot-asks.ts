@@ -10,6 +10,7 @@ import type {
 import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import type { BotRuntime } from './bot-runtime'
+import { deliverBotOccurrence } from './bot-delivery-occurrence'
 import type { BotAskPort } from './bot-verb-runner'
 
 export const BOT_ASK_REQUEST_ID_PREFIX = 'bot-ask:'
@@ -201,14 +202,18 @@ export class BotAsks implements BotAskPort {
       return
     }
     store.saveItem({ ...item, status: 'working', question: null, updatedAt: Date.now() })
-    await this.runtime.deliver({
-      botId: item.botId,
-      kind: 'home',
-      title: item.title,
-      askedBy: 'owner',
-      itemId: item.id,
-      ...(item.chatId === null ? {} : { chatId: item.chatId }),
-      text: `[Quirky: your owner answered your question on item ${item.id} (#${item.number}).]\n${answer}`
+    await deliverBotOccurrence(this.runtime, {
+      occurrenceKey: `answer:${askId}`,
+      source: 'owner-answer',
+      trigger: {
+        botId: item.botId,
+        kind: 'home',
+        title: item.title,
+        askedBy: 'owner',
+        itemId: item.id,
+        ...(item.chatId === null ? {} : { chatId: item.chatId }),
+        text: `[Quirky: your owner answered your question on item ${item.id} (#${item.number}).]\n${answer}`
+      }
     })
   }
 }
