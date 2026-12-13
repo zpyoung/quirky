@@ -259,7 +259,8 @@ describe('probeProfileOwner', () => {
 
   it('treats an unanswered socket as in use, never as proof the owner is gone', async () => {
     const { launch } = await rig()
-    const silent = createServer(() => {})
+    // reading lets the client's close reach the server, so close() can finish
+    const silent = createServer((connection) => connection.resume())
     const path = join(launch.dataDir, 'gateway.sock')
     await new Promise<void>((resolve) => silent.listen(path, resolve))
     await chmod(path, 0o600)
