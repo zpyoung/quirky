@@ -11,6 +11,7 @@ import {
   mercuryLearningUnavailableText,
   type MercuryLearningFeature,
   type MercuryLearningOptIn,
+  type MercuryLearningUnavailable,
   type MercuryLearningStatus
 } from '../../../../shared/mercury-learning'
 import type { MercuryProfileTarget } from '../../../../shared/mercury-profiles'
@@ -161,7 +162,11 @@ export function MercuryLearningControls({
           )}
         </span>
       </div>
-      {status ? (
+      {status && ownerDown(status) !== null ? (
+        <p className="text-xs text-muted-foreground" data-testid="mercury-learning-down">
+          {mercuryLearningUnavailableText(ownerDown(status) ?? 'owner-unavailable')}
+        </p>
+      ) : status ? (
         <>
           <FeatureList status={status} />
           <RecallSwitch status={status} busy={busy} run={run} target={target} />
@@ -195,6 +200,21 @@ export function MercuryLearningControls({
       ) : null}
     </div>
   )
+}
+
+/** The one reason every feature shares when the owner itself can't be asked, or null. */
+function ownerDown(status: MercuryLearningStatus): MercuryLearningUnavailable | null {
+  const states = MERCURY_LEARNING_FEATURE_VALUES.map((feature) => status.features[feature])
+  const [first] = states
+  if (
+    first === undefined ||
+    first.available ||
+    (first.reason !== 'owner-unavailable' && first.reason !== 'gateway-unsupported')
+  ) {
+    return null
+  }
+  const reason = first.reason
+  return states.every((state) => !state.available && state.reason === reason) ? reason : null
 }
 
 function FeatureList({ status }: { status: MercuryLearningStatus }): React.JSX.Element {

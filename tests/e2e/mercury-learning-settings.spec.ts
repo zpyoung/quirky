@@ -22,7 +22,7 @@ test.describe('Mercury memory and skills settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('labels every memory and skill feature unavailable, with its reason, while Mercury cannot run', async ({
+  test('says once why memory and skills are unavailable while Mercury cannot run, and offers no switch', async ({
     quirkyPage
   }, testInfo) => {
     await quirkyPage.evaluate(() => {
@@ -48,23 +48,12 @@ test.describe('Mercury memory and skills settings', () => {
     // no Mercury release is installed in CI, so Quirky can't ask an owner and claims nothing
     const learning = profile.getByTestId('mercury-learning')
     await expect(learning).toBeVisible({ timeout: 15_000 })
-    const features = learning.getByTestId('mercury-learning-features')
-    await expect(features.locator('li')).toHaveCount(10, { timeout: 30_000 })
-    await expect(features.locator('li[data-available="true"]')).toHaveCount(0)
-    for (const row of await features.locator('li').all()) {
-      await expect(row).toContainText(
-        "Mercury isn't running for this profile, so Quirky couldn't ask it."
-      )
-    }
-    for (const name of [
-      'Chats save notes',
-      'Chats propose skills from finished work',
-      'Chats use approved skills'
-    ]) {
-      const toggle = learning.getByRole('switch', { name })
-      await expect(toggle).not.toBeChecked()
-      await expect(toggle).toBeDisabled()
-    }
+    await expect(learning.getByTestId('mercury-learning-down')).toHaveText(
+      "Mercury isn't running for this profile, so Quirky couldn't ask it.",
+      { timeout: 30_000 }
+    )
+    await expect(learning.getByTestId('mercury-learning-features')).toHaveCount(0)
+    await expect(learning.getByRole('switch')).toHaveCount(0)
     await expect(learning.getByTestId('mercury-notes')).toHaveCount(0)
     await expect(learning.getByTestId('mercury-skill-reviews')).toHaveCount(0)
     await learning.scrollIntoViewIfNeeded()
