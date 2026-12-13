@@ -11,10 +11,17 @@ import type { AgentSessionPromptResponse } from '../../shared/agent-session-ques
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
-import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
+import {
+  emptyMercuryPolicyGrant,
+  type MercuryPolicyGrant
+} from '../mercury/mercury-execution-policy'
+import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
-import type { MercuryProfileService } from '../mercury/mercury-profile-service'
-import type { MercurySessionService } from '../mercury/mercury-session-service'
+import {
+  MercuryProfileRefusedError,
+  type MercuryProfileService
+} from '../mercury/mercury-profile-service'
+import type { MercuryChatOpen } from '../mercury/mercury-session-client'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import {
@@ -33,7 +40,10 @@ import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
 import { mercurySubmissionIdFor, noteMercuryTurnBusy } from './mercury-supervisor-receipts'
-import type { MercurySupervisorSession } from './mercury-supervisor-sessions'
+import {
+  MercurySessionUnboundError,
+  type MercurySupervisorSession
+} from './mercury-supervisor-sessions'
 import {
   MercuryRowRevisions,
   mercuryPromptRequestKey,
@@ -43,11 +53,45 @@ import { openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
 
 const AGENT_NAME = 'Mercury'
 
+/** What the adapter reads and asks of a profile. */
+export type MercurySupervisorProfiles = Pick<
+  MercuryProfileService,
+  'readiness' | 'ref' | 'record' | 'openOwnerTurn'
+>
+
+/** The parts of a Mercury chat a supervisor session drives. */
+export type MercurySupervisorChat = Pick<
+  MercuryChat,
+  | 'subscribe'
+  | 'submit'
+  | 'rows'
+  | 'admissions'
+  | 'openPrompts'
+  | 'cancel'
+  | 'flush'
+  | 'respondToApproval'
+  | 'answerClarification'
+>
+
+/** A profile's session client: its owner and the chats it opens. */
+export type MercurySupervisorSessions = {
+  client(
+    ref: MercuryProfileRef,
+    grant: MercuryPolicyGrant
+  ): Promise<{
+    readonly ownerPid: number | null
+    chat(chatKey: string, open: MercuryChatOpen): Promise<MercurySupervisorChat>
+    /** A chat's admissions as recorded, reconciled when this client attached it. */
+    recordedAdmissions(chatKey: string): Promise<MercuryStoredAdmission[]>
+  }>
+}
+
 export type MercurySupervisorAdapterDeps = {
   agent: string
+  /** Main's binding of a session to the Avatar or a Bot; a session it doesn't name never starts. */
   resolveSession: (sessionId: string) => MercurySupervisorSession | null
-  profiles: () => MercuryProfileService | null
-  sessions: () => MercurySessionService
+  profiles: () => MercurySupervisorProfiles | null
+  sessions: () => MercurySupervisorSessions
   readProcessStartTime?: (pid: number) => Promise<number | null>
   logger: StructuredAgentSessionLogger
   now?: () => number
@@ -57,7 +101,7 @@ type Live = {
   input: StructuredAgentSessionAcquireInput
   generation: string
   slot: MercuryProfileSlot
-  chat: MercuryChat
+  chat: MercurySupervisorChat
   lane: JsonlRpcTimelineLane | null
   /** Updates that arrived before the journal was bound, or while a send is being admitted. */
   held: MercuryChatUpdate[]
@@ -88,7 +132,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     try {
       const session = this.deps.resolveSession(id)
       if (!session) {
-        throw new Error('Mercury runs only the Avatar and Bot chats Quirky starts for it.')
+        throw new MercurySessionUnboundError()
       }
       const profiles = this.deps.profiles()
       if (!profiles) {
@@ -98,7 +142,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const readiness = profiles.readiness(session.slot)
       if (readiness.state === 'blocked') {
-        throw new AgentSessionPreSpawnError(new Error(mercuryBlockText(readiness.reason)), {
+        throw new AgentSessionPreSpawnError(new MercuryProfileRefusedError(readiness), {
           ...(readiness.reason === 'runtime-unavailable' ? { reason: 'runtimeNotInstalled' } : {}),
           ...(readiness.reason === 'credential-missing' ? { reason: 'notSignedIn' } : {})
         })

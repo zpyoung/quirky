@@ -12,6 +12,14 @@ export type MercurySupervisorSession = {
 
 type Resolver = (sessionId: string) => MercurySupervisorSession | null
 
+/** A session no Avatar or Bot runtime bound to Mercury, which the supervisor never starts. */
+export class MercurySessionUnboundError extends Error {
+  constructor() {
+    super('Mercury runs only the Avatar and Bot chats Quirky starts for it.')
+    this.name = 'MercurySessionUnboundError'
+  }
+}
+
 const resolvers: { avatar: Resolver | null; bot: Resolver | null } = { avatar: null, bot: null }
 
 export function bindMercurySupervisorSessions(
