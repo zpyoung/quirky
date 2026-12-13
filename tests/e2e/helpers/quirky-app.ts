@@ -26,7 +26,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { closeElectronAppForE2E } from './electron-process-shutdown'
 import { recordElectronShutdownTiming } from './electron-shutdown-timing'
-import { getQuirkyElectronLaunchArgs } from './electron-launch-args'
+import {
+  getElectronIsolatedKeychainArgs,
+  getQuirkyElectronLaunchArgs
+} from './electron-launch-args'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import {
@@ -236,7 +239,9 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
       ...(packaged ? { executablePath: packaged } : {}),
       args: [
         ...quirkyAppExtraArgs,
-        ...(packaged ? [] : getQuirkyElectronLaunchArgs(mainPath, headful))
+        ...(packaged
+          ? getElectronIsolatedKeychainArgs()
+          : getQuirkyElectronLaunchArgs(mainPath, headful))
       ],
       ...(slowMo > 0 ? { slowMo } : {}),
       ...(recordVideoDir ? { recordVideo: { dir: recordVideoDir } } : {}),
