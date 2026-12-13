@@ -8,6 +8,7 @@ import type {
   MercuryOwnerIdentity,
   MercurySessionTicket
 } from './mercury-owner-process'
+import type { MercuryRuntimeFeatures } from './mercury-runtime-capabilities'
 
 export type MercuryUnavailableReason =
   | MercuryIncompatibility
@@ -44,6 +45,8 @@ export type MercuryOwnerLease = {
   readonly authorityEpoch: number
   readonly runtimeVersion: string
   readonly websocketUrl: string
+  /** The negotiated capabilities of the owner behind this lease; fixed for its lifetime. */
+  readonly runtime: MercuryRuntimeFeatures
   readonly retired: boolean
   /** A fresh one-use native ticket with private profile authority (30 s), redeemed in main only. */
   mintPrivateTicket(): Promise<MercurySessionTicket>
@@ -98,6 +101,9 @@ export class Lease implements MercuryOwnerLease {
   }
   get websocketUrl(): string {
     return this.owner.handle.identity.websocketUrl
+  }
+  get runtime(): MercuryRuntimeFeatures {
+    return this.owner.handle.identity.runtime
   }
 
   async mintPrivateTicket(): Promise<MercurySessionTicket> {

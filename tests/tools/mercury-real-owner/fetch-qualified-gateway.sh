@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # Gets the pinned, qualified (unsigned) Mercury gateway for CI-only real-owner tests and refuses it
-# unless the archive, its detached manifest and the unpacked binary all match the pin.
+# unless the archive, its detached manifest, the unpacked binary and its build record all match the pin.
 #
-# Usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto]
-#   artifact  download the fork run's retained artifact (needs GH_TOKEN)
+# Usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto] [pin]
+#   artifact  download the fork run's retained artifact, and fail if it is gone (needs GH_TOKEN)
 #   rebuild   rebuild from the pinned fork commit with its reproducible build (macOS arm64)
 #   auto      the artifact while the fork still retains it, else a rebuild (default)
-# Writes the binary path to <out-dir>/binary-path.
+#   pin       a pin file in this folder (default qualified-unsigned-gateway.json, the legacy build)
+# Writes the binary path to <out-dir>/binary-path and the digests it checked to <out-dir>/digests.json.
 set -euo pipefail
 
-out="${1:?usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto]}"
+usage="usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto] [pin]"
+out="${1:?$usage}"
 source="${2:-auto}"
-pin="$(cd "$(dirname "$0")" && pwd)/qualified-unsigned-gateway.json"
+pin_name="${3:-qualified-unsigned-gateway.json}"
+case "$pin_name" in
+  */* | .*) echo "fetch-qualified-gateway: pin must be a file name in $(dirname "$0")" >&2; exit 2 ;;
+esac
+pin="$(cd "$(dirname "$0")" && pwd)/$pin_name"
 field() { node -e 'const p=require(process.argv[1]);console.log(process.argv[2].split(".").reduce((o,k)=>o[k],p))' "$pin" "$1"; }
 
 repository="$(field repository)"
@@ -25,7 +31,7 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 download="$out/download"
 unpacked="$out/unpacked"
-rm -rf "$download" "$unpacked" "$out/binary-path"
+rm -rf "$download" "$unpacked" "$out/binary-path" "$out/digests.json"
 mkdir -p "$download" "$unpacked"
 
 if [ "$source" = auto ]; then
@@ -54,19 +60,31 @@ case "$source" in
     ;;
 esac
 
+checked=()
 expect() {
-  local path="$1" want="$2" got
+  local label="$1" path="$2" want="$3" got
   got="$(shasum -a 256 "$path")"
   got="${got%% *}"
   if [ "$got" != "$want" ]; then
-    echo "::error::$(basename "$path") sha256 $got does not match the pin $want" >&2
+    echo "::error::$label $(basename "$path") sha256 $got does not match the pin $want" >&2
     exit 1
   fi
+  checked+=("$label" "$got")
+  echo "fetch-qualified-gateway: $label $got" >&2
 }
-expect "$download/$archive" "$(field archive.sha256)"
-expect "$download/$archive.manifest.json" "$(field manifestSha256)"
+expect archive "$download/$archive" "$(field archive.sha256)"
+expect manifest "$download/$archive.manifest.json" "$(field manifestSha256)"
 tar -xzf "$download/$archive" -C "$unpacked"
-expect "$unpacked/$binary" "$(field binary.sha256)"
+expect binary "$unpacked/$binary" "$(field binary.sha256)"
+# the build record inside the archive, which the signing workflow cites; the detached manifest differs
+expect buildRecord "$unpacked/mercury-build.json" "$(field buildRecordSha256)"
 chmod 0755 "$unpacked/$binary"
 printf '%s\n' "$unpacked/$binary" > "$out/binary-path"
-echo "fetch-qualified-gateway: $source build matches the pin" >&2
+node -e '
+  const [pin, source, ...pairs] = process.argv.slice(1)
+  const digests = {}
+  for (let i = 0; i < pairs.length; i += 2) digests[pairs[i]] = pairs[i + 1]
+  const p = require(pin)
+  console.log(JSON.stringify({ generation: p.generation, forkSha: p.forkSha, source, digests }, null, 2))
+' "$pin" "$source" "${checked[@]}" > "$out/digests.json"
+echo "fetch-qualified-gateway: $source build matches the $(field generation) pin" >&2
