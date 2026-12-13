@@ -1,3 +1,4 @@
+import type { ReadPipelineUsage } from './pipeline-history-store'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type {
   LiaisonEnvelope,
@@ -99,6 +100,7 @@ export type WorkstreamPorts = {
 }
 
 export type WorkstreamServiceOptions = {
+  readPipelineUsage?: ReadPipelineUsage
   store: WorkstreamStore
   ports: WorkstreamPorts
   hostId?: string

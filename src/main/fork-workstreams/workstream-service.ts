@@ -107,6 +107,10 @@ export class WorkstreamService {
 
   // reads
 
+  pipelineHistory(projectId: string) {
+    return this.book.pipelineHistory(projectId)
+  }
+
   currentPipelineRuns(projectId: string) {
     return this.book.currentPipelineRuns(projectId)
   }

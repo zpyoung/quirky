@@ -391,7 +391,11 @@ export class PluginService {
     return {
       pipelineRuns:
         this.options.currentRuns && projectId
-          ? new PluginPipelineRuns(projectId, this.options.currentRuns)
+          ? new PluginPipelineRuns(
+              projectId,
+              this.options.currentRuns,
+              this.options.pipelineHistory
+            )
           : undefined,
       ...bindPluginHostServices({
         delegate,

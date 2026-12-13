@@ -317,6 +317,7 @@ export class WorkstreamLifecycle {
         }
       }
       const record = this.book.requireActive(id)
+      this.book.requireHistoryDrain(record)
       const wanted = new Set(removeWorkspaceKeys)
       const toRemove = record.members.filter((member) => wanted.has(member.workspaceKey))
       const attached = toRemove.filter((member) => member.ownership === 'attached')

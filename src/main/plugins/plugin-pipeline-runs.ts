@@ -1,3 +1,5 @@
+import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
+import { aggregateCost, attemptCosts } from '../fork-workstreams/pipeline-history-store'
 import { createHash } from 'node:crypto'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { z } from 'zod'
@@ -14,6 +16,7 @@ import type {
 
 type Stage = Pick<StageRunState, 'status' | 'stageId' | 'attempts' | 'round' | 'gateResults'>
 export type CurrentRun = {
+  sequence?: number
   workstreamId: string
   run: Pick<PipelineRun, 'id' | 'appliedAt' | 'updatedAt' | 'status'> & {
     stages: Record<string, Stage>
@@ -28,6 +31,32 @@ function summary({ workstreamId, run }: CurrentRun) {
     startedAt: run.appliedAt,
     updatedAt: run.updatedAt
   }
+}
+
+function stageDetails(stage: HistoryRun['stages'][number], costs: ReturnType<typeof attemptCosts>) {
+  const { sessions, decisions, checks, ...rest } = stage
+  const cost = aggregateCost(sessions.map((s) => costs.get(s)!))
+  const count = Math.max(
+    1,
+    Math.ceil(Math.max(sessions.length, decisions.length, checks.length) / 10)
+  )
+  return Array.from({ length: count }, (_, i) => {
+    const start = i * 10,
+      end = start + 10
+    const results = checks.slice(start, end)
+    return {
+      ...rest,
+      cost,
+      gates: results.map((c) => c.outcome),
+      moreGates: checks.length > end,
+      checks: results,
+      decisions: decisions.slice(start, end),
+      sessions: sessions.slice(start, end).map((s) => {
+        const { usage: _usage, ...session } = s
+        return { ...session, cost: costs.get(s)! }
+      })
+    }
+  })
 }
 
 function page<T>(rows: T[], limit: number, scope: unknown, cursor?: string) {
@@ -62,7 +91,8 @@ export function subscribeToPipelineRuns(
 export class PluginPipelineRuns {
   constructor(
     private readonly projectId: string,
-    private readonly current: (projectId: string) => CurrentRun[]
+    private readonly current: (projectId: string) => CurrentRun[],
+    private readonly history?: PluginServiceOptions['pipelineHistory']
   ) {}
 
   subscribe(
@@ -70,9 +100,9 @@ export class PluginPipelineRuns {
     publish: (change: { runId: string; revision: string }) => void
   ): () => void {
     const revisions = new Map(
-      this.current(this.projectId).map(({ workstreamId, run }) => [
+      this.current(this.projectId).map(({ workstreamId, run, sequence }) => [
         workstreamId,
-        { runId: run.id, revision: run.updatedAt }
+        { runId: run.id, revision: sequence === undefined ? run.updatedAt : String(sequence) }
       ])
     )
     return onChange((id) => {
@@ -82,26 +112,64 @@ export class PluginPipelineRuns {
         revisions.delete(id)
         publish({ runId: previous.runId, revision: 'removed' })
       }
+      const revision =
+        current?.sequence === undefined ? current?.run.updatedAt : String(current.sequence)
       if (
         current &&
-        (previous?.runId !== current.run.id || previous.revision !== current.run.updatedAt)
+        revision &&
+        (previous?.runId !== current.run.id || previous.revision !== revision)
       ) {
-        const change = { runId: current.run.id, revision: current.run.updatedAt }
+        const change = { runId: current.run.id, revision }
         revisions.set(id, change)
         publish(change)
       }
     })
   }
 
-  list(input: z.output<typeof runListParams>): z.output<typeof runListResult> {
-    const rows = this.current(this.projectId)
+  private snapshot() {
+    const history = this.history?.(this.projectId)
+    const costs = attemptCosts(history?.runs ?? [])
+    const summaries = (history?.runs ?? []).map(({ stages, ...metadata }) => ({
+      ...metadata,
+      cost: aggregateCost(stages.flatMap((s) => s.sessions.map((session) => costs.get(session)!)))
+    }))
+    const known = new Set(summaries.map((s) => s.runId))
+    const fallback = this.current(this.projectId)
+      .filter((r) => !known.has(r.run.id))
       .map(summary)
+    const coverage = history?.degraded
+      ? ('degraded' as const)
+      : history && !fallback.length
+        ? ('history' as const)
+        : ('current' as const)
+    return { history, coverage, rows: [...summaries, ...fallback], costs }
+  }
+
+  list(input: z.output<typeof runListParams>): z.output<typeof runListResult> {
+    const snapshot = this.snapshot()
+    const rows = snapshot.rows
+      .filter((r) => !input.status || r.status === input.status)
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.runId.localeCompare(b.runId))
-    const { items, cursor } = page(rows, input.limit, [this.projectId, rows], input.cursor)
-    return { runs: items, cursor, coverage: 'current' }
+    const { items, cursor } = page(
+      rows,
+      input.limit,
+      [this.projectId, input.status, rows],
+      input.cursor
+    )
+    return { runs: items, cursor, coverage: snapshot.coverage }
   }
 
   get(input: z.output<typeof runGetParams>): z.output<typeof runGetResult> {
+    if (this.history) {
+      const { history, rows, costs } = this.snapshot()
+      const record = history?.runs.find((r) => r.runId === input.runId)
+      const run = rows.find((r) => r.runId === input.runId)
+      if (record && run) {
+        const chunks = record.stages.flatMap((stage) => stageDetails(stage, costs))
+        const { items, cursor } = page(chunks, 4, [this.projectId, run], input.cursor)
+        return { run, stages: items, cursor }
+      }
+    }
     const record = this.current(this.projectId).find(({ run }) => run.id === input.runId)
     if (!record) {
       throw new Error('run unavailable')

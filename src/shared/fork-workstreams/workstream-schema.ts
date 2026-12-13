@@ -1,3 +1,4 @@
+import { pipelineHistorySchema } from './pipeline-history'
 import { z } from 'zod'
 import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import type { WorkspaceKey } from '../folder-workspace-types'
@@ -224,6 +225,7 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   liaisonSummarySeenVersion: z.number().int().min(0).default(0),
   lastOrchestratorReportAt: isoTimestampSchema.nullable().default(null),
   anchorRepoId: z.string().nullable().default(null),
+  pipelineHistory: pipelineHistorySchema.optional(),
   pipelineRun: pipelineRunSchema.nullable().default(null),
   oneOff: oneOffRunInfoSchema.nullable().default(null),
   origin: workflowOriginSchema.nullable().optional().catch(undefined),
