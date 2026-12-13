@@ -47,7 +47,8 @@ function originOf(row: Record<string, unknown>): MercuryDispatchOrigin | null {
     actor: row.actor,
     reason: row.reason,
     assignmentId: typeof row.assignment_id === 'string' ? row.assignment_id : null,
-    budgetRef: typeof row.budget_ref === 'string' ? row.budget_ref : null
+    budgetRef: typeof row.budget_ref === 'string' ? row.budget_ref : null,
+    attempt: typeof row.assignment_attempt === 'number' ? row.assignment_attempt : null
   }
 }
 
@@ -74,13 +75,13 @@ export class MercuryDispatchOriginStore {
       const unattended = origin.kind === 'unattended' ? origin : null
       db.prepare(
         'INSERT INTO spend_dispatch_origins (session_id, message_id, payload_sha256, profile_key, ' +
-          'store_generation, kind, actor, reason, assignment_id, budget_ref, marked_by, marked_ms) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+          'store_generation, kind, actor, reason, assignment_id, budget_ref, assignment_attempt, ' +
+          'marked_by, marked_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
           'ON CONFLICT (session_id, message_id, payload_sha256) DO UPDATE SET ' +
           'profile_key = excluded.profile_key, store_generation = excluded.store_generation, ' +
           'kind = excluded.kind, actor = excluded.actor, reason = excluded.reason, ' +
           'assignment_id = excluded.assignment_id, budget_ref = excluded.budget_ref, ' +
-          'marked_by = excluded.marked_by, marked_ms = excluded.marked_ms'
+          'assignment_attempt = excluded.assignment_attempt, marked_by = excluded.marked_by, marked_ms = excluded.marked_ms'
       ).run(
         key.sessionId,
         key.messageId,
@@ -92,6 +93,7 @@ export class MercuryDispatchOriginStore {
         unattended?.reason ?? null,
         unattended?.assignmentId ?? null,
         unattended?.budgetRef ?? null,
+        unattended?.attempt ?? null,
         this.deps.holder,
         now
       )

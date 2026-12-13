@@ -32,6 +32,7 @@ import {
   MERCURY_SPEND_HOLDER_STALE_MS,
   MERCURY_SPEND_SCHEMA_V1,
   MERCURY_SPEND_SCHEMA_V2,
+  MERCURY_SPEND_SCHEMA_V3,
   MERCURY_SPEND_SCHEMA_VERSION,
   hashGrant,
   limitKey,
@@ -91,7 +92,7 @@ export class MercurySpendLedger {
       subdirectory: 'spend',
       filename: 'spend.db',
       schemaVersion: MERCURY_SPEND_SCHEMA_VERSION,
-      migrations: [MERCURY_SPEND_SCHEMA_V1, MERCURY_SPEND_SCHEMA_V2],
+      migrations: [MERCURY_SPEND_SCHEMA_V1, MERCURY_SPEND_SCHEMA_V2, MERCURY_SPEND_SCHEMA_V3],
       busyTimeoutMs: BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Mercury has no data folder for its spending record.',
       readOnlyMessage: "Mercury's spending record is newer than this Quirky; no call is sent."

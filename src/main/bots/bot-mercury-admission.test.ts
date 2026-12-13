@@ -86,18 +86,25 @@ describe('mercuryBlocksToolFree', () => {
 })
 
 describe('who a bot delivery is from', () => {
-  it("is Quirky's work even when the owner asked, charged to the assignment it carries", () => {
-    const assignment = { assignmentId: 'asg-1', budgetRef: 'usd-micros:250000' }
+  it("is Quirky's work even when the owner asked, charged to the assignment attempt it carries", () => {
+    const assignment = { assignmentId: 'asg-1', budgetRef: 'usd-micros:250000', attempt: 2 }
     expect(botDispatchOrigin(trigger({ askedBy: 'owner', assignment }))).toEqual({
       kind: 'unattended',
       actor: 'bot:bot-1',
       reason: 'home',
       ...assignment
     })
+    // a wake queued before attempts were carried names none, so it acts on no assignment
+    expect(
+      botDispatchOrigin(
+        trigger({ assignment: { assignmentId: 'asg-1', budgetRef: 'usd-micros:250000' } })
+      )
+    ).toMatchObject({ assignmentId: 'asg-1', attempt: null })
     expect(botDispatchOrigin(trigger({ kind: 'timer' }))).toMatchObject({
       kind: 'unattended',
       assignmentId: null,
-      budgetRef: null
+      budgetRef: null,
+      attempt: null
     })
   })
 

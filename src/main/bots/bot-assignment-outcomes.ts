@@ -142,15 +142,12 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
         if (commitSha === null || subject.headSha === null) {
           refuseAssignment('not-ready', 'Evidence names the commit it judged, once one exists.')
         }
+        // only Quirky's own PR refresh moves the head, never a commit a judge names
         if (commitSha !== subject.headSha) {
-          if (input.kind !== 'monitor') {
-            refuseAssignment(
-              'stale-commit',
-              `The head is ${subject.headSha} now; judge that commit instead of ${commitSha}.`
-            )
-          }
-          // a monitor watches the live PR, so a head it saw move is the new head
-          this.moveHead(subject, commitSha)
+          refuseAssignment(
+            'stale-commit',
+            `The head is ${subject.headSha} now; judge that commit instead of ${commitSha}.`
+          )
         }
       } else {
         commitSha = null

@@ -105,7 +105,12 @@ CREATE TABLE spend_dispatch_origins (
 CREATE INDEX spend_dispatch_origins_marked ON spend_dispatch_origins (marked_ms);
 `
 
-export const MERCURY_SPEND_SCHEMA_VERSION = 2
+/** The assignment attempt an unattended mark was made for, so a restart can't run a retired one. */
+export const MERCURY_SPEND_SCHEMA_V3 = `
+ALTER TABLE spend_dispatch_origins ADD COLUMN assignment_attempt INTEGER NULL;
+`
+
+export const MERCURY_SPEND_SCHEMA_VERSION = 3
 /** A holder that hasn't beaten in this long is gone: its reservations turn uncertain. */
 export const MERCURY_SPEND_HOLDER_STALE_MS = 120_000
 export const MERCURY_SPEND_CHARGE = `CASE state WHEN 'settled' THEN settled_micros ELSE reserved_micros END`

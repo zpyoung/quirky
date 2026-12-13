@@ -126,12 +126,15 @@ export async function openMercuryDispatchSpend(
     return fail("Quirky couldn't read this work's budget, so Mercury didn't run it.")
   }
   if (origin.kind === 'unattended' && origin.assignmentId !== null) {
-    const active = mercuryDispatchOrigins.assignmentActive(origin.assignmentId)
-    // the scheduler that marked it checked the assignment; nothing vouches for it after a restart
-    if (active === false || (active === null && claim.recovered)) {
-      return fail(
-        "Quirky can't confirm the assignment behind this message may still spend, so Mercury didn't run it."
-      )
+    // checked at every hand-over, fresh or recovered: a wake may have gone stale since it was marked
+    const verdict = mercuryDispatchOrigins.assignmentVerdict({
+      actor: origin.actor,
+      assignmentId: origin.assignmentId,
+      budgetRef: origin.budgetRef,
+      attempt: origin.attempt ?? null
+    })
+    if (!verdict.ok) {
+      return fail(`${verdict.reason} Mercury didn't run it.`)
     }
   }
   try {

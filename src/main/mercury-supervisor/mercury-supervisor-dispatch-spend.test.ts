@@ -10,6 +10,10 @@ import {
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { MercurySpendLedger } from '../mercury/mercury-spend-ledger'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
+import {
+  botAssignmentDispatchAuthority,
+  type BotAssignmentDispatchRow
+} from '../bots/bot-assignment-dispatch-authority'
 import { mercuryOriginProfile, openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
 
 // the host journal is only read to map a queued card's hand-off id back to the id it was queued as
@@ -98,8 +102,9 @@ const OWNER = { kind: 'owner' } as const
 const unattended = (
   actor: string,
   budgetRef: string | null = null,
-  assignmentId: string | null = null
-) => ({ kind: 'unattended' as const, actor, reason: 'timer', assignmentId, budgetRef })
+  assignmentId: string | null = null,
+  attempt: number | null = null
+) => ({ kind: 'unattended' as const, actor, reason: 'timer', assignmentId, budgetRef, attempt })
 
 beforeEach(() => {
   submissions.splice(0)
@@ -241,22 +246,107 @@ describe('openMercuryDispatchSpend', () => {
     expect(turns).toEqual(['owner:edited'])
   })
 
-  it("runs an assignment's work after a restart only while the assignment may spend", async () => {
-    const { service, turns } = profiles()
-    mark('same-process', unattended('bot:one', null, 'asg-1'))
-    expect((await open(service, 'same-process')).ok).toBe(true)
+  /** The assignments as the store holds them: asg-1 on bot one, attempt 2, under parent asg-0. */
+  function assignments(change: Partial<BotAssignmentDispatchRow> = {}) {
+    const rows = new Map<string, BotAssignmentDispatchRow>([
+      [
+        'asg-0',
+        {
+          assignmentId: 'asg-0',
+          botId: 'lead',
+          state: 'open',
+          attempt: 1,
+          budgetRef: 'usd-micros:5000000',
+          deadlineAt: null,
+          parentAssignmentId: null
+        }
+      ],
+      [
+        'asg-1',
+        {
+          assignmentId: 'asg-1',
+          botId: 'one',
+          state: 'open',
+          attempt: 2,
+          budgetRef: 'usd-micros:5000000',
+          deadlineAt: clock.now + 60_000,
+          parentAssignmentId: 'asg-0',
+          ...change
+        }
+      ]
+    ])
+    mercuryDispatchOrigins.bindAssignments(
+      botAssignmentDispatchAuthority({ get: (id) => rows.get(id) ?? null }, () => clock.now)
+    )
+    return rows
+  }
+  const WAKE = unattended('bot:one', 'usd-micros:5000000', 'asg-1', 2)
 
-    mark('recovered', unattended('bot:one', null, 'asg-1'))
+  it("runs an assignment's wake, fresh or resumed after a restart, while it names the current attempt", async () => {
+    const { service, turns } = profiles()
+    assignments()
+    mark('fresh', WAKE)
+    expect((await open(service, 'fresh')).ok).toBe(true)
+
+    mark('resumed', WAKE)
     processOnRecord()
-    expect(await open(service, 'recovered')).toMatchObject({
+    assignments()
+    expect((await open(service, 'resumed')).ok).toBe(true)
+    expect(turns).toEqual(['unattended:fresh:5000000', 'unattended:resumed:5000000'])
+  })
+
+  it.each([
+    ['a replaced attempt', { attempt: 3 }, WAKE, 'attempt 3 carries'],
+    ['a canceled assignment', { state: 'canceled' as const }, WAKE, 'is canceled'],
+    ['a passed deadline', { deadlineAt: 1 }, WAKE, 'past its deadline'],
+    ['a foreign actor', { botId: 'two' }, WAKE, 'another bot'],
+    ['the wrong budget', {}, unattended('bot:one', 'usd-micros:1', 'asg-1', 2), 'budget'],
+    [
+      'a wake from before attempts',
+      {},
+      unattended('bot:one', 'usd-micros:5000000', 'asg-1'),
+      'unknown'
+    ]
+  ])(
+    'refuses %s before any spend opens, so nothing is sent',
+    async (_case, change, wake, reason) => {
+      const { service, turns } = profiles()
+      assignments(change)
+      mark('wake', wake)
+
+      expect(await open(service, 'wake')).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining(reason)
+      })
+      expect(turns).toEqual([])
+    }
+  )
+
+  it('refuses a wake whose parent assignment closed, or one nothing can confirm', async () => {
+    const { service, turns } = profiles()
+    const rows = assignments()
+    const parent = rows.get('asg-0')
+    if (parent) {
+      rows.set('asg-0', { ...parent, state: 'done' })
+    }
+    mark('orphaned', WAKE)
+    expect(await open(service, 'orphaned')).toMatchObject({
       ok: false,
-      reason: expect.stringContaining('assignment')
+      reason: expect.stringContaining('asg-0 is done')
     })
-    mercuryDispatchOrigins.bindAssignments(() => false)
-    expect((await open(service, 'recovered')).ok).toBe(false)
-    mercuryDispatchOrigins.bindAssignments((id) => id === 'asg-1')
-    expect((await open(service, 'recovered')).ok).toBe(true)
-    expect(turns).toEqual(['unattended:same-process:null', 'unattended:recovered:null'])
+
+    mercuryDispatchOrigins.bindAssignments(null)
+    mark('unbound', WAKE)
+    expect(await open(service, 'unbound')).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("can't confirm")
+    })
+    mercuryDispatchOrigins.bindAssignments(() => {
+      throw new Error('database is locked')
+    })
+    mark('unreadable', WAKE)
+    expect((await open(service, 'unreadable')).ok).toBe(false)
+    expect(turns).toEqual([])
   })
 
   it('refuses everything while the record of who sent what is unavailable', async () => {

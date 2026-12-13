@@ -21,6 +21,7 @@ import {
   type MercuryToolRole,
   type MercuryToolScope
 } from './mercury-tool-contract'
+import type { MercuryAssignmentTool } from './mercury-assignment-tools'
 import { mercuryPlanArgs, type MercuryPlanService } from './mercury-plan-service'
 import type { MercuryProposalService } from './mercury-proposal-service'
 
@@ -35,8 +36,8 @@ export type MercuryBridgeTool = {
   name: string
   description: string
   inputSchema: Record<string, unknown>
-  /** `read` needs a reading chat; `propose` needs one that may propose. */
-  kind: 'read' | 'propose'
+  /** `read` needs a reading chat; `propose` and `assignment` need one that may propose. */
+  kind: 'read' | 'propose' | 'assignment'
   run(caller: MercuryToolCaller, args: unknown): Promise<unknown>
 }
 
@@ -47,6 +48,8 @@ export type MercuryToolSources = {
   proposals: MercuryProposalService
   /** Plans of several related proposals under one approval; offered to the Avatar only. */
   plans?: MercuryPlanService | null
+  /** What a bot may do on the assignments it carries; offered to bots only. */
+  assignments?: readonly MercuryAssignmentTool[]
 }
 
 const proposalIdArgs = z.object({ proposalId: z.string().min(1) }).strict()
@@ -106,6 +109,17 @@ export function mercuryToolCatalog(
         (caller, id) => sources.proposals.restore(caller, id)
       )
     )
+  }
+  if (role === 'bot') {
+    for (const tool of sources.assignments ?? []) {
+      tools.push({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: jsonSchema(tool.args),
+        kind: 'assignment',
+        run: async (caller, args) => tool.run(caller, args)
+      })
+    }
   }
   const plans = sources.plans
   if (plans && role === 'avatar') {

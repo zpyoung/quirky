@@ -31,8 +31,10 @@ are the ones the desktop, workstream and phone show:
 - an open child, or a done child whose evidence went stale
 - a passed deadline
 
-A new head commit, seen by Quirky's PR refresh or reported by Shepherd, stales every piece of
-evidence judged at another commit and wakes whoever judged it. A root's completion is a ready
+A new head commit, seen by Quirky's PR refresh or carried by the implementation's own result,
+stales every piece of evidence judged at another commit and wakes whoever judged it. A judge never
+moves the head: evidence naming any other commit, a monitor's included, is refused as
+`stale-commit`. A root's completion is a ready
 result for you. Nothing here merges, releases or deploys; that stays with your rules and
 `bot_pr_merge`.
 
@@ -133,6 +135,35 @@ Only the affected chats are touched. A grant that narrows for a whole profile, s
 cancels it, instead of waiting for the next minute's tick.
 
 Assignment wakes carry the assignment id and budget on the trigger for metered dispatch.
+
+## What a Mercury bot does on its own assignments
+
+A Mercury bot reports, records evidence, delegates and completes through four tools in its own MCP
+catalog (`mercury-assignment-tools.ts`), so it no longer needs a Claude bot chat to deliver work.
+Each tool runs the bot's own verb through the bots' gate, so every check above still applies.
+
+| Tool                         | Verb                      | Acts for             | Needs granted                                                             |
+| ---------------------------- | ------------------------- | -------------------- | ------------------------------------------------------------------------- |
+| `quirky_assignment_result`   | `bot_assignment_result`   | `assignmentId`       | `commit` and `open-pr` for an implementation that names them              |
+| `quirky_assignment_evidence` | `bot_assignment_evidence` | `fromAssignmentId`   | `reproduce`, `review` or `monitor` for that kind; checks take either      |
+| `quirky_assignment_delegate` | `bot_assignment_delegate` | `parentAssignmentId` | `delegate`; a worker carrier is refused, since Mercury has no launch path |
+| `quirky_assignment_complete` | `bot_assignment_complete` | `assignmentId`       | nothing more                                                              |
+
+A call is refused unless all of these hold:
+
+- The chat may propose. Review chats get no tools and channel chats only reads, so neither is
+  offered these.
+- The call isn't from a Mercury subagent (`delegated` origin).
+- Quirky recorded the turn as yours, or as its wake for this bot (`bot:<id>`) naming exactly the
+  assignment the call acts for, its current attempt and its budget. A timer, a tidy-up, another
+  bot's wake, a wake from before a retry or an unmarked turn changes nothing, whatever attempt the
+  call names.
+- The bot carries that assignment, it is open, its deadline hasn't passed, and it was granted the
+  action the call needs.
+
+Cancel, retry and `bot_pr_merge` stay off this surface, and nothing here merges, releases or
+deploys. A Mercury bot's unattended turns run only once spending is metered (#1006), so on a build
+without metering only your own turns reach these tools.
 
 ## Mixed versions
 

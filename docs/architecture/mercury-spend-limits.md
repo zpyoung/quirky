@@ -89,9 +89,13 @@ was queued with. A message is refused, and stays in the chat as a returned card,
   Mercury rejected.
 
 A mark made by another process, such as before a restart, gets no standing of its own. The turn
-opens with a fresh grant, against today's pause, consent, opt-in and limits. An assignment's mark
-runs only while the assignment may still spend. Until the assignments runtime binds that check,
-it runs only in the process that marked it.
+opens with a fresh grant, against today's pause, consent, opt-in and limits. An assignment's mark,
+fresh or recovered, runs only while the assignment store confirms it at hand-over
+(`bot-assignment-dispatch-authority.ts`): the mark's bot carries the assignment, names its current
+attempt and spends from its budget, and the assignment and every ancestor are open and within
+their deadlines. A replaced attempt, a closed or overdue assignment or parent, another bot's or
+another budget's mark, a mark from before attempts were recorded, and a store that can't be read
+all refuse the send before any spend opens.
 
 - **Yours:** `agentSession.send` marks a send as yours only when it carries your transport's
   provenance, and so does editing a queued card (the edited text). Send-now, Send all and Resume
@@ -104,7 +108,7 @@ it runs only in the process that marked it.
   answer under a rule), a bot's tidy-up, the avatar's wakes and a Mercury avatar's restart seed
   are unattended. They're admitted only while the profile may spend without you, and the mark
   names its profile, so one profile's work can't open another's turn. An assignment wake carries
-  its assignment id and budget reference. A reference that doesn't read as `usd-micros:<n>`
+  its assignment id, budget reference and attempt, all kept in the record (schema v3). A reference that doesn't read as `usd-micros:<n>`
   refuses the send.
 
 Unattended work on a profile whose owner can't meter, isn't opted in or has no limit stays
