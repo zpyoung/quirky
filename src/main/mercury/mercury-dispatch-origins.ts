@@ -26,6 +26,8 @@ export type MercuryUnattendedOrigin = {
   assignmentId: string | null
   /** The assignment's `usd-micros:<n>` budget, if it has one. */
   budgetRef: string | null
+  /** The assignment attempt the wake was sent for; an origin without one acts on no assignment. */
+  attempt?: number | null
 }
 
 export type MercuryDispatchOrigin = { kind: 'owner' } | MercuryUnattendedOrigin

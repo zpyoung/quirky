@@ -14,7 +14,7 @@ function trigger(row: BotAssignmentRow, title: string, text: string): BotAssignm
     askedBy: askerOf(row),
     itemId: row.itemId,
     text,
-    assignment: { assignmentId: row.assignmentId, budgetRef: row.budgetRef }
+    assignment: { assignmentId: row.assignmentId, budgetRef: row.budgetRef, attempt: row.attempt }
   }
 }
 
