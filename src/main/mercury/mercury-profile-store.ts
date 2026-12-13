@@ -12,6 +12,7 @@ const SCOPE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const STATE_FILE = 'quirky-store.json'
 const BACKUPS = 'backups'
 const KEPT_BACKUPS = 2
+const BACKUP_RECORD = '.quirky-backup.json'
 
 /** One Mercury profile: the Avatar, or one Bot by its immutable id, of one Quirky profile on one
  *  execution host. */
@@ -126,87 +127,139 @@ export type MercuryActivation =
   | { kind: 'open' }
   /** The release may migrate the store forward: snapshot it before the first start. */
   | { kind: 'upgrade'; fromSchema: number }
-  /** The store is newer than the release; the named pre-upgrade snapshot can be opened instead. */
-  | { kind: 'restore'; backup: string; schema: number }
-  /** Nothing this release can open exists; the store is kept untouched. */
-  | { kind: 'refuse'; storeSchema: number }
+  /** The store is newer than the release, or holds data no Quirky record describes; it is kept
+   *  untouched. An older snapshot is never swapped in by itself, since that drops newer work. */
+  | { kind: 'refuse'; storeSchema: number | null }
 
-type Backup = { name: string; schema: number }
+type Backup = { name: string; state: MercuryStoreState }
 
 /** What starting `manifest` on this store requires. Never opens a newer store with an older release. */
 export async function planMercuryActivation(
-  root: string,
+  paths: Pick<MercuryProfilePaths, 'root' | 'dataDir'>,
   manifest: Pick<MercuryManifest, 'profileSchema'>
 ): Promise<MercuryActivation> {
-  const state = await readMercuryStoreState(root)
+  const state = await readMercuryStoreState(paths.root)
   const range = manifest.profileSchema
   if (state === null) {
-    return { kind: 'open' }
+    return (await holdsProfileData(paths.dataDir))
+      ? { kind: 'refuse', storeSchema: null }
+      : { kind: 'open' }
   }
   if (profileSchemaOpens(range, state.storeSchema)) {
     return range.max > state.storeSchema
       ? { kind: 'upgrade', fromSchema: state.storeSchema }
       : { kind: 'open' }
   }
-  const backup = (await listBackups(root)).find(({ schema }) => profileSchemaOpens(range, schema))
-  return backup
-    ? { kind: 'restore', backup: backup.name, schema: backup.schema }
-    : { kind: 'refuse', storeSchema: state.storeSchema }
+  return { kind: 'refuse', storeSchema: state.storeSchema }
 }
 
-/** Copies the store aside while no owner runs it, keeping the newest few snapshots. */
+/** Copies the store aside while no owner runs it. A snapshot counts only once its record is inside
+ *  and it is renamed into place, so an interrupted copy is never restored or kept over a real one. */
 export async function backupMercuryStore(
   paths: MercuryProfilePaths,
   state: MercuryStoreState
 ): Promise<string> {
   const dir = join(paths.root, BACKUPS)
   await mkdir(dir, { recursive: true, mode: 0o700 })
-  const name = `${String(Date.now()).padStart(15, '0')}-schema-${state.storeSchema}`
+  const name = snapshotName(state)
   const staging = join(dir, `.${name}`)
   await cp(paths.dataDir, staging, { recursive: true, errorOnExist: true, verbatimSymlinks: true })
+  await writeFile(join(staging, BACKUP_RECORD), JSON.stringify(state), { mode: 0o600 })
   await rename(staging, join(dir, name))
-  await writeFile(join(dir, name, '.quirky-backup.json'), JSON.stringify(state), { mode: 0o600 })
-  const stale = (await listBackups(paths.root)).slice(KEPT_BACKUPS)
-  await Promise.all(
-    stale.map(({ name: old }) => rm(join(dir, old), { recursive: true, force: true }))
-  )
+  await pruneBackups(paths.root, name)
   return name
 }
 
-/** Puts a snapshot back as the store; the replaced data becomes a snapshot itself first. */
+/** Puts a complete snapshot back as the store. The snapshot is copied out before anything is
+ *  pruned, and the displaced store is kept as a snapshot; any failed step puts it back. */
 export async function restoreMercuryStore(
   paths: MercuryProfilePaths,
   backup: string,
-  schema: number,
-  runtimeVersion: string
+  restored: MercuryStoreState
 ): Promise<void> {
-  const current = await readMercuryStoreState(paths.root)
-  if (current) {
-    await backupMercuryStore(paths, current)
+  const source = (await listBackups(paths.root)).find(({ name }) => name === backup)
+  if (!source || source.state.storeSchema !== restored.storeSchema) {
+    throw new Error('That Mercury snapshot is incomplete or no longer kept; nothing was changed.')
   }
-  const source = join(paths.root, BACKUPS, backup)
+  const displacedState = await readMercuryStoreState(paths.root)
   const staging = join(paths.root, `.restore-${randomUUID()}`)
-  await cp(source, staging, { recursive: true, errorOnExist: true, verbatimSymlinks: true })
-  await rm(join(staging, '.quirky-backup.json'), { force: true })
-  const replaced = join(paths.root, `.replaced-${randomUUID()}`)
-  await rename(paths.dataDir, replaced)
-  await rename(staging, paths.dataDir)
-  await rm(replaced, { recursive: true, force: true })
-  await writeMercuryStoreState(paths.root, { storeSchema: schema, runtimeVersion })
+  const displaced = join(paths.root, `.displaced-${randomUUID()}`)
+  await cp(join(paths.root, BACKUPS, backup), staging, {
+    recursive: true,
+    errorOnExist: true,
+    verbatimSymlinks: true
+  })
+  await rm(join(staging, BACKUP_RECORD), { force: true })
+  await rename(paths.dataDir, displaced)
+  try {
+    await rename(staging, paths.dataDir)
+    await writeMercuryStoreState(paths.root, restored)
+  } catch (error) {
+    await rm(paths.dataDir, { recursive: true, force: true })
+    await rename(displaced, paths.dataDir)
+    if (displacedState) {
+      await writeMercuryStoreState(paths.root, displacedState)
+    }
+    await rm(staging, { recursive: true, force: true })
+    throw error
+  }
+  // the displaced store is kept, never deleted: it may hold work newer than the snapshot
+  const keptName = displacedState ? snapshotName(displacedState) : `unrecorded-${Date.now()}`
+  if (displacedState) {
+    await writeFile(join(displaced, BACKUP_RECORD), JSON.stringify(displacedState), { mode: 0o600 })
+  }
+  await rename(displaced, join(paths.root, BACKUPS, keptName))
+  await pruneBackups(paths.root, keptName)
 }
 
 export async function listMercuryBackups(root: string): Promise<string[]> {
   return (await listBackups(root)).map(({ name }) => name)
 }
 
+function snapshotName(state: MercuryStoreState): string {
+  // the random part keeps two snapshots taken in one millisecond apart
+  const unique = randomUUID().slice(0, 8)
+  return `${String(Date.now()).padStart(15, '0')}-${unique}-schema-${state.storeSchema}`
+}
+
+/** Keeps the newest snapshots and always `kept`, the one just written. */
+async function pruneBackups(root: string, kept: string): Promise<void> {
+  const others = (await listBackups(root)).filter(({ name }) => name !== kept)
+  const stale = others.slice(KEPT_BACKUPS - 1)
+  await Promise.all(
+    stale.map(({ name }) => rm(join(root, BACKUPS, name), { recursive: true, force: true }))
+  )
+}
+
+/** Complete snapshots only, newest first: a name, a record inside, and the two agreeing. */
 async function listBackups(root: string): Promise<Backup[]> {
-  const names = await readdir(join(root, BACKUPS)).catch(() => [] as string[])
-  return names
-    .flatMap((name) => {
-      const match = /^[0-9]{15}-schema-([0-9]+)$/.exec(name)
-      return match ? [{ name, schema: Number(match[1]) }] : []
+  const names: string[] = await readdir(join(root, BACKUPS)).catch(() => [])
+  const backups = await Promise.all(
+    names.map(async (name): Promise<Backup | null> => {
+      const match = /^[0-9]{15}-[0-9a-f]{8}-schema-([0-9]+)$/.exec(name)
+      if (!match) {
+        return null
+      }
+      const text = await readFile(join(root, BACKUPS, name, BACKUP_RECORD), 'utf8').catch(
+        () => null
+      )
+      const parsed = text === null ? null : storeStateSchema.safeParse(parseJson(text))
+      return parsed?.success && parsed.data.storeSchema === Number(match[1])
+        ? { name, state: parsed.data }
+        : null
     })
+  )
+  return backups
+    .filter((backup): backup is Backup => backup !== null)
     .sort((a, b) => b.name.localeCompare(a.name))
+}
+
+/** Whether the data folder holds anything beyond the settings Quirky seeds. */
+async function holdsProfileData(dataDir: string): Promise<boolean> {
+  const names: string[] = await readdir(dataDir).catch((error: NodeJS.ErrnoException) =>
+    error.code === 'ENOENT' ? [] : Promise.reject(error)
+  )
+  return names.some((name) => name !== 'agent-settings.json')
 }
 
 function parseJson(text: string): unknown {

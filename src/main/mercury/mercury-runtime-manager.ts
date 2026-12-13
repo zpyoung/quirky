@@ -4,6 +4,7 @@
 
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { withFileTransactionLock } from '../file-transaction-lock'
 import {
   Lease,
   MercuryRuntimeUnavailableError,
@@ -82,6 +83,7 @@ const DEFAULTS = {
   crashLoopWindowMs: 5 * 60_000
 }
 const QUIT_DRAIN_GRACE_MS = 12_000
+const ACTIVATION_LOCK = 'activation'
 
 export class MercuryRuntimeManager {
   private readonly entries = new Map<string, Entry>()
@@ -190,6 +192,11 @@ export class MercuryRuntimeManager {
     this.blocked = message
     try {
       await this.drainAll(reason, this.options.drainGraceMs)
+      if (this.anyOwnerAlive()) {
+        throw new Error(
+          'Mercury did not confirm it stopped, so its files were left in place. Try again.'
+        )
+      }
       await work()
     } finally {
       this.blocked = this.blocked === message ? null : this.blocked
@@ -200,6 +207,10 @@ export class MercuryRuntimeManager {
   async shutdown(): Promise<void> {
     this.blocked = 'Quirky is quitting.'
     await this.drainAll('quit', Math.min(this.options.drainGraceMs, QUIT_DRAIN_GRACE_MS))
+  }
+
+  private anyOwnerAlive(): boolean {
+    return [...this.entries.values()].some((entry) => entry.running?.handle.running === true)
   }
 
   private async drainAll(reason: MercuryRetirementReason, graceMs: number): Promise<void> {
@@ -218,22 +229,38 @@ export class MercuryRuntimeManager {
     return lease
   }
 
+  /** One activation per profile across every Quirky process on this host; a held lock is
+   *  another process activating it, which this run leaves alone. */
   private async launch(entry: Entry): Promise<RunningOwner> {
-    // before any change to the store: another live owner, or one that can't be ruled out, keeps it
+    try {
+      return await withFileTransactionLock(
+        join(entry.paths.root, ACTIVATION_LOCK),
+        () => this.activate(entry),
+        { retries: 0 }
+      )
+    } catch (error) {
+      if (isLockHeld(error)) {
+        throw profileInUse()
+      }
+      throw error
+    }
+  }
+
+  private async activate(entry: Entry): Promise<RunningOwner> {
+    // checked inside the lock and before any change to the store
     await this.requireProfileFree(entry)
     const release = await this.chooseRelease(entry)
-    const activation = await planMercuryActivation(entry.paths.root, release.manifest)
+    const activation = await planMercuryActivation(entry.paths, release.manifest)
     if (activation.kind === 'refuse') {
       this.setFault(
-        `Mercury ${release.version} can't open this profile's data, which a newer release upgraded. Quirky kept the data unchanged.`
+        activation.storeSchema === null
+          ? "This profile holds Mercury data Quirky has no record of, so Quirky won't open it. Quirky kept the data unchanged."
+          : `Mercury ${release.version} can't open this profile's data, which a newer release upgraded. Quirky kept the data unchanged.`
       )
       throw new MercuryRuntimeUnavailableError(
         'store-incompatible',
-        "This Mercury release can't open data a newer release upgraded."
+        "This Mercury release can't safely open this profile's data."
       )
-    }
-    if (activation.kind === 'restore') {
-      await restoreMercuryStore(entry.paths, activation.backup, activation.schema, release.version)
     }
     const previous = await readMercuryStoreState(entry.paths.root)
     const backedUp =
@@ -252,12 +279,7 @@ export class MercuryRuntimeManager {
       // a release that can't become ready is rolled back, with the store it may have migrated
       this.failedVersions.add(release.version)
       if (backedUp && previous) {
-        await restoreMercuryStore(
-          entry.paths,
-          backedUp,
-          previous.storeSchema,
-          previous.runtimeVersion
-        )
+        await restoreMercuryStore(entry.paths, backedUp, previous)
       } else if (previous) {
         await writeMercuryStoreState(entry.paths.root, previous)
       }
@@ -385,7 +407,7 @@ export class MercuryRuntimeManager {
     if (owner.idleTimer) {
       clearTimeout(owner.idleTimer)
     }
-    this.retireAll(owner, reason)
+    // fenced before any retirement listener runs, so a reacquire from one waits for this drain
     entry.stopping = owner.handle
       .drain(graceMs)
       .then((outcome) => {
@@ -396,12 +418,15 @@ export class MercuryRuntimeManager {
       .catch((error: unknown) => console.warn('[mercury] drain failed:', describe(error)))
       .finally(() => {
         entry.stopping = null
-        if (entry.running === owner) {
+        // an owner still running was not proven stopped; it keeps the profile marked in use
+        if (entry.running === owner && !owner.handle.running) {
           entry.running = null
         }
         this.notify()
       })
-    return entry.stopping
+    const stopping = entry.stopping
+    this.retireAll(owner, reason)
+    return stopping
   }
 
   private retireAll(owner: RunningOwner, reason: MercuryRetirementReason): void {
@@ -435,15 +460,12 @@ export class MercuryRuntimeManager {
   /** Refuses, without touching the profile, while a process this run did not start may own it.
    *  Quirky never signals such a process: its pid can't be authenticated. */
   private async requireProfileFree(entry: Entry): Promise<void> {
-    if (entry.running?.handle.running) {
-      return
-    }
-    const owner = await (this.deps.probeOwner ?? probeProfileOwner)(entry.paths.dataDir)
+    // an owner of ours whose drain was not confirmed may still hold the profile
+    const owner = entry.running?.handle.running
+      ? 'in-use'
+      : await (this.deps.probeOwner ?? probeProfileOwner)(entry.paths.dataDir)
     if (owner === 'in-use') {
-      throw new MercuryRuntimeUnavailableError(
-        'profile-in-use',
-        'Another Mercury process is using this profile, such as one from another Quirky. Quit it or wait for it to stop, then try again.'
-      )
+      throw profileInUse()
     }
   }
 
@@ -488,6 +510,17 @@ export class MercuryRuntimeManager {
       listener()
     }
   }
+}
+
+function profileInUse(): MercuryRuntimeUnavailableError {
+  return new MercuryRuntimeUnavailableError(
+    'profile-in-use',
+    'Another Mercury process is using this profile, such as one from another Quirky. Quit it or wait for it to stop, then try again.'
+  )
+}
+
+function isLockHeld(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ELOCKED'
 }
 
 function describe(error: unknown): string {

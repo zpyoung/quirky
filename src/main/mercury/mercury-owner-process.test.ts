@@ -26,9 +26,11 @@ afterEach(async () => {
 })
 
 // short root: the control socket path must stay under the platform's sun_path limit
-async function rig(mode = 'ok') {
-  const root = await mkdtemp(join(tmpdir(), 'qm-'))
-  roots.push(root)
+async function rig(mode = 'ok', nested = '') {
+  const base = await mkdtemp(join(tmpdir(), 'qm-'))
+  roots.push(base)
+  const root = join(base, nested)
+  await mkdir(root, { recursive: true })
   const binary = join(root, 'hermes-gateway')
   await writeFile(binary, `#!/bin/sh\nexec '${process.execPath}' '${FAKE_GATEWAY}' "$@"\n`)
   await chmod(binary, 0o755)
@@ -179,6 +181,23 @@ describe('MercuryOwnerProcess', () => {
     const error = await startFailure({ ...launch, startupTimeoutMs: 500 })
     expect(error.failure).toBe('timeout')
     expect(Date.now() - started).toBeLessThan(12_000)
+  })
+})
+
+describe('a profile under a long data folder', () => {
+  it('is supervised through the control socket pointer when the path exceeds sun_path', async () => {
+    // shaped like ~/Library/Application Support/Quirky/mercury/<key>/data on a long user name
+    const nested = join('Library', 'Application Support', 'Quirky', 'mercury', 'a'.repeat(48))
+    const { launch } = await rig('ok', nested)
+    expect(Buffer.byteLength(join(launch.dataDir, 'gateway.sock'))).toBeGreaterThan(104)
+    const owner = await MercuryOwnerProcess.start(launch)
+    owners.push(owner)
+    await expect(owner.mintSessionTicket()).resolves.toMatchObject({
+      instanceId: owner.identity.instanceId
+    })
+    await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('in-use')
+    await expect(owner.drain(1_000)).resolves.toBe('drained')
+    await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('none')
   })
 })
 

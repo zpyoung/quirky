@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { lock } from 'proper-lockfile'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MercuryOwnerStartError,
@@ -65,6 +66,10 @@ class FakeOwner implements MercuryOwnerHandle {
   readonly exited: Promise<MercuryOwnerExit>
   running = true
   readonly drains: number[] = []
+  /** Set to make drain fail without the process exiting: an unconfirmed stop. */
+  drainFails = false
+  /** Set to hold the next ticket mint until resolved. */
+  mintGate: Promise<void> | null = null
   private settle: (exit: MercuryOwnerExit) => void = () => {}
 
   constructor(
@@ -82,6 +87,7 @@ class FakeOwner implements MercuryOwnerHandle {
   }
 
   async mintSessionTicket() {
+    await this.mintGate
     return {
       ticket: 'one-use',
       instanceId: this.identity.instanceId,
@@ -92,6 +98,9 @@ class FakeOwner implements MercuryOwnerHandle {
 
   async drain(graceMs: number): Promise<'drained'> {
     this.drains.push(graceMs)
+    if (this.drainFails) {
+      throw new Error('drain refused')
+    }
     this.exit(0)
     return 'drained'
   }
@@ -346,6 +355,64 @@ describe('MercuryRuntimeManager', () => {
     expect(manager.describe().fault).toBeNull()
     probe.owner = 'none'
     expect(await reasonOf(manager.acquire(AVATAR))).toBe('acquired')
+  })
+
+  it('makes a reacquire from a retirement listener wait for the drain, not race it', async () => {
+    const { manager, owners, pin } = await rig()
+    const lease = await manager.acquire(AVATAR)
+    const reacquired: { version: Promise<string> | null } = { version: null }
+    lease.onRetired(() => {
+      reacquired.version = manager.acquire(AVATAR).then((next) => next.runtimeVersion)
+    })
+    await pin(manifest('2.0.0'))
+    await manager.activateInstalledRelease()
+    expect(await reacquired.version).toBe('2.0.0')
+    expect(owners).toHaveLength(2)
+    expect(owners[0]?.running).toBe(false)
+  })
+
+  it('leaves activation to another Quirky process holding the profile lock', async () => {
+    const { manager, startOwner, paths } = await rig()
+    await mkdir(paths(AVATAR).root, { recursive: true })
+    const release = await lock(join(paths(AVATAR).root, 'activation'), { realpath: false })
+    try {
+      expect(await reasonOf(manager.acquire(AVATAR))).toBe('profile-in-use')
+      expect(startOwner).not.toHaveBeenCalled()
+    } finally {
+      await release()
+    }
+    expect(await reasonOf(manager.acquire(AVATAR))).toBe('acquired')
+  })
+
+  it('keeps files and the profile in place when a drain is not confirmed', async () => {
+    const { manager, owners, startOwner } = await rig()
+    await manager.acquire(AVATAR)
+    const owner = owners[0]
+    if (!owner) {
+      throw new Error('no owner started')
+    }
+    owner.drainFails = true
+    const work = vi.fn(async () => {})
+    await expect(manager.withOwnersStopped('removed', work)).rejects.toThrow(/did not confirm/)
+    expect(work).not.toHaveBeenCalled()
+    expect(await reasonOf(manager.acquire(AVATAR))).toBe('profile-in-use')
+    expect(startOwner).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a ticket whose lease was released while it was being minted', async () => {
+    const { manager, owners } = await rig()
+    const lease = await manager.acquire(AVATAR)
+    let open = (): void => {}
+    const owner = owners[0]
+    if (owner) {
+      owner.mintGate = new Promise((resolve) => {
+        open = () => resolve()
+      })
+    }
+    const minted = reasonOf(lease.mintPrivateTicket())
+    lease.release()
+    open()
+    expect(await minted).toBe('stopping')
   })
 
   it('starts nothing without a signed pin', async () => {

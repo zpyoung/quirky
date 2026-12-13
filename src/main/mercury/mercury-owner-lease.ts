@@ -108,8 +108,8 @@ export class Lease implements MercuryOwnerLease {
       )
     }
     const ticket = await this.owner.handle.mintSessionTicket()
-    // a retirement during the mint fences the ticket too
-    if (this.retired || ticket.instanceId !== this.instanceId) {
+    // a retirement or release during the mint fences the ticket too
+    if (this.retired || this.released || ticket.instanceId !== this.instanceId) {
       throw new MercuryRuntimeUnavailableError(
         'stopping',
         'This Mercury owner no longer serves the lease.'

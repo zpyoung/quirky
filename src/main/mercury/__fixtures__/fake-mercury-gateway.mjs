@@ -3,7 +3,7 @@
 // supervision tests. Its behaviour comes from `<data-dir>/fake-mode`, since the owner's environment
 // is sanitized; what it observed is written to `<data-dir>/fake-observed.json`.
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { join } from 'node:path'
@@ -109,8 +109,15 @@ if (mode === 'hang') {
   await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve))
   const { port } = http.address()
   const origin = `http://127.0.0.1:${port}`
-  const socketPath = join(dataDir, 'gateway.sock')
-  rmSync(socketPath, { force: true })
+  // like the fork: a home too long for sun_path binds in a short private folder behind a pointer
+  const directSocket = join(dataDir, 'gateway.sock')
+  const pointer = join(dataDir, 'gateway.sock.path')
+  const socketPath =
+    Buffer.byteLength(directSocket) >= 100
+      ? join(mkdtempSync('/tmp/qmf-'), 'control.sock')
+      : directSocket
+  rmSync(directSocket, { force: true })
+  rmSync(pointer, { force: true })
   const control = createNetServer((connection) => {
     let buffer = ''
     connection.setEncoding('utf8')
@@ -170,6 +177,9 @@ if (mode === 'hang') {
     })
   })
   await new Promise((resolve) => control.listen(socketPath, resolve))
+  if (socketPath !== directSocket) {
+    writeFileSync(pointer, socketPath)
+  }
   const host = mode === 'non-loopback' ? '0.0.0.0' : '127.0.0.1'
   process.stdout.write(
     `${JSON.stringify({
