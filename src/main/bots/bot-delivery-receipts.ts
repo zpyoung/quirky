@@ -1,4 +1,5 @@
 import type { AgentJournalSubmission } from '../../shared/agent-session-journal-types'
+import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import type { BotReceiptLookup } from './bot-delivery-attempt'
 
@@ -25,10 +26,7 @@ export function botReceiptFromJournal(
       }
     }
   }
-  if (
-    mercury?.state === 'terminal' &&
-    ((mercury.outcome ?? '').startsWith('rejected:') || mercury.outcome === 'not_sent')
-  ) {
+  if (mercury && mercuryAdmissionProvablyUnsent(mercury)) {
     return { state: 'absent' }
   }
   if (submission === undefined) {

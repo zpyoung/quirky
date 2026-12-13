@@ -213,6 +213,7 @@ CREATE TABLE bot_deliveries (
   source TEXT NOT NULL,
   lane TEXT NOT NULL,
   trigger_json TEXT NOT NULL,
+  input_hash TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL CHECK (state IN
     ('ready', 'retry', 'leased', 'dispatching', 'accepted', 'unknown', 'dead', 'cancelled')),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),

@@ -109,6 +109,8 @@ export class MercuryProfileSpending {
     budget: MercuryTurnBudget | null
   ): MercurySubmissionSpend {
     const profileKey = this.deps.profileKey(slot)
+    // a second turn on a profile running on the shared window is refused now, before it is sent
+    this.deps.gate.assertTurnFree(profileKey, turnKey)
     return mercurySpendTurn({
       ledger: this.deps.ledger,
       gate: this.deps.gate,

@@ -87,6 +87,7 @@ export function mercurySpendTurn(context: MercurySpendTurnContext): MercurySubmi
     try {
       closeWindow ??= context.gate.openOwnerTurn(profileKey, context.turnKey)
     } catch {
+      // another turn took the window after this one was opened
       return { refused: 'attribution-mismatch' }
     }
     return { token: null }

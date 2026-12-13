@@ -357,6 +357,9 @@ describe('sessions, submissions and receipts', () => {
       id,
       id
     ])
+    await expect(chat.submit('A different wake.', { submissionId: id })).rejects.toThrow(
+      'already names a different message'
+    )
     expect(session.admissions).toHaveLength(1)
     expect(chat.admissions().filter((entry) => entry.submissionId === id)).toHaveLength(1)
     expect(await r.client.recordedAdmissions('chat-1')).toEqual(chat.admissions())

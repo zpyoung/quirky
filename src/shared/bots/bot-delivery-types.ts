@@ -62,17 +62,3 @@ export type BotDeliveryView = {
 
 /** Automatic attempts before a delivery stops and asks you. */
 export const BOT_DELIVERY_MAX_ATTEMPTS = 5
-
-/**
- * The host operation id of one attempt. Each attempt gets its own so a refused one is never
- * replayed, and all share the delivery's submission id so Mercury sees one effect.
- */
-export function botDeliveryOperationId(submissionId: string, attempt: number): string {
-  return `${submissionId}~${attempt}`
-}
-
-/** The effect key an attempt's operation id carries, or the id itself when it has none. */
-export function botDeliveryEffectKey(clientMessageId: string): string {
-  const at = clientMessageId.lastIndexOf('~')
-  return at > 0 ? clientMessageId.slice(0, at) : clientMessageId
-}

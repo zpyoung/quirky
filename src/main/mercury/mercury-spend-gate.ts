@@ -61,6 +61,14 @@ export class LedgerSpendGate implements MercurySpendGate {
     }
   }
 
+  /** Throws `MercuryTurnBusyError` when a different turn holds the profile's window now. */
+  assertTurnFree(profileKey: string, turnKey: string): void {
+    const open = this.turns.get(profileKey)
+    if (open && open.turnKey !== turnKey) {
+      throw new MercuryTurnBusyError()
+    }
+  }
+
   closeProfile(profileKey: string): void {
     this.turns.delete(profileKey)
   }

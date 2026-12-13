@@ -28,7 +28,7 @@ import { newMercuryAdmission, type MercuryStoredAdmission } from './mercury-sess
 import { BotDatabase } from '../bots/bot-database'
 import { botReceiptFromJournal } from '../bots/bot-delivery-receipts'
 import { BotDeliveryStore } from '../bots/bot-delivery-store'
-import { botDeliveryOperationId } from '../../shared/bots/bot-delivery-types'
+import { botDeliveryOperationId } from '../bots/bot-delivery-ids'
 import { mercurySubmissionIdFor } from '../mercury-supervisor/mercury-supervisor-receipts'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY
@@ -405,7 +405,9 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       try {
         const deliveries = new BotDeliveryStore(database)
         const row = dispatchingDelivery(deliveries, 'wait:lost-answer')
-        const submissionId = mercurySubmissionIdFor(botDeliveryOperationId(row.submissionId, 1))
+        const submissionId = mercurySubmissionIdFor(
+          botDeliveryOperationId(row.submissionId, Date.now())
+        )
         const sessions = await relayed.client(DELIVERY_REF)
         const chat = await sessions.chat('bot-delivery', { title: 'Bot delivery', cwd: workspace })
         const effectsBefore = model.forScenario('slow').length
@@ -472,7 +474,9 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       // the process recorded the submission, then died before it reached a socket
       const file = join(paths.root, 'quirky-sessions.json')
       const saved = JSON.parse(await readFile(file, 'utf8'))
-      const submissionId = mercurySubmissionIdFor(botDeliveryOperationId('bdlv_ci_unsent', 1))
+      const submissionId = mercurySubmissionIdFor(
+        botDeliveryOperationId('bdlv_ci_unsent', Date.now())
+      )
       saved.sessions['bot-unsent'].admissions.push(
         newMercuryAdmission(text, Date.now(), submissionId)
       )

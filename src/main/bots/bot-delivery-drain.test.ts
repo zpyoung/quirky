@@ -7,7 +7,7 @@ import type { BotDefinition } from '../../shared/bots/bot-types'
 import type { MercuryProfileBlock } from '../../shared/mercury-profiles'
 import { BotDatabase } from './bot-database'
 import type { BotReceiptLookup } from './bot-delivery-attempt'
-import { botDeliveryView } from './bot-delivery-store'
+import { botDeliveryView } from './bot-delivery-rows'
 import type { BotMercuryPort } from './bot-mercury-admission'
 import { BotRuntime } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
@@ -32,7 +32,7 @@ function botDefinition(id: string, patch: Partial<BotDefinition> = {}): BotDefin
   }
 }
 
-type Behavior = 'ok' | 'reject' | 'hang' | 'admit-then-hang'
+type Behavior = 'ok' | 'reject' | 'hang' | 'admit-then-hang' | 'busy'
 
 /**
  * A deterministic host: it records each chat it launched and each send it took, as the host's
@@ -77,8 +77,12 @@ class FakeHost {
         return { tabId: null }
       },
       send: async (sessionId: string, _text: string, _before?: () => void, op?: string) => {
-        if (!this.launched.has(sessionId)) {
+        const bot = this.launched.get(sessionId)
+        if (bot === undefined) {
           return false
+        }
+        if (this.behavior.get(bot) === 'busy') {
+          return 'busy' as const
         }
         if (op !== undefined) {
           this.sentOps.add(op)
@@ -532,14 +536,84 @@ describe('Mercury admission', () => {
       ok: false,
       reason: 'unattended-unmetered'
     })
-    const runtime = new MeteredTestRuntime(deps({ mercury: port }))
+    const committed: string[] = []
+    const runtime = new MeteredTestRuntime({
+      ...deps({ mercury: port }),
+      deliveryBudget: {
+        reserve: () => ({ ok: true }),
+        commit: (admission) => committed.push(admission.receipt.kind),
+        release: () => {}
+      }
+    })
     addBot(botDefinition('bot-m'))
     addReminder('bot-m', 'r1', now)
     await scheduler(runtime).tick()
     const [accepted] = runtime.deliveries.list('bot-m', ['accepted'])
     expect(accepted?.receipt).toMatchObject({ kind: 'mercury', admissionId: 'adm-1' })
+    expect(Object.isFrozen(runtime.deliveries.admissionContext(accepted?.id ?? ''))).toBe(true)
+    expect(committed).toEqual(['mercury'])
     expect(store.usage('bot-m').wakes).toBe(1)
     expect(refusals).toEqual([])
+  })
+
+  it('fails closed on unattended metered work when no budget can hold it', async () => {
+    class AdmittingRuntime extends BotRuntime {
+      override admits() {
+        return { ok: true } as const
+      }
+    }
+    const runtime = new AdmittingRuntime(
+      deps({
+        mercury: { engine: () => 'mercury', blocked: () => null, refused: () => {} }
+      })
+    )
+    addBot(botDefinition('bot-m'))
+    addReminder('bot-m', 'r1', now)
+    await scheduler(runtime).tick()
+    expect(runtime.deliveries.list('bot-m')).toMatchObject([
+      { state: 'retry', attempts: 0, reason: 'refused:unmetered' }
+    ])
+    expect(host.launched.size).toBe(0)
+  })
+
+  it('gives the attempt back when the profile’s one turn is busy, and sends once it ends', async () => {
+    const runtime = makeRuntime()
+    const pass = scheduler(runtime)
+    addBot(botDefinition('bot-a'))
+    const home = await runtime.deliver({
+      botId: 'bot-a',
+      kind: 'home',
+      title: 'Home',
+      askedBy: 'owner',
+      text: 'Start'
+    })
+    store.saveWait({
+      id: 'w-home',
+      botId: 'bot-a',
+      itemId: null,
+      chatId: home?.id ?? null,
+      kind: 'reminder',
+      note: 'Follow up',
+      dueAt: now,
+      expiryOnly: false,
+      state: 'pending',
+      createdAt: now,
+      firedAt: null
+    })
+    host.behavior.set('bot-a', 'busy')
+    await pass.tick()
+    const [held] = runtime.deliveries.list('bot-a')
+    expect(held).toMatchObject({
+      state: 'retry',
+      attempts: 0,
+      reason: 'refused:mercury-turn-busy',
+      sessionId: null
+    })
+    host.behavior.set('bot-a', 'ok')
+    now += 16 * TICK_MS
+    await pass.tick()
+    expect(runtime.deliveries.get(held?.id ?? '')).toMatchObject({ state: 'accepted', attempts: 1 })
+    expect(host.sentOps.size).toBe(1)
   })
 
   it('waits on a spending gate without spending an attempt, and commits it with the receipt', async () => {
@@ -549,7 +623,7 @@ describe('Mercury admission', () => {
       ...deps(),
       deliveryBudget: {
         reserve: () => (open ? { ok: true } : { ok: false, reason: 'budget-exhausted' }),
-        commit: (row, receipt) => committed.push(`${row.id}:${receipt.kind}`),
+        commit: (admission) => committed.push(`${admission.deliveryId}:${admission.receipt.kind}`),
         release: () => {}
       }
     })

@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
+import type { BotDeliveryReceipt } from '../../shared/bots/bot-delivery-types'
+import { botDeliveryOperationId } from './bot-delivery-ids'
 import {
-  botDeliveryOperationId,
-  type BotDeliveryReceipt
-} from '../../shared/bots/bot-delivery-types'
-import type {
-  BotDeliverOutcome,
-  BotDeliveryAttempt,
-  BotReceiptLookup
+  BotTurnBusyError,
+  type BotDeliverOutcome,
+  type BotDeliveryAttempt,
+  type BotReceiptLookup
 } from './bot-delivery-attempt'
-import type { BotDeliveryRow, BotDeliveryStore } from './bot-delivery-store'
+import type { BotDeliveryRow } from './bot-delivery-rows'
+import type { BotAdmissionContext, BotDeliveryStore } from './bot-delivery-store'
 import type { BotTrigger } from './bot-trigger-queue'
 
 /** How long one attempt may hold the drain before it moves on and leaves the attempt unknown. */
@@ -27,7 +27,9 @@ const REFUSED_PREFIX = 'refused:'
  */
 export type BotDeliveryBudget = {
   reserve(row: BotDeliveryRow): { ok: true } | { ok: false; reason: string; retryAt?: number }
-  commit(row: BotDeliveryRow, receipt: BotDeliveryReceipt): void
+  /** Binds the hold to what was admitted; it charges nothing, since cost is metered per request. */
+  commit(admission: BotAdmissionContext): void
+  /** Frees the hold of a delivery that provably sent nothing; keyed by `row.id` and idempotent. */
   release(row: BotDeliveryRow): void
 }
 
@@ -36,6 +38,8 @@ export type BotDeliveryRuntime = {
   readonly deliveries: BotDeliveryStore
   isRunnable(botId: string): boolean
   admits(trigger: BotTrigger, notify: boolean): { ok: true } | { ok: false; reason: string }
+  /** Whether the trigger would spend unattended on a metered engine: without a budget it waits. */
+  meteringRequired(trigger: BotTrigger): boolean
   deliverAttempt(trigger: BotTrigger, attempt: BotDeliveryAttempt): Promise<BotDeliverOutcome>
   /** What the host can prove about a send, or null when it can't be asked. */
   receipt(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup> | null
@@ -121,6 +125,7 @@ export class BotDeliveryDrain {
         continue
       }
       if (row.state === 'leased') {
+        this.deps.budget?.release(row)
         this.store.fail(row, 'interrupted')
       } else {
         await this.reconcile(row)
@@ -215,7 +220,13 @@ export class BotDeliveryDrain {
     if (row === null || trigger == null) {
       return
     }
-    const reserved = this.deps.budget?.reserve(row) ?? { ok: true }
+    const budget = this.deps.budget
+    // fail closed: unattended metered work with no budget to hold it never goes out
+    const reserved = budget
+      ? budget.reserve(row)
+      : this.deps.runtime.meteringRequired(trigger)
+        ? ({ ok: false, reason: 'unmetered' } as const)
+        : ({ ok: true } as const)
     if (!reserved.ok) {
       this.store.defer(
         row,
@@ -227,7 +238,7 @@ export class BotDeliveryDrain {
     this.inflight.add(row.botId)
     const work = this.deps.runtime
       .deliverAttempt(trigger, {
-        operationId: botDeliveryOperationId(row.submissionId, row.attempts + 1),
+        operationId: botDeliveryOperationId(row.submissionId, this.now()),
         dispatching: (sessionId, clientMessageId) =>
           this.store.dispatching(row, sessionId, clientMessageId)
       })
@@ -260,6 +271,7 @@ export class BotDeliveryDrain {
     if (current.state === 'dispatching') {
       this.store.markUnknown(current, 'timed-out')
     } else if (current.state === 'leased') {
+      this.deps.budget?.release(current)
       this.store.fail(current, 'timed-out')
     }
   }
@@ -289,11 +301,11 @@ export class BotDeliveryDrain {
         return
       case 'deferred':
         this.deps.budget?.release(row)
-        this.store.defer(row, 'paused', this.now())
+        this.store.refuse(row, 'paused', this.now())
         return
       case 'refused':
         this.deps.budget?.release(row)
-        this.store.defer(
+        this.store.refuse(
           row,
           `${REFUSED_PREFIX}${outcome.reason}`,
           this.now() + BOT_DELIVERY_REFUSAL_RECHECK_MS
@@ -305,6 +317,11 @@ export class BotDeliveryDrain {
   private async failed(row: BotDeliveryRow, error: unknown): Promise<void> {
     const current = this.store.get(row.id)
     if (current === null || current.epoch !== row.epoch) {
+      return
+    }
+    if (error instanceof BotTurnBusyError && current.state !== 'unknown') {
+      this.deps.budget?.release(row)
+      this.store.refuse(current, `${REFUSED_PREFIX}mercury-turn-busy`, this.now() + 60_000)
       return
     }
     this.warn('a bot delivery failed', { botId: row.botId, error: errorText(error) })
@@ -336,7 +353,10 @@ export class BotDeliveryDrain {
   private accept(row: BotDeliveryRow, receipt: BotDeliveryReceipt, charge: () => void): void {
     this.store.accept(row, receipt, () => {
       charge()
-      this.deps.budget?.commit(row, receipt)
+      const admission = this.store.admissionContext(row.id)
+      if (admission !== null) {
+        this.deps.budget?.commit(admission)
+      }
     })
   }
 

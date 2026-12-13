@@ -1,5 +1,5 @@
 import type { BotReviewSource } from '../../shared/bots/bot-review'
-import { BOT_CHAT_IDLE_MS, BOT_ITEM_REWAKE_CAP } from '../../shared/bots/bot-limits'
+import { BOT_ITEM_REWAKE_CAP } from '../../shared/bots/bot-limits'
 import type {
   BotChannelThread,
   BotChat,
@@ -7,7 +7,6 @@ import type {
   BotItem,
   BotSessionRole
 } from '../../shared/bots/bot-types'
-import { retireIdleBotChat } from './bot-idle-chats'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
 import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
@@ -18,7 +17,8 @@ import { BotHomeFiles, type BotHome } from './bot-home'
 import { reviewWakeFence, type ReviewWakeFence } from './bot-review-chat-admission'
 import type { BotStore } from './bot-store'
 import type { BotTrigger } from './bot-trigger-queue'
-import { BotDeliveryStore, type BotDeliveryRow } from './bot-delivery-store'
+import type { BotDeliveryRow } from './bot-delivery-rows'
+import { BotDeliveryStore } from './bot-delivery-store'
 import type {
   BotDeliverOutcome,
   BotDeliveryAttempt,
@@ -30,9 +30,15 @@ import {
   type BotChatAgent,
   type BotMercuryPort
 } from './bot-mercury-admission'
-import { admitBotTrigger, chargeBotWake, chargeRecoveredBotWake } from './bot-delivery-charge'
+import {
+  admitBotTrigger,
+  botTriggerNeedsMetering,
+  chargeBotWake,
+  chargeRecoveredBotWake
+} from './bot-delivery-charge'
 import { runBotToolFree } from './bot-tool-free-run'
 import { newBotChatSeed } from './bot-chat-seed'
+import { prepareTriggerChat, triggerChat } from './bot-chat-routing'
 import { botSessionRole } from './bot-session-role'
 import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
 
@@ -50,15 +56,18 @@ export type BotChatLauncher = {
     title: string
     beforePrompt?: () => void
     agent?: BotChatAgent
+    /** The host operation id a Mercury chat's first prompt goes out under. */
+    operationId?: string
   }): Promise<{ tabId: string | null }>
   /** A host turn into a running or idle chat, queued behind its current turn. A retry under the
-   *  same `operationId` is answered from the host's record instead of being sent again. */
+   *  same `operationId` is answered from the host's record instead of being sent again. `busy`:
+   *  the Mercury profile's one-turn gate refused it before anything was submitted. */
   send(
     sessionId: string,
     text: string,
     beforeRun?: () => void,
     operationId?: string
-  ): Promise<boolean>
+  ): Promise<boolean | 'busy'>
   /** What the host, and Mercury for a Mercury chat, can prove about one send; null asks about the
    *  chat's first prompt. Absent, every interrupted send is held as unknown. */
   receipt?(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup>
@@ -266,6 +275,10 @@ export class BotChats {
     return admitBotTrigger(this.deps.mercury, trigger, notify)
   }
 
+  meteringRequired(trigger: BotTrigger): boolean {
+    return botTriggerNeedsMetering(this.deps.mercury, trigger)
+  }
+
   private chargeWake(botId: string, rewakeItemId: string | null): void {
     chargeBotWake(this.deps.store, botId, rewakeItemId, () => this.now())
   }
@@ -327,19 +340,7 @@ export class BotChats {
       }
     }
     const { channel } = trigger
-    const chatId =
-      trigger.chatId ??
-      (trigger.kind === 'home'
-        ? this.homeChat(bot.id)?.id
-        : trigger.kind === 'pull-request' && trigger.itemId !== undefined
-          ? (this.store.getItem(trigger.itemId)?.chatId ?? undefined)
-          : undefined)
-    let existing =
-      channel === undefined
-        ? chatId === undefined
-          ? null
-          : this.store.getChat(chatId)
-        : this.store.chatByChannelThread(bot.id, channel.bindingId, channel.threadId)
+    let existing = triggerChat(this.store, trigger, () => this.homeChat(bot.id))
     if (existing !== null && existing.botId !== bot.id) {
       return dropped('chat-moved')
     }
@@ -376,25 +377,7 @@ export class BotChats {
     }
     const charge = (): void =>
       this.chargeWake(bot.id, trigger.rewake === true ? (item?.id ?? null) : null)
-    if (channel?.outsider != null && existing?.channel?.outsider === null) {
-      const sessionId = existing.sessionId
-      existing = this.store.retireSession(existing, channel)
-      if (sessionId !== null) {
-        await this.deps.launcher.close(sessionId)
-      }
-    }
-    if (
-      channel?.gmailReplyTo !== undefined &&
-      existing?.channel?.kind === 'gmail' &&
-      existing.channel.gmailReplyTo === undefined
-    ) {
-      existing = {
-        ...existing,
-        channel: { ...existing.channel, gmailReplyTo: channel.gmailReplyTo }
-      }
-      this.store.saveChat(existing)
-    }
-    existing &&= await retireIdleBotChat(this.deps, existing, this.now() - BOT_CHAT_IDLE_MS)
+    existing &&= await prepareTriggerChat(this.deps, existing, channel, this.now())
     if (fence?.isCurrent() === false) {
       return dropped('review-fence')
     }
@@ -412,6 +395,9 @@ export class BotChats {
       )
       if (fence?.isCurrent() === false) {
         return dropped('review-fence')
+      }
+      if (sent === 'busy') {
+        return { kind: 'refused', reason: 'mercury-turn-busy' }
       }
       if (sent) {
         const touched: BotChat = {
@@ -446,7 +432,10 @@ export class BotChats {
       kind: 'delivered',
       chat: started,
       sessionId: started.sessionId ?? '',
-      clientMessageId: null,
+      clientMessageId:
+        botChatAgent(this.deps.mercury, bot.id) === 'claude'
+          ? null
+          : (attempt?.operationId ?? null),
       charge
     }
   }
@@ -483,7 +472,8 @@ export class BotChats {
       sessionId,
       at: this.now()
     })
-    if (attempt !== undefined && !attempt.dispatching(sessionId, null)) {
+    const seedId = agent === 'claude' ? null : (attempt?.operationId ?? null)
+    if (attempt !== undefined && !attempt.dispatching(sessionId, seedId)) {
       return null
     }
     this.launching.set(sessionId, chat.kind)
@@ -497,6 +487,7 @@ export class BotChats {
         model: agent === 'claude' ? bot.model : null,
         title: `${bot.name} · ${chat.title}`,
         ...(fence ? { beforePrompt: fence.beforeRun } : {}),
+        ...(seedId === null ? {} : { operationId: seedId }),
         agent
       })
       if (fence?.isCurrent() === false) {
