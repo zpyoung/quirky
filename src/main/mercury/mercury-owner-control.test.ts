@@ -87,6 +87,17 @@ describe('Mercury control endpoint trust', () => {
       }
     ],
     [
+      'a pointer into a folder its group can write',
+      async (dir: string) => {
+        const shared = join(await folder(), 'group')
+        await mkdir(shared)
+        await chmod(shared, 0o775)
+        const received = await serve(join(shared, 'control.sock'), { ok: true })
+        await writeFile(join(dir, 'gateway.sock.path'), join(shared, 'control.sock'))
+        return received
+      }
+    ],
+    [
       'a pointer to a regular file',
       async (dir: string) => {
         const other = await folder()
@@ -102,6 +113,16 @@ describe('Mercury control endpoint trust', () => {
     expect((await resolveMercuryControlEndpoint(dir)).kind).toBe('untrusted')
     await expect(probeProfileOwner(dir)).resolves.toBe('in-use')
     expect(received).toEqual([])
+  })
+
+  it('trusts the fallback folder the owner creates with its default mode', async () => {
+    const dir = await folder()
+    const fallback = join(await folder(), 'hermes-gw-a1b2c3')
+    await mkdir(fallback)
+    await chmod(fallback, 0o755)
+    await serve(join(fallback, 'control.sock'), { ok: true })
+    await writeFile(join(dir, 'gateway.sock.path'), join(fallback, 'control.sock'))
+    expect((await resolveMercuryControlEndpoint(dir)).kind).toBe('endpoint')
   })
 
   it('treats only a definite absence as free', async () => {

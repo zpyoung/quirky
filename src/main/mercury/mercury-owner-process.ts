@@ -3,7 +3,7 @@
 // are all proven; liveness alone never counts.
 
 import { randomBytes } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PipedChildProcess, PipedProcessSpec } from '@quirky/process-host/process-spec'
@@ -38,6 +38,8 @@ const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
 /** Where the owner binds its control socket when `<data>/gateway.sock` is too long to bind. */
 const FALLBACK_SOCKET = join('hermes-gw-XXXXXX', 'control.sock')
 const FALLBACK_SOCKET_MAX_BYTES = 100
+export const OWNER_TEMP_PREFIX = 'quirky-mercury-'
+const OWNER_TEMP_SAMPLE = `${OWNER_TEMP_PREFIX}XXXXXX`
 
 export type MercuryOwnerLaunch = {
   binary: string
@@ -60,19 +62,26 @@ export function mercuryOwnerEnvironment(
     HERMES_HOME: `${launch.homeDir}/hermes`,
     HERMES_RUST_DATA_DIR: launch.dataDir,
     HERMES_GATEWAY_EXECUTION_POLICY: 'required',
-    TMPDIR: `${mercuryOwnerTmpDir(launch.tmpDir)}/`,
+    TMPDIR: `${launch.tmpDir}/`,
     PATH: SYSTEM_PATH,
     LANG: 'en_US.UTF-8',
     NO_PROXY: '127.0.0.1,localhost'
   }
 }
 
-/** The profile's own temp folder, unless it is too deep for the owner's fallback control socket;
- *  then the user's private temp folder, which macOS keeps short. */
-export function mercuryOwnerTmpDir(tmpDir: string): string {
+/** The profile's own temp folder while the owner's fallback control socket fits under it. A deeper
+ *  profile gets a fresh private folder under a short root instead, removed once its owner exits. */
+async function ownerTempDir(
+  tmpDir: string
+): Promise<{ dir: string; release: () => Promise<void> }> {
   const fits = (dir: string): boolean =>
     Buffer.byteLength(join(dir, FALLBACK_SOCKET)) < FALLBACK_SOCKET_MAX_BYTES
-  return [tmpDir, tmpdir()].find(fits) ?? '/private/tmp'
+  if (fits(tmpDir)) {
+    return { dir: tmpDir, release: async () => {} }
+  }
+  const root = [tmpdir(), '/private/tmp'].find((dir) => fits(join(dir, OWNER_TEMP_SAMPLE)))
+  const dir = await mkdtemp(join(root ?? '/private/tmp', OWNER_TEMP_PREFIX))
+  return { dir, release: () => rm(dir, { recursive: true, force: true }) }
 }
 
 export function mercuryOwnerArguments(dataDir: string): string[] {
@@ -121,16 +130,28 @@ export class MercuryOwnerProcess {
     const hostKey = randomBytes(32).toString('base64url')
     const dataDir = await realpath(launch.dataDir)
     const spawn = launch.spawn ?? ((spec: PipedProcessSpec) => spawnProcess(spec))
-    const child = spawn({
-      program: launch.binary,
-      args: mercuryOwnerArguments(dataDir),
-      cwd: launch.homeDir,
-      env: mercuryOwnerEnvironment({ ...launch, dataDir }),
-      stdio: 'pipe'
-    })
+    const temp = await ownerTempDir(launch.tmpDir)
+    let child: PipedChildProcess
+    try {
+      child = spawn({
+        program: launch.binary,
+        args: mercuryOwnerArguments(dataDir),
+        cwd: launch.homeDir,
+        env: mercuryOwnerEnvironment({ ...launch, dataDir, tmpDir: temp.dir }),
+        stdio: 'pipe'
+      })
+    } catch (error) {
+      await temp.release()
+      throw error
+    }
     const exited = new Promise<MercuryOwnerExit>((resolve) => {
       child.once('exit', (code, signal) => resolve({ code, signal }))
       child.once('error', () => resolve({ code: null, signal: null }))
+    }).then(async (exit) => {
+      await temp.release().catch((error: unknown) => {
+        console.warn('[mercury] owner temp folder not removed:', describe(error))
+      })
+      return exit
     })
     let stderr = ''
     child.stderr.setEncoding('utf8')

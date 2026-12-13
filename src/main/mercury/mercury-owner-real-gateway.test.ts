@@ -6,9 +6,19 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -16,6 +26,8 @@ import { z } from 'zod'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   MercuryOwnerProcess,
+  MercuryOwnerStartError,
+  OWNER_TEMP_PREFIX,
   mercuryOwnerArguments,
   mercuryOwnerEnvironment,
   probeProfileOwner
@@ -153,6 +165,18 @@ async function until(condition: () => Promise<boolean> | boolean, ms: number): P
   return condition()
 }
 
+async function exists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false
+  )
+}
+
+/** Owner temp folders under the short root this host uses for deep profiles. */
+async function ownerTemps(): Promise<string[]> {
+  return (await readdir(tmpdir())).filter((name) => name.startsWith(OWNER_TEMP_PREFIX))
+}
+
 /** Resident MiB and cumulative CPU seconds of one process, as ps reports them. */
 async function usage(pid: number): Promise<{ rssMib: number; cpuSeconds: number }> {
   const { stdout } = await run('/bin/ps', ['-o', 'rss=,time=', '-p', String(pid)])
@@ -232,14 +256,50 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     expect(await probeProfileOwner(join(root, 'data'))).toBe('none')
   }, 120_000)
 
-  it('serves a profile whose control socket path is past the sun_path limit', async () => {
-    const root = join(await scratch(), 'nested-profile-'.repeat(6))
-    await mkdir(root, { recursive: true })
-    expect(join(root, 'data', 'gateway.sock').length).toBeGreaterThan(104)
-    const { owner } = await startOwner(root)
-    expect(await stat(join(root, 'data', 'gateway.sock.path')).then((s) => s.isFile())).toBe(true)
-    await owner.mintSessionTicket()
-    expect(await owner.drain(5_000)).toBe('drained')
+  it('serves deep profiles from separate private temp folders it removes after exit', async () => {
+    const deep = async (): Promise<string> => {
+      const root = join(await scratch(), 'nested-profile-'.repeat(6))
+      await mkdir(root, { recursive: true })
+      return root
+    }
+    const [a, b] = [await deep(), await deep()]
+    expect(join(a, 'data', 'gateway.sock').length).toBeGreaterThan(104)
+    const owners = await Promise.all([startOwner(a), startOwner(b)])
+    const temps = await Promise.all(
+      [a, b].map(async (root) => {
+        const target = (await readFile(join(root, 'data', 'gateway.sock.path'), 'utf8')).trim()
+        // <owner temp>/hermes-gw-XXXXXX/control.sock
+        return dirname(dirname(target))
+      })
+    )
+    expect(new Set(temps).size).toBe(2)
+    for (const temp of temps) {
+      expect(basename(temp).startsWith(OWNER_TEMP_PREFIX)).toBe(true)
+      expect((await stat(temp)).mode & 0o077).toBe(0)
+    }
+    for (const { owner } of owners) {
+      await owner.mintSessionTicket()
+      expect(await owner.drain(5_000)).toBe('drained')
+    }
+    for (const temp of temps) {
+      expect(await until(async () => !(await exists(temp)), 5_000)).toBe(true)
+    }
+
+    const before = await ownerTemps()
+    const refused = await MercuryOwnerProcess.start({
+      ...(await ownerLaunch(await deep())),
+      startupTimeoutMs: 1
+    }).then(
+      async (owner) => {
+        await owner.terminate()
+        return 'started'
+      },
+      (error: unknown) => (error instanceof MercuryOwnerStartError ? error.failure : String(error))
+    )
+    expect(refused).toBe('timeout')
+    expect(
+      await until(async () => (await ownerTemps()).every((name) => before.includes(name)), 15_000)
+    ).toBe(true)
   }, 120_000)
 
   it('exits by itself within its drain bound when the launching process dies', async () => {

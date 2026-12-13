@@ -72,8 +72,10 @@ export async function resolveMercuryControlEndpoint(
       // a pointer left by an owner that has exited
       return { kind: 'absent' }
     }
-    if (!folderStat.isDirectory() || !ownedBy(folderStat) || (folderStat.mode & 0o077) !== 0) {
-      return { kind: 'untrusted', reason: 'socket folder is not private' }
+    // the owner creates this folder with its default mode; what matters is that no one else can
+    // replace the private socket inside it
+    if (!folderStat.isDirectory() || !ownedBy(folderStat) || (folderStat.mode & 0o022) !== 0) {
+      return { kind: 'untrusted', reason: 'socket folder is writable by others' }
     }
     return privateSocket(target, targetStat)
   } catch {

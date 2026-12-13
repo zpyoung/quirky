@@ -18,7 +18,8 @@ jobs:
     name: owner supervision on the qualified gateway
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
-    timeout-minutes: 30
+    # a rebuild from source, once the fork no longer retains the artifact, takes most of this
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -28,10 +29,12 @@ jobs:
           native-runtime: node
           node-version: '24'
       - name: Fetch the pinned qualified gateway and check its digests
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          binary="$(bash tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" | tail -n 1)"
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto
+          binary="$(cat "$RUNNER_TEMP/mercury/binary-path")"
           echo "MERCURY_REAL_GATEWAY=$binary" >> "$GITHUB_ENV"
       - name: Run Quirky's owner supervision against it
         env:
