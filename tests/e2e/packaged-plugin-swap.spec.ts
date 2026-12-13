@@ -114,7 +114,6 @@ test('replaces a command worker, interactive panel and healthy local service wit
       })
     }, pluginKey)
   }
-  test.setTimeout(1200000)
   const list = () =>
     page.evaluate(
       async (key) => (await window.api.plugins.list()).find((p) => p.pluginKey === key),
@@ -163,6 +162,7 @@ test('replaces a command worker, interactive panel and healthy local service wit
   let token = await panel()
   await expect.poll(() => fetchService(token), { timeout: 15000 }).toMatchObject({ version: 0 })
   pids.add((await fetchService(token))!.pid)
+  test.setTimeout(1200000)
   const samples: {
     build: number
     worker: number
