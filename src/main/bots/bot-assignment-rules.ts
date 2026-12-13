@@ -144,10 +144,11 @@ export function assignmentTerms(
   if (lineage.some((ancestor) => ancestor.assignmentId === request.assignmentId)) {
     refuseAssignment('cycle', 'An assignment cannot be its own ancestor.')
   }
+  const executor = request.executor
   if (
-    request.executor.kind === 'bot' &&
+    executor.kind === 'bot' &&
     lineage.some(
-      (ancestor) => ancestor.executor.kind === 'bot' && ancestor.botId === request.executor.botId
+      (ancestor) => ancestor.executor.kind === 'bot' && ancestor.botId === executor.botId
     )
   ) {
     refuseAssignment(

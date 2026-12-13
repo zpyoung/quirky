@@ -11,6 +11,7 @@ import {
   type BotAssignmentResult,
   type BotAssignmentState
 } from '../../shared/bots/bot-assignment-types'
+import type Database from '../sqlite/sync-database'
 import { BotAssignmentWorkerRows, field } from './bot-assignment-worker-rows'
 import { botTriggerSchema, type BotTrigger } from './bot-trigger-queue'
 import { parseJson } from './bot-side-store'
@@ -159,7 +160,7 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
     )
   }
 
-  private many(sql: string, ...params: unknown[]): BotAssignmentRow[] {
+  private many(sql: string, ...params: readonly Database.BindValue[]): BotAssignmentRow[] {
     return this.database
       .connection()
       .prepare(sql)
@@ -331,7 +332,7 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
       .connection()
       .prepare('SELECT evidence_json, state FROM bot_assignment_evidence WHERE assignment_id = ?')
       .all(assignmentId)
-      .flatMap((row) => {
+      .flatMap((row): BotAssignmentEvidence[] => {
         const parsed = evidenceSchema.safeParse(parseJson(field(row, 'evidence_json')))
         const state = field(row, 'state') === 'stale' ? 'stale' : 'valid'
         return parsed.success ? [{ ...parsed.data, state }] : []
@@ -359,13 +360,14 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
 
   /** Evidence judged at any commit but `headSha` stops counting. */
   staleEvidence(assignmentId: string, headSha: string): number {
-    return this.database
+    const changed = this.database
       .connection()
       .prepare(
         `UPDATE bot_assignment_evidence SET state = 'stale'
          WHERE assignment_id = ? AND state = 'valid' AND (commit_sha IS NULL OR commit_sha <> ?)`
       )
-      .run(assignmentId, headSha).changes
+      .run(assignmentId, headSha)
+    return Number(changed.changes)
   }
 
   owe(wake: BotAssignmentWake, at: number): void {

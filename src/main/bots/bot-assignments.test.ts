@@ -114,7 +114,7 @@ function worker(paneKey: string, sessionId: string | null, itemId: string): BotW
 }
 
 /** A worker the lead launched from an assignment's item chat, live on the fixture host. */
-function launch(paneKey: string, sessionId: string | null, row: BotAssignmentRow): void {
+function launchWorker(paneKey: string, sessionId: string | null, row: BotAssignmentRow): void {
   panes.set(paneKey, { state: 'live', ptyId: sessionId === null ? `pty-${paneKey}` : null })
   assignments.linkWorker(
     worker(paneKey, sessionId, row.itemId),
@@ -276,7 +276,7 @@ describe('the bug-triage reference workflow', () => {
       executor: { kind: 'worker', agent: 'claude' }
     })
     expect(grantsFor(fix)).toEqual([])
-    launch('pane-fix', 'session-fix', fix)
+    launchWorker('pane-fix', 'session-fix', fix)
     await assignments.submitResult(LEAD, {
       assignmentId: fix.assignmentId,
       resultId: 'fix-1',
@@ -463,7 +463,7 @@ describe('refusals', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    launch('pane-fix', 'session-fix', fix)
+    launchWorker('pane-fix', 'session-fix', fix)
     await assignments.submitResult(LEAD, {
       assignmentId: fix.assignmentId,
       resultId: 'fix-1',
@@ -477,7 +477,7 @@ describe('refusals', () => {
       reviewOf: fix.assignmentId
     })
     // the reviewer turns out to be the same session that wrote the fix
-    launch('pane-review', 'session-fix', review)
+    launchWorker('pane-review', 'session-fix', review)
     expect(
       await refusal(() =>
         assignments.recordEvidence(LEAD, {
@@ -675,7 +675,7 @@ describe('restart, duplicates and cancellation', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    launch('pane-1', 'session-1', fix)
+    launchWorker('pane-1', 'session-1', fix)
     restart()
     // the session ended while Quirky was away; the first pass after launch finds out
     panes.set('pane-1', { state: 'exited', reason: 'process-exit-observed' })
@@ -693,7 +693,7 @@ describe('restart, duplicates and cancellation', () => {
     await assignments.reconcile()
     // a worker proven gone is not stopped again
     expect(stopped).toEqual([])
-    launch('pane-2', 'session-2', fix)
+    launchWorker('pane-2', 'session-2', fix)
     expect(
       await refusal(() =>
         assignments.submitResult(LEAD, {
@@ -732,9 +732,9 @@ describe('restart, duplicates and cancellation', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'pi' }
     })
-    launch('pane-gone', 'session-gone', gone)
-    launch('pane-unsure', 'session-unsure', unsure)
-    launch('pane-term', null, terminal)
+    launchWorker('pane-gone', 'session-gone', gone)
+    launchWorker('pane-unsure', 'session-unsure', unsure)
+    launchWorker('pane-term', null, terminal)
     panes.set('pane-gone', { state: 'exited', reason: 'session-gone' })
     panes.set('pane-unsure', { state: 'unverifiable', reason: 'host-too-old' })
     await assignments.reconcile()
@@ -764,8 +764,8 @@ describe('restart, duplicates and cancellation', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    launch('pane-first', null, first)
-    launch('pane-second', null, second)
+    launchWorker('pane-first', null, first)
+    launchWorker('pane-second', null, second)
     await assignments.cancelAssignment(OWNER, first.assignmentId, 'Duplicate')
     await assignments.reconcile()
     expect(stopped).toEqual(['pane-first'])
@@ -780,7 +780,7 @@ describe('restart, duplicates and cancellation', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    launch('pane-old-host', null, fix)
+    launchWorker('pane-old-host', null, fix)
     stopReply = () => ({ state: 'refused', reason: 'host-too-old' })
     await assignments.cancelAssignment(OWNER, lead.assignmentId, 'Not a bug')
     await assignments.reconcile()
@@ -802,10 +802,10 @@ describe('restart, duplicates and cancellation', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    launch('pane-shared', 'session-shared', fix)
+    launchWorker('pane-shared', 'session-shared', fix)
     await assignments.retry(OWNER, fix.assignmentId)
     // the new attempt's launch lands in the same session before the stop pass runs
-    launch('pane-shared', 'session-shared', fix)
+    launchWorker('pane-shared', 'session-shared', fix)
     await assignments.reconcile()
     expect(stopped).toEqual([])
     const links = assignments.rows.workers(fix.assignmentId)
@@ -836,8 +836,8 @@ describe('restart, duplicates and cancellation', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'codex' }
     })
-    launch('pane-pending', 'session-pending', pending)
-    launch('pane-refused', 'session-refused', refused)
+    launchWorker('pane-pending', 'session-pending', pending)
+    launchWorker('pane-refused', 'session-refused', refused)
     claimReply = (link) =>
       link.paneKey === 'pane-pending'
         ? { refused: 'not-launched-by-caller' }
@@ -878,7 +878,7 @@ describe('restart, duplicates and cancellation', () => {
       executor: REVIEWER,
       reviewOf: fix.assignmentId
     })
-    launch('pane-fix', 'session-fix', fix)
+    launchWorker('pane-fix', 'session-fix', fix)
     stopReply = () => {
       throw new Error('host-unreachable')
     }
@@ -904,7 +904,7 @@ describe('restart, duplicates and cancellation', () => {
     expect(stopped).toEqual(['pane-fix', 'pane-fix'])
     expect(assignments.rows.workers(fix.assignmentId)[0]?.state).toBe('stopped')
     // a worker that only reports its launch after the cancellation is stopped, not adopted
-    launch('pane-late', 'session-late', fix)
+    launchWorker('pane-late', 'session-late', fix)
     await assignments.reconcile()
     expect(stopped).toContain('pane-late')
   })
