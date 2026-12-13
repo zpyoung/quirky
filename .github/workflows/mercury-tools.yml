@@ -11,6 +11,8 @@ on:
       - 'src/main/mercury/**'
       - 'src/main/mercury-tools/**'
       - 'src/main/mercury-supervisor/**'
+      - 'src/main/fork-workstreams/pipeline-store.ts'
+      - 'src/main/bots/bot-runtime.ts'
       - 'src/main/avatar/avatar-floor-hold.ts'
       - 'tests/tools/mercury-real-owner/**'
       - '.github/workflows/mercury-tools.yml'
@@ -71,7 +73,10 @@ jobs:
             src/main/mercury-tools/mercury-tools-real-gateway.test.ts \
             src/main/mercury-tools/mercury-mcp-bridge.test.ts \
             src/main/mercury-tools/mercury-proposal-service.test.ts \
-            src/main/mercury-tools/mercury-tool-catalog.test.ts
+            src/main/mercury-tools/mercury-tool-catalog.test.ts \
+            src/main/mercury-tools/mercury-plan-service.test.ts \
+            src/main/mercury-tools/mercury-pipeline-resource.test.ts \
+            src/main/mercury-tools/mercury-editing-resources.test.ts
 
       - name: Require every real-owner case to have run and passed
         if: always()
