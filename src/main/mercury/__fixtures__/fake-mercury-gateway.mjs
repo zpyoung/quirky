@@ -186,7 +186,13 @@ if (mode === 'hang') {
       } else if (request.verb === 'rust.drain') {
         state = 'draining'
         reply({ state: 'draining', remaining_ms: Math.min(params.grace_ms ?? 0, 50) })
-        setTimeout(() => process.exit(0), mode === 'slow-drain' ? 60_000 : 30)
+        const exit = () => setTimeout(() => process.exit(0), mode === 'slow-drain' ? 60_000 : 30)
+        // as the real owner does, a settled drain still waits for the launcher's stdin to close
+        if (parentLifetime && !stdinEnded) {
+          stdinEnd.add(exit)
+        } else {
+          exit()
+        }
       } else if (request.verb === 'rust.stop') {
         reply({ stopping: true })
         setTimeout(() => process.exit(0), 10)
