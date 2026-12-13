@@ -8,6 +8,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { AvatarGate } from '../avatar/avatar-gate'
 import type { MercuryChatBinder } from '../mercury/mercury-chat-contract'
+import type { MercuryToolGrant } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
   MERCURY_MCP_ENDPOINT_FILE,
@@ -61,11 +62,36 @@ export function bindMercuryBotTools(gate: Pick<AvatarGate, 'invoke'>, bots: Merc
   noteMercuryProposalsAvailable(mercuryProposalsAvailable())
 }
 
-let extraGrants: MercuryToolBindDeps['extraGrants'] = undefined
+type GrantContributor = NonNullable<MercuryToolBindDeps['extraGrants']>
 
-/** Adds grants from non-MCP sources to each bind, such as memory recall an owner enabled (#1004). */
-export function bindMercuryGrantContributor(contributor: MercuryToolBindDeps['extraGrants']): void {
-  extraGrants = contributor
+let boundContributor: GrantContributor | undefined
+const addedContributors = new Set<GrantContributor>()
+
+/** Sets the one replaceable contributor of non-MCP grants, such as memory an owner enabled. */
+export function bindMercuryGrantContributor(contributor: GrantContributor | undefined): void {
+  boundContributor = contributor
+}
+
+/** Adds a contributor of non-MCP grants to every later bind; the returned function removes it. */
+export function addMercuryGrantContributor(contributor: GrantContributor): () => void {
+  addedContributors.add(contributor)
+  return () => addedContributors.delete(contributor)
+}
+
+/** Every contributor's grants for one bind, keeping the first grant of each source and name. */
+const contributedGrants: GrantContributor = (ref, chatKey) => {
+  const seen = new Set<string>()
+  const grants: MercuryToolGrant[] = []
+  for (const contributor of [boundContributor, ...addedContributors]) {
+    for (const grant of contributor?.(ref, chatKey) ?? []) {
+      const key = JSON.stringify([grant.source, grant.name])
+      if (!seen.has(key)) {
+        seen.add(key)
+        grants.push(grant)
+      }
+    }
+  }
+  return grants
 }
 
 /** The floor's hold, on this runtime's ask registry. */
@@ -108,7 +134,7 @@ export function mercuryChatBinder(userDataPath: string): MercuryChatBinder {
         slotKey,
         writeEndpoint: (profileKey, endpoint) => writeEndpoint(userDataPath, profileKey, endpoint),
         nextRevision: () => (revision += 1),
-        ...(extraGrants === undefined ? {} : { extraGrants })
+        extraGrants: contributedGrants
       },
       input
     )
