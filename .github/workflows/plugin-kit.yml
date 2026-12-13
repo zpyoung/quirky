@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/plugin-kit.yml'
       - 'config/scripts/build-plugin-sdk.mjs'
+      - 'config/scripts/probe-plugin-publication.cjs'
       - 'src/packages/plugin-sdk/**'
       - 'src/cli/plugin-build.ts'
       - 'examples/plugins/**'
@@ -76,6 +77,16 @@ jobs:
               tar -czf "$kit/$pilot-release.tar.gz" -C "$release" .
               cat "$kit/$pilot.json"
             )
+          done
+      - name: Interrupt the publisher and reopen the profile after each durable boundary
+        run: |
+          for phase in .publication.json current plugins.lock.json routes
+          do
+            dir=$(mktemp -d)
+            status=0
+            node --require tsx/cjs config/scripts/probe-plugin-publication.cjs "$dir" "$phase" interrupt || status=$?
+            test "$status" -eq 77
+            node --require tsx/cjs config/scripts/probe-plugin-publication.cjs "$dir" "$phase" verify
           done
       - uses: actions/upload-artifact@v7
         with:
