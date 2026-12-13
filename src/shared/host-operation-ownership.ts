@@ -55,6 +55,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   markdown: 'host',
   mcpServers: 'host',
   mercuryProfiles: 'host',
+  mercurySpend: 'host',
   mobileRelay: 'host',
   mobileWeb: 'host',
   nativeChat: 'host',
