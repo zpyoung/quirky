@@ -383,6 +383,24 @@ export async function openBotSettings(page: Page, name: string): Promise<Locator
   return settings
 }
 
+/**
+ * Moves a bot to Mercury through its settings' preview dialog, connects its profile with the
+ * fixture key and accepted API charges, and lets it run work you didn't send, as you would.
+ */
+export async function putBotOnMercury(page: Page, name: string): Promise<Locator> {
+  const settings = await openBotSettings(page, name)
+  const profile = settings.getByTestId('mercury-profile-bot')
+  await profile.locator('[id^="mercury-engine-"]').click()
+  await page.getByRole('option', { name: 'Mercury (preview)' }).click()
+  await page
+    .getByRole('dialog', { name: `Run ${name} on Mercury?` })
+    .getByRole('button', { name: 'Switch to Mercury' })
+    .click()
+  await connectProfile(profile)
+  await switchOn(profile, 'Allow work you didn’t send')
+  return profile
+}
+
 /** Quits the packaged app and opens it again on the same profile, as reopening it would. */
 export async function relaunch(
   state: JourneyState,

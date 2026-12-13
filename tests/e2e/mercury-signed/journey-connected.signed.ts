@@ -15,7 +15,6 @@ import {
   answerOnPhone,
   botNamed,
   changes,
-  connectProfile,
   createJourneyRepo,
   expectOnlyFixtureCalls,
   holdOnPhone,
@@ -26,6 +25,7 @@ import {
   pipelineYaml,
   proposalSettles,
   putAvatarOnMercury,
+  putBotOnMercury,
   relaunch,
   requireJourneyBuild,
   sayToAvatar,
@@ -245,16 +245,7 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
 
     await test.step('runs the triage bot on Mercury on a schedule you confirmed, unattended', async () => {
       const botId = await botNamed(page, 'Triage')
-      const settings = await openBotSettings(page, 'Triage')
-      const profile = settings.getByTestId('mercury-profile-bot')
-      await profile.locator('[id^="mercury-engine-"]').click()
-      await page.getByRole('option', { name: 'Mercury (preview)' }).click()
-      await page
-        .getByRole('dialog', { name: 'Run Triage on Mercury?' })
-        .getByRole('button', { name: 'Switch to Mercury' })
-        .click()
-      await connectProfile(profile)
-      await switchOn(profile, 'Allow work you didn’t send')
+      await putBotOnMercury(page, 'Triage')
 
       // the next run falls a few minutes out, so it is a real occurrence of the confirmed schedule
       const due = new Date(Date.now() + 4 * 60_000)

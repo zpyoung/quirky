@@ -1,47 +1,68 @@
 // Signed-qualification lane only, beside journey-connected.signed.ts: the Shepherd evidence of
-// #1007 item 2 on the packaged e2e app. You give a lead bot one assignment; it delegates the
-// checkout of fork PR #6's reviewed head to an implementer bot, which materializes that existing
-// commit in an empty temporary worktree and reports it as the commit it delivers. The lead then
-// hands that head to an independent Shepherd, whose monitor records checks and monitor evidence
-// for exactly that commit from PR #6's read-only public metadata. Each bot is a Claude bot chat
-// whose CLI is journey-bot-claude-stub.cjs; every write reaches the host through that bot's own
-// `quirky` tool, so the host's record names the bot and commit that really did the work.
+// #1007 item 2 on the packaged e2e app, with every bot on Mercury. The harness checks out fork PR
+// #6's existing head into an empty directory and onboards it; that is harness work, and nothing
+// here claims a bot authored the PR. You give a Mercury lead one assignment. It delegates to a
+// Mercury implementer, which reports the head the host reads in the checkout, then to a Mercury
+// reviewer and an independent Mercury Shepherd, which record evidence for exactly that head from
+// what the host's own reads returned them. Each bot turn goes through the product relay to the
+// loopback provider on the fixture key; no worker agent is launched, and no store is written here.
 import type { Page } from '@stablyai/playwright-test'
 import { BOT_TEMPLATES } from '../../../src/shared/bots/bot-templates'
 import type { BotAssignmentView } from '../../../src/shared/bots/bot-assignment-types'
 import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
-import { botNamed, openBotSettings, requireJourneyBuild } from './journey-app'
 import {
-  createJourneyBots,
+  botNamed,
+  expectOnlyFixtureCalls,
+  journeyAppEnv,
+  newJourneyState,
+  onboardRepo,
+  openBotSettings,
+  putAvatarOnMercury,
+  putBotOnMercury,
+  requireJourneyBuild,
+  setSharedDayLimit
+} from './journey-app'
+import {
+  BOT_SCENARIOS,
+  BOT_TOOLS,
+  checkoutPr6,
   expectedChecksVerdict,
   PR6,
   pr6MetadataHead,
   requirePr6Copy,
   RESULT_SUMMARY,
-  type JourneyBots
+  scriptShepherdJourney,
+  WRONG_HEAD,
+  type Pr6Checkout,
+  type ShepherdJourneyIds
 } from './journey-bots'
+import { journeyMarker } from './journey-messages-provider'
 import { call, capture } from './signed-migration-steps'
 
 const LEAD = 'Journey Lead'
 const IMPLEMENTER = 'Journey Implementer'
+const REVIEWER = 'Journey Reviewer'
 const SHEPHERD_TEMPLATE = BOT_TEMPLATES.find((template) => template.key === 'pr-shepherd')
+const BUDGET = 'usd-micros:1000000'
 
-const shared: { bots: JourneyBots | null; pr6Dir: string } = { bots: null, pr6Dir: '' }
+const state = newJourneyState()
+const shared: { pr6Dir: string; checkout: Pr6Checkout | null; ids: ShepherdJourneyIds } = {
+  pr6Dir: '',
+  checkout: null,
+  ids: { implementerBotId: '', reviewerBotId: '', shepherdBotId: '', checkoutPath: '' }
+}
 
 test.use({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
-  launchEnv: async ({}, provideFixture, testInfo) => {
+  quirkyAppExtraEnv: async ({}, provideFixture) => {
     shared.pr6Dir = requirePr6Copy()
-    const bots = createJourneyBots(shared.pr6Dir)
-    shared.bots = bots
-    await provideFixture(bots.launchEnv)
-    // every tool call, git step and reply the bots made, kept with the run's artifacts
-    await testInfo.attach('journey-bot-trace', {
-      path: bots.traceLog,
-      contentType: 'application/x-ndjson'
-    })
-    bots.dispose()
+    shared.checkout = checkoutPr6(shared.pr6Dir)
+    shared.ids.checkoutPath = shared.checkout.path
+    scriptShepherdJourney(state.provider, () => shared.ids)
+    await provideFixture(await journeyAppEnv(state))
+    await state.provider.close()
+    shared.checkout.dispose()
   }
 })
 
@@ -52,7 +73,7 @@ function viewsOf(listed: unknown): BotAssignmentView[] {
   return Array.isArray(assignments) ? assignments : []
 }
 
-/** Every assignment the three bots carry, as Settings reads them from the host. */
+/** Every assignment the bots carry, as Settings reads them from the host. */
 async function assignmentTree(
   page: Page,
   botIds: string[]
@@ -73,54 +94,85 @@ function created(result: unknown): string {
   return String(id)
 }
 
-test('an implementer delivers fork PR #6 at its pinned head, and an independent Shepherd records checks for exactly that commit', async ({
+/** What the host returned a bot for the `index`th tool call of its turn on `scenario`. */
+function toolResultOf(scenario: string, index: number): string {
+  const request = state.provider
+    .forScenario(scenario)
+    .find((entry) => entry.toolResults.length > index)
+  return request?.toolResults[index] ?? ''
+}
+
+test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mercury Shepherd records checks for exactly that commit', async ({
   quirkyPage
 }, testInfo) => {
-  test.setTimeout(20 * 60_000)
+  test.setTimeout(30 * 60_000)
   const page = quirkyPage
-  const bots = shared.bots
-  if (bots === null || SHEPHERD_TEMPLATE === undefined) {
-    throw new Error('the journey bots or the Shepherd template are missing')
+  const { provider } = state
+  const checkout = shared.checkout
+  if (checkout === null || SHEPHERD_TEMPLATE === undefined) {
+    throw new Error('the PR #6 checkout or the Shepherd template is missing')
   }
   const verdict = expectedChecksVerdict(shared.pr6Dir, PR6.head)
 
+  await test.step('onboards the harness checkout of PR #6 and installs the pinned release', async () => {
+    requireJourneyBuild()
+    await waitForSessionReady(page)
+    expect(pr6MetadataHead(shared.pr6Dir), 'PR #6 metadata names the pinned head').toBe(PR6.head)
+    await onboardRepo(page, checkout.path)
+    await putAvatarOnMercury(page)
+    await setSharedDayLimit(page, '5')
+    expect(provider.requests, 'nothing reached the provider before any bot ran').toEqual([])
+  })
+
   const ids =
-    await test.step('creates a lead, an implementer and a Shepherd from its template', async () => {
-      requireJourneyBuild()
-      await waitForSessionReady(page)
-      expect(pr6MetadataHead(shared.pr6Dir), 'PR #6 metadata names the pinned head').toBe(PR6.head)
-      // held while the bots are made, so none wakes before the stub knows who is who
+    await test.step('creates a lead, an implementer, a reviewer and a Shepherd, each on Mercury', async () => {
+      // held while the bots are made and moved, so none wakes before it runs on Mercury
       await call(page, 'bots.setAllPaused', { paused: true })
-      const leadId = created(
-        await call(page, 'bots.create', {
-          name: LEAD,
-          instructions: 'Split each assignment into delivered work and an independent check of it.',
-          channels: ['home']
-        })
+      const make = async (
+        name: string,
+        instructions: string,
+        scenario: string,
+        template?: string
+      ) =>
+        created(
+          await call(page, 'bots.create', {
+            name,
+            instructions: `${instructions} ${journeyMarker(scenario)}`,
+            // no pull-requests channel: the journey holds no GitHub credentials
+            channels: ['home'],
+            ...(template === undefined ? {} : { template })
+          })
+        )
+      const leadId = await make(
+        LEAD,
+        'Split each assignment into delivered work and independent checks of it.',
+        BOT_SCENARIOS.lead
       )
-      const implementerBotId = created(
-        await call(page, 'bots.create', {
-          name: IMPLEMENTER,
-          instructions:
-            'Materialize the commit you are assigned and report exactly what you checked out.',
-          channels: ['home']
-        })
+      const implementerBotId = await make(
+        IMPLEMENTER,
+        'Report exactly the commit the host reads in the checkout you are assigned.',
+        BOT_SCENARIOS.implementer
       )
-      const shepherdBotId = created(
-        await call(page, 'bots.create', {
-          name: SHEPHERD_TEMPLATE.name,
-          instructions: SHEPHERD_TEMPLATE.instructions,
-          // no pull-requests channel: the journey holds no GitHub credentials
-          channels: ['home'],
-          template: SHEPHERD_TEMPLATE.key
-        })
+      const reviewerBotId = await make(
+        REVIEWER,
+        'Review the delivered commit against what the host reads.',
+        BOT_SCENARIOS.reviewer
+      )
+      const shepherdBotId = await make(
+        SHEPHERD_TEMPLATE.name,
+        SHEPHERD_TEMPLATE.instructions,
+        BOT_SCENARIOS.shepherd,
+        SHEPHERD_TEMPLATE.key
       )
       expect(await botNamed(page, SHEPHERD_TEMPLATE.name)).toBe(shepherdBotId)
-      bots.configure({ implementerBotId, shepherdBotId })
+      for (const name of [LEAD, IMPLEMENTER, REVIEWER, SHEPHERD_TEMPLATE.name]) {
+        await putBotOnMercury(page, name)
+      }
+      shared.ids = { ...shared.ids, implementerBotId, reviewerBotId, shepherdBotId }
       await call(page, 'bots.setAllPaused', { paused: false })
-      return { leadId, implementerBotId, shepherdBotId }
+      return { leadId, implementerBotId, reviewerBotId, shepherdBotId }
     })
-  const botIds = [ids.leadId, ids.implementerBotId, ids.shepherdBotId]
+  const botIds = [ids.leadId, ids.implementerBotId, ids.reviewerBotId, ids.shepherdBotId]
 
   const rootId =
     await test.step('assigns the lead the delivery of PR #6 for independent verification', async () => {
@@ -132,8 +184,18 @@ test('an implementer delivers fork PR #6 at its pinned head, and an independent 
         kind: 'task',
         acceptance: [
           `The delivered commit is exactly ${PR6.head}`,
-          'An independent Shepherd judges that commit'
-        ]
+          'An independent reviewer and Shepherd judge that commit'
+        ],
+        permittedActions: [
+          'read',
+          'worktree',
+          'commit',
+          'open-pr',
+          'delegate',
+          'review',
+          'monitor'
+        ],
+        budgetRef: BUDGET
       })
       const assignment =
         typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'assignment') : null
@@ -146,8 +208,12 @@ test('an implementer delivers fork PR #6 at its pinned head, and an independent 
     })
 
   const judged =
-    await test.step('the implementer reports the commit it checked out, and the Shepherd judges it', async () => {
-      const found: { implement?: BotAssignmentView; monitor?: BotAssignmentView } = {}
+    await test.step('the implementer reports the head it read, and the reviewer and Shepherd judge it', async () => {
+      const found: {
+        implement?: BotAssignmentView
+        review?: BotAssignmentView
+        monitor?: BotAssignmentView
+      } = {}
       await expect
         .poll(
           async () => {
@@ -155,42 +221,50 @@ test('an implementer delivers fork PR #6 at its pinned head, and an independent 
             found.implement = tree.find(
               (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
             )
-            found.monitor = tree.find(
-              (view) => view.kind === 'monitor' && view.reviewOf === found.implement?.assignmentId
-            )
-            const recorded = (found.implement?.evidence ?? []).filter(
-              (entry) => entry.fromAssignmentId === found.monitor?.assignmentId
-            ).length
-            // the Shepherd's turn ends with its own result, and on passing checks its completion
-            const settled =
+            const judging = (kind: string) =>
+              tree.find(
+                (view) => view.kind === kind && view.reviewOf === found.implement?.assignmentId
+              )
+            found.review = judging('review')
+            found.monitor = judging('monitor')
+            const from = (judge?: BotAssignmentView) =>
+              (found.implement?.evidence ?? []).filter(
+                (entry) => entry.fromAssignmentId === judge?.assignmentId
+              ).length
+            const monitorSettled =
               (found.monitor?.result ?? null) !== null &&
               (verdict === 'fail' || found.monitor?.state === 'done')
-            return recorded === 2 && settled
+            return (
+              from(found.review) === 1 &&
+              found.review?.state === 'done' &&
+              from(found.monitor) === 2 &&
+              monitorSettled
+            )
           },
           {
-            timeout: 10 * 60_000,
-            intervals: [3_000],
-            message: 'no Shepherd evidence reached the delivered head; see journey-bot-trace'
+            timeout: 15 * 60_000,
+            intervals: [5_000],
+            message: 'the Mercury bots never judged the delivered head'
           }
         )
         .toBe(true)
-      const { implement, monitor } = found
-      if (implement === undefined || monitor === undefined) {
-        throw new Error('the assignment tree lost its implementation or monitor')
+      const { implement, review, monitor } = found
+      if (implement === undefined || review === undefined || monitor === undefined) {
+        throw new Error('the assignment tree lost its implementation, review or monitor')
       }
-      return { implement, monitor }
+      return { implement, review, monitor }
     })
 
   await test.step('the host records who delivered which commit, and who judged it', async () => {
     const tree = await assignmentTree(page, botIds)
     const root = tree.get(rootId)
     const implement = tree.get(judged.implement.assignmentId)
+    const review = tree.get(judged.review.assignmentId)
     const monitor = tree.get(judged.monitor.assignmentId)
-    if (implement === undefined || monitor === undefined) {
-      throw new Error('the assignment tree lost its implementation or monitor')
+    if (implement === undefined || review === undefined || monitor === undefined) {
+      throw new Error('the assignment tree lost its implementation, review or monitor')
     }
     expect(root).toMatchObject({ botId: ids.leadId, state: 'open', parentAssignmentId: null })
-
     expect(implement).toMatchObject({
       botId: ids.implementerBotId,
       executor: { kind: 'bot', botId: ids.implementerBotId },
@@ -204,6 +278,13 @@ test('an implementer delivers fork PR #6 at its pinned head, and an independent 
         prUrl: PR6.url
       }
     })
+    expect(review).toMatchObject({
+      botId: ids.reviewerBotId,
+      executor: { kind: 'bot', botId: ids.reviewerBotId },
+      parentAssignmentId: rootId,
+      reviewOf: implement.assignmentId,
+      state: 'done'
+    })
     expect(monitor).toMatchObject({
       botId: ids.shepherdBotId,
       executor: { kind: 'bot', botId: ids.shepherdBotId },
@@ -211,76 +292,90 @@ test('an implementer delivers fork PR #6 at its pinned head, and an independent 
       reviewOf: implement.assignmentId,
       state: verdict === 'pass' ? 'done' : 'open'
     })
-    const evidence = implement.evidence.filter(
-      (entry) => entry.fromAssignmentId === monitor.assignmentId
-    )
-    expect(evidence.map((entry) => entry.kind).toSorted()).toEqual(['checks', 'monitor'])
-    for (const entry of evidence) {
+    for (const child of [implement, review, monitor]) {
+      expect(child.budgetRef, 'each child shares the root’s budget').toBe(BUDGET)
+    }
+
+    const evidenceFrom = (judge: BotAssignmentView) =>
+      implement.evidence.filter((entry) => entry.fromAssignmentId === judge.assignmentId)
+    expect(evidenceFrom(review)).toEqual([
+      expect.objectContaining({
+        kind: 'review',
+        commitSha: PR6.head,
+        state: 'valid',
+        verdict: 'pass'
+      })
+    ])
+    const monitored = evidenceFrom(monitor)
+    expect(monitored.map((entry) => entry.kind).toSorted()).toEqual(['checks', 'monitor'])
+    for (const entry of monitored) {
       expect(entry).toMatchObject({ commitSha: PR6.head, state: 'valid', verdict })
     }
-    const checks = evidence.find((entry) => entry.kind === 'checks')
+    const checks = monitored.find((entry) => entry.kind === 'checks')
     expect(checks?.refs).toContainEqual({
       kind: 'url',
       ref: `${PR6.apiBase}/commits/${PR6.head}/check-runs`
     })
     expect(checks?.refs.filter((ref) => ref.kind === 'check').length).toBeGreaterThan(0)
-    // a review is still owed: the Shepherd's checks never stand in for one
-    expect(implement.blockers).toContain('awaiting-review')
+    expect(implement.blockers).not.toContain('awaiting-review')
     expect(implement.blockers).not.toContain('awaiting-checks')
     expect(implement.blockers.includes('checks-failed')).toBe(verdict === 'fail')
   })
 
-  await test.step('the checkout was a real one into an empty worktree, and each bot acted as itself', async () => {
-    const trace = bots.trace()
-    const emptied = trace.find((entry) => entry.step === 'empty-worktree')
-    expect(emptied).toMatchObject({ empty: true })
-    expect(trace.find((entry) => entry.step === 'verify-checkout')).toMatchObject({
-      head: PR6.head,
-      changed: [PR6.changedFile],
-      verified: true
-    })
-    const resultCall = trace.find(
-      (entry) =>
-        entry.verb === 'bot_assignment_result' &&
-        Reflect.get(Object(entry.args), 'resultId') === 'pr-6-checkout'
-    )
-    const evidenceCalls = trace.filter((entry) => entry.verb === 'bot_assignment_evidence')
-    expect(resultCall?.output?.ok).toBe(true)
-    expect(evidenceCalls).toHaveLength(2)
-    expect(evidenceCalls.every((entry) => entry.output?.ok === true)).toBe(true)
-    // the implementer's chat delivered; a different chat, the Shepherd's, judged
-    expect(evidenceCalls.every((entry) => entry.sessionId !== resultCall?.sessionId)).toBe(true)
-    const refused = trace.filter((entry) => entry.output !== undefined && !entry.output.ok)
-    expect(refused, 'no bot call was refused').toEqual([])
-    const stopped = trace.filter(
-      (entry) => entry.step === 'reply' && String(entry.reply).startsWith('Stopped')
-    )
-    expect(stopped, 'no bot turn stopped on an error').toEqual([])
+  await test.step('the host refused every call outside a bot’s own assignment', async () => {
+    const tree = [...(await assignmentTree(page, botIds)).values()]
+    const evidence = tree.flatMap((view) => view.evidence)
+    // the implementer's attempt to judge its own work
+    expect(toolResultOf(BOT_SCENARIOS.implementer, 2)).not.toMatch(/"ok":\s*true/)
+    expect(
+      evidence.filter((entry) => entry.fromAssignmentId === judged.implement.assignmentId)
+    ).toEqual([])
+    // the reviewer's review at a head that is not the delivered one
+    expect(toolResultOf(BOT_SCENARIOS.reviewer, 2)).not.toMatch(/"ok":\s*true/)
+    expect(evidence.filter((entry) => entry.commitSha === WRONG_HEAD)).toEqual([])
+    // the Shepherd's result on the implementer's assignment
+    expect(toolResultOf(BOT_SCENARIOS.shepherd, 2)).not.toMatch(/"ok":\s*true/)
+    expect(
+      tree.find((view) => view.assignmentId === judged.implement.assignmentId)?.result?.resultId
+    ).toBe('pr-6-checkout')
   })
 
-  await test.step('bot settings show the delivered head and the Shepherd’s finished monitor', async () => {
+  await test.step('every bot turn went to the loopback provider on the fixture key, as itself', async () => {
+    expectOnlyFixtureCalls(provider)
+    for (const scenario of Object.values(BOT_SCENARIOS)) {
+      const turns = provider.forScenario(scenario)
+      expect(turns.length, `${scenario} ran on Mercury`).toBeGreaterThan(0)
+      // only this bot's instructions name its scenario, so no other bot's turn is counted here
+      expect(turns.every((turn) => turn.body.includes(journeyMarker(scenario)))).toBe(true)
+    }
+    const offered = provider.forScenario(BOT_SCENARIOS.implementer).flatMap((turn) => turn.tools)
+    for (const tool of [BOT_TOOLS.list, BOT_TOOLS.worktree, BOT_TOOLS.result, BOT_TOOLS.evidence]) {
+      expect(offered).toContain(tool)
+    }
+    // the head the implementer reported is the one the host's worktree read returned it
+    expect(toolResultOf(BOT_SCENARIOS.implementer, 1)).toContain(PR6.head)
+    expect(toolResultOf(BOT_SCENARIOS.shepherd, 1)).toContain(PR6.head)
+  })
+
+  await test.step('bot settings show the delivered head, its review and the Shepherd’s monitor', async () => {
     const settings = await openBotSettings(page, LEAD)
     const section = settings.getByTestId('bot-settings-assignments')
     await section.scrollIntoViewIfNeeded()
     const rows = section.getByTestId('bot-assignment')
-    await expect(rows).toHaveCount(3, { timeout: 15_000 })
+    await expect(rows).toHaveCount(4, { timeout: 15_000 })
     const delivered = rows.filter({ hasText: 'Materialize fork PR #6 at its reviewed head' })
     await expect(delivered).toContainText(PR6.head.slice(0, 7))
-    await expect(delivered.getByTestId('bot-assignment-status')).toContainText(
-      'needs an independent review'
-    )
-    if (verdict === 'pass') {
+    if (verdict === 'fail') {
+      await expect(delivered.getByTestId('bot-assignment-status')).toContainText('checks failed')
+    } else {
       await expect(delivered.getByTestId('bot-assignment-status')).not.toContainText(
         'checks not passed yet'
       )
-    } else {
-      await expect(delivered.getByTestId('bot-assignment-status')).toContainText('checks failed')
     }
-    const monitored = rows.filter({ hasText: 'Monitor PR #6 checks at the delivered head' })
-    await expect(monitored).toHaveAttribute('data-state', verdict === 'pass' ? 'done' : 'open')
-    if (verdict === 'pass') {
-      await expect(monitored.getByTestId('bot-assignment-status')).toContainText('Done')
-    }
+    const reviewed = rows.filter({ hasText: 'Review PR #6 at the delivered head' })
+    await expect(reviewed).toHaveAttribute('data-state', 'done')
+    const monitoredRow = rows.filter({ hasText: 'Monitor PR #6 checks at the delivered head' })
+    await expect(monitoredRow).toHaveAttribute('data-state', verdict === 'pass' ? 'done' : 'open')
     await capture(page, testInfo, 'journey-shepherd-evidence')
   })
 })
