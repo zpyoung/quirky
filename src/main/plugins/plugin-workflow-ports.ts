@@ -52,7 +52,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
     completed: (project) =>
       records(project)
         .flatMap((r) => {
-          const completedAt = r.lease.deathEvidence?.observedAt
+          const completedAt = r.sleptAt ?? r.lease.deathEvidence?.observedAt
           if (!completedAt) {
             return []
           }
@@ -64,7 +64,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
     start: async (project, source, prompt, check) => {
       const sourceRecord = sourceFor(project, source)
       const agent = process.env.QUIRKY_PLUGIN_REVIEW_AGENT
-      if (!isTuiAgent(agent) || !sourceRecord.lease.deathEvidence) {
+      if (!isTuiAgent(agent) || !(sourceRecord.sleptAt || sourceRecord.lease.deathEvidence)) {
         throw new Error('scope_denied')
       }
       const workspace = workspaceKeyForSession(sourceRecord.location)
