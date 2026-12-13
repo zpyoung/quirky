@@ -1,7 +1,7 @@
 // The journey's deterministic Anthropic Messages provider on loopback, which the app's relay reaches
 // only in a QUIRKY_MERCURY_JOURNEY_PROVIDER=main build. A `%%journey:<scenario>%%` marker in the
-// newest typed message picks the script for that turn, so no outcome depends on a model and no call
-// is ever billed. Every request is kept, so recall, a repeated side effect or a leaked key shows up
+// newest typed message, or failing that in the system prompt a bot's instructions go into, picks the
+// script for that turn, so no outcome depends on a model and no call is ever billed. Every request is kept, so recall, a repeated side effect or a leaked key shows up
 // here. It answers only the fixture key; anything else is a 401 and recorded as a problem.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -11,8 +11,10 @@ export type JourneyRequest = {
   apiKey: string
   model: string | null
   stream: boolean
-  /** The scenario the newest typed message names, or null. */
+  /** The scenario the newest typed message names, else the one the system prompt names, or null. */
   scenario: string | null
+  /** The newest typed user message: what you sent, or the wake Quirky sent a bot. */
+  typed: string
   /** The tool names the owner offered on this request. */
   tools: string[]
   /** Each tool result since the newest typed message, oldest first. */
@@ -25,7 +27,11 @@ export type JourneyRequest = {
 export type JourneyReply = { tool: string; input: unknown } | { text: string }
 
 /** Answers one request of a scripted turn from what this turn's tools have returned so far. */
-export type JourneyScript = (turn: { toolResults: string[]; tools: string[] }) => JourneyReply
+export type JourneyScript = (turn: {
+  typed: string
+  toolResults: string[]
+  tools: string[]
+}) => JourneyReply
 
 // percent signs, because the chat composer auto-closes brackets and opens a mention list on @
 const MARKER = /%%journey:([a-z0-9-]+)%%/g
@@ -100,7 +106,8 @@ export class JourneyMessagesProvider {
         apiKey,
         model: typeof parsed.model === 'string' ? parsed.model : null,
         stream: parsed.stream === true,
-        scenario: lastMarker(turn.typed),
+        scenario: lastMarker(turn.typed) ?? lastMarker(blockText(parsed.system)),
+        typed: turn.typed,
         tools: toolNames(parsed.tools),
         toolResults: turn.toolResults,
         body,
@@ -119,7 +126,7 @@ export class JourneyMessagesProvider {
     const script = entry.scenario === null ? undefined : this.scripts.get(entry.scenario)
     let reply: JourneyReply = { text: `Noted (${this.requests.length}).` }
     if (script !== undefined) {
-      reply = script({ toolResults: entry.toolResults, tools: entry.tools })
+      reply = script({ typed: entry.typed, toolResults: entry.toolResults, tools: entry.tools })
     }
     if ('tool' in reply) {
       const offered = resolveTool(entry.tools, reply.tool)
@@ -271,7 +278,7 @@ function toolNames(tools: unknown): string[] {
 
 function parseObject(
   body: string
-): Record<string, unknown> & { messages?: unknown; tools?: unknown } {
+): Record<string, unknown> & { messages?: unknown; tools?: unknown; system?: unknown } {
   try {
     const value: unknown = JSON.parse(body)
     return typeof value === 'object' && value !== null && !Array.isArray(value)
