@@ -20,9 +20,20 @@
     },
     {
       "id": "mercury-profile-settings",
-      "sourceSha": "e8d01b80d5f3b1b978f033c26e910d32287aca0a",
-      "runId": 49073923227,
+      "sourceSha": "451bb8c65e509b2f86b5a6549aaa2e8bca6ebb30",
+      "runId": 49107719967,
       "specs": [
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-migration-settings",
+      "sourceSha": "451bb8c65e509b2f86b5a6549aaa2e8bca6ebb30",
+      "runId": 49107719967,
+      "specs": [
+        "tests/e2e/mercury-migration-settings.spec.ts",
         "tests/e2e/mercury-profile-settings.spec.ts",
         "tests/e2e/mercury-runtime-settings.spec.ts"
       ],
