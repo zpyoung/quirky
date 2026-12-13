@@ -17,7 +17,10 @@ import {
 } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
-import type { MercuryProfileService } from '../mercury/mercury-profile-service'
+import {
+  MercuryProfileRefusedError,
+  type MercuryProfileService
+} from '../mercury/mercury-profile-service'
 import type { MercuryChatOpen } from '../mercury/mercury-session-client'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -38,7 +41,10 @@ import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
 import { MercuryTurnBusyError } from '../mercury/mercury-spend-gate'
 import { mercurySubmissionIdFor, noteMercuryTurnBusy } from './mercury-supervisor-receipts'
-import type { MercurySupervisorSession } from './mercury-supervisor-sessions'
+import {
+  MercurySessionUnboundError,
+  type MercurySupervisorSession
+} from './mercury-supervisor-sessions'
 import {
   MercuryRowRevisions,
   mercuryPromptRequestKey,
@@ -126,7 +132,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     try {
       const session = this.deps.resolveSession(id)
       if (!session) {
-        throw new Error('Mercury runs only the Avatar and Bot chats Quirky starts for it.')
+        throw new MercurySessionUnboundError()
       }
       const profiles = this.deps.profiles()
       if (!profiles) {
@@ -136,7 +142,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const readiness = profiles.readiness(session.slot)
       if (readiness.state === 'blocked') {
-        throw new AgentSessionPreSpawnError(new Error(mercuryBlockText(readiness.reason)), {
+        throw new AgentSessionPreSpawnError(new MercuryProfileRefusedError(readiness), {
           ...(readiness.reason === 'runtime-unavailable' ? { reason: 'runtimeNotInstalled' } : {}),
           ...(readiness.reason === 'credential-missing' ? { reason: 'notSignedIn' } : {})
         })
