@@ -231,8 +231,13 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
     if (recordVideoDir) {
       mkdirSync(recordVideoDir, { recursive: true })
     }
+    const packaged = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
     const app = await electron.launch({
-      args: [...quirkyAppExtraArgs, ...getQuirkyElectronLaunchArgs(mainPath, headful)],
+      ...(packaged ? { executablePath: packaged } : {}),
+      args: [
+        ...quirkyAppExtraArgs,
+        ...(packaged ? [] : getQuirkyElectronLaunchArgs(mainPath, headful))
+      ],
       ...(slowMo > 0 ? { slowMo } : {}),
       ...(recordVideoDir ? { recordVideo: { dir: recordVideoDir } } : {}),
       // Why: keep NODE_ENV=development so window.__store is exposed and
