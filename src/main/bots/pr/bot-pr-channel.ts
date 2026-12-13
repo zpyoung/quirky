@@ -164,7 +164,7 @@ export class BotPRChannel {
         })
         continue
       }
-      await this.wake(bot, item, header)
+      await this.wake(bot, item, header, `${settled.headSha ?? 'no-head'}:${kinds.join(',')}`)
     }
   }
 
@@ -180,11 +180,16 @@ export class BotPRChannel {
     return true
   }
 
-  /** A PR transition is one durable delivery, keyed by its item and what it says, so a replayed
-   *  transition finds the wake it already made. */
-  private async wake(bot: BotDefinition, item: BotItem, header: string): Promise<void> {
+  /** A PR transition is one durable delivery, keyed by its item, full head, change kinds and what
+   *  it says, so a replayed transition finds the wake it already made. */
+  private async wake(
+    bot: BotDefinition,
+    item: BotItem,
+    header: string,
+    transition: string
+  ): Promise<void> {
     await deliverBotOccurrence(this.deps.runtime, {
-      occurrenceKey: `pr:${item.id}:${botOccurrenceDigest(header)}`,
+      occurrenceKey: `pr:${item.id}:${botOccurrenceDigest(`${transition}\n${header}`)}`,
       source: 'pull-request',
       trigger: {
         botId: bot.id,

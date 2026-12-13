@@ -369,7 +369,7 @@ describe('crash recovery', () => {
     now += LEASE_EXPIRED_MS
     await pass.tick()
     await pass.tick()
-    const [settled] = restarted.deliveries.list('bot-a')
+    const [settled] = restarted.deliveries.list('bot-a', ['accepted'])
     expect(settled).toMatchObject({ state: 'accepted', attempts: 1 })
     expect(settled?.receipt).toEqual({ kind: 'host', clientMessageId: null })
     expect(host.launched.size).toBe(1)
