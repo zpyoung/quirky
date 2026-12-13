@@ -14,7 +14,8 @@ import {
 import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profile-registry'
 import { MercuryProfileRefusedError, MercuryProfileService } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { LedgerSpendGate } from './mercury-spend-gate'
+import { MercurySpendLedger } from './mercury-spend-ledger'
 
 const KEY_ONE = 'sk-ant-api03-first-key-000000000000'
 const KEY_TWO = 'sk-ant-api03-second-key-11111111111'
@@ -54,7 +55,9 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
   const offered: { botId: string; text: string }[] = []
   const registry = new MercuryProfileRegistry(root, now)
   const credentials = new MercuryProviderCredentials(root, () => sealingStore(options.sealed), now)
-  const spend = new OwnerTurnSpendGate()
+  const ledger = new MercurySpendLedger({ directory: ':memory:' })
+  ledger.heartbeat()
+  const spend = new LedgerSpendGate(ledger)
   const relay = new MercuryMessagesRelay({
     openCredential: (ref) => credentials.open(ref),
     spend,
@@ -66,6 +69,7 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     credentials,
     relay,
     spend,
+    ledger,
     runtime: () => (available ? { available: true } : { available: false, reason: 'not pinned' }),
     retireOwner: async (ref) => {
       events.push(`retire ${mercuryProfileKey(ref)}`)
@@ -159,6 +163,8 @@ describe('MercuryProfileService readiness', () => {
 
     await h.service.setPaused(avatar, true)
     expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'paused' })
+    // the spending record refuses new calls too, in every process that shares it
+    expect(h.service.spending.summary([avatar]).profiles[0].controls.paused).toBe(true)
     expect(() => h.service.openOwnerTurn(avatar, 'turn-1')).toThrow(MercuryProfileRefusedError)
     expect(h.events).toContain(`retire ${h.service.status(avatar).profileKey}`)
   })

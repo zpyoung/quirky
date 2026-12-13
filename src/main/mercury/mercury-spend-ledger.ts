@@ -62,6 +62,8 @@ export type MercurySpendLedgerOptions = {
   /** The Mercury root; ':memory:' for tests. */
   directory: string
   now?: () => number
+  /** The prices new grants take; the shipped list prices unless a test names others. */
+  priceBook?: MercuryPriceBook
   /** Earlier price books, so admissions granted before a price change settle at their own prices. */
   priceBooks?: readonly MercuryPriceBook[]
 }
@@ -70,11 +72,13 @@ export class MercurySpendLedger {
   readonly holder = randomUUID()
   private readonly database: ScopedSqliteDatabase
   private readonly now: () => number
+  private readonly current: MercuryPriceBook
   private readonly books: readonly MercuryPriceBook[]
 
   constructor(options: MercurySpendLedgerOptions) {
     this.now = options.now ?? Date.now
-    this.books = [MERCURY_PRICE_BOOK, ...(options.priceBooks ?? [])]
+    this.current = options.priceBook ?? MERCURY_PRICE_BOOK
+    this.books = [this.current, ...(options.priceBooks ?? [])]
     this.database = new ScopedSqliteDatabase({
       profileDirectory: options.directory,
       supportsInMemory: true,
@@ -89,7 +93,7 @@ export class MercurySpendLedger {
   }
 
   get priceVersion(): string {
-    return MERCURY_PRICE_BOOK.version
+    return this.current.version
   }
 
   /** Registers this process and turns every reservation a vanished holder left into uncertainty. */
@@ -277,7 +281,7 @@ export class MercurySpendLedger {
       if (request.trigger === 'unattended' && !this.hasEnforcedLimit(request.profileKey)) {
         return { refused: 'no-limit' }
       }
-      if (mercuryModelPrice(MERCURY_PRICE_BOOK, request.model) === null) {
+      if (mercuryModelPrice(this.current, request.model) === null) {
         return { refused: 'price-unavailable' }
       }
       if (request.parentGrantHash !== null && !readGrant(this.sql(), request.parentGrantHash)) {
@@ -306,7 +310,7 @@ export class MercurySpendLedger {
           request.parentGrantHash,
           request.capMicros ?? controls.turnLimitMicros,
           request.model,
-          MERCURY_PRICE_BOOK.version,
+          this.current.version,
           this.now()
         )
       // a submission is granted once; a resend after a lost reply never mints a second allowance
@@ -450,6 +454,7 @@ export class MercurySpendLedger {
     return {
       holder: this.holder,
       now: this.now,
+      currentVersion: this.current.version,
       book: (version) => this.book(version),
       controls: (profileKey) => this.controls(profileKey),
       limit: (scope, period) => this.limit(scope, period),

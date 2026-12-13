@@ -19,7 +19,6 @@ import {
   type MercurySpendScope
 } from './mercury-spend-schema'
 import {
-  MERCURY_PRICE_BOOK,
   mercuryCallBoundMicros,
   mercuryModelPrice,
   type MercuryPriceBook
@@ -28,6 +27,7 @@ import {
 export type MercuryReservationContext = {
   holder: string
   now: () => number
+  currentVersion: string
   book: (version: string) => MercuryPriceBook | null
   controls: (profileKey: string) => MercurySpendControls
   limit: (scope: MercurySpendScope, period: MercurySpendPeriod) => number | null
@@ -87,7 +87,7 @@ export function reserveMercuryAttempt(
   if (context.controls(attempt.profileKey).paused) {
     return refuse('paused')
   }
-  const version = grant?.price_version ?? MERCURY_PRICE_BOOK.version
+  const version = grant?.price_version ?? context.currentVersion
   const book = context.book(version)
   const price = book ? mercuryModelPrice(book, attempt.model) : null
   if (!book || !price) {

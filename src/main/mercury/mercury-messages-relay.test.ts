@@ -1,145 +1,18 @@
+import { describe, expect, it } from 'vitest'
 import {
-  createServer,
-  request,
-  type IncomingMessage,
-  type Server,
-  type ServerResponse
-} from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { MercuryProviderFault } from '../../shared/mercury-profiles'
-import { MercuryMessagesRelay, type MercuryRouteGrant } from './mercury-messages-relay'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
-
-type Seen = { headers: IncomingMessage['headers']; body: string; closed: Promise<void> }
-
-type Upstream = {
-  server: Server
-  url: URL
-  seen: Seen[]
-  answer: (seen: Seen, response: ServerResponse) => void
-}
-
-const REF_A = 'a'.repeat(32)
-const REF_B = 'b'.repeat(32)
-const KEYS: Record<string, string> = {
-  [REF_A]: 'sk-ant-profile-a-0000000000000000',
-  [REF_B]: 'sk-ant-profile-b-1111111111111111'
-}
-
-const open: { close(): Promise<void> }[] = []
-afterEach(async () => {
-  await Promise.all(open.splice(0).map((item) => item.close()))
-})
-
-async function fakeUpstream(answer: Upstream['answer']): Promise<Upstream> {
-  const seen: Seen[] = []
-  const upstream: Upstream = { server: createServer(), url: new URL('http://x'), seen, answer }
-  upstream.server.on('request', (incoming, response) => {
-    const chunks: Buffer[] = []
-    let closed!: () => void
-    const entry: Seen = {
-      headers: incoming.headers,
-      body: '',
-      closed: new Promise((resolve) => (closed = resolve))
-    }
-    response.once('close', () => closed())
-    incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
-    incoming.on('end', () => {
-      entry.body = Buffer.concat(chunks).toString('utf8')
-      seen.push(entry)
-      upstream.answer(entry, response)
-    })
-  })
-  await new Promise<void>((resolve) => upstream.server.listen(0, '127.0.0.1', resolve))
-  const address = upstream.server.address()
-  const port = typeof address === 'object' && address !== null ? address.port : 0
-  upstream.url = new URL(`http://127.0.0.1:${port}/v1/messages`)
-  open.push({
-    close: () =>
-      new Promise((resolve) => {
-        upstream.server.closeAllConnections()
-        upstream.server.close(() => resolve())
-      })
-  })
-  return upstream
-}
-
-function relayFor(upstream: Upstream, spend = new OwnerTurnSpendGate()) {
-  const faults: { profileKey: string; fault: MercuryProviderFault | null }[] = []
-  const relay = new MercuryMessagesRelay({
-    openCredential: (ref) => KEYS[ref] ?? null,
-    spend,
-    onProviderFault: (profileKey, fault) => faults.push({ profileKey, fault }),
-    upstream: { url: upstream.url },
-    now: () => 1_000
-  })
-  open.push(relay)
-  return { relay, spend, faults }
-}
-
-function grant(
-  profileKey: string,
-  credentialRef: string,
-  model = 'claude-sonnet-5-5'
-): MercuryRouteGrant {
-  return { profileKey, credentialRef, admit: () => ({ model }) }
-}
-
-type Reply = { status: number; headers: IncomingMessage['headers']; body: string }
-
-function post(
-  url: string,
-  token: string,
-  body: unknown,
-  options: { method?: string; onResponse?: (incoming: IncomingMessage) => void } = {}
-): Promise<Reply> {
-  return new Promise((resolve, reject) => {
-    const text = typeof body === 'string' ? body : JSON.stringify(body)
-    const outgoing = request(
-      url,
-      {
-        method: options.method ?? 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': token }
-      },
-      (incoming) => {
-        options.onResponse?.(incoming)
-        const chunks: Buffer[] = []
-        incoming.on('data', (chunk: Buffer) => chunks.push(chunk))
-        incoming.on('end', () =>
-          resolve({
-            status: incoming.statusCode ?? 0,
-            headers: incoming.headers,
-            body: Buffer.concat(chunks).toString('utf8')
-          })
-        )
-        incoming.on('error', reject)
-      }
-    )
-    outgoing.on('error', reject)
-    outgoing.end(text)
-  })
-}
-
-const messages = (model = 'claude-sonnet-5-5') => ({
-  model,
-  system: 'be brief',
-  messages: [{ role: 'user', content: 'hello' }],
-  max_tokens: 1024,
-  stream: true
-})
-
-const sse = [
-  'event: message_start',
-  'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}',
-  '',
-  'event: content_block_delta',
-  'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}',
-  '',
-  'event: message_delta',
-  'data: {"type":"message_delta","usage":{"output_tokens":7}}',
-  '',
-  ''
-].join('\n')
+  KEYS,
+  REF_A,
+  REF_B,
+  fakeUpstream,
+  grant,
+  heldMicros,
+  messages,
+  newGate,
+  post,
+  relayFor,
+  sse,
+  type Reply
+} from './__fixtures__/fake-relay-harness'
 
 describe('MercuryMessagesRelay', () => {
   it('streams one owner turn to the fixed endpoint under that profile key and settles its usage', async () => {
@@ -147,7 +20,7 @@ describe('MercuryMessagesRelay', () => {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'request-id': 'req_1' })
       response.end(sse)
     })
-    const spend = new OwnerTurnSpendGate()
+    const spend = newGate()
     const { relay } = relayFor(upstream, spend)
     const route = await relay.issue(grant('profile-a', REF_A))
     expect(route.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/r\/[0-9a-f]{32}\/v1\/messages$/)
@@ -166,7 +39,9 @@ describe('MercuryMessagesRelay', () => {
     // the route token is never forwarded and the key never comes back
     expect(JSON.stringify(call.headers)).not.toContain(route.token)
     expect(JSON.stringify(reply)).not.toContain(KEYS[REF_A])
-    expect(spend.uncertainOutputTokens()).toBe(0)
+    // settled once from the final cumulative usage, with nothing left held
+    expect(heldMicros(spend)).toBe(0)
+    expect(spend.ledger.totals('profile-a')[0].settledMicros).toBe(12 * 2 + 7 * 10)
     close()
   })
 
@@ -175,12 +50,14 @@ describe('MercuryMessagesRelay', () => {
       response.writeHead(200, { 'content-type': 'application/json' })
       response.end('{"usage":{"input_tokens":1,"output_tokens":1}}')
     })
-    const spend = new OwnerTurnSpendGate()
+    const spend = newGate()
     const { relay } = relayFor(upstream, spend)
     const a = await relay.issue(grant('profile-a', REF_A))
     const b = await relay.issue(grant('profile-b', REF_B))
     spend.openOwnerTurn('profile-a', 'turn-a')
     spend.openOwnerTurn('profile-b', 'turn-b')
+    // a second turn on one profile can't share its window
+    expect(() => spend.openOwnerTurn('profile-a', 'turn-c')).toThrow()
 
     expect((await post(b.baseUrl, b.token, { ...messages(), stream: false })).status).toBe(200)
     expect((await post(a.baseUrl, a.token, { ...messages(), stream: false })).status).toBe(200)
@@ -195,7 +72,7 @@ describe('MercuryMessagesRelay', () => {
 
   it("refuses anything but an authorized POST of the profile's model without calling Anthropic", async () => {
     const upstream = await fakeUpstream((_seen, response) => response.end('{}'))
-    const spend = new OwnerTurnSpendGate()
+    const spend = newGate()
     const { relay } = relayFor(upstream, spend)
     const route = await relay.issue(grant('profile-a', REF_A))
     spend.openOwnerTurn('profile-a', 'turn-1')
@@ -226,14 +103,14 @@ describe('MercuryMessagesRelay', () => {
       response.writeHead(200, { 'content-type': 'application/json' })
       response.end('{"usage":{"input_tokens":1,"output_tokens":1}}')
     })
-    const spend = new OwnerTurnSpendGate()
+    const spend = newGate()
     const { relay } = relayFor(upstream, spend)
     const route = await relay.issue(grant('profile-a', REF_A))
     const body = { ...messages(), stream: false }
 
     const unattended = await post(route.baseUrl, route.token, body)
     expect(unattended.status).toBe(403)
-    expect(unattended.body).toContain('turns you send yourself')
+    expect(JSON.parse(unattended.body).error.quirky_spend_refusal).toBe('grant-missing')
 
     spend.openOwnerTurn('profile-a', 'turn-1')
     const statuses: number[] = []
@@ -272,7 +149,7 @@ describe('MercuryMessagesRelay', () => {
       response.writeHead(status, { 'content-type': 'application/json', ...headers })
       response.end(JSON.stringify(body))
     })
-    const spend = new OwnerTurnSpendGate()
+    const spend = newGate()
     const { relay, faults } = relayFor(upstream, spend)
     const route = await relay.issue(grant('profile-a', REF_A))
     spend.openOwnerTurn('profile-a', 'turn-1')
@@ -289,7 +166,7 @@ describe('MercuryMessagesRelay', () => {
       { kind: 'credit-exhausted', at: 1_000, retryAt: null }
     ])
     // a refused call billed nothing, so nothing stays reserved
-    expect(spend.uncertainOutputTokens()).toBe(0)
+    expect(heldMicros(spend)).toBe(0)
   })
 
   it('ends a streaming call at once when its route is revoked', async () => {
@@ -297,7 +174,7 @@ describe('MercuryMessagesRelay', () => {
       response.writeHead(200, { 'content-type': 'text/event-stream' })
       response.write('event: ping\ndata: {}\n\n')
     })
-    const spend = new OwnerTurnSpendGate()
+    const spend = newGate()
     const { relay } = relayFor(upstream, spend)
     const route = await relay.issue(grant('profile-a', REF_A))
     spend.openOwnerTurn('profile-a', 'turn-1')
@@ -312,8 +189,9 @@ describe('MercuryMessagesRelay', () => {
 
     await upstream.seen[0].closed
     await reply
-    // a stream cut short reported no final usage, so its bound stays counted
-    expect(spend.uncertainOutputTokens()).toBe(1024)
+    // a stream cut short reported no final usage, so its whole bound stays counted
+    expect(spend.ledger.totals('profile-a')[0].uncertainCalls).toBe(1)
+    expect(heldMicros(spend)).toBeGreaterThan(1024 * 10)
     expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
     // a route id this relay never issued, as an owner from another launch would hold
     const foreign = route.baseUrl.replace(/\/r\/[0-9a-f]{32}\//, `/r/${'0'.repeat(32)}/`)

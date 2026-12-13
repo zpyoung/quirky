@@ -24,7 +24,8 @@ import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { MercuryRuntimeManager } from './mercury-runtime-manager'
 import type { MercuryManifest } from './mercury-runtime-release'
 import { MercurySessionService } from './mercury-session-service'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { LedgerSpendGate } from './mercury-spend-gate'
+import { MercurySpendLedger } from './mercury-spend-ledger'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY
 const PIN: unknown = JSON.parse(
@@ -181,7 +182,9 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       const pinned = manifest((await readFile(binary)).byteLength)
       const registry = new MercuryProfileRegistry(mercuryRoot)
       const credentials = new MercuryProviderCredentials(mercuryRoot, () => sealing)
-      const spend = new OwnerTurnSpendGate()
+      const ledger = new MercurySpendLedger({ directory: ':memory:' })
+      ledger.heartbeat()
+      const spend = new LedgerSpendGate(ledger)
       relay = new MercuryMessagesRelay({
         openCredential: (ref) => credentials.open(ref),
         spend,
@@ -223,6 +226,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
           revokeCredential: (credentialRef) => relay.revokeCredential(credentialRef)
         },
         spend,
+        ledger,
         runtime: () => ({ available: true }),
         retireOwner: (ref) => manager.retire(ref),
         closeSessions: (ref) => sessions.close(ref, 'profile-stopped'),
@@ -257,11 +261,11 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
 
     /** One turn you sent: its spend window is open only while it runs. */
     async function ownerTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
-      const close = service.openOwnerTurn(slot, `${chatKey}:${text}`)
+      const spend = service.openOwnerTurn(slot, `${chatKey}:${text}`)
       try {
         const chat = await chatOf(slot, chatKey)
         const before = chat.admissions().length
-        await chat.submit(text)
+        await chat.submit(text, { spend })
         await until(
           () =>
             chat.admissions().length > before &&
@@ -270,7 +274,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
         )
         return chat
       } finally {
-        close()
+        spend.close()
       }
     }
 
