@@ -1,3 +1,4 @@
+import type { RunSessionTarget } from '../../shared/plugins/plugin-host-api'
 import { workflowMethods } from '../../shared/plugins/plugin-workflows'
 import type { PluginPipelineRuns } from './plugin-pipeline-runs'
 import {
@@ -39,10 +40,7 @@ export type PluginHostRuntimeServices = Omit<
 export type PluginHostServices = {
   workflow?: (method: string, input: unknown) => Promise<unknown>
   pipelineRuns?: PluginPipelineRuns
-  resolveSession?: (
-    runId: string,
-    sessionId: string
-  ) => Promise<{ sessionId: string; folderId: string; agent: string } | null>
+  resolveSession?: (runId: string, sessionId: string) => Promise<RunSessionTarget | null>
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<{ id: string }[]>
   setProjectHidden?(projectId: string, hidden: boolean): Promise<{ hidden: boolean }>

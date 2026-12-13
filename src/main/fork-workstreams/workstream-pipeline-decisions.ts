@@ -32,6 +32,7 @@ import { workstreamError } from './workstream-escalation-port'
 
 export type WorkstreamPipelineDecisionParams = WorkstreamDecisionRequestParams & {
   stage: StageDecisionMeta
+  requireCurrentRun?: boolean
   skipBatchWindow?: boolean
   workerSessionId?: string
 }
@@ -307,7 +308,20 @@ export function commitPipelineDecision(
     params: requestParams,
     sourceKind: 'pipeline',
     skipBatchWindow: Boolean(params.skipBatchWindow),
-    findExisting: (workstream) => findUnsettledPipelineDecision(workstream, params.stage),
+    findExisting: (workstream) => {
+      if (
+        params.requireCurrentRun &&
+        (workstream.pipelineRun?.id !== params.stage.pipelineRunId ||
+          workstream.pipelineRun.status !== 'running' ||
+          workstream.pipelineRun.currentStageId !== params.stage.stageId)
+      ) {
+        throw workstreamError(
+          'pipeline_not_active',
+          'The stage that requested approval is no longer active.'
+        )
+      }
+      return findUnsettledPipelineDecision(workstream, params.stage)
+    },
     resolveFloor: (workstream) => resolvePipelineFloor(workstream, params)
   })
 }

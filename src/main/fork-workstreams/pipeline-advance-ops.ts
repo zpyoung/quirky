@@ -15,6 +15,7 @@ import type {
 import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
+  bindAdvanceToRun,
   emitSignal,
   requireActiveStage,
   resolveWorkstreamIdForCaller,
@@ -44,6 +45,7 @@ async function fileApprovalAndWait(
   }
 ): Promise<Decision> {
   const { decision } = await ctx.deps.decisions.fileForPipeline(workstreamId, {
+    requireCurrentRun: true,
     question: input.question,
     options: optionsForStageDecision(input.kind),
     stage: {
@@ -159,6 +161,7 @@ async function evaluateEvidenceGate(
     throw error
   }
 
+  requireActiveStage(ctx.deps.workstreams.get(workstreamId).workstream, stage.id)
   const hasCheckError = gateResults.some((r) => r.status === 'check-error')
   const hasFailed = gateResults.some((r) => r.status === 'failed')
   const hasCommitFirstOrBusy = gateResults.some(
@@ -371,14 +374,15 @@ async function evaluateEvidenceGate(
 }
 
 export async function requestAdvance(
-  ctx: PipelineRuntimeContext,
+  context: PipelineRuntimeContext,
   id: string | undefined,
   params: Omit<WorkstreamStageAdvanceParams, 'id'>,
   caller: PipelineCaller
 ): Promise<StageAdvanceResult> {
-  const workstreamId = await resolveWorkstreamIdForCaller(ctx, id, caller)
-  const { workstream } = ctx.deps.workstreams.get(workstreamId)
+  const workstreamId = await resolveWorkstreamIdForCaller(context, id, caller)
+  const { workstream } = context.deps.workstreams.get(workstreamId)
   const { run, stage, state } = requireActiveStage(workstream, params.stageId)
+  const ctx = bindAdvanceToRun(context, workstreamId, run.id)
 
   const isOrchestrator =
     caller.agentSessionId !== null &&
@@ -393,7 +397,7 @@ export async function requestAdvance(
     throw workstreamError('caller_not_allowed', 'Caller is not permitted to advance this stage.')
   }
 
-  const flightKey = `${workstreamId}:${stage.id}`
+  const flightKey = JSON.stringify([workstreamId, run.id, stage.id, state.round])
   if (ctx.inFlightAdvances.has(flightKey) || state.status === 'checking-gate') {
     throw workstreamError(
       'stage_gate_in_progress',
@@ -404,6 +408,7 @@ export async function requestAdvance(
   ctx.inFlightAdvances.add(flightKey)
   try {
     const missingOutputs = await findMissingOutputs(ctx, workstream, stage, state)
+    requireActiveStage(ctx.deps.workstreams.get(workstreamId).workstream, stage.id)
     if (missingOutputs.length > 0) {
       return {
         outcome: 'missing-outputs',
@@ -438,6 +443,7 @@ export async function requestAdvance(
 
     if (stage.gate.kind === 'reviewer') {
       const reviewCheck = await evaluateReviewerGate(ctx, workstream, stage, state)
+      requireActiveStage(ctx.deps.workstreams.get(workstreamId).workstream, stage.id)
       if (!reviewCheck.passed) {
         emitSignal(
           ctx,

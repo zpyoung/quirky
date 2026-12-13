@@ -19,6 +19,40 @@ afterEach(() => {
 })
 
 describe('WorkstreamPipelines gates, changed members, folder, and remote', () => {
+  it('rejects a held gate after switching to the same stage in a replacement run', async () => {
+    const h = createHarness({ liaisonEnabled: false })
+    cleanups.push(h.cleanup)
+    const request = { pipelineId: 'bug-fix', startStageId: 'draft-pr' }
+    await h.pipelines.apply('ws_1', request, USER_CALLER)
+    const old = h.getWorkstream().pipelineRun!.id
+    const started = Promise.withResolvers<void>()
+    const result = Promise.withResolvers<MemberGateCheckResult[]>()
+    h.setGateHandler(() => {
+      started.resolve()
+      return result.promise
+    })
+    const pending = h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
+    await started.promise
+    await h.pipelines.switchPipeline('ws_1', request, USER_CALLER)
+    const next = h.getWorkstream()
+    expect(next.pipelineRun!.id).not.toBe(old)
+    const launches = h.launchedWorkers.length
+    result.resolve([
+      {
+        memberKey: MEMBER_API,
+        hostId: 'local',
+        status: 'passed',
+        summary: 'late',
+        outputTail: null
+      }
+    ])
+    await expect(pending).rejects.toMatchObject({ reason: 'pipeline_not_active' })
+    const after = h.getWorkstream()
+    expect(after.pipelineRun).toEqual(next.pipelineRun)
+    expect(after.decisions).toEqual(next.decisions)
+    expect(h.launchedWorkers).toHaveLength(launches)
+  })
+
   it('SC-10, SC-11 & mixed applicable-failed + not-applicable: evidence gate attempts, check errors, folder/peer degradation', async () => {
     const folderMember: Member = {
       hostId: 'local',

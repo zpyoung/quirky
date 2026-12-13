@@ -198,11 +198,15 @@ export const runListParams = z.strictObject({
   limit: z.number().int().min(1).max(100).default(50)
 })
 export const runSessionParams = z.strictObject({ runId, sessionId: runId })
-export const runSessionResult = z.strictObject({
-  sessionId: runId,
-  folderId: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
-  agent: runId
-})
+export const runSessionResult = z.union([
+  z.strictObject({
+    sessionId: runId,
+    folderId: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+    agent: runId
+  }),
+  z.strictObject({ sessionId: runId, worktreeId: z.string().min(1).max(32768), agent: runId })
+])
+export type RunSessionTarget = z.infer<typeof runSessionResult>
 export const runGetParams = z.strictObject({ runId, cursor: cursor.optional() })
 const runSummary = historyMetadata.partial().extend({
   cost: historyCost.optional(),
