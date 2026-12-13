@@ -39,7 +39,8 @@ const runSlotSchema = z.strictObject({
       heldMicros: z.number().int().min(0)
     })
     .nullable()
-    .default(null)
+    .default(null),
+  stopConfirmed: z.boolean().nullable().default(null)
 })
 
 const runSchema = z.strictObject({

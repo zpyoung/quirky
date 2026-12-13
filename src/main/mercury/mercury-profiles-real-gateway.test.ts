@@ -55,7 +55,10 @@ const KEYS = {
   spendRetry: keyFor('spend-retry'),
   spendRefuse: keyFor('spend-refuse'),
   spendGrantless: keyFor('spend-grantless'),
-  migrate: keyFor('migrate')
+  migrate: keyFor('migrate'),
+  rotateOld: keyFor('rotate-old'),
+  rotateNew: keyFor('rotate-new'),
+  rotateSibling: keyFor('rotate-sibling')
 }
 
 const avatar: MercuryProfileSlot = { quirkyProfileId: 'real-gateway', role: 'avatar' }
@@ -155,7 +158,9 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       ['bot-spend-retry', '# Helper\n\nWatch the spending.\n'],
       ['bot-spend-refuse', '# Helper\n\nWatch the spending.\n'],
       ['bot-spend-grantless', '# Helper\n\nWatch the spending.\n'],
-      ['bot-migrate', '# Helper\n\nMove with me.\n']
+      ['bot-migrate', '# Helper\n\nMove with me.\n'],
+      ['bot-rotate', '# Helper\n\nKeep going.\n'],
+      ['bot-rotate-sibling', '# Helper\n\nKeep going.\n']
     ])
     let root = ''
     let mercuryRoot = ''
@@ -594,6 +599,59 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       },
       300_000
     )
+
+    it('rotates the key of a profile in use: its old route loses access and a sibling keeps its own', async () => {
+      const rotating = bot('bot-rotate')
+      const sibling = bot('bot-rotate-sibling')
+      await ready(rotating, KEYS.rotateOld)
+      await ready(sibling, KEYS.rotateSibling)
+      await ownerTurn(rotating, 'home', 'Remember FACT-ROTATE-5.')
+      await ownerTurn(sibling, 'home', 'Remember FACT-SIBLING-2.')
+      const rotatingKey = service.status(rotating).profileKey
+      const siblingKey = service.status(sibling).profileKey
+      const oldRoute = routes.get(rotatingKey)
+      const siblingRoute = routes.get(siblingKey)
+      if (!oldRoute || !siblingRoute) {
+        throw new Error('the relay issued no route for a profile in use')
+      }
+      const oldFingerprint = service.status(rotating).credential.fingerprint
+      const sentOnOldKey = upstream.forKey(KEYS.rotateOld).length
+
+      await service.setCredential(rotating, KEYS.rotateNew)
+
+      // what the old owner would send next: its route is revoked, so the relay never reaches upstream
+      const probe = (route: MercuryProviderRoute) =>
+        fetch(route.baseUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': route.token },
+          body: JSON.stringify({
+            model: 'claude-sonnet-5-5',
+            max_tokens: 16,
+            messages: [{ role: 'user', content: 'Use this route.' }]
+          })
+        })
+      const sent = upstream.requests.length
+      expect((await probe(oldRoute)).status).toBe(401)
+      // the sibling's route still authenticates; only the missing grant refuses it
+      expect((await probe(siblingRoute)).status).not.toBe(401)
+      expect(upstream.requests.length).toBe(sent)
+
+      // the next turn runs on a new route with the new key and keeps the conversation
+      await ownerTurn(rotating, 'home', 'What did I ask you to remember?')
+      expect(routes.get(rotatingKey)?.token).not.toBe(oldRoute.token)
+      expect(upstream.forKey(KEYS.rotateOld)).toHaveLength(sentOnOldKey)
+      expect(upstream.forKey(KEYS.rotateNew).at(-1)?.text).toContain('FACT-ROTATE-5')
+      expect(service.status(rotating).credential.fingerprint).not.toBe(oldFingerprint)
+
+      // the sibling keeps its own store, key and route, and never sees the rotated profile's work
+      await ownerTurn(sibling, 'home', 'What did I ask you to remember?')
+      expect(routes.get(siblingKey)?.token).toBe(siblingRoute.token)
+      expect(upstream.forKey(KEYS.rotateSibling).at(-1)?.text).toContain('FACT-SIBLING-2')
+      const saw = (apiKey: string, fact: string) =>
+        upstream.forKey(apiKey).some((request) => request.text.includes(fact))
+      expect(saw(KEYS.rotateSibling, 'FACT-ROTATE-5')).toBe(false)
+      expect(saw(KEYS.rotateNew, 'FACT-SIBLING-2')).toBe(false)
+    }, 300_000)
 
     it('migrates a ready bot, rolls it back with its owner drained, and returns to the same store', async () => {
       const migrating = bot('bot-migrate')

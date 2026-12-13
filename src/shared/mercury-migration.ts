@@ -102,6 +102,9 @@ export type MercuryMigrationRunSlot = {
   /** The profile's spend still held when it left Mercury, under the profile key above. Null when
    *  the record couldn't be read, or the slot never left Mercury in this run. */
   unresolved: MercuryMigrationUnresolvedSpend | null
+  /** Whether Quirky confirmed the profile's owner stopped and its relay closed when it left
+   *  Mercury. False means it couldn't, and its spend stays unknown; null when it never left. */
+  stopConfirmed: boolean | null
 }
 
 export type MercuryMigrationRunPhase = 'running' | 'done' | 'interrupted'

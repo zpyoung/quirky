@@ -77,7 +77,8 @@ function interruptedHost(): MercuryMigrationStatus {
           result: 'moved',
           block: null,
           ambiguous: null,
-          unresolved: null
+          unresolved: null,
+          stopConfirmed: null
         },
         {
           profileKey: PROFILE.planner,
@@ -88,7 +89,8 @@ function interruptedHost(): MercuryMigrationStatus {
           result: 'pending',
           block: null,
           ambiguous: null,
-          unresolved: null
+          unresolved: null,
+          stopConfirmed: null
         }
       ]
     }
@@ -120,7 +122,8 @@ function rolledBack(before: MercuryMigrationStatus): MercuryMigrationStatus {
           result: 'moved',
           block: null,
           ambiguous: 1,
-          unresolved: { inFlightCalls: 0, uncertainCalls: 2, heldMicros: 84_000 }
+          unresolved: { inFlightCalls: 0, uncertainCalls: 2, heldMicros: 84_000 },
+          stopConfirmed: true
         }
       ]
     }

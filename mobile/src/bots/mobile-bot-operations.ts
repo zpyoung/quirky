@@ -173,7 +173,8 @@ const mercuryMigrationSchema = z.looseObject({
           from: z.enum(['claude', 'mercury']),
           result: z.string(),
           ambiguous: z.number().nullable(),
-          unresolved: heldSpendSchema.nullable().optional()
+          unresolved: heldSpendSchema.nullable().optional(),
+          stopConfirmed: z.boolean().nullable().optional()
         })
       )
     })

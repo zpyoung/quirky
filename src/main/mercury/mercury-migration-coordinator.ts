@@ -85,6 +85,10 @@ export class MercurySupervisorBusyError extends Error {
   }
 }
 
+/** Quitting drains every owner and closes every route, whatever the spending record says. */
+const UNCONFIRMED_STOP_STEP =
+  "Quit and reopen Quirky so every Mercury owner stops; Quirky couldn't confirm one stopped when it left Mercury."
+
 /** Blockers a migration run itself clears, so they never refuse one. */
 const CLEARED_BY_RUN: ReadonlySet<MercuryMigrationBlock> = new Set(['run-interrupted'])
 
@@ -274,6 +278,9 @@ export class MercuryMigrationCoordinator {
         steps.add(mercuryBlockText(slot.spendBlock.reason))
       }
     }
+    if (status.lastRun?.slots.some((slot) => slot.stopConfirmed === false)) {
+      steps.add(UNCONFIRMED_STOP_STEP)
+    }
     return {
       kind: 'quirky-mercury-migration-diagnostics',
       version: 1,
@@ -404,11 +411,11 @@ export class MercuryMigrationCoordinator {
     if (fenced && !wasPaused) {
       await this.fence(slot, false)
     }
-    return { ...entry, result: 'moved', ambiguous, unresolved }
+    return { ...entry, result: 'moved', ambiguous, unresolved, stopConfirmed: fenced }
   }
 
   /** Pauses or unpauses one profile; false when that failed, say on a spending record that can't
-   *  be written and so already refuses every call. Leaving Mercury goes on, its spend unknown. */
+   *  be written. Leaving Mercury goes on and the run reports the stop as unconfirmed. */
   private async fence(slot: MercuryProfileSlot, paused: boolean): Promise<boolean> {
     try {
       await this.deps.profiles.setPaused(slot, paused)
@@ -432,7 +439,8 @@ export class MercuryMigrationCoordinator {
       result: 'pending',
       block: null,
       ambiguous: null,
-      unresolved: null
+      unresolved: null,
+      stopConfirmed: null
     }
   }
 

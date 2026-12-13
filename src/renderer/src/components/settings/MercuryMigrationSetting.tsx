@@ -246,7 +246,7 @@ function runSummary(run: MercuryMigrationRun): string {
 }
 
 /** What the spend still held when profiles left Mercury in `run` comes to, as the record showed
- *  it then; none of it was released by leaving. */
+ *  it then, and whether each one's stop was confirmed; leaving released none of it. */
 function heldSpendLines(run: MercuryMigrationRun): string[] {
   const left = run.slots.filter((slot) => slot.from === 'mercury' && slot.result === 'moved')
   const known = left.flatMap((slot) => (slot.unresolved ? [slot.unresolved] : []))
@@ -260,6 +260,16 @@ function heldSpendLines(run: MercuryMigrationRun): string[] {
         'components.mercury-migration.heldSpend',
         '{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits.',
         { calls, amount: formatMercuryMicros(micros) }
+      )
+    )
+  }
+  const unstopped = left.filter((slot) => slot.stopConfirmed === false).length
+  if (unstopped > 0) {
+    lines.push(
+      translate(
+        'components.mercury-migration.stopUnconfirmed',
+        "Quirky couldn't confirm Mercury stopped for {{count}} of them. Quit and reopen Quirky to stop it.",
+        { count: unstopped }
       )
     )
   }

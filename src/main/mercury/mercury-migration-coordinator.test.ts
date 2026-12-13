@@ -8,7 +8,11 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MercuryMigrationDiagnostics } from '../../shared/mercury-migration'
-import { MERCURY_API_CONSENT_REVISION, type MercuryEngine } from '../../shared/mercury-profiles'
+import {
+  MERCURY_API_CONSENT_REVISION,
+  mercuryBlockText,
+  type MercuryEngine
+} from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import {
@@ -387,7 +391,12 @@ describe('Mercury migration', () => {
     const stopped = await f.coordinator.rollback(true)
     expect(stopped.decision).toBe('rolled-back')
     expect(stopped.lastRun?.slots).toEqual([
-      expect.objectContaining({ botId: 'bot-1', result: 'moved', ambiguous: 2 })
+      expect.objectContaining({
+        botId: 'bot-1',
+        result: 'moved',
+        ambiguous: 2,
+        stopConfirmed: true
+      })
     ])
     // the owner drained and its store stayed; nothing was sent to Claude
     const key = mercuryProfileKey(f.service.ref(bot('bot-1')))
@@ -449,10 +458,23 @@ describe('Mercury migration', () => {
     ])
     const back = await f.coordinator.rollback(false)
     expect(back.decision).toBe('rolled-back')
+    // the stop couldn't be confirmed, and the run says so instead of reading as a clean move
     expect(back.lastRun?.slots).toEqual([
-      expect.objectContaining({ botId: 'bot-1', result: 'moved', ambiguous: 0, unresolved: null })
+      expect.objectContaining({
+        botId: 'bot-1',
+        result: 'moved',
+        ambiguous: 0,
+        unresolved: null,
+        stopConfirmed: false
+      })
     ])
     expect(f.service.engine(bot('bot-1'))).toBe('claude')
+    expect(() => f.service.openOwnerTurn(bot('bot-1'), 'after-rollback')).toThrow(
+      mercuryBlockText('spend-record-unavailable')
+    )
+    expect(f.coordinator.diagnostics().recoverySteps).toContain(
+      "Quit and reopen Quirky so every Mercury owner stops; Quirky couldn't confirm one stopped when it left Mercury."
+    )
   })
 
   it('records the spend each profile still holds when it leaves, and never releases it across a crash, a restart or a reset', async () => {

@@ -93,6 +93,12 @@ function runLines(run: Run): string[] {
       `${count(calls, 'unsettled Mercury call still holds', 'unsettled Mercury calls still hold')} ${dollars(micros)} against your limits.`
     )
   }
+  const unstopped = left.filter((slot) => slot.stopConfirmed === false).length
+  if (unstopped > 0) {
+    lines.push(
+      `Mercury may still be running for ${count(unstopped, 'profile', 'profiles')}. Quit and reopen Quirky on your computer to stop it.`
+    )
+  }
   const unknown = left.length - known.length
   if (unknown > 0) {
     lines.push(`Held spend unknown for ${count(unknown, 'profile', 'profiles')} that left Mercury.`)

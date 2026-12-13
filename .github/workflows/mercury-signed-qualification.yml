@@ -1,0 +1,133 @@
+name: Mercury signed qualification
+
+# The cases only a build pinned to a signed, owner-approved Mercury release can pass: per-profile
+# spending, memory and skills on desktop and from a paired phone, and the real-owner profile suite
+# (key rotation included) on the signed gateway. Dispatched by hand for the signed preview run
+# (QRK-798); no pull request runs it. The gate refuses an unsigned checkout before anything builds,
+# and no case skips for want of a release.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Ref to check out
+        required: true
+        type: string
+      real_owner_pin:
+        description: Pin file in tests/tools/mercury-real-owner naming the signed gateway build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mercury-signed-qualification-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: require a signed, approved Mercury pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - run: git log -1 --format='tested=%H'
+      - run: node config/scripts/mercury-signed-qualification-gate.mjs
+      - name: Require the real-owner pin file
+        env:
+          PIN: ${{ inputs.real_owner_pin }}
+        run: |
+          [[ "$PIN" =~ ^[a-z0-9][a-z0-9.-]*\.json$ ]] || { echo "::error::pin must be a file name"; exit 1; }
+          test -f "tests/tools/mercury-real-owner/$PIN" || { echo "::error::no pin file $PIN"; exit 1; }
+
+  desktop:
+    name: per-profile Mercury settings on the signed build
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+      - name: Build the e2e app
+        env:
+          VITE_EXPOSE_STORE: 'true'
+          QUIRKY_CI_MAIN_SOURCEMAPS: '0'
+        run: |
+          pnpm run build:electron-vite:parallel --mode e2e
+          pnpm run build:cli
+          pnpm run build:web-from-renderer
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - name: Run the signed-qualification project
+        run: |
+          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env SKIP_BUILD=1 \
+            QUIRKY_E2E_FORWARD_APP_LOGS=1 pnpm exec playwright test --config tests/playwright.config.ts \
+            --project=mercury-signed-qualification --workers=1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-signed-qualification-screenshots
+          path: test-results/
+          retention-days: 30
+          if-no-files-found: warn
+
+  real-owner:
+    name: isolated profiles and key rotation on the signed gateway
+    needs: gate
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+      - name: Fetch the pinned gateway and check its digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ inputs.real_owner_pin }}
+        run: |
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$PIN"
+          echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
+          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/evidence"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/evidence/digests.json"
+      - name: Run the real-owner profile suite
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/evidence/results.json" \
+            src/main/mercury/mercury-profiles-real-gateway.test.ts
+      - name: Require every real-owner case to have run and passed
+        if: always()
+        run: |
+          node -e '
+            const report = require(process.argv[1])
+            const cases = report.testResults.flatMap((file) => file.assertionResults)
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/evidence/results.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-signed-qualification-real-owner
+          path: ${{ runner.temp }}/evidence
+          retention-days: 90
