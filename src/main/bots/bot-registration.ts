@@ -14,6 +14,7 @@ import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from '../avatar/avatar-rpc-p
 import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
+import { revokeMercuryChatGrants } from '../mercury/mercury-session-service'
 import { addMercuryGrantContributor, bindMercuryBotTools } from '../mercury-tools/mercury-tool-host'
 import { bindMercuryBotEditingTools } from '../mercury-tools/mercury-editing-resources'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
@@ -47,7 +48,7 @@ import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
 import { BotAssignments } from './bot-assignment-outcomes'
 import { assignmentWorkerControl } from './bot-assignment-worker-stop'
-import { assignmentGrantContributor } from './bot-assignment-grant'
+import { assignmentDelegationRevoker, assignmentGrantContributor } from './bot-assignment-grant'
 import {
   botMercuryPort,
   startMercurySupervision
@@ -286,6 +287,15 @@ export function startBots(
       )
     }
   })
+  let deadlineTimer: ReturnType<typeof setTimeout> | null = null
+  const armDeadline = (at: number | null): void => {
+    if (deadlineTimer !== null) {
+      clearTimeout(deadlineTimer)
+    }
+    // timers cap near 24.8 days; the pass that fires early arms the rest
+    const delay = at === null ? null : Math.min(Math.max(0, at - Date.now() + 1), 2 ** 31 - 1)
+    deadlineTimer = delay === null ? null : setTimeout(() => scheduler.kick(), delay)
+  }
   const assignments = new BotAssignments({
     database: botStore.database,
     bots: botStore,
@@ -293,7 +303,13 @@ export function startBots(
     closeItem: (itemId, outcome, note) => botRuntime.closeItem(itemId, outcome, note),
     workers: assignmentWorkerControl(liveRpc),
     kick: () => scheduler.kick(),
-    log: (botId, body) => botRuntime.logUpdate(botId, body)
+    occurrences: botRuntime,
+    log: (botId, body) => botRuntime.logUpdate(botId, body),
+    revokeDelegation: assignmentDelegationRevoker({
+      listChats: (botId) => botStore.listChats(botId, 1_000),
+      revoke: revokeMercuryChatGrants
+    }),
+    armDeadline
   })
   botRuntime.assignments = assignments
   const runner = new BotVerbRunner(
@@ -458,6 +474,9 @@ export function startBots(
     bindAvatarBotVerbs(null)
     stopTerminalExits()
     stopAssignmentGrants()
+    if (deadlineTimer !== null) {
+      clearTimeout(deadlineTimer)
+    }
     bindBotServices(runtime, null)
   })
   return botRuntime

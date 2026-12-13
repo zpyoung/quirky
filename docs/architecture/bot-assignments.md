@@ -10,7 +10,7 @@ checking why one won't finish.
 | Field                                           | Rule                                                                                                                                                                                                                      |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ID                                              | Stable. `bot_assign` proposals choose `asg_<uuid>`; a child is `basg_<hash of parent and key>`. Opening an ID again with the same terms returns it; different terms throw `MercuryAssignmentConflict`.                    |
-| Parent, root, depth                             | At most 3 deep and 6 children each, matching Mercury's own delegation limits.                                                                                                                                             |
+| Parent, root, depth                             | Durable assignments nest at most 3 deep with 6 children each. A `native` assignment is a leaf: it opens no children, and Mercury's ephemeral delegation inside it is one level only (see below).                          |
 | Carrier                                         | `bot` wakes a standing bot on a new item. `worker` has the parent's bot launch Claude Code, Codex or another agent through the existing `agent.launch`. `native` is bounded research inside the parent's Mercury session. |
 | Owner                                           | `owner`, `avatar` or `bot:<id>`.                                                                                                                                                                                          |
 | Acceptance, permitted actions, deadline, budget | A child inherits what it leaves out and is refused anything broader: an action its parent lacks, a later deadline, another budget or a bigger `usd-micros:<n>` cap. `merge`, `release` and `deploy` can never be granted. |
@@ -101,9 +101,20 @@ A bot's Mercury chat on a native research item gets one extra grant, Mercury's o
 `delegate_task`, from an assignment grant contributor that runs at every bind. It applies only
 while the bot owns the item, every assignment above it is open and permits research, the deadline
 hasn't passed, and the assignment has a `usd-micros` cap. Nothing else is added, so delegated
-children inherit the chat's restrictions, and Mercury itself refuses grandchildren and more than
-6 tasks a call. A chat binds when it attaches or its policy goes stale, not at every turn, so a
-cancel, a finish or a lapsed deadline takes `delegate_task` away at that chat's next bind.
+children inherit the chat's restrictions. Those children are Mercury's own and ephemeral: Mercury
+refuses grandchildren and more than 6 tasks a call, and none of them is a durable assignment, so
+the 3-deep limit above counts only assignments Quirky keeps.
+
+The grant is taken away the moment it stops applying, not at a reconnect. Canceling an assignment
+(with everything below it), finishing it, or passing its deadline revokes the bound policy of
+every open chat on a native item in that set (`session.policy.revoke` on the live connection) and
+binds the grants as they are now, before any further send from that chat leaves; a send made
+meanwhile waits for the new binding. A bind that was planned before the revocation and lands
+after it is revoked as soon as it lands. Only the affected chats are touched. If the owner doesn't
+answer the revoke, Quirky closes that connection, which ends every binding on it, and the chat
+reads unavailable until it attaches again. A timer at the soonest open deadline runs the upkeep
+pass that cancels it, instead of waiting for the next minute's tick.
+
 Assignment wakes carry the assignment id and budget on the trigger for metered dispatch.
 
 ## Mixed versions

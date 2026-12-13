@@ -23,7 +23,11 @@ export type FakeSession = {
   events: Json[]
   admissions: FakeAdmission[]
   prompts: Map<string, Json>
-  binding: { connection: number; digest: string; state: 'active' | 'invalidated' } | null
+  binding: {
+    connection: number
+    digest: string
+    state: 'active' | 'invalidated' | 'revoked'
+  } | null
   subscribers: Set<number>
 }
 
@@ -77,4 +81,28 @@ export function approvalPayload(promptId: string, generation: number): Json {
     description: 'Approve this Rust tool call once?',
     timeout_s: 300
   }
+}
+
+/**
+ * `session.policy.revoke` for the bound policy it names: the session refuses every send until a
+ * new bind, and its subscribers see the revocation as a `session.policy` event.
+ */
+export function revokeFakePolicy(
+  session: FakeSession,
+  params: Json,
+  gateway: { emit(sessionId: string, type: string, payload: Json): unknown }
+): Json {
+  if (!session.binding || session.binding.digest !== params.policy_digest) {
+    throw new FakeRefusal(4009, 'policy_mismatch')
+  }
+  session.binding.state = 'revoked'
+  const report = {
+    extension: 'execution-policy-v1',
+    state: 'revoked',
+    reason: typeof params.reason === 'string' ? params.reason : 'revoked',
+    session: session.id,
+    policy_digest: session.binding.digest
+  }
+  gateway.emit(session.id, 'session.policy', report)
+  return report
 }

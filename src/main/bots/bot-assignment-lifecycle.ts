@@ -331,12 +331,30 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
     return subtree
   }
 
-  /** Closes settled items and sends the wakes a settlement owes; a crash here is redone later. */
+  /**
+   * Takes delegation back from settled native research chats first, then closes the settled items
+   * and sends the wakes a settlement owes; a crash here is redone later. A revocation that fails
+   * leaves its chat unavailable and is logged, and the settlement still goes on.
+   */
   protected async afterSettled(
     rows: readonly BotAssignmentRow[],
     outcome: 'done' | 'canceled',
     note: string
   ): Promise<void> {
+    const native = rows.filter(({ executor }) => executor.kind === 'native')
+    if (native.length > 0) {
+      await this.deps
+        .revokeDelegation?.(native.map(({ botId, itemId }) => ({ botId, itemId })))
+        .catch((error: unknown) => {
+          for (const { botId, assignmentId } of native) {
+            this.deps.log?.(botId, {
+              event: 'assignment-revoke-failed',
+              assignmentId,
+              error: String(error)
+            })
+          }
+        })
+    }
     for (const row of rows) {
       await this.deps.closeItem?.(row.itemId, outcome, note)
     }
@@ -355,6 +373,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
       }
     }
     await this.sendWakes()
+    this.deps.armDeadline?.(this.rows.nextOpenDeadline())
     await this.claimWorkers()
     await this.stopWorkers()
     await this.probeWorkers()

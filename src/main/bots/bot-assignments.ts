@@ -25,6 +25,7 @@ import {
   type BotAssignmentWorkerLink
 } from './bot-assignment-store'
 import type { BotDatabase } from './bot-database'
+import { deliverBotOccurrence, type BotOccurrenceRuntime } from './bot-delivery-occurrence'
 import type { BotDeliveryStore } from './bot-delivery-store'
 import type { BotStore } from './bot-store'
 
@@ -56,7 +57,16 @@ export type BotAssignmentsDeps = {
   workers?: BotAssignmentWorkerControl
   /** Asks the scheduler for a pass soon, because a wake was taken in. */
   kick?: () => void
+  /** The bot runtime that sends a wake at once after taking it in; without it wakes wait a pass. */
+  occurrences?: BotOccurrenceRuntime
   log?: (botId: string, body: Record<string, unknown>) => void
+  /**
+   * Takes Mercury's delegation back from the chats on these native research items at once, while
+   * they are attached; their next bind leaves it out anyway.
+   */
+  revokeDelegation?: (items: readonly { botId: string; itemId: string }[]) => Promise<void>
+  /** Asks for an upkeep pass at the soonest open deadline, or for none when null. */
+  armDeadline?: (at: number | null) => void
 }
 
 function askerFor(owner: string): BotAsker {
@@ -142,6 +152,7 @@ export class BotAssignmentCore {
   openRow(input: MercuryAssignmentInput): BotAssignmentRow {
     const row = this.writeOpen(input)
     this.flushWakes()
+    this.deps.armDeadline?.(this.rows.nextOpenDeadline())
     return row
   }
 
@@ -351,11 +362,26 @@ export class BotAssignmentCore {
     return lineage
   }
 
-  /** Takes owed wakes in as bot deliveries; each occurrence key goes in once, whatever happens. */
+  /**
+   * Takes owed wakes in as durable bot deliveries, each wake settled in the write that takes it in,
+   * and sends them at once; each occurrence key goes in once, whatever happens.
+   */
   flushWakes(limit = RECONCILE_BATCH): number {
     let sent = 0
     for (const wake of this.rows.pendingWakes(limit)) {
-      sent += this.sendWake(wake) ? 1 : 0
+      let taken = false
+      void deliverBotOccurrence(
+        this.occurrences(),
+        { occurrenceKey: wake.occurrenceKey, source: 'assignment', trigger: wake.trigger },
+        () => (taken = this.rows.settleWake(wake, 'sent'))
+      ).catch((error: unknown) => {
+        this.deps.log?.(wake.botId, { event: 'assignment-wake-failed', error: String(error) })
+      })
+      // the intake above ran before the call returned; a key taken in earlier settles here
+      if (!taken && this.deps.deliveries.byOccurrence(wake.botId, wake.occurrenceKey) !== null) {
+        this.rows.settleWake(wake, 'sent')
+      }
+      sent += taken ? 1 : 0
     }
     if (sent > 0) {
       this.deps.kick?.()
@@ -367,18 +393,16 @@ export class BotAssignmentCore {
     return Promise.resolve(this.flushWakes(limit))
   }
 
-  private sendWake(wake: BotAssignmentWake): boolean {
-    const result = this.deps.deliveries.intake({
-      botId: wake.botId,
-      occurrenceKey: wake.occurrenceKey,
-      source: 'assignment',
-      trigger: wake.trigger
-    })
-    if (result === 'full') {
-      return false
-    }
-    this.rows.settleWake(wake, result === 'admitted' || result === 'duplicate' ? 'sent' : 'dropped')
-    return result === 'admitted'
+  private occurrences(): BotOccurrenceRuntime {
+    return (
+      this.deps.occurrences ?? {
+        deliveries: this.deps.deliveries,
+        store: this.deps.bots,
+        isRunnable: () => false,
+        flushSome: async () => 0,
+        logUpdate: (botId, body) => this.deps.log?.(botId, body)
+      }
+    )
   }
 
   owe(wake: BotAssignmentWake): void {

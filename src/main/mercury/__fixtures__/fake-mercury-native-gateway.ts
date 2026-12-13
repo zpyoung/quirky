@@ -16,6 +16,7 @@ import {
   isJson,
   readFrame,
   receiptOf,
+  revokeFakePolicy,
   type FakeAdmission,
   type FakeSession,
   type Json
@@ -313,6 +314,8 @@ export class FakeMercuryNativeGateway {
         return this.resume(connection, params)
       case 'session.policy.bind':
         return this.bind(connection, params)
+      case 'session.policy.revoke':
+        return revokeFakePolicy(this.attached(connection, params), params, this)
       case 'prompt.submit':
         return this.submit(connection, params)
       case 'prompt.receipt':

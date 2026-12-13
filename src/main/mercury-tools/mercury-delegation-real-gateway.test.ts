@@ -1,12 +1,17 @@
 // A native research assignment's delegation grant against the pinned, qualified Mercury owner and
 // a deterministic loopback model. The owner must accept the bind that adds Mercury's own
-// `delegate_task`, run the delegated child, and refuse the tool once the assignment is canceled.
+// `delegate_task`, run the delegated child, and refuse the tool once the assignment is canceled,
+// also on a chat that stays attached through the cancel.
 // Only the no-secret CI job sets the gateway variable; elsewhere the suite skips.
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { BotAssignments } from '../bots/bot-assignment-outcomes'
-import { assignmentGrantContributor, MERCURY_DELEGATION_TOOL } from '../bots/bot-assignment-grant'
+import {
+  assignmentDelegationRevoker,
+  assignmentGrantContributor,
+  MERCURY_DELEGATION_TOOL
+} from '../bots/bot-assignment-grant'
 import { childAssignmentId } from '../bots/bot-assignment-rules'
 import type { BotAssignmentRow } from '../bots/bot-assignment-store'
 import { BotDatabase } from '../bots/bot-database'
@@ -17,6 +22,7 @@ import type { MercuryChatBinder } from '../mercury/mercury-chat-contract'
 import { emptyMercuryPolicyGrant, type MercuryToolGrant } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { MercurySessionService } from '../mercury/mercury-session-service'
 import { startRealOwner, until, type RealOwnerHarness } from './__fixtures__/real-gateway-owner'
 
 const PINNED = process.env.MERCURY_REAL_GATEWAY
@@ -47,10 +53,18 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
   const model = new FakeMercuryModel()
   const database = new BotDatabase(':memory:')
   const store = new BotStore(database)
+  // the service the newest chat opened on; a cancel revokes there, as the host's one service does
+  let opened: MercurySessionService | null = null
   const assignments = new BotAssignments({
     database,
     bots: store,
-    deliveries: new BotDeliveryStore(database)
+    deliveries: new BotDeliveryStore(database),
+    revokeDelegation: assignmentDelegationRevoker({
+      listChats: (botId) => store.listChats(botId),
+      revoke: async (chatKeys, reason) => {
+        await Promise.all(chatKeys.map((chatKey) => opened?.revokeChatGrants(chatKey, reason)))
+      }
+    })
   })
   const contributor = assignmentGrantContributor({
     chatBySession: (sessionId) => store.chatBySession(sessionId),
@@ -105,18 +119,23 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
     if (!harness) {
       throw new Error('the real owner did not start')
     }
-    const client = await harness.service(binder).client(botRef)
+    opened = harness.service(binder)
+    const client = await opened.client(botRef)
     return client.chat(`${key}-chat`, { title: key, cwd: harness.workspace })
   }
 
   async function delegateOnce(chat: MercuryChat, scenario: string): Promise<void> {
     const before = chat.admissions().length
+    await delegating(chat, scenario)
+    await until(() => chat.admissions()[before]?.state === 'terminal', 'the research turn', 90_000)
+  }
+
+  function delegating(chat: MercuryChat, scenario: string): Promise<unknown> {
     model.scriptToolCall(scenario, MERCURY_DELEGATION_TOOL, {
       action: 'start',
       tasks: [{ goal: '[[mq:child]] Report what you found.' }]
     })
-    await chat.submit(`[[mq:${scenario}]] Research it.`)
-    await until(() => chat.admissions()[before]?.state === 'terminal', 'the research turn', 90_000)
+    return chat.submit(`[[mq:${scenario}]] Research it.`)
   }
 
   beforeAll(async () => {
@@ -143,6 +162,27 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
     ])
     await delegateOnce(chat, 'delegate-open')
     await until(() => model.forScenario('child').length > 0, 'the delegated child', 90_000)
+  }, 240_000)
+
+  it('takes delegation back from a chat attached through the cancel, for a send queued behind it too', async () => {
+    const child = research('attached')
+    const chat = await open('attached')
+    expect(bound.get('attached-chat')).toEqual([
+      { name: MERCURY_DELEGATION_TOOL, source: 'delegation', required: true }
+    ])
+    const children = model.forScenario('child').length
+    const before = chat.admissions().length
+
+    const canceling = assignments.cancelAssignment({ kind: 'owner' }, child.assignmentId, 'Enough')
+    const queued = delegating(chat, 'delegate-queued')
+    await canceling
+    await queued
+    await until(() => chat.admissions()[before]?.state === 'terminal', 'the queued turn', 90_000)
+
+    expect(chat.status.state).toBe('attached')
+    expect(bound.get('attached-chat')).toEqual([])
+    await delegateOnce(chat, 'delegate-after-cancel')
+    expect(model.forScenario('child')).toHaveLength(children)
   }, 240_000)
 
   it('binds no delegation once the assignment is canceled, and the owner refuses a forced call', async () => {

@@ -3,7 +3,7 @@ import type { MercuryToolGrant } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 import { budgetCap } from './bot-assignment-rules'
 import type { BotAssignmentStore } from './bot-assignment-store'
-import type { BotAssignmentCore } from './bot-assignments'
+import type { BotAssignmentCore, BotAssignmentsDeps } from './bot-assignments'
 
 /** Mercury's own bounded delegation tool: at most 6 tasks a call, and children cannot delegate. */
 export const MERCURY_DELEGATION_TOOL = 'delegate_task'
@@ -47,5 +47,28 @@ export function assignmentGrantContributor(
       cap !== null &&
       cap > 0
     return live ? [{ name: MERCURY_DELEGATION_TOOL, source: 'delegation', required: true }] : []
+  }
+}
+
+/**
+ * Takes delegation back from the live chats on settled native research items: every chat of
+ * their bots whose item is one of them and whose session is open, on whichever host chat it is.
+ */
+export function assignmentDelegationRevoker(deps: {
+  listChats(botId: string): readonly BotChat[]
+  revoke(chatKeys: readonly string[], reason: string): Promise<void>
+}): NonNullable<BotAssignmentsDeps['revokeDelegation']> {
+  return async (items) => {
+    const wanted = new Set(items.map(({ itemId }) => itemId))
+    const chatKeys = [...new Set(items.map(({ botId }) => botId))]
+      .flatMap((botId) => deps.listChats(botId))
+      .flatMap((chat) =>
+        chat.itemId != null && wanted.has(chat.itemId) && chat.sessionId !== null
+          ? [chat.sessionId]
+          : []
+      )
+    if (chatKeys.length > 0) {
+      await deps.revoke(chatKeys, 'assignment_settled')
+    }
   }
 }

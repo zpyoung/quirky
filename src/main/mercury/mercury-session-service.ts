@@ -61,6 +61,13 @@ export class MercurySessionService {
     await existing?.fence(reason)
   }
 
+  /** Takes one chat's bound grants back on whichever profile's client has it open. */
+  async revokeChatGrants(chatKey: string, reason: string): Promise<void> {
+    await Promise.all(
+      Array.from(this.clients.values(), (client) => client.revokeGrants(chatKey, reason))
+    )
+  }
+
   /** Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner. */
   shutdown(): Promise<void> {
     this.closing ??= Promise.all(
@@ -135,6 +142,22 @@ let chatBinder: MercuryChatBinder | null = null
 /** Sets how the host's Mercury chats plan each bind; Quirky's tool bridge sets it when it can serve. */
 export function bindMercuryChatBinder(binder: MercuryChatBinder | null): void {
   chatBinder = binder
+}
+
+/**
+ * Takes the bound grants of the chats keyed by these structured session ids back at once, so a
+ * grant source that narrowed (a canceled assignment) holds on the live owner, not at a reconnect.
+ * Chats this host never opened need nothing: their next attach binds the narrowed grants.
+ */
+export async function revokeMercuryChatGrants(
+  chatKeys: readonly string[],
+  reason: string
+): Promise<void> {
+  const running = service
+  if (running === null) {
+    return
+  }
+  await Promise.all(chatKeys.map((chatKey) => running.revokeChatGrants(chatKey, reason)))
 }
 
 /** Quit and quirkyd shutdown: sessions detach first, then the owners drain their admitted work. */

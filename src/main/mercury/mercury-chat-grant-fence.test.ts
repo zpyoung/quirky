@@ -1,0 +1,169 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { FakeMercuryNativeGateway } from './__fixtures__/fake-mercury-native-gateway'
+import { isJson } from './__fixtures__/fake-mercury-wire'
+import type { MercuryChatBinder } from './mercury-chat-contract'
+import {
+  emptyMercuryPolicyGrant,
+  mercuryDigest,
+  type MercuryToolGrant
+} from './mercury-execution-policy'
+import { MercuryNativeConnection } from './mercury-native-connection'
+import { MercurySessionClient } from './mercury-session-client'
+import { MercurySessionStore } from './mercury-session-store'
+
+const REF = { executionHostId: 'local', quirkyProfileId: 'p1', role: 'bot', botId: 'lead' } as const
+// the fake owner reports no tool inventory, so the grant is optional here; the order is the point
+const DELEGATION: MercuryToolGrant = {
+  name: 'delegate_task',
+  source: 'delegation',
+  required: false
+}
+const cleanups: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
+    await cleanup()
+  }
+})
+
+type Rig = {
+  fake: FakeMercuryNativeGateway
+  client: MercurySessionClient
+  grants: { tools: MercuryToolGrant[] }
+  binds: { planned: number; held: Promise<void> | null }
+}
+
+async function rig(): Promise<Rig> {
+  const fake = await new FakeMercuryNativeGateway().listen()
+  const root = await mkdtemp(join(tmpdir(), 'mercury-grant-fence-'))
+  const grants = { tools: [DELEGATION] }
+  const binds: Rig['binds'] = { planned: 0, held: null }
+  // grants are read when the bind is planned, so a held bind lands with what it read then
+  const binder: MercuryChatBinder = async () => {
+    const tools = [...grants.tools]
+    binds.planned += 1
+    await binds.held
+    return { grant: { ...emptyMercuryPolicyGrant('bot'), revision: 2, tools }, settle: () => {} }
+  }
+  const client = new MercurySessionClient({
+    ref: REF,
+    store: new MercurySessionStore(root),
+    acquire: async () => fake.lease(),
+    connect: (lease) =>
+      MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
+    binder
+  })
+  cleanups.push(async () => {
+    await client.shutdown()
+    await fake.close()
+    await rm(root, { recursive: true, force: true })
+  })
+  return { fake, client, grants, binds }
+}
+
+/** Holds every bind planned from now on until the returned release, as a bind still in flight. */
+function holdBinds(r: Rig): () => void {
+  let release = (): void => {}
+  r.binds.held = new Promise<void>((resolve) => (release = resolve))
+  return () => {
+    r.binds.held = null
+    release()
+  }
+}
+
+async function until(check: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 5_000
+  while (!check()) {
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+function boundTools(fake: FakeMercuryNativeGateway): string[][] {
+  return fake.methods('session.policy.bind').map(({ params }) => {
+    const tools =
+      isJson(params.policy) && Array.isArray(params.policy.tools) ? params.policy.tools : []
+    return tools.flatMap((tool) =>
+      isJson(tool) && typeof tool.name === 'string' ? [tool.name] : []
+    )
+  })
+}
+
+function policyMethods(fake: FakeMercuryNativeGateway): string[] {
+  return fake.requests
+    .map(({ method }) => method)
+    .filter((method) => method.startsWith('session.policy.') || method === 'prompt.submit')
+}
+
+describe('taking an attached chat’s grants back', () => {
+  it('revokes the bound policy and binds the narrowed grants before a send made meanwhile leaves', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Research', cwd: null })
+    expect(boundTools(r.fake)).toEqual([['delegate_task']])
+    const first = r.fake.methods('session.policy.bind')[0]?.params.policy
+
+    r.grants.tools = []
+    const revoking = r.client.revokeGrants('chat-1', 'assignment_settled')
+    const sent = chat.submit('after the cancel')
+    await revoking
+    await sent
+
+    expect(policyMethods(r.fake)).toEqual([
+      'session.policy.bind',
+      'session.policy.revoke',
+      'session.policy.bind',
+      'prompt.submit'
+    ])
+    expect(r.fake.methods('session.policy.revoke')[0]?.params).toMatchObject({
+      policy_digest: mercuryDigest(first),
+      reason: 'assignment_settled'
+    })
+    expect(boundTools(r.fake)).toEqual([['delegate_task'], []])
+    // the revocation this chat caused is no outage
+    expect(chat.status.state).toBe('attached')
+  })
+
+  it('takes back a bind planned on the old grants as soon as it lands', async () => {
+    const r = await rig()
+    const release = holdBinds(r)
+    const opening = r.client.chat('chat-1', { title: 'Research', cwd: null })
+    await until(() => r.binds.planned === 1, 'the first bind to be planned')
+
+    r.grants.tools = []
+    // nothing is bound yet, so this only fences the bind in flight
+    await r.client.revokeGrants('chat-1', 'assignment_settled')
+    release()
+    const chat = await opening
+
+    expect(policyMethods(r.fake)).toEqual([
+      'session.policy.bind',
+      'session.policy.revoke',
+      'session.policy.bind'
+    ])
+    expect(boundTools(r.fake)).toEqual([['delegate_task'], []])
+    expect(r.fake.methods('prompt.submit')).toHaveLength(0)
+    expect(chat.status.state).toBe('attached')
+  })
+
+  it('closes the connection and leaves the chat unavailable when the owner never answers a revoke', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Research', cwd: null })
+    r.fake.withhold.add('session.policy.revoke')
+    r.grants.tools = []
+
+    await expect(r.client.revokeGrants('chat-1', 'assignment_settled')).rejects.toThrow()
+    expect(chat.status.state).not.toBe('attached')
+    expect(boundTools(r.fake)).toEqual([['delegate_task']])
+  })
+
+  it('needs nothing for a chat this client never opened', async () => {
+    const r = await rig()
+    await r.client.revokeGrants('never-opened', 'assignment_settled')
+    expect(r.fake.requests).toHaveLength(0)
+  })
+})

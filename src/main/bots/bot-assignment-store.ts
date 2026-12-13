@@ -221,6 +221,16 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
     )
   }
 
+  /** The soonest deadline of any open assignment, null when none has one. */
+  nextOpenDeadline(): number | null {
+    const [next] = this.many(
+      `SELECT * FROM bot_assignments WHERE state = 'open'
+         AND json_extract(assignment_json, '$.deadlineAt') IS NOT NULL
+       ORDER BY json_extract(assignment_json, '$.deadlineAt') LIMIT 1`
+    )
+    return next?.deadlineAt ?? null
+  }
+
   settledWithOpenItems(openStatuses: readonly string[]): BotAssignmentRow[] {
     return this.many(
       `SELECT a.* FROM bot_assignments AS a JOIN bot_items AS i ON i.id = a.item_id
@@ -416,14 +426,15 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
   settleWake(
     wake: Pick<BotAssignmentWake, 'botId' | 'occurrenceKey'>,
     state: 'sent' | 'dropped'
-  ): void {
-    this.database
+  ): boolean {
+    const changed = this.database
       .connection()
       .prepare(
         `UPDATE bot_assignment_wakes SET state = ? WHERE bot_id = ? AND occurrence_key = ?
            AND state = 'pending'`
       )
       .run(state, wake.botId, wake.occurrenceKey)
+    return Number(changed.changes) > 0
   }
 
   dropWakes(assignmentIds: readonly string[]): void {

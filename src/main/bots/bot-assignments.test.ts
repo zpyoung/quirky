@@ -43,6 +43,8 @@ let claimReply: (
 ) => { claim: string; ptyId: string | null } | { refused: string }
 let stopped: string[]
 let logged: Record<string, unknown>[]
+let revocations: string[][]
+let revokeFails: boolean
 
 function bot(id: string): BotDefinition {
   return {
@@ -89,7 +91,20 @@ function launch(): void {
         return reply
       }
     },
-    log: (_botId, body) => logged.push(body)
+    log: (_botId, body) => logged.push(body),
+    revokeDelegation: async (items) => {
+      // the items still open here prove revocation runs before they close
+      revocations.push(
+        items.map(({ itemId }) => {
+          const status = bots.getItem(itemId)?.status
+          const open = status !== undefined && BOT_OPEN_ITEM_STATUSES.includes(status)
+          return `${itemId}:${open ? 'open' : 'closed'}`
+        })
+      )
+      if (revokeFails) {
+        throw new Error('the owner never answered')
+      }
+    }
   })
 }
 
@@ -247,6 +262,8 @@ beforeEach(async () => {
   })
   stopped = []
   logged = []
+  revocations = []
+  revokeFails = false
   launch()
   for (const id of ['lead', 'reviewer', 'shepherd', 'fixer', 'b1', 'b2', 'b3', 'b4']) {
     bots.saveBot(bot(id))
@@ -628,6 +645,53 @@ describe('refusals', () => {
 })
 
 describe('restart, duplicates and cancellation', () => {
+  it('takes each wake in once as an assignment delivery whose submission id survives a restart', async () => {
+    openRoot()
+    const [first, ...others] = deliveries.list('lead', ['ready'])
+    expect(others).toEqual([])
+    expect(first).toMatchObject({ source: 'assignment', occurrenceKey: 'assignment:basg_root:a1' })
+
+    restart()
+    await assignments.reconcile()
+
+    const after = deliveries.list('lead', ['ready'])
+    expect(after.map(({ submissionId }) => submissionId)).toEqual([first?.submissionId])
+  })
+
+  it('takes delegation back from every native item in a canceled tree before any item closes', async () => {
+    const lead = openRoot()
+    const research = child(lead, 'research', { kind: 'research', executor: { kind: 'native' } })
+    const triage = child(lead, 'triage', { kind: 'triage', executor: { kind: 'native' } })
+    child(lead, 'fix', { kind: 'implement', executor: { kind: 'worker', agent: 'claude' } })
+
+    await assignments.cancelAssignment(OWNER, lead.assignmentId, 'Not a bug')
+
+    expect(revocations.map((items) => items.toSorted())).toEqual([
+      [`${research.itemId}:open`, `${triage.itemId}:open`].toSorted()
+    ])
+    expect(grantsFor(research)).toEqual([])
+    // canceling again settles nothing, so nothing is revoked twice
+    await assignments.cancelAssignment(OWNER, lead.assignmentId, 'Again').catch(() => [])
+    expect(revocations).toHaveLength(1)
+  })
+
+  it('takes delegation back when native research finishes, and settles even if the revoke fails', async () => {
+    const lead = openRoot()
+    const research = child(lead, 'research', { kind: 'research', executor: { kind: 'native' } })
+    revokeFails = true
+
+    expect((await finish(research, LEAD, 'Three reports')).status).toBe('accepted')
+
+    expect(revocations).toEqual([[`${research.itemId}:open`]])
+    expect(bots.getItem(research.itemId)?.status).toBe('done')
+    expect(logged).toContainEqual(
+      expect.objectContaining({
+        event: 'assignment-revoke-failed',
+        assignmentId: research.assignmentId
+      })
+    )
+  })
+
   it('accepts one completion when the result and the completion arrive twice across a restart', async () => {
     const lead = openRoot()
     const research = child(lead, 'research', { kind: 'research', executor: { kind: 'native' } })

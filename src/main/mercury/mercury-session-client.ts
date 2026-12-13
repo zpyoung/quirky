@@ -84,6 +84,11 @@ export class MercurySessionClient {
     return chat
   }
 
+  /** Takes one chat's bound grants back at once, when this client has that chat open. */
+  async revokeGrants(chatKey: string, reason: string): Promise<void> {
+    await this.chats.get(chatKey)?.revokeGrants(reason)
+  }
+
   /** One chat's admissions as recorded, after reconciliation for a chat this client attached; it
    *  creates nothing on the owner. */
   async recordedAdmissions(chatKey: string): Promise<MercuryStoredAdmission[]> {
