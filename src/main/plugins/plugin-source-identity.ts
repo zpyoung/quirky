@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { fingerprintPluginConsent } from '../../shared/plugins/plugin-consent-fingerprint'
 import type { PluginInstallSource } from '../../shared/plugins/plugin-install-lockfile'
 import { developmentIdentity } from './plugin-dev-build'
@@ -9,7 +10,7 @@ export function installedNamespace(source: PluginInstallSource) {
       : source.kind === 'marketplace'
         ? [source.kind, source.marketplace.url, source.plugin.url]
         : source
-  return developmentIdentity(JSON.stringify(namespace))
+  return createHash('sha256').update(JSON.stringify(namespace)).digest('hex')
 }
 export function authorizeSource(
   plugin: ValidDiscoveredPlugin,

@@ -169,7 +169,7 @@ export async function restoreFailedRelease(
       throw new Error('Rollback integrity check failed')
     }
     const paused = { ...tracking, paused: true }
-    await publishPluginInstall({ pluginsDir, pluginDir, entry })
+    await publishPluginInstall({ pluginsDir, pluginDir, entry, manifest: inspection.manifest })
     await writeTracking(pluginDir, paused)
     active.tracking = paused
   })

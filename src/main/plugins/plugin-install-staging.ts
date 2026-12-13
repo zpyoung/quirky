@@ -172,7 +172,8 @@ export async function installStagedPluginTree(input: {
       await rm(versionDir, { recursive: true, force: true })
     }
   }
-  if (!existsSync(versionDir)) {
+  const fresh = !existsSync(versionDir)
+  if (fresh) {
     const stagedVersionDir = `${versionDir}.staging`
     try {
       await rm(stagedVersionDir, { recursive: true, force: true })
@@ -247,7 +248,7 @@ export async function installStagedPluginTree(input: {
   }
   try {
     await input.beforePublish?.()
-    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
+    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry, manifest, fresh })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
