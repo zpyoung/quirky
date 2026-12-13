@@ -237,33 +237,36 @@ export class PluginWorkerManager {
       start: async () => {
         let active: StartedPluginWorker | undefined
         let starting = true
-        const worker = await startPluginWorkerAttempt({
-          spec,
-          generation,
-          signal,
-          slots: this.slots,
-          entryPath: this.options.entryPath,
-          factory: this.options.workerFactory,
-          executeHostCall: async (method, params) => {
-            if (
-              (starting && spec.prepare) ||
-              this.isCancelled(spec.pluginKey, generation, signal) ||
-              (!starting && (!active || this.workers.get(spec.pluginKey) !== active))
-            ) {
-              return {
-                ok: false,
-                code: 'unavailable',
-                error: 'worker generation is no longer available'
+        let worker: StartedPluginWorker
+        try {
+          worker = await startPluginWorkerAttempt({
+            spec,
+            generation,
+            signal,
+            slots: this.slots,
+            entryPath: this.options.entryPath,
+            factory: this.options.workerFactory,
+            executeHostCall: async (method, params) => {
+              if (
+                (starting && spec.prepare) ||
+                this.isCancelled(spec.pluginKey, generation, signal) ||
+                (!starting && (!active || this.workers.get(spec.pluginKey) !== active))
+              ) {
+                return {
+                  ok: false,
+                  code: 'unavailable',
+                  error: 'worker generation is no longer available'
+                }
               }
-            }
-            return this.options.executeHostCall(spec.pluginKey, method, params)
-          },
-          log,
-          assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
-          onExit: (record, code) => this.handleUnexpectedExit(spec.pluginKey, record, code)
-        }).finally(() => {
+              return this.options.executeHostCall(spec.pluginKey, method, params)
+            },
+            log,
+            assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
+            onExit: (record, code) => this.handleUnexpectedExit(spec.pluginKey, record, code)
+          })
+        } finally {
           starting = false
-        })
+        }
         active = worker
         this.workers.set(spec.pluginKey, worker)
         const earlyExit = worker.completeStart()
