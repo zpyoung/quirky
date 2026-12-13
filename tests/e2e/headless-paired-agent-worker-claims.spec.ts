@@ -71,15 +71,15 @@ async function pairDesktop(client: RuntimeClient): Promise<{ deviceId: string; c
     throw new Error('the host could not mint a runtime pairing offer')
   }
   const connection = pairedRuntimeConnectionFromOffer(decodePairingOffer(offer.result.pairingUrl))
-  return {
-    deviceId: offer.result.deviceId,
-    call: async <T>(method: string, params: unknown): Promise<Answer<T>> => {
-      const response = await sendRemoteRuntimeRequest<T>(connection, method, params, 30_000)
-      return response.ok
-        ? { ok: true, result: response.result }
-        : { ok: false, code: response.error.code, message: response.error.message }
-    }
+  const call = async <T>(method: string, params: unknown): Promise<Answer<T>> => {
+    const response = await sendRemoteRuntimeRequest<T>(connection, method, params, 30_000)
+    return response.ok
+      ? { ok: true, result: response.result }
+      : { ok: false, code: response.error.code, message: response.error.message }
   }
+  // the host re-offers one pending device until it first signs in, so sign in before the next offer
+  await must(call, 'status.get', undefined)
+  return { deviceId: offer.result.deviceId, call }
 }
 
 async function must<T>(call: Call, method: string, params: unknown): Promise<T> {
