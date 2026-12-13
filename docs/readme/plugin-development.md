@@ -24,6 +24,8 @@ quirky plugin link .
 quirky plugin dev
 ```
 
+You can also link the generated template before its first build. Quirky saves the folder
+and expected plugin key and waits for a completed build before offering activation.
 Keep the last command running. Open Settings → Plugins → Installed and choose
 **Review & enable**. Check the folder, publisher, project and permissions. An approved
 worker has the privileges of a normal process on your account, including filesystem

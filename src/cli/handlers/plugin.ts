@@ -43,6 +43,9 @@ function install(link: boolean): CommandHandler {
     if (!preview.hash) {
       throw new Error('Host did not return a revision')
     }
+    if (preview.awaitingBuild && !link) {
+      throw new Error('Build the release with quirky plugin pack before installing it')
+    }
     const target = {
       pluginKey: preview.pluginKey,
       hash: preview.hash,
@@ -60,8 +63,15 @@ function install(link: boolean): CommandHandler {
     )
     console.log(
       ctx.json
-        ? JSON.stringify({ ...result, hash: preview.hash, commit: preview.commit })
-        : `${result.pluginKey} · ${preview.hash}\nReview permissions in Settings → Plugins.`
+        ? JSON.stringify({
+            ...result,
+            hash: preview.hash,
+            commit: preview.commit,
+            awaitingBuild: preview.awaitingBuild
+          })
+        : preview.awaitingBuild
+          ? `${result.pluginKey} · Waiting for quirky plugin dev. Review permissions after the first build.`
+          : `${result.pluginKey} · ${preview.hash}\nReview permissions in Settings → Plugins.`
     )
   }
 }

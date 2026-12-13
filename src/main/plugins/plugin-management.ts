@@ -1,3 +1,11 @@
+import { createHash } from 'node:crypto'
+import {
+  parsePluginManifest,
+  qualifiedPluginKey,
+  PLUGIN_MANIFEST_FILENAME
+} from '../../shared/plugins/plugin-manifest'
+import { PLUGIN_MANIFEST_MAX_BYTES } from './plugin-manifest-file'
+import { readContainedPluginArtifactText } from './plugin-artifact-validation'
 import { restoreFailedRelease, checkRelease, stopTracking, watchReleases } from './plugin-tracking'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -46,6 +54,34 @@ async function preview(
   const stage = source.kind === 'git' ? await mkdtemp(join(tmpdir(), 'quirky-preview-')) : null
   try {
     const local = source.kind === 'folder' ? await folder(source.path) : null
+    if (local && !local.marker) {
+      const raw = await readContainedPluginArtifactText(
+        local.root,
+        PLUGIN_MANIFEST_FILENAME,
+        PLUGIN_MANIFEST_MAX_BYTES
+      )
+      const template = JSON.parse(raw)
+      if (template?.engines?.quirky === '>=__FIRST_V2_HOST__') {
+        const parsed = parsePluginManifest({
+          ...template,
+          engines: { ...template.engines, quirky: `>=${service.options.hostVersion}` }
+        })
+        if (!parsed.ok || parsed.manifest.pluginApi !== 2) {
+          throw new Error('Expected an API 2 project template')
+        }
+        const pluginKey = qualifiedPluginKey(parsed.manifest)
+        const error = pluginInstallTrustError(pluginKey, { kind: 'local-path', path: local.root })
+        if (error) {
+          throw new Error(error)
+        }
+        return {
+          pluginKey,
+          awaitingBuild: true,
+          hash: createHash('sha256').update(raw).digest('hex'),
+          generation: service.findValidPlugin(pluginKey)?.generation ?? null
+        }
+      }
+    }
     const commit =
       source.kind === 'git'
         ? await checkoutPluginGitSource({
@@ -178,9 +214,16 @@ async function manage(
       if (current?.isDev || suspended) {
         throw new Error('Unlink the existing development folder first')
       }
+      if (!isAbsolute(request.path)) {
+        throw new Error('Expected an absolute path on the executing host')
+      }
+      const path = await realpath(request.path)
+      if (paths.includes(path)) {
+        throw new Error('Unlink the existing development folder first')
+      }
       const checked = await preview(service, {
         action: 'preview',
-        source: { kind: 'folder', path: request.path }
+        source: { kind: 'folder', path }
       })
       if (
         checked.hash !== request.hash ||
@@ -189,7 +232,15 @@ async function manage(
       ) {
         return { ...status(), conflict: true }
       }
-      options.setDevPluginPaths([...paths, await realpath(request.path)])
+      await service.development.bind(
+        path,
+        pluginKey,
+        checked.awaitingBuild === true || Boolean(await readPluginReady(path))
+      )
+      if (status().generation !== request.expectedGeneration) {
+        return { ...status(), conflict: true }
+      }
+      options.setDevPluginPaths([...paths, path])
     } else {
       const path = current?.devPath ?? suspended?.rootDir
       if (!path || !paths.includes(path)) {
