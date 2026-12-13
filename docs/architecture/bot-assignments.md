@@ -102,8 +102,9 @@ A bot's Mercury chat on a native research item gets one extra grant, Mercury's o
 while the bot owns the item, every assignment above it is open and permits research, the deadline
 hasn't passed, and the assignment has a `usd-micros` cap. Nothing else is added, so delegated
 children inherit the chat's restrictions, and Mercury itself refuses grandchildren and more than
-6 tasks a call. Assignment wakes carry the assignment id and budget on the trigger for #1006's
-metered dispatch.
+6 tasks a call. A chat binds when it attaches or its policy goes stale, not at every turn, so a
+cancel, a finish or a lapsed deadline takes `delegate_task` away at that chat's next bind.
+Assignment wakes carry the assignment id and budget on the trigger for metered dispatch.
 
 ## Mixed versions
 
