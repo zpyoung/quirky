@@ -11,11 +11,13 @@ import type { AgentSessionPromptResponse } from '../../shared/agent-session-ques
 import { mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
-import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
+import type { MercuryPolicyGrant } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import { mercuryProfileKey, type MercuryProfileRef } from '../mercury/mercury-profile-store'
 import type { MercuryProfileService } from '../mercury/mercury-profile-service'
 import type { MercurySessionService } from '../mercury/mercury-session-service'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { MercuryToolTurns } from '../mercury-tools/mercury-tool-turns'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import {
   AgentSessionPreSpawnError,
@@ -40,6 +42,10 @@ export type MercurySupervisorAdapterDeps = {
   resolveSession: (sessionId: string) => MercurySupervisorSession | null
   profiles: () => MercuryProfileService | null
   sessions: () => MercurySessionService
+  /** The exact tool grant for a profile's chats, or undefined to keep the one it has. */
+  toolGrant?: (ref: MercuryProfileRef) => Promise<MercuryPolicyGrant | undefined>
+  /** Told of each turn this adapter dispatched, so Quirky's tool bridge knows who calls. */
+  toolTurns?: MercuryToolTurns
   readProcessStartTime?: (pid: number) => Promise<number | null>
   logger: StructuredAgentSessionLogger
   now?: () => number
@@ -49,6 +55,7 @@ type Live = {
   input: StructuredAgentSessionAcquireInput
   generation: string
   slot: MercuryProfileSlot
+  profileKey: string
   chat: MercuryChat
   lane: JsonlRpcTimelineLane | null
   /** Updates that arrived before the journal was bound, or while a send is being admitted. */
@@ -94,9 +101,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
           ...(readiness.reason === 'credential-missing' ? { reason: 'notSignedIn' } : {})
         })
       }
-      const client = await this.deps
-        .sessions()
-        .client(profiles.ref(session.slot), emptyMercuryPolicyGrant(session.slot.role))
+      const ref = profiles.ref(session.slot)
+      const client = await this.deps.sessions().client(ref, await this.deps.toolGrant?.(ref))
       const chat = await client.chat(id, {
         title: session.title,
         cwd: input.launch?.launchDirectory ?? null
@@ -109,6 +115,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         input,
         generation: randomUUID(),
         slot: session.slot,
+        profileKey: mercuryProfileKey(ref),
         chat,
         lane: null,
         held: [],
@@ -186,6 +193,9 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       return rejected(error instanceof Error ? error.message : String(error))
     }
     await input.beforeDispatch?.()
+    // opened before the send: the owner may call a tool before its receipt reaches Quirky
+    const submitting = `submitting:${input.clientMessageId}`
+    this.deps.toolTurns?.begin(live.profileKey, input.sessionId, submitting)
     live.admitting += 1
     try {
       const outcome = await live.chat.submit(text)
@@ -199,6 +209,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const turn = outcome.receipt.admissionId
       live.windows.set(turn, closeWindow)
+      this.deps.toolTurns?.begin(live.profileKey, input.sessionId, turn)
       live.lane?.apply([
         {
           type: 'input.accepted',
@@ -215,6 +226,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       closeWindow()
       return rejected(error instanceof Error ? error.message : String(error))
     } finally {
+      this.deps.toolTurns?.end(live.profileKey, input.sessionId, submitting)
       live.admitting -= 1
       if (live.admitting === 0) {
         this.apply(live, live.held.splice(0))
@@ -285,6 +297,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       return true
     }
     live.closed = true
+    this.deps.toolTurns?.endSession(sessionId)
     live.stopViewing()
     live.lane?.finalize()
     for (const close of live.windows.values()) {
@@ -338,6 +351,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (update.kind === 'turn-ended') {
         live.windows.get(update.admissionId)?.()
         live.windows.delete(update.admissionId)
+        this.deps.toolTurns?.end(live.profileKey, live.input.identity.sessionId, update.admissionId)
       }
     }
   }

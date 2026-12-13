@@ -11,6 +11,7 @@ type Message = { role?: unknown; content?: unknown }
 export class FakeMercuryModel {
   readonly requests: FakeModelRequest[] = []
   private readonly hung: ServerResponse[] = []
+  private readonly scripted = new Map<string, { name: string; args: unknown }>()
   private server: Server | null = null
   baseUrl = ''
 
@@ -35,6 +36,11 @@ export class FakeMercuryModel {
     await new Promise<void>((resolve) =>
       this.server ? this.server.close(() => resolve()) : resolve()
     )
+  }
+
+  /** Makes `scenario` call the tool `name` with `args` once, then answer `TOOL_RESULT <result>`. */
+  scriptToolCall(scenario: string, name: string, args: unknown): void {
+    this.scripted.set(scenario, { name, args })
   }
 
   forScenario(name: string): FakeModelRequest[] {
@@ -99,8 +105,16 @@ export class FakeMercuryModel {
         response.write(`data: ${JSON.stringify(textChunks('Waiting')[0])}\n\n`)
         this.hung.push(response)
         return
-      default:
-        send(textChunks('UNSCRIPTED'))
+      default: {
+        const scripted = entry.scenario === null ? undefined : this.scripted.get(entry.scenario)
+        if (scripted === undefined) {
+          send(textChunks('UNSCRIPTED'))
+        } else if (entry.afterTool) {
+          send(textChunks(`TOOL_RESULT ${entry.toolResult}`))
+        } else {
+          send([toolChunk(`call_${entry.scenario ?? 'tool'}`, scripted.name, scripted.args)])
+        }
+      }
     }
   }
 }

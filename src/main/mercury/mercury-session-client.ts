@@ -76,6 +76,11 @@ export class MercurySessionClient {
     return chat
   }
 
+  /** Chats whose work the owner may still be running, by chat key. */
+  busyChats(): string[] {
+    return [...this.chats].filter(([, chat]) => chat.holdsOwner).map(([chatKey]) => chatKey)
+  }
+
   /** Reattaches every chat Quirky recorded with unsettled work, so their outcomes reconcile
    *  without waiting for someone to open them. */
   async resumeRecorded(): Promise<void> {

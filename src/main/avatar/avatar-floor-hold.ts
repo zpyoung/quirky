@@ -72,6 +72,8 @@ export type AvatarFloorHoldInput = {
   verified?: { display: string[] }
   /** The bot whose call this is; its hold also becomes a Needs you row, since no one may be watching its chat. */
   botName?: string
+  /** Names the hold for good, so asking again after a restart re-opens the same card. */
+  requestKey?: string
 }
 
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'timed-out'
@@ -159,7 +161,7 @@ export async function holdForYou(
         input.verified === undefined
           ? AVATAR_FLOOR_REQUEST_ID_PREFIX
           : AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
-      }${input.botName === undefined ? '' : BOT_HOLD_MARKER}${randomUUID()}`
+      }${input.botName === undefined ? '' : BOT_HOLD_MARKER}${input.requestKey ?? randomUUID()}`
     }
   )
   const envelope = await registry.waitChunk(askId, AVATAR_FLOOR_HOLD_TIMEOUT_MS, signal)

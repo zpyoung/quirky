@@ -4,6 +4,7 @@
 
 import { MercuryChatUnavailableError, type MercuryLive } from './mercury-chat-contract'
 import {
+  mercuryInventoryMatches,
   mercuryPolicyBound,
   mercuryPolicyDocument,
   readMercuryPolicyReport,
@@ -31,6 +32,9 @@ export async function bindMercuryChatPolicy(
     throw new MercuryChatUnavailableError(
       readMercuryPolicyReport(report).reason ?? 'policy_unavailable'
     )
+  }
+  if (!mercuryInventoryMatches(report, document)) {
+    throw new MercuryChatUnavailableError('inventory_mismatch')
   }
   return document
 }

@@ -222,6 +222,37 @@ export function mercuryPolicyBound(report: unknown, document: MercuryPolicyDocum
   )
 }
 
+/**
+ * Whether the bound report offers exactly the document's tools: each granted tool present from its
+ * source with its pinned digest, nothing else offered, and no MCP server listing a tool the grant
+ * never named. An unexpected server tool means the endpoint isn't the one Quirky granted.
+ */
+export function mercuryInventoryMatches(report: unknown, document: MercuryPolicyDocument): boolean {
+  if (!isRecord(report) || !Array.isArray(report.tools)) {
+    return false
+  }
+  const granted = new Map(document.tools.map((tool) => [tool.name, tool]))
+  const offered = new Set<string>()
+  for (const entry of report.tools) {
+    const grant = isRecord(entry) && typeof entry.name === 'string' ? granted.get(entry.name) : null
+    if (!grant || !isRecord(entry) || entry.source !== grant.source) {
+      return false
+    }
+    if (grant.schema_digest !== undefined && entry.schema_digest !== grant.schema_digest) {
+      return false
+    }
+    offered.add(grant.name)
+  }
+  if (document.tools.some((tool) => tool.required && !offered.has(tool.name))) {
+    return false
+  }
+  const withheld = Array.isArray(report.withheld) ? report.withheld : []
+  return !withheld.some(
+    (entry) =>
+      isRecord(entry) && typeof entry.source === 'string' && entry.source.startsWith('mcp:')
+  )
+}
+
 function compareCodePoints(a: string, b: string): number {
   const left = [...a]
   const right = [...b]

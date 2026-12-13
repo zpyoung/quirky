@@ -48,6 +48,11 @@ export class MercurySessionService {
     }
   }
 
+  /** One profile's chats whose work the owner may still be running. */
+  busyChats(profileKey: string): string[] {
+    return this.clients.get(profileKey)?.busyChats() ?? []
+  }
+
   /** Fences one profile's client for good before its store changes: its chats stop sending and
    *  saving, its holds go, and a later `client` for the same key starts from the record again. */
   async close(ref: MercuryProfileRef, reason: string): Promise<void> {

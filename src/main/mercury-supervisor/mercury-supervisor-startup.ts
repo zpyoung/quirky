@@ -2,6 +2,7 @@
 // choice and launch gate, which sessions are theirs, and what an engine switch does to their chats.
 
 import type { MercuryEngine, MercuryProfileTarget } from '../../shared/mercury-profiles'
+import type { BotChat } from '../../shared/bots/bot-types'
 import type { BotMercuryPort } from '../bots/bot-mercury-admission'
 import { parseSoul, soulText } from '../bots/bot-home'
 import type { BotSoul } from '../bots/bot-soul'
@@ -11,6 +12,7 @@ import { mercuryReleaseInstalled } from '../mercury/mercury-managed-runtime'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { getMercuryProfiles, installMercuryProfiles } from '../mercury/mercury-profiles-host'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
+import type { MercuryToolScope } from '../mercury-tools/mercury-tool-contract'
 import { bindMercurySupervisorSessions } from './mercury-supervisor-sessions'
 
 export const AVATAR_MERCURY_TITLE = 'Avatar'
@@ -73,8 +75,16 @@ export function startMercurySupervision(
     if (!chat || !bot || !slot || getMercuryProfiles()?.service.engine(slot) !== 'mercury') {
       return null
     }
-    return { slot, title: `${bot.name} · ${chat.title}` }
+    return { slot, title: `${bot.name} · ${chat.title}`, tools: botChatToolScope(chat) }
   })
+}
+
+/** A review chat runs tool-free; a channel chat may read but never propose; your own chats may. */
+function botChatToolScope(chat: BotChat): MercuryToolScope {
+  if (chat.kind === 'review') {
+    return 'none'
+  }
+  return chat.channel === undefined ? 'propose' : 'read'
 }
 
 export function bindAvatarMercurySupervision(
@@ -90,7 +100,7 @@ export function bindAvatarMercurySupervision(
     ) {
       return null
     }
-    return { slot, title: AVATAR_MERCURY_TITLE }
+    return { slot, title: AVATAR_MERCURY_TITLE, tools: 'propose' }
   })
 }
 
