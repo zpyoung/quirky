@@ -69,7 +69,9 @@ export class MercurySessionService {
           console.warn('[mercury] a session client did not shut down cleanly:', error)
         })
       )
-    ).then(() => {})
+    ).then(async () => {
+      await Promise.all(Array.from(this.stores.values(), (store) => store.settled()))
+    })
     return this.closing
   }
 
