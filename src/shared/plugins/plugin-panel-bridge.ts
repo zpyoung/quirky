@@ -106,6 +106,7 @@ export const panelActionCallSchema = z
 export type PluginPanelActionCall = z.infer<typeof panelActionCallSchema>
 
 export type PluginPanelEntry = {
+  viewScope?: string
   html: string
   sessionToken: string
 }

@@ -108,6 +108,7 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     '}, true)\n' +
     'var pendingCalls = {}\n' +
     'var pushHandlers = { "service-event": [], "service-status": [], "publish": [] }\n' +
+    'var panelView = null\n' +
     'var callCounter = 0\n' +
     'function call(action, params) {\n' +
     '  return new Promise(function (resolve, reject) {\n' +
@@ -117,6 +118,11 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     '  })\n' +
     '}\n' +
     'window.quirky = Object.freeze({\n' +
+    `  view: function (version, capture, restore) {
+    if (!Number.isSafeInteger(version) || version < 1 || typeof capture !== 'function' || typeof restore !== 'function') throw new Error('Invalid panel view')
+    panelView = { version: version, capture: capture, restore: restore }
+  },
+` +
     '  call: call,\n' +
     '  service: Object.freeze({\n' +
     "    fetch: function (serviceId, path, init) { return call('service.fetch', { serviceId: serviceId, path: path, init: init }) }\n" +
@@ -137,6 +143,22 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     "window.addEventListener('message', function (event) {\n" +
     '  var data = event.data\n' +
     '  if (event.source !== window.parent || !data) return\n' +
+    `  if (data.type === 'quirky.view.capture' && event.ports[0]) {
+    var port = event.ports[0]
+    var view = panelView
+    Promise.resolve().then(function () {
+      if (view) return view.capture()
+    }).then(function (value) {
+      var json = view && JSON.stringify({ version: view.version, value: value })
+      port.postMessage(json && json.length <= 32768 ? json : null)
+    }).catch(function () { port.postMessage(null) }).finally(function () { port.close() })
+    return
+  }
+  if (data.type === 'quirky.view.restore' && panelView && data.version === panelView.version) {
+    Promise.resolve().then(function () { return panelView.restore(data.value) }).catch(function () {})
+    return
+  }
+` +
     `  if (data.type === '${PANEL_PING_TYPE}') {\n` +
     `    window.parent.postMessage({ type: '${PANEL_PONG_TYPE}', pingId: data.pingId }, '*')\n` +
     `  } else if (data.type === '${PANEL_ACTION_RESULT_TYPE}') {\n` +

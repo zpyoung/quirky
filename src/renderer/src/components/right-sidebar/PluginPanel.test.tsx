@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 
+import { parsePanelView } from './plugin-panel-view'
+
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -109,6 +111,30 @@ async function renderPanel(tabKey: string): Promise<void> {
 }
 
 describe('PluginPanel', () => {
+  it('drops oversized UTF-8 state and remounts identical HTML when the grant changes', async () => {
+    expect(
+      parsePanelView(JSON.stringify({ version: 1, value: 'a'.repeat(32 * 1024 - 24) }))?.version
+    ).toBe(1)
+    expect(parsePanelView(JSON.stringify({ version: 1, value: '€'.repeat(12000) }))).toBeNull()
+    expect(parsePanelView('{"version":0,"value":true}')).toBeNull()
+    const html = '<h1>Private</h1>'
+    readPanelEntryMock.mockResolvedValue({ html, sessionToken: SESSION_TOKEN, viewScope: 'first' })
+    await renderPanel('plugin:quirky-samples.my-plugin/dashboard')
+    const initial = container.querySelector('iframe')
+    expect(initial).not.toBeNull()
+    readPanelEntryMock.mockResolvedValue({
+      html,
+      sessionToken: REFRESHED_SESSION_TOKEN,
+      viewScope: 'other'
+    })
+    await act(async () => {
+      pluginChangedListener?.()
+      await waitForHappyDomTasks()
+    })
+    expect(container.querySelector('iframe')).not.toBe(initial)
+    expect(watchdogStartMock).toHaveBeenCalledTimes(2)
+  })
+
   it('renders the panel HTML in a scripts-only sandboxed iframe', async () => {
     readPanelEntryMock.mockResolvedValue({
       html: '<h1>Hello plugin</h1>',

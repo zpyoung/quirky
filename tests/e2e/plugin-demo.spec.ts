@@ -394,10 +394,21 @@ test.describe('API 2 development project', () => {
         )
       )
       const ui = join(root, 'src', 'ui', 'history.html')
-      await writeFile(ui, (await readFile(ui, 'utf8')).replace('Saved runs', 'Recent runs'))
+      await frame.locator('body').evaluate(() => {
+        Reflect.get(window, 'quirky').view(
+          2,
+          () => ({ tab: 'attempts' }),
+          () => {}
+        )
+      })
+      await writeFile(
+        ui,
+        `${(await readFile(ui, 'utf8')).replace('Saved runs', 'Recent runs')}<script>window.quirky.view(2, () => null, state => { document.body.dataset.restored = state.tab })</script>`
+      )
       const second = await buildPlugin(root, pilotVersion)
       await expect.poll(invoke, { timeout: 15000 }).toMatchObject({ build: 2 })
       await expect(frame.getByText(/Recent runs/)).toBeVisible()
+      await expect(frame.locator('body')).toHaveAttribute('data-restored', 'attempts')
       await expect(frame.locator('#filter')).toHaveValue('running')
       await expect(frame.locator('#runs [aria-pressed=true]')).toHaveAttribute('data-run', runId!)
       const status = () =>

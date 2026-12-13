@@ -44,6 +44,13 @@ selected host. Only the local desktop can decide a proposal or delete project da
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
   on the desktop's `quirky.resync` notification. Keep a versioned view in preferences
   for document replacements. Discard responses superseded by a later request.
+  To transfer transient view state between open desktop documents, call
+  `registerView(1, capture, restore)` from the panel entry point or use
+  `window.quirky.view(1, capture, restore)`. Return non-sensitive JSON from
+  `capture` within 250 ms. The version and value together must fit in 32 KiB.
+  The new document receives the value only for the same version, host, source,
+  project, panel and grant. Validate the value in `restore`. Always support
+  a cold start, including on older clients, phones and host reconnects.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
