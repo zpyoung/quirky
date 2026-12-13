@@ -98,7 +98,7 @@ against the owning host and project. The panel has no pipeline mutation commands
 
 ## Follow-ups example
 
-Use the [Follow-ups project](../../examples/plugins/follow-ups) with the same setup as
+Use the [Follow-ups project](../../examples/plugins/follow-ups/README.md) with the same setup as
 Run History. Set `QUIRKY_PLUGIN_REVIEW_AGENT` to a configured structured agent and
 `QUIRKY_PLUGIN_LAUNCH_LIMIT` to a small positive integer on the host. The default is
 zero. Each review can incur provider charges. Use a disposable project first.

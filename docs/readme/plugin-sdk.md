@@ -70,13 +70,13 @@ on failure. Close the server when standard input ends. The supervisor handles es
 
 ## Data and side effects
 
-The [Run History example](../../examples/plugins/run-history) reads summary and detail
+The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail
 pages from the executing host. Restart pagination on `cursor_expired`. A result may
 cover the current state, saved history or degraded storage. Use `quality` with
 `currency` and decimal-string `micros`. Missing usage has no numeric value. A
 partial sum omits unknown usage and mixed currencies cannot be added.
 
-The [Follow-ups example](../../examples/plugins/follow-ups) uses completion event IDs
+The [Follow-ups example](../../examples/plugins/follow-ups/README.md) uses completion event IDs
 as operation IDs. Reconcile against `agents.completed` after gaps. Event delivery can
 repeat. Workflow requests and responses are limited to 1 MiB. Job leases expire in
 60 seconds. A new generation can reclaim an unfinished job. An unknown handler
