@@ -44,8 +44,8 @@
     },
     {
       "id": "bot-assignments",
-      "sourceSha": "57c93ae61df521d7345cbd9be52d01ba4d9a6146",
-      "runId": 49106722091,
+      "sourceSha": "984af09666add0e0d885e863e4c6c8f9785cacdb",
+      "runId": 49133458043,
       "specs": [
         "tests/e2e/bot-assignments-settings.spec.ts",
         "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
@@ -54,8 +54,8 @@
     },
     {
       "id": "mercury-learning-settings",
-      "sourceSha": "00f385dee6d6af299642d4c65aa8c676338f1fbc",
-      "runId": 49109798926,
+      "sourceSha": "2d70f8219df3ec69af7987b104201a75e24e478e",
+      "runId": 49134143533,
       "specs": ["tests/e2e/mercury-learning-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
