@@ -1,5 +1,6 @@
 import type { AgentLaunchOptionSelection } from '../fork-automation-launch-settings/agent-launch-overrides'
 import type { IssueKind } from '../issues/issue-types'
+import type { WorkflowOrigin } from '../issues/workflows/workflow-run-types'
 import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import type {
@@ -12,7 +13,12 @@ import type {
   WorkstreamLiaison
 } from './workstream-decision-types'
 import type { LiaisonSummaryCallerReason, LiaisonSummaryVersion } from './liaison-summary-types'
-import type { AuthorRecord, PipelineActivityKind, PipelineRun } from './workstream-pipeline-types'
+import type {
+  AuthorRecord,
+  PipelineActivityKind,
+  PipelineDefinition,
+  PipelineRun
+} from './workstream-pipeline-types'
 
 export type {
   LiaisonSummaryCallerReason,
@@ -53,6 +59,8 @@ export type Todo = {
   createdBy: WorkstreamActor
   createdAt: string
   updatedAt: string
+  /** The workflow step that added this todo; a second add with the same step key returns it. */
+  origin?: WorkflowOrigin | null
 }
 
 export type ActivityKind =
@@ -132,6 +140,7 @@ export type WorkstreamSettings = {
 export type OneOffStarter =
   | { kind: 'user' }
   | { kind: 'agent'; agentSessionId: string; label: string | null }
+  | { kind: 'workflow'; workflowName: string; runId: string; label: string | null }
 
 export type OneOffOutcome = 'finished' | 'stopped' | 'worktree-removed'
 
@@ -182,6 +191,10 @@ export type Workstream = {
   pipelineRun?: PipelineRun | null
   /** Absent or null marks an ordinary workstream. */
   oneOff?: OneOffRunInfo | null
+  /** The workflow step that made this record; its step key is unique among records. */
+  origin?: WorkflowOrigin | null
+  /** The base a workflow approved for this repo; it overrides a worker's own base there. */
+  workerBase?: WorkstreamWorkerBase | null
   authorship?: Record<string, AuthorRecord[]>
   authorshipTrackedSince?: string | null
 }
@@ -252,6 +265,9 @@ export type WorkstreamGetResult = {
 export type WorkstreamReadDocParams = { id: string; doc: WorkstreamDocKind }
 export type WorkstreamReadDocResult = { text: string }
 
+export type WorkstreamWorkerBase = { repoId: string; baseRef: string }
+
+/** Only host code reaches `origin`, `pinnedDefinition` and `workerBase`; the RPC schema strips them. */
 export type WorkstreamCreateParams = {
   name?: string
   tracker?: TrackerRef
@@ -260,6 +276,9 @@ export type WorkstreamCreateParams = {
   orchestratorLaunchOverrides?: WorkstreamOrchestrator['launchOverrides']
   pipelineId?: string | null
   anchorRepoId?: string | null
+  origin?: WorkflowOrigin
+  pinnedDefinition?: PipelineDefinition
+  workerBase?: WorkstreamWorkerBase
 }
 export type WorkstreamMutationResult = { workstream: Workstream }
 

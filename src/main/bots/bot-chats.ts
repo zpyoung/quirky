@@ -51,6 +51,8 @@ export type BotChatLauncher = {
   retireIdle(sessionId: string, retire: () => boolean): Promise<void>
   /** The text of the chat's newest assistant message, or null. */
   lastReply(sessionId: string): Promise<string | null>
+  /** Whether a chat was ever launched under this session id; throws when that cannot be told. */
+  sessionExists?(sessionId: string): Promise<boolean>
 }
 
 /** What a bot reports to the avatar: quiet log updates, and items that wake it. */
@@ -353,11 +355,18 @@ export class BotChats {
     }
   }
 
-  private async startChat(
+  /** What the drain does with a queued trigger; the runtime routes workflow items elsewhere. */
+  protected deliverQueued(trigger: BotTrigger): Promise<BotChat | null> {
+    return this.deliverNow(trigger)
+  }
+
+  /** `ids` are minted and stored by the caller before the launch, so a crash can be told from a launch. */
+  protected async startChat(
     bot: BotDefinition,
     trigger: BotTrigger,
     existing: BotChat | null,
-    fence: ReviewWakeFence | undefined
+    fence: ReviewWakeFence | undefined,
+    ids?: { sessionId: string; chatId: string }
   ): Promise<BotChat | null> {
     const home = await this.deps.launcher.ensureHome(bot)
     const review = fence !== undefined
@@ -366,9 +375,9 @@ export class BotChats {
     }
     const files = this.homeFiles(bot.id, home.folderPath)
     const at = this.now()
-    const sessionId = this.deps.launcher.mintSessionId()
+    const sessionId = ids?.sessionId ?? this.deps.launcher.mintSessionId()
     const chat: BotChat = {
-      id: existing?.id ?? createTimeOrderedId('bchat_', at),
+      id: existing?.id ?? ids?.chatId ?? createTimeOrderedId('bchat_', at),
       botId: bot.id,
       kind: existing?.kind ?? trigger.kind,
       title: existing?.title ?? trigger.title,
@@ -438,7 +447,7 @@ export class BotChats {
         if (trigger === undefined) {
           break
         }
-        await this.deliverNow(trigger)
+        await this.deliverQueued(trigger)
         this.queue.take(botId, 1)
         count++
       }

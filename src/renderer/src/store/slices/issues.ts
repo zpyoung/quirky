@@ -28,7 +28,7 @@ import {
 } from '@/runtime/runtime-issues-client'
 import { translate } from '@/i18n/i18n'
 
-export type IssuesMainView = 'issues' | 'triage' | 'decisions'
+export type IssuesMainView = 'issues' | 'triage' | 'decisions' | 'automation'
 export type IssuesViewMode = 'list' | 'board'
 export type IssueFieldPatch = Pick<
   IssueUpdateInput,
@@ -128,6 +128,16 @@ export function issuesClientTarget(environmentId: string | undefined): RuntimeCl
 /** Triage plus stale issues across the target's projects, for the nav and panel badges. */
 export function issuesTriageCount(state: IssuesTargetState | undefined): number {
   return state?.summary?.perProject.reduce((total, project) => total + project.triageCount, 0) ?? 0
+}
+
+/** Open workflow approvals and proposed revisions; zero for a host that predates workflows. */
+export function issuesWorkflowPendingCount(state: IssuesTargetState | undefined): number {
+  return (
+    state?.summary?.perProject.reduce(
+      (total, project) => total + (project.workflowPendingCount ?? 0),
+      0
+    ) ?? 0
+  )
 }
 
 function compactTarget(target: IssueTarget): IssueTarget {

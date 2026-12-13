@@ -7,12 +7,13 @@ import { NeedsYouHostBanner } from './NeedsYouHostBanner'
 import { NeedsYouOlderAskRow } from './NeedsYouOlderAskRow'
 import { NeedsYouRow } from './NeedsYouRow'
 import { NeedsYouUpdateRow } from './NeedsYouUpdateRow'
+import { NeedsYouWorkflowApprovals } from './NeedsYouWorkflowApprovals'
 import type { NeedsYouSourceTarget } from './needs-you-source-target'
 import { needsYouStyles as styles } from './needs-you-styles'
 import type { NeedsYouController } from './use-needs-you'
 
 /**
- * The Needs you list: Waiting on you (oldest first), Avatar is looking at (held, not counted) and
+ * The Needs you list: Workflow approvals, Waiting on you (oldest first), Avatar is looking at (held, not counted) and
  * Updates (Done, Clear all), with a banner per host the list cannot fully show. The Needs you tab
  * and the avatar screen render this same component. `focusItemId` marks an item a push named and
  * asks the owner of the scroll view to bring it into sight.
@@ -43,7 +44,7 @@ export function NeedsYouSections({
   const focusKey =
     focusItemId === null
       ? null
-      : ([...view.waiting, ...view.held, ...view.updates].find(
+      : ([...view.workflowApprovals, ...view.waiting, ...view.held, ...view.updates].find(
           (row) =>
             (focusHostId === null || row.hostId === focusHostId) &&
             (row.kind === 'item' ? row.item.id : row.ask.askId) === focusItemId
@@ -88,7 +89,10 @@ export function NeedsYouSections({
   }
 
   const nothingToShow =
-    view.waiting.length === 0 && view.held.length === 0 && view.updates.length === 0
+    view.workflowApprovals.length === 0 &&
+    view.waiting.length === 0 &&
+    view.held.length === 0 &&
+    view.updates.length === 0
   if (nothingToShow && variant === 'embedded' && view.banners.length === 0) {
     return null
   }
@@ -119,10 +123,18 @@ export function NeedsYouSections({
           </View>
         )
       ) : null}
+      <NeedsYouWorkflowApprovals
+        rows={view.workflowApprovals}
+        now={now}
+        showHost={view.multiHost}
+        focusKey={focusKey}
+        onAnswer={controller.answer}
+        onLayoutY={reportLayout}
+      />
       {view.waiting.length > 0 ? (
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Waiting on you</Text>
-          <Text style={styles.sectionCount}>{view.count}</Text>
+          <Text style={styles.sectionCount}>{view.count - view.workflowApprovals.length}</Text>
         </View>
       ) : null}
       {view.waiting.map((row) =>

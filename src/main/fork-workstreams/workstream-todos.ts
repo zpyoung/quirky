@@ -5,14 +5,20 @@ import type {
   Workstream,
   WorkstreamActor
 } from '../../shared/fork-workstreams/workstream-types'
+import type { WorkflowOrigin } from '../../shared/issues/workflows/workflow-run-types'
 import { workstreamError } from './workstream-escalation-port'
 
 export type TodoPatch = { text?: string; state?: TodoState; ownerSessionId?: string | null }
 
+/** Adds a todo; null when one added by the same workflow step already exists. */
 export function appendTodo(
   draft: Workstream,
-  input: { text: string; by: WorkstreamActor; at: string }
-): Todo {
+  input: { text: string; by: WorkstreamActor; at: string; origin?: WorkflowOrigin | null }
+): Todo | null {
+  const stepKey = input.origin?.stepKey
+  if (stepKey && draft.todos.some((entry) => entry.origin?.stepKey === stepKey)) {
+    return null
+  }
   const todo: Todo = {
     id: `todo_${randomUUID()}`,
     text: input.text,
@@ -20,7 +26,8 @@ export function appendTodo(
     ownerSessionId: null,
     createdBy: input.by,
     createdAt: input.at,
-    updatedAt: input.at
+    updatedAt: input.at,
+    ...(input.origin ? { origin: input.origin } : {})
   }
   draft.todos.push(todo)
   return todo

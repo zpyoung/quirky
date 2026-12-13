@@ -18,6 +18,8 @@ const triggerSchema = z
     itemId: z.string().optional(),
     chatId: z.string().optional(),
     rewake: z.boolean().optional(),
+    /** A workflow item's prompt; the drain delivers it through the workflow protocol, never the ordinary path. */
+    workflow: z.literal(true).optional(),
     channel: botChannelThreadSchema.optional()
   })
   .refine(({ kind, channel }) => {

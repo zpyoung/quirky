@@ -130,7 +130,8 @@ export type IssueActivity = {
     | 'link'
     | 'claim'
     | 'undo'
-  /** comment markdown */
+    | 'workflow'
+  /** comment markdown; for `workflow`, the event's summary sentence */
   body?: string
   /** changed fields only */
   from?: Record<string, unknown>
@@ -201,7 +202,14 @@ export type LedgerConversionSummary = {
 }
 export type IssueSummary = {
   revision: number
-  perProject: { projectKey: string; prefix: string; triageCount: number; openCount: number }[]
+  perProject: {
+    projectKey: string
+    prefix: string
+    triageCount: number
+    openCount: number
+    /** Open workflow approvals plus proposed revisions; absent when the host predates workflows. */
+    workflowPendingCount?: number
+  }[]
   lastConversion: LedgerConversionSummary | null
 }
 export type IssuesErrorCode =
@@ -217,6 +225,7 @@ export type IssueCreateResult =
 export type IssueMutationResult = { issue: IssueRecord; revision: number }
 export type DecisionMutationResult = { decision: DecisionRecord; revision: number }
 export type IssueClaimResult = { issue: IssueRecord | null; revision: number }
+export type IssueStartReservation = { reservationId: string; expiresAt: number }
 
 export function issuePriorityRank(priority: IssuePriority): number {
   return ISSUE_PRIORITIES.indexOf(priority)

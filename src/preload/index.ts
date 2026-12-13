@@ -12,6 +12,7 @@ import { appApi } from './api/app-bridge'
 import { ledgerApi } from './api/ledger-bridge'
 import { workstreamsApi } from './api/workstreams-bridge'
 import { issuesApi } from './api/issues-bridge'
+import { issueWorkflowsApi } from './api/issue-workflows-bridge'
 import { mcpServersApi } from './api/mcp-servers-bridge'
 import { quirkyProfilesApi } from './api/quirky-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
@@ -104,6 +105,7 @@ const api = {
   forkSessionInfo: buildForkSessionInfoApi(),
   ledger: ledgerApi,
   issues: issuesApi,
+  issueWorkflows: issueWorkflowsApi,
   mcpServers: mcpServersApi,
   app: appApi,
   quirkyProfiles: quirkyProfilesApi,

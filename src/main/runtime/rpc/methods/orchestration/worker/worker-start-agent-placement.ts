@@ -31,7 +31,7 @@ import {
   type WorkerEffect,
   type WorkerSetupReceipt
 } from './worker-topology'
-import { createWorkerWorktree } from './worker-worktree-creation'
+import { createWorkerWorktree, resolveWorkstreamWorkerBase } from './worker-worktree-creation'
 import type { WorkerCreationSource } from './worker-creation-source'
 
 /** Only what the placement itself reads. The runtime's own worktree accessors are untyped, so
@@ -140,11 +140,18 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+          const source = requireCreationSource(args.creationSource)
+          const workerBase = await resolveWorkstreamWorkerBase({
+            runtime: args.runtime,
+            db: args.db,
+            dispatchId: args.dispatchId,
+            repoSelector: source.repoSelector
+          })
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
             dispatchId: args.dispatchId,
-            source: requireCreationSource(args.creationSource),
+            source,
             params: args.params,
             agent,
             // The executor withholds the startup agent exactly when the worker is to be a session.
@@ -153,6 +160,7 @@ async function launchWorkerAgent(
             onWorkspaceCreated,
             ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
             ...(args.branch ? { branch: args.branch } : {}),
+            ...(workerBase ? { workerBase } : {}),
             effects: args.effects
           })
           return {

@@ -1,17 +1,6 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import Editor, { type OnMount } from '@monaco-editor/react'
-import type { editor } from 'monaco-editor'
+import React from 'react'
 import { parseDocument } from 'yaml'
 import { z } from 'zod'
-import { installMonacoEditorFindShortcut } from '@/components/editor/editor-shortcuts'
-import { syncContentOnMount, syncContentUpdate } from '@/components/editor/monaco-content-sync'
-import { monacoFindOptions } from '@/components/editor/monaco-find-options'
-import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
-import { computeEditorFontSize, resolveEditorFontFamily } from '@/lib/editor-font-zoom'
-import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
-import '@/lib/monaco-setup'
-import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store'
 import {
   CAST_RULE_VALUES,
   DEFAULT_STAGE_LIMITS,
@@ -31,6 +20,7 @@ import { ISSUE_KINDS } from '../../../../../shared/issues/issue-types'
 import type { TuiAgent } from '../../../../../shared/tui-agent'
 import { ALL_TUI_AGENTS } from '../../../../../shared/tui-agent-display-names'
 import { openEnum, salvagingArray } from '../../../../../shared/zod-salvage'
+import { FlowYamlEditor } from '../../flow-canvas/FlowYamlEditor'
 
 export const PIPELINE_YAML_EDITOR_SLOT = 'pipeline-yaml-editor'
 
@@ -156,116 +146,13 @@ export function PipelineYamlEditor({
   onChange,
   className
 }: PipelineYamlEditorProps): React.JSX.Element {
-  const settings = useAppStore((state) => state.settings)
-  const editorFontZoomLevel = useAppStore((state) => state.editorFontZoomLevel)
-  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
-  const contentRef = useRef(value)
-  const lastSyncedContentRef = useRef(value)
-  const isApplyingProgrammaticContentRef = useRef(false)
-
-  const fontSize = computeEditorFontSize(settings?.terminalFontSize ?? 13, editorFontZoomLevel)
-  const fontFamily = resolveEditorFontFamily(settings)
-  const isDark = useDocumentDarkTheme()
-
-  const options = useMemo<editor.IStandaloneEditorConstructionOptions>(
-    () => ({
-      ariaLabel,
-      automaticLayout: true,
-      contextmenu: true,
-      dropIntoEditor: { enabled: false },
-      find: monacoFindOptions,
-      folding: true,
-      fontFamily,
-      fontSize,
-      glyphMargin: false,
-      insertSpaces: true,
-      lineNumbers: 'on',
-      minimap: { enabled: false },
-      overviewRulerBorder: false,
-      overviewRulerLanes: 0,
-      padding: { top: 12, bottom: 12 },
-      renderLineHighlight: 'line',
-      scrollBeyondLastLine: false,
-      scrollbar: {
-        horizontalScrollbarSize: 8,
-        verticalScrollbarSize: 8
-      },
-      stickyScroll: { enabled: false },
-      tabSize: 2,
-      wordWrap: 'off'
-    }),
-    [ariaLabel, fontFamily, fontSize]
-  )
-
-  const handleChange = useCallback(
-    (nextValue: string | undefined) => {
-      if (isApplyingProgrammaticContentRef.current) {
-        return
-      }
-      const next = nextValue ?? ''
-      lastSyncedContentRef.current = next
-      onChange(next)
-    },
-    [onChange]
-  )
-
-  const handleMount = useCallback<OnMount>((editorInstance) => {
-    editorRef.current = editorInstance
-    const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
-    isApplyingProgrammaticContentRef.current = true
-    try {
-      if (syncContentOnMount(editorInstance, contentRef.current)) {
-        lastSyncedContentRef.current = contentRef.current
-      }
-    } finally {
-      isApplyingProgrammaticContentRef.current = false
-    }
-    editorInstance.onDidDispose(() => {
-      cleanupFindShortcut()
-      if (editorRef.current === editorInstance) {
-        editorRef.current = null
-      }
-    })
-  }, [])
-
-  // Why: form edits and pipeline switches rewrite the YAML buffer while Monaco
-  // stays mounted; sync via undoable model edits so Cmd+Z keeps working.
-  useLayoutEffect(() => {
-    contentRef.current = value
-    const mountedEditor = editorRef.current
-    if (!mountedEditor || lastSyncedContentRef.current === value) {
-      return
-    }
-    isApplyingProgrammaticContentRef.current = true
-    try {
-      syncContentUpdate(mountedEditor, value)
-      lastSyncedContentRef.current = value
-    } finally {
-      isApplyingProgrammaticContentRef.current = false
-    }
-  }, [value])
-
   return (
-    <div
-      data-slot={PIPELINE_YAML_EDITOR_SLOT}
-      className={cn(
-        'relative h-[560px] min-h-[420px] w-full overflow-hidden rounded-lg border border-border/70 bg-editor-surface',
-        'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
-        className
-      )}
-    >
-      <div className="absolute inset-0">
-        <Editor
-          height="100%"
-          language="yaml"
-          defaultValue={value}
-          theme={monacoThemeFor(isDark)}
-          onChange={handleChange}
-          onMount={handleMount}
-          options={options}
-          loading={<div className="h-full w-full bg-editor-surface" aria-hidden="true" />}
-        />
-      </div>
-    </div>
+    <FlowYamlEditor
+      slot={PIPELINE_YAML_EDITOR_SLOT}
+      value={value}
+      ariaLabel={ariaLabel}
+      onChange={onChange}
+      className={className}
+    />
   )
 }

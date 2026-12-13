@@ -29,6 +29,7 @@ import { LINEAR_COMMAND_SPECS } from './linear'
 import { VM_COMMAND_SPECS } from './vm'
 import { SKILL_COMMAND_SPECS } from './skills'
 import { ISSUE_COMMAND_SPECS } from './issue'
+import { ISSUE_WORKFLOW_COMMAND_SPECS } from './issue-workflow'
 import { LEDGER_COMMAND_SPECS } from './ledger'
 import { PORTS_COMMAND_SPECS } from './ports'
 import { AGENT_SESSION_COMMAND_SPECS } from './agent-sessions'
@@ -90,6 +91,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...SKILL_COMMAND_SPECS,
   ...LEDGER_COMMAND_SPECS,
   ...ISSUE_COMMAND_SPECS,
+  ...ISSUE_WORKFLOW_COMMAND_SPECS,
   ...SEARCH_COMMAND_SPECS,
   ...PORTS_COMMAND_SPECS,
   ...PROFILE_STATE_COMMAND_SPECS,

@@ -69,6 +69,8 @@ type IssuesViewsSidebarProps = {
   onSelectView: (viewId: string) => void
   onOpenTriage: () => void
   onOpenDecisions: () => void
+  /** Absent when the host has no workflows, which hides the Automation row. */
+  automation?: { pendingCount: number; onOpen: () => void }
   onSaveView: (name: string) => Promise<void>
   onDeleteView: (viewId: string) => void
 }
@@ -84,6 +86,7 @@ export function IssuesViewsSidebar({
   onSelectView,
   onOpenTriage,
   onOpenDecisions,
+  automation,
   onSaveView,
   onDeleteView
 }: IssuesViewsSidebarProps): React.JSX.Element {
@@ -109,7 +112,10 @@ export function IssuesViewsSidebar({
   ]
 
   return (
-    <aside className="flex w-52 shrink-0 flex-col gap-1 overflow-y-auto scrollbar-sleek border-r border-border p-2">
+    <aside
+      data-slot="issues-views-sidebar"
+      className="flex w-52 shrink-0 flex-col gap-1 overflow-y-auto scrollbar-sleek border-r border-border p-2"
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="mb-1 justify-between">
@@ -148,6 +154,14 @@ export function IssuesViewsSidebar({
         current={mainView === 'decisions'}
         onSelect={onOpenDecisions}
       />
+      {automation ? (
+        <ViewRow
+          label={translate('issues.views.automation', 'Automation')}
+          count={automation.pendingCount}
+          current={mainView === 'automation'}
+          onSelect={automation.onOpen}
+        />
+      ) : null}
       <h2 className="mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
         {translate('issues.views.saved', 'Saved views')}
       </h2>

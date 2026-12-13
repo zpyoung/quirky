@@ -10,6 +10,7 @@ import { IssueActivityFeed } from './IssueActivityFeed'
 import { IssueConflictPicker } from './IssueConflictPicker'
 import { IssueEditableText } from './IssueEditableText'
 import { IssuePropertiesRail } from './IssuePropertiesRail'
+import { IssueWorkflowBanner } from './workflows/IssueWorkflowBanner'
 
 type IssueSidePaneProps = {
   targetKey: string
@@ -92,6 +93,7 @@ export function IssueSidePane({
           </Button>
         </div>
       </header>
+      <IssueWorkflowBanner targetKey={targetKey} issue={issue} />
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-sleek">
           <IssueEditableText
@@ -134,6 +136,7 @@ export function IssueSidePane({
           />
         </div>
         <IssuePropertiesRail
+          targetKey={targetKey}
           issue={issue}
           labelCatalog={labelCatalog}
           readOnly={readOnly}

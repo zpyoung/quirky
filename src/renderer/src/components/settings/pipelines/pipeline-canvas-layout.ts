@@ -1,4 +1,3 @@
-import type React from 'react'
 import type {
   PipelineStage,
   StageCast,
@@ -81,10 +80,6 @@ export function computePipelineCanvasLayout(
   }
 }
 
-export function truncateLabel(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
-}
-
 export function castShortLabel(cast: StageCast | null): string {
   if (!cast) {
     return 'DEFAULT AGENT'
@@ -156,16 +151,4 @@ export function retryEdgeLabel(stage: PipelineStage): string {
     return `No · ×${stage.gate.attempts}`
   }
   return 'No · retry'
-}
-
-export function pillWidth(label: string): number {
-  return Math.max(32, label.length * 5.8 + 16)
-}
-
-export function handleInteractiveKeyDown(event: React.KeyboardEvent, action: () => void): void {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    event.stopPropagation()
-    action()
-  }
 }

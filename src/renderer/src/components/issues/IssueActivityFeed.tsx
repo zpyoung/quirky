@@ -65,6 +65,8 @@ function changeText(activity: IssueActivity): string {
       return translate('issues.activity.claim', '{{who}} started work · {{age}}', { who, age })
     case 'undo':
       return translate('issues.activity.undo', 'Restored by {{who}} · {{age}}', { who, age })
+    case 'workflow':
+      return activity.body ?? ''
     case 'comment':
       return ''
   }

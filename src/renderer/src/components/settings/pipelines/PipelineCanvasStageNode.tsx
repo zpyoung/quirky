@@ -10,118 +10,20 @@ import {
   castShortLabel,
   gateShortLabel,
   gateStrokeColor,
-  handleInteractiveKeyDown,
-  pillWidth,
   retryEdgeLabel,
   skipConditionLabel,
-  truncateLabel,
   type PipelineStageLayout
 } from './pipeline-canvas-layout'
 import type { StagePopoverTab } from './StageEditorPopover'
 import { translate } from '@/i18n/i18n'
-
-export function CanvasPill({
-  x,
-  y,
-  label,
-  textColor = 'var(--muted-foreground)',
-  italic = false
-}: {
-  x: number
-  y: number
-  label: string
-  textColor?: string
-  italic?: boolean
-}): React.JSX.Element {
-  const width = pillWidth(label)
-  return (
-    <g>
-      <rect
-        x={x - width / 2}
-        y={y - 8}
-        width={width}
-        height={16}
-        rx={8}
-        fill="var(--card)"
-        stroke="var(--border)"
-      />
-      <text
-        x={x}
-        y={y + 3.5}
-        textAnchor="middle"
-        fontSize="9.5"
-        fontStyle={italic ? 'italic' : undefined}
-        fill={textColor}
-      >
-        {label}
-      </text>
-    </g>
-  )
-}
-
-function CanvasNodeBox({
-  x,
-  kind,
-  accentColor,
-  topLabel,
-  bottomLabel,
-  ariaLabel,
-  onSelect
-}: {
-  x: number
-  kind: 'work' | 'check' | 'fix' | 'single-agent'
-  accentColor: string
-  topLabel: string
-  bottomLabel: string
-  ariaLabel: string
-  onSelect: () => void
-}): React.JSX.Element {
-  return (
-    <g
-      data-canvas-interactive="true"
-      data-node-kind={kind}
-      role="button"
-      tabIndex={0}
-      aria-label={ariaLabel}
-      className="cursor-pointer outline-none"
-      onClick={(event) => {
-        event.stopPropagation()
-        onSelect()
-      }}
-      onKeyDown={(event) => handleInteractiveKeyDown(event, onSelect)}
-    >
-      <rect
-        x={x}
-        y={CENTER_Y - NODE_H / 2}
-        width={NODE_W}
-        height={NODE_H}
-        rx={4}
-        fill="var(--card)"
-        stroke="var(--border)"
-      />
-      <rect
-        x={x}
-        y={CENTER_Y - NODE_H / 2 + 6}
-        width={3}
-        height={NODE_H - 12}
-        rx={1.5}
-        fill={accentColor}
-      />
-      <text
-        x={x + 12}
-        y={CENTER_Y - 5}
-        fontSize="8.5"
-        fontWeight="600"
-        fill="var(--muted-foreground)"
-      >
-        {truncateLabel(topLabel, 20)}
-      </text>
-      <text x={x + 12} y={CENTER_Y + 11} fontSize="11.5" fontWeight="600" fill="var(--foreground)">
-        {truncateLabel(bottomLabel, 18)}
-      </text>
-    </g>
-  )
-}
+import { FlowCanvasPill } from '../../flow-canvas/FlowCanvasPill'
+import { FlowNodeBox } from '../../flow-canvas/FlowNodeBox'
+import {
+  FLOW_CANVAS_ARROW_MARKER_END,
+  handleInteractiveKeyDown,
+  pillWidth,
+  truncateLabel
+} from '../../flow-canvas/flow-canvas-geometry'
 
 export function PipelineCanvasStageNode({
   item,
@@ -161,10 +63,10 @@ export function PipelineCanvasStageNode({
         fill="none"
         stroke="var(--muted-foreground)"
         strokeWidth="1.25"
-        markerEnd="url(#pipeline-canvas-arrow)"
+        markerEnd={FLOW_CANVAS_ARROW_MARKER_END}
       />
       {prevExitLabel ? (
-        <CanvasPill x={(prevOutX + entryX) / 2} y={CENTER_Y - 14} label={prevExitLabel} />
+        <FlowCanvasPill x={(prevOutX + entryX) / 2} y={CENTER_Y - 14} label={prevExitLabel} />
       ) : null}
 
       <g
@@ -251,14 +153,14 @@ export function PipelineCanvasStageNode({
             fill="none"
             stroke="var(--muted-foreground)"
             strokeWidth="1.2"
-            markerEnd="url(#pipeline-canvas-arrow)"
+            markerEnd={FLOW_CANVAS_ARROW_MARKER_END}
           />
           <path
             d={`M${stageX + panelW - 16 - NODE_W / 2},${CENTER_Y - NODE_H / 2} C${stageX + panelW - 16 - NODE_W / 2},${CENTER_Y - 54} ${stageX + 16 + NODE_W / 2},${CENTER_Y - 54} ${stageX + 16 + NODE_W / 2},${CENTER_Y - NODE_H / 2 - 2}`}
             fill="none"
             stroke="var(--muted-foreground)"
             strokeWidth="1.2"
-            markerEnd="url(#pipeline-canvas-arrow)"
+            markerEnd={FLOW_CANVAS_ARROW_MARKER_END}
           />
           <g
             data-canvas-interactive="true"
@@ -278,14 +180,17 @@ export function PipelineCanvasStageNode({
               handleInteractiveKeyDown(event, () => onSelectStage(stage.id, 'rounds'))
             }
           >
-            <CanvasPill
+            <FlowCanvasPill
               x={stageX + panelW / 2}
               y={CENTER_Y - 46}
               label={`×${stage.rounds.max}${stage.rounds.stopOnNoProgress ? ' · stop on no progress' : ''}`}
             />
           </g>
-          <CanvasNodeBox
+          <FlowNodeBox
             x={stageX + 16}
+            y={CENTER_Y - NODE_H / 2}
+            width={NODE_W}
+            height={NODE_H}
             kind="check"
             accentColor="var(--agent-working)"
             topLabel={castShortLabel(stage.rounds.check?.cast ?? null)}
@@ -299,8 +204,11 @@ export function PipelineCanvasStageNode({
             )}
             onSelect={() => onSelectStage(stage.id, 'rounds')}
           />
-          <CanvasNodeBox
+          <FlowNodeBox
             x={stageX + panelW - 16 - NODE_W}
+            y={CENTER_Y - NODE_H / 2}
+            width={NODE_W}
+            height={NODE_H}
             kind="fix"
             accentColor="var(--agent-question)"
             topLabel={castShortLabel(stage.rounds.fix?.cast ?? null)}
@@ -320,7 +228,7 @@ export function PipelineCanvasStageNode({
             fill="none"
             stroke="var(--muted-foreground)"
             strokeWidth="1.2"
-            markerEnd="url(#pipeline-canvas-arrow)"
+            markerEnd={FLOW_CANVAS_ARROW_MARKER_END}
           />
           <g
             data-canvas-interactive="true"
@@ -340,10 +248,17 @@ export function PipelineCanvasStageNode({
               handleInteractiveKeyDown(event, () => onSelectStage(stage.id, 'rounds'))
             }
           >
-            <CanvasPill x={entryX + NODE_W / 2} y={CENTER_Y - 44} label={`×${stage.rounds.max}`} />
+            <FlowCanvasPill
+              x={entryX + NODE_W / 2}
+              y={CENTER_Y - 44}
+              label={`×${stage.rounds.max}`}
+            />
           </g>
-          <CanvasNodeBox
+          <FlowNodeBox
             x={entryX}
+            y={CENTER_Y - NODE_H / 2}
+            width={NODE_W}
+            height={NODE_H}
             kind="single-agent"
             accentColor="var(--primary)"
             topLabel={castShortLabel(stage.rounds.agent?.cast ?? null)}
@@ -357,8 +272,11 @@ export function PipelineCanvasStageNode({
           />
         </g>
       ) : (
-        <CanvasNodeBox
+        <FlowNodeBox
           x={entryX}
+          y={CENTER_Y - NODE_H / 2}
+          width={NODE_W}
+          height={NODE_H}
           kind="work"
           accentColor="var(--primary)"
           topLabel={stage.interactive ? 'INTERACTIVE' : castShortLabel(stage.cast)}
@@ -377,7 +295,7 @@ export function PipelineCanvasStageNode({
         fill="none"
         stroke="var(--muted-foreground)"
         strokeWidth="1.25"
-        markerEnd="url(#pipeline-canvas-arrow)"
+        markerEnd={FLOW_CANVAS_ARROW_MARKER_END}
       />
       <g
         data-canvas-interactive="true"
@@ -421,9 +339,9 @@ export function PipelineCanvasStageNode({
         fill="none"
         stroke="var(--muted-foreground)"
         strokeWidth="1.2"
-        markerEnd="url(#pipeline-canvas-arrow)"
+        markerEnd={FLOW_CANVAS_ARROW_MARKER_END}
       />
-      <CanvasPill
+      <FlowCanvasPill
         x={(diamondX + stageCenterX) / 2}
         y={CENTER_Y + 54}
         label={retryLabel}
@@ -456,9 +374,9 @@ export function PipelineCanvasStageNode({
             stroke="var(--muted-foreground)"
             strokeWidth="1.2"
             strokeDasharray="4 4"
-            markerEnd="url(#pipeline-canvas-arrow)"
+            markerEnd={FLOW_CANVAS_ARROW_MARKER_END}
           />
-          <CanvasPill
+          <FlowCanvasPill
             x={(stageX + diamondX + DIAMOND_HALF_W) / 2}
             y={CENTER_Y - 100}
             label={skipText}

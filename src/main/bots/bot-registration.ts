@@ -52,6 +52,7 @@ import { BotReviewChannel } from './channels/review-channel'
 import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
+import { textOfMessage } from './bot-message-text'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 const BOT_RUNTIME_CALLER_KEY = 'bot-runtime'
@@ -69,30 +70,6 @@ async function installedHost(runtime: QuirkyRuntimeService) {
     throw new Error('The agent session host is not installed.')
   }
   return host
-}
-
-function textOfMessage(body: unknown): string | null {
-  if (typeof body !== 'object' || body === null) {
-    return null
-  }
-  if (Reflect.get(body, 'kind') !== 'message' || Reflect.get(body, 'role') !== 'assistant') {
-    return null
-  }
-  const blocks = Reflect.get(body, 'blocks')
-  if (!Array.isArray(blocks)) {
-    return null
-  }
-  const text = blocks
-    .flatMap((block: unknown) =>
-      typeof block === 'object' &&
-      block !== null &&
-      Reflect.get(block, 'type') === 'text' &&
-      typeof Reflect.get(block, 'text') === 'string'
-        ? [String(Reflect.get(block, 'text'))]
-        : []
-    )
-    .join('\n')
-  return text.length > 0 ? text : null
 }
 
 const SOUL_MARKER_PREFIX = 'soul-written-hash:'
@@ -191,6 +168,8 @@ function createBotChatLauncher(
         }
       }
     },
+    sessionExists: async (sessionId) =>
+      Boolean((await installedHost(runtime)).deps.store.getRecord(sessionId)),
     lastReply: async (sessionId) => {
       const host = await installedHost(runtime)
       const { page } = await host.history({ sessionId, direction: 'tail', limit: 40 }, 'own-agent')

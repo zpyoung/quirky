@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "issue-workflows-automation",
+      "sourceSha": "6be99ce400ff6268648f97a547d21222e82da1e5",
+      "runId": 48976141754,
+      "specs": ["tests/e2e/issue-workflows-automation.spec.ts"],
+      "artifacts": ["issue-workflows-screenshots"]
     }
   ]
 }

@@ -11,10 +11,13 @@ import {
   readTextOrNull
 } from './issues-row-mapping'
 
+/** The nine types the `activity` table holds; workflow events live in their own table. */
+type StoredActivityType = Exclude<IssueActivity['type'], 'workflow'>
+
 export type ActivityDraft = {
   subjectUid: string
   actor: IssueActor
-  type: IssueActivity['type']
+  type: StoredActivityType
   body?: string
   from?: Record<string, unknown>
   to?: Record<string, unknown>
@@ -41,7 +44,7 @@ export function writeActivity(scope: IssueWriteScope, draft: ActivityDraft): str
   return id
 }
 
-const ACTIVITY_TYPES: readonly IssueActivity['type'][] = [
+const ACTIVITY_TYPES: readonly StoredActivityType[] = [
   'created',
   'converted',
   'comment',
@@ -53,7 +56,7 @@ const ACTIVITY_TYPES: readonly IssueActivity['type'][] = [
   'undo'
 ]
 
-function activityType(value: string): IssueActivity['type'] {
+function activityType(value: string): StoredActivityType {
   const match = ACTIVITY_TYPES.find((type) => type === value)
   if (!match) {
     throw new Error(`Unknown issue activity type ${value}`)
@@ -78,17 +81,43 @@ export function activityFromRow(row: SqliteRow, subjectId: string): IssueActivit
   }
 }
 
-/** Activity for one subject, oldest first. */
+function workflowActivityFromRow(row: SqliteRow, subjectId: string): IssueActivity {
+  return {
+    id: `wfe_${readNumber(row, 'id')}`,
+    subjectUid: readText(row, 'issue_uid'),
+    subjectId,
+    at: readNumber(row, 'at'),
+    actor: parseActor(readText(row, 'actor_json')),
+    type: 'workflow',
+    body: readText(row, 'summary')
+  }
+}
+
+/**
+ * Activity for one subject, oldest first. Workflow events about the subject are merged in by
+ * time as `workflow` entries; they are never written to the `activity` table.
+ */
 export function readActivity(
   db: Database.Database,
   subjectUid: string,
   subjectId: string
 ): IssueActivity[] {
-  return db
+  const stored = db
     .prepare(
       `SELECT id, subject_uid, at, actor_json, type, body, from_json, to_json
        FROM activity WHERE subject_uid = ? ORDER BY rowid`
     )
     .all(subjectUid)
     .map((row) => activityFromRow(row, subjectId))
+  const events = db
+    .prepare(
+      `SELECT id, issue_uid, at, actor_json, summary
+       FROM workflow_events WHERE issue_uid = ? ORDER BY id`
+    )
+    .all(subjectUid)
+    .map((row) => workflowActivityFromRow(row, subjectId))
+  if (events.length === 0) {
+    return stored
+  }
+  return [...stored, ...events].sort((a, b) => a.at - b.at)
 }

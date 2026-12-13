@@ -1,5 +1,9 @@
 import { AVATAR_UNSETTLEABLE_KINDS } from '../../../../shared/avatar/avatar-types'
-import { holdKeyOf } from '../../../../shared/avatar/avatar-hold-keys'
+import {
+  holdKeyOf,
+  parseHoldKey,
+  type IssueWorkflowHoldSubject
+} from '../../../../shared/avatar/avatar-hold-keys'
 import type { NeedsYouItem, NeedsYouResolution } from '../../../../shared/needs-you/needs-you-types'
 import {
   NeedsYouAnswerParams,
@@ -16,7 +20,11 @@ import {
   type NeedsYouSnapshotResult
 } from '../../../../shared/rpc-contract/needs-you-params'
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
-import { AvatarItemActionError, runItemAction } from '../../../avatar/avatar-item-actions'
+import {
+  AvatarItemActionError,
+  decisionValue,
+  runItemAction
+} from '../../../avatar/avatar-item-actions'
 import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
 import { AvatarRpcCallError, isLocalAvatarHost } from '../../../avatar/avatar-rpc-port'
 import { AvatarSettlementError, type AvatarSettlement } from '../../../avatar/avatar-settle'
@@ -27,6 +35,17 @@ import {
 } from '../../../needs-you/needs-you-actions'
 import type { NeedsYouFeed } from '../../../needs-you/needs-you-feed'
 import { getNeedsYouLedger, type NeedsYouLedger } from '../../../needs-you/needs-you-ledger'
+import {
+  WorkflowAnswerRefusedError,
+  applyWorkflowAnswer,
+  needsHumanReviewer,
+  type WorkflowAnswerEngine
+} from '../../../issues/workflows/workflow-attention-answers'
+import {
+  CallerNotAllowedError,
+  humanReviewerFrom,
+  type HumanReviewer
+} from '../../../issues/workflows/workflow-human-reviewer'
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
@@ -59,6 +78,16 @@ export function bindNeedsYouAnswers(
   binding: NeedsYouAnswerBinding
 ): void {
   answerBindings.set(runtime, binding)
+}
+
+const workflowEngines = new WeakMap<RuntimeConstructionServices, WorkflowAnswerEngine>()
+
+/** Binds the issue workflow engine that answers on its Needs you items are carried to. */
+export function bindNeedsYouWorkflows(
+  runtime: RuntimeConstructionServices,
+  engine: WorkflowAnswerEngine
+): void {
+  workflowEngines.set(runtime, engine)
 }
 
 const STABLE_CODE_FOR: Record<NeedsYouRpcErrorCode, StableErrorCode> = {
@@ -131,7 +160,41 @@ function assertReader(context: Pick<RpcContext, 'caller' | 'clientKind'>): void 
   )
 }
 
+/**
+ * Checks a workflow item's answer before the item is claimed and returns what carries it out. A
+ * revision is decided by a person only, so a runtime-paired caller is refused here and the item
+ * stays open; an offer approval stays open to every caller `assertActor` lets in.
+ */
+function prepareWorkflowAnswer(
+  context: RpcContext,
+  subject: IssueWorkflowHoldSubject,
+  answer: { optionId?: string; text?: string }
+): () => Promise<void> {
+  const engine = workflowEngines.get(context.runtime)
+  if (engine === undefined) {
+    throw needsYouError('runtime_unavailable', 'Issue workflows are unavailable on this runtime.')
+  }
+  const approve = decisionValue(answer)
+  if (approve === null) {
+    throw needsYouError('item_not_answerable', 'This is answered by approving or rejecting it.')
+  }
+  let reviewer: HumanReviewer | null = null
+  if (needsHumanReviewer(subject)) {
+    try {
+      reviewer = humanReviewerFrom(context)
+    } catch (error) {
+      throw error instanceof CallerNotAllowedError
+        ? needsYouError('caller_not_allowed', error.message)
+        : error
+    }
+  }
+  return () => applyWorkflowAnswer(engine, subject, approve, reviewer)
+}
+
 function toPublicError(error: unknown): unknown {
+  if (error instanceof WorkflowAnswerRefusedError) {
+    return needsYouError('item_already_resolved', error.message, { workflowReason: error.detail })
+  }
   if (error instanceof AvatarSettlementError) {
     if (error.code === 'item_answer_on_source') {
       return needsYouError('item_answer_on_source', error.message, error.data)
@@ -294,6 +357,11 @@ export const NEEDS_YOU_METHODS = [
         reason: 'answered',
         at: Date.now()
       }
+      const parsedKey = parseHoldKey(item.holdKey)
+      const carryOut =
+        parsedKey?.kind === 'issue-workflow'
+          ? prepareWorkflowAnswer(context, parsedKey.subject, answer)
+          : null
       const claim = ledger.claim(item.id, resolution)
       if (claim.status === 'not-found') {
         throw needsYouError('item_not_found', `No item ${item.id}.`)
@@ -307,6 +375,9 @@ export const NEEDS_YOU_METHODS = [
         if (isChatPrompt) {
           await answerNeedsYouChatPrompt(context, claim.item, params)
           ledger.resolveItem(item.id)
+        } else if (carryOut !== null) {
+          await carryOut()
+          ledger.resolve(item.holdKey)
         } else {
           const binding = requireAnswers(context.runtime)
           const run = binding.userRunner(context)

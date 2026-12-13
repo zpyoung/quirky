@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IssuesError } from '../../shared/issues/issues-error'
 import type { IssueActor } from '../../shared/issues/issue-types'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
-import { IssueStore } from './issue-store'
+import Database from '../sqlite/sync-database'
+import { IssueStore, type IssueChange, type IssueWriteOrigin } from './issue-store'
+import { ISSUES_DATABASE_MIGRATIONS } from './issue-store-schema'
 import {
   agentActor,
   fixtureCatalog,
@@ -14,6 +19,8 @@ import {
   UNKNOWN_AGENT
 } from './issues-fixtures'
 import { IssuesService } from './issues-service'
+import { addComment, updateIssue } from './issues-update'
+import { insertIssueRow, touchIssueRow } from './issues-writes'
 
 const DAY = 86_400_000
 const MOBILE_TARGET = { workspace: 'repo-mobile::/work/mobile' }
@@ -605,5 +612,310 @@ describe('store availability and change events', () => {
       (await rejection(service.create({ target: QUIRKY_TARGET, kind: 'task', title: 'x' }, HUMAN)))
         .code
     ).toBe('unavailable')
+  })
+})
+
+const WORKFLOW_ORIGIN: Extract<IssueWriteOrigin, { kind: 'workflow' }> = {
+  kind: 'workflow',
+  runId: 'wfr_1',
+  stepId: 's1',
+  lineage: { runId: 'wfr_1', stepId: 's1', depth: 1 }
+}
+
+function issueTimes(store: IssueStore, uid: string) {
+  const row = store
+    .connection()
+    .prepare(
+      'SELECT last_touched_at, last_external_touch_at, status_changed_at FROM issues WHERE uid = ?'
+    )
+    .get(uid)
+  if (!row) {
+    throw new Error(`issue ${uid} is missing`)
+  }
+  return {
+    lastTouchedAt: Number(row.last_touched_at),
+    lastExternalTouchAt: Number(row.last_external_touch_at),
+    statusChangedAt: Number(row.status_changed_at)
+  }
+}
+
+function changeLog(store: IssueStore) {
+  return store
+    .connection()
+    .prepare(
+      'SELECT issue_uid, before_json, after_json, origin_json, effective_json FROM workflow_change_log ORDER BY id'
+    )
+    .all()
+}
+
+describe('schema version 2', () => {
+  const directories: string[] = []
+  afterEach(() => {
+    for (const directory of directories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  function writeVersionOneDatabase(): string {
+    const directory = mkdtempSync(join(tmpdir(), 'issues-v1-'))
+    directories.push(directory)
+    const path = join(directory, 'issues', 'issues.db')
+    mkdirSync(dirname(path), { recursive: true })
+    const legacy = new Database(path)
+    try {
+      legacy.exec(ISSUES_DATABASE_MIGRATIONS[0])
+      legacy.pragma('user_version = 1')
+      legacy
+        .prepare("INSERT INTO projects (project_key, prefix, next_issue_seq) VALUES (?, 'QRK', 3)")
+        .run(QUIRKY_KEY)
+      const insertIssue = legacy.prepare(
+        `INSERT INTO issues (uid, project_key, number, kind, title, status, priority, filed_by_json,
+           revision, created_at, updated_at, last_touched_at)
+         VALUES (?, ?, ?, 'task', ?, 'todo', 'none', '{"kind":"human"}', 1, ?, ?, ?)`
+      )
+      insertIssue.run('uid-claimed', QUIRKY_KEY, 1, 'Claimed once', 1_000, 5_000, 5_000)
+      insertIssue.run('uid-quiet', QUIRKY_KEY, 2, 'Never moved', 1_000, 3_000, 3_000)
+      const insertActivity = legacy.prepare(
+        `INSERT INTO activity (id, subject_uid, at, actor_json, type)
+         VALUES (?, ?, ?, '{"kind":"human"}', ?)`
+      )
+      insertActivity.run('a1', 'uid-claimed', 2_000, 'status')
+      insertActivity.run('a2', 'uid-claimed', 4_000, 'claim')
+      insertActivity.run('a3', 'uid-claimed', 4_500, 'comment')
+    } finally {
+      legacy.close()
+    }
+    return directory
+  }
+
+  it('upgrades a version 1 database, backfilling the touch and status times', async () => {
+    const store = new IssueStore({ profileDirectory: writeVersionOneDatabase() })
+    try {
+      expect(Number(store.connection().pragma('user_version', { simple: true }))).toBe(2)
+      expect(issueTimes(store, 'uid-claimed')).toMatchObject({
+        lastExternalTouchAt: 5_000,
+        statusChangedAt: 4_000
+      })
+      expect(issueTimes(store, 'uid-quiet')).toMatchObject({
+        lastExternalTouchAt: 3_000,
+        statusChangedAt: 1_000
+      })
+      expect(store.readMeta('workflows.paused')).toBe('0')
+      expect(store.readMeta('workflows.host_max_active')).toBe('4')
+      const tables = store
+        .connection()
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((row) => String(row.name))
+      expect(tables).toEqual(
+        expect.arrayContaining([
+          'workflows',
+          'workflow_runs',
+          'workflow_change_log',
+          'issue_work_reservations'
+        ])
+      )
+
+      const service = new IssuesService({
+        db: store,
+        catalog: () => fixtureCatalog(),
+        now: () => 9_000
+      })
+      const created = await file(service, 'Filed after the upgrade')
+      expect(issueTimes(store, created.uid)).toEqual({
+        lastTouchedAt: 9_000,
+        lastExternalTouchAt: 9_000,
+        statusChangedAt: 9_000
+      })
+    } finally {
+      store.close()
+    }
+  })
+
+  it('does not move the outside-touch time for the engine, but still moves the status time', async () => {
+    const { service, store, advance } = setup()
+    const issue = await file(service, 'Engine touched')
+    const filedAt = issue.createdAt
+    advance(5 * DAY)
+    const current = (await service.get({ id: issue.id })).issue
+    service.writeForWorkflow(WORKFLOW_ORIGIN, (scope) => {
+      addComment(scope, current, 'Draft PR is up', HUMAN)
+      touchIssueRow(scope, current)
+      updateIssue(scope, current, { id: current.id, priority: 'high' }, HUMAN)
+    })
+    expect(issueTimes(store, issue.uid)).toEqual({
+      lastTouchedAt: filedAt + 5 * DAY,
+      lastExternalTouchAt: filedAt,
+      statusChangedAt: filedAt
+    })
+
+    advance(DAY)
+    await service.comment({ id: issue.id, body: 'A person looked' }, HUMAN)
+    expect(issueTimes(store, issue.uid).lastExternalTouchAt).toBe(filedAt + 6 * DAY)
+
+    advance(DAY)
+    const later = (await service.get({ id: issue.id })).issue
+    service.writeForWorkflow(WORKFLOW_ORIGIN, (scope) => {
+      updateIssue(scope, later, { id: later.id, status: 'todo' }, HUMAN)
+    })
+    expect(issueTimes(store, issue.uid)).toMatchObject({
+      lastExternalTouchAt: filedAt + 6 * DAY,
+      statusChangedAt: filedAt + 7 * DAY
+    })
+  })
+
+  it('records the lineage of an issue the engine files, at insert', async () => {
+    const { service, store } = setup()
+    await file(service, 'Anchor so the project exists')
+    const { value: uid } = service.writeForWorkflow(WORKFLOW_ORIGIN, (scope) =>
+      insertIssueRow(scope, {
+        projectKey: QUIRKY_KEY,
+        number: 99,
+        kind: 'task',
+        title: 'Filed by a run',
+        description: '',
+        status: 'triage',
+        cancelReason: null,
+        priority: 'none',
+        location: null,
+        filedBy: UNKNOWN_AGENT,
+        labels: []
+      })
+    )
+    const row = store
+      .connection()
+      .prepare(
+        'SELECT automation_depth, automation_origin_run_id, automation_origin_step_id FROM issues WHERE uid = ?'
+      )
+      .get(uid)
+    expect(row).toMatchObject({
+      automation_depth: 1,
+      automation_origin_run_id: 'wfr_1',
+      automation_origin_step_id: 's1'
+    })
+  })
+
+  it('moves workflow rows with their project when the project key changes', async () => {
+    const { service, store, setCatalog } = setup()
+    await file(service, 'Survives identity change')
+    const db = store.connection()
+    db.prepare(
+      'INSERT INTO workflows (uid, project_key, slug, position, created_at, updated_at) VALUES (?, ?, ?, 1, 1, 1)'
+    ).run('wf-1', QUIRKY_KEY, 'hot-bugs')
+    db.prepare(
+      `INSERT INTO workflow_runs (id, workflow_uid, workflow_rev, project_key, issue_uid, origin,
+         claiming, state, started_by_json, created_at, updated_at)
+       VALUES ('wfr_1', 'wf-1', 1, ?, 'issue-1', 'automatic', 1, 'done', '{"kind":"human"}', 1, 1)`
+    ).run(QUIRKY_KEY)
+    db.prepare(
+      `INSERT INTO workflow_events (project_key, at, kind, actor_json, summary)
+       VALUES (?, 1, 'matched', '{"kind":"human"}', 'Workflow Hot bugs matched')`
+    ).run(QUIRKY_KEY)
+
+    const next = fixtureCatalog()
+    next.projects = [
+      fixtureProject('p-quirky-v2', 'quirky', ['repo-quirky']),
+      ...next.projects.slice(1)
+    ]
+    next.worktrees = [
+      fixtureWorktree('repo-quirky::/work/quirky', 'repo-quirky', 'p-quirky-v2'),
+      ...next.worktrees.slice(1)
+    ]
+    setCatalog(next)
+    await service.list({ target: QUIRKY_TARGET })
+
+    for (const table of ['workflows', 'workflow_runs', 'workflow_events']) {
+      const keys = db
+        .prepare(`SELECT DISTINCT project_key FROM ${table}`)
+        .all()
+        .map((row) => String(row.project_key))
+      expect(keys).toEqual(['project:p-quirky-v2'])
+    }
+  })
+})
+
+describe('after-write hook', () => {
+  it('hands the hook each changed issue with its facts before and after', async () => {
+    const { service, store } = setup()
+    const seen: IssueChange[] = []
+    store.setAfterWrite((_scope, changes) => {
+      seen.push(...changes)
+    })
+    const issue = await file(service, 'Flaky install')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({
+      uid: issue.uid,
+      before: null,
+      after: {
+        kind: 'task',
+        status: issue.status,
+        filedBy: 'human',
+        labels: [],
+        automationDepth: 0
+      }
+    })
+
+    seen.length = 0
+    await service.update({ id: issue.id, priority: 'urgent', labels: ['Hot'] }, HUMAN)
+    expect(seen).toHaveLength(1)
+    expect(seen[0].before).toMatchObject({ priority: issue.priority, labels: [] })
+    expect(seen[0].after).toMatchObject({ priority: 'urgent', labels: ['hot'] })
+  })
+
+  it('keeps the issue write when the hook throws, undoes what the hook wrote, and logs the change', async () => {
+    const { service, store } = setup()
+    store
+      .connection()
+      .prepare(
+        `INSERT INTO workflows (uid, project_key, slug, position, enabled, live_rev, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 1)`
+      )
+      .run('wf-live', QUIRKY_KEY, 'hot-bugs', 2, 1, 3)
+    store
+      .connection()
+      .prepare(
+        `INSERT INTO workflows (uid, project_key, slug, position, enabled, live_rev, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 1)`
+      )
+      .run('wf-off', QUIRKY_KEY, 'disabled', 1, 0, 1)
+    store.setAfterWrite((scope) => {
+      scope.db.prepare("INSERT INTO meta (key, value) VALUES ('hook-side-effect', '1')").run()
+      throw new Error('detection failed')
+    })
+
+    const issue = await file(service, 'Still committed')
+
+    expect((await service.get({ id: issue.id })).issue.title).toBe('Still committed')
+    expect(store.readMeta('hook-side-effect')).toBeNull()
+    const rows = changeLog(store)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].issue_uid).toBe(issue.uid)
+    expect(rows[0].before_json).toBeNull()
+    expect(JSON.parse(String(rows[0].after_json))).toMatchObject({ uid: issue.uid, kind: 'task' })
+    expect(JSON.parse(String(rows[0].origin_json))).toEqual({ kind: 'direct', lineage: null })
+    expect(JSON.parse(String(rows[0].effective_json))).toEqual([
+      { workflowUid: 'wf-live', rev: 3, position: 2 }
+    ])
+  })
+
+  it('logs later changes to an issue that already has a logged change, so replay keeps their order', async () => {
+    const { service, store } = setup()
+    const calls: string[][] = []
+    let failing = true
+    store.setAfterWrite((_scope, changes) => {
+      calls.push(changes.map((change) => change.uid))
+      if (failing) {
+        throw new Error('detection failed')
+      }
+    })
+    const first = await file(service, 'Logged first')
+    failing = false
+    await service.update({ id: first.id, priority: 'urgent' }, HUMAN)
+    expect(calls).toEqual([[first.uid]])
+    expect(changeLog(store).map((row) => row.issue_uid)).toEqual([first.uid, first.uid])
+
+    const second = await file(service, 'Unaffected')
+    expect(calls).toEqual([[first.uid], [second.uid]])
+    expect(changeLog(store)).toHaveLength(2)
   })
 })

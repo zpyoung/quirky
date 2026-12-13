@@ -1,7 +1,9 @@
+import { join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { ActivityKind, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { workstreamError } from './workstream-escalation-port'
 import { appendWorkstreamLog } from './workstream-folder'
+import { PROVISIONING_DIRECTORY, ProvisioningJournal } from './workstream-provisioning-journal'
 import type { WorkstreamStore } from './workstream-store'
 
 const ACTIVITY_CAP = 500
@@ -27,6 +29,8 @@ export function holdsWorkspace(
 export class WorkstreamRecordBook {
   readonly hostId: string
   readonly now: () => Date
+  /** The identities workflow-origin creates chose before their first effect. */
+  readonly journal: ProvisioningJournal
   private readonly records = new Map<string, Workstream>()
   private readonly tails = new Map<string, Promise<unknown>>()
   private readonly listeners = new Set<(id: string) => void>()
@@ -37,6 +41,7 @@ export class WorkstreamRecordBook {
   ) {
     this.hostId = options.hostId ?? LOCAL_EXECUTION_HOST_ID
     this.now = options.now ?? (() => new Date())
+    this.journal = new ProvisioningJournal(join(store.directory, PROVISIONING_DIRECTORY))
     for (const record of store.loadAll()) {
       this.records.set(record.id, record)
     }

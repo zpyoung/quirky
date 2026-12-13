@@ -9,15 +9,11 @@ import { makePaneKey } from '../../../../shared/stable-pane-id'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { IssueSessionRef } from '../../../../shared/issues/issue-types'
-import type { IssueTarget } from '@/runtime/runtime-issues-client'
+import { withIssueStartReservation, type IssueStartContext } from './issue-start-reservation'
 
 const LAUNCH_TIMEOUT_MS = 120_000
 
-type StartWorkContext = {
-  issueId: string
-  issueTarget: IssueTarget
-  issueEnvironmentId: string | undefined
-}
+type StartWorkContext = IssueStartContext
 
 type LinkedWorktree = { worktreeId: string; name: string; branch?: string }
 
@@ -39,6 +35,7 @@ async function recordStartedWork(
   agent: string,
   session: IssueSessionRef,
   sessionLabel: string,
+  reservationId: string | undefined,
   worktree?: LinkedWorktree
 ): Promise<void> {
   await issuesStartWork(issuesClientTarget(context.issueEnvironmentId), {
@@ -47,6 +44,7 @@ async function recordStartedWork(
     agent,
     session,
     sessionLabel,
+    ...(reservationId ? { reservationId } : {}),
     ...(worktree ? { worktree } : {})
   })
 }
@@ -64,26 +62,32 @@ export async function startIssueInNewWorktree(
     sessionLabel: string
   }
 ): Promise<void> {
-  const result = await callRuntimeRpc<AgentLaunchResult>(
-    args.hostTarget,
-    'agent.launch',
-    {
-      agent: args.agent,
-      target: {
-        kind: 'create-worktree',
-        create: {
-          repo: `id:${args.repoId}`,
-          ...(args.repoHostId ? { repoHostId: args.repoHostId } : {}),
-          name: args.name
-        }
+  await withIssueStartReservation(context, async (reservationId) => {
+    const result = await callRuntimeRpc<AgentLaunchResult>(
+      args.hostTarget,
+      'agent.launch',
+      {
+        agent: args.agent,
+        target: {
+          kind: 'create-worktree',
+          create: {
+            repo: `id:${args.repoId}`,
+            ...(args.repoHostId ? { repoHostId: args.repoHostId } : {}),
+            name: args.name
+          }
+        },
+        prompt: { text: args.prompt, delivery: 'submit' }
       },
-      prompt: { text: args.prompt, delivery: 'submit' }
-    },
-    { timeoutMs: LAUNCH_TIMEOUT_MS }
-  )
-  await recordStartedWork(context, args.agent, sessionFromLaunch(result), args.sessionLabel, {
-    worktreeId: result.worktreeId,
-    name: args.name
+      { timeoutMs: LAUNCH_TIMEOUT_MS }
+    )
+    await recordStartedWork(
+      context,
+      args.agent,
+      sessionFromLaunch(result),
+      args.sessionLabel,
+      reservationId,
+      { worktreeId: result.worktreeId, name: args.name }
+    )
   })
 }
 
@@ -98,17 +102,25 @@ export async function startIssueInFolderWorkspace(
     sessionLabel: string
   }
 ): Promise<void> {
-  const result = await callRuntimeRpc<AgentLaunchResult>(
-    args.hostTarget,
-    'agent.launch',
-    {
-      agent: args.agent,
-      target: { kind: 'existing', worktree: `id:${args.folderWorkspaceKey}` },
-      prompt: { text: args.prompt, delivery: 'submit' }
-    },
-    { timeoutMs: LAUNCH_TIMEOUT_MS }
-  )
-  await recordStartedWork(context, args.agent, sessionFromLaunch(result), args.sessionLabel)
+  await withIssueStartReservation(context, async (reservationId) => {
+    const result = await callRuntimeRpc<AgentLaunchResult>(
+      args.hostTarget,
+      'agent.launch',
+      {
+        agent: args.agent,
+        target: { kind: 'existing', worktree: `id:${args.folderWorkspaceKey}` },
+        prompt: { text: args.prompt, delivery: 'submit' }
+      },
+      { timeoutMs: LAUNCH_TIMEOUT_MS }
+    )
+    await recordStartedWork(
+      context,
+      args.agent,
+      sessionFromLaunch(result),
+      args.sessionLabel,
+      reservationId
+    )
+  })
 }
 
 /** Sends the prompt to an agent that is already running, then marks the issue started. */
@@ -123,24 +135,27 @@ export async function startIssueInExistingSession(
     worktree?: LinkedWorktree
   }
 ): Promise<void> {
-  const sent = await sendMessageToAgent({
-    worktreeId: args.worktreeId,
-    target: args.target,
-    prompt: args.prompt
-  })
-  if (sent.status !== 'sent') {
-    throw new Error(
-      activeAgentNotesSendFailureMessage(sent.status, {
-        explicitTarget: true,
-        ...(sent.code ? { code: sent.code } : {})
-      })
+  await withIssueStartReservation(context, async (reservationId) => {
+    const sent = await sendMessageToAgent({
+      worktreeId: args.worktreeId,
+      target: args.target,
+      prompt: args.prompt
+    })
+    if (sent.status !== 'sent') {
+      throw new Error(
+        activeAgentNotesSendFailureMessage(sent.status, {
+          explicitTarget: true,
+          ...(sent.code ? { code: sent.code } : {})
+        })
+      )
+    }
+    await recordStartedWork(
+      context,
+      args.agent,
+      sessionFromTarget(args.target, args.worktreeId),
+      args.sessionLabel,
+      reservationId,
+      args.worktree
     )
-  }
-  await recordStartedWork(
-    context,
-    args.agent,
-    sessionFromTarget(args.target, args.worktreeId),
-    args.sessionLabel,
-    args.worktree
-  )
+  })
 }

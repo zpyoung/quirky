@@ -22,6 +22,8 @@ export const ISSUES_RPC_METHOD = {
   relate: 'issues.relate',
   link: 'issues.link',
   startWork: 'issues.startWork',
+  reserveStart: 'issues.reserveStart',
+  releaseStart: 'issues.releaseStart',
   claim: 'issues.claim',
   triage: 'issues.triage',
   triageSeen: 'issues.triageSeen',
@@ -186,6 +188,7 @@ export const IssueStartWorkInputSchema = z.object({
   id: IssueIdString,
   target: IssueTargetSchema.optional(),
   ifRevision: z.number().int().optional(),
+  reservationId: z.string().min(1).optional(),
   agent: z.string().min(1),
   session: IssueSessionRefSchema,
   sessionLabel: z.string(),
@@ -198,6 +201,15 @@ export const IssueStartWorkInputSchema = z.object({
     .optional()
 })
 export type IssueStartWorkInput = z.infer<typeof IssueStartWorkInputSchema>
+
+export const IssueReserveStartInputSchema = z.object({
+  id: IssueIdString,
+  target: IssueTargetSchema.optional()
+})
+export type IssueReserveStartInput = z.infer<typeof IssueReserveStartInputSchema>
+
+export const IssueReleaseStartInputSchema = z.object({ reservationId: z.string().min(1) })
+export type IssueReleaseStartInput = z.infer<typeof IssueReleaseStartInputSchema>
 
 export const IssueClaimInputSchema = z.object({ target: IssueTargetSchema })
 export type IssueClaimInput = z.infer<typeof IssueClaimInputSchema>

@@ -18,7 +18,12 @@ import type {
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { requestAdvance } from './pipeline-advance-ops'
-import { applyPipeline, showStage, switchPipeline } from './pipeline-apply-ops'
+import {
+  applyPipeline,
+  showStage,
+  switchPipeline,
+  type ApplyPipelineOptions
+} from './pipeline-apply-ops'
 import {
   resolveWorkstreamIdForCaller as resolveCallerWorkstreamId,
   type PipelineEffect,
@@ -87,12 +92,14 @@ export class WorkstreamPipelines {
     })
   }
 
+  /** `options.pinnedDefinition` is for host code only; the RPC methods never pass it. */
   async apply(
     id: string,
     params: Omit<WorkstreamPipelineApplyParams, 'id'>,
-    caller: PipelineCaller
+    caller: PipelineCaller,
+    options?: ApplyPipelineOptions
   ): Promise<Workstream> {
-    return applyPipeline(this.ctx, id, params, caller)
+    return applyPipeline(this.ctx, id, params, caller, options)
   }
 
   async switchPipeline(

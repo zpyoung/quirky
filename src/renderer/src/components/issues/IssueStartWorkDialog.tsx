@@ -45,6 +45,9 @@ import {
   startIssueInFolderWorkspace,
   startIssueInNewWorktree
 } from './issue-start-work-actions'
+import { IssueStartConflictError } from './issue-start-reservation'
+import { IssueStartConflictNotice } from './IssueStartConflictNotice'
+import { useOpenAutomationRoute } from './workflows/workflow-run-actions'
 import { useIssueDialogTarget } from './use-issue-quick-create-target'
 import { useIssueProjectSessions } from './use-issue-project-sessions'
 
@@ -87,6 +90,8 @@ function StartWorkForm({
   const [sessionChoice, setSessionChoice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState<IssueStartConflictError | null>(null)
+  const openAutomationRoute = useOpenAutomationRoute(targetKey)
 
   const repoHostId = repo ? getRepoExecutionHostId(repo) : undefined
   const repoHost = parseExecutionHostId(repoHostId)
@@ -140,11 +145,16 @@ function StartWorkForm({
   const run = async (work: () => Promise<void>): Promise<void> => {
     setBusy(true)
     setError(null)
+    setConflict(null)
     try {
       await work()
       onClose()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      if (cause instanceof IssueStartConflictError) {
+        setConflict(cause)
+      } else {
+        setError(cause instanceof Error ? cause.message : String(cause))
+      }
     } finally {
       setBusy(false)
     }
@@ -352,6 +362,15 @@ function StartWorkForm({
         <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
+      ) : null}
+      {conflict ? (
+        <IssueStartConflictNotice
+          conflict={conflict}
+          onOpenRun={(runId) => {
+            onClose()
+            openAutomationRoute({ kind: 'run', runId })
+          }}
+        />
       ) : null}
       <div className="flex items-center gap-2">
         <span className="text-xs text-muted-foreground">

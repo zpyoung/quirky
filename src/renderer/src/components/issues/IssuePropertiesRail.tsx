@@ -27,6 +27,7 @@ import {
 } from './issue-display'
 import { IssueLabelsPicker } from './IssueLabelsPicker'
 import { IssueStatusMenu } from './IssueStatusMenu'
+import { IssueRunWorkflowButton } from './workflows/IssueRunWorkflowButton'
 import { resolveIssueLocationWorktreeId } from './issue-location-worktree'
 import { findOpenIssueSession, openIssueLocation } from './issue-workspace-navigation'
 
@@ -60,6 +61,7 @@ function RailRow({
 }
 
 type IssuePropertiesRailProps = {
+  targetKey: string
   issue: IssueRecord
   labelCatalog: readonly IssueLabel[]
   readOnly: boolean
@@ -69,6 +71,7 @@ type IssuePropertiesRailProps = {
 }
 
 export function IssuePropertiesRail({
+  targetKey,
   issue,
   labelCatalog,
   readOnly,
@@ -272,6 +275,7 @@ export function IssuePropertiesRail({
         <Play />
         {translate('issues.rail.startWork', 'Start work…')}
       </Button>
+      <IssueRunWorkflowButton targetKey={targetKey} issue={issue} readOnly={readOnly} />
     </aside>
   )
 }
