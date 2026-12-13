@@ -44,8 +44,8 @@
     },
     {
       "id": "bot-assignments",
-      "sourceSha": "57c93ae61df521d7345cbd9be52d01ba4d9a6146",
-      "runId": 49106722091,
+      "sourceSha": "984af09666add0e0d885e863e4c6c8f9785cacdb",
+      "runId": 49133458043,
       "specs": [
         "tests/e2e/bot-assignments-settings.spec.ts",
         "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
