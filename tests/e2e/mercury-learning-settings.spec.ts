@@ -8,7 +8,7 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   const cdp = await page.context().newCDPSession(page)
   try {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const screenshot = testInfo.outputPath('mercury-learning-screenshots', `${name}.png`)
+    const screenshot = testInfo.outputPath('appearance-screenshots', `${name}.png`)
     await mkdir(path.dirname(screenshot), { recursive: true })
     await writeFile(screenshot, Buffer.from(data, 'base64'))
     await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
