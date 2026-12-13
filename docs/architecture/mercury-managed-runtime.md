@@ -76,8 +76,7 @@ The suite covers:
 - readiness and the negotiated capabilities
 - a socket path past the `sun_path` limit
 - parent death
-- one owner per identity
-- held work, idle reclaim and crash bounds
+- through the manager, for a build with all nine refusals: one owner per identity, held work, idle reclaim and crash bounds. A build missing any must instead be refused with `refused-capabilities` before anything launches.
 - quit drain
 - the policy and refusal probe, and signature refusal
 
@@ -85,4 +84,4 @@ It also measures startup and idle resources against the M01 scale baseline, and 
 
 [`mercury-real-owner-rebuild.yml`](../../.github/workflows/mercury-real-owner-rebuild.yml) rebuilds each pinned fork commit from source with the fork's reproducible build. It holds the result to the same digests and uploads them as `mercury-rebuild-digests-<generation>`, so a downloaded artifact and an independent rebuild can be compared byte for byte. A build that will be signed runs in `artifact` mode, which fails rather than rebuilding when the artifact is gone.
 
-`legacy` (`qualified-unsigned-gateway.json`, fork `3ad0896`) stays as a passing case for consumers of that pin. It runs in `auto` mode, which rebuilds once its artifact expires. It lacks `reliquary_memory` and `unmetered_skill_drafting`, so it could never be installed even if signed. Every pinned build is unsigned and test-only: the manager there gets a stand-in manifest and a digest-only verifier, and the production parser refuses its manifest (`mercury-runtime-release.test.ts`).
+`legacy` (`qualified-unsigned-gateway.json`, fork `3ad0896`) stays as a passing case for consumers of that pin. It runs in `auto` mode, which rebuilds once its artifact expires. It lacks `reliquary_memory` and `unmetered_skill_drafting`, so it could never be installed even if signed, and its run proves only the direct owner and the manager's refusal. Manager lifecycle proof comes from the combined build. Every pinned build is unsigned and test-only: the manager there gets a stand-in manifest and a digest-only verifier, and the production parser refuses its manifest (`mercury-runtime-release.test.ts`).
