@@ -9,8 +9,31 @@ function cursor(input: unknown) {
 
 export default definePlugin({
   prepare(registry) {
-    registry.command('history.filter', (ctx) => ctx.storage.get('status'))
+    registry.command('history.filter', async (ctx) => {
+      const [filter, view] = await Promise.all([ctx.storage.get('status'), ctx.storage.get('view')])
+      return { ...filter, view: view.value }
+    })
     registry.command('history.save', async (ctx, input) => {
+      if (input && typeof input === 'object' && 'view' in input) {
+        const view = input.view
+        if (
+          !view ||
+          typeof view !== 'object' ||
+          !('version' in view) ||
+          view.version !== 1 ||
+          !('selected' in view) ||
+          typeof view.selected !== 'string' ||
+          view.selected.length > 256 ||
+          !('scroll' in view) ||
+          typeof view.scroll !== 'number' ||
+          !Number.isSafeInteger(view.scroll) ||
+          view.scroll < 0 ||
+          view.scroll > 10000000
+        ) {
+          throw new Error('Invalid view')
+        }
+        await ctx.storage.set('view', { version: 1, selected: view.selected, scroll: view.scroll })
+      }
       if (input && typeof input === 'object' && 'status' in input) {
         const { status } = input
         if (

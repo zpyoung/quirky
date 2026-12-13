@@ -73,6 +73,7 @@ export function PluginPanelSurface({
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const lastSession = useRef<string | null>(null)
   const themeRevision = usePluginPanelThemeRevision()
 
   const pluginKey = panel?.pluginKey ?? null
@@ -152,6 +153,10 @@ export function PluginPanelSurface({
       getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
       isActive: () => active
     })
+    if (pluginKey && lastSession.current && lastSession.current !== sessionToken) {
+      pushSender.push({ pluginKey, kind: 'publish', topic: 'quirky.resync', data: null })
+    }
+    lastSession.current = sessionToken
     const unsubscribePush = client?.onPanelPush?.((push) => {
       if (push.pluginKey === pluginKey) {
         pushSender.push(push)

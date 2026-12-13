@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,7 +12,7 @@ import {
   launchHeadlessPairedRuntimeHost,
   type HeadlessPairedRuntimeHost
 } from './helpers/headless-paired-runtime-host'
-import { buildPilot, pilotEnv, prepareWorkstream } from './helpers/run-history-pilot'
+import { buildPilot, pilotVersion, pilotEnv, prepareWorkstream } from './helpers/run-history-pilot'
 
 const executablePath = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
 const key = 'lab.run-history'
@@ -152,12 +152,12 @@ test('one frozen host runs two checkouts and a second profile installs identical
           `cursor: cursor(input) }).then(page => ({ ...page, build: ${n} }))`
         )
       )
-      return buildPlugin(history.root, '1.0.0')
+      return buildPlugin(history.root, pilotVersion)
     }
     const second = await change(2)
     await expect.poll(() => invoke(author), { timeout: 20000 }).toMatchObject({ ...live, build: 2 })
     await writeFile(worker, 'export default {prepare(){}}')
-    const broken = await buildPlugin(history.root, '1.0.0')
+    const broken = await buildPlugin(history.root, pilotVersion)
     await expect
       .poll(async () => (await active())?.failedRevision, { timeout: 20000 })
       .toBe(broken.hash)
@@ -194,6 +194,20 @@ test('one frozen host runs two checkouts and a second profile installs identical
       })
     await manage('track', { publicKey, branch })
     await approve(consumer)
+    const offline = join(base, 'disconnected')
+    await rename(release, offline)
+    try {
+      await expect(manage('update')).rejects.toThrow()
+      expect(await active(consumer)).toMatchObject({
+        revision: history.first.hash,
+        tracking: { paused: true }
+      })
+      expect(await invoke(consumer)).toMatchObject(live)
+    } finally {
+      await rename(offline, release)
+    }
+    await manage('update')
+    expect((await active(consumer))?.tracking).toMatchObject({ paused: false })
     const secondCommit = await publish(second)
     expect((await active(consumer))?.revision).toBe(history.first.hash)
     await manage('update')
@@ -218,6 +232,8 @@ test('one frozen host runs two checkouts and a second profile installs identical
       JSON.stringify({
         binary,
         hostVersion: appInfo.version,
+        runId: live.runs[0]!.runId,
+        sessionId: 'session_pilot',
         packaged: appInfo.packaged,
         firstCommit,
         secondCommit,

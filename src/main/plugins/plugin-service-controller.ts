@@ -30,6 +30,7 @@ type TrackedPlugin = {
 
 /** Reconciles approved plugins to service runners, like the worker controller does for workers. */
 export class PluginServiceController {
+  private readonly retiring = new Map<string, Promise<void>>()
   private readonly tracked = new Map<string, TrackedPlugin>()
   private readonly ledger: PluginServicePidLedger
   private sweepPromise: Promise<void> | null = null
@@ -187,7 +188,17 @@ export class PluginServiceController {
     const discard = async () => {
       signal.removeEventListener('abort', cancel)
       if (published) {
-        await stop(former)
+        // Routes are already detached. A slow supervisor exit must not stall the new panel.
+        const draining = stop(former).then(
+          () => {},
+          () => this.options.log(key, 'error', 'Service shutdown failed')
+        )
+        this.retiring.set(key, draining)
+        void draining.then(() => {
+          if (this.retiring.get(key) === draining) {
+            this.retiring.delete(key)
+          }
+        })
         return
       }
       await stop(active)
@@ -200,7 +211,7 @@ export class PluginServiceController {
       this.tracked.get(key) === old &&
       active.every((r) => r.snapshot().state === 'running')
     try {
-      await this.sweep()
+      await Promise.all([this.sweep(), this.retiring.get(key)])
       if (signal.aborted) {
         throw new Error('stale_generation')
       }
@@ -251,7 +262,10 @@ export class PluginServiceController {
       return
     }
     this.tracked.delete(pluginKey)
-    await Promise.all([...tracked.runners.values()].map((runner) => runner.stop()))
+    await Promise.all([
+      this.retiring.get(pluginKey),
+      ...[...tracked.runners.values()].map((runner) => runner.stop())
+    ])
     this.options.notifyServicesChanged(pluginKey, [])
   }
 
@@ -317,6 +331,9 @@ export class PluginServiceController {
   }
 
   async dispose(): Promise<void> {
-    await Promise.all([...this.tracked.keys()].map((pluginKey) => this.stopPlugin(pluginKey)))
+    await Promise.all([
+      ...this.retiring.values(),
+      ...[...this.tracked.keys()].map((pluginKey) => this.stopPlugin(pluginKey))
+    ])
   }
 }

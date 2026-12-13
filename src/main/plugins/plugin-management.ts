@@ -9,6 +9,7 @@ import type {
 import { PLUGIN_COMMIT_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
 import { pluginStorageRoot, pluginDataDir } from './plugin-storage-store'
 import {
+  isInvalidDiscoveredPlugin,
   getPluginsDataDir,
   getUserPluginsDir,
   type ValidDiscoveredPlugin
@@ -170,8 +171,11 @@ async function manage(
       throw new Error('Development links unavailable')
     }
     const paths = options.getDevPluginPaths()
+    const suspended = service
+      .getDiscovered()
+      .find((p) => p.isDev && p.pluginKey === pluginKey && isInvalidDiscoveredPlugin(p))
     if (action === 'link') {
-      if (current?.isDev) {
+      if (current?.isDev || suspended) {
         throw new Error('Unlink the existing development folder first')
       }
       const checked = await preview(service, {
@@ -187,10 +191,11 @@ async function manage(
       }
       options.setDevPluginPaths([...paths, await realpath(request.path)])
     } else {
-      if (!current?.devPath) {
+      const path = current?.devPath ?? suspended?.rootDir
+      if (!path || !paths.includes(path)) {
         throw new Error('No development link')
       }
-      options.setDevPluginPaths(paths.filter((path) => path !== current.devPath))
+      options.setDevPluginPaths(paths.filter((item) => item !== path))
     }
   } else if (action === 'apply') {
     const { source } = request

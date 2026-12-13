@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { hashPluginTree } from './plugin-content-hash'
 import { managePlugin } from './plugin-management'
+import { pluginStorageRoot } from './plugin-storage-store'
 import { PluginService } from './plugin-service'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 
@@ -205,6 +206,74 @@ it('keeps serving the verified worker during preparation, drops superseded start
     }
   } finally {
     release.resolve()
+    await service.dispose()
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('suspends a missing shadow and requires unlink before another folder can take its place', async () => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'plugin-shadow-')))
+  const first = join(base, 'one')
+  const second = join(base, 'two')
+  const consents: Record<string, string> = {}
+  let paths: string[] = []
+  const service = new PluginService({
+    userDataPath: join(base, 'profile'),
+    hostVersion: '1.4.0',
+    api2: true,
+    getDisabledPlugins: () => [],
+    getPluginConsents: () => consents,
+    isPluginSystemEnabled: () => true,
+    getDevPluginPaths: () => paths,
+    setDevPluginPaths: (next) => {
+      paths = next
+    }
+  })
+  try {
+    await mkdir(first)
+    await mkdir(second)
+    const hash = await publish(first, 'export default {prepare(){}}')
+    await publish(second, 'export default {prepare(){}}')
+    await service.initialize()
+    await managePlugin(service, {
+      action: 'apply',
+      source: { kind: 'folder', path: first },
+      pluginKey,
+      hash,
+      expectedGeneration: null
+    })
+    const installed = service.findValidPlugin(pluginKey)!
+    consents[pluginKey] = installed.consentFingerprint
+    await service.reconcileActivationState()
+    const link = (path: string) =>
+      managePlugin(service, {
+        action: 'link',
+        path,
+        hash,
+        pluginKey,
+        expectedGeneration: service.findValidPlugin(pluginKey)?.generation ?? null
+      })
+    await link(first)
+    const linked = service.findValidPlugin(pluginKey)!
+    expect(linked.isDev).toBe(true)
+    expect(service.activationState(linked)).not.toBe('approved')
+    expect(pluginStorageRoot(base, installed)).not.toBe(pluginStorageRoot(base, linked))
+    consents[linked.grantKey!] = linked.consentFingerprint
+    await service.reconcileActivationState()
+    await expect(link(second)).rejects.toThrow('Unlink')
+    await rename(first, join(base, 'moved'))
+    await service.refresh()
+    expect(service.findValidPlugin(pluginKey)).toBeNull()
+    await expect(link(second)).rejects.toThrow('Unlink')
+    await managePlugin(service, { action: 'unlink', pluginKey, expectedGeneration: null })
+    const restored = service.findValidPlugin(pluginKey)!
+    expect(restored.isDev).toBe(false)
+    expect(service.activationState(restored)).toBe('approved')
+    await link(second)
+    const another = service.findValidPlugin(pluginKey)!
+    expect(service.activationState(another)).not.toBe('approved')
+    expect(pluginStorageRoot(base, another)).not.toBe(pluginStorageRoot(base, linked))
+  } finally {
     await service.dispose()
     await rm(base, { recursive: true, force: true })
   }
