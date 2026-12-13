@@ -68,6 +68,16 @@ export class MercurySessionService {
     )
   }
 
+  /**
+   * Takes back the bound grants of every open chat on one profile (host, Quirky profile, role and
+   * bot), after any client replacement under way for it; other profiles are untouched.
+   */
+  async revokeProfileGrants(ref: MercuryProfileRef, reason: string): Promise<void> {
+    const key = mercuryProfileKey(ref)
+    await this.changing.get(key)?.catch(() => null)
+    await this.clients.get(key)?.revokeAllGrants(reason)
+  }
+
   /** Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner. */
   shutdown(): Promise<void> {
     this.closing ??= Promise.all(
@@ -158,6 +168,18 @@ export async function revokeMercuryChatGrants(
     return
   }
   await Promise.all(chatKeys.map((chatKey) => running.revokeChatGrants(chatKey, reason)))
+}
+
+/**
+ * Takes back the bound grants of every open chat on one profile at once, such as when an owner
+ * turns a learning tool off. A profile with no open client needs nothing: its next attach binds
+ * the narrowed grants.
+ */
+export async function revokeMercuryProfileGrants(
+  ref: MercuryProfileRef,
+  reason: string
+): Promise<void> {
+  await service?.revokeProfileGrants(ref, reason)
 }
 
 /** Quit and quirkyd shutdown: sessions detach first, then the owners drain their admitted work. */

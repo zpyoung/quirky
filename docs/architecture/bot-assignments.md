@@ -119,7 +119,7 @@ further send from that chat leaves; a send made meanwhile waits for the new bind
   replaces it. A revoke with no answer closes that connection, which ends every binding on it, and
   the chat reads unavailable until it attaches again.
 
-Only the affected chats are touched. A timer at the soonest open deadline runs the upkeep pass that
+Only the affected chats are touched. A grant that narrows for a whole profile, such as a learning tool its owner turned off, goes through the same fence for every open chat of that one profile (`revokeMercuryProfileGrants`). A timer at the soonest open deadline runs the upkeep pass that
 cancels it, instead of waiting for the next minute's tick.
 
 Assignment wakes carry the assignment id and budget on the trigger for metered dispatch.
