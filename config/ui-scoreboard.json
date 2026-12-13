@@ -3,8 +3,8 @@
   "entries": [
     {
       "id": "plugin-development",
-      "sourceSha": "6fdba23819fe77eadfc036e0c076cd69f89adbc8",
-      "runId": 49062702872,
+      "sourceSha": "e01de03d72cf708d29d87416fe60155548fd3949",
+      "runId": 49065040291,
       "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/headless-runtime-plugin-panel.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
