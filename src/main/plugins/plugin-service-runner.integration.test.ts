@@ -146,7 +146,7 @@ afterEach(() => {
   }
 })
 
-describe.runIf(process.platform === 'darwin')('PluginServiceRunner with a real process', () => {
+describe.skipIf(process.platform !== 'darwin')('PluginServiceRunner with a real process', () => {
   it('serves changed bytes at the same path without restarting an unchanged service', async () => {
     const roots = [tempDir(), tempDir()]
     const pluginsDir = tempDir()
@@ -214,6 +214,7 @@ describe.runIf(process.platform === 'darwin')('PluginServiceRunner with a real p
       const after = await read(0)
       expect(after).toMatch(/^two:[0-9]+$/)
       expect(after.split(':')[1]).not.toBe(before.split(':')[1])
+      await waitFor(() => !alive(Number(before.split(':')[1])))
       await refresh()
       expect(await read(0)).toBe(after)
       expect(await read(1)).toBe(control)
@@ -284,7 +285,7 @@ describe.runIf(process.platform === 'darwin')('PluginServiceRunner with a real p
   }, 30_000)
 })
 
-describe.runIf(process.platform === 'darwin')('PluginServicePidLedger sweep', () => {
+describe.skipIf(process.platform !== 'darwin')('PluginServicePidLedger sweep', () => {
   function spawnIdle(): number {
     const child = spawn(process.execPath, ['-e', IDLE_SCRIPT], { detached: true, stdio: 'ignore' })
     child.unref()

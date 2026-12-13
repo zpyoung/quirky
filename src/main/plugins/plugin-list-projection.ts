@@ -80,6 +80,7 @@ export type PluginListEntry = {
   status: PluginListStatus
   needsReconsent: boolean
   error?: string
+  pluginApi?: 1 | 2
   isDev: boolean
   generation?: string
   previousRevision?: string
@@ -237,6 +238,7 @@ export async function buildPluginList(
           ? { error: activationError ?? 'plugin worker crashed repeatedly' }
           : {}),
         isDev: plugin.isDev,
+        ...(plugin.manifest.pluginApi === 2 ? { pluginApi: plugin.manifest.pluginApi } : {}),
         revision: plugin.revision,
         previousRevision: plugin.previousRevision,
         paused: plugin.paused,

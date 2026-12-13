@@ -29,6 +29,7 @@ export function buildPluginWorkerSpawnSpec(
     // manifest so hot reload cannot reuse a worker with stale contributions.
     manifestRevision: JSON.stringify(plugin.manifest),
     runtimeRevision: plugin.runtimeRevision,
+    ...(plugin.marker && plugin.grantKey ? { bundleScope: plugin.consentFingerprint } : {}),
     grantedCapabilities
   }
 }

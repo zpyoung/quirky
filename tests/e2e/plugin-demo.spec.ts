@@ -274,6 +274,7 @@ test.describe('API 2 development project', () => {
       await row.getByRole('button', { name: 'Review & enable' }).click()
       const consent = page.getByRole('dialog', { name: 'Review permissions' })
       await expect(consent).toContainText('demo-project')
+      await expect(consent).toContainText('Receive changes to current runs')
       await expect(consent).toContainText('future builds')
       await expect(consent).toContainText('quirky-run-history-')
       await consent.evaluate(async (dialog) => {
@@ -290,14 +291,11 @@ test.describe('API 2 development project', () => {
         )
       await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'current' })
       await page.evaluate(() => window.__store?.getState().openModal('worktree-palette'))
-      const palette = page.getByRole('dialog', { name: 'Jump to...' })
-      await palette
-        .getByPlaceholder('Search chats, terminals, worktrees, settings, and actions...')
-        .fill('Open Run History')
-      await palette
-        .getByText(/Open Run History/)
-        .first()
-        .click()
+      const palette = page
+        .getByRole('dialog')
+        .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
+      await palette.getByRole('combobox').fill('Open Run History')
+      await palette.getByRole('option', { name: /Open Run History/ }).click()
       const frame = page.frameLocator('iframe[title="Run History"]')
       await expect(frame.getByRole('status')).toContainText('No matching runs')
       await capturePlugin(page, 'plugin-history')

@@ -121,7 +121,7 @@ function consentRows(plugin: PluginHostListEntry, diff: PluginConsentDiff | null
       <div className="flex items-start gap-2 text-sm leading-6">
         <Check className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0">
-          {pluginCapabilityDescription(capability.kind, capability.description)}{' '}
+          {pluginCapabilityDescription(capability.kind, capability.description, plugin.pluginApi)}{' '}
           <span className="font-mono text-[11px] text-muted-foreground">({capability.kind})</span>
           {capability.kind === 'service'
             ? services.map((service) => (

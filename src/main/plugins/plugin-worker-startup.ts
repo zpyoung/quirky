@@ -15,6 +15,7 @@ export type PluginWorkerSpawnSpec = {
   prepare?: PluginPreparation
   manifestRevision?: string
   runtimeRevision?: string
+  bundleScope?: string
   grantedCapabilities: readonly PluginCapabilityKind[]
 }
 

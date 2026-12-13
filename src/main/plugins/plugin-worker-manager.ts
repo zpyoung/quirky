@@ -121,10 +121,33 @@ export class PluginWorkerManager {
   async prepare(spec: PluginWorkerSpawnSpec, signal: AbortSignal) {
     const key = spec.pluginKey
     const expected = spec.prepare
-    if (!expected || !this.slots.available || this.activations.has(key)) {
+    if (!expected || this.activations.has(key)) {
       throw new Error('busy')
     }
     const predecessor = this.workers.get(key)
+    // A marker build can move an unchanged, self-contained worker to a new snapshot.
+    if (
+      predecessor &&
+      spec.bundleScope &&
+      spec.bundleScope === predecessor.spec.bundleScope &&
+      spec.runtimeRevision &&
+      pluginWorkerSpawnSpecsEqual({ ...predecessor.spec, rootDir: spec.rootDir }, spec)
+    ) {
+      return {
+        discard: async () => undefined,
+        publish: () => {
+          if (signal.aborted || this.disposed || this.workers.get(key) !== predecessor) {
+            return false
+          }
+          predecessor.spec = spec
+          this.knownSpecs.set(key, spec)
+          return true
+        }
+      }
+    }
+    if (!this.slots.available) {
+      throw new Error('busy')
+    }
     const generation = (this.generations.get(key) ?? 0) + 1
     let published = false
     const worker = await startPluginWorkerAttempt({

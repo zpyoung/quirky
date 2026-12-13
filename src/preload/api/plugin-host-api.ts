@@ -67,6 +67,7 @@ export type PluginHostListEntry = {
   status: PluginHostStatus
   needsReconsent: boolean
   error?: string
+  pluginApi?: 1 | 2
   isDev: boolean
   developmentFolder?: string
   projectId?: string

@@ -21,14 +21,16 @@ const manifest = {
   capabilities: [{ kind: 'panel:invoke' }],
   contributes: {
     commands: [{ id: 'run', title: 'Run' }],
+    panels: [{ id: 'home', title: 'Home', entry: 'home.html' }],
     panelCommands: [{ id: 'run', access: 'read' }]
   }
 }
 
-async function publish(root: string, code: string) {
+async function publish(root: string, code: string, html = '<p>Home</p>') {
   const stage = await mkdtemp(join(root, 'stage-'))
   await writeFile(join(stage, 'quirky-plugin.json'), JSON.stringify(manifest))
   await writeFile(join(stage, 'worker.mjs'), code)
+  await writeFile(join(stage, 'home.html'), html)
   const tree = await hashPluginTree(stage)
   if (!tree.ok) {
     throw new Error(tree.error)
@@ -95,6 +97,13 @@ it('keeps serving the verified worker during preparation, drops superseded start
     consents[initial.grantKey!] = initial.consentFingerprint
     await service.reconcileActivationState()
     expect(await invoke()).toBe('A')
+    const panel = await service.panels.open('owner', pluginKey, 'home')
+    await publish(root, 'A', '<p>New panel</p>')
+    await service.refresh()
+    expect(service.panels.isCurrent('owner', panel!.sessionToken)).toBe(false)
+    expect((await service.panels.open('owner', pluginKey, 'home'))?.html).toContain('New panel')
+    expect(await invoke()).toBe('A')
+    expect(factory).toHaveBeenCalledTimes(1)
     await publish(root, 'B')
     const pending = service.refresh()
     await started.promise
