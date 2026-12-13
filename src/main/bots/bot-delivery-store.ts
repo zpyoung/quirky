@@ -20,6 +20,10 @@ export const BOT_DELIVERY_PENDING_MAX = 50
 const WAITING_STATES = ['ready', 'retry'] as const
 const OPEN_STATES = ['ready', 'retry', 'leased', 'dispatching', 'unknown', 'dead'] as const
 
+function inList(values: readonly string[]): string {
+  return values.map((value) => `'${value}'`).join(', ')
+}
+
 export type BotDeliveryIntake = {
   botId: string
   occurrenceKey: string
