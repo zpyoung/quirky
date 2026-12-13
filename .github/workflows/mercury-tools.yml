@@ -13,6 +13,7 @@ on:
       - 'src/main/mercury-supervisor/**'
       - 'src/main/fork-workstreams/pipeline-store.ts'
       - 'src/main/bots/bot-runtime.ts'
+      - 'src/main/bots/bot-assignment*.ts'
       - 'src/main/avatar/avatar-floor-hold.ts'
       - 'tests/tools/mercury-real-owner/**'
       - '.github/workflows/mercury-tools.yml'
@@ -71,6 +72,7 @@ jobs:
             --reporter=default --reporter=json \
             --outputFile.json="$RUNNER_TEMP/mercury-tools/results.json" \
             src/main/mercury-tools/mercury-tools-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-delegation-real-gateway.test.ts \
             src/main/mercury-tools/mercury-mcp-bridge.test.ts \
             src/main/mercury-tools/mercury-proposal-service.test.ts \
             src/main/mercury-tools/mercury-tool-catalog.test.ts \
@@ -83,8 +85,8 @@ jobs:
         run: |
           node -e '
             const report = require(process.argv[1])
-            const file = report.testResults.find((entry) => entry.name.endsWith("mercury-tools-real-gateway.test.ts"))
-            const cases = file ? file.assertionResults : []
+            const files = report.testResults.filter((entry) => /mercury-(tools|delegation)-real-gateway\.test\.ts$/.test(entry.name))
+            const cases = files.flatMap((file) => file.assertionResults)
             for (const test of cases) console.log(`${test.status}: ${test.title}`)
             const paired = (test) => test.ancestorTitles.some((title) => title.includes("paired"))
             // the paired protocol build is optional only until its pin lands

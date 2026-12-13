@@ -14,7 +14,9 @@ export const botTriggerSchema = z
     itemId: z.string().optional(),
     chatId: z.string().optional(),
     rewake: z.boolean().optional(),
-    channel: botChannelThreadSchema.optional()
+    channel: botChannelThreadSchema.optional(),
+    /** The assignment a wake carries, so metered dispatch charges the right budget. */
+    assignment: z.object({ assignmentId: z.string(), budgetRef: z.string().nullable() }).optional()
   })
   .refine(({ kind, channel }) => {
     return kind === 'slack' || kind === 'gmail' ? channel?.kind === kind : channel === undefined
