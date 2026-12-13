@@ -204,10 +204,20 @@ export function mercuryProfilesCapabilities(): (
 
 /** Quit: every route closes after the owners drained, so nothing is relayed past shutdown. */
 export async function shutdownMercuryProfiles(): Promise<void> {
-  await host?.relay.close()
-  if (host) {
-    clearInterval(host.heartbeat)
-    // whatever is still reserved stays counted as uncertain; nothing is released on the way out
-    host.ledger.release()
+  const current = host
+  if (!current) {
+    return
+  }
+  try {
+    await current.relay.close()
+  } finally {
+    clearInterval(current.heartbeat)
+    try {
+      // whatever is still reserved stays counted as uncertain; nothing is released on the way out
+      current.ledger.release()
+    } catch (error) {
+      // the record closes anyway; another holder counts this one's reservations once it is stale
+      console.warn('[mercury] the spending record could not be released on quit:', error)
+    }
   }
 }

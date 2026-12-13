@@ -8,11 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MercuryMigrationDiagnostics } from '../../shared/mercury-migration'
-import {
-  MERCURY_API_CONSENT_REVISION,
-  mercuryBlockText,
-  type MercuryEngine
-} from '../../shared/mercury-profiles'
+import { MERCURY_API_CONSENT_REVISION, type MercuryEngine } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import {
@@ -24,7 +20,7 @@ import {
 import { MercuryMigrationJournal } from './mercury-migration-journal'
 import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
 import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profile-registry'
-import { MercuryProfileService } from './mercury-profile-service'
+import { MercuryProfileRefusedError, MercuryProfileService } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import type { MercuryRolloutApproval } from './mercury-rollout-approval'
 import { LedgerSpendGate } from './mercury-spend-gate'
@@ -125,6 +121,8 @@ async function fixture(
     pinnedTag?: string | null
     installed?: boolean
     unsettled?: () => Promise<number>
+    /** False makes the owner refuse to stop, as a hung process would. */
+    ownerStops?: () => boolean
   } = {}
 ) {
   const root = options.root ?? (await mkdtemp(join(tmpdir(), 'mercury-migration-')))
@@ -157,6 +155,9 @@ async function fixture(
     runtime: () =>
       installed ? { available: true } : { available: false, reason: 'not installed' },
     retireOwner: async (ref) => {
+      if (options.ownerStops && !options.ownerStops()) {
+        throw new Error('the owner did not exit')
+      }
       events.push(`retire ${mercuryProfileKey(ref)}`)
     },
     closeSessions: async (ref) => {
@@ -458,19 +459,46 @@ describe('Mercury migration', () => {
     ])
     const back = await f.coordinator.rollback(false)
     expect(back.decision).toBe('rolled-back')
-    // the stop couldn't be confirmed, and the run says so instead of reading as a clean move
+    // the pause stopped the owner and closed its routes; only the record couldn't take it
+    const left = mercuryProfileKey(f.service.ref(bot('bot-1')))
     expect(back.lastRun?.slots).toEqual([
       expect.objectContaining({
         botId: 'bot-1',
         result: 'moved',
         ambiguous: 0,
         unresolved: null,
+        stopConfirmed: true
+      })
+    ])
+    expect(f.events).toEqual(expect.arrayContaining([`close ${left}`, `retire ${left}`]))
+    expect(f.service.engine(bot('bot-1'))).toBe('claude')
+    // nothing restores it while the record can't be read: it stays paused and admits no turn
+    expect(f.service.status(bot('bot-1')).paused).toBe(true)
+    expect(() => f.service.openOwnerTurn(bot('bot-1'), 'after-rollback')).toThrow(
+      MercuryProfileRefusedError
+    )
+  })
+
+  it('reports a stop it could not confirm, leaves the spend unknown and says how to recover', async () => {
+    let ownerStops = true
+    const f = await fixture({ ownerStops: () => ownerStops })
+    await makeReady(f, avatar)
+    await f.coordinator.migrate(keysOf(f))
+    ownerStops = false
+
+    const back = await f.coordinator.rollback(false)
+    expect(back.lastRun?.slots).toEqual([
+      expect.objectContaining({
+        botId: null,
+        result: 'moved',
+        unresolved: null,
         stopConfirmed: false
       })
     ])
-    expect(f.service.engine(bot('bot-1'))).toBe('claude')
-    expect(() => f.service.openOwnerTurn(bot('bot-1'), 'after-rollback')).toThrow(
-      mercuryBlockText('spend-record-unavailable')
+    // the registry pause still holds, so no new turn is admitted while the owner may be serving
+    expect(f.service.status(avatar).paused).toBe(true)
+    expect(() => f.service.openOwnerTurn(avatar, 'after-rollback')).toThrow(
+      MercuryProfileRefusedError
     )
     expect(f.coordinator.diagnostics().recoverySteps).toContain(
       "Quit and reopen Quirky so every Mercury owner stops; Quirky couldn't confirm one stopped when it left Mercury."

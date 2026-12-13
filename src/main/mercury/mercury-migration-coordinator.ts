@@ -23,6 +23,7 @@ import {
 import type { MercuryMigrationJournal } from './mercury-migration-journal'
 import type { MercuryProfileRegistry, MercuryProfileSlot } from './mercury-profile-registry'
 import type { MercuryProfileService } from './mercury-profile-service'
+import { MercuryStopIncompleteError } from './mercury-profile-stop'
 import { mercuryRolloutStage, type MercuryRolloutApproval } from './mercury-rollout-approval'
 
 export type MercurySupervisorSwitch = 'switched' | 'busy'
@@ -414,14 +415,20 @@ export class MercuryMigrationCoordinator {
     return { ...entry, result: 'moved', ambiguous, unresolved, stopConfirmed: fenced }
   }
 
-  /** Pauses or unpauses one profile; false when that failed, say on a spending record that can't
-   *  be written. Leaving Mercury goes on and the run reports the stop as unconfirmed. */
+  /** Pauses or unpauses one profile; false when that wasn't confirmed. A pause whose only failed
+   *  step was writing the spending record still counts: the owner stopped, its routes closed, and
+   *  an unreadable record refuses every call anyway. An unpause the record refuses stays paused. */
   private async fence(slot: MercuryProfileSlot, paused: boolean): Promise<boolean> {
     try {
       await this.deps.profiles.setPaused(slot, paused)
       return true
-    } catch {
-      return false
+    } catch (error) {
+      return (
+        paused &&
+        error instanceof MercuryStopIncompleteError &&
+        error.ownerStopped &&
+        error.failed.every(({ step }) => step === 'spend-record')
+      )
     }
   }
 
