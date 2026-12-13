@@ -127,6 +127,11 @@ export class MercurySessionStore {
     return join(this.profileRoot, STORE_FILE)
   }
 
+  /** Resolves once every write queued so far has landed or failed. */
+  settled(): Promise<void> {
+    return this.writing
+  }
+
   async session(chatKey: string): Promise<MercuryStoredSession | null> {
     const state = await this.load()
     return state.sessions[chatKey] ?? null

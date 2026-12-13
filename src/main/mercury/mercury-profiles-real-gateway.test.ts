@@ -590,9 +590,17 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
     )
 
     it('leaves no API key or route token in any stored state or diagnostic', async () => {
+      // stored state is read at rest: sessions detach with every record written, owners drain
+      await sessions.shutdown()
+      await manager.shutdown()
       await writeFile(join(root, 'diagnostics.log'), diagnostics.join('\n'))
       const secrets = [...Object.values(KEYS), ...Object.values(FAKE_ANTHROPIC_KEYS), ...tokens]
-      for (const { path, text } of await everyFile(root)) {
+      const files = await everyFile(root)
+      // the scan must reach the session records and diagnostics, and look for real route tokens
+      expect(tokens.length).toBeGreaterThan(0)
+      expect(files.some(({ path }) => path.endsWith('/quirky-sessions.json'))).toBe(true)
+      expect(files.some(({ path }) => path.endsWith('/diagnostics.log'))).toBe(true)
+      for (const { path, text } of files) {
         for (const secret of secrets) {
           expect(text.includes(secret), `${secret.slice(0, 12)}… in ${path}`).toBe(false)
         }
