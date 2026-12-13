@@ -7,6 +7,7 @@ on:
       - '.github/workflows/macos-packaged-startup.yml'
       - 'src/main/hang-watchdog/**'
       - 'tests/e2e/macos-packaged-startup.spec.ts'
+      - 'tests/e2e/packaged-plugin-pilots.spec.ts'
   workflow_dispatch:
 
 permissions:
@@ -48,4 +49,17 @@ jobs:
           QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/quirky-packaged-startup/mac-arm64/Quirky.app/Contents/MacOS/Quirky
         run: |
           test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
-          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts --workers=1
+          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-pilots.spec.ts --workers=1
+      - name: Package the standalone SDK and pilot source
+        run: |
+          mkdir -p "$RUNNER_TEMP/plugin-kit"
+          npm pack ./src/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
+          for pilot in run-history follow-ups
+          do
+            tar -czf "$RUNNER_TEMP/plugin-kit/$pilot.tar.gz" -C examples/plugins "$pilot"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin-kit
+          path: ${{ runner.temp }}/plugin-kit
+          retention-days: 14

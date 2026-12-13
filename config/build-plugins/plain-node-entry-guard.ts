@@ -21,6 +21,9 @@ type OutputChunk = Rollup.OutputChunk
 export const CLI_MAIN_ENTRY_NAMES = [
   'agent-hooks/managed-agent-hook-controls',
   'gitlab/project-ref-parser',
+  'plugins/plugin-artifact-validation',
+  'plugins/plugin-atomic-file-write',
+  'plugins/plugin-content-hash',
   'quirky-profiles/profile-index-store',
   'claude-accounts/keychain',
   'daemon/daemon-socket-endpoint-path',
@@ -69,6 +72,7 @@ const WORKER_THREAD_ENTRY_NAMES = [
   'keyed-json-row-cache-worker-entry',
   'main-thread-hang-watchdog-entry',
   'port-scan-command-worker-entry',
+  'plugin-workflow-entry',
   'worker-thread-child-process-entry',
   'usage-scan-worker-entry',
   'workspace-space-scan-worker-entry',

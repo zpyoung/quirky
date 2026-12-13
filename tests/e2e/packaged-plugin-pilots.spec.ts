@@ -1,0 +1,234 @@
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { expect, test } from '@stablyai/playwright-test'
+import { runProcess } from '@quirky/process-host'
+import { buildPlugin } from '../../src/cli/plugin-build'
+import { signedReleaseBytes } from '../../src/main/plugins/plugin-signed-release'
+import type { PluginManageResult } from '../../src/shared/rpc-contract/plugins-params'
+import {
+  launchHeadlessPairedRuntimeHost,
+  type HeadlessPairedRuntimeHost
+} from './helpers/headless-paired-runtime-host'
+import { buildPilot, pilotEnv, prepareWorkstream } from './helpers/run-history-pilot'
+
+const executablePath = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
+const key = 'lab.run-history'
+const url = 'https://fixture.invalid/run-history.git'
+const branch = 'releases'
+type Row = {
+  pluginKey: string
+  revision?: string
+  generation?: string
+  failedRevision?: string
+  consentFingerprint?: string
+  tracking?: { paused: boolean }
+}
+
+async function git(cwd: string, ...args: string[]) {
+  const result = await runProcess({
+    program: 'git',
+    args: ['-c', 'user.name=Pilot', '-c', 'user.email=pilot@example.invalid', ...args],
+    cwd,
+    timeoutMs: 30000
+  })
+  if (result.code !== 0) {
+    throw new Error(result.stderr)
+  }
+  return result.stdout.trim()
+}
+async function entries(host: HeadlessPairedRuntimeHost) {
+  return (await host.client.call<Row[]>('plugins.list')).result
+}
+async function approve(host: HeadlessPairedRuntimeHost, pluginKey = key) {
+  const row = (await entries(host)).find((p) => p.pluginKey === pluginKey)
+  expect(row?.consentFingerprint).toBeTruthy()
+  await host.client.call('plugins.consent', {
+    pluginKey,
+    reviewedFingerprint: row?.consentFingerprint,
+    decision: 'approve'
+  })
+}
+const invoke = async (host: HeadlessPairedRuntimeHost) =>
+  (await host.client.call('plugins.invokeCommand', { pluginKey: key, commandId: 'history.list' }))
+    .result
+async function binaryHash(executablePath: string) {
+  return createHash('sha256')
+    .update(await readFile(executablePath))
+    .digest('hex')
+}
+
+test('one frozen host runs two checkouts and a second profile installs identical signed releases', async () => {
+  test.setTimeout(300000)
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'quirky-pilots-')))
+  const hosts: HeadlessPairedRuntimeHost[] = []
+  try {
+    const history = await buildPilot(base)
+    const follow = await buildPilot(base, 'follow-ups')
+    for (const { root } of [history, follow]) {
+      await git(root, 'init', '--quiet', '-b', 'main')
+      await git(root, 'add', 'src', 'package.json', 'test.mjs', 'quirky-plugin.json', 'sdk')
+      await git(root, 'commit', '--quiet', '-m', 'Independent pilot source')
+    }
+    const release = join(base, 'release')
+    await mkdir(release)
+    await git(release, 'init', '--quiet', '-b', branch)
+    const keys = generateKeyPairSync('ed25519')
+    const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+    async function publish(build: typeof history.first, signer = keys.privateKey) {
+      await cp(build.path, release, { recursive: true })
+      await git(release, 'add', '.')
+      await git(release, 'commit', '--quiet', '-m', build.hash)
+      const commit = await git(release, 'rev-parse', 'HEAD')
+      const data = signedReleaseBytes({ pluginKey: key, url, branch, commit, hash: build.hash })
+      await git(
+        release,
+        'notes',
+        '--ref=quirky-releases',
+        'add',
+        '-m',
+        sign(null, data, signer).toString('base64'),
+        commit
+      )
+      return commit
+    }
+    const firstCommit = await publish(history.first)
+    const config = join(base, 'gitconfig')
+    await git(base, 'config', '--file', config, `url.${pathToFileURL(release).href}.insteadOf`, url)
+    const launch = async (devPluginPaths: string[]) => {
+      const host = await launchHeadlessPairedRuntimeHost({
+        executablePath,
+        pinnedServePort: true,
+        extraEnv: { ...pilotEnv, GIT_CONFIG_GLOBAL: config, QUIRKY_BACKGROUND_LAUNCH: '1' },
+        initialSettings: { pluginSystemEnabled: true, devPluginPaths },
+        prepareProfile: (dir) => prepareWorkstream(dir, true)
+      })
+      hosts.push(host)
+      return host
+    }
+    const author = await launch([history.root, follow.root])
+    const appInfo = await author.app.evaluate(({ app }) => ({
+      path: process.execPath,
+      packaged: app.isPackaged,
+      version: app.getVersion()
+    }))
+    expect(appInfo.packaged).toBe(Boolean(executablePath))
+    const binary = await binaryHash(appInfo.path)
+    const stable = async (host: HeadlessPairedRuntimeHost) => {
+      const { result } = await host.client.call('workstream.get', { id: 'ws_pilot' })
+      expect(result).toMatchObject({
+        workstream: {
+          pipelineRun: {
+            id: 'prun_pilot',
+            stages: { review: { sessions: [{ sessionId: 'session_pilot' }] } }
+          }
+        }
+      })
+    }
+    await stable(author)
+    await approve(author)
+    await approve(author, 'lab.follow-ups')
+    const active = async (host = author) => (await entries(host)).find((p) => p.pluginKey === key)
+    const live = { runs: [{ runId: 'prun_pilot', status: 'running' }] }
+    expect(await invoke(author)).toMatchObject(live)
+    const control = (await entries(author)).find((p) => p.pluginKey === 'lab.follow-ups')
+    expect(
+      (
+        await author.client.call('plugins.invokeCommand', {
+          pluginKey: 'lab.follow-ups',
+          commandId: 'queue.list'
+        })
+      ).result
+    ).toEqual([])
+    const worker = join(history.root, 'src', 'worker.ts')
+    const source = await readFile(worker, 'utf8')
+    const change = async (n: number) => {
+      await writeFile(
+        worker,
+        source.replace(
+          'cursor: cursor(input) })',
+          `cursor: cursor(input) }).then(page => ({ ...page, build: ${n} }))`
+        )
+      )
+      return buildPlugin(history.root, '1.0.0')
+    }
+    const second = await change(2)
+    await expect.poll(() => invoke(author), { timeout: 20000 }).toMatchObject({ ...live, build: 2 })
+    await writeFile(worker, 'export default {prepare(){}}')
+    const broken = await buildPlugin(history.root, '1.0.0')
+    await expect
+      .poll(async () => (await active())?.failedRevision, { timeout: 20000 })
+      .toBe(broken.hash)
+    expect(await invoke(author)).toMatchObject({ ...live, build: 2 })
+    expect((await entries(author)).find((p) => p.pluginKey === 'lab.follow-ups')?.generation).toBe(
+      control?.generation
+    )
+    await stable(author)
+    const consumer = await launch([])
+    expect(await consumer.app.evaluate(() => process.execPath)).toBe(appInfo.path)
+    const sourcePin = { kind: 'git', url, ref: firstCommit }
+    const preview = (
+      await consumer.client.call<PluginManageResult>('plugins.manage', {
+        action: 'preview',
+        source: sourcePin
+      })
+    ).result
+    expect(preview).toMatchObject({ hash: history.first.hash, commit: firstCommit })
+    await consumer.client.call('plugins.manage', {
+      action: 'apply',
+      pluginKey: key,
+      source: sourcePin,
+      expectedGeneration: null,
+      hash: preview.hash
+    })
+    await approve(consumer)
+    expect(await invoke(consumer)).toMatchObject(live)
+    const manage = async (action: string, args: Record<string, unknown> = {}) =>
+      consumer.client.call('plugins.manage', {
+        action,
+        pluginKey: key,
+        expectedGeneration: (await active(consumer))?.generation ?? null,
+        ...args
+      })
+    await manage('track', { publicKey, branch })
+    await approve(consumer)
+    const secondCommit = await publish(second)
+    expect((await active(consumer))?.revision).toBe(history.first.hash)
+    await manage('update')
+    expect((await active(consumer))?.revision).toBe(second.hash)
+    await expect.poll(() => invoke(consumer)).toMatchObject({ ...live, build: 2 })
+    await publish(await change(3), generateKeyPairSync('ed25519').privateKey)
+    await expect(manage('update')).rejects.toThrow()
+    expect(await active(consumer)).toMatchObject({
+      revision: second.hash,
+      tracking: { paused: true }
+    })
+    await consumer.restartServeProcess()
+    expect(await invoke(consumer)).toMatchObject({ ...live, build: 2 })
+    await manage('rollback')
+    await approve(consumer)
+    expect((await active(consumer))?.revision).toBe(history.first.hash)
+    expect(await invoke(consumer)).toMatchObject(live)
+    await stable(author)
+    await stable(consumer)
+    expect(await binaryHash(appInfo.path)).toBe(binary)
+    console.log(
+      JSON.stringify({
+        binary,
+        hostVersion: appInfo.version,
+        packaged: appInfo.packaged,
+        firstCommit,
+        secondCommit,
+        first: history.first.hash,
+        second: second.hash,
+        rejected: broken.hash,
+        control: follow.first.hash
+      })
+    )
+  } finally {
+    await Promise.allSettled(hosts.map((h) => h.dispose()))
+    await rm(base, { recursive: true, force: true })
+  }
+})
