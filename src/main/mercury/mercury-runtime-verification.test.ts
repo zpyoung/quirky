@@ -60,7 +60,7 @@ function buildInfo(refused: readonly string[]) {
 describe('probeMercuryBuildInfo', () => {
   it('passes a binary that refuses exactly what its signed manifest lists', async () => {
     const { binary, home } = await gatewayPrinting(
-      buildInfo([...MERCURY_REFUSED_CAPABILITIES].reverse())
+      buildInfo(MERCURY_REFUSED_CAPABILITIES.toReversed())
     )
     await expect(
       probeMercuryBuildInfo(binary, MANIFEST, home, AbortSignal.timeout(10_000))
