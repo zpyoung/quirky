@@ -2,7 +2,7 @@
 // choice and launch gate, which sessions are theirs, and what an engine switch does to their chats.
 
 import type { MercuryEngine, MercuryProfileTarget } from '../../shared/mercury-profiles'
-import type { BotMercuryPort } from '../bots/bot-chats'
+import type { BotMercuryPort } from '../bots/bot-mercury-admission'
 import { parseSoul, soulText } from '../bots/bot-home'
 import type { BotSoul } from '../bots/bot-soul'
 import type { BotStore } from '../bots/bot-store'

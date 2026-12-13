@@ -25,9 +25,9 @@ function sealingStore(sealed = true): SecretStore {
     isEncryptionAvailable: () => sealed,
     describeProtectionGap: () => (sealed ? null : 'no keychain'),
     encryptString: (text) =>
-      Buffer.from(Buffer.from(text).toString('base64').split('').reverse().join('')),
+      Buffer.from(Buffer.from(text).toString('base64').split('').toReversed().join('')),
     decryptString: (cipher) =>
-      Buffer.from(cipher.toString().split('').reverse().join(''), 'base64').toString()
+      Buffer.from(cipher.toString().split('').toReversed().join(''), 'base64').toString()
   }
 }
 

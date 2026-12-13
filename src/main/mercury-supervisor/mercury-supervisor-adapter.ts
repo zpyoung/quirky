@@ -374,7 +374,7 @@ function clarificationAnswer(
 ): string | null {
   const answer = response.kind === 'answers' ? response.answers[0] : null
   const picked = response.kind === 'option' ? response.optionId : answer?.optionIds[0]
-  const index = picked?.startsWith('choice-') ? Number(picked.slice('choice-'.length)) : NaN
+  const index = picked?.startsWith('choice-') ? Number(picked.slice('choice-'.length)) : Number.NaN
   const text = (Number.isInteger(index) ? choices[index] : undefined) ?? answer?.other?.trim()
   return text ? text : null
 }

@@ -1,9 +1,4 @@
 import { buildBotSeed } from '../../shared/bots/bot-seed'
-import {
-  MERCURY_SUPERVISOR_AGENT,
-  type MercuryEngine,
-  type MercuryProfileBlock
-} from '../../shared/mercury-profiles'
 import type { BotReviewSource } from '../../shared/bots/bot-review'
 import {
   BOT_CHAT_IDLE_MS,
@@ -34,11 +29,14 @@ import {
 } from './bot-review-chat-admission'
 import type { BotStore } from './bot-store'
 import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
+import {
+  botChatAgent,
+  mercuryAdmitsTrigger,
+  type BotChatAgent,
+  type BotMercuryPort
+} from './bot-mercury-admission'
 
 export const PAUSE_ALL_KEY = 'pause-all'
-
-/** The structured agent a bot chat runs on: Claude, or the bot's Mercury profile's agent. */
-export type BotChatAgent = 'claude' | typeof MERCURY_SUPERVISOR_AGENT
 
 /** How bot chats are made and reached; startup wires it to the host chat launch and turn send. */
 export type BotChatLauncher = {
@@ -99,16 +97,6 @@ export type BotRuntimeDeps = {
   mercury?: BotMercuryPort
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
-}
-
-/**
- * A bot whose engine is Mercury takes only the turns you start, from its Home, while its profile is
- * ready. Timers, pull requests, reviews, channels and the avatar wait until spending is metered.
- */
-export type BotMercuryPort = {
-  engine(botId: string): MercuryEngine
-  blocked(botId: string): MercuryProfileBlock | null
-  refused(botId: string, reason: MercuryProfileBlock | 'unattended-unmetered'): void
 }
 
 export function errorText(error: unknown): string {
@@ -262,7 +250,7 @@ export class BotChats {
       }
       return null
     }
-    if (!this.mercuryAdmits(trigger)) {
+    if (!mercuryAdmitsTrigger(this.deps.mercury, trigger)) {
       return null
     }
     const { channel } = trigger
@@ -390,7 +378,7 @@ export class BotChats {
     }
     const files = this.homeFiles(bot.id, home.folderPath)
     const at = this.now()
-    const agent = this.chatAgent(bot.id)
+    const agent = botChatAgent(this.deps.mercury, bot.id)
     const sessionId = this.deps.launcher.mintSessionId(agent)
     const chat: BotChat = {
       id: existing?.id ?? createTimeOrderedId('bchat_', at),
@@ -445,27 +433,6 @@ export class BotChats {
     } finally {
       this.launching.delete(sessionId)
     }
-  }
-
-  private chatAgent(botId: string): BotChatAgent {
-    return this.deps.mercury?.engine(botId) === 'mercury' ? MERCURY_SUPERVISOR_AGENT : 'claude'
-  }
-
-  /** Main's gate for a Mercury bot: a ready profile, and a Home turn you started. */
-  private mercuryAdmits(trigger: BotTrigger): boolean {
-    const mercury = this.deps.mercury
-    if (!mercury || mercury.engine(trigger.botId) !== 'mercury') {
-      return true
-    }
-    const blocked = mercury.blocked(trigger.botId)
-    const reason =
-      blocked ??
-      (trigger.kind === 'home' && trigger.askedBy === 'owner' ? null : 'unattended-unmetered')
-    if (reason !== null) {
-      mercury.refused(trigger.botId, reason)
-      return false
-    }
-    return true
   }
 
   /** What happens to a trigger a full queue turned away; the runtime closes its item with a note. */

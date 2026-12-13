@@ -75,3 +75,21 @@ export const mobileBotHomeChat = botOperation(
 
 export const mobileBotCreate = botOperation('bots.create', z.object({ bot: botDefinitionSchema }))
 export const mobileBotReopen = botOperation('avatar.reopen', z.object({ item: inboxItemSchema }))
+
+const mercuryProfileSchema = z.looseObject({
+  role: z.enum(['avatar', 'bot']),
+  botId: z.string().nullable(),
+  engine: z.enum(['claude', 'mercury']),
+  paused: z.boolean(),
+  readiness: z.looseObject({ state: z.enum(['ready', 'blocked']), reason: z.string().optional() })
+})
+
+export const mobileMercuryProfilesList = botOperation(
+  'mercuryProfiles.list',
+  z.looseObject({ profiles: z.array(mercuryProfileSchema) })
+)
+
+export const mobileMercuryProfileSetPaused = botOperation(
+  'mercuryProfiles.setPaused',
+  mercuryProfileSchema
+)

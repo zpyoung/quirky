@@ -13,40 +13,23 @@ import {
   type ServerResponse
 } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { Transform, pipeline } from 'node:stream'
+import { pipeline } from 'node:stream'
 import type { MercuryProviderFault } from '../../shared/mercury-profiles'
+import type { MercuryObservedUsage, MercurySpendGate } from './mercury-spend-gate'
 import {
-  MERCURY_MAX_OUTPUT_TOKENS,
-  type MercuryObservedUsage,
-  type MercurySpendGate,
-  type MercurySpendRefusal
-} from './mercury-spend-gate'
+  parseMessagesBody,
+  providerFault,
+  spendRefusalText,
+  usageMeter
+} from './mercury-messages-wire'
 
 /** The one upstream a production relay forwards to. */
 export const ANTHROPIC_MESSAGES_ENDPOINT = new URL('https://api.anthropic.com/v1/messages')
 const ANTHROPIC_VERSION = '2023-06-01'
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024
 const MAX_ERROR_BODY_BYTES = 64 * 1024
-const MAX_SSE_LINE_BYTES = 256 * 1024
 const UPSTREAM_IDLE_MS = 120_000
 const ROUTE_PATH = /^\/r\/([0-9a-f]{32})\/v1\/messages$/
-/** Top-level Messages fields the pinned gateway sends; any other field is refused. */
-const ALLOWED_FIELDS = new Set([
-  'model',
-  'system',
-  'messages',
-  'max_tokens',
-  'stream',
-  'tools',
-  'tool_choice',
-  'temperature',
-  'top_p',
-  'top_k',
-  'stop_sequences',
-  'thinking',
-  'output_config',
-  'metadata'
-])
 const FORWARDED_RESPONSE_HEADERS = [
   'content-type',
   'request-id',
@@ -131,7 +114,7 @@ export class MercuryMessagesRelay {
   }
 
   async close(): Promise<void> {
-    for (const route of [...this.routes.values()]) {
+    for (const route of this.routes.values()) {
       this.revokeRoute(route)
     }
     const server = this.server
@@ -146,7 +129,7 @@ export class MercuryMessagesRelay {
   private revokeRoute(route: Route): void {
     route.revoked = true
     this.routes.delete(route.id)
-    for (const call of [...this.inflight]) {
+    for (const call of this.inflight) {
       if (call.routeId === route.id) {
         call.abort()
       }
@@ -392,165 +375,5 @@ function readBounded(stream: IncomingMessage, limit: number): Promise<Buffer | n
     stream.once('end', () => resolve(over ? null : Buffer.concat(chunks)))
     stream.once('error', () => resolve(null))
     stream.once('aborted', () => resolve(null))
-  })
-}
-
-type MessagesBody = { text: string; stream: boolean; maxTokens: number }
-
-/** The request re-serialized from exactly the fields it may carry, or why it was refused. */
-export function parseMessagesBody(raw: Buffer, model: string): MessagesBody | string {
-  let value: unknown
-  try {
-    value = JSON.parse(raw.toString('utf8'))
-  } catch {
-    return 'The request body is not JSON.'
-  }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return 'The request body must be a JSON object.'
-  }
-  const fields = Object.entries(value)
-  const unknown = fields.find(([key]) => !ALLOWED_FIELDS.has(key))
-  if (unknown) {
-    return `Mercury may not send the ${unknown[0]} field.`
-  }
-  const body = Object.fromEntries(fields)
-  if (body.model !== model) {
-    return 'This profile may call only the model you chose for it.'
-  }
-  const maxTokens = body.max_tokens
-  if (
-    typeof maxTokens !== 'number' ||
-    !Number.isInteger(maxTokens) ||
-    maxTokens < 1 ||
-    maxTokens > MERCURY_MAX_OUTPUT_TOKENS
-  ) {
-    return `max_tokens must be a whole number up to ${MERCURY_MAX_OUTPUT_TOKENS}.`
-  }
-  if (!Array.isArray(body.messages)) {
-    return 'messages must be a list.'
-  }
-  if (body.stream !== undefined && typeof body.stream !== 'boolean') {
-    return 'stream must be true or false.'
-  }
-  return { text: JSON.stringify(body), stream: body.stream === true, maxTokens }
-}
-
-/** A provider answer that changes what the profile may do next; null for any other failure. */
-export function providerFault(
-  status: number,
-  body: Buffer | null,
-  retryAfter: string | string[] | undefined,
-  now: number
-): MercuryProviderFault | null {
-  const error = readErrorBody(body)
-  if (status === 401 || error.type === 'authentication_error') {
-    return { kind: 'credential-rejected', at: now, retryAt: null }
-  }
-  if (status === 402 || error.type === 'billing_error' || /credit balance/i.test(error.message)) {
-    return { kind: 'credit-exhausted', at: now, retryAt: null }
-  }
-  if (status === 429 || error.type === 'rate_limit_error') {
-    const seconds = typeof retryAfter === 'string' ? Number(retryAfter) : NaN
-    return {
-      kind: 'rate-limited',
-      at: now,
-      retryAt: Number.isFinite(seconds) && seconds >= 0 ? now + seconds * 1000 : now + 60_000
-    }
-  }
-  return null
-}
-
-function readErrorBody(body: Buffer | null): { type: string; message: string } {
-  try {
-    const parsed: unknown = body ? JSON.parse(body.toString('utf8')) : null
-    if (typeof parsed === 'object' && parsed !== null && 'error' in parsed) {
-      const error = parsed.error
-      if (typeof error === 'object' && error !== null) {
-        const type = 'type' in error && typeof error.type === 'string' ? error.type : ''
-        const message = 'message' in error && typeof error.message === 'string' ? error.message : ''
-        return { type, message }
-      }
-    }
-  } catch {
-    // an unreadable error body classifies by status alone
-  }
-  return { type: '', message: '' }
-}
-
-function spendRefusalText(reason: MercurySpendRefusal): string {
-  switch (reason) {
-    case 'unattended-unmetered':
-      return 'Mercury runs only turns you send yourself until spending limits are available.'
-    case 'turn-call-limit':
-      return 'This turn reached the number of model calls one turn may make.'
-    case 'output-limit':
-      return 'This request asked for more output than one call may produce.'
-  }
-}
-
-/** Passes the answer through unchanged and notes the usage Anthropic reports in it. */
-function usageMeter(usage: MercuryObservedUsage, stream: boolean): Transform {
-  let pending = ''
-  let whole = ''
-  const note = (value: unknown): void => {
-    if (typeof value !== 'object' || value === null) {
-      return
-    }
-    const read = (key: string): number | null => {
-      const field: unknown = key in value ? Reflect.get(value, key) : undefined
-      return typeof field === 'number' ? field : null
-    }
-    usage.inputTokens = read('input_tokens') ?? usage.inputTokens
-    usage.outputTokens = read('output_tokens') ?? usage.outputTokens
-    usage.cacheReadTokens = read('cache_read_input_tokens') ?? usage.cacheReadTokens
-    usage.cacheWriteTokens = read('cache_creation_input_tokens') ?? usage.cacheWriteTokens
-  }
-  const event = (line: string): void => {
-    if (!line.startsWith('data:')) {
-      return
-    }
-    try {
-      const data: unknown = JSON.parse(line.slice(5))
-      if (typeof data !== 'object' || data === null) {
-        return
-      }
-      note('usage' in data ? data.usage : undefined)
-      const message = 'message' in data ? data.message : undefined
-      if (typeof message === 'object' && message !== null && 'usage' in message) {
-        note(message.usage)
-      }
-    } catch {
-      // a frame that isn't JSON carries no usage
-    }
-  }
-  return new Transform({
-    transform(chunk: Buffer, _encoding, callback) {
-      const text = chunk.toString('utf8')
-      if (stream) {
-        pending += text
-        const lines = pending.split('\n')
-        pending = lines.pop() ?? ''
-        if (pending.length > MAX_SSE_LINE_BYTES) {
-          pending = ''
-        }
-        lines.forEach(event)
-      } else if (whole.length < MAX_REQUEST_BYTES) {
-        whole += text
-      }
-      callback(null, chunk)
-    },
-    flush(callback) {
-      if (!stream && whole) {
-        try {
-          const parsed: unknown = JSON.parse(whole)
-          if (typeof parsed === 'object' && parsed !== null && 'usage' in parsed) {
-            note(parsed.usage)
-          }
-        } catch {
-          // no usage in an unreadable body
-        }
-      }
-      callback()
-    }
   })
 }
