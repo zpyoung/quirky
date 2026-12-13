@@ -94,7 +94,6 @@ function p95(values: number[]) {
 test('replaces a command worker, interactive panel and healthy local service with an idle peer', async ({
   electronApp
 }) => {
-  test.setTimeout(packaged ? 1200000 : 180000)
   const page = await electronApp.firstWindow({ timeout: 90000 })
   await page.waitForFunction(() => Boolean(window.api?.plugins))
   const host = await electronApp.evaluate(({ app }) => ({
@@ -115,6 +114,7 @@ test('replaces a command worker, interactive panel and healthy local service wit
       })
     }, pluginKey)
   }
+  test.setTimeout(packaged ? 1200000 : 180000)
   const list = () =>
     page.evaluate(
       async (key) => (await window.api.plugins.list()).find((p) => p.pluginKey === key),
