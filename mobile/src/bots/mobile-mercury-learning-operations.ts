@@ -49,6 +49,11 @@ export const mobileMercuryNotesList = learningOperation(
   z.looseObject({ revision: z.number(), entries: z.array(note) })
 )
 
+export const mobileMercuryNoteCorrect = learningOperation(
+  'mercuryLearning.noteCorrect',
+  z.looseObject({ revision: z.number(), entry: note })
+)
+
 export const mobileMercuryNoteForget = learningOperation(
   'mercuryLearning.noteForget',
   z.looseObject({ retained: z.array(z.string()) })
@@ -86,5 +91,26 @@ export const mobileMercurySkillReview = learningOperation(
 
 export const mobileMercurySkillDecide = learningOperation(
   'mercuryLearning.skillDecide',
+  reviewSummary
+)
+
+export const mobileMercurySkillHistory = learningOperation(
+  'mercuryLearning.skillHistory',
+  z.looseObject({
+    name: z.string(),
+    current: z.number(),
+    revisions: z.array(
+      z.looseObject({ revision: z.number(), action: z.string(), origin: z.string() })
+    )
+  })
+)
+
+export const mobileMercurySkillRestore = learningOperation(
+  'mercuryLearning.skillRestore',
+  reviewSummary
+)
+
+export const mobileMercurySkillShare = learningOperation(
+  'mercuryLearning.skillShare',
   reviewSummary
 )

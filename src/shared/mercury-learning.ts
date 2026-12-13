@@ -10,6 +10,11 @@ import { MercuryProfileTarget } from './mercury-profiles'
  *  host lists this, so an older host shows none and nothing reads as supported by accident. */
 export const MERCURY_LEARNING_CAPABILITY = 'mercury-learning.v1' as const
 
+/** The host also lets a paired phone correct a note, read a skill's history, restore it and share
+ *  it into another profile for a fresh review there. Export never reaches a phone, so a host that
+ *  lists only `mercury-learning.v1` shows its phone none of these. */
+export const MERCURY_LEARNING_PHONE_CAPABILITY = 'mercury-learning-phone.v1' as const
+
 export const MERCURY_LEARNING_FEATURE_VALUES = [
   'notes',
   'note-writes',
