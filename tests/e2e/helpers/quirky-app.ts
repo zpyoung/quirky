@@ -166,7 +166,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
     async ({}, provideFixture) => {
       const cleanups: (() => Promise<void>)[] = []
       await provideFixture((cleanup) => cleanups.push(cleanup))
-      for (const cleanup of [...cleanups].reverse()) {
+      for (const cleanup of cleanups.toReversed()) {
         await cleanup()
       }
     },

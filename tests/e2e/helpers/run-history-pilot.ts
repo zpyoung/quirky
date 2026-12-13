@@ -29,7 +29,7 @@ export async function prepareWorkstream(directory: string, running: boolean) {
     archivedAt: null,
     tracker: null,
     branchBase: 'main',
-    settings: {},
+    settings: { defaultWorkerAgent: null },
     home: { hostId: 'local', workspaceKey: 'folder:pilot', folderPath },
     orchestrator: {
       agent: 'claude',
