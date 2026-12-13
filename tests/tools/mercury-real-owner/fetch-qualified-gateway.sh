@@ -11,7 +11,8 @@ set -euo pipefail
 
 out="${1:?usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto]}"
 source="${2:-auto}"
-pin="$(cd "$(dirname "$0")" && pwd)/qualified-unsigned-gateway.json"
+# MERCURY_GATEWAY_PIN names another pin file, such as a paired protocol build, with the same fields
+pin="${MERCURY_GATEWAY_PIN:-$(cd "$(dirname "$0")" && pwd)/qualified-unsigned-gateway.json}"
 field() { node -e 'const p=require(process.argv[1]);console.log(process.argv[2].split(".").reduce((o,k)=>o[k],p))' "$pin" "$1"; }
 
 repository="$(field repository)"

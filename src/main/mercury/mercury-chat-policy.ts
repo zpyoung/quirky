@@ -46,7 +46,7 @@ export async function bindMercuryChatPolicy(
     if (!mercuryInventoryMatches(report, document)) {
       throw new MercuryChatUnavailableError('inventory_mismatch')
     }
-    if (mcpSession !== undefined && !mcpSessionBound(report, mcpSession.endpoint)) {
+    if (mcpSession !== undefined && !mcpSessionBound(report)) {
       throw new MercuryChatUnavailableError('mcp_session_unbound')
     }
     proven = true
@@ -56,9 +56,8 @@ export async function bindMercuryChatPolicy(
   }
 }
 
-function mcpSessionBound(report: unknown, endpoint: string): boolean {
+/** Whether the report says the owner bound the MCP session this bind carried; it names no secret. */
+function mcpSessionBound(report: unknown): boolean {
   const bound = isRecord(report) ? report.mcp_session : null
-  return (
-    isRecord(bound) && bound.contract === 'mcp-session-binding-v1' && bound.endpoint === endpoint
-  )
+  return isRecord(bound) && bound.contract === 'mcp-session-binding-v1' && bound.version === 1
 }

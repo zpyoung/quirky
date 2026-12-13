@@ -8,10 +8,11 @@ import type { MercuryBindPlan, MercuryChatBinder } from '../mercury/mercury-chat
 import {
   emptyMercuryPolicyGrant,
   mercuryDigest,
-  mercuryPolicyDocument
+  mercuryPolicyDocument,
+  type MercuryToolGrant
 } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
-import { mercuryProfileKey } from '../mercury/mercury-profile-store'
+import { mercuryProfileKey, type MercuryProfileRef } from '../mercury/mercury-profile-store'
 import type { MercuryLiveSession, MercuryMcpBridge, MercuryMcpEndpoint } from './mercury-mcp-bridge'
 import type { MercuryToolBindings } from './mercury-tool-bindings'
 import {
@@ -29,6 +30,8 @@ export type MercuryToolBindDeps = {
   slotKey: (slot: MercuryProfileSlot) => string
   writeEndpoint: (profileKey: string, endpoint: MercuryMcpEndpoint) => Promise<void>
   nextRevision: () => number
+  /** Grants from other sources a chat's bind adds, such as owner-enabled memory recall. */
+  extraGrants?: (ref: MercuryProfileRef, chatKey: string) => readonly MercuryToolGrant[]
 }
 
 export async function planMercuryToolBind(
@@ -45,12 +48,17 @@ export async function planMercuryToolBind(
   const scope = session && deps.slotKey(session.slot) === profileKey ? session.scope : 'none'
   const tools = session ? mercuryScopedTools(deps.tools(role), scope) : []
   const revision = deps.nextRevision()
+  const extra = (deps.extraGrants?.(ref, chatKey) ?? []).filter(
+    (tool) => !tool.source.startsWith('mcp:')
+  )
   if (!session || tools.length === 0) {
-    return { grant: { ...emptyMercuryPolicyGrant(role), revision }, settle: () => {} }
+    const empty = emptyMercuryPolicyGrant(role)
+    return { grant: { ...empty, revision, tools: extra }, settle: () => {} }
   }
   const endpoint = deps.bridge.endpoint(profileKey, role, live.lease.instanceId)
   await deps.writeEndpoint(profileKey, endpoint)
-  const grant = mercuryToolGrant(role, tools, revision)
+  const scoped = mercuryToolGrant(role, tools, revision)
+  const grant = { ...scoped, tools: [...scoped.tools, ...extra] }
   const policyDigest = mercuryDigest(
     mercuryPolicyDocument(grant, {
       profileId: live.lease.profileId,

@@ -29,7 +29,7 @@ import {
 } from './mercury-mcp-bridge'
 import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
-import { planMercuryToolBind } from './mercury-tool-binder'
+import { planMercuryToolBind, type MercuryToolBindDeps } from './mercury-tool-binder'
 import { MercuryToolBindings } from './mercury-tool-bindings'
 import { mercuryToolCatalog, type MercuryBridgeTool } from './mercury-tool-catalog'
 import type { MercuryProposalActor, MercuryToolRole } from './mercury-tool-contract'
@@ -55,6 +55,13 @@ export function bindMercuryAvatarTools(gate: Pick<AvatarGate, 'invoke'>): void {
 export function bindMercuryBotTools(gate: Pick<AvatarGate, 'invoke'>, bots: MercuryBotTools): void {
   bindings.botGate = gate
   bindings.bots = bots
+}
+
+let extraGrants: MercuryToolBindDeps['extraGrants'] = undefined
+
+/** Adds grants from non-MCP sources to each bind, such as memory recall an owner enabled (#1004). */
+export function bindMercuryGrantContributor(contributor: MercuryToolBindDeps['extraGrants']): void {
+  extraGrants = contributor
 }
 
 /** The floor's hold, on this runtime's ask registry. */
@@ -94,7 +101,8 @@ export function mercuryChatBinder(userDataPath: string): MercuryChatBinder {
         session: liveSession,
         slotKey,
         writeEndpoint: (profileKey, endpoint) => writeEndpoint(userDataPath, profileKey, endpoint),
-        nextRevision: () => (revision += 1)
+        nextRevision: () => (revision += 1),
+        ...(extraGrants === undefined ? {} : { extraGrants })
       },
       input
     )
