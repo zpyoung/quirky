@@ -63,8 +63,41 @@ results refused, so a disconnected worker that comes back can't finish too. Canc
 whole subtree in one write, withdraws its waiting deliveries and refuses new children. A worker
 that reports its launch after the cancellation is stopped, not adopted.
 
+## Workers: exact identity, exits and stops
+
+A worker is linked to the attempt that launched it by the identity its launch returned: a
+structured chat's session id, or a terminal's launch handle until that handle proves the pane's
+PTY id, which is then pinned. `agent.workerState` and `agent.workerStop` read and stop exactly
+that worker on its own host, here or paired, and nothing else:
+
+| Host sees                                                                                                                                    | Reads as                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Session lease live or reserved; pane holds the pinned PTY, connected                                                                         | live                                         |
+| No session record; pane gone; pinned PTY replaced or ended; a proven process death                                                           | exited, shown as `worker-disconnected`       |
+| A release without proof; a conflicted owner; a handle that doesn't match before the PTY is pinned; a host without the methods or unreachable | unverifiable, shown as `worker-unverifiable` |
+
+A local terminal's exit arrives at once through `terminal.exited`; everything else is found by the
+probe in each scheduler pass, the first one after a restart included. A terminal stop is an exact
+single-PTY stop (`targetOnly`), so the worktree's other panes keep running. A session stop closes
+only that chat's child, and the chat stays readable. Anything the host can't prove is refused, not
+guessed, and the link stays as `worker-stop-needed` for you to stop yourself. A retry that lands in
+the same session or pane takes that worker over instead of stopping it; the attempt fence keeps the
+old attempt's results out either way.
+
+## Native research and Mercury's delegation
+
+A bot's Mercury chat on a native research item gets one extra grant, Mercury's own
+`delegate_task`, from an assignment grant contributor that runs at every bind. It applies only
+while the bot owns the item, every assignment above it is open and permits research, the deadline
+hasn't passed, and the assignment has a `usd-micros` cap. Nothing else is added, so delegated
+children inherit the chat's restrictions, and Mercury itself refuses grandchildren and more than
+6 tasks a call. Assignment wakes carry the assignment id and budget on the trigger for #1006's
+metered dispatch.
+
 ## Mixed versions
 
 Older hosts don't have `bots.assignments`, `bots.assign` or `bots.assignmentAction`; the desktop,
-workstream panel and phone hide the section when the read fails. A build at schema 8 opens a
+workstream panel and phone hide the section when the read fails. A paired host without
+`agent.workerState` and `agent.workerStop` proves nothing about its workers, so they read as
+unverifiable and are never stopped on a guess. A build at schema 8 opens a
 schema 9 store read-only.
