@@ -12959,6 +12959,12 @@
           "rollbackFailed": "Could not roll back this plugin. A previous immutable version may not be available."
         },
         "PluginWorkflows": {
+          "purge": "Delete plugin data",
+          "purgeBody": "Delete this plugin’s preferences, records, jobs and drafts for {{scope}}? This cannot be undone. Run history and receipts that prevent duplicate actions are kept.",
+          "purgeConfirm": "Delete permanently",
+          "purged": "Plugin data deleted",
+          "purgeFailed": "Could not delete plugin data. Refresh and check that the plugin is disabled.",
+          "profile": "this profile",
           "review": "Review issue drafts",
           "hint": "Approval creates this task as you. Check the project and the plugin’s text first.",
           "create": "Create task",

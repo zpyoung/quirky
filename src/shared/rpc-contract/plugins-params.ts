@@ -76,6 +76,13 @@ export const PluginManageParams = z.discriminatedUnion('action', [
     publicKey: z.string().length(60).base64()
   }),
   z.strictObject({ action: z.enum(['untrack', 'update']), ...target }),
+  z.strictObject({
+    action: z.literal('purge'),
+    ...target,
+    fingerprint: z.string().min(1).max(512),
+    revision: digest,
+    confirm: z.literal(true)
+  }),
   z.strictObject({ action: z.literal('proposals'), ...target }),
   z.strictObject({
     action: z.literal('decide'),

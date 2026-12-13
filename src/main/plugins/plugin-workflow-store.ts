@@ -90,6 +90,22 @@ export class PluginWorkflowStore {
     this.database.assertWritable()
     db.exec('BEGIN IMMEDIATE')
     try {
+      if (method === 'purge') {
+        const { scope, pluginKey } = identity
+        if (db.prepare('SELECT 1 FROM owners WHERE scope=? AND plugin=?').get(scope, pluginKey)) {
+          db.prepare('DELETE FROM records WHERE scope=?').run(scope)
+          db.prepare('DELETE FROM jobs WHERE scope=?').run(scope)
+          db.prepare('DELETE FROM migrations WHERE scope=?').run(scope)
+          // Keep deduplication receipts. Never re-issue a launch or an Issue
+          // write just because its associated feature data was deleted.
+          db.prepare(
+            "UPDATE receipts SET status='purged', payload=NULL, result=NULL WHERE scope=? AND kind<>'session.completed'"
+          ).run(scope)
+        }
+        requireGrant(identity)
+        db.exec('COMMIT')
+        return null
+      }
       const changed = applyRecordSchema(db, identity)
       const value = method === 'migrate' ? null : this.execute(identity, method, input)
       if (changed || method === 'records.commit') {
@@ -139,6 +155,9 @@ export class PluginWorkflowStore {
   }
   private proposal(scope: string, id: string) {
     const row = this.receipt(scope, 'issue', id)
+    if (row?.status === 'purged') {
+      return null
+    }
     return row
       ? proposalSchema.parse({
           operationId: id,
@@ -299,6 +318,9 @@ export class PluginWorkflowStore {
       }
       case 'issues.proposeChange': {
         this.requireLease(identity, args.lease)
+        if (this.receipt(scope, 'issue', id())?.status === 'purged') {
+          throw new Error('revision_conflict')
+        }
         const prior = this.proposal(scope, id())
         if (prior) {
           if (operationDigest(prior.draft) !== operationDigest(args.draft)) {
@@ -332,7 +354,7 @@ export class PluginWorkflowStore {
       case 'proposals':
         return db
           .prepare(
-            "SELECT operation FROM receipts WHERE scope=? AND kind='issue' ORDER BY rowid DESC LIMIT 50"
+            "SELECT operation FROM receipts WHERE scope=? AND kind='issue' AND status<>'purged' ORDER BY rowid DESC LIMIT 50"
           )
           .all(scope)
           .map((r) => this.proposal(scope, workflowKey.parse(r.operation)))

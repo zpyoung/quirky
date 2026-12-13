@@ -11912,6 +11912,12 @@
           "rollbackFailed": "No se pudo revertir este plugin. Es posible que no haya una versión inmutable anterior disponible."
         },
         "PluginWorkflows": {
+          "purge": "Eliminar datos del complemento",
+          "purgeBody": "¿Eliminar las preferencias, los registros, las tareas y los borradores de este complemento para {{scope}}? Esta acción es irreversible. Se conservan el historial y los comprobantes que evitan acciones duplicadas.",
+          "purgeConfirm": "Eliminar permanentemente",
+          "purged": "Datos del complemento eliminados",
+          "purgeFailed": "No se pudieron eliminar los datos. Actualiza y comprueba que el complemento esté desactivado.",
+          "profile": "este perfil",
           "review": "Revisar borradores de incidencias",
           "hint": "La aprobación crea esta tarea en tu nombre. Revisa el proyecto y el texto del complemento.",
           "create": "Crear tarea",

@@ -41,6 +41,10 @@ it('rolls back all writes on revision, scope, quota and revocation failures', ()
       'quota_exceeded'
     )
     expect(db.run(owner, 'records.get', key)).toMatchObject({ revision: 1, value: 'hello' })
+    db.run(identity('other'), 'records.commit', { writes: [write] })
+    db.run(owner, 'purge', {})
+    expect(db.run(owner, 'records.get', key)).toBeNull()
+    expect(db.run(identity('other'), 'records.get', key)).toMatchObject({ revision: 1 })
     Atomics.store(owner.guard, 0, 0)
     expect(() => run([{ ...write, id: 'c' }])).toThrow('stale_generation')
   } finally {
