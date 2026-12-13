@@ -69,7 +69,8 @@ export function parseMessagesBody(raw: Buffer, model: string): MessagesBody | st
   if (body.stream !== undefined && typeof body.stream !== 'boolean') {
     return 'stream must be true or false.'
   }
-  if (body.tools !== undefined && !Array.isArray(body.tools)) {
+  // the pinned gateway sends null when a turn has no tools
+  if (body.tools !== undefined && body.tools !== null && !Array.isArray(body.tools)) {
     return 'tools must be a list.'
   }
   const text = JSON.stringify(body)
