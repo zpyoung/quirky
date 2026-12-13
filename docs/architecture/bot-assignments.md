@@ -63,26 +63,36 @@ results refused, so a disconnected worker that comes back can't finish too. Canc
 whole subtree in one write, withdraws its waiting deliveries and refuses new children. A worker
 that reports its launch after the cancellation is stopped, not adopted.
 
-## Workers: exact identity, exits and stops
+## Workers: host-held claims, exits and stops
 
-A worker is linked to the attempt that launched it by the identity its launch returned: a
-structured chat's session id, or a terminal's launch handle until that handle proves the pane's
-PTY id, which is then pinned. `agent.workerState` and `agent.workerStop` read and stop exactly
-that worker on its own host, here or paired, and nothing else:
+The host that runs a worker decides what the worker is; the desktop only ever holds an opaque
+token. `agent.launch` notes each launch on its own host, keyed by the caller that asked. Within 10
+minutes, `agent.workerClaim` lets that same caller, and no other, claim the worker for one
+assignment attempt. The host proves the process when it is claimed and pins it: a structured
+chat's lease generation, or a terminal's PTY id and incarnation. It stores the claim beside its
+profile data and returns a token. `agent.workerState` and `agent.workerStop` act only on a token
+from the same caller and the same assignment attempt:
 
-| Host sees                                                                                                                                    | Reads as                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Session lease live or reserved; pane holds the pinned PTY, connected                                                                         | live                                         |
-| No session record; pane gone; pinned PTY replaced or ended; a proven process death                                                           | exited, shown as `worker-disconnected`       |
-| A release without proof; a conflicted owner; a handle that doesn't match before the PTY is pinned; a host without the methods or unreachable | unverifiable, shown as `worker-unverifiable` |
+| Refused                    | When                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| `not-launched-by-caller`   | The caller didn't launch it, or the window passed: an unrelated session, a guessed id |
+| `wrong-caller`             | Another bot session or paired device presents the token                               |
+| `stale-attempt`, `retired` | An older attempt, or a claim whose worker was stopped, proven gone or taken over      |
+| `claimed-elsewhere`        | Another assignment, or a newer attempt, already holds the worker                      |
 
-A local terminal's exit arrives at once through `terminal.exited`; everything else is found by the
-probe in each scheduler pass, the first one after a restart included. A terminal stop is an exact
-single-PTY stop (`targetOnly`), so the worktree's other panes keep running. A session stop closes
-only that chat's child, and the chat stays readable. Anything the host can't prove is refused, not
-guessed, and the link stays as `worker-stop-needed` for you to stop yourself. A retry that lands in
-the same session or pane takes that worker over instead of stopping it; the attempt fence keeps the
-old attempt's results out either way.
+| Host proves                                                                                                                                                       | Reads as                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| The claimed lease generation is live, or the claimed PTY incarnation is running and connected                                                                     | live                                         |
+| No session record; a newer lease on the same session id; a death recorded for the claimed lease; the PTY controller no longer runs it or runs another incarnation | exited, shown as `worker-disconnected`       |
+| A release without proof; a disconnected PTY; an inventory it can't read; a host without these methods                                                             | unverifiable, shown as `worker-unverifiable` |
+
+The stop checks again inside the operation. A session's close admits only the claimed lease
+generation, and a terminal's exact single-PTY stop only the claimed incarnation, so every other
+chat and pane keeps running. Anything unproven is refused. The link then shows
+`worker-stop-needed` for you to stop it yourself. A local terminal's exit arrives at once through
+`terminal.exited`; everything else is found by the claim and probe steps of each scheduler pass,
+the first after a restart included. A retry that lands in the same session takes the claim over,
+and the old attempt's token stops working.
 
 ## Native research and Mercury's delegation
 
@@ -98,6 +108,6 @@ metered dispatch.
 
 Older hosts don't have `bots.assignments`, `bots.assign` or `bots.assignmentAction`; the desktop,
 workstream panel and phone hide the section when the read fails. A paired host without
-`agent.workerState` and `agent.workerStop` proves nothing about its workers, so they read as
+`agent.workerClaim`, `agent.workerState` and `agent.workerStop` proves nothing about its workers, so they read as
 unverifiable and are never stopped on a guess. A build at schema 8 opens a
 schema 9 store read-only.

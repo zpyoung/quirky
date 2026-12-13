@@ -1,37 +1,73 @@
+import { join } from 'node:path'
+import type { AgentLaunchResult } from '../../../../shared/agent-launch-intent'
+import type { z } from 'zod'
 import {
-  structuredWorkerVerdict,
-  terminalWorkerVerdict,
-  type BotStructuredObservation,
-  type BotTerminalObservation,
-  type BotWorkerIdentity,
+  claimedLeaseVerdict,
+  type BotClaimedLease,
   type BotWorkerProbe,
   type BotWorkerStopOutcome
 } from '../../../../shared/bots/bot-worker-control'
-import { AgentWorkerIdentityParams } from '../../../../shared/rpc-contract/agent-worker-params'
+import {
+  AgentWorkerClaimParams,
+  AgentWorkerControlParams
+} from '../../../../shared/rpc-contract/agent-worker-params'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
+import { getProfileUserDataPath } from '../../../quirky-profiles/profile-storage-paths'
+import {
+  AgentWorkerClaimRefused,
+  AgentWorkerClaims,
+  type AgentWorkerClaim
+} from '../../agent-worker-claims'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
+import { rpcCallerOperationKey } from '../rpc-caller-identity'
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
+const claimsByRuntime = new WeakMap<QuirkyRuntimeService, AgentWorkerClaims>()
 
-function observeTerminal(
-  runtime: QuirkyRuntimeService,
-  identity: Extract<BotWorkerIdentity, { kind: 'terminal' }>
-): BotTerminalObservation | 'unverifiable' {
-  try {
-    const pane = runtime.resolveTerminalPane(identity.paneKey, identity.worktreeId)
-    return { handle: pane.handle, ptyId: pane.ptyId, connected: pane.connected === true }
-  } catch (error) {
-    return errorText(error) === 'terminal_not_found' ? null : 'unverifiable'
+/** This host's launch and claim records, kept beside its profile data so a restart keeps them. */
+export function agentWorkerClaims(runtime: QuirkyRuntimeService): AgentWorkerClaims {
+  let claims = claimsByRuntime.get(runtime)
+  if (claims === undefined) {
+    claims = new AgentWorkerClaims(join(getProfileUserDataPath(), 'agent-worker-claims.json'))
+    claimsByRuntime.set(runtime, claims)
   }
+  return claims
 }
 
-function observeStructured(sessionId: string): BotStructuredObservation | 'unverifiable' {
+function callerKey(context: Pick<RpcContext, 'caller'>): string {
+  if (!context.caller) {
+    throw new AgentWorkerClaimRefused('wrong-caller')
+  }
+  return rpcCallerOperationKey(context.caller)
+}
+
+/** Records a worker `agent.launch` started here, so only the caller that asked may claim it. */
+export function noteAgentWorkerLaunch(
+  context: Pick<RpcContext, 'caller' | 'runtime'>,
+  result: AgentLaunchResult
+): void {
+  if (!context.caller) {
+    return
+  }
+  const key = rpcCallerOperationKey(context.caller)
+  const { outcome } = result
+  agentWorkerClaims(context.runtime).noteLaunch(
+    key,
+    outcome.kind === 'structured'
+      ? { kind: 'structured', sessionId: outcome.sessionId }
+      : {
+          kind: 'terminal',
+          launchHandle: outcome.handle,
+          paneKey: outcome.paneKey ?? null,
+          worktreeId: result.worktreeId
+        }
+  )
+}
+
+function readLease(sessionId: string): BotClaimedLease | 'no-host' {
   const host = getStructuredAgentSessionHost()
   if (host === null) {
-    return 'unverifiable'
+    return 'no-host'
   }
   const record = host.deps.store.getRecord(sessionId)
   if (record === null) {
@@ -40,78 +76,222 @@ function observeStructured(sessionId: string): BotStructuredObservation | 'unver
   const death = record.lease.deathEvidence
   return {
     claimStatus: record.lease.claimStatus,
-    death: death === null ? null : { kind: death.kind, hostClosed: death.hostClosed === true }
+    runtimeFence: record.lease.runtimeFence,
+    death:
+      death === null
+        ? null
+        : {
+            kind: death.kind,
+            hostClosed: death.hostClosed === true,
+            ownerFence: death.ownerFence ?? null
+          }
   }
 }
 
-/** What this host can prove about one worker, by the exact identity its launch returned. */
-export function probeAgentWorker(
+const OWNED = new Set(['live', 'reserved'])
+
+/**
+ * What this host proves about a claimed worker. Ended means proven: a session record gone, a lease
+ * a newer owner took, a death recorded for the claimed lease, or a PTY the controller no longer
+ * runs. A release without proof, a disconnected PTY or an unreadable inventory is unverifiable.
+ */
+async function prove(
   runtime: QuirkyRuntimeService,
-  identity: BotWorkerIdentity
-): BotWorkerProbe {
-  if (identity.kind === 'structured') {
-    const observed = observeStructured(identity.sessionId)
-    return observed === 'unverifiable'
-      ? { state: 'unverifiable', reason: 'no-session-host' }
-      : structuredWorkerVerdict(observed)
+  claim: AgentWorkerClaim
+): Promise<BotWorkerProbe> {
+  if (claim.kind === 'structured' && claim.sessionId !== null) {
+    const lease = readLease(claim.sessionId)
+    if (lease === 'no-host') {
+      return { state: 'unverifiable', reason: 'no-session-host' }
+    }
+    return claim.runtimeFence === null
+      ? { state: 'unverifiable', reason: 'unproven' }
+      : claimedLeaseVerdict(claim.runtimeFence, lease)
   }
-  const observed = observeTerminal(runtime, identity)
-  return observed === 'unverifiable'
-    ? { state: 'unverifiable', reason: 'pane-unreadable' }
-    : terminalWorkerVerdict(identity, observed)
+  if (claim.ptyId === null || claim.incarnationId === null) {
+    return { state: 'unverifiable', reason: 'unproven' }
+  }
+  const verdict = await runtime.proveWorkerPty(claim.ptyId, claim.incarnationId)
+  switch (verdict) {
+    case 'live':
+      return { state: 'live', ptyId: claim.ptyId }
+    case 'exited':
+    case 'replaced':
+      return { state: 'exited', reason: verdict === 'exited' ? 'pty-exited' : 'replaced' }
+    case 'unverifiable':
+      return { state: 'unverifiable', reason: 'pty-unproven' }
+  }
+}
+
+function refusalReason(error: unknown): string {
+  if (error instanceof AgentWorkerClaimRefused) {
+    return error.reason
+  }
+  throw error
+}
+
+async function claimWorker(
+  runtime: QuirkyRuntimeService,
+  context: Pick<RpcContext, 'caller'>,
+  params: z.infer<typeof AgentWorkerClaimParams>
+): Promise<{ claim: string; ptyId: string | null } | { refused: string }> {
+  try {
+    const key = callerKey(context)
+    const claims = agentWorkerClaims(runtime)
+    const owner = { assignmentId: params.assignmentId, attempt: params.attempt }
+    if (params.worker.kind === 'structured') {
+      const lease = readLease(params.worker.sessionId)
+      if (lease === null || lease === 'no-host' || !OWNED.has(lease.claimStatus)) {
+        return { refused: 'unproven' }
+      }
+      const claim = claims.claim(key, params.worker, owner, {
+        runtimeFence: lease.runtimeFence,
+        ptyId: null,
+        incarnationId: null,
+        worktreeId: null
+      })
+      return { claim, ptyId: null }
+    }
+    const handle = runtime.handles.get(params.worker.launchHandle)
+    const ptyId = handle?.ptyId ?? null
+    const incarnationId = ptyId === null ? null : runtime.currentPtyIncarnation(ptyId)
+    if (
+      handle === undefined ||
+      ptyId === null ||
+      incarnationId === null ||
+      (await runtime.proveWorkerPty(ptyId, incarnationId)) !== 'live'
+    ) {
+      return { refused: 'unproven' }
+    }
+    const claim = claims.claim(
+      key,
+      {
+        kind: 'terminal',
+        launchHandle: params.worker.launchHandle,
+        paneKey: null,
+        worktreeId: handle.worktreeId
+      },
+      owner,
+      { runtimeFence: null, ptyId, incarnationId, worktreeId: handle.worktreeId }
+    )
+    return { claim, ptyId }
+  } catch (error) {
+    return { refused: refusalReason(error) }
+  }
+}
+
+function authorized(
+  runtime: QuirkyRuntimeService,
+  context: Pick<RpcContext, 'caller'>,
+  params: z.infer<typeof AgentWorkerControlParams>
+): AgentWorkerClaim {
+  return agentWorkerClaims(runtime).authorize(callerKey(context), params.claim, {
+    assignmentId: params.assignmentId,
+    attempt: params.attempt
+  })
+}
+
+async function workerState(
+  runtime: QuirkyRuntimeService,
+  context: Pick<RpcContext, 'caller'>,
+  params: z.infer<typeof AgentWorkerControlParams>
+): Promise<BotWorkerProbe> {
+  let claim: AgentWorkerClaim
+  try {
+    claim = authorized(runtime, context, params)
+  } catch (error) {
+    return { state: 'unverifiable', reason: refusalReason(error) }
+  }
+  const verdict = await prove(runtime, claim)
+  if (verdict.state === 'exited') {
+    agentWorkerClaims(runtime).retire(claim)
+  }
+  return verdict
 }
 
 /**
- * Stops exactly one worker. A terminal stops only the PTY its identity proved, with
- * `targetOnly`, so every other pane of the worktree keeps running; a session is closed by its own
- * id. Anything it can't prove is refused, never approximated.
+ * Stops the one process the claim proved, checked again inside the stop: a session's close admits
+ * only the claimed lease generation, and a terminal's exact stop only the claimed PTY incarnation,
+ * so every other pane and chat keeps running. Anything unproven is refused, never approximated.
  */
-async function stopAgentWorker(
+async function stopWorker(
   runtime: QuirkyRuntimeService,
-  identity: BotWorkerIdentity
+  context: Pick<RpcContext, 'caller'>,
+  params: z.infer<typeof AgentWorkerControlParams>
 ): Promise<BotWorkerStopOutcome> {
-  const verdict = probeAgentWorker(runtime, identity)
+  let claim: AgentWorkerClaim
+  try {
+    claim = authorized(runtime, context, params)
+  } catch (error) {
+    return { state: 'refused', reason: refusalReason(error) }
+  }
+  const claims = agentWorkerClaims(runtime)
+  const verdict = await prove(runtime, claim)
   if (verdict.state === 'exited') {
+    claims.retire(claim)
     return { state: 'exited', reason: verdict.reason }
   }
   if (verdict.state === 'unverifiable') {
     return { state: 'refused', reason: verdict.reason }
   }
-  if (identity.kind === 'structured') {
+  if (claim.kind === 'structured' && claim.sessionId !== null) {
     const host = getStructuredAgentSessionHost()
-    if (host === null) {
-      return { state: 'refused', reason: 'no-session-host' }
+    const sessionId = claim.sessionId
+    let admitted = false
+    await host?.close(sessionId, 'evict', () => {
+      const lease = readLease(sessionId)
+      admitted =
+        lease !== null &&
+        lease !== 'no-host' &&
+        lease.runtimeFence === claim.runtimeFence &&
+        OWNED.has(lease.claimStatus)
+      return admitted
+    })
+    if (!admitted) {
+      return { state: 'refused', reason: 'replaced' }
     }
-    // the chat stays readable and resumable; only its running child stops
-    await host.close(identity.sessionId, 'evict')
+    claims.retire(claim)
     return { state: 'stopped' }
   }
-  if (verdict.ptyId === null) {
-    return { state: 'refused', reason: 'identity-unproven' }
+  if (claim.ptyId === null || claim.incarnationId === null || claim.worktreeId === null) {
+    return { state: 'refused', reason: 'unproven' }
   }
-  const stopped = await runtime.stopExactTerminalsForWorktree(
-    `id:${identity.worktreeId}`,
-    [verdict.ptyId],
-    { targetOnly: true }
-  )
-  return stopped.stoppedPtyIds.includes(verdict.ptyId)
-    ? { state: 'stopped' }
-    : { state: 'refused', reason: 'terminal_exact_stop_failed' }
+  try {
+    const stopped = await runtime.stopExactTerminalsForWorktree(
+      `id:${claim.worktreeId}`,
+      [claim.ptyId],
+      { targetOnly: true, expectedIncarnationId: claim.incarnationId }
+    )
+    if (!stopped.stoppedPtyIds.includes(claim.ptyId)) {
+      return { state: 'refused', reason: 'terminal_exact_stop_failed' }
+    }
+  } catch (error) {
+    return { state: 'refused', reason: error instanceof Error ? error.message : 'stop failed' }
+  }
+  claims.retire(claim)
+  return { state: 'stopped' }
 }
 
-/** Assignment upkeep reads and stops the workers bots launched, here or on a paired host. */
+/** Assignment upkeep claims, reads and stops the workers bots launched, here or on a paired host. */
 export const AGENT_WORKER_METHODS = [
+  defineMethod({
+    name: 'agent.workerClaim',
+    permission: 'workspace',
+    params: AgentWorkerClaimParams,
+    handler: (params, context) => claimWorker(context.runtime, context, params)
+  }),
   defineMethod({
     name: 'agent.workerState',
     permission: 'workspace',
-    params: AgentWorkerIdentityParams,
-    handler: (params, { runtime }): BotWorkerProbe => probeAgentWorker(runtime, params)
+    params: AgentWorkerControlParams,
+    handler: (params, context): Promise<BotWorkerProbe> =>
+      workerState(context.runtime, context, params)
   }),
   defineMethod({
     name: 'agent.workerStop',
     permission: 'workspace',
-    params: AgentWorkerIdentityParams,
-    handler: (params, { runtime }): Promise<BotWorkerStopOutcome> =>
-      stopAgentWorker(runtime, params)
+    params: AgentWorkerControlParams,
+    handler: (params, context): Promise<BotWorkerStopOutcome> =>
+      stopWorker(context.runtime, context, params)
   })
 ]

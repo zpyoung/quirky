@@ -16,7 +16,7 @@ import { assignmentGrantContributor, MERCURY_DELEGATION_TOOL } from './bot-assig
 import { BotAssignments } from './bot-assignment-outcomes'
 import { MercuryAssignmentConflict } from '../mercury-tools/mercury-assignment-port'
 import { BotAssignmentRefusal, childAssignmentId, knownActions } from './bot-assignment-rules'
-import type { BotAssignmentRow } from './bot-assignment-store'
+import type { BotAssignmentRow, BotAssignmentWorkerLink } from './bot-assignment-store'
 import { BotDatabase } from './bot-database'
 import { BotDeliveryStore } from './bot-delivery-store'
 import { BotStore } from './bot-store'
@@ -38,6 +38,9 @@ let assignments: BotAssignments
 /** The fixture host's view of each worker pane, and every stop it was asked for. */
 let panes: Map<string, BotWorkerProbe>
 let stopReply: () => BotWorkerStopOutcome
+let claimReply: (
+  link: BotAssignmentWorkerLink
+) => { claim: string; ptyId: string | null } | { refused: string }
 let stopped: string[]
 let logged: Record<string, unknown>[]
 
@@ -75,6 +78,7 @@ function launch(): void {
       }
     },
     workers: {
+      claim: async (link) => claimReply(link),
       probe: async (link) => panes.get(link.paneKey) ?? { state: 'exited', reason: 'pane-gone' },
       stop: async (link) => {
         stopped.push(link.paneKey)
@@ -112,7 +116,11 @@ function worker(paneKey: string, sessionId: string | null, itemId: string): BotW
 /** A worker the lead launched from an assignment's item chat, live on the fixture host. */
 function launch(paneKey: string, sessionId: string | null, row: BotAssignmentRow): void {
   panes.set(paneKey, { state: 'live', ptyId: sessionId === null ? `pty-${paneKey}` : null })
-  assignments.linkWorker(worker(paneKey, sessionId, row.itemId), `term_${paneKey}`)
+  assignments.linkWorker(
+    worker(paneKey, sessionId, row.itemId),
+    `term_${paneKey}`,
+    'bot-session-lead'
+  )
 }
 
 /** The grants the lead's Mercury chat on `row`'s item would be bound with now. */
@@ -232,6 +240,11 @@ beforeEach(async () => {
   now = Date.parse('2026-12-12T10:00:00Z')
   panes = new Map()
   stopReply = () => ({ state: 'stopped' })
+  // the fixture host claims what the lead launched, pinning a terminal's PTY
+  claimReply = (link) => ({
+    claim: `claim:${link.paneKey}:${link.attempt}`,
+    ptyId: link.kind === 'terminal' ? `pty-${link.paneKey}` : null
+  })
   stopped = []
   logged = []
   launch()
@@ -811,6 +824,47 @@ describe('restart, duplicates and cancellation', () => {
         })
       )
     ).toBe('stale-attempt')
+  })
+
+  it('reads and stops a worker only through the host’s claim, and gives up when it is refused', async () => {
+    const lead = openRoot()
+    const pending = child(lead, 'pending', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'claude' }
+    })
+    const refused = child(lead, 'refused', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'codex' }
+    })
+    launch('pane-pending', 'session-pending', pending)
+    launch('pane-refused', 'session-refused', refused)
+    claimReply = (link) =>
+      link.paneKey === 'pane-pending'
+        ? { refused: 'not-launched-by-caller' }
+        : { refused: 'claimed-elsewhere' }
+    await assignments.reconcile()
+    // the host hadn't recorded the launch yet: asked again next pass, still unread and unstopped
+    expect(assignments.rows.workers(pending.assignmentId)[0]).toMatchObject({
+      state: 'live',
+      claimToken: null
+    })
+    expect(assignments.rows.workers(refused.assignmentId)[0]).toMatchObject({
+      state: 'unverifiable',
+      reason: 'claim-claimed-elsewhere'
+    })
+    now += 11 * 60_000
+    await assignments.reconcile()
+    expect(assignments.rows.workers(pending.assignmentId)[0]).toMatchObject({
+      state: 'unverifiable',
+      reason: 'claim-not-launched-by-caller'
+    })
+    // a refused claim never turns into a stop: cancelling leaves a blocker for you instead
+    await assignments.cancelAssignment(OWNER, refused.assignmentId, 'Not needed')
+    await assignments.reconcile()
+    expect(stopped).toEqual([])
+    expect(assignments.view(assignments.require(refused.assignmentId)).blockers).toEqual([
+      'worker-stop-needed'
+    ])
   })
 
   it('cancels a tree durably: no new children, wakes withdrawn, workers stopped even after a restart', async () => {

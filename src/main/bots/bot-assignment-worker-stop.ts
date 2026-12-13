@@ -1,13 +1,14 @@
 import { z } from 'zod'
-import type {
-  BotWorkerIdentity,
-  BotWorkerProbe,
-  BotWorkerStopOutcome
-} from '../../shared/bots/bot-worker-control'
+import type { BotWorkerProbe, BotWorkerStopOutcome } from '../../shared/bots/bot-worker-control'
+import { runAsBotSession } from '../avatar/avatar-gate-bots'
 import type { AvatarRpcPort } from '../avatar/avatar-rpc-port'
 import type { BotAssignmentWorkerControl } from './bot-assignments'
 import type { BotAssignmentWorkerLink } from './bot-assignment-store'
 
+const claimSchema = z.union([
+  z.object({ claim: z.string(), ptyId: z.string().nullable() }),
+  z.object({ refused: z.string() })
+])
 const probeSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('live'), ptyId: z.string().nullable() }),
   z.object({ state: z.literal('exited'), reason: z.string() }),
@@ -19,34 +20,48 @@ const stopSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('refused'), reason: z.string() })
 ])
 
-export function workerIdentity(link: BotAssignmentWorkerLink): BotWorkerIdentity {
-  return link.kind === 'structured' && link.sessionId !== null
-    ? { kind: 'structured', sessionId: link.sessionId }
-    : {
-        kind: 'terminal',
-        paneKey: link.paneKey,
-        worktreeId: link.worktreeId,
-        launchHandle: link.launchHandle,
-        ptyId: link.ptyId
-      }
-}
-
 function isMissingMethod(error: unknown): boolean {
   const text = error instanceof Error ? error.message : String(error)
   return /method_not_found|unknown method|not a method/i.test(text)
 }
 
 /**
- * Reads and stops assignment workers on the host that runs them, here or paired, through
- * `agent.workerState` and `agent.workerStop`. A host too old to have them proves nothing, so its
- * workers read as unverifiable and a stop is refused; you stop those yourself.
+ * Claims, reads and stops assignment workers through `agent.workerClaim`, `agent.workerState` and
+ * `agent.workerStop` on the host that runs them, here or paired. Each call goes as the bot session
+ * that launched the worker, the only caller that host lets claim it. A host too old to have the
+ * methods proves nothing: its workers read as unverifiable and are never stopped.
  */
 export function assignmentWorkerControl(rpc: AvatarRpcPort): BotAssignmentWorkerControl {
+  const asLauncher = <T>(link: BotAssignmentWorkerLink, call: () => Promise<T>): Promise<T> =>
+    link.launcherSessionId === null ? call() : runAsBotSession(link.launcherSessionId, call)
+  const owner = (link: BotAssignmentWorkerLink) => ({
+    assignmentId: link.assignmentId,
+    attempt: link.attempt
+  })
   return {
+    claim: async (link) => {
+      try {
+        return claimSchema.parse(
+          await asLauncher(link, () =>
+            rpc.call(link.hostId, 'agent.workerClaim', {
+              ...owner(link),
+              worker:
+                link.kind === 'structured' && link.sessionId !== null
+                  ? { kind: 'structured', sessionId: link.sessionId }
+                  : { kind: 'terminal', launchHandle: link.launchHandle ?? '' }
+            })
+          )
+        )
+      } catch (error) {
+        return { refused: isMissingMethod(error) ? 'host-too-old' : 'host-unreachable' }
+      }
+    },
     probe: async (link): Promise<BotWorkerProbe> => {
       try {
         return probeSchema.parse(
-          await rpc.call(link.hostId, 'agent.workerState', workerIdentity(link))
+          await asLauncher(link, () =>
+            rpc.call(link.hostId, 'agent.workerState', { ...owner(link), claim: link.claimToken })
+          )
         )
       } catch (error) {
         return {
@@ -58,7 +73,9 @@ export function assignmentWorkerControl(rpc: AvatarRpcPort): BotAssignmentWorker
     stop: async (link): Promise<BotWorkerStopOutcome> => {
       try {
         return stopSchema.parse(
-          await rpc.call(link.hostId, 'agent.workerStop', workerIdentity(link))
+          await asLauncher(link, () =>
+            rpc.call(link.hostId, 'agent.workerStop', { ...owner(link), claim: link.claimToken })
+          )
         )
       } catch (error) {
         if (isMissingMethod(error)) {

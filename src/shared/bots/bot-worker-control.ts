@@ -1,86 +1,48 @@
 /**
- * The exact identity of a worker a bot launched, and what a host can prove about it. Nothing here
- * accepts a guess: a terminal is matched by the handle its launch returned until that proves its
- * PTY id, then by that PTY id, so a reused pane or a reissued handle never reads as the worker.
+ * What an execution host can prove about a worker a bot launched and claimed. The host keeps the
+ * claim; a caller only ever holds its opaque token, so nothing a caller sends names a process.
  */
-
-export type BotWorkerIdentity =
-  | { kind: 'structured'; sessionId: string }
-  | {
-      kind: 'terminal'
-      paneKey: string
-      worktreeId: string
-      launchHandle: string | null
-      ptyId: string | null
-    }
 
 export type BotWorkerProbe =
   | { state: 'live'; ptyId: string | null }
-  /** Proven gone: the session, the pane or its PTY ended. */
+  /** Proven gone: the session, its lease or its PTY execution ended or was replaced. */
   | { state: 'exited'; reason: string }
-  /** Can't be told apart from live: an older host, a host that is down, or an unproven identity. */
+  /** Can't be told apart from live: no proof now, an older host, or a refused claim. */
   | { state: 'unverifiable'; reason: string }
 
 export type BotWorkerStopOutcome =
   | { state: 'stopped' }
   | { state: 'exited'; reason: string }
-  /** Nothing was stopped, because the worker's identity or the host's support couldn't be proven. */
+  /** Nothing was stopped, because the claim or the process it names couldn't be proven. */
   | { state: 'refused'; reason: string }
 
-/** What a host saw in the pane a terminal worker was launched into; null when the pane is gone. */
-export type BotTerminalObservation = {
-  handle: string
-  ptyId: string | null
-  connected: boolean
+/** A structured session's lease as the host's record holds it; null when the record is gone. */
+export type BotClaimedLease = {
+  claimStatus: string
+  runtimeFence: number
+  death: { kind: string; hostClosed: boolean; ownerFence: number | null } | null
 } | null
 
-export function terminalWorkerVerdict(
-  expected: Extract<BotWorkerIdentity, { kind: 'terminal' }>,
-  observed: BotTerminalObservation
-): BotWorkerProbe {
-  if (observed === null) {
-    return { state: 'exited', reason: 'pane-gone' }
-  }
-  if (expected.ptyId !== null) {
-    if (observed.ptyId !== expected.ptyId) {
-      return { state: 'exited', reason: 'pane-reused' }
-    }
-    return observed.connected
-      ? { state: 'live', ptyId: observed.ptyId }
-      : { state: 'exited', reason: 'pty-exited' }
-  }
-  if (expected.launchHandle === null || observed.handle !== expected.launchHandle) {
-    return { state: 'unverifiable', reason: 'identity-unproven' }
-  }
-  if (observed.ptyId === null || !observed.connected) {
-    return { state: 'exited', reason: 'pty-exited' }
-  }
-  return { state: 'live', ptyId: observed.ptyId }
-}
-
-/** What a host's session record says about a structured worker's lease; null when it has none. */
-export type BotStructuredObservation = {
-  claimStatus: 'reserved' | 'live' | 'conflicted' | 'released'
-  death: { kind: string; hostClosed: boolean } | null
-} | null
-
-export function structuredWorkerVerdict(observed: BotStructuredObservation): BotWorkerProbe {
-  if (observed === null) {
+/**
+ * A claimed session against its lease now. Only the claimed lease generation is the worker: a
+ * newer generation is another owner, a death counts only when recorded for the claimed one, and a
+ * release without that proof is unverifiable rather than an exit.
+ */
+export function claimedLeaseVerdict(claimedFence: number, lease: BotClaimedLease): BotWorkerProbe {
+  if (lease === null) {
     return { state: 'exited', reason: 'session-gone' }
   }
-  switch (observed.claimStatus) {
-    case 'reserved':
-    case 'live':
-      return { state: 'live', ptyId: null }
-    case 'conflicted':
-      return { state: 'unverifiable', reason: 'owner-conflicted' }
-    case 'released':
-      if (observed.death === null) {
-        return { state: 'unverifiable', reason: 'released-without-proof' }
-      }
-      return {
-        state: 'exited',
-        reason: observed.death.hostClosed ? 'stopped-by-host' : `process-${observed.death.kind}`
-      }
+  if (lease.runtimeFence !== claimedFence) {
+    return { state: 'exited', reason: 'replaced' }
   }
+  if (lease.claimStatus === 'live' || lease.claimStatus === 'reserved') {
+    return { state: 'live', ptyId: null }
+  }
+  if (lease.claimStatus === 'released' && lease.death?.ownerFence === claimedFence) {
+    return {
+      state: 'exited',
+      reason: lease.death.hostClosed ? 'stopped-by-host' : `process-${lease.death.kind}`
+    }
+  }
+  return { state: 'unverifiable', reason: `lease-${lease.claimStatus}` }
 }

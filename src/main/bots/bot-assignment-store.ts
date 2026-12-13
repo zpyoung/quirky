@@ -97,12 +97,17 @@ export type BotAssignmentWorkerLink = {
   sessionId: string | null
   worktreeId: string
   launchHandle: string | null
+  /** The bot session that launched it: the caller the host will let claim it. */
+  launcherSessionId: string | null
+  /** The host's opaque claim, the only thing that authorizes reading or stopping this worker. */
+  claimToken: string | null
   ptyId: string | null
   agent: string
   /** `disconnected` proved exited; `unverifiable` couldn't be told apart from live. */
   state: (typeof BOT_ASSIGNMENT_WORKER_STATES)[number]
   reason: string | null
   stopAttempts: number
+  linkedAt: number
 }
 
 export type BotAssignmentWake = {
@@ -151,12 +156,15 @@ function readWorker(row: unknown): BotAssignmentWorkerLink {
     sessionId: session,
     worktreeId: String(field(row, 'worktree_id')),
     launchHandle: text('launch_handle'),
+    launcherSessionId: text('launcher_session_id'),
+    claimToken: text('claim_token'),
     ptyId: text('pty_id'),
     agent: String(field(row, 'agent')),
     state:
       BOT_ASSIGNMENT_WORKER_STATES.find((value) => value === field(row, 'state')) ?? 'stop-failed',
     reason: text('reason'),
-    stopAttempts: Number(field(row, 'stop_attempts'))
+    stopAttempts: Number(field(row, 'stop_attempts')),
+    linkedAt: Number(field(row, 'linked_ms'))
   }
 }
 
@@ -436,8 +444,9 @@ export class BotAssignmentStore {
       .connection()
       .prepare(
         `INSERT OR IGNORE INTO bot_assignment_workers (assignment_id, attempt, host_id, pane_key,
-           kind, session_id, worktree_id, launch_handle, pty_id, agent, state, reason,
-           stop_attempts, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+           kind, session_id, worktree_id, launch_handle, launcher_session_id, pty_id, agent, state,
+           reason, stop_attempts, linked_ms, updated_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
       )
       .run(
         link.assignmentId,
@@ -448,10 +457,12 @@ export class BotAssignmentStore {
         link.sessionId,
         link.worktreeId,
         link.launchHandle,
+        link.launcherSessionId,
         link.ptyId,
         link.agent,
         link.state,
         link.reason,
+        at,
         at
       )
   }
@@ -484,6 +495,19 @@ export class BotAssignmentStore {
           JSON.stringify(from)
         ).changes === 1
     )
+  }
+
+  /** Keeps the host's claim for a link, and the PTY it proved; set once, never replaced. */
+  saveClaim(link: BotAssignmentWorkerLink, token: string, ptyId: string | null, at: number): void {
+    this.database
+      .connection()
+      .prepare(
+        `UPDATE bot_assignment_workers SET claim_token = ?, pty_id = COALESCE(pty_id, ?),
+           updated_ms = ?
+         WHERE assignment_id = ? AND attempt = ? AND host_id = ? AND pane_key = ?
+           AND claim_token IS NULL`
+      )
+      .run(token, ptyId, at, link.assignmentId, link.attempt, link.hostId, link.paneKey)
   }
 
   /** Links in these states across every assignment, oldest change first. */

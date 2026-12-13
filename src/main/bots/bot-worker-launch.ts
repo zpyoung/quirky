@@ -7,7 +7,9 @@ import type { BotWorker } from '../../shared/bots/bot-worker'
 import type { BotRuntime } from './bot-runtime'
 
 /** Links a launched worker to the assignment its item carries, by the identity it launched with. */
-export type BotWorkerLinks = { linkWorker(worker: BotWorker, launchHandle: string | null): void }
+export type BotWorkerLinks = {
+  linkWorker(worker: BotWorker, launchHandle: string | null, launcherSessionId: string): void
+}
 
 const launchResult = z.object({
   worktreeId: z.string().min(1),
@@ -67,5 +69,5 @@ export function recordBotWorkerLaunch(
     createdAt: now
   }
   store.saveWorker(worker)
-  runtime.assignments?.linkWorker(worker, outcome.handle ?? null)
+  runtime.assignments?.linkWorker(worker, outcome.handle ?? null, sessionId)
 }

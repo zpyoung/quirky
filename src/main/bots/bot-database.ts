@@ -328,12 +328,15 @@ CREATE TABLE bot_assignment_workers (
   session_id TEXT NULL,
   worktree_id TEXT NOT NULL,
   launch_handle TEXT NULL,
+  launcher_session_id TEXT NULL,
+  claim_token TEXT NULL,
   pty_id TEXT NULL,
   agent TEXT NOT NULL,
   state TEXT NOT NULL CHECK (state IN
     ('live', 'disconnected', 'unverifiable', 'stopping', 'stopped', 'stop-failed')),
   reason TEXT NULL,
   stop_attempts INTEGER NOT NULL DEFAULT 0,
+  linked_ms INTEGER NOT NULL,
   updated_ms INTEGER NOT NULL,
   PRIMARY KEY (assignment_id, attempt, host_id, pane_key),
   CHECK ((kind = 'structured') = (session_id IS NOT NULL))

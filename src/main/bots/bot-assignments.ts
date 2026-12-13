@@ -33,8 +33,14 @@ const RECONCILE_BATCH = 20
 /** Who is asking: you, the Avatar acting on a proposal you approved, or a bot's own session. */
 export type BotAssignmentCaller = { kind: 'owner' } | { kind: 'bot'; botId: string }
 
-/** Reads and stops a worker on the host that runs it, by the exact identity its launch returned. */
+/**
+ * Claims, reads and stops a worker on the host that runs it. The host decides what a claim names;
+ * this side only keeps the opaque token, so it can never point a stop at another process.
+ */
 export type BotAssignmentWorkerControl = {
+  claim(
+    link: BotAssignmentWorkerLink
+  ): Promise<{ claim: string; ptyId: string | null } | { refused: string }>
   probe(link: BotAssignmentWorkerLink): Promise<BotWorkerProbe>
   stop(link: BotAssignmentWorkerLink): Promise<BotWorkerStopOutcome>
 }

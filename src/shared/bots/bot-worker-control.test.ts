@@ -1,74 +1,46 @@
 import { describe, expect, it } from 'vitest'
-import { structuredWorkerVerdict, terminalWorkerVerdict } from './bot-worker-control'
+import { claimedLeaseVerdict } from './bot-worker-control'
 
-const launched = {
-  kind: 'terminal' as const,
-  paneKey: 'tab-1:leaf-1',
-  worktreeId: 'wt-1',
-  launchHandle: 'term_launch',
-  ptyId: null
-}
-
-describe('terminal worker identity', () => {
-  it('proves a worker through its launch handle, then holds it to the PTY that proved it', () => {
-    const live = { handle: 'term_launch', ptyId: 'pty-7', connected: true }
-    expect(terminalWorkerVerdict(launched, live)).toEqual({ state: 'live', ptyId: 'pty-7' })
-    const pinned = { ...launched, ptyId: 'pty-7' }
-    // after a restart the handle is reissued; the pinned PTY still proves the same process
-    expect(terminalWorkerVerdict(pinned, { ...live, handle: 'term_reissued' })).toEqual({
-      state: 'live',
-      ptyId: 'pty-7'
-    })
-  })
-
-  it('reads a reused pane or an ended PTY as exited, and an unproven handle as unverifiable', () => {
-    const pinned = { ...launched, ptyId: 'pty-7' }
-    expect(
-      terminalWorkerVerdict(pinned, { handle: 'term_other', ptyId: 'pty-8', connected: true })
-    ).toEqual({ state: 'exited', reason: 'pane-reused' })
-    expect(
-      terminalWorkerVerdict(pinned, { handle: 'term_launch', ptyId: 'pty-7', connected: false })
-    ).toEqual({ state: 'exited', reason: 'pty-exited' })
-    expect(terminalWorkerVerdict(launched, null)).toEqual({ state: 'exited', reason: 'pane-gone' })
-    // a different handle in the pane before the PTY was pinned proves nothing either way
-    expect(
-      terminalWorkerVerdict(launched, { handle: 'term_other', ptyId: 'pty-8', connected: true })
-    ).toEqual({ state: 'unverifiable', reason: 'identity-unproven' })
-    expect(
-      terminalWorkerVerdict(
-        { ...launched, launchHandle: null },
-        { handle: 'term_launch', ptyId: 'pty-7', connected: true }
-      )
-    ).toEqual({ state: 'unverifiable', reason: 'identity-unproven' })
-  })
+const lease = (patch: Partial<NonNullable<Parameters<typeof claimedLeaseVerdict>[1]>> = {}) => ({
+  claimStatus: 'live',
+  runtimeFence: 4,
+  death: null,
+  ...patch
 })
 
-describe('structured worker identity', () => {
-  it('tells a live lease, a proven death and an unproven release apart', () => {
-    expect(structuredWorkerVerdict(null)).toEqual({ state: 'exited', reason: 'session-gone' })
-    expect(structuredWorkerVerdict({ claimStatus: 'live', death: null })).toEqual({
-      state: 'live',
-      ptyId: null
+describe('a claimed session against its lease', () => {
+  it('is the worker only at the claimed lease generation', () => {
+    expect(claimedLeaseVerdict(4, lease())).toEqual({ state: 'live', ptyId: null })
+    // the same session id resumed under a newer lease is another owner, never the claimed worker
+    expect(claimedLeaseVerdict(4, lease({ runtimeFence: 5 }))).toEqual({
+      state: 'exited',
+      reason: 'replaced'
     })
-    expect(
-      structuredWorkerVerdict({
-        claimStatus: 'released',
-        death: { kind: 'exit-observed', hostClosed: false }
-      })
-    ).toEqual({ state: 'exited', reason: 'process-exit-observed' })
-    expect(
-      structuredWorkerVerdict({
-        claimStatus: 'released',
-        death: { kind: 'exit-observed', hostClosed: true }
-      })
-    ).toEqual({ state: 'exited', reason: 'stopped-by-host' })
-    expect(structuredWorkerVerdict({ claimStatus: 'released', death: null })).toEqual({
-      state: 'unverifiable',
-      reason: 'released-without-proof'
+    expect(claimedLeaseVerdict(4, null)).toEqual({ state: 'exited', reason: 'session-gone' })
+  })
+
+  it('counts a death only when recorded for the claimed lease, and nothing else as an exit', () => {
+    const died = (ownerFence: number | null, hostClosed = false) =>
+      lease({ claimStatus: 'released', death: { kind: 'exit-observed', hostClosed, ownerFence } })
+    expect(claimedLeaseVerdict(4, died(4))).toEqual({
+      state: 'exited',
+      reason: 'process-exit-observed'
     })
-    expect(structuredWorkerVerdict({ claimStatus: 'conflicted', death: null })).toEqual({
+    expect(claimedLeaseVerdict(4, died(4, true))).toEqual({
+      state: 'exited',
+      reason: 'stopped-by-host'
+    })
+    expect(claimedLeaseVerdict(4, died(3))).toEqual({
       state: 'unverifiable',
-      reason: 'owner-conflicted'
+      reason: 'lease-released'
+    })
+    expect(claimedLeaseVerdict(4, died(null))).toEqual({
+      state: 'unverifiable',
+      reason: 'lease-released'
+    })
+    expect(claimedLeaseVerdict(4, lease({ claimStatus: 'conflicted' }))).toEqual({
+      state: 'unverifiable',
+      reason: 'lease-conflicted'
     })
   })
 })

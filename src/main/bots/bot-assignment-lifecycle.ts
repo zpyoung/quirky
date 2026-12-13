@@ -9,6 +9,8 @@ import { BotAssignmentCore, type BotAssignmentCaller } from './bot-assignments'
 /** Stops trying to stop a worker after this many failed attempts, and says so. */
 const WORKER_STOP_ATTEMPTS = 5
 const RECONCILE_BATCH = 20
+/** Matches the host's own window for claiming a launch. */
+const CLAIM_WINDOW_MS = 10 * 60_000
 
 /**
  * Attempts, cancellation and upkeep: the parts of an assignment's life that must survive a
@@ -21,7 +23,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
    * reuses an older attempt's session or pane takes that worker over, so its stop is withdrawn;
    * the attempt fence alone keeps the old attempt's results out.
    */
-  linkWorker(worker: BotWorker, launchHandle: string | null): void {
+  linkWorker(worker: BotWorker, launchHandle: string | null, launcherSessionId: string): void {
     if (worker.itemId === null) {
       return
     }
@@ -57,11 +59,14 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
           sessionId: worker.sessionId,
           worktreeId: worker.worktreeId,
           launchHandle,
+          launcherSessionId,
+          claimToken: null,
           ptyId: null,
           agent: worker.agent,
           state: row.state === 'open' ? 'live' : 'stopping',
           reason: row.state === 'open' ? null : 'launched after cancellation',
-          stopAttempts: 0
+          stopAttempts: 0,
+          linkedAt: at
         },
         at
       )
@@ -94,12 +99,62 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   }
 
   /**
+   * Has each new worker's host claim it for its attempt. The host accepts only the caller that
+   * launched it, shortly after the launch, and pins the process it proves; until then a worker is
+   * neither read nor stopped. A launch the host hasn't recorded yet is asked again next pass.
+   */
+  async claimWorkers(limit = RECONCILE_BATCH): Promise<void> {
+    const unclaimed = this.rows
+      .workersInStates(['live', 'unverifiable', 'stopping'], limit * 5)
+      // a claim the host refused for good is not asked again; a stop still is, to fail closed
+      .filter(
+        (link) =>
+          link.claimToken === null &&
+          !(link.state === 'unverifiable' && link.reason?.startsWith('claim-') === true)
+      )
+      .slice(0, limit)
+    for (const link of unclaimed) {
+      const answer: { claim: string; ptyId: string | null } | { refused: string } =
+        this.deps.workers === undefined
+          ? { refused: 'no-worker-control' }
+          : await this.deps.workers.claim(link).catch((error: unknown) => ({
+              refused: error instanceof Error ? error.message.slice(0, 120) : 'claim failed'
+            }))
+      this.rows.write(() => {
+        const at = this.now()
+        if ('claim' in answer) {
+          this.rows.saveClaim(link, answer.claim, answer.ptyId, at)
+          return
+        }
+        if (answer.refused === 'not-launched-by-caller' && at - link.linkedAt < CLAIM_WINDOW_MS) {
+          return
+        }
+        const reason = `claim-${answer.refused}`
+        if (link.state === 'stopping') {
+          this.rows.settleWorkerStop(link, 'refused', reason, WORKER_STOP_ATTEMPTS, at)
+        } else {
+          this.rows.settleWorker(
+            link,
+            ['live', 'unverifiable'],
+            { state: 'unverifiable', reason },
+            at
+          )
+        }
+      })
+    }
+  }
+
+  /**
    * Asks each worker's host what it can prove: exited links become disconnected, ones it can't
    * tell apart from live become unverifiable, and a terminal proven through its launch handle gets
    * its PTY id pinned. Runs every pass, so a restart reconciles what ended while Quirky was away.
    */
   async probeWorkers(limit = RECONCILE_BATCH): Promise<void> {
-    for (const link of this.rows.workersInStates(['live', 'unverifiable'], limit)) {
+    const claimed = this.rows
+      .workersInStates(['live', 'unverifiable'], limit * 5)
+      .filter((link) => link.claimToken !== null)
+      .slice(0, limit)
+    for (const link of claimed) {
       const verdict = await this.probe(link)
       this.rows.write(() => {
         const at = this.now()
@@ -137,7 +192,11 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
 
   /** Stops retired workers by exact identity; a refusal is final and left for you to act on. */
   async stopWorkers(limit = RECONCILE_BATCH): Promise<void> {
-    for (const link of this.rows.workersInStates(['stopping'], limit)) {
+    const claimed = this.rows
+      .workersInStates(['stopping'], limit * 5)
+      .filter((link) => link.claimToken !== null)
+      .slice(0, limit)
+    for (const link of claimed) {
       let outcome: 'stopped' | 'refused' | 'failed' = 'failed'
       let reason: string | null = null
       if (this.deps.workers === undefined) {
@@ -296,6 +355,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
       }
     }
     await this.sendWakes()
+    await this.claimWorkers()
     await this.stopWorkers()
     await this.probeWorkers()
     for (const row of this.rows.settledWithOpenItems(BOT_OPEN_ITEM_STATUSES)) {
