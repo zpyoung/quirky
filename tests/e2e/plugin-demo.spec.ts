@@ -289,7 +289,7 @@ test.describe('API 2 development project', () => {
           (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.list' }),
           key
         )
-      await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'current' })
+      await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'history' })
       await page.evaluate(() => window.__store?.getState().openModal('worktree-palette'))
       const palette = page
         .getByRole('dialog')
@@ -343,7 +343,7 @@ test.describe('API 2 development project', () => {
         })
       }, key)
       expect(await status()).toMatchObject({ revision: first.hash, paused: true })
-      await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'current' })
+      await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'history' })
       await expect(frame.getByText(/Current runs only/)).toBeVisible()
     } finally {
       await rm(base, { recursive: true, force: true })

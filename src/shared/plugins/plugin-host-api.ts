@@ -1,3 +1,10 @@
+import {
+  historyMetadata,
+  historyAttempt,
+  historyDecision,
+  historyGate,
+  historyCost
+} from '../fork-workstreams/pipeline-history'
 import { z } from 'zod'
 import { PLUGIN_EVENT_NAMES } from './plugin-manifest'
 import type { PluginCapabilityKind } from './plugin-capabilities'
@@ -185,11 +192,13 @@ const spec = <P extends z.ZodTypeAny, R extends z.ZodTypeAny>(
 const runId = z.string().min(1).max(256)
 const cursor = z.string().max(128)
 export const runListParams = z.strictObject({
+  status: z.enum(['running', 'completed', 'stopped']).optional(),
   cursor: cursor.optional(),
   limit: z.number().int().min(1).max(100).default(50)
 })
 export const runGetParams = z.strictObject({ runId, cursor: cursor.optional() })
-const runSummary = z.strictObject({
+const runSummary = historyMetadata.partial().extend({
+  cost: historyCost.optional(),
   runId,
   workstreamId: runId,
   status: z.enum(['running', 'completed', 'stopped']),
@@ -202,12 +211,21 @@ const runStage = z.strictObject({
   attempts: z.number().int().nonnegative(),
   round: z.number().int().nonnegative(),
   gates: z.array(z.string().max(32)).max(100),
-  moreGates: z.boolean()
+  moreGates: z.boolean(),
+  cost: historyCost.optional(),
+  openedAt: z.string().nullable().optional(),
+  finishedAt: z.string().nullable().optional(),
+  sessions: z
+    .array(historyAttempt.omit({ usage: true }).extend({ cost: historyCost }))
+    .max(10)
+    .optional(),
+  decisions: z.array(historyDecision).max(10).optional(),
+  checks: z.array(historyGate).max(10).optional()
 })
 export const runListResult = z.strictObject({
   runs: z.array(runSummary).max(100),
   cursor: cursor.nullable(),
-  coverage: z.literal('current')
+  coverage: z.enum(['current', 'history', 'degraded'])
 })
 export const runGetResult = z.strictObject({
   run: runSummary,

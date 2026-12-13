@@ -1,3 +1,4 @@
+import type { HistoryState } from './pipeline-history'
 import type { AgentLaunchOptionSelection } from '../fork-automation-launch-settings/agent-launch-overrides'
 import type { IssueKind } from '../issues/issue-types'
 import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
@@ -179,6 +180,7 @@ export type Workstream = {
   liaisonSummarySeenVersion?: number
   lastOrchestratorReportAt?: string | null
   anchorRepoId?: string | null
+  pipelineHistory?: HistoryState
   pipelineRun?: PipelineRun | null
   /** Absent or null marks an ordinary workstream. */
   oneOff?: OneOffRunInfo | null

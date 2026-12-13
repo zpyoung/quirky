@@ -1,3 +1,4 @@
+import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
 import type { CurrentRun } from './plugin-pipeline-runs'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import type { PluginLinkHostHooks } from './plugin-host-service-bindings'
@@ -9,6 +10,7 @@ export type PluginServiceOptions = {
   api2?: boolean
   projectId?: string
   subscribeToRuns?: (listener: (id: string) => void) => () => void
+  pipelineHistory?: (projectId: string) => { runs: HistoryRun[]; degraded: boolean }
   currentRuns?: (projectId: string) => CurrentRun[]
   isPluginSystemEnabled: () => boolean
   getDisabledPlugins: () => string[]
