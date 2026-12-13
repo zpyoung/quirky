@@ -491,7 +491,7 @@ describe('refusals', () => {
       acceptance: [],
       permittedActions: ['read', 'research', 'delegate', 'launch-worker'],
       deadlineAt: now + 60 * 60_000,
-      budgetRef: 'budget-a'
+      budgetRef: 'usd-micros:5000000'
     })
     const narrow = assignments.require('basg_narrow')
     const ask = (patch: Omit<Partial<ChildInput>, 'kind' | 'executor'>) =>
@@ -504,7 +504,15 @@ describe('refusals', () => {
       )
     expect(await ask({ permittedActions: ['read', 'push'] })).toBe('broader-grant')
     expect(await ask({ deadlineAt: now + 2 * 60 * 60_000 })).toBe('broader-grant')
+    expect(await ask({ budgetRef: 'usd-micros:5000001' })).toBe('broader-grant')
     expect(await ask({ budgetRef: 'budget-b' })).toBe('broader-grant')
+    expect(
+      child(narrow, 'smaller-cap', {
+        kind: 'task',
+        executor: SHEPHERD,
+        budgetRef: 'usd-micros:1000000'
+      }).budgetRef
+    ).toBe('usd-micros:1000000')
     expect(
       await refusal(() =>
         child(narrow, 'native-commit', {
@@ -525,7 +533,7 @@ describe('refusals', () => {
     expect(inherited).toMatchObject({
       permittedActions: ['read', 'research', 'delegate', 'launch-worker'],
       deadlineAt: now + 60 * 60_000,
-      budgetRef: 'budget-a'
+      budgetRef: 'usd-micros:5000000'
     })
   })
 

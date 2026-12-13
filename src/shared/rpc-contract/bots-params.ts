@@ -179,11 +179,15 @@ export const BotsAssignmentsParams = z
   .object({ botId: NonEmpty.optional(), workstreamId: NonEmpty.optional() })
   .strict()
 export type BotsAssignmentsResult = { assignments: BotAssignmentView[] }
-/** You hand a bot a top-level assignment; `requestId` makes a resend open nothing new. */
+/**
+ * You hand a bot an assignment, top-level or under one already open, within that one's terms;
+ * `requestId` makes a resend open nothing new.
+ */
 export const BotsAssignParams = z
   .object({
     botId: NonEmpty,
     requestId: z.string().trim().min(8).max(128),
+    parentAssignmentId: z.string().trim().min(1).max(64).nullable().optional(),
     title: z.string().trim().min(1).max(BOT_ASSIGNMENT_TITLE_MAX),
     kind: z.enum(BOT_ASSIGNMENT_KINDS).optional(),
     acceptance: z.array(z.string().trim().min(1).max(500)).max(BOT_ASSIGNMENT_ACCEPTANCE_MAX),

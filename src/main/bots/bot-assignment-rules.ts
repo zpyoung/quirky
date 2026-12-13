@@ -53,6 +53,24 @@ export type BotAssignmentTerms = {
   depth: number
 }
 
+const BUDGET_CAP = /^usd-micros:(\d{1,12})$/
+
+/** A spending cap in micro-dollars from a `usd-micros:<n>` reference, or null for any other ref. */
+function budgetCap(ref: string | null): number | null {
+  const match = ref === null ? null : BUDGET_CAP.exec(ref)
+  return match?.[1] === undefined ? null : Number(match[1])
+}
+
+/** A child budget no wider than its parent's: the same reference, or a smaller cap within it. */
+function withinBudget(child: string | null, parent: string | null): boolean {
+  if (child === parent) {
+    return true
+  }
+  const childCap = budgetCap(child)
+  const parentCap = budgetCap(parent)
+  return childCap !== null && parentCap !== null && childCap <= parentCap
+}
+
 const OWNER_ONLY: ReadonlySet<string> = new Set(BOT_ASSIGNMENT_OWNER_ONLY_ACTIONS)
 const GRANTABLE: ReadonlySet<string> = new Set(BOT_ASSIGNMENT_ACTIONS)
 
@@ -176,8 +194,11 @@ export function assignmentTerms(
     refuseAssignment('broader-grant', 'A child cannot run past its parent’s deadline.')
   }
   const budgetRef = request.budgetRef ?? parent.budgetRef
-  if (budgetRef !== parent.budgetRef) {
-    refuseAssignment('broader-grant', 'A child spends from its parent’s budget, not another.')
+  if (!withinBudget(budgetRef, parent.budgetRef)) {
+    refuseAssignment(
+      'broader-grant',
+      'A child spends from its parent’s budget, at most the cap its parent has.'
+    )
   }
   return { permittedActions: actions, deadlineAt, budgetRef, depth }
 }

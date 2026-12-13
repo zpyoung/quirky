@@ -88,20 +88,25 @@ export const BOT_ASSIGNMENT_METHODS = [
       requireBot(bound, params.botId)
       const assignments = requireAssignments(bound)
       return refusalsAsErrors(async () => {
+        const parentAssignmentId = params.parentAssignmentId ?? null
         const record = assignments.open({
-          assignmentId: childAssignmentId('owner', params.requestId),
+          assignmentId: childAssignmentId(parentAssignmentId ?? 'owner', params.requestId),
           botId: params.botId,
           title: params.title,
           kind: params.kind ?? 'task',
-          workstreamId: params.workstreamId ?? null,
-          parentAssignmentId: null,
+          workstreamId:
+            params.workstreamId ??
+            (parentAssignmentId === null
+              ? null
+              : (assignments.get(parentAssignmentId)?.workstreamId ?? null)),
+          parentAssignmentId,
           acceptance: params.acceptance,
           owner: 'owner',
           ...(params.permittedActions === undefined
             ? {}
             : { permittedActions: knownActions(params.permittedActions) }),
-          deadlineAt: params.deadlineAt ?? null,
-          budgetRef: params.budgetRef ?? null
+          ...(params.deadlineAt === undefined ? {} : { deadlineAt: params.deadlineAt }),
+          ...(params.budgetRef === undefined ? {} : { budgetRef: params.budgetRef })
         })
         return { assignment: assignments.view(assignments.require(record.assignmentId)) }
       })
