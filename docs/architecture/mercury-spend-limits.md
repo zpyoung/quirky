@@ -1,0 +1,76 @@
+# Mercury M12: metered API calls and spending limits
+
+Every Messages call a Mercury owner makes goes through Quirky's main-process relay. The relay
+reserves the call's worst-case cost against your limits before anything reaches Anthropic, and the
+call settles once afterward. This page is for whoever wires unattended work onto metering next
+(#1003 deliveries, #1005 assignments, the Avatar's wakes) and for anyone checking what a limit
+actually guarantees.
+
+## What a limit guarantees, and what it doesn't
+
+- **It caps Quirky's estimate, not Anthropic's bill.** Amounts are micro-dollars at versioned list
+  prices (`mercury-spend-prices.ts`). Quirky never reads the account's credit balance or invoice, and
+  none of this covers Claude plan usage or development workers.
+- **A call is refused before it's sent if its bound could cross a limit.** The bound counts every
+  request byte as a token at the dearest input rate (the one-hour cache write), adds 4,096 tokens of
+  framing and 10,000 per image, and adds every output token `max_tokens` allows. Haiku is priced at
+  its long-prompt tier. Server tools, documents and fast mode have no byte bound, so the relay refuses
+  them outright.
+- **Hard limits need a metering owner.** An owner that advertises `quirky-spend-grant-v1` in hard
+  mode names the admission behind every call (`__fixtures__/spend-grant-v1.json`). The pinned
+  release doesn't yet. Until it does, only turns you send run, one at a time per profile, and each
+  call still reserves against your limits. Settings shows which mode a profile is in.
+
+## How one call is metered
+
+1. A turn you send (or, later, an unattended one) gets a grant from `MercuryProfileSpending.turn`.
+   On a metering owner that's a random token minted for exactly that profile, launch, session and
+   submission. Quirky keeps only its SHA-256 and sends the token in `prompt.submit` as `spend_grant`.
+2. Each HTTP attempt carries the grant, session, admission, call id, a fresh attempt id, a call kind
+   and, for delegated calls, the parent call. The relay refuses anything partial, repeated or
+   mismatched.
+3. `reserveMercuryAttempt` runs in one `BEGIN IMMEDIATE` transaction on `mercury/spend/spend.db`. It
+   checks the grant, the pause, the price version, the bound, every day, week and month limit for
+   the profile and the shared ones, and every cap up the grant's parent chain. Then it writes the
+   attempt as `reserved`.
+4. The attempt settles once: `settled` from the final cumulative usage, or `uncertain` with its whole
+   bound kept when usage never arrived (cut stream, 5xx, revoked route). A 4xx or a request that
+   never left settles at zero.
+
+Attribution headers never go upstream; the relay builds the Anthropic request from scratch.
+
+## Restarts, sleep and two processes
+
+Each process holds a row in `spend_holders` and beats every 30 seconds. When a holder hasn't beaten
+for two minutes, the next beat from any process closes its grants and turns its reserved attempts
+uncertain. Uncertain amounts count until their period rolls over and are never released early. A
+late settle from the same holder may still resolve one with real usage. Grants live in memory, so
+after a restart the owner's grants are worthless. Work resumed without a fresh grant is refused.
+
+Two Quirky processes on one data folder share the record. SQLite's write lock serializes their
+reservations, so only one can take a limit's last allowance.
+
+## Owner controls
+
+Limits are set per profile and shared, per day, week and month (local calendar, weeks from Monday).
+A raise or removal asks you first and applies only if the limit still reads what you reviewed. The
+per-turn cap covers a turn's calls, retries and delegated work together. Pausing a profile stops
+new calls in every process at once, before its owner is stopped. Unattended work needs your opt-in,
+a metering owner and at least one limit in force. Limits change only on the computer; the phone
+shows the estimate.
+
+## Not wired yet
+
+- Unattended Mercury work (Bot deliveries, Avatar wakes, QRK-775) stays refused. The structured
+  dispatch input carries no origin, so the adapter can't tell a wake from your turn (QRK-778).
+  `MercuryProfileService.openUnattendedTurn` is the entry point once it can.
+- Paid internal routes such as memory capture and embeddings stay off. They have no grant, and a
+  metering owner refuses them locally.
+
+## Verifying changes
+
+Fake-provider cases are in `mercury-spend-ledger.test.ts` (rollover, price change, two processes on
+one file, limits you reviewed, unattended without a limit), `mercury-messages-relay-spend.test.ts`
+(the race for a last allowance, a parent cap, a restart mid-stream, duplicate usage, missing usage,
+unbounded requests, credit exhaustion, no secrets kept) and `mercury-spend-gate.test.ts`. Settings
+is covered by `tests/e2e/mercury-spend-settings.spec.ts`.

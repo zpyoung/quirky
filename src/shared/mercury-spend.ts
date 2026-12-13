@@ -17,6 +17,28 @@ export const MERCURY_SPEND_MAX_LIMIT_MICROS = 100_000_000_000
 /** Share of a limit at which Quirky warns before it refuses. */
 export const MERCURY_SPEND_WARNING_RATIO = 0.8
 
+/** An assignment's budget as it travels with the assignment: the most it and every child under it
+ *  may reserve together, in micro-dollars. A child is narrower when its cap is no larger. */
+const BUDGET_REF = /^usd-micros:(0|[1-9][0-9]{0,10})$/
+
+export function mercuryBudgetRef(capMicros: number): string {
+  if (
+    !Number.isSafeInteger(capMicros) ||
+    capMicros < 0 ||
+    capMicros > MERCURY_SPEND_MAX_LIMIT_MICROS
+  ) {
+    throw new Error('A budget is a whole number of micro-dollars within the largest limit.')
+  }
+  return `usd-micros:${capMicros}`
+}
+
+/** The cap a budget reference names, or null for anything that isn't one. */
+export function readMercuryBudgetRef(ref: string): number | null {
+  const match = BUDGET_REF.exec(ref)
+  const cap = match ? Number(match[1]) : Number.NaN
+  return Number.isSafeInteger(cap) && cap <= MERCURY_SPEND_MAX_LIMIT_MICROS ? cap : null
+}
+
 /** Why the relay refused one call before anything reached Anthropic. */
 export const MERCURY_SPEND_REFUSAL_VALUES = [
   'grant-missing',
