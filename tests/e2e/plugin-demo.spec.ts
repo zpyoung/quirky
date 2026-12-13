@@ -295,6 +295,16 @@ test.describe('API 2 development project', () => {
         .locator('[data-value="quick-action:plugin-panel:plugin:lab.run-history/history"]')
         .click()
       const frame = page.frameLocator('iframe[title="Run History"]')
+      const probe = await frame.locator('body').evaluate(async () => {
+        const api = Reflect.get(window, 'quirky')
+        try {
+          return await api.commands.invoke('history.list', { status: '' })
+        } catch (error) {
+          return String(error)
+        }
+      })
+      expect(probe).toMatchObject({ coverage: 'history' })
+
       await expect(frame.getByRole('status')).toContainText('No matching runs')
       await page.evaluate(async (definition) => {
         await window.api.workstreams.pipelineSaveDefinition({ id: definition.id, definition })

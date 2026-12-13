@@ -280,7 +280,8 @@
       more.hidden = !page.cursor
       more.onclick = () => load(page.cursor)
       render()
-    } catch {
+    } catch (error) {
+      console.warn('Run History list failed', error.code, error.message)
       if (version === listVersion && cursor) {
         rows = []
         return load()

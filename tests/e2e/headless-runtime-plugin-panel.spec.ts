@@ -116,6 +116,14 @@ async function historyHost(base: string, pairingScope: 'mobile' | 'runtime') {
       reviewedFingerprint: fingerprint,
       decision: 'approve'
     })
+    const snapshot = await host.client.call('workstream.get', { id: 'ws_pilot' })
+    expect(snapshot.result).toMatchObject({
+      workstream: {
+        id: 'ws_pilot',
+        anchorRepoId: 'demo-project',
+        pipelineRun: { id: 'prun_pilot' }
+      }
+    })
     const history = await host.client.call('plugins.invokeCommand', {
       pluginKey: 'lab.run-history',
       commandId: 'history.list'
