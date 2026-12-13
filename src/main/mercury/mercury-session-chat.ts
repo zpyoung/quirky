@@ -47,6 +47,7 @@ export {
   type MercuryChatAvailability,
   type MercurySubmitOutcome
 } from './mercury-chat-contract'
+import type { MercurySubmissionSpend } from './mercury-spend-turn'
 
 const MAX_ATTACH_BACKLOG = 4096
 const CURSOR_FLUSH_MS = 250
@@ -205,7 +206,10 @@ export class MercuryChat {
     }
   }
 
-  submit(text: string, options: { queue?: boolean } = {}): Promise<MercurySubmitOutcome> {
+  submit(
+    text: string,
+    options: { queue?: boolean; spend?: MercurySubmissionSpend } = {}
+  ): Promise<MercurySubmitOutcome> {
     return this.submissions.submit(text, options)
   }
 

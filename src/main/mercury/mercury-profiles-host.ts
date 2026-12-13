@@ -25,8 +25,10 @@ import { MercuryProfileService, type MercuryProfileServiceDeps } from './mercury
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { mercuryIncompatibility } from './mercury-runtime-release'
 import { getMercurySessionService } from './mercury-session-service'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { LedgerSpendGate } from './mercury-spend-gate'
+import { MercurySpendLedger } from './mercury-spend-ledger'
 import { mercuryIncompatibilityText } from '../../shared/mercury-runtime'
+import { MERCURY_SPEND_CAPABILITY } from '../../shared/mercury-spend'
 
 export type MercuryProfilesHostDeps = Pick<
   MercuryProfileServiceDeps,
@@ -39,8 +41,12 @@ export type MercuryProfilesHostDeps = Pick<
 type MercuryProfilesHost = {
   service: MercuryProfileService
   relay: MercuryMessagesRelay
+  ledger: MercurySpendLedger
+  heartbeat: ReturnType<typeof setInterval>
   quirkyProfileId: string
 }
+
+const SPEND_HEARTBEAT_MS = 30_000
 
 let host: MercuryProfilesHost | null = null
 
@@ -72,12 +78,31 @@ export function installMercuryProfiles(
   const mercuryRoot = join(dataDirectory, 'mercury')
   const registry = new MercuryProfileRegistry(mercuryRoot)
   const credentials = new MercuryProviderCredentials(mercuryRoot)
-  const spend = new OwnerTurnSpendGate()
+  const ledger = new MercurySpendLedger({ directory: mercuryRoot })
+  const beat = (): void => {
+    try {
+      ledger.heartbeat()
+    } catch (error) {
+      // every reservation fails closed while the record can't be written
+      console.warn('[mercury] the spending record is unavailable:', error)
+    }
+  }
+  beat()
+  const heartbeat = setInterval(beat, SPEND_HEARTBEAT_MS)
+  heartbeat.unref()
+  const spend = new LedgerSpendGate(ledger)
   let service: MercuryProfileService | null = null
   const relay = new MercuryMessagesRelay({
     openCredential: (credentialRef) => credentials.open(credentialRef),
     spend,
-    onProviderFault: (profileKey, fault) => service?.onProviderFault(profileKey, fault)
+    onProviderFault: (profileKey, fault) => service?.onProviderFault(profileKey, fault),
+    onRouteRevoked: (launchId) => {
+      try {
+        ledger.closeLaunch(launchId)
+      } catch {
+        // grants of an unwritable record are closed by the next heartbeat that can write
+      }
+    }
   })
   const manager = getMercuryRuntimeManager(dataDirectory)
   service = new MercuryProfileService({
@@ -85,6 +110,7 @@ export function installMercuryProfiles(
     credentials,
     relay,
     spend,
+    ledger,
     runtime: () => mercuryRuntimeAvailability(deps.installed()),
     retireOwner: (ref) => manager.retire(ref),
     closeSessions: (ref) => getMercurySessionService(dataDirectory).close(ref, 'profile-stopped'),
@@ -98,7 +124,13 @@ export function installMercuryProfiles(
     providerRoute: (ref) => bound.providerRoute(ref),
     prepareProfile: (ref, paths) => bound.prepareProfile(ref, paths)
   })
-  host = { service, relay, quirkyProfileId: quirkyProfileIdOf(profileStorageDirectory) }
+  host = {
+    service,
+    relay,
+    ledger,
+    heartbeat,
+    quirkyProfileId: quirkyProfileIdOf(profileStorageDirectory)
+  }
   return host
 }
 
@@ -107,8 +139,11 @@ export function getMercuryProfiles(): MercuryProfilesHost | null {
 }
 
 /** `mercury-profiles.v1` on the host that runs Avatar and Bots on its own Mercury profiles. */
-export function mercuryProfilesCapabilities(): (typeof MERCURY_PROFILES_CAPABILITY)[] {
-  return host ? [MERCURY_PROFILES_CAPABILITY] : []
+export function mercuryProfilesCapabilities(): (
+  | typeof MERCURY_PROFILES_CAPABILITY
+  | typeof MERCURY_SPEND_CAPABILITY
+)[] {
+  return host ? [MERCURY_PROFILES_CAPABILITY, MERCURY_SPEND_CAPABILITY] : []
 }
 
 /** Work a profile's store still holds unsettled, which a reset drains and never resubmits. */
@@ -128,4 +163,9 @@ export async function mercuryUnsettledWork(ref: MercuryProfileRef): Promise<numb
 /** Quit: every route closes after the owners drained, so nothing is relayed past shutdown. */
 export async function shutdownMercuryProfiles(): Promise<void> {
   await host?.relay.close()
+  if (host) {
+    clearInterval(host.heartbeat)
+    // whatever is still reserved stays counted as uncertain; nothing is released on the way out
+    host.ledger.release()
+  }
 }

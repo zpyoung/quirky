@@ -36,6 +36,7 @@ import {
   mercuryPromptRequestKey,
   mercuryTimelineEvents
 } from './mercury-supervisor-timeline'
+import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 
 const AGENT_NAME = 'Mercury'
 
@@ -185,16 +186,17 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     if (!profiles) {
       return rejected(mercuryBlockText('runtime-unavailable'))
     }
-    let closeWindow: () => void
+    let spend: MercurySubmissionSpend
     try {
-      closeWindow = profiles.openOwnerTurn(live.slot, input.clientMessageId)
+      spend = profiles.openOwnerTurn(live.slot, input.clientMessageId)
     } catch (error) {
       return rejected(error instanceof Error ? error.message : String(error))
     }
+    const closeWindow = (): void => spend.close()
     await input.beforeDispatch?.()
     live.admitting += 1
     try {
-      const outcome = await live.chat.submit(text)
+      const outcome = await live.chat.submit(text, { spend })
       if (outcome.state === 'rejected') {
         closeWindow()
         return rejected(outcome.reason)

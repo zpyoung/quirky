@@ -10,6 +10,7 @@ import {
 } from '../../shared/mercury-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { isRecord } from './mercury-owner-control'
+import { MERCURY_SPEND_GRANT_CONTRACT } from './mercury-spend-attribution'
 
 const WIRE_PROTOCOL = 'hermes-gateway-v1'
 const TICKET_PREFIX = 'hermes-gateway-ticket.'
@@ -27,6 +28,9 @@ export const MERCURY_REQUIRED_CAPABILITIES = [
   'session-recovery-v1',
   MERCURY_EXECUTION_POLICY_CONTRACT
 ] as const
+
+/** Whether the owner names the admission behind every model call, so limits are hard. */
+export type MercuryOwnerSpendMode = 'hard' | 'none'
 
 export const MERCURY_POLICY_METHODS = [
   'session.policy.bind',
@@ -125,6 +129,7 @@ export class MercuryNativeConnection {
   private readonly closeListeners = new Set<(reason: string) => void>()
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private closedReason: string | null = null
+  private qualifiedSpendMode: MercuryOwnerSpendMode = 'none'
 
   private constructor(
     private readonly socket: WebSocket,
@@ -134,6 +139,10 @@ export class MercuryNativeConnection {
 
   get closed(): boolean {
     return this.closedReason !== null
+  }
+
+  get spendMode(): MercuryOwnerSpendMode {
+    return this.qualifiedSpendMode
   }
 
   /** Opens and qualifies a connection to the owner behind `lease`; it is closed again on any
@@ -301,6 +310,7 @@ export class MercuryNativeConnection {
         'This Mercury owner does not enforce the required execution policy.'
       )
     }
+    this.qualifiedSpendMode = readOwnerSpendMode(capabilities, described.budget)
     const discovered = await this.request('rpc.discover', {})
     const methods = Array.isArray(discovered.methods) ? discovered.methods : []
     const missingMethod = MERCURY_REQUIRED_METHODS.find((method) => !methods.includes(method))
@@ -510,4 +520,26 @@ function parseJson(text: string): unknown {
   } catch {
     return null
   }
+}
+
+/** An owner that lists the spend-grant contract must run it in hard mode, since Quirky always
+ *  configures the relay; anything partial or unknown is refused rather than read as no metering. */
+function readOwnerSpendMode(capabilities: unknown[], budget: unknown): MercuryOwnerSpendMode {
+  if (!capabilities.includes(MERCURY_SPEND_GRANT_CONTRACT)) {
+    return 'none'
+  }
+  const versions = isRecord(budget) ? budget.supported_versions : null
+  if (
+    !isRecord(budget) ||
+    budget.contract !== MERCURY_SPEND_GRANT_CONTRACT ||
+    budget.mode !== 'hard' ||
+    !Array.isArray(versions) ||
+    !versions.includes(1)
+  ) {
+    throw new MercuryProtocolError(
+      'unsupported-host',
+      'This Mercury owner lists spending grants but does not enforce them.'
+    )
+  }
+  return 'hard'
 }

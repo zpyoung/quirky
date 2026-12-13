@@ -32,7 +32,10 @@ import type {
   MercuryProfileSlot
 } from './mercury-profile-registry'
 import type { MercuryProviderCredentials } from './mercury-provider-credentials'
-import type { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { MercuryProfileSpending, type MercuryTurnBudget } from './mercury-profile-spending'
+import type { LedgerSpendGate } from './mercury-spend-gate'
+import type { MercurySpendLedger } from './mercury-spend-ledger'
+import type { MercurySubmissionSpend } from './mercury-spend-turn'
 import { soulHash } from '../bots/bot-home'
 
 const SOUL_FILE = 'SOUL.md'
@@ -41,7 +44,8 @@ export type MercuryProfileServiceDeps = {
   registry: MercuryProfileRegistry
   credentials: MercuryProviderCredentials
   relay: Pick<MercuryMessagesRelay, 'issue' | 'revokeProfile' | 'revokeCredential'>
-  spend: OwnerTurnSpendGate
+  spend: LedgerSpendGate
+  ledger: MercurySpendLedger
   runtime: () => MercuryRuntimeAvailability
   /** Stops a profile's owner; its admitted work settles there and nothing reconnects. */
   retireOwner: (ref: MercuryProfileRef) => Promise<void>
@@ -70,8 +74,19 @@ export class MercuryProfileRefusedError extends Error {
 export class MercuryProfileService {
   private readonly listeners = new Set<() => void>()
   private readonly slotsByKey = new Map<string, MercuryProfileSlot>()
+  private readonly launches = new Map<string, string>()
+  /** Limits, estimates and per-turn grants for every profile here. */
+  readonly spending: MercuryProfileSpending
 
   constructor(private readonly deps: MercuryProfileServiceDeps) {
+    this.spending = new MercuryProfileSpending({
+      ledger: deps.ledger,
+      gate: deps.spend,
+      profileKey: (slot) => mercuryProfileKey(this.ref(slot)),
+      model: (slot) => deps.registry.get(slot).model,
+      launchId: (profileKey) => this.launches.get(profileKey) ?? null,
+      notify: () => this.notify()
+    })
     deps.registry.onChange(() => this.notify())
     deps.credentials.onChange((credentialRef) => deps.relay.revokeCredential(credentialRef))
   }
@@ -125,21 +140,36 @@ export class MercuryProfileService {
     return { state: 'ready' }
   }
 
-  /** Main's launch gate: a profile that isn't ready, or a turn you didn't send, never starts. */
+  /** Main's launch gate: a profile that isn't ready never starts, and work you didn't send starts
+   *  only on a metering owner, with your opt-in and a limit in force. */
   requireEligible(slot: MercuryProfileSlot, trigger: 'owner' | 'unattended'): void {
     const readiness = this.readiness(slot)
     if (readiness.state !== 'ready') {
       throw new MercuryProfileRefusedError(readiness)
     }
-    if (trigger !== 'owner') {
+    if (trigger !== 'owner' && !this.spending.unattendedReady(slot)) {
       throw new MercuryProfileRefusedError({ state: 'trigger', reason: 'unattended-unmetered' })
     }
   }
 
-  /** The window a turn you sent may spend in; every call outside one is refused by the relay. */
-  openOwnerTurn(slot: MercuryProfileSlot, turnKey: string): () => void {
+  /** How one turn you sent may spend; the relay refuses every call it doesn't cover. */
+  openOwnerTurn(slot: MercuryProfileSlot, turnKey: string): MercurySubmissionSpend {
     this.requireEligible(slot, 'owner')
-    return this.deps.spend.openOwnerTurn(mercuryProfileKey(this.ref(slot)), turnKey)
+    return this.spending.turn(slot, turnKey, 'owner', null)
+  }
+
+  /** How one unattended turn, such as a wake or an assignment, may spend within its own budget. */
+  openUnattendedTurn(
+    slot: MercuryProfileSlot,
+    turnKey: string,
+    budget: {
+      assignmentId: string | null
+      capMicros: number | null
+      parentGrantHash: string | null
+    }
+  ): MercurySubmissionSpend {
+    this.requireEligible(slot, 'unattended')
+    return this.spending.turn(slot, turnKey, 'unattended', budget)
   }
 
   status(slot: MercuryProfileSlot): MercuryProfileStatus {
@@ -209,6 +239,8 @@ export class MercuryProfileService {
   }
 
   async setPaused(slot: MercuryProfileSlot, paused: boolean): Promise<MercuryProfileStatus> {
+    // the record refuses every new call at once, in every process, before the owner is stopped
+    this.spending.setPaused(slot, paused)
     this.deps.registry.update(slot, () => ({ paused }))
     if (paused) {
       await this.stopOwner(slot)
@@ -283,6 +315,7 @@ export class MercuryProfileService {
       credentialRef: record.credentialRef,
       admit: () => this.admit(slot, profileKey, record.credentialRef)
     })
+    this.launches.set(profileKey, route.launchId)
     return { ...route, model: record.model }
   }
 

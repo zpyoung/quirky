@@ -1,0 +1,178 @@
+// The spending record's schema, row shapes and calendar windows, shared by the ledger and the
+// reservation it runs inside each transaction.
+
+import { createHash } from 'node:crypto'
+import type { MercurySpendPeriod, MercurySpendRefusal } from '../../shared/mercury-spend'
+import { MERCURY_PRICE_BOOK, type MercuryCallShape } from './mercury-spend-prices'
+
+export const MERCURY_SPEND_SCHEMA_V1 = `
+CREATE TABLE spend_limits (
+  scope TEXT NOT NULL,
+  profile_key TEXT NOT NULL,
+  period TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  amount_micros INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL,
+  PRIMARY KEY (scope, profile_key, period, currency, provider)
+);
+CREATE TABLE spend_controls (
+  profile_key TEXT PRIMARY KEY,
+  paused INTEGER NOT NULL,
+  unattended INTEGER NOT NULL,
+  turn_limit_micros INTEGER NULL,
+  hard_required INTEGER NOT NULL,
+  revision INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+CREATE TABLE spend_holders (
+  holder TEXT PRIMARY KEY,
+  heartbeat_ms INTEGER NOT NULL
+);
+CREATE TABLE spend_grants (
+  grant_hash TEXT PRIMARY KEY,
+  profile_key TEXT NOT NULL,
+  launch_id TEXT NOT NULL,
+  holder TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  role TEXT NOT NULL,
+  trigger TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  submission_id TEXT NOT NULL,
+  admission_id TEXT NULL,
+  assignment_id TEXT NULL,
+  parent_grant_hash TEXT NULL REFERENCES spend_grants (grant_hash),
+  cap_micros INTEGER NULL,
+  model TEXT NOT NULL,
+  price_version TEXT NOT NULL,
+  state TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  closed_ms INTEGER NULL,
+  UNIQUE (profile_key, session_id, submission_id)
+);
+CREATE INDEX spend_grants_open ON spend_grants (state, launch_id);
+CREATE TABLE spend_attempts (
+  attempt_id TEXT PRIMARY KEY,
+  call_id TEXT NOT NULL,
+  call_kind TEXT NOT NULL,
+  parent_call_id TEXT NULL,
+  grant_hash TEXT NULL REFERENCES spend_grants (grant_hash),
+  profile_key TEXT NOT NULL,
+  launch_id TEXT NOT NULL,
+  holder TEXT NOT NULL,
+  model TEXT NOT NULL,
+  price_version TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  reserved_micros INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  settled_micros INTEGER NULL,
+  input_tokens INTEGER NULL,
+  output_tokens INTEGER NULL,
+  cache_read_tokens INTEGER NULL,
+  cache_write_tokens INTEGER NULL,
+  created_ms INTEGER NOT NULL,
+  settled_ms INTEGER NULL
+);
+CREATE INDEX spend_attempts_profile ON spend_attempts (profile_key, created_ms);
+CREATE INDEX spend_attempts_created ON spend_attempts (created_ms);
+CREATE INDEX spend_attempts_grant ON spend_attempts (grant_hash, call_id);
+CREATE INDEX spend_attempts_open ON spend_attempts (state, holder);
+`
+
+export const MERCURY_SPEND_SCHEMA_VERSION = 1
+/** A holder that hasn't beaten in this long is gone: its reservations turn uncertain. */
+export const MERCURY_SPEND_HOLDER_STALE_MS = 120_000
+export const MERCURY_SPEND_CHARGE = `CASE state WHEN 'settled' THEN settled_micros ELSE reserved_micros END`
+
+export type MercurySpendScope = { scope: 'profile'; profileKey: string } | { scope: 'shared' }
+
+export type MercurySpendTrigger = 'owner' | 'unattended'
+
+export type MercuryGrantRequest = {
+  profileKey: string
+  launchId: string
+  actor: string
+  role: 'avatar' | 'bot'
+  trigger: MercurySpendTrigger
+  sessionId: string
+  submissionId: string
+  assignmentId: string | null
+  /** The grant of the work that delegated this one, whose cap this one also spends within. */
+  parentGrantHash: string | null
+  /** Only for an assignment's own budget; the profile's turn limit applies when null. */
+  capMicros: number | null
+  model: string
+}
+
+export type MercuryGrant = { token: string; grantHash: string }
+
+export type MercuryCallKind = 'turn' | 'compaction' | 'delegate'
+
+/** One outbound attempt, as the relay authenticated it. */
+export type MercuryAttempt = {
+  profileKey: string
+  launchId: string
+  /** Null when the owner sent no grant: then only `ownerTurn` can authorize the attempt. */
+  grantToken: string | null
+  sessionId: string | null
+  admissionId: string | null
+  callId: string
+  attemptId: string
+  callKind: MercuryCallKind
+  parentCallId: string | null
+  model: string
+  shape: MercuryCallShape | null
+}
+
+export type MercuryReservation =
+  | { ok: true; attemptId: string; reservedMicros: number }
+  | { ok: false; reason: MercurySpendRefusal }
+
+export type GrantRow = {
+  grant_hash: string
+  profile_key: string
+  launch_id: string
+  trigger: string
+  session_id: string
+  admission_id: string | null
+  model: string
+  price_version: string
+  state: string
+}
+
+export function hashGrant(token: string): string {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+/** The local calendar window `period` covers at `now`: days, weeks from Monday, and months. */
+export function mercurySpendWindow(
+  period: MercurySpendPeriod,
+  now: number
+): { start: number; end: number } {
+  const at = new Date(now)
+  const start = new Date(at.getFullYear(), at.getMonth(), at.getDate())
+  const end = new Date(start)
+  if (period === 'day') {
+    end.setDate(start.getDate() + 1)
+  } else if (period === 'week') {
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7))
+    end.setTime(start.getTime())
+    end.setDate(start.getDate() + 7)
+  } else {
+    start.setDate(1)
+    end.setTime(start.getTime())
+    end.setMonth(start.getMonth() + 1)
+  }
+  return { start: start.getTime(), end: end.getTime() }
+}
+
+export function limitKey(scope: MercurySpendScope, period: MercurySpendPeriod): string[] {
+  return [
+    scope.scope,
+    scope.scope === 'profile' ? scope.profileKey : '',
+    period,
+    MERCURY_PRICE_BOOK.currency,
+    MERCURY_PRICE_BOOK.provider
+  ]
+}

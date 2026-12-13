@@ -100,6 +100,11 @@ import {
   MercuryProfilesSoulResolveParams,
   MercuryProfilesTargetParams
 } from '../mercury-profiles'
+import {
+  MercurySpendSetControlsParams,
+  MercurySpendSetLimitParams,
+  MercurySpendSummaryParams
+} from '../mercury-spend'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
@@ -533,6 +538,7 @@ import {
   RateLimit,
   WorkItem,
   WorkItemByOwnerRepo,
+  WorkItemDetails,
   WorkItemsCount,
   WorkItemsList
 } from './github-repo-work-item-params'
@@ -555,7 +561,7 @@ import {
   UpdateMrReviewers,
   UpdateMrState,
   WorkItemByPath,
-  WorkItemDetails,
+  WorkItemDetails as WorkItemDetailsOfGitlabParams,
   WorkItemsList as WorkItemsListOfGitlabParams
 } from './gitlab-params'
 import {
@@ -1514,7 +1520,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.validateAccountBinding': ValidateAccountBinding,
   'github.workItem': WorkItem,
   'github.workItemByOwnerRepo': WorkItemByOwnerRepo,
-  'github.workItemDetails': WorkItem,
+  'github.workItemDetails': WorkItemDetails,
   'gitlab.addIssueComment': AddIssueComment,
   'gitlab.addMRComment': AddMRComment,
   'gitlab.addMRInlineComment': AddMRInlineComment,
@@ -1536,7 +1542,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.updateMRReviewers': UpdateMrReviewers,
   'gitlab.updateMRState': UpdateMrState,
   'gitlab.workItemByPath': WorkItemByPath,
-  'gitlab.workItemDetails': WorkItemDetails,
+  'gitlab.workItemDetails': WorkItemDetailsOfGitlabParams,
   'heimdall:command': WatcherCommandRequestSchema,
   'heimdall:detail': WatcherTargetSchema,
   'heimdall:fleet': EmptyHeimdallRequestSchema,
@@ -1704,6 +1710,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'mercuryProfiles.setPaused': MercuryProfilesSetPausedParams,
   'mercuryProfiles.soulResolve': MercuryProfilesSoulResolveParams,
   'mercuryProfiles.soulReview': MercuryProfilesTargetParams,
+  'mercurySpend.setControls': MercurySpendSetControlsParams,
+  'mercurySpend.setLimit': MercurySpendSetLimitParams,
+  'mercurySpend.summary': MercurySpendSummaryParams,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,
