@@ -70,9 +70,12 @@ jobs:
             const file = report.testResults.find((entry) => entry.name.endsWith("mercury-profiles-real-gateway.test.ts"))
             const cases = file ? file.assertionResults : []
             for (const test of cases) console.log(`${test.status}: ${test.title}`)
-            const passed = cases.filter((test) => test.status === "passed").length
-            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
-            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+            // a pin whose owner does not meter skips only the cases that need one
+            const metered = process.env.MERCURY_METERED === "1"
+            const required = cases.filter((test) => metered || !test.title.startsWith("metered:"))
+            const passed = required.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${required.length}`)
+            if (required.length === 0 || passed !== required.length) process.exit(1)
           ' "$RUNNER_TEMP/mercury-profiles/results.json"
 
       - uses: actions/upload-artifact@v7

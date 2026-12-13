@@ -2,16 +2,18 @@
 # Gets the pinned, qualified (unsigned) Mercury gateway for CI-only real-owner tests and refuses it
 # unless the archive, its detached manifest, the unpacked binary and its build record all match the pin.
 #
-# Usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto]
+# Usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto] [pin.json]
 #   artifact  download the fork run's retained artifact (needs GH_TOKEN)
 #   rebuild   rebuild from the pinned fork commit with its reproducible build (macOS arm64)
 #   auto      the artifact while the fork still retains it, else a rebuild (default)
+#   pin.json  the pin to check against; qualified-unsigned-gateway.json beside this script by default
 # Writes the binary path to <out-dir>/binary-path.
 set -euo pipefail
 
 out="${1:?usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto]}"
 source="${2:-auto}"
-pin="$(cd "$(dirname "$0")" && pwd)/qualified-unsigned-gateway.json"
+pin="${3:-$(cd "$(dirname "$0")" && pwd)/qualified-unsigned-gateway.json}"
+pin="$(cd "$(dirname "$pin")" && pwd)/$(basename "$pin")"
 field() { node -e 'const p=require(process.argv[1]);console.log(process.argv[2].split(".").reduce((o,k)=>o[k],p))' "$pin" "$1"; }
 
 repository="$(field repository)"

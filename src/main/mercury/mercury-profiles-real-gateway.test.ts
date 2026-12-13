@@ -13,7 +13,12 @@ import { runProcess } from '@quirky/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MERCURY_API_CONSENT_REVISION } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
-import { FAKE_ANTHROPIC_KEYS, FakeAnthropicMessages } from './__fixtures__/fake-anthropic-messages'
+import Database from '../sqlite/sync-database'
+import {
+  FAKE_ANTHROPIC_FLAKY,
+  FAKE_ANTHROPIC_KEYS,
+  FakeAnthropicMessages
+} from './__fixtures__/fake-anthropic-messages'
 import { emptyMercuryPolicyGrant } from './mercury-execution-policy'
 import { MercuryMessagesRelay, type MercuryProviderRoute } from './mercury-messages-relay'
 import { MercuryOwnerProcess } from './mercury-owner-process'
@@ -27,20 +32,25 @@ import { MercurySessionService } from './mercury-session-service'
 import { countUnsettledAdmissions } from './mercury-session-store'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
+import type { MercurySubmissionSpend } from './mercury-spend-turn'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY
 const PIN: unknown = JSON.parse(
   readFileSync(
-    fileURLToPath(
-      new URL(
-        '../../../tests/tools/mercury-real-owner/qualified-unsigned-gateway.json',
-        import.meta.url
-      )
-    ),
+    process.env.MERCURY_REAL_GATEWAY_PIN ??
+      fileURLToPath(
+        new URL(
+          '../../../tests/tools/mercury-real-owner/qualified-unsigned-gateway.json',
+          import.meta.url
+        )
+      ),
     'utf8'
   )
 )
 const PINNED_SHA256 = pinnedBinaryDigest(PIN)
+const PINNED_FORK_SHA = pinnedText(PIN, 'forkSha')
+/** Only a pin that names a metering owner runs the cases that need one. */
+const METERED = isRecord(PIN) && PIN.spendMode === 'hard'
 const run = `${Date.now()}`
 const keyFor = (name: string) =>
   `sk-ant-api03-${name}-${createHash('sha256')
@@ -51,7 +61,8 @@ const KEYS = {
   avatar: keyFor('avatar'),
   bot1: keyFor('bot1'),
   bot2: keyFor('bot2'),
-  clone: keyFor('clone')
+  clone: keyFor('clone'),
+  spend: keyFor('spend')
 }
 
 const avatar: MercuryProfileSlot = { quirkyProfileId: 'real-gateway', role: 'avatar' }
@@ -61,14 +72,24 @@ const bot = (botId: string): MercuryProfileSlot => ({
   botId
 })
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function pinnedBinaryDigest(pin: unknown): string {
-  const binary = typeof pin === 'object' && pin !== null && 'binary' in pin ? pin.binary : null
-  const digest =
-    typeof binary === 'object' && binary !== null && 'sha256' in binary ? binary.sha256 : null
+  const digest = isRecord(pin) && isRecord(pin.binary) ? pin.binary.sha256 : null
   if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) {
     throw new Error('the qualified gateway pin names no binary digest')
   }
   return digest
+}
+
+function pinnedText(pin: unknown, field: string): string {
+  const value = isRecord(pin) ? pin[field] : null
+  if (typeof value !== 'string') {
+    throw new Error(`the qualified gateway pin names no ${field}`)
+  }
+  return value
 }
 
 function manifest(size: number): MercuryManifest {
@@ -79,7 +100,7 @@ function manifest(size: number): MercuryManifest {
     target: 'aarch64-apple-darwin',
     fork: {
       repository: 'zpyoung/mercury-hermes-rust-rewrite',
-      sha: '3ad0896971c384471c4407f20d90213875b61f76'
+      sha: PINNED_FORK_SHA
     },
     wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
     runtimeAuthorization: {
@@ -176,7 +197,8 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       ['bot-1-copy', '# Helper\n\nReview pull requests.\n'],
       ['bot-rate', '# Helper\n\nWait.\n'],
       ['bot-credit', '# Helper\n\nWait.\n'],
-      ['bot-idle', '# Helper\n\nWait.\n']
+      ['bot-idle', '# Helper\n\nWait.\n'],
+      ['bot-spend', '# Helper\n\nCheck the queue.\n']
     ])
     let root = ''
     let mercuryRoot = ''
@@ -185,6 +207,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     let sessions: MercurySessionService
     let relay: MercuryMessagesRelay
     let service: MercuryProfileService
+    let ledger: MercurySpendLedger
 
     beforeAll(async () => {
       const binary = BINARY ?? ''
@@ -206,7 +229,8 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       const pinned = manifest((await readFile(binary)).byteLength)
       const registry = new MercuryProfileRegistry(mercuryRoot)
       const credentials = new MercuryProviderCredentials(mercuryRoot, () => sealing)
-      const ledger = new MercurySpendLedger({ directory: ':memory:' })
+      // on disk under the scanned root, so no grant or key it holds escapes the secret scan
+      ledger = new MercurySpendLedger({ directory: join(root, 'spend-ledger') })
       ledger.heartbeat()
       const spend = new LedgerSpendGate(ledger)
       relay = new MercuryMessagesRelay({
@@ -267,6 +291,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       await sessions?.shutdown()
       await manager?.shutdown()
       await relay?.close()
+      ledger?.release()
       await upstream.close()
       vi.restoreAllMocks()
       if (root) {
@@ -286,8 +311,27 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     }
 
     /** One turn you sent: its spend window is open only while it runs. */
-    async function ownerTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
-      const spend = service.openOwnerTurn(slot, `${chatKey}:${text}`)
+    function ownerTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
+      return runTurn(slot, chatKey, text, service.openOwnerTurn(slot, `${chatKey}:${text}`))
+    }
+
+    /** One turn nobody sent, which may spend only inside its profile's limits. */
+    function unattendedTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
+      const budget = { assignmentId: null, capMicros: null, parentGrantHash: null }
+      return runTurn(
+        slot,
+        chatKey,
+        text,
+        service.openUnattendedTurn(slot, `${chatKey}:${text}`, budget)
+      )
+    }
+
+    async function runTurn(
+      slot: MercuryProfileSlot,
+      chatKey: string,
+      text: string,
+      spend: MercurySubmissionSpend
+    ) {
       try {
         const chat = await chatOf(slot, chatKey)
         const before = chat.admissions().length
@@ -302,6 +346,36 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       } finally {
         spend.close()
       }
+    }
+
+    /** Every attempt the relay reserved for one profile, in the order it reserved them. */
+    function attempts(profileKey: string) {
+      const db = new Database(join(root, 'spend-ledger', 'spend', 'spend.db'), { readonly: true })
+      try {
+        return db
+          .prepare(
+            'SELECT call_id, attempt_id, call_kind, state, reserved_micros FROM spend_attempts ' +
+              'WHERE profile_key = ? ORDER BY created_ms, rowid'
+          )
+          .all(profileKey)
+          .map((row) => ({
+            callId: String(row.call_id),
+            attemptId: String(row.attempt_id),
+            kind: String(row.call_kind),
+            state: String(row.state),
+            reservedMicros: Number(row.reserved_micros)
+          }))
+      } finally {
+        db.close()
+      }
+    }
+
+    function today(profileKey: string) {
+      const day = ledger.totals(profileKey).find((totals) => totals.period === 'day')
+      if (!day) {
+        throw new Error('the ledger kept no day for this profile')
+      }
+      return day
     }
 
     it('streams an owner turn through the relay on the profile key, which the owner never holds', async () => {
@@ -408,6 +482,77 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       )
       expect(upstream.forKey(idleKey)).toHaveLength(0)
     }, 180_000)
+
+    it.runIf(METERED)(
+      'metered: sends an overloaded call again as a new attempt and keeps the first one uncertain',
+      async () => {
+        const slot = bot('bot-spend')
+        await ready(slot, KEYS.spend)
+        const hello = await ownerTurn(slot, 'home', 'Say hello.')
+        const { profileKey } = service.status(slot)
+        expect(service.spending.summary([slot]).profiles[0].mode).toBe('hard')
+        service.spending.setControls(slot, ledger.controls(profileKey).revision, {
+          unattended: true
+        })
+        service.spending.setLimit(slot, 'day', 5_000_000, null)
+        expect(service.spending.unattendedReady(slot)).toBe(true)
+        const before = attempts(profileKey).length
+
+        const chat = await unattendedTurn(slot, 'queue', `${FAKE_ANTHROPIC_FLAKY} Check the queue.`)
+
+        const made = attempts(profileKey).slice(before)
+        const sent = upstream
+          .forKey(KEYS.spend)
+          .filter((request) => request.text.includes('Check the queue.'))
+        const detail = JSON.stringify({ admission: chat.admissions().at(-1), made })
+        expect(chat.admissions().at(-1)?.outcome, detail).toBe(hello.admissions().at(-1)?.outcome)
+        // each request upstream was reserved once, under its own attempt id
+        expect(sent.length, detail).toBe(made.length)
+        const first = made.filter((attempt) => attempt.callId === made[0]?.callId)
+        expect(
+          first.map((attempt) => attempt.state),
+          detail
+        ).toEqual(['uncertain', 'settled'])
+        expect(new Set(made.map((attempt) => attempt.attemptId)).size).toBe(made.length)
+        expect(made.some((attempt) => attempt.attemptId === attempt.callId)).toBe(false)
+        const day = today(profileKey)
+        expect(day.uncertainCalls).toBe(1)
+        expect(day.uncertainMicros).toBe(first[0]?.reservedMicros)
+        expect(day.projectedMicros).toBe(day.settledMicros + day.uncertainMicros)
+      },
+      300_000
+    )
+
+    it.runIf(METERED)(
+      'metered: refuses a retry the limit has no room for before it reaches the provider',
+      async () => {
+        const slot = bot('bot-spend')
+        const { profileKey } = service.status(slot)
+        const bound = attempts(profileKey).find((attempt) => attempt.state === 'uncertain')
+        expect(bound).toBeDefined()
+        // room for one more bound of this size, not two
+        const limit =
+          today(profileKey).projectedMicros + Math.floor((bound?.reservedMicros ?? 0) * 1.5)
+        service.spending.setLimit(slot, 'day', limit, 5_000_000)
+        const before = attempts(profileKey).length
+
+        const chat = await unattendedTurn(slot, 'again', `${FAKE_ANTHROPIC_FLAKY} Check again.`)
+
+        const made = attempts(profileKey).slice(before)
+        const sent = upstream
+          .forKey(KEYS.spend)
+          .filter((request) => request.text.includes('Check again.'))
+        const detail = JSON.stringify({ admission: chat.admissions().at(-1), made })
+        expect(sent, detail).toHaveLength(1)
+        expect(
+          made.map((attempt) => attempt.state),
+          detail
+        ).toEqual(['uncertain'])
+        expect(chat.admissions().at(-1)?.state, detail).toBe('terminal')
+        expect(today(profileKey).projectedMicros).toBeLessThanOrEqual(limit)
+      },
+      300_000
+    )
 
     it('leaves no API key or route token in any stored state or diagnostic', async () => {
       await writeFile(join(root, 'diagnostics.log'), diagnostics.join('\n'))

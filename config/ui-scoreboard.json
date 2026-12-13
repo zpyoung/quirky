@@ -34,6 +34,17 @@
       "runId": 49074391054,
       "specs": ["tests/e2e/bot-deliveries-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-spend-settings",
+      "sourceSha": "60b5ec2485bb48520495c68f804d6c80db7eb9ef",
+      "runId": 49094939334,
+      "specs": [
+        "tests/e2e/mercury-spend-settings.spec.ts",
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
