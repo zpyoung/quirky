@@ -26,7 +26,7 @@ import { MercuryUnconfirmedSendError } from './mercury-chat-submissions'
 import { MercurySessionService } from './mercury-session-service'
 import { newMercuryAdmission, type MercuryStoredAdmission } from './mercury-session-store'
 import { BotDatabase } from '../bots/bot-database'
-import { botReceiptFromJournal } from '../bots/bot-delivery-receipts'
+import { botReceiptFromEvidence } from '../bots/bot-delivery-receipts'
 import { BotDeliveryStore } from '../bots/bot-delivery-store'
 import { botDeliveryOperationId } from '../bots/bot-delivery-ids'
 import { mercurySubmissionIdFor } from '../mercury-supervisor/mercury-supervisor-receipts'
@@ -119,7 +119,7 @@ function dispatchingDelivery(deliveries: BotDeliveryStore, occurrenceKey: string
   })
   const [waiting] = deliveries.list('bot-ci', ['ready'])
   const claimed = waiting && deliveries.claim(waiting, 'drain_ci', 120_000)
-  if (!claimed || !deliveries.dispatching(claimed, occurrenceKey, null)) {
+  if (!claimed || !deliveries.dispatching(claimed, occurrenceKey, null, 'mercury')) {
     throw new Error('the delivery could not be claimed')
   }
   return claimed
@@ -425,7 +425,13 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
           (entry) => entry.admissionId !== null,
           'the owner’s pending row after reconnecting'
         )
-        const proof = botReceiptFromJournal(undefined, admission, false)
+        // the host journal is gone; the owner's own record still proves the effect once
+        const proof = botReceiptFromEvidence({
+          receiver: 'mercury',
+          hostRecord: false,
+          submission: undefined,
+          mercury: admission
+        })
         expect(proof).toMatchObject({
           state: 'accepted',
           receipt: { kind: 'mercury', admissionId: admission.admissionId }
@@ -495,7 +501,14 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
           'the unsent submission to settle'
         )
         expect(unsent).toMatchObject({ outcome: 'not_sent', admissionId: null })
-        expect(botReceiptFromJournal(undefined, unsent, false)).toEqual({ state: 'absent' })
+        expect(
+          botReceiptFromEvidence({
+            receiver: 'mercury',
+            hostRecord: false,
+            submission: undefined,
+            mercury: unsent
+          })
+        ).toEqual({ state: 'absent' })
         expect(model.forScenario('hello')).toHaveLength(effectsBefore)
         const chat = await sessions.chat('bot-unsent', { title: 'Unsent', cwd: workspace })
         expect((await chat.submit(text, { submissionId })).state).toBe('admitted')

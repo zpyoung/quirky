@@ -153,9 +153,9 @@ export function BotDeliveriesSettings({
               <span className="block truncate">{delivery.title}</span>
               <span className="block truncate text-muted-foreground">
                 {stateLine(delivery)}
-                {delivery.availableAt === null || delivery.availableAt <= Date.now()
-                  ? ''
-                  : ` · ${when(delivery.availableAt)}`}
+                {delivery.state === 'retry' && delivery.availableAt !== null
+                  ? ` · ${when(delivery.availableAt)}`
+                  : ''}
               </span>
             </span>
             {actionsFor(delivery).map((action) => (

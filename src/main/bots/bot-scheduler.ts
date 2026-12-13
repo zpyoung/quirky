@@ -306,14 +306,15 @@ export class BotScheduler {
         continue
       }
       const due = schedule.nextRunAt
-      const advance = () => this.saveNextRun(bot.id, now, schedule.confirmedAt, due)
+      const confirmedAt = schedule.confirmedAt
+      const advance = () => this.saveNextRun(bot.id, now, confirmedAt, due)
       // missed runs coalesce: while one run waits to go out, later ones only move the schedule on
       if (runtime.deliveries.hasWaitingSchedule(bot.id)) {
         runtime.store.database.write(advance)
         continue
       }
       const admitted = this.intake(
-        `schedule:${bot.id}:${schedule.confirmedAt}:${due}`,
+        `schedule:${bot.id}:${confirmedAt}:${due}`,
         'schedule',
         {
           botId: bot.id,

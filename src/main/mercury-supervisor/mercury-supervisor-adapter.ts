@@ -265,11 +265,12 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
   }
 
   /** Mercury's record of one send, by the host message id it went out under; it reads the
-   *  profile's recorded sessions after they reconciled, and starts no chat. */
+   *  profile's recorded sessions after they reconciled, and starts no chat. Undefined when the
+   *  profile can't be asked. */
   async admission(
     sessionId: string,
     clientMessageId: string
-  ): Promise<MercuryStoredAdmission | null> {
+  ): Promise<MercuryStoredAdmission | null | undefined> {
     const submissionId = mercurySubmissionIdFor(clientMessageId)
     const live = this.sessions.get(sessionId)
     if (live && !live.closed) {
@@ -278,7 +279,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     const session = this.deps.resolveSession(sessionId)
     const profiles = this.deps.profiles()
     if (!session || !profiles) {
-      return null
+      return undefined
     }
     const client = await this.deps
       .sessions()

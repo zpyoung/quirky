@@ -223,6 +223,7 @@ CREATE TABLE bot_deliveries (
   submission_id TEXT NOT NULL UNIQUE,
   session_id TEXT NULL,
   operation_id TEXT NULL,
+  receiver TEXT NULL CHECK (receiver IS NULL OR receiver IN ('claude', 'mercury')),
   lease_owner TEXT NULL,
   lease_until_ms INTEGER NULL,
   receipt_json TEXT NULL,

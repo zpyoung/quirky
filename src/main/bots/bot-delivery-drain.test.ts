@@ -11,6 +11,7 @@ import { botDeliveryView } from './bot-delivery-rows'
 import type { BotMercuryPort } from './bot-mercury-admission'
 import { BotRuntime } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
+import { deliverBotOccurrence } from './bot-delivery-occurrence'
 import { BotStore } from './bot-store'
 
 const TICK_MS = 60_000
@@ -46,13 +47,15 @@ class FakeHost {
   readonly titles: string[] = []
   rejected = 0
   receiptAnswer: ((sessionId: string) => BotReceiptLookup | null) | null = null
+  /** Sessions whose receipt lookup never answers, as a stuck owner's would not. */
+  readonly stalled = new Set<string>()
   private minted = 0
 
   launcher(home: string) {
     return {
       ensureHome: async (bot: BotDefinition) => ({
         folderWorkspaceId: bot.id,
-        workspaceKey: `folder:${bot.id}`,
+        workspaceKey: `folder:${bot.id}` as const,
         folderPath: home
       }),
       mintSessionId: () => `session-${++this.minted}`,
@@ -90,6 +93,9 @@ class FakeHost {
         return true
       },
       receipt: async (sessionId: string, clientMessageId: string | null) => {
+        if (this.stalled.has(sessionId)) {
+          return new Promise<BotReceiptLookup>(() => {})
+        }
         const answer = this.receiptAnswer?.(sessionId)
         if (answer) {
           return answer
@@ -118,7 +124,9 @@ let store: BotStore
 let host: FakeHost
 let refusals: string[]
 
-function deps(options: { mercury?: BotMercuryPort; turnTimeoutMs?: number } = {}) {
+type RuntimeOptions = { mercury?: BotMercuryPort; turnTimeoutMs?: number }
+
+function deps(options: RuntimeOptions = {}) {
   return {
     store,
     now: () => now,
@@ -138,12 +146,15 @@ function deps(options: { mercury?: BotMercuryPort; turnTimeoutMs?: number } = {}
     },
     isBotHomeLocation: () => false,
     deliveryTurnTimeoutMs: options.turnTimeoutMs ?? 50,
+    deliveryReceiptTimeoutMs: 50,
     ...(options.mercury ? { mercury: options.mercury } : {}),
     warn: () => {}
   }
 }
 
-function makeRuntime(options: { mercury?: BotMercuryPort; turnTimeoutMs?: number } = {}) {
+const LEASE_EXPIRED_MS = 121_000
+
+function makeRuntime(options: RuntimeOptions = {}) {
   return new BotRuntime(deps(options))
 }
 
@@ -310,6 +321,10 @@ describe('crash recovery', () => {
 
     const restarted = makeRuntime()
     const pass = scheduler(restarted)
+    // the other drain's lease is honoured until it runs out
+    await pass.tick()
+    expect(restarted.deliveries.get(waiting?.id ?? '')?.state).toBe('leased')
+    now += LEASE_EXPIRED_MS
     await pass.tick()
     expect(restarted.deliveries.get(waiting?.id ?? '')).toMatchObject({
       state: 'retry',
@@ -332,7 +347,7 @@ describe('crash recovery', () => {
     ).toBe('duplicate')
   })
 
-  it('adopts the receipt of a send the host took after the process died, and never sends it again', async () => {
+  it('leaves a second live drain’s send alone until its lease runs out, then adopts its receipt once', async () => {
     addBot(botDefinition('bot-a'))
     addReminder('bot-a', 'r1', now)
     host.behavior.set('bot-a', 'admit-then-hang')
@@ -346,6 +361,12 @@ describe('crash recovery', () => {
     host.behavior.set('bot-a', 'ok')
     const restarted = makeRuntime()
     const pass = scheduler(restarted)
+    await pass.tick()
+    expect(restarted.deliveries.list('bot-a')[0]).toMatchObject({
+      state: 'dispatching',
+      leaseOwner: crashed.drain.owner
+    })
+    now += LEASE_EXPIRED_MS
     await pass.tick()
     await pass.tick()
     const [settled] = restarted.deliveries.list('bot-a')
@@ -364,6 +385,7 @@ describe('crash recovery', () => {
     await until(() => host.launched.size === 1, 'the host taking the launch')
     host.receiptAnswer = () => ({ state: 'unknown' })
     host.behavior.set('bot-a', 'ok')
+    now += LEASE_EXPIRED_MS
     const restarted = makeRuntime()
     const pass = scheduler(restarted)
     for (let tick = 0; tick < 3; tick += 1) {
@@ -380,6 +402,29 @@ describe('crash recovery', () => {
     expect(store.usage('bot-a').wakes).toBe(1)
   })
 
+  it('bounds a stalled receipt lookup so one stuck bot can’t hold up recovery or other bots', async () => {
+    addBot(botDefinition('bot-a'))
+    addBot(botDefinition('bot-b'))
+    addReminder('bot-a', 'r1', now)
+    host.behavior.set('bot-a', 'admit-then-hang')
+    const crashed = makeRuntime({ turnTimeoutMs: 10 * 60_000 })
+    void scheduler(crashed).tick()
+    await until(() => host.launched.size === 1, 'the host taking the launch')
+    for (const sessionId of host.launched.keys()) {
+      host.stalled.add(sessionId)
+    }
+    now += LEASE_EXPIRED_MS
+    addReminder('bot-b', 'r2', now)
+    const restarted = makeRuntime()
+    await scheduler(restarted).tick()
+    expect(restarted.deliveries.list('bot-a')[0]).toMatchObject({
+      state: 'unknown',
+      reason: 'receipt-timeout'
+    })
+    expect(host.titles).toContain('bot-b · Reminder r2')
+    expect(host.launched.size).toBe(2)
+  })
+
   it('leaves an accepted delivery alone after a restart', async () => {
     addBot(botDefinition('bot-a'))
     addReminder('bot-a', 'r1', now)
@@ -388,6 +433,58 @@ describe('crash recovery', () => {
     expect(host.launched.size).toBe(1)
     expect(store.usage('bot-a').wakes).toBe(1)
   })
+})
+
+describe('event-driven producers', () => {
+  const producers = [
+    ['pull-request', 'pr:item-1:abc', { kind: 'pull-request', askedBy: 'pull-request' }],
+    ['worker-ask', 'worker-ask:hold-1:2:1', { kind: 'avatar', askedBy: 'avatar' }],
+    ['owner-answer', 'answer:ask-1', { kind: 'home', askedBy: 'owner' }],
+    ['avatar', 'avatar:msg_1', { kind: 'avatar', askedBy: 'avatar' }],
+    ['review', 'review:item-2:def', { kind: 'review', askedBy: 'review' }]
+  ] as const
+
+  it.each(producers)(
+    'a %s wake is taken in before it is sent, and a replay finds the first one',
+    async (source, occurrenceKey, kind) => {
+      const runtime = makeRuntime()
+      addBot(botDefinition('bot-a'))
+      const trigger = { botId: 'bot-a', title: 'Event', text: 'Something happened', ...kind }
+      const occurrence = { occurrenceKey, source, trigger }
+      if (source === 'review') {
+        // hosted reviews need an enrolled item, so only their durable intake is checked here
+        runtime.setPaused('bot-a', true)
+        expect(await deliverBotOccurrence(runtime, occurrence)).toBeNull()
+        expect(runtime.deliveries.list('bot-a')).toEqual([])
+        return
+      }
+      const chat = await deliverBotOccurrence(runtime, occurrence)
+      expect(chat?.botId).toBe('bot-a')
+      expect(await deliverBotOccurrence(runtime, occurrence)).toEqual(chat)
+      const changed = { ...occurrence, trigger: { ...trigger, text: 'Something else' } }
+      expect(await deliverBotOccurrence(runtime, changed)).toBeNull()
+      expect(runtime.deliveries.list('bot-a', ['accepted'])).toHaveLength(1)
+      expect(host.launched.size).toBe(1)
+      expect(store.usage('bot-a').wakes).toBe(1)
+    }
+  )
+
+  it.each(producers.filter(([source]) => source !== 'review'))(
+    'a %s wake taken in by a process that died before sending goes out once after restart',
+    async (source, occurrenceKey, kind) => {
+      addBot(botDefinition('bot-a'))
+      const trigger = { botId: 'bot-a', title: 'Event', text: 'Something happened', ...kind }
+      const dead = makeRuntime()
+      dead.setPaused('bot-a', true)
+      expect(await deliverBotOccurrence(dead, { occurrenceKey, source, trigger })).toBeNull()
+      const restarted = makeRuntime()
+      restarted.setPaused('bot-a', false)
+      await scheduler(restarted).tick()
+      await scheduler(restarted).tick()
+      expect(restarted.deliveries.byOccurrence('bot-a', occurrenceKey)?.state).toBe('accepted')
+      expect(host.launched.size).toBe(1)
+    }
+  )
 })
 
 describe('sleep, pause and coalescing', () => {

@@ -18,6 +18,11 @@ import type {
 } from '../../../shared/github/pull-request-refresh-types'
 import type { PRInfo } from '../../../shared/github/pull-request-types'
 import type { BotRuntime } from '../bot-runtime'
+import {
+  botOccurrenceDigest,
+  deliverBotOccurrence,
+  type BotOccurrenceRuntime
+} from '../bot-delivery-occurrence'
 import { isViewer } from './bot-pr-viewer'
 import { isLocalGitRepo } from './bot-pr-worktrees'
 
@@ -39,7 +44,7 @@ const snapshotSchema: z.ZodType<BotPRSnapshot, unknown> = z.looseObject({
 })
 
 export type BotPRChannelDeps = {
-  runtime: Pick<BotRuntime, 'store' | 'deliver' | 'resetItemCounts'>
+  runtime: Pick<BotRuntime, 'store' | 'deliver' | 'resetItemCounts'> & BotOccurrenceRuntime
   viewerLogin(): Promise<string | null>
   /** Subscribes to every PR refresh outcome; returns the unsubscribe. */
   observe?(
@@ -170,16 +175,22 @@ export class BotPRChannel {
     return true
   }
 
+  /** A PR transition is one durable delivery, keyed by its item and what it says, so a replayed
+   *  transition finds the wake it already made. */
   private async wake(bot: BotDefinition, item: BotItem, header: string): Promise<void> {
-    await this.deps.runtime.deliver({
-      botId: bot.id,
-      kind: 'pull-request',
-      askedBy: 'pull-request',
-      itemId: item.id,
-      ...(item.chatId === null ? {} : { chatId: item.chatId }),
-      title: item.title,
-      text: header,
-      rewake: false
+    await deliverBotOccurrence(this.deps.runtime, {
+      occurrenceKey: `pr:${item.id}:${botOccurrenceDigest(header)}`,
+      source: 'pull-request',
+      trigger: {
+        botId: bot.id,
+        kind: 'pull-request',
+        askedBy: 'pull-request',
+        itemId: item.id,
+        ...(item.chatId === null ? {} : { chatId: item.chatId }),
+        title: item.title,
+        text: header,
+        rewake: false
+      }
     })
   }
 }

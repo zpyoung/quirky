@@ -23,6 +23,11 @@ export const BOT_DELIVERY_SOURCES = [
   'reminder',
   'check-back',
   'channel',
+  'pull-request',
+  'review',
+  'worker-ask',
+  'owner-answer',
+  'avatar',
   'deferred',
   'legacy'
 ] as const
