@@ -1,0 +1,29 @@
+name: Mercury real owner rebuild
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'tests/tools/mercury-real-owner/**'
+      - '.github/workflows/mercury-real-owner-rebuild.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mercury-real-owner-rebuild-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  rebuild:
+    name: pinned gateway rebuilds from source to the same digests
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Rebuild the pinned fork commit and check every digest
+        shell: bash
+        run: tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" rebuild

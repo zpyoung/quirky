@@ -1,0 +1,140 @@
+{
+  "archive": {
+    "name": "mercury-gateway-quirky-managed-0.3.0-3ad0896971c3-aarch64-apple-darwin.tar.gz",
+    "sha256": "a0b9b00f8fecb6b43c2afec7e9346624a142a286bc694ee7ac3e0c661398feef",
+    "size": 32791561
+  },
+  "binary": {
+    "name": "hermes-gateway",
+    "sha256": "d18f9c52efc1c26169002d42216d363463807b48389ac2f3b2346fcdcb612d3b",
+    "size": 81194224
+  },
+  "buildCommand": "cargo +1.100.1 build --offline --locked --release -p hermes-gateway --bin hermes-gateway --features quirky-managed --target aarch64-apple-darwin",
+  "cargoLockSha256": "554101c9c61d51651fa8ad4283204f7df2642ad3728c833618135701fbcc5f8d",
+  "eligibleForSigning": true,
+  "features": [
+    "quirky-managed",
+    "reliquary"
+  ],
+  "files": [
+    {
+      "name": "DIVERGENCES.md",
+      "sha256": "b418aa0063bb586f4af978b06ac9f8069ee00bc9864068f2cb17b428645f2865",
+      "size": 5036
+    },
+    {
+      "name": "LICENSE",
+      "sha256": "b78df26330f705aa755025704bace4bbfe99d23dc18178647ff3606e99b8ca0e",
+      "size": 1065
+    },
+    {
+      "name": "LICENSE-HERMES-AGENT",
+      "sha256": "a849f54e0649311d883ac77e82dcd79b9e6fa31d181e7fae169c030cf53fde5e",
+      "size": 1115
+    },
+    {
+      "name": "LODESTONE-LICENSE",
+      "sha256": "0649604c82dd569756902d94b154029cd1a6157c89693f73ecdc386770dc555f",
+      "size": 1072
+    },
+    {
+      "name": "RELIQUARY-MPL-2.0",
+      "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+      "size": 16726
+    },
+    {
+      "name": "RELIQUARY-NOTICE",
+      "sha256": "d7878946e35b4e5a5cfc7d1c5e4da1bf46968aba0f7b87517e6cc1e1e2cf51e6",
+      "size": 1255
+    },
+    {
+      "name": "SOURCE-OFFER",
+      "sha256": "02754d833fc0e7dcfac003cddf5b0f1f7d30db3d6775da6c2bf76b33e60c6d0e",
+      "size": 7883
+    },
+    {
+      "name": "THIRD-PARTY-NOTICES",
+      "sha256": "4774ce59c6225f22df7b69d38076e8f8e7b57e3bb957a829540b871fed432c8b",
+      "size": 3852845
+    },
+    {
+      "name": "hermes-gateway",
+      "sha256": "d18f9c52efc1c26169002d42216d363463807b48389ac2f3b2346fcdcb612d3b",
+      "size": 81194224
+    }
+  ],
+  "fork": {
+    "repository": "zpyoung/mercury-hermes-rust-rewrite",
+    "sha": "3ad0896971c384471c4407f20d90213875b61f76"
+  },
+  "minimumQuirkyBuild": "2026.1212.0",
+  "name": "mercury-gateway-quirky-managed",
+  "nativeLibraries": {
+    "dynamic": [
+      "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+      "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libiconv.2.dylib"
+    ],
+    "static": [
+      {
+        "crate": "libsqlite3-sys",
+        "links": "sqlite3",
+        "version": "0.40.0"
+      },
+      {
+        "crate": "rayon-core",
+        "links": "rayon-core",
+        "version": "1.13.0"
+      },
+      {
+        "crate": "ring",
+        "links": "ring_core_0_17_14_",
+        "version": "0.17.14"
+      }
+    ]
+  },
+  "profile": "release",
+  "profileSchema": {
+    "max": 1,
+    "min": 1
+  },
+  "runtimeAuthorization": {
+    "contract": "execution-policy-v1",
+    "methods": [
+      "session.policy.bind",
+      "session.policy.get",
+      "session.policy.revoke"
+    ],
+    "required": true,
+    "supportedVersions": [
+      1
+    ]
+  },
+  "rust": {
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  },
+  "schemaVersion": 1,
+  "sourceDateEpoch": 1797128610,
+  "target": "aarch64-apple-darwin",
+  "thirdPartyCrates": 448,
+  "unsupportedCapabilities": [
+    "python_plugins",
+    "python_memory",
+    "python_cron_scripts",
+    "python_host_discovery",
+    "plugin_auto_update",
+    "plugin_catalog",
+    "python_execution"
+  ],
+  "upstream": {
+    "repository": "itsflownium/mercury-hermes-rust-rewrite",
+    "sha": "cda9167e28368f1bad57dbb8a8d123897c94ff51"
+  },
+  "version": "0.3.0",
+  "wireContract": {
+    "name": "hermes-gateway-v1",
+    "version": "0.3.0"
+  }
+}
