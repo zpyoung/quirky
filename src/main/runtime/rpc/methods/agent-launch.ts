@@ -57,6 +57,27 @@ import {
 } from '../../../../shared/rpc-contract/agent-launch-params'
 import { isChatProviderAgent } from '../../../../shared/chat-provider'
 import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { noteAgentWorkerLaunch } from './agent-worker-control'
+
+/** Every launch is noted on the host that ran it, so only its caller may later claim the worker. */
+function noted(
+  context: RpcContext,
+  wire: Pick<AgentLaunchWireParams, 'agent' | 'workerOrigin'>,
+  result: AgentLaunchResult
+): AgentLaunchResult {
+  try {
+    return noteAgentWorkerLaunch(
+      context,
+      result,
+      isTuiAgent(wire.agent) ? wire.agent : null,
+      wire.workerOrigin
+    )
+  } catch {
+    console.warn('[agent-launch] Could not note a launched worker')
+    return result
+  }
+}
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import {
   agentLaunchFailureCode,
@@ -386,7 +407,9 @@ export const AGENT_LAUNCH_METHODS = [
       assertAgentLaunchTargetAuthorized(wire.target, context)
       assertRpcLaunchPermissionMode(context, wire.sessionOptions?.permissionMode)
       if (!wire.operationId) {
-        return runLegacyAgentLaunch(resolveChatLaunchEngine(wire, context.runtime), context)
+        return runLegacyAgentLaunch(resolveChatLaunchEngine(wire, context.runtime), context).then(
+          (result) => noted(context, wire, result)
+        )
       }
       return runReplaySafeAgentLaunch(
         {
@@ -394,15 +417,18 @@ export const AGENT_LAUNCH_METHODS = [
           operationId: wire.operationId
         },
         context
-      ).catch((error: unknown) => {
-        // Preserve the original error contract for callers of the optional-identity method.
-        if (error instanceof AgentLaunchExecutionError) {
-          throw error.cause instanceof AgentLaunchTabClosedError
-            ? agentLaunchTabClosedAnswer(context)
-            : error.cause
+      ).then(
+        (result) => noted(context, wire, result),
+        (error: unknown) => {
+          // Preserve the original error contract for callers of the optional-identity method.
+          if (error instanceof AgentLaunchExecutionError) {
+            throw error.cause instanceof AgentLaunchTabClosedError
+              ? agentLaunchTabClosedAnswer(context)
+              : error.cause
+          }
+          throw error
         }
-        throw error
-      })
+      )
     }
   })
 ]

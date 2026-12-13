@@ -4,13 +4,25 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
-export type FakeModelRequest = { scenario: string | null; afterTool: boolean; toolResult: string }
+export type FakeModelRequest = {
+  scenario: string | null
+  afterTool: boolean
+  toolResult: string
+  /** The newest user message as the owner sent it, which is where it appends recalled notes. */
+  userText: string
+  /** The names of the tools the owner offered on this request. */
+  tools: string[]
+}
 
 type Message = { role?: unknown; content?: unknown }
 
 export class FakeMercuryModel {
   readonly requests: FakeModelRequest[] = []
   private readonly hung: ServerResponse[] = []
+  private readonly holds = new Map<
+    string,
+    { held: { entry: FakeModelRequest; response: ServerResponse } | null }
+  >()
   private readonly scripted = new Map<string, { name: string; args: unknown }>()
   private server: Server | null = null
   baseUrl = ''
@@ -24,10 +36,36 @@ export class FakeMercuryModel {
     return this
   }
 
-  /** Ends every reply the `slow` scenario left open. */
+  /** Ends every reply the `slow` scenario left open, and every held one. */
   releaseHung(): void {
     for (const response of this.hung.splice(0)) {
       response.destroy()
+    }
+    for (const hold of this.holds.values()) {
+      hold.held?.response.destroy()
+    }
+    this.holds.clear()
+  }
+
+  /**
+   * Keeps the next request of `scenario` waiting, so whatever made it is still running, until
+   * `release` answers it as scripted. Its request counts the moment it arrives.
+   */
+  hold(scenario: string): { arrived(): boolean; release(): void } {
+    const hold: { held: { entry: FakeModelRequest; response: ServerResponse } | null } = {
+      held: null
+    }
+    this.holds.set(scenario, hold)
+    return {
+      arrived: () => hold.held !== null,
+      release: () => {
+        if (this.holds.get(scenario) === hold) {
+          this.holds.delete(scenario)
+        }
+        if (hold.held !== null && !hold.held.response.destroyed) {
+          this.reply(hold.held.entry, hold.held.response)
+        }
+      }
     }
   }
 
@@ -70,9 +108,16 @@ export class FakeMercuryModel {
       const entry: FakeModelRequest = {
         scenario,
         afterTool: last?.role === 'tool',
-        toolResult: last?.role === 'tool' ? contentText(last.content) : ''
+        toolResult: last?.role === 'tool' ? contentText(last.content) : '',
+        userText: contentText(user?.content),
+        tools: readToolNames(body)
       }
       this.requests.push(entry)
+      const hold = scenario === null ? undefined : this.holds.get(scenario)
+      if (hold !== undefined && hold.held === null) {
+        hold.held = { entry, response }
+        return
+      }
       this.reply(entry, response)
     })
   }
@@ -116,6 +161,24 @@ export class FakeMercuryModel {
         }
       }
     }
+  }
+}
+
+function readToolNames(body: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const tools =
+      typeof parsed === 'object' && parsed !== null && 'tools' in parsed ? parsed.tools : null
+    return Array.isArray(tools)
+      ? tools.flatMap((tool: unknown) => {
+          const fn =
+            typeof tool === 'object' && tool !== null && 'function' in tool ? tool.function : null
+          const name = typeof fn === 'object' && fn !== null && 'name' in fn ? fn.name : null
+          return typeof name === 'string' ? [name] : []
+        })
+      : []
+  } catch {
+    return []
   }
 }
 

@@ -88,6 +88,22 @@ import {
   workstreamUpdateSettingsParams
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
+import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
+import {
+  MercuryLearningSetOptInParams,
+  MercuryLearningSetRecallParams,
+  MercuryLearningTargetParams,
+  MercuryNoteAddParams,
+  MercuryNoteCorrectParams,
+  MercuryNoteForgetParams,
+  MercuryNotesListParams,
+  MercurySkillDecideParams,
+  MercurySkillEditParams,
+  MercurySkillHistoryParams,
+  MercurySkillRestoreParams,
+  MercurySkillReviewParams,
+  MercurySkillShareParams
+} from '../mercury-learning'
 import {
   MercuryProfilesConsentParams,
   MercuryProfilesListParams,
@@ -172,6 +188,7 @@ import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
+import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -222,6 +239,9 @@ import {
   AvatarSetEnabledParams
 } from './avatar-params'
 import {
+  BotsAssignParams,
+  BotsAssignmentActionParams,
+  BotsAssignmentsParams,
   BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
@@ -1031,6 +1051,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launchReplay': AgentLaunchReplay,
   'agent.send': AgentSendParams,
   'agent.wait': AgentWaitParams,
+  'agent.workerClaim': AgentWorkerClaimParams,
+  'agent.workerState': AgentWorkerControlParams,
+  'agent.workerStop': AgentWorkerControlParams,
   'agentCliUpdate.check': null,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentMention.list': AgentMentionListParams,
@@ -1168,6 +1191,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.assign': BotsAssignParams,
+  'bots.assignmentAction': BotsAssignmentActionParams,
+  'bots.assignments': BotsAssignmentsParams,
   'bots.chats': BotsChatsParams,
   'bots.create': BotsCreateParams,
   'bots.delete': BotsDeleteParams,
@@ -1699,6 +1725,24 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
   'mcpServers.setWorkspaces': McpServerSetWorkspaces,
   'mcpServers.update': McpServerUpdate,
+  'mercuryChanges.list': MercuryChangesListParams,
+  'mercuryChanges.restore': MercuryChangesProposalParams,
+  'mercuryChanges.retry': MercuryChangesProposalParams,
+  'mercuryLearning.noteAdd': MercuryNoteAddParams,
+  'mercuryLearning.noteCorrect': MercuryNoteCorrectParams,
+  'mercuryLearning.noteForget': MercuryNoteForgetParams,
+  'mercuryLearning.notesExport': MercuryLearningTargetParams,
+  'mercuryLearning.notesList': MercuryNotesListParams,
+  'mercuryLearning.setOptIn': MercuryLearningSetOptInParams,
+  'mercuryLearning.setRecall': MercuryLearningSetRecallParams,
+  'mercuryLearning.skillDecide': MercurySkillDecideParams,
+  'mercuryLearning.skillEdit': MercurySkillEditParams,
+  'mercuryLearning.skillHistory': MercurySkillHistoryParams,
+  'mercuryLearning.skillRestore': MercurySkillRestoreParams,
+  'mercuryLearning.skillReview': MercurySkillReviewParams,
+  'mercuryLearning.skillReviews': MercuryLearningTargetParams,
+  'mercuryLearning.skillShare': MercurySkillShareParams,
+  'mercuryLearning.status': MercuryLearningTargetParams,
   'mercuryProfiles.clearCredential': MercuryProfilesTargetParams,
   'mercuryProfiles.list': MercuryProfilesListParams,
   'mercuryProfiles.migrationPreview': MercuryProfilesTargetParams,

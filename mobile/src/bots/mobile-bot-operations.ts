@@ -9,6 +9,10 @@ import {
   botWaitSchema
 } from '../../../src/shared/bots/bot-schema'
 import { BOT_DELIVERY_STATES } from '../../../src/shared/bots/bot-delivery-types'
+import {
+  BOT_ASSIGNMENT_BLOCKERS,
+  BOT_ASSIGNMENT_STATES
+} from '../../../src/shared/bots/bot-assignment-types'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
@@ -69,6 +73,33 @@ export const mobileBotGet = botOperation(
 
 export const mobileBotDelivery = botOperation('bots.delivery', z.object({ ok: z.boolean() }))
 
+const botAssignmentViewSchema = z.looseObject({
+  assignmentId: z.string(),
+  parentAssignmentId: z.string().nullable(),
+  title: z.string(),
+  kind: z.string(),
+  state: z.enum(BOT_ASSIGNMENT_STATES),
+  depth: z.number(),
+  attempt: z.number(),
+  // a blocker a newer host adds reads as its code
+  blockers: z.array(z.union([z.enum(BOT_ASSIGNMENT_BLOCKERS), z.string()])),
+  budgetRef: z.string().nullable(),
+  usage: z.object({ turns: z.number(), rewakes: z.number() }),
+  cancelReason: z.string().nullable(),
+  createdAt: z.number()
+})
+export type MobileBotAssignment = z.infer<typeof botAssignmentViewSchema>
+
+export const mobileBotAssignments = botOperation(
+  'bots.assignments',
+  z.object({ assignments: z.array(botAssignmentViewSchema) })
+)
+
+export const mobileBotAssignmentAction = botOperation(
+  'bots.assignmentAction',
+  z.object({ ok: z.boolean() })
+)
+
 export const mobileBotItem = botOperation(
   'bots.item',
   z.object({
@@ -125,4 +156,41 @@ export const mobileMercurySpendSummary = botOperation(
       z.looseObject({ profileKey: z.string(), periods: z.array(spendPeriodSchema) })
     )
   })
+)
+const mercuryChangeItemSchema = z.looseObject({
+  proposalId: z.string(),
+  key: z.string().nullable(),
+  summary: z.string(),
+  status: z.string(),
+  resource: z.looseObject({ kind: z.string(), id: z.string() }),
+  change: z.array(z.string()),
+  reason: z.string().nullable(),
+  canRetry: z.boolean(),
+  canRestore: z.boolean()
+})
+
+export const mobileMercuryChangesList = botOperation(
+  'mercuryChanges.list',
+  z.looseObject({
+    entries: z.array(
+      z.looseObject({
+        id: z.string(),
+        kind: z.string(),
+        title: z.string(),
+        status: z.string(),
+        createdAt: z.number(),
+        items: z.array(mercuryChangeItemSchema)
+      })
+    )
+  })
+)
+
+export const mobileMercuryChangesRetry = botOperation(
+  'mercuryChanges.retry',
+  z.looseObject({ proposalId: z.string() })
+)
+
+export const mobileMercuryChangesRestore = botOperation(
+  'mercuryChanges.restore',
+  z.looseObject({ proposalId: z.string() })
 )

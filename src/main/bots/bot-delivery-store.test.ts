@@ -30,7 +30,10 @@ function legacyDatabase(directory: string): void {
   const database = new BotDatabase(directory)
   const db = database.connection()
   db.exec(
-    `DROP INDEX bot_deliveries_lane; DROP INDEX bot_deliveries_due; DROP TABLE bot_deliveries;`
+    `DROP INDEX bot_deliveries_lane; DROP INDEX bot_deliveries_due; DROP TABLE bot_deliveries;
+     DROP TABLE bot_assignment_wakes; DROP TABLE bot_assignment_workers;
+     DROP TABLE bot_assignment_evidence; DROP TABLE bot_assignment_results;
+     DROP TABLE bot_assignments;`
   )
   const set = db.prepare('INSERT INTO bot_settings (key, value_json) VALUES (?, ?)')
   set.run(

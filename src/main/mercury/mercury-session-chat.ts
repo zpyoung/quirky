@@ -12,6 +12,7 @@ import {
   type MercuryLive,
   type MercurySubmitOutcome
 } from './mercury-chat-contract'
+import { MercuryChatGrantFence } from './mercury-chat-grant-fence'
 import { bindMercuryChatPolicy } from './mercury-chat-policy'
 import {
   MercuryChatProjection,
@@ -49,6 +50,7 @@ export {
   type MercurySubmitOutcome
 } from './mercury-chat-contract'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
+import { mercuryProjectFor } from '../mercury-learning/mercury-project-binding'
 
 const MAX_ATTACH_BACKLOG = 4096
 const CURSOR_FLUSH_MS = 250
@@ -67,6 +69,28 @@ export class MercuryChat {
   private cursorTimer: ReturnType<typeof setTimeout> | null = null
   private saving: Promise<void> = Promise.resolve()
   private fenced: string | null = null
+  private readonly grants = new MercuryChatGrantFence({
+    bound: () => {
+      const live = this.host.current()
+      const sessionId = this.record.sessionId
+      return live && this.attachedOn === live.token && this.policy && sessionId
+        ? { live, sessionId, policy: this.policy }
+        : null
+    },
+    bindNow: async (live, sessionId, floor) => {
+      const plan = await this.planBind(live, sessionId)
+      // a planned grant's revision is fixed by its registered digest and already rises per bind
+      const grant =
+        plan === null && this.host.grant.revision <= floor
+          ? { ...this.host.grant, revision: floor + 1 }
+          : this.host.grant
+      return bindMercuryChatPolicy(live, grant, sessionId, plan)
+    },
+    adopt: (policy) => {
+      this.policy = policy
+    },
+    revokeTools: () => this.host.revokeTools?.(this.chatKey) ?? Promise.resolve()
+  })
 
   constructor(
     readonly chatKey: string,
@@ -207,16 +231,34 @@ export class MercuryChat {
     }
   }
 
-  submit(
+  async submit(
     text: string,
     options: { queue?: boolean; submissionId?: string; spend?: MercurySubmissionSpend } = {}
   ): Promise<MercurySubmitOutcome> {
+    await this.grants.settled()
     return this.submissions.submit(text, options)
+  }
+
+  /**
+   * Takes this chat's bound grants back on the owner at once and binds what its grant sources
+   * give now, before any further send; a bind already under way is taken back when it lands. A
+   * failed revocation closes the connection, which ends every binding on it.
+   */
+  async revokeGrants(reason: string): Promise<void> {
+    try {
+      await this.grants.revoke(reason)
+    } catch (error) {
+      this.markUnavailable(
+        error instanceof MercuryChatUnavailableError ? error.reason : 'policy_revoke_failed'
+      )
+      throw error
+    }
   }
 
   /** Asks the owner again about a send whose answer was lost. It goes out again, under its own
    *  id, only if it never left this process; otherwise MercuryUnconfirmedSendError. */
-  retrySubmission(submissionId: string, text: string): Promise<MercurySubmitOutcome> {
+  async retrySubmission(submissionId: string, text: string): Promise<MercurySubmitOutcome> {
+    await this.grants.settled()
     return this.submissions.retry(submissionId, text)
   }
 
@@ -267,12 +309,7 @@ export class MercuryChat {
         ...(cursor ? { last_sequence: cursor.lastSequence, replay_epoch: cursor.replayEpoch } : {})
       })
       this.adoptSnapshot(sessionId, snapshot, cursor)
-      this.policy = await bindMercuryChatPolicy(
-        live,
-        this.host.grant,
-        sessionId,
-        await this.planBind(live, sessionId)
-      )
+      this.policy = await this.grants.bind(live, sessionId)
       this.attachedOn = live.token
       const held = this.backlog ?? []
       this.backlog = null
@@ -311,12 +348,16 @@ export class MercuryChat {
     if (this.record.sessionId) {
       return this.record.sessionId
     }
+    const projectId = this.record.cwd
+      ? await mercuryProjectFor(live.connection, this.record.cwd)
+      : null
     // the stable request id makes a create whose answer was lost return the same session
     const created = await live.connection.request('session.create', {
       request_id: this.record.createRequestId,
       source: 'gui',
       title: this.record.title,
-      ...(this.record.cwd ? { cwd: this.record.cwd } : {})
+      ...(this.record.cwd ? { cwd: this.record.cwd } : {}),
+      ...(projectId ? { project_id: projectId } : {})
     })
     const sessionId = typeof created.session_id === 'string' ? created.session_id : null
     if (!sessionId) {
@@ -427,7 +468,14 @@ export class MercuryChat {
   private async onPolicyReport(report: unknown): Promise<void> {
     const read = readMercuryPolicyReport(report)
     const live = this.host.current()
-    if (read.state === 'active' || !live || !this.policy || this.attachedOn !== live.token) {
+    if (
+      read.state === 'active' ||
+      // a report on a revision this chat has since replaced, such as one it revoked itself
+      (read.revision !== null && read.revision !== this.policy?.revision) ||
+      !live ||
+      !this.policy ||
+      this.attachedOn !== live.token
+    ) {
       return
     }
     if (read.state === 'revoked') {
@@ -436,13 +484,7 @@ export class MercuryChat {
     }
     // a configuration or tool refresh invalidates the binding until the host binds it again
     try {
-      const sessionId = this.requireSessionId()
-      this.policy = await bindMercuryChatPolicy(
-        live,
-        this.host.grant,
-        sessionId,
-        await this.planBind(live, sessionId)
-      )
+      this.policy = await this.grants.bind(live, this.requireSessionId())
     } catch (error) {
       this.markUnavailable(
         error instanceof MercuryChatUnavailableError ? error.reason : 'policy_unavailable'

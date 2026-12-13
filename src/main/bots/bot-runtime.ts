@@ -2,7 +2,8 @@ import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import {
   BOT_OPEN_ITEM_STATUSES,
   type BotDefinition,
-  type BotItem
+  type BotItem,
+  type BotSchedule
 } from '../../shared/bots/bot-types'
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
@@ -10,6 +11,7 @@ import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
 import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
+import type { BotWorkerLinks } from './bot-worker-launch'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
 export type { BotTrigger } from './bot-trigger-queue'
@@ -19,6 +21,8 @@ export type { BotTrigger } from './bot-trigger-queue'
  * make to a bot's definition, schedule and memory, pause, item closes and delete.
  */
 export class BotRuntime extends BotChats {
+  /** Durable assignments, told about each worker a bot launches; bound by the registration. */
+  assignments: BotWorkerLinks | null = null
   private readonly deleting = new Set<string>()
   private gatedBotRecords: boolean | null = null
   private purging: Promise<void> | undefined
@@ -370,20 +374,47 @@ export class BotRuntime extends BotChats {
     return next
   }
 
-  clearSchedule(botId: string): BotDefinition | null {
+  /**
+   * Sets a schedule that waits for your confirmation; nothing fires until you confirm it. `guard`
+   * sees the stored bot between this read and the save, and a throw from it writes nothing.
+   */
+  proposeSchedule(
+    botId: string,
+    schedule: Pick<BotSchedule, 'rrule' | 'timezone' | 'summary'> | null,
+    record: Record<string, unknown> = {},
+    guard?: (bot: BotDefinition) => void
+  ): BotDefinition | null {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
       return null
     }
-    const next: BotDefinition = { ...bot, schedule: null, updatedAt: this.now() }
+    guard?.(bot)
+    const next: BotDefinition = {
+      ...bot,
+      schedule: schedule === null ? null : { ...schedule, confirmedAt: null, nextRunAt: null },
+      updatedAt: this.now()
+    }
     this.deps.store.saveBot(next)
+    this.deps.avatar.logUpdate(botId, {
+      event: schedule === null ? 'schedule-cleared' : 'schedule-proposed',
+      ...(schedule === null ? {} : { rrule: schedule.rrule, summary: schedule.summary }),
+      ...record
+    })
     return next
+  }
+
+  clearSchedule(botId: string): BotDefinition | null {
+    return this.proposeSchedule(botId, null, { by: 'owner' })
   }
 
   // definition lifecycle
 
-  /** Creates a bot you confirmed and starts its Home chat, which opens on the first screen. */
+  /**
+   * Creates a bot you confirmed and starts its Home chat, which opens on the first screen. A
+   * reviewed proposal passes the id it showed you, so a resumed apply finds the same bot.
+   */
   async create(input: {
+    id?: string
     name: string
     instructions: string
     channels: BotDefinition['channels']
@@ -393,7 +424,7 @@ export class BotRuntime extends BotChats {
   }): Promise<BotDefinition> {
     const at = this.now()
     const bot: BotDefinition = {
-      id: createTimeOrderedId('bot_', at),
+      id: input.id ?? createTimeOrderedId('bot_', at),
       name: input.name,
       instructions: input.instructions,
       channels: input.channels,

@@ -299,12 +299,13 @@ export class BotStore extends BotWorkerStore {
 
   // items
 
-  /** Opens an item with the bot's next number. */
+  /** Opens an item with the bot's next number; `notes` join its activity in the same write. */
   openItem(
     input: Pick<
       BotItem,
       'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId' | 'reviewSource' | 'prKey'
-    >
+    >,
+    notes: readonly string[] = []
   ): BotItem {
     return this.database.write((db) => {
       const at = this.now()
@@ -331,6 +332,9 @@ export class BotStore extends BotWorkerStore {
       }
       this.saveItem(item)
       this.addActivity(item.id, 'opened', item.title)
+      for (const note of notes) {
+        this.addActivity(item.id, 'note', note)
+      }
       return item
     })
   }

@@ -23,6 +23,7 @@ import { useFocusedWorkstreamId } from './workstream-activity-item'
 import { activateWorkspaceKey, CONTEXT_DOCS, openDoc } from './workstream-context-docs'
 import { openWorkstreamSession } from './workstream-session-navigation'
 import { WorkstreamTodos, type WorkstreamTodoOwner } from './WorkstreamTodos'
+import { BotAssignmentTree } from '../bots/BotAssignmentTree'
 import { WorkstreamPermissionSwitches } from './WorkstreamPermissionSwitches'
 
 const NO_SESSIONS: readonly WorkstreamMemberSession[] = []
@@ -410,6 +411,11 @@ export default function WorkstreamPanel(): React.JSX.Element {
       <WorkstreamHeader workstream={workstream} liveWorkerCount={liveWorkerCount} />
       <WorkstreamTodos workstreamId={workstream.id} todos={workstream.todos} owners={owners} />
       <WorkstreamSessions workstream={workstream} sessions={sessions} />
+      <BotAssignmentTree
+        scope={{ workstreamId: workstream.id }}
+        testId="workstream-assignments"
+        className="px-3 py-2 text-xs"
+      />
       <WorkstreamContext workstream={workstream} />
       <div className="px-3 py-3">
         <Button

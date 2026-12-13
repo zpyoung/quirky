@@ -1,10 +1,11 @@
 // Proves an unpacked Mercury release is the signed one its manifest names before Quirky publishes
 // or launches it: exact file set and digests, Apple signature identity, and the execution policy
-// the binary itself reports.
+// and refused capabilities the binary itself reports.
 
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@quirky/process-host'
+import { z } from 'zod'
 import {
   MERCURY_EXECUTION_POLICY_CONTRACT,
   MERCURY_EXECUTION_POLICY_VERSION
@@ -131,8 +132,8 @@ export async function verifyMercurySignature(
   }
 }
 
-/** `--build-info` must report the execution policy the manifest declares, run with no inherited
- *  environment so no credential or Python lookup reaches it. */
+/** `--build-info` must report the execution policy and the refused capabilities the manifest
+ *  declares, run with no inherited environment so no credential or Python lookup reaches it. */
 export async function probeMercuryBuildInfo(
   binary: string,
   manifest: MercuryManifest,
@@ -149,10 +150,11 @@ export async function probeMercuryBuildInfo(
     signal
   })
   signal.throwIfAborted()
-  const reported = result.code === 0 && !result.timedOut ? parseAuthorization(result.stdout) : null
+  const reported = result.code === 0 && !result.timedOut ? parseBuildInfo(result.stdout) : null
   const declared = manifest.runtimeAuthorization
   if (
     !reported ||
+    !sameMembers(reported.unsupportedCapabilities, manifest.unsupportedCapabilities) ||
     reported.contract !== declared.contract ||
     reported.contract !== MERCURY_EXECUTION_POLICY_CONTRACT ||
     reported.required !== true ||
@@ -162,33 +164,52 @@ export async function probeMercuryBuildInfo(
   ) {
     throw new MercuryVerificationError(
       'build-info',
-      'Mercury does not report the execution policy its signed manifest declares.'
+      'Mercury does not report the execution policy and refusals its signed manifest declares.'
     )
   }
 }
 
-function parseAuthorization(
-  stdout: string
-): { contract: unknown; required: unknown; supportedVersions: number[] } | null {
+function sameMembers(left: readonly string[] | null, right: readonly string[]): boolean {
+  return (
+    left !== null &&
+    left.length === right.length &&
+    JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())
+  )
+}
+
+const BuildInfoSchema = z.object({
+  authorization: z.object({
+    contract: z.unknown(),
+    required: z.unknown(),
+    supported_versions: z.array(z.unknown()).catch([])
+  }),
+  unsupported_capabilities: z.array(z.string()).nullable().catch(null)
+})
+
+function parseBuildInfo(stdout: string): {
+  contract: unknown
+  required: unknown
+  supportedVersions: number[]
+  unsupportedCapabilities: string[] | null
+} | null {
+  let info: unknown
   try {
-    const info: unknown = JSON.parse(stdout)
-    if (typeof info !== 'object' || info === null || !('authorization' in info)) {
-      return null
-    }
-    const { authorization } = info
-    if (typeof authorization !== 'object' || authorization === null) {
-      return null
-    }
-    const versions = 'supported_versions' in authorization ? authorization.supported_versions : null
-    return {
-      contract: 'contract' in authorization ? authorization.contract : null,
-      required: 'required' in authorization ? authorization.required : null,
-      supportedVersions: Array.isArray(versions)
-        ? versions.filter((v): v is number => Number.isInteger(v))
-        : []
-    }
+    info = JSON.parse(stdout)
   } catch {
     return null
+  }
+  const parsed = BuildInfoSchema.safeParse(info)
+  if (!parsed.success) {
+    return null
+  }
+  const { authorization, unsupported_capabilities } = parsed.data
+  return {
+    contract: authorization.contract,
+    required: authorization.required,
+    supportedVersions: authorization.supported_versions.filter((v): v is number =>
+      Number.isInteger(v)
+    ),
+    unsupportedCapabilities: unsupported_capabilities
   }
 }
 

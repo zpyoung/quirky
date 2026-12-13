@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 8
+export const BOT_DATABASE_SCHEMA_VERSION = 9
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -271,6 +271,90 @@ WHERE substr(s.key, 1, 6) = 'queue:'
 DELETE FROM bot_settings WHERE substr(key, 1, 6) = 'queue:';
 `
 
+// Assignments on bot items: one row per stable ID, its single accepted result, commit-bound
+// evidence, the workers each attempt launched, and the wakes owed, all written with the change.
+const BOT_SCHEMA_V9_SQL = `
+CREATE TABLE bot_assignments (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  item_id TEXT NOT NULL UNIQUE,
+  parent_id TEXT NULL,
+  root_id TEXT NOT NULL,
+  depth INTEGER NOT NULL CHECK (depth >= 0),
+  workstream_id TEXT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'done', 'canceled')),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  attempt INTEGER NOT NULL DEFAULT 1 CHECK (attempt >= 1),
+  input_hash TEXT NOT NULL,
+  assignment_json TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL,
+  CHECK ((parent_id IS NULL) = (depth = 0))
+);
+CREATE INDEX bot_assignments_parent ON bot_assignments (parent_id);
+CREATE INDEX bot_assignments_root ON bot_assignments (root_id);
+CREATE INDEX bot_assignments_bot ON bot_assignments (bot_id, state);
+CREATE INDEX bot_assignments_workstream ON bot_assignments (workstream_id)
+  WHERE workstream_id IS NOT NULL;
+CREATE TABLE bot_assignment_results (
+  assignment_id TEXT NOT NULL,
+  result_id TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  input_hash TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('accepted', 'superseded')),
+  result_json TEXT NOT NULL,
+  at_ms INTEGER NOT NULL,
+  PRIMARY KEY (assignment_id, result_id)
+);
+CREATE UNIQUE INDEX bot_assignment_results_accepted ON bot_assignment_results (assignment_id)
+  WHERE state = 'accepted';
+CREATE TABLE bot_assignment_evidence (
+  id TEXT PRIMARY KEY,
+  assignment_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('reproduction', 'review', 'checks', 'monitor')),
+  commit_sha TEXT NULL,
+  verdict TEXT NOT NULL CHECK (verdict IN ('pass', 'fail')),
+  state TEXT NOT NULL CHECK (state IN ('valid', 'stale')),
+  evidence_json TEXT NOT NULL,
+  at_ms INTEGER NOT NULL
+);
+CREATE INDEX bot_assignment_evidence_assignment ON bot_assignment_evidence (assignment_id, kind);
+CREATE TABLE bot_assignment_workers (
+  assignment_id TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  host_id TEXT NOT NULL,
+  pane_key TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('structured', 'terminal')),
+  session_id TEXT NULL,
+  worktree_id TEXT NOT NULL,
+  launch_handle TEXT NULL,
+  launcher_session_id TEXT NULL,
+  launch_proof TEXT NULL,
+  claim_token TEXT NULL,
+  pty_id TEXT NULL,
+  agent TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN
+    ('live', 'disconnected', 'unverifiable', 'stopping', 'stopped', 'stop-failed')),
+  reason TEXT NULL,
+  stop_attempts INTEGER NOT NULL DEFAULT 0,
+  linked_ms INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL,
+  PRIMARY KEY (assignment_id, attempt, host_id, pane_key),
+  CHECK ((kind = 'structured') = (session_id IS NOT NULL))
+);
+CREATE INDEX bot_assignment_workers_state ON bot_assignment_workers (state);
+CREATE TABLE bot_assignment_wakes (
+  occurrence_key TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  assignment_id TEXT NOT NULL,
+  trigger_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'dropped')),
+  created_ms INTEGER NOT NULL,
+  PRIMARY KEY (bot_id, occurrence_key)
+);
+CREATE INDEX bot_assignment_wakes_pending ON bot_assignment_wakes (state, created_ms);
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -294,7 +378,8 @@ export class BotDatabase {
         BOT_SCHEMA_V5_SQL,
         BOT_SCHEMA_V6_SQL,
         BOT_SCHEMA_V7_SQL,
-        BOT_SCHEMA_V8_SQL
+        BOT_SCHEMA_V8_SQL,
+        BOT_SCHEMA_V9_SQL
       ],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',

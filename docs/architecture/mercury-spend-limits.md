@@ -17,9 +17,12 @@ actually guarantees.
   its long-prompt tier. Server tools, documents and fast mode have no byte bound, so the relay refuses
   them outright.
 - **Hard limits need a metering owner.** An owner that advertises `quirky-spend-grant-v1` in hard
-  mode names the admission behind every call (`__fixtures__/spend-grant-v1.json`). The pinned
-  release doesn't yet. Until it does, only turns you send run, one at a time per profile, and each
-  call still reserves against your limits. Settings shows which mode a profile is in.
+  mode names the admission behind every call (`__fixtures__/spend-grant-v1.json`). Quirky reads the
+  mode from the runtime the owner's lease negotiated, never from the advertised name alone, and
+  refuses an owner whose budget description contradicts it. An owner in mode off, or without the
+  contract, runs only turns you send, one at a time per profile, and each call still reserves
+  against your limits. The pinned release doesn't meter yet. Settings shows which mode a profile is
+  in.
 
 ## How one call is metered
 

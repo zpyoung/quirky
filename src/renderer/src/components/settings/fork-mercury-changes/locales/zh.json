@@ -1,0 +1,35 @@
+{
+  "components": {
+    "mercury-changes": {
+      "status": {
+        "applied": "已应用",
+        "pending": "等待你的回复",
+        "applying": "正在应用",
+        "stale": "提议后已更改",
+        "refused": "Quirky 已拒绝",
+        "failed": "失败",
+        "partial": "部分应用",
+        "rejected": "已拒绝",
+        "expired": "已过期",
+        "skipped": "已跳过"
+      },
+      "resource": {
+        "bot": "机器人 {{id}}",
+        "pipeline": "管道 {{id}}",
+        "automation": "自动化",
+        "settings": "设置",
+        "assignment": "机器人任务"
+      },
+      "hideChange": "隐藏更改",
+      "showChange": "显示更改",
+      "retry": "重试",
+      "restore": "恢复",
+      "proposedByBot": "由机器人提议",
+      "proposedByAvatar": "由化身提议",
+      "kept": "保持原样：{{list}}",
+      "title": "Mercury 更改",
+      "hint": "Mercury 提议的内容及其结果。在你批准确切的更改之前，什么都不会改变；重试或恢复时会再次询问你。",
+      "empty": "还没有任何提议。"
+    }
+  }
+}

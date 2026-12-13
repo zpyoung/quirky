@@ -1,9 +1,11 @@
 name: Mercury profiles on a real owner
 
 # Runs isolated Avatar and Bot profiles against a real owner: the profile service, the Messages
-# relay and a loopback Anthropic stand-in. The owner is the pinned, qualified unsigned build the
-# real-owner harness fetches and checks by digest. It is a protocol test input only: no secret or
-# live provider is used, nothing is signed, and the product never installs or launches it.
+# relay and a loopback Anthropic stand-in. The owner is the combined unsigned build with all nine
+# refusals, which meters every call through the relay, so the metered cases must pass on it too.
+# The real-owner harness fetches it and checks it by digest. It is a protocol test input
+# only: no secret or live provider is used, nothing is signed, and the product never installs or
+# launches it.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -11,6 +13,7 @@ on:
       - 'src/main/mercury/**'
       - 'src/main/mercury-supervisor/**'
       - 'src/shared/mercury-profiles.ts'
+      - 'src/shared/mercury-runtime.ts'
       - 'src/main/startup/main-process-quit.ts'
       - 'src/main/quirkyd/quirkyd-entry.ts'
       - 'tests/tools/mercury-real-owner/**'
@@ -27,21 +30,9 @@ concurrency:
 
 jobs:
   real-owner:
-    name: isolated profiles against the ${{ matrix.owner.name }}
+    name: isolated profiles against the combined metering gateway
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        owner:
-          # the qualified owner predates spend grants, so it runs only owner turns
-          - name: qualified gateway
-            pin: qualified-unsigned-gateway.json
-            metered: '0'
-          # the paired unsigned build meters every call; both metered cases must pass on it
-          - name: paired metering gateway
-            pin: paired-unsigned-gateway.json
-            metered: '1'
     # a rebuild from source, once the fork no longer retains the artifact, takes most of this
     timeout-minutes: 90
     steps:
@@ -58,17 +49,18 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PIN: combined-unsigned-gateway.json
         run: |
-          pin="$GITHUB_WORKSPACE/tests/tools/mercury-real-owner/${{ matrix.owner.pin }}"
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$pin"
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$PIN"
           echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
-          echo "MERCURY_REAL_GATEWAY_PIN=$pin" >> "$GITHUB_ENV"
+          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/mercury-profiles"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/mercury-profiles/digests.json"
 
       - name: Run the Mercury profile suites on Node
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         run: |
-          mkdir -p "$RUNNER_TEMP/mercury-profiles"
           pnpm exec vitest run --config config/vitest.config.ts \
             --reporter=default --reporter=json \
             --outputFile.json="$RUNNER_TEMP/mercury-profiles/results.json" \
@@ -78,26 +70,21 @@ jobs:
 
       - name: Require every real-owner case to have run and passed
         if: always()
-        env:
-          MERCURY_METERED: ${{ matrix.owner.metered }}
         run: |
           node -e '
             const report = require(process.argv[1])
             const file = report.testResults.find((entry) => entry.name.endsWith("mercury-profiles-real-gateway.test.ts"))
             const cases = file ? file.assertionResults : []
             for (const test of cases) console.log(`${test.status}: ${test.title}`)
-            // a pin whose owner does not meter skips only the cases that need one
-            const metered = process.env.MERCURY_METERED === "1"
-            const required = cases.filter((test) => metered || !test.title.startsWith("metered:"))
-            const passed = required.filter((test) => test.status === "passed").length
-            console.log(`real-owner cases passed: ${passed}/${required.length}`)
-            if (required.length === 0 || passed !== required.length) process.exit(1)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
           ' "$RUNNER_TEMP/mercury-profiles/results.json"
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mercury-profiles-evidence-${{ matrix.owner.metered == '1' && 'paired' || 'qualified' }}
+          name: mercury-profiles-evidence-combined
           path: ${{ runner.temp }}/mercury-profiles
           retention-days: 90
           if-no-files-found: warn

@@ -61,6 +61,8 @@ export const MERCURY_TOOL_REFUSAL_CODES = [
   'duplicate_proposal',
   'stale_revision',
   'proposal_closed',
+  'executable_trust',
+  'owner_only',
   'unavailable'
 ] as const
 export type MercuryToolRefusalCode = (typeof MERCURY_TOOL_REFUSAL_CODES)[number]
@@ -93,7 +95,26 @@ export type MercuryProposalPlan = {
   permissionChanges: string[]
   /** The exact diff, one line each. */
   diff: string[]
+  /** The record as this change leaves it, for later items of the same plan to plan against. */
+  projected?: Record<string, unknown>
 }
+
+/** A resource an earlier item of the same plan creates or keeps, as later items may target it. */
+export type MercuryPlannedResource = {
+  target: MercuryProposalTarget
+  /** `planned:<key>` until the item that creates it applies; the record's revision when it exists. */
+  revision: string
+  /** The record as the earlier item leaves it, for planning against. */
+  record: Record<string, unknown>
+}
+
+/** What an operation planning inside a plan can see of the plan's earlier items. */
+export type MercuryPlanContext = {
+  /** The resource the plan item `key` creates or keeps; `@key` in an id arg names it. */
+  resource(key: string): MercuryPlannedResource | null
+}
+
+export const MERCURY_PLANNED_REVISION_PREFIX = 'planned:'
 
 /** The write boundary's answer. Stale means the record moved since the base revision. */
 export type MercuryApplyResult =
@@ -114,21 +135,51 @@ export type MercuryProposalOperation = {
   args: z.ZodType<Record<string, unknown>>
   /** Fields only owner UI changes; a request naming one is refused before it is parsed. */
   sensitiveFields?: readonly string[]
-  /** Plans the model's request against the revision it names; a moved record is refused. */
-  plan(caller: MercuryToolCaller, args: Record<string, unknown>): MercuryProposalPlan
+  /**
+   * Plans the model's request against the revision it names; a moved record is refused. Inside a
+   * plan, `context` resolves the resources earlier items create, and a request without a
+   * `baseRevision` plans against them.
+   */
+  plan(
+    caller: MercuryToolCaller,
+    args: Record<string, unknown>,
+    context?: MercuryPlanContext
+  ): MercuryProposalPlan | Promise<MercuryProposalPlan>
   /** Plans `payload` against the record as it is now: a retry, or a restore to a rollback snapshot. */
   replan(
     caller: MercuryToolCaller,
     target: MercuryProposalTarget,
     payload: Record<string, unknown>
-  ): MercuryProposalPlan
+  ): MercuryProposalPlan | Promise<MercuryProposalPlan>
   apply(
     actor: MercuryProposalActor,
     target: MercuryProposalTarget,
     baseRevision: string,
     payload: Record<string, unknown>
   ): Promise<MercuryApplyResult>
+  /**
+   * For an onboarding plan: the resource that already does what `args` asks, so the plan keeps it
+   * instead of proposing it again. Null when nothing equivalent exists.
+   */
+  existing?(
+    caller: MercuryToolCaller,
+    args: Record<string, unknown>
+  ): MercuryPlannedResource | null | Promise<MercuryPlannedResource | null>
+  /**
+   * After Quirky stopped mid-apply: whether the write already happened. `applied` carries the
+   * result as `apply` would have returned it, so a resumed plan never repeats an effect.
+   */
+  recover?(
+    target: MercuryProposalTarget,
+    baseRevision: string,
+    payload: Record<string, unknown>
+  ): Promise<MercuryRecovery>
 }
+
+export type MercuryRecovery =
+  | { state: 'applied'; result: Extract<MercuryApplyResult, { state: 'applied' }> }
+  | { state: 'not_applied' }
+  | { state: 'unknown'; reason: string }
 
 /** A typed read Quirky serves directly, beside the gate's read verbs. */
 export type MercuryResourceRead = {
@@ -137,4 +188,23 @@ export type MercuryResourceRead = {
   roles: readonly MercuryToolRole[]
   args: z.ZodType<Record<string, unknown>>
   read(caller: MercuryToolCaller, args: Record<string, unknown>): unknown
+}
+
+/** The id an arg names: `@key` resolves to the resource an earlier plan item creates or keeps. */
+export function plannedId(
+  value: string,
+  kind: string,
+  context: MercuryPlanContext | undefined
+): { id: string; planned: MercuryPlannedResource | null } {
+  if (!value.startsWith('@')) {
+    return { id: value, planned: null }
+  }
+  const planned = context?.resource(value.slice(1)) ?? null
+  if (planned === null || planned.target.kind !== kind) {
+    throw new MercuryToolRefusal(
+      'invalid_args',
+      `${value} names no ${kind} an earlier item of this plan creates or keeps.`
+    )
+  }
+  return { id: planned.target.id, planned }
 }

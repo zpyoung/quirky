@@ -36,7 +36,8 @@ import {
   invokeSessionMessage
 } from './avatar-gate-pr-verbs'
 import { checkCall } from './avatar-gate-check'
-import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
+import { bindBotWorkerLaunch, dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
+import { boundBotWorkerLaunchProof } from '../bots/bot-worker-launch-proof'
 import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import {
   hostIdFrom,
@@ -217,8 +218,9 @@ export class AvatarGate implements AvatarGateServices {
       plan = await recheckAfterApproval(this, frame, verb, rawArgs, planned)
     }
     assertBotStillAuthorized(this, frame)
-    const result = await dispatchPlan(this, frame, plan)
-    this.recordMutation(frame, verb, plan, result)
+    const sent = bindBotWorkerLaunch(frame, plan)
+    const result = await dispatchPlan(this, frame, sent.plan)
+    this.recordMutation(frame, verb, plan, result, boundBotWorkerLaunchProof(sent.binding, result))
     if (plan.releaseItem !== null) {
       await this.deps.hold.release([plan.releaseItem.id], 'resolved-elsewhere')
     }
@@ -439,7 +441,8 @@ export class AvatarGate implements AvatarGateServices {
     frame: CallFrame,
     verb: AvatarRpcVerb,
     plan: RpcPlan,
-    result: unknown
+    result: unknown,
+    launchProof: string | null
   ): void {
     const { call } = plan
     this.deps.stores.log.append({
@@ -458,7 +461,13 @@ export class AvatarGate implements AvatarGateServices {
       frame.hostId !== AVATAR_LOCAL_HOST_ID &&
       verb.name === 'agent.launch'
     ) {
-      this.deps.bots?.recordWorker?.(frame.sessionId, frame.hostId, call.params, result)
+      this.deps.bots?.recordWorker?.(
+        frame.sessionId,
+        frame.hostId,
+        call.params,
+        result,
+        launchProof
+      )
     }
     const touched =
       (call.startsWork ? startedTarget(verb.name, result, frame.hostId) : null) ?? frame.target

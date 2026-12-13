@@ -9,6 +9,7 @@ import { canonicalMercuryJson, mercuryDigest } from '../mercury/mercury-executio
 import {
   MercuryToolRefusal,
   proposalActor,
+  type MercuryApplyResult,
   type MercuryProposalActor,
   type MercuryProposalOperation,
   type MercuryProposalPlan,
@@ -74,32 +75,24 @@ export class MercuryProposalService {
 
   /** Validates `args` with the operation's schema and plans it from fresh state, then writes the
    *  proposal and opens its hold. A request already open under the same digest is refused. */
-  propose(caller: MercuryToolCaller, operationName: string, rawArgs: unknown): MercuryProposalView {
+  async propose(
+    caller: MercuryToolCaller,
+    operationName: string,
+    rawArgs: unknown
+  ): Promise<MercuryProposalView> {
     const operation = this.operation(caller, operationName)
-    const sensitive = (operation.sensitiveFields ?? []).find(
-      (field) => typeof rawArgs === 'object' && rawArgs !== null && field in rawArgs
-    )
-    if (sensitive !== undefined) {
-      throw new MercuryToolRefusal(
-        'sensitive_field',
-        `${operationName} can't change ${sensitive}; your owner changes it in Quirky's settings or with its own tool.`
-      )
-    }
-    const parsed = operation.args.safeParse(rawArgs)
-    if (!parsed.success) {
-      throw new MercuryToolRefusal('invalid_args', parsed.error.issues[0]?.message ?? 'Bad args.')
-    }
-    return this.write(caller, operation, operation.plan(caller, parsed.data), {})
+    const args = parseOperationArgs(operation, rawArgs)
+    return this.write(caller, operation, await operation.plan(caller, args), {})
   }
 
   /** Proposes the same request again against the record as it is now. */
-  retry(caller: MercuryToolCaller, proposalId: string): MercuryProposalView {
+  async retry(caller: MercuryToolCaller, proposalId: string): Promise<MercuryProposalView> {
     const prior = this.owned(caller, proposalId)
-    if (!['rejected', 'expired', 'stale', 'refused', 'failed'].includes(prior.status)) {
+    if (!RETRYABLE.includes(prior.status)) {
       throw new MercuryToolRefusal('proposal_closed', `Proposal ${prior.id} is ${prior.status}.`)
     }
     const operation = this.operation(caller, prior.operation)
-    const plan = operation.replan(caller, prior.target, prior.payload)
+    const plan = await operation.replan(caller, prior.target, prior.payload)
     return this.write(caller, operation, plan, {
       retryOf: prior.id,
       ...(prior.restoreOf === null ? {} : { restoreOf: prior.restoreOf })
@@ -107,14 +100,14 @@ export class MercuryProposalService {
   }
 
   /** Proposes returning an applied change's target to the protected snapshot taken before it. */
-  restore(caller: MercuryToolCaller, proposalId: string): MercuryProposalView {
+  async restore(caller: MercuryToolCaller, proposalId: string): Promise<MercuryProposalView> {
     const applied = this.owned(caller, proposalId)
     const version = this.deps.store.version(applied.id)
     if (applied.status !== 'applied' || version === null) {
       throw new MercuryToolRefusal('proposal_closed', `Proposal ${applied.id} was not applied.`)
     }
     const operation = this.operation(caller, applied.operation)
-    const plan = operation.replan(caller, applied.target, version.rollback)
+    const plan = await operation.replan(caller, applied.target, version.rollback)
     return this.write(caller, operation, plan, { restoreOf: applied.id })
   }
 
@@ -156,7 +149,7 @@ export class MercuryProposalService {
     }
     this.stopWaiting(proposal.id)
     this.audit(proposal, 'approved', 'approved', { source })
-    return { state: 'decided', status: await this.apply(proposal) }
+    return { state: 'decided', status: await this.applyApproved(proposal) }
   }
 
   /** Re-opens the hold of every pending proposal and expires those past their time. One that was
@@ -194,7 +187,14 @@ export class MercuryProposalService {
     this.waits.clear()
   }
 
-  private async apply(proposal: MercuryProposalRecord): Promise<MercuryProposalStatus> {
+  /**
+   * Applies an approved proposal already moved to `approving`, through its operation's write
+   * boundary. A plan member passes the revision its dependency left the target at.
+   */
+  async applyApproved(
+    proposal: MercuryProposalRecord,
+    baseRevision: string = proposal.baseRevision
+  ): Promise<MercuryProposalStatus> {
     const operation = this.operations.get(proposal.operation)
     const finish = (status: MercuryProposalStatus, outcome: Record<string, unknown>) => {
       this.deps.store.transition(
@@ -215,7 +215,7 @@ export class MercuryProposalService {
       const result = await operation.apply(
         proposal.actor,
         proposal.target,
-        proposal.baseRevision,
+        baseRevision,
         proposal.payload
       )
       if (result.state === 'stale') {
@@ -224,24 +224,43 @@ export class MercuryProposalService {
       if (result.state === 'refused') {
         return finish('refused', { reason: result.reason })
       }
-      this.deps.store.recordVersion({
-        proposalId: proposal.id,
-        appliedRevision: result.revision,
-        rollback: result.rollback,
-        appliedAt: this.now()
-      })
-      return finish('applied', { revision: result.revision, rollbackRef: proposal.id })
+      return this.recordApplied(proposal, result)
     } catch (error) {
       return finish('failed', { reason: error instanceof Error ? error.message : String(error) })
     }
   }
 
-  private write(
+  /** Settles an applied write: journals its revision and rollback snapshot, then marks it. */
+  recordApplied(
+    proposal: MercuryProposalRecord,
+    result: Extract<MercuryApplyResult, { state: 'applied' }>
+  ): MercuryProposalStatus {
+    this.deps.store.recordVersion({
+      proposalId: proposal.id,
+      appliedRevision: result.revision,
+      rollback: result.rollback,
+      appliedAt: this.now()
+    })
+    const outcome = { revision: result.revision, rollbackRef: proposal.id }
+    this.deps.store.transition(
+      proposal.id,
+      proposal.digest,
+      'approving',
+      'applied',
+      this.now(),
+      outcome
+    )
+    this.audit(proposal, 'applied', 'applied', outcome)
+    return 'applied'
+  }
+
+  /** The pending record a plan would write for `plan`, refused when it is empty or a duplicate. */
+  draft(
     caller: MercuryToolCaller,
     operation: MercuryProposalOperation,
     plan: MercuryProposalPlan,
     links: { retryOf?: string; restoreOf?: string }
-  ): MercuryProposalView {
+  ): MercuryProposalRecord {
     if (plan.diff.length === 0) {
       throw new MercuryToolRefusal('no_change', 'That changes nothing on the current record.')
     }
@@ -266,10 +285,10 @@ export class MercuryProposalService {
     }
     const id = `mp_${randomUUID()}`
     const createdAt = this.now()
-    const record: MercuryProposalRecord = {
+    return {
       id,
       createdAt,
-      expiresAt: createdAt + (this.deps.ttlMs ?? AVATAR_FLOOR_HOLD_TIMEOUT_MS),
+      expiresAt: createdAt + this.ttl(),
       actor,
       sessionId: caller.sessionId,
       operation: operation.name,
@@ -285,6 +304,19 @@ export class MercuryProposalService {
       outcome: null,
       decidedAt: null
     }
+  }
+
+  ttl(): number {
+    return this.deps.ttlMs ?? AVATAR_FLOOR_HOLD_TIMEOUT_MS
+  }
+
+  private write(
+    caller: MercuryToolCaller,
+    operation: MercuryProposalOperation,
+    plan: MercuryProposalPlan,
+    links: { retryOf?: string; restoreOf?: string }
+  ): MercuryProposalView {
+    const record = this.draft(caller, operation, plan, links)
     if (!this.deps.store.insert(record)) {
       throw new MercuryToolRefusal('duplicate_proposal', 'That proposal is already open.')
     }
@@ -355,7 +387,11 @@ export class MercuryProposalService {
     return { state: 'already-decided', status: current.status }
   }
 
-  private operation(caller: MercuryToolCaller, name: string): MercuryProposalOperation {
+  operationNamed(name: string): MercuryProposalOperation | undefined {
+    return this.operations.get(name)
+  }
+
+  operation(caller: MercuryToolCaller, name: string): MercuryProposalOperation {
     const operation = this.operations.get(name)
     if (operation === undefined || !operation.roles.includes(caller.role)) {
       throw new MercuryToolRefusal('unknown_tool', `${name} is not an operation for this role.`)
@@ -367,7 +403,7 @@ export class MercuryProposalService {
   }
 
   /** A proposal only its own profile may read, retry or restore. */
-  private owned(caller: MercuryToolCaller, proposalId: string): MercuryProposalRecord {
+  owned(caller: MercuryToolCaller, proposalId: string): MercuryProposalRecord {
     const proposal = this.deps.store.get(proposalId)
     if (proposal === null || proposal.actor.profileKey !== caller.profileKey) {
       throw new MercuryToolRefusal('not_found', `No proposal ${proposalId} of yours exists.`)
@@ -375,8 +411,8 @@ export class MercuryProposalService {
     return proposal
   }
 
-  private audit(
-    proposal: MercuryProposalRecord,
+  audit(
+    proposal: Pick<MercuryProposalRecord, 'id' | 'actor'>,
     event: string,
     outcome: string,
     detail: Record<string, unknown>
@@ -391,9 +427,39 @@ export class MercuryProposalService {
     })
   }
 
-  private now(): number {
+  now(): number {
     return (this.deps.now ?? Date.now)()
   }
+}
+
+const RETRYABLE: readonly MercuryProposalStatus[] = [
+  'rejected',
+  'expired',
+  'stale',
+  'refused',
+  'failed',
+  'skipped'
+]
+
+/** Refuses a sensitive field before parsing, then parses with the operation's own schema. */
+export function parseOperationArgs(
+  operation: MercuryProposalOperation,
+  rawArgs: unknown
+): Record<string, unknown> {
+  const sensitive = (operation.sensitiveFields ?? []).find(
+    (field) => typeof rawArgs === 'object' && rawArgs !== null && field in rawArgs
+  )
+  if (sensitive !== undefined) {
+    throw new MercuryToolRefusal(
+      'sensitive_field',
+      `${operation.name} can't change ${sensitive}; your owner changes it in Quirky's settings or with its own tool.`
+    )
+  }
+  const parsed = operation.args.safeParse(rawArgs)
+  if (!parsed.success) {
+    throw new MercuryToolRefusal('invalid_args', parsed.error.issues[0]?.message ?? 'Bad args.')
+  }
+  return parsed.data
 }
 
 function proposalDisplay(id: string, digest: string, plan: MercuryProposalPlan): string[] {
@@ -415,7 +481,7 @@ function proposalDisplay(id: string, digest: string, plan: MercuryProposalPlan):
   ]
 }
 
-function view(proposal: MercuryProposalRecord): MercuryProposalView {
+export function view(proposal: MercuryProposalRecord): MercuryProposalView {
   return {
     proposalId: proposal.id,
     digest: proposal.digest,

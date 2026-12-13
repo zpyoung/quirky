@@ -26,15 +26,15 @@ export type MercuryProfiles = {
   change: (method: string, params: object) => Promise<void>
 }
 
-function supportsProfiles(capabilities: readonly string[] | null | undefined): boolean | null {
-  return capabilities ? capabilities.includes(MERCURY_PROFILES_CAPABILITY) : null
+function supports(
+  capabilities: readonly string[] | null | undefined,
+  capability: string
+): boolean | null {
+  return capabilities ? capabilities.includes(capability) : null
 }
 
-const localSupport = (): boolean | null => supportsProfiles(readLocalRuntimeCapabilitiesOrUnknown())
-
-/** The Avatar's and each Bot's Mercury profile on the host `target` names, read while `shown`. A
- *  host that predates Mercury profiles reads as unsupported, so its Claude-only settings stay. */
-export function useMercuryProfiles(target: RuntimeClientTarget, shown: boolean): MercuryProfiles {
+/** Whether the host `target` names lists `capability`; null until its capabilities are known. */
+export function useHostCapability(target: RuntimeClientTarget, capability: string): boolean | null {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const remote = useAppStore((state) =>
     environmentId === null
@@ -42,20 +42,26 @@ export function useMercuryProfiles(target: RuntimeClientTarget, shown: boolean):
       : lastVerifiedRuntimeStatus(state.runtimeStatusByEnvironmentId.get(environmentId))
           ?.capabilities
   )
-  const local = useSyncExternalStore(
-    subscribeLocalRuntimeCapabilitiesKnown,
-    localSupport,
-    localSupport
+  const readLocal = useCallback(
+    () => supports(readLocalRuntimeCapabilitiesOrUnknown(), capability),
+    [capability]
   )
-  const supported = environmentId === null ? local : supportsProfiles(remote)
-  const [result, setResult] = useState<MercuryProfilesListResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
+  const local = useSyncExternalStore(subscribeLocalRuntimeCapabilitiesKnown, readLocal, readLocal)
   useEffect(() => {
     if (environmentId === null && local === null) {
       void ensureLocalRuntimeCapabilities()
     }
   }, [environmentId, local])
+  return environmentId === null ? local : supports(remote, capability)
+}
+
+/** The Avatar's and each Bot's Mercury profile on the host `target` names, read while `shown`. A
+ *  host that predates Mercury profiles reads as unsupported, so its Claude-only settings stay. */
+export function useMercuryProfiles(target: RuntimeClientTarget, shown: boolean): MercuryProfiles {
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const supported = useHostCapability(target, MERCURY_PROFILES_CAPABILITY)
+  const [result, setResult] = useState<MercuryProfilesListResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const host = useCallback(
     (): RuntimeClientTarget =>

@@ -83,6 +83,9 @@ export class LossyMercuryRelay {
       get runtimeVersion() {
         return lease.runtimeVersion
       },
+      get runtime() {
+        return lease.runtime
+      },
       get websocketUrl() {
         return dial()
       },

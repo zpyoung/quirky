@@ -21,6 +21,7 @@ import {
   type MercuryToolRole,
   type MercuryToolScope
 } from './mercury-tool-contract'
+import { mercuryPlanArgs, type MercuryPlanService } from './mercury-plan-service'
 import type { MercuryProposalService } from './mercury-proposal-service'
 
 export const MERCURY_TOOL_PREFIX = 'mcp'
@@ -44,9 +45,12 @@ export type MercuryToolSources = {
   reads: readonly MercuryResourceRead[]
   operations: readonly MercuryProposalOperation[]
   proposals: MercuryProposalService
+  /** Plans of several related proposals under one approval; offered to the Avatar only. */
+  plans?: MercuryPlanService | null
 }
 
 const proposalIdArgs = z.object({ proposalId: z.string().min(1) }).strict()
+const planIdArgs = z.object({ planId: z.string().min(1) }).strict()
 
 /** Every tool `role` is offered, in a fixed order, so the grant's digests are stable per build. */
 export function mercuryToolCatalog(
@@ -101,6 +105,27 @@ export function mercuryToolCatalog(
         'propose',
         (caller, id) => sources.proposals.restore(caller, id)
       )
+    )
+  }
+  const plans = sources.plans
+  if (plans && role === 'avatar') {
+    tools.push(
+      {
+        name: 'quirky_plan_propose',
+        description:
+          'Propose several related changes as one plan you approve once, such as a bot, its pipeline and its schedule. Items apply in order; an item whose dependency fails is skipped, and an existing resource is kept instead of proposed again.',
+        inputSchema: jsonSchema(mercuryPlanArgs),
+        kind: 'propose',
+        run: async (caller, args) => plans.propose(caller, args)
+      },
+      {
+        name: 'quirky_plan_get',
+        description:
+          "Read one of your plans: each item's status and outcome. Retry or restore one item with quirky_proposal_retry or quirky_proposal_restore.",
+        inputSchema: jsonSchema(planIdArgs),
+        kind: 'read',
+        run: async (caller, args) => plans.get(caller, parseArgs(planIdArgs, args).planId)
+      }
     )
   }
   return tools.filter(exposable)

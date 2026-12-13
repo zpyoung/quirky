@@ -1,14 +1,13 @@
-// Isolated Avatar and Bot profiles on a real Mercury owner: the pinned, qualified unsigned build
-// that tests/tools/mercury-real-owner/fetch-qualified-gateway.sh checks by digest, the real
-// supervisor, owner process, profile service and Messages relay, and a loopback Anthropic stand-in
-// in place of api.anthropic.com. Only the no-secret CI job sets MERCURY_REAL_GATEWAY; elsewhere
-// this suite skips. No live or paid provider is ever called.
+// Isolated Avatar and Bot profiles on a real Mercury owner: the combined build with all nine
+// refusals, which tests/tools/mercury-real-owner/fetch-qualified-gateway.sh checks by digest against
+// the pin CI names in MERCURY_REAL_GATEWAY_PIN, the real supervisor, owner process, profile service
+// and Messages relay, and a loopback Anthropic stand-in in place of api.anthropic.com. Only the
+// no-secret CI job sets MERCURY_REAL_GATEWAY; elsewhere this suite skips. No live or paid provider
+// is ever called, and the product never installs this build.
 
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { runProcess } from '@quirky/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MERCURY_API_CONSENT_REVISION } from '../../shared/mercury-profiles'
@@ -19,38 +18,27 @@ import {
   FAKE_ANTHROPIC_KEYS,
   FakeAnthropicMessages
 } from './__fixtures__/fake-anthropic-messages'
+import { PIN, testManifest } from './__fixtures__/mercury-real-gateway-inputs'
 import { emptyMercuryPolicyGrant } from './mercury-execution-policy'
 import { MercuryMessagesRelay, type MercuryProviderRoute } from './mercury-messages-relay'
+import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { MercuryOwnerProcess } from './mercury-owner-process'
 import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
 import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profile-registry'
 import { MercuryProfileRefusedError, MercuryProfileService } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
+import type { MercuryRuntimeFeatures } from './mercury-runtime-capabilities'
 import { MercuryRuntimeManager } from './mercury-runtime-manager'
-import type { MercuryManifest } from './mercury-runtime-release'
+import { missingMercuryRefusals } from './mercury-runtime-release'
 import { MercurySessionService } from './mercury-session-service'
 import { countUnsettledAdmissions } from './mercury-session-store'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
 
-const BINARY = process.env.MERCURY_REAL_GATEWAY
-const PIN: unknown = JSON.parse(
-  readFileSync(
-    process.env.MERCURY_REAL_GATEWAY_PIN ??
-      fileURLToPath(
-        new URL(
-          '../../../tests/tools/mercury-real-owner/qualified-unsigned-gateway.json',
-          import.meta.url
-        )
-      ),
-    'utf8'
-  )
-)
-const PINNED_SHA256 = pinnedBinaryDigest(PIN)
-const PINNED_FORK_SHA = pinnedText(PIN, 'forkSha')
-/** Only a pin that names a metering owner runs the cases that need one. */
-const METERED = isRecord(PIN) && PIN.spendMode === 'hard'
+const BINARY = process.env.MERCURY_REAL_GATEWAY ?? ''
+/** Only an owner that negotiates spend grants runs the cases that need one. */
+const METERED = PIN.expect.runtimeCapabilities.includes('quirky-spend-grant-v1')
 const run = `${Date.now()}`
 const keyFor = (name: string) =>
   `sk-ant-api03-${name}-${createHash('sha256')
@@ -73,57 +61,6 @@ const bot = (botId: string): MercuryProfileSlot => ({
   botId
 })
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function pinnedBinaryDigest(pin: unknown): string {
-  const digest = isRecord(pin) && isRecord(pin.binary) ? pin.binary.sha256 : null
-  if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) {
-    throw new Error('the qualified gateway pin names no binary digest')
-  }
-  return digest
-}
-
-function pinnedText(pin: unknown, field: string): string {
-  const value = isRecord(pin) ? pin[field] : null
-  if (typeof value !== 'string') {
-    throw new Error(`the qualified gateway pin names no ${field}`)
-  }
-  return value
-}
-
-function manifest(size: number): MercuryManifest {
-  return {
-    schemaVersion: 1,
-    kind: 'quirky-mercury-runtime',
-    version: '0.3.0',
-    target: 'aarch64-apple-darwin',
-    fork: {
-      repository: 'zpyoung/mercury-hermes-rust-rewrite',
-      sha: PINNED_FORK_SHA
-    },
-    wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
-    runtimeAuthorization: {
-      contract: 'execution-policy-v1',
-      required: true,
-      supportedVersions: [1]
-    },
-    minimumQuirkyBuild: '2026.1212.0',
-    profileSchema: { min: 1, max: 1 },
-    archive: { name: 'mercury-gateway-quirky-managed-0.3.0.tar.gz', sha256: PINNED_SHA256, size },
-    binary: {
-      path: 'hermes-gateway',
-      sha256: PINNED_SHA256,
-      size,
-      identifier: 'unsigned-protocol-build',
-      teamId: 'UNSIGNED00',
-      hardenedRuntime: true
-    },
-    files: [{ path: 'hermes-gateway', sha256: PINNED_SHA256, size }]
-  }
-}
-
 // seals reversibly but never as plaintext, as the Keychain-backed store does
 const sealing: SecretStore = {
   isEncryptionAvailable: () => true,
@@ -132,6 +69,15 @@ const sealing: SecretStore = {
     Buffer.from(Buffer.from(text).toString('base64').split('').toReversed().join('')),
   decryptString: (cipher) =>
     Buffer.from(cipher.toString().split('').toReversed().join(''), 'base64').toString()
+}
+
+/** The lease as acquired, noting the runtime its owner negotiated. */
+function recordingRuntime(
+  lease: MercuryOwnerLease,
+  runtimes: MercuryRuntimeFeatures[]
+): MercuryOwnerLease {
+  runtimes.push(lease.runtime)
+  return lease
 }
 
 async function sha256(path: string): Promise<string> {
@@ -185,12 +131,13 @@ async function everyFile(dir: string): Promise<{ path: string; text: string }[]>
   }
 }
 
-describe.skipIf(!BINARY || process.platform !== 'darwin')(
-  'isolated Mercury profiles on a real owner',
+describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
+  `isolated Mercury profiles on the real ${PIN.generation} gateway`,
   () => {
     const upstream = new FakeAnthropicMessages()
     const owners: MercuryOwnerProcess[] = []
     const tokens: string[] = []
+    const runtimes: MercuryRuntimeFeatures[] = []
     const diagnostics: string[] = []
     const souls = new Map([
       ['bot-1', '# Helper\n\nReview pull requests.\n'],
@@ -212,8 +159,11 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     let ledger: MercurySpendLedger
 
     beforeAll(async () => {
-      const binary = BINARY ?? ''
-      expect(await sha256(binary)).toBe(PINNED_SHA256)
+      expect(await sha256(BINARY)).toBe(PIN.binary.sha256)
+      const pinned = await testManifest(BINARY)
+      // only a build that refuses all nine capabilities may reach the manager
+      expect(missingMercuryRefusals(pinned.unsupportedCapabilities)).toEqual([])
+      expect(PIN.expect.managerLifecycle).toBe(true)
       for (const method of ['warn', 'error', 'info', 'log'] as const) {
         vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
           diagnostics.push(args.map(String).join(' '))
@@ -225,10 +175,9 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       mercuryRoot = join(root, 'mercury')
       workspace = join(root, 'workspace')
       await mkdir(workspace)
-      const release = join(root, 'release', '0.3.0')
+      const release = join(root, 'release', pinned.version)
       await mkdir(release, { recursive: true })
-      await symlink(binary, join(release, 'hermes-gateway'))
-      const pinned = manifest((await readFile(binary)).byteLength)
+      await symlink(BINARY, join(release, pinned.binary.path))
       const registry = new MercuryProfileRegistry(mercuryRoot)
       const credentials = new MercuryProviderCredentials(mercuryRoot, () => sealing)
       // on disk under the scanned root, so no grant or key it holds escapes the secret scan
@@ -245,7 +194,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
         mercuryRoot,
         host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
         pinnedManifest: () => pinned,
-        installedRelease: () => ({ folder: release, version: '0.3.0', current: true }),
+        installedRelease: () => ({ folder: release, version: pinned.version, current: true }),
         releaseFolder: () => release,
         // protocol tests pin the unsigned build by digest; signed verification is the product's
         verifyLaunch: async (folder, expected) => {
@@ -262,7 +211,10 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
         prepareProfile: (ref, paths) => service.prepareProfile(ref, paths),
         drainGraceMs: 3_000
       })
-      sessions = new MercurySessionService({ mercuryRoot, acquire: (ref) => manager.acquire(ref) })
+      sessions = new MercurySessionService({
+        mercuryRoot,
+        acquire: async (ref) => recordingRuntime(await manager.acquire(ref), runtimes)
+      })
       service = new MercuryProfileService({
         registry,
         credentials,
@@ -391,6 +343,9 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
         JSON.stringify({ admission: chat.admissions().at(-1), rows: chat.rows().slice(-4) })
       ).toMatchObject({ model: 'claude-sonnet-5-5', stream: true })
       expect(chat.admissions().at(-1)?.state).toBe('terminal')
+      // the profile's session ran over the capabilities the owner's readiness proof negotiated
+      expect(runtimes[0]?.capabilities).toEqual(PIN.expect.runtimeCapabilities)
+      expect(runtimes[0]?.ignored).toEqual([])
       expect(
         chat
           .rows()
