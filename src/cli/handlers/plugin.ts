@@ -67,7 +67,17 @@ function install(link: boolean): CommandHandler {
 }
 
 function change(
-  action: 'proposals' | 'status' | 'unlink' | 'reload' | 'rollback' | 'pause' | 'resume'
+  action:
+    | 'track'
+    | 'untrack'
+    | 'update'
+    | 'proposals'
+    | 'status'
+    | 'unlink'
+    | 'reload'
+    | 'rollback'
+    | 'pause'
+    | 'resume'
 ): CommandHandler {
   return async (ctx) => {
     const pluginKey = getRequiredStringFlag(ctx.flags, 'key')
@@ -83,6 +93,21 @@ function change(
     const entry = response.result.find((plugin) => plugin.pluginKey === pluginKey)
     if (!entry) {
       throw new RuntimeClientError('not_found', `Unknown plugin ${pluginKey}`)
+    }
+    if (action === 'track') {
+      const result = await manage(ctx, {
+        action,
+        pluginKey,
+        expectedGeneration: entry.generation ?? null,
+        branch: getRequiredStringFlag(ctx.flags, 'branch'),
+        publicKey: getRequiredStringFlag(ctx.flags, 'public-key')
+      })
+      console.log(
+        ctx.json
+          ? JSON.stringify(result)
+          : 'Review the repository, branch and signing key in Settings → Plugins.'
+      )
+      return
     }
     if (action === 'proposals') {
       const result = await manage(ctx, {
@@ -126,6 +151,9 @@ export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
   'plugin dev': async ({ cwd }) => watchPlugin(cwd, version()),
   'plugin install': install(false),
   'plugin link': install(true),
+  'plugin track': change('track'),
+  'plugin untrack': change('untrack'),
+  'plugin update': change('update'),
   'plugin proposals': change('proposals'),
   'plugin status': change('status'),
   'plugin rollback': change('rollback'),

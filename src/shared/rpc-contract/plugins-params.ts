@@ -69,6 +69,13 @@ const source = z.discriminatedUnion('kind', [
 const target = { pluginKey, expectedGeneration: z.uuid().nullable() }
 export const PluginManageParams = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('preview'), source }),
+  z.strictObject({
+    action: z.literal('track'),
+    ...target,
+    branch: z.string().min(1).max(128),
+    publicKey: z.string().length(60).base64()
+  }),
+  z.strictObject({ action: z.enum(['untrack', 'update']), ...target }),
   z.strictObject({ action: z.literal('proposals'), ...target }),
   z.strictObject({
     action: z.literal('decide'),

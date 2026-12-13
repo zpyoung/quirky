@@ -1,3 +1,4 @@
+import { readTracking, trackingOrigin, type TrackingRecord } from './plugin-signed-release'
 import { authorizeSource, installedNamespace } from './plugin-source-identity'
 import { createHash } from 'node:crypto'
 import { readdir, realpath } from 'node:fs/promises'
@@ -64,6 +65,7 @@ export type ValidDiscoveredPlugin = {
   devPath?: string
   grantKey?: string
   dataNamespace?: string
+  tracking?: TrackingRecord
   projectId?: string
   failedRevision?: string
   reloadError?: string
@@ -471,9 +473,12 @@ export async function discoverPlugins(options: DiscoveryOptions): Promise<Discov
       continue
     }
     plugin.dataNamespace = installedNamespace(provenance.source)
+    plugin.tracking = await readTracking(dirname(plugin.rootDir), provenance)
     discovered[index] = authorizeSource(
       plugin,
-      JSON.stringify([provenance.source, plugin.contentHash]),
+      plugin.tracking
+        ? trackingOrigin(plugin.tracking, plugin.manifest)
+        : JSON.stringify([provenance.source, plugin.contentHash]),
       options
     )
   }

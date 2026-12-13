@@ -115,3 +115,39 @@ To migrate, wrap worker registration in `prepare`, use invocation contexts and d
 the panel command list. Keep service, agent and other unsupported contributions on API 1.
 API 2 currently has no durable jobs, persisted historical feed, panel state transfer,
 automatic branch tracking or service handoff.
+
+### Signed branch updates
+
+Start with a pinned Git install. The release branch must contain only prebuilt files. Keep the
+private signing key outside the repository and outside the Quirky profile. The publisher signs
+the UTF-8 bytes of the following JSON array with Ed25519. Use compact JSON with no trailing
+newline, the exact installation URL, the short branch name, the full lowercase Git commit and
+the SHA-256 content hash reported by `quirky plugin pack`.
+
+```js
+const message = Buffer.from(
+  JSON.stringify(['quirky.release.v1', pluginKey, url, branch, commit, hash])
+)
+const signature = sign(null, message, privateKey).toString('base64')
+const publicKey = createPublicKey(privateKey)
+  .export({ type: 'spki', format: 'der' })
+  .toString('base64')
+```
+
+Publish the base64 signature as a detached Git note on that commit in
+`refs/notes/quirky-releases`. Push the notes ref alongside the release branch. Deliver the public
+key independently to the owner.
+
+```sh
+quirky plugin track lab.run-history --branch releases --public-key "$PUBLIC_KEY"
+quirky plugin status lab.run-history --json
+quirky plugin update lab.run-history
+quirky plugin untrack lab.run-history
+```
+
+Enable tracking while the installed commit is the signed branch head. Review the exact key,
+origin and branch in Settings. The host checks every five minutes with up to thirty seconds of
+jitter. Missing ancestry within 256 commits, changed manifest permissions, migrations, an
+unreachable remote or an invalid signature pause tracking. Check the pinned revision and
+publisher key before requesting another update. Install a new pinned release to review changed
+permissions or move to a different publisher. Untracking restores per-build review.

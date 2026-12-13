@@ -1,3 +1,4 @@
+import { checkRelease, stopTracking, watchReleases } from './plugin-tracking'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -103,6 +104,19 @@ async function manage(
   if (status().generation !== request.expectedGeneration) {
     return { ...status(), conflict: true }
   }
+  if (action === 'track' || action === 'untrack' || action === 'update') {
+    if (!current) {
+      throw new Error('Plugin unavailable')
+    }
+    try {
+      await (action === 'untrack'
+        ? stopTracking(current)
+        : checkRelease(service, current, action === 'track' ? request : undefined))
+    } finally {
+      await service.refresh()
+    }
+    return status()
+  }
   if (action === 'proposals' || action === 'decide') {
     if (!current?.generation) {
       throw new Error('No enabled generation')
@@ -190,4 +204,13 @@ export function managePlugin(
     )
   )
   return operation
+}
+
+export function scheduleTrackedUpdates(service: PluginService) {
+  if (!service.options.api2) {
+    return undefined
+  }
+  return watchReleases(service, (pluginKey, expectedGeneration) =>
+    managePlugin(service, { pluginKey, expectedGeneration, action: 'update' })
+  )
 }

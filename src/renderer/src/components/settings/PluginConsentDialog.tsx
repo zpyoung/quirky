@@ -359,6 +359,23 @@ export function PluginConsentDialog({
                 )}
               </p>
             ) : null}
+            {plugin.tracking ? (
+              <div className="space-y-1 break-all text-sm">
+                <p>
+                  {translate(
+                    'auto.components.settings.PluginConsentDialog.tracking',
+                    'Approval allows updates from this Git branch signed by this Ed25519 key. Verify the key with the publisher.'
+                  )}
+                </p>
+                <code className="block text-xs">
+                  {plugin.tracking.url}#{plugin.tracking.branch}
+                  <br />
+                  {plugin.tracking.publicKey}
+                  <br />
+                  {plugin.tracking.commit}
+                </code>
+              </div>
+            ) : null}
             {plugin.projectId ? (
               <p className="break-all text-sm">
                 {translate(

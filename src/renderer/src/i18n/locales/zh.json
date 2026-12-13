@@ -11723,6 +11723,7 @@
           "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置。"
         },
         "PluginConsentDialog": {
+          "tracking": "批准后将允许此 Git 分支中使用该 Ed25519 密钥签名的更新。请向发布者核实密钥。",
           "development": "批准后将允许此文件夹中的后续构建。任何有写入权限的人都能更改运行的代码。",
           "project": "项目 {{project}}",
           "workerTrust": "后台工作进程 — 运行自己的进程",

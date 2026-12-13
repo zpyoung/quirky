@@ -88,6 +88,7 @@ export type PluginListEntry = {
   paused?: boolean
   developmentFolder?: string
   projectId?: string
+  tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   failedRevision?: string
   reloadError?: string
   revision?: string
@@ -252,6 +253,7 @@ export async function buildPluginList(
         paused: plugin.paused,
         ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
         projectId: plugin.projectId,
+        tracking: plugin.tracking,
         failedRevision: plugin.failedRevision,
         reloadError: plugin.reloadError,
         generation: activation === 'approved' ? plugin.generation : undefined,

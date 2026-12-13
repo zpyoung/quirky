@@ -8,6 +8,7 @@ function command(verb: string, summary: string, argument?: string, local = false
     usage: [
       `quirky plugin ${verb}`,
       argument ? `<${argument}>` : '',
+      verb === 'track' ? '--branch <branch> --public-key <Ed25519 SPKI base64>' : '',
       verb === 'create' ? '--publisher <publisher>' : '',
       '[--json]'
     ]
@@ -16,6 +17,7 @@ function command(verb: string, summary: string, argument?: string, local = false
     allowedFlags: [
       ...flags,
       ...(argument ? [argument] : []),
+      ...(verb === 'track' ? ['branch', 'public-key'] : []),
       ...(verb === 'create' ? ['publisher'] : [])
     ],
     positionalArgs: argument ? [argument] : []
@@ -27,6 +29,9 @@ export const PLUGIN_COMMAND_SPECS = [
   command('dev', 'Rebuild a linked plugin in the foreground', undefined, true),
   command('link', 'Register a development project for owner review', 'path'),
   command('install', 'Install a release folder or Git URL with an explicit ref', 'source'),
+  command('track', 'Request review of signed branch updates for a pinned Git install', 'key'),
+  command('update', 'Check a signed release and resume tracking', 'key'),
+  command('untrack', 'Return to pinned content review', 'key'),
   command('proposals', 'Review pending Issue drafts and operation digests', 'key'),
   command('status', 'Show the current plugin revision', 'key'),
   command('pause', 'Pin the current development build', 'key'),
