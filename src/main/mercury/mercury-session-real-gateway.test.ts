@@ -382,6 +382,18 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
         )
         relay.dropConnections()
         expect((await sending).state).toBe('unconfirmed')
+        // an owner that can't be asked proves nothing: the row is held for reconciliation, not resent
+        expect(
+          botReceiptFromEvidence({
+            receiver: 'mercury',
+            hostRecord: false,
+            submission: undefined,
+            mercury: undefined
+          })
+        ).toEqual({ state: 'unknown' })
+        expect(deliveries.markUnknown(row, 'answer_lost')).toBe(true)
+        expect(deliveries.unknownToReconcile(10).map((entry) => entry.id)).toEqual([row.id])
+        expect(deliveries.nextReady('bot-ci', Date.now())).toBeNull()
         const admission = await admissionOf(
           () => sessions.recordedAdmissions('bot-delivery'),
           submissionId,
@@ -405,6 +417,8 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
           expect(deliveries.accept(row, proof.receipt, () => (charged += 1))).toBe(false)
         }
         expect(charged).toBe(1)
+        expect(deliveries.get(row.id)?.state).toBe('accepted')
+        expect(deliveries.unknownToReconcile(10)).toEqual([])
         expect((await chat.submit('[[mq:slow]] Wake once.', { submissionId })).state).toBe(
           'admitted'
         )
