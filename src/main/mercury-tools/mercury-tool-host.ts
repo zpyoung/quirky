@@ -27,6 +27,7 @@ import {
   type MercuryLiveSession,
   type MercuryMcpEndpoint
 } from './mercury-mcp-bridge'
+import { noteMercuryProposalsAvailable } from './mercury-changes-capability'
 import { mercuryEditingResources } from './mercury-editing-resources'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
@@ -57,6 +58,7 @@ export function bindMercuryAvatarTools(gate: Pick<AvatarGate, 'invoke'>): void {
 export function bindMercuryBotTools(gate: Pick<AvatarGate, 'invoke'>, bots: MercuryBotTools): void {
   bindings.botGate = gate
   bindings.bots = bots
+  noteMercuryProposalsAvailable(mercuryProposalsAvailable())
 }
 
 let extraGrants: MercuryToolBindDeps['extraGrants'] = undefined
@@ -92,6 +94,7 @@ function composedGrants(): MercuryToolBindDeps['extraGrants'] {
 /** The floor's hold, on this runtime's ask registry. */
 export function bindMercuryProposalHolds(hold: MercuryProposalHold): void {
   bindings.hold = hold
+  noteMercuryProposalsAvailable(mercuryProposalsAvailable())
 }
 
 type Host = {

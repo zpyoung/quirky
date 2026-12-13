@@ -62,7 +62,7 @@ function toolNames(reply: unknown): string[] {
   return Array.isArray(tools) ? tools.map((tool) => String(field(tool, 'name'))) : []
 }
 
-function refused(code: string): unknown {
+function refused(code: string): { ok: false; error: { code: string } } {
   return { ok: false, error: { code } }
 }
 
