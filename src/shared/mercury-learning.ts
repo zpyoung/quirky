@@ -97,6 +97,17 @@ export type MercuryNoteExport = { format: 'mercury-notes-v1'; scopes: MercuryNot
 
 export const MERCURY_SKILL_REVIEW_STATUS_VALUES = ['pending', 'approved', 'rejected'] as const
 export type MercurySkillReviewStatus = (typeof MERCURY_SKILL_REVIEW_STATUS_VALUES)[number]
+export const MERCURY_SKILL_REVIEW_ORIGIN_VALUES = [
+  'agent_authored',
+  'user_taught',
+  'refined',
+  'consolidation',
+  'imported',
+  'operator',
+  'settled',
+  'unknown'
+] as const
+export type MercurySkillReviewOrigin = (typeof MERCURY_SKILL_REVIEW_ORIGIN_VALUES)[number]
 
 export type MercurySkillReviewSummary = {
   id: string
@@ -105,6 +116,10 @@ export type MercurySkillReviewSummary = {
   skills: string[]
   /** The skill moved since this review was proposed; approving it is refused. */
   stale: boolean
+  /** How the proposal came about, as Mercury recorded it; an owner that doesn't say is `unknown`. */
+  origin: MercurySkillReviewOrigin
+  /** The chat it was proposed in, when it came from one. */
+  sessionId: string | null
 }
 
 export type MercurySkillFileChange = {

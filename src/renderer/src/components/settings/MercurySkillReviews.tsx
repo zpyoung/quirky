@@ -23,11 +23,42 @@ import type {
   MercuryLearningStatus,
   MercurySkillHistory,
   MercurySkillReview,
+  MercurySkillReviewOrigin,
   MercurySkillReviewSummary
 } from '../../../../shared/mercury-learning'
 import type { MercuryProfileTarget } from '../../../../shared/mercury-profiles'
 
 export type MercuryShareDestination = { target: MercuryProfileTarget; label: string }
+
+const ORIGIN_TEXT: Record<MercurySkillReviewOrigin, () => string> = {
+  agent_authored: () =>
+    translate('components.mercury-learning.originAgentAuthored', 'Drafted by the agent'),
+  user_taught: () =>
+    translate('components.mercury-learning.originUserTaught', 'Drafted from what you taught'),
+  refined: () =>
+    translate('components.mercury-learning.originRefined', 'A refinement of an existing skill'),
+  consolidation: () =>
+    translate('components.mercury-learning.originConsolidation', 'Merged from existing skills'),
+  imported: () =>
+    translate('components.mercury-learning.originImported', 'Imported from another profile'),
+  operator: () => translate('components.mercury-learning.originOperator', 'Proposed from Settings'),
+  settled: () => translate('components.mercury-learning.originSettled', 'Already decided'),
+  unknown: () =>
+    translate(
+      'components.mercury-learning.originUnknown',
+      'Mercury didn’t record how this was proposed'
+    )
+}
+
+function reviewProvenance(review: MercurySkillReviewSummary): string {
+  const origin = ORIGIN_TEXT[review.origin]()
+  return review.sessionId
+    ? translate('components.mercury-learning.originInChat', '{{origin}}, in chat {{session}}', {
+        origin,
+        session: review.sessionId
+      })
+    : origin
+}
 
 type Props = {
   status: MercuryLearningStatus
@@ -268,6 +299,11 @@ function ReviewDialog({
                 )}
           </DialogDescription>
         </DialogHeader>
+        {review ? (
+          <p className="text-xs text-muted-foreground" data-testid="mercury-skill-provenance">
+            {reviewProvenance(review)}
+          </p>
+        ) : null}
         {review?.stale ? (
           <p role="alert" className="text-xs text-destructive">
             {translate(

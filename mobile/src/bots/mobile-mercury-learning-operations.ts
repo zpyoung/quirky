@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import {
   MERCURY_LEARNING_FEATURE_VALUES,
-  MERCURY_LEARNING_UNAVAILABLE_VALUES
+  MERCURY_LEARNING_UNAVAILABLE_VALUES,
+  MERCURY_SKILL_REVIEW_ORIGIN_VALUES
 } from '../../../src/shared/mercury-learning'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
@@ -58,7 +59,9 @@ const reviewSummary = z.looseObject({
   revision: z.string(),
   status: z.enum(['pending', 'approved', 'rejected']),
   skills: z.array(z.string()),
-  stale: z.boolean()
+  stale: z.boolean(),
+  origin: z.enum(MERCURY_SKILL_REVIEW_ORIGIN_VALUES).catch('unknown'),
+  sessionId: z.string().nullable().catch(null)
 })
 
 export const mobileMercurySkillReviews = learningOperation(

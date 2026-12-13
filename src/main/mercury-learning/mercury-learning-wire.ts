@@ -5,6 +5,7 @@
 import {
   MERCURY_NOTE_ORIGIN_VALUES,
   MERCURY_NOTE_TARGET_VALUES,
+  MERCURY_SKILL_REVIEW_ORIGIN_VALUES,
   MERCURY_SKILL_REVIEW_STATUS_VALUES,
   type MercuryForgetResult,
   type MercuryLearningFeature,
@@ -168,7 +169,10 @@ export function readReviewSummary(value: unknown, method: string): MercurySkillR
     revision: text(value.revision, method, 256),
     status: wireEnum(value.status, MERCURY_SKILL_REVIEW_STATUS_VALUES, method),
     skills: strings(value.skills, method),
-    stale: value.stale === true
+    stale: value.stale === true,
+    origin:
+      MERCURY_SKILL_REVIEW_ORIGIN_VALUES.find((origin) => origin === value.origin) ?? 'unknown',
+    sessionId: typeof value.session_id === 'string' ? value.session_id.slice(0, 256) : null
   }
 }
 

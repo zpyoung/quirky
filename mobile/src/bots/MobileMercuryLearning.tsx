@@ -4,7 +4,8 @@ import {
   MERCURY_LEARNING_UNAVAILABLE_VALUES,
   MERCURY_RETAINED_VALUES,
   mercuryLearningUnavailableText,
-  type MercuryLearningUnavailable
+  type MercuryLearningUnavailable,
+  type MercurySkillReviewOrigin
 } from '../../../src/shared/mercury-learning'
 import { NeedsYouButton } from '../needs-you/NeedsYouButton'
 import { colors, spacing, typography } from '../theme/mobile-theme'
@@ -26,10 +27,23 @@ type Review = {
   revision: string
   skills: string[]
   stale: boolean
+  origin: MercurySkillReviewOrigin
+  sessionId: string | null
   changes: {
     files: { path: string; after: string | null; executable: boolean }[]
     requestedTools: string[]
   }[]
+}
+
+const ORIGIN_LABELS: Record<MercurySkillReviewOrigin, string> = {
+  agent_authored: 'Drafted by the agent',
+  user_taught: 'Drafted from what you taught',
+  refined: 'A refinement of an existing skill',
+  consolidation: 'Merged from existing skills',
+  imported: 'Imported from another profile',
+  operator: 'Proposed from Settings',
+  settled: 'Already decided',
+  unknown: 'Mercury didn’t record how this was proposed'
 }
 
 const RETAINED_LABELS: Record<(typeof MERCURY_RETAINED_VALUES)[number], string> = {
@@ -206,6 +220,11 @@ export function MobileMercuryLearning({
       {reviews.map((review) => (
         <View key={review.id} style={styles.item} testID="mobile-mercury-skill-review">
           <Text style={styles.text}>{`Skill review: ${review.skills.join(', ')}`}</Text>
+          <Text style={styles.secondary}>
+            {review.sessionId
+              ? `${ORIGIN_LABELS[review.origin]}, in chat ${review.sessionId}`
+              : ORIGIN_LABELS[review.origin]}
+          </Text>
           {review.changes.flatMap((change) =>
             change.files.map((file) => (
               <Text key={file.path} style={styles.code}>

@@ -390,6 +390,8 @@ describe('reviewing and restoring', () => {
       status: 'pending',
       skills: ['deploy'],
       stale: true,
+      origin: 'refined',
+      session_id: 'chat-7',
       changes: [
         {
           name: 'deploy',
@@ -410,7 +412,7 @@ describe('reviewing and restoring', () => {
       throw new MercuryRpcError('skill.review.approve', 4001, 'stale_skill_revision', {})
     })
     const review = await skills().get(AVATAR, 'review-3')
-    expect(review.stale).toBe(true)
+    expect([review.stale, review.origin, review.sessionId]).toEqual([true, 'refined', 'chat-7'])
     expect(review.changes[0]?.requestedTools).toEqual(['tools: terminal'])
     expect(review.changes[0]?.files.map((file) => file.executable)).toEqual([false, true])
     expect(review.sharedFrom).toBeNull()
