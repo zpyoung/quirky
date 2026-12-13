@@ -14,6 +14,7 @@ import {
 import { ScopedSqliteDatabase } from '../fork-heimdall/scoped-sqlite-database'
 import { withImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
+import { MercuryDispatchOriginStore } from './mercury-dispatch-origin-store'
 import type { MercuryObservedUsage } from './mercury-spend-gate'
 import {
   MERCURY_PRICE_BOOK,
@@ -30,6 +31,7 @@ import {
   MERCURY_SPEND_CHARGE,
   MERCURY_SPEND_HOLDER_STALE_MS,
   MERCURY_SPEND_SCHEMA_V1,
+  MERCURY_SPEND_SCHEMA_V2,
   MERCURY_SPEND_SCHEMA_VERSION,
   hashGrant,
   limitKey,
@@ -74,6 +76,8 @@ export class MercurySpendLedger {
   private readonly now: () => number
   private readonly current: MercuryPriceBook
   private readonly books: readonly MercuryPriceBook[]
+  /** Who each message bound for a Mercury chat is from, kept in this record's transactions. */
+  readonly origins: MercuryDispatchOriginStore
 
   constructor(options: MercurySpendLedgerOptions) {
     this.now = options.now ?? Date.now
@@ -85,10 +89,15 @@ export class MercurySpendLedger {
       subdirectory: 'spend',
       filename: 'spend.db',
       schemaVersion: MERCURY_SPEND_SCHEMA_VERSION,
-      migrations: [MERCURY_SPEND_SCHEMA_V1],
+      migrations: [MERCURY_SPEND_SCHEMA_V1, MERCURY_SPEND_SCHEMA_V2],
       busyTimeoutMs: BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Mercury has no data folder for its spending record.',
       readOnlyMessage: "Mercury's spending record is newer than this Quirky; no call is sent."
+    })
+    this.origins = new MercuryDispatchOriginStore({
+      write: (operation) => this.write(() => operation(this.sql())),
+      holder: this.holder,
+      now: () => this.now()
     })
   }
 

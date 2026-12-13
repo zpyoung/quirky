@@ -76,21 +76,23 @@ export async function sendAvatarHostTurn(
   text: string,
   operationId: string
 ): Promise<AvatarHostTurnResult> {
+  const body = {
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [{ type: 'text' as const, text }]
+  }
   // a host turn is never yours: on Mercury it runs only as metered unattended work
-  mercuryDispatchOrigins.mark(operationId, {
-    kind: 'unattended',
-    actor: 'avatar',
-    reason: 'wake',
-    assignmentId: null,
-    budgetRef: null
-  })
+  mercuryDispatchOrigins.mark(
+    { sessionId, messageId: operationId, body },
+    { kind: 'unattended', actor: 'avatar', reason: 'wake', assignmentId: null, budgetRef: null }
+  )
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host,
     sessionId,
     callerKey: AVATAR_WAKE_CALLER_KEY,
     turn: {
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+      body,
       operationId,
       expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
       delivery: 'now'

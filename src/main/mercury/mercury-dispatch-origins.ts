@@ -1,8 +1,20 @@
 // Who a message bound for a Mercury chat comes from, recorded by the main-process code that sends
-// it and read once by the Mercury adapter when the host hands it over. Nothing a renderer, a phone
-// or the model sends can write here: owner marks come only from sends that carry your transport's
-// provenance, and unattended marks only from Quirky's own schedulers. A message with no mark is
-// nobody's, so Mercury never runs it.
+// it and claimed once by the Mercury adapter when the host hands it over. Nothing a renderer, a
+// phone or the model sends can write here: owner marks come only from sends that carry your
+// transport's provenance, and unattended marks only from Quirky's own schedulers. A message with
+// no mark is nobody's, so Mercury never runs it. Marks are durable and bound to the chat, the
+// profile generation and the exact text, so a card queued before a restart still runs as whoever
+// sent it, and nothing else does.
+
+import { createHash } from 'node:crypto'
+import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
+import type {
+  MercuryDispatchOriginStore,
+  MercuryOriginProfile,
+  MercuryOriginRefusal
+} from './mercury-dispatch-origin-store'
+
+export type { MercuryOriginProfile } from './mercury-dispatch-origin-store'
 
 /** Work Quirky started on a schedule or event, spending within its own limits. */
 export type MercuryUnattendedOrigin = {
@@ -18,34 +30,130 @@ export type MercuryUnattendedOrigin = {
 
 export type MercuryDispatchOrigin = { kind: 'owner' } | MercuryUnattendedOrigin
 
-/** A queued card can wait behind long turns; a mark older than this belongs to a send that never went. */
-const MARK_TTL_MS = 24 * 60 * 60_000
-const MAX_MARKS = 4_096
+export type MercuryMessageBody = Pick<AgentJournalMessageItem, 'blocks'>
+
+/** The text Mercury runs for a message, or null when it carries anything but text. */
+export function mercuryRunText(body: MercuryMessageBody): string | null {
+  const parts: string[] = []
+  for (const block of body.blocks) {
+    if (block.type !== 'text') {
+      return null
+    }
+    parts.push(block.text)
+  }
+  const text = parts.join('\n\n').trim()
+  return text === '' ? null : text
+}
+
+function payloadSha256(text: string): string {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+export type MercuryOriginBinding = {
+  store(): MercuryDispatchOriginStore | null
+  /** The Mercury profile a chat runs on, or null for a chat Mercury doesn't run. */
+  profileOf(sessionId: string): MercuryOriginProfile | null
+}
+
+export type MercuryOriginClaim =
+  | {
+      ok: true
+      origin: MercuryDispatchOrigin
+      /** Another process made the mark, so what it vouched for has to be checked again now. */
+      recovered: boolean
+      /** Gives the mark back after a hand-over that provably sent nothing. */
+      release(): void
+    }
+  | { ok: false; reason: MercuryOriginRefusal | 'unavailable' }
+
+/** Whether an assignment may still spend: true, false, or null when nothing on this host knows. */
+export type MercuryAssignmentAuthority = (assignmentId: string) => boolean | null
 
 class MercuryDispatchOrigins {
-  private readonly marks = new Map<string, { origin: MercuryDispatchOrigin; at: number }>()
+  private binding: MercuryOriginBinding | null = null
+  private assignments: MercuryAssignmentAuthority | null = null
 
-  /** Records the origin of the message that will be dispatched as `clientMessageId`. */
-  mark(clientMessageId: string, origin: MercuryDispatchOrigin, now = Date.now()): void {
-    this.prune(now)
-    this.marks.delete(clientMessageId)
-    this.marks.set(clientMessageId, { origin, at: now })
+  bind(binding: MercuryOriginBinding | null): void {
+    this.binding = binding
   }
 
-  /** The origin of one dispatch, once: a second hand-over of the same id finds nothing. */
-  take(clientMessageId: string, now = Date.now()): MercuryDispatchOrigin | null {
-    const entry = this.marks.get(clientMessageId)
-    this.marks.delete(clientMessageId)
-    return entry && now - entry.at <= MARK_TTL_MS ? entry.origin : null
+  bindAssignments(authority: MercuryAssignmentAuthority | null): void {
+    this.assignments = authority
   }
 
-  private prune(now: number): void {
-    for (const [id, entry] of this.marks) {
-      if (now - entry.at > MARK_TTL_MS || this.marks.size >= MAX_MARKS) {
-        this.marks.delete(id)
-      } else {
-        break
+  assignmentActive(assignmentId: string): boolean | null {
+    return this.assignments?.(assignmentId) ?? null
+  }
+
+  /**
+   * Records who sent the message the host will dispatch as `messageId` into `sessionId`. A chat
+   * Mercury doesn't run needs no mark; a mark that can't be recorded is left out, so Mercury
+   * refuses the message rather than running it as nobody's.
+   */
+  mark(
+    target: { sessionId: string; messageId: string; body: MercuryMessageBody },
+    origin: MercuryDispatchOrigin
+  ): void {
+    try {
+      const profile = this.binding?.profileOf(target.sessionId) ?? null
+      const store = this.binding?.store() ?? null
+      const text = mercuryRunText(target.body)
+      if (!profile || !store || text === null) {
+        return
       }
+      store.mark(
+        {
+          sessionId: target.sessionId,
+          messageId: target.messageId,
+          payloadSha256: payloadSha256(text)
+        },
+        profile,
+        origin
+      )
+    } catch (error) {
+      console.warn('[mercury] could not record who sent a message:', error)
+    }
+  }
+
+  /** The origin of one hand-over of `text`, from the first of `candidates` that has a mark. */
+  claim(input: {
+    sessionId: string
+    dispatchId: string
+    candidates: readonly string[]
+    text: string
+    profile: MercuryOriginProfile
+  }): MercuryOriginClaim {
+    const store = this.binding?.store() ?? null
+    if (!store) {
+      return { ok: false, reason: 'unavailable' }
+    }
+    try {
+      const claimed = store.claim({
+        sessionId: input.sessionId,
+        dispatchId: input.dispatchId,
+        candidates: input.candidates,
+        payloadSha256: payloadSha256(input.text),
+        profile: input.profile
+      })
+      if (!claimed.ok) {
+        return claimed
+      }
+      return {
+        ok: true,
+        origin: claimed.origin,
+        recovered: claimed.recovered,
+        release: () => {
+          try {
+            store.release(input.sessionId, claimed.messageId, input.dispatchId)
+          } catch (error) {
+            // kept claimed: the message is refused again rather than possibly run twice
+            console.warn('[mercury] could not return an unsent message to its sender:', error)
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('[mercury] could not read who sent a message:', error)
+      return { ok: false, reason: 'unavailable' }
     }
   }
 }

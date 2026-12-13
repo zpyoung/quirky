@@ -62,13 +62,30 @@ shows the estimate.
 ## Who a message is from
 
 A Mercury chat runs a message only when Quirky's own main-process code recorded who sent it
-(`mercury-dispatch-origins.ts`). The adapter takes that mark once, by the id the host dispatches,
-and refuses any message without one. Nothing a renderer, phone or model sends can write a mark.
+(`mercury-dispatch-origins.ts`). Nothing a renderer, phone or model sends can write a mark. Marks
+are kept in the spending record (`spend_dispatch_origins`, `mercury-dispatch-origin-store.ts`),
+each bound to the chat, the message id, the profile and its store generation, and a SHA-256 of
+the exact text Mercury runs. They hold no grant or token.
 
-- **Yours:** `agentSession.send` and Send-now mark a send as yours only when it carries your
-  transport's provenance. A queued card goes out under a fresh id, so the adapter follows its
-  journal link back to the id it was queued with. Marks live in memory, so a card still queued
-  across a restart is refused and you send it again. Two starts are yours too, each passed
+The adapter claims a mark once, in one IMMEDIATE transaction, when the host hands a message over.
+A queued card goes out under a fresh id, so the adapter follows its journal link back to the id it
+was queued with. A message is refused, and stays in the chat as a returned card, when:
+
+- it has no mark, or its text differs from every marked version;
+- its profile was reset since it was marked, or the mark names another profile;
+- it was marked more than seven days ago;
+- an earlier hand-over took its mark. That one may have run, so it's never sent again, even after
+  a restart. The mark goes back only when nothing was sent: a refusal before the submit, or a submit
+  Mercury rejected.
+
+A mark made by another process, such as before a restart, gets no standing of its own. The turn
+opens with a fresh grant, against today's pause, consent, opt-in and limits. An assignment's mark
+runs only while the assignment may still spend. Until the assignments runtime binds that check,
+it runs only in the process that marked it.
+
+- **Yours:** `agentSession.send` marks a send as yours only when it carries your transport's
+  provenance, and so does editing a queued card (the edited text). Send-now, Send all and Resume
+  add no mark: a card runs as whoever queued or last edited it. Two starts are yours too, each passed
   down explicitly from an RPC that checked your transport. One is the avatar start that turning
   the avatar on or switching its engine asks for. The other is opening a Mercury bot whose Home
   has no live chat, where the Home's seed is your turn. A restart, retry or delivery that happens
@@ -88,7 +105,9 @@ directly. Main looks the session up in the bot store (`mercury-supervisor-chat-i
 a bot's current ordinary chat on a Mercury engine takes it, as an `avatar` delivery through that
 bot's durable intake, keyed by the sender's operation id. It is metered like any other bot work.
 The avatar's own session, a tidy-up, a review or channel chat, a session a reset retired, and a
-profile that can't spend without you all refuse it at once, with the reason.
+profile that can't spend without you all refuse it at once, with the reason. The avatar's
+`liaison_message` takes the same route when a liaison's chat runs on Mercury. It's never your
+turn.
 
 ## Not wired yet
 
@@ -100,7 +119,9 @@ profile that can't spend without you all refuse it at once, with the reason.
 Fake-provider cases are in `mercury-spend-ledger.test.ts` (rollover, price change, two processes on
 one file, limits you reviewed, unattended without a limit, your turn beside Quirky's work),
 `mercury-supervisor-dispatch-spend.test.ts` (unmarked, replayed and misdirected messages, queued
-hand-offs), `mercury-supervisor-chat-intake.test.ts` (messages into bot chats, allowed and refused), `mercury-messages-relay-spend.test.ts`
+hand-offs, cards recovered after a restart, changed text or profile, expired marks, assignments),
+`mercury-supervisor-chat-intake.test.ts` and `avatar-liaison-message.test.ts` (messages into bot
+chats, allowed and refused), `mercury-messages-relay-spend.test.ts`
 (the race for a last allowance, a parent cap, a restart mid-stream, duplicate usage, missing usage,
 unbounded requests, credit exhaustion, no secrets kept) and `mercury-spend-gate.test.ts`. Settings
 is covered by `tests/e2e/mercury-spend-settings.spec.ts`.

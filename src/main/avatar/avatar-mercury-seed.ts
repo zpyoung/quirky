@@ -26,8 +26,13 @@ export async function sendMercuryAvatarSeed(
     throw new Error('The agent session host is not installed.')
   }
   const operationId = mintAvatarOperationId(Date.now())
+  const body = {
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [{ type: 'text' as const, text: prompt }]
+  }
   if (origin) {
-    mercuryDispatchOrigins.mark(operationId, origin)
+    mercuryDispatchOrigins.mark({ sessionId, messageId: operationId, body }, origin)
   }
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
@@ -35,7 +40,7 @@ export async function sendMercuryAvatarSeed(
     sessionId,
     callerKey: AVATAR_WAKE_CALLER_KEY,
     turn: {
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: prompt }] },
+      body,
       operationId,
       expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
       delivery: 'now'

@@ -80,7 +80,32 @@ CREATE INDEX spend_attempts_grant ON spend_attempts (grant_hash, call_id);
 CREATE INDEX spend_attempts_open ON spend_attempts (state, holder);
 `
 
-export const MERCURY_SPEND_SCHEMA_VERSION = 1
+/** Who each message bound for a Mercury chat is from, as main verified it when it was sent. Only
+ *  origin facts and identities live here, never a grant or token, so a queued message can be
+ *  attributed after a restart without anything spendable outliving the process that minted it. */
+export const MERCURY_SPEND_SCHEMA_V2 = `
+CREATE TABLE spend_dispatch_origins (
+  session_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  payload_sha256 TEXT NOT NULL,
+  profile_key TEXT NOT NULL,
+  store_generation INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  actor TEXT NULL,
+  reason TEXT NULL,
+  assignment_id TEXT NULL,
+  budget_ref TEXT NULL,
+  marked_by TEXT NOT NULL,
+  marked_ms INTEGER NOT NULL,
+  claimed_as TEXT NULL,
+  claimed_by TEXT NULL,
+  claimed_ms INTEGER NULL,
+  PRIMARY KEY (session_id, message_id, payload_sha256)
+);
+CREATE INDEX spend_dispatch_origins_marked ON spend_dispatch_origins (marked_ms);
+`
+
+export const MERCURY_SPEND_SCHEMA_VERSION = 2
 /** A holder that hasn't beaten in this long is gone: its reservations turn uncertain. */
 export const MERCURY_SPEND_HOLDER_STALE_MS = 120_000
 export const MERCURY_SPEND_CHARGE = `CASE state WHEN 'settled' THEN settled_micros ELSE reserved_micros END`

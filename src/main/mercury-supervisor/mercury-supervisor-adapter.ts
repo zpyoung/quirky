@@ -6,7 +6,6 @@
 import { randomUUID } from 'node:crypto'
 import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../shared/agent-session-question-answer'
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
@@ -50,6 +49,7 @@ import {
   mercuryTimelineEvents
 } from './mercury-supervisor-timeline'
 import { openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
+import { mercuryRunText } from '../mercury/mercury-dispatch-origins'
 
 const AGENT_NAME = 'Mercury'
 
@@ -225,7 +225,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
     const live = this.live(input.sessionId)
-    const text = messageText(input.body)
+    const text = mercuryRunText(input.body)
     if (text === null) {
       return rejected('Mercury chats take text only.')
     }
@@ -241,7 +241,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       profiles,
       live.slot,
       input.sessionId,
-      input.clientMessageId
+      input.clientMessageId,
+      input.body
     )
     if (!opened.ok) {
       if (opened.busy) {
@@ -249,12 +250,13 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       return rejected(opened.reason)
     }
-    const { spend } = opened
+    const { spend, release } = opened
     const closeWindow = (): void => spend.close()
     try {
       await input.beforeDispatch?.()
     } catch (error) {
       closeWindow()
+      release()
       throw error
     }
     live.admitting += 1
@@ -262,6 +264,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       const outcome = await live.chat.submit(text, { submissionId, spend })
       if (outcome.state === 'rejected') {
         closeWindow()
+        release()
         return rejected(outcome.reason)
       }
       if (outcome.state === 'unconfirmed') {
@@ -284,6 +287,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         providerIdentity: { provider: 'quirky', clientMessageId: input.clientMessageId }
       }
     } catch (error) {
+      // the mark stays taken: Mercury may have run what it was sent, so it is never sent twice
       closeWindow()
       return rejected(error instanceof Error ? error.message : String(error))
     } finally {
@@ -469,18 +473,6 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
   private now(): number {
     return this.deps.now?.() ?? Date.now()
   }
-}
-
-function messageText(body: AgentJournalMessageItem): string | null {
-  const parts: string[] = []
-  for (const block of body.blocks) {
-    if (block.type !== 'text') {
-      return null
-    }
-    parts.push(block.text)
-  }
-  const text = parts.join('\n\n').trim()
-  return text === '' ? null : text
 }
 
 /** The text a clarification answer sends: the choice picked, else what was typed. */

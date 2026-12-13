@@ -70,8 +70,13 @@ export function createBotChatLauncher(
   const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun, operationId, origin) => {
     const host = await installedHost(runtime)
     const sentAs = operationId ?? mintAvatarOperationId(Date.now())
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text }]
+    }
     if (origin) {
-      mercuryDispatchOrigins.mark(sentAs, origin)
+      mercuryDispatchOrigins.mark({ sessionId, messageId: sentAs, body }, origin)
     }
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
@@ -79,7 +84,7 @@ export function createBotChatLauncher(
       sessionId,
       callerKey: BOT_WAKE_CALLER_KEY,
       turn: {
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        body,
         operationId: sentAs,
         expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
         delivery: beforeRun ? 'now' : 'queue',
