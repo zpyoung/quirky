@@ -5,7 +5,6 @@
 // before a push and for a commit Quirky never observed. A turn sent for another assignment, one
 // Quirky never marked and a reading chat change nothing. Only the no-secret CI job sets the gateway variable; elsewhere the suite skips.
 
-import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -25,7 +24,8 @@ import {
   FIRST,
   PR_URL,
   SECOND,
-  mercuryAssignmentWorld
+  mercuryAssignmentWorld,
+  type AssignmentTree
 } from './__fixtures__/mercury-assignment-world'
 import { startRealOwner, until, type RealOwnerHarness } from './__fixtures__/real-gateway-owner'
 import { MercuryMcpBridge } from './mercury-mcp-bridge'
@@ -55,7 +55,6 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
   () => {
     const model = new FakeMercuryModel()
     const world = mercuryAssignmentWorld()
-    const tree = world.tree()
     const chats = new Map<string, { botId: string; scope: MercuryToolScope }>()
     const bindings = new MercuryToolBindings()
     // the last binding registered for each chat, so a case can see what it was granted
@@ -100,6 +99,16 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       slotKey
     })
     let revision = 1
+    let scenarios = 0
+    // the loopback model matches `[[mq:<a-z and ->]]`, so scenario names carry letters only
+    const nextScenario = () => {
+      scenarios += 1
+      let name = ''
+      for (let n = scenarios; n > 0; n = Math.floor((n - 1) / 26)) {
+        name = String.fromCharCode(97 + ((n - 1) % 26)) + name
+      }
+      return `assign-${name}`
+    }
     let harness: RealOwnerHarness | null = null
     const prepared = new Set<string>()
 
@@ -175,12 +184,14 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       chat: MercuryChat,
       tool: string,
       args: Record<string, unknown>,
-      origin: MercuryDispatchOrigin | null
+      origin: MercuryDispatchOrigin | null,
+      granted = true
     ): Promise<string> {
-      const scenario = `assign-${randomUUID().slice(0, 8)}`
+      const scenario = nextScenario()
       model.scriptToolCall(scenario, `mcp__${tool}`, args)
       const answered = new Set<string>()
       const before = chat.admissions().length
+      const shown = chat.rows().length
       const done = world.turns.submitting(chatKey)
       try {
         const sent = await chat.submit(`[[mq:${scenario}]] Work on your assignment.`)
@@ -204,23 +215,41 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
         'the assignment turn',
         90_000
       )
-      return JSON.stringify(chat.rows().map((row) => row.body))
+      const rendered = JSON.stringify(
+        chat
+          .rows()
+          .slice(shown)
+          .map((row) => row.body)
+      )
+      // a scripted call the model never made proves nothing, so say so instead of a vague mismatch
+      if (granted && !model.forScenario(scenario).some((request) => request.afterTool)) {
+        throw new Error(`the model never got a result for ${tool} on ${chatKey}: ${rendered}`)
+      }
+      return rendered
     }
 
     const current = (row: BotAssignmentRow) => world.assignments.require(row.assignmentId)
-    const evidenceAt = (commitSha: string) =>
+    const evidenceAt = (tree: AssignmentTree, commitSha: string) =>
       world.assignments
         .view(current(tree.fix))
         .evidence.filter((entry) => entry.commitSha === commitSha && entry.state === 'valid')
         .map(({ kind, verdict }) => `${kind}:${verdict}`)
-    const checks = (commitSha: string) => ({
+    const checks = (tree: AssignmentTree, commitSha: string) => ({
       assignmentId: tree.fix.assignmentId,
       fromAssignmentId: tree.watch.assignmentId,
       kind: 'checks',
       verdict: 'pass',
       commitSha
     })
-    const review = (commitSha: string) =>
+    const fixResult = (tree: AssignmentTree, resultId: string, commitSha: string) => ({
+      assignmentId: tree.fix.assignmentId,
+      resultId,
+      attempt: current(tree.fix).attempt,
+      summary: 'Guarded the redirect',
+      commitSha,
+      prUrl: PR_URL
+    })
+    const review = (tree: AssignmentTree, commitSha: string) =>
       world.assignments.recordEvidence(
         { kind: 'bot', botId: 'reviewer' },
         {
@@ -231,42 +260,35 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
           commitSha
         }
       )
-
-    let fixer: MercuryChat | null = null
-    let shepherd: MercuryChat | null = null
-    const chatsOpen = () => {
-      if (!fixer || !shepherd) {
-        throw new Error('the bot chats did not open')
-      }
-      return { fixer, shepherd }
-    }
+    /** The fixer's result at `commitSha` written straight to the store, for cases about judges. */
+    const reported = (tree: AssignmentTree, commitSha: string) =>
+      world.assignments.submitResult(
+        { kind: 'bot', botId: 'fixer' },
+        fixResult(tree, `store-${commitSha}`, commitSha)
+      )
 
     it('binds the assignment tools to each bot chat that may propose', async () => {
-      fixer = await open('fixer', tree.fix, 'fixer-chat')
-      shepherd = await open('shepherd', tree.watch, 'shepherd-chat')
+      const tree = world.tree('bind')
+      const fixer = await open('fixer', tree.fix, 'fixer-bind')
+      const shepherd = await open('shepherd', tree.watch, 'shepherd-bind')
       expect(fixer.status.state).toBe('attached')
       expect(shepherd.status.state).toBe('attached')
       const [runtime] = owners().runtimes
       expect(runtime?.capabilities).toEqual(PIN.expect.runtimeCapabilities)
       expect(runtime && mercuryOwnerBindsToolSessions(runtime)).toBe(true)
-      for (const chatKey of ['fixer-chat', 'shepherd-chat']) {
+      for (const chatKey of ['fixer-bind', 'shepherd-bind']) {
         expect(registered.get(chatKey)?.tools).toEqual(new Set(ASSIGNMENT_TOOLS))
       }
     }, 240_000)
 
     it('lets the fixer report its implementation from the wake Quirky sent for it', async () => {
+      const tree = world.tree('report')
+      const fixer = await open('fixer', tree.fix, 'fixer-report')
       const rendered = await turn(
-        'fixer-chat',
-        chatsOpen().fixer,
+        'fixer-report',
+        fixer,
         'quirky_assignment_result',
-        {
-          assignmentId: tree.fix.assignmentId,
-          resultId: 'fix-1',
-          attempt: 1,
-          summary: 'Guarded the redirect',
-          commitSha: FIRST,
-          prUrl: PR_URL
-        },
+        fixResult(tree, 'fix-1', FIRST),
         world.wake(tree.fix)
       )
       expect(rendered).toContain('accepted')
@@ -275,54 +297,42 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       expect(fix.result).toMatchObject({ resultId: 'fix-1', commitSha: FIRST })
     }, 240_000)
 
-    it("records the Shepherd's checks at the exact head and refuses the commit it saw before a push", async () => {
-      const { shepherd: chat } = chatsOpen()
-      await review(FIRST)
-      await turn(
-        'shepherd-chat',
-        chat,
-        'quirky_assignment_evidence',
-        checks(FIRST),
-        world.wake(tree.watch)
-      )
-      expect(evidenceAt(FIRST)).toEqual(['review:pass', 'checks:pass'])
+    it("records the Shepherd's checks at the exact head and refuses a commit it saw before a push or Quirky never saw", async () => {
+      const tree = world.tree('judge')
+      await reported(tree, FIRST)
+      await review(tree, FIRST)
+      const shepherd = await open('shepherd', tree.watch, 'shepherd-judge')
+      const judge = (args: Record<string, unknown>) =>
+        turn('shepherd-judge', shepherd, 'quirky_assignment_evidence', args, world.wake(tree.watch))
+      expect(await judge(checks(tree, FIRST))).toContain('accepted')
+      expect(evidenceAt(tree, FIRST)).toEqual(['review:pass', 'checks:pass'])
 
       expect(await world.assignments.observePullRequestHead(PR_URL, SECOND)).toBe(1)
-      const stale = await turn(
-        'shepherd-chat',
-        chat,
-        'quirky_assignment_evidence',
-        checks(FIRST),
-        world.wake(tree.watch)
+      expect(await judge(checks(tree, FIRST))).toContain('stale-commit')
+      expect(evidenceAt(tree, FIRST)).toEqual([])
+      expect(evidenceAt(tree, SECOND)).toEqual([])
+      expect(await judge({ ...checks(tree, 'c3c3c3c3c3c3c3c3'), kind: 'monitor' })).toContain(
+        'stale-commit'
       )
-      expect(stale).toContain('stale-commit')
-      expect(evidenceAt(FIRST)).toEqual([])
-      expect(evidenceAt(SECOND)).toEqual([])
-      // a monitor naming a commit Quirky never observed is refused, and the head stays put
-      const unobserved = await turn(
-        'shepherd-chat',
-        chat,
-        'quirky_assignment_evidence',
-        { ...checks('c3c3c3c3c3c3c3c3'), kind: 'monitor' },
-        world.wake(tree.watch)
-      )
-      expect(unobserved).toContain('stale-commit')
       expect(current(tree.fix).headSha).toBe(SECOND)
-    }, 240_000)
+    }, 300_000)
 
     it('changes nothing for a turn sent for another assignment, one never marked, or a reading chat', async () => {
-      const { shepherd: chat, fixer: fixerChat } = chatsOpen()
+      const tree = world.tree('refuse')
+      await reported(tree, FIRST)
+      const shepherd = await open('shepherd', tree.watch, 'shepherd-refuse')
       const wrong = await turn(
-        'shepherd-chat',
-        chat,
+        'shepherd-refuse',
+        shepherd,
         'quirky_assignment_evidence',
-        { ...checks(SECOND), fromAssignmentId: tree.review.assignmentId },
+        { ...checks(tree, FIRST), fromAssignmentId: tree.review.assignmentId },
         world.wake(tree.watch)
       )
       expect(wrong).toContain('acts only on that one')
+      const fixer = await open('fixer', tree.fix, 'fixer-refuse')
       const unmarked = await turn(
-        'fixer-chat',
-        fixerChat,
+        'fixer-refuse',
+        fixer,
         'quirky_assignment_complete',
         { assignmentId: tree.fix.assignmentId, revision: current(tree.fix).revision },
         null
@@ -334,41 +344,41 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
         'shepherd-read',
         reading,
         'quirky_assignment_evidence',
-        checks(SECOND),
-        world.wake(tree.watch)
+        checks(tree, FIRST),
+        world.wake(tree.watch),
+        false
       )
-      expect(evidenceAt(SECOND)).toEqual([])
+      expect(evidenceAt(tree, FIRST)).toEqual([])
       expect(current(tree.fix).state).toBe('open')
     }, 300_000)
 
-    it("completes the fixer's own work once review and checks hold at the new head", async () => {
-      const { fixer: fixerChat, shepherd: chat } = chatsOpen()
-      await turn(
-        'fixer-chat',
-        fixerChat,
-        'quirky_assignment_result',
-        {
-          assignmentId: tree.fix.assignmentId,
-          resultId: 'fix-2',
-          attempt: 1,
-          summary: 'Pushed the guard for the second redirect',
-          commitSha: SECOND,
-          prUrl: PR_URL
-        },
-        world.wake(tree.fix)
-      )
-      await review(SECOND)
-      await turn(
-        'shepherd-chat',
-        chat,
-        'quirky_assignment_evidence',
-        checks(SECOND),
-        world.wake(tree.watch)
-      )
-      expect(evidenceAt(SECOND)).toEqual(['review:pass', 'checks:pass'])
+    it("completes the fixer's own work once review and checks hold at its head", async () => {
+      const tree = world.tree('complete')
+      const fixer = await open('fixer', tree.fix, 'fixer-complete')
+      const shepherd = await open('shepherd', tree.watch, 'shepherd-complete')
+      expect(
+        await turn(
+          'fixer-complete',
+          fixer,
+          'quirky_assignment_result',
+          fixResult(tree, 'fix-1', SECOND),
+          world.wake(tree.fix)
+        )
+      ).toContain('accepted')
+      await review(tree, SECOND)
+      expect(
+        await turn(
+          'shepherd-complete',
+          shepherd,
+          'quirky_assignment_evidence',
+          checks(tree, SECOND),
+          world.wake(tree.watch)
+        )
+      ).toContain('accepted')
+      expect(evidenceAt(tree, SECOND)).toEqual(['review:pass', 'checks:pass'])
       const completed = await turn(
-        'fixer-chat',
-        fixerChat,
+        'fixer-complete',
+        fixer,
         'quirky_assignment_complete',
         { assignmentId: tree.fix.assignmentId, revision: current(tree.fix).revision },
         world.wake(tree.fix)
