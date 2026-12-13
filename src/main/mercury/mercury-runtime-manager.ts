@@ -16,7 +16,8 @@ import {
 import {
   MercuryOwnerProcess,
   probeProfileOwner,
-  type MercuryOwnerLaunch
+  type MercuryOwnerLaunch,
+  type MercuryOwnerProvider
 } from './mercury-owner-process'
 import {
   backupMercuryStore,
@@ -52,6 +53,10 @@ export type MercuryRuntimeManagerDeps = MercuryReleaseSource & {
   /** Proves a release folder matches its manifest and signature before its binary runs. */
   verifyLaunch: (folder: string, manifest: MercuryManifest, signal: AbortSignal) => Promise<void>
   startOwner?: (launch: MercuryOwnerLaunch) => Promise<MercuryOwnerHandle>
+  /** The relay route one owner launch calls its model through; revoked once that owner exits. */
+  providerRoute?: (ref: MercuryProfileRef) => Promise<MercuryOwnerRoute>
+  /** Runs inside the activation lock before a start; throwing refuses the start untouched. */
+  prepareProfile?: (ref: MercuryProfileRef, paths: MercuryProfilePaths) => Promise<void>
   /** Whether any process may own the profile already; an unknown answer counts as in use. */
   probeOwner?: (dataDir: string) => Promise<'none' | 'in-use'>
   idleMs?: number
@@ -63,8 +68,11 @@ export type MercuryRuntimeManagerDeps = MercuryReleaseSource & {
   now?: () => number
 }
 
+export type MercuryOwnerRoute = MercuryOwnerProvider & { revoke: () => void }
+
 type Entry = {
   key: string
+  ref: MercuryProfileRef
   paths: MercuryProfilePaths
   starting: Promise<RunningOwner> | null
   running: RunningOwner | null
@@ -110,6 +118,7 @@ export class MercuryRuntimeManager {
     const key = mercuryProfileKey(ref)
     const entry: Entry = this.entries.get(key) ?? {
       key,
+      ref,
       paths: mercuryProfilePaths(this.deps.mercuryRoot, key),
       starting: null,
       running: null,
@@ -203,6 +212,18 @@ export class MercuryRuntimeManager {
     }
   }
 
+  /** Stops one profile's owner for a pause, reset or credential change. Its admitted work settles
+   *  on the owner, its route is revoked, and its callers don't reconnect on their own. */
+  async retire(ref: MercuryProfileRef, reason: MercuryRetirementReason = 'revoked'): Promise<void> {
+    const entry = this.entries.get(mercuryProfileKey(ref))
+    if (!entry) {
+      return
+    }
+    await entry.starting?.catch(() => {})
+    entry.running?.revokeProvider?.()
+    await this.drainEntry(entry, reason)
+  }
+
   /** Quit: drain every owner within the quit barrier and refuse any later start. */
   async shutdown(): Promise<void> {
     this.blocked = 'Quirky is quitting.'
@@ -268,6 +289,7 @@ export class MercuryRuntimeManager {
         ? await backupMercuryStore(entry.paths, previous)
         : null
     await prepareMercuryProfile(entry.paths)
+    await this.deps.prepareProfile?.(entry.ref, entry.paths)
     // recorded before the start: a release may migrate the store before it reports ready
     await this.recordStore(entry, release)
     try {
@@ -315,16 +337,21 @@ export class MercuryRuntimeManager {
         throw new MercuryRuntimeUnavailableError('stopping', this.blocked)
       }
       await this.requireProfileFree(entry)
+      const route = (await this.deps.providerRoute?.(entry.ref)) ?? null
       try {
         const handle = await (this.deps.startOwner ?? MercuryOwnerProcess.start)({
           binary: join(release.folder, release.manifest.binary.path),
           dataDir: entry.paths.dataDir,
           homeDir: entry.paths.homeDir,
           tmpDir: entry.paths.tmpDir,
-          startupTimeoutMs: this.options.startupTimeoutMs
+          startupTimeoutMs: this.options.startupTimeoutMs,
+          ...(route
+            ? { provider: { baseUrl: route.baseUrl, token: route.token, model: route.model } }
+            : {})
         })
-        return await this.adopt(entry, release, handle)
+        return await this.adopt(entry, release, handle, route)
       } catch (error) {
+        route?.revoke()
         lastError = error
         this.recordFailure(entry)
         console.warn(`[mercury] owner start ${attempt + 1} failed:`, describe(error))
@@ -342,7 +369,8 @@ export class MercuryRuntimeManager {
   private async adopt(
     entry: Entry,
     release: LaunchRelease,
-    handle: MercuryOwnerHandle
+    handle: MercuryOwnerHandle,
+    route: MercuryOwnerRoute | null
   ): Promise<RunningOwner> {
     if (this.blocked) {
       await handle.terminate()
@@ -355,7 +383,8 @@ export class MercuryRuntimeManager {
       leases: new Set(),
       holds: new Map(),
       expectedExit: false,
-      idleTimer: null
+      idleTimer: null,
+      ...(route ? { revokeProvider: route.revoke } : {})
     }
     entry.running = owner
     void handle.exited.then(() => this.onExit(entry, owner))
@@ -377,6 +406,7 @@ export class MercuryRuntimeManager {
   }
 
   private onExit(entry: Entry, owner: RunningOwner): void {
+    owner.revokeProvider?.()
     if (owner.idleTimer) {
       clearTimeout(owner.idleTimer)
     }

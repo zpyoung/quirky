@@ -56,6 +56,11 @@ export class MercurySessionClient {
     }
   }
 
+  /** The pid of the owner this client is attached to now, null while it has none. */
+  get ownerPid(): number | null {
+    return this.lease && !this.lease.retired ? (this.lease.ownerPid ?? null) : null
+  }
+
   /** The chat for `chatKey`, created on the owner the first time and attached before it returns. */
   async chat(chatKey: string, open: MercuryChatOpen): Promise<MercuryChat> {
     if (this.closed) {
@@ -202,11 +207,11 @@ export class MercurySessionClient {
     this.releaseHold = null
     for (const chat of this.chats.values()) {
       chat.detach(true)
-      if (retirement.reason === 'quit' || retirement.reason === 'removed') {
+      if (staysDown(retirement)) {
         chat.markUnavailable(retirement.reason)
       }
     }
-    if (retirement.reason !== 'quit' && retirement.reason !== 'removed') {
+    if (!staysDown(retirement)) {
       this.scheduleReconnect()
     }
   }
@@ -250,4 +255,13 @@ export class MercurySessionClient {
       this.releaseHold = null
     }
   }
+}
+
+/** Retirements an owner chose: the chats wait for that choice to change instead of reconnecting. */
+function staysDown(retirement: MercuryRetirement): boolean {
+  return (
+    retirement.reason === 'quit' ||
+    retirement.reason === 'removed' ||
+    retirement.reason === 'revoked'
+  )
 }

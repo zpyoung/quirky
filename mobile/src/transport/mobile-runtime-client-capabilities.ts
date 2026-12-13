@@ -40,7 +40,8 @@ import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../src/shared/agent
 import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../src/shared/native-chat-review'
 import {
   CURSOR_HERMES_CHAT_CAPABILITY,
-  KIMI_COPILOT_CHAT_CAPABILITY
+  KIMI_COPILOT_CHAT_CAPABILITY,
+  MERCURY_SUPERVISOR_CHAT_CAPABILITY
 } from '../../../src/shared/structured-agent-session-surface-capabilities'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
@@ -56,6 +57,7 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   KIMI_COPILOT_CHAT_CAPABILITY,
   CURSOR_HERMES_CHAT_CAPABILITY,
+  MERCURY_SUPERVISOR_CHAT_CAPABILITY,
   // The model picker reads an options report with no model (OMP, or a chat at rest) as unknown.
   AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,

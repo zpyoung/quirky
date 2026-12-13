@@ -13,10 +13,14 @@ export const PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY =
 // Readers must understand the engine rows and their phone permission controls.
 export const KIMI_COPILOT_CHAT_CAPABILITY = 'agent-session.structured.kimi-copilot.v1' as const
 export const CURSOR_HERMES_CHAT_CAPABILITY = 'agent-session.structured.cursor-hermes.v1' as const
+// Readers render Avatar and Bot chats that run on Mercury, unconfirmed sends included.
+export const MERCURY_SUPERVISOR_CHAT_CAPABILITY =
+  'agent-session.structured.mercury-supervisor.v1' as const
 
 const CHAT_ENGINE_TIERS = [
   { agents: ['kimi', 'copilot'], capability: KIMI_COPILOT_CHAT_CAPABILITY },
-  { agents: ['cursor', 'hermes'], capability: CURSOR_HERMES_CHAT_CAPABILITY }
+  { agents: ['cursor', 'hermes'], capability: CURSOR_HERMES_CHAT_CAPABILITY },
+  { agents: ['mercury-supervisor'], capability: MERCURY_SUPERVISOR_CHAT_CAPABILITY }
 ] as const
 
 export function structuredChatEngineCapability(agent: string) {

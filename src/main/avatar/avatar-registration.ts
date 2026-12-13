@@ -14,6 +14,7 @@ import { isWorkspaceKey } from '../../shared/workspace-scope'
 import {
   hostChatWorkspaceSelector,
   launchHostChat,
+  launchStructuredHostChat,
   resumeHostChat
 } from '../agent-launch/host-chat-launch'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -26,6 +27,10 @@ import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-age
 import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
 import { setWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
 import { avatarBotVerbs } from '../bots/bot-avatar-verbs-binding'
+import {
+  avatarMercuryPort,
+  bindAvatarMercurySupervision
+} from '../mercury-supervisor/mercury-supervisor-startup'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import type { AvatarGate } from './avatar-gate'
@@ -97,8 +102,18 @@ async function nameAvatarChat(sessionId: string): Promise<void> {
 function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): AvatarLauncher {
   return {
     ensureHome: () => ensureAvatarHome(runtime, store.getProfileStorageDirectory()),
-    mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
-    launch: async ({ home, sessionId, prompt, model }) => {
+    mintSessionId: (agent) => createStructuredAgentSessionId(agent, randomUUID),
+    launch: async ({ home, sessionId, prompt, model, agent }) => {
+      if (agent !== 'claude') {
+        const started = await launchStructuredHostChat(runtime, {
+          agent,
+          workspaceKey: home.workspaceKey,
+          sessionId,
+          prompt
+        })
+        await nameAvatarChat(sessionId)
+        return started
+      }
       const launched = await launchHostChat(runtime, {
         agent: 'claude',
         workspaceKey: home.workspaceKey,
@@ -113,9 +128,9 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
       await nameAvatarChat(sessionId)
       return launched
     },
-    resume: async ({ home, sessionId, providerSessionId, model }) => {
+    resume: async ({ home, sessionId, providerSessionId, model, agent }) => {
       await resumeHostChat(runtime, {
-        agent: 'claude',
+        agent,
         workspaceKey: home.workspaceKey,
         sessionId,
         providerSessionId,
@@ -250,7 +265,12 @@ export function startAvatar(
       invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
       endTurn: (turnId) => gate?.endTurn(turnId)
     },
-    presence
+    presence,
+    mercury: avatarMercuryPort()
+  })
+  bindAvatarMercurySupervision({
+    switchEngine: () => avatar.switchEngine(),
+    currentSessionId: () => avatar.currentSessionId()
   })
   wake = (batch) => avatar.wake(batch)
   gate = createAvatarAuthority({

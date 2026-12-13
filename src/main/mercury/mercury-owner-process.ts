@@ -41,22 +41,38 @@ const FALLBACK_SOCKET_MAX_BYTES = 100
 export const OWNER_TEMP_PREFIX = 'quirky-mercury-'
 const OWNER_TEMP_SAMPLE = `${OWNER_TEMP_PREFIX}XXXXXX`
 
+/** The provider an owner calls: Quirky's loopback relay route, never a provider endpoint. */
+export type MercuryOwnerProvider = {
+  /** Ends in `/v1/messages`, which the gateway reads as Anthropic's Messages protocol. */
+  baseUrl: string
+  /** Scoped to this launch's route; the relay alone turns it into the profile's real key. */
+  token: string
+  model: string
+}
+
+/** Where an owner with no route of its own sends model calls: a loopback port nothing serves,
+ *  so an unconfigured owner fails its call locally instead of reaching any provider default. */
+export const MERCURY_UNROUTED_PROVIDER_URL = 'http://127.0.0.1:1/v1/messages'
+
 export type MercuryOwnerLaunch = {
   binary: string
   dataDir: string
   homeDir: string
   tmpDir: string
   startupTimeoutMs: number
+  provider?: MercuryOwnerProvider
   signal?: AbortSignal
   spawn?: (spec: PipedProcessSpec) => PipedChildProcess
 }
 
 export type MercuryOwnerExit = { code: number | null; signal: NodeJS.Signals | null }
 
-/** The environment an owner runs with: its own homes, system tools only, and no credential. */
+/** The environment an owner runs with: its own homes, system tools only, and no credential. Its
+ *  only provider is the relay route it was given, or a dead loopback port without one. */
 export function mercuryOwnerEnvironment(
-  launch: Pick<MercuryOwnerLaunch, 'dataDir' | 'homeDir' | 'tmpDir'>
+  launch: Pick<MercuryOwnerLaunch, 'dataDir' | 'homeDir' | 'tmpDir' | 'provider'>
 ): NodeJS.ProcessEnv {
+  const provider = launch.provider
   return {
     HOME: launch.homeDir,
     HERMES_HOME: `${launch.homeDir}/hermes`,
@@ -65,7 +81,9 @@ export function mercuryOwnerEnvironment(
     TMPDIR: `${launch.tmpDir}/`,
     PATH: SYSTEM_PATH,
     LANG: 'en_US.UTF-8',
-    NO_PROXY: '127.0.0.1,localhost'
+    NO_PROXY: '127.0.0.1,localhost',
+    HERMES_RUST_BASE_URL: provider?.baseUrl ?? MERCURY_UNROUTED_PROVIDER_URL,
+    ...(provider ? { HERMES_RUST_API_KEY: provider.token, HERMES_RUST_MODEL: provider.model } : {})
   }
 }
 

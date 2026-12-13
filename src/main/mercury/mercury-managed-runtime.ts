@@ -25,7 +25,7 @@ import {
   verifyMercurySignature,
   type MercurySignatureMode
 } from './mercury-runtime-verification'
-import { MercuryRuntimeManager } from './mercury-runtime-manager'
+import { MercuryRuntimeManager, type MercuryRuntimeManagerDeps } from './mercury-runtime-manager'
 
 export const MERCURY_RUNTIME_LABEL = 'Mercury'
 
@@ -93,6 +93,15 @@ export function mercuryUnavailableNote(
 }
 
 let manager: MercuryRuntimeManager | null = null
+let profileHooks: Pick<MercuryRuntimeManagerDeps, 'providerRoute' | 'prepareProfile'> = {}
+
+/** The host's profile service, which gives each owner launch its relay route and SOUL.md. An owner
+ *  started with none bound has no route at all, so its model calls fail on loopback. */
+export function bindMercuryProfileHooks(
+  hooks: Pick<MercuryRuntimeManagerDeps, 'providerRoute' | 'prepareProfile'>
+): void {
+  profileHooks = hooks
+}
 
 /** The host's single Mercury supervisor, rooted in this Quirky profile's data folder. */
 export function getMercuryRuntimeManager(dataDirectory: string): MercuryRuntimeManager {
@@ -108,7 +117,15 @@ export function getMercuryRuntimeManager(dataDirectory: string): MercuryRuntimeM
     installedRelease: () => resolveInstalledRuntimeRelease(root, runtime.pin()).release,
     releaseFolder: (version) => join(root, version),
     verifyLaunch: (folder, manifest, signal) =>
-      verifyMercuryRelease(folder, manifest, 'launch', signal)
+      verifyMercuryRelease(folder, manifest, 'launch', signal),
+    providerRoute: async (ref) => {
+      const route = profileHooks.providerRoute
+      if (!route) {
+        throw new Error('Mercury profiles are not ready on this host yet.')
+      }
+      return route(ref)
+    },
+    prepareProfile: async (ref, paths) => profileHooks.prepareProfile?.(ref, paths)
   })
   return manager
 }
@@ -116,4 +133,14 @@ export function getMercuryRuntimeManager(dataDirectory: string): MercuryRuntimeM
 /** The supervisor if one was ever created; quit and removal need nothing started for them. */
 export function existingMercuryRuntimeManager(): MercuryRuntimeManager | null {
   return manager
+}
+
+/** Whether the pinned release is installed here and could start owners. */
+export function mercuryReleaseInstalled(dataDirectory: string): boolean {
+  const runtime = createMercuryManagedRuntime(MERCURY_QUALIFIED_RELEASE, currentMercuryHost())
+  const pin = runtime.pin()
+  return (
+    pin !== null &&
+    resolveInstalledRuntimeRelease(mercuryRuntimeRoot(dataDirectory), pin).release !== null
+  )
 }

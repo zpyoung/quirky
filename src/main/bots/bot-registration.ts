@@ -8,7 +8,7 @@ import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { isBotHomeFolderPath } from '../../shared/avatar/avatar-home-paths'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
-import { launchHostChat } from '../agent-launch/host-chat-launch'
+import { launchHostChat, launchStructuredHostChat } from '../agent-launch/host-chat-launch'
 import { createAvatarAuthority, avatarHoldFor } from '../avatar/avatar-authority'
 import { approveBotWorker } from '../avatar/avatar-bot-worker-approval'
 import { offerToAvatar } from '../avatar/avatar-offer'
@@ -33,7 +33,13 @@ import { setHostsBots } from './bot-capability'
 import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
 import { botOrphanInput } from './bot-orphan'
-import { botHomePath, botSoulPath, ensureBotHome, type BotSoulMarker } from './bot-home'
+import {
+  botHomePath,
+  botSoulPath,
+  ensureBotHome,
+  type BotHome,
+  type BotSoulMarker
+} from './bot-home'
 import { BotRuntime, type BotAvatarPort, type BotChatLauncher } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
 import { BotSoul } from './bot-soul'
@@ -52,6 +58,10 @@ import { BotReviewChannel } from './channels/review-channel'
 import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
+import {
+  botMercuryPort,
+  startMercurySupervision
+} from '../mercury-supervisor/mercury-supervisor-startup'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 const BOT_RUNTIME_CALLER_KEY = 'bot-runtime'
@@ -133,23 +143,40 @@ function createBotChatLauncher(
       !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
     )
   }
+  const launchClaudeBotChat = (args: {
+    home: BotHome
+    sessionId: string
+    prompt: string
+    model: string | null
+    beforePrompt: (() => void) | undefined
+  }) =>
+    launchHostChat(runtime, {
+      agent: 'claude',
+      workspaceKey: args.home.workspaceKey,
+      // The review seed must pass the same durable admission check as any review wake.
+      prompt: args.beforePrompt ? '' : args.prompt,
+      sessionId: args.sessionId,
+      sessionOptions: {
+        [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
+        ...(args.model ? { model: args.model } : {})
+      },
+      role: 'bot'
+    })
   return {
     ensureHome: (bot) =>
       ensureBotHome(runtime, store.getProfileStorageDirectory(), bot, soulMarker),
-    mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
-    launch: async ({ home, sessionId, prompt, model, title, beforePrompt }) => {
-      const launched = await launchHostChat(runtime, {
-        agent: 'claude',
-        workspaceKey: home.workspaceKey,
-        // The review seed must pass the same durable admission check as any review wake.
-        prompt: beforePrompt ? '' : prompt,
-        sessionId,
-        sessionOptions: {
-          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
-          ...(model ? { model } : {})
-        },
-        role: 'bot'
-      })
+    mintSessionId: (agent = 'claude') => createStructuredAgentSessionId(agent, randomUUID),
+    launch: async ({ home, sessionId, prompt, model, title, beforePrompt, agent = 'claude' }) => {
+      const launched =
+        agent === 'claude'
+          ? await launchClaudeBotChat({ home, sessionId, prompt, model, beforePrompt })
+          : await launchStructuredHostChat(runtime, {
+              agent,
+              workspaceKey: home.workspaceKey,
+              sessionId,
+              // a review seed is admitted through its fence below, never as the first message
+              prompt: beforePrompt ? '' : prompt
+            })
       if (beforePrompt && !(await send(sessionId, prompt, beforePrompt))) {
         throw new Error('The review prompt was not admitted.')
       }
@@ -307,9 +334,11 @@ export function startBots(
   // recomputed only when a bot is created or deleted, so the RPC boundary stays cheap
   let homeIds: string[] | null = null
   const vault = new BotChannelVault(botStore)
+  const launcher = createBotChatLauncher(runtime, store, soulMarker)
   const botRuntime: BotRuntime = new BotRuntime({
     store: botStore,
-    launcher: createBotChatLauncher(runtime, store, soulMarker),
+    launcher,
+    mercury: botMercuryPort(),
     avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
     onBotsChanged: () => {
       homeIds = null
@@ -362,6 +391,12 @@ export function startBots(
     update: (botId, patch, record) => botRuntime.update(botId, patch, record),
     homePath: (botId) => botHomePath(store.getProfileStorageDirectory(), botId),
     marker: soulMarker,
+    log: (botId, body) => botRuntime.logUpdate(botId, body)
+  })
+  startMercurySupervision(store.getProfileStorageDirectory(), {
+    store: botStore,
+    soul,
+    closeChat: (sessionId) => launcher.close(sessionId),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
   const prs = createBotPRServices(runtime, store, botRuntime, warn)

@@ -34,6 +34,8 @@ export type MercuryRetirementReason =
   | 'removed'
   | 'quit'
   | 'activation-failed'
+  /** Paused, reset, archived or its key changed: callers stay down until the owner acts. */
+  | 'revoked'
 
 export type MercuryRetirement = { reason: MercuryRetirementReason }
 
@@ -44,6 +46,8 @@ export type MercuryOwnerLease = {
   readonly authorityEpoch: number
   readonly runtimeVersion: string
   readonly websocketUrl: string
+  /** The owner process's pid, so a chat on it can record which process it ran on. */
+  readonly ownerPid?: number | null
   readonly retired: boolean
   /** A fresh one-use native ticket with private profile authority (30 s), redeemed in main only. */
   mintPrivateTicket(): Promise<MercurySessionTicket>
@@ -56,6 +60,7 @@ export type MercuryOwnerLease = {
 
 export type MercuryOwnerHandle = {
   readonly identity: MercuryOwnerIdentity
+  readonly pid?: number | undefined
   readonly exited: Promise<MercuryOwnerExit>
   readonly running: boolean
   mintSessionTicket(): Promise<MercurySessionTicket>
@@ -71,6 +76,8 @@ export type RunningOwner = {
   holds: Map<string, string>
   expectedExit: boolean
   idleTimer: ReturnType<typeof setTimeout> | null
+  /** Ends this launch's relay route; idempotent. */
+  revokeProvider?: () => void
 }
 
 export class Lease implements MercuryOwnerLease {
@@ -98,6 +105,9 @@ export class Lease implements MercuryOwnerLease {
   }
   get websocketUrl(): string {
     return this.owner.handle.identity.websocketUrl
+  }
+  get ownerPid(): number | null {
+    return this.owner.handle.pid ?? null
   }
 
   async mintPrivateTicket(): Promise<MercurySessionTicket> {

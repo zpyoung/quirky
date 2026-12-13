@@ -79,6 +79,7 @@ import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../shared/desktop-
 import { darkSwitchRuntimeCapabilities } from './dark-switch-runtime-capabilities'
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
+import { mercuryProfilesCapabilities } from '../mercury/mercury-profiles-host'
 import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
 
 type RuntimeStatusHost = {
@@ -194,6 +195,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     // Why not static: only a desktop host runs the avatar; `quirky serve` and paired hosts never do.
     capabilities.push(...avatarRuntimeCapabilities())
     capabilities.push(...botsCapabilities())
+    capabilities.push(...mercuryProfilesCapabilities())
     // Why not a static capability: dev trees and `quirky serve` installs may carry no
     // out/mobile-web, and advertising a bundle this install cannot produce would promise a
     // download that only ever answers mobile_web_bundle_unavailable.
