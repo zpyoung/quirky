@@ -209,9 +209,12 @@ export function PluginsSettingsSection({
     if (!result.ok) {
       throw new Error(result.error)
     }
+    await reviewInstalled(result.pluginKey)
+  }
+  const reviewInstalled = async (pluginKey: string) => {
     // Why: installation is not consent; select by id and wait for the authoritative list.
     setInstallOpen(false)
-    setConsentPluginId(result.pluginKey)
+    setConsentPluginId(pluginKey)
     await loadPluginList(window.api.plugins.refresh())
   }
 
@@ -375,7 +378,12 @@ export function PluginsSettingsSection({
   const content = (
     <>
       {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
-      <PluginInstallDialog open={installOpen} onOpenChange={setInstallOpen} onInstall={install} />
+      <PluginInstallDialog
+        open={installOpen}
+        onOpenChange={setInstallOpen}
+        onInstall={install}
+        onApplied={reviewInstalled}
+      />
       <PluginConsentDialog
         key={consentPlugin?.pluginKey ?? 'closed'}
         plugin={consentPlugin}

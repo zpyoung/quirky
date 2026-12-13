@@ -12826,6 +12826,11 @@
           "add": "Add path"
         },
         "PluginInstallDialog": {
+          "previewApi": "Preview API 2",
+          "link": "Link folder",
+          "keepData": "Remove {{value0}} from this computer? Preferences and project records are kept. To delete them, disable the plugin and choose Delete plugin data before removal.",
+          "update": "Update signed release",
+          "untrack": "Stop tracking",
           "localRequired": "Enter the plugin folder path.",
           "gitUrlRequired": "Enter a repository URL.",
           "gitUrlInvalid": "Use an HTTPS or SSH Git URL. Executable Git helper protocols are not allowed.",

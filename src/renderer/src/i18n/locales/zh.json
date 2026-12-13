@@ -11784,6 +11784,11 @@
           "add": "添加路径"
         },
         "PluginInstallDialog": {
+          "previewApi": "预览 API 2",
+          "link": "关联文件夹",
+          "keepData": "从此计算机移除 {{value0}}？偏好设置和项目记录将保留。若要删除，请先停用插件并选择“删除插件数据”，然后再移除。",
+          "update": "更新已签名版本",
+          "untrack": "停止跟踪",
           "localRequired": "请输入插件文件夹路径。",
           "gitUrlRequired": "请输入仓库 URL。",
           "gitUrlInvalid": "请使用 HTTPS 或 SSH Git URL。不允许使用可执行的 Git 辅助协议。",

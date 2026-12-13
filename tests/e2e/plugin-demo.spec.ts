@@ -246,12 +246,25 @@ test.describe('API 2 development project', () => {
     const base = await mkdtemp(join(tmpdir(), 'quirky-follow-ups-'))
     const key = 'lab.follow-ups'
     try {
-      const { root } = await buildPilot(base, 'follow-ups')
-      await linkPilot(page, root)
+      const { root, first } = await buildPilot(base, 'follow-ups')
+      await page.evaluate(async () => {
+        const settings = await window.api.settings.set({ pluginSystemEnabled: true })
+        window.__store?.setState({ settings })
+        await window.api.plugins.refresh()
+      })
       await openPluginSettings(page)
       await page.getByRole('tab', { name: /^Installed/ }).click()
+      await page.getByRole('button', { name: 'Install plugin', exact: true }).click()
+      const install = page.getByRole('dialog', { name: 'Install plugin' })
+      await install.locator('#plugin-local-path').fill(root)
+      await install.getByRole('button', { name: 'Preview API 2' }).click()
+      await expect(install).toContainText(first.hash)
+      await install.evaluate(async (el) => {
+        await Promise.allSettled(el.getAnimations().map((a) => a.finished))
+      })
+      await capturePlugin(page, 'plugin-release-preview')
+      await install.getByRole('button', { name: 'Link folder' }).click()
       const row = page.locator('[data-plugin-key="lab.follow-ups"]')
-      await row.getByRole('button', { name: 'Review & enable' }).click()
       const consent = page.getByRole('dialog', { name: 'Review permissions' })
       await expect(consent).toContainText('Provider charges may apply')
       await expect(consent).toContainText('owner approval')

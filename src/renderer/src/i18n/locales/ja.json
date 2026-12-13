@@ -11784,6 +11784,11 @@
           "add": "パスを追加"
         },
         "PluginInstallDialog": {
+          "previewApi": "API 2 をプレビュー",
+          "link": "フォルダーをリンク",
+          "keepData": "このコンピューターから {{value0}} を削除しますか？ 設定とプロジェクトのレコードは保持されます。消去するには、削除前にプラグインを無効にし、「プラグインのデータを削除」を選択してください。",
+          "update": "署名済みリリースを更新",
+          "untrack": "追跡を停止",
           "localRequired": "プラグインフォルダーのパスを入力してください。",
           "gitUrlRequired": "リポジトリ URL を入力してください。",
           "gitUrlInvalid": "HTTPS または SSH の Git URL を使用してください。実行可能な Git ヘルパープロトコルは使用できません。",
