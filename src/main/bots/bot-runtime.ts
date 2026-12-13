@@ -366,19 +366,22 @@ export class BotRuntime extends BotChats {
 
   /**
    * Applies a change you confirmed word for word: name, instructions, channels or model. `record`
-   * adds who made it and how to the one log line, such as `{ by: 'owner' }`.
+   * adds who made it and how to the one log line, such as `{ by: 'owner' }`. `guard` sees the
+   * stored bot between this read and the save, and a throw from it writes nothing.
    */
   async update(
     botId: string,
     patch: Partial<
       Pick<BotDefinition, 'name' | 'instructions' | 'channels' | 'model' | 'reviewSource'>
     >,
-    record: Record<string, unknown> = {}
+    record: Record<string, unknown> = {},
+    guard?: (bot: BotDefinition) => void
   ): Promise<BotDefinition | null> {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
       return null
     }
+    guard?.(bot)
     const next: BotDefinition = { ...bot, ...patch, updatedAt: this.now() }
     this.deps.store.saveBot(next)
     if (

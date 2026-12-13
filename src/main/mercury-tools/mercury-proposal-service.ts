@@ -82,7 +82,7 @@ export class MercuryProposalService {
     if (sensitive !== undefined) {
       throw new MercuryToolRefusal(
         'sensitive_field',
-        `${sensitive} is changed only by your owner in Quirky's settings.`
+        `${operationName} can't change ${sensitive}; your owner changes it in Quirky's settings or with its own tool.`
       )
     }
     const parsed = operation.args.safeParse(rawArgs)
