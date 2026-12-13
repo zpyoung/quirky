@@ -44,6 +44,7 @@ export function authorizeSource(
       origin,
       plugin.projectId,
       plugin.consentContentHash,
+      plugin.manifest.contributes.slots,
       plugin.manifest.contributes.services,
       plugin.manifest.contributes.jobs,
       plugin.manifest.contributes.calls,

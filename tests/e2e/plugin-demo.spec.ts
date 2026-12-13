@@ -240,6 +240,48 @@ test.describe('API 2 development project', () => {
     profileSetup: { prepare: (directory) => prepareWorkstream(directory, false) }
   })
 
+  test('opens the Follow-ups queue through a native slot and revokes access on disable', async ({
+    quirkyPage: page
+  }) => {
+    const base = await mkdtemp(join(tmpdir(), 'quirky-follow-ups-'))
+    const key = 'lab.follow-ups'
+    try {
+      const { root } = await buildPilot(base, 'follow-ups')
+      await linkPilot(page, root)
+      await openPluginSettings(page)
+      await page.getByRole('tab', { name: /^Installed/ }).click()
+      const row = page.locator('[data-plugin-key="lab.follow-ups"]')
+      await row.getByRole('button', { name: 'Review & enable' }).click()
+      const consent = page.getByRole('dialog', { name: 'Review permissions' })
+      await expect(consent).toContainText('Provider charges may apply')
+      await expect(consent).toContainText('owner approval')
+      await consent.getByRole('button', { name: 'Enable plugin' }).click()
+      await row.getByRole('button', { name: 'Review issue drafts' }).click()
+      const drafts = page.getByRole('dialog', { name: 'Review issue drafts' })
+      await expect(drafts).toContainText('No drafts', { timeout: 15000 })
+      await capturePlugin(page, 'plugin-proposal-review')
+      await page.keyboard.press('Escape')
+      await expect(drafts).not.toBeVisible()
+      await row.getByRole('button', { name: 'Follow-ups', exact: true }).click()
+      await page.evaluate(() => window.__store?.getState().closeSettingsPage())
+      const frame = page.frameLocator('iframe[title="Follow-ups"]')
+      await expect(frame.getByRole('status')).toHaveText('No reminders yet.', { timeout: 15000 })
+      await capturePlugin(page, 'plugin-follow-ups')
+      await page.evaluate(
+        async (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
+        key
+      )
+      await expect(page.locator('iframe[title="Follow-ups"]')).toHaveCount(0)
+      await expect(
+        page.evaluate(
+          (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'queue.list' }),
+          key
+        )
+      ).rejects.toThrow()
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
   test('links a separate Run History project, switches a live worker and rolls back', async ({
     quirkyPage: page
   }) => {
@@ -247,23 +289,7 @@ test.describe('API 2 development project', () => {
     const key = 'lab.run-history'
     try {
       const { root, first } = await buildPilot(base)
-      await page.evaluate(async (path) => {
-        const settings = await window.api.settings.set({ pluginSystemEnabled: true })
-        window.__store?.setState({ settings })
-        await window.api.plugins.refresh()
-        const manage = window.api.plugins.manage
-        if (!manage) {
-          throw new Error('missing management API')
-        }
-        const { pluginKey, hash, generation } = await manage({
-          action: 'preview',
-          source: { kind: 'folder', path }
-        })
-        if (!hash) {
-          throw new Error('missing release hash')
-        }
-        await manage({ action: 'link', pluginKey, path, hash, expectedGeneration: generation })
-      }, root)
+      await linkPilot(page, root)
       await openPluginSettings(page)
       await page.getByRole('tab', { name: /^Installed/ }).click()
       const row = page.locator('[data-plugin-key="lab.run-history"]')
@@ -384,3 +410,23 @@ test.describe('API 2 development project', () => {
     }
   })
 })
+
+async function linkPilot(page: Page, root: string) {
+  await page.evaluate(async (path) => {
+    const settings = await window.api.settings.set({ pluginSystemEnabled: true })
+    window.__store?.setState({ settings })
+    await window.api.plugins.refresh()
+    const manage = window.api.plugins.manage
+    if (!manage) {
+      throw new Error('missing management API')
+    }
+    const { pluginKey, hash, generation } = await manage({
+      action: 'preview',
+      source: { kind: 'folder', path }
+    })
+    if (!hash) {
+      throw new Error('missing release hash')
+    }
+    await manage({ action: 'link', pluginKey, path, hash, expectedGeneration: generation })
+  }, root)
+}

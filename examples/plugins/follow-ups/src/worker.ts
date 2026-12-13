@@ -131,6 +131,7 @@ export default definePlugin({
       })
       await ctx.panels.publish('queue.changed', { eventId })
     })
+    registry.command('queue.open', () => ({ panelId: 'queue' }))
     registry.command('review.step', step)
     registry.command('queue.list', async (ctx) => {
       const page = await ctx.records.list({ collection, limit: 100 })

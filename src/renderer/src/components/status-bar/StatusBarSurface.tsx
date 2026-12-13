@@ -1,3 +1,4 @@
+import { PluginStatusSlots } from '../plugin-tab/PluginNativeSlots'
 import { PanelsTopLeft, RefreshCw } from 'lucide-react'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -171,6 +172,7 @@ export function StatusBarSurface({
         setMenuOpen(true)
       }}
     >
+      <PluginStatusSlots />
       {/* Why: usage gives way first — what it drops stays one click away in its popover. */}
       <div
         className="status-bar-usage-cluster flex min-w-0 flex-1 items-center overflow-clip [overflow-clip-margin:3px]"

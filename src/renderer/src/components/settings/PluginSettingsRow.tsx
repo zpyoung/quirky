@@ -1,3 +1,4 @@
+import { PluginSettingsSlots } from '../plugin-tab/PluginNativeSlots'
 import { PluginProposalReview } from './PluginProposalReview'
 import { toast } from 'sonner'
 import {
@@ -260,6 +261,7 @@ export function PluginSettingsRow({
                 'No description provided.'
               )}
           </p>
+          <PluginSettingsSlots plugin={plugin} />
           {plugin.generation &&
           plugin.capabilities.some((c) => c.kind === 'issues:propose') &&
           (plugin.status === 'running' || plugin.status === 'idle') ? (

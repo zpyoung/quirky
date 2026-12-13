@@ -1,0 +1,172 @@
+import { Clock, History, ListChecks, Check, Settings } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import type { PluginSlot } from '../../../../shared/plugins/plugin-manifest'
+import type { PluginHostListEntry } from '../../../../preload/api-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { useAppStore } from '@/store'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
+import { openPluginPanelFromHost } from '@/lib/ensure-plugin-tab'
+import { translate } from '@/i18n/i18n'
+import { Button } from '../ui/button'
+import { DropdownMenuItem } from '../ui/dropdown-menu'
+import { Badge } from '../ui/badge'
+
+const icons = { history: History, list: ListChecks, check: Check, settings: Settings, clock: Clock }
+function project(workspace: string) {
+  if (workspace.startsWith('folder:')) {
+    return workspace
+  }
+  if (workspace.startsWith('worktree:')) {
+    return getRepoIdFromWorktreeId(workspace.slice('worktree:'.length))
+  }
+  return null
+}
+type Context = {
+  workspace?: string | null
+  issueId?: string
+  projectId?: string
+  disabled?: boolean
+}
+function items(plugins: PluginHostListEntry[], location: PluginSlot['location'], context: Context) {
+  const { workspace, issueId, projectId } = context
+  const scope = workspace ? project(workspace) : projectId
+  return plugins
+    .flatMap((plugin) => {
+      if (
+        !plugin.generation ||
+        !['running', 'idle'].includes(plugin.status) ||
+        plugin.needsReconsent ||
+        (location !== 'settings' && plugin.projectId !== scope)
+      ) {
+        return []
+      }
+      return (plugin.slots ?? [])
+        .filter(
+          (slot) =>
+            slot.location === location &&
+            Object.hasOwn(icons, slot.icon) &&
+            (slot.when === 'always' ||
+              (slot.when === 'issue' && issueId) ||
+              (slot.when === 'workspace' && workspace) ||
+              workspace?.startsWith(`${slot.when}:`))
+        )
+        .map((slot) => ({ plugin, slot, key: `${plugin.pluginKey}/${slot.id}` }))
+    })
+    .sort((a, b) => a.key.localeCompare(b.key))
+}
+function NativeSlots({
+  location,
+  context,
+  plugin: single
+}: {
+  location: PluginSlot['location']
+  context: Context
+  plugin?: PluginHostListEntry
+}) {
+  const plugins = usePluginPanelsStore((state) => state.plugins)
+  const { i18n } = useTranslation()
+  const language = i18n.language?.split('-')[0]
+  return items(single ? [single] : plugins, location, context).map(({ plugin, slot, key }) => {
+    const title =
+      Object.entries(slot.translations ?? {}).find(([lang]) => lang === language)?.[1] ?? slot.title
+    const Icon = icons[slot.icon]
+    const run = async () => {
+      try {
+        const result = await window.api.plugins.invokeCommand({
+          pluginKey: plugin.pluginKey,
+          commandId: slot.command,
+          args: { slot: slot.id, ...(context.issueId ? { issueId: context.issueId } : {}) }
+        })
+        const current = usePluginPanelsStore
+          .getState()
+          .plugins.find((p) => p.pluginKey === plugin.pluginKey)
+        if (current?.generation !== plugin.generation) {
+          return
+        }
+        if (
+          result &&
+          typeof result === 'object' &&
+          'panelId' in result &&
+          typeof result.panelId === 'string'
+        ) {
+          openPluginPanelFromHost(plugin.pluginKey, result.panelId)
+        }
+      } catch {
+        toast.error(translate('auto.components.settings.PluginSettingsRow.error', 'Error'), {
+          description: plugin.name
+        })
+      }
+    }
+    const contents = (
+      <>
+        <Icon className="size-3.5" />
+        {title}
+      </>
+    )
+    const hint = `${plugin.name} · ${title}`
+    if (location === 'workspace') {
+      return (
+        <DropdownMenuItem
+          key={key}
+          title={hint}
+          disabled={context.disabled}
+          onSelect={() => void run()}
+        >
+          {contents}
+        </DropdownMenuItem>
+      )
+    }
+    if (location === 'status') {
+      return (
+        <Badge asChild variant="outline" key={key}>
+          <button type="button" title={hint} onClick={() => void run()}>
+            {contents}
+          </button>
+        </Badge>
+      )
+    }
+    return (
+      <Button key={key} size="xs" variant="ghost" title={hint} onClick={() => void run()}>
+        {contents}
+      </Button>
+    )
+  })
+}
+export function PluginSettingsSlots({ plugin }: { plugin: PluginHostListEntry }) {
+  return plugin.slots?.length ? (
+    <section aria-label={plugin.name}>
+      <NativeSlots plugin={plugin} location="settings" context={{}} />
+    </section>
+  ) : null
+}
+export function WorkspacePluginSlots({
+  workspace,
+  host,
+  disabled
+}: {
+  workspace: string
+  host: string
+  disabled: boolean
+}) {
+  return host === LOCAL_EXECUTION_HOST_ID ? (
+    <NativeSlots location="workspace" context={{ workspace, disabled }} />
+  ) : null
+}
+export function PluginStatusSlots() {
+  const workspace = useAppStore((s) => s.activeWorkspaceKey)
+  const host = useAppStore((s) => s.activeWorkspaceExecutionHostId)
+  return workspace && (!host || host === LOCAL_EXECUTION_HOST_ID) ? (
+    <NativeSlots location="status" context={{ workspace }} />
+  ) : null
+}
+export function IssuePluginSlots({ targetKey, issueId }: { targetKey: string; issueId: string }) {
+  const state = useAppStore((s) => s.issuesTargets?.[targetKey])
+  return state && !state.environmentId ? (
+    <NativeSlots
+      location="issue"
+      context={{ issueId, workspace: state.target.workspace, projectId: state.target.project }}
+    />
+  ) : null
+}

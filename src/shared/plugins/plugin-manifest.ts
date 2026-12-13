@@ -85,6 +85,7 @@ const eventContributionSchema = z.object({
 
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
+  ['ui.slots', 1],
   ['pipelines.runs', 1],
   ['storage', 1],
   ['services', 1],
@@ -94,6 +95,18 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['issues', 1],
   ['plugins', 1]
 ])
+
+const slotTitle = z.string().trim().min(1).max(64)
+const nativeSlot = z.strictObject({
+  id: pluginCommandIdSchema,
+  location: z.enum(['workspace', 'issue', 'status', 'settings']),
+  icon: z.enum(['history', 'list', 'check', 'settings', 'clock']),
+  when: z.enum(['always', 'workspace', 'folder', 'worktree', 'issue']),
+  title: slotTitle,
+  translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
+  command: pluginCommandIdSchema
+})
+export type PluginSlot = z.infer<typeof nativeSlot>
 
 const pluginManifestObject = z.object({
   manifestVersion: z.literal(1),
@@ -136,6 +149,7 @@ const pluginManifestObject = z.object({
   main: pluginRelativePathSchema.optional(),
   contributes: z
     .object({
+      slots: z.array(nativeSlot).max(16).optional(),
       jobs: z
         .array(
           z.strictObject({
@@ -216,6 +230,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const scoped = manifest.capabilities.filter((c) => Object.hasOwn(workflowCapabilities, c.kind))
   if (manifest.pluginApi === 1) {
     if (
+      manifest.contributes.slots ||
       scoped.length ||
       jobs ||
       calls ||
@@ -236,6 +251,22 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     if (PLUGIN_V2_CONTRACTS.get(name) !== major) {
       reject(`unsupported_contract: ${name}@${major}`)
     }
+  }
+  const slotIds = new Set<string>()
+  for (const s of manifest.contributes.slots ?? []) {
+    if (
+      slotIds.has(s.id) ||
+      manifest.requires?.['ui.slots'] !== 1 ||
+      manifest.requires.commands !== 1 ||
+      !commands.some((c) => c.id === s.command) ||
+      jobs?.some((j) => j.command === s.command) ||
+      (s.location === 'issue' && (!has('issues:read') || s.when !== 'issue')) ||
+      (s.location !== 'issue' && s.when === 'issue') ||
+      (s.location === 'settings' && s.when !== 'always')
+    ) {
+      reject(`Invalid slot or conflicting slot ID: ${s.id}`)
+    }
+    slotIds.add(s.id)
   }
   for (const cap of scoped) {
     if (manifest.requires?.[cap.kind.split(':')[0]!] !== 1) {

@@ -5,7 +5,7 @@ import plugin from './src/worker.ts'
 
 test('replays a completion without duplicating the reminder and resumes a review in a fresh worker', async () => {
   const load = () =>
-    preparePlugin(plugin, ['queue.list', 'review.step'], ['agent.session.completed'])
+    preparePlugin(plugin, ['queue.list', 'queue.open', 'review.step'], ['agent.session.completed'])
   const rows = new Map()
   let job,
     proposal,
