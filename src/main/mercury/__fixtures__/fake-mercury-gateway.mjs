@@ -15,7 +15,6 @@ import {
 import { createServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { WebSocketServer } from 'ws'
 
 const args = process.argv.slice(2)
@@ -31,13 +30,25 @@ writeFileSync(join(dataDir, 'fake-epoch'), String(authorityEpoch))
 const tickets = new Set()
 let state = 'ready'
 
+// raw reads, as the fork's buffered Stdin does: the first line is the key, then EOF is the
+// launcher going away
+let stdinBuffer = ''
+let stdinEnded = false
+const stdinEnd = new Set()
+process.stdin.setEncoding('utf8')
 const hostKey = await new Promise((resolve) => {
-  const lines = createInterface({ input: process.stdin })
-  lines.once('line', (line) => {
-    lines.close()
-    resolve(line)
+  process.stdin.on('data', (chunk) => {
+    stdinBuffer += chunk
+    const newline = stdinBuffer.indexOf('\n')
+    if (newline !== -1) {
+      resolve(stdinBuffer.slice(0, newline).replace(/\r$/, ''))
+    }
   })
-  lines.once('close', () => resolve(''))
+  process.stdin.on('end', () => {
+    stdinEnded = true
+    resolve('')
+    stdinEnd.forEach((listener) => listener())
+  })
 })
 const parentLifetime = args.includes('--parent-lifetime-stdin')
 if (parentLifetime && !args.includes('--host-key-stdin')) {
@@ -202,7 +213,7 @@ if (mode === 'hang') {
   )
   if (parentLifetime) {
     // the same drain rust.drain starts: fence intake, settle, exit 0 and remove the endpoint
-    process.stdin.on('end', () => {
+    const drainOnEnd = () => {
       state = 'draining'
       process.stderr.write(
         'The launcher closed standard input; draining for up to 15s before exit\n'
@@ -211,8 +222,12 @@ if (mode === 'hang') {
         rmSync(socketPath, { force: true })
         process.exit(0)
       }, 30)
-    })
-    process.stdin.resume()
+    }
+    if (stdinEnded) {
+      drainOnEnd()
+    } else {
+      stdinEnd.add(drainOnEnd)
+    }
   }
   process.on('SIGTERM', () => {
     rmSync(socketPath, { force: true })
