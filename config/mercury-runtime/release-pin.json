@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "fork": {
+    "repository": "zpyoung/mercury-hermes-rust-rewrite",
+    "sha": "0d4038a829ef0575f83d22d9f4f6553cb7ccc769",
+    "reviewedBranches": ["main", "avatar-bots-mercury"]
+  },
+  "entrypoint": "packaging/quirky/build-macos-arm64.sh",
+  "binary": "hermes-gateway",
+  "identifier": "com.zpyoung.quirky.mercury-gateway",
+  "teamId": "89BDXMGPG6",
+  "requiredFiles": [
+    "LICENSE",
+    "LICENSE-HERMES-AGENT",
+    "RELIQUARY-NOTICE",
+    "RELIQUARY-MPL-2.0",
+    "LODESTONE-LICENSE",
+    "THIRD-PARTY-NOTICES",
+    "SOURCE-OFFER",
+    "DIVERGENCES.md"
+  ],
+  "rollback": { "kind": "none", "reason": "first managed Mercury qualification" }
+}

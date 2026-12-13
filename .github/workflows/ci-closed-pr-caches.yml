@@ -46,7 +46,8 @@ jobs:
               ['pi-owner-runtime', 'pi-owner-runtime.yml'],
               ['skill-roundtrip-pull_request', 'skill-update-roundtrip.yml'],
               ['ci-cache-warmup', 'ci-cache-warmup.yml'],
-              ['mercury-qualification', 'mercury-qualification.yml']
+              ['mercury-qualification', 'mercury-qualification.yml'],
+              ['mercury-runtime-release', 'mercury-runtime-release.yml']
             ]
             // A schedule runs trusted default-branch code; never read PR code or artifacts.
             const repo = context.repo
