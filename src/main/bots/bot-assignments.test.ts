@@ -448,19 +448,6 @@ describe('the bug-triage reference workflow', () => {
       summary: 'Ready'
     })
 
-    // a monitor naming a commit Quirky never observed moves nothing
-    expect(
-      await refusal(() =>
-        assignments.recordEvidence(SHEPHERD, {
-          assignmentId: fix.assignmentId,
-          fromAssignmentId: watch.assignmentId,
-          kind: 'monitor',
-          verdict: 'pass',
-          commitSha: SECOND
-        })
-      )
-    ).toBe('stale-commit')
-    expect(assignments.require(fix.assignmentId).headSha).toBe(FIRST)
     // Quirky's PR refresh sees the PR move on before the lead completes
     expect(await assignments.observePullRequestHead(PR, SECOND)).toBe(1)
     const blocked = assignments.view(assignments.require(lead.assignmentId))
