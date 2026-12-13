@@ -13,6 +13,8 @@ export type MercuryGrantFenceChat = {
   /** Binds the grants as they are now, at a revision above `floor`. */
   bindNow(live: MercuryLive, sessionId: string, floor: number): Promise<MercuryPolicyDocument>
   adopt(policy: MercuryPolicyDocument | null): void
+  /** Ends the chat's tool-bridge bindings, so a call already at the bridge can't run on them. */
+  revokeTools(): Promise<void>
 }
 
 /**
@@ -97,6 +99,7 @@ export class MercuryChatGrantFence {
     revision: number,
     reason: string
   ): Promise<void> {
+    await this.chat.revokeTools()
     try {
       await live.connection.request('session.policy.revoke', { session_id: sessionId, revision })
     } catch (error) {

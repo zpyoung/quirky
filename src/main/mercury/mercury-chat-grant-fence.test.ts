@@ -31,6 +31,8 @@ type Rig = {
   client: MercurySessionClient
   grants: { tools: MercuryToolGrant[] }
   binds: { planned: number; held: Promise<void> | null }
+  /** Each tool-bridge revoke, with how many owner revokes had gone out before it. */
+  toolRevokes: string[]
 }
 
 async function rig(options: { binder?: boolean } = {}): Promise<Rig> {
@@ -38,6 +40,7 @@ async function rig(options: { binder?: boolean } = {}): Promise<Rig> {
   const root = await mkdtemp(join(tmpdir(), 'mercury-grant-fence-'))
   const grants = { tools: [DELEGATION] }
   const binds: Rig['binds'] = { planned: 0, held: null }
+  const toolRevokes: string[] = []
   // grants are read when the bind is planned, so a held bind lands with what it read then; each
   // plan takes the next revision, as the host's tool binder does
   const binder: MercuryChatBinder = async () => {
@@ -53,14 +56,17 @@ async function rig(options: { binder?: boolean } = {}): Promise<Rig> {
     acquire: async () => fake.lease(),
     connect: (lease) =>
       MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
-    ...(options.binder === false ? {} : { binder })
+    ...(options.binder === false ? {} : { binder }),
+    revokeTools: async (chatKey) => {
+      toolRevokes.push(`${chatKey}:${fake.methods('session.policy.revoke').length}`)
+    }
   })
   cleanups.push(async () => {
     await client.shutdown()
     await fake.close()
     await rm(root, { recursive: true, force: true })
   })
-  return { fake, client, grants, binds }
+  return { fake, client, grants, binds, toolRevokes }
 }
 
 /** Holds every bind planned from now on until the returned release, as a bind still in flight. */
@@ -129,6 +135,8 @@ describe('taking an attached chat’s grants back', () => {
     ])
     expect(boundTools(r.fake)).toEqual([['delegate_task'], []])
     expect(boundRevisions(r.fake)).toEqual([1, 2])
+    // the bridge drops the chat's bindings before the owner revokes, so no call slips through
+    expect(r.toolRevokes).toEqual(['chat-1:0'])
     // the revocation this chat caused is no outage
     expect(chat.status.state).toBe('attached')
   })

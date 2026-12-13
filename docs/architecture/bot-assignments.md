@@ -112,7 +112,9 @@ further send from that chat leaves; a send made meanwhile waits for the new bind
 
 - The revoke is `session.policy.revoke` with the chat's `session_id` and the
   `revision` it bound. The owner checks only that revision against the binding it holds, so a late
-  revoke never takes back a newer one, and the bind that follows is strictly higher.
+  revoke never takes back a newer one, and the bind that follows is strictly higher. Quirky first
+  ends the chat's tool-bridge bindings, so an MCP call already at the bridge fails instead of
+  running on the old grant.
 - A chat's binds and revokes run in order. A bind planned before a revocation is
   revoked as soon as it lands, before anything else on that chat runs.
 - A refused revoke means the owner holds another binding or none, and the higher bind

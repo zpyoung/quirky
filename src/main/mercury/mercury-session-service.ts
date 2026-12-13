@@ -21,6 +21,7 @@ export type MercurySessionServiceDeps = {
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>
   connect?: MercurySessionClientDeps['connect']
   binder?: MercuryChatBinder
+  revokeTools?: (chatKey: string) => Promise<void>
 }
 
 export class MercurySessionService {
@@ -119,7 +120,8 @@ export class MercurySessionService {
       store,
       ...(grant ? { grant } : {}),
       ...(this.deps.connect ? { connect: this.deps.connect } : {}),
-      ...(this.deps.binder ? { binder: this.deps.binder } : {})
+      ...(this.deps.binder ? { binder: this.deps.binder } : {}),
+      ...(this.deps.revokeTools ? { revokeTools: this.deps.revokeTools } : {})
     })
     this.clients.set(key, client)
     // a successor reconciles what its predecessor left unsettled; an owner that can't start now
@@ -142,7 +144,8 @@ export function getMercurySessionService(dataDirectory: string): MercurySessionS
   service ??= new MercurySessionService({
     mercuryRoot: join(dataDirectory, 'mercury'),
     acquire: (ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref),
-    binder: (input) => chatBinder?.(input) ?? Promise.resolve(null)
+    binder: (input) => chatBinder?.(input) ?? Promise.resolve(null),
+    revokeTools: (chatKey) => chatToolRevoker?.(chatKey) ?? Promise.resolve()
   })
   return service
 }
@@ -152,6 +155,15 @@ let chatBinder: MercuryChatBinder | null = null
 /** Sets how the host's Mercury chats plan each bind; Quirky's tool bridge sets it when it can serve. */
 export function bindMercuryChatBinder(binder: MercuryChatBinder | null): void {
   chatBinder = binder
+}
+
+let chatToolRevoker: ((chatKey: string) => Promise<void>) | null = null
+
+/** Sets how a chat's tool-bridge bindings end before its policy is revoked; the bridge sets it. */
+export function bindMercuryChatToolRevoker(
+  revoker: ((chatKey: string) => Promise<void>) | null
+): void {
+  chatToolRevoker = revoker
 }
 
 /**

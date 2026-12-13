@@ -87,7 +87,8 @@ export class MercuryChat {
     },
     adopt: (policy) => {
       this.policy = policy
-    }
+    },
+    revokeTools: () => this.host.revokeTools?.(this.chatKey) ?? Promise.resolve()
   })
 
   constructor(
