@@ -1,9 +1,9 @@
 name: Mercury sessions on a real owner
 
 # Runs Quirky's Mercury session client against a real owner with a deterministic loopback model.
-# The owner is the fork's unsigned quirky-managed build from a reviewed run, pinned by archive and
-# binary digest. It is a protocol test build only: no secret is used, nothing is signed, and the
-# product never installs or launches it. The signed pin is the product's and is verified there.
+# The owner is the pinned, qualified unsigned build the real-owner harness fetches and checks by
+# digest. It is a protocol test input only: no secret is used, nothing is signed, and the product
+# never installs or launches it.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -11,6 +11,7 @@ on:
       - 'src/main/mercury/**'
       - 'src/main/startup/main-process-quit.ts'
       - 'src/main/quirkyd/quirkyd-entry.ts'
+      - 'tests/tools/mercury-real-owner/**'
       - '.github/workflows/mercury-sessions.yml'
   workflow_dispatch:
 
@@ -22,21 +23,13 @@ concurrency:
   group: mercury-sessions-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  MERCURY_REPOSITORY: zpyoung/mercury-hermes-rust-rewrite
-  # fork 3ad0896971c3, the quirky-managed build that requires execution-policy-v1
-  MERCURY_BUILD_RUN: '49056091363'
-  MERCURY_BUILD_ARTIFACT: quirky-managed-unsigned
-  MERCURY_ARCHIVE: mercury-gateway-quirky-managed-0.3.0-3ad0896971c3-aarch64-apple-darwin.tar.gz
-  MERCURY_ARCHIVE_SHA256: a0b9b00f8fecb6b43c2afec7e9346624a142a286bc694ee7ac3e0c661398feef
-  MERCURY_BINARY_SHA256: d18f9c52efc1c26169002d42216d363463807b48389ac2f3b2346fcdcb612d3b
-
 jobs:
   real-owner:
-    name: session client against the pinned owner
+    name: session client against the qualified gateway
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
-    timeout-minutes: 45
+    # a rebuild from source, once the fork no longer retains the artifact, takes most of this
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,59 +39,45 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
-          cache-electron-package: 'true'
 
-      - name: Install Electron package binary for tests
-        run: node config/scripts/install-electron-package-binary.mjs
-
-      - name: Download the pinned unsigned build
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ env.MERCURY_BUILD_ARTIFACT }}
-          repository: ${{ env.MERCURY_REPOSITORY }}
-          run-id: ${{ env.MERCURY_BUILD_RUN }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/mercury-artifact
-
-      - name: Verify the archive and binary digests
-        id: build
+      - name: Fetch the pinned qualified gateway and check its digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          artifact="$RUNNER_TEMP/mercury-artifact"
-          echo "$MERCURY_ARCHIVE_SHA256  $artifact/$MERCURY_ARCHIVE" | shasum -a 256 -c -
-          mkdir -p "$RUNNER_TEMP/mercury-gateway"
-          tar -xzf "$artifact/$MERCURY_ARCHIVE" -C "$RUNNER_TEMP/mercury-gateway"
-          binary="$RUNNER_TEMP/mercury-gateway/hermes-gateway"
-          echo "$MERCURY_BINARY_SHA256  $binary" | shasum -a 256 -c -
-          echo "binary=$binary" >> "$GITHUB_OUTPUT"
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto
+          echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
 
       - name: Run the Mercury session suites on Node
         env:
-          MERCURY_GATEWAY_BINARY: ${{ steps.build.outputs.binary }}
           QUIRKY_BACKGROUND_LAUNCH: '1'
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts
-          --reporter=default --reporter=json
-          --outputFile.json="$RUNNER_TEMP/mercury-sessions-results.json"
-          src/main/mercury/mercury-session-real-gateway.test.ts
-          src/main/mercury/mercury-session-client.test.ts
-          src/main/mercury/mercury-chat-projection.test.ts
-          src/main/mercury/mercury-execution-policy.test.ts
+        run: |
+          mkdir -p "$RUNNER_TEMP/mercury-sessions"
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/mercury-sessions/results.json" \
+            src/main/mercury/mercury-session-real-gateway.test.ts \
+            src/main/mercury/mercury-session-client.test.ts \
+            src/main/mercury/mercury-chat-projection.test.ts \
+            src/main/mercury/mercury-execution-policy.test.ts
 
-      - name: Require the real-owner suite to have run
+      - name: Require every real-owner case to have run and passed
+        if: always()
         run: |
           node -e '
             const report = require(process.argv[1])
-            const real = report.testResults.find((file) => file.name.endsWith("mercury-session-real-gateway.test.ts"))
-            const passed = real ? real.assertionResults.filter((test) => test.status === "passed").length : 0
-            const total = real ? real.assertionResults.length : 0
-            console.log(`real-owner cases passed: ${passed}/${total}`)
-            if (total === 0 || passed !== total) process.exit(1)
-          ' "$RUNNER_TEMP/mercury-sessions-results.json"
+            const file = report.testResults.find((entry) => entry.name.endsWith("mercury-session-real-gateway.test.ts"))
+            const cases = file ? file.assertionResults : []
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/mercury-sessions/results.json"
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mercury-sessions-evidence
-          path: ${{ runner.temp }}/mercury-sessions-results.json
+          path: ${{ runner.temp }}/mercury-sessions
           retention-days: 90
+          if-no-files-found: warn

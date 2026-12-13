@@ -1,10 +1,13 @@
-// Sessions against a real Mercury owner: the pinned unsigned protocol build from the fork's
-// managed-build run, a deterministic loopback model, and the real supervisor and owner process.
-// Only the no-secret CI job supplies MERCURY_GATEWAY_BINARY; elsewhere this suite skips.
+// Sessions against a real Mercury owner: the pinned, qualified unsigned build that
+// tests/tools/mercury-real-owner/fetch-qualified-gateway.sh checks by digest, a deterministic
+// loopback model, and the real supervisor and owner process. Only the no-secret CI job sets
+// MERCURY_REAL_GATEWAY; elsewhere this suite skips. The product never installs this build.
 
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spawnProcess } from '@quirky/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FakeMercuryModel } from './__fixtures__/fake-mercury-model'
@@ -16,9 +19,19 @@ import { MercuryRuntimeManager } from './mercury-runtime-manager'
 import type { MercuryManifest } from './mercury-runtime-release'
 import { MercurySessionService } from './mercury-session-service'
 
-const BINARY = process.env.MERCURY_GATEWAY_BINARY
-// the unsigned quirky-managed build of fork 3ad0896971c3
-const PINNED_SHA256 = 'd18f9c52efc1c26169002d42216d363463807b48389ac2f3b2346fcdcb612d3b'
+const BINARY = process.env.MERCURY_REAL_GATEWAY
+const PIN: unknown = JSON.parse(
+  readFileSync(
+    fileURLToPath(
+      new URL(
+        '../../../tests/tools/mercury-real-owner/qualified-unsigned-gateway.json',
+        import.meta.url
+      )
+    ),
+    'utf8'
+  )
+)
+const PINNED_SHA256 = pinnedBinaryDigest(PIN)
 const REF = { executionHostId: 'ci', quirkyProfileId: 'real-gateway', role: 'avatar' } as const
 const API_KEY = `mq-fixture-key-${createHash('sha256').update(String(Date.now())).digest('hex').slice(0, 16)}`
 
@@ -51,6 +64,16 @@ function manifest(size: number): MercuryManifest {
     },
     files: [{ path: 'hermes-gateway', sha256: PINNED_SHA256, size }]
   }
+}
+
+function pinnedBinaryDigest(pin: unknown): string {
+  const binary = typeof pin === 'object' && pin !== null && 'binary' in pin ? pin.binary : null
+  const digest =
+    typeof binary === 'object' && binary !== null && 'sha256' in binary ? binary.sha256 : null
+  if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) {
+    throw new Error('the qualified gateway pin names no binary digest')
+  }
+  return digest
 }
 
 async function sha256(path: string): Promise<string> {
