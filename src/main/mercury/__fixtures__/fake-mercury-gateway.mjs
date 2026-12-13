@@ -3,7 +3,15 @@
 // supervision tests. Its behaviour comes from `<data-dir>/fake-mode`, since the owner's environment
 // is sanitized; what it observed is written to `<data-dir>/fake-observed.json`.
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { join } from 'node:path'
@@ -177,8 +185,9 @@ if (mode === 'hang') {
     })
   })
   await new Promise((resolve) => control.listen(socketPath, resolve))
+  chmodSync(socketPath, 0o600)
   if (socketPath !== directSocket) {
-    writeFileSync(pointer, socketPath)
+    writeFileSync(pointer, socketPath, { mode: 0o600 })
   }
   const host = mode === 'non-loopback' ? '0.0.0.0' : '127.0.0.1'
   process.stdout.write(

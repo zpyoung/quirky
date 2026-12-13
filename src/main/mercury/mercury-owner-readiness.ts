@@ -9,7 +9,12 @@ import {
   MERCURY_EXECUTION_POLICY_CONTRACT,
   MERCURY_EXECUTION_POLICY_VERSION
 } from '../../shared/mercury-runtime'
-import { isRecord, mercuryControlCall } from './mercury-owner-control'
+import {
+  isRecord,
+  mercuryControlCallAt,
+  resolveMercuryControlEndpoint,
+  type MercuryControlEndpoint
+} from './mercury-owner-control'
 
 const READINESS_SOCKET_TIMEOUT_MS = 10_000
 const WIRE_PROTOCOL = 'hermes-gateway-v1'
@@ -48,21 +53,33 @@ export type MercurySessionTicket = {
   expiresAt: number
 }
 
+/** Pins the launched owner's control socket and proves, without the key, that it is this child
+ *  serving this profile; only then is the host key sent, and only to that pinned socket. */
 export async function proveReady(
   child: PipedChildProcess,
   dataDir: string,
   hostKey: string
-): Promise<MercuryOwnerIdentity> {
+): Promise<{ identity: MercuryOwnerIdentity; control: MercuryControlEndpoint }> {
   const startup = await readStartupRecord(child)
-  const endpoint = loopbackEndpoint(startup)
-  const identify = await mercuryControlCall(dataDir, 'identify', {})
+  const listener = loopbackEndpoint(startup)
+  const lookup = await resolveMercuryControlEndpoint(dataDir)
+  if (lookup.kind !== 'endpoint') {
+    throw new MercuryOwnerStartError(
+      'identity',
+      lookup.kind === 'untrusted'
+        ? `Mercury's control socket is not private to this user (${lookup.reason}).`
+        : 'Mercury published no control socket.'
+    )
+  }
+  const control = lookup.endpoint
+  const identify = await mercuryControlCallAt(control, 'identify', {}).catch(() => null)
   const instanceId = identify?.instance_id
   const authorityEpoch = identify?.authority_epoch
   if (
     !identify ||
     identify.runtime_protocol !== 1 ||
     identify.hermes_home !== dataDir ||
-    identify.api_origin !== endpoint.httpUrl ||
+    identify.api_origin !== listener.httpUrl ||
     identify.pid !== child.pid ||
     identify.state !== 'ready' ||
     typeof instanceId !== 'string' ||
@@ -79,10 +96,10 @@ export async function proveReady(
     profileId: dataDir,
     instanceId,
     authorityEpoch,
-    ...endpoint
+    ...listener
   }
-  const reply = await mercuryControlCall(
-    dataDir,
+  const reply = await mercuryControlCallAt(
+    control,
     'session-ticket',
     { profile_id: dataDir, instance_id: instanceId, purpose: 'interactive' },
     hostKey
@@ -97,7 +114,7 @@ export async function proveReady(
     throw new MercuryOwnerStartError('identity', 'Mercury issued no ticket for its own profile.')
   }
   await proveEnforcedPolicy(identity, ticket.ticket)
-  return identity
+  return { identity, control }
 }
 
 function readStartupRecord(child: PipedChildProcess): Promise<Record<string, unknown>> {

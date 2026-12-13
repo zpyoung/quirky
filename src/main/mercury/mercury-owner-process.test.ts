@@ -18,9 +18,11 @@ const FAKE_GATEWAY = fileURLToPath(
 const roots: string[] = []
 const owners: MercuryOwnerProcess[] = []
 const strays: (() => void)[] = []
+const decoys: (() => Promise<void>)[] = []
 
 afterEach(async () => {
   strays.splice(0).forEach((kill) => kill())
+  await Promise.all(decoys.splice(0).map((close) => close()))
   await Promise.all(owners.splice(0).map((owner) => owner.terminate()))
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
@@ -201,6 +203,47 @@ describe('a profile under a long data folder', () => {
   })
 })
 
+/** A private socket that records every byte sent to it and never answers. */
+async function listeningDecoy(path: string) {
+  const received: string[] = []
+  const server = createServer((connection) => {
+    connection.on('data', (chunk) => received.push(String(chunk)))
+  })
+  await new Promise<void>((resolve) => server.listen(path, resolve))
+  await chmod(path, 0o600)
+  decoys.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  return received
+}
+
+describe('the pinned control endpoint', () => {
+  it('never follows a pointer changed after launch, even on a long profile path', async () => {
+    const nested = join('Library', 'Application Support', 'Quirky', 'mercury', 'b'.repeat(48))
+    const { launch } = await rig('ok', nested)
+    const owner = await MercuryOwnerProcess.start(launch)
+    owners.push(owner)
+    const decoyFolder = await mkdtemp('/tmp/qma-')
+    roots.push(decoyFolder)
+    const received = await listeningDecoy(join(decoyFolder, 'control.sock'))
+    await writeFile(join(launch.dataDir, 'gateway.sock.path'), join(decoyFolder, 'control.sock'))
+    await expect(owner.mintSessionTicket()).resolves.toMatchObject({
+      instanceId: owner.identity.instanceId
+    })
+    await expect(owner.drain(1_000)).resolves.toBe('drained')
+    expect(received).toEqual([])
+  })
+
+  it('sends nothing to a socket that replaced the pinned one', async () => {
+    const { launch } = await rig()
+    const owner = await MercuryOwnerProcess.start(launch)
+    owners.push(owner)
+    const path = join(launch.dataDir, 'gateway.sock')
+    await rm(path)
+    const received = await listeningDecoy(path)
+    await expect(owner.mintSessionTicket()).rejects.toThrow(/replaced/)
+    expect(received).toEqual([])
+  })
+})
+
 describe('probeProfileOwner', () => {
   it.each(['ok', 'misleading-pid'])(
     'reports a live owner it did not start (%s) as in use without signalling or changing it',
@@ -217,9 +260,9 @@ describe('probeProfileOwner', () => {
   it('treats an unanswered socket as in use, never as proof the owner is gone', async () => {
     const { launch } = await rig()
     const silent = createServer(() => {})
-    await new Promise<void>((resolve) =>
-      silent.listen(join(launch.dataDir, 'gateway.sock'), resolve)
-    )
+    const path = join(launch.dataDir, 'gateway.sock')
+    await new Promise<void>((resolve) => silent.listen(path, resolve))
+    await chmod(path, 0o600)
     try {
       await expect(probeProfileOwner(launch.dataDir)).resolves.toBe('in-use')
     } finally {

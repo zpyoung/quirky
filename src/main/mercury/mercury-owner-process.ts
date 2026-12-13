@@ -6,7 +6,12 @@ import { randomBytes } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type { PipedChildProcess, PipedProcessSpec } from '@quirky/process-host/process-spec'
 import { spawnProcess } from '@quirky/process-host'
-import { mercuryControlCall, MercuryControlError } from './mercury-owner-control'
+import {
+  mercuryControlCall,
+  mercuryControlCallAt,
+  MercuryControlError,
+  type MercuryControlEndpoint
+} from './mercury-owner-control'
 import {
   MercuryOwnerStartError,
   proveReady,
@@ -83,7 +88,7 @@ export class MercuryOwnerProcess {
   private constructor(
     private readonly child: PipedChildProcess,
     private readonly hostKey: string,
-    private readonly dataDir: string,
+    private readonly control: MercuryControlEndpoint,
     readonly identity: MercuryOwnerIdentity,
     exited: Promise<MercuryOwnerExit>
   ) {
@@ -151,9 +156,9 @@ export class MercuryOwnerProcess {
       loser.catch(() => {})
     }
     try {
-      const identity = await Promise.race([proving, timeout, died, aborted])
+      const { identity, control } = await Promise.race([proving, timeout, died, aborted])
       clearTimeout(timer)
-      return new MercuryOwnerProcess(child, hostKey, dataDir, identity, exited)
+      return new MercuryOwnerProcess(child, hostKey, control, identity, exited)
     } catch (error) {
       clearTimeout(timer)
       await terminate(child, exited)
@@ -164,12 +169,11 @@ export class MercuryOwnerProcess {
   /** A one-use native ticket carrying the private profile client authority, for main only. */
   async mintSessionTicket(): Promise<MercurySessionTicket> {
     const { profileId, instanceId } = this.identity
-    const reply = await mercuryControlCall(
-      this.dataDir,
-      'session-ticket',
-      { profile_id: profileId, instance_id: instanceId, purpose: 'interactive' },
-      this.hostKey
-    )
+    const reply = await this.keyedCall('session-ticket', {
+      profile_id: profileId,
+      instance_id: instanceId,
+      purpose: 'interactive'
+    })
     const ticket = reply ? ticketFrom(reply, this.identity) : null
     if (!ticket) {
       throw new MercuryControlError('session-ticket', 'the owner returned no ticket for itself')
@@ -186,12 +190,11 @@ export class MercuryOwnerProcess {
     const { profileId, instanceId } = this.identity
     let remaining = graceMs
     try {
-      const reply = await mercuryControlCall(
-        this.dataDir,
-        'rust.drain',
-        { profile_id: profileId, instance_id: instanceId, grace_ms: graceMs },
-        this.hostKey
-      )
+      const reply = await this.keyedCall('rust.drain', {
+        profile_id: profileId,
+        instance_id: instanceId,
+        grace_ms: graceMs
+      })
       remaining = typeof reply?.remaining_ms === 'number' ? reply.remaining_ms : graceMs
     } catch (error) {
       // closing its stdin is the owner's own drain signal and needs no reply from the socket
@@ -212,6 +215,22 @@ export class MercuryOwnerProcess {
 
   async terminate(): Promise<void> {
     await terminate(this.child, this.exited)
+  }
+
+  /** Sends the host key only to the socket pinned at launch, and only after that socket, asked
+   *  without the key, still answers as this child's owner instance. */
+  private async keyedCall(
+    verb: string,
+    params: Record<string, unknown>
+  ): Promise<Record<string, unknown> | null> {
+    const identify = await mercuryControlCallAt(this.control, 'identify', {})
+    if (identify === null) {
+      return null
+    }
+    if (identify.instance_id !== this.identity.instanceId || identify.pid !== this.child.pid) {
+      throw new MercuryControlError(verb, 'control endpoint answers as another owner')
+    }
+    return mercuryControlCallAt(this.control, verb, params, this.hostKey)
   }
 }
 
