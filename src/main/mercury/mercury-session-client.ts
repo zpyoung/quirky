@@ -40,7 +40,7 @@ export class MercurySessionClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private attempts = 0
   private lastOwner: { instanceId: string; authorityEpoch: number } | null = null
-  private readonly grant: MercuryPolicyGrant
+  readonly grant: MercuryPolicyGrant
   private readonly host: MercuryChatHost
 
   constructor(private readonly deps: MercurySessionClientDeps) {
@@ -82,6 +82,15 @@ export class MercurySessionClient {
       }
     }
     await Promise.all([...this.chats.values()].map((chat) => chat.attach()))
+  }
+
+  /** Hands the profile to a successor: every chat stops sending and saving for good, and the
+   *  connection that held their bindings closes, so no work runs under this client's grant. */
+  async fence(reason: string): Promise<void> {
+    this.closed = true
+    await this.connecting?.catch(() => null)
+    await Promise.all(Array.from(this.chats.values(), (chat) => chat.fence(reason)))
+    await this.shutdown()
   }
 
   /** Detaches every chat and lets the owner go; admitted work keeps running there. */

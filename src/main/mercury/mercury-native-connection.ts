@@ -75,11 +75,12 @@ export class MercuryRpcError extends Error {
   }
 }
 
-/** No answer came: the call may or may not have taken effect, so it is never assumed either way. */
+/** No answer came. `unsent`: the call never reached the socket, so the owner never saw it;
+ *  otherwise it may or may not have taken effect, and is never assumed either way. */
 export class MercuryRpcLostError extends Error {
   constructor(
     readonly method: string,
-    readonly lost: 'timeout' | 'closed'
+    readonly lost: 'timeout' | 'closed' | 'unsent'
   ) {
     super(`Mercury did not answer ${method} (${lost}).`)
   }
@@ -215,8 +216,8 @@ export class MercuryNativeConnection {
     params: Record<string, unknown>,
     timeoutMs = this.options.requestTimeoutMs
   ): Promise<Record<string, unknown>> {
-    if (this.closedReason !== null) {
-      return Promise.reject(new MercuryRpcLostError(method, 'closed'))
+    if (this.closedReason !== null || this.socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new MercuryRpcLostError(method, 'unsent'))
     }
     if (this.pending.size >= MAX_PENDING_REQUESTS) {
       return Promise.reject(new MercuryRpcError(method, -1, 'client_busy', {}))
@@ -354,7 +355,7 @@ export class MercuryNativeConnection {
     if (frame.method === 'event' && isRecord(frame.params)) {
       const event = readEvent(frame.params)
       if (event) {
-        for (const listener of [...this.eventListeners]) {
+        for (const listener of Array.from(this.eventListeners)) {
           listener(event)
         }
       }
@@ -395,7 +396,7 @@ export class MercuryNativeConnection {
       clearInterval(this.heartbeat)
       this.heartbeat = null
     }
-    for (const [id, pending] of [...this.pending]) {
+    for (const [id, pending] of Array.from(this.pending)) {
       this.settle(id, new MercuryRpcLostError(pending.method, 'closed'))
     }
     const listeners = [...this.closeListeners]

@@ -1,9 +1,31 @@
 // The scripted Mercury owner's wire forms: JSON-RPC refusals as the owner shapes them, receipts,
 // and frame reading.
 
-import type { FakeAdmission } from './fake-mercury-native-gateway'
-
 export type Json = Record<string, unknown>
+
+export type FakeAdmission = {
+  admissionId: string
+  submissionId: string
+  text: string
+  status: 'queued' | 'started' | 'unknown' | 'terminal'
+  outcome: string | null
+  executionGeneration: number
+  sequence: number
+  result: Json | null
+}
+
+export type FakeSession = {
+  id: string
+  requestId: string
+  replayEpoch: string
+  sequence: number
+  generation: number
+  events: Json[]
+  admissions: FakeAdmission[]
+  prompts: Map<string, Json>
+  binding: { connection: number; digest: string; state: 'active' | 'invalidated' } | null
+  subscribers: Set<number>
+}
 
 export class FakeRefusal extends Error {
   constructor(

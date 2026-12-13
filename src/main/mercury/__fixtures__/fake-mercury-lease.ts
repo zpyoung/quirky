@@ -63,7 +63,7 @@ export class FakeLease implements MercuryOwnerLease {
   retire(retirement: MercuryRetirement): void {
     this.retired = true
     this.holds.clear()
-    for (const listener of [...this.listeners]) {
+    for (const listener of Array.from(this.listeners)) {
       listener(retirement)
     }
   }

@@ -11,12 +11,18 @@ import { fileURLToPath } from 'node:url'
 import { spawnProcess } from '@quirky/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FakeMercuryModel } from './__fixtures__/fake-mercury-model'
+import { LossyMercuryRelay } from './__fixtures__/lossy-mercury-relay'
 import type { MercuryChatUpdate } from './mercury-chat-projection'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { MercuryOwnerProcess } from './mercury-owner-process'
-import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
+import {
+  mercuryProfileKey,
+  mercuryProfilePaths,
+  type MercuryProfileRef
+} from './mercury-profile-store'
 import { MercuryRuntimeManager } from './mercury-runtime-manager'
 import type { MercuryManifest } from './mercury-runtime-release'
+import { MercuryUnconfirmedSendError } from './mercury-chat-submissions'
 import { MercurySessionService } from './mercury-session-service'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY
@@ -33,6 +39,11 @@ const PIN: unknown = JSON.parse(
 )
 const PINNED_SHA256 = pinnedBinaryDigest(PIN)
 const REF = { executionHostId: 'ci', quirkyProfileId: 'real-gateway', role: 'avatar' } as const
+const RELAYED_REF = {
+  executionHostId: 'ci',
+  quirkyProfileId: 'real-gateway-relayed',
+  role: 'avatar'
+} as const
 const API_KEY = `mq-fixture-key-${createHash('sha256').update(String(Date.now())).digest('hex').slice(0, 16)}`
 
 function manifest(size: number): MercuryManifest {
@@ -74,6 +85,17 @@ function pinnedBinaryDigest(pin: unknown): string {
     throw new Error('the qualified gateway pin names no binary digest')
   }
   return digest
+}
+
+/** A profile that never reaches past loopback: no plugin updates, local notes for memory. */
+async function prepareProfile(mercuryRoot: string, ref: MercuryProfileRef): Promise<void> {
+  const paths = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref))
+  await mkdir(paths.dataDir, { recursive: true, mode: 0o700 })
+  await writeFile(
+    join(paths.dataDir, 'agent-settings.json'),
+    JSON.stringify({ plugin_auto_update: false, memory_provider: 'notes', approval_mode: 'smart' }),
+    { mode: 0o600 }
+  )
 }
 
 async function sha256(path: string): Promise<string> {
@@ -154,17 +176,8 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       await symlink(binary, join(release, 'hermes-gateway'))
       const mercuryRoot = join(root, 'mercury')
       const pinned = manifest((await readFile(binary)).byteLength)
-      const paths = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(REF))
-      await mkdir(paths.dataDir, { recursive: true, mode: 0o700 })
-      await writeFile(
-        join(paths.dataDir, 'agent-settings.json'),
-        JSON.stringify({
-          plugin_auto_update: false,
-          memory_provider: 'notes',
-          approval_mode: 'smart'
-        }),
-        { mode: 0o600 }
-      )
+      await prepareProfile(mercuryRoot, REF)
+      await prepareProfile(mercuryRoot, RELAYED_REF)
       manager = new MercuryRuntimeManager({
         mercuryRoot,
         host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
@@ -224,7 +237,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     }
 
     it('streams a turn through the policy-bound private socket and renders one terminal result', async () => {
-      const chat = await client().chat('hello', { title: 'Hello', cwd: workspace })
+      const chat = await (await client()).chat('hello', { title: 'Hello', cwd: workspace })
       const updates: MercuryChatUpdate[] = []
       chat.subscribe((batch) => updates.push(...batch))
       const sent = await chat.submit('[[mq:hello]] Say hello.')
@@ -240,7 +253,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     }, 120_000)
 
     it('runs a granted tool once, answering its approval at the offered prompt and generation', async () => {
-      const chat = await client().chat('tool', { title: 'Tool', cwd: workspace })
+      const chat = await (await client()).chat('tool', { title: 'Tool', cwd: workspace })
       await chat.submit('[[mq:terminal]] Record it once.')
       await until(
         () => chat.openPrompts().length > 0 || chat.admissions()[0]?.state === 'terminal',
@@ -263,7 +276,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     }, 120_000)
 
     it('keeps a turn the owner lost in a crash unknown, never resubmits it, and settles it only on request', async () => {
-      const chat = await client().chat('crash', { title: 'Crash', cwd: workspace })
+      const chat = await (await client()).chat('crash', { title: 'Crash', cwd: workspace })
       const sent = await chat.submit('[[mq:slow]] Wait for me.')
       await until(() => model.forScenario('slow').length === 1, 'the model request')
       const owner = owners.at(-1)
@@ -286,8 +299,57 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       expect(model.forScenario('slow')).toHaveLength(1)
     }, 180_000)
 
+    it('never sends again a send whose answer was lost when the owner finished it and then restarted', async () => {
+      const relay = await new LossyMercuryRelay().listen()
+      const relayed = new MercurySessionService({
+        mercuryRoot: join(root, 'mercury'),
+        acquire: async (ref) => relay.lease(await manager.acquire(ref))
+      })
+      try {
+        const client = await relayed.client(RELAYED_REF)
+        const chat = await client.chat('lost-ack', { title: 'Lost ack', cwd: workspace })
+        const effectsBefore = model.forScenario('hello').length
+        relay.loseAfterNextSubmit = true
+        const sending = chat.submit('[[mq:hello]] Count me once.')
+        // the owner admits and finishes the turn, and the client hears none of it
+        await until(() => relay.lost.includes('message.complete'), 'the turn ending on the owner')
+        expect(model.forScenario('hello')).toHaveLength(effectsBefore + 1)
+        const firstInstance = relay.instances.at(-1)
+        const owner = owners.find((entry) => entry.identity.instanceId === firstInstance)
+        process.kill(owner?.pid ?? 0, 'SIGKILL')
+        expect((await sending).state).toBe('unconfirmed')
+        await until(
+          () =>
+            relay.instances.some((instance) => instance !== firstInstance) &&
+            chat.status.state === 'attached',
+          'reattaching to the restarted owner',
+          120_000
+        )
+        // the owner commits the receipt before it announces the ending, so nothing is pending now
+        await until(() => chat.admissions()[0]?.unconfirmed === true, 'the unconfirmed send')
+        await new Promise((resolve) => setTimeout(resolve, 1_000))
+        const [admission] = chat.admissions()
+        expect(admission).toMatchObject({
+          state: 'submitting',
+          admissionId: null,
+          unconfirmed: true
+        })
+        expect(chat.rows().map((row) => row.body)).toContainEqual(
+          expect.objectContaining({ kind: 'status', tone: 'warning' })
+        )
+        await expect(
+          chat.retrySubmission(admission?.submissionId ?? '', '[[mq:hello]] Count me once.')
+        ).rejects.toBeInstanceOf(MercuryUnconfirmedSendError)
+        expect(relay.methods('prompt.submit')).toHaveLength(1)
+        expect(model.forScenario('hello')).toHaveLength(effectsBefore + 1)
+      } finally {
+        await relayed.shutdown()
+        await relay.close()
+      }
+    }, 240_000)
+
     it('keeps tickets and the provider key out of saved state, rendered rows and diagnostics', async () => {
-      const chat = await client().chat('hello', { title: 'Hello', cwd: workspace })
+      const chat = await (await client()).chat('hello', { title: 'Hello', cwd: workspace })
       await chat.flush()
       const paths = mercuryProfilePaths(join(root, 'mercury'), mercuryProfileKey(REF))
       const saved = await readFile(join(paths.root, 'quirky-sessions.json'), 'utf8')

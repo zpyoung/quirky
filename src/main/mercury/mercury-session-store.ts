@@ -44,6 +44,16 @@ const admissionSchema = z.strictObject({
   authorityEpoch: z.number().int().min(0).nullable(),
   executionGeneration: z.number().int().min(0).nullable(),
   cursor: cursorSchema.nullable(),
+  /** The owner and stream position just before the submit went out; null until it does. */
+  sentOn: z
+    .strictObject({
+      instanceId: IDENTIFIER,
+      authorityEpoch: z.number().int().min(0),
+      cursor: cursorSchema.nullable()
+    })
+    .nullable(),
+  /** No answer came and nothing proves whether the owner admitted it; it is never resent. */
+  unconfirmed: z.boolean(),
   cancelRequested: z.boolean(),
   updatedAt: z.number().int().min(0)
 })
@@ -98,6 +108,8 @@ export function newMercuryAdmission(text: string, now: number): MercuryStoredAdm
     authorityEpoch: null,
     executionGeneration: null,
     cursor: null,
+    sentOn: null,
+    unconfirmed: false,
     cancelRequested: false,
     updatedAt: now
   }

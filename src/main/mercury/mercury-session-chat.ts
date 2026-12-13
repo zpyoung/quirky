@@ -1,11 +1,10 @@
 // One Quirky chat on a Mercury session: attached and policy-bound on the client's live connection,
 // fed by that connection's events, and reconciled from durable receipts whenever the connection or
-// owner changes. A send is recorded before it leaves, retried only under its own submission id,
-// and never sent again once Quirky has lost the text it was sent with.
+// owner changes. A send is recorded before it leaves and goes out again, under its own submission
+// id, only once the owner provably never saw it.
 
 import {
   MercuryChatUnavailableError,
-  MercuryStalePromptError,
   type MercuryChatAvailability,
   type MercuryChatHost,
   type MercuryChatViewer,
@@ -15,15 +14,27 @@ import {
 import { bindMercuryChatPolicy } from './mercury-chat-policy'
 import {
   MercuryChatProjection,
-  readMercuryPrompt,
   type MercuryChatItem,
   type MercuryChatUpdate,
   type MercuryCursor,
   type MercuryOpenPrompt,
   type MercuryReceipt
 } from './mercury-chat-projection'
-import { isActiveAdmission, MercuryChatSubmissions } from './mercury-chat-submissions'
+import {
+  answerMercuryClarification,
+  respondToMercuryApproval,
+  type MercuryAnswerChat
+} from './mercury-chat-answers'
+import { MercuryChatRecordKeeper, readMercuryResume } from './mercury-chat-record'
+import { statusRow } from './mercury-chat-rows'
+import {
+  isActiveAdmission,
+  MercuryChatSubmissions,
+  RECEIPT_NOT_RETAINED,
+  type MercuryResumeOutcome
+} from './mercury-chat-submissions'
 import { MercuryChatView } from './mercury-chat-view'
+import { MercuryStreamWaiters } from './mercury-stream-waiters'
 import { readMercuryPolicyReport, type MercuryPolicyDocument } from './mercury-execution-policy'
 import { MercuryRpcError, type MercuryEvent } from './mercury-native-connection'
 import {
@@ -40,15 +51,13 @@ export {
 } from './mercury-chat-contract'
 
 const MAX_ATTACH_BACKLOG = 4096
-const MAX_EARLY_ENDINGS = 64
 const CURSOR_FLUSH_MS = 250
 
 export class MercuryChat {
   private projection: MercuryChatProjection | null = null
   private readonly view = new MercuryChatView()
   private readonly submissions: MercuryChatSubmissions
-  /** Turns the stream ended before their submit's receipt named them, by admission id. */
-  private readonly earlyEndings = new Map<string, string>()
+  private readonly keeper: MercuryChatRecordKeeper
   private attachedOn: number | null = null
   private attaching: Promise<void> | null = null
   private backlog: MercuryEvent[] | null = null
@@ -57,20 +66,28 @@ export class MercuryChat {
   private availability: MercuryChatAvailability = { state: 'detached' }
   private cursorTimer: ReturnType<typeof setTimeout> | null = null
   private saving: Promise<void> = Promise.resolve()
+  private fenced: string | null = null
+  private readonly waiters = new MercuryStreamWaiters()
 
   constructor(
     readonly chatKey: string,
     private readonly record: MercuryStoredSession,
     private readonly host: MercuryChatHost
   ) {
+    this.keeper = new MercuryChatRecordKeeper(record, () => host.now())
     this.submissions = new MercuryChatSubmissions({
       record,
       host,
       attach: () => this.attach(),
+      reattach: () => this.reattach(),
       attached: () => this.requireAttached(),
       attachedOn: (live) => this.attachedOn === live.token && this.host.current() === live,
       sessionId: () => this.requireSessionId(),
       save: () => this.save(),
+      position: () => this.projection?.position ?? null,
+      reached: (cursor, timeoutMs) =>
+        this.waiters.wait(this.projection?.position ?? null, cursor, timeoutMs),
+      showUnconfirmed: (admission) => this.showUnconfirmed(admission),
       noteCancelRequested: (admissionId) => this.projection?.noteCancelRequested(admissionId),
       receiptApplied: (admission, receipt) => this.receiptApplied(admission, receipt)
     })
@@ -92,7 +109,7 @@ export class MercuryChat {
       this.record.admissions.some(
         (admission) =>
           isActiveAdmission(admission.state) ||
-          admission.state === 'unknown' ||
+          (admission.state === 'unknown' && admission.outcome !== RECEIPT_NOT_RETAINED) ||
           this.submissions.holdsUnanswered(admission.submissionId)
       )
     )
@@ -118,6 +135,9 @@ export class MercuryChat {
 
   async attach(): Promise<void> {
     for (;;) {
+      if (this.fenced) {
+        throw new MercuryChatUnavailableError(this.fenced)
+      }
       const live = await this.host.live()
       if (this.attachedOn === live.token) {
         return
@@ -146,6 +166,9 @@ export class MercuryChat {
     if (this.availability.state === 'attached') {
       this.availability = { state: 'detached' }
     }
+    if (ownerChanged) {
+      this.submissions.streamBroken()
+    }
     if (ownerChanged && this.record.prompts.length > 0) {
       this.publish(this.projection?.expirePrompts() ?? [])
       this.record.prompts = []
@@ -158,12 +181,29 @@ export class MercuryChat {
     this.availability = { state: 'unavailable', reason }
   }
 
+  /** Stops this chat for good, as a newer policy revision's client takes the session over: it
+   *  sends nothing more and saves nothing more, so it can't overwrite its successor's record. */
+  async fence(reason: string): Promise<void> {
+    await this.flush()
+    await this.saving
+    this.fenced = reason
+    this.markUnavailable(reason)
+  }
+
+  /** A fresh resume on the live connection, which reconciles every unsettled send again. */
+  async reattach(): Promise<void> {
+    await this.attaching?.catch(() => {})
+    this.attachedOn = null
+    await this.attach()
+  }
+
   /** An event from the live connection; held while this chat attaches, then applied in order. */
   receive(event: MercuryEvent): void {
     if (this.backlog !== null) {
       if (this.backlog.length >= MAX_ATTACH_BACKLOG) {
         this.backlog = []
         this.backlogOverflowed = true
+        this.submissions.streamBroken()
         return
       }
       this.backlog.push(event)
@@ -179,33 +219,18 @@ export class MercuryChat {
     return this.submissions.submit(text, options)
   }
 
-  /** Sends a submission again under its own id, as an explicit choice once its answer was lost;
-   *  the owner returns the original receipt if it had admitted it. */
+  /** Asks the owner again about a send whose answer was lost. It goes out again, under its own
+   *  id, only when the owner provably never saw it; otherwise MercuryUnconfirmedSendError. */
   retrySubmission(submissionId: string, text: string): Promise<MercurySubmitOutcome> {
     return this.submissions.retry(submissionId, text)
   }
 
-  async respondToApproval(promptId: string, choice: 'once' | 'deny'): Promise<void> {
-    const { live, prompt, sessionId } = this.livePrompt(promptId, 'approval')
-    if (!prompt.choices.includes(choice)) {
-      throw new Error('Mercury did not offer that choice.')
-    }
-    await this.answer(live, promptId, 'approval.respond', {
-      session_id: sessionId,
-      prompt_id: promptId,
-      execution_generation: prompt.executionGeneration,
-      choice
-    })
+  respondToApproval(promptId: string, choice: 'once' | 'deny'): Promise<void> {
+    return respondToMercuryApproval(this.answers(), promptId, choice)
   }
 
-  async answerClarification(promptId: string, answer: string): Promise<void> {
-    const { live, prompt, sessionId } = this.livePrompt(promptId, 'clarification')
-    await this.answer(live, promptId, 'clarify.respond', {
-      session_id: sessionId,
-      request_id: promptId,
-      execution_generation: prompt.executionGeneration,
-      answer
-    })
+  answerClarification(promptId: string, answer: string): Promise<void> {
+    return answerMercuryClarification(this.answers(), promptId, answer)
   }
 
   /** Stops one submission at its own generation, so a stop can never land on a newer turn. */
@@ -246,7 +271,7 @@ export class MercuryChat {
         omit_messages: true,
         ...(cursor ? { last_sequence: cursor.lastSequence, replay_epoch: cursor.replayEpoch } : {})
       })
-      this.adoptSnapshot(sessionId, snapshot, cursor)
+      const resume = this.adoptSnapshot(sessionId, snapshot, cursor)
       this.policy = await bindMercuryChatPolicy(live, this.host.grant, sessionId)
       this.attachedOn = live.token
       const held = this.backlog ?? []
@@ -261,7 +286,7 @@ export class MercuryChat {
         }
       }
       this.availability = { state: 'attached' }
-      await this.submissions.reconcile(live, snapshot)
+      await this.submissions.reconcile(live, resume)
     } catch (error) {
       this.backlog = null
       // only the owner's own refusal makes the chat unavailable; a lost connection reattaches
@@ -311,24 +336,8 @@ export class MercuryChat {
     sessionId: string,
     snapshot: Record<string, unknown>,
     cursor: MercuryCursor | null
-  ): void {
-    const lastSequence = Number.isSafeInteger(snapshot.last_sequence)
-      ? Number(snapshot.last_sequence)
-      : 0
-    const replayEpoch = typeof snapshot.replay_epoch === 'string' ? snapshot.replay_epoch : null
-    if (!replayEpoch) {
-      throw new Error('Mercury resumed the session without a replay epoch.')
-    }
-    const prompts = (Array.isArray(snapshot.prompts) ? snapshot.prompts : [])
-      .map((row) => readMercuryPrompt(row, null, null))
-      .filter((prompt): prompt is MercuryOpenPrompt => prompt !== null)
-    const replayFrom =
-      snapshot.snapshot_required !== true &&
-      cursor !== null &&
-      cursor.replayEpoch === replayEpoch &&
-      cursor.lastSequence <= lastSequence
-        ? cursor
-        : null
+  ): MercuryResumeOutcome {
+    const { lastSequence, replayEpoch, prompts, replayFrom } = readMercuryResume(snapshot, cursor)
     const projection =
       this.projection?.sessionId === sessionId
         ? this.projection
@@ -344,20 +353,14 @@ export class MercuryChat {
             () => this.host.now()
           )
     this.projection = projection
-    const offered = new Set(prompts.map((prompt) => prompt.promptId))
-    this.record.prompts = this.record.prompts.filter((prompt) => offered.has(prompt.promptId))
+    this.keeper.keepOffered(prompts)
     this.handle(projection.restart(replayFrom ?? { lastSequence, replayEpoch }, prompts))
     this.record.cursor = projection.position
+    return { continuous: replayFrom !== null, lastSequence, replayEpoch, snapshot }
   }
 
   private receiptApplied(admission: MercuryStoredAdmission, receipt: MercuryReceipt): void {
-    const ended = this.earlyEndings.get(receipt.admissionId)
-    if (ended !== undefined) {
-      // a fast turn can finish on the stream before its submit is answered
-      this.earlyEndings.delete(receipt.admissionId)
-      admission.state = 'terminal'
-      admission.outcome = ended
-    }
+    this.keeper.settleEarlyEnding(admission)
     if (admission.cancelRequested) {
       this.projection?.noteCancelRequested(receipt.admissionId)
     }
@@ -370,8 +373,10 @@ export class MercuryChat {
     if (!this.projection) {
       return
     }
+    this.submissions.observe(event)
     const updates = this.projection.ingest(event)
     this.record.cursor = this.projection.position
+    this.waiters.update(this.projection.position, this.projection.resyncRequired !== null)
     const admission = event.admissionId
       ? this.record.admissions.find((entry) => entry.admissionId === event.admissionId)
       : undefined
@@ -387,67 +392,25 @@ export class MercuryChat {
 
   /** Records what an update means for the chat's durable state, then shows it to viewers. */
   private handle(updates: MercuryChatUpdate[]): void {
-    let settlement = false
-    let durable = false
-    for (const update of updates) {
-      switch (update.kind) {
-        case 'turn-ended': {
-          const admission = this.record.admissions.find(
-            (entry) => entry.admissionId === update.admissionId
-          )
-          const outcome = update.outcome ?? update.state
-          if (!admission) {
-            this.earlyEndings.set(update.admissionId, outcome)
-            trimOldest(this.earlyEndings, MAX_EARLY_ENDINGS)
-          } else if (admission.state !== 'terminal') {
-            admission.state = 'terminal'
-            admission.outcome = outcome
-            admission.updatedAt = this.host.now()
-          }
-          settlement = durable = true
-          break
-        }
-        case 'prompt-opened': {
-          const live = this.host.current()
-          if (live) {
-            this.record.prompts = this.record.prompts.filter(
-              (prompt) => prompt.promptId !== update.prompt.promptId
-            )
-            this.record.prompts.push({
-              promptId: update.prompt.promptId,
-              kind: update.prompt.kind,
-              admissionId: update.prompt.admissionId,
-              executionGeneration: update.prompt.executionGeneration,
-              authorityEpoch: live.lease.authorityEpoch,
-              instanceId: live.lease.instanceId
-            })
-          }
-          settlement = durable = true
-          break
-        }
-        case 'prompt-closed':
-          this.record.prompts = this.record.prompts.filter(
-            (prompt) => prompt.promptId !== update.promptId
-          )
-          settlement = durable = true
-          break
-        case 'resync':
-          queueMicrotask(() => void this.resync().catch(warn('a session could not be resumed')))
-          break
-        case 'policy':
-          queueMicrotask(
-            () => void this.onPolicyReport(update.report).catch(warn('a policy could not be bound'))
-          )
-          break
-        case 'item':
-          break
-      }
-    }
-    if (durable) {
+    const live = this.host.current()
+    const owner = live
+      ? { instanceId: live.lease.instanceId, authorityEpoch: live.lease.authorityEpoch }
+      : null
+    if (this.keeper.record(updates, owner)) {
       void this.save().catch(warn('a session record could not be saved'))
-    }
-    if (settlement) {
       this.host.onSettlementChanged()
+    }
+    for (const update of updates) {
+      if (update.kind === 'resync') {
+        if (update.reason !== 'gap') {
+          this.submissions.streamBroken()
+        }
+        queueMicrotask(() => void this.resync().catch(warn('a session could not be resumed')))
+      } else if (update.kind === 'policy') {
+        queueMicrotask(
+          () => void this.onPolicyReport(update.report).catch(warn('a policy could not be bound'))
+        )
+      }
     }
     this.publish(updates)
   }
@@ -482,54 +445,32 @@ export class MercuryChat {
     }
   }
 
-  private livePrompt(
-    promptId: string,
-    kind: MercuryOpenPrompt['kind']
-  ): { live: MercuryLive; prompt: MercuryOpenPrompt; sessionId: string } {
-    const live = this.host.current()
-    const stored = this.record.prompts.find((prompt) => prompt.promptId === promptId)
-    const prompt = this.projection?.openPrompts().find((entry) => entry.promptId === promptId)
-    if (
-      !live ||
-      this.attachedOn !== live.token ||
-      !stored ||
-      !prompt ||
-      prompt.kind !== kind ||
-      stored.authorityEpoch !== live.lease.authorityEpoch ||
-      stored.instanceId !== live.lease.instanceId ||
-      stored.executionGeneration !== prompt.executionGeneration
-    ) {
-      throw new MercuryStalePromptError()
-    }
-    return { live, prompt, sessionId: this.requireSessionId() }
-  }
-
-  private async answer(
-    live: MercuryLive,
-    promptId: string,
-    method: string,
-    params: Record<string, unknown>
-  ): Promise<void> {
-    try {
-      await live.connection.request(method, params)
-    } catch (error) {
-      if (
-        error instanceof MercuryRpcError &&
-        (error.reason === 'prompt_stale' ||
-          error.reason === 'stale_generation' ||
-          error.reason === 'not_found')
-      ) {
-        this.handle(this.projection?.withdrawPrompt(promptId) ?? [])
-        this.record.prompts = this.record.prompts.filter((prompt) => prompt.promptId !== promptId)
-        await this.save()
-        throw new MercuryStalePromptError()
-      }
-      throw error
-    }
-  }
-
   private publish(updates: MercuryChatUpdate[]): void {
     this.view.publish(updates)
+  }
+
+  private answers(): MercuryAnswerChat {
+    return {
+      record: this.record,
+      attachedLive: () => {
+        const live = this.host.current()
+        return live && this.attachedOn === live.token ? live : null
+      },
+      sessionId: () => this.requireSessionId(),
+      openPrompts: () => this.openPrompts(),
+      withdraw: (promptId: string) => this.projection?.withdrawPrompt(promptId) ?? [],
+      handle: (updates: MercuryChatUpdate[]) => this.handle(updates),
+      save: () => this.save()
+    }
+  }
+
+  private showUnconfirmed(admission: MercuryStoredAdmission): void {
+    const text = admission.unconfirmed
+      ? "Mercury never answered this message, and Quirky can't prove whether it ran, so it wasn't sent again."
+      : 'Mercury confirmed it received this message.'
+    const tone = admission.unconfirmed ? 'warning' : 'info'
+    const row = statusRow(`mercury:submission:${admission.submissionId}`, null, text, tone)
+    this.publish([{ kind: 'item', item: row }])
   }
 
   private scheduleSave(): void {
@@ -545,6 +486,9 @@ export class MercuryChat {
 
   /** Writes the whole record; writes queue in call order, so the last one carries the latest. */
   private save(): Promise<void> {
+    if (this.fenced) {
+      return Promise.resolve()
+    }
     trimAdmissions(this.record)
     const run = this.saving.then(() => this.host.store.saveSession(this.chatKey, this.record))
     this.saving = run.catch(() => {})
@@ -575,14 +519,4 @@ function warn(what: string): (error: unknown) => void {
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function trimOldest(map: Map<string, unknown>, limit: number): void {
-  while (map.size > limit) {
-    const oldest = map.keys().next().value
-    if (oldest === undefined) {
-      return
-    }
-    map.delete(oldest)
-  }
 }

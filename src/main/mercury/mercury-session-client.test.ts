@@ -4,13 +4,17 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FakeMercuryNativeGateway } from './__fixtures__/fake-mercury-native-gateway'
 import type { FakeLease } from './__fixtures__/fake-mercury-lease'
+import { MercuryChatUnavailableError } from './mercury-chat-contract'
 import type { MercuryChatUpdate } from './mercury-chat-projection'
+import { MercuryUnconfirmedSendError } from './mercury-chat-submissions'
+import type { MercuryPolicyGrant } from './mercury-execution-policy'
 import {
   exactLoopbackSocket,
   MercuryNativeConnection,
   MercuryProtocolError
 } from './mercury-native-connection'
 import { MercurySessionClient } from './mercury-session-client'
+import { MercurySessionService } from './mercury-session-service'
 import { MercuryStalePromptError } from './mercury-session-chat'
 import { MercurySessionStore, MercurySessionStoreUnreadableError } from './mercury-session-store'
 
@@ -18,7 +22,7 @@ const REF = { executionHostId: 'local', quirkyProfileId: 'p1', role: 'avatar' } 
 const cleanups: (() => Promise<void>)[] = []
 
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup()
   }
 })
@@ -205,11 +209,13 @@ describe('sessions, submissions and receipts', () => {
     expect(r.fake.sessionIds()).toHaveLength(1)
   })
 
-  it('records a send before it leaves and reconciles a lost acknowledgement without a second admission', async () => {
+  it('records a send before it leaves and adopts its admission from the replayed stream after a lost answer', async () => {
     const r = await rig()
     const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
     r.fake.withhold.add('prompt.submit')
+    r.fake.muted = true
     const sent = await chat.submit('Write the file once.')
+    r.fake.muted = false
     expect(sent.state).toBe('unconfirmed')
     const saved = JSON.parse(await readFile(r.store.path, 'utf8'))
     const record = saved.sessions['chat-1'].admissions[0]
@@ -224,6 +230,62 @@ describe('sessions, submissions and receipts', () => {
     const session = r.fake.onlySession()
     expect(session.admissions).toHaveLength(1)
     expect(chat.admissions()[0]?.admissionId).toBe(session.admissions[0]?.admissionId)
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+  })
+
+  it('never sends again a send whose answer was lost when the owner finished it and then restarted', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const updates: MercuryChatUpdate[] = []
+    chat.subscribe(watch(updates))
+    const effects: string[] = []
+    r.fake.onSubmit = ({ session, admission }) => {
+      effects.push(admission.text)
+      r.fake.complete(session, admission, 'Appended.')
+    }
+    // the owner admits and finishes the send, and the client hears none of it
+    r.fake.withhold.add('prompt.submit')
+    r.fake.muted = true
+    const sending = chat.submit('Append one line to the ledger.')
+    await until(() => effects.length === 1, 'the external effect')
+    r.fake.muted = false
+    await restartOwner(r)
+    expect((await sending).state).toBe('unconfirmed')
+    await until(() => chat.admissions()[0]?.unconfirmed === true, 'the unconfirmed send')
+    const [admission] = chat.admissions()
+    expect(admission).toMatchObject({ state: 'submitting', admissionId: null })
+    expect(r.fake.onlySession().admissions).toHaveLength(1)
+    expect(r.fake.methods('session.resume').at(-1)?.connection).not.toBe(
+      r.fake.methods('prompt.submit')[0]?.connection
+    )
+    expect(chat.rows()).toContainEqual(
+      expect.objectContaining({
+        itemId: `mercury:submission:${admission?.submissionId}`,
+        body: expect.objectContaining({ kind: 'status', tone: 'warning' })
+      })
+    )
+    expect(endings(updates)).toEqual([])
+    await expect(
+      chat.retrySubmission(admission?.submissionId ?? '', 'Append one line to the ledger.')
+    ).rejects.toBeInstanceOf(MercuryUnconfirmedSendError)
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+    expect(effects).toHaveLength(1)
+    await until(() => r.leases.at(-1)?.holds.size === 0, 'the owner let go')
+  })
+
+  it('sends again under the same id only when the same owner provably never saw the send', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    r.fake.ignore.add('prompt.submit')
+    const sent = await chat.submit('Say hello.')
+    expect(sent.state).toBe('unconfirmed')
+    r.fake.disconnectAll()
+    await until(() => (chat.admissions()[0]?.admissionId ?? null) !== null, 'the admission')
+    const submits = r.fake.methods('prompt.submit')
+    expect(submits).toHaveLength(2)
+    expect(submits[1]?.params.submission_id).toBe(sent.submissionId)
+    expect(submits[1]?.connection).not.toBe(submits[0]?.connection)
+    expect(r.fake.onlySession().admissions).toHaveLength(1)
   })
 
   it('leaves an owner restart mid-turn unknown, never resubmits, and settles only on an explicit resolve', async () => {
@@ -337,6 +399,53 @@ describe('the event stream', () => {
       .filter((method) => !['runtime.describe', 'rpc.discover', 'gateway.ping'].includes(method))
     expect(sessionCalls.slice(0, 2)).toEqual(['session.resume', 'session.policy.bind'])
     expect(r.fake.onlySession().binding?.state).toBe('active')
+  })
+})
+
+describe('policy revisions', () => {
+  function grant(revision: number): MercuryPolicyGrant {
+    return { policyId: 'quirky-avatar', revision, actor: 'quirky-host', role: 'avatar', tools: [] }
+  }
+
+  it('fences the client a newer revision replaces before the new one binds, and refuses older ones', async () => {
+    const fake = await new FakeMercuryNativeGateway().listen()
+    const mercuryRoot = await mkdtemp(join(tmpdir(), 'mercury-revisions-'))
+    const service = new MercurySessionService({
+      mercuryRoot,
+      acquire: async () => fake.lease(),
+      connect: (lease) =>
+        MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 })
+    })
+    cleanups.push(async () => {
+      await service.shutdown()
+      await fake.close()
+      await rm(mercuryRoot, { recursive: true, force: true })
+    })
+    const first = await service.client(REF, grant(1))
+    const stale = await first.chat('chat-1', { title: 'Avatar', cwd: null })
+    expect(await service.client(REF)).toBe(first)
+    const next = await service.client(REF, grant(2))
+    expect(next).not.toBe(first)
+    await expect(stale.submit('Run under the old grant.')).rejects.toBeInstanceOf(
+      MercuryChatUnavailableError
+    )
+    const current = await next.chat('chat-1', { title: 'Avatar', cwd: null })
+    expect(current.sessionId).toBe(stale.sessionId)
+    await current.submit('Run under the new grant.')
+    const submits = fake.methods('prompt.submit')
+    expect(submits).toHaveLength(1)
+    const binds = fake.methods('session.policy.bind')
+    const latest = binds.at(-1)
+    expect(latest?.params.policy).toMatchObject({ revision: 2 })
+    expect(submits[0]?.connection).toBe(latest?.connection)
+    expect(binds.filter((bind) => bind.connection === latest?.connection)).toHaveLength(1)
+    await expect(service.client(REF, grant(1))).rejects.toThrow(/higher revision/)
+    await expect(
+      service.client(REF, {
+        ...grant(2),
+        tools: [{ name: 'terminal', source: 'builtin', required: false }]
+      })
+    ).rejects.toThrow(/higher revision/)
   })
 })
 

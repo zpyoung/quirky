@@ -37,7 +37,7 @@ export class MercuryChatView {
       }
       this.items.delete(oldest)
     }
-    for (const viewer of [...this.viewers]) {
+    for (const viewer of Array.from(this.viewers)) {
       try {
         viewer([...updates])
       } catch (error) {

@@ -10,32 +10,18 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { mercuryDigest } from '../mercury-execution-policy'
 import { FakeLease } from './fake-mercury-lease'
 import { fakeDescription, FAKE_DISCOVERED_METHODS } from './fake-mercury-discovery'
-import { FakeRefusal, isJson, readFrame, receiptOf, type Json } from './fake-mercury-wire'
+import {
+  FakeRefusal,
+  isJson,
+  readFrame,
+  receiptOf,
+  type FakeAdmission,
+  type FakeSession,
+  type Json
+} from './fake-mercury-wire'
 import type { MercurySessionTicket } from '../mercury-owner-readiness'
 
-export type FakeAdmission = {
-  admissionId: string
-  submissionId: string
-  text: string
-  status: 'queued' | 'started' | 'unknown' | 'terminal'
-  outcome: string | null
-  executionGeneration: number
-  sequence: number
-  result: Json | null
-}
-
-type FakeSession = {
-  id: string
-  requestId: string
-  replayEpoch: string
-  sequence: number
-  generation: number
-  events: Json[]
-  admissions: FakeAdmission[]
-  prompts: Map<string, Json>
-  binding: { connection: number; digest: string; state: 'active' | 'invalidated' } | null
-  subscribers: Set<number>
-}
+export type { FakeAdmission } from './fake-mercury-wire'
 
 export type FakeRequest = { connection: number; method: string; params: Json }
 
@@ -53,6 +39,10 @@ export class FakeMercuryNativeGateway {
   onSubmit: FakeTurnScript = () => {}
   /** Methods whose next reply is withheld, as a lost acknowledgement is. */
   readonly withhold = new Set<string>()
+  /** Methods whose next request is dropped unread, as one lost before the owner saw it is. */
+  readonly ignore = new Set<string>()
+  /** While set, events are recorded for replay but reach no socket, as frames lost in a crash. */
+  muted = false
   private readonly sessions = new Map<string, FakeSession>()
   private readonly tickets = new Set<string>()
   /** Every ticket ever issued, so a test can prove none leaked into state or diagnostics. */
@@ -279,6 +269,9 @@ export class FakeMercuryNativeGateway {
   private handle(connection: number, ws: WebSocket, text: string): void {
     const frame = readFrame(text)
     this.requests.push({ connection, method: frame.method, params: frame.params })
+    if (this.ignore.delete(frame.method)) {
+      return
+    }
     let reply: Json
     try {
       reply = { result: this.dispatch(connection, frame.method, frame.params) }
@@ -504,6 +497,13 @@ export class FakeMercuryNativeGateway {
     if (!busy) {
       queueMicrotask(() => {
         this.emit(session.id, 'message.start', { turn_id: admission.admissionId }, admission)
+        const pending = session.admissions.filter((entry) => entry.status !== 'terminal')
+        this.emit(session.id, 'session.info', {
+          pending: pending.map((entry) => ({
+            ...receiptOf(entry, this),
+            submission_id: entry.submissionId
+          }))
+        })
         this.onSubmit({ session: session.id, admission })
       })
     }
@@ -528,6 +528,9 @@ export class FakeMercuryNativeGateway {
   }
 
   private deliver(session: FakeSession, event: Json): void {
+    if (this.muted) {
+      return
+    }
     for (const connection of session.subscribers) {
       this.sockets
         .get(connection)

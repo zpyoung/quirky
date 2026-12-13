@@ -3,7 +3,7 @@
 // asks for a profile's chats, and quit detaches every session before the owners drain.
 
 import { join } from 'node:path'
-import type { MercuryPolicyGrant } from './mercury-execution-policy'
+import { canonicalMercuryJson, type MercuryPolicyGrant } from './mercury-execution-policy'
 import { existingMercuryRuntimeManager, getMercuryRuntimeManager } from './mercury-managed-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
 import {
@@ -11,44 +11,47 @@ import {
   mercuryProfilePaths,
   type MercuryProfileRef
 } from './mercury-profile-store'
-import { MercurySessionClient } from './mercury-session-client'
+import { MercurySessionClient, type MercurySessionClientDeps } from './mercury-session-client'
 import { MercurySessionStore } from './mercury-session-store'
 
 export type MercurySessionServiceDeps = {
   /** The folder the Mercury supervisor keeps its profiles under. */
   mercuryRoot: string
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>
+  connect?: MercurySessionClientDeps['connect']
 }
 
 export class MercurySessionService {
   private readonly clients = new Map<string, MercurySessionClient>()
+  private readonly stores = new Map<string, MercurySessionStore>()
+  private readonly changing = new Map<string, Promise<MercurySessionClient>>()
   private closing: Promise<void> | null = null
 
   constructor(private readonly deps: MercurySessionServiceDeps) {}
 
-  /** The client for one profile; its policy grant is fixed for the client's life. */
-  client(ref: MercuryProfileRef, grant?: MercuryPolicyGrant): MercurySessionClient {
-    if (this.closing) {
-      throw new Error('Mercury sessions are shutting down.')
-    }
+  /** The client for one profile under `grant`, or under the grant it already has. A newer policy
+   *  revision fences the client it replaces before the new one binds; an older or conflicting
+   *  one at the same revision is refused. */
+  async client(ref: MercuryProfileRef, grant?: MercuryPolicyGrant): Promise<MercurySessionClient> {
     const key = mercuryProfileKey(ref)
-    let client = this.clients.get(key)
-    if (!client) {
-      client = new MercurySessionClient({
-        ref,
-        acquire: this.deps.acquire,
-        store: new MercurySessionStore(mercuryProfilePaths(this.deps.mercuryRoot, key).root),
-        ...(grant ? { grant } : {})
-      })
-      this.clients.set(key, client)
+    const prior = this.changing.get(key)
+    const next = (prior ?? Promise.resolve(null))
+      .catch(() => null)
+      .then(() => this.replace(key, ref, grant))
+    this.changing.set(key, next)
+    try {
+      return await next
+    } finally {
+      if (this.changing.get(key) === next) {
+        this.changing.delete(key)
+      }
     }
-    return client
   }
 
   /** Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner. */
   shutdown(): Promise<void> {
     this.closing ??= Promise.all(
-      [...this.clients.values()].map((client) =>
+      Array.from(this.clients.values(), (client) =>
         client.shutdown().catch((error: unknown) => {
           console.warn('[mercury] a session client did not shut down cleanly:', error)
         })
@@ -56,6 +59,49 @@ export class MercurySessionService {
     ).then(() => {})
     return this.closing
   }
+
+  private async replace(
+    key: string,
+    ref: MercuryProfileRef,
+    grant: MercuryPolicyGrant | undefined
+  ): Promise<MercurySessionClient> {
+    if (this.closing) {
+      throw new Error('Mercury sessions are shutting down.')
+    }
+    const existing = this.clients.get(key)
+    if (existing && (!grant || sameMercuryGrant(existing.grant, grant))) {
+      return existing
+    }
+    if (existing && grant && grant.revision <= existing.grant.revision) {
+      throw new Error(
+        'A Mercury policy can only be replaced by a higher revision; Quirky kept the bound one.'
+      )
+    }
+    await existing?.fence('policy_superseded')
+    let store = this.stores.get(key)
+    if (!store) {
+      store = new MercurySessionStore(mercuryProfilePaths(this.deps.mercuryRoot, key).root)
+      this.stores.set(key, store)
+    }
+    const client = new MercurySessionClient({
+      ref,
+      acquire: this.deps.acquire,
+      store,
+      ...(grant ? { grant } : {}),
+      ...(this.deps.connect ? { connect: this.deps.connect } : {})
+    })
+    this.clients.set(key, client)
+    // a successor reconciles what its predecessor left unsettled; an owner that can't start now
+    // leaves that to the next attach
+    await client.resumeRecorded().catch((error: unknown) => {
+      console.warn('[mercury] recorded sessions could not be resumed yet:', error)
+    })
+    return client
+  }
+}
+
+function sameMercuryGrant(a: MercuryPolicyGrant, b: MercuryPolicyGrant): boolean {
+  return canonicalMercuryJson(a) === canonicalMercuryJson(b)
 }
 
 let service: MercurySessionService | null = null
