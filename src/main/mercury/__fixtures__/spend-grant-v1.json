@@ -1,0 +1,86 @@
+{
+  "purpose": "Wire contract between Quirky's Messages relay and a managed Mercury owner for per-call spend attribution. Shared by the Quirky relay tests and the fork's managed build tests; neither side changes it alone.",
+  "contract": "quirky-spend-grant-v1",
+  "describe": {
+    "method": "runtime.describe",
+    "capabilities_includes": "quirky-spend-grant-v1",
+    "budget": {
+      "contract": "quirky-spend-grant-v1",
+      "mode": "hard",
+      "call_kinds": ["turn", "compaction", "delegate"],
+      "refused_without_grant": [
+        "memory_capture",
+        "title",
+        "skill_review",
+        "loop",
+        "webhook",
+        "channel",
+        "telegram",
+        "peer",
+        "http_runs"
+      ]
+    }
+  },
+  "submit": {
+    "method": "prompt.submit",
+    "transport": "the owner's authenticated native connection only; http_runs and every other caller refuse spend_grant",
+    "params_example": {
+      "session_id": "sess_01",
+      "submission_id": "sub_01",
+      "text": "hello",
+      "spend_grant": "Qm9ndXNHcmFudFRva2VuRm9yVGVzdHNPbmx5MDAwMDA"
+    },
+    "spend_grant_pattern": "^[A-Za-z0-9_-]{43}$",
+    "rules": [
+      "In hard mode an admission without spend_grant is refused with reason spend_grant_required.",
+      "The grant is held in memory only, bound to that one admission; it never enters transcripts, events, receipts, logs, exports, tool environments or the request body sent upstream.",
+      "After an owner restart a grant is gone; work resumed without one sends no grant header and is refused by the relay.",
+      "Delegated children inherit the parent admission's grant."
+    ]
+  },
+  "request_headers": {
+    "x-quirky-spend-grant": "the admission's grant, verbatim",
+    "x-quirky-session": "the admission's session_id",
+    "x-quirky-admission": "the admission_id the owner returned in the receipt",
+    "x-quirky-call-id": "UUID of the logical model call; the same on every attempt of that call",
+    "x-quirky-attempt-id": "UUID unique to this one HTTP request; never reused, retries included",
+    "x-quirky-call-kind": "turn | compaction | delegate",
+    "x-quirky-parent-call": "required when call-kind is delegate: the call-id of the parent call that delegated; absent otherwise"
+  },
+  "request_example": {
+    "x-quirky-spend-grant": "Qm9ndXNHcmFudFRva2VuRm9yVGVzdHNPbmx5MDAwMDA",
+    "x-quirky-session": "sess_01",
+    "x-quirky-admission": "adm_01",
+    "x-quirky-call-id": "6f1c1d1e-8a43-4d3e-9f0a-2f8b9b6f4a10",
+    "x-quirky-attempt-id": "0d3b7c55-2b1f-4a5e-8c39-7a1f0e2d9b44",
+    "x-quirky-call-kind": "turn"
+  },
+  "refusal": {
+    "status": 403,
+    "body_example": {
+      "type": "error",
+      "error": {
+        "type": "permission_error",
+        "message": "This call has no spending grant.",
+        "quirky_spend_refusal": "grant-missing"
+      }
+    },
+    "codes": [
+      "grant-missing",
+      "grant-unknown",
+      "grant-closed",
+      "attribution-mismatch",
+      "attempt-reused",
+      "call-kind-invalid",
+      "parent-missing",
+      "limit-reached",
+      "parent-limit-reached",
+      "no-limit",
+      "price-unavailable",
+      "bound-unavailable",
+      "paused",
+      "ledger-unavailable"
+    ],
+    "owner_rule": "A 403 carrying quirky_spend_refusal is terminal for that call: no retry, no fallback provider, no other route. The turn fails with the code visible to the owner."
+  }
+}
