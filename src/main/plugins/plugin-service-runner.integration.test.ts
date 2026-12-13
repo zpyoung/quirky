@@ -163,11 +163,12 @@ describe.skipIf(process.platform !== 'darwin')('PluginServiceRunner with a real 
       const pluginKey = 'acme.hub'
       async function build(code: string): Promise<ValidDiscoveredPlugin> {
         const rootDir = tempDir()
+        const listenPort = port === 'auto' ? 'Number(process.env.PORT)' : String(port)
         await writeFile(
           join(rootDir, 'service.cjs'),
           code === 'bad'
             ? 'process.exit(1)'
-            : `require('node:http').createServer((req,res)=>res.end('${code}:'+process.pid)).listen(Number(process.env.PORT),'127.0.0.1')`
+            : `require('node:http').createServer((req,res)=>res.end('${code}:'+process.pid)).listen(${listenPort},'127.0.0.1')`
         )
         const manifest = parsePluginManifest({
           manifestVersion: 1,
