@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { ScopedSqliteDatabase } from '../fork-heimdall/scoped-sqlite-database'
 import { z } from 'zod'
 import {
   historyRun,
@@ -9,9 +8,7 @@ import {
   type HistoryCost
 } from '../../shared/fork-workstreams/pipeline-history'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
-import { writeDurableSecureJsonFile } from '../../shared/secure-file'
-import { historyDigest, historyProject } from './pipeline-history-delta'
-import { fileErrorCode } from './workstream-folder'
+import { historyProject } from './pipeline-history-delta'
 
 const ledgerSchema = z.strictObject({
   version: z.literal(1),
@@ -146,44 +143,90 @@ export function attemptCosts(runs: HistoryRun[]): Map<Session, HistoryCost> {
 }
 
 export class PipelineHistoryStore {
+  private readonly db: ScopedSqliteDatabase
   constructor(
-    private directory: string,
+    directory: string,
     private hostId: string
-  ) {}
-  private root(project: string) {
-    return join(this.directory, 'history', historyDigest([this.hostId, project]))
+  ) {
+    this.db = new ScopedSqliteDatabase({
+      profileDirectory: directory,
+      supportsInMemory: false,
+      subdirectory: 'history',
+      filename: 'pipelines.sqlite',
+      schemaVersion: 1,
+      busyTimeoutMs: 50,
+      missingDirectoryMessage: 'Missing pipeline profile',
+      readOnlyMessage: 'A newer host wrote this pipeline history',
+      migrations: [
+        'CREATE TABLE streams (host TEXT NOT NULL,project TEXT NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(host,project,id))'
+      ]
+    })
   }
-  private path(project: string, id: string) {
-    return join(this.root(project), `${historyDigest(id)}.json`)
+  close() {
+    this.db.close()
   }
-  private load(project: string, path: string): Ledger {
-    const data = ledgerSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+  private load(project: string, id: string): Ledger | undefined {
+    const row = this.db
+      .connection()
+      .prepare('SELECT body FROM streams WHERE host=? AND project=? AND id=?')
+      .get(this.hostId, project, id)
+    if (!row) {
+      return undefined
+    }
+    const data = ledgerSchema.parse(JSON.parse(z.string().parse(row.body)))
     if (
       data.projectId !== project ||
       data.ownerHostId !== this.hostId ||
-      this.path(project, data.workstreamId) !== path ||
-      data.runs.some((r) => r.workstreamId !== data.workstreamId)
+      data.workstreamId !== id ||
+      data.runs.some((r) => r.workstreamId !== id)
     ) {
       throw new Error('History scope mismatch')
     }
     return data
   }
+  private update(project: string, id: string, mutate: (data: Ledger) => boolean) {
+    this.db.assertWritable()
+    const db = this.db.connection()
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const data = this.load(project, id) ?? {
+        version: 1 as const,
+        ownerHostId: this.hostId,
+        projectId: project,
+        workstreamId: id,
+        sequence: 0,
+        runs: []
+      }
+      const changed = mutate(data)
+      if (changed) {
+        db.prepare(
+          'INSERT INTO streams(host,project,id,body) VALUES(?,?,?,?) ON CONFLICT(host,project,id) DO UPDATE SET body=excluded.body'
+        ).run(this.hostId, project, id, JSON.stringify(ledgerSchema.parse(data)))
+      }
+      db.exec('COMMIT')
+      return changed
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
   read(project: string) {
     const runs: HistoryRun[] = []
     let degraded = false
     try {
-      for (const name of readdirSync(this.root(project))) {
-        if (!/^[a-f0-9]{64}\.json$/.test(name)) {
-          continue
-        }
+      const rows = this.db
+        .connection()
+        .prepare('SELECT id FROM streams WHERE host=? AND project=?')
+        .all(this.hostId, project)
+      for (const row of rows) {
         try {
-          runs.push(...this.load(project, join(this.root(project), name)).runs)
+          runs.push(...(this.load(project, z.string().parse(row.id))?.runs ?? []))
         } catch {
           degraded = true
         }
       }
-    } catch (error) {
-      degraded = fileErrorCode(error) !== 'ENOENT'
+    } catch {
+      degraded = true
     }
     return { runs, degraded }
   }
@@ -197,37 +240,24 @@ export class PipelineHistoryStore {
       return false
     }
     try {
-      const path = this.path(project, id)
-      let data: Ledger
-      try {
-        data = this.load(project, path)
-      } catch (error) {
-        if (fileErrorCode(error) !== 'ENOENT') {
-          throw error
+      this.update(project, id, (data) => {
+        for (const delta of state.pending) {
+          if (data.sequence >= delta.sequence) {
+            continue
+          }
+          if (
+            data.sequence + 1 !== delta.sequence ||
+            delta.runs.some((r) => r.workstreamId !== id)
+          ) {
+            throw new Error('History sequence mismatch')
+          }
+          for (const run of delta.runs) {
+            merge(data, run)
+          }
+          data.sequence = delta.sequence
         }
-        data = {
-          version: 1,
-          ownerHostId,
-          projectId: project,
-          workstreamId: id,
-          sequence: 0,
-          runs: []
-        }
-      }
-      for (const delta of state.pending) {
-        if (data.sequence >= delta.sequence) {
-          continue
-        }
-        if (data.sequence + 1 !== delta.sequence || delta.runs.some((r) => r.workstreamId !== id)) {
-          throw new Error('History sequence mismatch')
-        }
-        for (const run of delta.runs) {
-          merge(data, run)
-        }
-        data.sequence = delta.sequence
-      }
-      mkdirSync(this.root(project), { recursive: true })
-      writeDurableSecureJsonFile(path, ledgerSchema.parse(data))
+        return true
+      })
       return true
     } catch {
       console.warn('[workstreams] Pipeline history unavailable, keeping pending changes', id)
@@ -235,8 +265,10 @@ export class PipelineHistoryStore {
     }
   }
   async capture(project: string, id: string, read: ReadPipelineUsage) {
-    const path = this.path(project, id)
-    const initial = this.load(project, path)
+    const initial = this.load(project, id)
+    if (!initial) {
+      return false
+    }
     const readings = new Map<string, HistoryUsage[]>()
     for (const session of sessions(initial.runs)) {
       if (!readings.has(session.sessionId)) {
@@ -244,19 +276,19 @@ export class PipelineHistoryStore {
       }
     }
     // Re-read after awaiting journals so a concurrent drain can never be overwritten.
-    const latest = this.load(project, path)
-    let changed = false
-    for (const [sessionId, usage] of readings) {
-      if (applyUsage(latest.runs, sessionId, usage)) {
-        changed = true
+    return this.update(project, id, (latest) => {
+      let changed = false
+      for (const [sessionId, usage] of readings) {
+        if (applyUsage(latest.runs, sessionId, usage)) {
+          changed = true
+        }
       }
-    }
-    if (changed) {
-      for (const run of latest.runs) {
-        run.revision++
+      if (changed) {
+        for (const run of latest.runs) {
+          run.revision++
+        }
       }
-      writeDurableSecureJsonFile(path, latest)
-    }
-    return changed
+      return changed
+    })
   }
 }

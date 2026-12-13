@@ -5,7 +5,7 @@ import {
   PANEL_PING_TYPE,
   PANEL_PONG_TYPE,
   PANEL_PUSH_TYPE
-} from './plugin-panel-bridge'
+} from './plugin-panel-session-wire'
 
 /**
  * Host-generated shell wrapped around plugin panel HTML before it is handed
