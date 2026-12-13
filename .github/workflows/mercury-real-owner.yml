@@ -1,0 +1,55 @@
+name: Mercury real owner
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'src/main/mercury/**'
+      - 'tests/tools/mercury-real-owner/**'
+      - '.github/workflows/mercury-real-owner.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mercury-real-owner-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  real-owner:
+    name: owner supervision on the qualified gateway
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+      - name: Fetch the pinned qualified gateway and check its digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          binary="$(bash tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" | tail -n 1)"
+          echo "MERCURY_REAL_GATEWAY=$binary" >> "$GITHUB_ENV"
+      - name: Run Quirky's owner supervision against it
+        env:
+          MERCURY_REAL_GATEWAY_REQUIRED: '1'
+          MERCURY_REAL_GATEWAY_EVIDENCE: ${{ runner.temp }}/mercury-evidence
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: pnpm exec vitest run --config config/vitest.config.ts src/main/mercury/mercury-owner-real-gateway.test.ts
+      - name: Summarize the measurements
+        if: always()
+        run: |
+          for file in "$RUNNER_TEMP"/mercury-evidence/*.json; do
+            [ -f "$file" ] || continue
+            { echo "### $(basename "$file")"; echo '```json'; cat "$file"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-real-owner-evidence
+          path: ${{ runner.temp }}/mercury-evidence
+          retention-days: 90
+          if-no-files-found: warn

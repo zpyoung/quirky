@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   mercuryIncompatibility,
@@ -65,6 +66,19 @@ describe('Mercury qualified release', () => {
       )
     ).toBeNull()
     expect(parseMercuryQualifiedRelease({ ...release(), tag: '../latest' })).toBeNull()
+  })
+
+  it("refuses the fork's qualified unsigned build, so it can never be pinned or installed", () => {
+    // byte-for-byte the detached manifest of the #996 qualified artifact the real-owner CI runs
+    const unsigned: unknown = JSON.parse(
+      readFileSync(
+        new URL('./__fixtures__/qualified-unsigned-manifest.json', import.meta.url),
+        'utf8'
+      )
+    )
+    expect(
+      parseMercuryQualifiedRelease({ tag: 'mercury-gateway-v0.3.0', manifest: unsigned })
+    ).toBeNull()
   })
 
   it.each([
