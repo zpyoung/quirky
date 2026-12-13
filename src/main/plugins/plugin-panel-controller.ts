@@ -59,9 +59,6 @@ export class PluginPanelController {
     if (!loaded) {
       return null
     }
-    if (location === 'main' && this.options.resolveApprovedPlugin(pluginKey)?.projectId) {
-      return null
-    }
     this.options.onPanelOpened?.(pluginKey)
     return {
       ...loaded.entry,
@@ -108,6 +105,7 @@ export class PluginPanelController {
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
     return (
       !!plugin &&
+      plugin.projectId === binding.projectId &&
       plugin.generation === binding.generation &&
       plugin.rootDir === binding.rootDir &&
       JSON.stringify(plugin.manifest) === binding.manifestRevision &&
@@ -183,6 +181,7 @@ export class PluginPanelController {
         binding: {
           pluginKey,
           panelId,
+          projectId: plugin.projectId,
           generation: plugin.generation,
           rootDir: plugin.rootDir,
           manifestRevision: JSON.stringify(plugin.manifest)

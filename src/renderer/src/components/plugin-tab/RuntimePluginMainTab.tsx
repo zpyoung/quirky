@@ -47,6 +47,7 @@ function createPluginPanelConnection(environmentId: string) {
     ).outcome
   }
   const client: PluginPanelClient = {
+    executionHostId: `runtime:${environmentId}`,
     async readPanelEntry(params) {
       if (retired) {
         return null

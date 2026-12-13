@@ -10,6 +10,11 @@ export type PluginServiceOptions = {
   api2?: boolean
   projectId?: string
   subscribeToRuns?: (listener: (id: string) => void) => () => void
+  resolveSession?: (
+    project: string,
+    runId: string,
+    sessionId: string
+  ) => Promise<{ sessionId: string; folderId: string; agent: string } | null>
   pipelineHistory?: (projectId: string) => { runs: HistoryRun[]; degraded: boolean }
   currentRuns?: (projectId: string) => CurrentRun[]
   isPluginSystemEnabled: () => boolean

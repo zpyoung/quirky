@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import {
@@ -383,12 +384,18 @@ export class PluginService {
   private dataDirectory(pluginKey: string): string {
     const root = getPluginsDataDir(this.options.userDataPath)
     const grantKey = this.findValidPlugin(pluginKey)?.grantKey
-    return grantKey ? join(root, '.development', grantKey) : root
+    const origin = grantKey ? join(root, '.development', grantKey) : root
+    const project = this.findValidPlugin(pluginKey)?.projectId
+    return project
+      ? join(origin, '.projects', createHash('sha256').update(project).digest('hex'))
+      : origin
   }
 
   private bindServices(pluginKey: string, delegate: PluginRuntimeDelegate): PluginHostServices {
     const projectId = this.findValidPlugin(pluginKey)?.projectId
     return {
+      resolveSession: async (runId, sessionId) =>
+        projectId ? (this.options.resolveSession?.(projectId, runId, sessionId) ?? null) : null,
       pipelineRuns:
         this.options.currentRuns && projectId
           ? new PluginPipelineRuns(

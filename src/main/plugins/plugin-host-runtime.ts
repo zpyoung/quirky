@@ -157,6 +157,8 @@ export function createPluginWorkerRuntime(
                   }
                 },
                 storage: {
+                  set: (key: string, value: unknown) =>
+                    callHost('storage.set', { key, value }, invocationId),
                   get: (key: string) => callHost('storage.get', { key }, invocationId),
                   keys: () => callHost('storage.keys', {}, invocationId)
                 }

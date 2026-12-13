@@ -253,7 +253,7 @@ export async function buildPluginList(
           kind: capability.kind,
           description:
             plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
-              ? 'Receive changes to current runs for the approved project'
+              ? 'Receive changes to pipeline runs for the approved project'
               : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({

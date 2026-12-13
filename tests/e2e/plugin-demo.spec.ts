@@ -274,7 +274,7 @@ test.describe('API 2 development project', () => {
       await row.getByRole('button', { name: 'Review & enable' }).click()
       const consent = page.getByRole('dialog', { name: 'Review permissions' })
       await expect(consent).toContainText('demo-project')
-      await expect(consent).toContainText('Receive changes to current runs')
+      await expect(consent).toContainText('Receive changes to pipeline runs')
       await expect(consent).toContainText('future builds')
       await expect(consent).toContainText('quirky-run-history-')
       await consent.evaluate(async (dialog) => {
@@ -300,6 +300,16 @@ test.describe('API 2 development project', () => {
         .click()
       const frame = page.frameLocator('iframe[title="Run History"]')
       await expect(frame.getByRole('status')).toContainText('No matching runs')
+      await frame.locator('#filter').selectOption('running')
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (pluginKey) =>
+              window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.filter' }),
+            key
+          )
+        )
+        .toMatchObject({ value: 'running' })
       await capturePlugin(page, 'plugin-history')
       const worker = join(root, 'src', 'worker.ts')
       const source = await readFile(worker, 'utf8')
@@ -311,13 +321,11 @@ test.describe('API 2 development project', () => {
         )
       )
       const ui = join(root, 'src', 'ui', 'history.html')
-      await writeFile(
-        ui,
-        (await readFile(ui, 'utf8')).replace('Current runs only', 'Latest runs only')
-      )
+      await writeFile(ui, (await readFile(ui, 'utf8')).replace('Saved runs', 'Recent runs'))
       const second = await buildPlugin(root, '1.0.0')
       await expect.poll(invoke, { timeout: 15000 }).toMatchObject({ build: 2 })
-      await expect(frame.getByText(/Latest runs only/)).toBeVisible()
+      await expect(frame.getByText(/Recent runs/)).toBeVisible()
+      await expect(frame.locator('#filter')).toHaveValue('running')
       const status = () =>
         page.evaluate(
           async (pluginKey) =>
@@ -344,7 +352,7 @@ test.describe('API 2 development project', () => {
       }, key)
       expect(await status()).toMatchObject({ revision: first.hash, paused: true })
       await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'history' })
-      await expect(frame.getByText(/Current runs only/)).toBeVisible()
+      await expect(frame.getByText(/Saved runs/)).toBeVisible()
     } finally {
       await rm(base, { recursive: true, force: true })
     }

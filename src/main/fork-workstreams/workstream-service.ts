@@ -103,6 +103,31 @@ export class WorkstreamService {
 
   // reads
 
+  async resolveHistorySession(project: string, runId: string, sessionId: string) {
+    const run = this.book.pipelineHistory(project).runs.find((row) => row.runId === runId)
+    const session = run?.stages
+      .flatMap((stage) => stage.sessions)
+      .find((s) => s.sessionId === sessionId)
+    if (!run || !session) {
+      return null
+    }
+    const location = await this.options.ports.sessionWorkspace(sessionId)
+    const stream = this.book.requireOwned(run.workstreamId)
+    if (
+      !location ||
+      location.hostId !== stream.home.hostId ||
+      location.workspaceKey !== stream.home.workspaceKey ||
+      !location.workspaceKey.startsWith('folder:')
+    ) {
+      return null
+    }
+    return {
+      agent: session.agent,
+      sessionId,
+      folderId: location.workspaceKey.slice('folder:'.length)
+    }
+  }
+
   pipelineHistory(projectId: string) {
     return this.book.pipelineHistory(projectId)
   }

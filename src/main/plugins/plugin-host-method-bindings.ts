@@ -5,6 +5,7 @@ import {
   commandsInvokeParams,
   runListParams,
   runGetParams,
+  runSessionParams,
   getPluginHostMethodSpec,
   panelsOpenParams,
   panelsPublishParams,
@@ -36,6 +37,10 @@ export type PluginHostRuntimeServices = Omit<
  *  over runtime services; relay policy and conformance tests bind fakes. */
 export type PluginHostServices = {
   pipelineRuns?: PluginPipelineRuns
+  resolveSession?: (
+    runId: string,
+    sessionId: string
+  ) => Promise<{ sessionId: string; folderId: string; agent: string } | null>
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<{ id: string }[]>
   setProjectHidden?(projectId: string, hidden: boolean): Promise<{ hidden: boolean }>
@@ -129,6 +134,14 @@ function definePluginMethod(
 }
 
 const HANDLERS = new Map<string, BoundPluginHostMethod>([
+  definePluginMethod('pipelines.runs.session', async (params, { services }) => {
+    const { runId, sessionId } = runSessionParams.parse(params)
+    const resolved = await services.resolveSession?.(runId, sessionId)
+    if (!resolved) {
+      throw new PluginHostServiceError('unavailable', 'Session unavailable')
+    }
+    return resolved
+  }),
   definePluginMethod('pipelines.runs.list', async (params, { services }) => {
     if (!services.pipelineRuns) {
       throw new PluginHostServiceError('unavailable', 'no approved project')
