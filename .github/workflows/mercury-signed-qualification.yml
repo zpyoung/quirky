@@ -1,16 +1,18 @@
 name: Mercury signed qualification
 run-name: Mercury signed qualification ${{ github.ref_name }} (${{ github.event_name }})
 
-# The cases only a build pinned to a signed, owner-approved Mercury release can pass: per-profile
-# spending, memory and skills on desktop and from a paired phone, and the real-owner profile suite
-# (key rotation included) on the signed gateway. It runs on a fast-forward push to the #1035 branch
-# that changes nothing but the rollout approval, or by dispatch once this file is on the default
-# branch. No pull request runs it, and it uses no secrets. The gate parses the build's pin and
-# approval and fixes the tested commit before anything installs; nothing skips for want of either.
+# The cases only a build pinned to a signed, owner-approved Mercury release can pass, on macOS arm64:
+# the packaged Quirky app installing that release through Settings on a clean profile and on one an
+# earlier release used, per-profile spending, memory and skills, migration and rollback, and the
+# real-owner profile suite on the installed release. It runs on a fast-forward push that sets the
+# pin (avatar-bots-mercury) or the approval (the #1035 branch, approval only), or by dispatch once
+# on the default branch. No pull request runs it; it uses no secrets and no token. The gate parses
+# the pin and approval, checks the published fork release, and fixes the tested commit.
 on:
   push:
-    branches: [mercury/1007-migration]
+    branches: [avatar-bots-mercury, mercury/1007-migration]
     paths:
+      - src/main/mercury/mercury-qualified-release.ts
       - src/main/mercury/mercury-rollout-approval.ts
   workflow_dispatch:
 
@@ -23,9 +25,9 @@ concurrency:
 
 jobs:
   gate:
-    name: require a parsed signed pin and its approval
+    name: require a parsed, published signed pin and its approval
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     outputs:
       sha: ${{ steps.head.outputs.sha }}
       tag: ${{ steps.pin.outputs.tag }}
@@ -43,22 +45,23 @@ jobs:
           native-runtime: node
       - id: pin
         env:
+          BRANCH: ${{ github.ref_name }}
           BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
           AFTER: ${{ github.sha }}
         run: |
           if [ -n "$BEFORE" ]; then
-            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.ts "$BEFORE" "$AFTER"
+            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts "$BRANCH" "$BEFORE" "$AFTER"
           else
-            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.ts
+            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts
           fi
 
   desktop:
-    name: per-profile Mercury settings on the signed build (macOS arm64)
+    name: packaged Quirky on the signed release, clean and upgraded (macOS arm64)
     needs: gate
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
-      # hidden background Electron: the app never takes focus or shows a window on the runner
+      # hidden background Electron: no window shows or takes focus on the runner
       QUIRKY_BACKGROUND_LAUNCH: '1'
     steps:
       - uses: actions/checkout@v6
@@ -66,19 +69,49 @@ jobs:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
       - name: Report tested source
-        run: git log -1 --format='tested=%H release=${{ needs.gate.outputs.tag }}'
+        env:
+          TAG: ${{ needs.gate.outputs.tag }}
+        run: git log -1 --format="tested=%H release=$TAG"
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
-      - name: Build the e2e app
+          cache-electron-package: 'true'
+      - uses: ./.github/actions/install-mobile-dependencies
+      # an ad-hoc signed private package of this commit, with the store exposed so specs can drive it
+      - name: Build the packaged app
         env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          QUIRKY_MAIN_KEEP_NAMES: '1'
           VITE_EXPOSE_STORE: 'true'
-          QUIRKY_CI_MAIN_SOURCEMAPS: '0'
         run: |
-          pnpm run build:electron-vite:parallel --mode e2e
-          pnpm run build:cli
-          pnpm run build:web-from-renderer
-      - uses: ./.github/actions/build-mobile-web-bundle
+          pnpm run build:release
+          node config/scripts/pinned-node-downloads.mjs darwin-arm64
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac dir --arm64 --publish never -c.mac.identity=- \
+            -c.directories.output="$RUNNER_TEMP/quirky-signed-qualification"
+          app="$RUNNER_TEMP/quirky-signed-qualification/mac-arm64/Quirky.app/Contents/MacOS/Quirky"
+          test -x "$app"
+          echo "QUIRKY_E2E_PACKAGED_EXECUTABLE=$app" >> "$GITHUB_ENV"
+      # the newest published release older than this build, notarized, to upgrade a profile from
+      - name: Fetch the earlier Quirky release
+        run: |
+          current="$(node -p 'require("./package.json").version')"
+          previous="$(curl -fsSL 'https://api.github.com/repos/zpyoung/quirky/releases?per_page=30' | node -e '
+            const current = process.argv[1].split(".").map(Number)
+            const older = (v) => { const p = v.split(".").map(Number); for (let i = 0; i < 3; i++) if (p[i] !== current[i]) return p[i] < current[i]; return false }
+            const releases = JSON.parse(require("fs").readFileSync(0, "utf8"))
+            const found = releases.find((r) => !r.draft && !r.prerelease && /^v\d+\.\d+\.\d+$/.test(r.tag_name) && older(r.tag_name.slice(1)))
+            if (!found) process.exit(1)
+            console.log(found.tag_name.slice(1))
+          ' "$current")"
+          dir="$RUNNER_TEMP/quirky-previous"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/quirky.zip" \
+            "https://github.com/zpyoung/quirky/releases/download/v$previous/Quirky-$previous-arm64-mac.zip"
+          ditto -x -k "$dir/quirky.zip" "$dir"
+          codesign --verify --deep --strict "$dir/Quirky.app"
+          echo "upgrading from $previous"
+          echo "QUIRKY_E2E_PREVIOUS_PACKAGED_EXECUTABLE=$dir/Quirky.app/Contents/MacOS/Quirky" >> "$GITHUB_ENV"
       # each case installs the pinned release through Settings > Avatar, the app's own download
       # and signature check, and waits for exactly that version before it chooses Mercury
       - name: Run the signed-qualification project
@@ -94,7 +127,7 @@ jobs:
           if-no-files-found: warn
 
   real-owner:
-    name: isolated profiles and key rotation on the signed gateway (macOS arm64)
+    name: isolated profiles and key rotation on the signed release (macOS arm64)
     needs: gate
     runs-on: macos-15
     timeout-minutes: 90
@@ -107,22 +140,12 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
-      # the signed release comes only through the product installer's verification, shared with
-      # the #998 signing work; there is no artifact, rebuild or unsigned fallback here
-      - name: Install the pinned signed release
-        env:
-          PINNED_TAG: ${{ needs.gate.outputs.tag }}
-        run: |
-          installer=config/scripts/mercury-install-signed-release.ts
-          test -f "$installer" || {
-            echo "::error::$installer, the shared signed installer, isn't on this commit yet"
-            exit 1
-          }
-          pnpm exec tsx "$installer" "$RUNNER_TEMP/mercury-signed" "$PINNED_TAG"
-          echo "MERCURY_SIGNED_RELEASE_DIR=$RUNNER_TEMP/mercury-signed" >> "$GITHUB_ENV"
-      - name: Run the real-owner profile suite on the installed release
+      # the suite installs the pinned release through the product installer itself and fails,
+      # never skips, if it can't; there is no pin file, artifact or rebuild here
+      - name: Run the real-owner profile suite on the signed release
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
+          MERCURY_SIGNED_LANE: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/evidence"
           pnpm exec vitest run --config config/vitest.config.ts \

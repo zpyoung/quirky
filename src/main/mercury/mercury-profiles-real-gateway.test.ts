@@ -39,6 +39,9 @@ import { MercurySpendLedger } from './mercury-spend-ledger'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY ?? ''
+/** Set only by mercury-signed-qualification.yml: the suite must then run on the signed release the
+ *  product installer verified, and fails rather than skip or fall back to a pin file. */
+const SIGNED_LANE = process.env.MERCURY_SIGNED_LANE === '1'
 /** Only an owner that negotiates spend grants runs the cases that need one. */
 const METERED = PIN.expect.runtimeCapabilities.includes('quirky-spend-grant-v1')
 const run = `${Date.now()}`
@@ -138,7 +141,7 @@ async function everyFile(dir: string): Promise<{ path: string; text: string }[]>
   }
 }
 
-describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
+describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin'))(
   `isolated Mercury profiles on the real ${PIN.generation} gateway`,
   () => {
     const upstream = new FakeAnthropicMessages()
@@ -174,6 +177,11 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
     let pinned: MercuryManifest
 
     beforeAll(async () => {
+      if (SIGNED_LANE) {
+        throw new Error(
+          'the signed lane runs on installSignedMercury from #1020, which this commit lacks'
+        )
+      }
       expect(await sha256(BINARY)).toBe(PIN.binary.sha256)
       pinned = await testManifest(BINARY)
       // only a build that refuses all nine capabilities may reach the manager
