@@ -55,7 +55,7 @@ class FakeHost {
     return {
       ensureHome: async (bot: BotDefinition) => ({
         folderWorkspaceId: bot.id,
-        workspaceKey: `folder:${bot.id}`,
+        workspaceKey: `folder:${bot.id}` as const,
         folderPath: home
       }),
       mintSessionId: () => `session-${++this.minted}`,

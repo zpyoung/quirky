@@ -242,7 +242,7 @@ export class BotDeliveryDrain {
     }
     const budget = this.deps.budget
     // fail closed: unattended metered work with no budget to hold it never goes out
-    const reserved = budget
+    const reserved: ReturnType<BotDeliveryBudget['reserve']> = budget
       ? budget.reserve(row)
       : this.deps.runtime.meteringRequired(trigger)
         ? ({ ok: false, reason: 'unmetered' } as const)
