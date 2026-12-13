@@ -89,10 +89,10 @@ function harness(options: {
     rows: vi.fn(() => []),
     admissions: vi.fn(() => []),
     openPrompts: vi.fn(() => []),
-    cancel: vi.fn(),
-    flush: vi.fn(),
-    respondToApproval: vi.fn(),
-    answerClarification: vi.fn()
+    cancel: vi.fn(async () => {}),
+    flush: vi.fn(async () => {}),
+    respondToApproval: vi.fn(async () => {}),
+    answerClarification: vi.fn(async () => {})
   }
   const openChat = vi.fn(async () => chat)
   const client = vi.fn(async () => ({
@@ -267,7 +267,8 @@ describe('Mercury supervisor dispatch', () => {
       expect(await h.adapter.dispatch(send('m1'))).toMatchObject({ state: 'rejected' })
       expect(turns.isAdmitted('bot-chat', 'turn-1')).toBe(false)
       // the refused message is given back, so the chat attached again can still send it
-      await h.adapter.closeSession('bot-chat')
+      expect(await h.adapter.closeSession('bot-chat')).toBe(true)
+      expect(h.chat.flush).toHaveBeenCalledTimes(1)
       await attach()
       expect(await h.adapter.dispatch(send('m1'))).toMatchObject({ state: 'accepted' })
       expect(turns.originOf('bot-chat', 'turn-1')).toEqual({ kind: 'owner' })
