@@ -1,6 +1,7 @@
 name: Plugin pilot integration
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'src/main/plugins/**'
       - 'src/shared/plugins/**'
@@ -13,10 +14,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: plugin-pilots-${{ github.ref }}
+  group: plugin-pilots-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   pilots:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     uses: ./.github/workflows/e2e.yml
     with:
       ref: ${{ github.event.pull_request.head.sha || github.sha }}
