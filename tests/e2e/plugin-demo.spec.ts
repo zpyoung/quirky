@@ -259,6 +259,9 @@ test.describe('API 2 development project', () => {
       await row.getByRole('button', { name: 'Review issue drafts' }).click()
       const drafts = page.getByRole('dialog', { name: 'Review issue drafts' })
       await expect(drafts).toContainText('No drafts', { timeout: 15000 })
+      await drafts.evaluate(async (element) => {
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+      })
       await capturePlugin(page, 'plugin-proposal-review')
       await page.keyboard.press('Escape')
       await expect(drafts).not.toBeVisible()
@@ -283,6 +286,9 @@ test.describe('API 2 development project', () => {
       await row.getByRole('button', { name: 'Delete plugin data' }).click()
       const purge = page.getByRole('dialog', { name: /Delete plugin data/ })
       await expect(purge).toContainText('demo-project')
+      await purge.evaluate(async (element) => {
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+      })
       await capturePlugin(page, 'plugin-data-purge')
       await purge.getByRole('button', { name: 'Delete permanently' }).click()
       await expect(purge).not.toBeVisible()
