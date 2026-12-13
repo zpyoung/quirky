@@ -139,10 +139,11 @@ describe('taking an attached chat’s grants back', () => {
     await until(() => r.binds.planned === 1, 'the first bind to be planned')
 
     r.grants.tools = []
-    // nothing is bound yet, so this only fences the bind in flight
-    await r.client.revokeGrants('chat-1', 'assignment_settled')
+    // nothing is bound yet, so this queues behind the bind in flight and fences it
+    const revoking = r.client.revokeGrants('chat-1', 'assignment_settled')
     release()
     const chat = await opening
+    await revoking
 
     expect(policyMethods(r.fake)).toEqual([
       'session.policy.bind',
