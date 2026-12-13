@@ -1,3 +1,5 @@
+import type { PluginServiceOptions } from './plugin-service-options'
+import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
 import {
   proposalSchema,
@@ -40,6 +42,53 @@ export class PluginWorkflows {
   ) {
     this.db = new PluginWorkflowClient(directory)
   }
+  private identity(
+    plugin: ValidDiscoveredPlugin,
+    projectId: string,
+    generation: string
+  ): WorkflowIdentity {
+    const { pluginKey, manifest } = plugin
+    const guard = new Int32Array(new SharedArrayBuffer(4))
+    Atomics.store(guard, 0, 1)
+    const identity = {
+      launchLimit: Math.max(
+        0,
+        Number.parseInt(process.env.QUIRKY_PLUGIN_LAUNCH_LIMIT ?? '0', 10) || 0
+      ),
+      projectId,
+      pluginKey,
+      codeRevision: plugin.revision ?? generation,
+      scope: operationDigest([
+        plugin.grantKey ?? plugin.dataNamespace ?? 'installed',
+        pluginKey,
+        projectId
+      ]),
+      generation,
+      guard,
+      range: manifest.dataSchema,
+      schema: manifest.dataSchema?.write ?? 1,
+      handlers: manifest.contributes.jobs ?? []
+    }
+
+    return identity
+  }
+  async migrate(plugin: ValidDiscoveredPlugin, signal: AbortSignal) {
+    if (!plugin.projectId || !plugin.manifest.requires?.records) {
+      return
+    }
+    const identity = this.identity(plugin, plugin.projectId, plugin.generation ?? 'prepare')
+    const stop = () => Atomics.store(identity.guard, 0, 0)
+    signal.addEventListener('abort', stop, { once: true })
+    try {
+      if (signal.aborted) {
+        throw new Error('stale_generation')
+      }
+      await this.db.call(identity, 'migrate', {})
+    } finally {
+      stop()
+      signal.removeEventListener('abort', stop)
+    }
+  }
   private revoke(key: string) {
     const old = this.active.get(key)
     if (old) {
@@ -80,22 +129,7 @@ export class PluginWorkflows {
         prior.plugin = plugin
         continue
       }
-      const guard = new Int32Array(new SharedArrayBuffer(4))
-      Atomics.store(guard, 0, 1)
-      const identity = {
-        launchLimit: Math.max(
-          0,
-          Number.parseInt(process.env.QUIRKY_PLUGIN_LAUNCH_LIMIT ?? '0', 10) || 0
-        ),
-        projectId,
-        pluginKey,
-        codeRevision: plugin.revision ?? generation,
-        scope: operationDigest([plugin.grantKey ?? 'installed', pluginKey, projectId]),
-        generation,
-        guard,
-        schema: manifest.dataSchema?.write ?? 1,
-        handlers: manifest.contributes.jobs ?? []
-      }
+      const identity = this.identity(plugin, projectId, generation)
       this.active.set(pluginKey, { identity, plugin, seen: new Set(), running: false })
     }
     const scheduled = [...this.active.values()].some(
@@ -310,4 +344,27 @@ export class PluginWorkflows {
     }
     this.db.close()
   }
+}
+
+export function bindWorkflows(
+  options: PluginServiceOptions,
+  dispatch: Dispatch,
+  find: (key: string) => ValidDiscoveredPlugin | null,
+  approved: (plugin: ValidDiscoveredPlugin) => boolean,
+  ensure: PluginWorkerController['ensure']
+) {
+  return new PluginWorkflows(
+    options.profileDirectory ?? options.userDataPath,
+    options.workflows,
+    dispatch,
+    (plugin) => find(plugin.pluginKey)?.generation === plugin.generation && approved(plugin),
+    async (key, event) => {
+      const current = find(key)
+      if (!current || !approved(current)) {
+        throw new Error('stale_generation')
+      }
+      const handle = await ensure(current)
+      handle.deliverEvent('agent.session.completed', event)
+    }
+  )
 }

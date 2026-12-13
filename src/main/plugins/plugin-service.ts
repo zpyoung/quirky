@@ -47,7 +47,7 @@ import { deliverPluginEvent } from './plugin-event-delivery'
 import { subscribeToPipelineRuns, bindRunHistory } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
-import { PluginWorkflows } from './plugin-workflows'
+import { bindWorkflows, type PluginWorkflows } from './plugin-workflows'
 import { PluginGenerations } from './plugin-generation'
 import { PluginInstallationState } from './plugin-installation-state'
 
@@ -91,21 +91,12 @@ export class PluginService {
 
   constructor(options: PluginServiceOptions) {
     this.options = options
-    this.workflows = new PluginWorkflows(
-      options.userDataPath,
-      options.workflows,
+    this.workflows = bindWorkflows(
+      options,
       (key, id, args) => this.invokeCommand(key, id, args),
-      (plugin) =>
-        this.findValidPlugin(plugin.pluginKey)?.generation === plugin.generation &&
-        this.canStartPluginWork(plugin),
-      async (key, event) => {
-        const current = this.findValidPlugin(key)
-        if (!current || !this.canStartPluginWork(current)) {
-          throw new Error('stale_generation')
-        }
-        const handle = await this.workerController.ensure(current)
-        handle.deliverEvent('agent.session.completed', event)
-      }
+      (key) => this.findValidPlugin(key),
+      (plugin) => this.canStartPluginWork(plugin),
+      (plugin) => this.workerController.ensure(plugin)
     )
     this.development = new PluginDevelopmentState(options.userDataPath)
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
@@ -266,6 +257,7 @@ export class PluginService {
         signal,
         next,
         workers: this.workerController,
+        migrate: (plugin, signal) => this.workflows.migrate(plugin, signal),
         commit,
         current: (key) => this.findValidPlugin(key),
         approved: (plugin) =>
@@ -409,8 +401,12 @@ export class PluginService {
       ...bindPluginHostServices({
         delegate,
         pluginsDataDir: pluginStorageRoot(
-          getPluginsDataDir(this.options.userDataPath),
-          this.findValidPlugin(pluginKey)
+          getPluginsDataDir(
+            plugin?.manifest.pluginApi === 2
+              ? (this.options.profileDirectory ?? this.options.userDataPath)
+              : this.options.userDataPath
+          ),
+          plugin
         ),
         subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})

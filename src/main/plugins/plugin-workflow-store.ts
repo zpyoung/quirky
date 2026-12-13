@@ -1,3 +1,5 @@
+import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
+import { applyRecordSchema, checkRecordQuota } from './plugin-record-schema'
 import { randomUUID, createHash } from 'node:crypto'
 import { z } from 'zod'
 import {
@@ -12,6 +14,7 @@ import {
 import { ScopedSqliteDatabase } from '../fork-heimdall/scoped-sqlite-database'
 
 const migration = `
+CREATE TABLE owners(scope TEXT PRIMARY KEY,plugin TEXT NOT NULL);
 CREATE TABLE records(scope TEXT, collection TEXT,id TEXT,revision INTEGER,schema INTEGER,value TEXT,PRIMARY KEY(scope,collection,id));
 CREATE TABLE jobs(scope TEXT,id TEXT,operation TEXT,digest TEXT,handler TEXT,version INTEGER,state TEXT,due INTEGER,attempts INTEGER,checkpoint TEXT,token TEXT,generation TEXT,expires INTEGER,PRIMARY KEY(scope,id),UNIQUE(scope,operation));
 CREATE INDEX due ON jobs(scope,state,due);
@@ -26,6 +29,7 @@ export type WorkflowIdentity = {
   generation: string
   launchLimit: number
   guard: Int32Array
+  range?: PluginManifest['dataSchema']
   schema: number
   handlers: { id: string; version: number }[]
 }
@@ -86,7 +90,11 @@ export class PluginWorkflowStore {
     this.database.assertWritable()
     db.exec('BEGIN IMMEDIATE')
     try {
-      const value = this.execute(identity, method, input)
+      const changed = applyRecordSchema(db, identity)
+      const value = method === 'migrate' ? null : this.execute(identity, method, input)
+      if (changed || method === 'records.commit') {
+        checkRecordQuota(db, identity.pluginKey, this.quota)
+      }
       if (Buffer.byteLength(JSON.stringify(value ?? null)) > 1024 * 1024) {
         throw new Error('payload_too_large')
       }
@@ -206,14 +214,6 @@ export class PluginWorkflowStore {
           )
           return next
         })
-        const size = db
-          .prepare(
-            'SELECT sum(length(CAST(value AS BLOB))+length(collection)+length(id)) AS bytes FROM records WHERE scope=?'
-          )
-          .get(scope)
-        if (Number(size?.bytes) > this.quota) {
-          throw new Error('quota_exceeded')
-        }
         return { revisions }
       }
       case 'jobs.enqueue': {

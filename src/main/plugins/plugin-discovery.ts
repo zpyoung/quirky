@@ -1,3 +1,4 @@
+import { authorizeSource, installedNamespace } from './plugin-source-identity'
 import { createHash } from 'node:crypto'
 import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
@@ -62,6 +63,7 @@ export type ValidDiscoveredPlugin = {
   generation?: string
   devPath?: string
   grantKey?: string
+  dataNamespace?: string
   projectId?: string
   failedRevision?: string
   reloadError?: string
@@ -286,47 +288,6 @@ type DiscoveryOptions = {
   previous?: readonly DiscoveredPlugin[]
 }
 
-function authorizeSource(
-  plugin: ValidDiscoveredPlugin,
-  origin: string,
-  options: DiscoveryOptions
-): DiscoveredPlugin {
-  if (plugin.manifest.pluginApi === 2) {
-    const { requires, contributes } = plugin.manifest
-    const scoped =
-      Object.keys(requires ?? {}).find((key) => !['commands', 'storage'].includes(key)) ??
-      (contributes.exports?.length ? 'exports' : null)
-    if (!options.api2 || (scoped && !options.projectId)) {
-      const { pluginKey, rootDir, isDev } = plugin
-      const error = options.api2
-        ? `unsupported_contract: ${scoped}@1 requires a project grant`
-        : 'pluginApi 2 is disabled'
-      return { pluginKey, rootDir, isDev, error }
-    }
-    if (scoped) {
-      plugin.projectId = options.projectId
-    }
-  }
-  if (plugin.isDev) {
-    plugin.grantKey = `dev.${developmentIdentity(origin)}`
-  }
-  plugin.consentFingerprint = fingerprintPluginConsent(
-    { ...plugin.manifest, pluginApi: 2 },
-    JSON.stringify([
-      plugin.pluginKey,
-      plugin.manifest.pluginApi,
-      origin,
-      plugin.projectId,
-      plugin.consentContentHash,
-      plugin.manifest.contributes.jobs,
-      plugin.manifest.contributes.calls,
-      plugin.manifest.contributes.exports,
-      plugin.manifest.contributes.panelCommands
-    ])
-  )
-  return plugin
-}
-
 async function readDevelopmentPlugin(
   devPath: string,
   options: DiscoveryOptions
@@ -509,6 +470,7 @@ export async function discoverPlugins(options: DiscoveryOptions): Promise<Discov
       }
       continue
     }
+    plugin.dataNamespace = installedNamespace(provenance.source)
     discovered[index] = authorizeSource(
       plugin,
       JSON.stringify([provenance.source, plugin.contentHash]),

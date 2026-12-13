@@ -118,3 +118,35 @@ it('fences a late checkpoint and never dispatches an uncertain launch or Issue t
     other.close()
   }
 })
+
+it('migrates records once, refuses a changed checksum and checks the whole plugin quota', () => {
+  const db = new PluginWorkflowStore(':memory:', 80)
+  try {
+    const first = identity()
+    const key = { collection: 'tasks', id: 'a' }
+    const write = { ...key, expectedRevision: 0, schema: 1, value: { task: 'a' } }
+    db.run(first, 'records.commit', { writes: [write] })
+    const addition = { version: 2, collection: 'tasks', field: 'done', value: false }
+    const range = { min: 1, max: 2, write: 2, additions: [addition] }
+    const second = { ...first, schema: 2, range }
+    db.run(second, 'migrate', {})
+    db.run(second, 'migrate', {})
+    expect(db.run(second, 'records.get', key)).toMatchObject({
+      value: { task: 'a', done: false },
+      revision: 2
+    })
+    expect(() =>
+      db.run(
+        { ...second, range: { ...range, additions: [{ ...addition, value: true }] } },
+        'migrate',
+        {}
+      )
+    ).toThrow('migration_conflict')
+    expect(() => db.run(first, 'migrate', {})).toThrow('unsupported_schema')
+    expect(() =>
+      db.run(identity('other'), 'records.commit', { writes: [{ ...write, value: 'x'.repeat(54) }] })
+    ).toThrow('quota_exceeded')
+  } finally {
+    db.close()
+  }
+})

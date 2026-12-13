@@ -116,7 +116,18 @@ const pluginManifestObject = z.object({
     .strictObject({
       min: z.number().int().positive(),
       max: z.number().int().positive(),
-      write: z.number().int().positive()
+      write: z.number().int().positive(),
+      additions: z
+        .array(
+          z.strictObject({
+            version: z.number().int().min(2),
+            collection: workflowKey,
+            field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),
+            value: z.union([z.boolean(), z.number(), z.string().max(1024), z.null()])
+          })
+        )
+        .max(64)
+        .optional()
     })
     .optional(),
   requires: z.record(z.string().min(1).max(128), z.number().int().positive()).optional(),
@@ -233,6 +244,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const schema = manifest.dataSchema
   if (schema && (schema.min > schema.write || schema.max < schema.write)) {
     reject('Invalid schema range')
+  }
+  if (
+    schema?.additions?.some((a) => a.version > schema.write) ||
+    (schema?.additions?.length && !has('records:own'))
+  ) {
+    reject('Invalid additive migration')
   }
   if (calls?.length && !has('plugins:call')) {
     reject('Plugin calls require permission')

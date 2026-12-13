@@ -7,6 +7,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings'
 
 export type PluginServiceOptions = {
   userDataPath: string
+  profileDirectory?: string
   hostVersion: string
   workflows?: WorkflowPorts
   api2?: boolean
