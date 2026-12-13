@@ -7,7 +7,11 @@
     "budget": {
       "contract": "quirky-spend-grant-v1",
       "mode": "hard",
-      "call_kinds": ["turn", "compaction", "delegate"],
+      "call_kinds": [
+        "turn",
+        "compaction",
+        "delegate"
+      ],
       "refused_without_grant": [
         "memory_capture",
         "title",
@@ -18,7 +22,14 @@
         "telegram",
         "peer",
         "http_runs"
-      ]
+      ],
+      "supported_versions": [
+        1
+      ],
+      "mode_values": {
+        "hard": "QUIRKY_SPEND_RELAY is set and equals HERMES_RUST_BASE_URL; every model request goes only there, with the headers below",
+        "off": "no relay configured; prompt.submit with spend_grant is refused spend_grant_unsupported"
+      }
     }
   },
   "submit": {
@@ -36,7 +47,15 @@
       "The grant is held in memory only, bound to that one admission; it never enters transcripts, events, receipts, logs, exports, tool environments or the request body sent upstream.",
       "After an owner restart a grant is gone; work resumed without one sends no grant header and is refused by the relay.",
       "Delegated children inherit the parent admission's grant."
-    ]
+    ],
+    "owner_accepts": "1-128 visible ASCII (0x21-0x7E); Quirky only issues the 43-character pattern",
+    "errors": {
+      "spend_grant_not_allowed": "4400 from any caller but the private native connection",
+      "spend_grant_invalid": "4400 bad shape",
+      "spend_grant_conflict": "4409 a replayed submission_id with a different grant; never rebinds",
+      "spend_grant_required": "hard mode admission without a grant",
+      "spend_grant_unsupported": "mode off"
+    }
   },
   "request_headers": {
     "x-quirky-spend-grant": "the admission's grant, verbatim",
@@ -81,6 +100,15 @@
       "paused",
       "ledger-unavailable"
     ],
-    "owner_rule": "A 403 carrying quirky_spend_refusal is terminal for that call: no retry, no fallback provider, no other route. The turn fails with the code visible to the owner."
+    "owner_rule": "Any 403 whose error carries quirky_spend_refusal is terminal for the admission: no transport retry, no fallback, no credential renewal, no compaction retry. The turn fails with spend_refused: <code>. In hard mode any other non-2xx from the relay is not a fallback trigger either.",
+    "status_note": "403, never 402: Quirky reads 402 from Anthropic as exhausted credit."
+  },
+  "launch": {
+    "env": {
+      "HERMES_RUST_BASE_URL": "http://127.0.0.1:<port>/r/<32 hex>/v1/messages (already set by Quirky)",
+      "HERMES_RUST_API_KEY": "the route token Quirky minted for this launch; the relay authenticates x-api-key against it and injects the real provider key upstream",
+      "QUIRKY_SPEND_RELAY": "equal to HERMES_RUST_BASE_URL; a managed build accepts it only as an http loopback IP literal without userinfo or query, and only when it equals HERMES_RUST_BASE_URL"
+    },
+    "rule": "An env var instead of a flag so an older owner ignores it; Quirky enables hard budgets only when describe.budget.mode is hard and supported_versions includes 1."
   }
 }
