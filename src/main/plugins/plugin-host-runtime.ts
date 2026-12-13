@@ -287,14 +287,20 @@ export function createPluginWorkerRuntime(
           }
           case 'deliverEvent': {
             const handlers = eventHandlers.get(message.event) ?? []
+            let failed = handlers.length === 0
             for (const handler of handlers) {
               try {
                 await handler(message.payload, message.eventId)
               } catch (error) {
+                failed = true
                 send({ type: 'log', level: 'error', message: toErrorMessage(error) })
               }
             }
-            send({ type: 'eventAck', eventId: message.eventId })
+            send({
+              type: 'eventAck',
+              eventId: message.eventId,
+              ...(failed ? { failed: true } : {})
+            })
             return
           }
           case 'hostResult': {

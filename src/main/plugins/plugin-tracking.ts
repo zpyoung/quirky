@@ -7,6 +7,7 @@ import { getUserPluginsDir, isInvalidDiscoveredPlugin } from './plugin-discovery
 import { readPluginInstallProvenance } from './plugin-install-provenance'
 import { runPluginGit } from './plugin-git-repository'
 import { inspectPluginInstallTree, installStagedPluginTree } from './plugin-install-staging'
+import { publishPluginInstall } from './plugin-install-publication'
 import { serializePluginMutation } from './plugin-install'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import {
@@ -131,6 +132,50 @@ export async function checkRelease(
     await rm(stagingDir, { recursive: true, force: true })
   }
 }
+// A refused live switch must not turn into an implicit activation after restart.
+export async function restoreFailedRelease(
+  service: PluginService,
+  previous: ValidDiscoveredPlugin
+) {
+  const { pluginKey, contentHash, tracking } = previous
+  const active = service.findValidPlugin(pluginKey)
+  if (
+    !tracking ||
+    !contentHash ||
+    !active?.failedRevision ||
+    active.generation !== previous.generation
+  ) {
+    return
+  }
+  const pluginsDir = getUserPluginsDir(service.options.userDataPath)
+  const pluginDir = dirname(previous.rootDir)
+  await serializePluginMutation(pluginsDir, async () => {
+    if ((await readPluginCurrentPointer(pluginDir)) !== active.failedRevision) {
+      throw new Error('stale_generation')
+    }
+    const entry = await readPluginInstallProvenance(pluginDir, contentHash)
+    const inspection = await inspectPluginInstallTree({
+      rootDir: previous.rootDir,
+      hostVersion: service.options.hostVersion,
+      expectedPluginKey: pluginKey
+    })
+    if (
+      !entry ||
+      entry.pluginKey !== pluginKey ||
+      entry.contentHash !== contentHash ||
+      !inspection.ok ||
+      inspection.contentHash !== contentHash
+    ) {
+      throw new Error('Rollback integrity check failed')
+    }
+    const paused = { ...tracking, paused: true }
+    await publishPluginInstall({ pluginsDir, pluginDir, entry })
+    await writeTracking(pluginDir, paused)
+    active.tracking = paused
+  })
+  throw new Error(active.reloadError ?? 'Tracked release failed to activate')
+}
+
 export async function stopTracking(plugin: ValidDiscoveredPlugin) {
   if (plugin.isDev || !plugin.tracking) {
     throw new Error('Not tracking')
