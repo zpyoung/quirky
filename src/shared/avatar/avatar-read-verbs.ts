@@ -18,6 +18,15 @@ import {
 /** Verbs that only read. Each `checkable` one records what it saw, so a claim about it can carry a chip. */
 export const AVATAR_READ_VERBS = [
   rpcVerb({
+    name: 'plugins.listExports',
+    method: 'plugins.listExports',
+    summary: 'List the plugin tools currently shared with Avatar in this project',
+    keywords: ['plugins', 'tools'],
+    effect: 'read',
+    args: NoArgs,
+    toParams: noParams
+  }),
+  rpcVerb({
     name: 'plugins.readExport',
     method: 'plugins.readExport',
     summary: 'Read a versioned plugin export approved for Avatar in this project',

@@ -52,6 +52,7 @@
         "id": "queue",
         "title": "Follow-ups",
         "location": "main",
+        "clientApi": 1,
         "entry": "queue.html"
       }
     ],
@@ -93,7 +94,8 @@
         "version": 1,
         "command": "queue.list",
         "consumers": ["avatar"],
-        "input": "empty"
+        "input": "empty",
+        "output": "status-list"
       }
     ],
     "slots": [

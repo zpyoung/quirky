@@ -57,9 +57,19 @@ export class PluginPanelController {
     ownerKey: string,
     pluginKey: string,
     panelId: string,
-    location?: 'main'
+    location?: 'main',
+    clientApi: 1 | 2 = 2
   ): Promise<PluginPanelEntry | null> {
     const loaded = await this.load(pluginKey, panelId, location)
+    if (clientApi === 1) {
+      const manifest = this.options.resolveApprovedPlugin(pluginKey)?.manifest
+      if (
+        manifest?.pluginApi === 2 &&
+        !manifest.contributes.panels.some((p) => p.id === panelId && p.clientApi === 1)
+      ) {
+        return null
+      }
+    }
     if (!loaded) {
       return null
     }

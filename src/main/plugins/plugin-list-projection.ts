@@ -39,6 +39,7 @@ export function setPluginConsentSnapshotReader(
  */
 
 export type PluginListPanelEntry = {
+  clientApi?: 1
   id: string
   title: string
   icon?: string
@@ -270,6 +271,7 @@ export async function buildPluginList(
               : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({
+          ...(panel.clientApi ? { clientApi: panel.clientApi } : {}),
           id: panel.id,
           title: panel.title,
           ...(panel.icon ? { icon: panel.icon } : {}),

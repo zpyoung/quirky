@@ -52,6 +52,7 @@ const panelContributionSchema = z.object({
   /** HTML entry rendered inside a sandboxed panel frame. */
   entry: pluginRelativePathSchema,
   /** Where the panel renders; an absent value means `sidebar`. */
+  clientApi: z.literal(1).optional(),
   location: z.enum(['sidebar', 'main', 'page']).optional()
 })
 
@@ -167,7 +168,8 @@ const pluginManifestObject = z.object({
             version: z.number().int().positive(),
             command: pluginCommandIdSchema,
             consumers: z.array(workflowKey).min(1).max(16),
-            input: z.enum(['empty', 'id'])
+            input: z.enum(['empty', 'id']),
+            output: z.enum(['status-list', 'text', 'number'])
           })
         )
         .max(32)
@@ -230,6 +232,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const scoped = manifest.capabilities.filter((c) => Object.hasOwn(workflowCapabilities, c.kind))
   if (manifest.pluginApi === 1) {
     if (
+      manifest.contributes.panels.some((p) => p.clientApi !== undefined) ||
       manifest.contributes.slots ||
       scoped.length ||
       jobs ||

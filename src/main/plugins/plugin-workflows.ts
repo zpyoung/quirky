@@ -290,6 +290,26 @@ export class PluginWorkflows {
       return call(method, input)
     }
   }
+  exportsFor(project: string | undefined, consumer: string) {
+    return [...this.active.values()]
+      .flatMap(({ plugin }) => {
+        if (!project || plugin.projectId !== project || !this.approved(plugin)) {
+          return []
+        }
+        return (
+          plugin.manifest.contributes.exports
+            ?.filter((e) => e.consumers.includes(consumer))
+            .map(({ name, version, input, output }) => ({
+              pluginKey: plugin.pluginKey,
+              name,
+              version,
+              input,
+              output
+            })) ?? []
+        )
+      })
+      .slice(0, 128)
+  }
   async callExport(
     target: string,
     project: string,
@@ -314,7 +334,13 @@ export class PluginWorkflows {
     if (Buffer.byteLength(JSON.stringify(value ?? null)) > 65536) {
       throw new Error('payload_too_large')
     }
-    return z.json().parse(value)
+    this.require(target, plugin.generation)
+    const results = {
+      'status-list': z.array(z.strictObject({ id: workflowKey, status: workflowKey })).max(100),
+      text: z.string().max(16384),
+      number: z.number()
+    }
+    return results[item.output].parse(value)
   }
   async proposals(key: string, generation: string) {
     const { identity } = this.require(key, generation)

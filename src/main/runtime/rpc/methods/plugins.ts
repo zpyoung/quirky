@@ -1,3 +1,8 @@
+import {
+  pluginClientApi,
+  protocolForHost,
+  peerCatalog
+} from '../../../plugins/plugin-client-protocol'
 import { managePlugin } from '../../../plugins/plugin-management'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-bridge'
@@ -165,7 +170,26 @@ export const PLUGIN_METHODS = [
     name: 'plugins.list',
     permission: 'workspace',
     params: null,
-    handler: async () => listForRpc()
+    handler: async (_params, context) => peerCatalog(await listForRpc(), context)
+  }),
+  defineMethod({
+    name: 'plugins.protocol',
+    permission: 'workspace',
+    params: null,
+    handler: async () => protocolForHost(requirePluginService().options.api2 === true)
+  }),
+  defineMethod({
+    name: 'plugins.listExports',
+    permission: 'workspace',
+    params: null,
+    handler: async (_params, context) => {
+      if (context.caller?.kind !== 'avatar') {
+        throw new Error('scope_denied')
+      }
+      const service = requirePluginService()
+      await service.whenReady()
+      return service.workflows.exportsFor(service.options.projectId, 'avatar')
+    }
   }),
   defineMethod({
     // Why: headless serve has no consent dialog — an explicit consent call is
@@ -222,7 +246,13 @@ export const PLUGIN_METHODS = [
       const service = requirePluginService()
       await service.whenReady()
       const ownerKey = bindRpcPanelOwner(service, context)
-      const entry = await service.panels.open(ownerKey, params.pluginKey, params.panelId)
+      const entry = await service.panels.open(
+        ownerKey,
+        params.pluginKey,
+        params.panelId,
+        undefined,
+        pluginClientApi(context)
+      )
       if (context.signal?.aborted) {
         service.panels.revokeOwner(ownerKey)
         return null
