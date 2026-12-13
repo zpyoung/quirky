@@ -234,6 +234,8 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
         .view(current(tree.fix))
         .evidence.filter((entry) => entry.commitSha === commitSha && entry.state === 'valid')
         .map(({ kind, verdict }) => `${kind}:${verdict}`)
+        // the store keeps evidence in no defined order, so compare the exact sorted list
+        .sort((a, b) => a.localeCompare(b))
     const checks = (tree: AssignmentTree, commitSha: string) => ({
       assignmentId: tree.fix.assignmentId,
       fromAssignmentId: tree.watch.assignmentId,
@@ -305,7 +307,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       const judge = (args: Record<string, unknown>) =>
         turn('shepherd-judge', shepherd, 'quirky_assignment_evidence', args, world.wake(tree.watch))
       expect(await judge(checks(tree, FIRST))).toContain('accepted')
-      expect(evidenceAt(tree, FIRST)).toEqual(['review:pass', 'checks:pass'])
+      expect(evidenceAt(tree, FIRST)).toEqual(['checks:pass', 'review:pass'])
 
       expect(await world.assignments.observePullRequestHead(PR_URL, SECOND)).toBe(1)
       expect(await judge(checks(tree, FIRST))).toContain('stale-commit')
@@ -375,7 +377,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
           world.wake(tree.watch)
         )
       ).toContain('accepted')
-      expect(evidenceAt(tree, SECOND)).toEqual(['review:pass', 'checks:pass'])
+      expect(evidenceAt(tree, SECOND)).toEqual(['checks:pass', 'review:pass'])
       const completed = await turn(
         'fixer-complete',
         fixer,
