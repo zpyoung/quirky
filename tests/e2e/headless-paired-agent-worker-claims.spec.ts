@@ -11,6 +11,7 @@ import path from 'node:path'
 import type { RuntimeClient } from '../../src/cli/runtime/client'
 import type { AgentLaunchResult } from '../../src/shared/agent-launch-intent'
 import type { BotWorkerProbe, BotWorkerStopOutcome } from '../../src/shared/bots/bot-worker-control'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../src/shared/electron-remote-runtime-client-capabilities'
 import { pairedRuntimeConnectionFromOffer } from '../../src/shared/paired-runtime-connection'
 import { decodePairingOffer } from '../../src/shared/pairing'
 import {
@@ -62,7 +63,7 @@ test.afterAll(() => {
 type Answer<T> = { ok: true; result: T } | { ok: false; code: string; message: string }
 type Call = <T>(method: string, params: unknown) => Promise<Answer<T>>
 
-/** A paired desktop of its own: a fresh runtime offer, so its device id is distinct. */
+/** A paired desktop of its own, speaking a desktop's capabilities, on a fresh offer: its own device. */
 async function pairDesktop(client: RuntimeClient): Promise<{ deviceId: string; call: Call }> {
   const offer = await client.call<PairingCreateOfferResult>(PAIRING_CREATE_OFFER_METHOD, {
     scope: 'runtime'
@@ -72,7 +73,15 @@ async function pairDesktop(client: RuntimeClient): Promise<{ deviceId: string; c
   }
   const connection = pairedRuntimeConnectionFromOffer(decodePairingOffer(offer.result.pairingUrl))
   const call = async <T>(method: string, params: unknown): Promise<Answer<T>> => {
-    const response = await sendRemoteRuntimeRequest<T>(connection, method, params, 30_000)
+    const response = await sendRemoteRuntimeRequest<T>(
+      connection,
+      method,
+      params,
+      30_000,
+      undefined,
+      undefined,
+      ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+    )
     return response.ok
       ? { ok: true, result: response.result }
       : { ok: false, code: response.error.code, message: response.error.message }
