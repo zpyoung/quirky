@@ -1,9 +1,9 @@
 // Mercury bots acting on the assignments they carry, against the combined build CI names in
 // MERCURY_REAL_GATEWAY_PIN, run through the runtime manager, and a deterministic loopback model.
 // The fixer reports and completes its own implementation from the wakes Quirky sent for it; an
-// independent Shepherd records checks at the exact head and is refused for the commit it saw before
-// a push. A turn sent for another assignment, one Quirky never marked and a reading chat change
-// nothing. Only the no-secret CI job sets the gateway variable; elsewhere the suite skips.
+// independent Shepherd records checks at the exact head, and is refused both for the commit it saw
+// before a push and for a commit Quirky never observed. A turn sent for another assignment, one
+// Quirky never marked and a reading chat change nothing. Only the no-secret CI job sets the gateway variable; elsewhere the suite skips.
 
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
@@ -298,6 +298,16 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       expect(stale).toContain('stale-commit')
       expect(evidenceAt(FIRST)).toEqual([])
       expect(evidenceAt(SECOND)).toEqual([])
+      // a monitor naming a commit Quirky never observed is refused, and the head stays put
+      const unobserved = await turn(
+        'shepherd-chat',
+        chat,
+        'quirky_assignment_evidence',
+        { ...checks('c3c3c3c3c3c3c3c3'), kind: 'monitor' },
+        world.wake(tree.watch)
+      )
+      expect(unobserved).toContain('stale-commit')
+      expect(current(tree.fix).headSha).toBe(SECOND)
     }, 240_000)
 
     it('changes nothing for a turn sent for another assignment, one never marked, or a reading chat', async () => {

@@ -71,7 +71,7 @@ export function mercuryAssignmentWorld(clock: { now: number } = { now: Date.now(
   })
   const tools = mercuryAssignmentTools({
     gate,
-    assignments,
+    assignments: assignments.rows,
     turnOrigin: (caller) => turns.originOf(caller.sessionId, caller.turnId),
     now
   })
@@ -92,14 +92,15 @@ export function mercuryAssignmentWorld(clock: { now: number } = { now: Date.now(
     return sessionId
   }
 
-  /** The mark Quirky gives a wake it sends for `row`: the carrier, the assignment and its budget. */
+  /** The mark Quirky gives a wake it sends for `row` now: carrier, assignment, attempt, budget. */
   function wake(row: BotAssignmentRow): MercuryUnattendedOrigin {
     return {
       kind: 'unattended',
       actor: `bot:${row.botId}`,
       reason: 'assignment',
       assignmentId: row.assignmentId,
-      budgetRef: row.budgetRef
+      budgetRef: row.budgetRef,
+      attempt: assignments.require(row.assignmentId).attempt
     }
   }
 

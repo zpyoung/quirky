@@ -1,7 +1,7 @@
 // What a Mercury bot may do on an assignment it carries: report its result, record evidence,
 // delegate part of it and complete it, each as its own bot verb through the bots' gate, which keeps
 // every check it makes for a Claude bot. A call counts only for a turn Quirky recorded: one you sent,
-// or Quirky's wake for that very assignment, spending from that assignment's budget. A delegated
+// or Quirky's wake for that very assignment's current attempt, spending from its budget. A delegated
 // subagent's call never reaches these, and nothing here merges, releases, deploys or widens a grant.
 
 import type { z } from 'zod'
@@ -12,12 +12,20 @@ import type {
 import { BOT_VERB_ARGS } from '../../shared/bots/bot-verbs'
 import type { AvatarGate } from '../avatar/avatar-gate'
 import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
-import type { MercuryAssignmentPort, MercuryAssignmentRecord } from './mercury-assignment-port'
+import type { MercuryAssignmentRecord } from './mercury-assignment-port'
 import { MercuryToolRefusal, type MercuryToolCaller } from './mercury-tool-contract'
+
+/** What the tools read of an assignment before its verb runs. */
+export type MercuryCarriedAssignment = Required<
+  Pick<
+    MercuryAssignmentRecord,
+    'assignmentId' | 'botId' | 'state' | 'kind' | 'permittedActions' | 'deadlineAt' | 'budgetRef'
+  >
+> & { attempt: number }
 
 export type MercuryAssignmentToolSources = {
   gate: Pick<AvatarGate, 'invoke'>
-  assignments: Pick<MercuryAssignmentPort, 'get'>
+  assignments: { get(assignmentId: string): MercuryCarriedAssignment | null }
   /** Who Quirky recorded sending the caller's turn; null for a turn nothing marked. */
   turnOrigin(caller: MercuryToolCaller): MercuryDispatchOrigin | null
   now?: () => number
@@ -38,7 +46,7 @@ type Spec<T> = {
   /** The assignment the call acts for: the one the turn must be bound to and the bot must carry. */
   anchor(args: T): string
   /** Each entry is a set of actions of which the anchor must have been granted one. */
-  needs(args: T, record: MercuryAssignmentRecord): readonly (readonly BotAssignmentAction[])[]
+  needs(args: T, record: MercuryCarriedAssignment): readonly (readonly BotAssignmentAction[])[]
   refusal?(args: T): string | null
 }
 
@@ -124,7 +132,7 @@ function spec<T>(
       const record = carriedAssignment(sources, caller, anchorId, origin)
       const missing = definition
         .needs(args, record)
-        .find((anyOf) => !anyOf.some((action) => record.permittedActions?.includes(action)))
+        .find((anyOf) => !anyOf.some((action) => record.permittedActions.includes(action)))
       if (missing !== undefined) {
         throw refuse(`Assignment ${anchorId} was not granted ${missing.join(' or ')}.`)
       }
@@ -177,13 +185,13 @@ function admittedTurn(
   return origin
 }
 
-/** The open assignment this bot carries, within its deadline and the turn's budget. */
+/** The open assignment this bot carries, within its deadline and the wake's attempt and budget. */
 function carriedAssignment(
   sources: MercuryAssignmentToolSources,
   caller: MercuryToolCaller,
   anchorId: string,
   origin: MercuryDispatchOrigin
-): MercuryAssignmentRecord {
+): MercuryCarriedAssignment {
   const record = sources.assignments.get(anchorId)
   if (record === null) {
     throw new MercuryToolRefusal('not_found', `No assignment ${anchorId}.`)
@@ -194,15 +202,21 @@ function carriedAssignment(
   if (record.state !== 'open') {
     throw refuse(`Assignment ${anchorId} is ${record.state}.`)
   }
-  const deadlineAt = record.deadlineAt ?? null
-  if (deadlineAt !== null && deadlineAt <= (sources.now ?? Date.now)()) {
+  if (record.deadlineAt !== null && record.deadlineAt <= (sources.now ?? Date.now)()) {
     throw refuse(`Assignment ${anchorId} ran past its deadline.`)
   }
-  const budgetRef = record.budgetRef ?? null
-  if (origin.kind === 'unattended' && origin.budgetRef !== budgetRef) {
+  if (origin.kind === 'owner') {
+    return record
+  }
+  if ((origin.attempt ?? null) !== record.attempt) {
+    throw refuse(
+      `This wake was sent for attempt ${origin.attempt ?? 'unknown'}; attempt ${record.attempt} carries ${anchorId} now.`
+    )
+  }
+  if (origin.budgetRef !== record.budgetRef) {
     throw refuse(
       origin.budgetRef === null
-        ? `This turn carries no budget, but assignment ${anchorId} spends from ${budgetRef}.`
+        ? `This turn carries no budget, but assignment ${anchorId} spends from ${record.budgetRef}.`
         : `This turn spends from ${origin.budgetRef}, not assignment ${anchorId}'s budget.`
     )
   }

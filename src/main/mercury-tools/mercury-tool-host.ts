@@ -29,8 +29,10 @@ import {
   type MercuryMcpEndpoint
 } from './mercury-mcp-bridge'
 import { noteMercuryProposalsAvailable } from './mercury-changes-capability'
-import type { MercuryAssignmentPort } from './mercury-assignment-port'
-import { mercuryAssignmentTools } from './mercury-assignment-tools'
+import {
+  mercuryAssignmentTools,
+  type MercuryAssignmentToolSources
+} from './mercury-assignment-tools'
 import { mercuryEditingResources } from './mercury-editing-resources'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
@@ -49,7 +51,7 @@ import { bindMercuryToolsAvailability } from './mercury-tools-capability'
 export type MercuryBotTools = MercuryBotPort & {
   name(botId: string): string
   /** The assignments bots carry; without them a Mercury bot gets no assignment tools. */
-  assignments?: Pick<MercuryAssignmentPort, 'get'>
+  assignments?: MercuryAssignmentToolSources['assignments']
 }
 
 type Bindings = {

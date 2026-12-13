@@ -138,6 +138,26 @@ describe('Mercury bot assignment tools', () => {
       ok: false,
       message: expect.stringMatching(/^stale-attempt:/)
     })
+    // a retry retires the wake attempt 1 was sent with, even for a call naming attempt 2
+    await world.assignments.retry({ kind: 'bot', botId: 'lead' }, tree.fix.assignmentId)
+    expect(
+      await call('fixer', chat, 'quirky_assignment_result', fixResult('fix-3', FIRST, 2), wake)
+    ).toMatchObject({ ok: false, message: expect.stringContaining('sent for attempt 1') })
+    expect(
+      await call('fixer', chat, 'quirky_assignment_result', fixResult('fix-3', FIRST, 2), {
+        ...world.wake(tree.fix),
+        attempt: null
+      })
+    ).toMatchObject({ ok: false, message: expect.stringContaining('sent for attempt unknown') })
+    expect(
+      await call(
+        'fixer',
+        chat,
+        'quirky_assignment_result',
+        fixResult('fix-3', FIRST, 2),
+        world.wake(tree.fix)
+      )
+    ).toMatchObject({ ok: true, result: { status: 'accepted' } })
   })
 
   it("records the shepherd's checks at the exact head, refuses an older commit, and completes", async () => {
@@ -166,6 +186,19 @@ describe('Mercury bot assignment tools', () => {
       watchWake
     )
     expect(stale).toMatchObject({ ok: false, message: expect.stringMatching(/^stale-commit:/) })
+    // a monitor naming a commit Quirky never observed is refused and moves nothing
+    const unobserved = await call(
+      'shepherd',
+      shepherd,
+      'quirky_assignment_evidence',
+      checks('c3c3c3c3c3c3c3c3', 'monitor'),
+      watchWake
+    )
+    expect(unobserved).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/^stale-commit:/)
+    })
+    expect(current(tree.fix).headSha).toBe(SECOND)
     expect(
       await call(
         'shepherd',

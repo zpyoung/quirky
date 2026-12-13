@@ -348,7 +348,7 @@ export function startBots(
       return soul.offer(bot, instructions)
     },
     name: (botId) => botStore.getBot(botId)?.name ?? 'A bot',
-    assignments
+    assignments: assignments.rows
   })
   bindMercuryBotEditingTools({
     get: (botId) => botStore.getBot(botId),

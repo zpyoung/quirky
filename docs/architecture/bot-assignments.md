@@ -31,8 +31,10 @@ are the ones the desktop, workstream and phone show:
 - an open child, or a done child whose evidence went stale
 - a passed deadline
 
-A new head commit, seen by Quirky's PR refresh or reported by Shepherd, stales every piece of
-evidence judged at another commit and wakes whoever judged it. A root's completion is a ready
+A new head commit, seen by Quirky's PR refresh or carried by the implementation's own result,
+stales every piece of evidence judged at another commit and wakes whoever judged it. A judge never
+moves the head: evidence naming any other commit, a monitor's included, is refused as
+`stale-commit`. A root's completion is a ready
 result for you. Nothing here merges, releases or deploys; that stays with your rules and
 `bot_pr_merge`.
 
@@ -153,8 +155,9 @@ A call is refused unless all of these hold:
   offered these.
 - The call isn't from a Mercury subagent (`delegated` origin).
 - Quirky recorded the turn as yours, or as its wake for this bot (`bot:<id>`) naming exactly the
-  assignment the call acts for and that assignment's budget. A timer, a tidy-up, another bot's wake
-  or an unmarked turn changes nothing.
+  assignment the call acts for, its current attempt and its budget. A timer, a tidy-up, another
+  bot's wake, a wake from before a retry or an unmarked turn changes nothing, whatever attempt the
+  call names.
 - The bot carries that assignment, it is open, its deadline hasn't passed, and it was granted the
   action the call needs.
 
