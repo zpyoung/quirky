@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   buildPilot,
+  linkPilot,
   pilotVersion,
   pilotEnv,
   pilotPipeline,
@@ -456,23 +457,3 @@ test.describe('API 2 development project', () => {
     }
   })
 })
-
-async function linkPilot(page: Page, root: string) {
-  await page.evaluate(async (path) => {
-    const settings = await window.api.settings.set({ pluginSystemEnabled: true })
-    window.__store?.setState({ settings })
-    await window.api.plugins.refresh()
-    const manage = window.api.plugins.manage
-    if (!manage) {
-      throw new Error('missing management API')
-    }
-    const { pluginKey, hash, generation } = await manage({
-      action: 'preview',
-      source: { kind: 'folder', path }
-    })
-    if (!hash) {
-      throw new Error('missing release hash')
-    }
-    await manage({ action: 'link', pluginKey, path, hash, expectedGeneration: generation })
-  }, root)
-}
