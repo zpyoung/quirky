@@ -110,11 +110,13 @@ export function MercuryProfileControls({
       )
   }
   const onMercury = profile.engine === 'mercury'
+  const engineId =
+    target.role === 'avatar' ? 'avatar-engine' : `mercury-engine-${profile.profileKey}`
   return (
     <div className="flex flex-col gap-3" data-testid={`mercury-profile-${target.role}`}>
       <div className="flex items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <Label htmlFor={`mercury-engine-${profile.profileKey}`}>
+          <Label htmlFor={engineId}>
             {translate('components.mercury-profile.engine', 'Engine')}
           </Label>
           <span className="text-xs text-muted-foreground">
@@ -131,7 +133,7 @@ export function MercuryProfileControls({
           disabled={busy}
           onValueChange={(value) => askEngine(value === 'mercury' ? 'mercury' : 'claude')}
         >
-          <SelectTrigger id={`mercury-engine-${profile.profileKey}`} size="sm" className="w-40">
+          <SelectTrigger id={engineId} size="sm" className="w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
