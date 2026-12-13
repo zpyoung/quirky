@@ -3,10 +3,8 @@
 // and it closes and lets the owner idle as soon as the answer is in.
 
 import type { MercuryOwnerLease } from '../mercury/mercury-owner-lease'
-import {
-  MercuryNativeConnection,
-  type MercuryOwnerOffers
-} from '../mercury/mercury-native-connection'
+import { MercuryNativeConnection } from '../mercury/mercury-native-connection'
+import type { MercuryOwnerOffers } from '../mercury/mercury-owner-offers'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 
 export type MercuryLearningOwner = {

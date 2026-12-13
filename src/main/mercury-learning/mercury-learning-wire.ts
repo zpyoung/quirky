@@ -17,7 +17,7 @@ import {
   type MercurySkillReview,
   type MercurySkillReviewSummary
 } from '../../shared/mercury-learning'
-import type { MercuryOwnerOffers } from '../mercury/mercury-native-connection'
+import type { MercuryOwnerOffers } from '../mercury/mercury-owner-offers'
 import { isRecord } from '../mercury/mercury-owner-control'
 
 export const MERCURY_MEMORY_NOTES_CONTRACT = 'memory-notes-v1'
