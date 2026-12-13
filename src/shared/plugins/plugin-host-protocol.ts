@@ -86,6 +86,7 @@ export const pluginWorkerCommandResultSchema = z.object({
 
 export const pluginWorkerEventAckSchema = z.object({
   type: z.literal('eventAck'),
+  failed: z.boolean().optional(),
   eventId: z.number().int().nonnegative()
 })
 

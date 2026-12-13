@@ -370,6 +370,13 @@ export class PluginWorkflowStore {
         ).run(data.reference, scope, data.operationId, data.digest)
         return this.proposal(scope, id())
       }
+      case 'delivered':
+        return Boolean(this.receipt(scope, 'session.completed', id()))
+      case 'acknowledge':
+        db.prepare(
+          "INSERT OR IGNORE INTO receipts VALUES(?,'session.completed',?,?,'applied',NULL,NULL)"
+        ).run(scope, id(), operationDigest(id()))
+        return null
       case 'owned':
         return Boolean(
           db
