@@ -8,6 +8,7 @@ import type { MercuryProfileTarget } from '../../shared/mercury-profiles'
 import { getMercuryRuntimeManager } from '../mercury/mercury-managed-runtime'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 import { getMercuryProfiles } from '../mercury/mercury-profiles-host'
+import { revokeMercuryProfileGrants } from '../mercury/mercury-session-service'
 import { mercurySlotFor } from '../mercury-supervisor/mercury-supervisor-startup'
 import { nativeLearningOwners } from './mercury-learning-owners'
 import { mercuryLearningSettings } from './mercury-learning-settings'
@@ -20,7 +21,8 @@ export type MercuryLearning = {
   skills: MercurySkillService
   /** The profile a target names on this host, or null when it doesn't run on Mercury here. */
   ref(target: MercuryProfileTarget): MercuryProfileRef | null
-  /** A changed opt-in reaches each of the profile's chats at its next bind. */
+  /** Turning an opt-in off takes the tool from the profile's open chats before this resolves;
+   *  turning one on reaches each chat at its next bind. */
   setOptIn(ref: MercuryProfileRef, optIn: MercuryLearningOptIn, enabled: boolean): Promise<void>
 }
 
@@ -38,7 +40,8 @@ export function getMercuryLearning(dataDirectory: string): MercuryLearning | nul
   const owners = nativeLearningOwners((ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref))
   const memory = new MercuryMemoryService({
     owners,
-    settings: mercuryLearningSettings(mercuryRoot)
+    settings: mercuryLearningSettings(mercuryRoot),
+    revokeGrants: revokeMercuryProfileGrants
   })
   const skills = new MercurySkillService({
     owners,

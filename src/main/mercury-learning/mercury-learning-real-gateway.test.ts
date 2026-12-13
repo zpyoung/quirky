@@ -7,11 +7,15 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { MercuryLearningOptIns } from '../../shared/mercury-learning'
+import {
+  MERCURY_LEARNING_OPT_IN_VALUES,
+  type MercuryLearningOptIns
+} from '../../shared/mercury-learning'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
 import type { MercuryChatBinder } from '../mercury/mercury-chat-contract'
-import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
+import { mercuryProfileKey, type MercuryProfileRef } from '../mercury/mercury-profile-store'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { MercurySessionClient } from '../mercury/mercury-session-client'
 import {
   startRealOwner,
   until,
@@ -19,7 +23,7 @@ import {
 } from '../mercury-tools/__fixtures__/real-gateway-owner'
 import { mercuryLearningTools } from './mercury-learning-grant'
 import { nativeLearningOwners } from './mercury-learning-owners'
-import { MercuryLearningSettings } from './mercury-learning-settings'
+import { mercuryLearningSettings, type MercuryLearningSettings } from './mercury-learning-settings'
 import { MercuryMemoryService } from './mercury-memory-service'
 import { MercurySkillShareJournal } from './mercury-skill-share-journal'
 import { MercurySkillService } from './mercury-skill-service'
@@ -84,7 +88,7 @@ async function turn(chat: MercuryChat, text: string): Promise<string> {
 function owners(env: Record<string, string> = {}) {
   const model = new FakeMercuryModel()
   let harness: RealOwnerHarness | null = null
-  const optIns = new Map<string, MercuryLearningOptIns>()
+  let clients: { profileKey: string; client: MercurySessionClient }[] = []
 
   beforeAll(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -107,11 +111,19 @@ function owners(env: Record<string, string> = {}) {
     return harness
   }
   const learningOwners = nativeLearningOwners((ref) => started().acquire(ref))
+  const settings = (): MercuryLearningSettings =>
+    mercuryLearningSettings(join(started().root, 'learning'))
+  // the opened clients stand in for the host's session service, which this harness doesn't run
+  const revokeGrants = async (ref: MercuryProfileRef, reason: string): Promise<void> => {
+    const profileKey = mercuryProfileKey(ref)
+    await Promise.all(
+      clients
+        .filter((entry) => entry.profileKey === profileKey)
+        .map((entry) => entry.client.revokeAllGrants(reason))
+    )
+  }
   const memory = (): MercuryMemoryService =>
-    new MercuryMemoryService({
-      owners: learningOwners,
-      settings: new MercuryLearningSettings(join(started().root, 'learning'))
-    })
+    new MercuryMemoryService({ owners: learningOwners, settings: settings(), revokeGrants })
   const skills = (): MercurySkillService =>
     new MercurySkillService({
       owners: learningOwners,
@@ -120,13 +132,24 @@ function owners(env: Record<string, string> = {}) {
   const key = (ref: MercuryProfileRef): string => (ref.role === 'bot' ? ref.botId : 'avatar')
 
   async function chat(ref: MercuryProfileRef, name: string, grant: MercuryLearningOptIns) {
-    optIns.set(key(ref), grant)
-    const service = started().service(binder((bound) => optIns.get(key(bound)) ?? NONE))
+    const profileKey = mercuryProfileKey(ref)
+    for (const optIn of MERCURY_LEARNING_OPT_IN_VALUES) {
+      await settings().set(profileKey, optIn, grant[optIn])
+    }
+    const service = started().service(
+      binder((bound) => settings().optInsNow(mercuryProfileKey(bound)))
+    )
     const client = await service.client(ref)
+    clients.push({ profileKey, client })
     return client.chat(`${key(ref)}-${name}`, { title: name, cwd: started().workspace })
   }
 
-  return { model, started, memory, skills, chat }
+  async function restart(): Promise<void> {
+    clients = []
+    await started().restart()
+  }
+
+  return { model, started, restart, memory, skills, chat }
 }
 
 describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', () => {
@@ -144,7 +167,7 @@ describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', ()
       ['Favorite color is teal', 'agent', avatar.sessionId]
     ])
 
-    await real.started().restart()
+    await real.restart()
     const recalled = await real.chat(AVATAR, 'recall', NONE)
     await turn(recalled, '[[mq:hello]] what is my favorite color')
     expect(real.model.forScenario('hello').at(-1)?.userText).toContain('Favorite color is teal')
@@ -193,13 +216,40 @@ describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', ()
     await turn(chat, '[[mq:hello]] after forgetting')
     expect(recalled()).not.toContain('navy')
 
-    await real.started().restart()
+    await real.restart()
     const after = await real.chat(AVATAR, 'forgotten', NONE)
     await turn(after, '[[mq:hello]] once more')
     expect(recalled()).not.toContain('navy')
     expect((await real.memory().list(AVATAR, scope)).entries).toEqual([])
     const exported = await real.memory().exportNotes(AVATAR)
     expect(exported.scopes.flatMap((entry) => entry.entries)).toEqual([])
+  }, 300_000)
+
+  it('takes note writes back from an open chat as you opt out, and leaves the bot its own', async () => {
+    const write = (scenario: string, content: string): void =>
+      real.model.scriptToolCall(scenario, 'memory', {
+        target: 'user',
+        operations: [{ action: 'add', content }]
+      })
+    const texts = async (ref: MercuryProfileRef): Promise<string[]> =>
+      (await real.memory().list(ref, { target: 'user' })).entries.map((entry) => entry.text)
+    write('tea', 'Prefers tea')
+    write('coffee', 'Prefers coffee')
+    const avatar = await real.chat(AVATAR, 'opt-out', { ...NONE, noteWrites: true })
+    const bot = await real.chat(BOT, 'opt-out', { ...NONE, noteWrites: true })
+    await turn(avatar, '[[mq:tea]] remember tea')
+    expect(await texts(AVATAR)).toContain('Prefers tea')
+
+    await real.memory().setOptIn(AVATAR, 'noteWrites', false)
+    await turn(avatar, '[[mq:coffee]] remember coffee')
+    expect(real.model.forScenario('coffee').at(0)?.tools).not.toContain('memory')
+    expect(await texts(AVATAR)).not.toContain('Prefers coffee')
+
+    await turn(bot, '[[mq:coffee]] remember coffee')
+    expect(real.model.forScenario('coffee').at(-1)?.tools ?? []).toEqual(
+      expect.arrayContaining(['memory'])
+    )
+    expect(await texts(BOT)).toContain('Prefers coffee')
   }, 300_000)
 
   it('drafts a skill, takes your replacement, refuses the stale draft, runs the approved one and restores it', async () => {

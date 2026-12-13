@@ -36,7 +36,7 @@ export function mercuryLearningTools(optIns: MercuryLearningOptIns): MercuryTool
   ]
 }
 
-/** Adds your opt-ins to every bind the tool bridge plans; a toggle applies at the chat's next bind. */
+/** Adds your opt-ins to every bind the tool bridge plans, including the rebind after a revoke. */
 export function bindMercuryLearningGrants(dataDirectory: string): void {
   const settings = mercuryLearningSettings(join(dataDirectory, 'mercury'))
   bindMercuryGrantContributor((ref) =>
