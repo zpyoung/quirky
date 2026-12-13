@@ -87,8 +87,10 @@ export class BotVerbRunner {
       botName: (botId) => store.getBot(botId)?.name ?? 'A bot',
       ownsTarget: (botId, target) => store.ownsTarget(botId, target),
       touchTarget: (botId, target) => store.touchTarget(botId, target),
-      recordWorker: (sessionId, hostId, params, result) =>
-        recordBotWorkerLaunch(this.runtime, sessionId, hostId, params, result, this.now()),
+      recordWorker: (sessionId, hostId, params, result, launchProof) =>
+        recordBotWorkerLaunch(this.runtime, sessionId, hostId, params, result, this.now(), {
+          launchProof
+        }),
       ...(this.channels === undefined ? {} : { prepareGmailSend: this.channels.prepareGmailSend }),
       ...(this.prs === undefined ? {} : { prs: this.prs }),
       run: (verb, args, role) => this.runBotVerb(verb, args, role)

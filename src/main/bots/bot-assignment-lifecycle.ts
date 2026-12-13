@@ -23,7 +23,10 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
    * reuses an older attempt's session or pane takes that worker over, so its stop is withdrawn;
    * the attempt fence alone keeps the old attempt's results out.
    */
-  linkWorker(worker: BotWorker, launchHandle: string | null, launcherSessionId: string): void {
+  linkWorker(
+    worker: BotWorker,
+    launch: { launchHandle: string | null; launcherSessionId: string; launchProof: string | null }
+  ): void {
     if (worker.itemId === null) {
       return
     }
@@ -58,8 +61,9 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
           kind: worker.sessionId === null ? 'terminal' : 'structured',
           sessionId: worker.sessionId,
           worktreeId: worker.worktreeId,
-          launchHandle,
-          launcherSessionId,
+          launchHandle: launch.launchHandle,
+          launcherSessionId: launch.launcherSessionId,
+          launchProof: launch.launchProof,
           claimToken: null,
           ptyId: null,
           agent: worker.agent,

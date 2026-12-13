@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { writeDurableSecureJsonFile } from '../../shared/secure-file'
@@ -54,6 +54,8 @@ export type AgentWorkerClaimRefusal =
   | 'wrong-caller'
   | 'retired'
   | 'stale-attempt'
+  | 'launch-unbound'
+  | 'launch-proof-mismatch'
 
 export class AgentWorkerClaimRefused extends Error {
   constructor(readonly reason: AgentWorkerClaimRefusal) {
@@ -64,6 +66,26 @@ export class AgentWorkerClaimRefused extends Error {
 function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex')
 }
+
+/** The hash a launch's `workerOrigin` commits to for this proof. */
+export function workerLaunchProofHash(proof: string): string {
+  return hashToken(proof)
+}
+
+function proofMatches(proof: string | null, proofHash: string): boolean {
+  if (proof === null) {
+    return false
+  }
+  const presented = Buffer.from(hashToken(proof), 'hex')
+  const expected = Buffer.from(proofHash, 'hex')
+  return presented.length === expected.length && timingSafeEqual(presented, expected)
+}
+
+/**
+ * What a claim presents besides its caller: the launch proof, and whether this caller must have
+ * one. A caller the host can tell apart only as a device, not as the session behind it, must.
+ */
+export type AgentWorkerClaimPresentation = { launchProof: string | null; requireBound: boolean }
 
 /** Which launch a claim asks for: the session id, or the terminal handle `agent.launch` returned. */
 export type AgentWorkerLaunchRef =
@@ -83,7 +105,7 @@ function launchKey(launch: AgentWorkerLaunchRef): string {
 export class AgentWorkerClaims {
   private readonly launches = new Map<
     string,
-    { callerKey: string; at: number; agent: TuiAgent | null }
+    { callerKey: string; at: number; agent: TuiAgent | null; proofHash: string | null }
   >()
   private claims: AgentWorkerClaim[] | null = null
 
@@ -92,25 +114,36 @@ export class AgentWorkerClaims {
     private readonly now: () => number = Date.now
   ) {}
 
-  /** Called by `agent.launch` on this host for every worker it started. */
-  noteLaunch(callerKey: string, launch: AgentWorkerLaunch): void {
+  /**
+   * Called by `agent.launch` on this host for every worker it started. The first record of a
+   * launch stands: a replay of it, by anyone, never rebinds it to another proof. True when the
+   * launch is bound to `proofHash`, so the caller may be told its origin was recorded.
+   */
+  noteLaunch(callerKey: string, launch: AgentWorkerLaunch, proofHash: string | null): boolean {
     const at = this.now()
     for (const [key, seen] of this.launches) {
       if (at - seen.at > LAUNCH_CLAIM_WINDOW_MS) {
         this.launches.delete(key)
       }
     }
+    const existing = this.launches.get(launchKey(launch))
+    if (existing !== undefined) {
+      return proofHash !== null && existing.proofHash === proofHash
+    }
     this.launches.set(launchKey(launch), {
       callerKey,
       at,
-      agent: launch.kind === 'terminal' ? launch.agent : null
+      agent: launch.kind === 'terminal' ? launch.agent : null,
+      proofHash
     })
+    return proofHash !== null
   }
 
   /**
    * Claims a worker for one assignment attempt: only the caller that launched it, only within the
-   * window, and only once proven to be the process now running. A later attempt of the same
-   * assignment by the same caller takes the claim over; anyone else is refused.
+   * window, only with the proof its launch was bound to, and only once proven to be the process
+   * now running. A later attempt of the same assignment by the same caller takes the claim over;
+   * anyone else is refused.
    */
   claim(
     callerKey: string,
@@ -119,14 +152,12 @@ export class AgentWorkerClaims {
     proof: Pick<
       AgentWorkerClaim,
       'runtimeFence' | 'ptyId' | 'incarnationId' | 'worktreeId' | 'agentSeen'
-    >
+    >,
+    presented: AgentWorkerClaimPresentation
   ): string {
+    this.assertClaimable(callerKey, launch, presented)
     const seen = this.launches.get(launchKey(launch))
-    if (
-      seen === undefined ||
-      seen.callerKey !== callerKey ||
-      this.now() - seen.at > LAUNCH_CLAIM_WINDOW_MS
-    ) {
+    if (seen === undefined) {
       throw new AgentWorkerClaimRefused('not-launched-by-caller')
     }
     const same = (claim: AgentWorkerClaim): boolean =>
@@ -166,6 +197,33 @@ export class AgentWorkerClaims {
     this.save(next)
     this.launches.delete(launchKey(launch))
     return token
+  }
+
+  /**
+   * Refuses a claim that isn't this caller's to make, before anything about the process is read:
+   * a launch someone else made or one past its window, a bound launch without its proof, and an
+   * unbound launch from a caller that must bind.
+   */
+  assertClaimable(
+    callerKey: string,
+    launch: AgentWorkerLaunchRef,
+    presented: AgentWorkerClaimPresentation
+  ): void {
+    const seen = this.launches.get(launchKey(launch))
+    if (
+      seen === undefined ||
+      seen.callerKey !== callerKey ||
+      this.now() - seen.at > LAUNCH_CLAIM_WINDOW_MS
+    ) {
+      throw new AgentWorkerClaimRefused('not-launched-by-caller')
+    }
+    if (seen.proofHash !== null) {
+      if (!proofMatches(presented.launchProof, seen.proofHash)) {
+        throw new AgentWorkerClaimRefused('launch-proof-mismatch')
+      }
+    } else if (presented.requireBound || presented.launchProof !== null) {
+      throw new AgentWorkerClaimRefused('launch-unbound')
+    }
   }
 
   /** The active claim behind `token`, for exactly this caller and assignment attempt. */

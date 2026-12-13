@@ -70,9 +70,15 @@ token. `agent.launch` notes each launch on its own host, keyed by the caller tha
 minutes, `agent.workerClaim` lets that same caller, and no other, claim the worker for one
 assignment attempt. The host proves the process when it is claimed and pins it: a structured
 chat's lease generation, or a terminal's PTY id and incarnation. It stores the claim beside its
-profile data and returns a token. On this host the caller is the bot session itself; a paired
-host sees the desktop device that sent the launch. `agent.workerState` and `agent.workerStop` act only on a token
-from the same caller and the same assignment attempt:
+profile data and returns a token. On this host the caller is the bot session itself. A paired
+host sees only the desktop device, and one desktop can run several bots, so a device alone never
+proves which bot owns a launch. For a bot's launch on a paired host the desktop mints a fresh
+secret, keeps it on that bot's assignment link only, and sends its sha256 as `workerOrigin` with
+`agent.launch`. The host records that hash with the launch (the first record of a launch stands,
+so a replay never rebinds it) and echoes it on the result. The claim must present the secret as
+`launchProof`, and a paired caller's claim on a launch without a recorded hash is refused.
+`agent.workerState` and `agent.workerStop` act only on a token from the same caller and the same
+assignment attempt:
 
 | Refused                    | When                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------- |
@@ -80,6 +86,8 @@ from the same caller and the same assignment attempt:
 | `wrong-caller`             | Another bot session or paired device presents the token                               |
 | `stale-attempt`, `retired` | An older attempt, or a claim whose worker was stopped, proven gone or taken over      |
 | `claimed-elsewhere`        | Another assignment, or a newer attempt, already holds the worker                      |
+| `launch-proof-mismatch`    | The launch was bound to another proof: another bot on the same desktop, or a guess    |
+| `launch-unbound`           | A paired caller claims a launch no proof was bound to, such as a person's own launch  |
 
 | Host proves                                                                                                                                                                                                                | Reads as                                     |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
@@ -131,5 +139,9 @@ Assignment wakes carry the assignment id and budget on the trigger for metered d
 Older hosts don't have `bots.assignments`, `bots.assign` or `bots.assignmentAction`; the desktop,
 workstream panel and phone hide the section when the read fails. A paired host without
 `agent.workerClaim`, `agent.workerState` and `agent.workerStop` proves nothing about its workers, so they read as
-unverifiable and are never stopped on a guess. A build at schema 8 opens a
+unverifiable and are never stopped on a guess. A host that predates launch proofs strips
+`workerOrigin` without an echo. The desktop then keeps no proof for that launch and refuses its
+claim itself (`launch-unbound`) without asking the host, so no claim ever rests on the device
+alone. A desktop that predates launch proofs sends none, and a current host refuses its paired
+claims the same way. A build at schema 8 opens a
 schema 9 store read-only.

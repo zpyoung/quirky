@@ -131,11 +131,11 @@ function worker(paneKey: string, sessionId: string | null, itemId: string): BotW
 /** A worker the lead launched from an assignment's item chat, live on the fixture host. */
 function launchWorker(paneKey: string, sessionId: string | null, row: BotAssignmentRow): void {
   panes.set(paneKey, { state: 'live', ptyId: sessionId === null ? `pty-${paneKey}` : null })
-  assignments.linkWorker(
-    worker(paneKey, sessionId, row.itemId),
-    `term_${paneKey}`,
-    'bot-session-lead'
-  )
+  assignments.linkWorker(worker(paneKey, sessionId, row.itemId), {
+    launchHandle: `term_${paneKey}`,
+    launcherSessionId: 'bot-session-lead',
+    launchProof: null
+  })
 }
 
 /** The grants the lead's Mercury chat on `row`'s item would be bound with now. */

@@ -1,8 +1,10 @@
 /**
  * Worker claims on a real execution host: two paired desktops and the host's own CLI, real PTYs
- * from fake agents, and a serve restart. Only the device that launched a worker can claim, read
- * or stop it; the stop takes exactly that process and the sibling keeps answering. Each fake
- * reports its own start, input and exit to a ledger file, so readiness never rests on rendering.
+ * from fake agents, and a serve restart. Only the device that launched a worker, holding the proof
+ * that launch was bound to, can claim, read or stop it, so two bots behind one desktop stay apart;
+ * the stop takes exactly that process and the sibling keeps answering. An older host that drops
+ * the binding gets no claim at all. Each fake reports its own start, input and exit to a ledger
+ * file, so readiness never rests on rendering.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
@@ -15,9 +17,18 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import type { RuntimeClient } from '../../src/cli/runtime/client'
+import { assignmentWorkerControl } from '../../src/main/bots/bot-assignment-worker-stop'
+import type { BotAssignmentWorkerLink } from '../../src/main/bots/bot-assignment-worker-rows'
+import {
+  boundBotWorkerLaunchProof,
+  mintBotWorkerLaunchBinding,
+  type BotWorkerLaunchBinding
+} from '../../src/main/bots/bot-worker-launch-proof'
+import type { AvatarRpcPort } from '../../src/main/avatar/avatar-rpc-port'
 import type { AgentLaunchResult } from '../../src/shared/agent-launch-intent'
 import type { BotWorkerProbe, BotWorkerStopOutcome } from '../../src/shared/bots/bot-worker-control'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../src/shared/electron-remote-runtime-client-capabilities'
@@ -32,7 +43,10 @@ import { sendRemoteRuntimeRequest } from '../../src/shared/remote-runtime-client
 import type { RuntimeTerminalListResult } from '../../src/shared/runtime-terminal-contracts'
 import type { RuntimeWorktreePsSummary } from '../../src/shared/runtime-worktree-contracts'
 import { expect, test } from './helpers/quirky-app'
-import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
+import {
+  launchHeadlessPairedRuntimeHost,
+  type HeadlessPairedRuntimeHost
+} from './helpers/headless-paired-runtime-host'
 import { readFreshTerminalInventory } from './helpers/terminal-inventory-observation'
 
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'quirky-worker-claims-'))
@@ -204,6 +218,37 @@ async function output(client: RuntimeClient, handle: string): Promise<string> {
   return read.result.terminal.tail.join('\n')
 }
 
+async function claimRefusal(call: Call, params: unknown): Promise<string> {
+  const answer = await must<{ refused?: string }>(call, 'agent.workerClaim', params)
+  return answer.refused ?? 'claimed'
+}
+
+type BoundWorker = { handle: string; pid: number; proof: string; binding: BotWorkerLaunchBinding }
+
+/** Launches a worker as one bot would: bound to a fresh secret, which the host must echo. */
+async function launchBoundWorker(
+  host: HeadlessPairedRuntimeHost,
+  call: Call,
+  params: Record<string, unknown>,
+  tag: string,
+  binding = mintBotWorkerLaunchBinding()
+): Promise<BoundWorker> {
+  const launched = await test.step(`setup: launch ${tag}`, () =>
+    must<AgentLaunchResult>(call, 'agent.launch', { ...params, workerOrigin: binding.origin }))
+  if (launched.outcome.kind !== 'terminal') {
+    throw new Error(`expected a terminal worker, got ${launched.outcome.kind}`)
+  }
+  const handle = launched.outcome.handle
+  const ready = await test.step(`readiness: ${tag} process starts`, () =>
+    started(tag, () => output(host.client, handle)))
+  return {
+    handle,
+    pid: ready.pid,
+    proof: boundBotWorkerLaunchProof(binding, launched) ?? '',
+    binding
+  }
+}
+
 test('only the launching paired device claims, reads and stops its worker, across a restart', async ({
   testRepoPath
 }) => {
@@ -238,17 +283,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
     const older = await lead.bare('agent.launch', launchParams('tag-older'))
     expect(older.ok ? 'launched' : older.message).toContain('agent_launch_unsupported')
 
-    const launchWorker = async (tag: string): Promise<{ handle: string; pid: number }> => {
-      const launched = await test.step(`setup: launch ${tag}`, () =>
-        must<AgentLaunchResult>(lead.call, 'agent.launch', launchParams(tag)))
-      if (launched.outcome.kind !== 'terminal') {
-        throw new Error(`expected a terminal worker, got ${launched.outcome.kind}`)
-      }
-      const handle = launched.outcome.handle
-      const ready = await test.step(`readiness: ${tag} process starts`, () =>
-        started(tag, () => output(host.client, handle)))
-      return { handle, pid: ready.pid }
-    }
+    const launchWorker = (tag: string) => launchBoundWorker(host, lead.call, launchParams(tag), tag)
     const siblingHandle = (
       await test.step('setup: create the sibling terminal', () =>
         host.client.call<{ terminal: { handle: string } }>('terminal.create', {
@@ -265,30 +300,31 @@ test('only the launching paired device claims, reads and stops its worker, acros
       ).pid
     }
     const worker = await launchWorker('tag-worker')
+    expect(worker.proof, 'the host echoed the bound launch origin').not.toBe('')
     expect(ledger().some((line) => line.tag === 'tag-older')).toBe(false)
 
-    const claimParams = (handle: string, attempt = 1) => ({
+    const claimParams = (handle: string, launchProof: string | null, attempt = 1) => ({
       assignmentId: 'basg_e2e_fix',
       attempt,
+      ...(launchProof === null ? {} : { launchProof }),
       worker: { kind: 'terminal', launchHandle: handle }
     })
-    const refusedClaim = async (call: Call, handle: string) => {
-      const answer = await must<{ refused?: string }>(
-        call,
-        'agent.workerClaim',
-        claimParams(handle)
-      )
-      return answer.refused ?? 'claimed'
-    }
+    const refusedClaim = (call: Call, handle: string, launchProof: string | null) =>
+      claimRefusal(call, claimParams(handle, launchProof))
     // another paired desktop and the host's own CLI never launched it; nobody launched the sibling
-    expect(await refusedClaim(other.call, worker.handle)).toBe('not-launched-by-caller')
-    expect(await refusedClaim(cli, worker.handle)).toBe('not-launched-by-caller')
-    expect(await refusedClaim(lead.call, sibling.handle)).toBe('not-launched-by-caller')
+    // even holding the launch's proof
+    expect(await refusedClaim(other.call, worker.handle, worker.proof)).toBe(
+      'not-launched-by-caller'
+    )
+    expect(await refusedClaim(cli, worker.handle, worker.proof)).toBe('not-launched-by-caller')
+    expect(await refusedClaim(lead.call, sibling.handle, worker.proof)).toBe(
+      'not-launched-by-caller'
+    )
 
     const claimed = await must<{ claim: string; ptyId: string }>(
       lead.call,
       'agent.workerClaim',
-      claimParams(worker.handle)
+      claimParams(worker.handle, worker.proof)
     )
     expect(claimed.claim.length).toBeGreaterThan(16)
     const control = (claim: string, attempt = 1) => ({
@@ -339,7 +375,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
       reason: 'wrong-caller'
     })
     expect(['not-launched-by-caller', 'unproven']).toContain(
-      await refusedClaim(lead.call, unclaimed.handle)
+      await refusedClaim(lead.call, unclaimed.handle, unclaimed.proof)
     )
 
     expect(await stop(lead.call, claimed.claim)).toEqual({ state: 'stopped' })
@@ -382,7 +418,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
     // a worker that ends on its own is proven gone by the PTY controller, not inferred
     const finishing = await launchWorker('tag-finishing')
     const finishingClaim = await must<{ claim: string }>(lead.call, 'agent.workerClaim', {
-      ...claimParams(finishing.handle),
+      ...claimParams(finishing.handle, finishing.proof),
       assignmentId: 'basg_e2e_done'
     })
     await host.client.call('terminal.send', {
@@ -405,6 +441,211 @@ test('only the launching paired device claims, reads and stops its worker, acros
       )
       .toEqual({ state: 'exited', reason: 'agent-exited' })
     expect(alive(sibling.pid)).toBe(true)
+  } finally {
+    await host.dispose()
+  }
+})
+
+const PAIRED_HOST = 'runtime:e2e-paired-host'
+const HOST_SETTINGS = { agentCmdOverrides: { claude: fakeWorker }, disabledTuiAgents: [] }
+
+async function hostWorkspace(host: HeadlessPairedRuntimeHost, repoPath: string): Promise<string> {
+  await host.client.call('repo.add', { path: repoPath, kind: 'git' })
+  const { worktrees } = (
+    await host.client.call<{ worktrees: RuntimeWorktreePsSummary[] }>('worktree.ps', {
+      limit: 1_000
+    })
+  ).result
+  const worktreeId = worktrees.find((row) => row.path === repoPath)?.worktreeId ?? ''
+  expect(worktreeId, 'the host lists the repo workspace').not.toBe('')
+  return worktreeId
+}
+
+const terminalLaunch = (worktreeId: string, tag: string) => ({
+  agent: 'claude',
+  surface: 'terminal',
+  target: { kind: 'existing', worktree: `id:${worktreeId}` },
+  presentation: 'background',
+  agentArgs: tag
+})
+
+const claimOf = (handle: string, launchProof: string | null, assignmentId = 'basg_e2e_a') => ({
+  assignmentId,
+  attempt: 1,
+  ...(launchProof === null ? {} : { launchProof }),
+  worker: { kind: 'terminal', launchHandle: handle }
+})
+
+/** The desktop's real worker control, over one paired connection, counting what it asks. */
+function desktopControl(call: Call) {
+  const asked: string[] = []
+  const rpc: AvatarRpcPort = {
+    call: async (_hostId, method, params) => {
+      asked.push(method)
+      const answer = await call(method, params)
+      if (!answer.ok) {
+        throw new Error(`${answer.code}: ${answer.message}`)
+      }
+      return answer.result
+    },
+    isPairedHost: () => true,
+    pairedHostIds: () => [PAIRED_HOST]
+  }
+  return { control: assignmentWorkerControl(rpc), asked }
+}
+
+/** An assignment's link to a worker as the desktop stores it, on the paired host. */
+function linkTo(
+  worker: { handle: string; proof: string },
+  assignmentId: string,
+  worktreeId: string,
+  launcherSessionId: string
+): BotAssignmentWorkerLink {
+  return {
+    assignmentId,
+    attempt: 1,
+    hostId: PAIRED_HOST,
+    paneKey: `pane-${assignmentId}`,
+    kind: 'terminal',
+    sessionId: null,
+    worktreeId,
+    launchHandle: worker.handle,
+    launcherSessionId,
+    launchProof: worker.proof === '' ? null : worker.proof,
+    claimToken: null,
+    ptyId: null,
+    agent: 'claude',
+    state: 'live',
+    reason: null,
+    stopAttempts: 0,
+    linkedAt: Date.now()
+  }
+}
+
+test('two bots behind one paired desktop each claim, read and stop only their own worker', async ({
+  testRepoPath
+}) => {
+  test.setTimeout(300_000)
+  const host = await launchHeadlessPairedRuntimeHost({
+    pinnedServePort: true,
+    initialSettings: HOST_SETTINGS
+  })
+  try {
+    const worktreeId = await hostWorkspace(host, testRepoPath)
+    const desktop = await pairDesktop(host.client)
+    const launch = (tag: string) => terminalLaunch(worktreeId, tag)
+    const botA = await launchBoundWorker(host, desktop.call, launch('tag-bot-a'), 'tag-bot-a')
+    const botB = await launchBoundWorker(host, desktop.call, launch('tag-bot-b'), 'tag-bot-b')
+    expect([botA.proof, botB.proof].map(Boolean)).toEqual([true, true])
+
+    // before any claim: bot B's proof, the device's word alone, or a guess get nothing of A's
+    for (const proof of [botB.proof, null, randomBytes(32).toString('base64url')]) {
+      expect(await claimRefusal(desktop.call, claimOf(botA.handle, proof))).toBe(
+        'launch-proof-mismatch'
+      )
+    }
+
+    // a person's own launch from the desktop still runs, and no bot can claim it from there
+    const user = await must<AgentLaunchResult>(desktop.call, 'agent.launch', launch('tag-user'))
+    expect(user.workerOrigin).toBeUndefined()
+    const userHandle = user.outcome.kind === 'terminal' ? user.outcome.handle : ''
+    const userPid = (await started('tag-user', () => output(host.client, userHandle))).pid
+    for (const proof of [botA.proof, null]) {
+      expect(await claimRefusal(desktop.call, claimOf(userHandle, proof))).toBe('launch-unbound')
+    }
+
+    // a replay of a bound launch answers the first launch; under another proof it is refused
+    const operationId = `${Date.now()}-${randomBytes(16).toString('hex')}`
+    const replayParams = { ...launch('tag-replayed'), operationId }
+    const replayed = await launchBoundWorker(host, desktop.call, replayParams, 'tag-replayed')
+    const rebind = await desktop.call('agent.launch', {
+      ...replayParams,
+      workerOrigin: mintBotWorkerLaunchBinding().origin
+    })
+    expect(rebind.ok, 'a replay naming another proof is not this launch').toBe(false)
+    const again = await must<AgentLaunchResult>(desktop.call, 'agent.launch', {
+      ...replayParams,
+      workerOrigin: replayed.binding.origin
+    })
+    expect(boundBotWorkerLaunchProof(replayed.binding, again)).toBe(replayed.proof)
+    expect(
+      ledger().filter((line) => line.tag === 'tag-replayed' && line.event === 'ready')
+    ).toHaveLength(1)
+
+    // the desktop's own control: B's record pointed at A's launch is refused before any claim
+    const { control } = desktopControl(desktop.call)
+    const linkA = linkTo(botA, 'basg_e2e_a', worktreeId, 'bot-session-a')
+    const linkB = linkTo(botB, 'basg_e2e_b', worktreeId, 'bot-session-b')
+    expect(await control.claim({ ...linkB, launchHandle: botA.handle })).toEqual({
+      refused: 'launch-proof-mismatch'
+    })
+    const claimA = await control.claim(linkA)
+    const claimB = await control.claim(linkB)
+    if (!('claim' in claimA) || !('claim' in claimB)) {
+      throw new Error(`each bot claims its own worker: ${JSON.stringify([claimA, claimB])}`)
+    }
+    // a replayed claim never mints a second one
+    expect(await control.claim(linkA)).toEqual({ refused: 'not-launched-by-caller' })
+    const heldA = { ...linkA, claimToken: claimA.claim }
+    const heldB = { ...linkB, claimToken: claimB.claim }
+    expect(await control.probe(heldA)).toEqual({ state: 'live', ptyId: claimA.ptyId })
+    // B's claim names B's assignment, so it can neither read nor stop A's worker
+    expect(await control.probe({ ...heldA, claimToken: claimB.claim })).toEqual({
+      state: 'unverifiable',
+      reason: 'stale-attempt'
+    })
+    expect(await control.stop({ ...heldA, claimToken: claimB.claim })).toEqual({
+      state: 'refused',
+      reason: 'stale-attempt'
+    })
+
+    // a serve restart drops every connection; each claim still names its own worker after it
+    await host.restartServeProcess()
+    await expect
+      .poll(async () => (await control.probe(heldB)).state, { timeout: 60_000 })
+      .toBe('live')
+    expect(await control.stop(heldA)).toEqual({ state: 'stopped' })
+    await expect.poll(() => alive(botA.pid), { timeout: 30_000 }).toBe(false)
+    expect([botB.pid, userPid, replayed.pid].map(alive)).toEqual([true, true, true])
+    expect(await control.probe(heldB)).toEqual({ state: 'live', ptyId: claimB.ptyId })
+  } finally {
+    await host.dispose()
+  }
+})
+
+test('an older paired host that drops the launch binding gets no claim from the desktop', async ({
+  testRepoPath
+}) => {
+  test.setTimeout(240_000)
+  // the serve process copies this env at launch; nothing after the launch reads it
+  process.env.QUIRKY_E2E_OLDER_WORKER_LAUNCH_HOST = '1'
+  let host: HeadlessPairedRuntimeHost
+  try {
+    host = await launchHeadlessPairedRuntimeHost({ initialSettings: HOST_SETTINGS })
+  } finally {
+    delete process.env.QUIRKY_E2E_OLDER_WORKER_LAUNCH_HOST
+  }
+  try {
+    const worktreeId = await hostWorkspace(host, testRepoPath)
+    const desktop = await pairDesktop(host.client)
+    const older = await launchBoundWorker(
+      host,
+      desktop.call,
+      terminalLaunch(worktreeId, 'tag-older-host'),
+      'tag-older-host'
+    )
+    expect(older.proof, 'an older host echoes no launch origin').toBe('')
+
+    const { control, asked } = desktopControl(desktop.call)
+    expect(await control.claim(linkTo(older, 'basg_e2e_older', worktreeId, 'bot-a'))).toEqual({
+      refused: 'launch-unbound'
+    })
+    expect(asked, 'the desktop never asks an unbound host for a claim').toEqual([])
+    // and the device's word alone gets nothing from the host either
+    expect(await claimRefusal(desktop.call, claimOf(older.handle, null, 'basg_e2e_older'))).toBe(
+      'launch-unbound'
+    )
+    expect(alive(older.pid)).toBe(true)
   } finally {
     await host.dispose()
   }

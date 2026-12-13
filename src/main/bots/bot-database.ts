@@ -329,6 +329,7 @@ CREATE TABLE bot_assignment_workers (
   worktree_id TEXT NOT NULL,
   launch_handle TEXT NULL,
   launcher_session_id TEXT NULL,
+  launch_proof TEXT NULL,
   claim_token TEXT NULL,
   pty_id TEXT NULL,
   agent TEXT NOT NULL,
