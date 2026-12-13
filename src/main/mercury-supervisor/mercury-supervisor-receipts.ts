@@ -24,18 +24,6 @@ export function mercurySubmissionIdFor(clientMessageId: string): string {
   return `quirky-submit-${identity}`
 }
 
-/** Sends the profile's one-turn gate refused before submitting, by host message id. */
-const busy = new Set<string>()
-
-export function noteMercuryTurnBusy(clientMessageId: string): void {
-  busy.add(clientMessageId)
-}
-
-/** Whether the gate refused this send because another turn was open; asked once per send. */
-export function takeMercuryTurnBusy(clientMessageId: string): boolean {
-  return busy.delete(clientMessageId)
-}
-
 export function bindMercuryAdmissionLookup(next: AdmissionLookup | null): void {
   lookup = next
 }

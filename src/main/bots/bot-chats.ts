@@ -378,9 +378,6 @@ export class BotChats {
       if (fence?.isCurrent() === false) {
         return dropped('review-fence')
       }
-      if (sent === 'busy') {
-        return { kind: 'refused', reason: 'mercury-turn-busy' }
-      }
       if (sent) {
         const touched: BotChat = {
           ...(this.store.getChat(existing.id) ?? existing),

@@ -22,15 +22,14 @@ export type BotChatLauncher = {
     origin?: MercuryDispatchOrigin
   }): Promise<{ tabId: string | null }>
   /** A host turn into a running or idle chat, queued behind its current turn. A retry under the
-   *  same `operationId` is answered from the host's record instead of being sent again. `busy`:
-   *  the Mercury profile's one-turn gate refused it before anything was submitted. */
+   *  same `operationId` is answered from the host's record instead of being sent again. */
   send(
     sessionId: string,
     text: string,
     beforeRun?: () => void,
     operationId?: string,
     origin?: MercuryDispatchOrigin
-  ): Promise<boolean | 'busy'>
+  ): Promise<boolean>
   /** What the host, and Mercury for a Mercury chat, can prove about one send; null asks about the
    *  chat's first prompt. Absent, every interrupted send is held as unknown. */
   receipt?(

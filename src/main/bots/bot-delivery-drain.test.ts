@@ -34,7 +34,7 @@ function botDefinition(id: string, patch: Partial<BotDefinition> = {}): BotDefin
   }
 }
 
-type Behavior = 'ok' | 'reject' | 'hang' | 'admit-then-hang' | 'busy'
+type Behavior = 'ok' | 'reject' | 'hang' | 'admit-then-hang'
 
 /**
  * A deterministic host: it records each chat it launched and each send it took, as the host's
@@ -87,9 +87,6 @@ class FakeHost {
         const bot = this.launched.get(sessionId)
         if (bot === undefined) {
           return false
-        }
-        if (this.behavior.get(bot) === 'busy') {
-          return 'busy' as const
         }
         if (op !== undefined) {
           this.sentOps.add(op)
@@ -693,46 +690,6 @@ describe('Mercury admission', () => {
       { state: 'retry', attempts: 0, reason: 'refused:unmetered' }
     ])
     expect(host.launched.size).toBe(0)
-  })
-
-  it('gives the attempt back when the profile’s one turn is busy, and sends once it ends', async () => {
-    const runtime = makeRuntime()
-    const pass = scheduler(runtime)
-    addBot(botDefinition('bot-a'))
-    const home = await runtime.deliver({
-      botId: 'bot-a',
-      kind: 'home',
-      title: 'Home',
-      askedBy: 'owner',
-      text: 'Start'
-    })
-    store.saveWait({
-      id: 'w-home',
-      botId: 'bot-a',
-      itemId: null,
-      chatId: home?.id ?? null,
-      kind: 'reminder',
-      note: 'Follow up',
-      dueAt: now,
-      expiryOnly: false,
-      state: 'pending',
-      createdAt: now,
-      firedAt: null
-    })
-    host.behavior.set('bot-a', 'busy')
-    await pass.tick()
-    const [held] = runtime.deliveries.list('bot-a')
-    expect(held).toMatchObject({
-      state: 'retry',
-      attempts: 0,
-      reason: 'refused:mercury-turn-busy',
-      sessionId: null
-    })
-    host.behavior.set('bot-a', 'ok')
-    now += 16 * TICK_MS
-    await pass.tick()
-    expect(runtime.deliveries.get(held?.id ?? '')).toMatchObject({ state: 'accepted', attempts: 1 })
-    expect(host.sentOps.size).toBe(1)
   })
 
   it('waits on a spending gate without spending an attempt, and commits it with the receipt', async () => {
