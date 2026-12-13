@@ -24,6 +24,7 @@ import {
   mobileBotsList
 } from './mobile-bot-operations'
 import { MobileBotReopen } from './MobileBotReopen'
+import { MobileMercuryLearning } from './MobileMercuryLearning'
 import { MobileMercuryProfile } from './MobileMercuryProfile'
 
 const REFRESH_MS = 15_000
@@ -298,6 +299,7 @@ function BotDetail({
       <MobileSegmentedControl segments={TABS} selected={tab} onSelect={setTab} fill />
       {value.allPaused || value.bot.paused ? <Text style={styles.secondary}>Paused</Text> : null}
       <MobileMercuryProfile hostId={hostId} client={client} connected={connected} botId={botId} />
+      <MobileMercuryLearning hostId={hostId} client={client} connected={connected} botId={botId} />
       {error || chatError ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {chatError ?? error}

@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import { BOTS_CAPABILITY } from '../../../src/shared/bots/bot-capability'
+import { MERCURY_LEARNING_CAPABILITY } from '../../../src/shared/mercury-learning'
 import { MERCURY_PROFILES_CAPABILITY } from '../../../src/shared/mercury-profiles'
 
 let botHosts: ReadonlySet<string> = new Set()
 let mercuryHosts: ReadonlySet<string> = new Set()
+let learningHosts: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void): () => void {
@@ -31,11 +33,17 @@ function withHost(
 export function recordBotsCapability(hostId: string, capabilities: readonly string[]): void {
   const bots = withHost(botHosts, hostId, capabilities.includes(BOTS_CAPABILITY))
   const mercury = withHost(mercuryHosts, hostId, capabilities.includes(MERCURY_PROFILES_CAPABILITY))
-  if (bots === botHosts && mercury === mercuryHosts) {
+  const learning = withHost(
+    learningHosts,
+    hostId,
+    capabilities.includes(MERCURY_LEARNING_CAPABILITY)
+  )
+  if (bots === botHosts && mercury === mercuryHosts && learning === learningHosts) {
     return
   }
   botHosts = bots
   mercuryHosts = mercury
+  learningHosts = learning
   for (const listener of listeners) {
     listener()
   }
@@ -44,6 +52,11 @@ export function recordBotsCapability(hostId: string, capabilities: readonly stri
 /** Whether a host runs its bots on Mercury profiles it reports; an older host never does. */
 export function useMercuryProfilesHost(hostId: string): boolean {
   return useSyncExternalStore(subscribe, () => mercuryHosts).has(hostId)
+}
+
+/** Whether a host serves its Mercury profiles' memory and skills; an older host never does. */
+export function useMercuryLearningHost(hostId: string): boolean {
+  return useSyncExternalStore(subscribe, () => learningHosts).has(hostId)
 }
 
 export function useBotsHostId(pairedHostIds: readonly string[]): string | null {
