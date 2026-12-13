@@ -59,6 +59,9 @@ export class PluginPanelController {
     if (!loaded) {
       return null
     }
+    if (location === 'main' && this.options.resolveApprovedPlugin(pluginKey)?.projectId) {
+      return null
+    }
     this.options.onPanelOpened?.(pluginKey)
     return {
       ...loaded.entry,
@@ -86,7 +89,14 @@ export class PluginPanelController {
     if (!this.bindingIsCurrent(binding)) {
       return { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
     }
-    return this.options.executeHostCall(binding.pluginKey, parsed.data.action, parsed.data.params)
+    const result = await this.options.executeHostCall(
+      binding.pluginKey,
+      parsed.data.action,
+      parsed.data.params
+    )
+    return this.isCurrent(ownerKey, sessionToken)
+      ? result
+      : { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
   }
 
   isCurrent(ownerKey: string, sessionToken: string): boolean {
@@ -98,6 +108,7 @@ export class PluginPanelController {
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
     return (
       !!plugin &&
+      plugin.generation === binding.generation &&
       plugin.rootDir === binding.rootDir &&
       JSON.stringify(plugin.manifest) === binding.manifestRevision &&
       plugin.manifest.contributes.panels.some((panel) => panel.id === binding.panelId)
@@ -172,6 +183,7 @@ export class PluginPanelController {
         binding: {
           pluginKey,
           panelId,
+          generation: plugin.generation,
           rootDir: plugin.rootDir,
           manifestRevision: JSON.stringify(plugin.manifest)
         }

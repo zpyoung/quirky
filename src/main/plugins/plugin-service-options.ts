@@ -1,3 +1,4 @@
+import type { CurrentRun } from './plugin-pipeline-runs'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import type { PluginLinkHostHooks } from './plugin-host-service-bindings'
 import type { KeybindingOverrides } from '../../shared/keybindings'
@@ -5,6 +6,9 @@ import type { KeybindingOverrides } from '../../shared/keybindings'
 export type PluginServiceOptions = {
   userDataPath: string
   hostVersion: string
+  api2?: boolean
+  projectId?: string
+  currentRuns?: (projectId: string) => CurrentRun[]
   isPluginSystemEnabled: () => boolean
   getDisabledPlugins: () => string[]
   getPluginConsents: () => Record<string, string>

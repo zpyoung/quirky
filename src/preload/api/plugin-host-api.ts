@@ -64,6 +64,11 @@ export type PluginHostListEntry = {
   needsReconsent: boolean
   error?: string
   isDev: boolean
+  projectId?: string
+  revision?: string
+  generation?: string
+  failedRevision?: string
+  reloadError?: string
   official: boolean
   bundled: boolean
   capabilities: { kind: string; description: string }[]

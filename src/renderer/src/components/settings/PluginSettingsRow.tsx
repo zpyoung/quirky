@@ -218,6 +218,20 @@ export function PluginSettingsRow({
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {plugin.publisher ? `${plugin.publisher} · ` : null}v{plugin.version}
           </p>
+          {plugin.isDev && plugin.revision ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {translate(
+                'auto.components.settings.PluginSettingsRow.revision',
+                'Revision {{revision}}',
+                { revision: plugin.revision.slice(0, 12) }
+              )}
+            </p>
+          ) : null}
+          {plugin.reloadError ? (
+            <p role="alert" className="mt-1 text-xs text-destructive">
+              {plugin.failedRevision?.slice(0, 12)} {plugin.reloadError}
+            </p>
+          ) : null}
           <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-muted-foreground">
             {plugin.description ??
               translate(

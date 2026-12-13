@@ -68,6 +68,9 @@ export function mobilePluginPanelMethods(
         return mobilePanelCatalogSchema.parse(
           entries
             .flatMap((entry) => {
+              if (entry.projectId) {
+                return []
+              }
               if (
                 entry.status !== 'idle' &&
                 entry.status !== 'running' &&

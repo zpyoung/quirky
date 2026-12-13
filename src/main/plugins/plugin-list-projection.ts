@@ -81,6 +81,11 @@ export type PluginListEntry = {
   needsReconsent: boolean
   error?: string
   isDev: boolean
+  generation?: string
+  projectId?: string
+  failedRevision?: string
+  reloadError?: string
+  revision?: string
   official: boolean
   bundled: boolean
   capabilities: { kind: PluginCapabilityKind; description: string }[]
@@ -213,17 +218,26 @@ export async function buildPluginList(
       return {
         pluginKey: plugin.pluginKey,
         consentFingerprint: plugin.consentFingerprint,
-        consentSnapshot: consentSnapshots[plugin.pluginKey] ?? null,
+        consentSnapshot: consentSnapshots[plugin.grantKey ?? plugin.pluginKey] ?? null,
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         publisher: plugin.manifest.publisher,
         ...(plugin.manifest.description ? { description: plugin.manifest.description } : {}),
         status,
-        needsReconsent: needsReconsent(plugin.pluginKey, plugin.consentFingerprint, consents),
+        needsReconsent: needsReconsent(
+          plugin.grantKey ?? plugin.pluginKey,
+          plugin.consentFingerprint,
+          consents
+        ),
         ...(status === 'errored'
           ? { error: activationError ?? 'plugin worker crashed repeatedly' }
           : {}),
         isDev: plugin.isDev,
+        revision: plugin.revision,
+        projectId: plugin.projectId,
+        failedRevision: plugin.failedRevision,
+        reloadError: plugin.reloadError,
+        generation: activation === 'approved' ? plugin.generation : undefined,
         official,
         bundled,
         capabilities: plugin.manifest.capabilities.map((capability) => ({

@@ -13,6 +13,7 @@ import { z } from 'zod'
  */
 
 export const PLUGIN_CAPABILITY_KINDS = [
+  'pipelines:read',
   'workspace:read',
   'project:visibility',
   'terminal:send',
@@ -38,6 +39,7 @@ export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 /** Plain-language consent copy per capability. Shown verbatim in the install
  *  preview / consent dialog; keep each line honest about what is enforced. */
 export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string> = {
+  'pipelines:read': 'Read current pipeline runs and stage results for the approved project',
   'workspace:read': 'Read the name, branch, and terminal list of your focused worktree',
   'project:visibility': 'Hide or show projects on this host',
   'terminal:send': 'Type text into a terminal you can see (always a specific terminal)',

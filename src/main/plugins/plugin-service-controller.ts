@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -21,6 +22,7 @@ export type PluginServiceControllerOptions = {
 
 type TrackedPlugin = {
   /** Identity of the declared services; a change replaces the runners. */
+  pluginsDataDir: string
   signature: string
   runners: Map<string, PluginServiceRunner>
 }
@@ -56,30 +58,50 @@ export class PluginServiceController {
         next.set(plugin.pluginKey, plugin)
       }
     }
+    const resume = new Map<string, Set<string>>()
     for (const [pluginKey, tracked] of Array.from(this.tracked)) {
       const plugin = next.get(pluginKey)
       if (plugin && this.signature(plugin) === tracked.signature) {
         continue
       }
+      if (plugin) {
+        resume.set(
+          pluginKey,
+          new Set(
+            [...tracked.runners.values()]
+              .filter((runner) => runner.wantsToRun)
+              .map((runner) => runner.serviceId)
+          )
+        )
+      }
       await this.stopPlugin(pluginKey)
     }
     for (const [pluginKey, plugin] of next) {
       if (!this.tracked.has(pluginKey)) {
-        this.track(plugin)
+        this.track(plugin, resume.get(pluginKey))
       }
     }
   }
 
   private signature(plugin: ValidDiscoveredPlugin): string {
-    return JSON.stringify([plugin.rootDir, plugin.manifest.contributes.services])
+    return JSON.stringify([
+      plugin.rootDir,
+      plugin.runtimeRevision,
+      plugin.grantKey,
+      plugin.manifest.contributes.services
+    ])
   }
 
-  private track(plugin: ValidDiscoveredPlugin): void {
+  private track(plugin: ValidDiscoveredPlugin, resume?: Set<string>): void {
     const { pluginKey } = plugin
-    const dataDir = pluginDataDir(this.options.pluginsDataDir, pluginKey)
+    const pluginsDataDir = plugin.grantKey
+      ? join(this.options.pluginsDataDir, '.development', plugin.grantKey)
+      : this.options.pluginsDataDir
+    const dataDir = pluginDataDir(pluginsDataDir, pluginKey)
     mkdirSync(dataDir, { recursive: true })
-    const secrets = new PluginSecretsStore(this.options.pluginsDataDir, pluginKey)
+    const secrets = new PluginSecretsStore(pluginsDataDir, pluginKey)
     const runners = new Map<string, PluginServiceRunner>()
+    const current = () => this.tracked.get(pluginKey)?.runners === runners
     for (const service of plugin.manifest.contributes.services ?? []) {
       const runner = new PluginServiceRunner({
         pluginKey,
@@ -98,8 +120,10 @@ export class PluginServiceController {
         ledger: this.ledger,
         awaitSweep: () => this.sweep(),
         log: (level, line) => this.options.log(pluginKey, level, line),
-        onChange: () => this.options.notifyServicesChanged(pluginKey, this.snapshot(pluginKey)),
+        onChange: () =>
+          current() && this.options.notifyServicesChanged(pluginKey, this.snapshot(pluginKey)),
         onStatus: (state, detail) =>
+          current() &&
           this.options.publishPush({
             pluginKey,
             kind: 'service-status',
@@ -108,6 +132,7 @@ export class PluginServiceController {
             ...(detail ? { detail } : {})
           }),
         onEvent: (event) =>
+          current() &&
           this.options.publishPush({
             pluginKey,
             kind: 'service-event',
@@ -119,10 +144,10 @@ export class PluginServiceController {
       })
       runners.set(service.id, runner)
     }
-    this.tracked.set(pluginKey, { signature: this.signature(plugin), runners })
+    this.tracked.set(pluginKey, { pluginsDataDir, signature: this.signature(plugin), runners })
     for (const runner of runners.values()) {
       void runner.refreshPreview().catch(() => undefined)
-      if (runner.contribution.start === 'startup') {
+      if (runner.contribution.start === 'startup' || resume?.has(runner.serviceId)) {
         void runner.start()
       }
     }
@@ -174,7 +199,7 @@ export class PluginServiceController {
         `${name} is not a declared service env name`
       )
     }
-    const result = new PluginSecretsStore(this.options.pluginsDataDir, pluginKey).set(name, value)
+    const result = new PluginSecretsStore(tracked.pluginsDataDir, pluginKey).set(name, value)
     if (!result.ok) {
       throw new Error(result.error)
     }
@@ -191,11 +216,19 @@ export class PluginServiceController {
     path: string,
     init: PluginServiceFetchInit | undefined
   ): Promise<ServiceFetchResult> {
-    const endpoint = this.tracked.get(pluginKey)?.runners.get(serviceId)?.endpoint()
+    const runner = this.tracked.get(pluginKey)?.runners.get(serviceId)
+    const endpoint = runner?.endpoint()
     if (!endpoint) {
       throw new PluginHostServiceError('service_unavailable', `service ${serviceId} is not running`)
     }
-    return proxyServiceFetch({ endpoint, path, init })
+    const result = await proxyServiceFetch({ endpoint, path, init })
+    if (
+      runner !== this.tracked.get(pluginKey)?.runners.get(serviceId) ||
+      runner?.endpoint() !== endpoint
+    ) {
+      throw new PluginHostServiceError('service_unavailable', 'service changed during request')
+    }
+    return result
   }
 
   async dispose(): Promise<void> {

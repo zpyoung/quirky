@@ -342,6 +342,23 @@ export function PluginConsentDialog({
                         )}
               </span>
             </div>
+            {plugin.isDev ? (
+              <p className="text-sm text-muted-foreground">
+                {translate(
+                  'auto.components.settings.PluginConsentDialog.development',
+                  'Approval allows future builds from this folder. Anyone who can write to it can change the code that runs.'
+                )}
+              </p>
+            ) : null}
+            {plugin.projectId ? (
+              <p className="break-all text-sm">
+                {translate(
+                  'auto.components.settings.PluginConsentDialog.project',
+                  'Project {{project}}',
+                  { project: plugin.projectId }
+                )}
+              </p>
+            ) : null}
             <PluginKeybindingConsentPreview commands={plugin.commands} />
             <PluginVmRecipeConsentPreview recipes={plugin.vmRecipes ?? []} />
             {error ? <p className="text-xs text-destructive">{error}</p> : null}

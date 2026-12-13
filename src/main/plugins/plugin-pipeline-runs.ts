@@ -1,0 +1,77 @@
+import { createHash } from 'node:crypto'
+import type { z } from 'zod'
+import type {
+  runListParams,
+  runListResult,
+  runGetParams,
+  runGetResult
+} from '../../shared/plugins/plugin-host-api'
+import type { PipelineRun } from '../../shared/fork-workstreams/workstream-pipeline-types'
+
+export type CurrentRun = { workstreamId: string; run: PipelineRun }
+
+function summary({ workstreamId, run }: CurrentRun) {
+  return {
+    workstreamId,
+    runId: run.id,
+    status: run.status,
+    startedAt: run.appliedAt,
+    updatedAt: run.updatedAt
+  }
+}
+
+function page<T>(rows: T[], limit: number, scope: unknown, cursor?: string) {
+  const revision = createHash('sha256').update(JSON.stringify(scope)).digest('base64url')
+  const offset = cursor === undefined ? 0 : Number(cursor.split('.')[1])
+  if (
+    cursor !== undefined &&
+    (!Number.isSafeInteger(offset) ||
+      offset < 1 ||
+      offset >= rows.length ||
+      cursor !== `${revision}.${offset}`)
+  ) {
+    throw new Error('cursor_expired')
+  }
+  return {
+    items: rows.slice(offset, offset + limit),
+    cursor: offset + limit < rows.length ? `${revision}.${offset + limit}` : null
+  }
+}
+
+export class PluginPipelineRuns {
+  constructor(
+    private readonly projectId: string,
+    private readonly current: (projectId: string) => CurrentRun[]
+  ) {}
+
+  list(input: z.output<typeof runListParams>): z.output<typeof runListResult> {
+    const rows = this.current(this.projectId)
+      .map(summary)
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.runId.localeCompare(b.runId))
+    const { items, cursor } = page(rows, input.limit, [this.projectId, rows], input.cursor)
+    return { runs: items, cursor, coverage: 'current' }
+  }
+
+  get(input: z.output<typeof runGetParams>): z.output<typeof runGetResult> {
+    const record = this.current(this.projectId).find(({ run }) => run.id === input.runId)
+    if (!record) {
+      throw new Error('run unavailable')
+    }
+    const run = summary(record)
+    const { items, cursor } = page(
+      Object.values(record.run.stages),
+      50,
+      [this.projectId, run],
+      input.cursor
+    )
+    const stages = items.map(({ stageId, status, attempts, round, gateResults }) => ({
+      stageId,
+      status,
+      attempts,
+      round,
+      gates: gateResults.slice(0, 100).map((g) => g.status),
+      moreGates: gateResults.length > 100
+    }))
+    return { run, stages, cursor }
+  }
+}

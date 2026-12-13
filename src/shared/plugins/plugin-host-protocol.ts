@@ -8,8 +8,16 @@ import { PLUGIN_CAPABILITY_KINDS } from './plugin-capabilities'
  * the child runs third-party code — nothing it sends is trusted structurally.
  */
 
+const preparation = z.strictObject({
+  activationId: z.string().uuid(),
+  contracts: z.record(z.string(), z.number().int().positive()),
+  commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
+})
+export type PluginPreparation = z.infer<typeof preparation>
+
 export const pluginWorkerInitSchema = z.object({
   type: z.literal('init'),
+  prepare: preparation.optional(),
   /** Qualified `<publisher>.<id>` key. */
   pluginId: z.string().min(1),
   pluginRoot: z.string().min(1),
@@ -54,6 +62,7 @@ export const pluginWorkerParentMessageSchema = z.discriminatedUnion('type', [
 
 export const pluginWorkerReadySchema = z.object({
   type: z.literal('ready'),
+  activationId: z.string().uuid().optional(),
   /** Command ids the worker registered handlers for (⊆ manifest commands). */
   commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
 })
@@ -76,6 +85,7 @@ export const pluginWorkerEventAckSchema = z.object({
 /** Worker→host API call (the plugin SDK's transport for host methods). */
 export const pluginWorkerHostCallSchema = z.object({
   type: z.literal('hostCall'),
+  invocationId: z.number().int().nonnegative().optional(),
   callId: z.number().int().nonnegative(),
   method: z.string().min(1),
   params: z.unknown().optional()

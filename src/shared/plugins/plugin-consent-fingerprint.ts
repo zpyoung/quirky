@@ -4,6 +4,7 @@ import type { PluginManifest } from './plugin-manifest'
 import type { PluginServiceContribution } from './plugin-service-manifest'
 
 type PluginConsentSubject = Pick<PluginManifest, 'capabilities' | 'main'> & {
+  pluginApi?: number
   contributes?: Partial<
     Pick<PluginManifest['contributes'], 'keybindings' | 'vmRecipes' | 'agents'> & {
       services: Pick<PluginServiceContribution, 'id' | 'command' | 'args' | 'env'>[]
@@ -31,6 +32,7 @@ export function canonicalizePluginConsent(
   contentIdentity?: string
 ): string {
   const capabilities = canonicalizeCapabilitySet(manifest.capabilities)
+  const revision = manifest.pluginApi === 2 ? `\0api2:${contentIdentity ?? 'unresolved'}` : ''
   const workerIdentity = manifest.main === undefined ? '' : '\0trusted-node-worker'
   // Instructional bytes execute later under user or agent authority, so
   // approval is bound to their immutable install/dev-tree identity.
@@ -50,7 +52,7 @@ export function canonicalizePluginConsent(
           ])
         )}`
       : ''
-  return `${capabilities}${workerIdentity}${instructionalIdentity}${serviceIdentity}`
+  return `${revision}${capabilities}${workerIdentity}${instructionalIdentity}${serviceIdentity}`
 }
 
 export function fingerprintPluginConsent(

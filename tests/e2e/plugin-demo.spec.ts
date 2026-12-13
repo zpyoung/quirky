@@ -147,6 +147,36 @@ test('runs hello-quirky panel, command, and event behind visible consent', async
 
     await openDemoPanel(quirkyPage)
 
+    const workerPath = join(pluginRoot, 'main.mjs')
+    const dependencyPath = join(pluginRoot, 'answer.mjs')
+    const ping = () =>
+      quirkyPage.evaluate(
+        (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'hello-ping' }),
+        installed.pluginKey
+      )
+    await writeFile(dependencyPath, 'export const answer = 1')
+    const worker = await readFile(workerPath, 'utf8')
+    const source = [
+      "import {answer} from './answer.mjs'",
+      worker.replace('pong: true', 'pong: answer, instance: process.pid')
+    ].join('\n')
+    await writeFile(workerPath, source)
+    await expect.poll(ping, { timeout: 15000 }).toMatchObject({ pong: 1 })
+    const first = await ping()
+    await writeFile(workerPath, source.replace('pong: answer', 'pong: answer + 10'))
+    await expect.poll(ping, { timeout: 15000 }).toMatchObject({ pong: 11 })
+    const second = await ping()
+    await writeFile(dependencyPath, 'export const answer = 2')
+    await expect.poll(ping, { timeout: 15000 }).toMatchObject({ pong: 12 })
+    const third = await ping()
+    const instance = (result: unknown) => {
+      if (!result || typeof result !== 'object' || !('instance' in result)) {
+        throw new Error('missing worker PID')
+      }
+      return result.instance
+    }
+    expect(new Set([first, second, third].map(instance)).size).toBe(3)
+
     const panelPath = join(pluginRoot, 'panel.html')
     const panelHtml = await readFile(panelPath, 'utf8')
     await writeFile(panelPath, panelHtml.replace('Hello Quirky 👋', 'Hello Quirky reloaded'))
@@ -156,6 +186,7 @@ test('runs hello-quirky panel, command, and event behind visible consent', async
       })
     ).toBeVisible({ timeout: 15_000 })
 
+    expect(instance(await ping())).toBe(instance(third))
     createdWorktreeId = await createWorktree(quirkyPage, `plugin-event-${Date.now()}`)
     await expect
       .poll(

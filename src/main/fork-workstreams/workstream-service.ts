@@ -103,6 +103,10 @@ export class WorkstreamService {
 
   // reads
 
+  currentPipelineRuns(projectId: string) {
+    return this.book.currentPipelineRuns(projectId)
+  }
+
   async list(params: { archived?: boolean; query?: string }): Promise<WorkstreamSummary[]> {
     const wantArchived = params.archived === true
     const query = params.query?.trim().toLowerCase() ?? ''

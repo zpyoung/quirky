@@ -74,3 +74,30 @@ describe('plugin worker shutdown', () => {
     expect(exit).toHaveBeenCalledWith(0)
   })
 })
+
+it('requires the complete API 2 handler set before acknowledging preparation', async () => {
+  const send = vi.fn()
+  const exit = vi.fn()
+  const runtime = createPluginWorkerRuntime({
+    send,
+    exit,
+    importModule: async () => ({ default: { prepare: () => undefined } })
+  })
+  await runtime.handleMessage({
+    type: 'init',
+    pluginId: 'lab.history',
+    pluginRoot: '/plugin',
+    mainEntry: 'worker.mjs',
+    grantedCapabilities: [],
+    prepare: {
+      activationId: 'b5e54848-efc5-4761-bb8a-756fa2b26003',
+      contracts: { commands: 1 },
+      commands: ['run']
+    }
+  })
+  expect(send).toHaveBeenCalledWith({
+    type: 'fatal',
+    error: expect.stringContaining('missing declared command')
+  })
+  expect(exit).toHaveBeenCalledWith(1)
+})

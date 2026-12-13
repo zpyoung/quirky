@@ -26,6 +26,10 @@ export class PluginWorkerSlotPool {
     }
   }
 
+  get available(): boolean {
+    return !this.disposed && this.leased < this.capacity && this.waiters.length === 0
+  }
+
   acquire(signal: AbortSignal): Promise<PluginWorkerSlotLease> {
     if (this.disposed) {
       return Promise.reject(new Error('plugin worker slots are shut down'))
