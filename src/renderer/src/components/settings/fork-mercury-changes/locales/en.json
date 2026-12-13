@@ -1,0 +1,35 @@
+{
+  "components": {
+    "mercury-changes": {
+      "status": {
+        "applied": "Applied",
+        "pending": "Waiting for you",
+        "applying": "Applying",
+        "stale": "Changed since proposed",
+        "refused": "Refused",
+        "failed": "Failed",
+        "partial": "Partly applied",
+        "rejected": "Declined",
+        "expired": "Expired",
+        "skipped": "Skipped"
+      },
+      "resource": {
+        "bot": "Bot {{id}}",
+        "pipeline": "Pipeline {{id}}",
+        "automation": "Automation",
+        "settings": "Settings",
+        "assignment": "Bot assignment"
+      },
+      "hideChange": "Hide the change",
+      "showChange": "Show the change",
+      "retry": "Retry",
+      "restore": "Restore",
+      "proposedByBot": "Proposed by a bot",
+      "proposedByAvatar": "Proposed by the avatar",
+      "kept": "Kept as they were: {{list}}",
+      "title": "Mercury changes",
+      "hint": "What Mercury proposed and what became of it. Nothing changes until you approve the exact change; a retry or restore asks you again.",
+      "empty": "Nothing proposed yet."
+    }
+  }
+}

@@ -62,17 +62,18 @@ function libraryEntry(id: string, rawYaml: string): PipelineLibraryEntry {
 /** A supervisor may move commands Quirky already runs but never introduce one. */
 export function checkCommands(
   library: readonly PipelineLibraryEntry[],
+  id: string,
   before: string,
   after: string
 ): void {
   const trusted = new Set([
     ...library.flatMap((entry) => commandsOf(entry.definition)),
-    ...commandsOf(parsePipelineYaml('trusted', before).definition),
+    ...commandsOf(parsePipelineYaml(id, before).definition),
     ...PIPELINE_STARTER_VALUES.flatMap((starter) =>
       commandsOf(parsePipelineYaml('starter', starterYamlFor(starter, 'starter', 's')).definition)
     )
   ])
-  const added = commandsOf(parsePipelineYaml('candidate', after).definition).filter(
+  const added = commandsOf(parsePipelineYaml(id, after).definition).filter(
     (command) => !trusted.has(command)
   )
   if (added.length > 0) {
