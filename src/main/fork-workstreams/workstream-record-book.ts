@@ -141,6 +141,15 @@ export class WorkstreamRecordBook {
     )
   }
 
+  findByAgentSession(agentSessionId: string): Workstream | undefined {
+    return (
+      this.findByOrchestratorSession(agentSessionId) ??
+      this.all().find(
+        (record) => record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
+      )
+    )
+  }
+
   findOtherHolder(
     target: { hostId: string; workspaceKey: string },
     exceptId: string
