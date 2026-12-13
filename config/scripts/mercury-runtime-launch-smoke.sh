@@ -19,7 +19,7 @@ if ! cmp -s <(probe --licenses) <(cat "$notice"; printf '\n'); then
   exit 1
 fi
 reported=$(probe --build-info |
-  jq -cS '.authorization | {contract, required, supportedVersions: .supported_versions}')
+  jq -cS '.authorization | {contract, required, supportedVersions: .supported_versions, methods}')
 declared=$(jq -cS '.runtimeAuthorization' "$record")
 if [ "$reported" != "$declared" ]; then
   echo "mercury-runtime: launch-mismatch: --build-info reports $reported, build record declares $declared" >&2
