@@ -3,7 +3,8 @@
 import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { getMercuryProfiles } from '../mercury/mercury-profiles-host'
-import { getMercurySessionService } from '../mercury/mercury-session-service'
+import { bindMercuryChatBinder, getMercurySessionService } from '../mercury/mercury-session-service'
+import { mercuryChatBinder, mercuryToolTurns } from '../mercury-tools/mercury-tool-host'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import type { StructuredAgentRuntimeRegistration } from '../runtime/structured-agent-runtime-registration-types'
 import { MercurySupervisorAdapter } from './mercury-supervisor-adapter'
@@ -17,11 +18,13 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
     createAdapter: (
       context: Parameters<StructuredAgentRuntimeRegistration['createAdapter']>[0]
     ) => {
+      bindMercuryChatBinder(mercuryChatBinder(getProfileUserDataPath()))
       const adapter = new MercurySupervisorAdapter({
         agent: MERCURY_SUPERVISOR_AGENT,
         resolveSession: resolveMercurySupervisorSession,
         profiles: () => getMercuryProfiles()?.service ?? null,
         sessions: () => getMercurySessionService(getProfileUserDataPath()),
+        toolTurns: mercuryToolTurns(),
         ...(context.deps.readProcessStartTime
           ? { readProcessStartTime: context.deps.readProcessStartTime }
           : {}),

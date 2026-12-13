@@ -11,7 +11,7 @@ import {
 } from './mercury-native-connection'
 import type { MercuryOwnerLease, MercuryRetirement } from './mercury-owner-lease'
 import type { MercuryProfileRef } from './mercury-profile-store'
-import type { MercuryChatHost, MercuryLive } from './mercury-chat-contract'
+import type { MercuryChatBinder, MercuryChatHost, MercuryLive } from './mercury-chat-contract'
 import { MercuryChat } from './mercury-session-chat'
 import type { MercuryStoredAdmission, MercurySessionStore } from './mercury-session-store'
 import type { MercuryOwnerSpendMode } from './mercury-native-connection'
@@ -24,6 +24,8 @@ export type MercurySessionClientDeps = {
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>
   store: MercurySessionStore
   grant?: MercuryPolicyGrant
+  /** Plans each chat's bind, such as Quirky's tool grant; absent, every chat binds `grant`. */
+  binder?: MercuryChatBinder
   connect?: (lease: MercuryOwnerLease) => Promise<MercuryNativeConnection>
   reconnectDelaysMs?: readonly number[]
   now?: () => number
@@ -54,6 +56,12 @@ export class MercurySessionClient {
       current: () => this.live,
       store: deps.store,
       grant: this.grant,
+      ...(deps.binder === undefined
+        ? {}
+        : {
+            planBind: (input: Parameters<NonNullable<MercuryChatHost['planBind']>>[0]) =>
+              deps.binder?.({ ...input, ref: deps.ref }) ?? Promise.resolve(null)
+          }),
       onSettlementChanged: () => this.syncHold(),
       now: () => (this.deps.now ?? Date.now)()
     }

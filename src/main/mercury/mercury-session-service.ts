@@ -3,6 +3,7 @@
 // asks for a profile's chats, and quit detaches every session before the owners drain.
 
 import { join } from 'node:path'
+import type { MercuryChatBinder } from './mercury-chat-contract'
 import { canonicalMercuryJson, type MercuryPolicyGrant } from './mercury-execution-policy'
 import { existingMercuryRuntimeManager, getMercuryRuntimeManager } from './mercury-managed-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
@@ -20,6 +21,7 @@ export type MercurySessionServiceDeps = {
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>
   connect?: MercurySessionClientDeps['connect']
   onSpendMode?: MercurySessionClientDeps['onSpendMode']
+  binder?: MercuryChatBinder
 }
 
 export class MercurySessionService {
@@ -101,7 +103,8 @@ export class MercurySessionService {
       store,
       ...(grant ? { grant } : {}),
       ...(this.deps.connect ? { connect: this.deps.connect } : {}),
-      ...(this.deps.onSpendMode ? { onSpendMode: this.deps.onSpendMode } : {})
+      ...(this.deps.onSpendMode ? { onSpendMode: this.deps.onSpendMode } : {}),
+      ...(this.deps.binder ? { binder: this.deps.binder } : {})
     })
     this.clients.set(key, client)
     // a successor reconciles what its predecessor left unsettled; an owner that can't start now
@@ -132,9 +135,17 @@ export function getMercurySessionService(dataDirectory: string): MercurySessionS
   service ??= new MercurySessionService({
     mercuryRoot: join(dataDirectory, 'mercury'),
     acquire: (ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref),
-    onSpendMode: (ref, mode) => spendModeListener?.(ref, mode)
+    onSpendMode: (ref, mode) => spendModeListener?.(ref, mode),
+    binder: (input) => chatBinder?.(input) ?? Promise.resolve(null)
   })
   return service
+}
+
+let chatBinder: MercuryChatBinder | null = null
+
+/** Sets how the host's Mercury chats plan each bind; Quirky's tool bridge sets it when it can serve. */
+export function bindMercuryChatBinder(binder: MercuryChatBinder | null): void {
+  chatBinder = binder
 }
 
 /** Quit and quirkyd shutdown: sessions detach first, then the owners drain their admitted work. */
