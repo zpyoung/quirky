@@ -30,6 +30,11 @@ import {
 import {
   BOT_SCENARIOS,
   BOT_TOOLS,
+  scriptShepherdJourney,
+  WRONG_HEAD,
+  type ShepherdJourneyIds
+} from './journey-bots'
+import {
   CHECKS_REPORT_TITLE,
   checkoutPr6,
   checksReport,
@@ -39,11 +44,8 @@ import {
   requirePr6Copy,
   REQUIRED_JOBS,
   RESULT_SUMMARY,
-  scriptShepherdJourney,
-  WRONG_HEAD,
-  type Pr6Checkout,
-  type ShepherdJourneyIds
-} from './journey-bots'
+  type Pr6Checkout
+} from './journey-pr6-evidence'
 import { findInToolResult, journeyMarker } from './journey-messages-provider'
 import { call, capture } from './signed-migration-steps'
 
@@ -398,7 +400,7 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       throw new Error('the assignment tree lost its implementation or monitor')
     }
     expect(monitor.state).toBe(verdict === 'pass' ? 'done' : 'open')
-    const [checks] = evidenceFrom(implement, monitor).filter((entry) => entry.kind === 'checks')
+    const checks = evidenceFrom(implement, monitor).find((entry) => entry.kind === 'checks')
     expect(checks).toMatchObject({ commitSha: PR6.head, state: 'valid', verdict })
     expect(checks?.refs[0]).toEqual({
       kind: 'url',
@@ -473,11 +475,9 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     const delivered = rows.filter({ hasText: 'Materialize fork PR #6 at its reviewed head' })
     await expect(delivered).toContainText(PR6.head.slice(0, 7))
     const status = delivered.getByTestId('bot-assignment-status')
-    if (verdict === 'fail') {
-      await expect(status).toContainText('checks failed')
-    } else {
-      await expect(status).not.toContainText('checks not passed yet')
-    }
+    await (verdict === 'fail'
+      ? expect(status).toContainText('checks failed')
+      : expect(status).not.toContainText('checks not passed yet'))
     const reviewed = rows.filter({ hasText: 'Review PR #6 at the delivered head' })
     await expect(reviewed).toHaveAttribute('data-state', 'done')
     const monitoredRow = rows.filter({ hasText: 'Monitor PR #6 checks at the delivered head' })

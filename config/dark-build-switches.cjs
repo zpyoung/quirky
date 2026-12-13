@@ -98,7 +98,7 @@ function e2ePackageAllowance(env = process.env) {
 function assertNotDarkBuild(outputDirs, env = process.env) {
   const allowed = e2ePackageAllowance(env)
   const refused = DARK_BUILD_SWITCHES.filter((darkSwitch) => !allowed.includes(darkSwitch.variable))
-  const [asked] = turnedOn(env).filter((darkSwitch) => refused.includes(darkSwitch))
+  const asked = turnedOn(env).find((darkSwitch) => refused.includes(darkSwitch))
   if (asked) {
     throw new Error(
       `${asked.variable}=main is for dark test builds; unset it to package a release.`
