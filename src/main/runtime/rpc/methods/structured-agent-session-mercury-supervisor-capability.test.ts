@@ -42,7 +42,7 @@ const UNSUPPORTED = { message: expect.stringContaining('structured_agent_session
 beforeEach(installStructuredHostStub)
 afterEach(clearStructuredHostStub)
 
-async function listed(client: typeof OLD_CLIENT): Promise<string[]> {
+async function listed(client: Parameters<typeof call>[2]): Promise<string[]> {
   const reply = await call(
     'agentSession.agents',
     {},
