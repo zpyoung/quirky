@@ -42,7 +42,7 @@ export function recordBotWorkerLaunch(
   params: unknown,
   result: unknown,
   now: number,
-  bound: { launchProof: string | null } = { launchProof: null }
+  launchProof: string | null = null
 ): void {
   const role = runtime.roleOf(sessionId)
   if (role === null) {
@@ -79,6 +79,6 @@ export function recordBotWorkerLaunch(
   runtime.assignments?.linkWorker(worker, {
     launchHandle: outcome.handle ?? null,
     launcherSessionId: sessionId,
-    launchProof: bound.launchProof
+    launchProof
   })
 }

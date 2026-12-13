@@ -142,6 +142,7 @@ export const BOT_ASSIGNMENT_BLOCKERS = [
   'worker-disconnected',
   'worker-unverifiable',
   'worker-stop-needed',
+  'delegation-unconfirmed',
   'wake-waiting'
 ] as const
 export type BotAssignmentBlocker = (typeof BOT_ASSIGNMENT_BLOCKERS)[number]

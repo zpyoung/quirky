@@ -14,7 +14,7 @@ import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from '../avatar/avatar-rpc-p
 import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
-import { revokeMercuryChatGrants } from '../mercury/mercury-session-service'
+import { revokeMercuryChatGrants, stopMercuryChatTurns } from '../mercury/mercury-session-service'
 import { addMercuryGrantContributor, bindMercuryBotTools } from '../mercury-tools/mercury-tool-host'
 import { bindMercuryBotEditingTools } from '../mercury-tools/mercury-editing-resources'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
@@ -307,7 +307,8 @@ export function startBots(
     log: (botId, body) => botRuntime.logUpdate(botId, body),
     revokeDelegation: assignmentDelegationRevoker({
       listChats: (botId) => botStore.listChats(botId, 1_000),
-      revoke: revokeMercuryChatGrants
+      revoke: revokeMercuryChatGrants,
+      stopTurns: stopMercuryChatTurns
     }),
     armDeadline
   })

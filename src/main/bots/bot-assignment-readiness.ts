@@ -111,7 +111,11 @@ export function assignmentBlockers(
   // a worker Quirky could not stop stays on the record until you stop it, canceled or not
   const stopNeeded = workers.some((link) => link.state === 'stop-failed')
   if (row.state === 'canceled') {
-    return stopNeeded ? ['worker-stop-needed'] : []
+    const settled: BotAssignmentBlocker[] = stopNeeded ? ['worker-stop-needed'] : []
+    if (row.delegationStop === 'unconfirmed') {
+      settled.push('delegation-unconfirmed')
+    }
+    return settled
   }
   if (stopNeeded) {
     blockers.add('worker-stop-needed')

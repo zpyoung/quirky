@@ -14,6 +14,7 @@ import type { MercuryProfileRef } from './mercury-profile-store'
 import type { MercuryChatBinder, MercuryChatHost, MercuryLive } from './mercury-chat-contract'
 import { MercuryChat } from './mercury-session-chat'
 import type { MercuryStoredAdmission, MercurySessionStore } from './mercury-session-store'
+import { stopAndConfirmChatTurns, type MercuryTurnStop } from './mercury-chat-turn-stop'
 
 const RECONNECT_DELAYS_MS = [250, 1_000, 2_000, 5_000, 10_000, 30_000] as const
 const HOLD_REASON = 'mercury sessions have unsettled work'
@@ -85,6 +86,12 @@ export class MercurySessionClient {
     }
     await chat.attach()
     return chat
+  }
+
+  /** Stops one open chat's queued and running turns; `idle` when this client hasn't opened it. */
+  async stopTurns(chatKey: string, waitMs: number): Promise<MercuryTurnStop> {
+    const chat = this.chats.get(chatKey)
+    return chat === undefined ? 'idle' : stopAndConfirmChatTurns(chat, waitMs)
   }
 
   /** Takes one chat's bound grants back at once, when this client has that chat open. */

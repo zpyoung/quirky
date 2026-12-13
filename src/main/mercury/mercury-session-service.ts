@@ -14,6 +14,7 @@ import {
 } from './mercury-profile-store'
 import { MercurySessionClient, type MercurySessionClientDeps } from './mercury-session-client'
 import { MercurySessionStore } from './mercury-session-store'
+import type { MercuryTurnStop } from './mercury-chat-turn-stop'
 
 export type MercurySessionServiceDeps = {
   /** The folder the Mercury supervisor keeps its profiles under. */
@@ -60,6 +61,14 @@ export class MercurySessionService {
     this.clients.delete(key)
     this.stores.delete(key)
     await existing?.fence(reason)
+  }
+
+  /** Stops one chat's turns on whichever profile's client has it open; any unknown wins. */
+  async stopChatTurns(chatKey: string, waitMs: number): Promise<MercuryTurnStop> {
+    const stops = await Promise.all(
+      Array.from(this.clients.values(), (client) => client.stopTurns(chatKey, waitMs))
+    )
+    return stops.includes('unknown') ? 'unknown' : stops.includes('stopped') ? 'stopped' : 'idle'
   }
 
   /** Takes one chat's bound grants back on whichever profile's client has it open. */
@@ -180,6 +189,27 @@ export async function revokeMercuryChatGrants(
     return
   }
   await Promise.all(chatKeys.map((chatKey) => running.revokeChatGrants(chatKey, reason)))
+}
+
+const TURN_STOP_WAIT_MS = 30_000
+
+/**
+ * Stops the turns still queued or running on these chats, delegated children inside them
+ * included, after their grants were taken back. Returns the chat keys whose stop Quirky couldn't
+ * confirm, so their owner may still be running them; chats this host never opened run nothing.
+ */
+export async function stopMercuryChatTurns(chatKeys: readonly string[]): Promise<string[]> {
+  const running = service
+  if (running === null) {
+    return []
+  }
+  const stops = await Promise.all(
+    chatKeys.map(async (chatKey) => ({
+      chatKey,
+      stop: await running.stopChatTurns(chatKey, TURN_STOP_WAIT_MS).catch(() => 'unknown' as const)
+    }))
+  )
+  return stops.flatMap(({ chatKey, stop }) => (stop === 'unknown' ? [chatKey] : []))
 }
 
 /**

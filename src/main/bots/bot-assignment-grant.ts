@@ -53,22 +53,40 @@ export function assignmentGrantContributor(
 /**
  * Takes delegation back from the live chats on settled native research items: every chat of
  * their bots whose item is one of them and whose session is open, on whichever host chat it is.
+ * A cancel then stops the turns those chats still run, a delegated child inside one included, so
+ * nothing it would do next happens; what it already did outside the chat stays done. Items whose
+ * stop wasn't confirmed come back, so they can say so.
  */
 export function assignmentDelegationRevoker(deps: {
   listChats(botId: string): readonly BotChat[]
   revoke(chatKeys: readonly string[], reason: string): Promise<void>
+  /** Stops these chats' running turns; returns the chat keys whose stop wasn't confirmed. */
+  stopTurns?(chatKeys: readonly string[]): Promise<readonly string[]>
 }): NonNullable<BotAssignmentsDeps['revokeDelegation']> {
-  return async (items) => {
+  return async (items, outcome) => {
     const wanted = new Set(items.map(({ itemId }) => itemId))
-    const chatKeys = [...new Set(items.map(({ botId }) => botId))]
-      .flatMap((botId) => deps.listChats(botId))
-      .flatMap((chat) =>
-        chat.itemId != null && wanted.has(chat.itemId) && chat.sessionId !== null
-          ? [chat.sessionId]
-          : []
-      )
-    if (chatKeys.length > 0) {
-      await deps.revoke(chatKeys, 'assignment_settled')
+    const itemByChat = new Map(
+      [...new Set(items.map(({ botId }) => botId))]
+        .flatMap((botId) => deps.listChats(botId))
+        .flatMap((chat) =>
+          chat.itemId != null && wanted.has(chat.itemId) && chat.sessionId !== null
+            ? [[chat.sessionId, chat.itemId] as const]
+            : []
+        )
+    )
+    const chatKeys = [...itemByChat.keys()]
+    if (chatKeys.length === 0) {
+      return { unconfirmedItemIds: [] }
+    }
+    await deps.revoke(chatKeys, 'assignment_settled')
+    if (outcome !== 'canceled' || deps.stopTurns === undefined) {
+      return { unconfirmedItemIds: [] }
+    }
+    const unconfirmed = await deps.stopTurns(chatKeys)
+    return {
+      unconfirmedItemIds: [
+        ...new Set(unconfirmed.flatMap((chatKey) => itemByChat.get(chatKey) ?? []))
+      ]
     }
   }
 }

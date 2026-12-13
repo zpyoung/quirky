@@ -55,6 +55,11 @@ function blockerText(blocker: BotAssignmentBlocker): string {
         'components.avatar.bots.assignmentWorkerStopNeeded',
         'Quirky couldn’t stop a worker; stop it yourself'
       )
+    case 'delegation-unconfirmed':
+      return translate(
+        'components.avatar.bots.assignmentDelegationUnconfirmed',
+        'Quirky couldn’t confirm its research stopped; it may still have run'
+      )
     case 'wake-waiting':
       return translate(
         'components.avatar.bots.assignmentWakeWaiting',
@@ -70,9 +75,12 @@ function stateText(assignment: BotAssignmentView): string {
         ? translate('components.avatar.bots.assignmentReady', 'Ready for you')
         : translate('components.avatar.bots.assignmentDone', 'Done')
     case 'canceled':
-      return translate('components.avatar.bots.assignmentCanceled', 'Canceled: {{reason}}', {
-        reason: assignment.cancelReason ?? ''
-      })
+      return [
+        translate('components.avatar.bots.assignmentCanceled', 'Canceled: {{reason}}', {
+          reason: assignment.cancelReason ?? ''
+        }),
+        ...assignment.blockers.map(blockerText)
+      ].join(' · ')
     case 'open':
       return assignment.blockers.length === 0
         ? translate('components.avatar.bots.assignmentOpen', 'Open')

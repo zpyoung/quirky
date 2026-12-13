@@ -316,6 +316,23 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
     return canceled
   }
 
+  private markDelegationUnconfirmed(
+    rows: readonly BotAssignmentRow[],
+    itemIds: readonly string[]
+  ): void {
+    const unconfirmed = new Set(itemIds)
+    this.rows.write(() => {
+      for (const { assignmentId, itemId, botId } of rows) {
+        const current = this.rows.get(assignmentId)
+        if (!unconfirmed.has(itemId) || current?.state !== 'canceled') {
+          continue
+        }
+        this.rows.update(current, { delegationStop: 'unconfirmed' }, this.now())
+        this.deps.log?.(botId, { event: 'assignment-stop-unconfirmed', assignmentId })
+      }
+    })
+  }
+
   /** The assignment and everything below it, parents before children. */
   subtree(row: BotAssignmentRow): BotAssignmentRow[] {
     const all = this.rows.tree(row.rootAssignmentId)
@@ -338,7 +355,8 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   /**
    * Takes delegation back from settled native research chats first, then closes the settled items
    * and sends the wakes a settlement owes; a crash here is redone later. A revocation that fails
-   * leaves its chat unavailable and is logged, and the settlement still goes on.
+   * leaves its chat unavailable and is logged, and the settlement still goes on. A canceled item
+   * whose running turn wasn't proven stopped, by a failed revoke too, says so on its assignment.
    */
   protected async afterSettled(
     rows: readonly BotAssignmentRow[],
@@ -347,8 +365,11 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   ): Promise<void> {
     const native = rows.filter(({ executor }) => executor.kind === 'native')
     if (native.length > 0) {
-      await this.deps
-        .revokeDelegation?.(native.map(({ botId, itemId }) => ({ botId, itemId })))
+      const revoked = await this.deps
+        .revokeDelegation?.(
+          native.map(({ botId, itemId }) => ({ botId, itemId })),
+          outcome
+        )
         .catch((error: unknown) => {
           for (const { botId, assignmentId } of native) {
             this.deps.log?.(botId, {
@@ -357,7 +378,11 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
               error: String(error)
             })
           }
+          return { unconfirmedItemIds: native.map(({ itemId }) => itemId) }
         })
+      if (outcome === 'canceled' && revoked) {
+        this.markDelegationUnconfirmed(native, revoked.unconfirmedItemIds)
+      }
     }
     for (const row of rows) {
       await this.deps.closeItem?.(row.itemId, outcome, note)

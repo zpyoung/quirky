@@ -1,9 +1,12 @@
 // A native research assignment's delegation grant against the pinned, qualified Mercury owner and
 // a deterministic loopback model. The owner must accept the bind that adds Mercury's own
 // `delegate_task`, run the delegated child, and refuse the tool once the assignment is canceled,
-// also on a chat that stays attached through the cancel.
+// also on a chat that stays attached through the cancel. A cancel that lands while a delegated
+// child is mid-call must stop it before its next step, and accept nothing it reports after.
 // Only the no-secret CI job sets the gateway variable; elsewhere the suite skips.
 
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { BotAssignments } from '../bots/bot-assignment-outcomes'
@@ -67,6 +70,15 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
       listChats: (botId) => store.listChats(botId),
       revoke: async (chatKeys, reason) => {
         await Promise.all(chatKeys.map((chatKey) => opened?.revokeChatGrants(chatKey, reason)))
+      },
+      stopTurns: async (chatKeys) => {
+        const stops = await Promise.all(
+          chatKeys.map(async (chatKey) => ({
+            chatKey,
+            stop: (await opened?.stopChatTurns(chatKey, 30_000)) ?? 'idle'
+          }))
+        )
+        return stops.flatMap(({ chatKey, stop }) => (stop === 'unknown' ? [chatKey] : []))
       }
     })
   })
@@ -232,5 +244,49 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
     expect(bound.get('canceled-chat')).toEqual([])
     await delegateOnce(chat, 'delegate-canceled')
     expect(model.forScenario('child')).toHaveLength(children)
+  }, 240_000)
+
+  it('stops a delegated child already mid-call when its assignment is canceled, and takes nothing it sends after', async () => {
+    const child = research('active')
+    const chat = await open('active')
+    const held = model.hold('child-held')
+    // what the child would do next, once its model answers: a step outside the chat
+    model.scriptToolCall('child-held', 'terminal', { command: 'printf ran >> child-effect.txt' })
+    model.scriptToolCall('delegate-active', MERCURY_DELEGATION_TOOL, {
+      action: 'start',
+      tasks: [{ goal: '[[mq:child-held]] Report what you found.' }]
+    })
+    const before = chat.admissions().length
+    await chat.submit('[[mq:delegate-active]] Research it.')
+    await until(() => held.arrived(), 'the delegated child calling its model', 90_000)
+    expect(chat.admissions()[before]?.state).not.toBe('terminal')
+
+    // the child's model call is still open through the whole cancel; it answers only after
+    await assignments.cancelAssignment({ kind: 'owner' }, child.assignmentId, 'Enough')
+    expect(chat.admissions()[before]?.state).toBe('terminal')
+    expect(bound.get('active-chat')).toEqual([])
+    held.release()
+    // time for a child that outlived its turn to show itself at the model
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+
+    expect(model.forScenario('child-held').filter(({ afterTool }) => afterTool)).toEqual([])
+    expect(existsSync(join(harness?.workspace ?? '', 'child-effect.txt'))).toBe(false)
+    // the stop was confirmed, so the canceled assignment has nothing unaccounted for
+    expect(assignments.view(assignments.require(child.assignmentId))).toMatchObject({
+      state: 'canceled',
+      result: null,
+      blockers: []
+    })
+    await expect(
+      assignments.submitResult(
+        { kind: 'bot', botId: BOT },
+        {
+          assignmentId: child.assignmentId,
+          resultId: 'late-child',
+          attempt: child.attempt,
+          summary: 'TOOL_RESULT found after the cancel'
+        }
+      )
+    ).rejects.toMatchObject({ code: 'canceled' })
   }, 240_000)
 })

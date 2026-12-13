@@ -417,7 +417,8 @@
         "assignmentRetry": "重试",
         "assignmentCancel": "取消",
         "assignmentWorkerUnverifiable": "无法确认工作进程是否仍在运行",
-        "assignmentWorkerStopNeeded": "Quirky 无法停止某个工作进程；请手动停止"
+        "assignmentWorkerStopNeeded": "Quirky 无法停止某个工作进程；请手动停止",
+        "assignmentDelegationUnconfirmed": "Quirky 无法确认研究已停止；它可能仍在运行"
       }
     }
   }
