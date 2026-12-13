@@ -30,8 +30,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 function decode(value) {
   return value.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name) => {
-    if (name.startsWith('#x')) return String.fromCodePoint(parseInt(name.slice(2), 16))
-    if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10))
+    if (name.startsWith('#x')) {
+      return String.fromCodePoint(Number.parseInt(name.slice(2), 16))
+    }
+    if (name.startsWith('#')) {
+      return String.fromCodePoint(Number.parseInt(name.slice(1), 10))
+    }
     return ENTITIES[name] ?? whole
   })
 }
@@ -63,7 +67,9 @@ async function tree() {
       })
       return { xml, nodes }
     } catch (error) {
-      if (attempt === 4) throw error
+      if (attempt === 4) {
+        throw error
+      }
       await sleep(500)
     }
   }
@@ -101,7 +107,9 @@ async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000 } = {}) {
   for (;;) {
     const current = await tree()
     const missing = wanted.filter((text) => !shows(current.nodes, text))
-    if (missing.length === 0) return current
+    if (missing.length === 0) {
+      return current
+    }
     if (Date.now() > deadline) {
       throw new Error(`not on screen: ${JSON.stringify(missing)}`)
     }
@@ -139,7 +147,9 @@ adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', 
 try {
   for (const [index, step] of steps.entries()) {
     console.log(`step ${String(index + 1)}: ${JSON.stringify(step)}`)
-    if (step.tap) await tap(step.tap, step.scrolls ?? 0)
+    if (step.tap) {
+      await tap(step.tap, step.scrolls ?? 0)
+    }
     if (step.clear) {
       await tap(step.clear.field, 0)
       adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
@@ -158,7 +168,9 @@ try {
     if (present.length > 0) {
       throw new Error(`should not be on screen: ${JSON.stringify(present)}`)
     }
-    if (step.capture) await capture(step.capture, current)
+    if (step.capture) {
+      await capture(step.capture, current)
+    }
   }
   console.log(`native render check ${scene} passed`)
 } catch (error) {

@@ -8,7 +8,8 @@ import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 
 /**
  * The shell a native render check mounts one real screen part in: the app's safe area, appearance
- * and colors, with no router, pairing or network. It ships only in a CI build whose entry is a
+ * and colors, and a scroll view that lets a tap land while the keyboard is up, as the Bots screen's
+ * does. No router, pairing or network. It ships only in a CI build whose entry is a
  * `*.entry.tsx` file here; the app's own entry never imports it.
  */
 export function RenderCheckRoot({ scene: Scene }: { scene: ComponentType }) {
@@ -20,7 +21,7 @@ export function RenderCheckRoot({ scene: Scene }: { scene: ComponentType }) {
     <SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bgBase }}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-        <ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled">
           <Scene />
         </ScrollView>
       </SafeAreaView>
