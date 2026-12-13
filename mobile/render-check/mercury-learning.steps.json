@@ -1,0 +1,66 @@
+[
+  {
+    "expect": [
+      "Memory and skills",
+      "Prefers tabs",
+      "Saved by a chat",
+      "Export memory from Quirky on your computer.",
+      "Correct",
+      "Skill: deploy",
+      "History"
+    ],
+    "absent": ["Export", "Export…", "Edit"],
+    "capture": "mercury-learning-phone-overview"
+  },
+  {
+    "tap": "Correct",
+    "expect": ["Corrected note", "Save correction", "Cancel"]
+  },
+  {
+    "clear": { "field": "Corrected note", "count": 20 },
+    "type": "Prefers spaces",
+    "expect": ["Prefers spaces", "Save correction"],
+    "capture": "mercury-learning-phone-correcting"
+  },
+  {
+    "tap": "Save correction",
+    "expect": ["Corrected. The next prompt uses the new text.", "Prefers spaces", "Added by you"],
+    "absent": ["Prefers tabs"],
+    "capture": "mercury-learning-phone-corrected"
+  },
+  {
+    "tap": "History",
+    "expect": [
+      "deploy history",
+      "Revision 1 · create · agent",
+      "Revision 2 · patch · agent",
+      "Current",
+      "Restore",
+      "Share into Helper"
+    ],
+    "expectScrolls": 2,
+    "capture": "mercury-learning-phone-history"
+  },
+  {
+    "tap": "Restore",
+    "expect": ["Revision 1 is proposed as a new review. Approve it to switch."],
+    "expectScrolls": 3,
+    "capture": "mercury-learning-phone-restore-proposed"
+  },
+  {
+    "tap": "History",
+    "scrolls": 3,
+    "expect": ["Share into Helper"]
+  },
+  {
+    "tap": "Share into Helper",
+    "expect": ["Shared into Helper as a new review. It stays off there until you approve it."],
+    "expectScrolls": 3,
+    "capture": "mercury-learning-phone-shared"
+  },
+  {
+    "expect": ["Imported from another profile", "Asks for no tool access."],
+    "expectScrolls": 6,
+    "capture": "mercury-learning-phone-review-on-helper"
+  }
+]

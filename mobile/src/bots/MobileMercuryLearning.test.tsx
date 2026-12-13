@@ -121,14 +121,17 @@ async function render(hostId: string, capabilities: string[]) {
   return { sendRequest, root }
 }
 
+// the mocked react-native renders host components as plain strings
+const isType = (node: { type: unknown }, type: string): boolean => node.type === type
+
 const buttons = (root: ReactTestInstance) =>
   root
-    .findAll((node) => node.type === 'Pressable')
+    .findAll((node) => isType(node, 'Pressable'))
     .map((node) => String(node.props.accessibilityLabel))
 
 async function press(root: ReactTestInstance, label: string) {
   const button = root.find(
-    (node) => node.type === 'Pressable' && node.props.accessibilityLabel === label
+    (node) => isType(node, 'Pressable') && node.props.accessibilityLabel === label
   )
   await act(async () => {
     button.props.onPress()
@@ -136,7 +139,7 @@ async function press(root: ReactTestInstance, label: string) {
 }
 
 const texts = (root: ReactTestInstance) =>
-  root.findAll((node) => node.type === 'Text').map((node) => node.props.children)
+  root.findAll((node) => isType(node, 'Text')).map((node) => node.props.children)
 
 const calls = (sendRequest: ReturnType<typeof fakeClient>['sendRequest'], method: string) =>
   sendRequest.mock.calls.filter(([called]) => called === method).map(([, params]) => params)
@@ -159,7 +162,7 @@ describe('MobileMercuryLearning on a paired phone', () => {
     ])
 
     await press(root(), 'Correct')
-    const input = root().find((node) => node.type === 'TextInput')
+    const input = root().find((node) => isType(node, 'TextInput'))
     await act(async () => {
       input.props.onChangeText('Prefers spaces')
     })

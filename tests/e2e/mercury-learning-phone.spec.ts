@@ -70,7 +70,10 @@ test('a paired phone reaches note correction and skill history, restore and shar
 
     expect(await phone.request('mercuryLearning.notesExport', { target: avatar })).toMatchObject({
       ok: false,
-      error: { code: 'unauthorized', message: 'Export memory from Quirky on your computer.' }
+      error: {
+        code: 'forbidden',
+        message: "Method 'mercuryLearning.notesExport' is not available to mobile clients"
+      }
     })
     expect(
       await phone.request('mercuryLearning.skillEdit', {

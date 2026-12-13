@@ -148,11 +148,8 @@ describe('Mercury memory and skills from a paired phone', () => {
   it('keeps export, review edits, added notes and opt-ins on the computer', async () => {
     const { call } = phoneServer()
 
-    expect(await call('export', 'mercuryLearning.notesExport', { target: bot })).toMatchObject({
-      ok: false,
-      error: { code: 'unauthorized', message: 'Export memory from Quirky on your computer.' }
-    })
     for (const [id, method, params] of [
+      ['export', 'mercuryLearning.notesExport', { target: bot }],
       [
         'edit',
         'mercuryLearning.skillEdit',
