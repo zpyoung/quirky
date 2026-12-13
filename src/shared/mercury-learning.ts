@@ -17,6 +17,7 @@ export const MERCURY_LEARNING_FEATURE_VALUES = [
   'background-processing',
   'skill-review',
   'skill-drafts',
+  'skill-use',
   'slash-learn',
   'skill-history',
   'skill-transfer'
@@ -38,14 +39,18 @@ export type MercuryLearningFeatureState =
   | { available: false; reason: MercuryLearningUnavailable }
 
 /** What you let this profile's chats do on their own; each is off until you turn it on. */
-export type MercuryLearningOptIns = { noteWrites: boolean; skillDrafts: boolean }
+export type MercuryLearningOptIns = { noteWrites: boolean; skillDrafts: boolean; skillUse: boolean }
 
-export const MERCURY_LEARNING_OPT_IN_VALUES = ['noteWrites', 'skillDrafts'] as const
+export const MERCURY_LEARNING_OPT_IN_VALUES = ['noteWrites', 'skillDrafts', 'skillUse'] as const
 export type MercuryLearningOptIn = (typeof MERCURY_LEARNING_OPT_IN_VALUES)[number]
 
 export type MercuryLearningStatus = {
   profileKey: string
   optIns: MercuryLearningOptIns
+  /** Whether the owner injects its notes into this profile's own chats; a profile-level switch. */
+  recall: { memory: boolean; user: boolean } | null
+  /** Opt-ins reach a chat only on owners that bind sessions to Quirky's grant. */
+  grantsApply: boolean
   features: Record<MercuryLearningFeature, MercuryLearningFeatureState>
   /** The owner's own projects, whose notes reach only chats bound to that project. */
   projects: { id: string; name: string }[]
@@ -172,6 +177,11 @@ const NoteScope = z.discriminatedUnion('target', [
 export type MercuryNoteScopeRef = z.infer<typeof NoteScope>
 
 export const MercuryLearningTargetParams = z.strictObject({ target: MercuryProfileTarget })
+
+export const MercuryLearningSetRecallParams = z.strictObject({
+  target: MercuryProfileTarget,
+  enabled: z.boolean()
+})
 
 export const MercuryLearningSetOptInParams = z.strictObject({
   target: MercuryProfileTarget,

@@ -300,7 +300,15 @@ export function startBots(
   const botGate = gate
   bindMercuryBotTools(botGate, {
     get: (botId) => botStore.getBot(botId),
-    update: (botId, patch, record) => botRuntime.update(botId, patch, record),
+    update: (botId, patch, record, guard) => botRuntime.update(botId, patch, record, guard),
+    offerInstructions: async (botId, instructions, guard) => {
+      const bot = botStore.getBot(botId)
+      if (bot === null) {
+        return false
+      }
+      guard(bot)
+      return soul.offer(bot, instructions)
+    },
     name: (botId) => botStore.getBot(botId)?.name ?? 'A bot'
   })
   bindBotWorkerAsks(workerAsks)

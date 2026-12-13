@@ -18,12 +18,12 @@ import {
   type MercuryProposalOperation,
   type MercuryResourceRead,
   type MercuryToolCaller,
-  type MercuryToolRole
+  type MercuryToolRole,
+  type MercuryToolScope
 } from './mercury-tool-contract'
 import type { MercuryProposalService } from './mercury-proposal-service'
 
 export const MERCURY_TOOL_PREFIX = 'mcp'
-export const MERCURY_TOOL_GRANT_REVISION = 2
 const TOOL_NAME = /^[A-Za-z0-9_-]+$/
 const MAX_EXPOSED_NAME = 64
 /** Gate verbs that describe the gate itself rather than read Quirky. */
@@ -106,14 +106,30 @@ export function mercuryToolCatalog(
   return tools.filter(exposable)
 }
 
-/** The grant that offers exactly `tools` from the profile's MCP endpoint, each pinned. */
+/** The tools a chat with `scope` is granted: none, the reads, or everything. */
+export function mercuryScopedTools(
+  tools: readonly MercuryBridgeTool[],
+  scope: MercuryToolScope
+): MercuryBridgeTool[] {
+  if (scope === 'none') {
+    return []
+  }
+  return scope === 'read' ? tools.filter((tool) => tool.kind === 'read') : [...tools]
+}
+
+/**
+ * The grant that offers exactly `tools` from the profile's MCP endpoint, each pinned. `revision`
+ * rises with every bind, so a rebind with a different scope or catalog replaces the binding
+ * instead of conflicting with it.
+ */
 export function mercuryToolGrant(
   role: MercuryToolRole,
-  tools: readonly MercuryBridgeTool[]
+  tools: readonly MercuryBridgeTool[],
+  revision: number
 ): MercuryPolicyGrant {
   return {
     policyId: `quirky-mercury-${role}`,
-    revision: MERCURY_TOOL_GRANT_REVISION,
+    revision,
     actor: 'quirky-host',
     role,
     tools: tools.map((tool) => ({

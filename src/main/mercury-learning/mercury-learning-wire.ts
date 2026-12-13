@@ -36,10 +36,12 @@ const FEATURE_WIRE: Record<
       'memory.notes.correct',
       'memory.notes.forget',
       'memory.notes.export',
-      'projects.list'
+      'projects.list',
+      'config.get',
+      'config.set'
     ]
   },
-  'note-writes': { contract: MERCURY_MEMORY_NOTES_CONTRACT, methods: [] },
+  'note-writes': { contract: MERCURY_MEMORY_NOTES_CONTRACT, methods: ['config.get', 'config.set'] },
   embedding: { contract: null, methods: ['memory.providers'], refusedAs: 'reliquary_memory' },
   'background-processing': { contract: null, methods: [], refusedAs: 'reliquary_memory' },
   'skill-review': {
@@ -52,6 +54,7 @@ const FEATURE_WIRE: Record<
     ]
   },
   'skill-drafts': { contract: MERCURY_SKILL_TRANSFER_CONTRACT, methods: ['skill.review.list'] },
+  'skill-use': { contract: MERCURY_SKILL_TRANSFER_CONTRACT, methods: [] },
   'slash-learn': { contract: null, methods: ['slash.exec'], refusedAs: 'unmetered_skill_drafting' },
   'skill-history': { contract: null, methods: ['skill.learning.graph', 'skill.rollback'] },
   'skill-transfer': {

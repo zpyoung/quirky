@@ -4,6 +4,7 @@
 // notes and skills stay in each profile's own Mercury store.
 
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -31,11 +32,15 @@ export class MercuryLearningSettings {
   constructor(private readonly mercuryRoot: string) {}
 
   async optIns(profileKey: string): Promise<MercuryLearningOptIns> {
-    const chosen = (await this.load()).profiles[profileKey] ?? []
-    return {
-      noteWrites: chosen.includes('noteWrites'),
-      skillDrafts: chosen.includes('skillDrafts')
+    return readOptIns((await this.load()).profiles[profileKey])
+  }
+
+  /** The same answer without waiting, for a bind that is being planned right now. */
+  optInsNow(profileKey: string): MercuryLearningOptIns {
+    if (!this.state) {
+      this.state = parse(readText(join(this.mercuryRoot, FILE)))
     }
+    return readOptIns(this.state.profiles[profileKey])
   }
 
   /** Serialized and atomic, so two toggles never interleave and a crash leaves one whole file. */
@@ -68,10 +73,43 @@ export class MercuryLearningSettings {
       return this.state
     }
     const text = await readFile(join(this.mercuryRoot, FILE), 'utf8').catch(() => null)
-    const parsed = text === null ? null : fileSchema.safeParse(parseJson(text))
-    this.state = parsed?.success ? parsed.data : { version: 1, profiles: {} }
+    this.state ??= parse(text)
     return this.state
   }
+}
+
+const shared = new Map<string, MercuryLearningSettings>()
+
+/** One store per Mercury root, so a toggle and the next bind read the same choice. */
+export function mercuryLearningSettings(mercuryRoot: string): MercuryLearningSettings {
+  let settings = shared.get(mercuryRoot)
+  if (!settings) {
+    settings = new MercuryLearningSettings(mercuryRoot)
+    shared.set(mercuryRoot, settings)
+  }
+  return settings
+}
+
+function readOptIns(chosen: readonly MercuryLearningOptIn[] | undefined): MercuryLearningOptIns {
+  return {
+    noteWrites: chosen?.includes('noteWrites') === true,
+    skillDrafts: chosen?.includes('skillDrafts') === true,
+    skillUse: chosen?.includes('skillUse') === true
+  }
+}
+
+function readText(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+/** A missing or unreadable file reads as nothing turned on. */
+function parse(text: string | null): SettingsFile {
+  const parsed = text === null ? null : fileSchema.safeParse(parseJson(text))
+  return parsed?.success ? parsed.data : { version: 1, profiles: {} }
 }
 
 async function writeAtomically(path: string, text: string): Promise<void> {

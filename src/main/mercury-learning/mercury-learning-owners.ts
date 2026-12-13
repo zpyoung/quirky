@@ -3,12 +3,16 @@
 // and it closes and lets the owner idle as soon as the answer is in.
 
 import type { MercuryOwnerLease } from '../mercury/mercury-owner-lease'
-import { MercuryNativeConnection } from '../mercury/mercury-native-connection'
+import {
+  MercuryNativeConnection,
+  type MercuryOwnerOffers
+} from '../mercury/mercury-native-connection'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
-import type { MercuryOwnerOffers } from './mercury-learning-wire'
 
 export type MercuryLearningOwner = {
   offers: MercuryOwnerOffers
+  /** Whether this owner binds sessions to Quirky's grants, which is where opt-ins apply. */
+  bindsSessions: boolean
   request(
     method: string,
     params: Record<string, unknown>,
@@ -34,6 +38,7 @@ export function nativeLearningOwners(
         try {
           return await run({
             offers: connection.offers,
+            bindsSessions: connection.supportsMcpSessionBinding,
             request: (method, params, timeoutMs) => connection.request(method, params, timeoutMs)
           })
         } finally {

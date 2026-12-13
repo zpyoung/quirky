@@ -90,6 +90,7 @@ import {
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import {
   MercuryLearningSetOptInParams,
+  MercuryLearningSetRecallParams,
   MercuryLearningTargetParams,
   MercuryNoteAddParams,
   MercuryNoteCorrectParams,
@@ -1711,6 +1712,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'mercuryLearning.notesExport': MercuryLearningTargetParams,
   'mercuryLearning.notesList': MercuryNotesListParams,
   'mercuryLearning.setOptIn': MercuryLearningSetOptInParams,
+  'mercuryLearning.setRecall': MercuryLearningSetRecallParams,
   'mercuryLearning.skillDecide': MercurySkillDecideParams,
   'mercuryLearning.skillEdit': MercurySkillEditParams,
   'mercuryLearning.skillHistory': MercurySkillHistoryParams,

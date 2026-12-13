@@ -6,6 +6,7 @@ import type { ZodType } from 'zod'
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import {
   MercuryLearningSetOptInParams,
+  MercuryLearningSetRecallParams,
   MercuryLearningTargetParams,
   MercuryNoteAddParams,
   MercuryNoteCorrectParams,
@@ -129,6 +130,10 @@ export const MERCURY_LEARNING_METHODS = [
   ),
   owned('mercuryLearning.setOptIn', MercuryLearningSetOptInParams, async (ref, input) => {
     await learning().setOptIn(ref, input.optIn, input.enabled)
+    return learning().memory.status(ref)
+  }),
+  owned('mercuryLearning.setRecall', MercuryLearningSetRecallParams, async (ref, input) => {
+    await learning().memory.setRecall(ref, input.enabled)
     return learning().memory.status(ref)
   }),
   owned('mercuryLearning.notesList', MercuryNotesListParams, (ref, input) =>

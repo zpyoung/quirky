@@ -19,6 +19,7 @@ import type { MercuryLearningOwner, MercuryLearningOwners } from './mercury-lear
 import { asLearningRefusal, unsupported } from './mercury-learning-refusal'
 import type { MercuryLearningSettings } from './mercury-learning-settings'
 import {
+  MercuryWireError,
   mercuryBuildRefuses,
   mercuryOffers,
   readForgotten,
@@ -68,9 +69,17 @@ export class MercuryMemoryService {
         const projects = notes.available
           ? readProjects(await owner.request('projects.list', {}))
           : []
+        const recall = notes.available
+          ? {
+              memory: await configFlag(owner, 'memory_enabled'),
+              user: await configFlag(owner, 'user_profile_enabled')
+            }
+          : null
         return {
           profileKey,
           optIns,
+          recall,
+          grantsApply: owner.bindsSessions,
           projects,
           features: {
             notes,
@@ -79,6 +88,7 @@ export class MercuryMemoryService {
             'background-processing': unattended('background-processing'),
             'skill-review': offered('skill-review'),
             'skill-drafts': optedIn('skill-drafts', optIns.skillDrafts),
+            'skill-use': optedIn('skill-use', optIns.skillUse),
             'slash-learn': mercuryOffers(owner.offers, 'slash-learn')
               ? unattended('slash-learn')
               : offered('slash-learn'),
@@ -96,6 +106,8 @@ export class MercuryMemoryService {
       return {
         profileKey,
         optIns,
+        recall: null,
+        grantsApply: false,
         projects: [],
         features: {
           notes: down,
@@ -104,6 +116,7 @@ export class MercuryMemoryService {
           'background-processing': down,
           'skill-review': down,
           'skill-drafts': down,
+          'skill-use': down,
           'slash-learn': down,
           'skill-history': down,
           'skill-transfer': down
@@ -114,6 +127,15 @@ export class MercuryMemoryService {
 
   setOptIn(ref: MercuryProfileRef, optIn: MercuryLearningOptIn, enabled: boolean): Promise<void> {
     return this.deps.settings.set(mercuryProfileKey(ref), optIn, enabled)
+  }
+
+  /** Turns the owner's own note injection on or off for both of the profile's identity notes;
+   *  it applies to the profile's chats from their next turn. */
+  setRecall(ref: MercuryProfileRef, enabled: boolean): Promise<void> {
+    return this.notes(ref, async (owner) => {
+      await owner.request('config.set', { key: 'memory_enabled', value: enabled })
+      await owner.request('config.set', { key: 'user_profile_enabled', value: enabled })
+    })
   }
 
   list(ref: MercuryProfileRef, scope: MercuryNoteScopeRef): Promise<MercuryNoteScope> {
@@ -198,6 +220,14 @@ export class MercuryMemoryService {
       throw asLearningRefusal(error)
     }
   }
+}
+
+async function configFlag(owner: MercuryLearningOwner, key: string): Promise<boolean> {
+  const reply = await owner.request('config.get', { key })
+  if (typeof reply.value !== 'boolean') {
+    throw new MercuryWireError('config.get')
+  }
+  return reply.value
 }
 
 /** A scope as the owner names it; a project id is one from the owner's own catalog. */

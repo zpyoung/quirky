@@ -34,6 +34,7 @@ const FEATURE_NAMES: Record<MercuryLearningFeature, string> = {
   'background-processing': 'background memory processing',
   'skill-review': 'skill reviews',
   'skill-drafts': 'skills proposed by chats',
+  'skill-use': 'approved skills in chats',
   'slash-learn': '/learn and /refine',
   'skill-history': 'skill history and restore',
   'skill-transfer': 'skill sharing and editing'
