@@ -341,8 +341,8 @@ function ReviewDialog({
         <ul className="flex flex-col gap-2" data-testid="mercury-migration-plan">
           {status.slots.map((slot) => (
             <li key={slot.profileKey} className="flex items-start justify-between gap-4">
-              <span className="min-w-0 truncate text-sm">{slot.label}</span>
-              <span className="flex flex-col items-end gap-0.5 text-right text-xs text-muted-foreground">
+              <span className="w-2/5 min-w-0 shrink-0 truncate text-sm">{slot.label}</span>
+              <span className="flex min-w-0 flex-1 flex-col items-end gap-0.5 text-right text-xs text-muted-foreground">
                 <span>{slotState(slot)}</span>
                 {slot.spendBlock && (slot.block !== null || slot.engine === 'mercury') ? (
                   <span data-testid="mercury-migration-spend-block">
