@@ -1,0 +1,18 @@
+{
+  "purpose": "CI-only paired spend test input. Unsigned and not production-qualified, so the production installer refuses it; never ship or activate it.",
+  "repository": "zpyoung/mercury-hermes-rust-rewrite",
+  "forkSha": "ba5915285b24c53275458456b15958f4e3d507cd",
+  "runId": 49087734936,
+  "artifact": "quirky-managed-unsigned",
+  "spendMode": "hard",
+  "archive": {
+    "name": "mercury-gateway-quirky-managed-0.3.0-ba5915285b24-aarch64-apple-darwin.tar.gz",
+    "sha256": "10f29014f7a8cf6c618e0db760a8b205b42db97a7f0f75dcfb774d44e5417009"
+  },
+  "manifestSha256": "3602d7102435fb4f672e31abdab979f68a7f6f642667b510a482bf0d75566278",
+  "buildRecordSha256": "e0d1751b2b5915e88bcbaf56ece1f4503ca179c3ef775c16f7688a0d3bc4aa81",
+  "binary": {
+    "name": "hermes-gateway",
+    "sha256": "0c650513e0f9f1830d0b2f3a708112c609133b1771fcdbb4479b2ebbcd0a3274"
+  }
+}

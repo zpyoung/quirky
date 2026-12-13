@@ -27,9 +27,21 @@ concurrency:
 
 jobs:
   real-owner:
-    name: isolated profiles against the qualified gateway
+    name: isolated profiles against the ${{ matrix.owner.name }}
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        owner:
+          # the qualified owner predates spend grants, so it runs only owner turns
+          - name: qualified gateway
+            pin: qualified-unsigned-gateway.json
+            metered: '0'
+          # the paired unsigned build meters every call; both metered cases must pass on it
+          - name: paired metering gateway
+            pin: paired-unsigned-gateway.json
+            metered: '1'
     # a rebuild from source, once the fork no longer retains the artifact, takes most of this
     timeout-minutes: 90
     steps:
@@ -47,8 +59,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto
+          pin="$GITHUB_WORKSPACE/tests/tools/mercury-real-owner/${{ matrix.owner.pin }}"
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$pin"
           echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
+          echo "MERCURY_REAL_GATEWAY_PIN=$pin" >> "$GITHUB_ENV"
 
       - name: Run the Mercury profile suites on Node
         env:
@@ -64,6 +78,8 @@ jobs:
 
       - name: Require every real-owner case to have run and passed
         if: always()
+        env:
+          MERCURY_METERED: ${{ matrix.owner.metered }}
         run: |
           node -e '
             const report = require(process.argv[1])
@@ -81,7 +97,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mercury-profiles-evidence
+          name: mercury-profiles-evidence-${{ matrix.owner.metered == '1' && 'paired' || 'qualified' }}
           path: ${{ runner.temp }}/mercury-profiles
           retention-days: 90
           if-no-files-found: warn
