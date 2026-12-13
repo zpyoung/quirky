@@ -1,0 +1,281 @@
+// Sessions against a real Mercury owner: the pinned unsigned protocol build from the fork's
+// managed-build run, a deterministic loopback model, and the real supervisor and owner process.
+// Only the no-secret CI job supplies MERCURY_GATEWAY_BINARY; elsewhere this suite skips.
+
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { spawnProcess } from '@quirky/process-host'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { FakeMercuryModel } from './__fixtures__/fake-mercury-model'
+import type { MercuryChatUpdate } from './mercury-chat-projection'
+import type { MercuryOwnerLease } from './mercury-owner-lease'
+import { MercuryOwnerProcess } from './mercury-owner-process'
+import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
+import { MercuryRuntimeManager } from './mercury-runtime-manager'
+import type { MercuryManifest } from './mercury-runtime-release'
+import { MercurySessionService } from './mercury-session-service'
+
+const BINARY = process.env.MERCURY_GATEWAY_BINARY
+// the unsigned quirky-managed build of fork 3ad0896971c3
+const PINNED_SHA256 = 'd18f9c52efc1c26169002d42216d363463807b48389ac2f3b2346fcdcb612d3b'
+const REF = { executionHostId: 'ci', quirkyProfileId: 'real-gateway', role: 'avatar' } as const
+const API_KEY = `mq-fixture-key-${createHash('sha256').update(String(Date.now())).digest('hex').slice(0, 16)}`
+
+function manifest(size: number): MercuryManifest {
+  return {
+    schemaVersion: 1,
+    kind: 'quirky-mercury-runtime',
+    version: '0.3.0',
+    target: 'aarch64-apple-darwin',
+    fork: {
+      repository: 'zpyoung/mercury-hermes-rust-rewrite',
+      sha: '3ad0896971c384471c4407f20d90213875b61f76'
+    },
+    wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
+    runtimeAuthorization: {
+      contract: 'execution-policy-v1',
+      required: true,
+      supportedVersions: [1]
+    },
+    minimumQuirkyBuild: '2026.1212.0',
+    profileSchema: { min: 1, max: 1 },
+    archive: { name: 'mercury-gateway-quirky-managed-0.3.0.tar.gz', sha256: PINNED_SHA256, size },
+    binary: {
+      path: 'hermes-gateway',
+      sha256: PINNED_SHA256,
+      size,
+      identifier: 'unsigned-protocol-build',
+      teamId: 'UNSIGNED00',
+      hardenedRuntime: true
+    },
+    files: [{ path: 'hermes-gateway', sha256: PINNED_SHA256, size }]
+  }
+}
+
+async function sha256(path: string): Promise<string> {
+  return createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex')
+}
+
+async function until(check: () => boolean, what: string, timeoutMs = 60_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (!check()) {
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+/** The lease as callers get it, recording each ticket it mints so the test can look for leaks. */
+function recordingLease(lease: MercuryOwnerLease, tickets: string[]): MercuryOwnerLease {
+  return {
+    get profileId() {
+      return lease.profileId
+    },
+    get instanceId() {
+      return lease.instanceId
+    },
+    get authorityEpoch() {
+      return lease.authorityEpoch
+    },
+    get runtimeVersion() {
+      return lease.runtimeVersion
+    },
+    get websocketUrl() {
+      return lease.websocketUrl
+    },
+    get retired() {
+      return lease.retired
+    },
+    mintPrivateTicket: async () => {
+      const ticket = await lease.mintPrivateTicket()
+      tickets.push(ticket.ticket)
+      return ticket
+    },
+    hold: (reason) => lease.hold(reason),
+    onRetired: (listener) => lease.onRetired(listener),
+    release: () => lease.release()
+  }
+}
+
+describe.skipIf(!BINARY || process.platform !== 'darwin')(
+  'Mercury sessions on a real owner',
+  () => {
+    const model = new FakeMercuryModel()
+    const owners: MercuryOwnerProcess[] = []
+    const tickets: string[] = []
+    const diagnostics: string[] = []
+    let root = ''
+    let workspace = ''
+    let manager: MercuryRuntimeManager
+    let service: MercurySessionService
+
+    beforeAll(async () => {
+      const binary = BINARY ?? ''
+      expect(await sha256(binary)).toBe(PINNED_SHA256)
+      for (const method of ['warn', 'error', 'info', 'log'] as const) {
+        vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+          diagnostics.push(args.map(String).join(' '))
+        })
+      }
+      await model.listen()
+      // a short root keeps the owner's control socket path bindable
+      root = await mkdtemp('/private/tmp/mqs-')
+      workspace = join(root, 'workspace')
+      await mkdir(workspace)
+      const release = join(root, 'release', '0.3.0')
+      await mkdir(release, { recursive: true })
+      await symlink(binary, join(release, 'hermes-gateway'))
+      const mercuryRoot = join(root, 'mercury')
+      const pinned = manifest((await readFile(binary)).byteLength)
+      const paths = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(REF))
+      await mkdir(paths.dataDir, { recursive: true, mode: 0o700 })
+      await writeFile(
+        join(paths.dataDir, 'agent-settings.json'),
+        JSON.stringify({
+          plugin_auto_update: false,
+          memory_provider: 'notes',
+          approval_mode: 'smart'
+        }),
+        { mode: 0o600 }
+      )
+      manager = new MercuryRuntimeManager({
+        mercuryRoot,
+        host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
+        pinnedManifest: () => pinned,
+        installedRelease: () => ({ folder: release, version: '0.3.0', current: true }),
+        releaseFolder: () => release,
+        // protocol tests pin the unsigned build by digest; signed verification is the product's
+        verifyLaunch: async (folder, expected) => {
+          if ((await sha256(join(folder, expected.binary.path))) !== expected.binary.sha256) {
+            throw new Error('the pinned Mercury test build changed')
+          }
+        },
+        startOwner: async (launch) => {
+          const owner = await MercuryOwnerProcess.start({
+            ...launch,
+            spawn: (spec) =>
+              spawnProcess({
+                ...spec,
+                env: {
+                  ...spec.env,
+                  HERMES_RUST_BASE_URL: model.baseUrl,
+                  HERMES_RUST_MODEL: 'mq-fixture',
+                  HERMES_RUST_API_KEY: API_KEY
+                }
+              })
+          })
+          owners.push(owner)
+          return owner
+        },
+        drainGraceMs: 3_000
+      })
+      service = new MercurySessionService({
+        mercuryRoot,
+        acquire: async (ref) => recordingLease(await manager.acquire(ref), tickets)
+      })
+    }, 120_000)
+
+    afterAll(async () => {
+      model.releaseHung()
+      await service?.shutdown()
+      await manager?.shutdown()
+      await model.close()
+      vi.restoreAllMocks()
+      if (root) {
+        await rm(root, { recursive: true, force: true })
+      }
+    }, 60_000)
+
+    function client() {
+      return service.client(REF, {
+        policyId: 'quirky-avatar-ci',
+        revision: 1,
+        actor: 'quirky-host',
+        role: 'avatar',
+        tools: [{ name: 'terminal', source: 'builtin', required: false }]
+      })
+    }
+
+    it('streams a turn through the policy-bound private socket and renders one terminal result', async () => {
+      const chat = await client().chat('hello', { title: 'Hello', cwd: workspace })
+      const updates: MercuryChatUpdate[] = []
+      chat.subscribe((batch) => updates.push(...batch))
+      const sent = await chat.submit('[[mq:hello]] Say hello.')
+      expect(sent.state).toBe('admitted')
+      await until(() => chat.admissions()[0]?.state === 'terminal', 'the terminal receipt')
+      await until(() => updates.some((update) => update.kind === 'turn-ended'), 'the ending')
+      expect(updates.filter((update) => update.kind === 'turn-ended')).toHaveLength(1)
+      const message = chat.rows().find((row) => row.body.kind === 'message')
+      expect(message?.body).toMatchObject({
+        blocks: [{ type: 'text', text: 'Hello from the fixture.' }]
+      })
+      expect(model.forScenario('hello')).toHaveLength(1)
+    }, 120_000)
+
+    it('runs a granted tool once, answering its approval at the offered prompt and generation', async () => {
+      const chat = await client().chat('tool', { title: 'Tool', cwd: workspace })
+      await chat.submit('[[mq:terminal]] Record it once.')
+      await until(
+        () => chat.openPrompts().length > 0 || chat.admissions()[0]?.state === 'terminal',
+        'an approval or the result'
+      )
+      const [prompt] = chat.openPrompts()
+      if (prompt) {
+        expect(prompt.executionGeneration).toBe(chat.admissions()[0]?.executionGeneration)
+        await chat.respondToApproval(prompt.promptId, 'once')
+      }
+      await until(() => chat.admissions()[0]?.state === 'terminal', 'the tool turn')
+      expect(
+        chat
+          .rows()
+          .some(
+            (row) => row.body.kind === 'message' && JSON.stringify(row.body).includes('TOOL_RAN')
+          )
+      ).toBe(true)
+      expect(await readFile(join(workspace, 'side-effect.txt'), 'utf8')).toBe('ran')
+    }, 120_000)
+
+    it('keeps a turn the owner lost in a crash unknown, never resubmits it, and settles it only on request', async () => {
+      const chat = await client().chat('crash', { title: 'Crash', cwd: workspace })
+      const sent = await chat.submit('[[mq:slow]] Wait for me.')
+      await until(() => model.forScenario('slow').length === 1, 'the model request')
+      const owner = owners.at(-1)
+      const firstInstance = owner?.identity.instanceId
+      process.kill(owner?.pid ?? 0, 'SIGKILL')
+      await until(
+        () => chat.admissions()[0]?.state === 'unknown',
+        'the unknown outcome after restart'
+      )
+      expect(owners.at(-1)?.identity.instanceId).not.toBe(firstInstance)
+      model.releaseHung()
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      expect(model.forScenario('slow')).toHaveLength(1)
+      expect(chat.admissions()[0]?.state).toBe('unknown')
+      expect(chat.rows().map((row) => row.body)).toContainEqual(
+        expect.objectContaining({ kind: 'turn', state: 'unverifiable' })
+      )
+      await chat.resolveUnknown(sent.submissionId)
+      await until(() => chat.admissions()[0]?.state === 'terminal', 'the resolution')
+      expect(model.forScenario('slow')).toHaveLength(1)
+    }, 180_000)
+
+    it('keeps tickets and the provider key out of saved state, rendered rows and diagnostics', async () => {
+      const chat = await client().chat('hello', { title: 'Hello', cwd: workspace })
+      await chat.flush()
+      const paths = mercuryProfilePaths(join(root, 'mercury'), mercuryProfileKey(REF))
+      const saved = await readFile(join(paths.root, 'quirky-sessions.json'), 'utf8')
+      const rendered = JSON.stringify(chat.rows())
+      const logs = diagnostics.join('\n')
+      expect(tickets.length).toBeGreaterThan(0)
+      for (const secret of [...tickets, API_KEY]) {
+        expect(saved).not.toContain(secret)
+        expect(rendered).not.toContain(secret)
+        expect(logs).not.toContain(secret)
+      }
+    }, 60_000)
+  }
+)

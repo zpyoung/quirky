@@ -1,0 +1,443 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { FakeMercuryNativeGateway } from './__fixtures__/fake-mercury-native-gateway'
+import type { FakeLease } from './__fixtures__/fake-mercury-lease'
+import type { MercuryChatUpdate } from './mercury-chat-projection'
+import {
+  exactLoopbackSocket,
+  MercuryNativeConnection,
+  MercuryProtocolError
+} from './mercury-native-connection'
+import { MercurySessionClient } from './mercury-session-client'
+import { MercuryStalePromptError } from './mercury-session-chat'
+import { MercurySessionStore, MercurySessionStoreUnreadableError } from './mercury-session-store'
+
+const REF = { executionHostId: 'local', quirkyProfileId: 'p1', role: 'avatar' } as const
+const cleanups: (() => Promise<void>)[] = []
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) {
+    await cleanup()
+  }
+})
+
+type Rig = {
+  fake: FakeMercuryNativeGateway
+  client: MercurySessionClient
+  store: MercurySessionStore
+  leases: FakeLease[]
+  root: string
+}
+
+async function rig(prepare?: (fake: FakeMercuryNativeGateway) => void): Promise<Rig> {
+  const fake = await new FakeMercuryNativeGateway().listen()
+  prepare?.(fake)
+  const root = await mkdtemp(join(tmpdir(), 'mercury-sessions-'))
+  const store = new MercurySessionStore(root)
+  const leases: FakeLease[] = []
+  const client = new MercurySessionClient({
+    ref: REF,
+    store,
+    acquire: async () => {
+      const lease = fake.lease()
+      leases.push(lease)
+      return lease
+    },
+    connect: (lease) =>
+      MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
+    reconnectDelaysMs: [10, 20, 40, 80, 160, 320, 640]
+  })
+  cleanups.push(async () => {
+    await client.shutdown()
+    await fake.close()
+    await rm(root, { recursive: true, force: true })
+  })
+  return { fake, client, store, leases, root }
+}
+
+async function until(check: () => boolean, what: string, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (!check()) {
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+function watch(updates: MercuryChatUpdate[]): (batch: MercuryChatUpdate[]) => void {
+  return (batch) => updates.push(...batch)
+}
+
+function endings(updates: MercuryChatUpdate[]): MercuryChatUpdate[] {
+  return updates.filter((update) => update.kind === 'turn-ended')
+}
+
+/** The owner restarts, and the supervisor retires the leases on the owner that died. */
+async function restartOwner(r: Rig): Promise<void> {
+  r.fake.restart()
+  for (const lease of r.leases) {
+    lease.retire({ reason: 'crashed' })
+  }
+}
+
+describe('qualifying the owner before any content', () => {
+  it.each([
+    [
+      'an owner without the execution policy',
+      (fake: FakeMercuryNativeGateway) => {
+        fake.describeOverride = (described) => ({
+          ...described,
+          capabilities: ['session-authority-v1', 'event-replay-v1', 'session-recovery-v1']
+        })
+      },
+      'unsupported-host'
+    ],
+    [
+      'an owner whose policy is optional',
+      (fake: FakeMercuryNativeGateway) => {
+        fake.describeOverride = (described) => ({
+          ...described,
+          authorization: {
+            contract: 'execution-policy-v1',
+            supported_versions: [1],
+            required: false,
+            methods: ['session.policy.bind', 'session.policy.get', 'session.policy.revoke']
+          }
+        })
+      },
+      'unsupported-host'
+    ],
+    [
+      'an older owner missing a recovery method',
+      (fake: FakeMercuryNativeGateway) => {
+        fake.discoverOverride = (methods) =>
+          methods.filter((method) => method !== 'prompt.resolve_unknown')
+      },
+      'unsupported-host'
+    ],
+    [
+      'an owner announcing another profile',
+      (fake: FakeMercuryNativeGateway) => {
+        fake.readyOverride = (ready) => ({ ...ready, profile_id: '/someone/else' })
+      },
+      'identity'
+    ],
+    [
+      'an owner describing another generation',
+      (fake: FakeMercuryNativeGateway) => {
+        fake.describeOverride = (described) => ({ ...described, authority_epoch: 99 })
+      },
+      'identity'
+    ]
+  ])('refuses %s and sends it nothing', async (_name, prepare, failure) => {
+    const r = await rig(prepare)
+    const refused = await r.client
+      .chat('chat-1', { title: 'Avatar', cwd: null })
+      .catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(MercuryProtocolError)
+    expect(refused).toMatchObject({ failure })
+    const sent = r.fake.requests.map((request) => request.method)
+    expect(sent.every((method) => method === 'runtime.describe' || method === 'rpc.discover')).toBe(
+      true
+    )
+    expect(r.leases.every((lease) => lease.released)).toBe(true)
+  })
+
+  it('accepts only the exact loopback owner socket', () => {
+    expect(exactLoopbackSocket('ws://127.0.0.1:4100/api/ws')).toBe('ws://127.0.0.1:4100/api/ws')
+    for (const url of [
+      'ws://localhost:4100/api/ws',
+      'wss://127.0.0.1:4100/api/ws',
+      'ws://127.0.0.1:4100/api/ws?ticket=x',
+      'ws://user@127.0.0.1:4100/api/ws',
+      'ws://127.0.0.1:4100/api/other',
+      'ws://10.0.0.2:4100/api/ws'
+    ]) {
+      expect(() => exactLoopbackSocket(url)).toThrow(MercuryProtocolError)
+    }
+  })
+})
+
+describe('sessions, submissions and receipts', () => {
+  it('creates once under a stable request id, binds on the same socket, and settles one turn', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const updates: MercuryChatUpdate[] = []
+    chat.subscribe(watch(updates))
+    const session = r.fake.onlySession()
+    const bind = r.fake.methods('session.policy.bind')[0]
+    expect(bind?.params.policy).toMatchObject({
+      version: 1,
+      profile: r.fake.profileId,
+      session: session.id,
+      gateway_generation: 1,
+      tools: []
+    })
+    const sent = await chat.submit('Say hello.')
+    expect(sent.state).toBe('admitted')
+    const submit = r.fake.methods('prompt.submit')[0]
+    expect(submit?.connection).toBe(bind?.connection)
+    expect(session.binding).toMatchObject({ connection: bind?.connection, state: 'active' })
+    const [admission] = session.admissions
+    if (!admission) {
+      throw new Error('the fake admitted nothing')
+    }
+    expect(r.leases[0]?.holds.size).toBe(1)
+    r.fake.complete(session.id, admission, 'Hello.')
+    await until(() => endings(updates).length === 1, 'the terminal result')
+    expect(chat.admissions()[0]).toMatchObject({ state: 'terminal', outcome: 'success' })
+    await until(() => r.leases[0]?.holds.size === 0, 'the hold to release')
+    const again = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    expect(again).toBe(chat)
+    expect(r.fake.methods('session.create')).toHaveLength(1)
+  })
+
+  it('reuses the create request id when the first answer was lost', async () => {
+    const r = await rig((fake) => fake.withhold.add('session.create'))
+    await expect(r.client.chat('chat-1', { title: 'Avatar', cwd: null })).rejects.toThrow()
+    await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const creates = r.fake.methods('session.create')
+    expect(creates).toHaveLength(2)
+    expect(creates[0]?.params.request_id).toBe(creates[1]?.params.request_id)
+    expect(r.fake.sessionIds()).toHaveLength(1)
+  })
+
+  it('records a send before it leaves and reconciles a lost acknowledgement without a second admission', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    r.fake.withhold.add('prompt.submit')
+    const sent = await chat.submit('Write the file once.')
+    expect(sent.state).toBe('unconfirmed')
+    const saved = JSON.parse(await readFile(r.store.path, 'utf8'))
+    const record = saved.sessions['chat-1'].admissions[0]
+    expect(record).toMatchObject({
+      submissionId: sent.submissionId,
+      state: 'submitting',
+      admissionId: null
+    })
+    expect(JSON.stringify(saved)).not.toContain('Write the file once.')
+    r.fake.disconnectAll()
+    await until(() => chat.admissions()[0]?.admissionId !== null, 'reconciliation')
+    const session = r.fake.onlySession()
+    expect(session.admissions).toHaveLength(1)
+    expect(chat.admissions()[0]?.admissionId).toBe(session.admissions[0]?.admissionId)
+  })
+
+  it('leaves an owner restart mid-turn unknown, never resubmits, and settles only on an explicit resolve', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const updates: MercuryChatUpdate[] = []
+    chat.subscribe(watch(updates))
+    const sent = await chat.submit('Run the migration.')
+    await restartOwner(r)
+    await until(() => chat.admissions()[0]?.state === 'unknown', 'the unknown outcome')
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+    expect(r.fake.onlySession().admissions).toHaveLength(1)
+    expect(endings(updates)).toEqual([])
+    const rows = chat.rows().map((row) => row.body)
+    expect(rows).toContainEqual(expect.objectContaining({ kind: 'turn', state: 'unverifiable' }))
+    const rebinds = r.fake.methods('session.policy.bind')
+    expect(rebinds.at(-1)?.params.policy).toMatchObject({ gateway_generation: 2 })
+    const holder = r.leases.at(-1)
+    expect(holder?.holds.size).toBe(1)
+    await chat.resolveUnknown(sent.submissionId)
+    expect(r.fake.methods('prompt.resolve_unknown')[0]?.params).toMatchObject({
+      execution_generation: 1
+    })
+    await until(() => endings(updates).length === 1, 'the resolved ending')
+    expect(chat.admissions()[0]).toMatchObject({ state: 'terminal' })
+  })
+
+  it('reattaches from the saved cursor in a fresh process and renders one terminal result', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('Say hello.')
+    const session = r.fake.onlySession()
+    const [admission] = session.admissions
+    if (!admission) {
+      throw new Error('the fake admitted nothing')
+    }
+    await r.client.shutdown()
+    r.fake.complete(session.id, admission, 'Hello.')
+    const next = new MercurySessionClient({
+      ref: REF,
+      store: new MercurySessionStore(r.root),
+      acquire: async () => r.fake.lease(),
+      connect: (lease) => MercuryNativeConnection.open(lease, { requestTimeoutMs: 400 })
+    })
+    cleanups.push(() => next.shutdown())
+    await next.resumeRecorded()
+    const resumed = await next.chat('chat-1', { title: 'Avatar', cwd: null })
+    await until(() => resumed.admissions()[0]?.state === 'terminal', 'the receipt')
+    const turns = resumed.rows().filter((row) => row.body.kind === 'turn')
+    expect(turns).toHaveLength(1)
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+    expect(r.fake.methods('session.create')).toHaveLength(1)
+  })
+})
+
+describe('the event stream', () => {
+  it('ignores duplicated frames and recovers a missing one by resuming', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const updates: MercuryChatUpdate[] = []
+    chat.subscribe(watch(updates))
+    await chat.submit('Say hello.')
+    const session = r.fake.onlySession()
+    const [admission] = session.admissions
+    if (!admission) {
+      throw new Error('the fake admitted nothing')
+    }
+    const first = r.fake.emit(
+      session.id,
+      'message.delta',
+      { text: 'Hel', segment: 0, offset: 0 },
+      admission
+    )
+    r.fake.redeliver(session.id, first)
+    r.fake.emitDropped(
+      session.id,
+      'message.delta',
+      { text: 'lo', segment: 0, offset: 3 },
+      admission
+    )
+    r.fake.complete(session.id, admission, 'Hello')
+    await until(() => endings(updates).length === 1, 'the terminal result')
+    expect(updates.some((update) => update.kind === 'resync')).toBe(true)
+    expect(r.fake.methods('session.resume').length).toBeGreaterThan(1)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(endings(updates)).toHaveLength(1)
+    const message = chat.rows().find((row) => row.itemId.endsWith(':message:0'))
+    expect(message?.body).toMatchObject({
+      blocks: [{ type: 'text', text: 'Hello' }],
+      state: 'completed'
+    })
+  })
+
+  it('rebinds the policy on a new connection before anything else is sent on it', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('Keep running.')
+    const firstConnection = r.fake.methods('prompt.submit')[0]?.connection
+    r.fake.disconnectAll()
+    await until(
+      () =>
+        r.fake.requests.some(
+          (request) =>
+            request.method === 'session.policy.bind' && request.connection !== firstConnection
+        ),
+      'the rebind'
+    )
+    const later = r.fake.requests.filter((request) => request.connection !== firstConnection)
+    const sessionCalls = later
+      .map((request) => request.method)
+      .filter((method) => !['runtime.describe', 'rpc.discover', 'gateway.ping'].includes(method))
+    expect(sessionCalls.slice(0, 2)).toEqual(['session.resume', 'session.policy.bind'])
+    expect(r.fake.onlySession().binding?.state).toBe('active')
+  })
+})
+
+describe('approvals, cancellation and viewers', () => {
+  it('answers an approval at its own prompt id and generation', async () => {
+    const r = await rig((fake) => {
+      fake.onSubmit = ({ session, admission }) => void fake.openApproval(session, admission)
+    })
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('Run it.')
+    await until(() => chat.openPrompts().length === 1, 'the approval')
+    const [prompt] = chat.openPrompts()
+    await chat.respondToApproval(prompt?.promptId ?? '', 'once')
+    expect(r.fake.methods('approval.respond')[0]?.params).toMatchObject({
+      prompt_id: prompt?.promptId,
+      execution_generation: 1,
+      choice: 'once'
+    })
+    await until(() => chat.openPrompts().length === 0, 'the settlement')
+  })
+
+  it('refuses a stale approval locally after an owner restart, and one the owner no longer holds', async () => {
+    const r = await rig((fake) => {
+      fake.onSubmit = ({ session, admission }) => void fake.openApproval(session, admission)
+    })
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('Run it.')
+    await until(() => chat.openPrompts().length === 1, 'the approval')
+    const [prompt] = chat.openPrompts()
+    r.fake.onlySession().prompts.clear()
+    await expect(chat.respondToApproval(prompt?.promptId ?? '', 'once')).rejects.toBeInstanceOf(
+      MercuryStalePromptError
+    )
+    await chat.submit('Run it again.', { queue: true })
+    await until(() => r.fake.onlySession().admissions.length === 2, 'the second send')
+    await restartOwner(r)
+    await until(() => chat.admissions()[0]?.state === 'unknown', 'reattach')
+    const before = r.fake.methods('approval.respond').length
+    await expect(chat.respondToApproval(prompt?.promptId ?? '', 'deny')).rejects.toBeInstanceOf(
+      MercuryStalePromptError
+    )
+    expect(r.fake.methods('approval.respond')).toHaveLength(before)
+  })
+
+  it('withdraws a queued send and interrupts a running one at its own generation', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const updates: MercuryChatUpdate[] = []
+    chat.subscribe(watch(updates))
+    const running = await chat.submit('First.')
+    const queued = await chat.submit('Second.')
+    expect(r.fake.methods('prompt.submit')[1]?.params.queued).toBe(true)
+    await chat.cancel(queued.submissionId)
+    expect(r.fake.methods('prompt.cancel')).toHaveLength(1)
+    expect(chat.admissions()[1]).toMatchObject({ state: 'terminal', outcome: 'cancelled' })
+    await chat.cancel(running.submissionId)
+    expect(r.fake.methods('session.interrupt')[0]?.params).toMatchObject({
+      execution_generation: 1
+    })
+    await until(() => endings(updates).length === 2, 'both endings')
+    expect(endings(updates)).toContainEqual(
+      expect.objectContaining({ state: 'interrupted', outcome: 'cancellation' })
+    )
+  })
+
+  it('detaches a viewer without telling the owner anything', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('Keep going.')
+    const leave = chat.subscribe(() => {})
+    const sent = r.fake.requests.length
+    leave()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(r.fake.requests.slice(sent).map((request) => request.method)).toEqual([])
+    expect(r.fake.onlySession().admissions[0]?.status).toBe('started')
+  })
+})
+
+describe('private state', () => {
+  it('keeps every ticket out of the saved record and the rendered rows', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('Say hello.')
+    r.fake.disconnectAll()
+    await until(() => r.fake.issuedTickets.length >= 2, 'the reconnect')
+    await chat.flush()
+    const saved = await readFile(r.store.path, 'utf8')
+    const rendered = JSON.stringify(chat.rows())
+    expect(r.fake.issuedTickets.length).toBeGreaterThan(0)
+    for (const ticket of r.fake.issuedTickets) {
+      expect(saved).not.toContain(ticket)
+      expect(rendered).not.toContain(ticket)
+    }
+  })
+
+  it('refuses to open sessions over a record it cannot read, and leaves the record alone', async () => {
+    const r = await rig()
+    await writeFile(r.store.path, '{"version":1,"sessions":', { mode: 0o600 })
+    await expect(r.client.chat('chat-1', { title: 'Avatar', cwd: null })).rejects.toBeInstanceOf(
+      MercurySessionStoreUnreadableError
+    )
+    expect(await readFile(r.store.path, 'utf8')).toBe('{"version":1,"sessions":')
+  })
+})
