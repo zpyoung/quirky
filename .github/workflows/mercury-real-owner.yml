@@ -26,6 +26,10 @@ jobs:
           - generation: legacy
             pin: qualified-unsigned-gateway.json
             source: auto
+          # the build to be signed: its own retained artifact or a failure, never a rebuild
+          - generation: combined
+            pin: combined-unsigned-gateway.json
+            source: artifact
     runs-on: macos-15
     # a rebuild from source, once the fork no longer retains the artifact, takes most of this
     timeout-minutes: 90

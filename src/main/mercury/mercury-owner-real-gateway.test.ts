@@ -168,7 +168,7 @@ async function record(name: string, value: unknown): Promise<void> {
 }
 
 // only a build that refuses all nine capabilities may reach the manager's lifecycle
-const PASSES_RELEASE_GATE = PIN.expect.missingRefusals.length === 0
+const PASSES_RELEASE_GATE = PIN.expect.managerLifecycle
 const AVATAR: MercuryProfileRef = {
   executionHostId: 'local',
   quirkyProfileId: 'p1',
@@ -209,9 +209,9 @@ async function managedRelease() {
 describe.skipIf(BINARY === '')(`Mercury owner on the real ${PIN.generation} gateway`, () => {
   it("passes the installer's policy probe but not its signature check, as an unsigned build must", async () => {
     const manifest = await testManifest(BINARY)
-    expect(missingMercuryRefusals(manifest.unsupportedCapabilities)).toEqual(
-      PIN.expect.missingRefusals
-    )
+    const missing = missingMercuryRefusals(manifest.unsupportedCapabilities)
+    expect(missing).toEqual(PIN.expect.missingRefusals)
+    expect(PIN.expect.managerLifecycle).toBe(missing.length === 0)
     await probeMercuryBuildInfo(BINARY, manifest, await scratch(), AbortSignal.timeout(60_000))
     const refusal = await verifyMercurySignature(
       BINARY,

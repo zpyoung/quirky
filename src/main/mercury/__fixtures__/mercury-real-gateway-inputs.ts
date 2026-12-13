@@ -24,6 +24,8 @@ export const PIN = z
     // what Quirky must conclude about this build: which refusals it lacks, what readiness offers
     expect: z.object({
       missingRefusals: z.array(z.string()),
+      // declared, so a build meant to prove the manager lifecycle can't silently skip it
+      managerLifecycle: z.boolean(),
       runtimeCapabilities: z.array(z.string()),
       mcpSessionBinding: z.boolean(),
       spendBudgetMode: z.enum(['off', 'hard']).nullable()
