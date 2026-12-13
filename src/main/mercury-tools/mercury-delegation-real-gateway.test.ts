@@ -1,5 +1,5 @@
-// A native research assignment's delegation grant against the pinned, qualified Mercury owner and
-// a deterministic loopback model. The owner must accept the bind that adds Mercury's own
+// A native research assignment's delegation grant against the combined Mercury build CI names in
+// MERCURY_REAL_GATEWAY_PIN, run through the runtime manager, and a deterministic loopback model. The owner must accept the bind that adds Mercury's own
 // `delegate_task`, run the delegated child, and refuse the tool once the assignment is canceled,
 // also on a chat that stays attached through the cancel. A cancel that lands while a delegated
 // child is mid-call must stop it before its next step, and accept nothing it reports after.
@@ -21,6 +21,7 @@ import { BotDatabase } from '../bots/bot-database'
 import { BotDeliveryStore } from '../bots/bot-delivery-store'
 import { BotStore } from '../bots/bot-store'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
+import { PIN } from '../mercury/__fixtures__/mercury-real-gateway-inputs'
 import type { MercuryChatBinder, MercuryLive } from '../mercury/mercury-chat-contract'
 import {
   emptyMercuryPolicyGrant,
@@ -150,7 +151,7 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
 
   async function delegateOnce(chat: MercuryChat, scenario: string): Promise<void> {
     const before = chat.admissions().length
-    await delegating(chat, scenario)
+    expect(await delegating(chat, scenario)).toMatchObject({ state: 'admitted' })
     await until(() => chat.admissions()[before]?.state === 'terminal', 'the research turn', 90_000)
   }
 
@@ -181,6 +182,9 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
     research('open')
     const chat = await open('open')
     expect(chat.status.state).toBe('attached')
+    const [runtime] = harness?.runtimes ?? []
+    expect(runtime?.capabilities).toEqual(PIN.expect.runtimeCapabilities)
+    expect(runtime?.ignored).toEqual([])
     expect(bound.get('open-chat')).toEqual([
       { name: MERCURY_DELEGATION_TOOL, source: 'delegation', required: true }
     ])
@@ -257,7 +261,9 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
       tasks: [{ goal: '[[mq:child-held]] Report what you found.' }]
     })
     const before = chat.admissions().length
-    await chat.submit('[[mq:delegate-active]] Research it.')
+    expect(await chat.submit('[[mq:delegate-active]] Research it.')).toMatchObject({
+      state: 'admitted'
+    })
     await until(() => held.arrived(), 'the delegated child calling its model', 90_000)
     expect(chat.admissions()[before]?.state).not.toBe('terminal')
 
