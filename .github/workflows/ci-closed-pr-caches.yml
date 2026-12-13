@@ -35,6 +35,7 @@ jobs:
               ['preflight-cli', 'preflight-cli-platforms.yml'],
               ['macos-updater', 'macos-updater-tests.yml'],
               ['macos-packaged-startup', 'macos-packaged-startup.yml'],
+              ['plugin-pilots', 'plugin-pilots.yml'],
               ['preflight-comparison', 'preflight-benchmark.yml'],
               ['zcode-transcript-contract', 'zcode-transcript-contract.yml'],
               ['docs-pr', 'docs.yml'],
