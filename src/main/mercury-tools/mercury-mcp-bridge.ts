@@ -26,6 +26,16 @@ const CALL_ID = /^[0-9a-f]{32}$/
 const ORIGINS: readonly MercuryCallOrigin[] = ['interactive', 'unattended', 'delegated']
 const SCOPE_RANK: Record<MercuryToolScope, number> = { none: 0, read: 1, propose: 2 }
 
+/** The mcp-session-binding-v1 headers the bridge requires; an owner that sends fewer gets no tools. */
+export const MERCURY_MCP_BINDING_HEADERS = {
+  session: 'mercury-session',
+  policyDigest: 'mercury-policy-digest',
+  capability: 'mercury-session-capability',
+  turn: 'mercury-turn',
+  call: 'mercury-call',
+  origin: 'mercury-call-origin'
+} as const
+
 export type MercuryLiveSession = { slot: MercuryProfileSlot; scope: MercuryToolScope }
 
 export type MercuryMcpBridgeDeps = {
@@ -192,9 +202,9 @@ export class MercuryMcpBridge {
 
   /** The binding the request's three session headers name together, on this endpoint's profile. */
   private bound(request: IncomingMessage, endpoint: Endpoint): Bound | null {
-    const capability = header(request, 'mercury-session-capability')
-    const session = header(request, 'mercury-session')
-    const digest = header(request, 'mercury-policy-digest')
+    const capability = header(request, MERCURY_MCP_BINDING_HEADERS.capability)
+    const session = header(request, MERCURY_MCP_BINDING_HEADERS.session)
+    const digest = header(request, MERCURY_MCP_BINDING_HEADERS.policyDigest)
     if (capability === undefined || session === undefined || digest === undefined) {
       return null
     }
@@ -274,15 +284,20 @@ export class MercuryMcpBridge {
       if (tool === undefined) {
         throw new MercuryToolRefusal('unknown_tool', `${name} is not granted to this chat.`)
       }
-      const caller = await this.caller(request, endpoint, bound)
+      const { unconfirmed, ...caller } = await this.caller(request, endpoint, bound)
       if (caller.scope === 'none' || (tool.kind === 'propose' && caller.scope !== 'propose')) {
         throw new MercuryToolRefusal('scope_refused', `This chat may not use ${name}.`)
       }
       if (tool.kind === 'propose' && caller.origin !== 'interactive') {
-        throw new MercuryToolRefusal(
-          'scope_refused',
-          'Only a turn you started may propose a change; this one runs unattended.'
-        )
+        throw unconfirmed
+          ? new MercuryToolRefusal(
+              'origin_unconfirmed',
+              "Quirky didn't record you sending this turn, so it may only read."
+            )
+          : new MercuryToolRefusal(
+              'scope_refused',
+              'Only a turn you started may propose a change; this one runs unattended.'
+            )
       }
       const args = params.arguments === undefined ? {} : params.arguments
       return toolResult({ ok: true, result: await tool.run(caller, args) })
@@ -301,13 +316,15 @@ export class MercuryMcpBridge {
     request: IncomingMessage,
     endpoint: Endpoint,
     bound: Bound
-  ): Promise<MercuryToolCaller> {
+  ): Promise<MercuryToolCaller & { unconfirmed: boolean }> {
     if (bound.state !== 'active') {
       throw new MercuryToolRefusal('session_revoked', 'This chat has no proven binding yet.')
     }
-    const turnId = header(request, 'mercury-turn')
-    const callId = header(request, 'mercury-call')
-    const origin = ORIGINS.find((entry) => entry === header(request, 'mercury-call-origin'))
+    const turnId = header(request, MERCURY_MCP_BINDING_HEADERS.turn)
+    const callId = header(request, MERCURY_MCP_BINDING_HEADERS.call)
+    const origin = ORIGINS.find(
+      (entry) => entry === header(request, MERCURY_MCP_BINDING_HEADERS.origin)
+    )
     if (turnId === undefined || callId === undefined || !CALL_ID.test(callId) || !origin) {
       throw new MercuryToolRefusal('no_turn', 'The call names no turn, call id or origin.')
     }
@@ -328,6 +345,9 @@ export class MercuryMcpBridge {
     if (live === null || this.deps.slotKey(live.slot) !== endpoint.profileKey) {
       throw new MercuryToolRefusal('session_revoked', 'This chat no longer runs on this profile.')
     }
+    // the owner's header alone never makes a turn yours; Quirky must have recorded you sending it
+    const yours = turns.originOf(bound.chatKey, turnId)?.kind === 'owner'
+    const unconfirmed = origin === 'interactive' && !yours
     return {
       role: endpoint.role,
       slot: live.slot,
@@ -335,8 +355,9 @@ export class MercuryMcpBridge {
       sessionId: bound.chatKey,
       mercurySessionId: bound.mercurySessionId,
       turnId,
-      origin,
-      scope: SCOPE_RANK[live.scope] < SCOPE_RANK[bound.scope] ? live.scope : bound.scope
+      origin: unconfirmed ? 'unattended' : origin,
+      scope: SCOPE_RANK[live.scope] < SCOPE_RANK[bound.scope] ? live.scope : bound.scope,
+      unconfirmed
     }
   }
 }

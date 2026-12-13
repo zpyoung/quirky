@@ -1,6 +1,7 @@
 // The Mercury chat agent's adapter, built when the structured-session host is.
 
 import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { getMercuryProfiles } from '../mercury/mercury-profiles-host'
 import { bindMercuryChatBinder, getMercurySessionService } from '../mercury/mercury-session-service'
 import { mercuryChatBinder, mercuryToolTurns } from '../mercury-tools/mercury-tool-host'
@@ -22,6 +23,7 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
         profiles: () => getMercuryProfiles()?.service ?? null,
         sessions: () => getMercurySessionService(getProfileUserDataPath()),
         toolTurns: mercuryToolTurns(),
+        takeDispatchOrigin: (clientMessageId) => mercuryDispatchOrigins.take(clientMessageId),
         ...(context.deps.readProcessStartTime
           ? { readProcessStartTime: context.deps.readProcessStartTime }
           : {}),

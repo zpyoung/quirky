@@ -1,21 +1,29 @@
-// A grouped plan driven by a deterministic loopback model through the paired
-// mcp-session-binding-v1 owner: the owner discovers the plan tools, the owner reviews one immutable
-// plan, Quirky stops after creating the bot, and the next run finishes it without a second bot,
-// assignment or launch. Only the no-secret CI job names the paired build; elsewhere this skips.
+// A grouped plan driven by a deterministic loopback model through the combined owner the runtime
+// manager runs: the owner discovers the plan tools on the binding its lease negotiated, the owner
+// reviews one immutable plan, Quirky stops after creating the bot, and the next run finishes it
+// without a second bot, assignment or launch. Only the no-secret CI job names the combined build;
+// elsewhere this skips.
 
+import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from '../avatar/avatar-floor-hold'
 import { PipelineStore } from '../fork-workstreams/pipeline-store'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
+import { PIN } from '../mercury/__fixtures__/mercury-real-gateway-inputs'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
   MERCURY_MCP_ENDPOINT_FILE,
   mercuryProfileKey,
   mercuryProfilePaths
 } from '../mercury/mercury-profile-store'
+import type * as MercuryProfilesHost from '../mercury/mercury-profiles-host'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stream-options'
+import { markMercuryOwnerSend } from '../runtime/rpc/methods/mercury-owner-send-origin'
+import { resolveRpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
 import {
   mercuryPlanBotPort,
   mercuryPlanWorld,
@@ -29,14 +37,30 @@ import { mercuryPipelineOperations } from './mercury-pipeline-resource'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
-import { planMercuryToolBind, type MercuryToolBindDeps } from './mercury-tool-binder'
+import {
+  mercuryOwnerBindsToolSessions,
+  planMercuryToolBind,
+  type MercuryToolBindDeps
+} from './mercury-tool-binder'
 import { MercuryToolBindings } from './mercury-tool-bindings'
 import { mercuryToolCatalog, type MercuryBridgeTool } from './mercury-tool-catalog'
 import type { MercuryToolScope } from './mercury-tool-contract'
 import { MercuryToolTurns } from './mercury-tool-turns'
 
-const PAIRED = process.env.MERCURY_PAIRED_GATEWAY
-const PAIRED_SHA256 = process.env.MERCURY_PAIRED_GATEWAY_SHA256
+// owner marks are made only on a host that runs Mercury profiles; this suite is that host
+vi.mock('../mercury/mercury-profiles-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof MercuryProfilesHost>()),
+  getMercuryProfiles: () => ({ quirkyProfileId: 'ci' })
+}))
+
+/** What your paired phone's socket stamps on the send that starts a turn. */
+const PHONE: RpcDispatchStreamingOptions = {
+  pairedDeviceId: 'phone-1',
+  clientKind: 'mobile',
+  callerScope: { kind: 'mobile' }
+}
+
+const COMBINED = process.env.MERCURY_REAL_GATEWAY ?? ''
 const ON_MAC = process.platform === 'darwin'
 const ref = (quirkyProfileId: string) =>
   ({ executionHostId: 'ci', quirkyProfileId, role: 'avatar' }) as const
@@ -123,8 +147,8 @@ function bridgeStack(current: () => QuirkyRun, scopes: Map<string, MercuryToolSc
   return { turns, bridge, deps }
 }
 
-describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
-  'Quirky plans on the paired mcp-session-binding-v1 owner',
+describe.skipIf(COMBINED === '' || !ON_MAC)(
+  `Quirky plans on the real ${PIN.generation} gateway, through the manager`,
   () => {
     const model = new FakeMercuryModel()
     const scopes = new Map<string, MercuryToolScope>()
@@ -136,7 +160,7 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
 
     const started = () => {
       if (!owners || !pipelines || !run || !stack) {
-        throw new Error('the paired owner did not start')
+        throw new Error('the combined owner did not start')
       }
       return { owners, pipelines, run, stack }
     }
@@ -144,7 +168,7 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
     beforeAll(async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       await model.listen()
-      owners = await startRealOwner(PAIRED ?? '', model, PAIRED_SHA256 ?? '')
+      owners = await startRealOwner(COMBINED, model)
       pipelines = new PipelineStore(join(owners.root, 'workspaces'))
       await pipelines.list()
       run = quirkyRun(join(owners.root, 'proposals.db'), pipelines, world, { stopAfterSave: true })
@@ -172,16 +196,22 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
       return { chat: await client.chat(chatKey, { title: 'Plans', cwd: owner.workspace }), chatKey }
     }
 
-    /** One turn Quirky dispatched on `chat`, answering any native prompt once, as transport only. */
+    /** One turn your phone sent on `chat`, answering any native prompt once, as transport only. */
     async function dispatch(chatKey: string, chat: MercuryChat, text: string): Promise<string> {
       const { turns } = started().stack
       const answered = new Set<string>()
       const before = chat.admissions().length
+      const clientMessageId = randomUUID()
+      markMercuryOwnerSend(
+        { caller: resolveRpcCallerIdentity(PHONE), clientKind: PHONE.clientKind },
+        clientMessageId
+      )
+      const origin = mercuryDispatchOrigins.take(clientMessageId)
       const done = turns.submitting(chatKey)
       try {
         const sent = await chat.submit(text)
         if (sent.state === 'admitted') {
-          turns.admit(chatKey, sent.receipt.admissionId)
+          turns.admit(chatKey, sent.receipt.admissionId, origin)
         }
       } finally {
         done()
@@ -213,8 +243,14 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
     }
 
     it('offers the plan tools to a propose chat and only plan_get to a read-only one', async () => {
+      expect(PIN.expect.managerLifecycle).toBe(true)
+      expect(PIN.expect.mcpSessionBinding).toBe(true)
       main = await open('plan-tools', 'propose')
       expect(main.chat.status.state).toBe('attached')
+      const [runtime] = started().owners.runtimes
+      expect(runtime?.capabilities).toEqual(PIN.expect.runtimeCapabilities)
+      expect(runtime?.ignored).toEqual([])
+      expect(runtime && mercuryOwnerBindsToolSessions(runtime)).toBe(true)
       const readOnly = await open('plan-read', 'read')
       model.scriptToolCall('plan-read-propose', 'mcp__quirky_plan_propose', TRIAGE_PLAN)
       await dispatch(readOnly.chatKey, readOnly.chat, '[[mq:plan-read-propose]] Set up triage.')

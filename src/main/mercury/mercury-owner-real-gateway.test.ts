@@ -1,11 +1,12 @@
-// Quirky's owner supervision against the real #996 managed gateway. CI fetches the pinned, qualified
-// (unsigned) build with tests/tools/mercury-real-owner/fetch-qualified-gateway.sh and sets
-// MERCURY_REAL_GATEWAY; everywhere else this file skips. The unsigned build never reaches the
-// production installer: the manager here gets a test-only manifest and a digest-only verifier.
+// Quirky's owner supervision against a real managed gateway. CI fetches a pinned, qualified
+// (unsigned) build with tests/tools/mercury-real-owner/fetch-qualified-gateway.sh, names its pin in
+// MERCURY_REAL_GATEWAY_PIN and sets MERCURY_REAL_GATEWAY; everywhere else this file skips. The
+// unsigned build never reaches the production installer: the manager here gets a test-only
+// manifest and a digest-only verifier. A build that leaves any of the nine refusals on is proven
+// only as a direct owner, and the manager must refuse it before any launch.
 
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import {
   copyFile,
   mkdir,
@@ -43,7 +44,14 @@ import {
   MercuryRuntimeUnavailableError,
   type MercuryRetirementReason
 } from './mercury-runtime-manager'
-import type { MercuryManifest } from './mercury-runtime-release'
+import { missingMercuryRefusals } from './mercury-runtime-release'
+import {
+  BASELINE,
+  PIN,
+  buildRecord,
+  testManifest
+} from './__fixtures__/mercury-real-gateway-inputs'
+import { mercuryIncompatibilityText } from '../../shared/mercury-runtime'
 import {
   MercuryVerificationError,
   probeMercuryBuildInfo,
@@ -52,43 +60,9 @@ import {
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY ?? ''
 const EVIDENCE = process.env.MERCURY_REAL_GATEWAY_EVIDENCE ?? ''
-const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const LAUNCHER = fileURLToPath(
   new URL('./__fixtures__/mercury-owner-launcher.mjs', import.meta.url)
 )
-const PIN = z
-  .object({
-    repository: z.string(),
-    forkSha: z.string(),
-    archive: z.object({ name: z.string(), sha256: z.string() }),
-    binary: z.object({ name: z.string(), sha256: z.string() })
-  })
-  .parse(
-    JSON.parse(
-      readFileSync(
-        join(REPO, 'tests/tools/mercury-real-owner/qualified-unsigned-gateway.json'),
-        'utf8'
-      )
-    )
-  )
-const BASELINE = z
-  .object({
-    modes: z.object({
-      lazy_per_profile_owners: z.object({
-        cold_start_ms_median: z.number(),
-        rss_mib_per_process: z.array(z.number()).min(1),
-        idle: z.object({ cpu_percent_of_one_core: z.number(), process_count_max: z.number() })
-      })
-    })
-  })
-  .parse(
-    JSON.parse(
-      readFileSync(
-        join(REPO, 'tests/tools/mercury-qualification/evidence/scale/results.json'),
-        'utf8'
-      )
-    )
-  ).modes.lazy_per_profile_owners
 // the owner's own drain bound after its launcher dies, plus slack for a loaded runner
 const PARENT_DEATH_BOUND_MS = (15 + 20) * 1000
 const run = promisify(execFile)
@@ -193,38 +167,51 @@ async function record(name: string, value: unknown): Promise<void> {
   }
 }
 
-/** Stands in for the signed manifest. This build pins no release, so production never sees it. */
-function testManifest(binarySize: number): MercuryManifest {
-  return {
-    schemaVersion: 1,
-    kind: 'quirky-mercury-runtime',
-    version: '0.3.0',
-    target: 'aarch64-apple-darwin',
-    fork: { repository: PIN.repository, sha: PIN.forkSha },
-    wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
-    runtimeAuthorization: {
-      contract: 'execution-policy-v1',
-      required: true,
-      supportedVersions: [1]
-    },
-    minimumQuirkyBuild: '2026.1212.0',
-    profileSchema: { min: 1, max: 1 },
-    archive: { name: PIN.archive.name, sha256: PIN.archive.sha256, size: 1 },
-    binary: {
-      path: PIN.binary.name,
-      sha256: PIN.binary.sha256,
-      size: binarySize,
-      identifier: 'unsigned-ci-only',
-      teamId: 'UNSIGNED00',
-      hardenedRuntime: true
-    },
-    files: [{ path: PIN.binary.name, sha256: PIN.binary.sha256, size: binarySize }]
-  }
+// only a build that refuses all nine capabilities may reach the manager's lifecycle
+const PASSES_RELEASE_GATE = PIN.expect.managerLifecycle
+const AVATAR: MercuryProfileRef = {
+  executionHostId: 'local',
+  quirkyProfileId: 'p1',
+  role: 'avatar'
 }
 
-describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () => {
+/** A manager over this build as its one installed release, behind a digest-only launch check. */
+async function managedRelease() {
+  const base = await scratch()
+  const mercuryRoot = join(base, 'mercury')
+  const manifest = await testManifest(BINARY)
+  const { version } = manifest
+  const releaseFolder = join(base, 'releases', version)
+  await mkdir(releaseFolder, { recursive: true })
+  await copyFile(BINARY, join(releaseFolder, PIN.binary.name))
+  let checks = 0
+  const manager = new MercuryRuntimeManager({
+    mercuryRoot,
+    host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
+    pinnedManifest: () => manifest,
+    installedRelease: () => ({ folder: releaseFolder, version, current: true }),
+    releaseFolder: (version) => join(base, 'releases', version),
+    verifyLaunch: async (folder, pinned) => {
+      checks += 1
+      const bytes = await readFile(join(folder, pinned.binary.path))
+      if (createHash('sha256').update(bytes).digest('hex') !== pinned.binary.sha256) {
+        throw new Error('binary does not match the pinned digest')
+      }
+    },
+    idleMs: 2_000,
+    drainGraceMs: 5_000,
+    startupTimeoutMs: 60_000
+  })
+  cleanups.push(() => manager.shutdown())
+  return { manager, mercuryRoot, version, launchChecks: () => checks }
+}
+
+describe.skipIf(BINARY === '')(`Mercury owner on the real ${PIN.generation} gateway`, () => {
   it("passes the installer's policy probe but not its signature check, as an unsigned build must", async () => {
-    const manifest = testManifest((await stat(BINARY)).size)
+    const manifest = await testManifest(BINARY)
+    const missing = missingMercuryRefusals(manifest.unsupportedCapabilities)
+    expect(missing).toEqual(PIN.expect.missingRefusals)
+    expect(PIN.expect.managerLifecycle).toBe(missing.length === 0)
     await probeMercuryBuildInfo(BINARY, manifest, await scratch(), AbortSignal.timeout(60_000))
     const refusal = await verifyMercurySignature(
       BINARY,
@@ -245,6 +232,17 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     const { owner } = await startOwner(root)
     expect(owner.identity.profileId).toBe(join(root, 'data'))
     expect(owner.identity.websocketUrl).toMatch(/^ws:\/\/127\.0\.0\.1:[0-9]+\/api\/ws$/)
+    const { runtime } = owner.identity
+    await record('capabilities', {
+      generation: PIN.generation,
+      forkSha: PIN.forkSha,
+      refused: (await buildRecord(BINARY)).unsupportedCapabilities,
+      runtime
+    })
+    expect(runtime.capabilities).toEqual(PIN.expect.runtimeCapabilities)
+    expect(runtime.ignored).toEqual([])
+    expect(runtime.mcpSessionBinding !== null).toBe(PIN.expect.mcpSessionBinding)
+    expect(runtime.spendBudget?.mode ?? null).toBe(PIN.expect.spendBudgetMode)
     const first = await owner.mintSessionTicket()
     const second = await owner.mintSessionTicket()
     expect(first.instanceId).toBe(owner.identity.instanceId)
@@ -344,96 +342,93 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     })
   }, 120_000)
 
-  it('keeps one lazy owner per identity, reclaims idle ones and bounds crash restarts', async () => {
-    const base = await scratch()
-    const mercuryRoot = join(base, 'mercury')
-    const releaseFolder = join(base, 'releases', '0.3.0')
-    await mkdir(releaseFolder, { recursive: true })
-    await copyFile(BINARY, join(releaseFolder, PIN.binary.name))
-    const manifest = testManifest((await stat(BINARY)).size)
-    const manager = new MercuryRuntimeManager({
-      mercuryRoot,
-      host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
-      pinnedManifest: () => manifest,
-      installedRelease: () => ({ folder: releaseFolder, version: '0.3.0', current: true }),
-      releaseFolder: (version) => join(base, 'releases', version),
-      verifyLaunch: async (folder, pinned) => {
-        const bytes = await readFile(join(folder, pinned.binary.path))
-        if (createHash('sha256').update(bytes).digest('hex') !== pinned.binary.sha256) {
-          throw new Error('binary does not match the pinned digest')
-        }
-      },
-      idleMs: 2_000,
-      drainGraceMs: 5_000,
-      startupTimeoutMs: 60_000
-    })
-    cleanups.push(() => manager.shutdown())
-    const avatar: MercuryProfileRef = {
-      executionHostId: 'local',
-      quirkyProfileId: 'p1',
-      role: 'avatar'
-    }
-    const bot = (botId: string): MercuryProfileRef => ({ ...avatar, role: 'bot', botId })
-    const dataDir = (ref: MercuryProfileRef) =>
-      mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)).dataDir
+  it.runIf(!PASSES_RELEASE_GATE)(
+    'is refused by the manager before any launch, since it leaves capabilities on',
+    async () => {
+      const { manager, mercuryRoot, launchChecks } = await managedRelease()
+      const refused: unknown = await manager.acquire(AVATAR).then(
+        () => 'acquired',
+        (error: unknown) => error
+      )
+      expect(refused).toBeInstanceOf(MercuryRuntimeUnavailableError)
+      expect(refused).toMatchObject({
+        reason: 'refused-capabilities',
+        message: mercuryIncompatibilityText('refused-capabilities')
+      })
+      expect(launchChecks()).toBe(0)
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(0)
+    },
+    60_000
+  )
 
-    const [one, two] = await Promise.all([manager.acquire(avatar), manager.acquire(avatar)])
-    expect(two.instanceId).toBe(one.instanceId)
-    expect(await gatewayPids(mercuryRoot)).toHaveLength(1)
-    // dormant bots: known identities that nothing acquired get no process
-    for (const id of ['bot-a', 'bot-b', 'bot-c']) {
-      expect(await gatewayPids(dataDir(bot(id)))).toHaveLength(0)
-    }
+  it.runIf(PASSES_RELEASE_GATE)(
+    'keeps one lazy owner per identity, reclaims idle ones and bounds crash restarts',
+    async () => {
+      const { manager, mercuryRoot, version } = await managedRelease()
+      const avatar = AVATAR
+      const bot = (botId: string): MercuryProfileRef => ({ ...avatar, role: 'bot', botId })
+      const dataDir = (ref: MercuryProfileRef) =>
+        mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)).dataDir
 
-    const view = await manager.acquire(bot('bot-a'))
-    const work = await manager.acquire(bot('bot-a'))
-    expect(view.instanceId).not.toBe(one.instanceId)
-    expect(await gatewayPids(mercuryRoot)).toHaveLength(2)
-    const settle = work.hold('turn')
-    view.release()
-    await new Promise((resolve) => setTimeout(resolve, 3_000))
-    // closing the view leaves the held turn's owner running past the idle timeout
-    expect(await gatewayPids(dataDir(bot('bot-a')))).toHaveLength(1)
-    settle()
-    expect(
-      await until(async () => (await gatewayPids(dataDir(bot('bot-a')))).length === 0, 30_000)
-    ).toBe(true)
+      const [one, two] = await Promise.all([manager.acquire(avatar), manager.acquire(avatar)])
+      expect(two.instanceId).toBe(one.instanceId)
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(1)
+      // dormant bots: known identities that nothing acquired get no process
+      for (const id of ['bot-a', 'bot-b', 'bot-c']) {
+        expect(await gatewayPids(dataDir(bot(id)))).toHaveLength(0)
+      }
 
-    // each crash pins a held lease first, so idle reclaim can't stop the owner before the kill
-    const crashOnce = async (): Promise<string> => {
-      const lease = await manager.acquire(avatar)
-      lease.hold('crash test')
-      const retired: MercuryRetirementReason[] = []
-      lease.onRetired(({ reason }) => retired.push(reason))
-      const [pid] = await gatewayPids(dataDir(avatar))
-      expect(pid).toBeGreaterThan(0)
-      process.kill(pid, 'SIGKILL')
-      expect(await until(() => !alive(pid), 10_000)).toBe(true)
-      expect(await until(() => retired.length > 0, 5_000)).toBe(true)
-      expect(retired).toEqual(['crashed'])
-      return lease.instanceId
-    }
-    const firstCrash = await crashOnce()
-    const secondCrash = await crashOnce()
-    expect(secondCrash).not.toBe(firstCrash)
-    const avatarRoot = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(avatar)).root
-    expect((await readMercuryStoreState(avatarRoot))?.runtimeVersion).toBe('0.3.0')
-    await crashOnce()
-    const refused = await manager.acquire(avatar).then(
-      () => 'acquired',
-      (error: unknown) =>
-        error instanceof MercuryRuntimeUnavailableError ? error.reason : String(error)
-    )
-    expect(refused).toBe('crash-loop')
-    expect(await gatewayPids(mercuryRoot)).toHaveLength(0)
+      const view = await manager.acquire(bot('bot-a'))
+      const work = await manager.acquire(bot('bot-a'))
+      expect(view.instanceId).not.toBe(one.instanceId)
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(2)
+      const settle = work.hold('turn')
+      view.release()
+      await new Promise((resolve) => setTimeout(resolve, 3_000))
+      // closing the view leaves the held turn's owner running past the idle timeout
+      expect(await gatewayPids(dataDir(bot('bot-a')))).toHaveLength(1)
+      settle()
+      expect(
+        await until(async () => (await gatewayPids(dataDir(bot('bot-a')))).length === 0, 30_000)
+      ).toBe(true)
 
-    manager.clearFaults()
-    await manager.acquire(avatar)
-    await manager.acquire(bot('bot-b'))
-    expect(await gatewayPids(mercuryRoot)).toHaveLength(2)
-    await manager.shutdown()
-    expect(await gatewayPids(mercuryRoot)).toHaveLength(0)
-  }, 240_000)
+      // each crash pins a held lease first, so idle reclaim can't stop the owner before the kill
+      const crashOnce = async (): Promise<string> => {
+        const lease = await manager.acquire(avatar)
+        lease.hold('crash test')
+        const retired: MercuryRetirementReason[] = []
+        lease.onRetired(({ reason }) => retired.push(reason))
+        const [pid] = await gatewayPids(dataDir(avatar))
+        expect(pid).toBeGreaterThan(0)
+        process.kill(pid, 'SIGKILL')
+        expect(await until(() => !alive(pid), 10_000)).toBe(true)
+        expect(await until(() => retired.length > 0, 5_000)).toBe(true)
+        expect(retired).toEqual(['crashed'])
+        return lease.instanceId
+      }
+      const firstCrash = await crashOnce()
+      const secondCrash = await crashOnce()
+      expect(secondCrash).not.toBe(firstCrash)
+      const avatarRoot = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(avatar)).root
+      expect((await readMercuryStoreState(avatarRoot))?.runtimeVersion).toBe(version)
+      await crashOnce()
+      const refused = await manager.acquire(avatar).then(
+        () => 'acquired',
+        (error: unknown) =>
+          error instanceof MercuryRuntimeUnavailableError ? error.reason : String(error)
+      )
+      expect(refused).toBe('crash-loop')
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(0)
+
+      manager.clearFaults()
+      await manager.acquire(avatar)
+      await manager.acquire(bot('bot-b'))
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(2)
+      await manager.shutdown()
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(0)
+    },
+    240_000
+  )
 
   it('starts and idles within the qualification baseline', async () => {
     const cold = await startOwner(await scratch())
@@ -448,7 +443,11 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     const baselineRss = Math.max(...BASELINE.rss_mib_per_process)
     const baselineCpu = BASELINE.idle.cpu_percent_of_one_core / BASELINE.idle.process_count_max
     const result = {
-      artifact: { forkSha: PIN.forkSha, binarySha256: PIN.binary.sha256 },
+      artifact: {
+        generation: PIN.generation,
+        forkSha: PIN.forkSha,
+        binarySha256: PIN.binary.sha256
+      },
       readyMs: { cold: cold.readyMs, warm: warm.readyMs },
       idle: { seconds: idleSeconds, rssMib: after.rssMib, cpuPercentOfOneCore: idleCpuPercent },
       baseline: {

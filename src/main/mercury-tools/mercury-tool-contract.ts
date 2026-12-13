@@ -10,8 +10,8 @@ export type MercuryToolRole = 'avatar' | 'bot'
 /** What one chat may do through the bridge, whatever its profile's grant offers. */
 export type MercuryToolScope = 'none' | 'read' | 'propose'
 
-/** How the owner started the calling turn, as Mercury-Call-Origin says. Only `interactive` may
- *  propose; the others may only read. */
+/** How the calling turn started: `interactive` only when Mercury-Call-Origin says so and Quirky
+ *  recorded you sending the turn. Only `interactive` may propose; the others may only read. */
 export type MercuryCallOrigin = 'interactive' | 'unattended' | 'delegated'
 
 /** Who is calling: the profile Quirky launched, the chat it bound and the turn it dispatched. */
@@ -48,6 +48,7 @@ export function proposalActor(caller: MercuryToolCaller): MercuryProposalActor {
 export const MERCURY_TOOL_REFUSAL_CODES = [
   'unauthenticated',
   'no_turn',
+  'origin_unconfirmed',
   'session_ambiguous',
   'session_revoked',
   'scope_refused',

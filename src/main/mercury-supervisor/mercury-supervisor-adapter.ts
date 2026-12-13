@@ -11,6 +11,7 @@ import type { AgentSessionPromptResponse } from '../../shared/agent-session-ques
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 import {
   emptyMercuryPolicyGrant,
   type MercuryPolicyGrant
@@ -89,6 +90,8 @@ export type MercurySupervisorAdapterDeps = {
   sessions: () => MercurySupervisorSessions
   /** Told of each turn this adapter dispatched, so Quirky's tool bridge checks the turn a call names. */
   toolTurns?: MercuryToolTurns
+  /** Who Quirky recorded sending a message, taken once by the id the host dispatches it under. */
+  takeDispatchOrigin?: (clientMessageId: string) => MercuryDispatchOrigin | null
   readProcessStartTime?: (pid: number) => Promise<number | null>
   logger: StructuredAgentSessionLogger
   now?: () => number
@@ -123,6 +126,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId
+    if (input.launch && !this.supportsLocation(input.launch.location)) {
+      throw new AgentSessionPreSpawnError(
+        new Error('Mercury chats run only on the computer that runs Avatar and Bots.')
+      )
+    }
     if (this.sessions.get(id)?.closed === false) {
       throw new AgentSessionPreSpawnError(new Error('This Mercury chat is already attached.'))
     }
@@ -230,6 +238,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     if (!profiles) {
       return rejected(mercuryBlockText('runtime-unavailable'))
     }
+    const origin = this.deps.takeDispatchOrigin?.(input.clientMessageId) ?? null
     let closeWindow: () => void
     try {
       closeWindow = profiles.openOwnerTurn(live.slot, input.clientMessageId)
@@ -258,7 +267,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const turn = outcome.receipt.admissionId
       live.windows.set(turn, closeWindow)
-      this.deps.toolTurns?.admit(input.sessionId, turn)
+      this.deps.toolTurns?.admit(input.sessionId, turn, origin)
       live.lane?.apply([
         {
           type: 'input.accepted',
