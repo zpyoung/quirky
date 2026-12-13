@@ -6,6 +6,7 @@ import type {
   BotAssignmentVerdict,
   BotAssignmentView
 } from '../../shared/bots/bot-assignment-types'
+import type { MercuryAssignmentPort } from '../mercury-tools/mercury-assignment-port'
 import { parentWake, subjectWake } from './bot-assignment-briefs'
 import { BotAssignmentLifecycle } from './bot-assignment-lifecycle'
 import { assignmentBlockers, completionBlockers } from './bot-assignment-readiness'
@@ -55,7 +56,7 @@ function assertBot(caller: BotAssignmentCaller, row: BotAssignmentRow): void {
  * once, conditionally on the revision its caller read and on evidence bound to the current head
  * commit; a new commit stales that evidence, so a ready result never outlives the commit it judged.
  */
-export class BotAssignments extends BotAssignmentLifecycle {
+export class BotAssignments extends BotAssignmentLifecycle implements MercuryAssignmentPort {
   async submitResult(
     caller: BotAssignmentCaller,
     input: BotAssignmentResultInput

@@ -7,6 +7,7 @@ import {
   type BotsOkResult
 } from '../../../../shared/rpc-contract/bots-params'
 import type { BotAssignments } from '../../../bots/bot-assignment-outcomes'
+import { MercuryAssignmentConflict } from '../../../mercury-tools/mercury-assignment-port'
 import {
   BotAssignmentRefusal,
   childAssignmentId,
@@ -43,6 +44,9 @@ async function refusalsAsErrors<T>(body: () => Promise<T>): Promise<T> {
         undefined,
         error.message
       )
+    }
+    if (error instanceof MercuryAssignmentConflict) {
+      throw new PublicRpcError('conflict', 'assignment_conflict', [], undefined, error.message)
     }
     throw error
   }
@@ -84,7 +88,7 @@ export const BOT_ASSIGNMENT_METHODS = [
       requireBot(bound, params.botId)
       const assignments = requireAssignments(bound)
       return refusalsAsErrors(async () => {
-        const record = await assignments.open({
+        const record = assignments.open({
           assignmentId: childAssignmentId('owner', params.requestId),
           botId: params.botId,
           title: params.title,
@@ -112,7 +116,11 @@ export const BOT_ASSIGNMENT_METHODS = [
       const assignments = requireAssignments(requireBots(context))
       return refusalsAsErrors(async () => {
         if (action === 'cancel') {
-          await assignments.cancel({ kind: 'owner' }, assignmentId, reason ?? 'Canceled by you')
+          await assignments.cancelAssignment(
+            { kind: 'owner' },
+            assignmentId,
+            reason ?? 'Canceled by you'
+          )
         } else {
           await assignments.retry({ kind: 'owner' }, assignmentId)
         }

@@ -14,6 +14,8 @@ import type { AvatarRpcPort } from '../avatar/avatar-rpc-port'
 import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
+import { bindMercuryBotTools } from '../mercury-tools/mercury-tool-host'
+import { bindMercuryBotEditingTools } from '../mercury-tools/mercury-editing-resources'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -314,6 +316,29 @@ export function startBots(
     hold: avatarHoldFor(runtime).port,
     bots: runner.gatePort()
   }).gate
+  const botGate = gate
+  bindMercuryBotTools(botGate, {
+    get: (botId) => botStore.getBot(botId),
+    update: (botId, patch, record, guard) => botRuntime.update(botId, patch, record, guard),
+    offerInstructions: async (botId, instructions, guard) => {
+      const bot = botStore.getBot(botId)
+      if (bot === null) {
+        return false
+      }
+      guard(bot)
+      return soul.offer(bot, instructions)
+    },
+    name: (botId) => botStore.getBot(botId)?.name ?? 'A bot'
+  })
+  bindMercuryBotEditingTools({
+    get: (botId) => botStore.getBot(botId),
+    list: () => botStore.listBots(),
+    create: (input) => botRuntime.create({ ...input, template: null, schedule: null }),
+    remove: (botId) => botRuntime.delete(botId),
+    proposeSchedule: (botId, schedule, guard) =>
+      botRuntime.proposeSchedule(botId, schedule, { by: 'owner', via: 'mercury-proposal' }, guard),
+    assignments
+  })
   bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
   const scheduler = new BotScheduler({

@@ -11,11 +11,11 @@ import type { AgentSessionPromptResponse } from '../../shared/agent-session-ques
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
-import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import type { MercuryProfileService } from '../mercury/mercury-profile-service'
 import type { MercurySessionService } from '../mercury/mercury-session-service'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { MercuryToolTurns } from '../mercury-tools/mercury-tool-turns'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import {
   AgentSessionPreSpawnError,
@@ -48,6 +48,8 @@ export type MercurySupervisorAdapterDeps = {
   resolveSession: (sessionId: string) => MercurySupervisorSession | null
   profiles: () => MercuryProfileService | null
   sessions: () => MercurySessionService
+  /** Told of each turn this adapter dispatched, so Quirky's tool bridge checks the turn a call names. */
+  toolTurns?: MercuryToolTurns
   readProcessStartTime?: (pid: number) => Promise<number | null>
   logger: StructuredAgentSessionLogger
   now?: () => number
@@ -103,9 +105,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
           ...(readiness.reason === 'credential-missing' ? { reason: 'notSignedIn' } : {})
         })
       }
-      const client = await this.deps
-        .sessions()
-        .client(profiles.ref(session.slot), emptyMercuryPolicyGrant(session.slot.role))
+      const client = await this.deps.sessions().client(profiles.ref(session.slot))
       const chat = await client.chat(id, {
         title: session.title,
         cwd: input.launch?.launchDirectory ?? null
@@ -208,6 +208,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       closeWindow()
       throw error
     }
+    // the owner may call a tool before its receipt reaches Quirky, so the bridge waits for it
+    const submitted = this.deps.toolTurns?.submitting(input.sessionId)
     live.admitting += 1
     try {
       const outcome = await live.chat.submit(text, { submissionId })
@@ -222,6 +224,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const turn = outcome.receipt.admissionId
       live.windows.set(turn, closeWindow)
+      this.deps.toolTurns?.admit(input.sessionId, turn)
       live.lane?.apply([
         {
           type: 'input.accepted',
@@ -238,6 +241,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       closeWindow()
       return rejected(error instanceof Error ? error.message : String(error))
     } finally {
+      submitted?.()
       live.admitting -= 1
       if (live.admitting === 0) {
         this.apply(live, live.held.splice(0))
@@ -351,6 +355,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       return true
     }
     live.closed = true
+    this.deps.toolTurns?.endSession(sessionId)
     live.stopViewing()
     live.lane?.finalize()
     for (const close of live.windows.values()) {
@@ -405,6 +410,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (update.kind === 'turn-ended') {
         live.windows.get(update.admissionId)?.()
         live.windows.delete(update.admissionId)
+        this.deps.toolTurns?.end(live.input.identity.sessionId, update.admissionId)
       }
     }
   }

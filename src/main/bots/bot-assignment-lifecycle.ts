@@ -94,7 +94,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
    * deliveries are withdrawn, their workers are stopped by later passes until that succeeds, and
    * no new child can open under them.
    */
-  async cancel(
+  async cancelAssignment(
     caller: BotAssignmentCaller,
     assignmentId: string,
     reason: string
@@ -104,6 +104,19 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
     const canceled = this.rows.write(() => this.cancelTree(row, reason))
     await this.afterSettled(canceled, 'canceled', reason)
     return canceled
+  }
+
+  /** The port's cancel, used when an applied `bot_assign` is restored: false when nothing was open. */
+  async cancel(assignmentId: string): Promise<boolean> {
+    if (this.rows.get(assignmentId)?.state !== 'open') {
+      return false
+    }
+    const canceled = await this.cancelAssignment(
+      { kind: 'owner' },
+      assignmentId,
+      'Canceled when its change was restored'
+    )
+    return canceled.length > 0
   }
 
   protected cancelTree(row: BotAssignmentRow, reason: string): BotAssignmentRow[] {
@@ -173,7 +186,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
     for (const late of this.rows.openPastDeadline(this.now())) {
       const current = this.rows.get(late.assignmentId)
       if (current?.state === 'open') {
-        await this.cancel({ kind: 'owner' }, current.assignmentId, 'deadline passed')
+        await this.cancelAssignment({ kind: 'owner' }, current.assignmentId, 'deadline passed')
       }
     }
     await this.sendWakes()

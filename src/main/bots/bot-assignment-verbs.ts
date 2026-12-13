@@ -2,6 +2,7 @@ import type { BotAssignmentView } from '../../shared/bots/bot-assignment-types'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import { BOT_VERB_ARGS } from '../../shared/bots/bot-verbs'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
+import { MercuryAssignmentConflict } from '../mercury-tools/mercury-assignment-port'
 import type { BotAssignments } from './bot-assignment-outcomes'
 import { BotAssignmentRefusal, childAssignmentId, knownActions } from './bot-assignment-rules'
 
@@ -112,7 +113,7 @@ async function run(
     }
     case 'bot_assignment_cancel': {
       const { assignmentId, reason } = BOT_VERB_ARGS.bot_assignment_cancel.parse(args)
-      const canceled = await assignments.cancel(caller, assignmentId, reason)
+      const canceled = await assignments.cancelAssignment(caller, assignmentId, reason)
       return { canceled: canceled.map(({ assignmentId: id }) => id) }
     }
     case 'bot_assignment_retry': {
@@ -146,6 +147,9 @@ export async function runBotAssignmentVerb(
   } catch (error) {
     if (error instanceof BotAssignmentRefusal) {
       throw refuse(`${error.code}: ${error.message}`)
+    }
+    if (error instanceof MercuryAssignmentConflict) {
+      throw refuse(`conflict: ${error.message}`)
     }
     throw error
   }

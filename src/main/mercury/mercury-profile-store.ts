@@ -281,12 +281,20 @@ async function listBackups(root: string): Promise<Backup[]> {
     .sort((a, b) => b.name.localeCompare(a.name))
 }
 
-/** Whether the data folder holds anything beyond the settings Quirky seeds. */
+/** The profile's MCP endpoint, which Quirky writes for its own tool bridge. */
+export const MERCURY_MCP_ENDPOINT_FILE = 'mcp-endpoint.json'
+
+const QUIRKY_SEEDED_FILES: ReadonlySet<string> = new Set([
+  'agent-settings.json',
+  MERCURY_MCP_ENDPOINT_FILE
+])
+
+/** Whether the data folder holds anything beyond the files Quirky seeds. */
 async function holdsProfileData(dataDir: string): Promise<boolean> {
   const names: string[] = await readdir(dataDir).catch((error: NodeJS.ErrnoException) =>
     error.code === 'ENOENT' ? [] : Promise.reject(error)
   )
-  return names.some((name) => name !== 'agent-settings.json')
+  return names.some((name) => !QUIRKY_SEEDED_FILES.has(name))
 }
 
 function parseJson(text: string): unknown {

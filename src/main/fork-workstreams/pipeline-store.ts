@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, statSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
 import { link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -24,6 +24,33 @@ import { fileErrorCode } from './workstream-folder'
 
 export function pipelinesRootForWorkspaceDir(workspaceDir: string): string {
   return join(dirname(workspaceDir), 'pipelines')
+}
+
+/** Archived pipelines; the leading dot keeps them out of the library listing and the watcher. */
+const ARCHIVE_DIR = '.archive'
+
+/** One pipeline's file as it is now. Any write to it, by anyone, moves the revision. */
+export type PipelineSnapshot = {
+  id: string
+  rawYaml: string | null
+  archivedYaml: string | null
+  revision: string
+}
+
+/** A write that checked the revision it was planned against inside the store's queue. */
+export type PipelineRevisionWrite =
+  | { state: 'written'; revision: string }
+  | { state: 'stale'; revision: string }
+
+/** The other pipeline that takes over an archived one's default issue kinds. */
+export type PipelineDefaultReplacement = { id: string; revision: string; rawYaml: string }
+
+export function pipelineRevision(snapshot: Pick<PipelineSnapshot, 'rawYaml' | 'archivedYaml'>) {
+  const digest = (text: string) => createHash('sha256').update(text).digest('hex')
+  if (snapshot.rawYaml !== null) {
+    return `rev:${digest(snapshot.rawYaml)}`
+  }
+  return snapshot.archivedYaml === null ? 'absent' : `archived:${digest(snapshot.archivedYaml)}`
 }
 
 function invalidArgument(message: string): PublicRpcError {
@@ -173,6 +200,106 @@ export class PipelineStore {
     })
   }
 
+  /** The pipeline's live and archived text with its revision, read in the store's queue. */
+  async snapshot(id: string): Promise<PipelineSnapshot> {
+    this.requireId(id)
+    return this.serialize(() => this.readSnapshot(id))
+  }
+
+  /** Ids of archived pipelines, sorted. */
+  async archived(): Promise<string[]> {
+    return this.serialize(async () => {
+      const names = await readdir(join(this.pipelinesDir(), ARCHIVE_DIR)).catch(() => [])
+      return names
+        .filter((name) => name.endsWith('.yaml') && !name.startsWith('.'))
+        .map((name) => name.slice(0, -'.yaml'.length))
+        .sort()
+    })
+  }
+
+  /** Writes validated YAML only while the pipeline is still at `expected`. */
+  async writeAt(id: string, expected: string, rawYaml: string): Promise<PipelineRevisionWrite> {
+    this.requireId(id)
+    return this.serialize(async () => {
+      const current = await this.readSnapshot(id)
+      if (current.revision !== expected) {
+        return { state: 'stale', revision: current.revision }
+      }
+      await this.writeValidatedYaml(id, rawYaml)
+      if (current.rawYaml === null && current.archivedYaml !== null) {
+        await rm(this.archivePathFor(id), { force: true })
+      }
+      return { state: 'written', revision: (await this.readSnapshot(id)).revision }
+    })
+  }
+
+  /**
+   * Moves a live pipeline to the archive while it is still at `expected`. A replacement that takes
+   * over its default issue kinds is written in the same step, after the archive frees them.
+   */
+  async archiveAt(
+    id: string,
+    expected: string,
+    replacement: PipelineDefaultReplacement | null = null
+  ): Promise<PipelineRevisionWrite> {
+    this.requireId(id)
+    return this.serialize(async () => {
+      const current = await this.readSnapshot(id)
+      if (current.revision !== expected || current.rawYaml === null) {
+        return { state: 'stale', revision: current.revision }
+      }
+      const other = replacement === null ? null : await this.readSnapshot(replacement.id)
+      if (replacement !== null && other?.revision !== replacement.revision) {
+        return { state: 'stale', revision: current.revision }
+      }
+      await mkdir(join(this.pipelinesDir(), ARCHIVE_DIR), { recursive: true })
+      await rename(this.pathFor(id), this.archivePathFor(id))
+      if (replacement !== null) {
+        try {
+          await this.writeValidatedYaml(replacement.id, replacement.rawYaml)
+        } catch (error) {
+          await rename(this.archivePathFor(id), this.pathFor(id))
+          throw error
+        }
+      }
+      this.notifyChanged()
+      return { state: 'written', revision: (await this.readSnapshot(id)).revision }
+    })
+  }
+
+  /** Brings an archived pipeline back while it is still at `expected`, revalidating it first. */
+  async unarchiveAt(
+    id: string,
+    expected: string,
+    replacement: PipelineDefaultReplacement | null = null
+  ): Promise<PipelineRevisionWrite> {
+    this.requireId(id)
+    return this.serialize(async () => {
+      const current = await this.readSnapshot(id)
+      if (current.revision !== expected || current.archivedYaml === null) {
+        return { state: 'stale', revision: current.revision }
+      }
+      const other = replacement === null ? null : await this.readSnapshot(replacement.id)
+      if (replacement !== null && other?.revision !== replacement.revision) {
+        return { state: 'stale', revision: current.revision }
+      }
+      const before = other?.rawYaml ?? null
+      if (replacement !== null) {
+        await this.writeValidatedYaml(replacement.id, replacement.rawYaml)
+      }
+      try {
+        await this.writeValidatedYaml(id, current.archivedYaml)
+      } catch (error) {
+        if (replacement !== null && before !== null) {
+          await this.writeValidatedYaml(replacement.id, before)
+        }
+        throw error
+      }
+      await rm(this.archivePathFor(id), { force: true })
+      return { state: 'written', revision: (await this.readSnapshot(id)).revision }
+    })
+  }
+
   watch(): void {
     if (this.watcher) {
       return
@@ -214,6 +341,31 @@ export class PipelineStore {
 
   private pathFor(id: string): string {
     return join(this.pipelinesDir(), `${id}.yaml`)
+  }
+
+  private archivePathFor(id: string): string {
+    return join(this.pipelinesDir(), ARCHIVE_DIR, `${id}.yaml`)
+  }
+
+  private requireId(id: string): void {
+    if (!isValidPipelineId(id)) {
+      throw invalidArgument(`Invalid pipeline id "${id}".`)
+    }
+  }
+
+  private async readSnapshot(id: string): Promise<PipelineSnapshot> {
+    const read = (path: string) =>
+      readFile(path, 'utf8').catch((error: unknown) => {
+        if (fileErrorCode(error) === 'ENOENT') {
+          return null
+        }
+        throw error
+      })
+    const [rawYaml, archivedYaml] = await Promise.all([
+      read(this.pathFor(id)),
+      read(this.archivePathFor(id))
+    ])
+    return { id, rawYaml, archivedYaml, revision: pipelineRevision({ rawYaml, archivedYaml }) }
   }
 
   private notifyChanged(): void {

@@ -31,8 +31,13 @@ import {
   avatarMercuryPort,
   bindAvatarMercurySupervision
 } from '../mercury-supervisor/mercury-supervisor-startup'
+import {
+  bindMercuryAvatarTools,
+  bindMercuryProposalHolds
+} from '../mercury-tools/mercury-tool-host'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
+import { holdForYou } from './avatar-floor-hold'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
 import {
@@ -57,6 +62,11 @@ import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import { createAvatarSessionStateFile } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
 import { AvatarUserActions, bindAvatarUserActions } from './avatar-user-actions'
+import {
+  bindMercuryAutomationTools,
+  bindMercurySettingsTools
+} from '../mercury-tools/mercury-editing-resources'
+import { SettingsUpdate } from '../../shared/rpc-contract/client-settings-params'
 
 // the structured host and Claude auth are wired after this runs, as the workstream supervisor waits too
 const AVATAR_STARTUP_DELAY_MS = 10_000
@@ -287,6 +297,22 @@ export function startAvatar(
       avatarSessionId: () => avatar.currentSessionId()
     })
   }).gate
+  bindMercuryAvatarTools({ invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call) })
+  bindMercurySettingsTools({
+    get: () => Object.fromEntries(Object.entries(runtime.getClientSettings())),
+    update: (patch) => runtime.updateClientSettings(SettingsUpdate.parse(patch))
+  })
+  bindMercuryAutomationTools({
+    list: () => runtime.listAutomationsForScope({}).automations,
+    create: (input) => runtime.createAutomation(input),
+    update: (id, updates) => runtime.updateAutomation(id, updates),
+    remove: async (id) => {
+      await runtime.deleteAutomation(id)
+    }
+  })
+  bindMercuryProposalHolds((input, signal) =>
+    holdForYou(runtime.getAskServices().registry, input, signal)
+  )
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({
     stores,

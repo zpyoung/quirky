@@ -1,0 +1,60 @@
+# Mercury M07: Quirky tools and exact-change approval
+
+**Mercury supervisors read Quirky and propose changes; only your answer to the exact proposal changes anything.** Quirky serves its own MCP endpoint to each Mercury profile and offers each chat only the tools its scope allows, pinned in that chat's execution policy. It acts on a call only when the call carries the authenticated session, policy and turn of a bind Quirky made, and it applies a proposal only through the domain service that owns the record, after you approve that proposal's digest.
+
+**The bridge is off for every owner that doesn't advertise `mcp-session-binding-v1`.** The pinned build `3ad08969` doesn't, so against it every Mercury chat binds the empty grant and no request can reach the bridge. The fork extension is #1001's fork-side work; production use also waits on the signed release pin in [`mercury-managed-runtime.md`](./mercury-managed-runtime.md).
+
+This record is for whoever adds resources to the bridge (#1002 for pipelines, settings, bots and automations, #1004 for memory and skills). The code is in [`src/main/mercury-tools/`](../../src/main/mercury-tools/).
+
+## How a call is authorized
+
+Each check below is independent, so passing one never skips another.
+
+1. **Endpoint.** Quirky runs a Streamable HTTP MCP server on `127.0.0.1` and writes `mcp-endpoint.json` (`{url, token}`, mode 0600) into the profile's data folder. The path and bearer token name one profile and one owner instance; a new instance gets a new token, and quit removes every endpoint file. A request with a browser `Origin` or a foreign `Host` is refused.
+2. **Bind.** Each policy bind of a chat ([`mercury-tool-binder.ts`](../../src/main/mercury-tools/mercury-tool-binder.ts)) gets the chat's scoped grant at a rising revision, each tool pinned as `mcp__<name>` from `mcp:profile` with its schema digest. It also gets a fresh 256-bit capability, sent as `session.policy.bind`'s `mcp_session` and registered with the bridge before the bind as a digest only. The bind counts only if the report proves the exact policy, offers exactly the granted tools with those digests and no other MCP tool (`mercuryInventoryMatches`), and echoes the endpoint under `mcp_session`. Anything else revokes the capability. A newer proven bind of the chat, the chat closing, or the profile's endpoint going all revoke it too, and a capability is never accepted twice.
+3. **Request.** Every request must carry `Mercury-Session`, `Mercury-Policy-Digest` and `Mercury-Session-Capability` naming one live binding on that profile. Without them it gets 403. While the binding is unproven, only `initialize`, notifications and `tools/list` work, and `tools/list` lists only that binding's tools.
+4. **Call.** `tools/call` also needs `Mercury-Turn`, an admitted turn of the bound chat that Quirky dispatched (`MercuryToolTurns`). If the call beats the receipt, the bridge waits up to 10 s for that exact id while the send is in flight, and never takes another turn's. It also needs a 32-hex `Mercury-Call`, which is single use per turn, and `Mercury-Call-Origin`. Only `interactive` may propose; `unattended` and `delegated` may only read. The chat is then resolved again through the Avatar or Bot runtime, and its scope is the narrower of the bound one and the current one. Nothing in the arguments names the caller.
+5. **Scope.** Review chats get `none`, channel chats `read`, and your own chats `propose`. Reads go through the Avatar or Bot gate, which keeps its own caller, rule and host checks; gate verbs are listed only when their effect is `read`, and never `verbs.find` or `avatar.check`.
+
+A native gateway approval of an `mcp__quirky_*` call only lets the call reach Quirky. A proposal still needs its own approval in Quirky.
+
+## Proposals
+
+A proposal tool validates its args with the domain's own schema, plans the change from fresh state, and writes an immutable record to `<user data>/mercury/quirky-proposals.db`: actor, chat, target, operation, base revision, exact payload, digest, the lines you will see, status and expiry. Database triggers refuse any edit to that content and any delete. The status moves only by compare-and-set, and the audit journal is append-only. The digest is `sha256` over canonical JSON of `{version: 1, actor, operation, target, baseRevision, payload, restoreOf}`, and an open proposal with the same digest refuses a second one.
+
+The hold is the Avatar floor's verified hold on the proposing chat, with a request id derived from the proposal id. Desktop and phone show the same card, an old client can't approve it, a restart re-opens the same card, and a bot's proposal also becomes a Needs you row. The first answer commits, and approval moves the proposal from `pending` to `approving` only if it still has that digest, so a second answer applies nothing. A proposal still `approving` when Quirky stopped is marked `failed` at the next start.
+
+The operation rechecks the payload and the proposer's permission, then checks the revision and permission again inside the domain's serialized write, as a guard between its read and its save:
+
+| Outcome    | When                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| `applied`  | The write happened. Quirky journals the new revision and a rollback snapshot that no model can read                 |
+| `stale`    | The record moved during review, even inside the write. The outcome carries the current revision and a fresh diff    |
+| `refused`  | The proposer lost the right (its bot was deleted, or its engine is no longer Mercury), or the change would widen it |
+| `rejected` | You declined                                                                                                        |
+| `expired`  | No answer within 600 s, or an answer after that                                                                     |
+
+`quirky_proposal_retry` proposes a closed proposal again against the record as it is now, and `quirky_proposal_restore` proposes returning an applied one to its rollback snapshot. Both need a new approval.
+
+## Adding a resource
+
+Add one registration line per resource to `buildHost` in [`mercury-tool-host.ts`](../../src/main/mercury-tools/mercury-tool-host.ts), implementing `MercuryProposalOperation` or `MercuryResourceRead` from [`mercury-tool-contract.ts`](../../src/main/mercury-tools/mercury-tool-contract.ts). Leave the catalog, bridge, binder and turns to #1001. [`mercury-bot-resource.ts`](../../src/main/mercury-tools/mercury-bot-resource.ts) is the worked example:
+
+- `bot_update` renames a bot or removes channels. A proposal can't add a channel.
+- `bot_instructions` becomes a pending SOUL.md edit you apply in Bot settings.
+- `model` and `reviewSource` are sensitive fields that only Bot settings changes.
+
+The rules for a new resource:
+
+- Take identity, profile and bot from the `MercuryToolCaller`, never from args. Args are the domain's validation schema plus `baseRevision`; never a path, a method name or a free-form patch.
+- A revision is opaque to the bridge and must move on any write to the record. The bot uses `rev:<sha256 of the stored record>`.
+- `payload` must be canonical JSON: strings, booleans, integers, arrays and objects.
+- `apply` calls the service the owner's own UI calls, and checks the revision and the permission inside that service's write, not before an await.
+
+## Verifying changes
+
+[`mercury-tools.yml`](../../.github/workflows/mercury-tools.yml) runs the bridge, proposal and catalog suites and [`mercury-tools-real-gateway.test.ts`](../../src/main/mercury-tools/mercury-tools-real-gateway.test.ts). Against the pinned `3ad08969` owner, that suite shows the chat binds the empty grant, no endpoint is written, no tool reaches the bridge, and a forced MCP session fails to bind. Its protocol cases run against the paired `mcp-session-binding-v1` build when CI sets `MERCURY_PAIRED_GATEWAY` and its digest: a proven bind, a gate read as the dispatched turn, a native approval followed by a held and then applied proposal, a stale retry, malformed model arguments, and a read-only chat with no propose tool.
+
+## Known limits
+
+- The bridge runs where the Mercury supervisor runs. A remote execution host gets no tools until it serves its own bridge, so its chats keep the empty inventory.

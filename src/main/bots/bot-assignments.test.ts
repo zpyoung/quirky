@@ -13,6 +13,7 @@ import type { BotWorker } from '../../shared/bots/bot-worker'
 import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
 import { assignmentPolicyGrant, MERCURY_DELEGATION_TOOL } from './bot-assignment-grant'
 import { BotAssignments } from './bot-assignment-outcomes'
+import { MercuryAssignmentConflict } from '../mercury-tools/mercury-assignment-port'
 import { BotAssignmentRefusal, childAssignmentId, knownActions } from './bot-assignment-rules'
 import type { BotAssignmentRow } from './bot-assignment-store'
 import { BotDatabase } from './bot-database'
@@ -98,8 +99,8 @@ function worker(paneKey: string, sessionId: string, itemId: string): BotWorker {
   }
 }
 
-async function openRoot(id = 'basg_root'): Promise<BotAssignmentRow> {
-  await assignments.open({
+function openRoot(id = 'basg_root'): BotAssignmentRow {
+  assignments.open({
     assignmentId: id,
     botId: 'lead',
     title: 'Fix the login loop',
@@ -137,6 +138,9 @@ async function refusal(work: () => unknown): Promise<string> {
   } catch (error) {
     if (error instanceof BotAssignmentRefusal) {
       return error.code
+    }
+    if (error instanceof MercuryAssignmentConflict) {
+      return 'conflict'
     }
     throw error
   }
@@ -196,7 +200,7 @@ afterEach(async () => {
 
 describe('the bug-triage reference workflow', () => {
   it('reaches a ready result only after independent review and green checks on the final commit', async () => {
-    const lead = await openRoot()
+    const lead = openRoot()
     expect(wakesFor('lead')).toEqual(['assignment:basg_root:a1'])
     expect(lead.permittedActions).not.toContain('merge')
 
@@ -315,7 +319,7 @@ describe('the bug-triage reference workflow', () => {
   })
 
   it('a new commit after the fix finished blocks the root until it is reviewed and checked again', async () => {
-    const lead = await openRoot()
+    const lead = openRoot()
     const fix = child(lead, 'fix', {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'codex' }
@@ -380,7 +384,7 @@ describe('the bug-triage reference workflow', () => {
 
 describe('refusals', () => {
   it('rejects self-review by the implementing bot and by the implementing worker session', async () => {
-    const lead = await openRoot()
+    const lead = openRoot()
     const fixByBot = child(lead, 'fix-bot', {
       kind: 'implement',
       executor: { kind: 'bot', botId: 'fixer' }
@@ -428,7 +432,7 @@ describe('refusals', () => {
   })
 
   it('rejects circular delegation, excess depth and excess fan-out', async () => {
-    const lead = await openRoot()
+    const lead = openRoot()
     const toReviewer = child(lead, 'ask-reviewer', { kind: 'task', executor: REVIEWER })
     expect(
       await refusal(() =>
@@ -436,7 +440,7 @@ describe('refusals', () => {
       )
     ).toBe('cycle')
 
-    let parent = await openRoot('basg_deep')
+    let parent = openRoot('basg_deep')
     for (const [index, id] of ['b1', 'b2', 'b3'].entries()) {
       parent = child(
         parent,
@@ -457,7 +461,7 @@ describe('refusals', () => {
       )
     ).toBe('depth')
 
-    const wide = await openRoot('basg_wide')
+    const wide = openRoot('basg_wide')
     for (let index = 0; index < 6; index += 1) {
       child(wide, `research-${index}`, { kind: 'research', executor: { kind: 'native' } })
     }
@@ -478,7 +482,7 @@ describe('refusals', () => {
   })
 
   it('rejects a child asking for anything broader than its parent, and every owner-only action', async () => {
-    await assignments.open({
+    assignments.open({
       assignmentId: 'basg_narrow',
       botId: 'lead',
       title: 'Read-mostly triage',
@@ -526,20 +530,18 @@ describe('refusals', () => {
   })
 
   it('rejects a conflicting duplicate assignment ID and reopens an identical one as is', async () => {
-    const first = await openRoot()
+    const first = openRoot()
     const items = bots.listItems('lead').length
     expect(
-      (
-        await assignments.open({
-          assignmentId: 'basg_root',
-          botId: 'lead',
-          title: 'Fix the login loop',
-          workstreamId: 'ws_triage',
-          parentAssignmentId: null,
-          acceptance: ['Reproduced', 'Fix independently reviewed', 'PR checks green'],
-          budgetRef: 'budget-triage'
-        })
-      ).itemId
+      assignments.open({
+        assignmentId: 'basg_root',
+        botId: 'lead',
+        title: 'Fix the login loop',
+        workstreamId: 'ws_triage',
+        parentAssignmentId: null,
+        acceptance: ['Reproduced', 'Fix independently reviewed', 'PR checks green'],
+        budgetRef: 'budget-triage'
+      }).itemId
     ).toBe(first.itemId)
     expect(bots.listItems('lead')).toHaveLength(items)
     expect(
@@ -559,7 +561,7 @@ describe('refusals', () => {
 
 describe('restart, duplicates and cancellation', () => {
   it('accepts one completion when the result and the completion arrive twice across a restart', async () => {
-    const lead = await openRoot()
+    const lead = openRoot()
     const research = child(lead, 'research', { kind: 'research', executor: { kind: 'native' } })
     const refs: BotAssignmentEvidenceRef[] = [{ kind: 'issue', ref: 'QRK-1' }]
     const result = {
@@ -600,7 +602,7 @@ describe('restart, duplicates and cancellation', () => {
   })
 
   it('recovers from a disconnected worker with a new attempt and refuses the old attempt’s result', async () => {
-    const lead = await openRoot()
+    const lead = openRoot()
     const fix = child(lead, 'fix', {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
@@ -642,7 +644,7 @@ describe('restart, duplicates and cancellation', () => {
   })
 
   it('cancels a tree durably: no new children, wakes withdrawn, workers stopped even after a restart', async () => {
-    const lead = await openRoot()
+    const lead = openRoot()
     const fix = child(lead, 'fix', {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
@@ -654,7 +656,7 @@ describe('restart, duplicates and cancellation', () => {
     })
     assignments.linkWorker(fix.itemId, worker('pane-fix', 'session-fix', fix.itemId))
     stopAnswer = false
-    const canceled = await assignments.cancel(OWNER, lead.assignmentId, 'Not a bug')
+    const canceled = await assignments.cancelAssignment(OWNER, lead.assignmentId, 'Not a bug')
     expect(canceled.map(({ assignmentId }) => assignmentId).sort()).toEqual(
       [lead.assignmentId, fix.assignmentId, review.assignmentId].sort()
     )
@@ -682,7 +684,7 @@ describe('restart, duplicates and cancellation', () => {
   })
 
   it('cancels an assignment that ran past its deadline on the next pass', async () => {
-    await assignments.open({
+    assignments.open({
       assignmentId: 'basg_deadline',
       botId: 'lead',
       title: 'Answer before standup',

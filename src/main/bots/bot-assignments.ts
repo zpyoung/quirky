@@ -4,10 +4,10 @@ import {
   type BotAssignmentExecutor
 } from '../../shared/bots/bot-assignment-types'
 import type { BotAsker } from '../../shared/bots/bot-types'
-import type {
-  MercuryAssignmentInput,
-  MercuryAssignmentPort,
-  MercuryAssignmentRecord
+import {
+  MercuryAssignmentConflict,
+  type MercuryAssignmentInput,
+  type MercuryAssignmentRecord
 } from '../mercury-tools/mercury-assignment-port'
 import { openingWake } from './bot-assignment-briefs'
 import {
@@ -107,7 +107,7 @@ export function assignmentRecord(row: BotAssignmentRow): MercuryAssignmentRecord
  * wakes then go out through the bot delivery rows, so a restart resends nothing twice and loses
  * nothing. This is the store behind the Avatar's `bot_assign` proposals, through its port.
  */
-export class BotAssignmentCore implements MercuryAssignmentPort {
+export class BotAssignmentCore {
   readonly rows: BotAssignmentStore
   protected readonly now: () => number
 
@@ -116,13 +116,11 @@ export class BotAssignmentCore implements MercuryAssignmentPort {
     this.now = deps.now ?? Date.now
   }
 
-  async open(input: MercuryAssignmentInput): Promise<MercuryAssignmentRecord> {
-    const row = this.openRow(input)
-    await this.sendWakes()
-    return assignmentRecord(row)
+  open(input: MercuryAssignmentInput): MercuryAssignmentRecord {
+    return assignmentRecord(this.openRow(input))
   }
 
-  async get(assignmentId: string): Promise<MercuryAssignmentRecord | null> {
+  get(assignmentId: string): MercuryAssignmentRecord | null {
     const row = this.rows.get(assignmentId)
     return row === null ? null : assignmentRecord(row)
   }
@@ -147,10 +145,7 @@ export class BotAssignmentCore implements MercuryAssignmentPort {
       const prior = this.rows.get(input.assignmentId)
       if (prior !== null) {
         if (prior.inputHash !== inputHash) {
-          refuseAssignment(
-            'conflict',
-            `Assignment ${input.assignmentId} already exists with different terms.`
-          )
+          throw new MercuryAssignmentConflict(input.assignmentId)
         }
         return prior
       }
