@@ -150,6 +150,15 @@ function settledView(state: ManagedRuntimeInstallState, agent: string): ManagedR
         : null
     )
   }
+  if (state.installedVersion !== null && state.fault !== undefined) {
+    // a latched runtime failure is repaired by reinstalling, which reverifies the copy
+    const repair = translate('components.managed-runtime.repair', 'Repair')
+    return {
+      ...view(translate('components.managed-runtime.installed', 'Installed'), repair),
+      error: error ?? state.fault,
+      prominent: true
+    }
+  }
   if (state.installedVersion !== null) {
     const reinstall = translate('components.managed-runtime.reinstall', 'Reinstall {{agent}}', {
       agent
@@ -164,11 +173,12 @@ function settledView(state: ManagedRuntimeInstallState, agent: string): ManagedR
   }
   if (!state.available) {
     return view(
-      translate(
-        'components.managed-runtime.unavailable',
-        '{{agent}} is not available on this host.',
-        { agent }
-      ),
+      state.unavailableReason ??
+        translate(
+          'components.managed-runtime.unavailable',
+          '{{agent}} is not available on this host.',
+          { agent }
+        ),
       null
     )
   }

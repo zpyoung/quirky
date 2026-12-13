@@ -1,0 +1,177 @@
+// A stand-in for `hermes-gateway gateway run --require-execution-policy --host-key-stdin`, close
+// enough to the pinned fork's control socket, startup record and native socket for Quirky's owner
+// supervision tests. Its behaviour comes from `<data-dir>/fake-mode`, since the owner's environment
+// is sanitized; what it observed is written to `<data-dir>/fake-observed.json`.
+import { randomBytes } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { createServer as createNetServer } from 'node:net'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { WebSocketServer } from 'ws'
+
+const args = process.argv.slice(2)
+const dataDir = realpathSync(args[args.indexOf('--data-dir') + 1])
+const mode = existsSync(join(dataDir, 'fake-mode'))
+  ? readFileSync(join(dataDir, 'fake-mode'), 'utf8').trim()
+  : 'ok'
+const observed = { argv: args, envNames: Object.keys(process.env).sort(), verbs: [] }
+const record = () => writeFileSync(join(dataDir, 'fake-observed.json'), JSON.stringify(observed))
+const instanceId = randomBytes(8).toString('hex')
+const authorityEpoch = 1 + (existsSync(join(dataDir, 'fake-epoch')) ? 1 : 0)
+writeFileSync(join(dataDir, 'fake-epoch'), String(authorityEpoch))
+const tickets = new Set()
+let state = 'ready'
+
+const hostKey = await new Promise((resolve) => {
+  const lines = createInterface({ input: process.stdin })
+  lines.once('line', (line) => {
+    lines.close()
+    resolve(line)
+  })
+  lines.once('close', () => resolve(''))
+})
+observed.hostKeyLength = hostKey.length
+observed.hostKeyInArgv = args.some((arg) => hostKey.length > 0 && arg.includes(hostKey))
+observed.hostKeyInEnv = Object.values(process.env).some(
+  (v) => hostKey.length > 0 && v?.includes(hostKey)
+)
+record()
+
+if (mode === 'crash') {
+  process.stderr.write(`fatal: address already in use ${hostKey}\n`)
+  process.exit(3)
+}
+if (mode === 'hang') {
+  setInterval(() => {}, 1000)
+} else {
+  const http = createServer((_, response) => response.writeHead(404).end())
+  const wss = new WebSocketServer({ noServer: true, handleProtocols: () => 'hermes-gateway-v1' })
+  http.on('upgrade', (request, socket, head) => {
+    const offered = String(request.headers['sec-websocket-protocol'] ?? '')
+      .split(',')
+      .map((p) => p.trim())
+    const ticket = offered.find((p) => p.startsWith('hermes-gateway-ticket.'))?.slice(22)
+    if (!ticket || !tickets.delete(ticket)) {
+      socket.destroy()
+      return
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      const profileId = mode === 'wrong-profile' ? '/elsewhere' : dataDir
+      ws.send(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'event',
+          params: {
+            type: 'gateway.ready',
+            payload: {
+              instance_id: instanceId,
+              authority_epoch: authorityEpoch,
+              profile_id: profileId
+            }
+          }
+        })
+      )
+      ws.on('message', (data) => {
+        const call = JSON.parse(String(data))
+        if (call.method === 'runtime.describe') {
+          ws.send(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: call.id,
+              result: {
+                instance_id: instanceId,
+                profile_id: profileId,
+                authority_epoch: authorityEpoch,
+                capabilities: ['session-authority-v1', 'execution-policy-v1'],
+                authorization: {
+                  contract: 'execution-policy-v1',
+                  supported_versions: [1],
+                  required: mode !== 'optional-policy',
+                  methods: ['session.policy.bind']
+                }
+              }
+            })
+          )
+        }
+      })
+    })
+  })
+  await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve))
+  const { port } = http.address()
+  const origin = `http://127.0.0.1:${port}`
+  const socketPath = join(dataDir, 'gateway.sock')
+  rmSync(socketPath, { force: true })
+  const control = createNetServer((connection) => {
+    let buffer = ''
+    connection.setEncoding('utf8')
+    connection.on('data', (chunk) => {
+      buffer += chunk
+      const newline = buffer.indexOf('\n')
+      if (newline === -1) {
+        return
+      }
+      const request = JSON.parse(buffer.slice(0, newline))
+      const { host_key: presented, ...params } = request.params ?? {}
+      observed.verbs.push({ verb: request.verb, keyed: presented === hostKey })
+      record()
+      const reply = (result, error) =>
+        connection.end(
+          `${JSON.stringify({ protocol: 1, id: request.id, ok: !error, ...(error ? { error } : { result }) })}\n`
+        )
+      const needsKey = ['session-ticket', 'rust.local-token'].includes(request.verb)
+      if (needsKey && mode !== 'ignore-key' && presented !== hostKey) {
+        reply(null, 'host_key_required')
+        return
+      }
+      if (request.verb === 'identify') {
+        reply({
+          runtime_protocol: 1,
+          state,
+          instance_id: instanceId,
+          authority_epoch: authorityEpoch,
+          api_origin: origin,
+          pid: process.pid,
+          hermes_home: dataDir,
+          capabilities: ['execution-policy-v1']
+        })
+      } else if (request.verb === 'session-ticket') {
+        const ticket = randomBytes(16).toString('hex')
+        tickets.add(ticket)
+        reply({
+          ticket,
+          profile_id: dataDir,
+          instance_id: instanceId,
+          authority_epoch: authorityEpoch,
+          runtime_protocol: 1,
+          expires_in_seconds: 30
+        })
+      } else if (request.verb === 'rust.drain') {
+        state = 'draining'
+        reply({ state: 'draining', remaining_ms: Math.min(params.grace_ms ?? 0, 50) })
+        setTimeout(() => process.exit(0), mode === 'slow-drain' ? 60_000 : 30)
+      } else if (request.verb === 'rust.stop') {
+        reply({ stopping: true })
+        setTimeout(() => process.exit(0), 10)
+      } else {
+        reply(null, 'unknown_verb')
+      }
+    })
+  })
+  await new Promise((resolve) => control.listen(socketPath, resolve))
+  const host = mode === 'non-loopback' ? '0.0.0.0' : '127.0.0.1'
+  process.stdout.write(
+    `${JSON.stringify({
+      implementation: 'hermes-rust',
+      http_url: `http://${host}:${port}`,
+      websocket_url: `ws://${host}:${port}/api/ws`,
+      token_file: join(dataDir, 'gateway.token'),
+      protocol: 'hermes-gateway-v1',
+      scope: 'documented subset'
+    })}\n`
+  )
+  process.on('SIGTERM', () => {
+    rmSync(socketPath, { force: true })
+    process.exit(0)
+  })
+}

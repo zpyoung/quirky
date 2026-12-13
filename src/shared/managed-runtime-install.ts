@@ -44,6 +44,10 @@ export type ManagedRuntimeInstallState = {
   source: 'managed' | 'external' | null
   /** With an external source, whether installing Quirky's copy would leave the launch unchanged. */
   externalTakesPrecedence?: boolean
+  /** With `available` false, the sentence saying why, when the host knows one. */
+  unavailableReason?: string
+  /** A failure the host latched while running the installed copy; Install repairs and clears it. */
+  fault?: string
   /** The latest operation; an ended one stays readable until the next starts. */
   operation: ManagedRuntimeOperation | null
 }

@@ -31,6 +31,10 @@ export type ManagedRuntimeInstallationDeps = {
   /** Runs `work` once nothing on this host runs the runtime; rejects without running it otherwise. */
   fence: (work: () => Promise<void>) => Promise<void>
   fetcher?: MainHttpClient['fetch']
+  /** Told each operation's outcome once it settles. */
+  onSettled?: (operation: ManagedRuntimeOperation) => void
+  /** Why the runtime can't be installed or run on this host now, beyond its files. */
+  readNotes?: () => Pick<ManagedRuntimeInstallState, 'unavailableReason' | 'fault'>
 }
 
 type Run = { id: string; controller: AbortController; committed: boolean }
@@ -88,6 +92,12 @@ export class ManagedRuntimeInstallation {
     return { agent: this.agent, revision, ...(await facts.read), operation }
   }
 
+  /** Publishes a new revision after something outside the files changed what status reports. */
+  noteChanged(): void {
+    this.facts = null
+    this.state.set(this.state.get().value)
+  }
+
   /** Calls `onChange` after every state revision until the returned unsubscribe. */
   subscribe(onChange: () => void): () => void {
     return this.state.subscribe(onChange)
@@ -116,7 +126,8 @@ export class ManagedRuntimeInstallation {
       canRemove: release !== null || broken.length > 0,
       source,
       ...(external && { externalTakesPrecedence: external === 'preferred' }),
-      ...(this.runtime.refreshPin && { updatesAutomatically: true as const })
+      ...(this.runtime.refreshPin && { updatesAutomatically: true as const }),
+      ...this.deps.readNotes?.()
     }
   }
 
@@ -226,6 +237,10 @@ export class ManagedRuntimeInstallation {
     if (operation?.id === run.id && (settles || !run.controller.signal.aborted)) {
       this.state.set({ ...operation, ...patch })
       if (settles) {
+        const settled = this.state.get().value
+        if (settled) {
+          this.deps.onSettled?.(settled)
+        }
         // Reread the disk now so onRelease learns the outcome even when no client is watching.
         void this.status(false).catch(() => {})
         releaseChangeListeners.forEach((listener) => listener())
