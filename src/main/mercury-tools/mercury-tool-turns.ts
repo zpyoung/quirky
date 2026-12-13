@@ -95,7 +95,7 @@ export class MercuryToolTurns {
   }
 
   private wake(chat: ChatTurns): void {
-    for (const waiter of [...chat.waiters]) {
+    for (const waiter of chat.waiters) {
       waiter()
     }
   }
