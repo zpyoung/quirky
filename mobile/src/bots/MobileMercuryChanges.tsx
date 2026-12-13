@@ -32,6 +32,11 @@ function statusText(status: string): string {
   return STATUS_TEXT[status] ?? status
 }
 
+/** A proposal outside a plan: its title and status already head the card. */
+function standalone(entry: { kind: string; items: unknown[] }): boolean {
+  return entry.kind === 'proposal' && entry.items.length === 1
+}
+
 function resourceText(resource: Item['resource']): string {
   return resource.kind === 'settings' ? 'Settings' : `${resource.kind} ${resource.id}`
 }
@@ -102,12 +107,18 @@ export function MobileMercuryChanges({
                 accessibilityState={{ expanded: open === item.proposalId }}
                 onPress={() => setOpen(open === item.proposalId ? null : item.proposalId)}
               >
-                <Text style={styles.itemText}>
-                  {item.key === null ? item.summary : `${item.key}: ${item.summary}`}
-                </Text>
-                <Text style={styles.meta}>
-                  {`${statusText(item.status)} · ${resourceText(item.resource)}`}
-                </Text>
+                {standalone(entry) ? (
+                  <Text style={styles.meta}>{resourceText(item.resource)}</Text>
+                ) : (
+                  <>
+                    <Text style={styles.itemText}>
+                      {item.key === null ? item.summary : `${item.key}: ${item.summary}`}
+                    </Text>
+                    <Text style={styles.meta}>
+                      {`${statusText(item.status)} · ${resourceText(item.resource)}`}
+                    </Text>
+                  </>
+                )}
                 {item.reason ? <Text style={styles.meta}>{item.reason}</Text> : null}
               </Pressable>
               {open === item.proposalId ? (

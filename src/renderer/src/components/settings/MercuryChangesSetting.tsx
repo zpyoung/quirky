@@ -143,80 +143,100 @@ function ChangeLines({ lines }: { lines: string[] }): React.JSX.Element {
   )
 }
 
+/** One item; `standalone` is a proposal outside a plan, whose card header already names it. */
 function ChangeItemRow({
   item,
+  standalone,
   busy,
   onAct,
   onOpen
 }: {
   item: MercuryChangeItem
+  standalone: boolean
   busy: boolean
   onAct: (method: 'mercuryChanges.retry' | 'mercuryChanges.restore', proposalId: string) => void
   onOpen: ((resource: MercuryChangeResource) => void) | null
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const toggle = (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-expanded={open}
+      aria-label={
+        open
+          ? translate('components.mercury-changes.hideChange', 'Hide the change')
+          : translate('components.mercury-changes.showChange', 'Show the change')
+      }
+      onClick={() => setOpen((value) => !value)}
+    >
+      <ChevronRight
+        className={cn('size-3.5 motion-safe:transition-transform', open && 'rotate-90')}
+      />
+    </Button>
+  )
+  const details = (
+    <>
+      {onOpen !== null && OPENABLE.has(item.resource.kind) ? (
+        <Button
+          variant="link"
+          size="xs"
+          className="h-auto px-0 text-xs"
+          onClick={() => onOpen(item.resource)}
+        >
+          {resourceLabel(item.resource)}
+        </Button>
+      ) : (
+        <span>{resourceLabel(item.resource)}</span>
+      )}
+      {item.reason ? <span className="min-w-0">{item.reason}</span> : null}
+      <span className="ml-auto flex items-center gap-1.5">
+        {item.canRetry ? (
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={busy}
+            onClick={() => onAct('mercuryChanges.retry', item.proposalId)}
+          >
+            <RotateCcw className="size-3" />
+            {translate('components.mercury-changes.retry', 'Retry')}
+          </Button>
+        ) : null}
+        {item.canRestore ? (
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={busy}
+            onClick={() => onAct('mercuryChanges.restore', item.proposalId)}
+          >
+            <Undo2 className="size-3" />
+            {translate('components.mercury-changes.restore', 'Restore')}
+          </Button>
+        ) : null}
+      </span>
+    </>
+  )
   return (
     <li className="flex flex-col gap-1 py-2" data-testid="mercury-change-item">
-      <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-expanded={open}
-          aria-label={
-            open
-              ? translate('components.mercury-changes.hideChange', 'Hide the change')
-              : translate('components.mercury-changes.showChange', 'Show the change')
-          }
-          onClick={() => setOpen((value) => !value)}
-        >
-          <ChevronRight
-            className={cn('size-3.5 motion-safe:transition-transform', open && 'rotate-90')}
-          />
-        </Button>
-        <span className="min-w-0 flex-1 truncate text-xs">
-          {item.key === null ? item.summary : `${item.key}: ${item.summary}`}
-        </span>
-        <StatusChip status={item.status} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2 pl-8 text-xs text-muted-foreground">
-        {onOpen !== null && OPENABLE.has(item.resource.kind) ? (
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto px-0 text-xs"
-            onClick={() => onOpen(item.resource)}
-          >
-            {resourceLabel(item.resource)}
-          </Button>
-        ) : (
-          <span>{resourceLabel(item.resource)}</span>
-        )}
-        {item.reason ? <span className="min-w-0">{item.reason}</span> : null}
-        <span className="ml-auto flex items-center gap-1.5">
-          {item.canRetry ? (
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={busy}
-              onClick={() => onAct('mercuryChanges.retry', item.proposalId)}
-            >
-              <RotateCcw className="size-3" />
-              {translate('components.mercury-changes.retry', 'Retry')}
-            </Button>
-          ) : null}
-          {item.canRestore ? (
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={busy}
-              onClick={() => onAct('mercuryChanges.restore', item.proposalId)}
-            >
-              <Undo2 className="size-3" />
-              {translate('components.mercury-changes.restore', 'Restore')}
-            </Button>
-          ) : null}
-        </span>
-      </div>
+      {standalone ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {toggle}
+          {details}
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            {toggle}
+            <span className="min-w-0 flex-1 truncate text-xs">
+              {item.key === null ? item.summary : `${item.key}: ${item.summary}`}
+            </span>
+            <StatusChip status={item.status} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pl-8 text-xs text-muted-foreground">
+            {details}
+          </div>
+        </>
+      )}
       {open ? (
         <div className="pl-8">
           <ChangeLines lines={item.change} />
@@ -263,6 +283,7 @@ function EntryCard({
           <ChangeItemRow
             key={item.proposalId}
             item={item}
+            standalone={entry.kind === 'proposal' && entry.items.length === 1}
             busy={busy}
             onAct={onAct}
             onOpen={onOpen}

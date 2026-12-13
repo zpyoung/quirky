@@ -195,6 +195,9 @@ test.describe('Mercury changes in Avatar settings', () => {
     await expect(edit).toHaveAttribute('data-kind', 'proposal')
     await expect(edit.getByRole('button', { name: 'Restore' })).toBeVisible()
     await expect(edit.getByRole('button', { name: 'Pipeline delivery' })).toBeVisible()
+    // its card header already names it, so the one item row doesn't repeat the title or status
+    await expect(edit.getByText('edit the pipeline delivery')).toHaveCount(1)
+    await expect(edit.locator('[data-status="applied"]')).toHaveCount(1)
 
     const plan = entries.nth(1)
     await expect(plan).toHaveAttribute('data-kind', 'plan')
