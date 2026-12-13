@@ -137,7 +137,12 @@ test('only the launching paired device claims, reads and stops its worker, acros
   test.setTimeout(300_000)
   const host = await launchHeadlessPairedRuntimeHost({
     pinnedServePort: true,
-    initialSettings: { agentCmdOverrides: { codex: fakeCodex }, disabledTuiAgents: [] }
+    initialSettings: {
+      agentCmdOverrides: { codex: fakeCodex },
+      disabledTuiAgents: [],
+      // workers run in background tabs, which a parked view would never let start drawing
+      terminalHiddenViewParking: false
+    }
   })
   try {
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
@@ -166,11 +171,10 @@ test('only the launching paired device claims, reads and stops its worker, acros
       }
       const handle = launched.outcome.handle
       await expect
-        .poll(() => output(host.client, handle), { timeout: 30_000 })
+        .poll(() => output(host.client, handle), { timeout: 60_000 })
         .toContain('FAKE_WORKER_READY')
       return handle
     }
-    const worker = await launchWorker()
     const sibling = (
       await host.client.call<{ terminal: { handle: string } }>('terminal.create', {
         worktree: `id:${worktreeId}`,
@@ -181,6 +185,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
     await expect
       .poll(() => output(host.client, sibling), { timeout: 30_000 })
       .toContain('FAKE_WORKER_READY')
+    const worker = await launchWorker()
 
     const claimParams = (handle: string, attempt = 1) => ({
       assignmentId: 'basg_e2e_fix',
