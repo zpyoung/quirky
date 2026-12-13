@@ -289,7 +289,6 @@ type DiscoveryOptions = {
   pluginsDir: string
   devPluginPaths: readonly string[]
   hostVersion: string
-  api2?: boolean
   projectId?: string
   development?: PluginDevelopmentState
   previous?: readonly DiscoveredPlugin[]
@@ -302,13 +301,10 @@ async function readDevelopmentPlugin(
   const previous = options.previous?.find(
     (p): p is ValidDiscoveredPlugin => !isInvalidDiscoveredPlugin(p) && p.devPath === devPath
   )
-  const saved = options.api2
-    ? await options.development?.read(devPath).catch(() => undefined)
+  const saved = await options.development?.read(devPath).catch(() => undefined)
+  const linked = options.development
+    ? await options.development.binding(devPath).catch(() => undefined)
     : null
-  const linked =
-    options.api2 && options.development
-      ? await options.development.binding(devPath).catch(() => undefined)
-      : null
   const expected = linked?.pluginKey ?? previous?.pluginKey ?? saved?.pluginKey
   const invalid = (error: string, pluginKey = expected) => ({
     rootDir: devPath,
@@ -332,7 +328,7 @@ async function readDevelopmentPlugin(
       return invalid('Invalid saved selection')
     }
     const pinned = options.development?.target(devPath, saved ?? null)
-    const marker = options.api2 ? await readPluginReady(physical) : null
+    const marker = await readPluginReady(physical)
     failedRevision = marker?.hash
     if (linked?.marker && !marker && !saved && !previous) {
       return invalid('Waiting for the first build. Run quirky plugin dev in the linked project.')
@@ -373,7 +369,7 @@ async function readDevelopmentPlugin(
     ) {
       return invalid('linked plugin identity changed')
     }
-    if (!plugin || (plugin.manifest.pluginApi === 2 && options.api2)) {
+    if (!plugin || plugin.manifest.pluginApi === 2) {
       const cache =
         options.development?.cache(devPath) ??
         join(dirname(options.pluginsDir), 'plugin-dev', developmentIdentity(physical))
@@ -406,16 +402,13 @@ async function readDevelopmentPlugin(
       plugin.previousRevision = saved?.active === build.hash ? saved.previous : saved?.active
     }
     plugin.devPath = devPath
-    if (!options.api2 && plugin.manifest.pluginApi === 1) {
-      return plugin
-    }
     const trust = pluginInstallTrustError(plugin.pluginKey, { kind: 'local-path', path: physical })
     if (trust) {
       return invalid(trust, plugin.pluginKey)
     }
     return authorizeSource(plugin, physical, options)
   } catch {
-    if (options.api2 && previous?.manifest.pluginApi === 2 && previous.generation) {
+    if (previous?.manifest.pluginApi === 2 && previous.generation) {
       const verified = await hashPluginTree(previous.rootDir)
       if (verified.ok && verified.hash === previous.revision) {
         return {

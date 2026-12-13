@@ -77,7 +77,6 @@ async function discover() {
   const rows = await discoverPlugins({
     pluginsDir,
     devPluginPaths: [],
-    api2: true,
     projectId: 'pilot',
     hostVersion
   })

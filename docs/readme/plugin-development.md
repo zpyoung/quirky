@@ -8,10 +8,10 @@ Quirky source or using a package registry for the SDK.
 ## Start a project
 
 Use Node 24, a CLI and host from the same build, and a separate directory for the
-plugin. Launch the host with `QUIRKY_PLUGIN_API_2=1` in its environment and enable
-the plugin system in Settings → Plugins. For both project examples also set
+plugin. Enable the plugin system in Settings → Plugins. This single setting controls
+both API 1 and API 2. For the two project examples, set
 `QUIRKY_PLUGIN_PROJECT_ID` to the local repository ID used by the workstream's anchor or the folder workspace key.
-This preview handles one explicitly chosen project per host process. Changing the
+Each host process uses one explicitly chosen project. Changing the
 project requires restarting the host and reviewing permissions again.
 
 ```sh
@@ -142,7 +142,9 @@ Use `quirky plugin unlink lab.run-history` to remove an active development overr
 | Startup trouble         | Restart with `QUIRKY_PLUGIN_RECOVERY=1` to suppress discovery. Remove the affected path in Settings, quit and restart without the flag.                         |
 
 Existing API 1 plugins can keep their manifest, worker entry and registration function.
-With API 2 enabled, linked sources get separate consent from installed releases.
+Development folders use separate approvals and storage from installed releases on both
+API versions. If you previously approved a folder by plugin key alone, review it once
+in Settings → Plugins. The installed release keeps its data and approval.
 To migrate, wrap worker registration in `prepare`, use invocation contexts and declare
 the panel command list. Keep legacy instructional packs, VM recipes, language packs and
 keybindings on API 1. For durable state, explicitly declare schema compatibility before

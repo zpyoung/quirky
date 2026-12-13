@@ -1,6 +1,8 @@
 import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
 import { aggregateCost, attemptCosts } from '../fork-workstreams/pipeline-history-store'
 import { createHash } from 'node:crypto'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import type { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { z } from 'zod'
 import type {
@@ -77,15 +79,29 @@ function page<T>(rows: T[], limit: number, scope: unknown, cursor?: string) {
   }
 }
 
-export function subscribeToPipelineRuns(
-  options: PluginServiceOptions,
-  publish: (change: { runId: string; revision: string }) => void
+export function syncPipelineRunEvents(
+  service: PluginService,
+  approved: ValidDiscoveredPlugin[],
+  stop?: () => void
 ) {
-  const { api2, projectId, currentRuns, subscribeToRuns } = options
-  if (!api2 || !projectId || !currentRuns || !subscribeToRuns) {
+  const { projectId, currentRuns, subscribeToRuns } = service.options
+  if (
+    !projectId ||
+    !currentRuns ||
+    !subscribeToRuns ||
+    !approved.some((plugin) =>
+      plugin.manifest.contributes.events.some((event) => event.on === 'pipeline.run.changed')
+    )
+  ) {
+    stop?.()
     return undefined
   }
-  return new PluginPipelineRuns(projectId, currentRuns).subscribe(subscribeToRuns, publish)
+  return (
+    stop ??
+    new PluginPipelineRuns(projectId, currentRuns).subscribe(subscribeToRuns, (change) =>
+      service.emitEvent('pipeline.run.changed', change)
+    )
+  )
 }
 
 export class PluginPipelineRuns {

@@ -53,11 +53,8 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
   state.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
     hostVersion: app.getVersion(),
-    // Feature flag: with the setting off, discovery returns nothing and no
-    // plugin code path runs at all.
     profileDirectory: dirname(store.getDataFile()),
     workflows: pluginWorkflowPorts(runtime),
-    api2: process.env.QUIRKY_PLUGIN_API_2 === '1',
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     resolveSession: (project, runId, sessionId) =>
       requireWorkstreamService(runtime).resolveHistorySession(project, runId, sessionId),

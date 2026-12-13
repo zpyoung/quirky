@@ -11,7 +11,6 @@ export type PluginServiceOptions = {
   profileDirectory?: string
   hostVersion: string
   workflows?: WorkflowPorts
-  api2?: boolean
   projectId?: string
   subscribeToRuns?: (listener: (id: string) => void) => () => void
   resolveSession?: (
