@@ -166,7 +166,13 @@ async function buildHost(userDataPath: string): Promise<Host> {
     hold,
     botName: (botId) => bots.name(botId)
   })
-  const sources = { reads: [mercuryBotRead(bots), ...editing.reads], operations, proposals, plans }
+  const sources = {
+    reads: [mercuryBotRead(bots), ...editing.reads],
+    operations,
+    proposals,
+    // plans set up several resources at once, so they come with the editing domains
+    plans: editing.operations.length > 0 ? plans : null
+  }
   const catalogs = new Map<MercuryToolRole, MercuryBridgeTool[]>([
     ['avatar', mercuryToolCatalog('avatar', { ...sources, gate: bindings.avatarGate })],
     ['bot', mercuryToolCatalog('bot', { ...sources, gate: bindings.botGate })]
