@@ -18,8 +18,8 @@ export type { MercurySpendRefusal }
 /** What the relay depends on. */
 export type MercurySpendGate = {
   reserve(attempt: MercuryAttempt): MercuryReservation
-  /** Exactly once per granted reservation. `usage` is null when the call ended without reporting
-   *  it, which keeps the reservation's bound as the uncertain amount. */
+  /** Exactly once per reservation. `usage` is null when the call ended without reporting it, which
+   *  keeps the reservation's bound as the uncertain amount. */
   settle(attemptId: string, usage: MercuryObservedUsage | null): void
 }
 
@@ -27,37 +27,42 @@ export type MercurySpendGate = {
 export const MERCURY_CALLS_PER_TURN = 16
 export const MERCURY_MAX_OUTPUT_TOKENS = 32_768
 
-type OpenTurn = { profileKey: string; calls: number }
+type OpenTurn = { turnKey: string; calls: number }
+
+/** A turn was asked to open while another was open on the same profile. */
+export class MercuryTurnBusyError extends Error {
+  constructor() {
+    super('Another turn is running on this Mercury profile. Send this one once it ends.')
+  }
+}
 
 export class LedgerSpendGate implements MercurySpendGate {
+  /** At most one per profile: a grant-less call names its profile but not its turn. */
   private readonly turns = new Map<string, OpenTurn>()
 
   constructor(private readonly ledger: MercurySpendLedger) {}
 
   /**
-   * Opens the window for one turn you sent to an owner that can't name its calls; the returned
-   * close ends it. Idempotent per turn; a second turn on the same profile is refused, since no
-   * grant-less call could be told apart from the first one's.
+   * Opens the profile's one window for a turn you sent to an owner that can't name its calls; the
+   * returned close ends that turn only. Opening the same turn again returns another close for it.
+   * Throws `MercuryTurnBusyError` while a different turn is open on the profile.
    */
   openOwnerTurn(profileKey: string, turnKey: string): () => void {
-    const key = `${profileKey}\u0000${turnKey}`
-    for (const [other, turn] of this.turns) {
-      if (turn.profileKey === profileKey && other !== key) {
-        throw new Error('Another turn you sent is still running on this Mercury profile.')
+    const open = this.turns.get(profileKey)
+    if (open && open.turnKey !== turnKey) {
+      throw new MercuryTurnBusyError()
+    }
+    const turn = open ?? { turnKey, calls: 0 }
+    this.turns.set(profileKey, turn)
+    return () => {
+      if (this.turns.get(profileKey) === turn) {
+        this.turns.delete(profileKey)
       }
     }
-    if (!this.turns.has(key)) {
-      this.turns.set(key, { profileKey, calls: 0 })
-    }
-    return () => this.turns.delete(key)
   }
 
   closeProfile(profileKey: string): void {
-    for (const [key, turn] of this.turns) {
-      if (turn.profileKey === profileKey) {
-        this.turns.delete(key)
-      }
-    }
+    this.turns.delete(profileKey)
   }
 
   reserve(attempt: MercuryAttempt): MercuryReservation {
@@ -73,11 +78,11 @@ export class LedgerSpendGate implements MercurySpendGate {
   }
 
   private takeOwnerTurnCall(profileKey: string): boolean {
-    const open = [...this.turns.values()].filter((turn) => turn.profileKey === profileKey)
-    if (open.length !== 1 || open[0].calls >= MERCURY_CALLS_PER_TURN) {
+    const turn = this.turns.get(profileKey)
+    if (!turn || turn.calls >= MERCURY_CALLS_PER_TURN) {
       return false
     }
-    open[0].calls += 1
+    turn.calls += 1
     return true
   }
 }

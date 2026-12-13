@@ -32,6 +32,7 @@ export const MERCURY_API_CONSENT_REVISION = 1
 
 /** Why a profile can't take a turn. Every value stops new turns; none is ever bypassed. */
 export const MERCURY_PROFILE_BLOCK_VALUES = [
+  'resetting',
   'runtime-unavailable',
   'secret-protection-unavailable',
   'credential-missing',
@@ -101,8 +102,9 @@ export type MercuryResetPreview = {
   profileKey: string
   storeGeneration: number
   nextGeneration: number
-  /** Open Mercury work Quirky drains before the new store starts; none is resubmitted. */
-  unsettled: number
+  /** Turns on the current store that haven't settled; a reset waits until there are none. Null
+   *  when Quirky couldn't read them, which also blocks a reset. */
+  unsettled: number | null
 }
 
 const NonEmpty = z.string().trim().min(1).max(128)
@@ -174,6 +176,8 @@ export type MercurySoulReview = {
 
 export function mercuryBlockText(reason: MercuryProfileBlock | MercuryTriggerBlock): string {
   switch (reason) {
+    case 'resetting':
+      return 'This profile is being reset; nothing starts until it finishes.'
     case 'runtime-unavailable':
       return "Mercury isn't installed and ready on this host."
     case 'secret-protection-unavailable':

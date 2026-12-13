@@ -193,7 +193,12 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       return rejected(error instanceof Error ? error.message : String(error))
     }
     const closeWindow = (): void => spend.close()
-    await input.beforeDispatch?.()
+    try {
+      await input.beforeDispatch?.()
+    } catch (error) {
+      closeWindow()
+      throw error
+    }
     live.admitting += 1
     try {
       const outcome = await live.chat.submit(text, { spend })
@@ -202,7 +207,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         return rejected(outcome.reason)
       }
       if (outcome.state === 'unconfirmed') {
-        // the window stays open: the owner may still run what it was sent
+        // the owner may still run what it was sent, so its window stays open until the chat closes
+        live.windows.set(`unconfirmed:${input.clientMessageId}`, closeWindow)
         return { state: 'unknown', reason: 'Mercury did not confirm it took this message.' }
       }
       const turn = outcome.receipt.admissionId

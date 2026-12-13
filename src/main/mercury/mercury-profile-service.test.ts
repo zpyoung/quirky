@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MERCURY_API_CONSENT_REVISION } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
@@ -12,7 +12,11 @@ import {
   type MercuryProfileRef
 } from './mercury-profile-store'
 import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profile-registry'
-import { MercuryProfileRefusedError, MercuryProfileService } from './mercury-profile-service'
+import {
+  MercuryProfileRefusedError,
+  MercuryProfileService,
+  MercuryResetRefusedError
+} from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
@@ -53,6 +57,8 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     ['bot-2', '# Helper\n\nTriage issues.\n']
   ])
   const offered: { botId: string; text: string }[] = []
+  // what the store reports when a reset counts open turns: a number, or a read that fails
+  let unsettled: () => Promise<number> = async () => 0
   const registry = new MercuryProfileRegistry(root, now)
   const credentials = new MercuryProviderCredentials(root, () => sealingStore(options.sealed), now)
   const ledger = new MercurySpendLedger({ directory: ':memory:' })
@@ -77,6 +83,10 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     closeSessions: async (ref) => {
       events.push(`close ${mercuryProfileKey(ref)}`)
     },
+    unsettledWork: (ref) => {
+      events.push(`count ${mercuryProfileKey(ref)}`)
+      return unsettled()
+    },
     confirmedSoul: (botId) => souls.get(botId) ?? null,
     offerSoul: async (botId, text) => {
       offered.push({ botId, text })
@@ -94,6 +104,7 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     souls,
     offered,
     setAvailable: (next: boolean) => (available = next),
+    setUnsettled: (next: () => Promise<number>) => (unsettled = next),
     advance: (ms: number) => (clock += ms)
   }
 }
@@ -216,8 +227,9 @@ describe('MercuryProfileService reset', () => {
 
     const after = await h.service.reset(bot('bot-1'), 0)
 
-    expect(h.events.slice(-2)).toEqual([
+    expect(h.events.slice(-3)).toEqual([
       `close ${before.profileKey}`,
+      `count ${before.profileKey}`,
       `retire ${before.profileKey}`
     ])
     expect(after.storeGeneration).toBe(1)
@@ -225,6 +237,58 @@ describe('MercuryProfileService reset', () => {
     expect(after.credential.present).toBe(false)
     expect(after.consent).toBeNull()
     await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(/already reset/)
+  })
+
+  it('refuses with nothing changed while turns are unsettled or unreadable, keeping them recoverable', async () => {
+    const h = await harness()
+    await makeReady(h, bot('bot-1'))
+    const before = h.service.status(bot('bot-1'))
+
+    for (const [count, refusal] of [
+      [async () => 2, /2 turns on this profile haven't settled/],
+      [() => Promise.reject(new Error('unreadable')), /couldn't read this profile's open turns/]
+    ] as const) {
+      h.setUnsettled(count)
+      const events = h.events.length
+      await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(MercuryResetRefusedError)
+      await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(refusal)
+      expect(h.events.slice(events).some((event) => event.startsWith('retire'))).toBe(false)
+      expect(h.service.status(bot('bot-1'))).toMatchObject({
+        storeGeneration: 0,
+        profileKey: before.profileKey,
+        credential: { present: true },
+        readiness: { state: 'ready' }
+      })
+    }
+    expect(await h.service.unsettled(bot('bot-1'))).toBeNull()
+    h.setUnsettled(async () => 0)
+    expect(await h.service.unsettled(bot('bot-1'))).toBe(0)
+  })
+
+  it('fences new turns, owner starts and a second reset while it counts, but lets the open turn finish', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const ref = h.service.ref(avatar)
+    const closeOpenTurn = h.service.openOwnerTurn(avatar, 'turn-open')
+    let release!: (count: number) => void
+    h.setUnsettled(() => new Promise<number>((resolve) => (release = resolve)))
+
+    const resetting = h.service.reset(avatar, 0)
+    await vi.waitFor(() => expect(h.events.at(-1)).toBe(`count ${mercuryProfileKey(ref)}`))
+
+    expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'resetting' })
+    expect(() => h.service.openOwnerTurn(avatar, 'turn-new')).toThrow(MercuryProfileRefusedError)
+    await expect(h.service.providerRoute(ref)).rejects.toThrow(MercuryProfileRefusedError)
+    await expect(h.service.reset(avatar, 0)).rejects.toThrow(/already being reset/)
+
+    // the open turn settled before the count came back, so the reset goes ahead
+    closeOpenTurn()
+    release(0)
+    await expect(resetting).resolves.toMatchObject({ storeGeneration: 1 })
+    expect(h.service.readiness(avatar)).toMatchObject({
+      state: 'blocked',
+      reason: 'credential-missing'
+    })
   })
 
   it('gives no route to an owner launched for a store the profile moved away from', async () => {

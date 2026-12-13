@@ -22519,12 +22519,14 @@
       "cancel": "Cancel",
       "switch": "Switch to Mercury",
       "resetTitle": "Reset {{subject}}’s Mercury store?",
-      "resetBody": "Mercury starts again on an empty store. The current store stays on disk. Its API key, memory and tool grants aren’t carried over, and {{count}} unsettled turns are stopped first, never sent again.",
+      "resetBody": "Mercury starts again on an empty store. The current store stays on disk. Its API key, memory and tool grants aren’t carried over.",
       "resetConfirm": "Reset store",
       "soulTitle": "Mercury’s SOUL.md changed",
       "soulBody": "The bot runs again once you choose. Keeping the confirmed text discards Mercury’s copy; reviewing it sends Mercury’s version to the bot’s SOUL.md review, and the bot keeps the confirmed text until you apply it there.",
       "soulReview": "Review Mercury’s edit",
-      "soulKeep": "Keep confirmed text"
+      "soulKeep": "Keep confirmed text",
+      "resetUnreadable": "Quirky couldn’t read this profile’s open turns, so it won’t reset the store.",
+      "resetUnsettled": "{{count}} turns haven’t settled. Resolve them in the chat first; a reset never drops or resends them."
     },
     "mercury-spend": {
       "underCent": "under $0.01",
