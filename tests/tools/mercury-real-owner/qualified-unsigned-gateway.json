@@ -9,6 +9,7 @@
     "sha256": "a0b9b00f8fecb6b43c2afec7e9346624a142a286bc694ee7ac3e0c661398feef"
   },
   "manifestSha256": "db5349b4f08866ccceb060bde5374fd09b5986b5df1dfb30d57db61fb44f7992",
+  "buildRecordSha256": "cb5c993c485ad1b20e0d4f6d642235c23b956fd80178aeb5d6f5dd4c760f096c",
   "binary": {
     "name": "hermes-gateway",
     "sha256": "d18f9c52efc1c26169002d42216d363463807b48389ac2f3b2346fcdcb612d3b"
