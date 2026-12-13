@@ -173,11 +173,22 @@ export class PluginWorkflows {
       const events = this.ports?.completed(plugin.projectId!) ?? []
       for (const item of events.filter((e) => !seen.has(e.eventId)).slice(0, 8)) {
         this.require(key, identity.generation)
-        if (await this.db.call(identity, 'owned', { session: item.session })) {
+        const request = { operationId: item.eventId }
+        if (
+          (await this.db.call(identity, 'delivered', request)) ||
+          (await this.db.call(identity, 'owned', { session: item.session }))
+        ) {
           seen.add(item.eventId)
           continue
         }
-        await this.event(key, item)
+        this.require(key, identity.generation)
+        try {
+          await this.event(key, item)
+        } catch {
+          // A failed notification must not starve unrelated, already due jobs.
+          continue
+        }
+        await this.db.call(identity, 'acknowledge', request)
         seen.add(item.eventId)
       }
     }
@@ -364,7 +375,14 @@ export function bindWorkflows(
         throw new Error('stale_generation')
       }
       const handle = await ensure(current)
-      handle.deliverEvent('agent.session.completed', event)
+      if (find(key)?.generation !== current.generation || !approved(current)) {
+        throw new Error('stale_generation')
+      }
+      await new Promise<void>((resolve, reject) => {
+        handle.deliverEvent('agent.session.completed', event, (success) =>
+          success ? resolve() : reject(new Error('delivery_failed'))
+        )
+      })
     }
   )
 }

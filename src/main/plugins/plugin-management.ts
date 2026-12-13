@@ -1,4 +1,4 @@
-import { checkRelease, stopTracking, watchReleases } from './plugin-tracking'
+import { restoreFailedRelease, checkRelease, stopTracking, watchReleases } from './plugin-tracking'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -7,7 +7,7 @@ import type {
   PluginManageResult
 } from '../../shared/rpc-contract/plugins-params'
 import { PLUGIN_COMMIT_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
-import { getUserPluginsDir } from './plugin-discovery'
+import { getUserPluginsDir, type ValidDiscoveredPlugin } from './plugin-discovery'
 import { readPluginReady } from './plugin-dev-build'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 import { inspectPluginInstallTree } from './plugin-install-staging'
@@ -115,6 +115,9 @@ async function manage(
     } finally {
       await service.refresh()
     }
+    if (action === 'update') {
+      await restoreFailedRelease(service, current)
+    }
     return status()
   }
   if (action === 'proposals' || action === 'decide') {
@@ -206,9 +209,17 @@ export function managePlugin(
   return operation
 }
 
-export function scheduleTrackedUpdates(service: PluginService) {
-  if (!service.options.api2) {
+export function scheduleTrackedUpdates(
+  service: PluginService,
+  approved: ValidDiscoveredPlugin[],
+  stop?: () => void
+) {
+  if (!service.options.api2 || !approved.some((p) => p.tracking && !p.tracking.paused)) {
+    stop?.()
     return undefined
+  }
+  if (stop) {
+    return stop
   }
   return watchReleases(service, (pluginKey, expectedGeneration) =>
     managePlugin(service, { pluginKey, expectedGeneration, action: 'update' })
