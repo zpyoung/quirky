@@ -14,6 +14,7 @@ import {
   currentMercuryHost,
   getMercuryRuntimeManager
 } from './mercury-managed-runtime'
+import { mercuryJourneyProvider } from './mercury-journey-provider'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
 import { countUnsettledAdmissions } from './mercury-session-store'
@@ -114,8 +115,11 @@ export function installMercuryProfiles(
   heartbeat.unref()
   const spend = new LedgerSpendGate(ledger)
   let service: MercuryProfileService | null = null
+  const journey = mercuryJourneyProvider(dataDirectory)
+  const openStored = (credentialRef: string): string | null => credentials.open(credentialRef)
   const relay = new MercuryMessagesRelay({
-    openCredential: (credentialRef) => credentials.open(credentialRef),
+    openCredential: journey ? journey.openCredential(openStored) : openStored,
+    ...(journey ? { upstream: journey.upstream } : {}),
     spend,
     onProviderFault: (profileKey, fault) => service?.onProviderFault(profileKey, fault),
     onRouteRevoked: (launchId) => {

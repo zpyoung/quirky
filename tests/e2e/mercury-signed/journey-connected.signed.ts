@@ -1,0 +1,420 @@
+// Signed-qualification lane only: the mercury-signed-qualification project in
+// tests/playwright.config.ts, run by .github/workflows/mercury-signed-qualification.yml on the packaged
+// e2e app built with the journey's loopback Messages provider. The whole desktop and paired-phone
+// journey of #1007 item 2, except Shepherd evidence, which needs a PR the app can observe.
+import { expect, test } from '../helpers/quirky-app'
+import { closeElectronAppForE2E } from '../helpers/electron-process-shutdown'
+import { createDesktopMobilePairingOffer } from '../helpers/paired-electron-client'
+import { pairMobileClient } from '../helpers/paired-mobile-client'
+import { waitForSessionReady } from '../helpers/store'
+import {
+  MERCURY_LEARNING_CAPABILITY,
+  MERCURY_LEARNING_PHONE_CAPABILITY
+} from '../../../src/shared/mercury-learning'
+import {
+  answerOnPhone,
+  botNamed,
+  changes,
+  connectProfile,
+  createJourneyRepo,
+  expectOnlyFixtureCalls,
+  holdOnPhone,
+  journeyAppEnv,
+  newJourneyState,
+  onboardRepo,
+  openBotSettings,
+  pipelineYaml,
+  proposalSettles,
+  putAvatarOnMercury,
+  relaunch,
+  requireJourneyBuild,
+  sayToAvatar,
+  setSharedDayLimit,
+  switchOn
+} from './journey-app'
+import { findInToolResult } from './journey-messages-provider'
+import { call, capture, openAvatarSettings } from './signed-migration-steps'
+
+const state = newJourneyState()
+
+test.use({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
+  quirkyAppExtraEnv: async ({}, provideFixture) => {
+    await provideFixture(await journeyAppEnv(state))
+    await state.provider.close()
+    for (const cleanup of state.cleanups.splice(0).toReversed()) {
+      cleanup()
+    }
+  },
+  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
+  prepareUserData: async ({}, provideFixture) => {
+    await provideFixture(async (prepared) => {
+      state.profile.userDataDir = prepared.userDataDir
+      state.profile.env = prepared.env
+    })
+  }
+})
+
+// the bot's instructions carry this, so its own runs are found in what the provider saw
+const TRIAGE_RUN = 'journey-triage-sweep'
+const TRIAGE_PLAN = {
+  title: 'Set up issue triage for the journey fixture',
+  items: [
+    {
+      key: 'bot',
+      operation: 'bot_create',
+      args: {
+        name: 'Triage',
+        instructions: `Label new issues and ask for repro steps (${TRIAGE_RUN}).`
+      }
+    },
+    {
+      key: 'pipeline',
+      operation: 'pipeline_create',
+      args: { id: 'triage', name: 'Triage', starter: 'bug-fix' }
+    }
+  ]
+}
+const EDITED_NAME = 'Triage, reviewed'
+const SKILL = 'journey-triage'
+const DRAFTED = 'Label each new issue.'
+const REFINED = 'Label each new issue, then ask for repro steps.'
+
+function skillMd(body: string): string {
+  return `---\nname: ${SKILL}\ndescription: Triage a new issue\n---\n${body}\n`
+}
+
+test('configures a direct provider, onboards a repo, builds a triage team, approves from the phone, runs a schedule, reviews a skill and recalls it after a restart', async ({
+  electronApp,
+  quirkyPage
+}, testInfo) => {
+  test.setTimeout(45 * 60_000)
+  const { provider } = state
+  const page = quirkyPage
+
+  await test.step('installs the pinned release on the journey build and onboards a temporary repo', async () => {
+    requireJourneyBuild()
+    await waitForSessionReady(page)
+    const repo = createJourneyRepo(state)
+    await onboardRepo(page, repo.path)
+  })
+
+  const avatar =
+    await test.step('runs the avatar on Mercury with the fixture key and accepted API charges', async () => {
+      const profile = await putAvatarOnMercury(page)
+      await setSharedDayLimit(page, '5')
+      const learning = profile.getByTestId('mercury-learning')
+      await expect(learning).toBeVisible({ timeout: 30_000 })
+      await switchOn(learning, 'Chats propose skills from finished work')
+      await switchOn(learning, 'Chats use approved skills')
+      await capture(page, testInfo, 'journey-avatar-on-mercury')
+      // nothing has been sent yet, so nothing has reached the provider
+      expect(provider.requests).toEqual([])
+      return profile
+    })
+
+  const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+  try {
+    await test.step('pairs a phone that can reach the avatar and its learning', async () => {
+      const status = await phone.call<{ capabilities: string[] }>('status.get')
+      expect(status.capabilities).toEqual(
+        expect.arrayContaining([MERCURY_LEARNING_CAPABILITY, MERCURY_LEARNING_PHONE_CAPABILITY])
+      )
+      expect((await phone.call<{ sessionId: string }>('avatar.thread')).sessionId).toBeTruthy()
+    })
+
+    await test.step('creates a triage team from one plan the phone approves exactly once', async () => {
+      provider.scriptToolCall('triage-plan', 'quirky_plan_propose', TRIAGE_PLAN)
+      const sent = await sayToAvatar(page, provider, 'triage-plan', 'Set up triage here.', 1)
+      expect(sent[0]?.tools).toEqual(
+        expect.arrayContaining([expect.stringMatching(/quirky_plan_propose$/)])
+      )
+
+      const hold = await holdOnPhone(phone, TRIAGE_PLAN.title)
+      expect(hold.verified).toBe(true)
+      expect(hold.question).toContain('Triage')
+      expect(await pipelineYaml(page, 'triage').catch(() => null)).toBeNull()
+
+      expect(await answerOnPhone(phone, hold, true)).toMatchObject({
+        ok: true,
+        result: { committed: true }
+      })
+      await expect
+        .poll(
+          async () =>
+            (await changes(page)).find((entry) => entry.title === TRIAGE_PLAN.title)?.status,
+          {
+            timeout: 120_000
+          }
+        )
+        .toBe('applied')
+      await botNamed(page, 'Triage')
+      expect(await pipelineYaml(page, 'triage')).toContain('name: Triage')
+
+      // the phone lost the reply and sends its answer again
+      expect(await answerOnPhone(phone, hold, true)).toMatchObject({
+        ok: true,
+        result: { committed: false }
+      })
+      const bots = JSON.stringify(await call(page, 'bots.list', {}))
+      expect(bots.match(/"name":"Triage"/g)).toHaveLength(1)
+
+      await openAvatarSettings(page)
+      const section = page.getByTestId('mercury-changes-setting')
+      await section.scrollIntoViewIfNeeded()
+      const plan = section
+        .getByTestId('mercury-change-entry')
+        .filter({ hasText: TRIAGE_PLAN.title })
+      await expect(plan).toHaveAttribute('data-kind', 'plan')
+      await expect(plan.locator('[data-status="applied"]').first()).toBeVisible()
+      await capture(page, testInfo, 'journey-triage-plan-applied')
+    })
+
+    await test.step('edits the triage pipeline on the exact diff the phone approved, then restores it', async () => {
+      const original = await pipelineYaml(page, 'triage')
+      expect(original).toMatch(/^name: Triage$/m)
+      provider.script('pipeline-edit', ({ toolResults }) => {
+        if (toolResults.length === 0) {
+          return { tool: 'quirky_pipeline_get', input: { id: 'triage' } }
+        }
+        if (toolResults.length === 1) {
+          const read = findInToolResult(toolResults[0] ?? '', ['rawYaml', 'revision'])
+          const rawYaml = read?.rawYaml
+          const revision = read?.revision
+          if (typeof rawYaml !== 'string' || typeof revision !== 'string') {
+            return { text: 'JOURNEY_NO_PIPELINE_READ' }
+          }
+          return {
+            tool: 'quirky_pipeline_edit_propose',
+            input: {
+              id: 'triage',
+              baseRevision: revision,
+              rawYaml: rawYaml.replace(/^name: .*$/m, `name: ${EDITED_NAME}`)
+            }
+          }
+        }
+        return { text: `TOOL_RESULT ${toolResults.at(-1) ?? ''}` }
+      })
+      await sayToAvatar(page, provider, 'pipeline-edit', 'Rename the triage pipeline.', 2)
+
+      const hold = await holdOnPhone(phone, EDITED_NAME)
+      expect(hold.verified).toBe(true)
+      expect(hold.question).toContain(`name: ${EDITED_NAME}`)
+      expect(await pipelineYaml(page, 'triage')).toBe(original)
+
+      expect(await answerOnPhone(phone, hold, true)).toMatchObject({
+        ok: true,
+        result: { committed: true }
+      })
+      const edit = await proposalSettles(page, EDITED_NAME, 'applied')
+      const edited = original?.replace(/^name: .*$/m, `name: ${EDITED_NAME}`)
+      expect(await pipelineYaml(page, 'triage')).toBe(edited)
+      expect(await answerOnPhone(phone, hold, true)).toMatchObject({
+        ok: true,
+        result: { committed: false }
+      })
+      expect(await pipelineYaml(page, 'triage')).toBe(edited)
+
+      await openAvatarSettings(page)
+      const section = page.getByTestId('mercury-changes-setting')
+      await section.scrollIntoViewIfNeeded()
+      const entry = section
+        .getByTestId('mercury-change-entry')
+        .filter({ has: page.locator('[data-status="applied"]') })
+        .filter({ hasText: 'triage' })
+        .first()
+      await entry.getByRole('button', { name: 'Restore' }).click()
+
+      // a restore is a new proposal, which waits for its own approval of the reversed diff
+      const restore = await holdOnPhone(phone, EDITED_NAME)
+      expect(restore.askId).not.toBe(hold.askId)
+      expect(restore.verified).toBe(true)
+      expect(await pipelineYaml(page, 'triage')).toBe(edited)
+      expect(await answerOnPhone(phone, restore, true)).toMatchObject({
+        ok: true,
+        result: { committed: true }
+      })
+      await expect.poll(() => pipelineYaml(page, 'triage'), { timeout: 60_000 }).toBe(original)
+      expect(
+        (await changes(page))
+          .flatMap((item) => item.items)
+          .find((item) => item.proposalId === edit.proposalId)?.status
+      ).toBe('applied')
+      await capture(page, testInfo, 'journey-pipeline-restored')
+    })
+
+    await test.step('runs the triage bot on Mercury on a schedule you confirmed, unattended', async () => {
+      const botId = await botNamed(page, 'Triage')
+      const settings = await openBotSettings(page, 'Triage')
+      const profile = settings.getByTestId('mercury-profile-bot')
+      await profile.locator('[id^="mercury-engine-"]').click()
+      await page.getByRole('option', { name: 'Mercury (preview)' }).click()
+      await page
+        .getByRole('dialog', { name: 'Run Triage on Mercury?' })
+        .getByRole('button', { name: 'Switch to Mercury' })
+        .click()
+      await connectProfile(profile)
+      await switchOn(profile, 'Allow work you didn’t send')
+
+      // the next run falls a few minutes out, so it is a real occurrence of the confirmed schedule
+      const due = new Date(Date.now() + 4 * 60_000)
+      due.setUTCSeconds(0, 0)
+      const minute = due.getUTCMinutes()
+      const summary = `every hour at minute ${minute}`
+      provider.scriptToolCall('schedule', 'quirky_bot_schedule_propose', {
+        botId,
+        schedule: { rrule: `FREQ=HOURLY;BYMINUTE=${minute}`, timezone: 'UTC', summary }
+      })
+      await sayToAvatar(page, provider, 'schedule', 'Have Triage sweep issues every hour.', 1)
+      const hold = await holdOnPhone(phone, summary)
+      expect(hold.verified).toBe(true)
+      expect(await answerOnPhone(phone, hold, true)).toMatchObject({
+        ok: true,
+        result: { committed: true }
+      })
+      await proposalSettles(page, summary, 'applied')
+
+      const again = await openBotSettings(page, 'Triage')
+      const schedule = again.getByTestId('bot-settings-schedule')
+      await expect(schedule).toContainText(summary)
+      expect(Date.now()).toBeLessThan(due.getTime())
+      await schedule.getByRole('button', { name: 'Confirm schedule' }).click()
+      await expect(schedule.getByRole('button', { name: 'Confirm schedule' })).toHaveCount(0)
+
+      const listed = await call(page, 'mercuryProfiles.list', {})
+      const statuses =
+        typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'profiles') : []
+      const own = Array.isArray(statuses)
+        ? statuses.find(
+            (entry: unknown) =>
+              typeof entry === 'object' && entry !== null && Reflect.get(entry, 'botId') === botId
+          )
+        : undefined
+      const profileKey =
+        typeof own === 'object' && own !== null ? Reflect.get(own, 'profileKey') : null
+      expect(typeof profileKey, 'the bot has a Mercury profile').toBe('string')
+      const spendFor = async () => {
+        const summaryResult = await call(page, 'mercurySpend.summary', {})
+        const profiles =
+          typeof summaryResult === 'object' && summaryResult !== null
+            ? Reflect.get(summaryResult, 'profiles')
+            : []
+        return Array.isArray(profiles)
+          ? profiles.find(
+              (entry: unknown) =>
+                typeof entry === 'object' &&
+                entry !== null &&
+                Reflect.get(entry, 'profileKey') === profileKey
+            )
+          : undefined
+      }
+      expect(await spendFor()).toMatchObject({ unattendedReady: true })
+
+      await expect
+        .poll(
+          () =>
+            provider.carrying(TRIAGE_RUN).filter((request) => request.at >= due.getTime()).length,
+          {
+            timeout: 12 * 60_000,
+            intervals: [5_000],
+            message: 'the confirmed schedule never started a triage run'
+          }
+        )
+        .toBeGreaterThan(0)
+      await expect
+        .poll(
+          async () => {
+            const periods = Reflect.get((await spendFor()) ?? {}, 'periods')
+            return Array.isArray(periods)
+              ? periods.some(
+                  (period: unknown) =>
+                    typeof period === 'object' &&
+                    period !== null &&
+                    Number(Reflect.get(period, 'settledMicros')) > 0
+                )
+              : false
+          },
+          { timeout: 60_000, message: 'the scheduled run was never metered' }
+        )
+        .toBe(true)
+      await openBotSettings(page, 'Triage')
+      await capture(page, testInfo, 'journey-scheduled-run')
+    })
+
+    await test.step('drafts a skill from finished work, refines it on desktop and approves the refinement', async () => {
+      provider.scriptToolCall('skill-draft', 'skill_manage', {
+        action: 'propose',
+        operations: [
+          {
+            name: SKILL,
+            action: 'create',
+            files: [{ action: 'put', path: 'SKILL.md', content: skillMd(DRAFTED) }]
+          }
+        ]
+      })
+      await sayToAvatar(
+        page,
+        provider,
+        'skill-draft',
+        'Make a skill from this finished triage setup.',
+        1
+      )
+
+      await openAvatarSettings(page)
+      const reviews = avatar.getByTestId('mercury-skill-reviews')
+      await reviews.scrollIntoViewIfNeeded()
+      const drafted = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Pending' })
+      await expect(drafted).toHaveCount(1, { timeout: 60_000 })
+      await drafted.getByRole('button', { name: 'Review' }).click()
+      const dialog = page.getByRole('dialog', { name: new RegExp(`Review .*${SKILL}`) })
+      await expect(dialog.getByTestId('mercury-skill-change')).toContainText(DRAFTED)
+      await dialog.getByRole('button', { name: 'Edit' }).click()
+      await dialog.getByRole('textbox', { name: 'Edit SKILL.md' }).fill(skillMd(REFINED))
+      await dialog.getByRole('button', { name: 'Propose as replacement' }).click()
+      if (await dialog.isVisible().catch(() => false)) {
+        await dialog.getByRole('button', { name: 'Close' }).click()
+      }
+
+      const stale = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Stale' })
+      await expect(stale).toHaveCount(1, { timeout: 30_000 })
+      const replacement = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Pending' })
+      await expect(replacement).toHaveCount(1)
+      await replacement.getByRole('button', { name: 'Review' }).click()
+      const second = page.getByRole('dialog', { name: new RegExp(`Review .*${SKILL}`) })
+      await expect(second.getByTestId('mercury-skill-change')).toContainText(REFINED)
+      await second.getByRole('button', { name: 'Approve this revision' }).click()
+      await expect(
+        reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Approved' })
+      ).toHaveCount(1, { timeout: 30_000 })
+      await capture(page, testInfo, 'journey-skill-approved')
+    })
+
+    await test.step('recalls the reviewed skill after a restart, reached by the same paired phone', async () => {
+      const { app, page: reopened } = await relaunch(state, electronApp)
+      try {
+        // each phone request opens a fresh socket, so this is the pairing from before the restart
+        expect((await phone.call<{ sessionId: string }>('avatar.thread')).sessionId).toBeTruthy()
+        provider.scriptToolCall('skill-recall', 'skill_view', { name: `managed:${SKILL}` })
+        const sent = await sayToAvatar(
+          reopened,
+          provider,
+          'skill-recall',
+          'Triage the next issue with the skill.',
+          1
+        )
+        const recalled =
+          sent.find((request) => request.toolResults.length > 0)?.toolResults[0] ?? ''
+        expect(recalled).toContain(REFINED)
+        expect(recalled).not.toContain(DRAFTED)
+        await capture(reopened, testInfo, 'journey-skill-recalled')
+        expectOnlyFixtureCalls(provider)
+      } finally {
+        await closeElectronAppForE2E(app, {
+          cleanupDaemonsForUserDataDir: state.profile.userDataDir
+        })
+      }
+    })
+  } finally {
+    phone.dispose()
+  }
+})
