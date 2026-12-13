@@ -162,11 +162,7 @@ export class MercuryProfileService {
   openUnattendedTurn(
     slot: MercuryProfileSlot,
     turnKey: string,
-    budget: {
-      assignmentId: string | null
-      capMicros: number | null
-      parentGrantHash: string | null
-    }
+    budget: MercuryTurnBudget
   ): MercurySubmissionSpend {
     this.requireEligible(slot, 'unattended')
     return this.spending.turn(slot, turnKey, 'unattended', budget)
