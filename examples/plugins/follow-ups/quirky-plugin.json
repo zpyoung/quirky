@@ -15,7 +15,8 @@
     "records": 1,
     "jobs": 1,
     "agents": 1,
-    "issues": 1
+    "issues": 1,
+    "ui.slots": 1
   },
   "dataSchema": {
     "min": 1,
@@ -62,6 +63,10 @@
       {
         "id": "review.step",
         "title": "Continue scheduled review"
+      },
+      {
+        "id": "queue.open",
+        "title": "Open follow-ups"
       }
     ],
     "panelCommands": [
@@ -89,6 +94,53 @@
         "command": "queue.list",
         "consumers": ["avatar"],
         "input": "empty"
+      }
+    ],
+    "slots": [
+      {
+        "id": "queue.workspace",
+        "location": "workspace",
+        "icon": "clock",
+        "title": "Follow-ups",
+        "translations": {
+          "es": "Seguimientos",
+          "fr": "Suivis",
+          "ja": "フォローアップ",
+          "ko": "후속 작업",
+          "zh": "跟进"
+        },
+        "command": "queue.open",
+        "when": "workspace"
+      },
+      {
+        "id": "queue.status",
+        "location": "status",
+        "icon": "clock",
+        "title": "Follow-ups",
+        "translations": {
+          "es": "Seguimientos",
+          "fr": "Suivis",
+          "ja": "フォローアップ",
+          "ko": "후속 작업",
+          "zh": "跟进"
+        },
+        "command": "queue.open",
+        "when": "workspace"
+      },
+      {
+        "id": "queue.settings",
+        "location": "settings",
+        "icon": "clock",
+        "title": "Follow-ups",
+        "translations": {
+          "es": "Seguimientos",
+          "fr": "Suivis",
+          "ja": "フォローアップ",
+          "ko": "후속 작업",
+          "zh": "跟进"
+        },
+        "command": "queue.open",
+        "when": "always"
       }
     ]
   }

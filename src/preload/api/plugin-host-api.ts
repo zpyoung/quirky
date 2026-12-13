@@ -1,3 +1,4 @@
+import type { PluginSlot } from '../../shared/plugins/plugin-manifest'
 import type {
   PluginManageRequest,
   PluginManageResult
@@ -70,6 +71,7 @@ export type PluginHostListEntry = {
   pluginApi?: 1 | 2
   isDev: boolean
   developmentFolder?: string
+  slots?: PluginSlot[]
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   revision?: string

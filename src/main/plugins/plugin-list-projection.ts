@@ -1,3 +1,4 @@
+import type { PluginSlot } from '../../shared/plugins/plugin-manifest'
 import {
   PLUGIN_CAPABILITY_DESCRIPTIONS,
   type PluginCapabilityKind
@@ -87,6 +88,7 @@ export type PluginListEntry = {
   previousRevision?: string
   paused?: boolean
   developmentFolder?: string
+  slots?: PluginSlot[]
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   failedRevision?: string
@@ -252,6 +254,7 @@ export async function buildPluginList(
         previousRevision: plugin.previousRevision,
         paused: plugin.paused,
         ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
+        slots: plugin.manifest.contributes.slots,
         projectId: plugin.projectId,
         tracking: plugin.tracking,
         failedRevision: plugin.failedRevision,
