@@ -97,6 +97,14 @@ export type MercuryEvent = {
   payload: Record<string, unknown>
 }
 
+/** What an owner offers beyond what Quirky requires, and what its build refuses outright. */
+export type MercuryOwnerOffers = {
+  capabilities: ReadonlySet<string>
+  methods: ReadonlySet<string>
+  /** `runtime.describe.build.unsupported_capabilities` of a managed build. */
+  refused: ReadonlySet<string>
+}
+
 export type MercuryOwnerDescription = {
   profileId: string
   instanceId: string
@@ -125,6 +133,11 @@ export class MercuryNativeConnection {
   private readonly closeListeners = new Set<(reason: string) => void>()
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private closedReason: string | null = null
+  private offered: MercuryOwnerOffers = {
+    capabilities: new Set(),
+    methods: new Set(),
+    refused: new Set()
+  }
 
   private constructor(
     private readonly socket: WebSocket,
@@ -134,6 +147,11 @@ export class MercuryNativeConnection {
 
   get closed(): boolean {
     return this.closedReason !== null
+  }
+
+  /** What the owner said it offers when it qualified, so optional contracts are asked, not assumed. */
+  get offers(): MercuryOwnerOffers {
+    return this.offered
   }
 
   /** Opens and qualifies a connection to the owner behind `lease`; it is closed again on any
@@ -309,6 +327,15 @@ export class MercuryNativeConnection {
         'unsupported-host',
         `This Mercury owner does not offer ${missingMethod} to Quirky.`
       )
+    }
+    const build = isRecord(described.build) ? described.build : {}
+    const refused = Array.isArray(build.unsupported_capabilities)
+      ? build.unsupported_capabilities
+      : []
+    this.offered = {
+      capabilities: new Set(capabilities.filter((entry) => typeof entry === 'string')),
+      methods: new Set(methods.filter((entry) => typeof entry === 'string')),
+      refused: new Set(refused.filter((entry) => typeof entry === 'string'))
     }
   }
 
