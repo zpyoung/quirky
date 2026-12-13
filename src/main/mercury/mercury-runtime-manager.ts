@@ -8,6 +8,7 @@ import {
   Lease,
   MercuryRuntimeUnavailableError,
   type MercuryOwnerHandle,
+  type MercuryOwnerLease,
   type MercuryRetirementReason,
   type RunningOwner
 } from './mercury-owner-lease'

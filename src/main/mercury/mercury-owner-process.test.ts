@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   loopbackEndpoint,
   MercuryOwnerProcess,
-  MercuryOwnerStartError
+  MercuryOwnerStartError,
+  probeProfileOwner
 } from './mercury-owner-process'
 
 const FAKE_GATEWAY = fileURLToPath(
