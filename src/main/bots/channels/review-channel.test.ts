@@ -203,7 +203,8 @@ it('delivers changes once to only the configured bot; old hosts cannot reopen re
     expect.stringContaining('MR !5: checks failed'),
     expect.any(Function),
     // a review wake is a durable delivery, sent under its own host operation id
-    expect.stringMatching(/^\d{13}-[0-9a-f]{32}$/)
+    expect.stringMatching(/^\d{13}-[0-9a-f]{32}$/),
+    expect.objectContaining({ kind: 'unattended', actor: 'bot:watcher', reason: 'review' })
   )
   expect(
     store.listActivity(chat.itemId ?? '').filter(({ kind }) => kind === 'review-event')
@@ -384,7 +385,8 @@ it('finishes the recorded terminal transition even if the bot is paused during d
     expect.stringContaining('MR !5: merged'),
     expect.any(Function),
     // a review wake is a durable delivery, sent under its own host operation id
-    expect.stringMatching(/^\d{13}-[0-9a-f]{32}$/)
+    expect.stringMatching(/^\d{13}-[0-9a-f]{32}$/),
+    expect.objectContaining({ kind: 'unattended', actor: 'bot:watcher', reason: 'review' })
   )
   expect(launch).toHaveBeenCalledTimes(1)
   expect(store.listItems(bot.id)).toEqual([expect.objectContaining({ status: 'done' })])

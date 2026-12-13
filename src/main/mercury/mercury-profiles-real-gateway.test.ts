@@ -130,14 +130,37 @@ async function until(check: () => boolean, what: string, timeoutMs = 90_000): Pr
 
 /** Every file under `dir` as text, skipping the release folder that only links the binary. */
 async function everyFile(dir: string): Promise<{ path: string; text: string }[]> {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true })
-  const files = entries.filter((entry) => entry.isFile() && !entry.parentPath.includes('/release'))
-  return Promise.all(
-    files.map(async (entry) => {
-      const path = join(entry.parentPath, entry.name)
-      return { path, text: (await readFile(path)).toString('latin1') }
-    })
-  )
+  // an owner's atomic write can rename its temp file away between listing and reading; list again
+  for (let attempt = 0; ; attempt += 1) {
+    const entries = await readdir(dir, { withFileTypes: true, recursive: true })
+    const files = entries.filter(
+      (entry) => entry.isFile() && !entry.parentPath.includes('/release')
+    )
+    const read = await Promise.all(
+      files.map(async (entry) => {
+        const path = join(entry.parentPath, entry.name)
+        const text = await readFile(path).then(
+          (bytes) => bytes.toString('latin1'),
+          (error: unknown) => {
+            if (
+              attempt < 20 &&
+              error instanceof Error &&
+              'code' in error &&
+              error.code === 'ENOENT'
+            ) {
+              return null
+            }
+            throw error
+          }
+        )
+        return text === null ? null : { path, text }
+      })
+    )
+    if (read.every((file) => file !== null)) {
+      return read.filter((file) => file !== null)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
 }
 
 describe.skipIf(!BINARY || process.platform !== 'darwin')(

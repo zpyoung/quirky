@@ -56,7 +56,7 @@ const AGENT_NAME = 'Mercury'
 /** What the adapter reads and asks of a profile. */
 export type MercurySupervisorProfiles = Pick<
   MercuryProfileService,
-  'readiness' | 'ref' | 'record' | 'openOwnerTurn'
+  'readiness' | 'ref' | 'record' | 'openOwnerTurn' | 'openUnattendedTurn'
 >
 
 /** The parts of a Mercury chat a supervisor session drives. */

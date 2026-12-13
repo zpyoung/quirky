@@ -154,8 +154,11 @@ describe('MercuryMessagesRelay spending', () => {
 
   it('lets only one of two bots spend the last of a shared limit', async () => {
     // the winner's call is held open, so its whole bound is still reserved when the loser asks
-    const held: ServerResponse[] = []
-    const upstream = await fakeUpstream((_seen, response) => held.push(response))
+    let answer: (response: ServerResponse) => void = () => {}
+    const winner = new Promise<ServerResponse>((resolve) => {
+      answer = resolve
+    })
+    const upstream = await fakeUpstream((_seen, response) => answer(response))
     const { relay, spend } = relayFor(upstream)
     const a = await relay.issue(grant('profile-a', REF_A))
     const b = await relay.issue(grant('profile-b', REF_B))
@@ -173,10 +176,10 @@ describe('MercuryMessagesRelay spending', () => {
     ]
     const loser = await Promise.race(pending)
     expect([loser.status, refusal(loser.body)]).toEqual([403, 'limit-reached'])
-    for (const response of held) {
-      response.writeHead(200, { 'content-type': 'application/json' })
-      response.end(usageReply)
-    }
+    // the loser can be refused before the winner's request reaches upstream
+    const response = await winner
+    response.writeHead(200, { 'content-type': 'application/json' })
+    response.end(usageReply)
     const replies = await Promise.all(pending)
 
     expect(replies.map((reply) => reply.status).sort()).toEqual([200, 403])

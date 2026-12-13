@@ -74,7 +74,8 @@ function harness(options: {
     readiness: vi.fn((): MercuryProfileReadiness => options.readiness ?? { state: 'ready' }),
     ref: vi.fn((slot: MercuryProfileSlot) => ({ executionHostId: 'host-scope', ...slot })),
     record: vi.fn(),
-    openOwnerTurn: vi.fn()
+    openOwnerTurn: vi.fn(),
+    openUnattendedTurn: vi.fn()
   }
   const adapter = new MercurySupervisorAdapter({
     agent: MERCURY_SUPERVISOR_AGENT,
