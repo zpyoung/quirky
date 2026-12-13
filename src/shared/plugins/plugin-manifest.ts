@@ -165,6 +165,9 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject(`unsupported_contract: ${name}@${major}`)
     }
   }
+  if (has('storage') && manifest.requires?.storage !== 1) {
+    reject('storage requires storage@1')
+  }
   if (has('pipelines:read') && manifest.requires?.['pipelines.runs'] !== 1) {
     reject('pipelines:read requires pipelines.runs@1')
   }

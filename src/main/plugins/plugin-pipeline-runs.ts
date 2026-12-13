@@ -6,9 +6,18 @@ import type {
   runGetParams,
   runGetResult
 } from '../../shared/plugins/plugin-host-api'
-import type { PipelineRun } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  PipelineRun,
+  StageRunState
+} from '../../shared/fork-workstreams/workstream-pipeline-types'
 
-export type CurrentRun = { workstreamId: string; run: PipelineRun }
+type Stage = Pick<StageRunState, 'status' | 'stageId' | 'attempts' | 'round' | 'gateResults'>
+export type CurrentRun = {
+  workstreamId: string
+  run: Pick<PipelineRun, 'id' | 'appliedAt' | 'updatedAt' | 'status'> & {
+    stages: Record<string, Stage>
+  }
+}
 
 function summary({ workstreamId, run }: CurrentRun) {
   return {

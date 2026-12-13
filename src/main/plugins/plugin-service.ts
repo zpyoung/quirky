@@ -20,7 +20,7 @@ import {
 } from './plugin-discovery'
 import { PluginEventBus } from './plugin-event-bus'
 import { PluginAuditLog } from './plugin-audit-log'
-import { executePluginHostCallRequest } from './plugin-host-call-adapter'
+import { allowsPluginV2Call, executePluginHostCallRequest } from './plugin-host-call-adapter'
 import { PluginContentVerifier } from './plugin-content-integrity'
 import { bindPluginHostServices, type PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import {
@@ -46,7 +46,6 @@ import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { assertPluginWorkerCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { PluginPipelineRuns } from './plugin-pipeline-runs'
-import { commandsInvokeParams } from '../../shared/plugins/plugin-host-api'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
 import { PluginGenerations } from './plugin-generation'
@@ -123,8 +122,15 @@ export class PluginService {
       registry: this.registry,
       contentVerifier: this.contentVerifier,
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
-      isCurrentApproved: (plugin) =>
-        this.findValidPlugin(plugin.pluginKey) === plugin && this.canStartPluginWork(plugin),
+      isCurrentApproved: (plugin) => {
+        const current = this.findValidPlugin(plugin.pluginKey)
+        return (
+          !!current &&
+          (current === plugin ||
+            (!!plugin.generation && current.generation === plugin.generation)) &&
+          this.canStartPluginWork(current)
+        )
+      },
       invokeCommand: (pluginKey, commandId, args) => this.invokeCommand(pluginKey, commandId, args),
       executeHostCall: (pluginKey, method, params) =>
         this.executeHostCall(pluginKey, method, params, { viaPanel: false }),
@@ -175,8 +181,11 @@ export class PluginService {
     return this.initPromise
   }
 
-  async whenReady(): Promise<void> {
+  async whenReady(mode?: 'invocation'): Promise<void> {
     await (this.initPromise ?? Promise.resolve()).catch(() => undefined)
+    if (mode === 'invocation' && this.reloads.servingPrevious) {
+      return
+    }
     // Client reads wait for the complete transaction so rollback-based content
     // validation cannot expose a partially activated plugin between passes.
     await waitForPluginRefreshSettlement(() => this.refreshChain)
@@ -223,11 +232,16 @@ export class PluginService {
     if (this.disposed) {
       return
     }
+    const commit = () => {
+      this.contentPacksReady = false
+      this.installed.discovered = next
+    }
     if (enabled && this.options.api2) {
       const committed = await this.reloads.prepare({
         signal,
         next,
         workers: this.workerController,
+        commit,
         current: (key) => this.findValidPlugin(key),
         approved: (plugin) =>
           isPluginApproved(enabled, plugin, consentLists) &&
@@ -236,10 +250,9 @@ export class PluginService {
       if (!committed || this.disposed) {
         return
       }
+    } else {
+      commit()
     }
-    this.contentPacksReady = false
-    // Publish identity before shutdown so triggers cannot restart old code.
-    this.installed.discovered = next
     await this.contentPacks.reconcile(
       next,
       (plugin) => isPluginApproved(enabled, plugin, consentLists),
@@ -261,6 +274,11 @@ export class PluginService {
     this.housekeeping.sync({
       enabled,
       devPaths,
+      markerPaths: next.flatMap((plugin) =>
+        !isInvalidDiscoveredPlugin(plugin) && plugin.devPath && plugin.marker
+          ? [plugin.devPath]
+          : []
+      ),
       reapIdle: () => this.workerController.reapIdle(),
       refresh: () => void this.refresh()
     })
@@ -346,25 +364,14 @@ export class PluginService {
     options: { viaPanel: boolean }
   ): Promise<PluginPanelActionOutcome> {
     const plugin = this.findValidPlugin(pluginKey)
-    if (plugin?.manifest.pluginApi === 2) {
-      const invocation = commandsInvokeParams.safeParse(params)
-      const allowed = options.viaPanel
-        ? method === 'commands.invoke' &&
-          invocation.success &&
-          plugin.manifest.contributes.panelCommands?.some((c) => c.id === invocation.data.id)
-        : [
-            'storage.get',
-            'storage.keys',
-            'pipelines.runs.list',
-            'pipelines.runs.get',
-            'panels.publish'
-          ].includes(method)
-      if (!allowed) {
-        return {
-          ok: false,
-          code: 'capability_denied',
-          error: 'method unavailable for this invocation'
-        }
+    if (
+      plugin?.manifest.pluginApi === 2 &&
+      !allowsPluginV2Call(plugin.manifest, method, params, options.viaPanel)
+    ) {
+      return {
+        ok: false,
+        code: 'capability_denied',
+        error: 'method unavailable for this invocation'
       }
     }
     return executePluginHostCallRequest({

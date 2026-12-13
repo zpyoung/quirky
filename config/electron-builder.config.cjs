@@ -277,6 +277,8 @@ module.exports = {
   asarUnpack: [
     'out/package.json',
     'out/cli/**',
+    'out/packages/plugin-sdk/**',
+    'out/main/plugins/plugin-{artifact-validation,atomic-file-write,content-hash}.js',
     'out/shared/**',
     'out/main/agent-hooks/**',
     'out/main/antigravity/**',

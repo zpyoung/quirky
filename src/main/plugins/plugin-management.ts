@@ -24,7 +24,11 @@ async function folder(path: string) {
   }
   const root = await realpath(path)
   const marker = await readPluginReady(root)
-  return { root, marker, rootDir: marker ? join(root, '.quirky', 'builds', marker.hash) : root }
+  const rootDir = marker ? join(root, '.quirky', 'builds', marker.hash) : root
+  if (marker && (await realpath(rootDir)) !== rootDir) {
+    throw new Error('Build directory contains a symbolic link')
+  }
+  return { root, marker, rootDir }
 }
 
 async function preview(

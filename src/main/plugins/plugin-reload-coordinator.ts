@@ -10,6 +10,11 @@ type Prepared = Awaited<ReturnType<PluginWorkerController['prepare']>>
 
 export class PluginReloadCoordinator {
   private controller?: AbortController
+  private preparing = false
+
+  get servingPrevious(): boolean {
+    return this.preparing && this.controller?.signal.aborted === false
+  }
 
   begin(): AbortSignal {
     this.cancel()
@@ -25,6 +30,7 @@ export class PluginReloadCoordinator {
     next: DiscoveredPlugin[]
     signal: AbortSignal
     workers: PluginWorkerController
+    commit: () => void
     current: (key: string) => ValidDiscoveredPlugin | null
     approved: (plugin: ValidDiscoveredPlugin) => boolean
   }): Promise<boolean> {
@@ -46,6 +52,7 @@ export class PluginReloadCoordinator {
         reloadError: 'Worker preparation failed. Check the command handlers and rebuild.'
       }
     }
+    this.preparing = true
     try {
       for (const [index, plugin] of next.entries()) {
         if (signal.aborted) {
@@ -88,13 +95,16 @@ export class PluginReloadCoordinator {
       if (signal.aborted) {
         return false
       }
+      this.preparing = false
       for (const { candidate, plugin, previous, index } of candidates) {
         if (!approved(plugin) || current(plugin.pluginKey) !== previous || !candidate.publish()) {
           reject(index, previous, plugin)
         }
       }
+      input.commit()
       return true
     } finally {
+      this.preparing = false
       await Promise.all(candidates.map(({ candidate }) => candidate.discard()))
     }
   }

@@ -344,6 +344,9 @@ export function PluginConsentDialog({
             </div>
             {plugin.isDev ? (
               <p className="text-sm text-muted-foreground">
+                {plugin.developmentFolder ? (
+                  <code className="mb-1 block break-all text-xs">{plugin.developmentFolder}</code>
+                ) : null}
                 {translate(
                   'auto.components.settings.PluginConsentDialog.development',
                   'Approval allows future builds from this folder. Anyone who can write to it can change the code that runs.'

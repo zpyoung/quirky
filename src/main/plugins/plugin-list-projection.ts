@@ -84,6 +84,7 @@ export type PluginListEntry = {
   generation?: string
   previousRevision?: string
   paused?: boolean
+  developmentFolder?: string
   projectId?: string
   failedRevision?: string
   reloadError?: string
@@ -147,7 +148,8 @@ function projectServices(
 
 export async function buildPluginList(
   service: PluginService,
-  lock: PluginLockfile
+  lock: PluginLockfile,
+  localSettings = false
 ): Promise<PluginListEntry[]> {
   const consents = {
     pluginConsents: service.options.getPluginConsents(),
@@ -238,6 +240,7 @@ export async function buildPluginList(
         revision: plugin.revision,
         previousRevision: plugin.previousRevision,
         paused: plugin.paused,
+        ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
         projectId: plugin.projectId,
         failedRevision: plugin.failedRevision,
         reloadError: plugin.reloadError,
@@ -246,7 +249,10 @@ export async function buildPluginList(
         bundled,
         capabilities: plugin.manifest.capabilities.map((capability) => ({
           kind: capability.kind,
-          description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
+          description:
+            plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
+              ? 'Receive changes to current runs for the approved project'
+              : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({
           id: panel.id,

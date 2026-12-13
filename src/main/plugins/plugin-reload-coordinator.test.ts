@@ -98,6 +98,7 @@ it('keeps serving the verified worker during preparation, drops superseded start
     await publish(root, 'B')
     const pending = service.refresh()
     await started.promise
+    await service.whenReady('invocation')
     expect(await invoke()).toBe('A')
     const revision = await publish(root, 'C')
     const latest = service.refresh()

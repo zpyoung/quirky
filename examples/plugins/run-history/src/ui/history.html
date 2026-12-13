@@ -1,0 +1,192 @@
+<style>
+  body {
+    margin: 0;
+    padding: 1.25rem;
+    background: var(--background);
+    color: var(--foreground);
+    font:
+      0.875rem/1.5 system-ui,
+      sans-serif;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  h1 {
+    font-size: 1.125rem;
+    margin: 0 auto 0 0;
+  }
+  h2 {
+    font-size: 1rem;
+    margin-top: 0;
+  }
+  small,
+  p {
+    color: var(--muted-foreground);
+  }
+  small {
+    display: block;
+    font-size: 0.75rem;
+  }
+  main {
+    display: grid;
+    grid-template-columns: minmax(14rem, 2fr) minmax(16rem, 3fr);
+    gap: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+  button,
+  select {
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    background: var(--background);
+    color: inherit;
+    font: inherit;
+    padding: 0.375rem 0.625rem;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:hover,
+  button[aria-pressed='true'] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  #runs button {
+    width: 100%;
+    display: block;
+    margin-bottom: 0.5rem;
+    text-align: left;
+    padding: 0.75rem;
+  }
+  article {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--border);
+  }
+  @media (max-width: 36rem) {
+    main {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+<header>
+  <h1>Run History</h1>
+  <select id="filter" aria-label="Filter loaded runs">
+    <option value="">All statuses</option>
+    <option value="running">Running</option>
+    <option value="stopped">Stopped</option>
+    <option value="completed">Completed</option>
+  </select>
+  <button id="refresh">Refresh</button>
+</header>
+<p>Current runs only · one run per workstream</p>
+<p id="notice" role="status">Loading runs…</p>
+<main>
+  <section aria-label="Pipeline runs">
+    <div id="runs"></div>
+    <button hidden id="more">Load more runs</button>
+  </section>
+  <section aria-label="Stage details">
+    <div id="detail"></div>
+    <button hidden id="stages">Load more stages</button>
+  </section>
+</main>
+<script>
+  const element = (id) => document.getElementById(id)
+  const invoke = window.quirky.commands.invoke
+  let rows = [],
+    selected,
+    listVersion = 0,
+    detailVersion = 0
+  function label(tag, text) {
+    const node = document.createElement(tag)
+    node.textContent = text
+    return node
+  }
+
+  async function inspect(runId, cursor) {
+    const version = ++detailVersion
+    selected = runId
+    const detail = element('detail')
+    const more = element('stages')
+    more.hidden = true
+    if (!cursor) {
+      detail.replaceChildren(label('h2', 'Stages'), label('small', runId))
+      for (const button of element('runs').children) {
+        button.setAttribute('aria-pressed', String(button.dataset.run === selected))
+      }
+    }
+    try {
+      const result = await invoke('history.get', { runId, cursor })
+      if (version !== detailVersion) return
+      if (!result.stages.length) detail.append(label('p', 'No stages recorded.'))
+      for (const stage of result.stages) {
+        const item = document.createElement('article')
+        item.append(label('strong', stage.stageId + ' · ' + stage.status))
+        item.append(label('small', 'Attempts ' + stage.attempts + ' · Round ' + stage.round))
+        const gates = stage.gates.join(', ') || 'No results'
+        item.append(label('div', 'Gates · ' + gates + (stage.moreGates ? ' …' : '')))
+        detail.append(item)
+      }
+      more.hidden = !result.cursor
+      more.onclick = () => inspect(runId, result.cursor)
+    } catch {
+      if (version === detailVersion)
+        detail.replaceChildren(label('p', 'Stage details unavailable. Refresh the list to retry.'))
+    }
+  }
+
+  function render() {
+    const status = element('filter').value
+    const visible = rows.filter((row) => !status || status === row.status)
+    const list = element('runs')
+    list.replaceChildren()
+    for (const row of visible) {
+      const button = label('button', row.workstreamId)
+      button.append(label('small', row.status + ' · ' + new Date(row.startedAt).toLocaleString()))
+      button.dataset.run = row.runId
+      button.onclick = () => inspect(row.runId)
+      list.append(button)
+    }
+    element('notice').textContent = visible.length ? '' : 'No matching runs in the loaded results.'
+    if (visible.length) {
+      inspect(visible.find((row) => row.runId === selected)?.runId || visible[0].runId)
+    } else {
+      ++detailVersion
+      element('detail').replaceChildren()
+      element('stages').hidden = true
+    }
+  }
+
+  async function load(cursor) {
+    const version = ++listVersion
+    const more = element('more')
+    more.hidden = true
+    try {
+      const page = await invoke('history.list', { cursor })
+      if (version !== listVersion) return
+      rows = cursor ? rows.concat(page.runs) : page.runs
+      more.hidden = !page.cursor
+      more.onclick = () => load(page.cursor)
+      render()
+    } catch {
+      if (version === listVersion)
+        element('notice').textContent =
+          'Could not load runs. Refresh to request the latest results.'
+    }
+  }
+  element('refresh').onclick = () => load()
+  element('filter').onchange = render
+  let timer
+  window.quirky.on('publish', (push) => {
+    if (push.topic !== 'history.invalidated') return
+    clearTimeout(timer)
+    timer = setTimeout(() => load(), 200)
+  })
+  load()
+</script>

@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "lab",
+  "id": "run-history",
+  "name": "Run History",
+  "description": "Inspect current pipeline runs, stage attempts and gate results in one project.",
+  "version": "0.1.0",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "main": "worker.mjs",
+  "requires": { "commands": 1, "pipelines.runs": 1 },
+  "capabilities": [
+    { "kind": "pipelines:read" },
+    { "kind": "events:subscribe" },
+    { "kind": "panel:invoke" }
+  ],
+  "contributes": {
+    "panels": [
+      { "id": "history", "title": "Run History", "location": "main", "entry": "history.html" }
+    ],
+    "commands": [
+      { "id": "history.list", "title": "List current pipeline runs" },
+      { "id": "history.get", "title": "Inspect pipeline stages" }
+    ],
+    "panelCommands": [
+      { "id": "history.list", "access": "read" },
+      { "id": "history.get", "access": "read" }
+    ],
+    "events": [{ "on": "pipeline.run.changed" }]
+  }
+}
