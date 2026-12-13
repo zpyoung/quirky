@@ -269,7 +269,7 @@ export function startAvatar(
     mercury: avatarMercuryPort()
   })
   bindAvatarMercurySupervision({
-    switchEngine: () => avatar.switchEngine(),
+    switchEngineWhenIdle: (write, stopRunning) => avatar.switchEngineWhenIdle(write, stopRunning),
     currentSessionId: () => avatar.currentSessionId()
   })
   wake = (batch) => avatar.wake(batch)

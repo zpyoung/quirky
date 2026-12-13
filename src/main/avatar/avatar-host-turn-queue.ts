@@ -53,6 +53,11 @@ export class AvatarHostTurnQueue {
 
   constructor(private readonly deps: AvatarHostTurnQueueDeps) {}
 
+  /** Wakes waiting for the session to go idle; an engine switch waits for them too. */
+  hasQueued(): boolean {
+    return this.wakes.length > 0
+  }
+
   enqueue(batch: InboxBatch): void {
     this.wakes.push(batch)
   }

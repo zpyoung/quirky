@@ -8,6 +8,10 @@ import type { BotSoul } from '../bots/bot-soul'
 import type { BotStore } from '../bots/bot-store'
 import type { AvatarMercuryPort } from '../avatar/avatar-runtime-ports'
 import { mercuryReleaseInstalled } from '../mercury/mercury-managed-runtime'
+import type {
+  MercuryMigrationSupervisors,
+  MercurySupervisorSwitch
+} from '../mercury/mercury-migration-coordinator'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { getMercuryProfiles, installMercuryProfiles } from '../mercury/mercury-profiles-host'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
@@ -17,10 +21,15 @@ export const AVATAR_MERCURY_TITLE = 'Avatar'
 
 /** What switching a supervisor's engine needs of the runtime that runs it. */
 type SupervisorBinding = {
-  avatar: { switchEngine(): Promise<void>; currentSessionId(): string | null } | null
+  avatar: {
+    switchEngineWhenIdle(write: () => void, stopRunning: boolean): Promise<boolean>
+    currentSessionId(): string | null
+  } | null
   bots: {
     store: BotStore
     closeChat(sessionId: string): Promise<void>
+    /** A live, queued or viewed turn the chat still has; an engine switch waits for none. */
+    chatBusy(sessionId: string): Promise<boolean>
     log(botId: string, body: Record<string, unknown>): void
   } | null
 }
@@ -39,6 +48,50 @@ function slotFor(target: MercuryProfileTarget): MercuryProfileSlot | null {
 
 export function mercurySlotFor(target: MercuryProfileTarget): MercuryProfileSlot | null {
   return slotFor(target)
+}
+
+/** The Avatar and Bots as a migration moves them: each only while idle, unless told to stop. */
+const migrationSupervisors: MercuryMigrationSupervisors = {
+  slots: () => {
+    const avatar = slotFor({ role: 'avatar' })
+    const bots = (binding.bots?.store.listBots() ?? []).filter((bot) => bot.deletedAt === null)
+    return [
+      ...(avatar ? [{ slot: avatar, label: AVATAR_MERCURY_TITLE }] : []),
+      ...bots.flatMap((bot) => {
+        const slot = slotFor({ role: 'bot', botId: bot.id })
+        return slot ? [{ slot, label: bot.name }] : []
+      })
+    ]
+  },
+  switchEngine: async (slot, engine, write, { stopRunning }): Promise<MercurySupervisorSwitch> => {
+    if (slot.role === 'avatar') {
+      if (!binding.avatar) {
+        write()
+        return 'switched'
+      }
+      return (await binding.avatar.switchEngineWhenIdle(write, stopRunning)) ? 'switched' : 'busy'
+    }
+    const bots = binding.bots
+    if (!bots) {
+      write()
+      return 'switched'
+    }
+    const chats = bots.store.listChats(slot.botId)
+    for (const chat of chats) {
+      if (!stopRunning && chat.sessionId !== null && (await bots.chatBusy(chat.sessionId))) {
+        return 'busy'
+      }
+    }
+    write()
+    for (const chat of chats) {
+      if (chat.sessionId !== null) {
+        await bots.closeChat(chat.sessionId)
+        bots.store.retireSession(chat)
+      }
+    }
+    bots.log(slot.botId, { event: 'engine-switched', engine })
+    return 'switched'
+  }
 }
 
 /** Builds the host's profiles once Bots exist, since a bot's SOUL.md review runs through them. */
@@ -63,7 +116,8 @@ export function startMercurySupervision(
         ? bots.store.listChats(slot.botId).length
         : binding.avatar?.currentSessionId()
           ? 1
-          : 0
+          : 0,
+    supervisors: migrationSupervisors
   })
   binding.bots = bots
   bindMercurySupervisorSessions('bot', (sessionId) => {
@@ -127,36 +181,18 @@ function blockedReason(slot: MercuryProfileSlot | null): ReturnType<AvatarMercur
 }
 
 /**
- * Your engine choice for one supervisor. The Avatar keeps its current chat as that engine's last
- * one and comes back on the new engine; a bot's chats on the old engine stay readable and its next
- * turn starts a chat on the new one.
+ * Your engine choice for one supervisor, made once it has no turn running or waiting. The Avatar
+ * keeps its current chat as that engine's last one and comes back on the new engine; a bot's chats
+ * on the old engine stay readable and its next turn starts a chat on the new one.
  */
 export async function switchSupervisorEngine(
   target: MercuryProfileTarget,
   engine: MercuryEngine
 ): Promise<void> {
-  const service = getMercuryProfiles()?.service
+  const migration = getMercuryProfiles()?.migration
   const slot = slotFor(target)
-  if (!service || !slot) {
+  if (!migration || !slot) {
     throw new Error('Mercury profiles are not available on this host.')
   }
-  if (service.engine(slot) === engine) {
-    return
-  }
-  service.setEngine(slot, engine)
-  if (target.role === 'avatar') {
-    await binding.avatar?.switchEngine()
-    return
-  }
-  const bots = binding.bots
-  if (!bots) {
-    return
-  }
-  for (const chat of bots.store.listChats(target.botId)) {
-    if (chat.sessionId !== null) {
-      await bots.closeChat(chat.sessionId)
-      bots.store.retireSession(chat)
-    }
-  }
-  bots.log(target.botId, { event: 'engine-switched', engine })
+  await migration.switchOne(slot, engine)
 }

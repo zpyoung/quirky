@@ -146,6 +146,10 @@ export const PAIRED_DESKTOP_METHODS = [
   // A Bot's or the Avatar's Mercury profile: the phone reads readiness and pauses or resumes it.
   'mercuryProfiles.list',
   'mercuryProfiles.setPaused',
+  // The phone reads the migration and may decline it or move everything back; moving is desktop-only.
+  'mercuryMigration.decline',
+  'mercuryMigration.rollback',
+  'mercuryMigration.status',
   // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.
   'needsYou.answer',
   'needsYou.cancel',

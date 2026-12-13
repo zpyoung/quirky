@@ -55,6 +55,29 @@ function textOfMessage(body: unknown): string | null {
   return text.length > 0 ? text : null
 }
 
+/** Whether a bot chat has a viewer, a live or queued turn, or a prompt waiting on you: the same
+ *  facts `retireIdle` refuses on, read without closing anything. */
+export async function botChatBusy(
+  runtime: QuirkyRuntimeService,
+  sessionId: string
+): Promise<boolean> {
+  const host = await installedHost(runtime)
+  const record = host.deps.store.getRecord(sessionId)
+  if (record === null) {
+    return false
+  }
+  const work = host.currentWork(sessionId)
+  if (
+    !agentSessionLeaseIsReleased(record.lease) ||
+    work?.working() === true ||
+    work?.hasActionablePrompt() === true
+  ) {
+    return true
+  }
+  const journal = await host.conversationJournal(sessionId)
+  return journal.submissions().some(isQueuedAgentJournalSubmission)
+}
+
 export function createBotChatLauncher(
   runtime: QuirkyRuntimeService,
   store: Store,

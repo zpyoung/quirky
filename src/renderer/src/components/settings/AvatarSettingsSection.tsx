@@ -15,6 +15,7 @@ import { setAvatarEnabled, useAvatarState } from '../avatar/use-avatar-state'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { getAvatarSettingsSearchEntries } from './avatar-settings-nav-section'
+import { MercuryMigrationSetting } from './MercuryMigrationSetting'
 import { MercuryRuntimeSetting } from './MercuryRuntimeSetting'
 import { MercuryProfileControls } from './MercuryProfileControls'
 import { useSettingsHostScope } from './settings-host-scope-context'
@@ -112,6 +113,9 @@ export function AvatarSettingsSection(): React.JSX.Element {
             </div>
           )}
           <MercuryRuntimeSetting />
+          {profiles.supported === true ? (
+            <MercuryMigrationSetting host={scope.target} profiles={profiles} />
+          ) : null}
           {error ? (
             <p role="alert" className="text-xs text-destructive">
               {error}

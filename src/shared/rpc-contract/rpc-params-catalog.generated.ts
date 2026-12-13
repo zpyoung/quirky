@@ -89,6 +89,14 @@ import {
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import {
+  MercuryMigrationDeclineParams,
+  MercuryMigrationDiagnosticsParams,
+  MercuryMigrationMigrateParams,
+  MercuryMigrationRollbackParams,
+  MercuryMigrationSetPreviewParams,
+  MercuryMigrationStatusParams
+} from '../mercury-migration'
+import {
   MercuryProfilesConsentParams,
   MercuryProfilesListParams,
   MercuryProfilesResetParams,
@@ -1691,6 +1699,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
   'mcpServers.setWorkspaces': McpServerSetWorkspaces,
   'mcpServers.update': McpServerUpdate,
+  'mercuryMigration.decline': MercuryMigrationDeclineParams,
+  'mercuryMigration.diagnostics': MercuryMigrationDiagnosticsParams,
+  'mercuryMigration.migrate': MercuryMigrationMigrateParams,
+  'mercuryMigration.rollback': MercuryMigrationRollbackParams,
+  'mercuryMigration.setPreview': MercuryMigrationSetPreviewParams,
+  'mercuryMigration.status': MercuryMigrationStatusParams,
   'mercuryProfiles.clearCredential': MercuryProfilesTargetParams,
   'mercuryProfiles.list': MercuryProfilesListParams,
   'mercuryProfiles.migrationPreview': MercuryProfilesTargetParams,

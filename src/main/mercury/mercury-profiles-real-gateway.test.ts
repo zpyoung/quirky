@@ -16,6 +16,8 @@ import type { SecretStore } from '../../shared/secret-store'
 import { FAKE_ANTHROPIC_KEYS, FakeAnthropicMessages } from './__fixtures__/fake-anthropic-messages'
 import { emptyMercuryPolicyGrant } from './mercury-execution-policy'
 import { MercuryMessagesRelay, type MercuryProviderRoute } from './mercury-messages-relay'
+import { MercuryMigrationCoordinator } from './mercury-migration-coordinator'
+import { MercuryMigrationJournal } from './mercury-migration-journal'
 import { MercuryOwnerProcess } from './mercury-owner-process'
 import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
 import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profile-registry'
@@ -50,7 +52,8 @@ const KEYS = {
   avatar: keyFor('avatar'),
   bot1: keyFor('bot1'),
   bot2: keyFor('bot2'),
-  clone: keyFor('clone')
+  clone: keyFor('clone'),
+  migrate: keyFor('migrate')
 }
 
 const avatar: MercuryProfileSlot = { quirkyProfileId: 'real-gateway', role: 'avatar' }
@@ -152,7 +155,8 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       ['bot-1-copy', '# Helper\n\nReview pull requests.\n'],
       ['bot-rate', '# Helper\n\nWait.\n'],
       ['bot-credit', '# Helper\n\nWait.\n'],
-      ['bot-idle', '# Helper\n\nWait.\n']
+      ['bot-idle', '# Helper\n\nWait.\n'],
+      ['bot-migrate', '# Helper\n\nMove with me.\n']
     ])
     let root = ''
     let mercuryRoot = ''
@@ -161,6 +165,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     let sessions: MercurySessionService
     let relay: MercuryMessagesRelay
     let service: MercuryProfileService
+    let registry: MercuryProfileRegistry
 
     beforeAll(async () => {
       const binary = BINARY ?? ''
@@ -180,7 +185,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       await mkdir(release, { recursive: true })
       await symlink(binary, join(release, 'hermes-gateway'))
       const pinned = manifest((await readFile(binary)).byteLength)
-      const registry = new MercuryProfileRegistry(mercuryRoot)
+      registry = new MercuryProfileRegistry(mercuryRoot)
       const credentials = new MercuryProviderCredentials(mercuryRoot, () => sealing)
       const spend = new OwnerTurnSpendGate()
       relay = new MercuryMessagesRelay({
@@ -378,6 +383,62 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       expect(upstream.forKey(idleKey)).toHaveLength(0)
     }, 180_000)
 
+    it('migrates a ready bot, rolls it back with its owner drained, and returns to the same store', async () => {
+      const migrating = bot('bot-migrate')
+      await service.setCredential(migrating, KEYS.migrate)
+      service.setConsent(migrating, MERCURY_API_CONSENT_REVISION, true)
+      const migration = new MercuryMigrationCoordinator({
+        journal: new MercuryMigrationJournal(join(root, 'migration')),
+        registry,
+        profiles: service,
+        supervisors: {
+          slots: () => [{ slot: migrating, label: 'Migrating bot' }],
+          switchEngine: async (_slot, _engine, write) => {
+            write()
+            return 'switched'
+          }
+        },
+        release: () => ({ pinnedTag: 'mercury-v0.3.0', installedVersion: '0.3.0' }),
+        approval: () => ({
+          releaseTag: 'mercury-v0.3.0',
+          stage: 'default',
+          decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7671488604'
+        }),
+        capabilities: () => ['mercury-profiles.v1', 'mercury-migration.v1'],
+        quirkyVersion: () => '2026.1213.0'
+      })
+      const plan = migration.status().slots
+      expect(plan).toEqual([expect.objectContaining({ engine: 'claude', block: null })])
+
+      expect((await migration.migrate(plan.map((slot) => slot.profileKey))).decision).toBe(
+        'migrated'
+      )
+      expect(service.engine(migrating)).toBe('mercury')
+      await ownerTurn(migrating, 'home', 'Remember FACT-MIGRATE-3.')
+      const pid = owners.at(-1)?.pid
+      const launched = owners.length
+
+      // rollback drains the real owner and keeps its store; nothing settled is left over
+      const rolledBack = await migration.rollback(false)
+      expect(rolledBack.decision).toBe('rolled-back')
+      expect(rolledBack.lastRun?.slots).toEqual([
+        expect.objectContaining({ from: 'mercury', to: 'claude', result: 'moved', ambiguous: 0 })
+      ])
+      expect(service.engine(migrating)).toBe('claude')
+      await until(() => !processAlive(pid), 'the drained owner')
+      const store = mercuryProfilePaths(mercuryRoot, plan[0]?.profileKey ?? '').dataDir
+      expect((await readdir(store)).length).toBeGreaterThan(0)
+
+      // coming back continues on the same store and conversation, on a new owner
+      await migration.migrate(plan.map((slot) => slot.profileKey))
+      await ownerTurn(migrating, 'home', 'What did I ask you to remember?')
+      expect(owners.length).toBe(launched + 1)
+      expect(upstream.forKey(KEYS.migrate).at(-1)?.text).toContain('FACT-MIGRATE-3')
+      const journal = await readFile(join(root, 'migration', 'mercury-migration.json'), 'utf8')
+      expect(journal).not.toContain(KEYS.migrate)
+      expect(journal).not.toContain('Migrating bot')
+    }, 600_000)
+
     it('leaves no API key or route token in any stored state or diagnostic', async () => {
       await writeFile(join(root, 'diagnostics.log'), diagnostics.join('\n'))
       const secrets = [...Object.values(KEYS), ...Object.values(FAKE_ANTHROPIC_KEYS), ...tokens]
@@ -389,3 +450,15 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     }, 60_000)
   }
 )
+
+function processAlive(pid: number | undefined): boolean {
+  if (pid === undefined) {
+    return false
+  }
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}

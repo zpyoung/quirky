@@ -93,3 +93,27 @@ export const mobileMercuryProfileSetPaused = botOperation(
   'mercuryProfiles.setPaused',
   mercuryProfileSchema
 )
+
+const mercuryMigrationSchema = z.looseObject({
+  decision: z.enum(['undecided', 'declined', 'migrated', 'rolled-back']),
+  offer: z.boolean(),
+  blockers: z.array(z.string()),
+  slots: z.array(z.looseObject({ engine: z.enum(['claude', 'mercury']) })),
+  lastRun: z.looseObject({ phase: z.enum(['running', 'done', 'interrupted']) }).nullable()
+})
+export type MobileMercuryMigrationStatus = z.infer<typeof mercuryMigrationSchema>
+
+export const mobileMercuryMigrationStatus = botOperation(
+  'mercuryMigration.status',
+  mercuryMigrationSchema
+)
+
+export const mobileMercuryMigrationDecline = botOperation(
+  'mercuryMigration.decline',
+  mercuryMigrationSchema
+)
+
+export const mobileMercuryMigrationRollback = botOperation(
+  'mercuryMigration.rollback',
+  mercuryMigrationSchema
+)

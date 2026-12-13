@@ -173,17 +173,40 @@ export class AvatarRuntime implements AvatarSessionPort {
     await this.asOwner(() => this.reconcile())
   }
 
-  /** You chose another engine: this chat stays readable as that engine's last one. */
-  async switchEngine(): Promise<void> {
-    await this.serialized(async () => {
+  /**
+   * You chose another engine: `write` records it once no turn runs or waits, and this chat stays
+   * readable as that engine's last one. False changed nothing. `stopRunning` stops a running turn
+   * instead of waiting for it.
+   */
+  async switchEngineWhenIdle(write: () => void, stopRunning: boolean): Promise<boolean> {
+    const switched = await this.serialized(async () => {
       const { sessionId, engine, status } = this.current
+      if (!stopRunning && sessionId && status !== 'down' && (await this.hasWork(sessionId))) {
+        return false
+      }
+      write()
       if (sessionId && engine && status !== 'down') {
         this.rememberEngineSession(engine, sessionId)
         await this.closeSession(sessionId)
       }
       this.update({ status: 'down', downReason: 'disabled' })
+      return true
     })
-    await this.asOwner(() => this.reconcile())
+    if (switched) {
+      await this.asOwner(() => this.reconcile())
+    }
+    return switched
+  }
+
+  private async hasWork(sessionId: string): Promise<boolean> {
+    if (
+      this.turns.current() !== null ||
+      this.hostTurns.hasQueued() ||
+      Object.keys(this.current.pendingWakes).length > 0
+    ) {
+      return true
+    }
+    return (await this.host()).isWorking(sessionId)
   }
 
   private async asOwner(run: () => Promise<void>): Promise<void> {

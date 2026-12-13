@@ -39,17 +39,23 @@ test.describe('Mercury profile settings', () => {
     await expect(profile).toBeVisible({ timeout: 15_000 })
     const engine = quirkyPage.locator('#avatar-engine')
     await expect(engine).toContainText('Claude')
+    // the rollout is a preview until the owner approves a release, so Mercury waits until you join
+    const preview = quirkyPage.getByRole('switch', { name: 'Try Mercury (preview)' })
+    await preview.click()
+    await expect(preview).toBeChecked({ timeout: 15_000 })
 
     await engine.click()
     await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-    const preview = quirkyPage.getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    await expect(preview).toBeVisible()
-    await expect(preview).toContainText('No API key, private memory or tool access is imported.')
+    const switchPreview = quirkyPage.getByRole('dialog', { name: 'Run the avatar on Mercury?' })
+    await expect(switchPreview).toBeVisible()
+    await expect(switchPreview).toContainText(
+      'No API key, private memory or tool access is imported.'
+    )
     await expect(quirkyPage.getByRole('listbox')).toHaveCount(0)
     // let the dialog finish its open animation before the frame is captured
-    await expect(preview).toHaveCSS('opacity', '1')
+    await expect(switchPreview).toHaveCSS('opacity', '1')
     await capture(quirkyPage, testInfo, 'mercury-profile-switch-preview')
-    await preview.getByRole('button', { name: 'Switch to Mercury' }).click()
+    await switchPreview.getByRole('button', { name: 'Switch to Mercury' }).click()
 
     // no signed release is pinned in CI, so the profile stays blocked and nothing is billed
     const readiness = profile.getByTestId('mercury-profile-readiness')

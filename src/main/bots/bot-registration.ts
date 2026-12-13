@@ -24,7 +24,7 @@ import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
 import { botOrphanInput } from './bot-orphan'
 import { botHomePath, botSoulPath, type BotSoulMarker } from './bot-home'
-import { createBotChatLauncher, installedHost } from './bot-chat-launcher'
+import { botChatBusy, createBotChatLauncher, installedHost } from './bot-chat-launcher'
 import { BotRuntime, type BotAvatarPort } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
 import { BotSoul } from './bot-soul'
@@ -234,6 +234,7 @@ export function startBots(
     store: botStore,
     soul,
     closeChat: (sessionId) => launcher.close(sessionId),
+    chatBusy: (sessionId) => botChatBusy(runtime, sessionId),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
   const prs = createBotPRServices(runtime, store, botRuntime, warn)

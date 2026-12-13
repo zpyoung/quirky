@@ -1,0 +1,461 @@
+// Migration fixtures on real files: the profile registry, sealed credentials, profile service and
+// migration journal all live in a temp folder, and a "restart" builds them again from that folder.
+// Only the Avatar and Bot runtimes are stand-ins, so each case can hold a turn open or crash midway.
+
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { MercuryMigrationDiagnostics } from '../../shared/mercury-migration'
+import { MERCURY_API_CONSENT_REVISION, type MercuryEngine } from '../../shared/mercury-profiles'
+import type { SecretStore } from '../../shared/secret-store'
+import { MercuryMessagesRelay } from './mercury-messages-relay'
+import {
+  MercuryMigrationCoordinator,
+  MercuryMigrationRefusedError,
+  MercurySupervisorBusyError,
+  type MercuryMigrationSupervisors
+} from './mercury-migration-coordinator'
+import { MercuryMigrationJournal } from './mercury-migration-journal'
+import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
+import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profile-registry'
+import { MercuryProfileService } from './mercury-profile-service'
+import { MercuryProviderCredentials } from './mercury-provider-credentials'
+import type { MercuryRolloutApproval } from './mercury-rollout-approval'
+import { OwnerTurnSpendGate } from './mercury-spend-gate'
+
+const KEYS = {
+  avatar: 'sk-ant-api03-avatar-key-0000000000000',
+  'bot-1': 'sk-ant-api03-bot-one-key-111111111111',
+  'bot-2': 'sk-ant-api03-bot-two-key-222222222222'
+} as const
+const APPROVED: MercuryRolloutApproval = {
+  releaseTag: 'mercury-v0.3.0',
+  stage: 'default',
+  decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7671488604'
+}
+
+// reversible but never the plaintext, as the OS keychain seal is
+const sealing: SecretStore = {
+  isEncryptionAvailable: () => true,
+  describeProtectionGap: () => null,
+  encryptString: (text) =>
+    Buffer.from(Buffer.from(text).toString('base64').split('').toReversed().join('')),
+  decryptString: (cipher) =>
+    Buffer.from(cipher.toString().split('').toReversed().join(''), 'base64').toString()
+}
+
+const roots: string[] = []
+const relays: MercuryMessagesRelay[] = []
+afterEach(async () => {
+  await Promise.all(relays.splice(0).map((relay) => relay.close()))
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+const avatar: MercuryProfileSlot = { quirkyProfileId: 'default', role: 'avatar' }
+const bot = (botId: string): MercuryProfileSlot => ({
+  quirkyProfileId: 'default',
+  role: 'bot',
+  botId
+})
+
+/** The Avatar and Bot runtimes: Claude history they keep, turns they hold, a crash mid-switch. */
+class FakeSupervisors implements MercuryMigrationSupervisors {
+  readonly bots = new Map<string, string>([
+    ['bot-1', 'Helper'],
+    ['bot-2', 'Helper']
+  ])
+  readonly busy = new Set<string>()
+  /** Claude conversations each supervisor keeps; a switch must never drop one. */
+  readonly claudeHistory = new Map<string, string[]>([
+    ['avatar', ['avatar-claude-1']],
+    ['bot-1', ['bot-1-claude-1', 'bot-1-claude-2']],
+    ['bot-2', ['bot-2-claude-1']]
+  ])
+  readonly switches: string[] = []
+  crashBefore: string | null = null
+
+  slots() {
+    return [
+      { slot: avatar, label: 'Avatar' },
+      ...[...this.bots].map(([botId, name]) => ({ slot: bot(botId), label: name }))
+    ]
+  }
+
+  async switchEngine(
+    slot: MercuryProfileSlot,
+    engine: MercuryEngine,
+    write: () => void,
+    options: { stopRunning: boolean }
+  ) {
+    const id = slot.role === 'bot' ? slot.botId : 'avatar'
+    if (this.crashBefore === id) {
+      throw new Error('the process died')
+    }
+    if (this.busy.has(id) && !options.stopRunning) {
+      return 'busy' as const
+    }
+    write()
+    this.busy.delete(id)
+    this.switches.push(`${id}->${engine}`)
+    return 'switched' as const
+  }
+}
+
+type Fixture = Awaited<ReturnType<typeof fixture>>
+
+async function fixture(
+  options: {
+    root?: string
+    supervisors?: FakeSupervisors
+    approval?: MercuryRolloutApproval | null
+    pinnedTag?: string | null
+    installed?: boolean
+    unsettled?: () => Promise<number>
+  } = {}
+) {
+  const root = options.root ?? (await mkdtemp(join(tmpdir(), 'mercury-migration-')))
+  if (!options.root) {
+    roots.push(root)
+  }
+  let clock = 1_000
+  const now = () => (clock += 1)
+  const events: string[] = []
+  const registry = new MercuryProfileRegistry(root, now)
+  const credentials = new MercuryProviderCredentials(root, () => sealing, now)
+  const spend = new OwnerTurnSpendGate()
+  const relay = new MercuryMessagesRelay({
+    openCredential: (ref) => credentials.open(ref),
+    spend,
+    onProviderFault: () => undefined
+  })
+  relays.push(relay)
+  const installed = options.installed ?? true
+  const supervisors = options.supervisors ?? new FakeSupervisors()
+  const service = new MercuryProfileService({
+    registry,
+    credentials,
+    relay,
+    spend,
+    runtime: () =>
+      installed ? { available: true } : { available: false, reason: 'not installed' },
+    retireOwner: async (ref) => {
+      events.push(`retire ${mercuryProfileKey(ref)}`)
+    },
+    closeSessions: async (ref) => {
+      events.push(`close ${mercuryProfileKey(ref)}`)
+    },
+    unsettledWork: options.unsettled ?? (async () => 0),
+    confirmedSoul: () => '# Helper\n',
+    offerSoul: async () => true,
+    conversationCount: (slot) =>
+      supervisors.claudeHistory.get(slot.role === 'bot' ? slot.botId : 'avatar')?.length ?? 0,
+    dataPaths: (ref) => mercuryProfilePaths(root, mercuryProfileKey(ref)),
+    now
+  })
+  const approval = options.approval === undefined ? APPROVED : options.approval
+  const pinnedTag = options.pinnedTag === undefined ? APPROVED.releaseTag : options.pinnedTag
+  const coordinator = new MercuryMigrationCoordinator({
+    journal: new MercuryMigrationJournal(root),
+    registry,
+    profiles: service,
+    supervisors,
+    release: () => ({
+      pinnedTag,
+      installedVersion: pinnedTag !== null && installed ? '0.3.0' : null
+    }),
+    approval: () => approval,
+    capabilities: () => ['mercury-runtime.v1', 'mercury-profiles.v1', 'mercury-migration.v1'],
+    quirkyVersion: () => '2026.1213.0',
+    now
+  })
+  return { root, service, registry, coordinator, supervisors, events }
+}
+
+async function makeReady(f: Fixture, slot: MercuryProfileSlot): Promise<void> {
+  const id = slot.role === 'bot' ? slot.botId : 'avatar'
+  const key = id === 'avatar' ? KEYS.avatar : id === 'bot-1' ? KEYS['bot-1'] : KEYS['bot-2']
+  await f.service.setCredential(slot, key)
+  f.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
+}
+
+const keysOf = (f: Fixture) => f.coordinator.status().slots.map((slot) => slot.profileKey)
+
+describe('Mercury migration', () => {
+  it('lets an existing user decline: nothing moves, Claude history stays, and the offer stops', async () => {
+    const f = await fixture()
+    const before = structuredClone([...f.supervisors.claudeHistory])
+    expect(f.coordinator.status()).toMatchObject({
+      stage: 'default',
+      decision: 'undecided',
+      offer: true,
+      defaultEngine: 'claude'
+    })
+
+    const declined = await f.coordinator.decline()
+
+    expect(declined).toMatchObject({ decision: 'declined', offer: false, defaultEngine: 'claude' })
+    expect(declined.slots.every((slot) => slot.engine === 'claude')).toBe(true)
+    expect(f.supervisors.switches).toEqual([])
+    expect([...f.supervisors.claudeHistory]).toEqual(before)
+    // a decline survives a restart
+    const again = await fixture({ root: f.root })
+    expect(again.coordinator.status()).toMatchObject({ decision: 'declined', offer: false })
+  })
+
+  it('moves only ready, idle, reviewed profiles and leaves the rest on Claude with a reason', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    await makeReady(f, bot('bot-1'))
+    f.supervisors.busy.add('bot-1')
+    const reviewed = keysOf(f)
+
+    const status = await f.coordinator.migrate(reviewed)
+
+    const run = status.lastRun
+    expect(run?.phase).toBe('done')
+    expect(run?.slots.map((slot) => [slot.botId ?? 'avatar', slot.result, slot.block])).toEqual([
+      ['avatar', 'moved', null],
+      ['bot-1', 'busy', null],
+      ['bot-2', 'blocked', 'credential-missing']
+    ])
+    expect(status.decision).toBe('migrated')
+    expect(f.service.engine(avatar)).toBe('mercury')
+    expect(f.service.engine(bot('bot-1'))).toBe('claude')
+    expect(f.service.engine(bot('bot-2'))).toBe('claude')
+    // the switch never touched Claude's own conversations
+    expect(f.supervisors.claudeHistory.get('avatar')).toEqual(['avatar-claude-1'])
+
+    // running it again continues: the busy bot is idle now
+    f.supervisors.busy.clear()
+    const continued = await f.coordinator.migrate(keysOf(f))
+    expect(continued.lastRun?.slots.map((slot) => slot.result)).toEqual([
+      'unchanged',
+      'moved',
+      'blocked'
+    ])
+  })
+
+  it('refuses the whole move until a signed release is pinned, approved and installed', async () => {
+    const cases = [
+      { options: { pinnedTag: null, approval: null }, expected: 'release-not-qualified' },
+      { options: { approval: null }, expected: 'release-not-approved' },
+      { options: { installed: false }, expected: 'runtime-not-installed' }
+    ] as const
+    for (const { options, expected } of cases) {
+      const f = await fixture(options)
+      await makeReady(f, avatar)
+      await expect(f.coordinator.migrate(keysOf(f))).rejects.toBeInstanceOf(
+        MercuryMigrationRefusedError
+      )
+      expect(f.coordinator.status().blockers).toContain(expected)
+      expect(f.service.engine(avatar)).toBe('claude')
+      expect(f.supervisors.switches).toEqual([])
+    }
+  })
+
+  it('keeps the preview stage opt-in: no choice of Mercury until this host joins the preview', async () => {
+    const f = await fixture({ approval: { ...APPROVED, stage: 'preview' } })
+    await makeReady(f, avatar)
+    expect(f.coordinator.status()).toMatchObject({ stage: 'preview', offer: false })
+    await expect(f.coordinator.switchOne(avatar, 'mercury')).rejects.toBeInstanceOf(
+      MercuryMigrationRefusedError
+    )
+    await expect(f.coordinator.migrate(keysOf(f))).rejects.toThrow(/preview/)
+
+    await f.coordinator.setPreview(true)
+    expect(f.coordinator.status().offer).toBe(true)
+    await f.coordinator.switchOne(avatar, 'mercury')
+    expect(f.service.engine(avatar)).toBe('mercury')
+    // leaving the preview never moves anything back by itself
+    await expect(f.coordinator.setPreview(false)).rejects.toThrow(/back to Claude/)
+    expect(f.service.engine(avatar)).toBe('mercury')
+  })
+
+  it('refuses a per-profile switch while that supervisor has a turn running', async () => {
+    const f = await fixture()
+    f.supervisors.busy.add('avatar')
+    await expect(f.coordinator.switchOne(avatar, 'mercury')).rejects.toBeInstanceOf(
+      MercurySupervisorBusyError
+    )
+    expect(f.service.engine(avatar)).toBe('claude')
+    expect(f.coordinator.status().lastRun?.slots[0]?.result).toBe('busy')
+  })
+
+  it('starts new profiles on Mercury only after you migrated, and on Claude again after rollback', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    await f.coordinator.migrate(keysOf(f))
+    // the bots that existed stay where the migration left them
+    expect(f.service.engine(bot('bot-2'))).toBe('claude')
+    f.supervisors.bots.set('bot-3', 'Newcomer')
+    expect(f.service.engine(bot('bot-3'))).toBe('mercury')
+    // and a new one with no key is blocked rather than run on Claude
+    expect(f.service.readiness(bot('bot-3'))).toEqual({
+      state: 'blocked',
+      reason: 'credential-missing'
+    })
+
+    await f.coordinator.rollback(false)
+    f.supervisors.bots.set('bot-4', 'Later')
+    expect(f.coordinator.status().defaultEngine).toBe('claude')
+    expect(f.service.engine(bot('bot-4'))).toBe('claude')
+  })
+
+  it('rolls back without gates, keeps unsettled Mercury turns in their store and never replays them', async () => {
+    let unsettled = 0
+    const f = await fixture({ unsettled: async () => unsettled })
+    await makeReady(f, avatar)
+    await makeReady(f, bot('bot-1'))
+    await f.coordinator.migrate(keysOf(f))
+    unsettled = 2
+    f.supervisors.busy.add('bot-1')
+
+    const waiting = await f.coordinator.rollback(false)
+    expect(waiting.lastRun?.slots.map((slot) => [slot.botId ?? 'avatar', slot.result])).toEqual([
+      ['avatar', 'moved'],
+      ['bot-1', 'busy']
+    ])
+    // one profile still on Mercury: the decision stands until every one has left
+    expect(waiting.decision).toBe('migrated')
+    expect(f.service.engine(bot('bot-1'))).toBe('mercury')
+
+    const stopped = await f.coordinator.rollback(true)
+    expect(stopped.decision).toBe('rolled-back')
+    expect(stopped.lastRun?.slots).toEqual([
+      expect.objectContaining({ botId: 'bot-1', result: 'moved', ambiguous: 2 })
+    ])
+    // the owner drained and its store stayed; nothing was sent to Claude
+    const key = mercuryProfileKey(f.service.ref(bot('bot-1')))
+    expect(f.events).toContain(`retire ${key}`)
+    expect(f.supervisors.claudeHistory.get('bot-1')).toEqual(['bot-1-claude-1', 'bot-1-claude-2'])
+    // the key and consent stay with the profile for a later return
+    expect(f.service.status(bot('bot-1'))).toMatchObject({
+      engine: 'claude',
+      credential: { present: true },
+      consent: { revision: MERCURY_API_CONSENT_REVISION }
+    })
+  })
+
+  it('finds a run cut short by a crash as interrupted after restart and never finishes it alone', async () => {
+    const supervisors = new FakeSupervisors()
+    const f = await fixture({ supervisors })
+    await makeReady(f, avatar)
+    await makeReady(f, bot('bot-1'))
+    supervisors.crashBefore = 'bot-1'
+    await expect(f.coordinator.migrate(keysOf(f))).rejects.toThrow('the process died')
+
+    supervisors.crashBefore = null
+    const restarted = await fixture({ root: f.root, supervisors })
+    const status = restarted.coordinator.status()
+    expect(status.lastRun).toMatchObject({ phase: 'interrupted', direction: 'to-mercury' })
+    expect(status.blockers).toContain('run-interrupted')
+    expect(status.lastRun?.slots.map((slot) => slot.result)).toEqual([
+      'moved',
+      'pending',
+      'pending'
+    ])
+    // restart moved nothing further
+    expect(restarted.service.engine(avatar)).toBe('mercury')
+    expect(restarted.service.engine(bot('bot-1'))).toBe('claude')
+    expect(supervisors.switches).toEqual(['avatar->mercury'])
+
+    // continuing moves only what is left, and each profile moves once
+    const continued = await restarted.coordinator.migrate(keysOf(restarted))
+    expect(continued.blockers).not.toContain('run-interrupted')
+    expect(supervisors.switches).toEqual(['avatar->mercury', 'bot-1->mercury'])
+  })
+
+  it('recovers from a corrupt update: unreadable records fail closed, then rollback sets them aside', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    await f.coordinator.migrate(keysOf(f))
+    const oldKey = mercuryProfileKey(f.service.ref(avatar))
+    await writeFile(join(f.root, 'quirky-profiles.json'), '{"version":2,')
+    await writeFile(join(f.root, 'mercury-migration.json'), '{"version":9}')
+
+    const broken = await fixture({ root: f.root })
+    expect(broken.coordinator.status().blockers).toEqual(
+      expect.arrayContaining(['profiles-unreadable', 'journal-unreadable'])
+    )
+    await expect(broken.coordinator.migrate([])).rejects.toBeInstanceOf(
+      MercuryMigrationRefusedError
+    )
+
+    const recovered = await broken.coordinator.rollback(false)
+    expect(recovered.blockers).not.toContain('profiles-unreadable')
+    expect(recovered.blockers).not.toContain('journal-unreadable')
+    expect(recovered.decision).toBe('rolled-back')
+    expect(broken.service.engine(avatar)).toBe('claude')
+    // both unreadable files and the old profile's sealed key are kept, never deleted
+    const kept = await readdir(f.root)
+    expect(kept.some((name) => name.startsWith('quirky-profiles.json.unreadable-'))).toBe(true)
+    expect(kept.some((name) => name.startsWith('mercury-migration.json.unreadable-'))).toBe(true)
+    expect(mercuryProfileKey(broken.service.ref(avatar))).not.toBe(oldKey)
+  })
+
+  it('treats a migration record from a newer Quirky as unreadable instead of writing over it', async () => {
+    const f = await fixture()
+    const newer = JSON.stringify({ version: 2, decision: 'migrated', runs: [], extra: true })
+    await writeFile(join(f.root, 'mercury-migration.json'), newer)
+    const older = await fixture({ root: f.root })
+    expect(older.coordinator.status()).toMatchObject({ offer: false, defaultEngine: 'claude' })
+    expect(older.coordinator.status().blockers).toContain('journal-unreadable')
+    await expect(older.coordinator.decline()).rejects.toThrow()
+    expect(await readFile(join(f.root, 'mercury-migration.json'), 'utf8')).toBe(newer)
+  })
+
+  it('treats a user who chose Mercury per profile before migrations existed as upgraded, not new', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    f.service.setEngine(avatar, 'mercury')
+    const upgraded = await fixture({ root: f.root })
+    const status = upgraded.coordinator.status()
+    expect(status).toMatchObject({ decision: 'undecided', offer: true, lastRun: null })
+    expect(status.slots.find((slot) => slot.role === 'avatar')?.engine).toBe('mercury')
+
+    const migrated = await upgraded.coordinator.migrate(keysOf(upgraded))
+    expect(migrated.decision).toBe('migrated')
+    expect(migrated.lastRun?.slots[0]).toMatchObject({ from: 'mercury', result: 'unchanged' })
+    expect(upgraded.supervisors.switches).toEqual([])
+  })
+
+  it('skips a profile that appeared after you reviewed the plan', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    const reviewed = keysOf(f).slice(0, 1)
+    await makeReady(f, bot('bot-1'))
+    const status = await f.coordinator.migrate(reviewed)
+    expect(status.lastRun?.slots.find((slot) => slot.botId === 'bot-1')?.result).toBe('unchanged')
+    expect(f.service.engine(bot('bot-1'))).toBe('claude')
+  })
+
+  it('exports diagnostics with correlation ids and recovery steps but no key, name or path', async () => {
+    const f = await fixture({ installed: false })
+    await makeReady(f, avatar)
+    await f.coordinator.switchOne(avatar, 'mercury')
+    const report: MercuryMigrationDiagnostics = f.coordinator.diagnostics()
+    const text = JSON.stringify(report)
+
+    expect(report).toMatchObject({
+      kind: 'quirky-mercury-migration-diagnostics',
+      quirkyVersion: '2026.1213.0',
+      runtime: { pinnedTag: 'mercury-v0.3.0', installedVersion: null, available: false },
+      rollout: { stage: 'default', approvalTag: 'mercury-v0.3.0', decision: 'undecided' }
+    })
+    expect(report.runtime.capabilityDigest).toMatch(/^[0-9a-f]{64}$/)
+    expect(report.runs[0]?.correlationId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(report.recoverySteps).toContain('Install or repair Mercury in Settings > Avatar.')
+    for (const secret of [...Object.values(KEYS), 'sk-ant', f.root, 'Helper']) {
+      expect(text).not.toContain(secret)
+    }
+    const fingerprint = f.service.status(avatar).credential.fingerprint
+    expect(fingerprint).not.toBeNull()
+    expect(text).not.toContain(String(fingerprint))
+    expect(report.profiles[0]).toMatchObject({
+      role: 'avatar',
+      engine: 'mercury',
+      block: 'runtime-unavailable'
+    })
+  })
+})

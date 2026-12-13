@@ -110,6 +110,7 @@ export function MercuryProfileControls({
       )
   }
   const onMercury = profile.engine === 'mercury'
+  const previewClosed = profiles.migration?.blockers.includes('preview-not-enrolled') === true
   const engineId =
     target.role === 'avatar' ? 'avatar-engine' : `mercury-engine-${profile.profileKey}`
   return (
@@ -120,12 +121,17 @@ export function MercuryProfileControls({
             {translate('components.mercury-profile.engine', 'Engine')}
           </Label>
           <span className="text-xs text-muted-foreground">
-            {runtime.available
+            {previewClosed && !onMercury
               ? translate(
-                  'components.mercury-profile.engineHint',
-                  'Claude keeps its sign-in and history. Mercury runs on its own profile and API key.'
+                  'components.mercury-profile.previewClosed',
+                  'Turn on "Try Mercury (preview)" in Settings > Avatar to choose Mercury.'
                 )
-              : runtime.reason}
+              : runtime.available
+                ? translate(
+                    'components.mercury-profile.engineHint',
+                    'Claude keeps its sign-in and history. Mercury runs on its own profile and API key.'
+                  )
+                : runtime.reason}
           </span>
         </div>
         <Select
@@ -138,7 +144,7 @@ export function MercuryProfileControls({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="claude">Claude</SelectItem>
-            <SelectItem value="mercury">
+            <SelectItem value="mercury" disabled={!onMercury && previewClosed}>
               {translate('components.mercury-profile.mercury', 'Mercury (preview)')}
             </SelectItem>
           </SelectContent>
