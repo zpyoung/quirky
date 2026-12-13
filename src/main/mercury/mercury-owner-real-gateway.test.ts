@@ -32,6 +32,11 @@ import {
   type MercuryRetirementReason
 } from './mercury-runtime-manager'
 import type { MercuryManifest } from './mercury-runtime-release'
+import {
+  MercuryVerificationError,
+  probeMercuryBuildInfo,
+  verifyMercurySignature
+} from './mercury-runtime-verification'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY ?? ''
 const EVIDENCE = process.env.MERCURY_REAL_GATEWAY_EVIDENCE ?? ''
@@ -164,7 +169,53 @@ async function record(name: string, value: unknown): Promise<void> {
   }
 }
 
+/** Stands in for the signed manifest. This build pins no release, so production never sees it. */
+function testManifest(binarySize: number): MercuryManifest {
+  return {
+    schemaVersion: 1,
+    kind: 'quirky-mercury-runtime',
+    version: '0.3.0',
+    target: 'aarch64-apple-darwin',
+    fork: { repository: PIN.repository, sha: PIN.forkSha },
+    wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
+    runtimeAuthorization: {
+      contract: 'execution-policy-v1',
+      required: true,
+      supportedVersions: [1]
+    },
+    minimumQuirkyBuild: '2026.1212.0',
+    profileSchema: { min: 1, max: 1 },
+    archive: { name: PIN.archive.name, sha256: PIN.archive.sha256, size: 1 },
+    binary: {
+      path: PIN.binary.name,
+      sha256: PIN.binary.sha256,
+      size: binarySize,
+      identifier: 'unsigned-ci-only',
+      teamId: 'UNSIGNED00',
+      hardenedRuntime: true
+    },
+    files: [{ path: PIN.binary.name, sha256: PIN.binary.sha256, size: binarySize }]
+  }
+}
+
 describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () => {
+  it("passes the installer's policy probe but not its signature check, as an unsigned build must", async () => {
+    const manifest = testManifest((await stat(BINARY)).size)
+    await probeMercuryBuildInfo(BINARY, manifest, await scratch(), AbortSignal.timeout(60_000))
+    const refusal = await verifyMercurySignature(
+      BINARY,
+      manifest,
+      'launch',
+      AbortSignal.timeout(60_000)
+    ).then(
+      () => null,
+      (error: unknown) => error
+    )
+    expect(refusal instanceof MercuryVerificationError ? refusal.code : refusal).toMatch(
+      /^(signature-invalid|untrusted-signature)$/
+    )
+  }, 120_000)
+
   it('is ready only once its identity, host key and enforced policy are proven', async () => {
     const root = await scratch()
     const { owner } = await startOwner(root)
@@ -239,33 +290,7 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     const releaseFolder = join(base, 'releases', '0.3.0')
     await mkdir(releaseFolder, { recursive: true })
     await copyFile(BINARY, join(releaseFolder, PIN.binary.name))
-    const binarySize = (await stat(BINARY)).size
-    // stands in for the signed manifest; this build pins no release, so production never sees it
-    const manifest: MercuryManifest = {
-      schemaVersion: 1,
-      kind: 'quirky-mercury-runtime',
-      version: '0.3.0',
-      target: 'aarch64-apple-darwin',
-      fork: { repository: PIN.repository, sha: PIN.forkSha },
-      wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
-      runtimeAuthorization: {
-        contract: 'execution-policy-v1',
-        required: true,
-        supportedVersions: [1]
-      },
-      minimumQuirkyBuild: '2026.1212.0',
-      profileSchema: { min: 1, max: 1 },
-      archive: { name: PIN.archive.name, sha256: PIN.archive.sha256, size: 1 },
-      binary: {
-        path: PIN.binary.name,
-        sha256: PIN.binary.sha256,
-        size: binarySize,
-        identifier: 'unsigned-ci-only',
-        teamId: 'UNSIGNED00',
-        hardenedRuntime: true
-      },
-      files: [{ path: PIN.binary.name, sha256: PIN.binary.sha256, size: binarySize }]
-    }
+    const manifest = testManifest((await stat(BINARY)).size)
     const manager = new MercuryRuntimeManager({
       mercuryRoot,
       host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
