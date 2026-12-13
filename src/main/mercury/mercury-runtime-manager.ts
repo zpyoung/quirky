@@ -404,7 +404,7 @@ export class MercuryRuntimeManager {
   }
 
   private retireAll(owner: RunningOwner, reason: MercuryRetirementReason): void {
-    for (const lease of [...owner.leases]) {
+    for (const lease of owner.leases) {
       lease.retire({ reason })
     }
     owner.holds.clear()
