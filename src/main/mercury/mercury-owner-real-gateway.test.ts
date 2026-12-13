@@ -399,24 +399,25 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
       await until(async () => (await gatewayPids(dataDir(bot('bot-a')))).length === 0, 30_000)
     ).toBe(true)
 
-    const retired: MercuryRetirementReason[] = []
-    one.onRetired(({ reason }) => retired.push(reason))
-    const crashOnce = async (): Promise<void> => {
+    // each crash pins a held lease first, so idle reclaim can't stop the owner before the kill
+    const crashOnce = async (): Promise<string> => {
+      const lease = await manager.acquire(avatar)
+      lease.hold('crash test')
+      const retired: MercuryRetirementReason[] = []
+      lease.onRetired(({ reason }) => retired.push(reason))
       const [pid] = await gatewayPids(dataDir(avatar))
       expect(pid).toBeGreaterThan(0)
       process.kill(pid, 'SIGKILL')
       expect(await until(() => !alive(pid), 10_000)).toBe(true)
-      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(await until(() => retired.length > 0, 5_000)).toBe(true)
+      expect(retired).toEqual(['crashed'])
+      return lease.instanceId
     }
-    await crashOnce()
-    expect(retired).toEqual(['crashed'])
-    const restarted = await manager.acquire(avatar)
-    expect(restarted.instanceId).not.toBe(one.instanceId)
+    const firstCrash = await crashOnce()
+    const secondCrash = await crashOnce()
+    expect(secondCrash).not.toBe(firstCrash)
     const avatarRoot = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(avatar)).root
     expect((await readMercuryStoreState(avatarRoot))?.runtimeVersion).toBe('0.3.0')
-
-    await crashOnce()
-    await manager.acquire(avatar)
     await crashOnce()
     const refused = await manager.acquire(avatar).then(
       () => 'acquired',
