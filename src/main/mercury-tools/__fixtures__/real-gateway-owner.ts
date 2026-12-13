@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { spawnProcess } from '@quirky/process-host'
 import type { FakeMercuryModel } from '../../mercury/__fixtures__/fake-mercury-model'
 import type { MercuryChatBinder } from '../../mercury/mercury-chat-contract'
+import type { MercuryOwnerLease } from '../../mercury/mercury-owner-lease'
 import { MercuryOwnerProcess } from '../../mercury/mercury-owner-process'
 import {
   mercuryProfileKey,
@@ -103,6 +104,11 @@ export type RealOwnerHarness = {
   service(binder?: MercuryChatBinder): MercurySessionService
   /** Seeds a profile that never reaches past loopback, before its owner first starts. */
   prepare(ref: MercuryProfileRef, files?: Record<string, string>): Promise<string>
+  /** A lease on the profile's owner, started if it isn't running. */
+  acquire(ref: MercuryProfileRef): Promise<MercuryOwnerLease>
+  /** Stops every owner and session as quitting does; the next acquire starts fresh owners on the
+   *  same profile stores. */
+  restart(): Promise<void>
   close(): Promise<void>
 }
 
@@ -110,7 +116,8 @@ export type RealOwnerHarness = {
 export async function startRealOwner(
   binary: string,
   model: FakeMercuryModel,
-  expectedSha256 = PINNED_GATEWAY_SHA256
+  expectedSha256 = PINNED_GATEWAY_SHA256,
+  ownerEnv: Record<string, string> = {}
 ): Promise<RealOwnerHarness> {
   if ((await sha256(binary)) !== expectedSha256) {
     throw new Error(`${binary} is not the build this suite pins`)
@@ -125,34 +132,37 @@ export async function startRealOwner(
   const mercuryRoot = join(root, 'mercury')
   const pinned = manifest((await readFile(binary)).byteLength)
   const apiKey = `mq-fixture-key-${createHash('sha256').update(root).digest('hex').slice(0, 16)}`
-  const manager = new MercuryRuntimeManager({
-    mercuryRoot,
-    host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
-    pinnedManifest: () => pinned,
-    installedRelease: () => ({ folder: release, version: '0.3.0', current: true }),
-    releaseFolder: () => release,
-    // protocol tests pin the unsigned build by digest; signed verification is the product's
-    verifyLaunch: async (folder, expected) => {
-      if ((await sha256(join(folder, expected.binary.path))) !== expected.binary.sha256) {
-        throw new Error('the pinned Mercury test build changed')
-      }
-    },
-    startOwner: (launch) =>
-      MercuryOwnerProcess.start({
-        ...launch,
-        spawn: (spec) =>
-          spawnProcess({
-            ...spec,
-            env: {
-              ...spec.env,
-              HERMES_RUST_BASE_URL: model.baseUrl,
-              HERMES_RUST_MODEL: 'mq-fixture',
-              HERMES_RUST_API_KEY: apiKey
-            }
-          })
-      }),
-    drainGraceMs: 3_000
-  })
+  const startManager = (): MercuryRuntimeManager =>
+    new MercuryRuntimeManager({
+      mercuryRoot,
+      host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
+      pinnedManifest: () => pinned,
+      installedRelease: () => ({ folder: release, version: '0.3.0', current: true }),
+      releaseFolder: () => release,
+      // protocol tests pin the unsigned build by digest; signed verification is the product's
+      verifyLaunch: async (folder, expected) => {
+        if ((await sha256(join(folder, expected.binary.path))) !== expected.binary.sha256) {
+          throw new Error('the pinned Mercury test build changed')
+        }
+      },
+      startOwner: (launch) =>
+        MercuryOwnerProcess.start({
+          ...launch,
+          spawn: (spec) =>
+            spawnProcess({
+              ...spec,
+              env: {
+                ...spec.env,
+                ...ownerEnv,
+                HERMES_RUST_BASE_URL: model.baseUrl,
+                HERMES_RUST_MODEL: 'mq-fixture',
+                HERMES_RUST_API_KEY: apiKey
+              }
+            })
+        }),
+      drainGraceMs: 3_000
+    })
+  let manager = startManager()
   const services: MercurySessionService[] = []
   return {
     root,
@@ -182,6 +192,12 @@ export async function startRealOwner(
         await writeFile(join(paths.dataDir, name), text, { mode: 0o600 })
       }
       return paths.dataDir
+    },
+    acquire: (ref) => manager.acquire(ref),
+    restart: async () => {
+      await Promise.all(services.splice(0).map((service) => service.shutdown()))
+      await manager.shutdown()
+      manager = startManager()
     },
     close: async () => {
       model.releaseHung()

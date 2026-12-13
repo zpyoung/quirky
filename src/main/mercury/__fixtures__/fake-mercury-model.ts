@@ -4,7 +4,15 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
-export type FakeModelRequest = { scenario: string | null; afterTool: boolean; toolResult: string }
+export type FakeModelRequest = {
+  scenario: string | null
+  afterTool: boolean
+  toolResult: string
+  /** Every system message the owner sent, joined: where it puts recalled notes. */
+  systemText: string
+  /** The names of the tools the owner offered on this request. */
+  tools: string[]
+}
 
 type Message = { role?: unknown; content?: unknown }
 
@@ -70,7 +78,12 @@ export class FakeMercuryModel {
       const entry: FakeModelRequest = {
         scenario,
         afterTool: last?.role === 'tool',
-        toolResult: last?.role === 'tool' ? contentText(last.content) : ''
+        toolResult: last?.role === 'tool' ? contentText(last.content) : '',
+        systemText: messages
+          .filter((message) => message.role === 'system')
+          .map((message) => contentText(message.content))
+          .join('\n'),
+        tools: readToolNames(body)
       }
       this.requests.push(entry)
       this.reply(entry, response)
@@ -116,6 +129,24 @@ export class FakeMercuryModel {
         }
       }
     }
+  }
+}
+
+function readToolNames(body: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const tools =
+      typeof parsed === 'object' && parsed !== null && 'tools' in parsed ? parsed.tools : null
+    return Array.isArray(tools)
+      ? tools.flatMap((tool: unknown) => {
+          const fn =
+            typeof tool === 'object' && tool !== null && 'function' in tool ? tool.function : null
+          const name = typeof fn === 'object' && fn !== null && 'name' in fn ? fn.name : null
+          return typeof name === 'string' ? [name] : []
+        })
+      : []
+  } catch {
+    return []
   }
 }
 
