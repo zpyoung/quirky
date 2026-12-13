@@ -8,7 +8,6 @@ import { BotChannelVault } from '../bot-channel-vault'
 import { BotDatabase } from '../bot-database'
 import { BotRuntime } from '../bot-runtime'
 import { BotStore } from '../bot-store'
-import { BotTriggerQueue } from '../bot-trigger-queue'
 import type { GmailFetch } from './gmail-api'
 import { BotGmailService } from './gmail-service'
 
@@ -42,14 +41,12 @@ let avatar: AvatarDatabase
 let store: BotStore
 let runtime: BotRuntime
 let vault: BotChannelVault
-let queue: BotTriggerQueue
 
 beforeEach(() => {
   bots = new BotDatabase(':memory:')
   avatar = new AvatarDatabase(':memory:')
   store = new BotStore(bots)
   store.saveBot(bot)
-  queue = new BotTriggerQueue(store)
   runtime = new BotRuntime({
     store,
     launcher: {
@@ -89,6 +86,14 @@ beforeEach(() => {
   vault = new BotChannelVault(store)
   vault.save('gmail', owner, credentials)
 })
+
+/** The triggers waiting for the bot, oldest first. */
+function waiting() {
+  return runtime.deliveries
+    .list(bot.id, ['ready', 'retry'])
+    .toReversed()
+    .flatMap(({ trigger }) => (trigger === null ? [] : [trigger]))
+}
 
 afterEach(() => {
   _resetSecretStoreForTests()
@@ -183,11 +188,11 @@ it('enqueues a UTF-8 prefix of an oversized body without splitting a character',
     throw new Error('Gmail binding was not saved')
   }
   await gmail.tick()
-  const bodies = queue.list(bot.id).map(({ text }) => text.slice(text.indexOf('\n') + 1))
+  const bodies = waiting().map(({ text }) => text.slice(text.indexOf('\n') + 1))
   expect(bodies).toEqual([expected, 'réponse'])
 
   await gmail.configure(bot.id, binding.id, null)
-  expect(queue.list(bot.id)).toEqual([])
+  expect(waiting()).toEqual([])
   expect(store.listSettings('gmail-')).toEqual([])
   expect(gmail.settings(bot.id).accountEmail).toBe(owner)
 })
@@ -209,13 +214,18 @@ it('purges only the deleted bot while shared, then revokes the last binding', as
   const queuedBinding = randomUUID()
   const queuedCursor = `gmail-cursor:${queuedBinding}`
   store.setSetting(queuedCursor, { accountEmail: owner, historyId: '10', checkedAt: 0 })
-  queue.push({
+  runtime.deliveries.intake({
     botId: bot.id,
-    kind: 'gmail',
-    title: 'release',
-    askedBy: 'owner',
-    text: 'An earlier binding queued this message.',
-    channel: { kind: 'gmail', bindingId: queuedBinding, threadId: 'paused', outsider: null }
+    occurrenceKey: 'deferred:earlier-binding',
+    source: 'deferred',
+    trigger: {
+      botId: bot.id,
+      kind: 'gmail',
+      title: 'release',
+      askedBy: 'owner',
+      text: 'An earlier binding queued this message.',
+      channel: { kind: 'gmail', bindingId: queuedBinding, threadId: 'paused', outsider: null }
+    }
   })
   const requests: { address: string; init?: RequestInit }[] = []
   const gmail = service(async (address, init) => {

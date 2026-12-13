@@ -1,0 +1,363 @@
+import { randomUUID } from 'node:crypto'
+import {
+  botDeliveryOperationId,
+  type BotDeliveryReceipt
+} from '../../shared/bots/bot-delivery-types'
+import type {
+  BotDeliverOutcome,
+  BotDeliveryAttempt,
+  BotReceiptLookup
+} from './bot-delivery-attempt'
+import type { BotDeliveryRow, BotDeliveryStore } from './bot-delivery-store'
+import type { BotTrigger } from './bot-trigger-queue'
+
+/** How long one attempt may hold the drain before it moves on and leaves the attempt unknown. */
+export const BOT_DELIVERY_TURN_TIMEOUT_MS = 90_000
+/** Outlasts the turn timeout, so a lease only expires when its process is gone or asleep. */
+export const BOT_DELIVERY_LEASE_MS = 120_000
+/** How soon a refused delivery asks admission again; the refusal costs no attempt. */
+export const BOT_DELIVERY_REFUSAL_RECHECK_MS = 15 * 60_000
+const RECONCILE_PER_PASS = 5
+const CURSOR_KEY = 'delivery-cursor'
+const REFUSED_PREFIX = 'refused:'
+
+/**
+ * A spending gate a delivery passes before it is sent: `reserve` may refuse, `commit` runs in the
+ * receipt's write and `release` when nothing ran. Absent, nothing is metered here.
+ */
+export type BotDeliveryBudget = {
+  reserve(row: BotDeliveryRow): { ok: true } | { ok: false; reason: string; retryAt?: number }
+  commit(row: BotDeliveryRow, receipt: BotDeliveryReceipt): void
+  release(row: BotDeliveryRow): void
+}
+
+/** What the drain needs of the bot runtime. */
+export type BotDeliveryRuntime = {
+  readonly deliveries: BotDeliveryStore
+  isRunnable(botId: string): boolean
+  admits(trigger: BotTrigger, notify: boolean): { ok: true } | { ok: false; reason: string }
+  deliverAttempt(trigger: BotTrigger, attempt: BotDeliveryAttempt): Promise<BotDeliverOutcome>
+  /** What the host can prove about a send, or null when it can't be asked. */
+  receipt(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup> | null
+  /** Charges the wake of a delivery a receipt proved after its attempt was lost. */
+  chargeRecovered(row: BotDeliveryRow): void
+  readonly store: {
+    getSetting(key: string): unknown
+    setSetting(key: string, value: unknown): void
+  }
+}
+
+export type BotDeliveryDrainDeps = {
+  runtime: BotDeliveryRuntime
+  budget?: BotDeliveryBudget
+  now?: () => number
+  turnTimeoutMs?: number
+  warn?: (message: string, fields?: Record<string, unknown>) => void
+}
+
+/** Resolves when `work` settles or `ms` passes, whichever is first; it never rejects. */
+export function settleWithin(work: Promise<unknown>, ms: number): Promise<'settled' | 'timeout'> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('timeout'), ms)
+    timer.unref?.()
+    void work.then(
+      () => {
+        clearTimeout(timer)
+        resolve('settled')
+      },
+      () => {
+        clearTimeout(timer)
+        resolve('settled')
+      }
+    )
+  })
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * Sends durable deliveries a few at a time and fairly: each round takes at most one per bot,
+ * starting after the last bot served on the previous pass, and a bot whose attempt stalls or fails only
+ * holds itself. A refusal before sending waits without spending an attempt or a wake. Whatever an
+ * interrupted attempt might have done is settled from receipts, never by sending again.
+ */
+export class BotDeliveryDrain {
+  /** This process's lease owner; a lease held under any other is from a process that is gone. */
+  readonly owner = `drain_${randomUUID()}`
+  private readonly inflight = new Set<string>()
+
+  constructor(private readonly deps: BotDeliveryDrainDeps) {}
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)()
+  }
+
+  private warn(message: string, fields?: Record<string, unknown>): void {
+    ;(this.deps.warn ?? ((text, extra) => console.warn(`[bots] ${text}`, extra ?? {})))(
+      message,
+      fields
+    )
+  }
+
+  private get store(): BotDeliveryStore {
+    return this.deps.runtime.deliveries
+  }
+
+  /** Whether an attempt for this bot is still running, perhaps past its timeout. */
+  isInflight(botId: string): boolean {
+    return this.inflight.has(botId)
+  }
+
+  /**
+   * Settles what an earlier process, or this one before a sleep, left mid-attempt: a claim that
+   * never sent goes back to wait, and a send that may have left is asked about by its receipt.
+   * Then a few unknown deliveries are asked again, since a late receipt can still prove them.
+   */
+  async recover(): Promise<void> {
+    for (const row of this.store.stale(this.owner, this.now())) {
+      if (this.inflight.has(row.botId)) {
+        continue
+      }
+      if (row.state === 'leased') {
+        this.store.fail(row, 'interrupted')
+      } else {
+        await this.reconcile(row)
+      }
+    }
+    for (const row of this.store.unknownToReconcile(RECONCILE_PER_PASS)) {
+      if (!this.inflight.has(row.botId)) {
+        await this.reconcile(row)
+      }
+    }
+  }
+
+  /** Up to `budget` attempts, one per bot per round; returns how many went out. */
+  async run(budget: number): Promise<number> {
+    const bots = this.rotation()
+    let left = budget
+    let last: string | null = null
+    while (left > 0) {
+      const picked: BotDeliveryRow[] = []
+      for (const botId of bots) {
+        if (picked.length >= left) {
+          break
+        }
+        const row = this.pick(botId)
+        if (row !== null) {
+          picked.push(row)
+        }
+      }
+      if (picked.length === 0) {
+        break
+      }
+      last = picked.at(-1)?.botId ?? last
+      left -= picked.length
+      await Promise.all(picked.map((row) => this.attempt(row)))
+    }
+    if (last !== null) {
+      this.deps.runtime.store.setSetting(CURSOR_KEY, last)
+    }
+    return budget - left
+  }
+
+  /** Up to `limit` of one bot's deliveries, oldest first; returns how many were tried. */
+  async runBot(botId: string, limit: number): Promise<number> {
+    let tried = 0
+    while (tried < limit) {
+      const row = this.pick(botId)
+      if (row === null) {
+        break
+      }
+      tried += 1
+      await this.attempt(row)
+    }
+    return tried
+  }
+
+  /** Bots with waiting work, starting after the last one served on the previous pass. */
+  private rotation(): string[] {
+    const bots = this.store.botsWithWaiting()
+    const cursor = this.deps.runtime.store.getSetting(CURSOR_KEY)
+    const at = typeof cursor === 'string' ? bots.findIndex((botId) => botId > cursor) : -1
+    return at <= 0 ? bots : [...bots.slice(at), ...bots.slice(0, at)]
+  }
+
+  /** The bot's next sendable delivery after admission; a refused one waits and is skipped. */
+  private pick(botId: string): BotDeliveryRow | null {
+    const { runtime } = this.deps
+    while (!this.inflight.has(botId) && runtime.isRunnable(botId)) {
+      const row = this.store.nextReady(botId, this.now())
+      if (row === null) {
+        return null
+      }
+      if (row.trigger === null) {
+        this.store.quarantine(row)
+        continue
+      }
+      const quiet = runtime.admits(row.trigger, false)
+      if (quiet.ok) {
+        return row
+      }
+      const reason = `${REFUSED_PREFIX}${quiet.reason}`
+      if (row.reason !== reason) {
+        runtime.admits(row.trigger, true)
+      }
+      this.store.defer(row, reason, this.now() + BOT_DELIVERY_REFUSAL_RECHECK_MS)
+    }
+    return null
+  }
+
+  private async attempt(waiting: BotDeliveryRow): Promise<void> {
+    const row = this.store.claim(waiting, this.owner, BOT_DELIVERY_LEASE_MS)
+    const trigger = row?.trigger
+    if (row === null || trigger == null) {
+      return
+    }
+    const reserved = this.deps.budget?.reserve(row) ?? { ok: true }
+    if (!reserved.ok) {
+      this.store.defer(
+        row,
+        `${REFUSED_PREFIX}${reserved.reason}`,
+        reserved.retryAt ?? this.now() + BOT_DELIVERY_REFUSAL_RECHECK_MS
+      )
+      return
+    }
+    this.inflight.add(row.botId)
+    const work = this.deps.runtime
+      .deliverAttempt(trigger, {
+        operationId: botDeliveryOperationId(row.submissionId, row.attempts + 1),
+        dispatching: (sessionId, clientMessageId) =>
+          this.store.dispatching(row, sessionId, clientMessageId)
+      })
+      .then(
+        (outcome) => this.settle(row, outcome),
+        (error: unknown) => this.failed(row, error)
+      )
+      .catch((error: unknown) =>
+        this.warn('a bot delivery could not be recorded', { id: row.id, error: errorText(error) })
+      )
+      .finally(() => this.inflight.delete(row.botId))
+    if (
+      (await settleWithin(work, this.deps.turnTimeoutMs ?? BOT_DELIVERY_TURN_TIMEOUT_MS)) ===
+      'timeout'
+    ) {
+      this.timedOut(row)
+    }
+  }
+
+  /** The drain moves on; what the stalled attempt did is settled when it ends or by receipt. */
+  private timedOut(row: BotDeliveryRow): void {
+    const current = this.store.get(row.id)
+    if (current?.epoch !== row.epoch) {
+      return
+    }
+    this.warn('a bot delivery stalled; it is held until its outcome is known', {
+      botId: row.botId,
+      id: row.id
+    })
+    if (current.state === 'dispatching') {
+      this.store.markUnknown(current, 'timed-out')
+    } else if (current.state === 'leased') {
+      this.store.fail(current, 'timed-out')
+    }
+  }
+
+  private async settle(row: BotDeliveryRow, outcome: BotDeliverOutcome): Promise<void> {
+    const current = this.store.get(row.id)
+    const holds =
+      current?.epoch === row.epoch &&
+      (current.state === 'leased' || current.state === 'dispatching')
+    if (outcome.kind !== 'delivered' && !holds) {
+      // a stalled attempt that ended after the row moved on settles nothing
+      return
+    }
+    switch (outcome.kind) {
+      case 'delivered': {
+        const proof = await this.lookup(outcome.sessionId, outcome.clientMessageId, true)
+        if (proof.state === 'accepted') {
+          this.accept(row, proof.receipt, outcome.charge)
+        } else {
+          this.store.markUnknown(row, proof.state === 'absent' ? 'no-receipt' : 'unconfirmed')
+        }
+        return
+      }
+      case 'dropped':
+        this.deps.budget?.release(row)
+        this.store.drop(row, outcome.reason)
+        return
+      case 'deferred':
+        this.deps.budget?.release(row)
+        this.store.defer(row, 'paused', this.now())
+        return
+      case 'refused':
+        this.deps.budget?.release(row)
+        this.store.defer(
+          row,
+          `${REFUSED_PREFIX}${outcome.reason}`,
+          this.now() + BOT_DELIVERY_REFUSAL_RECHECK_MS
+        )
+    }
+  }
+
+  /** A launch or send threw. Before dispatch nothing left; after it, only a receipt can tell. */
+  private async failed(row: BotDeliveryRow, error: unknown): Promise<void> {
+    const current = this.store.get(row.id)
+    if (current === null || current.epoch !== row.epoch) {
+      return
+    }
+    this.warn('a bot delivery failed', { botId: row.botId, error: errorText(error) })
+    if (current.state === 'leased') {
+      this.deps.budget?.release(row)
+      this.store.fail(current, errorText(error).slice(0, 200))
+      return
+    }
+    await this.reconcile(current, errorText(error).slice(0, 200))
+  }
+
+  /** Settles a delivery that may have been sent from what its receipt proves; nothing is resent. */
+  private async reconcile(row: BotDeliveryRow, failure?: string): Promise<void> {
+    if (row.sessionId === null) {
+      this.store.fail(row, failure ?? 'interrupted')
+      return
+    }
+    const proof = await this.lookup(row.sessionId, row.operationId, false)
+    if (proof.state === 'accepted') {
+      this.accept(row, proof.receipt, () => this.deps.runtime.chargeRecovered(row))
+    } else if (proof.state === 'absent') {
+      this.deps.budget?.release(row)
+      this.store.fail(row, failure ?? 'not-admitted')
+    } else {
+      this.store.markUnknown(row, failure ?? row.reason ?? 'unconfirmed')
+    }
+  }
+
+  private accept(row: BotDeliveryRow, receipt: BotDeliveryReceipt, charge: () => void): void {
+    this.store.accept(row, receipt, () => {
+      charge()
+      this.deps.budget?.commit(row, receipt)
+    })
+  }
+
+  /** `answered` is whether the host itself just took the send, which proves acceptance where no
+   *  receipt can be read; a lost attempt with no receipt to read stays unknown. */
+  private async lookup(
+    sessionId: string,
+    clientMessageId: string | null,
+    answered: boolean
+  ): Promise<BotReceiptLookup> {
+    try {
+      const pending = this.deps.runtime.receipt(sessionId, clientMessageId)
+      if (pending === null) {
+        return answered
+          ? { state: 'accepted', receipt: { kind: 'host', clientMessageId } }
+          : { state: 'unknown' }
+      }
+      return await pending
+    } catch (error) {
+      this.warn('a bot delivery receipt could not be read', { error: errorText(error) })
+      return { state: 'unknown' }
+    }
+  }
+}

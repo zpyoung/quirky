@@ -1,11 +1,5 @@
-import { buildBotSeed } from '../../shared/bots/bot-seed'
 import type { BotReviewSource } from '../../shared/bots/bot-review'
-import {
-  BOT_CHAT_IDLE_MS,
-  BOT_ITEM_REWAKE_CAP,
-  BOT_ITEM_TURN_CAP,
-  BOT_SEED_JOURNAL_LINES
-} from '../../shared/bots/bot-limits'
+import { BOT_CHAT_IDLE_MS, BOT_ITEM_REWAKE_CAP } from '../../shared/bots/bot-limits'
 import type {
   BotChannelThread,
   BotChat,
@@ -13,28 +7,29 @@ import type {
   BotItem,
   BotSessionRole
 } from '../../shared/bots/bot-types'
-import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
 import { retireIdleBotChat } from './bot-idle-chats'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
 import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
 import { createBotChatLaunchBinding } from './bot-chat-launch-binding'
-import { capBotItem, resetBotItemCounts, resumeBotItem } from './bot-item-limits'
+import { capBotItem, countBotItemTurn, resetBotItemCounts, resumeBotItem } from './bot-item-limits'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotHomeFiles, type BotHome } from './bot-home'
-import {
-  reviewItemIsEnrolled,
-  reviewWakeFence,
-  type ReviewWakeFence
-} from './bot-review-chat-admission'
+import { reviewWakeFence, type ReviewWakeFence } from './bot-review-chat-admission'
 import type { BotStore } from './bot-store'
-import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
-import {
-  botChatAgent,
-  mercuryAdmitsTrigger,
-  type BotChatAgent,
-  type BotMercuryPort
-} from './bot-mercury-admission'
+import type { BotTrigger } from './bot-trigger-queue'
+import { BotDeliveryStore, type BotDeliveryRow } from './bot-delivery-store'
+import type {
+  BotDeliverOutcome,
+  BotDeliveryAttempt,
+  BotReceiptLookup
+} from './bot-delivery-attempt'
+import { botChatAgent, type BotChatAgent, type BotMercuryPort } from './bot-mercury-admission'
+import { admitBotTrigger, chargeBotWake, chargeRecoveredBotWake } from './bot-delivery-charge'
+import { runBotToolFree } from './bot-tool-free-run'
+import { newBotChatSeed } from './bot-chat-seed'
+import { botSessionRole } from './bot-session-role'
+import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
 
 export const PAUSE_ALL_KEY = 'pause-all'
 
@@ -51,8 +46,17 @@ export type BotChatLauncher = {
     beforePrompt?: () => void
     agent?: BotChatAgent
   }): Promise<{ tabId: string | null }>
-  /** A host turn into a running or idle chat, queued behind its current turn. */
-  send(sessionId: string, text: string, beforeRun?: () => void): Promise<boolean>
+  /** A host turn into a running or idle chat, queued behind its current turn. A retry under the
+   *  same `operationId` is answered from the host's record instead of being sent again. */
+  send(
+    sessionId: string,
+    text: string,
+    beforeRun?: () => void,
+    operationId?: string
+  ): Promise<boolean>
+  /** What the host, and Mercury for a Mercury chat, can prove about one send; null asks about the
+   *  chat's first prompt. Absent, every interrupted send is held as unknown. */
+  receipt?(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup>
   close(sessionId: string): Promise<void>
   /** Commits retirement only while the native chat cannot have a live or queued turn. */
   retireIdle(sessionId: string, retire: () => boolean): Promise<void>
@@ -95,6 +99,9 @@ export type BotRuntimeDeps = {
   onBotsChanged?: () => void
   /** Each bot's Mercury profile; absent, every bot runs on Claude as before. */
   mercury?: BotMercuryPort
+  /** The spending gate a delivery passes before it is sent; absent, nothing is metered here. */
+  deliveryBudget?: BotDeliveryBudget
+  deliveryTurnTimeoutMs?: number
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
@@ -113,12 +120,23 @@ export class BotChats {
   private readonly launching = new Map<string, BotChat['kind']>()
   private readonly rejected = new Set<string>()
   private readonly toolFree = new Map<string, (finished: boolean) => void>()
-  private chain: Promise<unknown> = Promise.resolve()
+  private readonly chains = new Map<string, Promise<unknown>>()
   private sessions: Set<string> | null = null
-  protected readonly queue: BotTriggerQueue
+  private deliveryListener: (() => void) | null = null
+  readonly deliveries: BotDeliveryStore
+  readonly drain: BotDeliveryDrain
 
   constructor(protected readonly deps: BotRuntimeDeps) {
-    this.queue = new BotTriggerQueue(deps.store)
+    this.deliveries = new BotDeliveryStore(deps.store.database, () => this.now())
+    this.drain = new BotDeliveryDrain({
+      runtime: this,
+      now: () => this.now(),
+      warn: (message, fields) => this.warn(message, fields),
+      ...(deps.deliveryBudget ? { budget: deps.deliveryBudget } : {}),
+      ...(deps.deliveryTurnTimeoutMs === undefined
+        ? {}
+        : { turnTimeoutMs: deps.deliveryTurnTimeoutMs })
+    })
   }
 
   protected now(): number {
@@ -132,11 +150,26 @@ export class BotChats {
     )
   }
 
-  /** Runs `body` after every earlier delivery, so chats and counters change one at a time. */
-  protected serialized<T>(body: () => Promise<T>): Promise<T> {
-    const next = this.chain.then(body, body)
-    this.chain = next.catch(() => undefined)
+  /** Runs `body` after the bot's earlier work, so its chats and counters change one at a time; a
+   *  bot whose provider stalls holds up only itself. */
+  protected serialized<T>(botId: string, body: () => Promise<T>): Promise<T> {
+    const next = (this.chains.get(botId) ?? Promise.resolve()).then(body, body)
+    const tail = next.then(
+      () => undefined,
+      () => undefined
+    )
+    this.chains.set(botId, tail)
+    void tail.then(() => {
+      if (this.chains.get(botId) === tail) {
+        this.chains.delete(botId)
+      }
+    })
     return next
+  }
+
+  /** Whether the bot has work in flight, so upkeep can pass it by instead of waiting behind it. */
+  isBusy(botId: string): boolean {
+    return this.chains.has(botId)
   }
 
   get store(): BotStore {
@@ -147,30 +180,7 @@ export class BotChats {
 
   /** The bot role of a live bot session, or null. A deleted bot's chats keep no role. */
   roleOf(sessionId: string): BotSessionRole | null {
-    if (this.rejected.has(sessionId)) {
-      return null
-    }
-    const chat = this.deps.store.chatBySession(sessionId)
-    if (chat === null || chat.kind === 'review') {
-      return null
-    }
-    const bot = this.deps.store.getBot(chat.botId)
-    if (bot === null || bot.deletedAt !== null) {
-      return null
-    }
-    const outsider = chat.channel?.outsider
-    if ((chat.kind === 'slack' || chat.kind === 'gmail') && chat.channel?.kind !== chat.kind) {
-      return null
-    }
-    if (
-      chat.channel !== undefined &&
-      this.deps.channelIsCurrent?.(bot.id, chat.channel) === false
-    ) {
-      return null
-    }
-    return outsider == null
-      ? { botId: bot.id, chatId: chat.id, origin: 'owner' }
-      : { botId: bot.id, chatId: chat.id, origin: 'outsider', outsider }
+    return this.rejected.has(sessionId) ? null : botSessionRole(this.deps, sessionId)
   }
 
   /** Whether a session is a bot's; answered from memory, since the RPC boundary asks per request. */
@@ -232,26 +242,84 @@ export class BotChats {
    * Delivers a trigger: queued while the bot or all bots are paused, refused for a capped item,
    * and otherwise sent into its chat or a new one started from the home.
    */
-  deliver(trigger: BotTrigger): Promise<BotChat | null> {
-    return this.serialized(() => this.deliverNow(trigger))
+  async deliver(trigger: BotTrigger): Promise<BotChat | null> {
+    const outcome = await this.serialized(trigger.botId, () => this.deliverNow(trigger))
+    if (outcome.kind !== 'delivered') {
+      return null
+    }
+    outcome.charge()
+    return outcome.chat
   }
 
-  private async deliverNow(trigger: BotTrigger): Promise<BotChat | null> {
+  /** One durable attempt, already admitted; the caller records its receipt and charge. */
+  deliverAttempt(trigger: BotTrigger, attempt: BotDeliveryAttempt): Promise<BotDeliverOutcome> {
+    return this.serialized(trigger.botId, () => this.deliverNow(trigger, attempt))
+  }
+
+  /** Main's admission for a trigger; `notify` false keeps a repeated refusal out of the log. */
+  admits(trigger: BotTrigger, notify: boolean): { ok: true } | { ok: false; reason: string } {
+    return admitBotTrigger(this.deps.mercury, trigger, notify)
+  }
+
+  private chargeWake(botId: string, rewakeItemId: string | null): void {
+    chargeBotWake(this.deps.store, botId, rewakeItemId, () => this.now())
+  }
+
+  /** The wake of a delivery a receipt proved only after its attempt was lost. */
+  chargeRecovered(row: BotDeliveryRow): void {
+    chargeRecoveredBotWake(this.deps.store, row, () => this.now())
+  }
+
+  /** What the host can prove about one send, or null when this host can't be asked. */
+  receipt(sessionId: string, clientMessageId: string | null): Promise<BotReceiptLookup> | null {
+    return this.deps.launcher.receipt?.(sessionId, clientMessageId) ?? null
+  }
+
+  /** Told when new work waits to be delivered, so the scheduler runs a pass soon. */
+  onDeliveryQueued(listener: () => void): void {
+    this.deliveryListener = listener
+  }
+
+  protected deliveryQueued(): void {
+    this.deliveryListener?.()
+  }
+
+  /** Keeps a trigger for a bot that can't run now as a durable delivery, in arrival order. */
+  protected async deferTrigger(trigger: BotTrigger): Promise<void> {
+    const result = this.deliveries.intake({
+      botId: trigger.botId,
+      occurrenceKey: `deferred:${createTimeOrderedId('d', this.now())}`,
+      source: 'deferred',
+      trigger
+    })
+    if (result === 'full') {
+      await this.queueOverflowed(trigger)
+    }
+  }
+
+  private async deliverNow(
+    trigger: BotTrigger,
+    attempt?: BotDeliveryAttempt
+  ): Promise<BotDeliverOutcome> {
+    const dropped = (reason: string): BotDeliverOutcome => ({ kind: 'dropped', reason })
     const bot = this.deps.store.getBot(trigger.botId)
     if (bot === null || bot.deletedAt !== null) {
-      return null
+      return dropped('bot-deleted')
     }
     if (!this.isRunnable(bot.id)) {
       if (trigger.kind === 'review') {
-        return null
+        return dropped('review-paused')
       }
-      if (!this.queue.push(trigger)) {
-        await this.queueOverflowed(trigger)
+      if (attempt === undefined) {
+        await this.deferTrigger(trigger)
       }
-      return null
+      return { kind: 'deferred' }
     }
-    if (!mercuryAdmitsTrigger(this.deps.mercury, trigger)) {
-      return null
+    if (attempt === undefined) {
+      const admitted = this.admits(trigger, true)
+      if (!admitted.ok) {
+        return { kind: 'refused', reason: admitted.reason }
+      }
     }
     const { channel } = trigger
     const chatId =
@@ -268,14 +336,14 @@ export class BotChats {
           : this.store.getChat(chatId)
         : this.store.chatByChannelThread(bot.id, channel.bindingId, channel.threadId)
     if (existing !== null && existing.botId !== bot.id) {
-      return null
+      return dropped('chat-moved')
     }
     const sourceThread = channel ?? existing?.channel
     if (
       sourceThread !== undefined &&
       this.deps.channelIsCurrent?.(bot.id, sourceThread) === false
     ) {
-      return null
+      return dropped('channel-gone')
     }
     const itemId = trigger.itemId ?? existing?.itemId
     const item = itemId == null ? null : this.store.getItem(itemId)
@@ -284,27 +352,25 @@ export class BotChats {
         ? reviewWakeFence(this.deps, bot.id, itemId, () => this.isRunnable(bot.id))
         : undefined
     if (fence && (!fence.isCurrent() || (existing !== null && existing.itemId !== itemId))) {
-      return null
+      return dropped('review-fence')
     }
     if (existing !== null && (existing.kind === 'review') !== (trigger.kind === 'review')) {
-      return null
+      return dropped('chat-kind')
     }
     if (item?.askedBy === 'outsider' && channel === undefined && existing?.channel === undefined) {
-      return null
+      return dropped('outsider-item')
     }
     if (item !== null) {
       if (item.cappedAt !== null) {
-        return null
+        return dropped('item-capped')
       }
-      if (trigger.rewake === true) {
-        if (item.rewakes >= BOT_ITEM_REWAKE_CAP) {
-          await this.cap(bot, item, 'rewakes')
-          return null
-        }
-        this.store.saveItem({ ...item, rewakes: item.rewakes + 1, updatedAt: this.now() })
+      if (trigger.rewake === true && item.rewakes >= BOT_ITEM_REWAKE_CAP) {
+        await this.cap(bot, item, 'rewakes')
+        return dropped('item-capped')
       }
     }
-    this.deps.store.addUsage(bot.id, { wakes: 1 })
+    const charge = (): void =>
+      this.chargeWake(bot.id, trigger.rewake === true ? (item?.id ?? null) : null)
     if (channel?.outsider != null && existing?.channel?.outsider === null) {
       const sessionId = existing.sessionId
       existing = this.store.retireSession(existing, channel)
@@ -325,14 +391,22 @@ export class BotChats {
     }
     existing &&= await retireIdleBotChat(this.deps, existing, this.now() - BOT_CHAT_IDLE_MS)
     if (fence?.isCurrent() === false) {
-      return null
+      return dropped('review-fence')
     }
     if (existing !== null && existing.sessionId !== null) {
-      const sent = fence
-        ? await this.deps.launcher.send(existing.sessionId, trigger.text, fence.beforeRun)
-        : await this.deps.launcher.send(existing.sessionId, trigger.text)
+      const sessionId = existing.sessionId
+      const operationId = attempt?.operationId
+      if (attempt !== undefined && !attempt.dispatching(sessionId, operationId ?? null)) {
+        return dropped('superseded')
+      }
+      const sent = await this.deps.launcher.send(
+        sessionId,
+        trigger.text,
+        fence?.beforeRun,
+        operationId
+      )
       if (fence?.isCurrent() === false) {
-        return null
+        return dropped('review-fence')
       }
       if (sent) {
         const touched: BotChat = {
@@ -341,7 +415,13 @@ export class BotChats {
           ...(trigger.itemId === undefined ? {} : { itemId: trigger.itemId })
         }
         this.deps.store.saveChat(touched)
-        return touched
+        return {
+          kind: 'delivered',
+          chat: touched,
+          sessionId,
+          clientMessageId: operationId ?? null,
+          charge
+        }
       }
       if (existing.channel !== undefined) {
         existing = this.store.retireSession(existing)
@@ -350,11 +430,20 @@ export class BotChats {
         existing = null
       }
     }
-    const started = await this.startChat(bot, trigger, existing, fence)
-    if (started !== null && trigger.kind === 'pull-request' && trigger.itemId !== undefined) {
+    const started = await this.startChat(bot, trigger, existing, fence, attempt)
+    if (started === null) {
+      return dropped(fence?.isCurrent() === false ? 'review-fence' : 'superseded')
+    }
+    if (trigger.kind === 'pull-request' && trigger.itemId !== undefined) {
       this.linkItemChat(trigger.itemId, started.id)
     }
-    return started
+    return {
+      kind: 'delivered',
+      chat: started,
+      sessionId: started.sessionId ?? '',
+      clientMessageId: null,
+      charge
+    }
   }
 
   /** Points a PR item at the chat that follows it, so its later events wake the same chat. */
@@ -369,42 +458,29 @@ export class BotChats {
     bot: BotDefinition,
     trigger: BotTrigger,
     existing: BotChat | null,
-    fence: ReviewWakeFence | undefined
+    fence: ReviewWakeFence | undefined,
+    attempt: BotDeliveryAttempt | undefined
   ): Promise<BotChat | null> {
     const home = await this.deps.launcher.ensureHome(bot)
     const review = fence !== undefined
     if (fence?.isCurrent() === false) {
       return null
     }
-    const files = this.homeFiles(bot.id, home.folderPath)
-    const at = this.now()
     const agent = botChatAgent(this.deps.mercury, bot.id)
     const sessionId = this.deps.launcher.mintSessionId(agent)
-    const chat: BotChat = {
-      id: existing?.id ?? createTimeOrderedId('bchat_', at),
-      botId: bot.id,
-      kind: existing?.kind ?? trigger.kind,
-      title: existing?.title ?? trigger.title,
-      sessionId,
-      tabId: null,
-      itemId: trigger.itemId ?? existing?.itemId ?? null,
-      createdAt: existing?.createdAt ?? at,
-      lastActiveAt: at
-    }
-    const channel = existing?.channel ?? trigger.channel
-    if (channel !== undefined) {
-      chat.channel = channel
-    }
-    const outsider = channel?.outsider != null
-    const prompt = buildBotSeed({
+    const { chat, prompt } = await newBotChatSeed({
+      files: this.homeFiles(bot.id, home.folderPath),
+      openItems: () => this.deps.store.listOpenItems(bot.id),
       bot,
-      chatKind: chat.kind,
-      memory: outsider || review ? '' : await files.readMemory(),
-      journal: outsider || review ? [] : await files.recentJournal(BOT_SEED_JOURNAL_LINES),
-      openItems: outsider || review ? [] : this.deps.store.listOpenItems(bot.id),
-      outsider,
-      trigger: trigger.text
+      trigger,
+      existing,
+      review,
+      sessionId,
+      at: this.now()
     })
+    if (attempt !== undefined && !attempt.dispatching(sessionId, null)) {
+      return null
+    }
     this.launching.set(sessionId, chat.kind)
     try {
       this.deps.store.saveChat(chat)
@@ -440,33 +516,15 @@ export class BotChats {
     return Promise.resolve()
   }
 
-  /**
-   * Delivers up to `limit` of what queued while the bot was paused or the Mac slept, oldest first.
-   * The scheduler calls it each tick, so a long queue drains a few at a time.
-   */
+  /** Sends up to `limit` of the bot's waiting deliveries after its current work; returns how many
+   *  were tried. */
   async flushSome(botId: string, limit: number): Promise<number> {
-    return this.serialized(async () => {
-      let count = 0
-      while (count < limit && this.isRunnable(botId)) {
-        const trigger = this.queue.list(botId)[0]
-        if (trigger === undefined) {
-          break
-        }
-        await this.deliverNow(trigger)
-        this.queue.take(botId, 1)
-        count++
-      }
-      return count
-    })
-  }
-
-  /** Puts a trigger whose delivery failed back at the front of the bot's queue. */
-  requeue(trigger: BotTrigger): void {
-    this.queue.requeue(trigger)
+    await this.serialized(botId, async () => {})
+    return this.drain.runBot(botId, limit)
   }
 
   queuedCount(botId: string): number {
-    return this.queue.count(botId)
+    return this.deliveries.pendingCount(botId)
   }
 
   // turns, usage and caps
@@ -485,31 +543,9 @@ export class BotChats {
     if (chat === null) {
       return
     }
-    void this.serialized(async () => {
-      this.deps.store.addUsage(chat.botId, { turns: 1 })
-      const current = this.deps.store.getChat(chat.id)
-      if (current === null || current.sessionId !== sessionId) {
-        return
-      }
-      this.deps.store.saveChat({ ...current, lastActiveAt: this.now() })
-      const bot = this.deps.store.getBot(chat.botId)
-      const itemId = current.itemId ?? null
-      const item = itemId === null ? null : this.deps.store.getItem(itemId)
-      if (
-        bot === null ||
-        item === null ||
-        item.cappedAt !== null ||
-        !BOT_OPEN_ITEM_STATUSES.includes(item.status) ||
-        (current.kind === 'review' && !reviewItemIsEnrolled(this.deps, bot, item))
-      ) {
-        return
-      }
-      const counted: BotItem = { ...item, turns: item.turns + 1, updatedAt: this.now() }
-      this.deps.store.saveItem(counted)
-      if (counted.turns >= BOT_ITEM_TURN_CAP) {
-        await this.cap(bot, counted, 'turns')
-      }
-    }).catch((error: unknown) =>
+    void this.serialized(chat.botId, () =>
+      countBotItemTurn(this.deps, chat, sessionId, () => this.now())
+    ).catch((error: unknown) =>
       this.warn('a bot turn could not be counted', { error: errorText(error) })
     )
   }
@@ -528,7 +564,7 @@ export class BotChats {
    * fresh limits. A capped item stays capped until you or the avatar resume it.
    */
   resetItemCounts(itemId: string, headSha: string): Promise<void> {
-    return this.serialized(async () => {
+    return this.serialized(this.store.getItem(itemId)?.botId ?? `item:${itemId}`, async () => {
       resetBotItemCounts(this.deps.store, itemId, headSha, () => this.now())
     })
   }
@@ -542,35 +578,10 @@ export class BotChats {
    * One tool-free model turn in the bot's home, for its tidy-up: no tools, no MCP server, and the
    * reply read back as text. The chat closes afterwards. Resolves null on a timeout or rejection.
    */
-  async runToolFree(bot: BotDefinition, prompt: string, timeoutMs: number): Promise<string | null> {
-    const home = await this.deps.launcher.ensureHome(bot)
-    const sessionId = this.deps.launcher.mintSessionId()
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const done = new Promise<boolean>((resolve) => {
-      this.toolFree.set(sessionId, resolve)
-      timer = setTimeout(() => resolve(false), timeoutMs)
-      timer.unref()
-    })
-    try {
-      await this.deps.launcher.launch({
-        home,
-        sessionId,
-        prompt,
-        model: bot.model,
-        title: `${bot.name} · Tidy-up`
-      })
-      return (await done) ? await this.deps.launcher.lastReply(sessionId) : null
-    } finally {
-      if (timer !== null) {
-        clearTimeout(timer)
-      }
-      this.toolFree.delete(sessionId)
-      await this.deps.launcher
-        .close(sessionId)
-        .catch((error: unknown) =>
-          this.warn('a tidy-up chat could not close', { error: errorText(error) })
-        )
-    }
+  runToolFree(bot: BotDefinition, prompt: string, timeoutMs: number): Promise<string | null> {
+    return runBotToolFree(this.deps.launcher, this.toolFree, { bot, prompt, timeoutMs }, (error) =>
+      this.warn('a tidy-up chat could not close', { error: errorText(error) })
+    )
   }
 
   /** The bot's Home chat, where your messages count as your instructions. */

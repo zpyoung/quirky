@@ -8,6 +8,8 @@ import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queue
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat, launchStructuredHostChat } from '../agent-launch/host-chat-launch'
 import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import { mercuryAdmissionFor } from '../mercury-supervisor/mercury-supervisor-receipts'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import type { Store } from '../persistence'
@@ -15,6 +17,7 @@ import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
+import { botReceiptFromJournal } from './bot-delivery-receipts'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 
@@ -60,7 +63,7 @@ export function createBotChatLauncher(
   store: Store,
   soulMarker: BotSoulMarker
 ): BotChatLauncher {
-  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun) => {
+  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun, operationId) => {
     const host = await installedHost(runtime)
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
@@ -69,7 +72,7 @@ export function createBotChatLauncher(
       callerKey: BOT_WAKE_CALLER_KEY,
       turn: {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-        operationId: mintAvatarOperationId(Date.now()),
+        operationId: operationId ?? mintAvatarOperationId(Date.now()),
         expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
         delivery: beforeRun ? 'now' : 'queue',
         ...(beforeRun ? { beforeRun } : {})
@@ -125,6 +128,25 @@ export function createBotChatLauncher(
       return launched
     },
     send,
+    receipt: async (sessionId, clientMessageId) => {
+      const host = await installedHost(runtime)
+      if (host.deps.store.getRecord(sessionId) === null) {
+        // the chat's record is written before anything is sent into it
+        return { state: 'absent' }
+      }
+      const submissions = (await host.conversationJournal(sessionId)).submissions()
+      const submission =
+        clientMessageId === null
+          ? submissions[0]
+          : submissions.find((entry) => entry.clientMessageId === clientMessageId)
+      return botReceiptFromJournal(
+        submission,
+        submission && host.sessionAgent(sessionId) === MERCURY_SUPERVISOR_AGENT
+          ? await mercuryAdmissionFor(sessionId, submission.clientMessageId)
+          : null,
+        clientMessageId === null
+      )
+    },
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')
     },
