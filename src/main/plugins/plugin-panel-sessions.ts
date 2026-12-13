@@ -64,6 +64,7 @@ export class PluginPanelSessions {
       pluginKey: session.pluginKey,
       panelId: session.panelId,
       rootDir: session.rootDir,
+      projectId: session.projectId,
       generation: session.generation,
       manifestRevision: session.manifestRevision
     }

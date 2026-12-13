@@ -1,3 +1,5 @@
+import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
+import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
 import { cp, mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
@@ -57,8 +59,10 @@ export async function prepareWorkstream(directory: string, running: boolean) {
         }
       : null
   })
-  await mkdir(join(directory, 'workstreams'), { recursive: true })
-  await writeFile(join(directory, 'workstreams', 'ws_pilot.json'), JSON.stringify(record))
+  const profile = getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, directory)
+  const workstreams = join(profile, 'workstreams')
+  await mkdir(workstreams, { recursive: true })
+  await writeFile(join(workstreams, 'ws_pilot.json'), JSON.stringify(record))
 }
 
 export async function buildPilot(base: string) {
