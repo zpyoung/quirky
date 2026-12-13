@@ -251,13 +251,17 @@ describe('sessions, submissions and receipts', () => {
     r.fake.muted = false
     await restartOwner(r)
     expect((await sending).state).toBe('unconfirmed')
-    await until(() => chat.admissions()[0]?.unconfirmed === true, 'the unconfirmed send')
-    const [admission] = chat.admissions()
-    expect(admission).toMatchObject({ state: 'submitting', admissionId: null })
-    expect(r.fake.onlySession().admissions).toHaveLength(1)
-    expect(r.fake.methods('session.resume').at(-1)?.connection).not.toBe(
-      r.fake.methods('prompt.submit')[0]?.connection
+    const sentOn = r.fake.methods('prompt.submit')[0]?.connection
+    // the resumed snapshot on the restarted owner has nothing pending for it
+    await until(
+      () =>
+        r.fake.methods('session.resume').some((resume) => resume.connection !== sentOn) &&
+        chat.status.state === 'attached',
+      'the resume on the restarted owner'
     )
+    const [admission] = chat.admissions()
+    expect(admission).toMatchObject({ state: 'submitting', admissionId: null, unconfirmed: true })
+    expect(r.fake.onlySession().admissions).toHaveLength(1)
     expect(chat.rows()).toContainEqual(
       expect.objectContaining({
         itemId: `mercury:submission:${admission?.submissionId}`,
