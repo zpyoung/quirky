@@ -44,13 +44,9 @@ const admissionSchema = z.strictObject({
   authorityEpoch: z.number().int().min(0).nullable(),
   executionGeneration: z.number().int().min(0).nullable(),
   cursor: cursorSchema.nullable(),
-  /** The owner and stream position just before the submit went out; null until it does. */
+  /** The owner the submit went out to; null until it leaves, or when it never reached a socket. */
   sentOn: z
-    .strictObject({
-      instanceId: IDENTIFIER,
-      authorityEpoch: z.number().int().min(0),
-      cursor: cursorSchema.nullable()
-    })
+    .strictObject({ instanceId: IDENTIFIER, authorityEpoch: z.number().int().min(0) })
     .nullable(),
   /** No answer came and nothing proves whether the owner admitted it; it is never resent. */
   unconfirmed: z.boolean(),

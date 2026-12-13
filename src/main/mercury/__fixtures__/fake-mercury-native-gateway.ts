@@ -11,6 +11,7 @@ import { mercuryDigest } from '../mercury-execution-policy'
 import { FakeLease } from './fake-mercury-lease'
 import { fakeDescription, FAKE_DISCOVERED_METHODS } from './fake-mercury-discovery'
 import {
+  approvalPayload,
   FakeRefusal,
   isJson,
   readFrame,
@@ -39,11 +40,14 @@ export class FakeMercuryNativeGateway {
   onSubmit: FakeTurnScript = () => {}
   /** Methods whose next reply is withheld, as a lost acknowledgement is. */
   readonly withhold = new Set<string>()
-  /** Methods whose next request is dropped unread, as one lost before the owner saw it is. */
-  readonly ignore = new Set<string>()
+  /** Methods whose next request is held unread until releaseDelayed, as a frame stuck in transit. */
+  readonly delay = new Set<string>()
+  /** Methods whose next call takes effect and then answers with an internal error. */
+  readonly failAfterEffect = new Set<string>()
   /** While set, events are recorded for replay but reach no socket, as frames lost in a crash. */
   muted = false
   private readonly sessions = new Map<string, FakeSession>()
+  private readonly delayed: (() => void)[] = []
   private readonly tickets = new Set<string>()
   /** Every ticket ever issued, so a test can prove none leaked into state or diagnostics. */
   readonly issuedTickets: string[] = []
@@ -182,17 +186,7 @@ export class FakeMercuryNativeGateway {
 
   openApproval(sessionId: string, admission: FakeAdmission): string {
     const promptId = randomUUID()
-    const payload = {
-      kind: 'approval',
-      prompt_id: promptId,
-      request_id: promptId,
-      execution_generation: admission.executionGeneration,
-      choices: ['once', 'deny'],
-      tool_name: 'terminal',
-      command: 'terminal({"command":"printf ran"})',
-      description: 'Approve this Rust tool call once?',
-      timeout_s: 300
-    }
+    const payload = approvalPayload(promptId, admission.executionGeneration)
     this.session(sessionId).prompts.set(promptId, payload)
     this.emit(sessionId, 'approval.request', payload, admission)
     return promptId
@@ -269,19 +263,34 @@ export class FakeMercuryNativeGateway {
   private handle(connection: number, ws: WebSocket, text: string): void {
     const frame = readFrame(text)
     this.requests.push({ connection, method: frame.method, params: frame.params })
-    if (this.ignore.delete(frame.method)) {
+    if (this.delay.delete(frame.method)) {
+      this.delayed.push(() => this.answer(connection, ws, frame))
       return
     }
+    this.answer(connection, ws, frame)
+  }
+
+  /** Lets every held request reach the owner now, on the connection it came from. */
+  releaseDelayed(): void {
+    for (const run of this.delayed.splice(0)) {
+      run()
+    }
+  }
+
+  private answer(connection: number, ws: WebSocket, frame: ReturnType<typeof readFrame>): void {
     let reply: Json
     try {
       reply = { result: this.dispatch(connection, frame.method, frame.params) }
+      if (this.failAfterEffect.delete(frame.method)) {
+        reply = { error: { code: -32603, message: 'persist failed', data: { reason: 'internal' } } }
+      }
     } catch (error) {
       reply = {
         error:
           error instanceof FakeRefusal ? error.wire() : { code: -32603, message: String(error) }
       }
     }
-    if (this.withhold.delete(frame.method)) {
+    if (this.withhold.delete(frame.method) || ws.readyState !== ws.OPEN) {
       return
     }
     ws.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, ...reply }))

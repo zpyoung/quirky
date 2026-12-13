@@ -14,7 +14,7 @@ import {
 
 describe('execution-policy-v1 conformance', () => {
   it.each(conformance.policies)('normalizes, canonicalizes and digests $name', (vector) => {
-    const tools: MercuryToolGrant[] = vector.input.tools.map((tool) => ({
+    const tools = vector.input.tools.map((tool): MercuryToolGrant => ({
       name: tool.name,
       source:
         tool.source === 'mcp:profile'

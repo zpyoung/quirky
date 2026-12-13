@@ -56,7 +56,7 @@ export class MercuryChatRecordKeeper {
   ) {}
 
   /** Records `updates`; answers whether the record, and so the chat's settlement, changed. */
-  record(
+  apply(
     updates: readonly MercuryChatUpdate[],
     owner: { instanceId: string; authorityEpoch: number } | null
   ): boolean {

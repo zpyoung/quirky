@@ -1,9 +1,9 @@
 // A chat's sends, from the moment Quirky records one until its durable receipt settles it. Each
-// send is on disk before it leaves. When no answer arrives, the send is matched to its admission
-// only from the owner's own authenticated reports, a pending row or a stream row naming its
-// submission id. It goes out again, under its own id, only when it provably never reached the
-// owner: it never left the socket, or the same owner streamed every event since it was sent without
-// admitting it. Anything short of that leaves it unconfirmed and visible, and never resent.
+// send is on disk before it leaves. A send goes out at most once, and again only when it provably
+// never left this process: the socket wasn't open. When no answer arrives, or the owner answers
+// with anything but a refusal it raises before it records an admission, the send is unconfirmed:
+// it stays visible, is never resent, and is matched to its admission only when the owner itself
+// reports a pending row naming its submission id, however late that comes.
 
 import {
   MERCURY_MAX_PROMPT_BYTES,
@@ -11,11 +11,7 @@ import {
   type MercuryLive,
   type MercurySubmitOutcome
 } from './mercury-chat-contract'
-import {
-  readMercuryReceipt,
-  type MercuryCursor,
-  type MercuryReceipt
-} from './mercury-chat-projection'
+import { readMercuryReceipt, type MercuryReceipt } from './mercury-chat-projection'
 import {
   MercuryRpcError,
   MercuryRpcLostError,
@@ -30,17 +26,27 @@ import {
   type MercuryStoredSession
 } from './mercury-session-store'
 
-const CATCH_UP_MS = 2_000
+/** Refusals the owner raises before it records an admission, from the fork's submit path; an
+ *  internal error or a conflict can follow the record, so neither proves nothing was admitted. */
+const PRE_ADMISSION_REFUSALS = new Set([
+  'client_busy',
+  'invalid_params',
+  'not_found',
+  'owner_changed',
+  'owner_draining',
+  'provider_configuration',
+  'queue_full',
+  'revision_conflict',
+  'session_busy',
+  'shutdown',
+  'stale_route',
+  'unsupported_capability',
+  'unsupported_control'
+])
+const PRE_ADMISSION_CODES = new Set([-32602, 4403])
+
 /** The owner no longer retains the admission, so nothing it holds can settle it. */
 export const RECEIPT_NOT_RETAINED = 'receipt_not_retained'
-
-/** How the last resume left the stream: `continuous` when it replayed from the saved cursor. */
-export type MercuryResumeOutcome = {
-  continuous: boolean
-  lastSequence: number
-  replayEpoch: string
-  snapshot: Record<string, unknown>
-}
 
 /** What the submissions need of the chat they belong to. */
 export type MercurySubmissionChat = {
@@ -54,10 +60,6 @@ export type MercurySubmissionChat = {
   /** Whether the chat is still attached on `live`, without throwing. */
   attachedOn(live: MercuryLive): boolean
   sessionId(): string
-  /** Where the chat's view of the stream stands now. */
-  position(): MercuryCursor | null
-  /** Resolves true once the view has applied the stream through `cursor`, false on timeout. */
-  reached(cursor: MercuryCursor, timeoutMs: number): Promise<boolean>
   save(): Promise<void>
   /** Shows what a receipt settles, after its record was updated. */
   receiptApplied(admission: MercuryStoredAdmission, receipt: MercuryReceipt): void
@@ -79,11 +81,9 @@ export function isActiveAdmission(state: MercuryAdmissionState): boolean {
 }
 
 export class MercuryChatSubmissions {
-  /** Texts of sends this process made and has no admission id for yet; never persisted. */
+  /** Texts of sends this process made and has no admission id for yet; never persisted. Once a
+   *  send left, its entry only keeps the owner that may be running it from being reclaimed. */
   private readonly unsentTexts = new Map<string, string>()
-  /** Sends whose owner has streamed every event since they left without a sign of admitting
-   *  them; any break in that view removes a send from here. In memory only. */
-  private readonly unbroken = new Set<string>()
   private readonly receipts = new Map<string, MercuryReceipt>()
 
   constructor(private readonly chat: MercurySubmissionChat) {}
@@ -93,21 +93,11 @@ export class MercuryChatSubmissions {
     return this.unsentTexts.has(submissionId)
   }
 
-  /** The view of the stream broke: an owner change, a fresh snapshot, an epoch or a replay gap. */
-  streamBroken(): void {
-    this.unbroken.clear()
-  }
-
-  /** Learns the admission of a send from the owner's stream before its answer arrives. */
+  /** Learns the admission of an unanswered send from the owner's own pending rows on the stream,
+   *  including one it admitted long after the send was given up on. */
   observe(event: MercuryEvent): void {
     if (event.type === 'session.info') {
       void this.adoptPending(pendingRows(event.payload)).catch(() => {})
-      return
-    }
-    const named = event.admissionId
-    if (named && !this.chat.record.admissions.some((entry) => entry.admissionId === named)) {
-      // an admission Quirky can't place could be one of its unanswered sends
-      this.streamBroken()
     }
   }
 
@@ -128,7 +118,8 @@ export class MercuryChatSubmissions {
     return this.send(admission, text, queue)
   }
 
-  /** Sends an unanswered submission again under its own id, only once that is proven safe. */
+  /** Asks the owner again about an unanswered send. It goes out only if it never left this
+   *  process; otherwise it is matched to a pending row or MercuryUnconfirmedSendError is thrown. */
   async retry(submissionId: string, text: string): Promise<MercurySubmitOutcome> {
     const admission = this.find(submissionId)
     if (admission.state !== 'submitting' || admission.admissionId !== null) {
@@ -184,19 +175,16 @@ export class MercuryChatSubmissions {
   }
 
   /** Brings every unsettled submission up to its durable receipt; nothing is sent twice. */
-  async reconcile(live: MercuryLive, resume: MercuryResumeOutcome): Promise<void> {
-    if (!resume.continuous) {
-      this.streamBroken()
-    }
-    const snapshotInfo = isRecord(resume.snapshot.info) ? resume.snapshot.info : {}
-    await this.adoptPending([...pendingRows(resume.snapshot), ...pendingRows(snapshotInfo)])
+  async reconcile(live: MercuryLive, snapshot: Record<string, unknown>): Promise<void> {
+    const snapshotInfo = isRecord(snapshot.info) ? snapshot.info : {}
+    await this.adoptPending([...pendingRows(snapshot), ...pendingRows(snapshotInfo)])
     for (const admission of Array.from(this.chat.record.admissions)) {
       if (admission.state === 'terminal' || !this.chat.attachedOn(live)) {
         continue
       }
       await (admission.admissionId
         ? this.refresh(live, admission)
-        : this.settleUnanswered(live, admission, resume))
+        : this.settleUnanswered(live, admission))
       if (admission.cancelRequested && isActiveAdmission(admission.state)) {
         await this.sendCancel(admission)
       }
@@ -206,57 +194,39 @@ export class MercuryChatSubmissions {
 
   private async settleUnanswered(
     live: MercuryLive,
-    admission: MercuryStoredAdmission,
-    resume: MercuryResumeOutcome
+    admission: MercuryStoredAdmission
   ): Promise<void> {
     const text = this.unsentTexts.get(admission.submissionId)
-    if (admission.sentOn === null) {
-      if (text !== undefined) {
-        // it never reached a socket, so this is its first send
-        await this.send(admission, text, false)
-        return
+    const { sentOn } = admission
+    if (sentOn !== null) {
+      if (
+        sentOn.instanceId !== live.lease.instanceId ||
+        sentOn.authorityEpoch !== live.lease.authorityEpoch
+      ) {
+        // the owner it went to is gone, and this one reports no pending row for it
+        this.unsentTexts.delete(admission.submissionId)
       }
+      await this.markUnconfirmed(admission)
+    } else if (text !== undefined) {
+      // it never reached a socket, so this is its first send
+      await this.send(admission, text, false)
+    } else {
       admission.state = 'terminal'
       admission.outcome = 'not_sent'
       await this.chat.save()
+    }
+  }
+
+  /** Nothing the owner has reported settles this send: it stays visible and is never resent. */
+  private async markUnconfirmed(admission: MercuryStoredAdmission): Promise<void> {
+    if (admission.admissionId !== null) {
       return
     }
-    if (text !== undefined && (await this.provenUnadmitted(live, admission, resume))) {
-      await this.send(admission, text, false)
-      return
-    }
-    // nothing the owner reports holds this send, so the owner need not be kept for it
-    this.unsentTexts.delete(admission.submissionId)
     if (!admission.unconfirmed) {
       admission.unconfirmed = true
       await this.chat.save()
     }
     this.chat.showUnconfirmed(admission)
-  }
-
-  /** The same owner streamed every event from just before the send through this resume, and
-   *  none of them, nor its pending rows, named an admission Quirky can't place. */
-  private async provenUnadmitted(
-    live: MercuryLive,
-    admission: MercuryStoredAdmission,
-    resume: MercuryResumeOutcome
-  ): Promise<boolean> {
-    const sentOn = admission.sentOn
-    if (
-      !sentOn?.cursor ||
-      !resume.continuous ||
-      !this.unbroken.has(admission.submissionId) ||
-      sentOn.instanceId !== live.lease.instanceId ||
-      sentOn.authorityEpoch !== live.lease.authorityEpoch ||
-      sentOn.cursor.replayEpoch !== resume.replayEpoch
-    ) {
-      return false
-    }
-    const caughtUp = await this.chat.reached(
-      { lastSequence: resume.lastSequence, replayEpoch: resume.replayEpoch },
-      CATCH_UP_MS
-    )
-    return caughtUp && this.unbroken.has(admission.submissionId) && admission.admissionId === null
   }
 
   private async adoptPending(rows: Record<string, unknown>[]): Promise<void> {
@@ -308,11 +278,9 @@ export class MercuryChatSubmissions {
     const live = this.chat.attached()
     admission.sentOn = {
       instanceId: live.lease.instanceId,
-      authorityEpoch: live.lease.authorityEpoch,
-      cursor: this.chat.position()
+      authorityEpoch: live.lease.authorityEpoch
     }
     await this.chat.save()
-    this.unbroken.add(submissionId)
     try {
       const reply = await live.connection.request('prompt.submit', {
         session_id: this.chat.sessionId(),
@@ -322,24 +290,31 @@ export class MercuryChatSubmissions {
       })
       const receipt = readMercuryReceipt(reply)
       if (!receipt) {
+        await this.markUnconfirmed(admission)
         return { state: 'unconfirmed', submissionId }
       }
       await this.adopt(admission, receipt)
       return { state: 'admitted', submissionId, receipt }
     } catch (error) {
-      if (error instanceof MercuryRpcLostError) {
-        if (error.lost === 'unsent') {
-          admission.sentOn = null
-          await this.chat.save()
-        }
+      const adopted = this.receipts.get(submissionId)
+      if (admission.admissionId !== null && adopted) {
+        // the owner's own pending row named it while the answer was outstanding
+        return { state: 'admitted', submissionId, receipt: adopted }
+      }
+      if (error instanceof MercuryRpcLostError && error.lost === 'unsent') {
+        admission.sentOn = null
+        await this.chat.save()
         return { state: 'unconfirmed', submissionId }
       }
-      if (!(error instanceof MercuryRpcError)) {
+      if (!(error instanceof MercuryRpcError) && !(error instanceof MercuryRpcLostError)) {
         throw error
+      }
+      if (error instanceof MercuryRpcLostError || !refusedBeforeAdmission(error)) {
+        await this.markUnconfirmed(admission)
+        return { state: 'unconfirmed', submissionId }
       }
       // a refusal before admission: the owner recorded nothing, so nothing runs
       this.unsentTexts.delete(submissionId)
-      this.unbroken.delete(submissionId)
       admission.state = 'terminal'
       admission.outcome = `rejected:${error.reason ?? error.code}`
       admission.updatedAt = this.chat.host.now()
@@ -376,7 +351,6 @@ export class MercuryChatSubmissions {
       return
     }
     this.unsentTexts.delete(admission.submissionId)
-    this.unbroken.delete(admission.submissionId)
     this.receipts.set(admission.submissionId, receipt)
     admission.admissionId = receipt.admissionId
     if (admission.state !== 'terminal') {
@@ -412,4 +386,8 @@ function pendingRows(value: Record<string, unknown>): Record<string, unknown>[] 
     (row): row is Record<string, unknown> =>
       isRecord(row) && typeof row.submission_id === 'string' && typeof row.admission_id === 'string'
   )
+}
+
+function refusedBeforeAdmission(error: MercuryRpcError): boolean {
+  return PRE_ADMISSION_CODES.has(error.code) || PRE_ADMISSION_REFUSALS.has(error.reason ?? '')
 }

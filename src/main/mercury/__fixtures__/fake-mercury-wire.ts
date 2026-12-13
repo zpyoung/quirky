@@ -63,3 +63,18 @@ export function readFrame(text: string): { id: unknown; method: string; params: 
   }
   return { id: frame.id, method: frame.method, params: isJson(frame.params) ? frame.params : {} }
 }
+
+/** An approval the owner offers for one terminal call at `generation`. */
+export function approvalPayload(promptId: string, generation: number): Json {
+  return {
+    kind: 'approval',
+    prompt_id: promptId,
+    request_id: promptId,
+    execution_generation: generation,
+    choices: ['once', 'deny'],
+    tool_name: 'terminal',
+    command: 'terminal({"command":"printf ran"})',
+    description: 'Approve this Rust tool call once?',
+    timeout_s: 300
+  }
+}

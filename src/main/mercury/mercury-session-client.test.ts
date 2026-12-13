@@ -273,19 +273,64 @@ describe('sessions, submissions and receipts', () => {
     await until(() => r.leases.at(-1)?.holds.size === 0, 'the owner let go')
   })
 
-  it('sends again under the same id only when the same owner provably never saw the send', async () => {
+  it('never resends on silence, and adopts an admission the owner makes long after the send', async () => {
     const r = await rig()
     const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
-    r.fake.ignore.add('prompt.submit')
-    const sent = await chat.submit('Say hello.')
+    // the submit is held in transit past the client's timeout, then reaches the owner
+    r.fake.delay.add('prompt.submit')
+    const sent = await chat.submit('Say hello once.')
     expect(sent.state).toBe('unconfirmed')
+    expect(chat.admissions()[0]).toMatchObject({ unconfirmed: true, admissionId: null })
+    // the same owner, a continuous resume, and no admission anywhere in it: still not a proof
+    await expect(chat.retrySubmission(sent.submissionId, 'Say hello once.')).rejects.toBeInstanceOf(
+      MercuryUnconfirmedSendError
+    )
+    expect(r.fake.methods('session.resume').length).toBeGreaterThan(1)
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+    expect(r.fake.sessionIds().flatMap((id) => r.fake.session(id).admissions)).toEqual([])
+    r.fake.releaseDelayed()
+    await until(() => (chat.admissions()[0]?.admissionId ?? null) !== null, 'the late admission')
+    const session = r.fake.onlySession()
+    expect(session.admissions).toHaveLength(1)
+    expect(chat.admissions()[0]).toMatchObject({
+      admissionId: session.admissions[0]?.admissionId,
+      unconfirmed: false
+    })
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+    expect(chat.rows()).toContainEqual(
+      expect.objectContaining({
+        itemId: `mercury:submission:${sent.submissionId}`,
+        body: expect.objectContaining({ kind: 'status', tone: 'info' })
+      })
+    )
+  })
+
+  it('keeps a send unconfirmed, not rejected, when the owner answers with an internal error', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    r.fake.failAfterEffect.add('prompt.submit')
+    r.fake.muted = true
+    const sent = await chat.submit('Write the file once.')
+    r.fake.muted = false
+    expect(sent.state).toBe('unconfirmed')
+    expect(chat.admissions()[0]).toMatchObject({ state: 'submitting', unconfirmed: true })
     r.fake.disconnectAll()
     await until(() => (chat.admissions()[0]?.admissionId ?? null) !== null, 'the admission')
-    const submits = r.fake.methods('prompt.submit')
-    expect(submits).toHaveLength(2)
-    expect(submits[1]?.params.submission_id).toBe(sent.submissionId)
-    expect(submits[1]?.connection).not.toBe(submits[0]?.connection)
-    expect(r.fake.onlySession().admissions).toHaveLength(1)
+    expect(chat.admissions()[0]).toMatchObject({
+      state: 'started',
+      admissionId: r.fake.onlySession().admissions[0]?.admissionId
+    })
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+  })
+
+  it('settles a send the owner refused before admitting it as rejected', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    r.fake.onlySession().binding = null
+    const sent = await chat.submit('Run without a policy.')
+    expect(sent).toMatchObject({ state: 'rejected', reason: 'policy_required' })
+    expect(chat.admissions()[0]).toMatchObject({ state: 'terminal', unconfirmed: false })
+    expect(r.fake.onlySession().admissions).toEqual([])
   })
 
   it('leaves an owner restart mid-turn unknown, never resubmits, and settles only on an explicit resolve', async () => {

@@ -11,7 +11,8 @@ import {
 } from './mercury-native-connection'
 import type { MercuryOwnerLease, MercuryRetirement } from './mercury-owner-lease'
 import type { MercuryProfileRef } from './mercury-profile-store'
-import { MercuryChat, type MercuryChatHost, type MercuryLive } from './mercury-session-chat'
+import type { MercuryChatHost, MercuryLive } from './mercury-chat-contract'
+import { MercuryChat } from './mercury-session-chat'
 import type { MercurySessionStore } from './mercury-session-store'
 
 const RECONNECT_DELAYS_MS = [250, 1_000, 2_000, 5_000, 10_000, 30_000] as const

@@ -1,7 +1,7 @@
 // One Quirky chat on a Mercury session: attached and policy-bound on the client's live connection,
 // fed by that connection's events, and reconciled from durable receipts whenever the connection or
 // owner changes. A send is recorded before it leaves and goes out again, under its own submission
-// id, only once the owner provably never saw it.
+// id, only if it never left this process.
 
 import {
   MercuryChatUnavailableError,
@@ -30,11 +30,9 @@ import { statusRow } from './mercury-chat-rows'
 import {
   isActiveAdmission,
   MercuryChatSubmissions,
-  RECEIPT_NOT_RETAINED,
-  type MercuryResumeOutcome
+  RECEIPT_NOT_RETAINED
 } from './mercury-chat-submissions'
 import { MercuryChatView } from './mercury-chat-view'
-import { MercuryStreamWaiters } from './mercury-stream-waiters'
 import { readMercuryPolicyReport, type MercuryPolicyDocument } from './mercury-execution-policy'
 import { MercuryRpcError, type MercuryEvent } from './mercury-native-connection'
 import {
@@ -67,7 +65,6 @@ export class MercuryChat {
   private cursorTimer: ReturnType<typeof setTimeout> | null = null
   private saving: Promise<void> = Promise.resolve()
   private fenced: string | null = null
-  private readonly waiters = new MercuryStreamWaiters()
 
   constructor(
     readonly chatKey: string,
@@ -84,9 +81,6 @@ export class MercuryChat {
       attachedOn: (live) => this.attachedOn === live.token && this.host.current() === live,
       sessionId: () => this.requireSessionId(),
       save: () => this.save(),
-      position: () => this.projection?.position ?? null,
-      reached: (cursor, timeoutMs) =>
-        this.waiters.wait(this.projection?.position ?? null, cursor, timeoutMs),
       showUnconfirmed: (admission) => this.showUnconfirmed(admission),
       noteCancelRequested: (admissionId) => this.projection?.noteCancelRequested(admissionId),
       receiptApplied: (admission, receipt) => this.receiptApplied(admission, receipt)
@@ -166,9 +160,6 @@ export class MercuryChat {
     if (this.availability.state === 'attached') {
       this.availability = { state: 'detached' }
     }
-    if (ownerChanged) {
-      this.submissions.streamBroken()
-    }
     if (ownerChanged && this.record.prompts.length > 0) {
       this.publish(this.projection?.expirePrompts() ?? [])
       this.record.prompts = []
@@ -203,7 +194,6 @@ export class MercuryChat {
       if (this.backlog.length >= MAX_ATTACH_BACKLOG) {
         this.backlog = []
         this.backlogOverflowed = true
-        this.submissions.streamBroken()
         return
       }
       this.backlog.push(event)
@@ -220,7 +210,7 @@ export class MercuryChat {
   }
 
   /** Asks the owner again about a send whose answer was lost. It goes out again, under its own
-   *  id, only when the owner provably never saw it; otherwise MercuryUnconfirmedSendError. */
+   *  id, only if it never left this process; otherwise MercuryUnconfirmedSendError. */
   retrySubmission(submissionId: string, text: string): Promise<MercurySubmitOutcome> {
     return this.submissions.retry(submissionId, text)
   }
@@ -271,7 +261,7 @@ export class MercuryChat {
         omit_messages: true,
         ...(cursor ? { last_sequence: cursor.lastSequence, replay_epoch: cursor.replayEpoch } : {})
       })
-      const resume = this.adoptSnapshot(sessionId, snapshot, cursor)
+      this.adoptSnapshot(sessionId, snapshot, cursor)
       this.policy = await bindMercuryChatPolicy(live, this.host.grant, sessionId)
       this.attachedOn = live.token
       const held = this.backlog ?? []
@@ -286,7 +276,7 @@ export class MercuryChat {
         }
       }
       this.availability = { state: 'attached' }
-      await this.submissions.reconcile(live, resume)
+      await this.submissions.reconcile(live, snapshot)
     } catch (error) {
       this.backlog = null
       // only the owner's own refusal makes the chat unavailable; a lost connection reattaches
@@ -336,7 +326,7 @@ export class MercuryChat {
     sessionId: string,
     snapshot: Record<string, unknown>,
     cursor: MercuryCursor | null
-  ): MercuryResumeOutcome {
+  ): void {
     const { lastSequence, replayEpoch, prompts, replayFrom } = readMercuryResume(snapshot, cursor)
     const projection =
       this.projection?.sessionId === sessionId
@@ -356,7 +346,6 @@ export class MercuryChat {
     this.keeper.keepOffered(prompts)
     this.handle(projection.restart(replayFrom ?? { lastSequence, replayEpoch }, prompts))
     this.record.cursor = projection.position
-    return { continuous: replayFrom !== null, lastSequence, replayEpoch, snapshot }
   }
 
   private receiptApplied(admission: MercuryStoredAdmission, receipt: MercuryReceipt): void {
@@ -376,7 +365,6 @@ export class MercuryChat {
     this.submissions.observe(event)
     const updates = this.projection.ingest(event)
     this.record.cursor = this.projection.position
-    this.waiters.update(this.projection.position, this.projection.resyncRequired !== null)
     const admission = event.admissionId
       ? this.record.admissions.find((entry) => entry.admissionId === event.admissionId)
       : undefined
@@ -396,15 +384,12 @@ export class MercuryChat {
     const owner = live
       ? { instanceId: live.lease.instanceId, authorityEpoch: live.lease.authorityEpoch }
       : null
-    if (this.keeper.record(updates, owner)) {
+    if (this.keeper.apply(updates, owner)) {
       void this.save().catch(warn('a session record could not be saved'))
       this.host.onSettlementChanged()
     }
     for (const update of updates) {
       if (update.kind === 'resync') {
-        if (update.reason !== 'gap') {
-          this.submissions.streamBroken()
-        }
         queueMicrotask(() => void this.resync().catch(warn('a session could not be resumed')))
       } else if (update.kind === 'policy') {
         queueMicrotask(
