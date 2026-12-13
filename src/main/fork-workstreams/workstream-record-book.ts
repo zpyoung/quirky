@@ -43,9 +43,9 @@ export class WorkstreamRecordBook {
     options: { readPipelineUsage?: ReadPipelineUsage; hostId?: string; now?: () => Date }
   ) {
     this.hostId = options.hostId ?? LOCAL_EXECUTION_HOST_ID
-    this.now = options.now ?? (() => new Date())
     this.history = new PipelineHistoryStore(store.directory, this.hostId)
     this.readUsage = options.readPipelineUsage
+    this.now = options.now ?? (() => new Date())
     for (const record of store.loadAll()) {
       this.records.set(record.id, record)
       if (
