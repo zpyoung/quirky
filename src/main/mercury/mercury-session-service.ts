@@ -89,7 +89,10 @@ export class MercurySessionService {
     await this.clients.get(key)?.revokeAllGrants(reason)
   }
 
-  /** Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner. */
+  /**
+   * Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner.
+   * Resolves only once every session record write has landed.
+   */
   shutdown(): Promise<void> {
     this.closing ??= Promise.all(
       Array.from(this.clients.values(), (client) =>
@@ -97,7 +100,9 @@ export class MercurySessionService {
           console.warn('[mercury] a session client did not shut down cleanly:', error)
         })
       )
-    ).then(() => {})
+    ).then(async () => {
+      await Promise.all(Array.from(this.stores.values(), (store) => store.settled()))
+    })
     return this.closing
   }
 
