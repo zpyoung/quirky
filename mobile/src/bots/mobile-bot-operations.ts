@@ -141,12 +141,43 @@ export const mobileMercuryProfileSetPaused = botOperation(
   mercuryProfileSchema
 )
 
+const heldSpendSchema = z.looseObject({
+  inFlightCalls: z.number(),
+  uncertainCalls: z.number(),
+  heldMicros: z.number()
+})
+
+// fields a host from before spend snapshots doesn't send read as unknown
 const mercuryMigrationSchema = z.looseObject({
+  stage: z.string(),
+  previewEnrolled: z.boolean(),
   decision: z.enum(['undecided', 'declined', 'migrated', 'rolled-back']),
   offer: z.boolean(),
   blockers: z.array(z.string()),
-  slots: z.array(z.looseObject({ engine: z.enum(['claude', 'mercury']) })),
-  lastRun: z.looseObject({ phase: z.enum(['running', 'done', 'interrupted']) }).nullable()
+  slots: z.array(
+    z.looseObject({
+      profileKey: z.string(),
+      label: z.string(),
+      engine: z.enum(['claude', 'mercury']),
+      block: z.string().nullable(),
+      spendBlock: z.looseObject({ reason: z.string() }).nullable().optional(),
+      unattendedReady: z.boolean().optional()
+    })
+  ),
+  lastRun: z
+    .looseObject({
+      correlationId: z.string(),
+      phase: z.enum(['running', 'done', 'interrupted']),
+      slots: z.array(
+        z.looseObject({
+          from: z.enum(['claude', 'mercury']),
+          result: z.string(),
+          ambiguous: z.number().nullable(),
+          unresolved: heldSpendSchema.nullable().optional()
+        })
+      )
+    })
+    .nullable()
 })
 export type MobileMercuryMigrationStatus = z.infer<typeof mercuryMigrationSchema>
 

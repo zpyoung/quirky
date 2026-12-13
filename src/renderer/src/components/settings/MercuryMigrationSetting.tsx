@@ -324,7 +324,14 @@ function ReviewDialog({
           {status.slots.map((slot) => (
             <li key={slot.profileKey} className="flex items-start justify-between gap-4">
               <span className="min-w-0 truncate text-sm">{slot.label}</span>
-              <span className="text-right text-xs text-muted-foreground">{slotState(slot)}</span>
+              <span className="flex flex-col items-end gap-0.5 text-right text-xs text-muted-foreground">
+                <span>{slotState(slot)}</span>
+                {slot.spendBlock && (slot.block !== null || slot.engine === 'mercury') ? (
+                  <span data-testid="mercury-migration-spend-block">
+                    {mercuryBlockText(slot.spendBlock.reason)}
+                  </span>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>

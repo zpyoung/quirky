@@ -60,6 +60,16 @@ test.describe('Mercury migration settings', () => {
     await expect(preview).toBeChecked({ timeout: 15_000 })
     await expect(migration.getByRole('button', { name: 'Keep Claude' })).toBeVisible()
     await expect(migration).not.toContainText('Join the Mercury preview on this host')
+
+    // a used-up limit stops every profile spending, and the plan lists it apart from the gates
+    const day = quirkyPage
+      .getByTestId('mercury-spend-shared')
+      .getByTestId('mercury-spend-period-day')
+    await day.scrollIntoViewIfNeeded()
+    await day.getByRole('textbox', { name: 'Today' }).fill('0')
+    await day.getByRole('button', { name: 'Set limit' }).click()
+    await expect(day).toContainText('$0.00 of $0.00', { timeout: 15_000 })
+    await migration.scrollIntoViewIfNeeded()
     await migration.getByRole('button', { name: 'Review move…' }).click()
     const review = quirkyPage.getByRole('dialog', { name: 'Move the avatar and bots to Mercury?' })
     await expect(review).toBeVisible()
@@ -68,6 +78,9 @@ test.describe('Mercury migration settings', () => {
     const plan = review.getByTestId('mercury-migration-plan')
     await expect(plan).toContainText('Avatar')
     await expect(plan).toContainText("Mercury isn't installed and ready on this host.")
+    await expect(plan.getByTestId('mercury-migration-spend-block').first()).toHaveText(
+      'This profile reached a spending limit you set. It runs again when that period resets or you raise the limit.'
+    )
     await expect(review).toContainText(
       'No signed Mercury release this Quirky can run is available yet.'
     )
@@ -92,7 +105,14 @@ test.describe('Mercury migration settings', () => {
       kind: 'quirky-mercury-migration-diagnostics',
       runtime: { pinnedTag: null, available: false },
       rollout: { stage: 'preview', approvalTag: null, previewEnrolled: true, decision: 'declined' },
-      blockers: ['release-not-qualified']
+      blockers: ['release-not-qualified'],
+      profiles: expect.arrayContaining([
+        expect.objectContaining({
+          role: 'avatar',
+          spendBlock: 'spend-limit-reached',
+          unattendedReady: false
+        })
+      ])
     })
     expect(text).toContain('Update Quirky once a signed Mercury release is qualified for it.')
     expect(text).toMatch(/"capabilityDigest": "[0-9a-f]{64}"/)

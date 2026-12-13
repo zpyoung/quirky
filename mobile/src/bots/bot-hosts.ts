@@ -46,7 +46,25 @@ export function recordBotsCapability(hostId: string, capabilities: readonly stri
     hostId,
     capabilities.includes(MERCURY_MIGRATION_CAPABILITY)
   )
-  if (bots === botHosts && mercury === mercuryHosts && migration === migrationHosts) {
+  const changes = withHost(changeHosts, hostId, capabilities.includes(MERCURY_CHANGES_CAPABILITY))
+  const learning = withHost(
+    learningHosts,
+    hostId,
+    capabilities.includes(MERCURY_LEARNING_CAPABILITY)
+  )
+  const phoneLearning = withHost(
+    phoneLearningHosts,
+    hostId,
+    capabilities.includes(MERCURY_LEARNING_PHONE_CAPABILITY)
+  )
+  if (
+    bots === botHosts &&
+    mercury === mercuryHosts &&
+    migration === migrationHosts &&
+    changes === changeHosts &&
+    learning === learningHosts &&
+    phoneLearning === phoneLearningHosts
+  ) {
     return
   }
   botHosts = bots
