@@ -194,11 +194,9 @@ export class MercuryChatSubmissions {
       if (admission.state === 'terminal' || !this.chat.attachedOn(live)) {
         continue
       }
-      if (admission.admissionId) {
-        await this.refresh(live, admission)
-      } else {
-        await this.settleUnanswered(live, admission, resume)
-      }
+      await (admission.admissionId
+        ? this.refresh(live, admission)
+        : this.settleUnanswered(live, admission, resume))
       if (admission.cancelRequested && isActiveAdmission(admission.state)) {
         await this.sendCancel(admission)
       }
