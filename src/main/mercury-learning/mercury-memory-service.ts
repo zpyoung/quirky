@@ -32,6 +32,9 @@ import {
 export type MercuryMemoryServiceDeps = {
   owners: MercuryLearningOwners
   settings: MercuryLearningSettings
+  /** Takes the profile's bound grants back from its open chats and binds what its settings give
+   *  now, before any further send. */
+  revokeGrants: (ref: MercuryProfileRef, reason: string) => Promise<void>
 }
 
 export class MercuryMemoryService {
@@ -125,8 +128,17 @@ export class MercuryMemoryService {
     }
   }
 
-  setOptIn(ref: MercuryProfileRef, optIn: MercuryLearningOptIn, enabled: boolean): Promise<void> {
-    return this.deps.settings.set(mercuryProfileKey(ref), optIn, enabled)
+  /** Records an opt-in. Turning one off has taken the tool back from every open chat of the
+   *  profile by the time this resolves; turning one on applies from each chat's next bind. */
+  async setOptIn(
+    ref: MercuryProfileRef,
+    optIn: MercuryLearningOptIn,
+    enabled: boolean
+  ): Promise<void> {
+    await this.deps.settings.set(mercuryProfileKey(ref), optIn, enabled)
+    if (!enabled) {
+      await this.deps.revokeGrants(ref, 'learning_opt_out')
+    }
   }
 
   /** Turns the owner's own note injection on or off for both of the profile's identity notes;

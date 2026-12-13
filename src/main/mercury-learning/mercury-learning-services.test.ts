@@ -86,10 +86,13 @@ class FakeOwners implements MercuryLearningOwners {
 
 let root: string
 let owners: FakeOwners
+// each revocation, with the tools the profile's next bind would get at that moment
+let revoked: { profileKey: string; reason: string; tools: string[] }[]
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'mercury-learning-'))
   owners = new FakeOwners()
+  revoked = []
 })
 
 afterEach(async () => {
@@ -97,7 +100,16 @@ afterEach(async () => {
 })
 
 function memory(): MercuryMemoryService {
-  return new MercuryMemoryService({ owners, settings: new MercuryLearningSettings(root) })
+  const settings = new MercuryLearningSettings(root)
+  return new MercuryMemoryService({
+    owners,
+    settings,
+    revokeGrants: async (ref, reason) => {
+      const profileKey = mercuryProfileKey(ref)
+      const tools = mercuryLearningTools(settings.optInsNow(profileKey)).map((tool) => tool.name)
+      revoked.push({ profileKey, reason, tools })
+    }
+  })
 }
 
 function skills(): MercurySkillService {
@@ -139,6 +151,16 @@ describe('what a profile can do with memory and skills', () => {
       skillUse: false
     })
     expect(restarted.optInsNow(mercuryProfileKey(BOT)).noteWrites).toBe(false)
+  })
+
+  it('takes a tool back from open chats when you turn it off, after the setting narrows', async () => {
+    await memory().setOptIn(AVATAR, 'noteWrites', true)
+    await memory().setOptIn(AVATAR, 'skillUse', true)
+    expect(revoked).toEqual([])
+    await memory().setOptIn(AVATAR, 'noteWrites', false)
+    expect(revoked).toEqual([
+      { profileKey: mercuryProfileKey(AVATAR), reason: 'learning_opt_out', tools: ['skill_view'] }
+    ])
   })
 
   it('reads an owner without the contracts as unsupported, with no fallback', async () => {

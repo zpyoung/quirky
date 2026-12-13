@@ -156,8 +156,13 @@ describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', ()
     expect((await real.memory().list(BOT, { target: 'user' })).entries).toEqual([])
   }, 300_000)
 
-  it('corrects and forgets a note so chats stop recalling it, across a restart', async () => {
+  it('honours a correction, recall off and forgetting on the next prompt of an open chat', async () => {
     const scope = { target: 'user' } as const
+    const recalled = (): string => real.model.forScenario('hello').at(-1)?.userText ?? ''
+    const chat = await real.chat(AVATAR, 'open', NONE)
+    await turn(chat, '[[mq:hello]] before')
+    expect(recalled()).toContain('teal')
+
     const before = await real.memory().list(AVATAR, scope)
     const note = before.entries.find((entry) => entry.text.includes('teal'))
     expect(note).toBeDefined()
@@ -169,20 +174,29 @@ describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', ()
     const corrected = await real
       .memory()
       .correct(AVATAR, scope, note?.id ?? '', before.revision, 'Favorite color is navy')
-    const chat = await real.chat(AVATAR, 'corrected', NONE)
-    await turn(chat, '[[mq:hello]] again')
-    const seen = real.model.forScenario('hello').at(-1)?.userText ?? ''
-    expect(seen).toContain('navy')
-    expect(seen).not.toContain('teal')
+    await turn(chat, '[[mq:hello]] after correcting')
+    expect(recalled()).toContain('navy')
+    expect(recalled()).not.toContain('teal')
+
+    await real.memory().setRecall(AVATAR, false)
+    await turn(chat, '[[mq:hello]] with recall off')
+    expect(recalled()).not.toContain('navy')
+    expect((await real.memory().status(AVATAR)).recall).toEqual({ memory: false, user: false })
+    await real.memory().setRecall(AVATAR, true)
+    await turn(chat, '[[mq:hello]] with recall back on')
+    expect(recalled()).toContain('navy')
 
     const forgotten = await real
       .memory()
       .forget(AVATAR, scope, corrected.entry.id, corrected.revision)
     expect(forgotten.retained).toContain('native_profile_backups')
+    await turn(chat, '[[mq:hello]] after forgetting')
+    expect(recalled()).not.toContain('navy')
+
     await real.started().restart()
     const after = await real.chat(AVATAR, 'forgotten', NONE)
     await turn(after, '[[mq:hello]] once more')
-    expect(real.model.forScenario('hello').at(-1)?.userText).not.toContain('navy')
+    expect(recalled()).not.toContain('navy')
     expect((await real.memory().list(AVATAR, scope)).entries).toEqual([])
     const exported = await real.memory().exportNotes(AVATAR)
     expect(exported.scopes.flatMap((entry) => entry.entries)).toEqual([])
