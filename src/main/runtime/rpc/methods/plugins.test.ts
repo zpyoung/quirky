@@ -4,6 +4,10 @@ import type { PluginService } from '../../../plugins/plugin-service'
 import { PLUGIN_METHODS, setPluginServiceForRpc } from './plugins'
 import { MOBILE_PANEL_CHUNK_CHARS } from '../../../../shared/plugins/mobile-plugin-panel-wire'
 
+import { PLUGIN_CATALOG_V2_CAPABILITY } from '../../../../shared/host-runtime-capabilities'
+import { peerCatalog, protocolForHost } from '../../../plugins/plugin-client-protocol'
+import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
+
 const SESSION_TOKEN = 's'.repeat(43)
 
 function method(name: string): RpcMethod {
@@ -22,6 +26,37 @@ function context(connectionId?: string): RpcContext {
 }
 
 afterEach(() => setPluginServiceForRpc(null))
+
+it('renegotiates safe panels on reconnect without exposing host-only catalog fields', () => {
+  const row = {
+    pluginApi: 2,
+    panels: [{ id: 'legacy', clientApi: 1 }, { id: 'new' }],
+    developmentFolder: '/private/local',
+    services: [{ command: 'local' }],
+    tracking: { url: 'private' },
+    slots: [{ id: 'button' }],
+    commands: [{ id: 'execute' }],
+    consentFingerprint: 'private',
+    error: 'private'
+  } as unknown as PluginListEntry
+  const modern = { ...context('first'), clientCapabilities: [PLUGIN_CATALOG_V2_CAPABILITY] }
+  const [full] = peerCatalog([row], modern)
+  expect(full.panels).toHaveLength(2)
+  expect(full.slots).toHaveLength(1)
+  expect(JSON.stringify(full)).not.toContain('private')
+  const [legacy] = peerCatalog([row], context('second'))
+  expect(legacy.panels).toEqual([row.panels[0]])
+  expect(legacy.slots).toBeUndefined()
+  expect(legacy.services).toEqual([])
+  expect(legacy.commands).toEqual([])
+  expect(protocolForHost(false)).toMatchObject({
+    majors: [1],
+    contracts: {},
+    slots: [],
+    reload: false
+  })
+  expect(protocolForHost(true).majors).toEqual([1, 2])
+})
 
 describe('plugin panel serve RPC identity', () => {
   it('leaves the raw panel envelope for session resolution and admission', () => {
@@ -57,7 +92,9 @@ describe('plugin panel serve RPC identity', () => {
     expect(service.panels.open).toHaveBeenCalledWith(
       'runtime:connection-one',
       'quirky-samples.demo',
-      'dashboard'
+      'dashboard',
+      undefined,
+      1
     )
 
     await expect(
@@ -164,7 +201,8 @@ it('streams a phone’s approved main panel in bounded reads and revokes it when
       expect.any(String),
       'quirky-samples.demo',
       'dashboard',
-      'main'
+      'main',
+      1
     )
     const read = method('plugins.mobile.panelRead')
     await expect(

@@ -1,3 +1,4 @@
+import { pluginClientApi } from '../../../plugins/plugin-client-protocol'
 import { randomUUID } from 'node:crypto'
 import {
   MOBILE_PANEL_BRIDGE_MAX_CHARS,
@@ -79,7 +80,11 @@ export function mobilePluginPanelMethods(
                 return []
               }
               return entry.panels
-                .filter(({ location }) => location === 'main')
+                .filter(
+                  ({ location, clientApi }) =>
+                    location === 'main' &&
+                    (entry.pluginApi !== 2 || clientApi === 1 || pluginClientApi(context) === 2)
+                )
                 .map(({ id, title }) => ({
                   id,
                   title: title.slice(0, 200),
@@ -137,7 +142,13 @@ export function mobilePluginPanelMethods(
             return
           }
           const { pluginKey, panelId } = params
-          let entry = await service.panels.open(controllerOwner, pluginKey, panelId, 'main')
+          let entry = await service.panels.open(
+            controllerOwner,
+            pluginKey,
+            panelId,
+            'main',
+            pluginClientApi(context)
+          )
           if (live.get(key) !== session) {
             service.panels.revokeOwner(controllerOwner)
             return

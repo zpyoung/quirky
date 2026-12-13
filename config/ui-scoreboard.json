@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-follow-ups",
+      "sourceSha": "b7f822390000dc262eaa0cd5fe256a50523d19ef",
+      "runId": 49111231401,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/headless-runtime-plugin-panel.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
       "id": "plugin-run-history",
       "sourceSha": "939d82aaf4a996faacd7bf0fd2e2691b9f4c3634",
       "runId": 49109588277,

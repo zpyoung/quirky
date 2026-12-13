@@ -17,7 +17,13 @@
   ],
   "contributes": {
     "panels": [
-      { "id": "history", "title": "Run History", "location": "main", "entry": "history.html" }
+      {
+        "id": "history",
+        "title": "Run History",
+        "location": "main",
+        "clientApi": 1,
+        "entry": "history.html"
+      }
     ],
     "commands": [
       { "id": "history.save", "title": "Save run history preferences" },
