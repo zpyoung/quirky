@@ -226,10 +226,6 @@ export class FakeMercuryNativeGateway {
     }
   }
 
-  describe(): Json {
-    return this.describeOverride(fakeDescription(this))
-  }
-
   /** A lease over this fake, as the runtime manager hands one out. */
   lease(): FakeLease {
     return new FakeLease(this)
@@ -308,7 +304,7 @@ export class FakeMercuryNativeGateway {
       case 'gateway.ping':
         return { ok: true }
       case 'runtime.describe':
-        return this.describe()
+        return this.describeOverride(fakeDescription(this))
       case 'rpc.discover':
         return {
           implementation: 'hermes-rust',
