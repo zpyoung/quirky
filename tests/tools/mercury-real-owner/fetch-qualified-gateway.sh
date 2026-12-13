@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gets the pinned, qualified (unsigned) Mercury gateway for CI-only real-owner tests and refuses it
-# unless the archive, its detached manifest and the unpacked binary all match the pin.
+# unless the archive, its detached manifest, the unpacked binary and its build record all match the pin.
 #
 # Usage: fetch-qualified-gateway.sh <out-dir> [artifact|rebuild|auto]
 #   artifact  download the fork run's retained artifact (needs GH_TOKEN)
@@ -67,6 +67,8 @@ expect "$download/$archive" "$(field archive.sha256)"
 expect "$download/$archive.manifest.json" "$(field manifestSha256)"
 tar -xzf "$download/$archive" -C "$unpacked"
 expect "$unpacked/$binary" "$(field binary.sha256)"
+# the build record inside the archive, which the signing workflow cites; the detached manifest differs
+expect "$unpacked/mercury-build.json" "$(field buildRecordSha256)"
 chmod 0755 "$unpacked/$binary"
 printf '%s\n' "$unpacked/$binary" > "$out/binary-path"
 echo "fetch-qualified-gateway: $source build matches the pin" >&2
