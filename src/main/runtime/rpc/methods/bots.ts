@@ -39,7 +39,7 @@ import {
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
 import type { BotServices } from '../../../bots/bot-services'
-import { botDeliveryView } from '../../../bots/bot-delivery-store'
+import { botDeliveryView } from '../../../bots/bot-delivery-rows'
 import { defineMethod } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'

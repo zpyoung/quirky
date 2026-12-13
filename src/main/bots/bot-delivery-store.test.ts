@@ -140,6 +140,27 @@ describe('delivery rows', () => {
     expect(store.getSetting('schedule-cursor')).toBeUndefined()
     expect(deliveries.intake(input, () => true)).toBe('admitted')
     expect(deliveries.intake(input, () => true)).toBe('duplicate')
+    expect(
+      deliveries.intake({ ...input, trigger: { ...input.trigger, text: 'Something else' } })
+    ).toBe('conflict')
+    expect(deliveries.list('bot-a')).toHaveLength(1)
+    database.close()
+  })
+
+  it('finds replayed work for a bot that can’t run already waiting', () => {
+    const database = new BotDatabase(':memory:')
+    const deliveries = new BotDeliveryStore(database)
+    const trigger = {
+      botId: 'bot-a',
+      kind: 'pull-request',
+      askedBy: 'pull-request',
+      title: 'PR #7',
+      text: 'Checks failed at abc123'
+    } as const
+    const deferred = (key: string) =>
+      deliveries.intake({ botId: 'bot-a', occurrenceKey: key, source: 'deferred', trigger })
+    expect(deferred('deferred:1')).toBe('admitted')
+    expect(deferred('deferred:2')).toBe('duplicate')
     expect(deliveries.list('bot-a')).toHaveLength(1)
     database.close()
   })

@@ -31,7 +31,9 @@ import { providerSpawnedProcessIdentity } from '../provider-process/provider-spa
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
-import { mercurySubmissionIdFor } from './mercury-supervisor-receipts'
+import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
+import { MercuryTurnBusyError } from '../mercury/mercury-spend-gate'
+import { mercurySubmissionIdFor, noteMercuryTurnBusy } from './mercury-supervisor-receipts'
 import type { MercurySupervisorSession } from './mercury-supervisor-sessions'
 import {
   MercuryRowRevisions,
@@ -187,10 +189,17 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     if (!profiles) {
       return rejected(mercuryBlockText('runtime-unavailable'))
     }
+    const submissionId = mercurySubmissionIdFor(input.clientMessageId)
+    if (this.heldElsewhere(live, submissionId)) {
+      return rejected('That message already went to another chat on this profile.')
+    }
     let closeWindow: () => void
     try {
       closeWindow = profiles.openOwnerTurn(live.slot, input.clientMessageId)
     } catch (error) {
+      if (error instanceof MercuryTurnBusyError) {
+        noteMercuryTurnBusy(input.clientMessageId)
+      }
       return rejected(error instanceof Error ? error.message : String(error))
     }
     try {
@@ -201,9 +210,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     }
     live.admitting += 1
     try {
-      const outcome = await live.chat.submit(text, {
-        submissionId: mercurySubmissionIdFor(input.clientMessageId)
-      })
+      const outcome = await live.chat.submit(text, { submissionId })
       if (outcome.state === 'rejected') {
         closeWindow()
         return rejected(outcome.reason)
@@ -236,6 +243,20 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         this.apply(live, live.held.splice(0))
       }
     }
+  }
+
+  /** Whether another chat of the same profile holds this submission and might have run it. */
+  private heldElsewhere(live: Live, submissionId: string): boolean {
+    for (const other of this.sessions.values()) {
+      if (other === live || other.closed || !sameSlot(other.slot, live.slot)) {
+        continue
+      }
+      const held = other.chat.admissions().find((entry) => entry.submissionId === submissionId)
+      if (held && !mercuryAdmissionProvablyUnsent(held)) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Mercury's record of one send, by the host message id it went out under; it reads the
@@ -422,6 +443,14 @@ function clarificationAnswer(
   const index = picked?.startsWith('choice-') ? Number(picked.slice('choice-'.length)) : Number.NaN
   const text = (Number.isInteger(index) ? choices[index] : undefined) ?? answer?.other?.trim()
   return text ? text : null
+}
+
+function sameSlot(a: MercuryProfileSlot, b: MercuryProfileSlot): boolean {
+  return (
+    a.quirkyProfileId === b.quirkyProfileId &&
+    a.role === b.role &&
+    (a.role === 'avatar' || (b.role === 'bot' && a.botId === b.botId))
+  )
 }
 
 function rejected(reason: string): AgentSessionDispatchOutcome {

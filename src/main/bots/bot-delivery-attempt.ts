@@ -28,6 +28,13 @@ export type BotDeliverOutcome =
   /** Admission refused it before anything was sent. */
   | { kind: 'refused'; reason: string }
 
+/** The profile's one-turn gate refused a send before it was submitted; nothing ran. */
+export class BotTurnBusyError extends Error {
+  constructor() {
+    super('Another turn is running on this Mercury profile.')
+  }
+}
+
 /** What the host or Mercury can prove about one send. */
 export type BotReceiptLookup =
   | { state: 'accepted'; receipt: BotDeliveryReceipt }

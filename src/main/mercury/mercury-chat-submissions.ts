@@ -118,7 +118,10 @@ export class MercuryChatSubmissions {
     const prior = options.submissionId
       ? record.admissions.find((entry) => entry.submissionId === options.submissionId)
       : undefined
-    if (prior && !provablyUnsent(prior)) {
+    if (prior && prior.textDigest !== mercuryTextDigest(text)) {
+      throw new Error('That submission id already names a different message.')
+    }
+    if (prior && !mercuryAdmissionProvablyUnsent(prior)) {
       return this.answerFromRecord(prior)
     }
     if (prior) {
@@ -429,7 +432,7 @@ function pendingRows(value: Record<string, unknown>): Record<string, unknown>[] 
 }
 
 /** A settled send the owner holds nothing for: refused before admission, or never sent at all. */
-function provablyUnsent(admission: MercuryStoredAdmission): boolean {
+export function mercuryAdmissionProvablyUnsent(admission: MercuryStoredAdmission): boolean {
   return (
     admission.state === 'terminal' &&
     admission.admissionId === null &&

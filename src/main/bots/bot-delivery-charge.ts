@@ -1,5 +1,5 @@
-import { mercuryAdmitsTrigger, type BotMercuryPort } from './bot-mercury-admission'
-import type { BotDeliveryRow } from './bot-delivery-store'
+import { botChatAgent, mercuryAdmitsTrigger, type BotMercuryPort } from './bot-mercury-admission'
+import type { BotDeliveryRow } from './bot-delivery-rows'
 import type { BotStore } from './bot-store'
 import type { BotTrigger } from './bot-trigger-queue'
 
@@ -21,6 +21,17 @@ export function admitBotTrigger(
     }
   }
   return mercuryAdmitsTrigger(port, trigger) ? { ok: true } : { ok: false, reason }
+}
+
+/** Whether a trigger would spend without you there on a metered engine, so it needs a budget. */
+export function botTriggerNeedsMetering(
+  mercury: BotMercuryPort | undefined,
+  trigger: BotTrigger
+): boolean {
+  return (
+    botChatAgent(mercury, trigger.botId) !== 'claude' &&
+    !(trigger.kind === 'home' && trigger.askedBy === 'owner')
+  )
 }
 
 /** One accepted wake against the bot's usage, and a rewake against the item it woke, if any. */

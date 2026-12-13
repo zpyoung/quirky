@@ -1,52 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto'
 import {
   BOT_DELIVERY_MAX_ATTEMPTS,
-  BOT_DELIVERY_SOURCES,
-  BOT_DELIVERY_STATES,
-  botDeliveryReceiptSchema,
   type BotDeliveryReceipt,
   type BotDeliverySource,
-  type BotDeliveryState,
-  type BotDeliveryView
+  type BotDeliveryState
 } from '../../shared/bots/bot-delivery-types'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { BotDatabase } from './bot-database'
-import { parseJson } from './bot-side-store'
-import { botTriggerSchema, type BotTrigger } from './bot-trigger-queue'
+import {
+  botDeliveryBackoff,
+  botDeliveryLane,
+  readBotDeliveryRow,
+  type BotDeliveryRow
+} from './bot-delivery-rows'
+import type { BotTrigger } from './bot-trigger-queue'
 
 /** Deliveries a bot may hold waiting; past that, new work is turned away with a note. */
 export const BOT_DELIVERY_PENDING_MAX = 50
-const RETRY_BASE_MS = 30_000
-const RETRY_MAX_MS = 15 * 60_000
 const WAITING_STATES = ['ready', 'retry'] as const
 const OPEN_STATES = ['ready', 'retry', 'leased', 'dispatching', 'unknown', 'dead'] as const
-
-export type BotDeliveryRow = {
-  seq: number
-  id: string
-  botId: string
-  occurrenceKey: string
-  source: BotDeliverySource
-  lane: string
-  /** Null when the stored trigger no longer parses; such a row is never sent. */
-  trigger: BotTrigger | null
-  state: BotDeliveryState
-  attempts: number
-  epoch: number
-  availableAt: number
-  deadlineAt: number | null
-  submissionId: string
-  sessionId: string | null
-  /** The host operation id the last attempt sent under; null for a new chat's first prompt. */
-  operationId: string | null
-  leaseOwner: string | null
-  leaseUntil: number | null
-  receipt: BotDeliveryReceipt | null
-  reason: string | null
-  wakeCharged: boolean
-  createdAt: number
-  updatedAt: number
-}
 
 export type BotDeliveryIntake = {
   botId: string
@@ -57,92 +29,22 @@ export type BotDeliveryIntake = {
   deadlineAt?: number | null
 }
 
-export type BotDeliveryIntakeResult = 'admitted' | 'duplicate' | 'stale' | 'full'
+/** `conflict`: the occurrence was taken in before with a different trigger, which is refused. */
+export type BotDeliveryIntakeResult = 'admitted' | 'duplicate' | 'conflict' | 'stale' | 'full'
 
-/** The chat a delivery goes to, so deliveries to one chat go in order and one at a time. */
-export function botDeliveryLane(trigger: BotTrigger, occurrenceKey: string): string {
-  if (trigger.chatId !== undefined) {
-    return `chat:${trigger.chatId}`
-  }
-  if (trigger.channel !== undefined) {
-    return `thread:${trigger.channel.bindingId}:${trigger.channel.threadId}`
-  }
-  if (trigger.itemId !== undefined) {
-    return `item:${trigger.itemId}`
-  }
-  return trigger.kind === 'home' ? 'home' : `solo:${occurrenceKey}`
-}
+/** The immutable record of what an accepted delivery admitted, for the spend ledger to bind to. */
+export type BotAdmissionContext = Readonly<{
+  deliveryId: string
+  botId: string
+  submissionId: string
+  sessionId: string | null
+  clientMessageId: string | null
+  receipt: BotDeliveryReceipt
+  acceptedAt: number
+}>
 
-/** A capped exponential delay with a fixed per-row spread, so retries of many rows don't align. */
-export function botDeliveryBackoff(id: string, attempts: number): number {
-  const base = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1))
-  const spread = createHash('sha256').update(`${id}:${attempts}`).digest().readUInt16BE(0) / 0xffff
-  return Math.min(RETRY_MAX_MS, Math.round(base * (0.75 + spread / 2)))
-}
-
-function inList(values: readonly string[]): string {
-  return values.map((value) => `'${value}'`).join(', ')
-}
-
-function readRow(raw: unknown): BotDeliveryRow | null {
-  if (typeof raw !== 'object' || raw === null) {
-    return null
-  }
-  const get = (key: string): unknown => Reflect.get(raw, key)
-  const state = BOT_DELIVERY_STATES.find((value) => value === get('state'))
-  const source = BOT_DELIVERY_SOURCES.find((value) => value === get('source'))
-  if (state === undefined || source === undefined) {
-    return null
-  }
-  const trigger = botTriggerSchema.safeParse(parseJson(get('trigger_json')))
-  const receipt = botDeliveryReceiptSchema.safeParse(parseJson(get('receipt_json')))
-  const num = (key: string): number => Number(get(key) ?? 0)
-  const text = (key: string): string | null => {
-    const value = get(key)
-    return typeof value === 'string' ? value : null
-  }
-  return {
-    seq: num('seq'),
-    id: String(get('id')),
-    botId: String(get('bot_id')),
-    occurrenceKey: String(get('occurrence_key')),
-    source,
-    lane: String(get('lane')),
-    trigger: trigger.success && trigger.data.botId === get('bot_id') ? trigger.data : null,
-    state,
-    attempts: num('attempts'),
-    epoch: num('epoch'),
-    availableAt: num('available_ms'),
-    deadlineAt: get('deadline_ms') === null ? null : num('deadline_ms'),
-    submissionId: String(get('submission_id')),
-    sessionId: text('session_id'),
-    operationId: text('operation_id'),
-    leaseOwner: text('lease_owner'),
-    leaseUntil: get('lease_until_ms') === null ? null : num('lease_until_ms'),
-    receipt: receipt.success ? receipt.data : null,
-    reason: text('error_code'),
-    wakeCharged: num('wake_charged') === 1,
-    createdAt: num('created_ms'),
-    updatedAt: num('updated_ms')
-  }
-}
-
-export function botDeliveryView(row: BotDeliveryRow): BotDeliveryView {
-  const stopped = row.state === 'accepted' || row.state === 'cancelled' || row.state === 'dead'
-  return {
-    id: row.id,
-    botId: row.botId,
-    source: row.source,
-    title: row.trigger?.title ?? 'Unreadable delivery',
-    itemId: row.trigger?.itemId ?? null,
-    state: row.state,
-    attempts: row.attempts,
-    availableAt: stopped || row.state === 'unknown' ? null : row.availableAt,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    reason: row.reason,
-    receipt: row.receipt
-  }
+function triggerHash(trigger: BotTrigger): string {
+  return createHash('sha256').update(JSON.stringify(trigger)).digest('hex')
 }
 
 /**
@@ -162,12 +64,24 @@ export class BotDeliveryStore {
    * that source moved on. A duplicate occurrence changes nothing.
    */
   intake(input: BotDeliveryIntake, commitSource?: () => boolean): BotDeliveryIntakeResult {
+    const hash = triggerHash(input.trigger)
     return this.database.write((db) => {
+      const prior = db
+        .prepare('SELECT input_hash FROM bot_deliveries WHERE bot_id = ? AND occurrence_key = ?')
+        .get(input.botId, input.occurrenceKey)
+      if (prior !== undefined) {
+        return Reflect.get(Object(prior), 'input_hash') === hash ? 'duplicate' : 'conflict'
+      }
       if (
+        input.source === 'deferred' &&
         db
-          .prepare('SELECT 1 FROM bot_deliveries WHERE bot_id = ? AND occurrence_key = ?')
-          .get(input.botId, input.occurrenceKey) !== undefined
+          .prepare(
+            `SELECT 1 FROM bot_deliveries WHERE bot_id = ? AND input_hash = ?
+               AND state IN (${inList(WAITING_STATES)})`
+          )
+          .get(input.botId, hash) !== undefined
       ) {
+        // a source that replays while the bot can't run finds its work already waiting
         return 'duplicate'
       }
       if (this.pendingCount(input.botId) >= BOT_DELIVERY_PENDING_MAX) {
@@ -178,9 +92,9 @@ export class BotDeliveryStore {
       }
       const at = this.now()
       db.prepare(
-        `INSERT INTO bot_deliveries (id, bot_id, occurrence_key, source, lane, trigger_json, state,
-           available_ms, deadline_ms, submission_id, created_ms, updated_ms)
-         VALUES (?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?)`
+        `INSERT INTO bot_deliveries (id, bot_id, occurrence_key, source, lane, trigger_json,
+           input_hash, state, available_ms, deadline_ms, submission_id, created_ms, updated_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, ?)`
       ).run(
         createTimeOrderedId('bdel_', at),
         input.botId,
@@ -188,6 +102,7 @@ export class BotDeliveryStore {
         input.source,
         botDeliveryLane(input.trigger, input.occurrenceKey),
         JSON.stringify(input.trigger),
+        hash,
         input.availableAt ?? at,
         input.deadlineAt ?? null,
         `bdlv_${randomUUID()}`,
@@ -199,7 +114,7 @@ export class BotDeliveryStore {
   }
 
   get(id: string): BotDeliveryRow | null {
-    return readRow(
+    return readBotDeliveryRow(
       this.database.connection().prepare('SELECT * FROM bot_deliveries WHERE id = ?').get(id)
     )
   }
@@ -232,7 +147,7 @@ export class BotDeliveryStore {
    * no other delivery holds, so one chat's turns stay in order and a held chat never blocks another.
    */
   nextReady(botId: string, now: number): BotDeliveryRow | null {
-    return readRow(
+    return readBotDeliveryRow(
       this.database
         .connection()
         .prepare(
@@ -285,7 +200,7 @@ export class BotDeliveryStore {
       )
       .all(botId)
       .flatMap((raw) => {
-        const row = readRow(raw)
+        const row = readBotDeliveryRow(raw)
         return row === null ? [] : [row]
       })
   }
@@ -300,7 +215,7 @@ export class BotDeliveryStore {
       )
       .all(owner, now)
       .flatMap((raw) => {
-        const row = readRow(raw)
+        const row = readBotDeliveryRow(raw)
         return row === null ? [] : [row]
       })
   }
@@ -315,7 +230,7 @@ export class BotDeliveryStore {
       )
       .all(limit)
       .flatMap((raw) => {
-        const row = readRow(raw)
+        const row = readBotDeliveryRow(raw)
         return row === null ? [] : [row]
       })
   }
@@ -420,6 +335,41 @@ export class BotDeliveryStore {
           .run(until, reason, this.now(), row.id, row.epoch)
       ).changes === 1
     )
+  }
+
+  /** A refusal before anything reached the agent, even after the dispatch marker: back to
+   *  waiting with the attempt given back. */
+  refuse(row: BotDeliveryRow, reason: string, until: number): boolean {
+    return (
+      this.database.write((db) =>
+        db
+          .prepare(
+            `UPDATE bot_deliveries SET state = 'retry',
+               attempts = CASE WHEN state = 'dispatching' THEN max(attempts - 1, 0) ELSE attempts END,
+               available_ms = ?, error_code = ?, session_id = NULL, operation_id = NULL,
+               lease_owner = NULL, lease_until_ms = NULL, updated_ms = ?
+             WHERE id = ? AND epoch = ? AND state IN ('leased', 'dispatching')`
+          )
+          .run(until, reason, this.now(), row.id, row.epoch)
+      ).changes === 1
+    )
+  }
+
+  /** The immutable admission an accepted delivery records, or null before it is accepted. */
+  admissionContext(id: string): BotAdmissionContext | null {
+    const row = this.get(id)
+    if (row === null || row.state !== 'accepted' || row.receipt === null) {
+      return null
+    }
+    return Object.freeze({
+      deliveryId: row.id,
+      botId: row.botId,
+      submissionId: row.submissionId,
+      sessionId: row.sessionId,
+      clientMessageId: row.operationId,
+      receipt: row.receipt,
+      acceptedAt: row.updatedAt
+    })
   }
 
   /** Something an attempt might have done that nothing proves: held for reconciliation. */

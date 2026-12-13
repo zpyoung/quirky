@@ -18,7 +18,7 @@ the first scheduler pass after launch or wake (every 60 seconds), Quirky takes i
 | Wait or reminder | `wait:<waitId>` | Fires once, however late. |
 | Check-back | `check-back:<itemId>:<waitingSince>` | Fires once per waiting period. |
 | Slack or Gmail | `channel:<bindingId>:<eventId>` | Each provider event once; the provider dedupe receipt commits with the row. |
-| Paused or deferred | `deferred:<time-ordered id>` | Kept in arrival order until the bot runs again. |
+| Paused or deferred | `deferred:<time-ordered id>` | Kept in arrival order until the bot runs again. A replay of the same trigger while one waits is a duplicate. |
 | Before this schema | `legacy:<ordinal>` | Migrated once from the old `queue:<botId>` arrays. |
 
 A paused bot keeps its due waits and schedule cursor, and its waiting rows stay where they are.
@@ -47,8 +47,12 @@ itself, and idle-chat expiry, tidy-ups and purges each run under their own error
 | `cancelled` | No longer applies, or you discarded it | Final |
 
 An admission refusal, such as Mercury's `unattended-unmetered`, keeps the row waiting for 15 minutes
-without spending an attempt or a wake, and is logged once per reason. The wake allowance
-(`bot_usage.wakes` and the item's rewakes) is charged once, in the same write as the receipt.
+without spending an attempt or a wake, and is logged once per reason. So does a refusal from the
+profile's one-turn gate (`mercury-turn-busy`), which gives back the attempt it had started. Unattended
+work on a Mercury bot also waits whenever no budget port is wired (`unmetered`): metering fails
+closed. The wake allowance (`bot_usage.wakes` and the item's rewakes) is charged once, in the same
+write as the receipt. Taking in an occurrence key again with a different trigger is refused
+(`conflict`).
 
 ## Interruptions and what settles them
 
@@ -59,10 +63,13 @@ without spending an attempt or a wake, and is logged once per reason. The wake a
 | `dispatching`, no receipt saved | Asked of the host journal and, for a Mercury chat, of the owner's admission by submission id. An admission or an accepted journal row adopts the receipt. A refusal before admission, a send that never left, or no session record means retry. Anything else is `unknown`. |
 | `accepted` | Nothing. |
 
-Every attempt of one delivery is one Mercury submission. The host operation id is
-`<submission>~<attempt>` and the Mercury submission id is derived from `<submission>`. Mercury sends
-a named submission again only after the owner refused it before admission, or when it provably
-never left.
+Every attempt of one delivery is one Mercury submission. The host ledger accepts only
+`<13-digit ms>-<32 hex>` operation ids minted within a day, and replays a refused one, so an
+attempt's host id is the attempt's time plus a 32-hex identity derived from the delivery. Mercury's
+submission id is `quirky-submit-<that identity>`, the same for every attempt. A new attempt goes out
+only after proof the last one took no effect. Mercury sends a named submission again only after the
+owner refused it before admission or when it provably never left. It refuses the id with a
+different message, or while another chat of the profile holds it.
 
 Owner controls, on `bots.delivery`: **Retry** a dead delivery keeps its submission id. **Send again**
 on an unknown one is your choice of a new effect and gets a fresh id. **It ran** settles an unknown
@@ -74,8 +81,11 @@ one as delivered and charges it once. **Discard** stops one that waits or stoppe
   `commitSource` makes the producer's own change in the same write and returns false, having written
   nothing, when that source moved on.
 - Meter with `BotRuntimeDeps.deliveryBudget`. `reserve(row)` may refuse, with an optional
-  `retryAt`, and costs no attempt. `commit(row, receipt)` runs inside the receipt's write.
-  `release(row)` runs when nothing was sent.
+  `retryAt`, and costs no attempt. `commit(admission)` runs inside the receipt's write with the
+  frozen `BotAdmissionContext` (delivery, bot, submission, session, host message id, receipt) and
+  charges nothing: provider cost is metered per request. `release(row)` runs only when the delivery
+  provably sent nothing, and is keyed by `row.id`. An uncertain outcome keeps its hold.
+- The bots store is at schema 8; the next migration is 9.
 - Admission stays `mercuryAdmitsTrigger`. Unattended work on a Mercury bot is refused in production
   until metered admission replaces that refusal; the tests use a test-only subclass, not a flag.
 - Read receipts from `deliveries.get(id).receipt`: `host` (journal id), `mercury` (admission id,
