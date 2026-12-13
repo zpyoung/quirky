@@ -1,17 +1,24 @@
-// Quirky's tool bridge against real Mercury owners and a deterministic loopback model. The pinned,
-// qualified build binds no MCP session, so against it Quirky must offer no tool at all. The
-// protocol cases run only against the paired mcp-session-binding-v1 build CI names by digest.
-// Only the no-secret CI job sets these variables; elsewhere both suites skip.
+// Quirky's tool bridge against real Mercury owners and a deterministic loopback model. The protocol
+// cases run through the runtime manager on the build CI names in MERCURY_REAL_GATEWAY_PIN, which
+// has all nine refusals and binds MCP sessions. Older pinned builds lack refusals, so the manager
+// refuses them; they run directly here only to show a chat on them gets no tool. Only the
+// no-secret CI job sets these variables; elsewhere every suite skips.
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import type { AvatarFloorOutcome } from '../avatar/avatar-floor-hold'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
+import {
+  PIN,
+  readGatewayBuildPin,
+  type MercuryGatewayBuildPin
+} from '../mercury/__fixtures__/mercury-real-gateway-inputs'
 import type { MercuryChatBinder } from '../mercury/mercury-chat-contract'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { mercuryDigest, mercuryPolicyDocument } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
@@ -19,9 +26,16 @@ import {
   mercuryProfileKey,
   mercuryProfilePaths
 } from '../mercury/mercury-profile-store'
+import type * as MercuryProfilesHost from '../mercury/mercury-profiles-host'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stream-options'
+import { markMercuryOwnerSend } from '../runtime/rpc/methods/mercury-owner-send-origin'
+import { MercuryRuntimeUnavailableError } from '../mercury/mercury-runtime-manager'
+import { resolveRpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
+import { mercuryIncompatibilityText } from '../../shared/mercury-runtime'
 import {
-  PINNED_GATEWAY_SHA256,
+  managerVerdict,
+  startDirectOwner,
   startRealOwner,
   until,
   type RealOwnerHarness
@@ -35,8 +49,12 @@ import {
 import { MercuryMcpBridge } from './mercury-mcp-bridge'
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
-import { planMercuryToolBind, type MercuryToolBindDeps } from './mercury-tool-binder'
-import { MercuryToolBindings } from './mercury-tool-bindings'
+import {
+  mercuryOwnerBindsToolSessions,
+  planMercuryToolBind,
+  type MercuryToolBindDeps
+} from './mercury-tool-binder'
+import { MercuryToolBindings, type MercuryToolBinding } from './mercury-tool-bindings'
 import {
   mercuryToolCatalog,
   mercuryToolGrant,
@@ -45,9 +63,26 @@ import {
 import type { MercuryToolScope } from './mercury-tool-contract'
 import { MercuryToolTurns } from './mercury-tool-turns'
 
-const PINNED = process.env.MERCURY_REAL_GATEWAY
-const PAIRED = process.env.MERCURY_PAIRED_GATEWAY
-const PAIRED_SHA256 = process.env.MERCURY_PAIRED_GATEWAY_SHA256
+// owner marks are made only on a host that runs Mercury profiles; this suite is that host
+vi.mock('../mercury/mercury-profiles-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof MercuryProfilesHost>()),
+  getMercuryProfiles: () => ({ quirkyProfileId: 'ci' })
+}))
+
+/** What your paired phone's socket stamps on the send that starts a turn. */
+const PHONE: RpcDispatchStreamingOptions = {
+  pairedDeviceId: 'phone-1',
+  clientKind: 'mobile',
+  callerScope: { kind: 'mobile' }
+}
+/** A script on the host: its sends are never marked yours. */
+const LOCAL_CLI: RpcDispatchStreamingOptions = {}
+
+const COMBINED = process.env.MERCURY_REAL_GATEWAY ?? ''
+const LEGACY = process.env.MERCURY_LEGACY_GATEWAY ?? ''
+const PAIRED = process.env.MERCURY_PAIRED_GATEWAY ?? ''
+const LEGACY_PIN = readGatewayBuildPin('qualified-unsigned-gateway.json')
+const PAIRED_PIN = readGatewayBuildPin('paired-session-binding-gateway.json')
 const ON_MAC = process.platform === 'darwin'
 const ref = (quirkyProfileId: string) =>
   ({ executionHostId: 'ci', quirkyProfileId, role: 'avatar' }) as const
@@ -58,6 +93,17 @@ type ToolStack = ReturnType<typeof toolStack>
 function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   const turns = new MercuryToolTurns()
   const bindings = new MercuryToolBindings()
+  // the last capability registered for each chat, so a case can call the bridge as that binding
+  const registered = new Map<string, { capability: string; binding: MercuryToolBinding }>()
+  const register = bindings.register.bind(bindings)
+  bindings.register = (capability, binding) => {
+    const ok = register(capability, binding)
+    if (ok) {
+      registered.set(binding.chatKey, { capability, binding })
+    }
+    return ok
+  }
+  const lastTurns = new Map<string, string>()
   const gateCalls: string[] = []
   const holds: ((outcome: AvatarFloorOutcome) => void)[] = []
   const writes: string[] = []
@@ -100,7 +146,7 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   const tools: MercuryBridgeTool[] = mercuryToolCatalog('avatar', {
     gate: {
       invoke: async (sessionId, call) => {
-        gateCalls.push(`${sessionId}:${call.verb}`)
+        gateCalls.push(`${sessionId}:${call.verb}${call.host === undefined ? '' : `@${call.host}`}`)
         return { result: { who: sessionId, verb: call.verb } }
       }
     },
@@ -142,6 +188,8 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   return {
     turns,
     bindings,
+    registered,
+    lastTurns,
     bridge,
     tools,
     store,
@@ -153,21 +201,33 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   }
 }
 
-/** One turn Quirky dispatched on `chat`, answering any native prompt once, as transport only. */
+/**
+ * One turn Quirky dispatched on `chat` as sent from `from`, answering any native prompt once, as
+ * transport only. The send is marked and its mark taken the way the RPC handler and adapter do.
+ */
 async function dispatch(
   stack: ToolStack,
   chatKey: string,
   chat: MercuryChat,
-  text: string
+  text: string,
+  from: RpcDispatchStreamingOptions = PHONE
 ): Promise<string> {
   const answered = new Set<string>()
   const before = chat.admissions().length
+  const clientMessageId = randomUUID()
+  markMercuryOwnerSend(
+    { caller: resolveRpcCallerIdentity(from), clientKind: from.clientKind },
+    clientMessageId
+  )
+  const origin = mercuryDispatchOrigins.take(clientMessageId)
   const done = stack.turns.submitting(chatKey)
   try {
     const sent = await chat.submit(text)
-    if (sent.state === 'admitted') {
-      stack.turns.admit(chatKey, sent.receipt.admissionId)
+    if (sent.state !== 'admitted') {
+      return JSON.stringify({ refusedSend: sent.state })
     }
+    stack.turns.admit(chatKey, sent.receipt.admissionId, origin)
+    stack.lastTurns.set(chatKey, sent.receipt.admissionId)
   } finally {
     done()
   }
@@ -187,8 +247,46 @@ async function dispatch(
   return JSON.stringify(chat.rows().map((row) => row.body))
 }
 
-/** Owners of `binary` with Quirky's tool stack; `open` attaches one chat on its own profile. */
-function realOwners(binary: string, sha256: string | undefined) {
+/** A plain MCP client at the bridge, sending `headers` the way the bound owner would. */
+async function rawBridge(endpointPath: string, headers: Record<string, string>) {
+  const endpoint: unknown = JSON.parse(await readFile(endpointPath, 'utf8'))
+  const url = String(Reflect.get(Object(endpoint), 'url'))
+  const token = String(Reflect.get(Object(endpoint), 'token'))
+  let session: string | null = null
+  let id = 0
+  const post = async (method: string, params: unknown, extra: Record<string, string> = {}) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...headers,
+        ...(session === null ? {} : { 'mcp-session-id': session }),
+        ...extra
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: (id += 1), method, params })
+    })
+    if (method === 'initialize') {
+      session = response.headers.get('mcp-session-id')
+    }
+    return response.headers.get('content-type') === 'application/json'
+      ? response.json()
+      : response.status
+  }
+  await post('initialize', { protocolVersion: '2025-06-18' })
+  return {
+    /** The JSON a tool call's text block carries. */
+    call: async (name: string, args: unknown, turn: Record<string, string>) => {
+      const reply: unknown = await post('tools/call', { name, arguments: args }, turn)
+      const content: unknown = Reflect.get(Object(Reflect.get(Object(reply), 'result')), 'content')
+      const text: unknown = Array.isArray(content) ? Reflect.get(Object(content[0]), 'text') : null
+      return typeof text === 'string' ? JSON.parse(text) : reply
+    }
+  }
+}
+
+/** Owners `start` runs with Quirky's tool stack; `open` attaches one chat on its own profile. */
+function realOwners(start: (model: FakeMercuryModel) => Promise<RealOwnerHarness>) {
   const model = new FakeMercuryModel()
   const scopes = new Map<string, MercuryToolScope>()
   let harness: RealOwnerHarness | null = null
@@ -197,7 +295,7 @@ function realOwners(binary: string, sha256: string | undefined) {
   beforeAll(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     await model.listen()
-    harness = await startRealOwner(binary, model, sha256 ?? PINNED_GATEWAY_SHA256)
+    harness = await start(model)
     stack = toolStack(harness.root, scopes)
     await stack.bridge.start()
   }, 180_000)
@@ -236,15 +334,34 @@ function realOwners(binary: string, sha256: string | undefined) {
   return { model, started, open }
 }
 
-describe.skipIf(!PINNED || !ON_MAC)(
-  'Quirky tools on the pinned owner, which binds no MCP session',
-  () => {
-    const run = realOwners(PINNED ?? '', undefined)
+/** The manager refuses a build that leaves capabilities on before it launches anything. */
+async function expectRefusedByManager(binary: string, pin: MercuryGatewayBuildPin): Promise<void> {
+  const verdict = await managerVerdict(binary, pin, new FakeMercuryModel())
+  expect(verdict.missingRefusals).not.toEqual([])
+  expect(verdict.outcome).toBeInstanceOf(MercuryRuntimeUnavailableError)
+  expect(verdict.outcome).toMatchObject({
+    reason: 'refused-capabilities',
+    message: mercuryIncompatibilityText('refused-capabilities')
+  })
+  expect(verdict.launchChecks).toBe(0)
+}
 
-    it('binds the empty grant, writes no endpoint and never reaches the bridge', async () => {
+describe.skipIf(LEGACY === '' || !ON_MAC)(
+  `Quirky tools on the older ${LEGACY_PIN.generation} owner, which binds no MCP session`,
+  () => {
+    const run = realOwners((model) => startDirectOwner(LEGACY, LEGACY_PIN, model))
+
+    it('is refused by the manager before any launch', async () => {
+      await expectRefusedByManager(LEGACY, LEGACY_PIN)
+    }, 120_000)
+
+    it('run directly, binds the empty grant, writes no endpoint and never reaches the bridge', async () => {
       const { chat, chatKey } = await run.open('real-tools', 'propose')
       const { harness, stack } = run.started()
       expect(chat.status.state).toBe('attached')
+      const [runtime] = harness.runtimes
+      expect(runtime?.mcpSessionBinding).toBeNull()
+      expect(runtime && mercuryOwnerBindsToolSessions(runtime)).toBe(false)
       const paths = mercuryProfilePaths(harness.mercuryRoot, mercuryProfileKey(ref('real-tools')))
       expect(existsSync(join(paths.dataDir, MERCURY_MCP_ENDPOINT_FILE))).toBe(false)
       run.model.scriptToolCall('mcp-read', 'mcp__quirky_read_status_get', { args: {} })
@@ -252,7 +369,7 @@ describe.skipIf(!PINNED || !ON_MAC)(
       expect(stack.gateCalls).toEqual([])
     }, 180_000)
 
-    it('refuses a bind that carries an MCP session the owner cannot prove', async () => {
+    it('run directly, refuses a bind that carries an MCP session the owner cannot prove', async () => {
       const { harness, stack } = run.started()
       const forced: MercuryChatBinder = async ({ ref: profileRef, chatKey, sessionId, live }) => {
         const profileKey = mercuryProfileKey(profileRef)
@@ -289,10 +406,37 @@ describe.skipIf(!PINNED || !ON_MAC)(
   }
 )
 
-describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
-  'Quirky tools on the paired mcp-session-binding-v1 owner',
+describe.skipIf(PAIRED === '' || !ON_MAC)(
+  `Quirky tools on the older ${PAIRED_PIN.generation} owner, which lacks refusals`,
   () => {
-    const run = realOwners(PAIRED ?? '', PAIRED_SHA256)
+    const model = new FakeMercuryModel()
+    let direct: RealOwnerHarness | null = null
+
+    beforeAll(async () => {
+      await model.listen()
+    })
+
+    afterAll(async () => {
+      await direct?.close()
+      await model.close()
+    }, 60_000)
+
+    it('is refused by the manager before any launch, though it binds MCP sessions', async () => {
+      await expectRefusedByManager(PAIRED, PAIRED_PIN)
+      direct = await startDirectOwner(PAIRED, PAIRED_PIN, model)
+      await direct.prepare(ref('paired-direct'))
+      const client = await direct.service().client(ref('paired-direct'))
+      await client.chat('paired-direct-chat', { title: 'Tools', cwd: direct.workspace })
+      const [runtime] = direct.runtimes
+      expect(runtime && mercuryOwnerBindsToolSessions(runtime)).toBe(true)
+    }, 180_000)
+  }
+)
+
+describe.skipIf(COMBINED === '' || !ON_MAC)(
+  `Quirky tools on the real ${PIN.generation} gateway, through the manager`,
+  () => {
+    const run = realOwners((model) => startRealOwner(COMBINED, model))
     let main: { chat: MercuryChat; chatKey: string } | null = null
     const opened = () => {
       if (!main) {
@@ -301,9 +445,17 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
       return main
     }
 
-    it('binds the scoped grant and proves the MCP session', async () => {
+    it('binds the scoped grant and proves the MCP session the lease negotiated', async () => {
+      expect(PIN.expect.managerLifecycle).toBe(true)
+      expect(PIN.expect.mcpSessionBinding).toBe(true)
       main = await run.open('real-tools', 'propose')
       expect(main.chat.status.state).toBe('attached')
+      const [runtime] = run.started().harness.runtimes
+      expect(runtime?.capabilities).toEqual(PIN.expect.runtimeCapabilities)
+      expect(runtime?.ignored).toEqual([])
+      expect(runtime && mercuryOwnerBindsToolSessions(runtime)).toBe(true)
+      const { stack } = run.started()
+      expect(stack.registered.get(main.chatKey)?.binding.scope).toBe('propose')
     }, 180_000)
 
     it('reads through the gate as the chat and turn Quirky dispatched', async () => {
@@ -347,6 +499,107 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
       expect(rendered).toMatch(/invalid/i)
       expect(stack.store.pending()).toHaveLength(before)
     }, 180_000)
+
+    it('lets a turn no person sent read, but never propose', async () => {
+      const { stack } = run.started()
+      const { chat, chatKey } = opened()
+      run.model.scriptToolCall('mcp-script-read', 'mcp__quirky_read_status_get', { args: {} })
+      const reads = stack.gateCalls.length
+      await dispatch(stack, chatKey, chat, '[[mq:mcp-script-read]] Read.', LOCAL_CLI)
+      expect(stack.gateCalls).toHaveLength(reads + 1)
+      run.model.scriptToolCall('mcp-script-propose', 'mcp__quirky_bot_update_propose', {
+        botId: 'b1',
+        baseRevision: mercuryBotRevision(stack.bot()),
+        name: 'From a script'
+      })
+      const holds = stack.holds.length
+      const rendered = await dispatch(
+        stack,
+        chatKey,
+        chat,
+        '[[mq:mcp-script-propose]] Rename.',
+        LOCAL_CLI
+      )
+      expect(rendered).toContain('origin_unconfirmed')
+      expect(stack.holds).toHaveLength(holds)
+      expect(stack.bot().name).not.toBe('From a script')
+    }, 240_000)
+
+    it('routes a read that names a paired host to that host, never to this one', async () => {
+      const { stack } = run.started()
+      const { chat, chatKey } = opened()
+      run.model.scriptToolCall('mcp-remote', 'mcp__quirky_read_worktree_list', {
+        args: {},
+        host: 'runtime:build-box'
+      })
+      await dispatch(stack, chatKey, chat, '[[mq:mcp-remote]] List the build box worktrees.')
+      expect(stack.gateCalls.at(-1)).toBe(`${chatKey}:worktree.list@runtime:build-box`)
+    }, 180_000)
+
+    it('refuses an ended turn and a replayed call at the bridge the owner bound', async () => {
+      const { harness, stack } = run.started()
+      const { chatKey } = opened()
+      const bound = stack.registered.get(chatKey)
+      const ended = stack.lastTurns.get(chatKey)
+      if (!bound || !ended) {
+        throw new Error('the bound chat ran no turn')
+      }
+      const profileKey = mercuryProfileKey(ref('real-tools'))
+      const bridge = await rawBridge(
+        join(
+          mercuryProfilePaths(harness.mercuryRoot, profileKey).dataDir,
+          MERCURY_MCP_ENDPOINT_FILE
+        ),
+        {
+          'mercury-session': bound.binding.mercurySessionId,
+          'mercury-policy-digest': bound.binding.policyDigest,
+          'mercury-session-capability': bound.capability
+        }
+      )
+      const turn = (turnId: string, callId = randomBytes(16).toString('hex')) => ({
+        'mercury-turn': turnId,
+        'mercury-call': callId,
+        'mercury-call-origin': 'interactive'
+      })
+      const reads = stack.gateCalls.length
+      stack.turns.end(chatKey, ended)
+      expect(await bridge.call('quirky_read_status_get', { args: {} }, turn(ended))).toMatchObject({
+        ok: false,
+        error: { code: 'no_turn' }
+      })
+      stack.turns.admit(chatKey, 'turn-replayed', { kind: 'owner' })
+      const once = turn('turn-replayed')
+      expect(await bridge.call('quirky_read_status_get', { args: {} }, once)).toMatchObject({
+        ok: true
+      })
+      expect(await bridge.call('quirky_read_status_get', { args: {} }, once)).toMatchObject({
+        ok: false,
+        error: { code: 'session_revoked' }
+      })
+      stack.turns.end(chatKey, 'turn-replayed')
+      expect(stack.gateCalls).toHaveLength(reads + 1)
+    }, 180_000)
+
+    it("serves nothing to an owner whose endpoint was revoked, so it can't read or propose", async () => {
+      const { stack } = run.started()
+      const revoked = await run.open('real-tools-revoked', 'propose')
+      stack.bridge.revoke(mercuryProfileKey(ref('real-tools-revoked')))
+      const reads = stack.gateCalls.length
+      const holds = stack.holds.length
+      const pending = stack.store.pending().length
+      run.model.scriptToolCall('mcp-revoked-read', 'mcp__quirky_read_status_get', { args: {} })
+      await dispatch(stack, revoked.chatKey, revoked.chat, '[[mq:mcp-revoked-read]] Read.')
+      run.model.scriptToolCall('mcp-revoked-propose', 'mcp__quirky_bot_update_propose', {
+        botId: 'b1',
+        baseRevision: mercuryBotRevision(stack.bot()),
+        name: 'Revoked'
+      })
+      await dispatch(stack, revoked.chatKey, revoked.chat, '[[mq:mcp-revoked-propose]] Rename.')
+      expect(stack.gateCalls).toHaveLength(reads)
+      expect(stack.holds).toHaveLength(holds)
+      expect(stack.store.pending()).toHaveLength(pending)
+      expect(stack.bot().name).not.toBe('Revoked')
+    }, 240_000)
 
     it('offers a read-only chat no propose tool', async () => {
       const { stack } = run.started()

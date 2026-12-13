@@ -19,7 +19,10 @@ import {
   type MercurySupervisorSession
 } from './mercury-supervisor-sessions'
 import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
-import { isAgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import {
+  isAgentSessionPreSpawnError,
+  type StructuredAgentSessionAcquireInput
+} from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 
 const BOT: MercuryProfileSlot = { quirkyProfileId: 'default', role: 'bot', botId: 'bot-1' }
 const OWNER_PID = 4321
@@ -146,5 +149,25 @@ describe('Mercury supervisor launch boundary', () => {
     // the owner serves the profile's other chats too, so recovery may never signal it
     expect(h.adapter.providerProcessShared(MERCURY_SUPERVISOR_AGENT)).toBe(true)
     expect(h.adapter.providerProcessShared('claude')).toBe(false)
+  })
+
+  it('refuses a launch on another host before touching any profile or owner', async () => {
+    const h = harness({
+      bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' } }
+    })
+    const local = input('bot-chat')
+    const remote: StructuredAgentSessionAcquireInput = {
+      ...local,
+      launch: {
+        ...local.launch,
+        location: { ...local.launch.location, executionHostId: 'runtime:build-box' }
+      }
+    }
+
+    const refusal = await h.adapter.acquire(remote).catch((error: unknown) => error)
+
+    expect(isAgentSessionPreSpawnError(refusal)).toBe(true)
+    expect(h.profiles.readiness).not.toHaveBeenCalled()
+    expect(h.client).not.toHaveBeenCalled()
   })
 })

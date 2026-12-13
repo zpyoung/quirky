@@ -111,13 +111,28 @@ if (mode === 'hang') {
                 instance_id: instanceId,
                 profile_id: profileId,
                 authority_epoch: authorityEpoch,
-                capabilities: ['session-authority-v1', 'execution-policy-v1'],
+                // the combined fork's list, plus a name no Quirky knows
+                capabilities: [
+                  'session-authority-v1',
+                  'execution-policy-v1',
+                  'mcp-session-binding-v1',
+                  'skill-transfer-v1',
+                  'memory-notes-v1',
+                  'quirky-spend-grant-v1',
+                  'future-extension-v9'
+                ],
                 authorization: {
                   contract: 'execution-policy-v1',
                   supported_versions: [1],
                   required: mode !== 'optional-policy',
                   methods: ['session.policy.bind']
-                }
+                },
+                mcp_session_binding: {
+                  contract: 'mcp-session-binding-v1',
+                  versions: [1],
+                  headers: ['Quirky-Session-Id']
+                },
+                budget: { contract: 'quirky-spend-grant-v1', mode: 'off', supported_versions: [1] }
               }
             })
           )
