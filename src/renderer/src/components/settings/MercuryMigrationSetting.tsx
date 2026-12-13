@@ -394,7 +394,7 @@ function DiagnosticsDialog({
           </DialogDescription>
         </DialogHeader>
         <pre
-          className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-[11px]"
+          className="max-h-80 overflow-auto scrollbar-sleek rounded-md bg-muted p-3 font-mono text-[11px]"
           data-testid="mercury-migration-diagnostics"
         >
           {report}

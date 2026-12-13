@@ -35,6 +35,7 @@ import {
   avatarChatAgent,
   avatarSessionEngine,
   planAvatarStart,
+  switchAvatarEngineWhenIdle,
   withEngineSession
 } from './avatar-engine-plan'
 import { AvatarSessionBriefing } from './avatar-session-briefing'
@@ -173,40 +174,24 @@ export class AvatarRuntime implements AvatarSessionPort {
     await this.asOwner(() => this.reconcile())
   }
 
-  /**
-   * You chose another engine: `write` records it once no turn runs or waits, and this chat stays
-   * readable as that engine's last one. False changed nothing. `stopRunning` stops a running turn
-   * instead of waiting for it.
-   */
+  /** You chose another engine: `write` records it once no turn runs or waits, and this chat stays
+   *  readable as that engine's last one. False changed nothing; `stopRunning` doesn't wait. */
   async switchEngineWhenIdle(write: () => void, stopRunning: boolean): Promise<boolean> {
-    const switched = await this.serialized(async () => {
-      const { sessionId, engine, status } = this.current
-      if (!stopRunning && sessionId && status !== 'down' && (await this.hasWork(sessionId))) {
-        return false
-      }
-      write()
-      if (sessionId && engine && status !== 'down') {
-        this.rememberEngineSession(engine, sessionId)
-        await this.closeSession(sessionId)
-      }
-      this.update({ status: 'down', downReason: 'disabled' })
-      return true
-    })
+    const switched = await this.serialized(() =>
+      switchAvatarEngineWhenIdle(this.current, write, stopRunning, {
+        busy: async (id) =>
+          this.turns.current() !== null || this.hostTurns.busy(await this.host(), id),
+        retire: async (engine, id) => {
+          this.rememberEngineSession(engine, id)
+          await this.closeSession(id)
+        },
+        down: () => this.update({ status: 'down', downReason: 'disabled' })
+      })
+    )
     if (switched) {
       await this.asOwner(() => this.reconcile())
     }
     return switched
-  }
-
-  private async hasWork(sessionId: string): Promise<boolean> {
-    if (
-      this.turns.current() !== null ||
-      this.hostTurns.hasQueued() ||
-      Object.keys(this.current.pendingWakes).length > 0
-    ) {
-      return true
-    }
-    return (await this.host()).isWorking(sessionId)
   }
 
   private async asOwner(run: () => Promise<void>): Promise<void> {
