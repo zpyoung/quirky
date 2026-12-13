@@ -255,6 +255,7 @@ export class PluginService {
         signal,
         next,
         workers: this.workerController,
+        logs: this.installed.logs,
         services: this.serviceController,
         panels: this.panels,
         development: this.development,

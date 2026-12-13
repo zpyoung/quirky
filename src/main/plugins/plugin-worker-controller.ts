@@ -65,6 +65,10 @@ export class PluginWorkerController {
     }
   }
 
+  pending(pluginKey: string): number {
+    return this.manager.pending(pluginKey)
+  }
+
   activationError(pluginKey: string): string | null {
     return this.activationErrors.get(pluginKey) ?? null
   }

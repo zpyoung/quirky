@@ -94,7 +94,7 @@ function p95(values: number[]) {
 test('replaces a command worker, interactive panel and healthy local service with an idle peer', async ({
   electronApp
 }) => {
-  test.setTimeout(packaged ? 1200000 : 180000)
+  test.setTimeout(1200000)
   const page = await electronApp.firstWindow({ timeout: 90000 })
   await page.waitForFunction(() => Boolean(window.api?.plugins))
   const host = await electronApp.evaluate(({ app }) => ({
@@ -173,7 +173,7 @@ test('replaces a command worker, interactive panel and healthy local service wit
     generation?: string
   }[] = []
   const failures: string[] = []
-  const total = packaged ? 100 : 3
+  const total = 100
   for (let version = 1; version <= total; version++) {
     const begin = performance.now()
     const result = await compile(root, version)
@@ -224,7 +224,16 @@ test('replaces a command worker, interactive panel and healthy local service wit
       expect((await stat(join(result.path, 'home.html'))).size).toBe(mib)
     }
   }
-  expect(failures).toHaveLength(packaged ? 20 : 1)
+  expect(failures).toHaveLength(20)
+  expect(new Set(samples.map((row) => row.generation)).size).toBe(total)
+  const transitions = await page.evaluate(
+    async (pluginKey) =>
+      (await window.api.plugins.getLogs({ pluginKey }))
+        .filter(({ line }) => line.startsWith('{"action":"reload"'))
+        .map(({ line }) => JSON.parse(line)),
+    main
+  )
+  expect(transitions).toContainEqual(expect.objectContaining({ outcome: 'rejected' }))
   for (const key of [main, peer]) {
     await page.evaluate(
       (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
@@ -248,7 +257,11 @@ test('replaces a command worker, interactive panel and healthy local service wit
     failures
   }
   if (process.env.QUIRKY_SWAP_REPORT) {
-    await writeFile(process.env.QUIRKY_SWAP_REPORT, JSON.stringify(report, null, 2))
+    await writeFile(
+      process.env.QUIRKY_SWAP_REPORT,
+      JSON.stringify({ ...report, transitions }, null, 2)
+    )
   }
+  console.log(JSON.stringify({ lastTransition: transitions.at(-1) }))
   console.log(JSON.stringify({ ...report, samples: samples.length, failures: failures.length }))
 })

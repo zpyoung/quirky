@@ -65,6 +65,10 @@ export class PluginWorkerManager {
     this.idleReapMs = options.idleReapMs ?? PLUGIN_WORKER_IDLE_REAP_MS
   }
 
+  pending(pluginKey: string): number {
+    return this.workers.get(pluginKey)?.handle.inFlightCount() ?? 0
+  }
+
   runState(pluginKey: string): PluginRunState {
     return this.supervisor.getState(pluginKey)
   }
