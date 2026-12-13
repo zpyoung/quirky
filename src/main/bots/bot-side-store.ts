@@ -57,7 +57,7 @@ const MAX_MEMORY_PROPOSALS = 100
  */
 export class BotSideStore {
   constructor(
-    protected readonly database: BotDatabase,
+    readonly database: BotDatabase,
     protected readonly now: () => number = Date.now
   ) {}
 

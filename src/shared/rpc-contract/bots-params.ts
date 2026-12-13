@@ -20,6 +20,7 @@ import {
   type BotWait
 } from '../bots/bot-types'
 import type { BotWorker } from '../bots/bot-worker'
+import type { BotDeliveryView } from '../bots/bot-delivery-types'
 
 const NonEmpty = z.string().trim().min(1)
 const Empty = z.object({}).strict()
@@ -62,6 +63,10 @@ export type BotsGetResult = {
   reviewRepositories?: BotReviewRepository[]
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
+  /** The bot's deliveries still open, and stopped ones that need you. Absent from older hosts. */
+  deliveries?: BotDeliveryView[]
+  /** The soonest Quirky will next wake the bot, or null when nothing is set. Absent from older hosts. */
+  nextWakeAt?: number | null
   homeChatId: string | null
   /** An edit to SOUL.md on disk that waits for your Apply or Discard. Absent from older hosts. */
   soulPending?: BotSoulPending | null
@@ -158,6 +163,10 @@ export const BotsSlackDisconnectParams = z
   .strict()
 export const BotsSoulSettleParams = BotId.extend({ hash: z.string().regex(/^[0-9a-f]{64}$/) })
 export const BotsTidyNowParams = BotId
+export const BotsDeliveryParams = BotId.extend({
+  deliveryId: z.string().min(1).max(128),
+  action: z.enum(['retry', 'discard', 'confirm'])
+})
 export const BotsHomeChatParams = BotId
 export type BotsHomeChatResult = { sessionId: string; tabId: string | null; worktreeId: string }
 export type BotsOkResult = { ok: boolean; result?: string }

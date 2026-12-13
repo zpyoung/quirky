@@ -4,7 +4,9 @@ import {
   type BotDefinition,
   type BotItem
 } from '../../shared/bots/bot-types'
+import type { BotChat } from '../../shared/bots/bot-types'
 import type { BotRuntimeDeps } from './bot-chats'
+import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotStore } from './bot-store'
 
 /**
@@ -88,4 +90,39 @@ export function resumeBotItem(store: BotStore, itemId: string, now: () => number
   store.saveItem(resumed)
   store.addActivity(item.id, 'status', 'Resumed with fresh limits')
   return resumed
+}
+
+/**
+ * Counts a finished turn against the bot's usage and against the turn cap of the item the chat
+ * carries, pausing the item at the cap. A chat whose session moved on counts only usage.
+ */
+export async function countBotItemTurn(
+  deps: BotRuntimeDeps,
+  chat: BotChat,
+  sessionId: string,
+  now: () => number
+): Promise<void> {
+  deps.store.addUsage(chat.botId, { turns: 1 })
+  const current = deps.store.getChat(chat.id)
+  if (current === null || current.sessionId !== sessionId) {
+    return
+  }
+  deps.store.saveChat({ ...current, lastActiveAt: now() })
+  const bot = deps.store.getBot(chat.botId)
+  const itemId = current.itemId ?? null
+  const item = itemId === null ? null : deps.store.getItem(itemId)
+  if (
+    bot === null ||
+    item === null ||
+    item.cappedAt !== null ||
+    !BOT_OPEN_ITEM_STATUSES.includes(item.status) ||
+    (current.kind === 'review' && !reviewItemIsEnrolled(deps, bot, item))
+  ) {
+    return
+  }
+  const counted: BotItem = { ...item, turns: item.turns + 1, updatedAt: now() }
+  deps.store.saveItem(counted)
+  if (counted.turns >= BOT_ITEM_TURN_CAP) {
+    await capBotItem(deps, bot, counted, 'turns', now)
+  }
 }

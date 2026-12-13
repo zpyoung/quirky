@@ -30,6 +30,8 @@ import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
+import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
+import { mercurySubmissionIdFor } from './mercury-supervisor-receipts'
 import type { MercurySupervisorSession } from './mercury-supervisor-sessions'
 import {
   MercuryRowRevisions,
@@ -201,7 +203,10 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     }
     live.admitting += 1
     try {
-      const outcome = await live.chat.submit(text, { spend })
+      const outcome = await live.chat.submit(text, {
+        submissionId: mercurySubmissionIdFor(input.clientMessageId),
+        spend
+      })
       if (outcome.state === 'rejected') {
         closeWindow()
         return rejected(outcome.reason)
@@ -234,6 +239,29 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         this.apply(live, live.held.splice(0))
       }
     }
+  }
+
+  /** Mercury's record of one send, by the host message id it went out under; it reads the
+   *  profile's recorded sessions after they reconciled, and starts no chat. */
+  async admission(
+    sessionId: string,
+    clientMessageId: string
+  ): Promise<MercuryStoredAdmission | null> {
+    const submissionId = mercurySubmissionIdFor(clientMessageId)
+    const live = this.sessions.get(sessionId)
+    if (live && !live.closed) {
+      return live.chat.admissions().find((entry) => entry.submissionId === submissionId) ?? null
+    }
+    const session = this.deps.resolveSession(sessionId)
+    const profiles = this.deps.profiles()
+    if (!session || !profiles) {
+      return null
+    }
+    const client = await this.deps
+      .sessions()
+      .client(profiles.ref(session.slot), emptyMercuryPolicyGrant(session.slot.role))
+    const admissions = await client.recordedAdmissions(sessionId)
+    return admissions.find((entry) => entry.submissionId === submissionId) ?? null
   }
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {

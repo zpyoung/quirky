@@ -242,6 +242,15 @@ export function revokeBotGmailRecipient(ruleId: string): Promise<unknown> {
   return mutate('avatar.ruleRemove', { ruleId })
 }
 
+/** Your decision on a delivery that stopped or waits; the host refuses one that changed. */
+export function decideBotDelivery(
+  botId: string,
+  deliveryId: string,
+  action: 'retry' | 'discard' | 'confirm'
+): Promise<unknown> {
+  return mutate('bots.delivery', { botId, deliveryId, action })
+}
+
 export function tidyBotNow(botId: string): Promise<{ ok: boolean; result?: string }> {
   return mutate('bots.tidyNow', { botId })
 }

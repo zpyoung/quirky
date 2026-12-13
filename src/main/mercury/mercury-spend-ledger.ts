@@ -294,7 +294,18 @@ export class MercurySpendLedger {
           'INSERT INTO spend_grants (grant_hash, profile_key, launch_id, holder, actor, role, trigger, ' +
             'session_id, submission_id, admission_id, assignment_id, parent_grant_hash, cap_micros, model, ' +
             "price_version, state, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'open', ?) " +
-            'ON CONFLICT (profile_key, session_id, submission_id) DO NOTHING'
+            // a send that never reached an admission or a call may be granted again, so a resend
+            // of the same submission works; once either happened, its one allowance stands
+            'ON CONFLICT (profile_key, session_id, submission_id) DO UPDATE SET ' +
+            'grant_hash = excluded.grant_hash, launch_id = excluded.launch_id, holder = excluded.holder, ' +
+            'actor = excluded.actor, role = excluded.role, trigger = excluded.trigger, ' +
+            'assignment_id = excluded.assignment_id, parent_grant_hash = excluded.parent_grant_hash, ' +
+            'cap_micros = excluded.cap_micros, model = excluded.model, ' +
+            "price_version = excluded.price_version, state = 'open', created_ms = excluded.created_ms, " +
+            'closed_ms = NULL WHERE spend_grants.admission_id IS NULL AND NOT EXISTS ' +
+            '(SELECT 1 FROM spend_attempts WHERE spend_attempts.grant_hash = spend_grants.grant_hash) ' +
+            'AND NOT EXISTS (SELECT 1 FROM spend_grants AS child ' +
+            'WHERE child.parent_grant_hash = spend_grants.grant_hash)'
         )
         .run(
           grantHash,
@@ -313,7 +324,6 @@ export class MercurySpendLedger {
           this.current.version,
           this.now()
         )
-      // a submission is granted once; a resend after a lost reply never mints a second allowance
       if (Number(result.changes) === 0) {
         return { refused: 'attribution-mismatch' }
       }

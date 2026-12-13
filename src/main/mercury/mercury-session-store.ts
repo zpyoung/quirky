@@ -93,10 +93,15 @@ export function mercuryTextDigest(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
-/** A submission's record before it is sent, so a lost answer still leaves its identity. */
-export function newMercuryAdmission(text: string, now: number): MercuryStoredAdmission {
+/** A submission's record before it is sent, so a lost answer still leaves its identity. A caller
+ *  that names `submissionId` keeps one identity across its own retries. */
+export function newMercuryAdmission(
+  text: string,
+  now: number,
+  submissionId = `quirky-submit-${randomUUID()}`
+): MercuryStoredAdmission {
   return {
-    submissionId: `quirky-submit-${randomUUID()}`,
+    submissionId,
     textDigest: mercuryTextDigest(text),
     admissionId: null,
     state: 'submitting',

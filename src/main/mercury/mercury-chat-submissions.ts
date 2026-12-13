@@ -40,6 +40,10 @@ const PRE_ADMISSION_REFUSALS = new Set([
   'revision_conflict',
   'session_busy',
   'shutdown',
+  'spend_grant_invalid',
+  'spend_grant_not_allowed',
+  'spend_grant_required',
+  'spend_grant_unsupported',
   'stale_route',
   'unsupported_capability',
   'unsupported_control'
@@ -104,9 +108,12 @@ export class MercuryChatSubmissions {
     }
   }
 
+  /** Sends `text` once. A named `submissionId` the chat already holds is never sent again while it
+   *  might have been admitted: it answers from its record, and goes out again under the same id
+   *  only after the owner refused it before admission. */
   async submit(
     text: string,
-    options: { queue?: boolean; spend?: MercurySubmissionSpend } = {}
+    options: { queue?: boolean; submissionId?: string; spend?: MercurySubmissionSpend } = {}
   ): Promise<MercurySubmitOutcome> {
     if (Buffer.byteLength(text, 'utf8') > MERCURY_MAX_PROMPT_BYTES) {
       throw new Error('That message is larger than Mercury accepts.')
@@ -115,7 +122,16 @@ export class MercuryChatSubmissions {
     this.chat.attached()
     const { record, host } = this.chat
     const queue = options.queue ?? record.admissions.some((entry) => isActiveAdmission(entry.state))
-    const admission = newMercuryAdmission(text, host.now())
+    const prior = options.submissionId
+      ? record.admissions.find((entry) => entry.submissionId === options.submissionId)
+      : undefined
+    if (prior && !provablyUnsent(prior)) {
+      return this.answerFromRecord(prior)
+    }
+    if (prior) {
+      record.admissions.splice(record.admissions.indexOf(prior), 1)
+    }
+    const admission = newMercuryAdmission(text, host.now(), options.submissionId)
     record.admissions.push(admission)
     this.unsentTexts.set(admission.submissionId, text)
     if (options.spend) {
@@ -125,6 +141,31 @@ export class MercuryChatSubmissions {
     await this.chat.save()
     host.onSettlementChanged()
     return this.send(admission, text, queue)
+  }
+
+  private answerFromRecord(admission: MercuryStoredAdmission): MercurySubmitOutcome {
+    const { submissionId } = admission
+    const receipt = this.receipts.get(submissionId)
+    if (admission.admissionId && receipt) {
+      return { state: 'admitted', submissionId, receipt }
+    }
+    if (admission.admissionId) {
+      return {
+        state: 'admitted',
+        submissionId,
+        receipt: {
+          admissionId: admission.admissionId,
+          status: admission.state === 'submitting' ? 'queued' : admission.state,
+          outcome: admission.outcome,
+          executionGeneration: admission.executionGeneration ?? 0,
+          authorityEpoch: admission.authorityEpoch ?? 0,
+          sequence: null,
+          resultText: null,
+          unknownExecution: false
+        }
+      }
+    }
+    return { state: 'unconfirmed', submissionId }
   }
 
   /** Asks the owner again about an unanswered send. It goes out only if it never left this
@@ -429,6 +470,15 @@ function pendingRows(value: Record<string, unknown>): Record<string, unknown>[] 
   return (Array.isArray(value.pending) ? value.pending : []).filter(
     (row): row is Record<string, unknown> =>
       isRecord(row) && typeof row.submission_id === 'string' && typeof row.admission_id === 'string'
+  )
+}
+
+/** A settled send the owner holds nothing for: refused before admission, or never sent at all. */
+function provablyUnsent(admission: MercuryStoredAdmission): boolean {
+  return (
+    admission.state === 'terminal' &&
+    admission.admissionId === null &&
+    ((admission.outcome ?? '').startsWith('rejected:') || admission.outcome === 'not_sent')
   )
 }
 

@@ -173,7 +173,12 @@ describe('MercurySpendLedger', () => {
 
     expect(ledger.mintGrant({ ...grantRequest(), ...request })).toEqual({ refused: 'no-limit' })
     ledger.setLimit({ scope: 'profile', profileKey: 'profile-a' }, 'week', 1_000_000, null)
+    const lost = mint(ledger, request)
+    // a resend that never reached the owner is granted again, and the first grant is gone
     const token = mint(ledger, request)
+    expect(ledger.reserve(attempt(lost))).toEqual({ ok: false, reason: 'grant-unknown' })
+    expect(ledger.reserve(attempt(token)).ok).toBe(true)
+    // once a call spent under it, the send's one allowance stands
     expect(ledger.mintGrant({ ...grantRequest(), ...request })).toEqual({
       refused: 'attribution-mismatch'
     })
