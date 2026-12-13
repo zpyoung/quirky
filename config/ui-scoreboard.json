@@ -41,6 +41,16 @@
       "runId": 49074391054,
       "specs": ["tests/e2e/bot-deliveries-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-assignments",
+      "sourceSha": "c3e3b5c5338e3034f1a38876b2403d361dd18ac4",
+      "runId": 49090459708,
+      "specs": [
+        "tests/e2e/bot-assignments-settings.spec.ts",
+        "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
