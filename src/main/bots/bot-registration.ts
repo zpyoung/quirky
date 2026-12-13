@@ -43,6 +43,8 @@ import { BotReviewChannel } from './channels/review-channel'
 import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
+import { deliverBotOccurrence } from './bot-delivery-occurrence'
+import { bindMercuryBotIntake } from '../mercury-supervisor/mercury-supervisor-chat-intake'
 import {
   botMercuryDeliveryBudget,
   botMercuryPort,
@@ -239,6 +241,13 @@ export function startBots(
     closeChat: (sessionId) => launcher.close(sessionId),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
+  bindMercuryBotIntake({
+    chatBySession: (sessionId) => botStore.chatBySession(sessionId),
+    getBot: (botId) => botStore.getBot(botId),
+    engine: (botId) => mercuryPort.engine(botId),
+    admits: (trigger) => botRuntime.admits(trigger, false),
+    deliver: (occurrence) => deliverBotOccurrence(botRuntime, occurrence)
+  })
   const prs = createBotPRServices(runtime, store, botRuntime, warn)
   const workerAsks = new BotWorkerAsks({
     bots: botRuntime,
@@ -385,6 +394,7 @@ export function startBots(
     asks?.dispose()
     workerAsks.dispose()
     bindBotWorkerAsks(null)
+    bindMercuryBotIntake(null)
     stopCompletions?.()
     bindBotLaunch(null)
     setBotSessionIdentity(null)

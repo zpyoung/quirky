@@ -78,10 +78,15 @@ and refuses any message without one. Nothing a renderer, phone or model sends ca
 Unattended work on a profile whose owner can't meter, isn't opted in or has no limit stays
 refused, as it always has.
 
+A message the avatar (or a bot through it) addresses to a Mercury chat isn't sent into it
+directly. Main looks the session up in the bot store (`mercury-supervisor-chat-intake.ts`). Only
+a bot's current ordinary chat on a Mercury engine takes it, as an `avatar` delivery through that
+bot's durable intake, keyed by the sender's operation id. It is metered like any other bot work.
+The avatar's own session, a tidy-up, a review or channel chat, a session a reset retired, and a
+profile that can't spend without you all refuse it at once, with the reason.
+
 ## Not wired yet
 
-- Messages the avatar sends into other chats carry no mark. A Mercury chat refuses them, because
-  nothing says which profile should pay.
 - Paid internal routes such as memory capture and embeddings stay off. They have no grant, and a
   metering owner refuses them locally.
 
@@ -90,7 +95,7 @@ refused, as it always has.
 Fake-provider cases are in `mercury-spend-ledger.test.ts` (rollover, price change, two processes on
 one file, limits you reviewed, unattended without a limit, your turn beside Quirky's work),
 `mercury-supervisor-dispatch-spend.test.ts` (unmarked, replayed and misdirected messages, queued
-hand-offs), `mercury-messages-relay-spend.test.ts`
+hand-offs), `mercury-supervisor-chat-intake.test.ts` (messages into bot chats, allowed and refused), `mercury-messages-relay-spend.test.ts`
 (the race for a last allowance, a parent cap, a restart mid-stream, duplicate usage, missing usage,
 unbounded requests, credit exhaustion, no secrets kept) and `mercury-spend-gate.test.ts`. Settings
 is covered by `tests/e2e/mercury-spend-settings.spec.ts`.

@@ -40,7 +40,7 @@ export class LedgerSpendGate implements MercurySpendGate {
   /** At most one per profile: a grant-less call names its profile but not its turn. */
   private readonly turns = new Map<string, OpenTurn>()
 
-  constructor(private readonly ledger: MercurySpendLedger) {}
+  constructor(readonly ledger: MercurySpendLedger) {}
 
   /**
    * Opens the profile's one window for a turn you sent to an owner that can't name its calls; the
