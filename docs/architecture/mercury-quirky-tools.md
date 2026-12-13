@@ -51,9 +51,42 @@ The rules for a new resource:
 - `payload` must be canonical JSON: strings, booleans, integers, arrays and objects.
 - `apply` calls the service the owner's own UI calls, and checks the revision and the permission inside that service's write, not before an await.
 
+## Pipelines, settings, bots and automations
+
+These are the Avatar's resources from #1002, registered through [`mercury-editing-resources.ts`](../../src/main/mercury-tools/mercury-editing-resources.ts) with the port each domain's registration binds. Bots get none of them: a bot edits only itself, through `bot_update` and `bot_instructions`.
+
+| Resource    | Reads and proposals                                                              | Kept for you                                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Pipelines   | `pipeline_list`, `pipeline_get`; create, clone, edit, archive and unarchive      | New gate or skip commands (`executable_trust`). Dropping or archiving the only default for an issue kind without a `replacementId` |
+| Settings    | `settings_get`; `settings_update` on the keys the Avatar's `settings.set` allows | Every other key, including any that holds a secret, a command or a permission (`sensitive_field`)                                  |
+| Bots        | `bot_create`, `bot_schedule`, `bot_assign`                                       | Model, review repository, template, external channels and credentials. A schedule always lands unconfirmed                         |
+| Automations | `automation_create`, `automation_update` on name, prompt and schedule            | Enabling, prechecks, agent arguments and launch overrides. A new automation is created paused                                      |
+
+Each write checks its revision inside the domain's own write:
+
+- **Pipelines** go through `PipelineStore.writeAt`, `archiveAt` and `unarchiveAt`, which compare the file's revision inside the store's serialized queue. Archived pipelines move to `pipelines/.archive/`, which the library listing and watcher ignore, and an archive that names a `replacementId` writes the replacement's new defaults in the same step. A run keeps the copy of the definition it started with, so no proposal changes a running workstream. `pipeline_get` reports which runs use the pipeline and whether their copy is still current.
+- **Settings and automation edits** read, check and save synchronously in the runtime's own update. The revision covers only the fields a proposal may change, so an unrelated edit never stales it.
+- **Bot schedules** run their guard inside `BotRuntime.proposeSchedule`, between its read and its save.
+- **Creates** pick their id at plan time (a bot id, a pipeline id, an automation `creationKey`, an assignment id), so a resumed apply finds what it already made instead of making it again.
+
+Assignments go through [`mercury-assignment-port.ts`](../../src/main/mercury-tools/mercury-assignment-port.ts), which #1005's durable store implements. Until it lands, the planned bot item is the assignment's only record.
+
+## Plans
+
+`quirky_plan_propose` turns up to 12 related proposals into one plan with one id, one approval card and a dependency order. Later items name what earlier ones create as `@key`, and an item that names a resource which already exists keeps it instead of proposing it again. That is how repository onboarding proposes only what is missing.
+
+Each item stays an ordinary proposal, applied in order through its own write boundary:
+
+- An item whose dependency didn't apply is `skipped`, and the items that don't depend on it still apply.
+- An item planned against a resource an earlier item creates applies against the revision that item left.
+- A plan Quirky stopped while applying resumes at the next start. Each operation's `recover` says whether its write already happened, so nothing is made twice.
+- `quirky_proposal_retry` and `quirky_proposal_restore` work on single items and never revert the plan's other items.
+
+Avatar settings on the desktop, and the Bots screen on the phone, show each plan and proposal: its progress, where every item landed, and the exact before and after you approved. Retry and Restore there open a new proposal, which waits for your approval like any other. Hosts advertise this history as `mercury-changes.v1`, and a client hides it on a host that doesn't.
+
 ## Verifying changes
 
-[`mercury-tools.yml`](../../.github/workflows/mercury-tools.yml) runs the bridge, proposal and catalog suites and [`mercury-tools-real-gateway.test.ts`](../../src/main/mercury-tools/mercury-tools-real-gateway.test.ts). Against the pinned `3ad08969` owner, that suite shows the chat binds the empty grant, no endpoint is written, no tool reaches the bridge, and a forced MCP session fails to bind. Its protocol cases run against the paired `mcp-session-binding-v1` build when CI sets `MERCURY_PAIRED_GATEWAY` and its digest: a proven bind, a gate read as the dispatched turn, a native approval followed by a held and then applied proposal, a stale retry, malformed model arguments, and a read-only chat with no propose tool.
+[`mercury-tools.yml`](../../.github/workflows/mercury-tools.yml) runs the bridge, proposal, catalog, plan and editing suites and [`mercury-tools-real-gateway.test.ts`](../../src/main/mercury-tools/mercury-tools-real-gateway.test.ts). Against the pinned `3ad08969` owner, that suite shows the chat binds the empty grant, no endpoint is written, no tool reaches the bridge, and a forced MCP session fails to bind. Its protocol cases run against the paired `mcp-session-binding-v1` build when CI sets `MERCURY_PAIRED_GATEWAY` and its digest: a proven bind, a gate read as the dispatched turn, a native approval followed by a held and then applied proposal, a stale retry, malformed model arguments, and a read-only chat with no propose tool.
 
 ## Known limits
 

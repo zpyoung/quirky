@@ -52,6 +52,15 @@ describe('a worker for a registered native-chat agent', () => {
     )
   })
 
+  it('refuses a chat worker or generic chat on the Mercury supervisor before anything is created', () => {
+    expect(() =>
+      decideWorkerStartMode({ params: { agent: MERCURY_SUPERVISOR_AGENT, surface: 'chat' } })
+    ).toThrow("Chat can't start here: this agent has no structured session.")
+    expect(() =>
+      decideAgentLaunchMode({ placement: { agent: MERCURY_SUPERVISOR_AGENT }, surface: 'chat' })
+    ).toThrow(/no structured session/)
+  })
+
   it('refuses a chat worker for an agent with no native chat', () => {
     expect(() => decideWorkerStartMode({ params: { agent: 'gemini', surface: 'chat' } })).toThrow(
       "Chat can't start here: this agent has no structured session."

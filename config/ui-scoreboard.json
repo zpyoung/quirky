@@ -19,6 +19,40 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "mercury-changes-settings",
+      "sourceSha": "095e707875d4e647b60908ba4909875f8c6007f8",
+      "runId": 49087206115,
+      "specs": ["tests/e2e/mercury-changes-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-profile-settings",
+      "sourceSha": "e8d01b80d5f3b1b978f033c26e910d32287aca0a",
+      "runId": 49073923227,
+      "specs": [
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-durable-deliveries",
+      "sourceSha": "a66ff01d0654c0c74e9eda2f97b491322ff330c6",
+      "runId": 49074391054,
+      "specs": ["tests/e2e/bot-deliveries-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-assignments",
+      "sourceSha": "c3e3b5c5338e3034f1a38876b2403d361dd18ac4",
+      "runId": 49090459708,
+      "specs": [
+        "tests/e2e/bot-assignments-settings.spec.ts",
+        "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-learning-settings",
       "sourceSha": "05583c14ec5e2c6524648b31b9df37d7d37a36ef",
       "runId": 49083641365,

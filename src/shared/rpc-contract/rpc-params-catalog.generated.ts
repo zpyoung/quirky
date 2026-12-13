@@ -88,6 +88,7 @@ import {
   workstreamUpdateSettingsParams
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
+import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
 import {
   MercuryLearningSetOptInParams,
   MercuryLearningSetRecallParams,
@@ -182,6 +183,7 @@ import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
+import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -232,9 +234,13 @@ import {
   AvatarSetEnabledParams
 } from './avatar-params'
 import {
+  BotsAssignParams,
+  BotsAssignmentActionParams,
+  BotsAssignmentsParams,
   BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
+  BotsDeliveryParams,
   BotsDraftCancelParams,
   BotsGmailConfigureParams,
   BotsGmailConnectParams,
@@ -548,6 +554,7 @@ import {
   RateLimit,
   WorkItem,
   WorkItemByOwnerRepo,
+  WorkItemDetails,
   WorkItemsCount,
   WorkItemsList
 } from './github-repo-work-item-params'
@@ -570,7 +577,7 @@ import {
   UpdateMrReviewers,
   UpdateMrState,
   WorkItemByPath,
-  WorkItemDetails,
+  WorkItemDetails as WorkItemDetailsOfGitlabParams,
   WorkItemsList as WorkItemsListOfGitlabParams
 } from './gitlab-params'
 import {
@@ -1039,6 +1046,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launchReplay': AgentLaunchReplay,
   'agent.send': AgentSendParams,
   'agent.wait': AgentWaitParams,
+  'agent.workerClaim': AgentWorkerClaimParams,
+  'agent.workerState': AgentWorkerControlParams,
+  'agent.workerStop': AgentWorkerControlParams,
   'agentCliUpdate.check': null,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentMention.list': AgentMentionListParams,
@@ -1176,9 +1186,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.assign': BotsAssignParams,
+  'bots.assignmentAction': BotsAssignmentActionParams,
+  'bots.assignments': BotsAssignmentsParams,
   'bots.chats': BotsChatsParams,
   'bots.create': BotsCreateParams,
   'bots.delete': BotsDeleteParams,
+  'bots.delivery': BotsDeliveryParams,
   'bots.draftCancel': BotsDraftCancelParams,
   'bots.get': BotsDeleteParams,
   'bots.gmailConfigure': BotsGmailConfigureParams,
@@ -1529,7 +1543,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.validateAccountBinding': ValidateAccountBinding,
   'github.workItem': WorkItem,
   'github.workItemByOwnerRepo': WorkItemByOwnerRepo,
-  'github.workItemDetails': WorkItem,
+  'github.workItemDetails': WorkItemDetails,
   'gitlab.addIssueComment': AddIssueComment,
   'gitlab.addMRComment': AddMRComment,
   'gitlab.addMRInlineComment': AddMRInlineComment,
@@ -1551,7 +1565,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.updateMRReviewers': UpdateMrReviewers,
   'gitlab.updateMRState': UpdateMrState,
   'gitlab.workItemByPath': WorkItemByPath,
-  'gitlab.workItemDetails': WorkItemDetails,
+  'gitlab.workItemDetails': WorkItemDetailsOfGitlabParams,
   'heimdall:command': WatcherCommandRequestSchema,
   'heimdall:detail': WatcherTargetSchema,
   'heimdall:fleet': EmptyHeimdallRequestSchema,
@@ -1706,6 +1720,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
   'mcpServers.setWorkspaces': McpServerSetWorkspaces,
   'mcpServers.update': McpServerUpdate,
+  'mercuryChanges.list': MercuryChangesListParams,
+  'mercuryChanges.restore': MercuryChangesProposalParams,
+  'mercuryChanges.retry': MercuryChangesProposalParams,
   'mercuryLearning.noteAdd': MercuryNoteAddParams,
   'mercuryLearning.noteCorrect': MercuryNoteCorrectParams,
   'mercuryLearning.noteForget': MercuryNoteForgetParams,

@@ -134,7 +134,10 @@ export const PAIRED_DESKTOP_METHODS = [
   'avatar.state',
   'avatar.thread',
   // Bots run on the Mac; the phone lists them, reads a bot's items and chats, and answers there.
+  'bots.assignmentAction',
+  'bots.assignments',
   'bots.create',
+  'bots.delivery',
   'bots.get',
   'bots.homeChat',
   'bots.item',
@@ -146,6 +149,10 @@ export const PAIRED_DESKTOP_METHODS = [
   // A Bot's or the Avatar's Mercury profile: the phone reads readiness and pauses or resumes it.
   'mercuryProfiles.list',
   'mercuryProfiles.setPaused',
+  // What Mercury proposed and what became of it; a retry or restore opens a new held proposal.
+  'mercuryChanges.list',
+  'mercuryChanges.retry',
+  'mercuryChanges.restore',
   // A Mercury bot's notes and pending skill reviews: the phone forgets a note or decides a review.
   'mercuryLearning.status',
   'mercuryLearning.notesList',

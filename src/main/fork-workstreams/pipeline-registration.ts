@@ -39,6 +39,7 @@ import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle
 import { WorkstreamPipelines } from './workstream-pipelines'
 import type { WorkstreamPorts, WorkstreamService } from './workstream-service'
 import type { OrchestratorRuntime } from './workstream-supervisor'
+import { bindMercuryPipelineTools } from '../mercury-tools/mercury-editing-resources'
 
 function createPeerCapabilityPort(runtime: QuirkyRuntimeService) {
   const hasPeerCapability = async (environmentId: string, capability: string): Promise<boolean> => {
@@ -109,6 +110,15 @@ export function registerWorkstreamPipelines(args: {
     } catch (error) {
       console.error('[pipelines] failed to notify remote clients of pipeline change', error)
     }
+  })
+
+  bindMercuryPipelineTools({
+    store: pipelineStore,
+    runs: async () =>
+      (await service.list({})).flatMap(({ id }) => {
+        const run = service.get(id).workstream.pipelineRun ?? null
+        return run === null ? [] : [{ workstreamId: id, run }]
+      })
   })
 
   const resolveLocalWorkspace = createLocalWorkspaceResolver(runtime)

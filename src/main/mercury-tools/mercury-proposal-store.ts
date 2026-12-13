@@ -4,6 +4,7 @@
 
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type { MercuryProposalActor, MercuryProposalTarget } from './mercury-tool-contract'
@@ -16,7 +17,8 @@ export const MERCURY_PROPOSAL_STATUSES = [
   'expired',
   'stale',
   'refused',
-  'failed'
+  'failed',
+  'skipped'
 ] as const
 export type MercuryProposalStatus = (typeof MERCURY_PROPOSAL_STATUSES)[number]
 
@@ -48,6 +50,42 @@ export type MercuryAppliedVersion = {
   /** The protected snapshot a restore returns to; never shown to a model. */
   rollback: Record<string, unknown>
   appliedAt: number
+}
+
+export const MERCURY_PLAN_STATUSES = [
+  'pending',
+  'applying',
+  'applied',
+  'partial',
+  'rejected',
+  'expired'
+] as const
+export type MercuryPlanStatus = (typeof MERCURY_PLAN_STATUSES)[number]
+
+/** One item of a plan: a proposal, or a resource the plan keeps because it already exists. */
+export type MercuryPlanItem = {
+  key: string
+  operation: string
+  /** Null for an item the plan keeps instead of proposing. */
+  proposalId: string | null
+  kept: MercuryProposalTarget | null
+  /** Keys of earlier items this one needs applied first. */
+  after: string[]
+}
+
+/** Proposals that share one id, one approval and a dependency order. */
+export type MercuryPlanRecord = {
+  id: string
+  createdAt: number
+  expiresAt: number
+  actor: MercuryProposalActor
+  sessionId: string
+  title: string
+  digest: string
+  items: MercuryPlanItem[]
+  display: string[]
+  status: MercuryPlanStatus
+  decidedAt: number | null
 }
 
 export type MercuryProposalAuditEvent = {
@@ -110,6 +148,36 @@ CREATE TRIGGER IF NOT EXISTS proposal_audit_no_update BEFORE UPDATE ON proposal_
   BEGIN SELECT RAISE(ABORT, 'the proposal audit is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS proposal_audit_no_delete BEFORE DELETE ON proposal_audit
   BEGIN SELECT RAISE(ABORT, 'the proposal audit is append-only'); END;
+CREATE TABLE IF NOT EXISTS proposal_plans (
+  id TEXT PRIMARY KEY,
+  created_ms INTEGER NOT NULL,
+  expires_ms INTEGER NOT NULL,
+  actor_json TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  items_json TEXT NOT NULL,
+  display_json TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS proposal_plans_immutable BEFORE UPDATE ON proposal_plans
+  BEGIN SELECT RAISE(ABORT, 'a Mercury plan is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS proposal_plans_kept BEFORE DELETE ON proposal_plans
+  BEGIN SELECT RAISE(ABORT, 'Mercury plans are kept'); END;
+CREATE TABLE IF NOT EXISTS proposal_plan_members (
+  proposal_id TEXT PRIMARY KEY,
+  plan_id TEXT NOT NULL,
+  position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS proposal_plan_members_plan ON proposal_plan_members (plan_id, position);
+CREATE TRIGGER IF NOT EXISTS proposal_plan_members_immutable BEFORE UPDATE ON proposal_plan_members
+  BEGIN SELECT RAISE(ABORT, 'a Mercury plan is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS proposal_plan_members_kept BEFORE DELETE ON proposal_plan_members
+  BEGIN SELECT RAISE(ABORT, 'Mercury plans are kept'); END;
+CREATE TABLE IF NOT EXISTS proposal_plan_state (
+  plan_id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,
+  decided_ms INTEGER NULL
+);
 `
 
 export class MercuryProposalStore {
@@ -168,12 +236,134 @@ export class MercuryProposalStore {
     return row === undefined ? null : readProposal(row)
   }
 
-  /** Every proposal in `status`, oldest first. */
+  /** Every proposal in `status` that belongs to no plan, oldest first; a plan settles its own. */
   withStatus(status: 'pending' | 'approving'): MercuryProposalRecord[] {
     return this.db
-      .prepare('SELECT * FROM proposals WHERE status = ? ORDER BY created_ms, id')
+      .prepare(
+        `SELECT * FROM proposals WHERE status = ?
+           AND id NOT IN (SELECT proposal_id FROM proposal_plan_members)
+         ORDER BY created_ms, id`
+      )
       .all(status)
       .map(readProposal)
+  }
+
+  /** The newest proposals, plan members included, for the owner's history. */
+  recent(limit: number): MercuryProposalRecord[] {
+    return this.db
+      .prepare('SELECT * FROM proposals ORDER BY created_ms DESC, id DESC LIMIT ?')
+      .all(limit)
+      .map(readProposal)
+  }
+
+  /** Applied proposals that changed one resource, newest first. */
+  appliedTo(target: MercuryProposalTarget, limit: number): MercuryProposalRecord[] {
+    return this.db
+      .prepare(
+        `SELECT * FROM proposals WHERE status = 'applied' AND target_json = ?
+         ORDER BY decided_ms DESC, id DESC LIMIT ?`
+      )
+      .all(JSON.stringify({ kind: target.kind, id: target.id }), limit)
+      .map(readProposal)
+  }
+
+  /** Writes a plan with its pending member proposals in one transaction; false on a duplicate. */
+  insertPlan(plan: MercuryPlanRecord, members: readonly MercuryProposalRecord[]): boolean {
+    try {
+      return withReentrantImmediateTransaction(this.db, () => this.writePlan(plan, members))
+    } catch (error) {
+      if (error instanceof DuplicatePlanMember) {
+        return false
+      }
+      throw error
+    }
+  }
+
+  private writePlan(plan: MercuryPlanRecord, members: readonly MercuryProposalRecord[]): boolean {
+    for (const member of members) {
+      if (!this.insert(member)) {
+        throw new DuplicatePlanMember()
+      }
+    }
+    this.db
+      .prepare(
+        `INSERT INTO proposal_plans (id, created_ms, expires_ms, actor_json, session_id, title,
+           digest, items_json, display_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        plan.id,
+        plan.createdAt,
+        plan.expiresAt,
+        JSON.stringify(plan.actor),
+        plan.sessionId,
+        plan.title,
+        plan.digest,
+        JSON.stringify(plan.items),
+        JSON.stringify(plan.display)
+      )
+    members.forEach((member, position) => {
+      this.db
+        .prepare(
+          'INSERT INTO proposal_plan_members (proposal_id, plan_id, position) VALUES (?, ?, ?)'
+        )
+        .run(member.id, plan.id, position)
+    })
+    this.db
+      .prepare(
+        `INSERT INTO proposal_plan_state (plan_id, status, decided_ms) VALUES (?, 'pending', NULL)`
+      )
+      .run(plan.id)
+    return true
+  }
+
+  plan(id: string): MercuryPlanRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT p.*, s.status AS status, s.decided_ms AS decided_ms FROM proposal_plans p
+         JOIN proposal_plan_state s ON s.plan_id = p.id WHERE p.id = ?`
+      )
+      .get(id)
+    return row === undefined ? null : readPlan(row)
+  }
+
+  /** The plan a proposal belongs to, or null for a standalone one. */
+  planOf(proposalId: string): string | null {
+    const row = this.db
+      .prepare('SELECT plan_id FROM proposal_plan_members WHERE proposal_id = ?')
+      .get(proposalId)
+    return row === undefined ? null : text(row.plan_id)
+  }
+
+  plansWithStatus(status: MercuryPlanStatus): MercuryPlanRecord[] {
+    return this.db
+      .prepare(
+        `SELECT p.*, s.status AS status, s.decided_ms AS decided_ms FROM proposal_plans p
+         JOIN proposal_plan_state s ON s.plan_id = p.id WHERE s.status = ?
+         ORDER BY p.created_ms, p.id`
+      )
+      .all(status)
+      .map(readPlan)
+  }
+
+  recentPlans(limit: number): MercuryPlanRecord[] {
+    return this.db
+      .prepare(
+        `SELECT p.*, s.status AS status, s.decided_ms AS decided_ms FROM proposal_plans p
+         JOIN proposal_plan_state s ON s.plan_id = p.id ORDER BY p.created_ms DESC, p.id DESC
+         LIMIT ?`
+      )
+      .all(limit)
+      .map(readPlan)
+  }
+
+  /** Moves a plan from `from` to `to` only if it is still `from`. */
+  transitionPlan(id: string, from: MercuryPlanStatus, to: MercuryPlanStatus, at: number): boolean {
+    const result = this.db
+      .prepare(
+        'UPDATE proposal_plan_state SET status = ?, decided_ms = ? WHERE plan_id = ? AND status = ?'
+      )
+      .run(to, at, id, from)
+    return Number(result.changes) === 1
   }
 
   /** Every proposal still waiting for a decision, oldest first. */
@@ -257,6 +447,47 @@ export class MercuryProposalStore {
         outcome: text(row.outcome),
         detail: record(JSON.parse(text(row.detail_json)))
       }))
+  }
+}
+
+class DuplicatePlanMember extends Error {}
+
+function readPlan(row: SqliteRow): MercuryPlanRecord {
+  const status = text(row.status)
+  const items: unknown = JSON.parse(text(row.items_json))
+  return {
+    id: text(row.id),
+    createdAt: Number(row.created_ms),
+    expiresAt: Number(row.expires_ms),
+    actor: readActor(row.actor_json),
+    sessionId: text(row.session_id),
+    title: text(row.title),
+    digest: text(row.digest),
+    items: Array.isArray(items) ? items.map(readPlanItem) : [],
+    display: stringList(JSON.parse(text(row.display_json))),
+    // a status a newer build wrote reads as partial, so nothing applies it again
+    status: (MERCURY_PLAN_STATUSES as readonly string[]).includes(status)
+      ? (status as MercuryPlanStatus)
+      : 'partial',
+    decidedAt: row.decided_ms === null ? null : Number(row.decided_ms)
+  }
+}
+
+function readPlanItem(value: unknown): MercuryPlanItem {
+  const item = record(value)
+  const kept = item.kept === null || item.kept === undefined ? null : record(item.kept)
+  return {
+    key: typeof item.key === 'string' ? item.key : '',
+    operation: typeof item.operation === 'string' ? item.operation : '',
+    proposalId: typeof item.proposalId === 'string' ? item.proposalId : null,
+    kept:
+      kept === null
+        ? null
+        : {
+            kind: typeof kept.kind === 'string' ? kept.kind : '',
+            id: typeof kept.id === 'string' ? kept.id : ''
+          },
+    after: stringList(item.after)
   }
 }
 

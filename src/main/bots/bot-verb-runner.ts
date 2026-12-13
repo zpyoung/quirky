@@ -26,8 +26,11 @@ import { BOT_VERB_ARGS } from '../../shared/bots/bot-verbs'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
 import type { AvatarBotVerbPort, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
+import type { BotAssignments } from './bot-assignment-outcomes'
+import { isBotAssignmentVerb, runBotAssignmentVerb } from './bot-assignment-verbs'
 import { isBotChannelVerb, runBotChannelVerb, type BotChannelVerbs } from './bot-channel-verbs'
 import type { BotRuntime } from './bot-runtime'
+import { deliverBotOccurrence } from './bot-delivery-occurrence'
 import { recordBotWorkerLaunch } from './bot-worker-launch'
 import type { BotWorkerAsks } from './bot-worker-asks'
 import type { BotPRAccess } from './pr/bot-pr-access'
@@ -71,7 +74,8 @@ export class BotVerbRunner {
     private readonly channels?: BotChannelVerbs,
     private readonly now: () => number = Date.now,
     private readonly workerAsks?: BotWorkerAsks,
-    private readonly prs?: BotPRAccess
+    private readonly prs?: BotPRAccess,
+    private readonly assignments?: BotAssignments
   ) {}
 
   /** The gate's view of bots: the registry and the runner for `bot_*` verbs. */
@@ -166,6 +170,9 @@ export class BotVerbRunner {
   ): Promise<unknown> {
     if (isBotChannelVerb(verb)) {
       return runBotChannelVerb(verb, args, role, { channels: this.channels, prs: this.prs })
+    }
+    if (isBotAssignmentVerb(verb)) {
+      return runBotAssignmentVerb(verb, args, role, this.assignments)
     }
     const { store } = this.runtime
     switch (verb) {
@@ -474,12 +481,16 @@ export class BotVerbRunner {
           throw refuse(`${bot.name} doesn't take messages from the avatar.`)
         }
         const queued = !this.runtime.isRunnable(bot.id)
-        const chat = await this.runtime.deliver({
-          botId: bot.id,
-          kind: 'avatar',
-          askedBy: 'avatar',
-          title: text.split('\n')[0].slice(0, 60),
-          text: `[Quirky: a message from the avatar, relaying your owner's request.]\n${text}`
+        const chat = await deliverBotOccurrence(this.runtime, {
+          occurrenceKey: `avatar:${createTimeOrderedId('msg_', this.now())}`,
+          source: 'avatar',
+          trigger: {
+            botId: bot.id,
+            kind: 'avatar',
+            askedBy: 'avatar',
+            title: text.split('\n')[0].slice(0, 60),
+            text: `[Quirky: a message from the avatar, relaying your owner's request.]\n${text}`
+          }
         })
         return { chatId: chat?.id ?? null, queued }
       }

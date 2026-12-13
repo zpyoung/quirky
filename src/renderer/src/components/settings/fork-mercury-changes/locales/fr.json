@@ -1,0 +1,35 @@
+{
+  "components": {
+    "mercury-changes": {
+      "status": {
+        "applied": "Appliqué",
+        "pending": "En attente de votre réponse",
+        "applying": "Application en cours",
+        "stale": "Modifié depuis la proposition",
+        "refused": "Refusé par Quirky",
+        "failed": "Échec",
+        "partial": "Appliqué en partie",
+        "rejected": "Refusé",
+        "expired": "Expiré",
+        "skipped": "Ignoré"
+      },
+      "resource": {
+        "bot": "Bot {{id}}",
+        "pipeline": "Pipeline {{id}}",
+        "automation": "Automatisation",
+        "settings": "Paramètres",
+        "assignment": "Tâche du bot"
+      },
+      "hideChange": "Masquer la modification",
+      "showChange": "Afficher la modification",
+      "retry": "Réessayer",
+      "restore": "Restaurer",
+      "proposedByBot": "Proposé par un bot",
+      "proposedByAvatar": "Proposé par l’avatar",
+      "kept": "Conservés tels quels : {{list}}",
+      "title": "Modifications de Mercury",
+      "hint": "Ce que Mercury a proposé et ce qu’il en est advenu. Rien ne change tant que vous n’approuvez pas la modification exacte ; réessayer ou restaurer vous redemande votre accord.",
+      "empty": "Aucune proposition pour l’instant."
+    }
+  }
+}

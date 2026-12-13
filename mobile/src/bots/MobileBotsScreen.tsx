@@ -24,6 +24,9 @@ import {
   mobileBotsList
 } from './mobile-bot-operations'
 import { MobileBotReopen } from './MobileBotReopen'
+import { MobileBotDeliveries } from './MobileBotDeliveries'
+import { MobileBotAssignments } from './MobileBotAssignments'
+import { MobileMercuryChanges } from './MobileMercuryChanges'
 import { MobileMercuryLearning } from './MobileMercuryLearning'
 import { MobileMercuryProfile } from './MobileMercuryProfile'
 
@@ -299,6 +302,15 @@ function BotDetail({
       <MobileSegmentedControl segments={TABS} selected={tab} onSelect={setTab} fill />
       {value.allPaused || value.bot.paused ? <Text style={styles.secondary}>Paused</Text> : null}
       <MobileMercuryProfile hostId={hostId} client={client} connected={connected} botId={botId} />
+      <MobileBotDeliveries
+        client={client}
+        connected={connected}
+        botId={botId}
+        paused={value.allPaused || value.bot.paused}
+        deliveries={value.deliveries}
+        nextWakeAt={value.nextWakeAt}
+      />
+      <MobileBotAssignments client={client} connected={connected} botId={botId} />
       <MobileMercuryLearning hostId={hostId} client={client} connected={connected} botId={botId} />
       {error || chatError ? (
         <Text accessibilityRole="alert" style={styles.error}>
@@ -482,6 +494,7 @@ export function MobileBotsScreen({ footer, ...host }: Host & { footer: ReactNode
           <Text style={styles.secondary}>Connect to the bot’s Mac to refresh.</Text>
         ) : null}
         {page.kind === 'list' ? <BotList {...host} select={select} /> : null}
+        {page.kind === 'list' ? <MobileMercuryChanges {...host} /> : null}
         {page.kind === 'create' ? (
           <CreateBot
             {...host}
