@@ -26,8 +26,8 @@ import type {
 } from './bot-delivery-attempt'
 import {
   botChatAgent,
+  botDispatchOrigin,
   mercuryBlocksToolFree,
-  type BotChatAgent,
   type BotMercuryPort
 } from './bot-mercury-admission'
 import {
@@ -41,50 +41,11 @@ import { newBotChatSeed } from './bot-chat-seed'
 import { prepareTriggerChat, triggerChat } from './bot-chat-routing'
 import { botSessionRole } from './bot-session-role'
 import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
-import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
+import type { BotChatLauncher } from './bot-chat-launcher-port'
+
+export type { BotChatLauncher } from './bot-chat-launcher-port'
 
 export const PAUSE_ALL_KEY = 'pause-all'
-
-/** How bot chats are made and reached; startup wires it to the host chat launch and turn send. */
-export type BotChatLauncher = {
-  ensureHome(bot: BotDefinition): Promise<BotHome>
-  mintSessionId(agent?: BotChatAgent): string
-  launch(args: {
-    home: BotHome
-    sessionId: string
-    prompt: string
-    model: string | null
-    title: string
-    beforePrompt?: () => void
-    agent?: BotChatAgent
-    /** The host operation id a Mercury chat's first prompt goes out under. */
-    operationId?: string
-    /** Who the first prompt is from; a Mercury chat refuses a prompt without one. */
-    origin?: MercuryDispatchOrigin
-  }): Promise<{ tabId: string | null }>
-  /** A host turn into a running or idle chat, queued behind its current turn. A retry under the
-   *  same `operationId` is answered from the host's record instead of being sent again. `busy`:
-   *  the Mercury profile's one-turn gate refused it before anything was submitted. */
-  send(
-    sessionId: string,
-    text: string,
-    beforeRun?: () => void,
-    operationId?: string,
-    origin?: MercuryDispatchOrigin
-  ): Promise<boolean | 'busy'>
-  /** What the host, and Mercury for a Mercury chat, can prove about one send; null asks about the
-   *  chat's first prompt. Absent, every interrupted send is held as unknown. */
-  receipt?(
-    sessionId: string,
-    clientMessageId: string | null,
-    receiver: 'claude' | 'mercury'
-  ): Promise<BotReceiptLookup>
-  close(sessionId: string): Promise<void>
-  /** Commits retirement only while the native chat cannot have a live or queued turn. */
-  retireIdle(sessionId: string, retire: () => boolean): Promise<void>
-  /** The text of the chat's newest assistant message, or null. */
-  lastReply(sessionId: string): Promise<string | null>
-}
 
 /** What a bot reports to the avatar: quiet log updates, and items that wake it. */
 export type BotAvatarPort = {

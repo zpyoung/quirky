@@ -391,7 +391,7 @@ export class AvatarRuntime implements AvatarSessionPort {
       mercuryBlock: agent === 'claude' ? null : (this.deps.mercury?.blocked() ?? null),
       health: (id) => this.deps.launcher.sessionHealth(id),
       ownerStart: this.ownerStart,
-      mercuryUnattended: this.mercuryUnattended()
+      mercuryUnattended: this.deps.mercury?.unattendedReady?.() === true
     })
     if (plan.kind === 'keep') {
       return this.state()
@@ -427,13 +427,9 @@ export class AvatarRuntime implements AvatarSessionPort {
     return this.current.engine === MERCURY_SUPERVISOR_AGENT
   }
 
-  private mercuryUnattended(): boolean {
-    return this.deps.mercury?.unattendedReady?.() === true
-  }
-
   /** On Mercury without the metering, opt-in and limit that let it act on its own. */
   private unmeteredMercury(): boolean {
-    return this.onMercury() && !this.mercuryUnattended()
+    return this.onMercury() && this.deps.mercury?.unattendedReady?.() !== true
   }
 
   private rememberEngineSession(engine: string, sessionId: string): void {
@@ -540,8 +536,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     const host = await this.host()
     if (this.onMercury()) {
       // Mercury reports no usage window or context use, and refresh is Claude's /clear
-      await this.hostTurns.flush(host, sessionId)
-      return
+      return this.hostTurns.flush(host, sessionId)
     }
     const page = await readAvatarTail(host, sessionId)
     const usage = usageLimitAfter(page, this.usageSeen)
