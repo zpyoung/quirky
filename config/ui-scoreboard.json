@@ -19,13 +19,55 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "mercury-changes-settings",
+      "sourceSha": "095e707875d4e647b60908ba4909875f8c6007f8",
+      "runId": 49087206115,
+      "specs": ["tests/e2e/mercury-changes-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-profile-settings",
-      "sourceSha": "451bb8c65e509b2f86b5a6549aaa2e8bca6ebb30",
-      "runId": 49107719967,
+      "sourceSha": "e8d01b80d5f3b1b978f033c26e910d32287aca0a",
+      "runId": 49073923227,
       "specs": [
         "tests/e2e/mercury-profile-settings.spec.ts",
         "tests/e2e/mercury-runtime-settings.spec.ts"
       ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-durable-deliveries",
+      "sourceSha": "a66ff01d0654c0c74e9eda2f97b491322ff330c6",
+      "runId": 49074391054,
+      "specs": ["tests/e2e/bot-deliveries-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-spend-settings",
+      "sourceSha": "60b5ec2485bb48520495c68f804d6c80db7eb9ef",
+      "runId": 49094939334,
+      "specs": [
+        "tests/e2e/mercury-spend-settings.spec.ts",
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-assignments",
+      "sourceSha": "984af09666add0e0d885e863e4c6c8f9785cacdb",
+      "runId": 49133458043,
+      "specs": [
+        "tests/e2e/bot-assignments-settings.spec.ts",
+        "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-learning-settings",
+      "sourceSha": "2d70f8219df3ec69af7987b104201a75e24e478e",
+      "runId": 49134143533,
+      "specs": ["tests/e2e/mercury-learning-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {

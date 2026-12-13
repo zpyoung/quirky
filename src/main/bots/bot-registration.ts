@@ -10,10 +10,13 @@ import type { AvatarGate } from '../avatar/avatar-gate'
 import { currentBotSession, runAsBotSession } from '../avatar/avatar-gate-bots'
 import { botToolProfile, toolFreeProfile } from '../avatar/avatar-engine-launch'
 import { createAvatarRpcPort } from '../avatar/avatar-rpc-dispatch'
-import type { AvatarRpcPort } from '../avatar/avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from '../avatar/avatar-rpc-port'
 import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
+import { revokeMercuryChatGrants, stopMercuryChatTurns } from '../mercury/mercury-session-service'
+import { addMercuryGrantContributor, bindMercuryBotTools } from '../mercury-tools/mercury-tool-host'
+import { bindMercuryBotEditingTools } from '../mercury-tools/mercury-editing-resources'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -43,7 +46,13 @@ import { BotReviewChannel } from './channels/review-channel'
 import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
+import { deliverBotOccurrence } from './bot-delivery-occurrence'
+import { bindMercuryBotIntake } from '../mercury-supervisor/mercury-supervisor-chat-intake'
+import { BotAssignments } from './bot-assignment-outcomes'
+import { assignmentWorkerControl } from './bot-assignment-worker-stop'
+import { assignmentDelegationRevoker, assignmentGrantContributor } from './bot-assignment-grant'
 import {
+  botMercuryDeliveryBudget,
   botMercuryPort,
   startMercurySupervision
 } from '../mercury-supervisor/mercury-supervisor-startup'
@@ -172,10 +181,12 @@ export function startBots(
   let homeIds: string[] | null = null
   const vault = new BotChannelVault(botStore)
   const launcher = createBotChatLauncher(runtime, store, soulMarker)
+  const mercuryPort = botMercuryPort()
   const botRuntime: BotRuntime = new BotRuntime({
     store: botStore,
     launcher,
-    mercury: botMercuryPort(),
+    mercury: mercuryPort,
+    deliveryBudget: botMercuryDeliveryBudget(mercuryPort),
     avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
     onBotsChanged: () => {
       homeIds = null
@@ -235,10 +246,23 @@ export function startBots(
     soul,
     closeChat: (sessionId) => launcher.close(sessionId),
     chatBusy: (sessionId) => botChatBusy(runtime, sessionId),
-    betweenDeliveries: (body) => botRuntime.betweenDeliveries(body),
+    betweenDeliveries: (botId, body) => botRuntime.betweenDeliveries(botId, body),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
-  const prs = createBotPRServices(runtime, store, botRuntime, warn)
+  bindMercuryBotIntake({
+    chatBySession: (sessionId) => botStore.chatBySession(sessionId),
+    getBot: (botId) => botStore.getBot(botId),
+    engine: (botId) => mercuryPort.engine(botId),
+    admits: (trigger) => botRuntime.admits(trigger, false),
+    deliver: (occurrence) => deliverBotOccurrence(botRuntime, occurrence)
+  })
+  const prs = createBotPRServices(runtime, store, botRuntime, warn, (prKey, headSha) => {
+    void assignments
+      .observePullRequestHead(prKey, headSha)
+      .catch((error: unknown) =>
+        warn('could not follow a PR head for assignments', { error: String(error) })
+      )
+  })
   const workerAsks = new BotWorkerAsks({
     bots: botRuntime,
     stores: options.avatarStores,
@@ -277,6 +301,32 @@ export function startBots(
       )
     }
   })
+  let deadlineTimer: ReturnType<typeof setTimeout> | null = null
+  const armDeadline = (at: number | null): void => {
+    if (deadlineTimer !== null) {
+      clearTimeout(deadlineTimer)
+    }
+    // timers cap near 24.8 days; the pass that fires early arms the rest
+    const delay = at === null ? null : Math.min(Math.max(0, at - Date.now() + 1), 2 ** 31 - 1)
+    deadlineTimer = delay === null ? null : setTimeout(() => scheduler.kick(), delay)
+  }
+  const assignments = new BotAssignments({
+    database: botStore.database,
+    bots: botStore,
+    deliveries: botRuntime.deliveries,
+    closeItem: (itemId, outcome, note) => botRuntime.closeItem(itemId, outcome, note),
+    workers: assignmentWorkerControl(liveRpc),
+    kick: () => scheduler.kick(),
+    occurrences: botRuntime,
+    log: (botId, body) => botRuntime.logUpdate(botId, body),
+    revokeDelegation: assignmentDelegationRevoker({
+      listChats: (botId) => botStore.listChats(botId, 1_000),
+      revoke: revokeMercuryChatGrants,
+      stopTurns: stopMercuryChatTurns
+    }),
+    armDeadline
+  })
+  botRuntime.assignments = assignments
   const runner = new BotVerbRunner(
     botRuntime,
     asks,
@@ -288,7 +338,8 @@ export function startBots(
     },
     Date.now,
     workerAsks,
-    prs.access
+    prs.access,
+    assignments
   )
   gate = createAvatarAuthority({
     runtime,
@@ -298,9 +349,37 @@ export function startBots(
     hold: avatarHoldFor(runtime).port,
     bots: runner.gatePort()
   }).gate
+  const botGate = gate
+  bindMercuryBotTools(botGate, {
+    get: (botId) => botStore.getBot(botId),
+    update: (botId, patch, record, guard) => botRuntime.update(botId, patch, record, guard),
+    offerInstructions: async (botId, instructions, guard) => {
+      const bot = botStore.getBot(botId)
+      if (bot === null) {
+        return false
+      }
+      guard(bot)
+      return soul.offer(bot, instructions)
+    },
+    name: (botId) => botStore.getBot(botId)?.name ?? 'A bot'
+  })
+  bindMercuryBotEditingTools({
+    get: (botId) => botStore.getBot(botId),
+    list: () => botStore.listBots(),
+    create: (input) => botRuntime.create({ ...input, template: null, schedule: null }),
+    remove: (botId) => botRuntime.delete(botId),
+    proposeSchedule: (botId, schedule, guard) =>
+      botRuntime.proposeSchedule(botId, schedule, { by: 'owner', via: 'mercury-proposal' }, guard),
+    assignments
+  })
   bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
-  const scheduler = new BotScheduler({ runtime: botRuntime, prSweep: prs.sweep, warn })
+  const scheduler = new BotScheduler({
+    runtime: botRuntime,
+    prSweep: prs.sweep,
+    assignments,
+    warn
+  })
   bindBotLaunch(botRuntime.launchBinding())
   setBotSessionIdentity({
     active: () => botRuntime.hasGatedBotState(),
@@ -319,6 +398,7 @@ export function startBots(
       options.avatarStores.inbox
     ),
     runtime: botRuntime,
+    assignments,
     scheduler,
     soul,
     soulPath: (botId) => botSoulPath(botHomePath(store.getProfileStorageDirectory(), botId)),
@@ -335,6 +415,24 @@ export function startBots(
     openGmailAuthorization: (url) => shell.openExternal(url)
   })
   setHostsBots(true)
+  const stopAssignmentGrants = addMercuryGrantContributor(
+    assignmentGrantContributor({
+      chatBySession: (sessionId) => botStore.chatBySession(sessionId),
+      rows: assignments.rows,
+      lineage: (row) => assignments.lineage(row),
+      now: Date.now
+    })
+  )
+  // a local terminal worker that exits is seen at once; others are found by the next probe
+  const stopTerminalExits = runtime.publicEvents.subscribe((event) => {
+    if (event.type !== 'terminal.exited') {
+      return
+    }
+    const handle = event.data.terminalHandle
+    if (typeof handle === 'string') {
+      assignments.workerGone(AVATAR_LOCAL_HOST_ID, { launchHandle: handle })
+    }
+  })
   let stopCompletions: (() => void) | null = null
   const attach = (): void => {
     void installedHost(runtime)
@@ -384,11 +482,17 @@ export function startBots(
     asks?.dispose()
     workerAsks.dispose()
     bindBotWorkerAsks(null)
+    bindMercuryBotIntake(null)
     stopCompletions?.()
     bindBotLaunch(null)
     setBotSessionIdentity(null)
     setHostsBots(false)
     bindAvatarBotVerbs(null)
+    stopTerminalExits()
+    stopAssignmentGrants()
+    if (deadlineTimer !== null) {
+      clearTimeout(deadlineTimer)
+    }
     bindBotServices(runtime, null)
   })
   return botRuntime

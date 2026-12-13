@@ -3,7 +3,12 @@
 // display name in diagnostics, a prompt or a path.
 
 import { z } from 'zod'
-import type { MercuryEngine, MercuryProfileBlock, MercuryRole } from './mercury-profiles'
+import type {
+  MercuryEngine,
+  MercuryProfileBlock,
+  MercuryRole,
+  MercuryTriggerBlock
+} from './mercury-profiles'
 
 /** The host answers `mercuryMigration.*`. A host without it keeps the per-profile controls only. */
 export const MERCURY_MIGRATION_CAPABILITY = 'mercury-migration.v1' as const
@@ -36,6 +41,25 @@ export type MercuryMigrationBlock = (typeof MERCURY_MIGRATION_BLOCK_VALUES)[numb
 
 export type MercuryMigrationDirection = 'to-mercury' | 'to-claude'
 
+/** Why no call on a profile may spend now, yours included: a limit with no room left until
+ *  `retryAt`, or a spending record Quirky can't read. */
+export type MercuryMigrationSpendBlock =
+  | { reason: 'spend-limit-reached'; retryAt: number }
+  | { reason: 'spend-record-unavailable' }
+
+/** Calls that still held spend when a profile left Mercury, as its spending record showed them
+ *  then. They stay reserved or uncertain against every limit; leaving releases none of them. */
+export type MercuryMigrationUnresolvedSpend = {
+  inFlightCalls: number
+  uncertainCalls: number
+  heldMicros: number
+}
+
+/** Why one supervisor stayed where it was: its profile isn't ready, or nothing on it may spend. */
+export type MercuryMigrationSlotBlock =
+  | MercuryProfileBlock
+  | Exclude<MercuryTriggerBlock, 'unattended-unmetered'>
+
 /** One supervisor in a plan: where it runs, and what stops it moving now. */
 export type MercuryMigrationSlotPlan = {
   profileKey: string
@@ -44,8 +68,13 @@ export type MercuryMigrationSlotPlan = {
   /** Shown to you only; diagnostics never carry it. */
   label: string
   engine: MercuryEngine
-  /** Null when this profile could move now. */
+  /** Null when this profile is ready. */
   block: MercuryProfileBlock | null
+  /** Null when its calls may spend; a profile with a spend block doesn't move. */
+  spendBlock: MercuryMigrationSpendBlock | null
+  /** Whether work you didn't send may spend on it. Moving never waits on this; until it holds,
+   *  Mercury runs only the turns you send. */
+  unattendedReady: boolean
   conversationsKept: number
 }
 
@@ -66,10 +95,13 @@ export type MercuryMigrationRunSlot = {
   from: MercuryEngine
   to: MercuryEngine
   result: MercuryMigrationSlotResult
-  block: MercuryProfileBlock | null
+  block: MercuryMigrationSlotBlock | null
   /** Mercury turns that hadn't settled when the profile left Mercury; they stay in its store and
    *  its next owner reconciles them. Null when they couldn't be read. */
   ambiguous: number | null
+  /** The profile's spend still held when it left Mercury, under the profile key above. Null when
+   *  the record couldn't be read, or the slot never left Mercury in this run. */
+  unresolved: MercuryMigrationUnresolvedSpend | null
 }
 
 export type MercuryMigrationRunPhase = 'running' | 'done' | 'interrupted'
@@ -118,7 +150,14 @@ export type MercuryMigrationDiagnostics = {
     defaultEngine: MercuryEngine
   }
   blockers: MercuryMigrationBlock[]
-  profiles: { profileKey: string; role: MercuryRole; engine: MercuryEngine; block: string | null }[]
+  profiles: {
+    profileKey: string
+    role: MercuryRole
+    engine: MercuryEngine
+    block: string | null
+    spendBlock: MercuryMigrationSpendBlock['reason'] | null
+    unattendedReady: boolean
+  }[]
   runs: MercuryMigrationRun[]
   recoverySteps: string[]
 }

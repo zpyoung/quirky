@@ -2,6 +2,15 @@ import { z } from 'zod'
 import { AVATAR_VERBS } from '../avatar/avatar-verbs'
 import { inHostVerb, type AvatarVerb } from '../avatar/avatar-verb-definition'
 import { NonEmpty } from '../avatar/avatar-verb-arg-schemas'
+import {
+  BOT_ASSIGNMENT_ACCEPTANCE_MAX,
+  BOT_ASSIGNMENT_EVIDENCE_KINDS,
+  BOT_ASSIGNMENT_KINDS,
+  BOT_ASSIGNMENT_SUMMARY_MAX,
+  BOT_ASSIGNMENT_TITLE_MAX,
+  BOT_ASSIGNMENT_VERDICTS,
+  botAssignmentEvidenceRefSchema
+} from './bot-assignment-types'
 import { BOT_SESSION_READ_TURNS, BOT_TEXT_MAX } from './bot-limits'
 
 /**
@@ -57,6 +66,15 @@ const When = z.iso.datetime({ offset: true })
 /** A PR by URL, or `<owner>/<repo>#<n>` on github.com. Never a session, terminal or worktree. */
 const PRRef = z.string().trim().min(1).max(300)
 const HeadSha = z.string().regex(/^[0-9a-f]{7,40}$/i)
+const AssignmentId = z.string().trim().min(1).max(64)
+const AssignmentRefs = z.array(botAssignmentEvidenceRefSchema).max(20)
+/** Requested as plain words, so an owner-only action is refused by name instead of by shape. */
+const AssignmentActions = z.array(z.string().trim().min(1).max(40)).max(20)
+const AssignmentExecutor = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('bot'), botId: NonEmpty }).strict(),
+  z.object({ kind: z.literal('worker'), agent: z.string().trim().min(1).max(60) }).strict(),
+  z.object({ kind: z.literal('native') }).strict()
+])
 
 /** Each verb's args, so the code that runs a verb parses with the same schema the gate checked. */
 export const BOT_VERB_ARGS = {
@@ -133,7 +151,47 @@ export const BOT_VERB_ARGS = {
       headSha: HeadSha.optional(),
       method: z.enum(['merge', 'squash', 'rebase']).optional()
     })
-    .strict()
+    .strict(),
+  bot_assignment_list: z.object({ assignmentId: AssignmentId.optional() }).strict(),
+  bot_assignment_delegate: z
+    .object({
+      parentAssignmentId: AssignmentId,
+      key: z.string().trim().min(1).max(80),
+      title: z.string().trim().min(1).max(BOT_ASSIGNMENT_TITLE_MAX),
+      kind: z.enum(BOT_ASSIGNMENT_KINDS),
+      executor: AssignmentExecutor,
+      acceptance: z.array(Note).max(BOT_ASSIGNMENT_ACCEPTANCE_MAX).optional(),
+      permittedActions: AssignmentActions.optional(),
+      deadline: When.optional(),
+      reviewOf: AssignmentId.optional()
+    })
+    .strict(),
+  bot_assignment_result: z
+    .object({
+      assignmentId: AssignmentId,
+      resultId: z.string().trim().min(1).max(80),
+      attempt: z.number().int().min(1),
+      summary: z.string().trim().min(1).max(BOT_ASSIGNMENT_SUMMARY_MAX),
+      commitSha: HeadSha.optional(),
+      prUrl: PRRef.optional(),
+      refs: AssignmentRefs.optional()
+    })
+    .strict(),
+  bot_assignment_evidence: z
+    .object({
+      assignmentId: AssignmentId,
+      fromAssignmentId: AssignmentId,
+      kind: z.enum(BOT_ASSIGNMENT_EVIDENCE_KINDS),
+      verdict: z.enum(BOT_ASSIGNMENT_VERDICTS),
+      commitSha: HeadSha.optional(),
+      refs: AssignmentRefs.optional()
+    })
+    .strict(),
+  bot_assignment_complete: z
+    .object({ assignmentId: AssignmentId, revision: z.number().int().min(1) })
+    .strict(),
+  bot_assignment_cancel: z.object({ assignmentId: AssignmentId, reason: Note }).strict(),
+  bot_assignment_retry: z.object({ assignmentId: AssignmentId }).strict()
 }
 
 /** Verbs only a bot has: its items, waits, memory, reports and questions. Each runs in this host. */
@@ -324,6 +382,68 @@ export const BOT_IN_HOST_VERBS = [
     effect: 'mutate',
     authority: 'free',
     args: BOT_VERB_ARGS.bot_pr_merge
+  }),
+  inHostVerb({
+    name: 'bot_assignment_list',
+    tier: 'core',
+    summary:
+      'List the assignments you carry, with their children, blockers, attempt, revision and evidence; or one assignment tree',
+    effect: 'read',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_assignment_list
+  }),
+  inHostVerb({
+    name: 'bot_assignment_delegate',
+    tier: 'core',
+    summary:
+      'Delegate part of an assignment you carry to another bot, a development worker you launch, or native research; never broader than yours',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_assignment_delegate
+  }),
+  inHostVerb({
+    name: 'bot_assignment_result',
+    tier: 'core',
+    summary:
+      "Report an assignment's outcome once per attempt: a summary, its commit and PR, and links to evidence",
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_assignment_result
+  }),
+  inHostVerb({
+    name: 'bot_assignment_evidence',
+    tier: 'core',
+    summary:
+      'Record review, checks, monitoring or reproduction evidence from an assignment you carry, bound to the exact head commit',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_assignment_evidence
+  }),
+  inHostVerb({
+    name: 'bot_assignment_complete',
+    tier: 'core',
+    summary:
+      'Complete an assignment you carry at the revision you read; refused while anything blocks it. Never merges',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_assignment_complete
+  }),
+  inHostVerb({
+    name: 'bot_assignment_cancel',
+    tier: 'core',
+    summary: 'Cancel an assignment you carry or delegated, and everything below it',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_assignment_cancel
+  }),
+  inHostVerb({
+    name: 'bot_assignment_retry',
+    tier: 'core',
+    summary:
+      'Start a fresh attempt at an assignment you delegated; the old attempt’s worker is stopped and its late results refused',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_assignment_retry
   })
 ] as const
 

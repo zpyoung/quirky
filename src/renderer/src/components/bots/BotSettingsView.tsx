@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
 import { BotChannelsSettings } from './BotChannelsSettings'
+import { BotAssignmentTree } from './BotAssignmentTree'
+import { BotDeliveriesSettings } from './BotDeliveriesSettings'
 import { BotGmailSettings } from './BotGmailSettings'
 import { BotReviewSettings } from './BotReviewSettings'
 import { BotSlackSettings } from './BotSlackSettings'
@@ -109,6 +111,8 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
           </div>
         )}
       </Group>
+      <BotDeliveriesSettings detail={detail} />
+      <BotAssignmentTree scope={{ botId: bot.id }} testId="bot-settings-assignments" />
       <Group title={translate('components.avatar.bots.soul', 'Soul')} testId="bot-settings-soul">
         <pre className="max-h-48 overflow-y-auto scrollbar-sleek whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-2xs">
           {bot.instructions}

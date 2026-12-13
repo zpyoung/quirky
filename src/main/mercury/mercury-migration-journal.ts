@@ -27,8 +27,19 @@ const runSlotSchema = z.strictObject({
   from: z.enum(MERCURY_ENGINE_VALUES),
   to: z.enum(MERCURY_ENGINE_VALUES),
   result: z.enum(MERCURY_MIGRATION_SLOT_RESULT_VALUES),
-  block: z.enum(MERCURY_PROFILE_BLOCK_VALUES).nullable(),
-  ambiguous: z.number().int().min(0).nullable()
+  block: z
+    .enum([...MERCURY_PROFILE_BLOCK_VALUES, 'spend-limit-reached', 'spend-record-unavailable'])
+    .nullable(),
+  ambiguous: z.number().int().min(0).nullable(),
+  // a record written before spend was snapshotted reads as unknown, never as nothing held
+  unresolved: z
+    .strictObject({
+      inFlightCalls: z.number().int().min(0),
+      uncertainCalls: z.number().int().min(0),
+      heldMicros: z.number().int().min(0)
+    })
+    .nullable()
+    .default(null)
 })
 
 const runSchema = z.strictObject({

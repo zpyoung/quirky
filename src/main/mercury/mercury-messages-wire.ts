@@ -3,11 +3,8 @@
 
 import { Transform } from 'node:stream'
 import type { MercuryProviderFault } from '../../shared/mercury-profiles'
-import {
-  MERCURY_MAX_OUTPUT_TOKENS,
-  type MercuryObservedUsage,
-  type MercurySpendRefusal
-} from './mercury-spend-gate'
+import { MERCURY_MAX_OUTPUT_TOKENS, type MercuryObservedUsage } from './mercury-spend-gate'
+import type { MercuryCallShape } from './mercury-spend-prices'
 
 const MAX_BODY_SCAN_BYTES = 8 * 1024 * 1024
 const MAX_SSE_LINE_BYTES = 256 * 1024
@@ -29,7 +26,13 @@ const ALLOWED_FIELDS = new Set([
   'metadata'
 ])
 
-export type MessagesBody = { text: string; stream: boolean; maxTokens: number }
+/** `shape` is null when nothing bounds what the request could bill. */
+export type MessagesBody = {
+  text: string
+  stream: boolean
+  maxTokens: number
+  shape: MercuryCallShape | null
+}
 
 /** The request re-serialized from exactly the fields it may carry, or why it was refused. */
 export function parseMessagesBody(raw: Buffer, model: string): MessagesBody | string {
@@ -66,7 +69,61 @@ export function parseMessagesBody(raw: Buffer, model: string): MessagesBody | st
   if (body.stream !== undefined && typeof body.stream !== 'boolean') {
     return 'stream must be true or false.'
   }
-  return { text: JSON.stringify(body), stream: body.stream === true, maxTokens }
+  // the pinned gateway sends null when a turn has no tools
+  if (body.tools !== undefined && body.tools !== null && !Array.isArray(body.tools)) {
+    return 'tools must be a list.'
+  }
+  const text = JSON.stringify(body)
+  const blocks = contentBlockTypes(body.system, body.messages)
+  const unbounded =
+    // a server tool bills per use beyond tokens, and a document's pages bill beyond its bytes
+    (Array.isArray(body.tools) && body.tools.some((tool) => !isClientTool(tool))) ||
+    blocks.some((type) => type === 'document' || type === 'container_upload')
+  return {
+    text,
+    stream: body.stream === true,
+    maxTokens,
+    shape: unbounded
+      ? null
+      : {
+          requestBytes: Buffer.byteLength(text),
+          maxOutputTokens: maxTokens,
+          imageBlocks: blocks.filter((type) => type === 'image').length
+        }
+  }
+}
+
+function isClientTool(tool: unknown): boolean {
+  if (typeof tool !== 'object' || tool === null) {
+    return false
+  }
+  const type: unknown = Reflect.get(tool, 'type')
+  return type === undefined || type === 'custom'
+}
+
+/** The type of every content block in the system prompt and messages, tool results included. */
+function contentBlockTypes(system: unknown, messages: unknown[]): string[] {
+  const types: string[] = []
+  const visit = (content: unknown, depth: number): void => {
+    if (!Array.isArray(content) || depth > 4) {
+      return
+    }
+    for (const block of content) {
+      if (typeof block !== 'object' || block === null) {
+        continue
+      }
+      const type: unknown = Reflect.get(block, 'type')
+      types.push(typeof type === 'string' ? type : '')
+      visit(Reflect.get(block, 'content'), depth + 1)
+    }
+  }
+  visit(system, 0)
+  for (const message of messages) {
+    if (typeof message === 'object' && message !== null) {
+      visit(Reflect.get(message, 'content'), 0)
+    }
+  }
+  return types
 }
 
 /** A provider answer that changes what the profile may do next; null for any other failure. */
@@ -141,17 +198,6 @@ function readErrorBody(body: Buffer | null): { type: string; message: string } {
     // an unreadable error body classifies by status alone
   }
   return { type: '', message: '' }
-}
-
-export function spendRefusalText(reason: MercurySpendRefusal): string {
-  switch (reason) {
-    case 'unattended-unmetered':
-      return 'Mercury runs only turns you send yourself until spending limits are available.'
-    case 'turn-call-limit':
-      return 'This turn reached the number of model calls one turn may make.'
-    case 'output-limit':
-      return 'This request asked for more output than one call may produce.'
-  }
 }
 
 /** Passes the answer through unchanged and notes the usage Anthropic reports in it. */

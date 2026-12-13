@@ -88,6 +88,22 @@ import {
   workstreamUpdateSettingsParams
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
+import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
+import {
+  MercuryLearningSetOptInParams,
+  MercuryLearningSetRecallParams,
+  MercuryLearningTargetParams,
+  MercuryNoteAddParams,
+  MercuryNoteCorrectParams,
+  MercuryNoteForgetParams,
+  MercuryNotesListParams,
+  MercurySkillDecideParams,
+  MercurySkillEditParams,
+  MercurySkillHistoryParams,
+  MercurySkillRestoreParams,
+  MercurySkillReviewParams,
+  MercurySkillShareParams
+} from '../mercury-learning'
 import {
   MercuryMigrationDeclineParams,
   MercuryMigrationDiagnosticsParams,
@@ -108,6 +124,11 @@ import {
   MercuryProfilesSoulResolveParams,
   MercuryProfilesTargetParams
 } from '../mercury-profiles'
+import {
+  MercurySpendSetControlsParams,
+  MercurySpendSetLimitParams,
+  MercurySpendSummaryParams
+} from '../mercury-spend'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
@@ -175,6 +196,7 @@ import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
+import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -225,9 +247,13 @@ import {
   AvatarSetEnabledParams
 } from './avatar-params'
 import {
+  BotsAssignParams,
+  BotsAssignmentActionParams,
+  BotsAssignmentsParams,
   BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
+  BotsDeliveryParams,
   BotsDraftCancelParams,
   BotsGmailConfigureParams,
   BotsGmailConnectParams,
@@ -541,6 +567,7 @@ import {
   RateLimit,
   WorkItem,
   WorkItemByOwnerRepo,
+  WorkItemDetails,
   WorkItemsCount,
   WorkItemsList
 } from './github-repo-work-item-params'
@@ -563,7 +590,7 @@ import {
   UpdateMrReviewers,
   UpdateMrState,
   WorkItemByPath,
-  WorkItemDetails,
+  WorkItemDetails as WorkItemDetailsOfGitlabParams,
   WorkItemsList as WorkItemsListOfGitlabParams
 } from './gitlab-params'
 import {
@@ -1032,6 +1059,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launchReplay': AgentLaunchReplay,
   'agent.send': AgentSendParams,
   'agent.wait': AgentWaitParams,
+  'agent.workerClaim': AgentWorkerClaimParams,
+  'agent.workerState': AgentWorkerControlParams,
+  'agent.workerStop': AgentWorkerControlParams,
   'agentCliUpdate.check': null,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentMention.list': AgentMentionListParams,
@@ -1169,9 +1199,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.assign': BotsAssignParams,
+  'bots.assignmentAction': BotsAssignmentActionParams,
+  'bots.assignments': BotsAssignmentsParams,
   'bots.chats': BotsChatsParams,
   'bots.create': BotsCreateParams,
   'bots.delete': BotsDeleteParams,
+  'bots.delivery': BotsDeliveryParams,
   'bots.draftCancel': BotsDraftCancelParams,
   'bots.get': BotsDeleteParams,
   'bots.gmailConfigure': BotsGmailConfigureParams,
@@ -1522,7 +1556,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.validateAccountBinding': ValidateAccountBinding,
   'github.workItem': WorkItem,
   'github.workItemByOwnerRepo': WorkItemByOwnerRepo,
-  'github.workItemDetails': WorkItem,
+  'github.workItemDetails': WorkItemDetails,
   'gitlab.addIssueComment': AddIssueComment,
   'gitlab.addMRComment': AddMRComment,
   'gitlab.addMRInlineComment': AddMRInlineComment,
@@ -1544,7 +1578,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.updateMRReviewers': UpdateMrReviewers,
   'gitlab.updateMRState': UpdateMrState,
   'gitlab.workItemByPath': WorkItemByPath,
-  'gitlab.workItemDetails': WorkItemDetails,
+  'gitlab.workItemDetails': WorkItemDetailsOfGitlabParams,
   'heimdall:command': WatcherCommandRequestSchema,
   'heimdall:detail': WatcherTargetSchema,
   'heimdall:fleet': EmptyHeimdallRequestSchema,
@@ -1699,6 +1733,24 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
   'mcpServers.setWorkspaces': McpServerSetWorkspaces,
   'mcpServers.update': McpServerUpdate,
+  'mercuryChanges.list': MercuryChangesListParams,
+  'mercuryChanges.restore': MercuryChangesProposalParams,
+  'mercuryChanges.retry': MercuryChangesProposalParams,
+  'mercuryLearning.noteAdd': MercuryNoteAddParams,
+  'mercuryLearning.noteCorrect': MercuryNoteCorrectParams,
+  'mercuryLearning.noteForget': MercuryNoteForgetParams,
+  'mercuryLearning.notesExport': MercuryLearningTargetParams,
+  'mercuryLearning.notesList': MercuryNotesListParams,
+  'mercuryLearning.setOptIn': MercuryLearningSetOptInParams,
+  'mercuryLearning.setRecall': MercuryLearningSetRecallParams,
+  'mercuryLearning.skillDecide': MercurySkillDecideParams,
+  'mercuryLearning.skillEdit': MercurySkillEditParams,
+  'mercuryLearning.skillHistory': MercurySkillHistoryParams,
+  'mercuryLearning.skillRestore': MercurySkillRestoreParams,
+  'mercuryLearning.skillReview': MercurySkillReviewParams,
+  'mercuryLearning.skillReviews': MercuryLearningTargetParams,
+  'mercuryLearning.skillShare': MercurySkillShareParams,
+  'mercuryLearning.status': MercuryLearningTargetParams,
   'mercuryMigration.decline': MercuryMigrationDeclineParams,
   'mercuryMigration.diagnostics': MercuryMigrationDiagnosticsParams,
   'mercuryMigration.migrate': MercuryMigrationMigrateParams,
@@ -1718,6 +1770,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'mercuryProfiles.setPaused': MercuryProfilesSetPausedParams,
   'mercuryProfiles.soulResolve': MercuryProfilesSoulResolveParams,
   'mercuryProfiles.soulReview': MercuryProfilesTargetParams,
+  'mercurySpend.setControls': MercurySpendSetControlsParams,
+  'mercurySpend.setLimit': MercurySpendSetLimitParams,
+  'mercurySpend.summary': MercurySpendSummaryParams,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,

@@ -8,6 +8,7 @@ import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queue
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat, launchStructuredHostChat } from '../agent-launch/host-chat-launch'
 import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
+import { mercuryAdmissionFor } from '../mercury-supervisor/mercury-supervisor-receipts'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import type { Store } from '../persistence'
@@ -15,6 +16,9 @@ import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
+import { botReceiptFromEvidence } from './bot-delivery-receipts'
+import { BotLaunchNotStartedError } from './bot-delivery-attempt'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 
@@ -83,16 +87,25 @@ export function createBotChatLauncher(
   store: Store,
   soulMarker: BotSoulMarker
 ): BotChatLauncher {
-  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun) => {
+  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun, operationId, origin) => {
     const host = await installedHost(runtime)
+    const sentAs = operationId ?? mintAvatarOperationId(Date.now())
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text }]
+    }
+    if (origin) {
+      mercuryDispatchOrigins.mark({ sessionId, messageId: sentAs, body }, origin)
+    }
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
       host,
       sessionId,
       callerKey: BOT_WAKE_CALLER_KEY,
       turn: {
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-        operationId: mintAvatarOperationId(Date.now()),
+        body,
+        operationId: sentAs,
         expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
         delivery: beforeRun ? 'now' : 'queue',
         ...(beforeRun ? { beforeRun } : {})
@@ -126,19 +139,36 @@ export function createBotChatLauncher(
     ensureHome: (bot) =>
       ensureBotHome(runtime, store.getProfileStorageDirectory(), bot, soulMarker),
     mintSessionId: (agent = 'claude') => createStructuredAgentSessionId(agent, randomUUID),
-    launch: async ({ home, sessionId, prompt, model, title, beforePrompt, agent = 'claude' }) => {
-      const launched =
-        agent === 'claude'
-          ? await launchClaudeBotChat({ home, sessionId, prompt, model, beforePrompt })
-          : await launchStructuredHostChat(runtime, {
-              agent,
-              workspaceKey: home.workspaceKey,
-              sessionId,
-              // a review seed is admitted through its fence below, never as the first message
-              prompt: beforePrompt ? '' : prompt
-            })
-      if (beforePrompt && !(await send(sessionId, prompt, beforePrompt))) {
-        throw new Error('The review prompt was not admitted.')
+    launch: async (args) => {
+      const { home, sessionId, prompt, model, title, beforePrompt, agent = 'claude' } = args
+      let launched: { tabId: string | null }
+      try {
+        launched =
+          agent === 'claude'
+            ? await launchClaudeBotChat({ home, sessionId, prompt, model, beforePrompt })
+            : await launchStructuredHostChat(runtime, {
+                agent,
+                workspaceKey: home.workspaceKey,
+                sessionId,
+                // the seed goes below under the delivery's own operation id, so a lost answer is
+                // settled by its receipt; a review seed also passes its fence there
+                prompt: ''
+              })
+      } catch (error) {
+        // checked right after our own call failed, so no later create can still land
+        throw getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) == null
+          ? new BotLaunchNotStartedError(error)
+          : error
+      }
+      if (agent !== 'claude' || beforePrompt) {
+        const seeded = await send(sessionId, prompt, beforePrompt, args.operationId, args.origin)
+        if (!seeded) {
+          throw new Error(
+            beforePrompt
+              ? 'The review prompt was not admitted.'
+              : 'The first message was not admitted.'
+          )
+        }
       }
       try {
         await getStructuredAgentSessionHost()?.deps.store.setConversationName(sessionId, title)
@@ -148,6 +178,28 @@ export function createBotChatLauncher(
       return launched
     },
     send,
+    receipt: async (sessionId, clientMessageId, receiver) => {
+      const host = await installedHost(runtime)
+      const hostRecord = host.deps.store.getRecord(sessionId) !== null
+      const submissions = hostRecord
+        ? (await host.conversationJournal(sessionId)).submissions()
+        : []
+      const submission =
+        clientMessageId === null
+          ? submissions[0]
+          : submissions.find((entry) => entry.clientMessageId === clientMessageId)
+      // Mercury is asked by the stable id the attempt went out under, whatever the host still holds
+      const asked = clientMessageId ?? submission?.clientMessageId ?? null
+      return botReceiptFromEvidence({
+        receiver,
+        hostRecord,
+        submission,
+        mercury:
+          receiver === 'mercury' && asked !== null
+            ? await mercuryAdmissionFor(sessionId, asked)
+            : undefined
+      })
+    },
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')
     },

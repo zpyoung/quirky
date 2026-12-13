@@ -3,6 +3,8 @@ import type {
   AgentMessageSource
 } from '../../shared/agent-session-message-source'
 import { AVATAR_MESSAGE_HEADER } from '../../shared/avatar/avatar-agent-contract'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import { routeMercuryChatMessage } from '../mercury-supervisor/mercury-supervisor-chat-intake'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
 import { AvatarGateError } from './avatar-gate-contract'
@@ -54,8 +56,22 @@ export async function sendAvatarAgentMessage(
   speaker?: AgentSpeaker
 ): Promise<void> {
   const host = await deps.host()
-  if (!host.deps.store.getRecord(sessionId)) {
+  const record = host.deps.store.getRecord(sessionId)
+  if (!record) {
     throw new AvatarGateError('avatar_verb_refused', "That chat isn't running.", { sessionId })
+  }
+  const sentAs = operationId ?? mintAvatarOperationId(deps.now?.() ?? Date.now())
+  const routed = await routeMercuryChatMessage({
+    sessionId,
+    onMercury: record.provider === MERCURY_SUPERVISOR_AGENT,
+    text: avatarAgentMessageText(text, speaker?.header),
+    operationId: sentAs
+  })
+  if (routed.kind === 'refused') {
+    throw new AvatarGateError('avatar_verb_refused', routed.reason, { sessionId })
+  }
+  if (routed.kind === 'delivered') {
+    return
   }
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
@@ -69,7 +85,7 @@ export async function sendAvatarAgentMessage(
         blocks: [{ type: 'text', text: avatarAgentMessageText(text, speaker?.header) }],
         from: speaker?.from ?? avatarAgentSource(deps.avatarSessionId())
       },
-      operationId: operationId ?? mintAvatarOperationId(deps.now?.() ?? Date.now()),
+      operationId: sentAs,
       expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
       delivery: 'queue'
     }

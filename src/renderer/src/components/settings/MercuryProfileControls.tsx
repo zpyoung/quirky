@@ -19,9 +19,11 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { MercuryLearningControls } from './MercuryLearningControls'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { mercuryProfileFor, type MercuryProfiles } from '@/runtime/use-mercury-profiles'
+import { MercurySpendControls } from './MercurySpendControls'
 import {
   MERCURY_MODEL_VALUES,
   mercuryBlockText,
@@ -161,9 +163,13 @@ export function MercuryProfileControls({
           setApiKey={setApiKey}
           run={run}
           target={target}
+          host={host}
           askReset={askReset}
           askSoul={askSoul}
         />
+      ) : null}
+      {onMercury ? (
+        <MercuryLearningControls target={target} host={host} profiles={profiles} />
       ) : null}
       {error ? (
         <p role="alert" className="text-xs text-destructive">
@@ -210,6 +216,7 @@ type DetailsProps = {
   setApiKey: (value: string) => void
   run: (method: string, params: object) => void
   target: MercuryProfileTarget
+  host: RuntimeClientTarget
   askReset: () => void
   askSoul: () => void
 }
@@ -222,6 +229,7 @@ function ProfileDetails({
   setApiKey,
   run,
   target,
+  host,
   askReset,
   askSoul
 }: DetailsProps): React.JSX.Element {
@@ -323,7 +331,7 @@ function ProfileDetails({
           <span className="text-xs text-muted-foreground">
             {translate(
               'components.mercury-profile.consentHint',
-              'Mercury calls the Anthropic API with this key. Anthropic bills those calls to your API account, separately from any Claude plan, and Quirky can’t see your balance. Until spending limits exist, only turns you send yourself run.'
+              'Mercury calls the Anthropic API with this key. Anthropic bills those calls to your API account, separately from any Claude plan, and Quirky can’t see your balance. Work you didn’t send runs only with your opt-in and a spending limit.'
             )}
           </span>
         </div>
@@ -347,6 +355,7 @@ function ProfileDetails({
           onCheckedChange={(paused) => run('mercuryProfiles.setPaused', { target, paused })}
         />
       </div>
+      <MercurySpendControls host={host} target={target} profileKey={profile.profileKey} />
       <div className="flex flex-wrap items-center gap-2">
         {profile.soul?.conflict ? (
           <Button size="sm" variant="outline" disabled={busy} onClick={askSoul}>

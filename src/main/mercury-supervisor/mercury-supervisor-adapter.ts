@@ -6,7 +6,6 @@
 import { randomUUID } from 'node:crypto'
 import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../shared/agent-session-question-answer'
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
@@ -23,6 +22,7 @@ import {
 } from '../mercury/mercury-profile-service'
 import type { MercuryChatOpen } from '../mercury/mercury-session-client'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { MercuryToolTurns } from '../mercury-tools/mercury-tool-turns'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import {
   AgentSessionPreSpawnError,
@@ -37,6 +37,9 @@ import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
+import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
+import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
+import { mercurySubmissionIdFor } from './mercury-supervisor-receipts'
 import {
   MercurySessionUnboundError,
   type MercurySupervisorSession
@@ -46,13 +49,15 @@ import {
   mercuryPromptRequestKey,
   mercuryTimelineEvents
 } from './mercury-supervisor-timeline'
+import { openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
+import { mercuryRunText } from '../mercury/mercury-dispatch-origins'
 
 const AGENT_NAME = 'Mercury'
 
 /** What the adapter reads and asks of a profile. */
 export type MercurySupervisorProfiles = Pick<
   MercuryProfileService,
-  'readiness' | 'ref' | 'record' | 'openOwnerTurn'
+  'readiness' | 'ref' | 'record' | 'openOwnerTurn' | 'openUnattendedTurn'
 >
 
 /** The parts of a Mercury chat a supervisor session drives. */
@@ -77,6 +82,8 @@ export type MercurySupervisorSessions = {
   ): Promise<{
     readonly ownerPid: number | null
     chat(chatKey: string, open: MercuryChatOpen): Promise<MercurySupervisorChat>
+    /** A chat's admissions as recorded, reconciled when this client attached it. */
+    recordedAdmissions(chatKey: string): Promise<MercuryStoredAdmission[]>
   }>
 }
 
@@ -86,6 +93,8 @@ export type MercurySupervisorAdapterDeps = {
   resolveSession: (sessionId: string) => MercurySupervisorSession | null
   profiles: () => MercurySupervisorProfiles | null
   sessions: () => MercurySupervisorSessions
+  /** Told of each turn this adapter dispatched, so Quirky's tool bridge checks the turn a call names. */
+  toolTurns?: MercuryToolTurns
   readProcessStartTime?: (pid: number) => Promise<number | null>
   logger: StructuredAgentSessionLogger
   now?: () => number
@@ -102,7 +111,7 @@ type Live = {
   revisions: MercuryRowRevisions
   admitting: number
   stopViewing: () => void
-  /** Each admitted turn's spend window, closed when that turn ends. */
+  /** Each admitted turn's spend, closed when that turn ends. */
   windows: Map<string, () => void>
   closed: boolean
 }
@@ -120,6 +129,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId
+    if (input.launch && !this.supportsLocation(input.launch.location)) {
+      throw new AgentSessionPreSpawnError(
+        new Error('Mercury chats run only on the computer that runs Avatar and Bots.')
+      )
+    }
     if (this.sessions.get(id)?.closed === false) {
       throw new AgentSessionPreSpawnError(new Error('This Mercury chat is already attached.'))
     }
@@ -219,7 +233,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
     const live = this.live(input.sessionId)
-    const text = messageText(input.body)
+    const text = mercuryRunText(input.body)
     if (text === null) {
       return rejected('Mercury chats take text only.')
     }
@@ -227,23 +241,37 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     if (!profiles) {
       return rejected(mercuryBlockText('runtime-unavailable'))
     }
-    let closeWindow: () => void
-    try {
-      closeWindow = profiles.openOwnerTurn(live.slot, input.clientMessageId)
-    } catch (error) {
-      return rejected(error instanceof Error ? error.message : String(error))
+    const submissionId = mercurySubmissionIdFor(input.clientMessageId)
+    if (this.heldElsewhere(live, submissionId)) {
+      return rejected('That message already went to another chat on this profile.')
     }
+    const opened = await openMercuryDispatchSpend(
+      profiles,
+      live.slot,
+      input.sessionId,
+      input.clientMessageId,
+      input.body
+    )
+    if (!opened.ok) {
+      return rejected(opened.reason)
+    }
+    const { spend, release } = opened
+    const closeWindow = (): void => spend.close()
     try {
       await input.beforeDispatch?.()
     } catch (error) {
       closeWindow()
+      release()
       throw error
     }
+    // the owner may call a tool before its receipt reaches Quirky, so the bridge waits for it
+    const submitted = this.deps.toolTurns?.submitting(input.sessionId)
     live.admitting += 1
     try {
-      const outcome = await live.chat.submit(text)
+      const outcome = await live.chat.submit(text, { submissionId, spend })
       if (outcome.state === 'rejected') {
         closeWindow()
+        release()
         return rejected(outcome.reason)
       }
       if (outcome.state === 'unconfirmed') {
@@ -253,6 +281,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const turn = outcome.receipt.admissionId
       live.windows.set(turn, closeWindow)
+      this.deps.toolTurns?.admit(input.sessionId, turn, opened.origin)
       live.lane?.apply([
         {
           type: 'input.accepted',
@@ -266,14 +295,54 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         providerIdentity: { provider: 'quirky', clientMessageId: input.clientMessageId }
       }
     } catch (error) {
+      // the mark stays taken: Mercury may have run what it was sent, so it is never sent twice
       closeWindow()
       return rejected(error instanceof Error ? error.message : String(error))
     } finally {
+      submitted?.()
       live.admitting -= 1
       if (live.admitting === 0) {
         this.apply(live, live.held.splice(0))
       }
     }
+  }
+
+  /** Whether another chat of the same profile holds this submission and might have run it. */
+  private heldElsewhere(live: Live, submissionId: string): boolean {
+    for (const other of this.sessions.values()) {
+      if (other === live || other.closed || !sameSlot(other.slot, live.slot)) {
+        continue
+      }
+      const held = other.chat.admissions().find((entry) => entry.submissionId === submissionId)
+      if (held && !mercuryAdmissionProvablyUnsent(held)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /** Mercury's record of one send, by the host message id it went out under; it reads the
+   *  profile's recorded sessions after they reconciled, and starts no chat. Undefined when the
+   *  profile can't be asked. */
+  async admission(
+    sessionId: string,
+    clientMessageId: string
+  ): Promise<MercuryStoredAdmission | null | undefined> {
+    const submissionId = mercurySubmissionIdFor(clientMessageId)
+    const live = this.sessions.get(sessionId)
+    if (live && !live.closed) {
+      return live.chat.admissions().find((entry) => entry.submissionId === submissionId) ?? null
+    }
+    const session = this.deps.resolveSession(sessionId)
+    const profiles = this.deps.profiles()
+    if (!session || !profiles) {
+      return undefined
+    }
+    const client = await this.deps
+      .sessions()
+      .client(profiles.ref(session.slot), emptyMercuryPolicyGrant(session.slot.role))
+    const admissions = await client.recordedAdmissions(sessionId)
+    return admissions.find((entry) => entry.submissionId === submissionId) ?? null
   }
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {
@@ -344,6 +413,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       return true
     }
     live.closed = true
+    this.deps.toolTurns?.endSession(sessionId)
     live.stopViewing()
     live.lane?.finalize()
     for (const close of live.windows.values()) {
@@ -398,6 +468,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (update.kind === 'turn-ended') {
         live.windows.get(update.admissionId)?.()
         live.windows.delete(update.admissionId)
+        this.deps.toolTurns?.end(live.input.identity.sessionId, update.admissionId)
       }
     }
   }
@@ -415,18 +486,6 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
   }
 }
 
-function messageText(body: AgentJournalMessageItem): string | null {
-  const parts: string[] = []
-  for (const block of body.blocks) {
-    if (block.type !== 'text') {
-      return null
-    }
-    parts.push(block.text)
-  }
-  const text = parts.join('\n\n').trim()
-  return text === '' ? null : text
-}
-
 /** The text a clarification answer sends: the choice picked, else what was typed. */
 function clarificationAnswer(
   choices: readonly string[],
@@ -437,6 +496,14 @@ function clarificationAnswer(
   const index = picked?.startsWith('choice-') ? Number(picked.slice('choice-'.length)) : Number.NaN
   const text = (Number.isInteger(index) ? choices[index] : undefined) ?? answer?.other?.trim()
   return text ? text : null
+}
+
+function sameSlot(a: MercuryProfileSlot, b: MercuryProfileSlot): boolean {
+  return (
+    a.quirkyProfileId === b.quirkyProfileId &&
+    a.role === b.role &&
+    (a.role === 'avatar' || (b.role === 'bot' && a.botId === b.botId))
+  )
 }
 
 function rejected(reason: string): AgentSessionDispatchOutcome {

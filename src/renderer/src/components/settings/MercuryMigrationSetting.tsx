@@ -25,6 +25,7 @@ import {
 } from '../../../../shared/mercury-migration'
 import { mercuryBlockText } from '../../../../shared/mercury-profiles'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { formatMercuryMicros } from './MercurySpendControls'
 
 type Props = { host: RuntimeClientTarget; profiles: MercuryProfiles }
 
@@ -105,6 +106,17 @@ export function MercuryMigrationSetting({ host, profiles }: Props): React.JSX.El
               {runSummary(status.lastRun)}
             </span>
           ) : null}
+          {status.lastRun
+            ? heldSpendLines(status.lastRun).map((line) => (
+                <span
+                  key={line}
+                  className="text-[11px] text-muted-foreground tabular-nums"
+                  data-testid="mercury-migration-held-spend"
+                >
+                  {line}
+                </span>
+              ))
+            : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
           {status.offer ? (
@@ -233,13 +245,46 @@ function runSummary(run: MercuryMigrationRun): string {
   )
 }
 
+/** What the spend still held when profiles left Mercury in `run` comes to, as the record showed
+ *  it then; none of it was released by leaving. */
+function heldSpendLines(run: MercuryMigrationRun): string[] {
+  const left = run.slots.filter((slot) => slot.from === 'mercury' && slot.result === 'moved')
+  const known = left.flatMap((slot) => (slot.unresolved ? [slot.unresolved] : []))
+  const calls = known.reduce((sum, held) => sum + held.inFlightCalls + held.uncertainCalls, 0)
+  const micros = known.reduce((sum, held) => sum + held.heldMicros, 0)
+  const unknown = left.length - known.length
+  const lines: string[] = []
+  if (calls > 0) {
+    lines.push(
+      translate(
+        'components.mercury-migration.heldSpend',
+        '{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits.',
+        { calls, amount: formatMercuryMicros(micros) }
+      )
+    )
+  }
+  if (unknown > 0) {
+    lines.push(
+      translate(
+        'components.mercury-migration.heldSpendUnknown',
+        "Quirky couldn't read the spend still held by {{count}} of the profiles that left Mercury.",
+        { count: unknown }
+      )
+    )
+  }
+  return lines
+}
+
 function slotState(slot: MercuryMigrationSlotPlan): string {
   if (slot.engine === 'mercury') {
     return translate('components.mercury-migration.slotOnMercury', 'Already on Mercury')
   }
-  return slot.block === null
+  if (slot.block !== null) {
+    return mercuryBlockText(slot.block)
+  }
+  return slot.spendBlock === null
     ? translate('components.mercury-migration.slotReady', 'Ready to move')
-    : mercuryBlockText(slot.block)
+    : mercuryBlockText(slot.spendBlock.reason)
 }
 
 function ReviewDialog({
@@ -254,7 +299,10 @@ function ReviewDialog({
   confirm: (reviewed: string[]) => void
 }): React.JSX.Element {
   const blockers = status.blockers.filter((block) => !SHOWN_ELSEWHERE.has(block))
-  const ready = status.slots.filter((slot) => slot.engine === 'claude' && slot.block === null)
+  const ready = status.slots.filter(
+    (slot) => slot.engine === 'claude' && slot.block === null && slot.spendBlock === null
+  )
+  const sentOnly = ready.some((slot) => !slot.unattendedReady)
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent surface="security" scrollable>
@@ -280,6 +328,11 @@ function ReviewDialog({
             </li>
           ))}
         </ul>
+        {sentOnly ? (
+          <p className="text-xs text-muted-foreground" data-testid="mercury-migration-sent-only">
+            {mercuryBlockText('unattended-unmetered')}
+          </p>
+        ) : null}
         {blockers.map((block) => (
           <p key={block} className="text-xs text-muted-foreground">
             {mercuryMigrationBlockText(block)}

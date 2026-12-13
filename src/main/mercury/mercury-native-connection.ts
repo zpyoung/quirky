@@ -10,6 +10,13 @@ import {
 } from '../../shared/mercury-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { isRecord } from './mercury-owner-control'
+import { type MercuryOwnerSpendMode, readMercuryOwnerSpendMode } from './mercury-owner-spend-mode'
+import {
+  NO_MERCURY_OWNER_OFFERS,
+  readMercuryOwnerOffers,
+  type MercuryOwnerOffers
+} from './mercury-owner-offers'
+import type { MercuryRuntimeFeatures } from './mercury-runtime-capabilities'
 
 const WIRE_PROTOCOL = 'hermes-gateway-v1'
 const TICKET_PREFIX = 'hermes-gateway-ticket.'
@@ -27,6 +34,8 @@ export const MERCURY_REQUIRED_CAPABILITIES = [
   'session-recovery-v1',
   MERCURY_EXECUTION_POLICY_CONTRACT
 ] as const
+
+export type { MercuryOwnerSpendMode } from './mercury-owner-spend-mode'
 
 export const MERCURY_POLICY_METHODS = [
   'session.policy.bind',
@@ -50,6 +59,11 @@ export const MERCURY_REQUIRED_METHODS = [
   'clarify.respond',
   ...MERCURY_POLICY_METHODS
 ] as const
+
+/** Mercury's own scheduler routes, which Quirky never calls. */
+export function isMercuryNativeSchedulerMethod(method: string): boolean {
+  return method === 'cron' || method.startsWith('cron.')
+}
 
 export type MercuryProtocolFailure = 'endpoint' | 'identity' | 'unsupported-host' | 'closed'
 
@@ -101,6 +115,8 @@ export type MercuryOwnerDescription = {
   profileId: string
   instanceId: string
   authorityEpoch: number
+  /** What the owner's readiness proof negotiated; the only capabilities Quirky relies on. */
+  runtime: MercuryRuntimeFeatures
   /** The process-level replay epoch from gateway.ready; per-session epochs are separate. */
   gatewayReplayEpoch: string | null
 }
@@ -125,6 +141,8 @@ export class MercuryNativeConnection {
   private readonly closeListeners = new Set<(reason: string) => void>()
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private closedReason: string | null = null
+  private qualifiedSpendMode: MercuryOwnerSpendMode = 'none'
+  private offered: MercuryOwnerOffers = NO_MERCURY_OWNER_OFFERS
 
   private constructor(
     private readonly socket: WebSocket,
@@ -134,6 +152,15 @@ export class MercuryNativeConnection {
 
   get closed(): boolean {
     return this.closedReason !== null
+  }
+
+  get spendMode(): MercuryOwnerSpendMode {
+    return this.qualifiedSpendMode
+  }
+
+  /** What the owner said it offers when it qualified, so optional contracts are asked, not assumed. */
+  get offers(): MercuryOwnerOffers {
+    return this.offered
   }
 
   /** Opens and qualifies a connection to the owner behind `lease`; it is closed again on any
@@ -178,6 +205,7 @@ export class MercuryNativeConnection {
       profileId: lease.profileId,
       instanceId: lease.instanceId,
       authorityEpoch: lease.authorityEpoch,
+      runtime: lease.runtime,
       gatewayReplayEpoch: typeof ready.replay_epoch === 'string' ? ready.replay_epoch : null
     }
     if (
@@ -216,6 +244,10 @@ export class MercuryNativeConnection {
     params: Record<string, unknown>,
     timeoutMs = this.options.requestTimeoutMs
   ): Promise<Record<string, unknown>> {
+    if (isMercuryNativeSchedulerMethod(method)) {
+      // Quirky is the only scheduler for its Avatar and Bots; Mercury's cron never gets their work
+      return Promise.reject(new MercuryRpcError(method, -32601, 'scheduler_owned_by_quirky', {}))
+    }
     if (this.closedReason !== null || this.socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new MercuryRpcLostError(method, 'unsent'))
     }
@@ -268,7 +300,6 @@ export class MercuryNativeConnection {
   private async qualify(): Promise<void> {
     const described = await this.request('runtime.describe', {})
     const authorization = described.authorization
-    const capabilities = Array.isArray(described.capabilities) ? described.capabilities : []
     if (
       described.profile_id !== this.owner.profileId ||
       described.instance_id !== this.owner.instanceId ||
@@ -277,7 +308,7 @@ export class MercuryNativeConnection {
       throw new MercuryProtocolError('identity', 'Mercury described a different owner.')
     }
     const missingCapability = MERCURY_REQUIRED_CAPABILITIES.find(
-      (capability) => !capabilities.includes(capability)
+      (capability) => !this.owner.runtime.capabilities.includes(capability)
     )
     if (missingCapability) {
       throw new MercuryProtocolError(
@@ -301,6 +332,14 @@ export class MercuryNativeConnection {
         'This Mercury owner does not enforce the required execution policy.'
       )
     }
+    const spendMode = readMercuryOwnerSpendMode(this.owner.runtime)
+    if (!spendMode) {
+      throw new MercuryProtocolError(
+        'unsupported-host',
+        'This Mercury owner lists spending grants but does not describe how it enforces them.'
+      )
+    }
+    this.qualifiedSpendMode = spendMode
     const discovered = await this.request('rpc.discover', {})
     const methods = Array.isArray(discovered.methods) ? discovered.methods : []
     const missingMethod = MERCURY_REQUIRED_METHODS.find((method) => !methods.includes(method))
@@ -310,6 +349,7 @@ export class MercuryNativeConnection {
         `This Mercury owner does not offer ${missingMethod} to Quirky.`
       )
     }
+    this.offered = readMercuryOwnerOffers(this.owner.runtime, described, discovered)
   }
 
   private listen(backlog: string[]): void {

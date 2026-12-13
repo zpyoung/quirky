@@ -39,6 +39,7 @@ import {
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
 import type { BotServices } from '../../../bots/bot-services'
+import { botDeliveryView } from '../../../bots/bot-delivery-rows'
 import { defineMethod } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
@@ -122,6 +123,8 @@ export const BOT_METHODS = [
           : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
+        deliveries: bound.runtime.deliveries.list(bot.id).map(botDeliveryView),
+        nextWakeAt: bound.scheduler.nextWake(bot.id),
         homeChatId: home?.id ?? null,
         soulPending: await bound.soul.pending(bot),
         soulPath: bound.soulPath(bot.id)
@@ -460,7 +463,12 @@ export const BOT_METHODS = [
       assertBotOwner(context)
       const bound = requireBots(context)
       const bot = requireBot(bound, params.botId)
-      const chat = bound.runtime.homeChat(bot.id)
+      const current = bound.runtime.homeChat(bot.id)
+      // opening a Mercury bot with no live Home is your start of it, sent as your own turn
+      const chat =
+        current?.sessionId == null
+          ? ((await bound.runtime.startOwnerHome(bot.id)) ?? current)
+          : current
       if (chat === null || chat.sessionId === null) {
         throw new PublicRpcError(
           'unavailable',

@@ -1,5 +1,6 @@
 {
-  "purpose": "CI-only test input. Unsigned, so the production installer refuses it; never ship or activate it.",
+  "purpose": "CI-only legacy test input: the first qualified fork build. Unsigned and missing two refusals Quirky requires, so the production installer refuses it; never ship or activate it.",
+  "generation": "legacy",
   "repository": "zpyoung/mercury-hermes-rust-rewrite",
   "forkSha": "3ad0896971c384471c4407f20d90213875b61f76",
   "runId": 49056091363,
@@ -13,5 +14,18 @@
   "binary": {
     "name": "hermes-gateway",
     "sha256": "d18f9c52efc1c26169002d42216d363463807b48389ac2f3b2346fcdcb612d3b"
+  },
+  "expect": {
+    "missingRefusals": ["reliquary_memory", "unmetered_skill_drafting"],
+    "managerLifecycle": false,
+    "runtimeCapabilities": [
+      "session-authority-v1",
+      "rust-engine-subset-v1",
+      "event-replay-v1",
+      "session-recovery-v1",
+      "execution-policy-v1"
+    ],
+    "mcpSessionBinding": false,
+    "spendBudgetMode": null
   }
 }

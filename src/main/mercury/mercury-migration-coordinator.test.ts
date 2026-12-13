@@ -2,9 +2,10 @@
 // migration journal all live in a temp folder, and a "restart" builds them again from that folder.
 // Only the Avatar and Bot runtimes are stand-ins, so each case can hold a turn open or crash midway.
 
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MercuryMigrationDiagnostics } from '../../shared/mercury-migration'
 import { MERCURY_API_CONSENT_REVISION, type MercuryEngine } from '../../shared/mercury-profiles'
@@ -22,7 +23,8 @@ import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profi
 import { MercuryProfileService } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import type { MercuryRolloutApproval } from './mercury-rollout-approval'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { LedgerSpendGate } from './mercury-spend-gate'
+import { MercurySpendLedger } from './mercury-spend-ledger'
 
 const KEYS = {
   avatar: 'sk-ant-api03-avatar-key-0000000000000',
@@ -45,10 +47,17 @@ const sealing: SecretStore = {
     Buffer.from(cipher.toString().split('').toReversed().join(''), 'base64').toString()
 }
 
+const SHAPE = { requestBytes: 1_000, maxOutputTokens: 1_000, imageBlocks: 0 }
+
 const roots: string[] = []
 const relays: MercuryMessagesRelay[] = []
+const ledgers = new Set<MercurySpendLedger>()
 afterEach(async () => {
   await Promise.all(relays.splice(0).map((relay) => relay.close()))
+  for (const ledger of ledgers) {
+    ledger.release()
+  }
+  ledgers.clear()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -123,7 +132,11 @@ async function fixture(
   const events: string[] = []
   const registry = new MercuryProfileRegistry(root, now)
   const credentials = new MercuryProviderCredentials(root, () => sealing, now)
-  const spend = new OwnerTurnSpendGate()
+  // on disk beside the registry, as the host keeps it, so a restart reads the same spend
+  const ledger = new MercurySpendLedger({ directory: root })
+  ledger.heartbeat()
+  ledgers.add(ledger)
+  const spend = new LedgerSpendGate(ledger)
   const relay = new MercuryMessagesRelay({
     openCredential: (ref) => credentials.open(ref),
     spend,
@@ -136,7 +149,7 @@ async function fixture(
     registry,
     credentials,
     relay,
-    spend,
+    ledger,
     runtime: () =>
       installed ? { available: true } : { available: false, reason: 'not installed' },
     retireOwner: async (ref) => {
@@ -169,7 +182,7 @@ async function fixture(
     quirkyVersion: () => '2026.1213.0',
     now
   })
-  return { root, service, registry, coordinator, supervisors, events }
+  return { root, service, registry, coordinator, supervisors, events, ledger }
 }
 
 async function makeReady(f: Fixture, slot: MercuryProfileSlot): Promise<void> {
@@ -180,6 +193,53 @@ async function makeReady(f: Fixture, slot: MercuryProfileSlot): Promise<void> {
 }
 
 const keysOf = (f: Fixture) => f.coordinator.status().slots.map((slot) => slot.profileKey)
+
+/** One call the profile's owner reserved and hasn't settled, as the relay records it. */
+function reserveCall(
+  f: Fixture,
+  slot: MercuryProfileSlot
+): { profileKey: string; reservedMicros: number } {
+  const profileKey = mercuryProfileKey(f.service.ref(slot))
+  const grant = f.ledger.mintGrant({
+    profileKey,
+    launchId: 'launch-1',
+    actor: slot.role === 'bot' ? `bot:${slot.botId}` : 'avatar',
+    role: slot.role,
+    trigger: 'owner',
+    sessionId: 'sess_01',
+    submissionId: randomUUID(),
+    assignmentId: null,
+    parentGrantHash: null,
+    capMicros: null,
+    model: 'claude-sonnet-5-5'
+  })
+  if ('refused' in grant) {
+    throw new Error(grant.refused)
+  }
+  const reserved = f.ledger.reserve({
+    profileKey,
+    launchId: 'launch-1',
+    grantToken: grant.token,
+    sessionId: 'sess_01',
+    admissionId: 'adm_01',
+    callId: randomUUID(),
+    attemptId: randomUUID(),
+    callKind: 'turn',
+    parentCallId: null,
+    model: 'claude-sonnet-5-5',
+    shape: SHAPE
+  })
+  if (!reserved.ok) {
+    throw new Error(reserved.reason)
+  }
+  return { profileKey, reservedMicros: reserved.reservedMicros }
+}
+
+/** The process holding the record exits without settling, as a crash or quit leaves it. */
+function exitLedger(f: Fixture): void {
+  f.ledger.release()
+  ledgers.delete(f.ledger)
+}
 
 describe('Mercury migration', () => {
   it('lets an existing user decline: nothing moves, Claude history stays, and the offer stops', async () => {
@@ -339,6 +399,134 @@ describe('Mercury migration', () => {
       credential: { present: true },
       consent: { revision: MERCURY_API_CONSENT_REVISION }
     })
+  })
+
+  it('lists a used-up limit and an unreadable spending record as slot blockers, apart from unattended readiness', async () => {
+    const f = await fixture()
+    await makeReady(f, avatar)
+    await makeReady(f, bot('bot-1'))
+    f.service.spending.setLimit(avatar, 'day', 0, null)
+
+    const plan = f.coordinator.status().slots
+    expect(
+      plan.map((slot) => [
+        slot.botId ?? 'avatar',
+        slot.block,
+        slot.spendBlock?.reason ?? null,
+        slot.unattendedReady
+      ])
+    ).toEqual([
+      ['avatar', null, 'spend-limit-reached', false],
+      ['bot-1', null, null, false],
+      ['bot-2', 'credential-missing', null, false]
+    ])
+    expect(plan[0]?.spendBlock).toEqual({
+      reason: 'spend-limit-reached',
+      retryAt: expect.any(Number)
+    })
+
+    // a used-up limit keeps its profile on Claude; unattended readiness never holds a move back
+    const moved = await f.coordinator.migrate(keysOf(f))
+    expect(
+      moved.lastRun?.slots.map((slot) => [slot.botId ?? 'avatar', slot.result, slot.block])
+    ).toEqual([
+      ['avatar', 'blocked', 'spend-limit-reached'],
+      ['bot-1', 'moved', null],
+      ['bot-2', 'blocked', 'credential-missing']
+    ])
+    expect(f.service.engine(avatar)).toBe('claude')
+    expect(f.coordinator.diagnostics().profiles[0]).toMatchObject({
+      spendBlock: 'spend-limit-reached',
+      unattendedReady: false
+    })
+
+    // a record nobody can read stops every move to Mercury, and moving back still works
+    exitLedger(f)
+    expect(f.coordinator.status().slots.map((slot) => slot.spendBlock?.reason ?? null)).toEqual([
+      'spend-record-unavailable',
+      'spend-record-unavailable',
+      'spend-record-unavailable'
+    ])
+    const back = await f.coordinator.rollback(false)
+    expect(back.decision).toBe('rolled-back')
+    expect(back.lastRun?.slots).toEqual([
+      expect.objectContaining({ botId: 'bot-1', result: 'moved', ambiguous: 0, unresolved: null })
+    ])
+    expect(f.service.engine(bot('bot-1'))).toBe('claude')
+  })
+
+  it('records the spend each profile still holds when it leaves, and never releases it across a crash, a restart or a reset', async () => {
+    const supervisors = new FakeSupervisors()
+    const f = await fixture({ supervisors })
+    await makeReady(f, avatar)
+    await makeReady(f, bot('bot-1'))
+    await f.coordinator.migrate(keysOf(f))
+    const avatarCall = reserveCall(f, avatar)
+    const botCall = reserveCall(f, bot('bot-1'))
+    supervisors.crashBefore = 'bot-1'
+    await expect(f.coordinator.rollback(false)).rejects.toThrow('the process died')
+
+    // the avatar left holding its call, recorded as the record showed it then
+    const [avatarLeft, botPending] = f.coordinator.status().lastRun?.slots ?? []
+    expect(avatarLeft).toMatchObject({ botId: null, result: 'moved' })
+    expect(avatarLeft?.unresolved).toEqual(f.ledger.unresolved(avatarCall.profileKey))
+    expect(avatarLeft?.unresolved?.heldMicros).toBe(avatarCall.reservedMicros)
+    expect(botPending).toMatchObject({ botId: 'bot-1', result: 'pending', unresolved: null })
+
+    // the process exits without settling: both calls turn uncertain, and stay held
+    exitLedger(f)
+    supervisors.crashBefore = null
+    const restarted = await fixture({ root: f.root, supervisors })
+    const interrupted = restarted.coordinator.status().lastRun
+    expect(interrupted?.phase).toBe('interrupted')
+    expect(interrupted?.slots[0]?.unresolved).toEqual(avatarLeft?.unresolved)
+    const uncertain = (reservedMicros: number) => ({
+      inFlightCalls: 0,
+      uncertainCalls: 1,
+      heldMicros: reservedMicros
+    })
+    expect(restarted.ledger.unresolved(avatarCall.profileKey)).toEqual(
+      uncertain(avatarCall.reservedMicros)
+    )
+
+    // continuing moves only the bot, records what it holds now, and keeps the earlier record
+    const continued = await restarted.coordinator.rollback(false)
+    expect(continued.decision).toBe('rolled-back')
+    expect(continued.lastRun?.slots).toEqual([
+      expect.objectContaining({
+        profileKey: botCall.profileKey,
+        result: 'moved',
+        unresolved: uncertain(botCall.reservedMicros)
+      })
+    ])
+    const [, settledRun] = restarted.coordinator.diagnostics().runs
+    expect(settledRun?.phase).toBe('done')
+    expect(settledRun?.slots[0]?.unresolved).toEqual(avatarLeft?.unresolved)
+
+    // a reset gives the bot a new key and store; the old key's held spend stays counted
+    const reviewedBeforeReset = keysOf(restarted)
+    await restarted.service.reset(bot('bot-1'), 0)
+    const afterReset = restarted.coordinator.status().slots.find((slot) => slot.botId === 'bot-1')
+    expect(afterReset?.profileKey).not.toBe(botCall.profileKey)
+    expect(restarted.ledger.unresolved(botCall.profileKey)).toEqual(
+      uncertain(botCall.reservedMicros)
+    )
+    expect(restarted.ledger.unresolved(afterReset?.profileKey ?? '')).toEqual({
+      inFlightCalls: 0,
+      uncertainCalls: 0,
+      heldMicros: 0
+    })
+    // a plan reviewed before the reset never moves the new store
+    await makeReady(restarted, bot('bot-1'))
+    const again = await restarted.coordinator.migrate(reviewedBeforeReset)
+    expect(again.lastRun?.slots.map((slot) => [slot.botId ?? 'avatar', slot.result])).toEqual([
+      ['avatar', 'moved'],
+      ['bot-1', 'unchanged'],
+      ['bot-2', 'blocked']
+    ])
+    expect(restarted.ledger.unresolved(avatarCall.profileKey)).toEqual(
+      uncertain(avatarCall.reservedMicros)
+    )
   })
 
   it('finds a run cut short by a crash as interrupted after restart and never finishes it alone', async () => {

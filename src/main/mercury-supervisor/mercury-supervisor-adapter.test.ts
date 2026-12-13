@@ -7,8 +7,13 @@ import {
   mercuryBlockText,
   type MercuryProfileReadiness
 } from '../../shared/mercury-profiles'
+import { bindDurableDispatchOrigins } from '../mercury/__fixtures__/durable-dispatch-origins'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
-import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
+import { MercuryToolTurns } from '../mercury-tools/mercury-tool-turns'
+import { mercuryOriginProfile } from './mercury-supervisor-dispatch-spend'
 import {
   MercurySupervisorAdapter,
   type MercurySupervisorChat,
@@ -19,10 +24,34 @@ import {
   type MercurySupervisorSession
 } from './mercury-supervisor-sessions'
 import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
-import { isAgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
+import {
+  isAgentSessionPreSpawnError,
+  type StructuredAgentSessionAcquireInput
+} from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 
 const BOT: MercuryProfileSlot = { quirkyProfileId: 'default', role: 'bot', botId: 'bot-1' }
 const OWNER_PID = 4321
+const RECORD: MercuryProfileRecord = {
+  engine: 'mercury',
+  model: 'claude-sonnet-5-5',
+  storeGeneration: 0,
+  paused: false,
+  archivedAt: null,
+  consent: null,
+  providerFault: null,
+  soulAppliedHash: null,
+  soulConflictHash: null,
+  credentialRef: '0'.repeat(32),
+  updatedAt: 1
+}
+
+// the host journal is only read to map a queued card's hand-off id back to the id it was queued as
+vi.mock('../native-chat/agent-session-wire/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => ({
+    conversationJournal: async () => ({ submissions: () => [] })
+  })
+}))
 
 function input(sessionId: string) {
   return {
@@ -52,6 +81,7 @@ function harness(options: {
   bound?: Record<string, MercurySupervisorSession>
   readiness?: MercuryProfileReadiness
   installed?: boolean
+  toolTurns?: MercuryToolTurns
 }) {
   const chat: MercurySupervisorChat = {
     subscribe: vi.fn(() => () => {}),
@@ -59,28 +89,34 @@ function harness(options: {
     rows: vi.fn(() => []),
     admissions: vi.fn(() => []),
     openPrompts: vi.fn(() => []),
-    cancel: vi.fn(),
-    flush: vi.fn(),
-    respondToApproval: vi.fn(),
-    answerClarification: vi.fn()
+    cancel: vi.fn(async () => {}),
+    flush: vi.fn(async () => {}),
+    respondToApproval: vi.fn(async () => {}),
+    answerClarification: vi.fn(async () => {})
   }
   const openChat = vi.fn(async () => chat)
-  const client = vi.fn(async () => ({ ownerPid: OWNER_PID, chat: openChat }))
+  const client = vi.fn(async () => ({
+    ownerPid: OWNER_PID,
+    chat: openChat,
+    recordedAdmissions: vi.fn(async () => [])
+  }))
   const profiles: MercurySupervisorProfiles = {
     readiness: vi.fn((): MercuryProfileReadiness => options.readiness ?? { state: 'ready' }),
     ref: vi.fn((slot: MercuryProfileSlot) => ({ executionHostId: 'host-scope', ...slot })),
-    record: vi.fn(),
-    openOwnerTurn: vi.fn()
+    record: vi.fn(() => RECORD),
+    openOwnerTurn: vi.fn(),
+    openUnattendedTurn: vi.fn()
   }
   const adapter = new MercurySupervisorAdapter({
     agent: MERCURY_SUPERVISOR_AGENT,
     resolveSession: (sessionId) => options.bound?.[sessionId] ?? null,
     profiles: () => (options.installed === false ? null : profiles),
     sessions: () => ({ client }),
+    ...(options.toolTurns ? { toolTurns: options.toolTurns } : {}),
     readProcessStartTime: async () => 1_700_000_000_000,
     logger: { warn: () => {}, error: () => {} }
   })
-  return { adapter, client, openChat, profiles }
+  return { adapter, chat, client, openChat, profiles }
 }
 
 describe('Mercury supervisor launch boundary', () => {
@@ -97,7 +133,9 @@ describe('Mercury supervisor launch boundary', () => {
   })
 
   it('refuses a bound chat on a host without Mercury profiles, or one whose profile is blocked', async () => {
-    const bound = { 'bot-chat': { slot: BOT, title: 'Helper · Home' } }
+    const bound: Record<string, MercurySupervisorSession> = {
+      'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'none' }
+    }
     const uninstalled = harness({ bound, installed: false })
     await expect(uninstalled.adapter.acquire(input('bot-chat'))).rejects.toMatchObject({
       reason: 'runtimeNotInstalled'
@@ -122,7 +160,9 @@ describe('Mercury supervisor launch boundary', () => {
   })
 
   it("opens a bound Bot chat on that bot's own profile with the tool-free grant and the owner as its process", async () => {
-    const h = harness({ bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home' } } })
+    const h = harness({
+      bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'none' } }
+    })
 
     const acquired = await h.adapter.acquire(input('bot-chat'))
 
@@ -138,5 +178,110 @@ describe('Mercury supervisor launch boundary', () => {
     // the owner serves the profile's other chats too, so recovery may never signal it
     expect(h.adapter.providerProcessShared(MERCURY_SUPERVISOR_AGENT)).toBe(true)
     expect(h.adapter.providerProcessShared('claude')).toBe(false)
+  })
+
+  it('refuses a launch on another host before touching any profile or owner', async () => {
+    const h = harness({
+      bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' } }
+    })
+    const local = input('bot-chat')
+    const remote: StructuredAgentSessionAcquireInput = {
+      ...local,
+      launch: {
+        ...local.launch,
+        location: { ...local.launch.location, executionHostId: 'runtime:build-box' }
+      }
+    }
+
+    const refusal = await h.adapter.acquire(remote).catch((error: unknown) => error)
+
+    expect(isAgentSessionPreSpawnError(refusal)).toBe(true)
+    expect(h.profiles.readiness).not.toHaveBeenCalled()
+    expect(h.client).not.toHaveBeenCalled()
+  })
+})
+
+function timelineSink(): StructuredAgentSessionEventSink {
+  return {
+    appendItem: () => {},
+    appendTombstone: () => {},
+    publish: () => {},
+    tryAppendTransition: () => ({ accepted: true }),
+    journalItems: () => null
+  }
+}
+
+describe('Mercury supervisor dispatch', () => {
+  const spend: MercurySubmissionSpend = {
+    authorize: () => ({ token: null }),
+    admitted: () => {},
+    close: () => {}
+  }
+  const send = (clientMessageId: string) => ({
+    sessionId: 'bot-chat',
+    clientMessageId,
+    fence: 1,
+    body: {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'Rename it' }]
+    }
+  })
+  const receipt = (admissionId: string) => ({
+    admissionId,
+    status: 'queued' as const,
+    outcome: null,
+    executionGeneration: 1,
+    authorityEpoch: 1,
+    sequence: null,
+    resultText: null,
+    unknownExecution: false
+  })
+
+  it('admits each turn under the sender Quirky recorded, once, and gives back a send Mercury refused', async () => {
+    const turns = new MercuryToolTurns()
+    const h = harness({
+      bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' } },
+      toolTurns: turns
+    })
+    vi.mocked(h.profiles.openOwnerTurn).mockReturnValue(spend)
+    const origins = bindDurableDispatchOrigins(mercuryOriginProfile(h.profiles, BOT))
+    // the host acquires with a timeline sink and opens before it hands over any message
+    const attach = async (): Promise<void> => {
+      const acquired = await h.adapter.acquire({ ...input('bot-chat'), events: timelineSink() })
+      await h.adapter.open({
+        sessionId: 'bot-chat',
+        fence: 1,
+        acquisitionGeneration: acquired.acquisitionGeneration,
+        signal: new AbortController().signal
+      })
+    }
+    try {
+      await attach()
+      mercuryDispatchOrigins.mark(
+        { sessionId: 'bot-chat', messageId: 'm1', body: send('m1').body },
+        { kind: 'owner' }
+      )
+      vi.mocked(h.chat.submit)
+        .mockResolvedValueOnce({ state: 'rejected', submissionId: 'x', reason: 'Mercury is busy.' })
+        .mockResolvedValueOnce({ state: 'admitted', submissionId: 'x', receipt: receipt('turn-1') })
+
+      expect(await h.adapter.dispatch(send('m1'))).toMatchObject({ state: 'rejected' })
+      expect(turns.isAdmitted('bot-chat', 'turn-1')).toBe(false)
+      // the refused message is given back, so the chat attached again can still send it
+      expect(await h.adapter.closeSession('bot-chat')).toBe(true)
+      expect(h.chat.flush).toHaveBeenCalledTimes(1)
+      await attach()
+      expect(await h.adapter.dispatch(send('m1'))).toMatchObject({ state: 'accepted' })
+      expect(turns.originOf('bot-chat', 'turn-1')).toEqual({ kind: 'owner' })
+
+      // the same message again, or one nobody marked, never reaches the owner
+      expect(await h.adapter.dispatch(send('m1'))).toMatchObject({ state: 'rejected' })
+      expect(await h.adapter.dispatch(send('m2'))).toMatchObject({ state: 'rejected' })
+      expect(h.chat.submit).toHaveBeenCalledTimes(2)
+      expect(h.profiles.openUnattendedTurn).not.toHaveBeenCalled()
+    } finally {
+      origins.close()
+    }
   })
 })

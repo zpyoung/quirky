@@ -7,13 +7,12 @@
 import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { mercuryDigest } from '../mercury-execution-policy'
 import { FakeLease } from './fake-mercury-lease'
 import { fakeDescription, FAKE_DISCOVERED_METHODS } from './fake-mercury-discovery'
+import { bindFakePolicy, revokeFakePolicy } from './fake-mercury-policy'
 import {
   approvalPayload,
   FakeRefusal,
-  isJson,
   readFrame,
   receiptOf,
   type FakeAdmission,
@@ -21,6 +20,7 @@ import {
   type Json
 } from './fake-mercury-wire'
 import type { MercurySessionTicket } from '../mercury-owner-readiness'
+import type { MercuryRuntimeFeatures } from '../mercury-runtime-capabilities'
 
 export type { FakeAdmission } from './fake-mercury-wire'
 
@@ -37,6 +37,8 @@ export class FakeMercuryNativeGateway {
   describeOverride: (described: Json) => Json = (described) => described
   discoverOverride: (methods: string[]) => string[] = (methods) => methods
   readyOverride: (ready: Json) => Json = (ready) => ready
+  negotiatedOverride: (runtime: MercuryRuntimeFeatures) => MercuryRuntimeFeatures = (runtime) =>
+    runtime
   onSubmit: FakeTurnScript = () => {}
   /** Methods whose next reply is withheld, as a lost acknowledgement is. */
   readonly withhold = new Set<string>()
@@ -312,7 +314,9 @@ export class FakeMercuryNativeGateway {
       case 'session.resume':
         return this.resume(connection, params)
       case 'session.policy.bind':
-        return this.bind(connection, params)
+        return bindFakePolicy(this.session(String(params.session_id)), connection, params, this)
+      case 'session.policy.revoke':
+        return revokeFakePolicy(this.attached(connection, params), params, this)
       case 'prompt.submit':
         return this.submit(connection, params)
       case 'prompt.receipt':
@@ -440,37 +444,6 @@ export class FakeMercuryNativeGateway {
       session.subscribers.add(connection)
     })
     return snapshot
-  }
-
-  private bind(connection: number, params: Json): Json {
-    const session = this.session(String(params.session_id))
-    const policy = isJson(params.policy) ? params.policy : {}
-    if (policy.profile !== this.profileId) {
-      throw new FakeRefusal(4001, 'unsupported_profile')
-    }
-    if (policy.session !== session.id) {
-      throw new FakeRefusal(4001, 'policy_session_mismatch')
-    }
-    if (policy.gateway_generation !== this.authorityEpoch) {
-      throw new FakeRefusal(4009, 'stale_generation')
-    }
-    const digest = mercuryDigest(policy)
-    session.binding = { connection, digest, state: 'active' }
-    return {
-      extension: 'execution-policy-v1',
-      state: 'active',
-      reason: null,
-      policy_id: policy.policy_id,
-      revision: policy.revision,
-      profile: this.profileId,
-      session: session.id,
-      gateway_generation: this.authorityEpoch,
-      policy_digest: digest,
-      tools: [],
-      withheld: [],
-      missing: [],
-      discovery_errors: []
-    }
   }
 
   private submit(connection: number, params: Json): Json {

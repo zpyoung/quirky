@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MERCURY_API_CONSENT_REVISION } from '../../shared/mercury-profiles'
+import { MERCURY_API_CONSENT_REVISION, mercuryBlockText } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import {
@@ -18,7 +18,8 @@ import {
   MercuryResetRefusedError
 } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { LedgerSpendGate } from './mercury-spend-gate'
+import { MercurySpendLedger } from './mercury-spend-ledger'
 
 const KEY_ONE = 'sk-ant-api03-first-key-000000000000'
 const KEY_TWO = 'sk-ant-api03-second-key-11111111111'
@@ -60,7 +61,9 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
   let unsettled: () => Promise<number> = async () => 0
   const registry = new MercuryProfileRegistry(root, now)
   const credentials = new MercuryProviderCredentials(root, () => sealingStore(options.sealed), now)
-  const spend = new OwnerTurnSpendGate()
+  const ledger = new MercurySpendLedger({ directory: ':memory:' })
+  ledger.heartbeat()
+  const spend = new LedgerSpendGate(ledger)
   const relay = new MercuryMessagesRelay({
     openCredential: (ref) => credentials.open(ref),
     spend,
@@ -71,7 +74,7 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     registry,
     credentials,
     relay,
-    spend,
+    ledger,
     runtime: () => (available ? { available: true } : { available: false, reason: 'not pinned' }),
     retireOwner: async (ref) => {
       events.push(`retire ${mercuryProfileKey(ref)}`)
@@ -170,6 +173,8 @@ describe('MercuryProfileService readiness', () => {
 
     await h.service.setPaused(avatar, true)
     expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'paused' })
+    // the spending record refuses new calls too, in every process that shares it
+    expect(h.service.spending.summary([avatar]).profiles[0].controls.paused).toBe(true)
     expect(() => h.service.openOwnerTurn(avatar, 'turn-1')).toThrow(MercuryProfileRefusedError)
     expect(h.events).toContain(`retire ${h.service.status(avatar).profileKey}`)
   })
@@ -259,11 +264,43 @@ describe('MercuryProfileService reset', () => {
     expect(await h.service.unsettled(bot('bot-1'))).toBe(0)
   })
 
+  it('refuses every turn on a used-up limit for its own reason, apart from the unattended opt-in', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const budget = { assignmentId: null, capMicros: null, parentGrantHash: null }
+    expect(h.service.spending.block(avatar)).toBeNull()
+
+    h.service.spending.setLimit(avatar, 'day', 0, null)
+    // the profile itself is healthy, so its chats still open; only spending stops
+    expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
+    expect(h.service.spending.block(avatar)).toEqual({
+      reason: 'spend-limit-reached',
+      retryAt: expect.any(Number)
+    })
+    expect(() => h.service.openOwnerTurn(avatar, 'mine')).toThrow(
+      mercuryBlockText('spend-limit-reached')
+    )
+    expect(() => h.service.openUnattendedTurn(avatar, 'quirky', budget)).toThrow(
+      mercuryBlockText('spend-limit-reached')
+    )
+
+    h.service.spending.setLimit(avatar, 'day', null, 0)
+    h.service.openOwnerTurn(avatar, 'mine').close()
+    expect(() => h.service.openUnattendedTurn(avatar, 'quirky', budget)).toThrow(
+      mercuryBlockText('unattended-unmetered')
+    )
+    expect(h.service.spending.unresolved(avatar)).toEqual({
+      inFlightCalls: 0,
+      uncertainCalls: 0,
+      heldMicros: 0
+    })
+  })
+
   it('fences new turns, owner starts and a second reset while it counts, but lets the open turn finish', async () => {
     const h = await harness()
     await makeReady(h, avatar)
     const ref = h.service.ref(avatar)
-    const closeOpenTurn = h.service.openOwnerTurn(avatar, 'turn-open')
+    const openTurn = h.service.openOwnerTurn(avatar, 'turn-open')
     let release!: (count: number) => void
     h.setUnsettled(() => new Promise<number>((resolve) => (release = resolve)))
 
@@ -276,7 +313,7 @@ describe('MercuryProfileService reset', () => {
     await expect(h.service.reset(avatar, 0)).rejects.toThrow(/already being reset/)
 
     // the open turn settled before the count came back, so the reset goes ahead
-    closeOpenTurn()
+    openTurn.close()
     release(0)
     await expect(resetting).resolves.toMatchObject({ storeGeneration: 1 })
     expect(h.service.readiness(avatar)).toMatchObject({

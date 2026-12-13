@@ -11,9 +11,11 @@ import {
 } from './mercury-native-connection'
 import type { MercuryOwnerLease, MercuryRetirement } from './mercury-owner-lease'
 import type { MercuryProfileRef } from './mercury-profile-store'
-import type { MercuryChatHost, MercuryLive } from './mercury-chat-contract'
+import type { MercuryChatBinder, MercuryChatHost, MercuryLive } from './mercury-chat-contract'
 import { MercuryChat } from './mercury-session-chat'
-import type { MercurySessionStore } from './mercury-session-store'
+import type { MercuryStoredAdmission, MercurySessionStore } from './mercury-session-store'
+import type { MercuryOwnerSpendMode } from './mercury-native-connection'
+import { stopAndConfirmChatTurns, type MercuryTurnStop } from './mercury-chat-turn-stop'
 
 const RECONNECT_DELAYS_MS = [250, 1_000, 2_000, 5_000, 10_000, 30_000] as const
 const HOLD_REASON = 'mercury sessions have unsettled work'
@@ -23,9 +25,15 @@ export type MercurySessionClientDeps = {
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>
   store: MercurySessionStore
   grant?: MercuryPolicyGrant
+  /** Plans each chat's bind, such as Quirky's tool grant; absent, every chat binds `grant`. */
+  binder?: MercuryChatBinder
+  /** Ends a chat's tool-bridge bindings before its policy is revoked on the owner. */
+  revokeTools?: (chatKey: string) => Promise<void>
   connect?: (lease: MercuryOwnerLease) => Promise<MercuryNativeConnection>
   reconnectDelaysMs?: readonly number[]
   now?: () => number
+  /** What each qualified owner showed it can meter, so unattended readiness reads the live owner. */
+  onSpendMode?: (ref: MercuryProfileRef, mode: MercuryOwnerSpendMode) => void
 }
 
 export type MercuryChatOpen = { title: string; cwd: string | null }
@@ -51,6 +59,13 @@ export class MercurySessionClient {
       current: () => this.live,
       store: deps.store,
       grant: this.grant,
+      ...(deps.binder === undefined
+        ? {}
+        : {
+            planBind: (input: Parameters<NonNullable<MercuryChatHost['planBind']>>[0]) =>
+              deps.binder?.({ ...input, ref: deps.ref }) ?? Promise.resolve(null)
+          }),
+      ...(deps.revokeTools === undefined ? {} : { revokeTools: deps.revokeTools }),
       onSettlementChanged: () => this.syncHold(),
       now: () => (this.deps.now ?? Date.now)()
     }
@@ -74,6 +89,47 @@ export class MercurySessionClient {
     }
     await chat.attach()
     return chat
+  }
+
+  /** Stops one open chat's queued and running turns; `idle` when this client hasn't opened it. */
+  async stopTurns(chatKey: string, waitMs: number): Promise<MercuryTurnStop> {
+    const chat = this.chats.get(chatKey)
+    return chat === undefined ? 'idle' : stopAndConfirmChatTurns(chat, waitMs)
+  }
+
+  /** Takes one chat's bound grants back at once, when this client has that chat open. */
+  async revokeGrants(chatKey: string, reason: string): Promise<void> {
+    await this.chats.get(chatKey)?.revokeGrants(reason)
+  }
+
+  /**
+   * Takes every open chat's bound grants back at once and binds what their grant sources give now;
+   * one chat failing doesn't spare the others, and the call rejects once all have run.
+   */
+  async revokeAllGrants(reason: string): Promise<void> {
+    const results = await Promise.allSettled(
+      Array.from(this.chats.values(), (chat) => chat.revokeGrants(reason))
+    )
+    const failed = results.flatMap((result): unknown[] =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (failed.length > 0) {
+      throw new AggregateError(
+        failed,
+        `Mercury did not confirm revoking ${failed.length} chat policies.`
+      )
+    }
+  }
+
+  /** One chat's admissions as recorded, after reconciliation for a chat this client attached; it
+   *  creates nothing on the owner. */
+  async recordedAdmissions(chatKey: string): Promise<MercuryStoredAdmission[]> {
+    const chat = this.chats.get(chatKey)
+    if (chat) {
+      return chat.admissions()
+    }
+    const record = (await this.deps.store.sessions()).find(([key]) => key === chatKey)?.[1]
+    return structuredClone(record?.admissions ?? [])
   }
 
   /** Reattaches every chat Quirky recorded with unsettled work, so their outcomes reconcile
@@ -157,6 +213,7 @@ export class MercurySessionClient {
       connection.close('stale')
       throw new Error('The Mercury owner went away while Quirky connected.')
     }
+    this.deps.onSpendMode?.(this.deps.ref, connection.spendMode)
     const token = (this.token += 1)
     const ownerChanged =
       this.lastOwner !== null &&

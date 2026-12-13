@@ -31,8 +31,13 @@ import {
   avatarMercuryPort,
   bindAvatarMercurySupervision
 } from '../mercury-supervisor/mercury-supervisor-startup'
+import {
+  bindMercuryAvatarTools,
+  bindMercuryProposalHolds
+} from '../mercury-tools/mercury-tool-host'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
+import { holdForYou } from './avatar-floor-hold'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
 import {
@@ -43,6 +48,7 @@ import {
 } from './avatar-home'
 import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
+import { sendMercuryAvatarSeed } from './avatar-mercury-seed'
 import { createAvatarLiaisonMessenger } from './avatar-liaison-message'
 import { createWorkstreamAvatarRuleSource } from './avatar-liaison-rules'
 import { bindAvatarLaunch } from './avatar-launch-binding'
@@ -57,6 +63,11 @@ import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import { createAvatarSessionStateFile } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
 import { AvatarUserActions, bindAvatarUserActions } from './avatar-user-actions'
+import {
+  bindMercuryAutomationTools,
+  bindMercurySettingsTools
+} from '../mercury-tools/mercury-editing-resources'
+import { SettingsUpdate } from '../../shared/rpc-contract/client-settings-params'
 
 // the structured host and Claude auth are wired after this runs, as the workstream supervisor waits too
 const AVATAR_STARTUP_DELAY_MS = 10_000
@@ -103,15 +114,17 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
   return {
     ensureHome: () => ensureAvatarHome(runtime, store.getProfileStorageDirectory()),
     mintSessionId: (agent) => createStructuredAgentSessionId(agent, randomUUID),
-    launch: async ({ home, sessionId, prompt, model, agent }) => {
+    launch: async ({ home, sessionId, prompt, model, agent, origin }) => {
       if (agent !== 'claude') {
+        // the seed goes out below under an id Quirky marked with who it is from
         const started = await launchStructuredHostChat(runtime, {
           agent,
           workspaceKey: home.workspaceKey,
           sessionId,
-          prompt
+          prompt: ''
         })
         await nameAvatarChat(sessionId)
+        await sendMercuryAvatarSeed(runtime, sessionId, prompt, origin)
         return started
       }
       const launched = await launchHostChat(runtime, {
@@ -287,6 +300,22 @@ export function startAvatar(
       avatarSessionId: () => avatar.currentSessionId()
     })
   }).gate
+  bindMercuryAvatarTools({ invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call) })
+  bindMercurySettingsTools({
+    get: () => Object.fromEntries(Object.entries(runtime.getClientSettings())),
+    update: (patch) => runtime.updateClientSettings(SettingsUpdate.parse(patch))
+  })
+  bindMercuryAutomationTools({
+    list: () => runtime.listAutomationsForScope({}).automations,
+    create: (input) => runtime.createAutomation(input),
+    update: (id, updates) => runtime.updateAutomation(id, updates),
+    remove: async (id) => {
+      await runtime.deleteAutomation(id)
+    }
+  })
+  bindMercuryProposalHolds((input, signal) =>
+    holdForYou(runtime.getAskServices().registry, input, signal)
+  )
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({
     stores,

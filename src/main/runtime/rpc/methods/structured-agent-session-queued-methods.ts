@@ -19,17 +19,27 @@ import {
   QueuedMessagesSendAllParams
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
+import { markMercuryOwnerSend } from './mercury-owner-send-origin'
 
 export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
   defineMethod({
     name: 'agentSession.queuedMessageUpdate',
     permission: 'workspace',
     params: QueuedMessageUpdateParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).queuedMessageUpdate(callerFor(ctx), {
+    handler: async (params, ctx) => {
+      const host = requireSessionHost(ctx, params.envelope.sessionId)
+      // the edited text is yours, so the card runs as your turn; a failed edit leaves this mark
+      // on text the card doesn't carry, where nothing can claim it
+      markMercuryOwnerSend(ctx, {
+        sessionId: params.envelope.sessionId,
+        messageId: params.messageId,
+        body: { blocks: [{ type: 'text', text: params.text }] }
+      })
+      return host.queuedMessageUpdate(callerFor(ctx), {
         ...params,
         queuedImageCards: readsQueuedImageCards(ctx)
       })
+    }
   }),
   defineMethod({
     name: 'agentSession.queuedMessageEditHold',
@@ -48,6 +58,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageSend',
     permission: 'workspace',
     params: QueuedMessageActionParams,
+    // the card goes out under the mark it was queued or last edited with, never a new one
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queuedMessageSend(callerFor(ctx), params)
   }),

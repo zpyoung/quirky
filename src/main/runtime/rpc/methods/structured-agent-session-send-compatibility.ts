@@ -10,6 +10,7 @@ import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/age
 import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RpcContext } from '../core'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
+import { markMercuryOwnerSend } from './mercury-owner-send-origin'
 import { requireStructuredSessionHost, structuredCallerFor } from './structured-agent-session-gate'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
 
@@ -29,6 +30,11 @@ export async function sendStructuredAgentSessionForClient(
   context: RpcContext
 ) {
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
+  markMercuryOwnerSend(context, {
+    sessionId: params.envelope.sessionId,
+    messageId: params.envelope.clientOperationId,
+    body: params.body
+  })
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const result = await host.send(structuredCallerFor(context), {
     ...params,

@@ -5,7 +5,11 @@ import { cancelChatTurn, respondToChatApproval } from './avatar-chat-requests'
 import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
-import { AvatarRpcCallError } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
+import {
+  mintBotWorkerLaunchBinding,
+  type BotWorkerLaunchBinding
+} from '../bots/bot-worker-launch-proof'
 
 const DECISION = z.looseObject({ decision: z.enum(['approve', 'deny']) })
 const SESSION = z.looseObject({ sessionId: z.string() })
@@ -77,6 +81,32 @@ async function runWire(svc: AvatarGateServices, frame: CallFrame, plan: RpcPlan)
     return cancelChatTurn(rpc, frame.hostId, SESSION.parse(call.params).sessionId)
   }
   return rpc.call(frame.hostId, call.method, call.params)
+}
+
+/**
+ * Binds a bot's worker launch on a paired host to a fresh secret, so that host can tell the bot's
+ * later claim apart from any other session on this desktop. A local launch needs none: the host
+ * already knows the avatar session that made it.
+ */
+export function bindBotWorkerLaunch(
+  frame: CallFrame,
+  plan: RpcPlan
+): { plan: RpcPlan; binding: BotWorkerLaunchBinding | null } {
+  const { params } = plan.call
+  if (
+    frame.bot === undefined ||
+    frame.hostId === AVATAR_LOCAL_HOST_ID ||
+    plan.call.method !== 'agent.launch' ||
+    typeof params !== 'object' ||
+    params === null
+  ) {
+    return { plan, binding: null }
+  }
+  const binding = mintBotWorkerLaunchBinding()
+  return {
+    plan: { ...plan, call: { ...plan.call, params: { ...params, workerOrigin: binding.origin } } },
+    binding
+  }
 }
 
 /** Sends the planned call to its host, in the form the method takes, logging a failure the host reports. */

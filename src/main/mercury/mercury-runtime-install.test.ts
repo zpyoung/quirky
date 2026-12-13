@@ -17,6 +17,7 @@ import {
   type MercuryQualifiedRelease
 } from './mercury-runtime-release'
 import { MercuryVerificationError, verifyMercuryReleaseFiles } from './mercury-runtime-verification'
+import { MERCURY_REFUSED_CAPABILITIES } from '../../shared/mercury-runtime'
 
 // a failed download is retried with real delays; these cases need its final verdict only
 vi.mock('../node-runtime/runtime-archive-download', async (importOriginal) => ({
@@ -78,6 +79,7 @@ function signedRelease(version: string): { release: MercuryQualifiedRelease; arc
         required: true,
         supportedVersions: [1]
       },
+      unsupportedCapabilities: [...MERCURY_REFUSED_CAPABILITIES],
       minimumQuirkyBuild: '2026.1212.0',
       profileSchema: { min: 1, max: 1 },
       archive: {

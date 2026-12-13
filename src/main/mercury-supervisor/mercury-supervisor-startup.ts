@@ -2,6 +2,7 @@
 // choice and launch gate, which sessions are theirs, and what an engine switch does to their chats.
 
 import type { MercuryEngine, MercuryProfileTarget } from '../../shared/mercury-profiles'
+import type { BotChat } from '../../shared/bots/bot-types'
 import type { BotMercuryPort } from '../bots/bot-mercury-admission'
 import { parseSoul, soulText } from '../bots/bot-home'
 import type { BotSoul } from '../bots/bot-soul'
@@ -14,8 +15,12 @@ import type {
 } from '../mercury/mercury-migration-coordinator'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { getMercuryProfiles, installMercuryProfiles } from '../mercury/mercury-profiles-host'
+import { bindMercuryLearningGrants } from '../mercury-learning/mercury-learning-grant'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
+import type { MercuryToolScope } from '../mercury-tools/mercury-tool-contract'
 import { bindMercurySupervisorSessions } from './mercury-supervisor-sessions'
+import type { BotDeliveryBudget } from '../bots/bot-delivery-drain'
+import { mercuryToolFreeBotOf } from '../bots/bot-tool-free-run'
 
 export const AVATAR_MERCURY_TITLE = 'Avatar'
 
@@ -30,7 +35,7 @@ type SupervisorBinding = {
     closeChat(sessionId: string): Promise<void>
     /** A live, queued or viewed turn the chat still has; an engine switch waits for none. */
     chatBusy(sessionId: string): Promise<boolean>
-    betweenDeliveries<T>(body: () => Promise<T>): Promise<T>
+    betweenDeliveries<T>(botId: string, body: () => Promise<T>): Promise<T>
     log(botId: string, body: Record<string, unknown>): void
   } | null
 }
@@ -77,7 +82,7 @@ const migrationSupervisors: MercuryMigrationSupervisors = {
       write()
       return 'switched'
     }
-    return bots.betweenDeliveries(async () => {
+    return bots.betweenDeliveries(slot.botId, async () => {
       const chats = bots.store.listChats(slot.botId)
       for (const chat of chats) {
         if (!stopRunning && chat.sessionId !== null && (await bots.chatBusy(chat.sessionId))) {
@@ -102,6 +107,7 @@ export function startMercurySupervision(
   profileStorageDirectory: string,
   bots: NonNullable<SupervisorBinding['bots']> & { soul: BotSoul }
 ): void {
+  bindMercuryLearningGrants(getProfileUserDataPath())
   installMercuryProfiles(getProfileUserDataPath(), profileStorageDirectory, {
     installed: () => mercuryReleaseInstalled(getProfileUserDataPath()),
     confirmedSoul: (botId) => {
@@ -125,13 +131,29 @@ export function startMercurySupervision(
   binding.bots = bots
   bindMercurySupervisorSessions('bot', (sessionId) => {
     const chat = bots.store.chatBySession(sessionId)
+    const tidyUp = chat ? null : mercuryToolFreeBotOf(sessionId)
+    if (tidyUp !== null) {
+      const owner = bots.store.getBot(tidyUp)
+      const tidySlot = owner ? slotFor({ role: 'bot', botId: owner.id }) : null
+      return owner && tidySlot && getMercuryProfiles()?.service.engine(tidySlot) === 'mercury'
+        ? { slot: tidySlot, title: `${owner.name} · Tidy-up`, tools: 'none' as const }
+        : null
+    }
     const bot = chat ? bots.store.getBot(chat.botId) : null
     const slot = bot ? slotFor({ role: 'bot', botId: bot.id }) : null
     if (!chat || !bot || !slot || getMercuryProfiles()?.service.engine(slot) !== 'mercury') {
       return null
     }
-    return { slot, title: `${bot.name} · ${chat.title}` }
+    return { slot, title: `${bot.name} · ${chat.title}`, tools: botChatToolScope(chat) }
   })
+}
+
+/** A review chat runs tool-free; a channel chat may read but never propose; your own chats may. */
+function botChatToolScope(chat: BotChat): MercuryToolScope {
+  if (chat.kind === 'review') {
+    return 'none'
+  }
+  return chat.channel === undefined ? 'propose' : 'read'
 }
 
 export function bindAvatarMercurySupervision(
@@ -147,7 +169,7 @@ export function bindAvatarMercurySupervision(
     ) {
       return null
     }
-    return { slot, title: AVATAR_MERCURY_TITLE }
+    return { slot, title: AVATAR_MERCURY_TITLE, tools: 'propose' }
   })
 }
 
@@ -158,7 +180,34 @@ export function avatarMercuryPort(): AvatarMercuryPort {
       const current = slot()
       return current ? (getMercuryProfiles()?.service.engine(current) ?? 'claude') : 'claude'
     },
-    blocked: () => blockedReason(slot())
+    blocked: () => blockedReason(slot()),
+    unattendedReady: () => {
+      const current = slot()
+      const service = getMercuryProfiles()?.service
+      return Boolean(
+        current &&
+        service &&
+        blockedReason(current) === null &&
+        service.spending.unattendedReady(current)
+      )
+    }
+  }
+}
+
+/**
+ * The spend side of a Bot delivery: unattended Mercury work is admitted only while its profile may
+ * spend without you. Money is metered per call by the relay, so nothing is charged or held here.
+ */
+export function botMercuryDeliveryBudget(port: BotMercuryPort): BotDeliveryBudget {
+  return {
+    reserve: (row) => {
+      if (port.engine(row.botId) !== 'mercury' || port.unattendedReady?.(row.botId) === true) {
+        return { ok: true }
+      }
+      return { ok: false, reason: 'unattended-unmetered' }
+    },
+    commit: () => {},
+    release: () => {}
   }
 }
 
@@ -170,6 +219,16 @@ export function botMercuryPort(): BotMercuryPort {
       return current ? (getMercuryProfiles()?.service.engine(current) ?? 'claude') : 'claude'
     },
     blocked: (botId) => blockedReason(slot(botId)),
+    unattendedReady: (botId) => {
+      const current = slot(botId)
+      const service = getMercuryProfiles()?.service
+      return Boolean(
+        current &&
+        service &&
+        blockedReason(current) === null &&
+        service.spending.unattendedReady(current)
+      )
+    },
     refused: (botId, reason) => binding.bots?.log(botId, { event: 'mercury-refused', reason })
   }
 }

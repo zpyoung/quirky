@@ -1,0 +1,18 @@
+{
+  "purpose": "CI-only test input for mcp-session-binding-v1. Unsigned, so the production installer refuses it; never ship or activate it.",
+  "generation": "paired-session-binding",
+  "repository": "zpyoung/mercury-hermes-rust-rewrite",
+  "forkSha": "12caa570d25c003d8de1ca82aca10d8247fc85e0",
+  "runId": 49075439646,
+  "artifact": "quirky-managed-unsigned",
+  "archive": {
+    "name": "mercury-gateway-quirky-managed-0.3.0-12caa570d25c-aarch64-apple-darwin.tar.gz",
+    "sha256": "c7c0fcd2ab7d21a295976873abe6cc8ee1e310bbcca9adea794972d03b77c97f"
+  },
+  "manifestSha256": "0b169d429859d15a17c619ec54295cd32e86930a43859614a72fe04e0d12a0cf",
+  "buildRecordSha256": "2cd52a993b6580f86853c6698513817613d7d44ee04cd5a4c102191dbaad1eed",
+  "binary": {
+    "name": "hermes-gateway",
+    "sha256": "d954c0869919e9abdac09d15a4eaf963b994375a7cb9caf96b7f4f0d1f0722f4"
+  }
+}

@@ -1,7 +1,7 @@
 // Moves a host's Avatar and Bots between Claude and Mercury as one reviewed, journaled run. Every
 // move to Mercury waits on the same gates: a signed release this build pins and runs, the owner's
-// approval of that release, an installed runtime, and each profile's own key and consent. A move
-// back to Claude waits on none of them, so a broken upgrade can always be left.
+// approval of that release, an installed runtime, and each profile's own key, consent and room to
+// spend. A move back to Claude waits on none of them, so a broken upgrade can always be left.
 
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -55,7 +55,14 @@ export type MercuryMigrationCoordinatorDeps = {
   registry: Pick<MercuryProfileRegistry, 'readable' | 'setAside' | 'setDefaultEngine'>
   profiles: Pick<
     MercuryProfileService,
-    'readiness' | 'engine' | 'setEngine' | 'status' | 'unsettled' | 'setPaused' | 'migrationPreview'
+    | 'readiness'
+    | 'engine'
+    | 'setEngine'
+    | 'status'
+    | 'unsettled'
+    | 'setPaused'
+    | 'migrationPreview'
+    | 'spending'
   >
   supervisors: MercuryMigrationSupervisors
   release: () => MercuryReleaseFacts
@@ -180,8 +187,8 @@ export class MercuryMigrationCoordinator {
   }
 
   /**
-   * Moves every reviewed profile that is ready and idle to Mercury. A profile that is blocked, busy
-   * or wasn't in the plan you reviewed stays where it is, with its engine recorded so a later default
+   * Moves every reviewed profile that is ready, idle and free to spend to Mercury. A profile that is
+   * blocked, busy or wasn't in the plan you reviewed stays where it is, with its engine recorded so a later default
    * never moves it. Running it again continues a migration that stopped partway. You count as
    * migrated once any profile runs on Mercury.
    */
@@ -221,7 +228,8 @@ export class MercuryMigrationCoordinator {
   /**
    * Moves every profile back to Claude, whatever the gates say. A profile with a turn still running
    * stays on Mercury unless `stopRunning`; any turn that hadn't settled stays in its Mercury store
-   * for the next owner to reconcile, so nothing is replayed into Claude. An unreadable record is
+   * for the next owner to reconcile, so nothing is replayed into Claude, and the spend its calls
+   * still hold is recorded as found and stays held against your limits. An unreadable record is
    * set aside, never deleted, so recovery doesn't depend on reading it.
    */
   rollback(stopRunning: boolean): Promise<MercuryMigrationStatus> {
@@ -262,6 +270,9 @@ export class MercuryMigrationCoordinator {
       if (slot.block) {
         steps.add(mercuryBlockText(slot.block))
       }
+      if (slot.spendBlock) {
+        steps.add(mercuryBlockText(slot.spendBlock.reason))
+      }
     }
     return {
       kind: 'quirky-mercury-migration-diagnostics',
@@ -286,7 +297,9 @@ export class MercuryMigrationCoordinator {
         profileKey: slot.profileKey,
         role: slot.role,
         engine: slot.engine,
-        block: slot.block
+        block: slot.block,
+        spendBlock: slot.spendBlock?.reason ?? null,
+        unattendedReady: slot.unattendedReady
       })),
       runs: journal?.runs ?? [],
       recoverySteps: [...steps]
@@ -331,6 +344,8 @@ export class MercuryMigrationCoordinator {
         label,
         engine: status.engine,
         block: status.readiness.state === 'ready' ? null : status.readiness.reason,
+        spendBlock: this.deps.profiles.spending.block(slot),
+        unattendedReady: this.deps.profiles.spending.unattendedReady(slot),
         conversationsKept: this.deps.profiles.migrationPreview(slot).conversationsKept
       }
     })
@@ -348,6 +363,10 @@ export class MercuryMigrationCoordinator {
     if (readiness.state !== 'ready') {
       return { ...entry, result: 'blocked', block: readiness.reason }
     }
+    const spend = this.deps.profiles.spending.block(slot)
+    if (spend) {
+      return { ...entry, result: 'blocked', block: spend.reason }
+    }
     return this.move(slot, 'mercury', { stopRunning: false })
   }
 
@@ -361,25 +380,42 @@ export class MercuryMigrationCoordinator {
     const leaving = from === 'mercury' && engine !== 'mercury'
     const wasPaused = this.deps.profiles.status(slot).paused
     // stopping a running turn fences Mercury first, so the turn can't admit another call meanwhile
-    if (leaving && options.stopRunning) {
-      await this.deps.profiles.setPaused(slot, true)
-    }
+    const fencedEarly = leaving && options.stopRunning && (await this.fence(slot, true))
     const outcome = await this.deps.supervisors.switchEngine(
       slot,
       engine,
       () => this.deps.profiles.setEngine(slot, engine),
       options
     )
-    if (outcome === 'busy' || !leaving) {
-      return { ...entry, result: outcome === 'busy' ? 'busy' : 'moved' }
+    if (outcome === 'busy') {
+      if (fencedEarly && !wasPaused) {
+        await this.fence(slot, false)
+      }
+      return { ...entry, result: 'busy' }
+    }
+    if (!leaving) {
+      return { ...entry, result: 'moved' }
     }
     // pausing is the public fence: it stops the owner and closes grants without releasing a bound
-    await this.deps.profiles.setPaused(slot, true)
+    const fenced = await this.fence(slot, true)
     const ambiguous = await this.deps.profiles.unsettled(slot)
-    if (!wasPaused) {
-      await this.deps.profiles.setPaused(slot, false)
+    // read while fenced, so no call reserves in between; what it holds stays held
+    const unresolved = fenced ? this.deps.profiles.spending.unresolved(slot) : null
+    if (fenced && !wasPaused) {
+      await this.fence(slot, false)
     }
-    return { ...entry, result: 'moved', ambiguous }
+    return { ...entry, result: 'moved', ambiguous, unresolved }
+  }
+
+  /** Pauses or unpauses one profile; false when that failed, say on a spending record that can't
+   *  be written and so already refuses every call. Leaving Mercury goes on, its spend unknown. */
+  private async fence(slot: MercuryProfileSlot, paused: boolean): Promise<boolean> {
+    try {
+      await this.deps.profiles.setPaused(slot, paused)
+      return true
+    } catch {
+      return false
+    }
   }
 
   private runSlot(
@@ -395,7 +431,8 @@ export class MercuryMigrationCoordinator {
       to,
       result: 'pending',
       block: null,
-      ambiguous: null
+      ambiguous: null,
+      unresolved: null
     }
   }
 

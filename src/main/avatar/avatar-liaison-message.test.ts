@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import type { BotTrigger } from '../bots/bot-trigger-queue'
+import { bindMercuryBotIntake } from '../mercury-supervisor/mercury-supervisor-chat-intake'
 import { AvatarGateError } from './avatar-gate-contract'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { REMOTE_HOST, SESSION_ID, createGateHarness, inboxTurn } from './avatar-gate.test-fixture'
@@ -96,6 +99,57 @@ describe('createAvatarLiaisonMessenger', () => {
     const text = mutation.body.blocks[0]!.text
     expect(text).toContain("From the user's avatar, on the user's behalf")
     expect(text).toContain('Hold the merge until QA signs off')
+  })
+
+  describe('a liaison chat that runs on Mercury', () => {
+    afterEach(() => bindMercuryBotIntake(null))
+
+    function onMercury(chat: { id: string; botId: string; kind: 'home' } | null) {
+      const delivered: { occurrenceKey: string; trigger: BotTrigger }[] = []
+      bindMercuryBotIntake({
+        chatBySession: (sessionId) => (sessionId === LIAISON ? chat : null),
+        getBot: (botId) => ({ id: botId, name: 'Scout', deletedAt: null }),
+        engine: () => 'mercury',
+        admits: () => ({ ok: true }),
+        deliver: async (occurrence) => {
+          delivered.push(occurrence)
+          return chat
+        }
+      })
+      const sending = messenger(workstream('running'))
+      // the liaison's session record names the Mercury chat agent as its provider
+      Object.assign(sending.host.host.deps.store, {
+        getRecord: () => ({ lease: { runtimeFence: 7 }, provider: MERCURY_SUPERVISOR_AGENT })
+      })
+      return { ...sending, delivered }
+    }
+
+    it("goes to the bot's own metered intake, never straight into the chat", async () => {
+      const { send, host, delivered } = onMercury({ id: 'chat-1', botId: 'bot-1', kind: 'home' })
+
+      await send('ws1', 'Hold the merge until QA signs off')
+
+      expect(host.raw.send).not.toHaveBeenCalled()
+      expect(delivered).toHaveLength(1)
+      expect(delivered[0]!.occurrenceKey).toMatch(/^avatar-chat:/)
+      expect(delivered[0]!.trigger).toMatchObject({
+        botId: 'bot-1',
+        kind: 'avatar',
+        chatId: 'chat-1'
+      })
+      expect(delivered[0]!.trigger.text).toContain('Hold the merge until QA signs off')
+    })
+
+    it("is refused, with nothing sent, when it isn't a bot's current chat", async () => {
+      const { send, host, delivered } = onMercury(null)
+
+      const error = await gateError(send('ws1', 'hello'))
+
+      expect(error.code).toBe('avatar_verb_refused')
+      expect(error.message).toContain("isn't a bot's current conversation")
+      expect(host.raw.send).not.toHaveBeenCalled()
+      expect(delivered).toEqual([])
+    })
   })
 
   it('refuses a stopped liaison and sends nothing', async () => {
