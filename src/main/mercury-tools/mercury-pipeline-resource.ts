@@ -330,7 +330,7 @@ async function planChange(
   const affected = [`pipeline ${id}`]
   if (change.action === 'write') {
     checkLibrary(library, id, change.rawYaml, null)
-    checkCommands(library, before, change.rawYaml)
+    checkCommands(library, id, before, change.rawYaml)
     checkDefaultsKept(snapshot, id, change.rawYaml)
     if (change.rawYaml === before) {
       return emptyPlan(id, snapshot)
