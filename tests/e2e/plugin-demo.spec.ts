@@ -295,7 +295,9 @@ test.describe('API 2 development project', () => {
         .getByRole('dialog')
         .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
       await palette.getByRole('combobox').fill('Open Run History')
-      await palette.getByRole('option', { name: /Open Run History/ }).click()
+      await palette
+        .locator('[data-value="quick-action:plugin-panel:plugin:lab.run-history/history"]')
+        .click()
       const frame = page.frameLocator('iframe[title="Run History"]')
       await expect(frame.getByRole('status')).toContainText('No matching runs')
       await capturePlugin(page, 'plugin-history')
