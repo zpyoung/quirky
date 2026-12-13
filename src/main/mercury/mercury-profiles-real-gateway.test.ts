@@ -198,7 +198,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       ['bot-rate', '# Helper\n\nWait.\n'],
       ['bot-credit', '# Helper\n\nWait.\n'],
       ['bot-idle', '# Helper\n\nWait.\n'],
-      ['bot-spend', '# Helper\n\nCheck the queue.\n']
+      ['bot-spend', '# Helper\n\nWatch the spending.\n']
     ])
     let root = ''
     let mercuryRoot = ''
@@ -503,7 +503,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
         const made = attempts(profileKey).slice(before)
         const sent = upstream
           .forKey(KEYS.spend)
-          .filter((request) => request.text.includes('Check the queue.'))
+          .filter((request) => request.text.includes(`${FAKE_ANTHROPIC_FLAKY} Check the queue.`))
         const detail = JSON.stringify({ admission: chat.admissions().at(-1), made })
         expect(chat.admissions().at(-1)?.outcome, detail).toBe(hello.admissions().at(-1)?.outcome)
         // each request upstream was reserved once, under its own attempt id
@@ -541,7 +541,7 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
         const made = attempts(profileKey).slice(before)
         const sent = upstream
           .forKey(KEYS.spend)
-          .filter((request) => request.text.includes('Check again.'))
+          .filter((request) => request.text.includes(`${FAKE_ANTHROPIC_FLAKY} Check again.`))
         const detail = JSON.stringify({ admission: chat.admissions().at(-1), made })
         expect(sent, detail).toHaveLength(1)
         expect(
