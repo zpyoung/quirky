@@ -2,7 +2,6 @@ import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
 import { aggregateCost, attemptCosts } from '../fork-workstreams/pipeline-history-store'
 import { createHash } from 'node:crypto'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import type { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { z } from 'zod'
 import type {
@@ -79,12 +78,13 @@ function page<T>(rows: T[], limit: number, scope: unknown, cursor?: string) {
   }
 }
 
-export function syncPipelineRunEvents(
-  service: PluginService,
-  approved: ValidDiscoveredPlugin[],
-  stop?: () => void
+export function syncRunEvents(
+  options: PluginServiceOptions,
+  approved: readonly ValidDiscoveredPlugin[],
+  stop: (() => void) | undefined,
+  publish: (change: { runId: string; revision: string }) => void
 ) {
-  const { projectId, currentRuns, subscribeToRuns } = service.options
+  const { projectId, currentRuns, subscribeToRuns } = options
   if (
     !projectId ||
     !currentRuns ||
@@ -96,12 +96,7 @@ export function syncPipelineRunEvents(
     stop?.()
     return undefined
   }
-  return (
-    stop ??
-    new PluginPipelineRuns(projectId, currentRuns).subscribe(subscribeToRuns, (change) =>
-      service.emitEvent('pipeline.run.changed', change)
-    )
-  )
+  return stop ?? new PluginPipelineRuns(projectId, currentRuns).subscribe(subscribeToRuns, publish)
 }
 
 export class PluginPipelineRuns {

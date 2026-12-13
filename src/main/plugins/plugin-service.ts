@@ -42,7 +42,7 @@ import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { assertPluginWorkerCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
-import { syncPipelineRunEvents, bindRunHistory } from './plugin-pipeline-runs'
+import { syncRunEvents, bindRunHistory } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
 import { bindWorkflows, type PluginWorkflows } from './plugin-workflows'
@@ -179,7 +179,9 @@ export class PluginService {
     const events = this.generations.reconcile(approved)
     this.panels.reconcile()
     this.workflows.reconcile(approved)
-    this.stopRunEvents = syncPipelineRunEvents(this, approved, this.stopRunEvents)
+    this.stopRunEvents = syncRunEvents(this.options, approved, this.stopRunEvents, (change) =>
+      this.emitEvent('pipeline.run.changed', change)
+    )
     this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
     if (!events.length) {
       this.notifyChanged(true)
