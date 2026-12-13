@@ -132,6 +132,16 @@ export type MercuryGrantRequest = {
 
 export type MercuryGrant = { token: string; grantHash: string }
 
+/** A profile's calls that hold spend without a settled cost, over all time, one per attempt. */
+export type MercuryUnresolvedSpend = {
+  /** Reserved by a process that is still running; they settle when their call ends. */
+  inFlightCalls: number
+  /** Ended without usage, cut off, or left by a process that vanished. Never released. */
+  uncertainCalls: number
+  /** The bounds both kinds still count against every limit. */
+  heldMicros: number
+}
+
 export type MercuryCallKind = 'turn' | 'compaction' | 'delegate'
 
 /** One outbound attempt, as the relay authenticated it. */

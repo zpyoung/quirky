@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  MERCURY_SPEND_HOLDER_STALE_MS,
   MercurySpendLedger,
   mercurySpendWindow,
   type MercuryAttempt,
@@ -264,6 +265,61 @@ describe('MercurySpendLedger', () => {
       SONNET_BOUND,
       SONNET_BOUND
     ])
+  })
+
+  it('counts each call still holding spend once, from the record alone, across a vanished process', () => {
+    const clock = { now: 1_000 }
+    const directory = mkdtempSync(join(tmpdir(), 'mercury-spend-'))
+    const staying = ledgerAt(clock, { directory })
+    const vanishing = ledgerAt(clock, { directory })
+    const token = mint(staying)
+    expect(staying.reserve(attempt(token)).ok).toBe(true)
+    const unknown = staying.reserve(attempt(token))
+    const billed = staying.reserve(attempt(token))
+    if (!unknown.ok || !billed.ok) {
+      throw new Error('a reservation was refused')
+    }
+    // no usage came back, so no tokens are known and the whole bound stays held
+    staying.settle(unknown.attemptId, null)
+    staying.settle(billed.attemptId, USAGE)
+    const theirs = mint(vanishing, { launchId: 'launch-2' })
+    expect(vanishing.reserve(attempt(theirs, { launchId: 'launch-2' })).ok).toBe(true)
+    expect(staying.unresolved('profile-a')).toEqual({
+      inFlightCalls: 2,
+      uncertainCalls: 1,
+      heldMicros: SONNET_BOUND * 3
+    })
+
+    // neither process has beaten since: a reader can't tell either is alive, and counts both
+    clock.now += MERCURY_SPEND_HOLDER_STALE_MS + 1
+    expect(staying.unresolved('profile-a')).toEqual({
+      inFlightCalls: 0,
+      uncertainCalls: 3,
+      heldMicros: SONNET_BOUND * 3
+    })
+    // the one that stayed beats again and turns the other's reservation uncertain, counted once
+    staying.heartbeat()
+    expect(staying.unresolved('profile-a')).toEqual({
+      inFlightCalls: 1,
+      uncertainCalls: 2,
+      heldMicros: SONNET_BOUND * 3
+    })
+    expect(staying.unresolved('profile-b').uncertainCalls).toBe(0)
+  })
+
+  it('says when a used-up limit, its own or the shared one, has room again', () => {
+    const clock = { now: new Date(2026, 11, 14, 9, 0).getTime() }
+    const ledger = ledgerAt(clock)
+    const token = mint(ledger)
+    expect(ledger.exhaustedUntil('profile-a')).toBeNull()
+    ledger.setLimit({ scope: 'shared' }, 'month', SONNET_BOUND, null)
+    ledger.setLimit({ scope: 'profile', profileKey: 'profile-a' }, 'day', SONNET_BOUND * 2, null)
+    expect(ledger.reserve(attempt(token)).ok).toBe(true)
+
+    // the shared month is used up though the day isn't, so nothing on any profile fits this month
+    const monthEnd = mercurySpendWindow('month', clock.now).end
+    expect(ledger.exhaustedUntil('profile-a')).toBe(monthEnd)
+    expect(ledger.exhaustedUntil('profile-b')).toBe(monthEnd)
   })
 })
 

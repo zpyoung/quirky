@@ -40,7 +40,8 @@ import {
   type MercuryGrant,
   type MercuryGrantRequest,
   type MercuryReservation,
-  type MercurySpendScope
+  type MercurySpendScope,
+  type MercuryUnresolvedSpend
 } from './mercury-spend-schema'
 
 export type {
@@ -50,7 +51,8 @@ export type {
   MercuryGrantRequest,
   MercuryReservation,
   MercurySpendScope,
-  MercurySpendTrigger
+  MercurySpendTrigger,
+  MercuryUnresolvedSpend
 } from './mercury-spend-schema'
 export {
   MERCURY_SPEND_HOLDER_STALE_MS,
@@ -459,6 +461,39 @@ export class MercurySpendLedger {
         uncertainCalls: Number(row?.uncertain_calls ?? 0)
       }
     })
+  }
+
+  /**
+   * Every call of one profile that holds spend without a settled cost, read from this record alone,
+   * so no owner has to run. Each attempt counts once, whatever its usage said: one a vanished
+   * process left reserved is uncertain here before any heartbeat turns it so.
+   */
+  unresolved(profileKey: string): MercuryUnresolvedSpend {
+    const running = "a.state = 'reserved' AND h.holder IS NOT NULL"
+    const row = this.sql()
+      .prepare(
+        `SELECT COALESCE(SUM(CASE WHEN ${running} THEN 1 ELSE 0 END), 0) AS in_flight, ` +
+          `COALESCE(SUM(CASE WHEN ${running} THEN 0 ELSE 1 END), 0) AS uncertain, ` +
+          'COALESCE(SUM(a.reserved_micros), 0) AS held FROM spend_attempts a ' +
+          'LEFT JOIN spend_holders h ON h.holder = a.holder AND h.heartbeat_ms >= ? ' +
+          "WHERE a.profile_key = ? AND a.state IN ('reserved', 'uncertain')"
+      )
+      .get(this.now() - MERCURY_SPEND_HOLDER_STALE_MS, profileKey)
+    return {
+      inFlightCalls: Number(row?.in_flight ?? 0),
+      uncertainCalls: Number(row?.uncertain ?? 0),
+      heldMicros: Number(row?.held ?? 0)
+    }
+  }
+
+  /** When every limit this profile has used up, its own or the shared one, has room again; null
+   *  while each limit it falls under still has some. Uncertain bounds count, so only the period
+   *  ending frees them. */
+  exhaustedUntil(profileKey: string): number | null {
+    const reached = [...this.totals(profileKey), ...this.totals(null)].filter(
+      (period) => period.limitMicros !== null && period.projectedMicros >= period.limitMicros
+    )
+    return reached.length === 0 ? null : Math.max(...reached.map((period) => period.windowEnd))
   }
 
   private closeGrantInTransaction(grantHash: string): void {

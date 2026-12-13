@@ -11,7 +11,11 @@ import type {
 import type { MercuryModel } from '../../shared/mercury-profiles'
 import type { MercuryProfileSlot } from './mercury-profile-registry'
 import type { LedgerSpendGate } from './mercury-spend-gate'
-import type { MercurySpendLedger, MercurySpendTrigger } from './mercury-spend-ledger'
+import type {
+  MercurySpendLedger,
+  MercurySpendTrigger,
+  MercuryUnresolvedSpend
+} from './mercury-spend-ledger'
 import { mercurySpendTurn, type MercurySubmissionSpend } from './mercury-spend-turn'
 
 export type MercuryTurnBudget = {
@@ -19,6 +23,11 @@ export type MercuryTurnBudget = {
   capMicros: number | null
   parentGrantHash: string | null
 }
+
+/** What stops every turn on a profile from spending, yours included. */
+export type MercurySpendBlock =
+  | { reason: 'spend-limit-reached'; retryAt: number }
+  | { reason: 'spend-record-unavailable' }
 
 export type MercuryProfileSpendingDeps = {
   ledger: MercurySpendLedger
@@ -57,6 +66,26 @@ export class MercuryProfileSpending {
       )
     } catch {
       return false
+    }
+  }
+
+  /** Why no call on this profile may reserve now, or null when one may. Apart from the unattended
+   *  opt-in, which only work you didn't send needs. */
+  block(slot: MercuryProfileSlot): MercurySpendBlock | null {
+    try {
+      const until = this.deps.ledger.exhaustedUntil(this.deps.profileKey(slot))
+      return until === null ? null : { reason: 'spend-limit-reached', retryAt: until }
+    } catch {
+      return { reason: 'spend-record-unavailable' }
+    }
+  }
+
+  /** The profile's calls still holding spend, from the record alone; null when it can't be read. */
+  unresolved(slot: MercuryProfileSlot): MercuryUnresolvedSpend | null {
+    try {
+      return this.deps.ledger.unresolved(this.deps.profileKey(slot))
+    } catch {
+      return null
     }
   }
 

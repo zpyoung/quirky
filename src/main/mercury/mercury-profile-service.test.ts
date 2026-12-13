@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MERCURY_API_CONSENT_REVISION } from '../../shared/mercury-profiles'
+import { MERCURY_API_CONSENT_REVISION, mercuryBlockText } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import {
@@ -263,6 +263,38 @@ describe('MercuryProfileService reset', () => {
     expect(await h.service.unsettled(bot('bot-1'))).toBeNull()
     h.setUnsettled(async () => 0)
     expect(await h.service.unsettled(bot('bot-1'))).toBe(0)
+  })
+
+  it('refuses every turn on a used-up limit for its own reason, apart from the unattended opt-in', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const budget = { assignmentId: null, capMicros: null, parentGrantHash: null }
+    expect(h.service.spending.block(avatar)).toBeNull()
+
+    h.service.spending.setLimit(avatar, 'day', 0, null)
+    // the profile itself is healthy, so its chats still open; only spending stops
+    expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
+    expect(h.service.spending.block(avatar)).toEqual({
+      reason: 'spend-limit-reached',
+      retryAt: expect.any(Number)
+    })
+    expect(() => h.service.openOwnerTurn(avatar, 'mine')).toThrow(
+      mercuryBlockText('spend-limit-reached')
+    )
+    expect(() => h.service.openUnattendedTurn(avatar, 'quirky', budget)).toThrow(
+      mercuryBlockText('spend-limit-reached')
+    )
+
+    h.service.spending.setLimit(avatar, 'day', null, 0)
+    h.service.openOwnerTurn(avatar, 'mine').close()
+    expect(() => h.service.openUnattendedTurn(avatar, 'quirky', budget)).toThrow(
+      mercuryBlockText('unattended-unmetered')
+    )
+    expect(h.service.spending.unresolved(avatar)).toEqual({
+      inFlightCalls: 0,
+      uncertainCalls: 0,
+      heldMicros: 0
+    })
   })
 
   it('fences new turns, owner starts and a second reset while it counts, but lets the open turn finish', async () => {

@@ -157,12 +157,17 @@ export class MercuryProfileService {
     return { state: 'ready' }
   }
 
-  /** Main's launch gate: a profile that isn't ready never starts, and work you didn't send starts
-   *  only on a metering owner, with your opt-in and a limit in force. */
+  /** Main's launch gate: a profile that isn't ready never starts, no turn starts on a limit with
+   *  no room left, and work you didn't send starts only on a metering owner, with your opt-in and
+   *  a limit in force. */
   requireEligible(slot: MercuryProfileSlot, trigger: 'owner' | 'unattended'): void {
     const readiness = this.readiness(slot)
     if (readiness.state !== 'ready') {
       throw new MercuryProfileRefusedError(readiness)
+    }
+    const spend = this.spending.block(slot)
+    if (spend) {
+      throw new MercuryProfileRefusedError({ state: 'trigger', reason: spend.reason })
     }
     if (trigger !== 'owner' && !this.spending.unattendedReady(slot)) {
       throw new MercuryProfileRefusedError({ state: 'trigger', reason: 'unattended-unmetered' })
