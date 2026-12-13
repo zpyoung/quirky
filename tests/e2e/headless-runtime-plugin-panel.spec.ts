@@ -116,6 +116,11 @@ async function historyHost(base: string, pairingScope: 'mobile' | 'runtime') {
       reviewedFingerprint: fingerprint,
       decision: 'approve'
     })
+    const history = await host.client.call('plugins.invokeCommand', {
+      pluginKey: 'lab.run-history',
+      commandId: 'history.list'
+    })
+    expect(history.result).toMatchObject({ coverage: 'history', runs: [{ runId: 'prun_pilot' }] })
     return host
   } catch (error) {
     await host.dispose()
@@ -157,7 +162,8 @@ test('a paired phone reads Run History over one leased connection and cannot sav
           action: 'commands.invoke',
           params: { id }
         })
-      expect(await call('history.list')).toMatchObject({
+      const result = await call('history.list')
+      expect(result, JSON.stringify(result)).toMatchObject({
         outcome: {
           ok: true,
           value: { result: { coverage: 'history', runs: [{ runId: 'prun_pilot' }] } }
