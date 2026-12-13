@@ -5,7 +5,7 @@ export const SERVICE_READY_CAP_MS = 30_000
 export const SERVICE_HEALTH_INTERVAL_MS = 30_000
 export const SERVICE_HEALTH_TIMEOUT_MS = 5_000
 export const SERVICE_HEALTH_MAX_FAILURES = 3
-const READY_POLL_MS = 250
+const MAX_READY_POLL_MS = 250
 const LSOF_PATH = '/usr/sbin/lsof'
 
 export type ServiceEndpoint = { port: number; token: string }
@@ -70,6 +70,7 @@ export async function waitForServiceReady(input: {
     return signal.aborted ? 'aborted' : 'ready'
   }
   const deadline = Date.now() + (input.capMs ?? SERVICE_READY_CAP_MS)
+  let interval = 25
   while (!signal.aborted) {
     const remaining = deadline - Date.now()
     if (remaining <= 0) {
@@ -89,16 +90,15 @@ export async function waitForServiceReady(input: {
       return 'timeout'
     }
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, READY_POLL_MS)
-      signal.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(timer)
-          resolve()
-        },
-        { once: true }
-      )
+      function finish() {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, Math.min(interval, deadline - Date.now()))
+      signal.addEventListener('abort', finish, { once: true })
     })
+    interval = Math.min(interval * 2, MAX_READY_POLL_MS)
   }
   return 'aborted'
 }
