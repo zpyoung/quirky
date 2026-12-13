@@ -22,7 +22,6 @@ import {
 import type { MercuryChat } from '../mercury/mercury-session-chat'
 import {
   FIRST,
-  PR_URL,
   SECOND,
   mercuryAssignmentWorld,
   type AssignmentTree
@@ -229,6 +228,16 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
     }
 
     const current = (row: BotAssignmentRow) => world.assignments.require(row.assignmentId)
+    // each case's tree stays open, so each needs its own PR or one refresh would move them all
+    const trees: AssignmentTree[] = []
+    const treeFor = (key: string) => {
+      const tree = world.tree(key)
+      trees.push(tree)
+      return tree
+    }
+    const prOf = (tree: AssignmentTree) =>
+      `https://github.com/acme/app/pull/${trees.indexOf(tree) + 1}`
+    const heads = () => trees.map((tree) => current(tree.fix).headSha)
     const evidenceAt = (tree: AssignmentTree, commitSha: string) =>
       world.assignments
         .view(current(tree.fix))
@@ -249,7 +258,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       attempt: current(tree.fix).attempt,
       summary: 'Guarded the redirect',
       commitSha,
-      prUrl: PR_URL
+      prUrl: prOf(tree)
     })
     const review = (tree: AssignmentTree, commitSha: string) =>
       world.assignments.recordEvidence(
@@ -270,7 +279,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       )
 
     it('binds the assignment tools to each bot chat that may propose', async () => {
-      const tree = world.tree('bind')
+      const tree = treeFor('bind')
       const fixer = await open('fixer', tree.fix, 'fixer-bind')
       const shepherd = await open('shepherd', tree.watch, 'shepherd-bind')
       expect(fixer.status.state).toBe('attached')
@@ -284,7 +293,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
     }, 240_000)
 
     it('lets the fixer report its implementation from the wake Quirky sent for it', async () => {
-      const tree = world.tree('report')
+      const tree = treeFor('report')
       const fixer = await open('fixer', tree.fix, 'fixer-report')
       const rendered = await turn(
         'fixer-report',
@@ -300,7 +309,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
     }, 240_000)
 
     it("records the Shepherd's checks at the exact head and refuses a commit it saw before a push or Quirky never saw", async () => {
-      const tree = world.tree('judge')
+      const tree = treeFor('judge')
       await reported(tree, FIRST)
       await review(tree, FIRST)
       const shepherd = await open('shepherd', tree.watch, 'shepherd-judge')
@@ -309,7 +318,10 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
       expect(await judge(checks(tree, FIRST))).toContain('accepted')
       expect(evidenceAt(tree, FIRST)).toEqual(['checks:pass', 'review:pass'])
 
-      expect(await world.assignments.observePullRequestHead(PR_URL, SECOND)).toBe(1)
+      const before = heads()
+      expect(await world.assignments.observePullRequestHead(prOf(tree), SECOND)).toBe(1)
+      // only this tree's fix follows its PR; every other tree keeps the head it had
+      expect(heads()).toEqual(before.map((head, index) => (trees[index] === tree ? SECOND : head)))
       expect(await judge(checks(tree, FIRST))).toContain('stale-commit')
       expect(evidenceAt(tree, FIRST)).toEqual([])
       expect(evidenceAt(tree, SECOND)).toEqual([])
@@ -320,7 +332,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
     }, 300_000)
 
     it('changes nothing for a turn sent for another assignment, one never marked, or a reading chat', async () => {
-      const tree = world.tree('refuse')
+      const tree = treeFor('refuse')
       await reported(tree, FIRST)
       const shepherd = await open('shepherd', tree.watch, 'shepherd-refuse')
       const wrong = await turn(
@@ -355,7 +367,7 @@ describe.skipIf(PINNED === '' || !ON_MAC)(
     }, 300_000)
 
     it("completes the fixer's own work once review and checks hold at its head", async () => {
-      const tree = world.tree('complete')
+      const tree = treeFor('complete')
       const fixer = await open('fixer', tree.fix, 'fixer-complete')
       const shepherd = await open('shepherd', tree.watch, 'shepherd-complete')
       expect(
