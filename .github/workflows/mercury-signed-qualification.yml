@@ -4,15 +4,14 @@ run-name: Mercury signed qualification ${{ github.ref_name }} (${{ github.event_
 # The cases only a build pinned to a signed, owner-approved Mercury release can pass, on macOS arm64:
 # the packaged Quirky app installing that release through Settings on a clean profile and on one an
 # earlier release used, per-profile spending, memory and skills, migration and rollback, and the
-# real-owner profile suite on the installed release. It runs on a fast-forward push that sets the
-# pin (avatar-bots-mercury) or the approval (the #1035 branch, approval only), or by dispatch once
-# on the default branch. No pull request runs it; it uses no secrets and no token. The gate parses
-# the pin and approval, checks the published fork release, and fixes the tested commit.
+# real-owner profile suite on the installed release. It runs on a fast-forward push to the #1035
+# branch that changes only the rollout approval, or by dispatch once on the default branch. No pull
+# request runs it; it uses no secrets and no token. The gate parses the pin and approval, checks
+# the published fork release, and fixes the tested commit.
 on:
   push:
-    branches: [avatar-bots-mercury, mercury/1007-migration]
+    branches: [mercury/1007-migration]
     paths:
-      - src/main/mercury/mercury-qualified-release.ts
       - src/main/mercury/mercury-rollout-approval.ts
   workflow_dispatch:
 
@@ -77,12 +76,15 @@ jobs:
           native-runtime: electron
           cache-electron-package: 'true'
       - uses: ./.github/actions/install-mobile-dependencies
-      # an ad-hoc signed private package of this commit, with the store exposed so specs can drive it
-      - name: Build the packaged app
+      # an e2e package, not a release: this commit, ad-hoc signed, never distributed, with the store
+      # exposed so specs can drive it and the journey's loopback Messages provider compiled in. The
+      # normal package smoke (macos-packaged-startup.yml) stays separate and switch-free.
+      - name: Build the packaged e2e app
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           QUIRKY_MAIN_KEEP_NAMES: '1'
           VITE_EXPOSE_STORE: 'true'
+          QUIRKY_MERCURY_JOURNEY_PROVIDER: main
         run: |
           pnpm run build:release
           node config/scripts/pinned-node-downloads.mjs darwin-arm64

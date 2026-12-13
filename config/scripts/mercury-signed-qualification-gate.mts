@@ -1,7 +1,8 @@
 // Admits the Mercury signed-qualification lane only for a checkout whose parsed, validated runtime
 // pin is a signed release this host can run, whose owner approval names that same tag, and whose
-// fork release is published with the archive and manifest the pin names. A push to the #1035 branch
-// must change only the approval, so the tested head is the reviewed pin plus its approval. Writes
+// fork release is published with the archive and manifest the pin names. A push run must be a
+// fast-forward of the #1035 branch that changes only the approval, so the tested head is the
+// reviewed pin plus its approval. Writes
 // the pinned tag and version to $GITHUB_OUTPUT. Fork release assets are public; no token is used.
 //
 // usage: pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts [<branch> <before> <after>]
@@ -36,7 +37,7 @@ function checkPush(branch: string, before: string, after: string): void {
     refuse('the push is not a fast-forward')
   }
   if (branch !== APPROVAL_BRANCH) {
-    return
+    refuse(`a push run qualifies only ${APPROVAL_BRANCH}, not ${branch}`)
   }
   const changed = execFileSync('git', ['diff', '--name-only', before, after], { encoding: 'utf8' })
     .split('\n')

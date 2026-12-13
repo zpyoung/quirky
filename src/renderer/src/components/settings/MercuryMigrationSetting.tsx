@@ -216,6 +216,14 @@ function decisionText(status: MercuryMigrationStatus, onMercury: number): string
         'You moved back to Claude. Mercury stores stay on this host.'
       )
     case 'undecided':
+      // a first run cut short leaves some profiles moved before any decision was recorded
+      if (onMercury > 0) {
+        return translate(
+          'components.mercury-migration.migratedPartly',
+          '{{count}} of {{total}} run on Mercury. Review the move to see what the rest need.',
+          { count: onMercury, total }
+        )
+      }
       return status.stage === 'default'
         ? translate(
             'components.mercury-migration.offerDefault',
