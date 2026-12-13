@@ -57,7 +57,95 @@ export type Stage = {
   gates: string[]
   moreGates: boolean
 }
+export type Lease = { jobId: string; token: string }
+export type Job = {
+  jobId: string
+  handler: string
+  version: number
+  status: 'running' | 'queued' | 'done' | 'paused' | 'cancelled'
+  checkpoint: unknown
+  dueAt: number
+  attempts: number
+}
+export type Stored = {
+  collection: string
+  id: string
+  value: unknown
+  revision: number
+  schema: number
+}
+export type Completion = {
+  eventId: string
+  cursor: string
+  session: string
+  completedAt: number
+  projectId: string
+}
+export type Session = {
+  session: string
+  state: 'running' | 'completed' | 'unavailable'
+  summary?: string
+}
+export type Proposal = {
+  actor: 'desktop-owner'
+  contract: 'issues.create@1'
+  pluginKey: string
+  projectId: string
+  codeRevision: string
+  workspace: string
+  projectKeys: string[]
+  baseRevision: number
+  expiresAt: number
+  operationId: string
+  digest: string
+  draft: { title: string; description: string }
+  status: 'pending' | 'applied' | 'refused' | 'uncertain'
+  reference: string | null
+}
+type Page<T> = { items: T[]; cursor: string | null }
+type Query = { cursor?: string; limit?: number }
+type Operation = { operationId: string; lease: Lease }
 export type Context = {
+  records: {
+    get(input: { collection: string; id: string }): Promise<Stored | null>
+    list(input: Query & { collection: string }): Promise<Page<Stored>>
+    commit(input: {
+      writes: (Omit<Stored, 'revision'> & { expectedRevision: number })[]
+      lease?: Lease
+    }): Promise<{ revisions: number[] }>
+  }
+  jobs: {
+    enqueue(
+      input: Pick<Job, 'handler' | 'version' | 'checkpoint' | 'dueAt'> & { operationId: string }
+    ): Promise<Job>
+    checkpoint(input: {
+      lease: Lease
+      checkpoint: unknown
+      status: 'queued' | 'done' | 'paused'
+      dueAt?: number
+    }): Promise<Job>
+    cancel(input: { jobId: string }): Promise<Job>
+  }
+  agents: {
+    completed(input?: Query): Promise<Page<Completion>>
+    inspect(input: { session: string }): Promise<Session>
+    start(input: Operation & { source: string; prompt: string }): Promise<Session>
+    message(input: Operation & { session: string; prompt: string }): Promise<Session>
+  }
+  issues: {
+    list(input?: { limit?: number }): Promise<{ id: string; title: string }[]>
+    proposeChange(input: Operation & { draft: Proposal['draft'] }): Promise<Proposal>
+    proposal(input: { operationId: string }): Promise<Proposal | null>
+  }
+  plugins: {
+    call(input: {
+      pluginKey: string
+      name: string
+      version: number
+      input: unknown
+    }): Promise<unknown>
+  }
+
   contracts: Readonly<Record<string, number>>
   pipelines: {
     runs: {
@@ -80,6 +168,17 @@ export type Context = {
 }
 export type Command = (context: Context, input: unknown) => unknown
 export type Registry = {
+  on(
+    event: 'agent.session.completed',
+    handler: (
+      ctx: {
+        records: Pick<Context['records'], 'get' | 'commit'>
+        jobs: Pick<Context['jobs'], 'enqueue'>
+        panels: { publish(topic: string, data: unknown): Promise<{ delivered: number }> }
+      },
+      event: Completion
+    ) => void | Promise<void>
+  ): void
   on(
     event: 'pipeline.run.changed',
     handler: (

@@ -28,8 +28,7 @@ import {
   type PluginHostServices,
   type PluginServiceFetchInit
 } from './plugin-host-method-bindings'
-import { PluginPanelPushHub, PLUGIN_PANEL_PUSH_MAX_BYTES } from './plugin-panel-push-hub'
-import { structuredCloneMessageBytes } from '../../shared/plugins/plugin-panel-message-budget'
+import { PluginPanelPushHub } from './plugin-panel-push-hub'
 import { PluginPanelController } from './plugin-panel-controller'
 import { PluginWorkerController } from './plugin-worker-controller'
 import { PluginServiceController } from './plugin-service-controller'
@@ -45,9 +44,10 @@ import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { assertPluginWorkerCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
-import { subscribeToPipelineRuns, PluginPipelineRuns } from './plugin-pipeline-runs'
+import { subscribeToPipelineRuns, bindRunHistory } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
+import { PluginWorkflows } from './plugin-workflows'
 import { PluginGenerations } from './plugin-generation'
 import { PluginInstallationState } from './plugin-installation-state'
 
@@ -58,6 +58,7 @@ export type { PluginServiceOptions } from './plugin-service-options'
 const SERVICE_PATH_RE = /^\/(?!\/)\S*$/
 
 export class PluginService {
+  readonly workflows: PluginWorkflows
   readonly options: PluginServiceOptions
   readonly development: PluginDevelopmentState
   private readonly reloads = new PluginReloadCoordinator()
@@ -90,6 +91,22 @@ export class PluginService {
 
   constructor(options: PluginServiceOptions) {
     this.options = options
+    this.workflows = new PluginWorkflows(
+      options.userDataPath,
+      options.workflows,
+      (key, id, args) => this.invokeCommand(key, id, args),
+      (plugin) =>
+        this.findValidPlugin(plugin.pluginKey)?.generation === plugin.generation &&
+        this.canStartPluginWork(plugin),
+      async (key, event) => {
+        const current = this.findValidPlugin(key)
+        if (!current || !this.canStartPluginWork(current)) {
+          throw new Error('stale_generation')
+        }
+        const handle = await this.workerController.ensure(current)
+        handle.deliverEvent('agent.session.completed', event)
+      }
+    )
     this.development = new PluginDevelopmentState(options.userDataPath)
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
@@ -149,12 +166,16 @@ export class PluginService {
     return () => this.changeListeners.delete(listener)
   }
 
-  private publishRevisions(): void {
-    const approved = this.installed.discovered.filter(
+  private approvedPlugins() {
+    return this.installed.discovered.filter(
       (plugin): plugin is ValidDiscoveredPlugin =>
         !isInvalidDiscoveredPlugin(plugin) && this.canStartPluginWork(plugin)
     )
+  }
+  private publishRevisions(): void {
+    const approved = this.approvedPlugins()
     const events = this.generations.reconcile(approved)
+    this.workflows.reconcile(approved)
     if (!events.length) {
       this.notifyChanged(true)
     }
@@ -381,18 +402,10 @@ export class PluginService {
   }
 
   private bindServices(pluginKey: string, delegate: PluginRuntimeDelegate): PluginHostServices {
-    const projectId = this.findValidPlugin(pluginKey)?.projectId
+    const plugin = this.findValidPlugin(pluginKey)
     return {
-      resolveSession: async (runId, sessionId) =>
-        projectId ? (this.options.resolveSession?.(projectId, runId, sessionId) ?? null) : null,
-      pipelineRuns:
-        this.options.currentRuns && projectId
-          ? new PluginPipelineRuns(
-              projectId,
-              this.options.currentRuns,
-              this.options.pipelineHistory
-            )
-          : undefined,
+      workflow: plugin ? this.workflows.bind(plugin) : undefined,
+      ...bindRunHistory(this.options, plugin?.projectId),
       ...bindPluginHostServices({
         delegate,
         pluginsDataDir: pluginStorageRoot(
@@ -403,15 +416,8 @@ export class PluginService {
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),
       invokeOwnCommand: (commandId, args) => this.invokeCommand(pluginKey, commandId, args),
-      publishToPanels: (topic, data) => {
-        if (
-          structuredCloneMessageBytes(data, PLUGIN_PANEL_PUSH_MAX_BYTES) >
-          PLUGIN_PANEL_PUSH_MAX_BYTES
-        ) {
-          throw new PluginHostServiceError('payload_too_large', 'panel push exceeds 1 MiB')
-        }
-        return this.panelPush.publish({ pluginKey, kind: 'publish', topic, data })
-      },
+      publishToPanels: (topic, data) =>
+        this.panelPush.publish({ pluginKey, kind: 'publish', topic, data }),
       openOwnPanel: (panelId) => this.openPanelInRenderer(pluginKey, panelId),
       serviceFetch: (serviceId, path, init) =>
         this.fetchOwnService(pluginKey, serviceId, path, init)
@@ -522,11 +528,7 @@ export class PluginService {
   }
 
   private async reconcileServices(): Promise<void> {
-    const approved = this.installed.discovered.filter(
-      (plugin): plugin is ValidDiscoveredPlugin =>
-        !isInvalidDiscoveredPlugin(plugin) && this.canStartPluginWork(plugin)
-    )
-    await this.serviceController.reconcile(approved)
+    await this.serviceController.reconcile(this.approvedPlugins())
   }
 
   /** Service rows for the plugin list; empty unless the plugin is approved and declares services. */
@@ -536,6 +538,7 @@ export class PluginService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.workflows.close()
     this.stopRunEvents?.()
     this.stopRunEvents = undefined
     this.reloads.cancel()

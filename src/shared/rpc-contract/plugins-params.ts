@@ -1,3 +1,4 @@
+import type { Proposal } from '../plugins/plugin-workflows'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
 import { isPluginManifestId } from '../plugins/plugin-id-format'
@@ -15,6 +16,13 @@ export const MobilePluginPanelAction = MobilePluginPanelClose.extend({
   sessionToken: panelSessionTokenSchema,
   action: z.enum(mobilePluginActions),
   params: z.unknown().optional()
+})
+
+export const PluginReadExportParams = z.strictObject({
+  pluginKey: z.string().max(180).refine(isQualifiedPluginKey),
+  name: z.string().min(1).max(128),
+  version: z.number().int().positive(),
+  input: z.union([z.strictObject({}), z.strictObject({ id: z.string().min(1).max(128) })])
 })
 
 export const PluginSetEnabledParams = z.object({
@@ -61,6 +69,14 @@ const source = z.discriminatedUnion('kind', [
 const target = { pluginKey, expectedGeneration: z.uuid().nullable() }
 export const PluginManageParams = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('preview'), source }),
+  z.strictObject({ action: z.literal('proposals'), ...target }),
+  z.strictObject({
+    action: z.literal('decide'),
+    ...target,
+    operationId: z.string().min(1).max(128),
+    digest: z.string().regex(/^[a-f0-9]{64}$/),
+    approve: z.boolean()
+  }),
   z.strictObject({ action: z.literal('apply'), ...target, source, hash: digest }),
   z.strictObject({
     action: z.literal('link'),
@@ -77,5 +93,6 @@ export type PluginManageResult = {
   revision?: string
   hash?: string
   commit?: string
+  proposals?: Proposal[]
   conflict?: boolean
 }

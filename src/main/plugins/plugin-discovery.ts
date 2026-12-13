@@ -292,23 +292,18 @@ function authorizeSource(
   options: DiscoveryOptions
 ): DiscoveredPlugin {
   if (plugin.manifest.pluginApi === 2) {
-    if (!options.api2) {
-      return {
-        pluginKey: plugin.pluginKey,
-        rootDir: plugin.rootDir,
-        isDev: plugin.isDev,
-        error: 'pluginApi 2 is disabled'
-      }
+    const { requires, contributes } = plugin.manifest
+    const scoped =
+      Object.keys(requires ?? {}).find((key) => !['commands', 'storage'].includes(key)) ??
+      (contributes.exports?.length ? 'exports' : null)
+    if (!options.api2 || (scoped && !options.projectId)) {
+      const { pluginKey, rootDir, isDev } = plugin
+      const error = options.api2
+        ? `unsupported_contract: ${scoped}@1 requires a project grant`
+        : 'pluginApi 2 is disabled'
+      return { pluginKey, rootDir, isDev, error }
     }
-    if (plugin.manifest.requires?.['pipelines.runs']) {
-      if (!options.projectId) {
-        return {
-          pluginKey: plugin.pluginKey,
-          rootDir: plugin.rootDir,
-          isDev: plugin.isDev,
-          error: 'unsupported_contract: pipelines.runs@1 requires a project grant'
-        }
-      }
+    if (scoped) {
       plugin.projectId = options.projectId
     }
   }
@@ -323,6 +318,9 @@ function authorizeSource(
       origin,
       plugin.projectId,
       plugin.consentContentHash,
+      plugin.manifest.contributes.jobs,
+      plugin.manifest.contributes.calls,
+      plugin.manifest.contributes.exports,
       plugin.manifest.contributes.panelCommands
     ])
   )

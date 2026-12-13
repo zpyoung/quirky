@@ -247,10 +247,18 @@ export async function startPluginWorker(
               ![
                 'storage.get',
                 'storage.keys',
+                'records.get',
+                'records.list',
+                'issues.list',
+                'issues.proposal',
+                'agents.completed',
+                'agents.inspect',
                 'pipelines.runs.get',
                 'pipelines.runs.list'
               ].includes(message.method)) ||
-              (message.method === 'panels.publish'
+              (message.method === 'panels.publish' ||
+              (message.eventId !== undefined &&
+                ['records.get', 'records.commit', 'jobs.enqueue'].includes(message.method))
                 ? message.eventId === undefined || !pendingEvents.has(message.eventId)
                 : message.invocationId === undefined || !invocation))
           ) {

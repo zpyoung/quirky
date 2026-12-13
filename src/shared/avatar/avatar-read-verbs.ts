@@ -1,3 +1,4 @@
+import { PluginReadExportParams } from '../rpc-contract/plugins-params'
 import { z } from 'zod'
 import { HOSTED_REVIEW_FAILURE_MAX_LINES } from '../rpc-contract/hosted-review-verb-params'
 import { AVATAR_LOG_READ_LIMIT_MAX } from './avatar-types'
@@ -16,6 +17,15 @@ import {
 
 /** Verbs that only read. Each `checkable` one records what it saw, so a claim about it can carry a chip. */
 export const AVATAR_READ_VERBS = [
+  rpcVerb({
+    name: 'plugins.readExport',
+    method: 'plugins.readExport',
+    summary: 'Read a versioned plugin export approved for Avatar in this project',
+    keywords: ['reminders', 'follow-ups'],
+    effect: 'read',
+    args: PluginReadExportParams,
+    toParams: (args) => args
+  }),
   rpcVerb({
     name: 'status.get',
     tier: 'core',

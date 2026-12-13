@@ -1,3 +1,4 @@
+import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { requireWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstream-rpc-caller'
@@ -53,6 +54,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     hostVersion: app.getVersion(),
     // Feature flag: with the setting off, discovery returns nothing and no
     // plugin code path runs at all.
+    workflows: pluginWorkflowPorts(runtime),
     api2: process.env.QUIRKY_PLUGIN_API_2 === '1',
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     resolveSession: (project, runId, sessionId) =>

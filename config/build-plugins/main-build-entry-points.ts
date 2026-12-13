@@ -8,6 +8,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   // Why: sandboxed webview preloads cannot load Rollup helper chunks.
   'doc-preview-link-preload': resolve('src/preload/doc-preview-link.ts'),
   'daemon-entry': resolve('src/main/daemon/daemon-entry.ts'),
+  'plugin-workflow-entry': resolve('src/main/plugins/plugin-workflow-entry.ts'),
   'plugin-host-entry': resolve('src/main/plugins/plugin-host-entry.ts'),
   'computer-sidecar': resolve('src/main/computer/sidecar-entry.ts'),
   'stt-worker': resolve('src/main/speech/stt-worker.ts'),

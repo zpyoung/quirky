@@ -76,6 +76,22 @@ export class PluginReloadCoordinator {
         ) {
           continue
         }
+        const fallback = { min: 1, max: 1, write: 1 }
+        const from = previous.manifest.dataSchema ?? fallback
+        const to = plugin.manifest.dataSchema ?? fallback
+        if (
+          from.min > to.write ||
+          from.max < to.write ||
+          to.min > from.write ||
+          to.max < from.write
+        ) {
+          next[index] = {
+            ...previous,
+            failedRevision: plugin.revision,
+            reloadError: 'Incompatible data schema. Back up and migrate offline.'
+          }
+          continue
+        }
         if (candidates.length >= 2) {
           next[index] = {
             ...previous,

@@ -5,6 +5,7 @@ import {
   historyGate,
   historyCost
 } from '../fork-workstreams/pipeline-history'
+import { workflowMethods } from './plugin-workflows'
 import { z } from 'zod'
 import { PLUGIN_EVENT_NAMES } from './plugin-manifest'
 import type { PluginCapabilityKind } from './plugin-capabilities'
@@ -240,6 +241,7 @@ export const runGetResult = z.strictObject({
 })
 
 export const PLUGIN_HOST_API_V0: readonly PluginHostMethodSpec[] = [
+  ...workflowMethods.map((entry) => spec(entry)),
   spec({
     name: 'pipelines.runs.session',
     since: '2.0',

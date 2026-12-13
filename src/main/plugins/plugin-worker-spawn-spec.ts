@@ -18,9 +18,14 @@ export function buildPluginWorkerSpawnSpec(
     ...(plugin.manifest.pluginApi === 2
       ? {
           prepare: {
-            readOnly: plugin.manifest.contributes.panelCommands
-              ?.filter((c) => c.access === 'read')
-              .map((c) => c.id),
+            readOnly: [
+              ...new Set([
+                ...(plugin.manifest.contributes.panelCommands ?? [])
+                  .filter((c) => c.access === 'read')
+                  .map((c) => c.id),
+                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command)
+              ])
+            ],
             activationId: plugin.generation ?? randomUUID(),
             events: plugin.manifest.contributes.events.map((e) => e.on),
             commands: plugin.manifest.contributes.commands.map((c) => c.id),

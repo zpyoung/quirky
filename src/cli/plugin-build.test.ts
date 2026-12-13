@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'n
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { runProcess } from '@quirky/process-host'
 import { expect, it } from 'vitest'
 import { buildPlugin, createPlugin } from './plugin-build'
 import { readPluginReady } from '../main/plugins/plugin-dev-build'
@@ -16,6 +17,28 @@ async function authorProject(base: string, id: string) {
   return root
 }
 
+it('packs Follow-ups and replays events using only its own SDK', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'quirky-follow-ups-'))
+  try {
+    const root = await authorProject(base, 'follow-ups')
+    await cp(resolve('examples', 'plugins', 'follow-ups'), root, { recursive: true })
+    const result = await buildPlugin(root, '2026.1212.0')
+    expect((await readdir(result.path)).sort()).toEqual([
+      'queue.html',
+      'quirky-plugin.json',
+      'worker.mjs'
+    ])
+    const suite = await runProcess({
+      program: process.execPath,
+      args: ['--test', 'test.mjs'],
+      cwd: root,
+      timeoutMs: 15000
+    })
+    expect(suite.code, suite.stderr + suite.stdout).toBe(0)
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
 it('packs Run History with only the public SDK and forwards invalidations without run data', async () => {
   const base = await mkdtemp(join(tmpdir(), 'quirky-history-'))
   try {

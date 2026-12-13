@@ -103,6 +103,16 @@ async function manage(
   if (status().generation !== request.expectedGeneration) {
     return { ...status(), conflict: true }
   }
+  if (action === 'proposals' || action === 'decide') {
+    if (!current?.generation) {
+      throw new Error('No enabled generation')
+    }
+    const proposals =
+      action === 'proposals'
+        ? await service.workflows.proposals(pluginKey, current.generation)
+        : [await service.workflows.decide(pluginKey, current.generation, request)]
+    return { ...status(), proposals }
+  }
   const base = {
     pluginsDir: getUserPluginsDir(options.userDataPath),
     hostVersion: options.hostVersion
