@@ -37,10 +37,10 @@ async function openStore(directory?: string): Promise<AgentSessionRecordStore> {
   return openTestAgentSessionRecordStore(directory ?? (await newStoreDirectory()))
 }
 
-async function reserve(store: AgentSessionRecordStore) {
+async function reserve(store: AgentSessionRecordStore, sessionId = SESSION) {
   operations += 1
   return store.reserveOwner({
-    sessionId: SESSION,
+    sessionId,
     location: {
       executionHostId: 'local',
       wslDistro: null,
@@ -63,11 +63,11 @@ async function reserve(store: AgentSessionRecordStore) {
   })
 }
 
-async function liveOwner(store: AgentSessionRecordStore, pid = 4242) {
-  const reserved = await reserve(store)
+async function liveOwner(store: AgentSessionRecordStore, pid = 4242, sessionId = SESSION) {
+  const reserved = await reserve(store, sessionId)
   const fence = reserved.record.lease.runtimeFence
   await store.commitProcessIdentity({
-    sessionId: SESSION,
+    sessionId,
     fence,
     process: {
       hostId: 'local',
@@ -78,11 +78,11 @@ async function liveOwner(store: AgentSessionRecordStore, pid = 4242) {
     now: NOW
   })
   return store.proveOwner({
-    sessionId: SESSION,
+    sessionId,
     fence,
     link: {
-      linkId: 'link-recovery',
-      handle: codexProviderHandle('thread-recovery'),
+      linkId: `link-${sessionId}`,
+      handle: codexProviderHandle(`thread-${sessionId}`),
       origin: 'created',
       mintedAtFence: fence,
       observedAt: NOW
@@ -187,6 +187,33 @@ describe('structured session recovery resolution', () => {
       claimStatus: 'released',
       handoffStage: null,
       runtimeFence: 2
+    })
+  })
+
+  it('releases a session on a shared owner without signalling it, leaving its other sessions live', async () => {
+    const store = await openStore()
+    await liveOwner(store)
+    await liveOwner(store, 4242, 'session-sibling')
+    await latch(store)
+    const stopOwnerProcess = vi.fn()
+
+    const result = await resolveStructuredSessionRecovery(
+      deps(store, () => MATCHED, {
+        stopOwnerProcess,
+        ownerShared: (record) => record.provider === 'codex'
+      }),
+      SESSION
+    )
+
+    expect(result).toBe('resolved')
+    expect(stopOwnerProcess).not.toHaveBeenCalled()
+    expect(store.getRecord(SESSION)?.lease).toMatchObject({
+      claimStatus: 'released',
+      handoffStage: null
+    })
+    expect(store.getRecord('session-sibling')?.lease).toMatchObject({
+      claimStatus: 'live',
+      ownerProcess: { pid: 4242 }
     })
   })
 

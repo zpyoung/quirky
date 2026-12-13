@@ -169,6 +169,8 @@ export class StructuredAgentSessionHostRuntimeState {
         store: this.deps.store,
         probeRecord: (record) => this.probeRecord(record),
         now: () => this.deps.now?.() ?? Date.now(),
+        ownerShared: (record) =>
+          this.deps.adapter.providerProcessShared?.(record.provider) === true,
         ...(this.deps.stopOwnerProcess ? { stopOwnerProcess: this.deps.stopOwnerProcess } : {})
       },
       sessionId

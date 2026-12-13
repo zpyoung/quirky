@@ -32,6 +32,7 @@ import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
 import {
   botChatAgent,
   mercuryAdmitsTrigger,
+  mercuryBlocksToolFree,
   type BotChatAgent,
   type BotMercuryPort
 } from './bot-mercury-admission'
@@ -536,6 +537,11 @@ export class BotChats {
   /** Clears an item's cap and counters, so it may run again. */
   resumeItem(itemId: string): BotItem | null {
     return resumeBotItem(this.deps.store, itemId, () => this.now())
+  }
+
+  /** Why the bot's tool-free tidy-up can't run now, or null when it can. */
+  toolFreeBlocked(botId: string): string | null {
+    return mercuryBlocksToolFree(this.deps.mercury, botId)
   }
 
   /**

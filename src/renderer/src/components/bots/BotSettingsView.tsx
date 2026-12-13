@@ -185,7 +185,7 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
             {translate('components.avatar.bots.tidyNow', 'Tidy up now')}
           </Button>
           <span className="text-muted-foreground">
-            {tidyResult ?? detail.tidyUp?.lastResult ?? ''}
+            {tidyResultText(tidyResult ?? detail.tidyUp?.lastResult ?? '')}
           </span>
         </div>
       </Group>
@@ -253,4 +253,13 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
       </Group>
     </div>
   )
+}
+
+function tidyResultText(result: string): string {
+  return result === 'mercury-unmetered'
+    ? translate(
+        'components.avatar.bots.tidyMercuryBlocked',
+        "Tidy-up waits: a Mercury bot's would be billed with no spending limit, and it never runs on Claude instead."
+      )
+    : result
 }

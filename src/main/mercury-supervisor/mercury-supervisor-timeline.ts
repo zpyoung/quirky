@@ -2,6 +2,7 @@
 // prompts land in the structured-session journal the Avatar and Bots panes already render. The
 // assembler owns every journal write: this only names what Mercury reported, keyed by its own ids.
 
+import { createHash } from 'node:crypto'
 import type { AgentJournalItemBody } from '../../shared/agent-session-journal-types'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
 import type {
@@ -65,4 +66,27 @@ export function mercuryTimelineEvents(
 /** The request key a Mercury prompt's card is written under. */
 export function mercuryPromptRequestKey(promptId: string): string {
   return `${PROMPT_PREFIX}${promptId}`
+}
+
+/**
+ * Drops an item update that repeats the body last sent for its item, as a row replayed on attach
+ * and then held during a send would. Any changed body passes, including one that returns to an
+ * earlier revision, so no real revision is lost.
+ */
+export class MercuryRowRevisions {
+  private readonly sent = new Map<string, string>()
+
+  fresh(updates: readonly MercuryChatUpdate[]): MercuryChatUpdate[] {
+    return updates.filter((update) => {
+      if (update.kind !== 'item') {
+        return true
+      }
+      const digest = createHash('sha256').update(JSON.stringify(update.item.body)).digest('hex')
+      if (this.sent.get(update.item.itemId) === digest) {
+        return false
+      }
+      this.sent.set(update.item.itemId, digest)
+      return true
+    })
+  }
 }

@@ -40,3 +40,18 @@ export function mercuryAdmitsTrigger(
   }
   return true
 }
+
+/** Why a bot's tidy-up can't run: a Mercury bot's would be an unmetered call, and it never runs on
+ *  Claude in its place. */
+export const BOT_TIDY_UP_MERCURY_BLOCK = 'mercury-unmetered'
+
+export function mercuryBlocksToolFree(
+  mercury: BotMercuryPort | undefined,
+  botId: string
+): typeof BOT_TIDY_UP_MERCURY_BLOCK | null {
+  if (!mercury || mercury.engine(botId) !== 'mercury') {
+    return null
+  }
+  mercury.refused(botId, 'unattended-unmetered')
+  return BOT_TIDY_UP_MERCURY_BLOCK
+}

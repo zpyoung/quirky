@@ -45,6 +45,9 @@ test.describe('Mercury profile settings', () => {
     const preview = quirkyPage.getByRole('dialog', { name: 'Run the avatar on Mercury?' })
     await expect(preview).toBeVisible()
     await expect(preview).toContainText('No API key, private memory or tool access is imported.')
+    await expect(quirkyPage.getByRole('listbox')).toHaveCount(0)
+    // let the dialog finish its open animation before the frame is captured
+    await expect(preview).toHaveCSS('opacity', '1')
     await capture(quirkyPage, testInfo, 'mercury-profile-switch-preview')
     await preview.getByRole('button', { name: 'Switch to Mercury' }).click()
 

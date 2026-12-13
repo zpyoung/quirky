@@ -359,6 +359,10 @@ export class BotScheduler {
       return lastResult
     }
     try {
+      const blocked = runtime.toolFreeBlocked(bot.id)
+      if (blocked !== null) {
+        return record(blocked)
+      }
       const files = await runtime.filesFor(bot)
       const before = await files.readMemory()
       const journal = await files.recentJournal(BOT_SEED_JOURNAL_LINES)

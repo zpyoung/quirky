@@ -228,3 +228,15 @@ describe('bot item limits', () => {
     expect(store.getItem(item.id)).toMatchObject({ status: 'needs-you', cappedAt: now })
   })
 })
+
+describe('bot tidy-up on Mercury', () => {
+  it('starts no chat for a tidy-up the bot can not run, and records why', async () => {
+    addBot()
+    vi.spyOn(runtime, 'toolFreeBlocked').mockReturnValue('mercury-unmetered')
+
+    await expect(scheduler.tidyUp(definition, now)).resolves.toBe('mercury-unmetered')
+
+    expect(launches).toEqual([])
+    expect(scheduler.tidyState(definition.id)).toMatchObject({ lastResult: 'mercury-unmetered' })
+  })
+})

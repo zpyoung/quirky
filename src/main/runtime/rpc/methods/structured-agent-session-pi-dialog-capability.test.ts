@@ -1,5 +1,6 @@
 import '../unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MERCURY_SUPERVISOR_AGENT } from '../../../../shared/mercury-profiles'
 import {
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
@@ -80,9 +81,10 @@ afterEach(clearStructuredHostStub)
 
 describe('Pi dialog-shape client capability', () => {
   it('filters only Pi from the registered agent list of an older client', async () => {
+    // the Mercury supervisor rides its own capability, which neither client here advertises
     const registered = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
       ({ definition }) => definition.agent
-    )
+    ).filter((agent) => agent !== MERCURY_SUPERVISOR_AGENT)
     const listing = (agents: string[]) => ({
       ok: true,
       result: { agents: agents.map((agent) => ({ agent })) }

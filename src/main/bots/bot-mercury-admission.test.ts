@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { MercuryProfileBlock } from '../../shared/mercury-profiles'
-import { mercuryAdmitsTrigger, type BotMercuryPort } from './bot-mercury-admission'
+import {
+  mercuryAdmitsTrigger,
+  mercuryBlocksToolFree,
+  type BotMercuryPort
+} from './bot-mercury-admission'
 import type { BotTrigger } from './bot-trigger-queue'
 
 function port(engine: 'claude' | 'mercury', blocked: MercuryProfileBlock | null = null) {
@@ -48,5 +52,17 @@ describe('mercuryAdmitsTrigger', () => {
     expect(mercuryAdmitsTrigger(mercury, trigger({ kind: 'timer', askedBy: 'timer' }))).toBe(true)
     expect(mercuryAdmitsTrigger(undefined, trigger({ kind: 'timer', askedBy: 'timer' }))).toBe(true)
     expect(refused).toEqual([])
+  })
+})
+
+describe('mercuryBlocksToolFree', () => {
+  it("blocks a Mercury bot's tidy-up and logs the refusal, leaving Claude bots alone", () => {
+    const onMercury = port('mercury')
+    expect(mercuryBlocksToolFree(onMercury.mercury, 'bot-1')).toBe('mercury-unmetered')
+    expect(onMercury.refused).toEqual(['unattended-unmetered'])
+    const onClaude = port('claude')
+    expect(mercuryBlocksToolFree(onClaude.mercury, 'bot-1')).toBeNull()
+    expect(mercuryBlocksToolFree(undefined, 'bot-1')).toBeNull()
+    expect(onClaude.refused).toEqual([])
   })
 })
