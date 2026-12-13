@@ -203,9 +203,7 @@ describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', ()
     const grant = { ...NONE, skillDrafts: true, skillUse: true }
     const chat = await real.chat(AVATAR, 'skills', grant)
     await turn(chat, '[[mq:draft]] make a skill from this finished deploy')
-    const [draft] = (await real.skills().list(AVATAR)).filter(
-      (review) => review.status === 'pending'
-    )
+    const draft = (await real.skills().list(AVATAR)).find((review) => review.status === 'pending')
     expect(draft?.skills).toEqual(['deploy'])
 
     const replacement = await real
