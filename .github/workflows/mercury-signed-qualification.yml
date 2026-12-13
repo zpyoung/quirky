@@ -136,7 +136,7 @@ jobs:
             const [raw, dir, head] = process.argv.slice(1)
             const read = (name) => JSON.parse(fs.readFileSync(`${raw}/${name}`, "utf8"))
             const write = (name, value) => fs.writeFileSync(`${dir}/${name}`, JSON.stringify(value, null, 2))
-            const actions = (url) => (/^https:\/\/github\.com\/zpyoung\/mercury-hermes-rust-rewrite\/actions\/runs\/\d+(\/job\/\d+)?$/.test(url) ? url : null)
+            const actions = (url) => (/^https:\/\/github\.com\/zpyoung\/mercury-hermes-rust-rewrite\/(actions\/runs\/\d+(\/job\/\d+)?|runs\/\d+)$/.test(url) ? url : null)
             const pull = read("pull.json")
             if (pull.head.sha !== head) throw new Error(`PR 6 head moved to ${pull.head.sha}`)
             write("pull.json", { number: pull.number, state: pull.state, head: { sha: pull.head.sha }, base: { sha: pull.base.sha } })
