@@ -8,6 +8,7 @@ on:
       - 'src/main/hang-watchdog/**'
       - 'tests/e2e/macos-packaged-startup.spec.ts'
       - 'tests/e2e/packaged-plugin-pilots.spec.ts'
+      - 'tests/e2e/packaged-plugin-swap.spec.ts'
   workflow_dispatch:
 
 permissions:
@@ -44,19 +45,30 @@ jobs:
             -c.directories.output="$RUNNER_TEMP/quirky-packaged-startup"
       - name: Check native sampling and window listener lifetime
         env:
+          QUIRKY_SWAP_REPORT: ${{ runner.temp }}/plugin-swaps.json
           SKIP_BUILD: '1'
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/quirky-packaged-startup/mac-arm64/Quirky.app/Contents/MacOS/Quirky
         run: |
           test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
-          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-pilots.spec.ts --workers=1
+          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-pilots.spec.ts tests/e2e/packaged-plugin-swap.spec.ts --workers=1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: plugin-swaps
+          path: ${{ runner.temp }}/plugin-swaps.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Package the standalone SDK and pilot source
         run: |
           mkdir -p "$RUNNER_TEMP/plugin-kit"
           npm pack ./src/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
           for pilot in run-history follow-ups
           do
-            tar -czf "$RUNNER_TEMP/plugin-kit/$pilot.tar.gz" -C examples/plugins "$pilot"
+            cp -R "examples/plugins/$pilot" "$RUNNER_TEMP/$pilot"
+            mkdir "$RUNNER_TEMP/$pilot/sdk"
+            tar -xzf "$RUNNER_TEMP"/plugin-kit/*.tgz -C "$RUNNER_TEMP/$pilot/sdk" --strip-components=1
+            tar -czf "$RUNNER_TEMP/plugin-kit/$pilot.tar.gz" -C "$RUNNER_TEMP" "$pilot"
           done
       - uses: actions/upload-artifact@v7
         with:

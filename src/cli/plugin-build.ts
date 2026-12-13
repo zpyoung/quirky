@@ -152,6 +152,23 @@ export async function buildPlugin(root: string, version: string) {
       }
       await writeFile(path, await readFile(source))
     }
+    // Only package a declared, self-contained Node service. No install or
+    // build scripts from the release tree run on the consuming host.
+    for (const service of manifest.contributes.services ?? []) {
+      const entry = service.args[0]
+      if (!entry || !/^services\/[a-z0-9-]+\.cjs$/.test(entry)) {
+        continue
+      }
+      const source = join(root, 'src', entry)
+      if (
+        !(await lstat(join(root, 'src', 'services'))).isDirectory() ||
+        !(await lstat(source)).isFile()
+      ) {
+        throw new Error('Expected a regular service entry')
+      }
+      await mkdir(join(stage, 'services'), { recursive: true })
+      await writeFile(join(stage, entry), await readFile(source))
+    }
     await writeFile(join(stage, 'quirky-plugin.json'), JSON.stringify(manifest, null, 2))
     const valid = await validateDeclaredPluginArtifacts(stage, manifest)
     if (!valid.ok) {

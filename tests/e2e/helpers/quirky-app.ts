@@ -26,7 +26,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { closeElectronAppForE2E } from './electron-process-shutdown'
 import { recordElectronShutdownTiming } from './electron-shutdown-timing'
-import { getQuirkyElectronLaunchArgs } from './electron-launch-args'
+import {
+  getElectronIsolatedKeychainArgs,
+  getQuirkyElectronLaunchArgs
+} from './electron-launch-args'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import {
@@ -231,8 +234,15 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
     if (recordVideoDir) {
       mkdirSync(recordVideoDir, { recursive: true })
     }
+    const packaged = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
     const app = await electron.launch({
-      args: [...quirkyAppExtraArgs, ...getQuirkyElectronLaunchArgs(mainPath, headful)],
+      ...(packaged ? { executablePath: packaged } : {}),
+      args: [
+        ...quirkyAppExtraArgs,
+        ...(packaged
+          ? getElectronIsolatedKeychainArgs()
+          : getQuirkyElectronLaunchArgs(mainPath, headful))
+      ],
       ...(slowMo > 0 ? { slowMo } : {}),
       ...(recordVideoDir ? { recordVideo: { dir: recordVideoDir } } : {}),
       // Why: keep NODE_ENV=development so window.__store is exposed and
