@@ -15,7 +15,7 @@ export function installedNamespace(source: PluginInstallSource) {
 export function authorizeSource(
   plugin: ValidDiscoveredPlugin,
   origin: string,
-  options: { projectId?: string; api2?: boolean }
+  options: { projectId?: string }
 ): DiscoveredPlugin {
   if (plugin.manifest.pluginApi === 2) {
     const { requires, contributes } = plugin.manifest
@@ -23,11 +23,9 @@ export function authorizeSource(
       Object.keys(requires ?? {}).find(
         (key) => !['commands', 'storage', 'services'].includes(key)
       ) ?? (contributes.exports?.length ? 'exports' : null)
-    if (!options.api2 || (scoped && !options.projectId)) {
+    if (scoped && !options.projectId) {
       const { pluginKey, rootDir, isDev } = plugin
-      const error = options.api2
-        ? `unsupported_contract: ${scoped}@1 requires a project grant`
-        : 'pluginApi 2 is disabled'
+      const error = `unsupported_contract: ${scoped}@1 requires a project grant`
       return { pluginKey, rootDir, isDev, error }
     }
     if (scoped) {

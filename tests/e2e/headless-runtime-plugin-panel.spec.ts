@@ -31,6 +31,8 @@ test('a paired desktop renders a host plugin and relays calls and pushes over it
       initialSettings: { pluginSystemEnabled: true, devPluginPaths: [fixture] }
     })
     try {
+      const protocol = await host.client.call('plugins.protocol')
+      expect(protocol.result).toMatchObject({ majors: [1, 2], reload: true })
       const plugins =
         await host.client.call<{ pluginKey: string; consentFingerprint: string | null }[]>(
           'plugins.list'

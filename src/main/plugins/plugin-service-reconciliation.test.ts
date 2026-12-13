@@ -3,12 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KeybindingOverrides } from '../../shared/keybindings'
-import { fingerprintPluginConsent } from '../../shared/plugins/plugin-consent-fingerprint'
 import { pluginManifestSchema, type PluginManifest } from '../../shared/plugins/plugin-manifest'
 import type { PluginWorkerHandle } from './plugin-host-process'
 import { PluginService } from './plugin-service'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
-import { hashPluginTree } from './plugin-content-hash'
+import { isInvalidDiscoveredPlugin } from './plugin-discovery'
 
 const roots: string[] = []
 const services: PluginService[] = []
@@ -60,7 +59,7 @@ function createHarness(root: string) {
   let enabled = true
   let disabled: string[] = []
   let devPaths = [root]
-  const consent = fingerprintPluginConsent(manifest())
+  const consents: Record<string, string> = {}
   const workers: ReturnType<typeof testWorker>[] = []
   const factory = vi.fn<PluginWorkerFactory>(async () => {
     const handle = testWorker()
@@ -72,7 +71,7 @@ function createHarness(root: string) {
     hostVersion: '1.4.0',
     isPluginSystemEnabled: () => enabled,
     getDisabledPlugins: () => disabled,
-    getPluginConsents: () => ({ [pluginKey]: consent }),
+    getPluginConsents: () => consents,
     getDevPluginPaths: () => devPaths,
     workerFactory: factory
   })
@@ -81,6 +80,7 @@ function createHarness(root: string) {
     service,
     factory,
     workers,
+    consents,
     setEnabled: (value: boolean) => {
       enabled = value
     },
@@ -93,8 +93,19 @@ function createHarness(root: string) {
   }
 }
 
-async function activate(service: PluginService): Promise<void> {
+async function approveFolders(service: PluginService, consents: Record<string, string>) {
   await service.initialize()
+  for (const plugin of service.getDiscovered()) {
+    if (isInvalidDiscoveredPlugin(plugin) || !plugin.grantKey) {
+      throw new Error('Expected a development folder with a source-specific grant')
+    }
+    consents[plugin.grantKey] = plugin.consentFingerprint
+  }
+  await service.reconcileActivationState()
+}
+
+async function activate(service: PluginService, consents: Record<string, string>) {
+  await approveFolders(service, consents)
   await service.invokeCommand(pluginKey, 'run')
 }
 
@@ -115,20 +126,20 @@ describe('PluginService worker reconciliation', () => {
       workers.push(worker)
       return worker
     })
-    const consent = fingerprintPluginConsent(manifest())
+    const consents: Record<string, string> = {}
     const service = new PluginService({
       userDataPath: await mkdtemp(join(tmpdir(), 'quirky-data-')),
       hostVersion: '1.4.0',
       isPluginSystemEnabled: () => true,
       getDisabledPlugins: () => [],
-      getPluginConsents: () => ({ [pluginKey]: consent, [peerKey]: consent }),
+      getPluginConsents: () => consents,
       getDevPluginPaths: () => [root, peer],
       workerFactory: factory
     })
     roots.push(service.options.userDataPath)
     services.push(service)
     await writeFile(join(root, 'dep.js'), 'export default 1')
-    await activate(service)
+    await activate(service, consents)
     await service.invokeCommand(peerKey, 'run')
     const open = () => service.panels.open('owner', pluginKey, 'panel')
     const original = await open()
@@ -187,11 +198,7 @@ describe('PluginService worker reconciliation', () => {
     const secondManifest = conflictingManifest('second')
     const firstRoot = await pluginRoot(firstManifest)
     const secondRoot = await pluginRoot(secondManifest)
-    const firstHash = await hashPluginTree(firstRoot)
-    const secondHash = await hashPluginTree(secondRoot)
-    if (!firstHash.ok || !secondHash.ok) {
-      throw new Error('could not hash conflict fixtures')
-    }
+    const consents: Record<string, string> = {}
     let keybindings: KeybindingOverrides = {}
     const factory = vi.fn<PluginWorkerFactory>(async () => testWorker())
     const service = new PluginService({
@@ -199,17 +206,14 @@ describe('PluginService worker reconciliation', () => {
       hostVersion: '1.4.0',
       isPluginSystemEnabled: () => true,
       getDisabledPlugins: () => [],
-      getPluginConsents: () => ({
-        'quirky-samples.first': fingerprintPluginConsent(firstManifest, firstHash.hash),
-        'quirky-samples.second': fingerprintPluginConsent(secondManifest, secondHash.hash)
-      }),
+      getPluginConsents: () => consents,
       getDevPluginPaths: () => [firstRoot, secondRoot],
       getKeybindings: () => keybindings,
       workerFactory: factory
     })
     services.push(service)
 
-    await service.initialize()
+    await approveFolders(service, consents)
 
     expect(service.activationError('quirky-samples.first')).toContain('conflicts')
     expect(service.getGrantedCapabilities('quirky-samples.first')).toBeNull()
@@ -251,19 +255,20 @@ describe('PluginService worker reconciliation', () => {
       capabilities: []
     })
     const root = await pluginRoot(aliasManifest)
+    const consents: Record<string, string> = {}
     const factory = vi.fn<PluginWorkerFactory>()
     const service = new PluginService({
       userDataPath: root,
       hostVersion: '1.4.0',
       isPluginSystemEnabled: () => true,
       getDisabledPlugins: () => [],
-      getPluginConsents: () => ({ [pluginKey]: fingerprintPluginConsent(aliasManifest) }),
+      getPluginConsents: () => consents,
       getDevPluginPaths: () => [root],
       workerFactory: factory
     })
     services.push(service)
 
-    await service.initialize()
+    await approveFolders(service, consents)
 
     await expect(service.invokeCommand(pluginKey, 'tasks')).rejects.toThrow(
       'is a built-in action alias'
@@ -274,7 +279,7 @@ describe('PluginService worker reconciliation', () => {
   it('denies every authority boundary immediately when the feature flag turns off', async () => {
     const root = await pluginRoot()
     const harness = createHarness(root)
-    await activate(harness.service)
+    await activate(harness.service, harness.consents)
     const plugin = harness.service.findValidPlugin(pluginKey)!
     const opened = await harness.service.panels.open('renderer:1', pluginKey, 'panel')
     expect(opened).not.toBeNull()
@@ -302,7 +307,7 @@ describe('PluginService worker reconciliation', () => {
   it('deactivates a worker when its plugin becomes disabled', async () => {
     const root = await pluginRoot()
     const harness = createHarness(root)
-    await activate(harness.service)
+    await activate(harness.service, harness.consents)
 
     harness.setDisabled([pluginKey])
     await harness.service.refresh()
@@ -314,7 +319,7 @@ describe('PluginService worker reconciliation', () => {
   it('deactivates a worker when changed capabilities make consent pending', async () => {
     const root = await pluginRoot()
     const harness = createHarness(root)
-    await activate(harness.service)
+    await activate(harness.service, harness.consents)
     await writeFile(
       join(root, 'quirky-plugin.json'),
       JSON.stringify(manifest({ capabilities: [{ kind: 'storage' }] }))
@@ -331,7 +336,7 @@ describe('PluginService worker reconciliation', () => {
   it('cancels the old generation when a worker spec changes without eager reactivation', async () => {
     const root = await pluginRoot()
     const harness = createHarness(root)
-    await activate(harness.service)
+    await activate(harness.service, harness.consents)
     await writeFile(
       join(root, 'quirky-plugin.json'),
       JSON.stringify(manifest({ main: 'worker-v2.js' }))
@@ -361,18 +366,18 @@ describe('PluginService worker reconciliation', () => {
       workers.push(handle)
       return handle
     })
-    const consent = fingerprintPluginConsent(manifest())
+    const consents: Record<string, string> = {}
     const service = new PluginService({
       userDataPath: root,
       hostVersion: '1.4.0',
       isPluginSystemEnabled: () => true,
       getDisabledPlugins: () => [],
-      getPluginConsents: () => ({ [pluginKey]: consent }),
+      getPluginConsents: () => consents,
       getDevPluginPaths: () => [root],
       workerFactory: factory
     })
     services.push(service)
-    await activate(service)
+    await activate(service, consents)
     await writeFile(
       join(root, 'quirky-plugin.json'),
       JSON.stringify(manifest({ main: 'worker-v2.js' }))
@@ -393,7 +398,7 @@ describe('PluginService worker reconciliation', () => {
     const firstRoot = await pluginRoot()
     const secondRoot = await pluginRoot()
     const harness = createHarness(firstRoot)
-    await activate(harness.service)
+    await activate(harness.service, harness.consents)
 
     harness.setDevPaths([])
     await harness.service.refresh()
@@ -403,7 +408,8 @@ describe('PluginService worker reconciliation', () => {
     harness.setDevPaths([secondRoot])
     await harness.service.refresh()
     expect(harness.factory).toHaveBeenCalledTimes(1)
-    await harness.service.invokeCommand(pluginKey, 'run')
+    await expect(harness.service.invokeCommand(pluginKey, 'run')).rejects.toThrow('not enabled')
+    await activate(harness.service, harness.consents)
     expect(harness.factory.mock.calls[1]?.[0].rootDir).toBe(secondRoot)
   })
 

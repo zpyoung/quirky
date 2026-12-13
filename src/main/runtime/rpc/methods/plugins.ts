@@ -176,7 +176,10 @@ export const PLUGIN_METHODS = [
     name: 'plugins.protocol',
     permission: 'workspace',
     params: null,
-    handler: async () => protocolForHost(requirePluginService().options.api2 === true)
+    handler: async () => {
+      requirePluginService()
+      return protocolForHost()
+    }
   }),
   defineMethod({
     name: 'plugins.listExports',

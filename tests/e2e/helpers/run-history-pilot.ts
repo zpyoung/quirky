@@ -12,7 +12,7 @@ import type { PipelineDefinition } from '../../../src/shared/fork-workstreams/wo
 export const pilotVersion: string = JSON.parse(
   readFileSync(resolve('package.json'), 'utf8')
 ).version
-export const pilotEnv = { QUIRKY_PLUGIN_API_2: '1', QUIRKY_PLUGIN_PROJECT_ID: 'demo-project' }
+export const pilotEnv = { QUIRKY_PLUGIN_PROJECT_ID: 'demo-project' }
 export const pilotPipeline: PipelineDefinition = {
   id: 'pilot',
   name: 'History inspection',

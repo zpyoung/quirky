@@ -155,27 +155,31 @@ test('one frozen host runs two checkouts and a second profile installs identical
       { pluginKey: key, definition: pilotPipeline }
     )
     expect(liveRunId).toBeTruthy()
-    const checkDesktop = async (build?: number) => {
+    const checkDesktop = async (revision: string, build?: number, failedRevision?: string) => {
       await expect
         .poll(
           () =>
-            desktop.evaluate(
-              (pluginKey) =>
-                window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.list' }),
-              key
-            ),
+            desktop.evaluate(async (pluginKey) => {
+              const row = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+              return { revision: row?.revision, failedRevision: row?.failedRevision }
+            }, key),
           { timeout: 20000 }
         )
-        .toMatchObject({
-          runs: [{ runId: liveRunId, status: 'running' }],
-          ...(build ? { build } : {})
-        })
+        .toEqual({ revision, failedRevision })
+      const result = await desktop.evaluate(
+        (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.list' }),
+        key
+      )
+      expect(result).toMatchObject({
+        runs: [{ runId: liveRunId, status: 'running' }],
+        ...(build ? { build } : {})
+      })
       const current = await desktop.evaluate(
         async () => (await window.api.workstreams.get({ id: 'ws_pilot' })).workstream.pipelineRun
       )
       expect(current).toMatchObject({ id: liveRunId, status: 'running' })
     }
-    await checkDesktop()
+    await checkDesktop(history.first.hash)
     const stable = async (host: HeadlessPairedRuntimeHost) => {
       const { result } = await host.client.call('workstream.get', { id: 'ws_pilot' })
       expect(result).toMatchObject({
@@ -215,8 +219,9 @@ test('one frozen host runs two checkouts and a second profile installs identical
       return buildPlugin(history.root, pilotVersion)
     }
     const second = await change(2)
-    await expect.poll(() => invoke(author), { timeout: 20000 }).toMatchObject({ ...live, build: 2 })
-    await checkDesktop(2)
+    await expect.poll(async () => (await active())?.revision, { timeout: 20000 }).toBe(second.hash)
+    expect(await invoke(author)).toMatchObject({ ...live, build: 2 })
+    await checkDesktop(second.hash, 2)
     await writeFile(worker, 'export default {prepare(){}}')
     const broken = await buildPlugin(history.root, pilotVersion)
     await expect
@@ -227,10 +232,10 @@ test('one frozen host runs two checkouts and a second profile installs identical
       control?.generation
     )
     await stable(author)
-    await checkDesktop(2)
+    await checkDesktop(second.hash, 2, broken.hash)
     const recovered = await change(2)
     expect(recovered.hash).toBe(second.hash)
-    await checkDesktop(2)
+    await checkDesktop(recovered.hash, 2)
     const consumer = await launch([])
     expect(await consumer.app.evaluate(() => process.execPath)).toBe(appInfo.path)
     const sourcePin = { kind: 'git', url, ref: firstCommit }
@@ -279,7 +284,7 @@ test('one frozen host runs two checkouts and a second profile installs identical
     expect((await active(consumer))?.revision).toBe(second.hash)
     await expect.poll(() => invoke(consumer)).toMatchObject({ ...live, build: 2 })
     const third = await change(3)
-    await checkDesktop(3)
+    await checkDesktop(third.hash, 3)
     await publish(third, generateKeyPairSync('ed25519').privateKey)
     await expect(manage('update')).rejects.toThrow()
     expect(await active(consumer)).toMatchObject({
@@ -294,7 +299,7 @@ test('one frozen host runs two checkouts and a second profile installs identical
     expect(await invoke(consumer)).toMatchObject(live)
     await stable(author)
     await stable(consumer)
-    await checkDesktop(3)
+    await checkDesktop(third.hash, 3)
     expect(await binaryHash(appInfo.path)).toBe(binary)
     console.log(
       JSON.stringify({

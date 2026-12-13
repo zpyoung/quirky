@@ -49,13 +49,15 @@ it('renegotiates safe panels on reconnect without exposing host-only catalog fie
   expect(legacy.slots).toBeUndefined()
   expect(legacy.services).toEqual([])
   expect(legacy.commands).toEqual([])
-  expect(protocolForHost(false)).toMatchObject({
-    majors: [1],
-    contracts: {},
-    slots: [],
-    reload: false
+})
+
+it('advertises both plugin APIs and the supported host contracts by default', () => {
+  expect(protocolForHost()).toMatchObject({
+    majors: [1, 2],
+    contracts: { commands: 1, 'pipelines.runs': 1 },
+    slots: ['workspace', 'status', 'issue', 'settings'],
+    reload: true
   })
-  expect(protocolForHost(true).majors).toEqual([1, 2])
 })
 
 describe('plugin panel serve RPC identity', () => {

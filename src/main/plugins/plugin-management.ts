@@ -131,8 +131,8 @@ async function manage(
 ): Promise<PluginManageResult> {
   const { options } = service
   await service.whenReady()
-  if (!options.api2 || !options.isPluginSystemEnabled()) {
-    throw new Error('Enable API 2 and the plugin system on this host')
+  if (!options.isPluginSystemEnabled()) {
+    throw new Error('Enable the plugin system on this host')
   }
   if (request.action === 'preview') {
     return preview(service, request)
@@ -301,7 +301,7 @@ export function scheduleTrackedUpdates(
   approved: ValidDiscoveredPlugin[],
   stop?: () => void
 ) {
-  if (!service.options.api2 || !approved.some((p) => p.tracking && !p.tracking.paused)) {
+  if (!approved.some((p) => p.tracking && !p.tracking.paused)) {
     stop?.()
     return undefined
   }

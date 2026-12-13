@@ -170,6 +170,10 @@ test('runs hello-quirky panel, command, and event behind visible consent', async
       await window.api.plugins.refresh()
     }, pluginRoot)
 
+    await expect(row).toContainText('Needs review')
+    await row.getByRole('button', { name: 'Review & enable' }).click()
+    await consent.getByRole('button', { name: 'Enable plugin' }).click()
+    await expect(row).toContainText('Enabled')
     await expect(row).toContainText('Revision')
     await capturePlugin(quirkyPage, 'plugin-development')
     await openDemoPanel(quirkyPage)

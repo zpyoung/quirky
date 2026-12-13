@@ -42,7 +42,7 @@ import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { assertPluginWorkerCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
-import { subscribeToPipelineRuns, bindRunHistory } from './plugin-pipeline-runs'
+import { syncRunEvents, bindRunHistory } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
 import { bindWorkflows, type PluginWorkflows } from './plugin-workflows'
@@ -179,6 +179,9 @@ export class PluginService {
     const events = this.generations.reconcile(approved)
     this.panels.reconcile()
     this.workflows.reconcile(approved)
+    this.stopRunEvents = syncRunEvents(this.options, approved, this.stopRunEvents, (change) =>
+      this.emitEvent('pipeline.run.changed', change)
+    )
     this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
     if (!events.length) {
       this.notifyChanged(true)
@@ -199,9 +202,6 @@ export class PluginService {
       if (this.disposed) {
         return
       }
-      this.stopRunEvents = subscribeToPipelineRuns(this.options, (change) =>
-        this.emitEvent('pipeline.run.changed', change)
-      )
       await this.refresh()
       if (this.development.hasPendingBuild(this.installed.discovered)) {
         await this.refresh()
@@ -251,7 +251,6 @@ export class PluginService {
       ? await discoverPlugins({
           pluginsDir: getUserPluginsDir(this.options.userDataPath),
           devPluginPaths: devPaths,
-          api2: this.options.api2,
           projectId: this.options.projectId,
           previous: this.installed.discovered,
           development: this.development,
@@ -265,7 +264,7 @@ export class PluginService {
       this.contentPacksReady = false
       this.installed.discovered = next
     }
-    if (enabled && this.options.api2) {
+    if (enabled) {
       const committed = await this.reloads.prepare({
         signal,
         next,

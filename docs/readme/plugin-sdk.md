@@ -9,16 +9,16 @@ a Node 24 project. The example source archives include the SDK under `sdk/`. The
 
 ## Compatibility
 
-| Host                        | Caller                          | Behavior                                                                                            |
-| --------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 6110134a with API 1         | API 1 manifest                  | Existing registration, panels and commands                                                          |
-| 6110134a with API 1         | API 2 manifest                  | Refused during manifest parsing                                                                     |
-| Preview with API 2 disabled | API 1 and API 2                 | API 1 remains available. API 2 stays inactive.                                                      |
-| Preview with API 2 enabled  | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                         |
-| Preview with API 2 enabled  | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.  |
-| Preview with API 2 enabled  | Paired phone                    | Read commands in eligible main panels over a leased connection. No preferences writes or approvals. |
+| Host                | Caller                          | Behavior                                                                                            |
+| ------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                          |
+| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                     |
+| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                 |
+| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                         |
+| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.  |
+| Plugin system on    | Paired phone                    | Read commands in eligible main panels over a leased connection. No preferences writes or approvals. |
 
-Version 2026.1212.0 is the build stamp used for preview testing. A stock release with
+Version 2026.1212.0 is the build stamp used for pilot testing. A stock release with
 the same stamp may lack API 2. Check `plugins.protocol` for majors, contracts, slots,
 reload and bridge limits. A missing method means API 1. A remote caller advertises
 `plugins.catalog.v2` to receive the expanded catalog. Execution and data stay on the

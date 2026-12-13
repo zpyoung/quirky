@@ -45,6 +45,46 @@ async function publish(root: string, code: string, html = '<p>Home</p>') {
   return tree.hash
 }
 
+it('uses the plugin system setting for API 2 discovery and management', async () => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'plugin-toggle-')))
+  const root = join(base, 'project')
+  let enabled = false
+  const service = new PluginService({
+    userDataPath: join(base, 'profile'),
+    hostVersion: '1.4.0',
+    getDisabledPlugins: () => [],
+    getPluginConsents: () => ({}),
+    isPluginSystemEnabled: () => enabled,
+    getDevPluginPaths: () => [root]
+  })
+  try {
+    await mkdir(root)
+    await publish(root, 'export default {prepare(){}}')
+    await service.initialize()
+    expect(service.getDiscovered()).toEqual([])
+    await expect(
+      managePlugin(service, {
+        action: 'preview',
+        source: { kind: 'folder', path: root }
+      })
+    ).rejects.toThrow('Enable the plugin system')
+
+    enabled = true
+    await service.refresh()
+    const plugin = service.findValidPlugin(pluginKey)!
+    expect(plugin.manifest.pluginApi).toBe(2)
+    expect(service.activationState(plugin)).toBe('pending')
+
+    enabled = false
+    expect(service.activationState(plugin)).toBe('disabled')
+    await service.refresh()
+    expect(service.getDiscovered()).toEqual([])
+  } finally {
+    await service.dispose()
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
 it('keeps serving the verified worker during preparation, drops superseded starts and rejects malformed successors', async () => {
   const base = await mkdtemp(join(tmpdir(), 'plugin-switch-'))
   const root = join(base, 'project')
@@ -86,7 +126,6 @@ it('keeps serving the verified worker during preparation, drops superseded start
   const service = new PluginService({
     userDataPath: join(base, 'profile'),
     hostVersion: '1.4.0',
-    api2: true,
     getDisabledPlugins: () => [],
     getPluginConsents: () => consents,
     isPluginSystemEnabled: () => true,
@@ -220,7 +259,6 @@ it('suspends a missing shadow and requires unlink before another folder can take
   const service = new PluginService({
     userDataPath: join(base, 'profile'),
     hostVersion: '1.4.0',
-    api2: true,
     getDisabledPlugins: () => [],
     getPluginConsents: () => consents,
     isPluginSystemEnabled: () => true,
@@ -288,7 +326,6 @@ it('binds an unbuilt template to its first approved identity across restarts', a
     new PluginService({
       userDataPath: join(base, 'profile'),
       hostVersion: '1.4.0',
-      api2: true,
       getDisabledPlugins: () => [],
       getPluginConsents: () => ({}),
       isPluginSystemEnabled: () => true,

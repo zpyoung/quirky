@@ -11,12 +11,12 @@ export function pluginClientApi(
   const peer = context.clientKind || context.pairedDeviceId || context.clientId
   return peer && !context.clientCapabilities?.includes(PLUGIN_CATALOG_V2_CAPABILITY) ? 1 : 2
 }
-export function protocolForHost(api2: boolean) {
+export function protocolForHost() {
   return {
-    majors: api2 ? [1, 2] : [1],
-    contracts: api2 ? Object.fromEntries(PLUGIN_V2_CONTRACTS) : {},
-    slots: api2 ? ['workspace', 'status', 'issue', 'settings'] : [],
-    reload: api2,
+    majors: [1, 2],
+    contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS),
+    slots: ['workspace', 'status', 'issue', 'settings'],
+    reload: true,
     panelBytes: PANEL_OWN_PLUGIN_MESSAGE_MAX_BYTES,
     mobileMessageChars: MOBILE_PANEL_BRIDGE_MAX_CHARS
   }
