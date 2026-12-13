@@ -77,7 +77,7 @@ export function startMercurySupervision(
       const owner = bots.store.getBot(tidyUp)
       const tidySlot = owner ? slotFor({ role: 'bot', botId: owner.id }) : null
       return owner && tidySlot && getMercuryProfiles()?.service.engine(tidySlot) === 'mercury'
-        ? { slot: tidySlot, title: `${owner.name} · Tidy-up` }
+        ? { slot: tidySlot, title: `${owner.name} · Tidy-up`, tools: 'none' as const }
         : null
     }
     const bot = chat ? bots.store.getBot(chat.botId) : null
