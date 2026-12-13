@@ -88,6 +88,7 @@ import {
   workstreamUpdateSettingsParams
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
+import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
 import {
   MercuryProfilesConsentParams,
   MercuryProfilesListParams,
@@ -1691,6 +1692,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
   'mcpServers.setWorkspaces': McpServerSetWorkspaces,
   'mcpServers.update': McpServerUpdate,
+  'mercuryChanges.list': MercuryChangesListParams,
+  'mercuryChanges.restore': MercuryChangesProposalParams,
+  'mercuryChanges.retry': MercuryChangesProposalParams,
   'mercuryProfiles.clearCredential': MercuryProfilesTargetParams,
   'mercuryProfiles.list': MercuryProfilesListParams,
   'mercuryProfiles.migrationPreview': MercuryProfilesTargetParams,
