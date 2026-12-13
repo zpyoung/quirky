@@ -10,7 +10,13 @@ const OTHER_BOT = 'avatar:bot-session-other'
 const PAIRED_A = 'paired:device-a'
 const PAIRED_B = 'paired:device-b'
 const SESSION = { kind: 'structured', sessionId: 'session-worker' } as const
-const PROOF = { runtimeFence: 3, ptyId: null, incarnationId: null, worktreeId: null }
+const PROOF = {
+  runtimeFence: 3,
+  ptyId: null,
+  incarnationId: null,
+  worktreeId: null,
+  agentSeen: false
+}
 const FIX_1 = { assignmentId: 'basg_fix', attempt: 1 }
 const FIX_2 = { assignmentId: 'basg_fix', attempt: 2 }
 

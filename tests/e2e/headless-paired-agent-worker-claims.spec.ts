@@ -403,7 +403,7 @@ test('only the launching paired device claims, reads and stops its worker, acros
           }),
         { timeout: 30_000 }
       )
-      .toEqual({ state: 'exited', reason: 'pty-exited' })
+      .toEqual({ state: 'exited', reason: 'agent-exited' })
     expect(alive(sibling.pid)).toBe(true)
   } finally {
     await host.dispose()

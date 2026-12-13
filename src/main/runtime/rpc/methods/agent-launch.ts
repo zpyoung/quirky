@@ -57,12 +57,13 @@ import {
 } from '../../../../shared/rpc-contract/agent-launch-params'
 import { isChatProviderAgent } from '../../../../shared/chat-provider'
 import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { noteAgentWorkerLaunch } from './agent-worker-control'
 
 /** Every launch is noted on the host that ran it, so only its caller may later claim the worker. */
-function noted(context: RpcContext, result: AgentLaunchResult): AgentLaunchResult {
+function noted(context: RpcContext, agent: string, result: AgentLaunchResult): AgentLaunchResult {
   try {
-    noteAgentWorkerLaunch(context, result)
+    noteAgentWorkerLaunch(context, result, isTuiAgent(agent) ? agent : null)
   } catch {
     console.warn('[agent-launch] Could not note a launched worker')
   }
@@ -398,7 +399,7 @@ export const AGENT_LAUNCH_METHODS = [
       assertRpcLaunchPermissionMode(context, wire.sessionOptions?.permissionMode)
       if (!wire.operationId) {
         return runLegacyAgentLaunch(resolveChatLaunchEngine(wire, context.runtime), context).then(
-          (result) => noted(context, result)
+          (result) => noted(context, wire.agent, result)
         )
       }
       return runReplaySafeAgentLaunch(
@@ -408,7 +409,7 @@ export const AGENT_LAUNCH_METHODS = [
         },
         context
       ).then(
-        (result) => noted(context, result),
+        (result) => noted(context, wire.agent, result),
         (error: unknown) => {
           // Preserve the original error contract for callers of the optional-identity method.
           if (error instanceof AgentLaunchExecutionError) {

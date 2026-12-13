@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { writeDurableSecureJsonFile } from '../../shared/secure-file'
+import { isTuiAgent } from '../../shared/tui-agent-config'
+import type { TuiAgent } from '../../shared/tui-agent'
 
 /** A launch is claimable only briefly, by the caller that made it, before anything can reuse it. */
 const LAUNCH_CLAIM_WINDOW_MS = 10 * 60_000
@@ -10,7 +12,14 @@ const RETIRED_RETENTION_MS = 30 * 24 * 60 * 60_000
 /** One worker launch this host ran, as `agent.launch` returned it, keyed by who asked. */
 export type AgentWorkerLaunch =
   | { kind: 'structured'; sessionId: string }
-  | { kind: 'terminal'; launchHandle: string; paneKey: string | null; worktreeId: string }
+  | {
+      kind: 'terminal'
+      launchHandle: string
+      paneKey: string | null
+      worktreeId: string
+      /** The TUI agent the pane's launch line runs, when the launch named one. */
+      agent: TuiAgent | null
+    }
 
 const claimSchema = z.object({
   tokenHash: z.string(),
@@ -25,6 +34,12 @@ const claimSchema = z.object({
   /** The PTY execution the worker ran in when claimed; a respawn is another process. */
   incarnationId: z.string().nullable(),
   worktreeId: z.string().nullable(),
+  /** A terminal worker's agent; once seen in front of its pane, the bare shell means it exited. */
+  agent: z
+    .custom<TuiAgent>((value) => isTuiAgent(value))
+    .nullable()
+    .default(null),
+  agentSeen: z.boolean().default(false),
   state: z.enum(['active', 'retired']),
   claimedAt: z.number(),
   retiredAt: z.number().nullable()
@@ -50,7 +65,12 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex')
 }
 
-function launchKey(launch: AgentWorkerLaunch): string {
+/** Which launch a claim asks for: the session id, or the terminal handle `agent.launch` returned. */
+export type AgentWorkerLaunchRef =
+  | { kind: 'structured'; sessionId: string }
+  | { kind: 'terminal'; launchHandle: string }
+
+function launchKey(launch: AgentWorkerLaunchRef): string {
   return launch.kind === 'structured' ? `s:${launch.sessionId}` : `t:${launch.launchHandle}`
 }
 
@@ -61,7 +81,10 @@ function launchKey(launch: AgentWorkerLaunch): string {
  * nothing a caller sends later can widen it to another session, pane or process.
  */
 export class AgentWorkerClaims {
-  private readonly launches = new Map<string, { callerKey: string; at: number }>()
+  private readonly launches = new Map<
+    string,
+    { callerKey: string; at: number; agent: TuiAgent | null }
+  >()
   private claims: AgentWorkerClaim[] | null = null
 
   constructor(
@@ -77,7 +100,11 @@ export class AgentWorkerClaims {
         this.launches.delete(key)
       }
     }
-    this.launches.set(launchKey(launch), { callerKey, at })
+    this.launches.set(launchKey(launch), {
+      callerKey,
+      at,
+      agent: launch.kind === 'terminal' ? launch.agent : null
+    })
   }
 
   /**
@@ -87,9 +114,12 @@ export class AgentWorkerClaims {
    */
   claim(
     callerKey: string,
-    launch: AgentWorkerLaunch,
+    launch: AgentWorkerLaunchRef,
     owner: { assignmentId: string; attempt: number },
-    proof: Pick<AgentWorkerClaim, 'runtimeFence' | 'ptyId' | 'incarnationId' | 'worktreeId'>
+    proof: Pick<
+      AgentWorkerClaim,
+      'runtimeFence' | 'ptyId' | 'incarnationId' | 'worktreeId' | 'agentSeen'
+    >
   ): string {
     const seen = this.launches.get(launchKey(launch))
     if (
@@ -128,6 +158,7 @@ export class AgentWorkerClaims {
       kind: launch.kind,
       sessionId: launch.kind === 'structured' ? launch.sessionId : null,
       ...proof,
+      agent: seen.agent,
       state: 'active',
       claimedAt: at,
       retiredAt: null
@@ -157,6 +188,20 @@ export class AgentWorkerClaims {
       throw new AgentWorkerClaimRefused('stale-attempt')
     }
     return claim
+  }
+
+  /** The TUI agent a still-claimable launch runs, null when it named none or isn't claimable. */
+  launchedAgent(launch: AgentWorkerLaunchRef): TuiAgent | null {
+    return this.launches.get(launchKey(launch))?.agent ?? null
+  }
+
+  /** Records that the claimed pane once ran its agent in front, so a later bare shell is its exit. */
+  noteAgentSeen(claim: AgentWorkerClaim): void {
+    this.save(
+      this.all().map((entry) =>
+        entry.tokenHash === claim.tokenHash ? { ...entry, agentSeen: true } : entry
+      )
+    )
   }
 
   /** Ends a claim once its worker is stopped or proven gone; it never authorizes anything again. */

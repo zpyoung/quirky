@@ -11,6 +11,7 @@ import {
   AgentWorkerClaimParams,
   AgentWorkerControlParams
 } from '../../../../shared/rpc-contract/agent-worker-params'
+import type { TuiAgent } from '../../../../shared/tui-agent'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import { getProfileUserDataPath } from '../../../quirky-profiles/profile-storage-paths'
 import {
@@ -52,7 +53,8 @@ function callerKey(context: Pick<RpcContext, 'caller'>): string {
 /** Records a worker `agent.launch` started here, so only the caller that asked may claim it. */
 export function noteAgentWorkerLaunch(
   context: Pick<RpcContext, 'caller' | 'runtime'>,
-  result: AgentLaunchResult
+  result: AgentLaunchResult,
+  agent: TuiAgent | null
 ): void {
   if (!context.caller) {
     return
@@ -67,7 +69,8 @@ export function noteAgentWorkerLaunch(
           kind: 'terminal',
           launchHandle: outcome.handle,
           paneKey: outcome.paneKey ?? null,
-          worktreeId: result.worktreeId
+          worktreeId: result.worktreeId,
+          agent
         }
   )
 }
@@ -122,13 +125,34 @@ async function prove(
   const verdict = await runtime.proveWorkerPty(claim.ptyId, claim.incarnationId)
   switch (verdict) {
     case 'live':
-      return { state: 'live', ptyId: claim.ptyId }
+      return provenAgent(runtime, claim, claim.ptyId)
     case 'exited':
     case 'replaced':
       return { state: 'exited', reason: verdict === 'exited' ? 'pty-exited' : 'replaced' }
     case 'unverifiable':
       return { state: 'unverifiable', reason: 'pty-unproven' }
   }
+}
+
+/**
+ * A live pane whose launch line ran its agent: the agent in front keeps the worker live, and the
+ * bare shell back in front after that is the agent's exit, though the pane itself stays open.
+ */
+async function provenAgent(
+  runtime: QuirkyRuntimeService,
+  claim: AgentWorkerClaim,
+  ptyId: string
+): Promise<BotWorkerProbe> {
+  if (claim.agent === null) {
+    return { state: 'live', ptyId }
+  }
+  const foreground = await runtime.readLaunchedAgentForeground(ptyId, claim.agent)
+  if (foreground === 'agent' && !claim.agentSeen) {
+    agentWorkerClaims(runtime).noteAgentSeen(claim)
+  }
+  return foreground === 'shell' && claim.agentSeen
+    ? { state: 'exited', reason: 'agent-exited' }
+    : { state: 'live', ptyId }
 }
 
 function refusalReason(error: unknown): string {
@@ -156,7 +180,8 @@ async function claimWorker(
         runtimeFence: lease.runtimeFence,
         ptyId: null,
         incarnationId: null,
-        worktreeId: null
+        worktreeId: null,
+        agentSeen: false
       })
       return { claim, ptyId: null }
     }
@@ -171,17 +196,17 @@ async function claimWorker(
     ) {
       return { refused: 'unproven' }
     }
-    const claim = claims.claim(
-      key,
-      {
-        kind: 'terminal',
-        launchHandle: params.worker.launchHandle,
-        paneKey: null,
-        worktreeId: handle.worktreeId
-      },
-      owner,
-      { runtimeFence: null, ptyId, incarnationId, worktreeId: handle.worktreeId }
-    )
+    const launch = { kind: 'terminal' as const, launchHandle: params.worker.launchHandle }
+    const agent = claims.launchedAgent(launch)
+    const agentSeen =
+      agent !== null && (await runtime.readLaunchedAgentForeground(ptyId, agent)) === 'agent'
+    const claim = claims.claim(key, launch, owner, {
+      runtimeFence: null,
+      ptyId,
+      incarnationId,
+      worktreeId: handle.worktreeId,
+      agentSeen
+    })
     return { claim, ptyId }
   } catch (error) {
     return { refused: refusalReason(error) }

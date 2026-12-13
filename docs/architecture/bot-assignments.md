@@ -81,11 +81,11 @@ from the same caller and the same assignment attempt:
 | `stale-attempt`, `retired` | An older attempt, or a claim whose worker was stopped, proven gone or taken over      |
 | `claimed-elsewhere`        | Another assignment, or a newer attempt, already holds the worker                      |
 
-| Host proves                                                                                                                                                       | Reads as                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| The claimed lease generation is live, or the claimed PTY incarnation is running and connected                                                                     | live                                         |
-| No session record; a newer lease on the same session id; a death recorded for the claimed lease; the PTY controller no longer runs it or runs another incarnation | exited, shown as `worker-disconnected`       |
-| A release without proof; a disconnected PTY; an inventory it can't read; a host without these methods                                                             | unverifiable, shown as `worker-unverifiable` |
+| Host proves                                                                                                                                                                                                                | Reads as                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| The claimed lease generation is live, or the claimed PTY incarnation is running and connected                                                                                                                              | live                                         |
+| No session record; a newer lease on the same session id; a death recorded for the claimed lease; the PTY controller no longer runs it or runs another incarnation; the pane's shell back in front after its launched agent | exited, shown as `worker-disconnected`       |
+| A release without proof; a disconnected PTY; an inventory it can't read; a host without these methods                                                                                                                      | unverifiable, shown as `worker-unverifiable` |
 
 The stop checks again inside the operation. A session's close admits only the claimed lease
 generation, and a terminal's exact single-PTY stop only the claimed incarnation, so every other
