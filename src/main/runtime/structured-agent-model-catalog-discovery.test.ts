@@ -9,6 +9,7 @@ import { registeredModelCatalogDiscovery } from './structured-agent-model-catalo
 import { acpModelCatalogDiscovery } from './structured-agent-model-catalog-discovery'
 import { acpLaunchSpecFor } from '../acp/acp-launch-specs'
 import type { StructuredAgentModelCatalogContext } from './structured-agent-runtime-registrations'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 
 // What each probe would have spawned; nothing is.
 const spawned = vi.hoisted((): { commands: string[] } => ({ commands: [] }))
@@ -64,10 +65,11 @@ describe('the model catalog contract on every registration', () => {
       (registration) => registration.modelCatalog(context()).kind === 'probe'
     ).map((registration) => registration.definition.agent)
     expect(Object.keys(probes).sort()).toEqual([...listing].sort())
-    // Every agent registered today but Antigravity lists its models before a chat.
+    // Every agent registered today but Antigravity, and the Mercury supervisor whose model is a
+    // profile setting, lists its models before a chat.
     expect(listing.sort()).toEqual(
       STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map((registration) => registration.definition.agent)
-        .filter((agent) => agent !== 'antigravity')
+        .filter((agent) => agent !== 'antigravity' && agent !== MERCURY_SUPERVISOR_AGENT)
         .sort()
     )
   })

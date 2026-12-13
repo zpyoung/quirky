@@ -8,7 +8,7 @@ import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../shared/agent-session-question-answer'
-import { mercuryBlockText } from '../../shared/mercury-profiles'
+import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
 import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
@@ -33,7 +33,11 @@ import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { mercurySubmissionIdFor } from './mercury-supervisor-receipts'
 import type { MercurySupervisorSession } from './mercury-supervisor-sessions'
-import { mercuryPromptRequestKey, mercuryTimelineEvents } from './mercury-supervisor-timeline'
+import {
+  MercuryRowRevisions,
+  mercuryPromptRequestKey,
+  mercuryTimelineEvents
+} from './mercury-supervisor-timeline'
 
 const AGENT_NAME = 'Mercury'
 
@@ -55,6 +59,7 @@ type Live = {
   lane: JsonlRpcTimelineLane | null
   /** Updates that arrived before the journal was bound, or while a send is being admitted. */
   held: MercuryChatUpdate[]
+  revisions: MercuryRowRevisions
   admitting: number
   stopViewing: () => void
   /** Each admitted turn's spend window, closed when that turn ends. */
@@ -114,6 +119,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         chat,
         lane: null,
         held: [],
+        revisions: new MercuryRowRevisions(),
         admitting: 0,
         stopViewing: () => {},
         windows: new Map(),
@@ -161,7 +167,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
           reason
         })
     })
-    // rows the chat made before anything was bound; item ids are stable, so these only revise
+    // rows the chat made before anything was bound; a row also held during a send is sent once
     const earlier = live.chat
       .rows()
       .filter(({ body }) => body.kind !== 'turn')
@@ -187,7 +193,12 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     } catch (error) {
       return rejected(error instanceof Error ? error.message : String(error))
     }
-    await input.beforeDispatch?.()
+    try {
+      await input.beforeDispatch?.()
+    } catch (error) {
+      closeWindow()
+      throw error
+    }
     live.admitting += 1
     try {
       const outcome = await live.chat.submit(text, {
@@ -198,7 +209,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         return rejected(outcome.reason)
       }
       if (outcome.state === 'unconfirmed') {
-        // the window stays open: the owner may still run what it was sent
+        // the owner may still run what it was sent, so its window stays open until the chat closes
+        live.windows.set(`unconfirmed:${input.clientMessageId}`, closeWindow)
         return { state: 'unknown', reason: 'Mercury did not confirm it took this message.' }
       }
       const turn = outcome.receipt.admissionId
@@ -301,6 +313,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     return live?.generation === acquisitionGeneration && !live.closed
   }
 
+  /** Every chat on a profile shares its owner, so ending one chat never signals that process. */
+  providerProcessShared(agent: string): boolean {
+    return agent === MERCURY_SUPERVISOR_AGENT
+  }
+
   hasOwnedAcquisition(sessionId: string): boolean {
     return this.sessions.has(sessionId)
   }
@@ -355,7 +372,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     this.apply(live, updates)
   }
 
-  private apply(live: Live, updates: MercuryChatUpdate[]): void {
+  private apply(live: Live, received: MercuryChatUpdate[]): void {
+    const updates = live.lane ? live.revisions.fresh(received) : []
     if (!live.lane || updates.length === 0) {
       return
     }

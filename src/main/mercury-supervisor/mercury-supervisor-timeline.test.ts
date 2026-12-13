@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { messageRow, promptRow, turnRow, approvalBody } from '../mercury/mercury-chat-rows'
-import { mercuryPromptRequestKey, mercuryTimelineEvents } from './mercury-supervisor-timeline'
+import {
+  MercuryRowRevisions,
+  mercuryPromptRequestKey,
+  mercuryTimelineEvents
+} from './mercury-supervisor-timeline'
 
 describe('mercuryTimelineEvents', () => {
   it("opens a turn under its admission id and closes it with the owner's verdict", () => {
@@ -50,5 +54,26 @@ describe('mercuryTimelineEvents', () => {
     expect(mercuryTimelineEvents({ kind: 'prompt-closed', promptId: 'p-1' }, 2)).toEqual([
       { type: 'request.withdrawn', request: row.itemId }
     ])
+  })
+})
+
+describe('MercuryRowRevisions', () => {
+  it('sends a row replayed on attach and held during a send once, keeping every real revision', () => {
+    const revisions = new MercuryRowRevisions()
+    const draft = { kind: 'item' as const, item: messageRow('adm-1', 0, 'Hel', null) }
+    const done = { kind: 'item' as const, item: messageRow('adm-1', 0, 'Hello', 12) }
+    const ended = {
+      kind: 'turn-ended' as const,
+      admissionId: 'adm-1',
+      state: 'completed' as const,
+      outcome: 'success' as const
+    }
+
+    expect(revisions.fresh([draft])).toEqual([draft])
+    // the same row again from the held updates, then its real revision and the ending
+    expect(revisions.fresh([draft, done, ended])).toEqual([done, ended])
+    expect(revisions.fresh([done])).toEqual([])
+    // a body that returns to an earlier revision is still a change
+    expect(revisions.fresh([draft])).toEqual([draft])
   })
 })

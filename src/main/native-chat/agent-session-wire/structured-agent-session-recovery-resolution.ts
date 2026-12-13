@@ -28,6 +28,8 @@ export type StructuredSessionRecoveryResolutionDeps = {
   probeRecord: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   now: () => number
   stopOwnerProcess?: (pid: number, signal: StructuredSessionRecoveryStopSignal) => void
+  /** The recorded owner serves other sessions too, so recovery releases this one and never signals it. */
+  ownerShared?: (record: AgentSessionRecord) => boolean
   delay?: (ms: number) => Promise<void>
   platform?: NodeJS.Platform
 }
@@ -79,7 +81,7 @@ export async function resolveStructuredSessionRecovery(
     if (owner.hostId !== deps.store.hostId) {
       return 'unresolved'
     }
-    if ((deps.platform ?? process.platform) !== 'win32') {
+    if ((deps.platform ?? process.platform) !== 'win32' && deps.ownerShared?.(record) !== true) {
       probe = await stopOwnerAndReprobe(deps, record, owner.pid)
     }
   }

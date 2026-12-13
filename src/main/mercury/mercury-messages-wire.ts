@@ -94,6 +94,38 @@ export function providerFault(
   return null
 }
 
+const ERROR_TYPES = new Set([
+  'invalid_request_error',
+  'authentication_error',
+  'billing_error',
+  'permission_error',
+  'not_found_error',
+  'request_too_large',
+  'rate_limit_error',
+  'api_error',
+  'overloaded_error'
+])
+const MAX_ERROR_MESSAGE_CHARS = 500
+const KEY_LIKE = /sk-ant-[A-Za-z0-9_-]+/g
+
+/**
+ * The error the owner sees for an upstream failure: Anthropic's error type when it is a known one,
+ * and its message bounded and with anything key-shaped removed. Nothing else from the body, its
+ * headers or its request is passed on.
+ */
+export function sanitizedProviderError(status: number, body: Buffer | null): string {
+  const error = readErrorBody(body)
+  const type = ERROR_TYPES.has(error.type)
+    ? error.type
+    : status >= 500
+      ? 'api_error'
+      : 'invalid_request_error'
+  const message =
+    error.message.replace(KEY_LIKE, '[redacted]').slice(0, MAX_ERROR_MESSAGE_CHARS) ||
+    `Anthropic answered ${status}.`
+  return JSON.stringify({ type: 'error', error: { type, message } })
+}
+
 function readErrorBody(body: Buffer | null): { type: string; message: string } {
   try {
     const parsed: unknown = body ? JSON.parse(body.toString('utf8')) : null

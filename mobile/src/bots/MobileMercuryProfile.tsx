@@ -15,7 +15,9 @@ import { mobileMercuryProfileSetPaused, mobileMercuryProfilesList } from './mobi
 type Profile = { paused: boolean; readiness: { state: 'ready' | 'blocked'; reason?: string } }
 
 function blockText(reason: string | undefined): string {
-  const known = MERCURY_PROFILE_BLOCK_VALUES.find((value): value is MercuryProfileBlock => value === reason)
+  const known = MERCURY_PROFILE_BLOCK_VALUES.find(
+    (value): value is MercuryProfileBlock => value === reason
+  )
   return known ? mercuryBlockText(known) : 'Mercury is not running this bot now.'
 }
 
@@ -46,7 +48,9 @@ export function MobileMercuryProfile({
       const own = profiles.find((entry) => entry.role === 'bot' && entry.botId === botId)
       setProfile(own && own.engine === 'mercury' ? own : null)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not read this bot’s Mercury profile.')
+      setError(
+        caught instanceof Error ? caught.message : 'Could not read this bot’s Mercury profile.'
+      )
     }
   }, [botId, client, connected, served])
   useEffect(() => {

@@ -24,7 +24,12 @@ import type {
   BotDeliveryAttempt,
   BotReceiptLookup
 } from './bot-delivery-attempt'
-import { botChatAgent, type BotChatAgent, type BotMercuryPort } from './bot-mercury-admission'
+import {
+  botChatAgent,
+  mercuryBlocksToolFree,
+  type BotChatAgent,
+  type BotMercuryPort
+} from './bot-mercury-admission'
 import { admitBotTrigger, chargeBotWake, chargeRecoveredBotWake } from './bot-delivery-charge'
 import { runBotToolFree } from './bot-tool-free-run'
 import { newBotChatSeed } from './bot-chat-seed'
@@ -572,6 +577,11 @@ export class BotChats {
   /** Clears an item's cap and counters, so it may run again. */
   resumeItem(itemId: string): BotItem | null {
     return resumeBotItem(this.deps.store, itemId, () => this.now())
+  }
+
+  /** Why the bot's tool-free tidy-up can't run now, or null when it can. */
+  toolFreeBlocked(botId: string): string | null {
+    return mercuryBlocksToolFree(this.deps.mercury, botId)
   }
 
   /**

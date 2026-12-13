@@ -26,8 +26,7 @@ import { mercuryReleaseInstalled } from '../../../mercury/mercury-managed-runtim
 import type { MercuryProfileSlot } from '../../../mercury/mercury-profile-registry'
 import {
   getMercuryProfiles,
-  mercuryRuntimeAvailability,
-  mercuryUnsettledWork
+  mercuryRuntimeAvailability
 } from '../../../mercury/mercury-profiles-host'
 import type { MercuryProfileService } from '../../../mercury/mercury-profile-service'
 import {
@@ -219,7 +218,7 @@ export const MERCURY_PROFILE_METHODS = [
       assertBotOwner(context)
       const service = requireProfiles()
       const slot = requireSlot(context, params.target)
-      return service.resetPreview(slot, await mercuryUnsettledWork(service.ref(slot)))
+      return service.resetPreview(slot, await service.unsettled(slot))
     }
   }),
   defineMethod({

@@ -19,6 +19,7 @@ import type { MercuryObservedUsage, MercurySpendGate } from './mercury-spend-gat
 import {
   parseMessagesBody,
   providerFault,
+  sanitizedProviderError,
   spendRefusalText,
   usageMeter
 } from './mercury-messages-wire'
@@ -162,12 +163,13 @@ export class MercuryMessagesRelay {
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const match = request.method === 'POST' ? ROUTE_PATH.exec(request.url ?? '') : null
     const route = match ? this.routes.get(match[1]) : undefined
-    if (!match || !route) {
+    if (!match) {
       request.resume()
       refuse(response, 404, 'not_found_error', 'Not found.')
       return
     }
-    if (!tokenMatches(request.headers['x-api-key'], route.token) || route.revoked) {
+    // a revoked route or another launch's route reads as an auth failure, so the owner fails closed
+    if (!route || route.revoked || !tokenMatches(request.headers['x-api-key'], route.token)) {
       request.resume()
       refuse(response, 401, 'authentication_error', 'This Mercury route is not authorized.')
       return
@@ -226,6 +228,11 @@ export class MercuryMessagesRelay {
     await this.forward(route, response, body.text, body.stream, apiKey, usage, settle)
   }
 
+  /**
+   * Sends one reserved call and settles it exactly once: as unbilled when Anthropic refused it with
+   * a 4xx or it never left, with its usage when it completed, and as uncertain when a 5xx, a cut
+   * connection or a revocation leaves what was billed unknown. Never throws.
+   */
   private forward(
     route: Route,
     response: ServerResponse,
@@ -236,93 +243,135 @@ export class MercuryMessagesRelay {
     settle: (observed: boolean) => void
   ): Promise<void> {
     return new Promise<void>((resolve) => {
-      const send =
-        this.upstream.request ??
-        (this.upstream.url.protocol === 'https:' ? httpsRequest : httpRequest)
-      const headers: OutgoingHttpHeaders = {
-        'content-type': 'application/json',
-        accept: stream ? 'text/event-stream' : 'application/json',
-        'anthropic-version': ANTHROPIC_VERSION,
-        'x-api-key': apiKey,
-        'user-agent': 'quirky-mercury-relay',
-        'content-length': Buffer.byteLength(text)
+      let call: { routeId: string; abort: () => void } | null = null
+      let finished = false
+      const done = (): void => {
+        if (!finished) {
+          finished = true
+          if (call) {
+            this.inflight.delete(call)
+          }
+          resolve()
+        }
       }
-      const upstream = send(this.upstream.url, {
-        method: 'POST',
-        headers,
-        timeout: UPSTREAM_IDLE_MS
-      })
-      const call = {
+      const unsent = (): void => {
+        unbilled(usage)
+        settle(true)
+        refuse(response, 502, 'api_error', 'The Mercury relay could not send this request.')
+        done()
+      }
+      let upstream: ReturnType<typeof httpsRequest>
+      try {
+        const send =
+          this.upstream.request ??
+          (this.upstream.url.protocol === 'https:' ? httpsRequest : httpRequest)
+        upstream = send(this.upstream.url, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: stream ? 'text/event-stream' : 'application/json',
+            'anthropic-version': ANTHROPIC_VERSION,
+            'x-api-key': apiKey,
+            'user-agent': 'quirky-mercury-relay',
+            'content-length': Buffer.byteLength(text)
+          },
+          timeout: UPSTREAM_IDLE_MS
+        })
+      } catch {
+        unsent()
+        return
+      }
+      const active = {
         routeId: route.id,
         abort: () => {
           upstream.destroy(new Error('route revoked'))
           response.destroy()
         }
       }
-      this.inflight.add(call)
-      const done = (): void => {
-        this.inflight.delete(call)
-        resolve()
-      }
-      // a caller that goes away cancels the upstream call it started
+      call = active
+      this.inflight.add(active)
+      // a caller that goes away cancels the upstream call it started, which leaves its usage unknown
       response.once('close', () => {
         if (!response.writableFinished) {
           upstream.destroy()
+          settle(false)
+          done()
         }
       })
       upstream.once('timeout', () => upstream.destroy(new Error('upstream idle')))
       upstream.once('error', () => {
         settle(false)
-        if (!response.headersSent) {
-          refuse(response, 502, 'api_error', 'Anthropic could not be reached.')
+        refuse(response, 502, 'api_error', 'Anthropic could not be reached.')
+        done()
+      })
+      upstream.once('response', (answer) =>
+        this.answer(route, response, answer, stream, usage, settle, done)
+      )
+      upstream.end(text)
+    })
+  }
+
+  private answer(
+    route: Route,
+    response: ServerResponse,
+    answer: IncomingMessage,
+    stream: boolean,
+    usage: MercuryObservedUsage,
+    settle: (observed: boolean) => void,
+    done: () => void
+  ): void {
+    const status = answer.statusCode ?? 502
+    if (status >= 300 && status < 400) {
+      answer.resume()
+      unbilled(usage)
+      settle(true)
+      refuse(
+        response,
+        502,
+        'api_error',
+        'Anthropic answered with a redirect, which Mercury never follows.'
+      )
+      done()
+      return
+    }
+    const forwarded: OutgoingHttpHeaders = {}
+    for (const name of FORWARDED_RESPONSE_HEADERS) {
+      const value = answer.headers[name]
+      if (value !== undefined) {
+        forwarded[name] = value
+      }
+    }
+    if (status >= 400) {
+      void readBounded(answer, MAX_ERROR_BODY_BYTES).then((error) => {
+        if (status < 500) {
+          this.deps.onProviderFault(
+            route.profileKey,
+            providerFault(status, error, answer.headers['retry-after'], this.now())
+          )
+          unbilled(usage)
+          settle(true)
         } else {
-          response.destroy()
+          // a server error may follow work Anthropic already billed
+          settle(false)
+        }
+        const body = sanitizedProviderError(status, error)
+        if (!response.headersSent && !response.destroyed) {
+          response.writeHead(status, {
+            ...forwarded,
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body)
+          })
+          response.end(body)
         }
         done()
       })
-      upstream.once('response', (answer) => {
-        const status = answer.statusCode ?? 502
-        if (status >= 300 && status < 400) {
-          answer.resume()
-          unbilled(usage)
-          settle(true)
-          refuse(
-            response,
-            502,
-            'api_error',
-            'Anthropic answered with a redirect, which Mercury never follows.'
-          )
-          done()
-          return
-        }
-        const forwarded: OutgoingHttpHeaders = {}
-        for (const name of FORWARDED_RESPONSE_HEADERS) {
-          const value = answer.headers[name]
-          if (value !== undefined) {
-            forwarded[name] = value
-          }
-        }
-        if (status >= 400) {
-          void readBounded(answer, MAX_ERROR_BODY_BYTES).then((error) => {
-            const fault = providerFault(status, error, answer.headers['retry-after'], this.now())
-            this.deps.onProviderFault(route.profileKey, fault)
-            unbilled(usage)
-            settle(true)
-            response.writeHead(status, forwarded)
-            response.end(error ?? Buffer.alloc(0))
-            done()
-          })
-          return
-        }
-        this.deps.onProviderFault(route.profileKey, null)
-        response.writeHead(status, forwarded)
-        const meter = usageMeter(usage, stream)
-        pipeline(answer, meter, response, (error) => {
-          settle(!error)
-          done()
-        })
-      })
-      upstream.end(text)
+      return
+    }
+    this.deps.onProviderFault(route.profileKey, null)
+    response.writeHead(status, forwarded)
+    pipeline(answer, usageMeter(usage, stream), response, (error) => {
+      settle(!error)
+      done()
     })
   }
 
@@ -346,6 +395,9 @@ function tokenMatches(header: string | string[] | undefined, token: Buffer): boo
 }
 
 function refuse(response: ServerResponse, status: number, type: string, message: string): void {
+  if (response.destroyed) {
+    return
+  }
   if (response.headersSent) {
     response.destroy()
     return

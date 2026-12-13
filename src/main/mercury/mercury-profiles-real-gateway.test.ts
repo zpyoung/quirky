@@ -24,6 +24,7 @@ import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { MercuryRuntimeManager } from './mercury-runtime-manager'
 import type { MercuryManifest } from './mercury-runtime-release'
 import { MercurySessionService } from './mercury-session-service'
+import { countUnsettledAdmissions } from './mercury-session-store'
 import { OwnerTurnSpendGate } from './mercury-spend-gate'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY
@@ -226,6 +227,8 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
         runtime: () => ({ available: true }),
         retireOwner: (ref) => manager.retire(ref),
         closeSessions: (ref) => sessions.close(ref, 'profile-stopped'),
+        unsettledWork: (ref) =>
+          countUnsettledAdmissions(mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)).root),
         confirmedSoul: (botId) => souls.get(botId) ?? null,
         offerSoul: async () => true,
         conversationCount: () => 0,
