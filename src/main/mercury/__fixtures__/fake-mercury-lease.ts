@@ -7,14 +7,14 @@ import {
   negotiateMercuryRuntime,
   type MercuryRuntimeFeatures
 } from '../mercury-runtime-capabilities'
+import { fakeDescription } from './fake-mercury-discovery'
 
 export type FakeLeaseOwner = {
   readonly profileId: string
   readonly instanceId: string
   readonly authorityEpoch: number
   readonly websocketUrl: string
-  /** The `runtime.describe` result its readiness proof would read. */
-  describe(): Record<string, unknown>
+  readonly describeOverride: (described: Record<string, unknown>) => Record<string, unknown>
   /** Stands in for a manager that negotiated a different set than the owner later describes. */
   readonly negotiatedOverride: (runtime: MercuryRuntimeFeatures) => MercuryRuntimeFeatures
   issueTicket(): MercurySessionTicket
@@ -34,7 +34,9 @@ export class FakeLease implements MercuryOwnerLease {
     this.instanceId = gateway.instanceId
     this.authorityEpoch = gateway.authorityEpoch
     // negotiated once, as the manager's readiness proof does for the owner's lifetime
-    this.runtime = gateway.negotiatedOverride(negotiateMercuryRuntime(gateway.describe()))
+    this.runtime = gateway.negotiatedOverride(
+      negotiateMercuryRuntime(gateway.describeOverride(fakeDescription(gateway)))
+    )
   }
 
   get profileId(): string {
