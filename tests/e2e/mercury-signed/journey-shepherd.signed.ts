@@ -37,7 +37,7 @@ import {
   type Pr6Checkout,
   type ShepherdJourneyIds
 } from './journey-bots'
-import { journeyMarker } from './journey-messages-provider'
+import { findInToolResult, journeyMarker } from './journey-messages-provider'
 import { call, capture } from './signed-migration-steps'
 
 const LEAD = 'Journey Lead'
@@ -92,6 +92,15 @@ function created(result: unknown): string {
   const id = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'id') : null
   expect(typeof id, 'bots.create returned no bot id').toBe('string')
   return String(id)
+}
+
+/** The `{ code, message }` of a refused host call, as the bot's tool result carried it. */
+function refusalIn(text: string): Record<string, unknown> | null {
+  const refused = findInToolResult(text, ['ok', 'error'])
+  const error = refused?.ok === false ? refused.error : null
+  return typeof error === 'object' && error !== null
+    ? Object.fromEntries(Object.entries(error))
+    : null
 }
 
 /** What the host returned a bot for the `index`th tool call of its turn on `scenario`. */
@@ -325,16 +334,25 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
   await test.step('the host refused every call outside a bot’s own assignment', async () => {
     const tree = [...(await assignmentTree(page, botIds)).values()]
     const evidence = tree.flatMap((view) => view.evidence)
-    // the implementer's attempt to judge its own work
-    expect(toolResultOf(BOT_SCENARIOS.implementer, 2)).not.toMatch(/"ok":\s*true/)
+    // the implementer's attempt to judge its own work: an implementation is granted no review
+    expect(refusalIn(toolResultOf(BOT_SCENARIOS.implementer, 2))).toMatchObject({
+      code: 'not_permitted',
+      message: expect.stringContaining('was not granted')
+    })
     expect(
       evidence.filter((entry) => entry.fromAssignmentId === judged.implement.assignmentId)
     ).toEqual([])
-    // the reviewer's review at a head that is not the delivered one
-    expect(toolResultOf(BOT_SCENARIOS.reviewer, 2)).not.toMatch(/"ok":\s*true/)
+    // the reviewer's review at a head that is not the delivered one: a judge never moves the head
+    expect(refusalIn(toolResultOf(BOT_SCENARIOS.reviewer, 2))).toMatchObject({
+      code: 'avatar_verb_refused',
+      message: expect.stringMatching(/^stale-commit:/)
+    })
     expect(evidence.filter((entry) => entry.commitSha === WRONG_HEAD)).toEqual([])
-    // the Shepherd's result on the implementer's assignment
-    expect(toolResultOf(BOT_SCENARIOS.shepherd, 2)).not.toMatch(/"ok":\s*true/)
+    // the Shepherd's result on the implementer's assignment: a wake acts only on its own
+    expect(refusalIn(toolResultOf(BOT_SCENARIOS.shepherd, 2))).toMatchObject({
+      code: 'not_permitted',
+      message: expect.stringContaining('This turn was sent for assignment')
+    })
     expect(
       tree.find((view) => view.assignmentId === judged.implement.assignmentId)?.result?.resultId
     ).toBe('pr-6-checkout')
