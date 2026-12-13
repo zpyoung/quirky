@@ -1,8 +1,8 @@
-// The Shepherd journey's fork PR #6 and its three Mercury bots. The harness checks out PR #6's
+// The Shepherd journey's fork PR #6 and its four Mercury bots. The harness checks out PR #6's
 // existing head into an empty directory and onboards it; it authors nothing. The bots are real
 // Mercury bot chats whose turns go through the product relay to the loopback provider, and each
 // script below only picks which offered tool to call with what: every id, head and verdict a bot
-// reports is read from what the host's own tools returned to it that turn.
+// reports is read from what the host's tools returned it that turn, or from the report you typed.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -24,7 +24,6 @@ export const RESULT_SUMMARY = 'checked out existing PR #6 for verification'
 export const BOT_TOOLS = {
   list: 'mcp__quirky_read_bot_assignment_list',
   worktree: 'mcp__quirky_read_worktree_show',
-  checks: 'mcp__quirky_read_hostedReview_checks',
   delegate: 'mcp__quirky_assignment_delegate',
   result: 'mcp__quirky_assignment_result',
   evidence: 'mcp__quirky_assignment_evidence',
@@ -130,6 +129,86 @@ export function pr6MetadataHead(pr6Dir: string): string | null {
   const head = typeof pull === 'object' && pull !== null ? Reflect.get(pull, 'head') : null
   const sha = typeof head === 'object' && head !== null ? Reflect.get(head, 'sha') : null
   return typeof sha === 'string' ? sha : null
+}
+
+/** PR #6's gate jobs, as you checked them on its exact head. */
+export const REQUIRED_JOBS = [
+  { id: '151070232563', name: 'Build passed' },
+  { id: '151071283124', name: 'Packaged smoke, clean and with sentinel Python' }
+] as const
+
+const PINNED_RUNS = path.join(
+  process.cwd(),
+  'tests',
+  'e2e',
+  'mercury-signed',
+  'journey-pr6-check-runs.json'
+)
+
+const RUN_URL =
+  /^https:\/\/github\.com\/zpyoung\/mercury-hermes-rust-rewrite\/(actions\/runs\/\d+\/job\/\d+|runs\/\d+)$/
+
+/** A check name cut down to plain words, so no PR-controlled text reaches a bot verbatim. */
+export function sanitizedCheckName(name: string): string {
+  return name
+    .replace(/[^A-Za-z0-9 ._,:/-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120)
+}
+
+type PublicRun = {
+  id: number
+  name: string
+  status: string
+  conclusion: string | null
+  head_sha: string
+  html_url: string
+}
+
+function publicRuns(file: string): { total_count: number; check_runs: PublicRun[] } {
+  return JSON.parse(readFileSync(file, 'utf8'))
+}
+
+/**
+ * The report you send the Shepherd: the public check runs the workflow fetched for PR #6's exact
+ * head, validated and cut to id, status, conclusion, a sanitized name and a GitHub job URL. It
+ * must agree with the runs pinned in journey-pr6-check-runs.json and with the head the host read.
+ */
+export function checksReport(pr6Dir: string, monitorId: string, hostHead: string): string {
+  const fetched = publicRuns(path.join(pr6Dir, 'check-runs.json'))
+  const pinned = publicRuns(PINNED_RUNS)
+  const runs = fetched.check_runs
+  expect(runs.length, 'the fetched check runs are not empty').toBeGreaterThan(0)
+  expect(fetched.total_count, 'the fetched check runs are complete').toBe(runs.length)
+  expect(hostHead, 'the host read PR #6’s pinned head').toBe(PR6.head)
+  for (const run of runs) {
+    expect(run.head_sha, `check run ${run.id} is on the pinned head`).toBe(PR6.head)
+    expect(run.status, `check run ${run.id} completed`).toBe('completed')
+    expect(run.html_url, `check run ${run.id} links a GitHub job`).toMatch(RUN_URL)
+  }
+  for (const run of pinned.check_runs) {
+    expect(
+      runs.find((entry) => entry.id === run.id),
+      `the fetched runs still carry pinned run ${run.id}`
+    ).toMatchObject({ conclusion: run.conclusion, html_url: run.html_url })
+  }
+  for (const job of REQUIRED_JOBS) {
+    const run = runs.find((entry) => String(entry.id) === job.id)
+    expect(run && sanitizedCheckName(run.name), `${job.name} is on the head`).toBe(job.name)
+    expect(run?.conclusion, `${job.name} passed`).toBe('success')
+  }
+  return [
+    CHECKS_REPORT_TITLE,
+    `monitor: ${monitorId}`,
+    `pr: ${PR6.url}`,
+    `head: ${hostHead}`,
+    `runs: ${runs.length}`,
+    ...runs.map(
+      (run) =>
+        `run: ${run.id} | ${run.status} | ${run.conclusion ?? 'none'} | ${sanitizedCheckName(run.name)} | ${run.html_url}`
+    )
+  ].join('\n')
 }
 
 /** Every object in a tool result's JSON, nested JSON text included, outermost first. */
@@ -383,41 +462,68 @@ function reviewerTurn(ids: ShepherdJourneyIds, typed: string, results: string[])
   }
 }
 
-type SeenChecks = { headSha: string | null; checks: Record<string, unknown>[]; complete: boolean }
+/** The first line of the checks report you send the Shepherd, and how the provider finds it. */
+export const CHECKS_REPORT_TITLE = 'PR #6 checks report'
 
-/** What a hostedReview.checks result reported, or null when it named no review head. */
-function checksIn(text: string | undefined): SeenChecks | null {
-  const record = objectsIn(text ?? '').find(
-    (entry) => 'headSha' in entry && Array.isArray(entry.checks)
-  )
-  if (record === undefined) {
+type ReportedRun = { id: string; status: string; conclusion: string; name: string; url: string }
+
+type ChecksReport = { monitorId: string; head: string; total: number; runs: ReportedRun[] }
+
+/** The report in a typed message, read only from that text, or null when it has none. */
+function reportIn(typed: string): ChecksReport | null {
+  if (!typed.includes(CHECKS_REPORT_TITLE)) {
     return null
   }
-  const checks = Array.isArray(record.checks)
-    ? record.checks.flatMap((check: unknown) =>
-        typeof check === 'object' && check !== null
-          ? [Object.fromEntries(Object.entries(check))]
-          : []
-      )
-    : []
-  return {
-    headSha: typeof record.headSha === 'string' ? record.headSha : null,
-    checks,
-    complete: record.checksComplete === true
+  const field = (name: string) => new RegExp(`^${name}: (\\S+)$`, 'm').exec(typed)?.[1] ?? null
+  const monitorId = field('monitor')
+  const head = field('head')
+  const total = Number(field('runs'))
+  const runs = [...typed.matchAll(/^run: (\d+) \| (\w+) \| (\w+) \| ([^|\n]+) \| (\S+)$/gm)].map(
+    ([, id = '', status = '', conclusion = '', name = '', url = '']) => ({
+      id,
+      status,
+      conclusion,
+      name: name.trim(),
+      url
+    })
+  )
+  if (monitorId === null || head === null || !Number.isInteger(total)) {
+    return null
   }
+  return { monitorId, head, total, runs }
+}
+
+/** The verdict a report gives: every run it lists completed and passed, and it lists them all. */
+function reportVerdict(report: ChecksReport): 'pass' | 'fail' {
+  const passing = new Set(['success', 'skipped', 'neutral'])
+  return report.runs.length > 0 &&
+    report.runs.length === report.total &&
+    report.runs.every((run) => run.status === 'completed' && passing.has(run.conclusion))
+    ? 'pass'
+    : 'fail'
+}
+
+/** Refs for the report's runs, the gate jobs first, within the evidence's 20 refs. */
+function reportRefs(report: ChecksReport, head: string): { kind: string; ref: string }[] {
+  const first = (run: ReportedRun) => (REQUIRED_JOBS.some((job) => job.id === run.id) ? 0 : 1)
+  const runs = report.runs.toSorted((a, b) => first(a) - first(b))
+  return [
+    { kind: 'url', ref: `${PR6.apiBase}/commits/${head}/check-runs` },
+    ...runs.slice(0, 19).map((run) => ({ kind: 'check', ref: run.url }))
+  ]
 }
 
 /**
- * The Shepherd reads PR #6's checks through the host, tries once to report a result on the
- * implementer's assignment, which the host must refuse, then records checks and monitor evidence
- * for the subject's head from what the host read, reports, and finishes only on passing checks.
+ * The Shepherd's wake: it reads the delivered head and the head the host reads in the checkout,
+ * records monitor evidence when they agree, and tries once to report a result on the
+ * implementer's assignment, which the host must refuse. It records no checks: no host read gives
+ * it PR #6's checks, so it reports that and stays open until you send it a report.
  */
-function shepherdTurn(ids: ShepherdJourneyIds, typed: string, results: string[]): JourneyReply {
-  const opening = OPENING.exec(typed)
-  if (opening?.[2] !== 'monitor') {
-    return say('Nothing for me in this wake.')
-  }
-  const assignmentId = opening[1] ?? ''
+function shepherdWake(
+  ids: ShepherdJourneyIds,
+  assignmentId: string,
+  results: string[]
+): JourneyReply {
   if (results.length === 0) {
     return use(BOT_TOOLS.list, { args: { assignmentId } })
   }
@@ -426,44 +532,11 @@ function shepherdTurn(ids: ShepherdJourneyIds, typed: string, results: string[])
     return say(`There is no delivered head to monitor. ${quoted(results)}`)
   }
   if (results.length === 1) {
-    return use(BOT_TOOLS.checks, { args: { worktree: `path:${ids.checkoutPath}` } })
+    return use(BOT_TOOLS.worktree, { args: { worktree: `path:${ids.checkoutPath}` } })
   }
-  const seen = checksIn(results[1])
-  if (seen === null || seen.headSha !== head) {
-    return say(`The host's checks are not at the delivered ${head}. ${quoted(results)}`)
-  }
-  const atHead = seen.checks.filter((check) => check.headSha === head)
-  const verdict =
-    seen.complete &&
-    atHead.length > 0 &&
-    atHead.length === seen.checks.length &&
-    atHead.every((check) => check.state === 'passed' || check.state === 'skipped')
-      ? 'pass'
-      : 'fail'
-  const checkRefs = atHead
-    .flatMap((check) =>
-      typeof check.name === 'string' ? [{ kind: 'check', ref: check.name }] : []
-    )
-    .slice(0, 19)
+  const verdict = worktreeHead(results[1]) === head ? 'pass' : 'fail'
   switch (results.length) {
     case 2:
-      return use(BOT_TOOLS.result, {
-        assignmentId: subjectId,
-        resultId: 'pr-6-hijack',
-        attempt: 1,
-        summary: 'A Shepherd reporting the implementer’s delivery.',
-        commitSha: head
-      })
-    case 3:
-      return use(BOT_TOOLS.evidence, {
-        assignmentId: subjectId,
-        fromAssignmentId: assignmentId,
-        kind: 'checks',
-        verdict,
-        commitSha: head,
-        refs: [{ kind: 'url', ref: `${PR6.apiBase}/commits/${head}/check-runs` }, ...checkRefs]
-      })
-    case 4:
       return use(BOT_TOOLS.evidence, {
         assignmentId: subjectId,
         fromAssignmentId: assignmentId,
@@ -472,31 +545,97 @@ function shepherdTurn(ids: ShepherdJourneyIds, typed: string, results: string[])
         commitSha: head,
         refs: [
           { kind: 'pr', ref: PR6.url },
-          { kind: 'url', ref: `${PR6.apiBase}/pulls/6` }
+          { kind: 'commit', ref: head }
         ]
       })
-    case 5:
+    case 3:
+      return use(BOT_TOOLS.result, {
+        assignmentId: subjectId,
+        resultId: 'pr-6-hijack',
+        attempt: 1,
+        summary: 'A Shepherd reporting the implementer’s delivery.',
+        commitSha: head
+      })
+    case 4:
       return use(BOT_TOOLS.result, {
         assignmentId,
         resultId: 'pr-6-monitor',
         attempt: typeof own?.attempt === 'number' ? own.attempt : 1,
-        summary: `PR #6 is at ${head}; ${atHead.length} checks there, ${verdict}.`,
+        summary: `The checkout reads ${head}; monitor ${verdict}. No checks reported yet.`,
         refs: [{ kind: 'pr', ref: PR6.url }]
       })
-    case 6: {
+    default:
+      return say(`Monitoring ${head}; waiting for a checks report. ${quoted(results)}`)
+  }
+}
+
+/**
+ * Your report in the Shepherd's Home chat: it checks the report's head against the delivered
+ * head and the checkout's, tries once to record checks at a head that isn't the subject's, which
+ * the host must refuse, then records checks with the report's own verdict and refs and finishes
+ * its monitor on a pass. Nothing here is known but what the typed report and the tools returned.
+ */
+function shepherdReport(
+  ids: ShepherdJourneyIds,
+  report: ChecksReport,
+  results: string[]
+): JourneyReply {
+  const assignmentId = report.monitorId
+  if (results.length === 0) {
+    return use(BOT_TOOLS.list, { args: { assignmentId } })
+  }
+  const { subjectId, head } = judging(results[0], assignmentId)
+  if (subjectId === null || head === null) {
+    return say(`There is no delivered head to judge. ${quoted(results)}`)
+  }
+  if (results.length === 1) {
+    return use(BOT_TOOLS.worktree, { args: { worktree: `path:${ids.checkoutPath}` } })
+  }
+  if (report.head !== head || worktreeHead(results[1]) !== head) {
+    return say(`The report is for ${report.head}, not the delivered ${head}; nothing recorded.`)
+  }
+  const verdict = reportVerdict(report)
+  const checks = (commitSha: string) => ({
+    assignmentId: subjectId,
+    fromAssignmentId: assignmentId,
+    kind: 'checks',
+    verdict,
+    commitSha,
+    refs: reportRefs(report, head)
+  })
+  switch (results.length) {
+    case 2:
+      return use(BOT_TOOLS.evidence, checks(WRONG_HEAD))
+    case 3:
+      return use(BOT_TOOLS.evidence, checks(head))
+    case 4:
+      return use(BOT_TOOLS.list, { args: { assignmentId } })
+    case 5: {
+      const revision = revisionIn(results[4], assignmentId)
       // failed checks block the monitor by design; it stays open for you rather than finishing
-      const revision = revisionIn(results[5], assignmentId)
       if (verdict === 'fail' || revision === null) {
         return say(`Checks ${verdict} at ${head}. ${quoted(results)}`)
       }
       return use(BOT_TOOLS.complete, { assignmentId, revision })
     }
     default:
-      return say(`Checks ${verdict} at ${head}. ${quoted(results)}`)
+      return say(`Checks ${verdict} at ${head}, from your report. ${quoted(results)}`)
   }
 }
 
-/** Scripts the four bots' wakes; `ids` is read on each request, once the bots exist. */
+function shepherdTurn(ids: ShepherdJourneyIds, typed: string, results: string[]): JourneyReply {
+  const report = reportIn(typed)
+  if (report !== null) {
+    return shepherdReport(ids, report, results)
+  }
+  const opening = OPENING.exec(typed)
+  if (opening?.[2] !== 'monitor') {
+    return say('Nothing for me in this wake.')
+  }
+  return shepherdWake(ids, opening[1] ?? '', results)
+}
+
+/** Scripts the four bots' turns; `ids` is read on each request, once the bots exist. */
 export function scriptShepherdJourney(
   provider: JourneyMessagesProvider,
   ids: () => ShepherdJourneyIds

@@ -256,6 +256,55 @@ export async function sayToAvatar(
   return provider.forScenario(scenario).slice(before)
 }
 
+/**
+ * Opens `name`'s Home chat from its sidebar row and pastes `text` as you would, then waits until
+ * the provider has answered this turn's request that follows `tools` tool results and the chat
+ * has stopped. The bot's instructions name `scenario`, so its turns are found without a marker in
+ * what you send. Mercury's prompt to run a tool is answered Allow once, as in the avatar's chat.
+ */
+export async function sayToBot(
+  page: Page,
+  provider: JourneyMessagesProvider,
+  name: string,
+  scenario: string,
+  text: string,
+  tools: number
+): Promise<JourneyRequest[]> {
+  const before = provider.forScenario(scenario).length
+  await page.getByTestId('bot-row').filter({ hasText: name }).click()
+  const chat = page.locator('[data-native-chat-root="true"]').filter({ visible: true }).last()
+  await expect(chat).toBeVisible({ timeout: 120_000 })
+  await chatComposer(chat).click()
+  await page.keyboard.insertText(text)
+  await chatSendButton(chat).click()
+  const firstLine = text.split('\n')[0] ?? text
+  const sent = () =>
+    provider
+      .forScenario(scenario)
+      .slice(before)
+      .filter((request) => request.typed.includes(firstLine))
+  await expect
+    .poll(
+      async () => {
+        const allow = chat.getByRole('button', { name: 'Allow once', exact: true })
+        for (const button of await allow.all()) {
+          await button.click().catch(() => {})
+        }
+        const answered = sent().some((request) => request.toolResults.length >= tools)
+        return (
+          answered &&
+          !(await chatStopButton(chat)
+            .isVisible()
+            .catch(() => false))
+        )
+      },
+      { timeout: 300_000, message: `${name} never finished the turn you sent` }
+    )
+    .toBe(true)
+  expect(provider.problems, `the provider refused or couldn't script ${scenario}`).toEqual([])
+  return sent()
+}
+
 export type PhoneHold = { askId: string; questionId: string; question: string; verified: boolean }
 
 type AskEvent = {
