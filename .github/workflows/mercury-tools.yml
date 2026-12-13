@@ -12,6 +12,8 @@ on:
       - 'src/main/mercury-tools/**'
       - 'src/main/mercury-supervisor/**'
       - 'src/main/avatar/avatar-floor-hold.ts'
+      - 'src/main/runtime/rpc/methods/mercury-owner-send-origin.ts'
+      - 'src/main/runtime/rpc/methods/fork-ask-question-tool/ask.ts'
       - 'tests/tools/mercury-real-owner/**'
       - '.github/workflows/mercury-tools.yml'
   workflow_dispatch:
@@ -70,6 +72,8 @@ jobs:
             --outputFile.json="$RUNNER_TEMP/mercury-tools/results.json" \
             src/main/mercury-tools/mercury-tools-real-gateway.test.ts \
             src/main/mercury-tools/mercury-mcp-bridge.test.ts \
+            src/main/mercury-tools/mercury-paired-approval.test.ts \
+            src/main/mercury-tools/mercury-tools-capability.test.ts \
             src/main/mercury-tools/mercury-proposal-service.test.ts \
             src/main/mercury-tools/mercury-tool-catalog.test.ts
 

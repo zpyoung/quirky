@@ -3,7 +3,7 @@
 // protocol cases run only against the paired mcp-session-binding-v1 build CI names by digest.
 // Only the no-secret CI job sets these variables; elsewhere both suites skip.
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -12,6 +12,7 @@ import type { BotDefinition } from '../../shared/bots/bot-types'
 import type { AvatarFloorOutcome } from '../avatar/avatar-floor-hold'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
 import type { MercuryChatBinder } from '../mercury/mercury-chat-contract'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { mercuryDigest, mercuryPolicyDocument } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
@@ -19,7 +20,11 @@ import {
   mercuryProfileKey,
   mercuryProfilePaths
 } from '../mercury/mercury-profile-store'
+import type * as MercuryProfilesHost from '../mercury/mercury-profiles-host'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stream-options'
+import { markMercuryOwnerSend } from '../runtime/rpc/methods/mercury-owner-send-origin'
+import { resolveRpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
 import {
   PINNED_GATEWAY_SHA256,
   startRealOwner,
@@ -44,6 +49,21 @@ import {
 } from './mercury-tool-catalog'
 import type { MercuryToolScope } from './mercury-tool-contract'
 import { MercuryToolTurns } from './mercury-tool-turns'
+
+// owner marks are made only on a host that runs Mercury profiles; this suite is that host
+vi.mock('../mercury/mercury-profiles-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof MercuryProfilesHost>()),
+  getMercuryProfiles: () => ({ quirkyProfileId: 'ci' })
+}))
+
+/** What your paired phone's socket stamps on the send that starts a turn. */
+const PHONE: RpcDispatchStreamingOptions = {
+  pairedDeviceId: 'phone-1',
+  clientKind: 'mobile',
+  callerScope: { kind: 'mobile' }
+}
+/** A script on the host: its sends are never marked yours. */
+const LOCAL_CLI: RpcDispatchStreamingOptions = {}
 
 const PINNED = process.env.MERCURY_REAL_GATEWAY
 const PAIRED = process.env.MERCURY_PAIRED_GATEWAY
@@ -153,20 +173,30 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   }
 }
 
-/** One turn Quirky dispatched on `chat`, answering any native prompt once, as transport only. */
+/**
+ * One turn Quirky dispatched on `chat` as sent from `from`, answering any native prompt once, as
+ * transport only. The send is marked and its mark taken the way the RPC handler and adapter do.
+ */
 async function dispatch(
   stack: ToolStack,
   chatKey: string,
   chat: MercuryChat,
-  text: string
+  text: string,
+  from: RpcDispatchStreamingOptions = PHONE
 ): Promise<string> {
   const answered = new Set<string>()
   const before = chat.admissions().length
+  const clientMessageId = randomUUID()
+  markMercuryOwnerSend(
+    { caller: resolveRpcCallerIdentity(from), clientKind: from.clientKind },
+    clientMessageId
+  )
+  const origin = mercuryDispatchOrigins.take(clientMessageId)
   const done = stack.turns.submitting(chatKey)
   try {
     const sent = await chat.submit(text)
     if (sent.state === 'admitted') {
-      stack.turns.admit(chatKey, sent.receipt.admissionId)
+      stack.turns.admit(chatKey, sent.receipt.admissionId, origin)
     }
   } finally {
     done()
@@ -347,6 +377,31 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
       expect(rendered).toMatch(/invalid/i)
       expect(stack.store.pending()).toHaveLength(before)
     }, 180_000)
+
+    it('lets a turn no person sent read, but never propose', async () => {
+      const { stack } = run.started()
+      const { chat, chatKey } = opened()
+      run.model.scriptToolCall('mcp-script-read', 'mcp__quirky_read_status_get', { args: {} })
+      const reads = stack.gateCalls.length
+      await dispatch(stack, chatKey, chat, '[[mq:mcp-script-read]] Read.', LOCAL_CLI)
+      expect(stack.gateCalls).toHaveLength(reads + 1)
+      run.model.scriptToolCall('mcp-script-propose', 'mcp__quirky_bot_update_propose', {
+        botId: 'b1',
+        baseRevision: mercuryBotRevision(stack.bot()),
+        name: 'From a script'
+      })
+      const holds = stack.holds.length
+      const rendered = await dispatch(
+        stack,
+        chatKey,
+        chat,
+        '[[mq:mcp-script-propose]] Rename.',
+        LOCAL_CLI
+      )
+      expect(rendered).toContain('origin_unconfirmed')
+      expect(stack.holds).toHaveLength(holds)
+      expect(stack.bot().name).not.toBe('From a script')
+    }, 240_000)
 
     it('offers a read-only chat no propose tool', async () => {
       const { stack } = run.started()

@@ -19,6 +19,7 @@ import {
   QueuedMessagesSendAllParams
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
+import { markMercuryOwnerSend } from './mercury-owner-send-origin'
 
 export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
   defineMethod({
@@ -48,8 +49,12 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageSend',
     permission: 'workspace',
     params: QueuedMessageActionParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).queuedMessageSend(callerFor(ctx), params)
+    handler: async (params, ctx) => {
+      const host = requireSessionHost(ctx, params.envelope.sessionId)
+      // Send-now hands the card over under this operation's id
+      markMercuryOwnerSend(ctx, params.envelope.clientOperationId)
+      return host.queuedMessageSend(callerFor(ctx), params)
+    }
   }),
   defineMethod({
     name: 'agentSession.queuedMessageDelete',

@@ -274,15 +274,20 @@ export class MercuryMcpBridge {
       if (tool === undefined) {
         throw new MercuryToolRefusal('unknown_tool', `${name} is not granted to this chat.`)
       }
-      const caller = await this.caller(request, endpoint, bound)
+      const { unconfirmed, ...caller } = await this.caller(request, endpoint, bound)
       if (caller.scope === 'none' || (tool.kind === 'propose' && caller.scope !== 'propose')) {
         throw new MercuryToolRefusal('scope_refused', `This chat may not use ${name}.`)
       }
       if (tool.kind === 'propose' && caller.origin !== 'interactive') {
-        throw new MercuryToolRefusal(
-          'scope_refused',
-          'Only a turn you started may propose a change; this one runs unattended.'
-        )
+        throw unconfirmed
+          ? new MercuryToolRefusal(
+              'origin_unconfirmed',
+              "Quirky didn't record you sending this turn, so it may only read."
+            )
+          : new MercuryToolRefusal(
+              'scope_refused',
+              'Only a turn you started may propose a change; this one runs unattended.'
+            )
       }
       const args = params.arguments === undefined ? {} : params.arguments
       return toolResult({ ok: true, result: await tool.run(caller, args) })
@@ -301,7 +306,7 @@ export class MercuryMcpBridge {
     request: IncomingMessage,
     endpoint: Endpoint,
     bound: Bound
-  ): Promise<MercuryToolCaller> {
+  ): Promise<MercuryToolCaller & { unconfirmed: boolean }> {
     if (bound.state !== 'active') {
       throw new MercuryToolRefusal('session_revoked', 'This chat has no proven binding yet.')
     }
@@ -328,6 +333,9 @@ export class MercuryMcpBridge {
     if (live === null || this.deps.slotKey(live.slot) !== endpoint.profileKey) {
       throw new MercuryToolRefusal('session_revoked', 'This chat no longer runs on this profile.')
     }
+    // the owner's header alone never makes a turn yours; Quirky must have recorded you sending it
+    const yours = turns.originOf(bound.chatKey, turnId)?.kind === 'owner'
+    const unconfirmed = origin === 'interactive' && !yours
     return {
       role: endpoint.role,
       slot: live.slot,
@@ -335,8 +343,9 @@ export class MercuryMcpBridge {
       sessionId: bound.chatKey,
       mercurySessionId: bound.mercurySessionId,
       turnId,
-      origin,
-      scope: SCOPE_RANK[live.scope] < SCOPE_RANK[bound.scope] ? live.scope : bound.scope
+      origin: unconfirmed ? 'unattended' : origin,
+      scope: SCOPE_RANK[live.scope] < SCOPE_RANK[bound.scope] ? live.scope : bound.scope,
+      unconfirmed
     }
   }
 }

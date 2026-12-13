@@ -35,6 +35,7 @@ import { MercuryToolBindings } from './mercury-tool-bindings'
 import { mercuryToolCatalog, type MercuryBridgeTool } from './mercury-tool-catalog'
 import type { MercuryProposalActor, MercuryToolRole } from './mercury-tool-contract'
 import { MercuryToolTurns } from './mercury-tool-turns'
+import { bindMercuryToolsAvailability } from './mercury-tools-capability'
 
 export type MercuryBotTools = MercuryBotPort & { name(botId: string): string }
 
@@ -241,3 +242,5 @@ async function writeEndpoint(
   await writeFile(temporary, text, { mode: 0o600 })
   await rename(temporary, path)
 }
+
+bindMercuryToolsAvailability(() => available('avatar') || available('bot'))
