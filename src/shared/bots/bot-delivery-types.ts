@@ -24,7 +24,8 @@ export const BOT_DELIVERY_SOURCES = [
   'check-back',
   'channel',
   'deferred',
-  'legacy'
+  'legacy',
+  'assignment'
 ] as const
 export type BotDeliverySource = (typeof BOT_DELIVERY_SOURCES)[number]
 

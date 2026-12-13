@@ -43,6 +43,8 @@ import { BotReviewChannel } from './channels/review-channel'
 import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
+import { BotAssignments } from './bot-assignment-outcomes'
+import { stopAssignmentWorker } from './bot-assignment-worker-stop'
 import {
   botMercuryPort,
   startMercurySupervision
@@ -236,7 +238,13 @@ export function startBots(
     closeChat: (sessionId) => launcher.close(sessionId),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
-  const prs = createBotPRServices(runtime, store, botRuntime, warn)
+  const prs = createBotPRServices(runtime, store, botRuntime, warn, (prKey, headSha) => {
+    void assignments
+      .observePullRequestHead(prKey, headSha)
+      .catch((error: unknown) =>
+        warn('could not follow a PR head for assignments', { error: String(error) })
+      )
+  })
   const workerAsks = new BotWorkerAsks({
     bots: botRuntime,
     stores: options.avatarStores,
@@ -275,6 +283,15 @@ export function startBots(
       )
     }
   })
+  const assignments = new BotAssignments({
+    database: botStore.database,
+    bots: botStore,
+    deliveries: botRuntime.deliveries,
+    closeItem: (itemId, outcome, note) => botRuntime.closeItem(itemId, outcome, note),
+    stopWorker: (link) => stopAssignmentWorker(liveRpc, link),
+    kick: () => scheduler.kick(),
+    log: (botId, body) => botRuntime.logUpdate(botId, body)
+  })
   const runner = new BotVerbRunner(
     botRuntime,
     asks,
@@ -286,7 +303,8 @@ export function startBots(
     },
     Date.now,
     workerAsks,
-    prs.access
+    prs.access,
+    assignments
   )
   gate = createAvatarAuthority({
     runtime,
@@ -298,7 +316,12 @@ export function startBots(
   }).gate
   bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
-  const scheduler = new BotScheduler({ runtime: botRuntime, prSweep: prs.sweep, warn })
+  const scheduler = new BotScheduler({
+    runtime: botRuntime,
+    prSweep: prs.sweep,
+    assignments,
+    warn
+  })
   bindBotLaunch(botRuntime.launchBinding())
   setBotSessionIdentity({
     active: () => botRuntime.hasGatedBotState(),
@@ -317,6 +340,7 @@ export function startBots(
       options.avatarStores.inbox
     ),
     runtime: botRuntime,
+    assignments,
     scheduler,
     soul,
     soulPath: (botId) => botSoulPath(botHomePath(store.getProfileStorageDirectory(), botId)),

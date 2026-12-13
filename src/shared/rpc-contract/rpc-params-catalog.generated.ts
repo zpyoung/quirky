@@ -217,6 +217,9 @@ import {
   AvatarSetEnabledParams
 } from './avatar-params'
 import {
+  BotsAssignParams,
+  BotsAssignmentActionParams,
+  BotsAssignmentsParams,
   BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
@@ -1163,6 +1166,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.assign': BotsAssignParams,
+  'bots.assignmentAction': BotsAssignmentActionParams,
+  'bots.assignments': BotsAssignmentsParams,
   'bots.chats': BotsChatsParams,
   'bots.create': BotsCreateParams,
   'bots.delete': BotsDeleteParams,

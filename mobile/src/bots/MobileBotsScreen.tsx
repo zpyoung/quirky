@@ -25,6 +25,7 @@ import {
 } from './mobile-bot-operations'
 import { MobileBotReopen } from './MobileBotReopen'
 import { MobileBotDeliveries } from './MobileBotDeliveries'
+import { MobileBotAssignments } from './MobileBotAssignments'
 import { MobileMercuryProfile } from './MobileMercuryProfile'
 
 const REFRESH_MS = 15_000
@@ -307,6 +308,7 @@ function BotDetail({
         deliveries={value.deliveries}
         nextWakeAt={value.nextWakeAt}
       />
+      <MobileBotAssignments client={client} connected={connected} botId={botId} />
       {error || chatError ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {chatError ?? error}

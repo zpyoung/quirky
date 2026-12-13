@@ -42,7 +42,8 @@ export function createBotPRServices(
   runtime: QuirkyRuntimeService,
   store: Store,
   bots: BotRuntime,
-  warn: (message: string, fields?: Record<string, unknown>) => void
+  warn: (message: string, fields?: Record<string, unknown>) => void,
+  onHead?: (prKey: string, headSha: string) => void
 ): BotPRServices {
   const viewer = new BotPRViewer(async () => (await getAuthenticatedViewer())?.login ?? null)
   const viewerLogin = () => viewer.login()
@@ -78,6 +79,7 @@ export function createBotPRServices(
     runtime: bots,
     viewerLogin,
     observe: addPRRefreshOutcomeObserver,
+    ...(onHead === undefined ? {} : { onHead }),
     warn
   })
   const hasWatchingBot = () =>

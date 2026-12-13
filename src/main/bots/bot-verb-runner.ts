@@ -26,6 +26,8 @@ import { BOT_VERB_ARGS } from '../../shared/bots/bot-verbs'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
 import type { AvatarBotVerbPort, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
+import type { BotAssignments } from './bot-assignment-outcomes'
+import { isBotAssignmentVerb, runBotAssignmentVerb } from './bot-assignment-verbs'
 import { isBotChannelVerb, runBotChannelVerb, type BotChannelVerbs } from './bot-channel-verbs'
 import type { BotRuntime } from './bot-runtime'
 import { recordBotWorkerLaunch } from './bot-worker-launch'
@@ -71,7 +73,8 @@ export class BotVerbRunner {
     private readonly channels?: BotChannelVerbs,
     private readonly now: () => number = Date.now,
     private readonly workerAsks?: BotWorkerAsks,
-    private readonly prs?: BotPRAccess
+    private readonly prs?: BotPRAccess,
+    private readonly assignments?: BotAssignments
   ) {}
 
   /** The gate's view of bots: the registry and the runner for `bot_*` verbs. */
@@ -83,8 +86,19 @@ export class BotVerbRunner {
       botName: (botId) => store.getBot(botId)?.name ?? 'A bot',
       ownsTarget: (botId, target) => store.ownsTarget(botId, target),
       touchTarget: (botId, target) => store.touchTarget(botId, target),
-      recordWorker: (sessionId, hostId, params, result) =>
-        recordBotWorkerLaunch(this.runtime, sessionId, hostId, params, result, this.now()),
+      recordWorker: (sessionId, hostId, params, result) => {
+        const worker = recordBotWorkerLaunch(
+          this.runtime,
+          sessionId,
+          hostId,
+          params,
+          result,
+          this.now()
+        )
+        if (worker !== null) {
+          this.assignments?.linkWorker(worker.itemId, worker)
+        }
+      },
       ...(this.channels === undefined ? {} : { prepareGmailSend: this.channels.prepareGmailSend }),
       ...(this.prs === undefined ? {} : { prs: this.prs }),
       run: (verb, args, role) => this.runBotVerb(verb, args, role)
@@ -166,6 +180,9 @@ export class BotVerbRunner {
   ): Promise<unknown> {
     if (isBotChannelVerb(verb)) {
       return runBotChannelVerb(verb, args, role, { channels: this.channels, prs: this.prs })
+    }
+    if (isBotAssignmentVerb(verb)) {
+      return runBotAssignmentVerb(verb, args, role, this.assignments)
     }
     const { store } = this.runtime
     switch (verb) {

@@ -3,6 +3,7 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
+import type { BotWorker } from '../../shared/bots/bot-worker'
 import type { BotRuntime } from './bot-runtime'
 
 const launchResult = z.object({
@@ -25,17 +26,17 @@ export function recordBotWorkerLaunch(
   params: unknown,
   result: unknown,
   now: number
-): void {
+): BotWorker | null {
   const role = runtime.roleOf(sessionId)
   if (role === null) {
-    return
+    return null
   }
   const { store } = runtime
   const launch = launchResult.safeParse(result)
   const args = launchArgs.safeParse(params)
   const chat = store.getChat(role.chatId)
   if (!launch.success || !args.success || chat?.botId !== role.botId) {
-    return
+    return null
   }
   const { outcome, worktreeId } = launch.data
   const paneKey =
@@ -45,7 +46,7 @@ export function recordBotWorkerLaunch(
           outcome.tabId ?? structuredAgentSessionTabId(outcome.sessionId),
           outcome.sessionId
         )
-  store.saveWorker({
+  const worker: BotWorker = {
     paneKey,
     sessionId: outcome.kind === 'structured' ? outcome.sessionId : null,
     botId: role.botId,
@@ -56,5 +57,7 @@ export function recordBotWorkerLaunch(
     agent: args.data.agent,
     origin: role.origin,
     createdAt: now
-  })
+  }
+  store.saveWorker(worker)
+  return worker
 }
