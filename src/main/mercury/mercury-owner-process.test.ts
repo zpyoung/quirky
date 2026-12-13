@@ -105,6 +105,17 @@ describe('MercuryOwnerProcess', () => {
     expect((await observed()).verbs.at(-1)).toEqual({ verb: 'rust.drain', keyed: true })
   })
 
+  it('settles an owner left by an earlier run, whose key it cannot present', async () => {
+    const { launch, observed } = await rig()
+    const stray = await MercuryOwnerProcess.start(launch)
+    owners.push(stray)
+    await expect(drainStrayOwner(launch.dataDir, 50)).resolves.toBe(true)
+    await stray.exited
+    // a keyless lifecycle request is refused in required mode, so the stray was signalled
+    expect((await observed()).verbs).toContainEqual({ verb: 'rust.drain', keyed: false })
+    await expect(drainStrayOwner(launch.dataDir, 50)).resolves.toBe(false)
+  })
+
   it.each([
     ['crash', 'exited'],
     ['non-loopback', 'endpoint'],

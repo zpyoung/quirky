@@ -236,27 +236,50 @@ export class MercuryOwnerProcess {
 }
 
 /** Settles an owner of `dataDir` this Quirky did not start, such as one left by a crash, so a new
- *  owner can take the profile lock. Its admitted work stays in the store. Answers whether one ran. */
+ *  owner can take the profile lock. Its key died with the run that started it, and required mode
+ *  refuses keyless lifecycle verbs, so it is signalled instead: SIGTERM saves interrupted turns as
+ *  unknown for reconciliation. Answers whether one ran. */
 export async function drainStrayOwner(dataDir: string, graceMs: number): Promise<boolean> {
   const identify = await mercuryControlCall(dataDir, 'identify', {}).catch(() => null)
   const instanceId = identify?.instance_id
-  const profileId = identify?.hermes_home
-  if (typeof instanceId !== 'string' || typeof profileId !== 'string') {
+  const pid = identify?.pid
+  if (
+    typeof instanceId !== 'string' ||
+    identify?.hermes_home !== (await realpath(dataDir)) ||
+    typeof pid !== 'number' ||
+    !Number.isSafeInteger(pid) ||
+    pid <= 1
+  ) {
     return false
   }
-  const params = { profile_id: profileId, instance_id: instanceId }
-  await mercuryControlCall(dataDir, 'rust.drain', { ...params, grace_ms: graceMs }).catch(
-    (error: unknown) => console.warn('[mercury] stray owner refused drain:', describe(error))
-  )
-  const deadline = Date.now() + graceMs + DRAIN_SETTLE_MARGIN_MS
-  while (Date.now() < deadline) {
-    const current = await mercuryControlCall(dataDir, 'identify', {}).catch(() => null)
-    if (current?.instance_id !== instanceId) {
+  const params = { profile_id: identify.hermes_home, instance_id: instanceId }
+  // owners that predate keyed lifecycle verbs still settle admitted work this way
+  const drained = await mercuryControlCall(dataDir, 'rust.drain', { ...params, grace_ms: graceMs })
+    .then(() => true)
+    .catch(() => false)
+  const gone = async (until: number): Promise<boolean> => {
+    while (Date.now() < until) {
+      const current = await mercuryControlCall(dataDir, 'identify', {}).catch(() => null)
+      if (current?.instance_id !== instanceId) {
+        return true
+      }
+      await delay(100)
+    }
+    return false
+  }
+  if (drained && (await gone(Date.now() + graceMs + DRAIN_SETTLE_MARGIN_MS))) {
+    return true
+  }
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    try {
+      process.kill(pid, signal)
+    } catch {
       return true
     }
-    await delay(100)
+    if (await gone(Date.now() + TERMINATE_GRACE_MS)) {
+      return true
+    }
   }
-  await mercuryControlCall(dataDir, 'rust.stop', params).catch(() => null)
   return true
 }
 

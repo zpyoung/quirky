@@ -119,7 +119,9 @@ if (mode === 'hang') {
         connection.end(
           `${JSON.stringify({ protocol: 1, id: request.id, ok: !error, ...(error ? { error } : { result }) })}\n`
         )
-      const needsKey = ['session-ticket', 'rust.local-token'].includes(request.verb)
+      const needsKey = ['session-ticket', 'rust.local-token', 'rust.drain', 'rust.stop'].includes(
+        request.verb
+      )
       if (needsKey && mode !== 'ignore-key' && presented !== hostKey) {
         reply(null, 'host_key_required')
         return
