@@ -8,10 +8,14 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
+import { hasPluginGroupMember, localProjectKey } from '@/lib/plugin-project-menu'
+import type { Repo } from '../../../../shared/repo-types'
 import { openPluginPanelFromHost } from '@/lib/ensure-plugin-tab'
 import { translate } from '@/i18n/i18n'
 import { Button } from '../ui/button'
 import { DropdownMenuItem } from '../ui/dropdown-menu'
+import { projectSettingEntry } from '@/lib/plugin-project-settings'
+import { SearchableSetting } from '../settings/SearchableSetting'
 import { Badge } from '../ui/badge'
 
 const icons = { history: History, list: ListChecks, check: Check, settings: Settings, clock: Clock }
@@ -27,7 +31,10 @@ function project(workspace: string) {
 type Context = {
   workspace?: string | null
   approvedKey?: string
+  groupId?: string
+  inGroup?: (scopes?: string[]) => boolean
   disabled?: boolean
+  forceVisible?: boolean
 }
 function items(plugins: PluginHostListEntry[], location: PluginSlot['location'], context: Context) {
   const { workspace } = context
@@ -38,7 +45,9 @@ function items(plugins: PluginHostListEntry[], location: PluginSlot['location'],
         !plugin.generation ||
         !['running', 'idle'].includes(plugin.status) ||
         plugin.needsReconsent ||
+        (location === 'group' && !context.inGroup?.(plugin.projectScopes)) ||
         (location !== 'settings' &&
+          location !== 'group' &&
           (plugin.projectScopes
             ? !context.approvedKey || !plugin.projectScopes.includes(context.approvedKey)
             : plugin.projectId !== scope))
@@ -74,7 +83,7 @@ function NativeSlots({
       return workspace
     }
     if (!repoId) {
-      return
+      return context.approvedKey
     }
     const repo = s.repos.find((item) => item.id === repoId)
     return repo ? `project:${getProjectIdentityKey(repo)}` : undefined
@@ -112,7 +121,9 @@ function NativeSlots({
           openPluginPanelFromHost(
             plugin.pluginKey,
             result.panelId,
-            slot.panel ? { slotId: slot.id, projectKey: approvedKey } : undefined
+            slot.panel
+              ? { slotId: slot.id, projectKey: approvedKey, groupId: context.groupId }
+              : undefined
           )
         }
       } catch {
@@ -128,7 +139,7 @@ function NativeSlots({
       </>
     )
     const hint = `${plugin.name} · ${title}`
-    if (location === 'workspace') {
+    if (location === 'workspace' || location === 'project' || location === 'group') {
       return (
         <DropdownMenuItem
           key={key}
@@ -138,6 +149,21 @@ function NativeSlots({
         >
           {contents}
         </DropdownMenuItem>
+      )
+    }
+    if (location === 'projectSettings') {
+      const entry = projectSettingEntry(plugin, slot, language ?? '')
+      return (
+        <SearchableSetting
+          key={key}
+          {...entry}
+          id={entry.targetSectionId}
+          forceVisible={context.forceVisible}
+        >
+          <Button variant="outline" title={hint} onClick={() => void run()}>
+            {contents}
+          </Button>
+        </SearchableSetting>
       )
     }
     if (location === 'status') {
@@ -155,6 +181,37 @@ function NativeSlots({
       </Button>
     )
   })
+}
+export function ProjectPluginSettings({
+  repo,
+  forceVisible
+}: {
+  repo: Repo
+  forceVisible: boolean
+}) {
+  const approvedKey = localProjectKey(repo)
+  return approvedKey ? (
+    <NativeSlots location="projectSettings" context={{ approvedKey, forceVisible }} />
+  ) : null
+}
+export function ProjectPluginSlots({ repo }: { repo: Repo }) {
+  const approvedKey = localProjectKey(repo)
+  return approvedKey ? <NativeSlots location="project" context={{ approvedKey }} /> : null
+}
+export function GroupPluginSlots({ groupId }: { groupId: string }) {
+  const repos = useAppStore((s) => s.repos)
+  const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
+  const projectGroups = useAppStore((s) => s.projectGroups)
+  return (
+    <NativeSlots
+      location="group"
+      context={{
+        groupId,
+        inGroup: (scopes) =>
+          hasPluginGroupMember({ repos, folderWorkspaces, projectGroups }, groupId, scopes)
+      }}
+    />
+  )
 }
 export function PluginSettingsSlots({ plugin }: { plugin: PluginHostListEntry }) {
   return plugin.slots?.length ? (

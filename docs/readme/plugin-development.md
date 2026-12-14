@@ -248,6 +248,19 @@ the already approved project or folder key. A settings action supplies only
 the slot ID. Check the selection against the current project catalog before
 opening the view. All data operations still require their normal grants.
 
+For a project or project group menu, also require `panels.menus@1`. Set
+`location` to `project` or `group` and `when` to `always`. Project actions
+send a single approved `projectKey`. Group actions send a `groupId` only
+when a local member is approved. Resolve membership in the worker from the
+current approved catalog, including descendants. A group never grants
+access to its other members. Request each member’s data separately.
+
+To open a panel from project settings, require `panels.settings@1` alongside
+`panels.slots@1` and declare a `projectSettings` slot with `when: "always"`.
+Supply a translated title and up to 12 search `keywords`. An approved local
+project sees that entry in Settings and search. Handle the slot ID and
+`projectKey` in the panel and check current permissions before saving.
+
 ### Signed branch updates
 
 Start with a pinned Git install. The release branch must contain only prebuilt files. Keep the

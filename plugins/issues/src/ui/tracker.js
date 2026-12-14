@@ -1,3 +1,4 @@
+import { groupInbox } from './group-inbox.js'
 import { issueBoard, layoutPicker } from './board.js'
 import { bindDraft } from './drafts.js'
 import { invoke, onPanelCommand, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
@@ -112,9 +113,10 @@ function followNavigation() {
     return
   }
   const { page, projectKey } = navigation
-  if (projectKey && state.key !== projectKey) {
+  if (projectKey && (state.key !== projectKey || projectKey.startsWith('group:'))) {
     navigation = undefined
     selectProject(projectKey)
+    state.page = page
     perform(load)
     return
   }
@@ -125,12 +127,12 @@ function followNavigation() {
   navigation = undefined
   go(page)
 }
-async function call(name, input = {}) {
+async function call(name, input = {}, projectKey = state.key) {
   const result =
     name === 'workflow.settings'
       ? await invoke(name, input)
       : await invoke('panel.action', {
-          projectKey: state.key,
+          projectKey,
           name,
           input: JSON.parse(JSON.stringify(input))
         })
@@ -395,6 +397,9 @@ async function load() {
       delete state.drafts[key]
     }
   }
+  for (const selection of session.groups) {
+    granted.add(`group:${selection.id}`)
+  }
   const lostSelection = state.key && !granted.has(state.key)
   if (!granted.has(state.key)) {
     selectProject(
@@ -418,6 +423,9 @@ async function load() {
     scope.append(
       element('option', { value: project.key }, duplicate ? `${label} · ${project.key}` : label)
     )
+  }
+  for (const selection of session.groups) {
+    scope.append(element('option', { value: `group:${selection.id}` }, selection.name))
   }
   scope.value = state.key
   scope.title = scope.selectedOptions[0]?.textContent ?? ''
@@ -447,6 +455,26 @@ async function load() {
           : t('Select a project or folder above to view or file issues.')
       )
     )
+    return
+  }
+  const selection = session.groups.find(({ id }) => state.key === `group:${id}`)
+  if (selection) {
+    const openMember = (key, id) => {
+      selectProject(key)
+      if (id) {
+        state.page = 'Detail'
+        state.id = id
+      }
+      perform(load)
+    }
+    const content = await groupInbox(
+      selection,
+      session.projects,
+      (key) => call('inbox', {}, key),
+      openMember,
+      perform
+    )
+    view.replaceChildren(...content)
     return
   }
   await render(state.page, state.id)
@@ -482,10 +510,17 @@ document.addEventListener('keydown', (event) => {
     }
   }
 })
-onPanelSlot(({ slotId, projectKey }) => {
+onPanelSlot(({ slotId, projectKey, groupId }) => {
   if (slotId === 'issues.settings') {
     navigation = { page: 'Settings' }
-  } else if (projectKey && (slotId === 'issues.workspace' || slotId === 'issues.status')) {
+  } else if (slotId === 'issues.projectSettings' && projectKey) {
+    navigation = { page: 'Settings', projectKey }
+  } else if (slotId === 'issues.group' && groupId) {
+    navigation = { page: 'Issues', projectKey: `group:${groupId}` }
+  } else if (
+    projectKey &&
+    ['issues.workspace', 'issues.status', 'issues.project'].includes(slotId)
+  ) {
     navigation = { page: 'Issues', projectKey }
   } else {
     return

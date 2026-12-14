@@ -11,5 +11,7 @@ export function onPanelCommand(handler) {
 }
 
 export function onPanelSlot(handler) {
-  return window.quirky.on('panel-slot', ({ slotId, projectKey }) => handler({ slotId, projectKey }))
+  return window.quirky.on('panel-slot', ({ slotId, projectKey, groupId }) =>
+    handler({ slotId, projectKey, groupId })
+  )
 }

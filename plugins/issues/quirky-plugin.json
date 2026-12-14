@@ -14,6 +14,8 @@
     "commands": 1,
     "panels.shortcuts": 1,
     "panels.slots": 1,
+    "panels.menus": 1,
+    "panels.settings": 1,
     "projects": 1,
     "profile": 1,
     "invocation": 1,
@@ -659,6 +661,55 @@
         "command": "open",
         "panel": "tracker",
         "location": "settings",
+        "when": "always",
+        "title": "Issues",
+        "icon": "list",
+        "translations": {
+          "es": "Incidencias",
+          "fr": "Tickets",
+          "ko": "이슈",
+          "ja": "課題",
+          "zh": "问题"
+        }
+      },
+      {
+        "id": "issues.projectSettings",
+        "command": "open",
+        "panel": "tracker",
+        "location": "projectSettings",
+        "when": "always",
+        "title": "Issue prefix and triage",
+        "keywords": ["issues", "prefix", "stale", "backlog", "triage"],
+        "icon": "settings",
+        "translations": {
+          "es": "Prefijo y clasificación de incidencias",
+          "fr": "Préfixe et tri des tickets",
+          "ko": "이슈 접두사 및 분류",
+          "ja": "課題の接頭辞とトリアージ",
+          "zh": "问题前缀和分类"
+        }
+      },
+      {
+        "id": "issues.project",
+        "command": "open",
+        "panel": "tracker",
+        "location": "project",
+        "when": "always",
+        "title": "Issues",
+        "icon": "list",
+        "translations": {
+          "es": "Incidencias",
+          "fr": "Tickets",
+          "ko": "이슈",
+          "ja": "課題",
+          "zh": "问题"
+        }
+      },
+      {
+        "id": "issues.group",
+        "command": "open",
+        "panel": "tracker",
+        "location": "group",
         "when": "always",
         "title": "Issues",
         "icon": "list",

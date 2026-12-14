@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { createBrowserUuid } from './browser-uuid'
+import { hasPluginGroupMember, localProjectKey } from './plugin-project-menu'
 import { navigatePluginPanel, type PanelSlotTarget } from './plugin-panel-navigation'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 
@@ -115,9 +116,16 @@ export function openPluginPanelFromHost(
       plugin.needsReconsent ||
       !['idle', 'running'].includes(plugin.status) ||
       panel.location !== 'main' ||
-      (slot.location === 'settings'
-        ? target.projectKey !== undefined
-        : !target.projectKey || !plugin.projectScopes?.includes(target.projectKey))
+      (slot.location === 'group'
+        ? !target.groupId ||
+          target.projectKey !== undefined ||
+          !hasPluginGroupMember(store, target.groupId, plugin.projectScopes)
+        : target.groupId !== undefined ||
+          (slot.location === 'settings'
+            ? target.projectKey !== undefined
+            : !target.projectKey || !plugin.projectScopes?.includes(target.projectKey))) ||
+      ((slot.location === 'project' || slot.location === 'projectSettings') &&
+        !store.repos.some((repo) => localProjectKey(repo) === target.projectKey))
     ) {
       throw new Error('Plugin panel target unavailable')
     }

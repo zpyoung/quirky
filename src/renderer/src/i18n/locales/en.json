@@ -1027,24 +1027,6 @@
           "bug": "bug",
           "deferred": "deferred"
         }
-      },
-      "issues": {
-        "prefixTaken": "Another project uses this prefix",
-        "title": "Issues",
-        "description": "The ID prefix for this project’s issues, and how many days a Backlog issue can sit untouched before it returns to Triage.",
-        "loading": "Reading this project’s issue settings…",
-        "prefixLabel": "ID prefix",
-        "staleLabel": "Stale after (days)",
-        "save": "Save",
-        "saved": "Saved",
-        "readOnlyHost": "This host needs an update to change issue settings.",
-        "prefixRule": "Use 2 to 6 capital letters or digits, starting with a letter.",
-        "keyword": {
-          "issues": "issues",
-          "prefix": "prefix",
-          "stale": "stale",
-          "triage": "triage"
-        }
       }
     },
     "agents": {
@@ -6996,8 +6978,7 @@
           "failedUnnestWorkspace": "Failed to unnest workspace",
           "hostRepairRequired": "Re-pair required",
           "hostServerReplaced": "Different server: forget it, then connect",
-          "openLedger": "Open ledger",
-          "openIssues": "Open issues"
+          "openLedger": "Open ledger"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancel",

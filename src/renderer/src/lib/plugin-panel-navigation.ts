@@ -1,4 +1,4 @@
-export type PanelSlotTarget = { slotId: string; projectKey?: string }
+export type PanelSlotTarget = { slotId: string; projectKey?: string; groupId?: string }
 type Navigation = string | PanelSlotTarget
 type Destination = { tabId: string; generation: string }
 type Receiver = { generation: string; send: (command: Navigation) => void }
