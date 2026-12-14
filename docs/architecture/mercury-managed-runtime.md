@@ -1,8 +1,8 @@
 # Mercury M04: managed runtime install and owner supervision
 
-**Mercury can't be installed from this build.** `MERCURY_QUALIFIED_RELEASE` in [`mercury-qualified-release.ts`](../../src/main/mercury/mercury-qualified-release.ts) is `null`, so Settings reports "No signed Mercury release is qualified for this Quirky build yet" and Claude stays the Avatar runtime. No unsigned path exists: the install validator, the launch verifier and the manifest parser all refuse anything that isn't the signed release this build pins.
+**This build pins signed Mercury 0.3.0.** `MERCURY_QUALIFIED_RELEASE` in [`mercury-qualified-release.ts`](../../src/main/mercury/mercury-qualified-release.ts) is the fork release `quirky-mercury-0.3.0-5c61908b4130`, built from fork commit `5c61908`, signed by team `89BDXMGPG6` and notarized. Settings offers it on Apple silicon Macs and reports "Mercury runs only on Apple silicon Macs" everywhere else. Installing it doesn't change the Avatar's engine, so Claude stays the Avatar runtime. No unsigned path exists: the install validator, the launch verifier and the manifest parser all refuse anything that isn't the signed release this build pins.
 
-This record is for whoever pins the first signed release or changes how owners run. The qualification evidence for the gateway itself is in [`mercury-gateway-qualification.md`](./mercury-gateway-qualification.md).
+This record is for whoever pins the next signed release or changes how owners run. The qualification evidence for the gateway itself is in [`mercury-gateway-qualification.md`](./mercury-gateway-qualification.md).
 
 ## Pinning a signed release
 
@@ -101,6 +101,8 @@ The cases are:
 - an owner with every capability Quirky negotiates
 - a store reopening on its remembered signed manifest when nothing is pinned, and refusing to reopen without one
 - a failed upgrade that leaves the working install, the profile's data and its store record unchanged
+- refusal, before any launch, of the signed manifest with one of the nine refusals removed
+- startup and idle use held to the M01 scale baseline (`results.json`): an Avatar and five active Bots, two racing Avatar starts sharing one owner, twenty dormant profiles with no process, and released Bots reclaimed while the held Avatar keeps running
 
 They upload their evidence as `mercury-signed-install-evidence`.
 

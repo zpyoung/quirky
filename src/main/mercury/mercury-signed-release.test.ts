@@ -1,10 +1,13 @@
 // The signed lane's proof that the release this build pins installs, launches and rolls back the way
 // Settings would run it: the real fork release assets, the product installer and the product launch
-// check, on macOS arm64. Runs only where MERCURY_SIGNED_LANE=1; there it fails rather than skips.
+// check, on macOS arm64, held to the M01 scale baseline. Runs only where MERCURY_SIGNED_LANE=1; there
+// it fails rather than skips.
 
+import { execFile } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { installRuntimeRelease } from '../node-runtime/managed-runtime-release-install'
 import { resolveInstalledRuntimeRelease } from '../node-runtime/managed-runtime-release'
@@ -13,6 +16,7 @@ import {
   mercuryRuntimeRoot,
   verifyMercuryRelease
 } from './mercury-managed-runtime'
+import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { MERCURY_QUALIFIED_RELEASE } from './mercury-qualified-release'
 import {
   mercuryProfileKey,
@@ -39,6 +43,7 @@ import {
   signedLaneHost,
   type SignedMercuryInstall
 } from './__fixtures__/mercury-signed-install'
+import { BASELINE } from './__fixtures__/mercury-scale-baseline'
 
 const EVIDENCE = process.env.MERCURY_SIGNED_EVIDENCE ?? ''
 const AVATAR: MercuryProfileRef = {
@@ -46,6 +51,8 @@ const AVATAR: MercuryProfileRef = {
   quirkyProfileId: 'p1',
   role: 'avatar'
 }
+const bot = (botId: string): MercuryProfileRef => ({ ...AVATAR, role: 'bot', botId })
+const run = promisify(execFile)
 const roots: string[] = []
 const cleanups: (() => Promise<void>)[] = []
 
@@ -65,6 +72,36 @@ async function record(name: string, value: unknown): Promise<void> {
     await mkdir(EVIDENCE, { recursive: true })
     await writeFile(join(EVIDENCE, name), `${JSON.stringify(value, null, 2)}\n`)
   }
+}
+
+/** Live hermes-gateway pids whose command line names a data dir under `root`. */
+async function gatewayPids(root: string): Promise<number[]> {
+  const { stdout } = await run('/bin/ps', ['-axww', '-o', 'pid=,command='])
+  return stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.includes('hermes-gateway') && line.includes(`--data-dir ${root}`))
+    .map((line) => Number.parseInt(line, 10))
+}
+
+/** Resident MiB and cumulative CPU seconds of one process, as ps reports them. */
+async function usage(pid: number): Promise<{ rssMib: number; cpuSeconds: number }> {
+  const { stdout } = await run('/bin/ps', ['-o', 'rss=,time=', '-p', String(pid)])
+  const [rss, time] = stdout.trim().split(/\s+/)
+  const parts = (time ?? '0').split(':').map(Number)
+  const cpuSeconds = parts.reduce((total, part) => total * 60 + part, 0)
+  return { rssMib: Number(rss) / 1024, cpuSeconds }
+}
+
+async function until(condition: () => Promise<boolean>, ms: number): Promise<boolean> {
+  const deadline = Date.now() + ms
+  while (Date.now() < deadline) {
+    if (await condition()) {
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  return condition()
 }
 
 /** The real fork asset with one byte flipped in transit. */
@@ -297,6 +334,122 @@ describe.runIf(process.env.MERCURY_SIGNED_LANE === '1')('the signed Mercury rele
       expect(refused).toBeInstanceOf(MercuryRuntimeUnavailableError)
       expect(refused).toMatchObject({ reason: 'not-pinned' })
       expect(unpinned.launchChecks()).toBe(0)
+    },
+    15 * 60_000
+  )
+  it(
+    'refuses a signed manifest that leaves a refusal on, before anything launches',
+    async () => {
+      const data = await scratch()
+      const install = await installSignedMercury(data, AbortSignal.timeout(10 * 60_000))
+      const mercuryRoot = join(data, 'mercury')
+      const leaky: MercuryManifest = {
+        ...install.manifest,
+        unsupportedCapabilities: install.manifest.unsupportedCapabilities.filter(
+          (capability) => capability !== 'reliquary_memory'
+        )
+      }
+      await expect(
+        installSignedMercury(await scratch(), AbortSignal.timeout(60_000), {
+          tag: install.tag,
+          manifest: leaky
+        })
+      ).rejects.toThrow('refused-capabilities')
+      const pinnedLeaky = signedManager(install, mercuryRoot, { pinnedManifest: () => leaky })
+      const refused: unknown = await pinnedLeaky.manager.acquire(AVATAR).then(
+        () => 'acquired',
+        (error: unknown) => error
+      )
+      expect(refused).toBeInstanceOf(MercuryRuntimeUnavailableError)
+      expect(refused).toMatchObject({ reason: 'refused-capabilities' })
+      expect(pinnedLeaky.launchChecks()).toBe(0)
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(0)
+    },
+    15 * 60_000
+  )
+
+  it(
+    'starts and idles within the qualification baseline, with no process for dormant profiles',
+    async () => {
+      const data = await scratch()
+      const install = await installSignedMercury(data, AbortSignal.timeout(10 * 60_000))
+      const mercuryRoot = join(data, 'mercury')
+      const { manager } = signedManager(install, mercuryRoot)
+      const dataDir = (ref: MercuryProfileRef) =>
+        mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)).dataDir
+      const bots = Array.from({ length: BASELINE.processes_running - 1 }, (_, i) =>
+        bot(`bot-${i + 1}`)
+      )
+      const dormant = Array.from({ length: 20 }, (_, i) => bot(`dormant-${i + 1}`))
+
+      // dormant profiles are real stores that ran once, then were reclaimed
+      const coldStarted = performance.now()
+      ;(await manager.acquire(dormant[0])).release()
+      const coldMs = performance.now() - coldStarted
+      for (const ref of dormant.slice(1)) {
+        ;(await manager.acquire(ref)).release()
+      }
+      expect(await until(async () => (await gatewayPids(mercuryRoot)).length === 0, 60_000)).toBe(
+        true
+      )
+
+      const [avatar, raced] = await Promise.all([manager.acquire(AVATAR), manager.acquire(AVATAR)])
+      expect(raced.instanceId).toBe(avatar.instanceId)
+      const readyMs: number[] = []
+      const botLeases: MercuryOwnerLease[] = []
+      for (const ref of bots) {
+        const started = performance.now()
+        botLeases.push(await manager.acquire(ref))
+        readyMs.push(performance.now() - started)
+      }
+      const pids = await gatewayPids(mercuryRoot)
+      expect(pids).toHaveLength(BASELINE.processes_running)
+      for (const ref of dormant) {
+        expect(await gatewayPids(dataDir(ref))).toHaveLength(0)
+      }
+
+      const idleSeconds = 20
+      const before = await Promise.all(pids.map(usage))
+      await new Promise((resolve) => setTimeout(resolve, idleSeconds * 1000))
+      const after = await Promise.all(pids.map(usage))
+      const rssMib = after.map((sample) => sample.rssMib)
+      const cpuPercent = after.map(
+        (sample, i) => ((sample.cpuSeconds - before[i].cpuSeconds) / idleSeconds) * 100
+      )
+      const baselineRss = Math.max(...BASELINE.rss_mib_per_process)
+      const baselineCpu = BASELINE.idle.cpu_percent_of_one_core / BASELINE.idle.process_count_max
+
+      for (const lease of botLeases) {
+        lease.release()
+      }
+      // released bots go dormant: their owners are reclaimed while the held Avatar keeps running
+      expect(await until(async () => (await gatewayPids(mercuryRoot)).length === 1, 30_000)).toBe(
+        true
+      )
+      expect(await gatewayPids(dataDir(AVATAR))).toHaveLength(1)
+      avatar.release()
+      raced.release()
+      await manager.shutdown()
+      expect(await gatewayPids(mercuryRoot)).toHaveLength(0)
+
+      await record('signed-resources.json', {
+        release: { tag: install.tag, binarySha256: install.manifest.binary.sha256 },
+        profiles: { active: BASELINE.processes_running, dormant: dormant.length },
+        readyMs: { coldWithLaunchVerification: coldMs, activeBots: readyMs },
+        idle: { seconds: idleSeconds, rssMib, cpuPercentOfOneCore: cpuPercent },
+        dormantProcesses: 0,
+        baseline: {
+          coldStartMsMedian: BASELINE.cold_start_ms_median,
+          rssMibPerProcessMax: baselineRss,
+          idleCpuPercentPerProcess: baselineCpu,
+          processesRunning: BASELINE.processes_running,
+          dormantProfilesRunning: BASELINE.dormant_profiles_running
+        }
+      })
+      // readiness here also proves identity, host key and policy, which the baseline's start did not
+      expect(Math.max(...readyMs)).toBeLessThan(3_000)
+      expect(Math.max(...rssMib)).toBeLessThan(baselineRss * 3)
+      expect(Math.max(...cpuPercent)).toBeLessThan(Math.max(2, baselineCpu * 5))
     },
     15 * 60_000
   )

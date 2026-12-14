@@ -8,7 +8,7 @@ test.describe('Mercury runtime settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('shows the opt-in runtime as unavailable until a signed release is pinned', async ({
+  test('shows the pinned signed runtime as unavailable off Apple silicon', async ({
     quirkyPage
   }, testInfo) => {
     await quirkyPage.evaluate(() => {
@@ -25,10 +25,10 @@ test.describe('Mercury runtime settings', () => {
     await expect(row).toBeVisible({ timeout: 15_000 })
     await expect(row.getByText('Mercury runtime (preview)')).toBeVisible()
     await expect(row.getByRole('status')).toContainText(
-      'No signed Mercury release is qualified for this Quirky build yet.',
+      'Mercury runs only on Apple silicon Macs.',
       { timeout: 15_000 }
     )
-    // nothing can be installed, repaired or removed while no signed release is pinned
+    // the e2e runner isn't Apple silicon, so nothing can be installed, repaired or removed there
     await expect(row.getByRole('button')).toHaveCount(0)
     // the avatar keeps its existing engine
     await expect(quirkyPage.locator('#avatar-engine')).toContainText('Claude')

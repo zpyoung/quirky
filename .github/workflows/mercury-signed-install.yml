@@ -1,7 +1,8 @@
 name: Mercury signed install
 
 # Installs the signed release this checkout pins from its public fork release assets through the
-# product installer, then launches, refuses tampering and reopens a store on it, on macOS arm64.
+# product installer, then launches, refuses tampering, reopens a store on it and measures it against
+# the M01 scale baseline, on macOS arm64.
 # Unprivileged: read-only contents, no secrets, no environment. Every case must run and pass, so a
 # checkout that pins nothing fails here by name.
 on:
@@ -11,6 +12,7 @@ on:
       - 'src/main/mercury/mercury-qualified-release.ts'
       - 'src/main/mercury/mercury-signed-release.test.ts'
       - 'src/main/mercury/__fixtures__/mercury-signed-install.ts'
+      - 'src/main/mercury/__fixtures__/mercury-scale-baseline.ts'
       - '.github/workflows/mercury-signed-install.yml'
   push:
     branches: [avatar-bots-mercury]
@@ -18,6 +20,7 @@ on:
       - 'src/main/mercury/mercury-qualified-release.ts'
       - 'src/main/mercury/mercury-signed-release.test.ts'
       - 'src/main/mercury/__fixtures__/mercury-signed-install.ts'
+      - 'src/main/mercury/__fixtures__/mercury-scale-baseline.ts'
       - '.github/workflows/mercury-signed-install.yml'
   workflow_dispatch:
 permissions:
