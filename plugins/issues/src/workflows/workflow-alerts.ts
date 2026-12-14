@@ -84,7 +84,9 @@ export async function deliverAlerts(
       .prepare(`SELECT n.kind,n.payload FROM workflow_alerts a JOIN workflow_notices n USING(project_key,id)
       WHERE a.project_key=? AND a.id=?`)
       .get(projectKey, id)
-    if (!alert) continue
+    if (!alert) {
+      continue
+    }
     const { title, body, to } = message(readText(alert, 'kind'), readText(alert, 'payload'))
     try {
       await context.projectAlerts.send({
