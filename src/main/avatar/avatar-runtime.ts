@@ -65,8 +65,6 @@ export class AvatarRuntime implements AvatarSessionPort {
   private attachedHost: AvatarSessionHost | null = null
   private detachHost: (() => void) | null = null
   private stopDeathWatch: (() => void) | null = null
-  /** Set while you turn the avatar on or switch its engine: the only start a Mercury avatar takes. */
-  private ownerStart = false
 
   private readonly relaunch: AvatarRelaunch
 
@@ -124,8 +122,7 @@ export class AvatarRuntime implements AvatarSessionPort {
       markUp: (how) => this.markUp(how),
       goDown: (reason) => this.goDown(reason),
       warn: (message, fields) => this.warn(message, fields),
-      now: () => this.now(),
-      ownerStart: () => this.ownerStart
+      now: () => this.now()
     })
   }
 
@@ -161,7 +158,7 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /** Idempotent: brings the session up when the avatar is on, and reports why when it can't. */
   start(): Promise<AvatarSessionState> {
-    this.startFlight ??= this.serialized(() => this.startNow()).finally(() => {
+    this.startFlight ??= this.serialized(() => this.startNow(false)).finally(() => {
       this.startFlight = null
     })
     return this.startFlight
@@ -170,7 +167,7 @@ export class AvatarRuntime implements AvatarSessionPort {
   /** Your switch: saves the setting, then starts or stops the session to match. */
   async setEnabled(enabled: boolean): Promise<void> {
     this.deps.setEnabledSetting(enabled)
-    await this.asOwner(() => this.reconcile())
+    await this.reconcile(true)
   }
 
   /** You chose another engine: this chat stays readable as that engine's last one. */
@@ -183,22 +180,17 @@ export class AvatarRuntime implements AvatarSessionPort {
       }
       this.update({ status: 'down', downReason: 'disabled' })
     })
-    await this.asOwner(() => this.reconcile())
+    await this.reconcile(true)
   }
 
-  private async asOwner(run: () => Promise<void>): Promise<void> {
-    this.ownerStart = true
-    try {
-      await run()
-    } finally {
-      this.ownerStart = false
-    }
-  }
-
-  /** Brings the session in line with the setting; also run when settings change elsewhere. */
-  async reconcile(): Promise<void> {
+  /**
+   * Brings the session in line with the setting; also run when settings change elsewhere. Only
+   * your own switch passes `owner`, the one start a Mercury avatar takes without a metered budget.
+   */
+  async reconcile(owner = false): Promise<void> {
     if (this.deps.isDesktopHost && this.deps.settings().enabled) {
-      await this.start()
+      // an owner start never joins a start already in flight, which was decided without you
+      await (owner ? this.serialized(() => this.startNow(true)) : this.start())
       return
     }
     await this.serialized(() => this.goDown('disabled'))
@@ -227,8 +219,8 @@ export class AvatarRuntime implements AvatarSessionPort {
    * only the items still held then. False when the avatar is down and nothing was queued.
    */
   wake(batch: InboxBatch): boolean {
-    // a wake is a turn nobody sent, so a Mercury avatar never takes one before spending is metered
-    if (this.current.status === 'down' || this.onMercury()) {
+    // a wake is a turn nobody sent, so a Mercury avatar takes one only within metered limits
+    if (this.current.status === 'down' || this.unmeteredMercury()) {
       return false
     }
     this.turns.rememberBatch(batch)
@@ -376,7 +368,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     return host
   }
 
-  private async startNow(): Promise<AvatarSessionState> {
+  private async startNow(owner: boolean): Promise<AvatarSessionState> {
     const settings = this.deps.settings()
     if (!this.deps.isDesktopHost || !settings.enabled) {
       await this.goDown('disabled')
@@ -390,7 +382,8 @@ export class AvatarRuntime implements AvatarSessionPort {
       claudeEligible: engineEligible(settings.engine.agent),
       mercuryBlock: agent === 'claude' ? null : (this.deps.mercury?.blocked() ?? null),
       health: (id) => this.deps.launcher.sessionHealth(id),
-      ownerStart: this.ownerStart
+      ownerStart: owner,
+      mercuryUnattended: this.deps.mercury?.unattendedReady?.() === true
     })
     if (plan.kind === 'keep') {
       return this.state()
@@ -412,18 +405,23 @@ export class AvatarRuntime implements AvatarSessionPort {
       this.update({ homeWorkspaceKey: home.workspaceKey, engine: agent })
       this.markUp('resumed')
     } else if (plan.kind === 'restart') {
-      await this.relaunch.restart(plan.sessionId, 'crashed')
+      await this.relaunch.restart(plan.sessionId, 'crashed', owner)
     } else if (
       plan.kind !== 'resume' ||
       !(await this.relaunch.resume(plan.sessionId, plan.providerSessionId))
     ) {
-      await this.relaunch.launchFresh('fresh')
+      await this.relaunch.launchFresh('fresh', owner)
     }
     return this.state()
   }
 
   private onMercury(): boolean {
     return this.current.engine === MERCURY_SUPERVISOR_AGENT
+  }
+
+  /** On Mercury without the metering, opt-in and limit that let it act on its own. */
+  private unmeteredMercury(): boolean {
+    return this.onMercury() && this.deps.mercury?.unattendedReady?.() !== true
   }
 
   private rememberEngineSession(engine: string, sessionId: string): void {
@@ -436,8 +434,8 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   private markUp(how: string): void {
     this.update({ status: 'running', downReason: null })
-    // a Mercury avatar takes no wakes, so held items go straight to you instead of waiting on it
-    this.deps.presence?.setPresent(!this.onMercury())
+    // an unmetered Mercury avatar takes no wakes, so held items go straight to you instead
+    this.deps.presence?.setPresent(!this.unmeteredMercury())
     this.log('up', { sessionId: this.current.sessionId, how })
   }
 
@@ -523,11 +521,15 @@ export class AvatarRuntime implements AvatarSessionPort {
     if (
       sessionId !== this.current.sessionId ||
       this.current.status !== 'running' ||
-      this.onMercury()
+      this.unmeteredMercury()
     ) {
       return
     }
     const host = await this.host()
+    if (this.onMercury()) {
+      // Mercury reports no usage window or context use, and refresh is Claude's /clear
+      return this.hostTurns.flush(host, sessionId)
+    }
     const page = await readAvatarTail(host, sessionId)
     const usage = usageLimitAfter(page, this.usageSeen)
     this.usageSeen = Math.max(this.usageSeen, newestSequence(page))

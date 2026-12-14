@@ -6,12 +6,10 @@
 import { randomUUID } from 'node:crypto'
 import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../shared/agent-session-question-answer'
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
-import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 import {
   emptyMercuryPolicyGrant,
   type MercuryPolicyGrant
@@ -41,8 +39,7 @@ import { supportsSupervisedProviderChildLocation } from '../provider-process/sup
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
-import { MercuryTurnBusyError } from '../mercury/mercury-spend-gate'
-import { mercurySubmissionIdFor, noteMercuryTurnBusy } from './mercury-supervisor-receipts'
+import { mercurySubmissionIdFor } from './mercury-supervisor-receipts'
 import {
   MercurySessionUnboundError,
   type MercurySupervisorSession
@@ -52,13 +49,15 @@ import {
   mercuryPromptRequestKey,
   mercuryTimelineEvents
 } from './mercury-supervisor-timeline'
+import { openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
+import { mercuryRunText } from '../mercury/mercury-dispatch-origins'
 
 const AGENT_NAME = 'Mercury'
 
 /** What the adapter reads and asks of a profile. */
 export type MercurySupervisorProfiles = Pick<
   MercuryProfileService,
-  'readiness' | 'ref' | 'record' | 'openOwnerTurn'
+  'readiness' | 'ref' | 'record' | 'openOwnerTurn' | 'openUnattendedTurn'
 >
 
 /** The parts of a Mercury chat a supervisor session drives. */
@@ -96,8 +95,6 @@ export type MercurySupervisorAdapterDeps = {
   sessions: () => MercurySupervisorSessions
   /** Told of each turn this adapter dispatched, so Quirky's tool bridge checks the turn a call names. */
   toolTurns?: MercuryToolTurns
-  /** Who Quirky recorded sending a message, taken once by the id the host dispatches it under. */
-  takeDispatchOrigin?: (clientMessageId: string) => MercuryDispatchOrigin | null
   readProcessStartTime?: (pid: number) => Promise<number | null>
   logger: StructuredAgentSessionLogger
   now?: () => number
@@ -114,7 +111,7 @@ type Live = {
   revisions: MercuryRowRevisions
   admitting: number
   stopViewing: () => void
-  /** Each admitted turn's spend window, closed when that turn ends. */
+  /** Each admitted turn's spend, closed when that turn ends. */
   windows: Map<string, () => void>
   closed: boolean
 }
@@ -236,7 +233,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
     const live = this.live(input.sessionId)
-    const text = messageText(input.body)
+    const text = mercuryRunText(input.body)
     if (text === null) {
       return rejected('Mercury chats take text only.')
     }
@@ -248,29 +245,33 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     if (this.heldElsewhere(live, submissionId)) {
       return rejected('That message already went to another chat on this profile.')
     }
-    const origin = this.deps.takeDispatchOrigin?.(input.clientMessageId) ?? null
-    let closeWindow: () => void
-    try {
-      closeWindow = profiles.openOwnerTurn(live.slot, input.clientMessageId)
-    } catch (error) {
-      if (error instanceof MercuryTurnBusyError) {
-        noteMercuryTurnBusy(input.clientMessageId)
-      }
-      return rejected(error instanceof Error ? error.message : String(error))
+    const opened = await openMercuryDispatchSpend(
+      profiles,
+      live.slot,
+      input.sessionId,
+      input.clientMessageId,
+      input.body
+    )
+    if (!opened.ok) {
+      return rejected(opened.reason)
     }
+    const { spend, release } = opened
+    const closeWindow = (): void => spend.close()
     try {
       await input.beforeDispatch?.()
     } catch (error) {
       closeWindow()
+      release()
       throw error
     }
     // the owner may call a tool before its receipt reaches Quirky, so the bridge waits for it
     const submitted = this.deps.toolTurns?.submitting(input.sessionId)
     live.admitting += 1
     try {
-      const outcome = await live.chat.submit(text, { submissionId })
+      const outcome = await live.chat.submit(text, { submissionId, spend })
       if (outcome.state === 'rejected') {
         closeWindow()
+        release()
         return rejected(outcome.reason)
       }
       if (outcome.state === 'unconfirmed') {
@@ -280,7 +281,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const turn = outcome.receipt.admissionId
       live.windows.set(turn, closeWindow)
-      this.deps.toolTurns?.admit(input.sessionId, turn, origin)
+      this.deps.toolTurns?.admit(input.sessionId, turn, opened.origin)
       live.lane?.apply([
         {
           type: 'input.accepted',
@@ -294,6 +295,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         providerIdentity: { provider: 'quirky', clientMessageId: input.clientMessageId }
       }
     } catch (error) {
+      // the mark stays taken: Mercury may have run what it was sent, so it is never sent twice
       closeWindow()
       return rejected(error instanceof Error ? error.message : String(error))
     } finally {
@@ -482,18 +484,6 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
   private now(): number {
     return this.deps.now?.() ?? Date.now()
   }
-}
-
-function messageText(body: AgentJournalMessageItem): string | null {
-  const parts: string[] = []
-  for (const block of body.blocks) {
-    if (block.type !== 'text') {
-      return null
-    }
-    parts.push(block.text)
-  }
-  const text = parts.join('\n\n').trim()
-  return text === '' ? null : text
 }
 
 /** The text a clarification answer sends: the choice picked, else what was typed. */

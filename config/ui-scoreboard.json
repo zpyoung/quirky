@@ -43,6 +43,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "mercury-spend-settings",
+      "sourceSha": "77a6f3fab31e1827e723881acca0ded915610c08",
+      "runId": 49146665060,
+      "specs": [
+        "tests/e2e/mercury-spend-settings.spec.ts",
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "bot-assignments",
       "sourceSha": "984af09666add0e0d885e863e4c6c8f9785cacdb",
       "runId": 49133458043,
@@ -57,6 +68,20 @@
       "sourceSha": "2d70f8219df3ec69af7987b104201a75e24e478e",
       "runId": 49134143533,
       "specs": ["tests/e2e/mercury-learning-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-budgets-integrated",
+      "sourceSha": "77a6f3fab31e1827e723881acca0ded915610c08",
+      "runId": 49146665060,
+      "specs": [
+        "tests/e2e/mercury-spend-settings.spec.ts",
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts",
+        "tests/e2e/mercury-learning-settings.spec.ts",
+        "tests/e2e/bot-assignments-settings.spec.ts",
+        "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
+      ],
       "artifacts": ["appearance-screenshots"]
     }
   ]

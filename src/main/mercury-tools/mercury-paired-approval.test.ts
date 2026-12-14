@@ -9,7 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { holdForYou } from '../avatar/avatar-floor-hold'
-import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
+import {
+  bindDurableDispatchOrigins,
+  type DurableDispatchOrigins
+} from '../mercury/__fixtures__/durable-dispatch-origins'
 import type * as MercuryProfilesHost from '../mercury/mercury-profiles-host'
 import type { RpcRequest } from '../runtime/rpc/core'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -76,6 +79,7 @@ describe('a Mercury proposal answered from a paired client', () => {
   let store: MercuryProposalStore
   let current: BotDefinition
   let writes: string[]
+  let origins: DurableDispatchOrigins
 
   const port: MercuryBotPort = {
     get: (botId) => (botId === current.id ? current : null),
@@ -89,6 +93,7 @@ describe('a Mercury proposal answered from a paired client', () => {
   }
 
   beforeEach(() => {
+    origins = bindDurableDispatchOrigins()
     h = asks.setup()
     dir = mkdtempSync(join(tmpdir(), 'mercury-paired-approval-'))
     store = new MercuryProposalStore(join(dir, 'proposals.db'))
@@ -109,6 +114,7 @@ describe('a Mercury proposal answered from a paired client', () => {
   })
 
   afterEach(() => {
+    origins.close()
     store.close()
     asks.cleanup()
     rmSync(dir, { recursive: true, force: true })
@@ -238,9 +244,13 @@ describe('a Mercury proposal answered from a paired client', () => {
     ]
     for (const [name, transport, expected] of cases) {
       const id = `send-${name}`
-      markMercuryOwnerSend(rpcContextFromTransport(h.runtime, request, transport, undefined), id)
-      expect(mercuryDispatchOrigins.take(id)?.kind ?? null, name).toBe(expected)
-      expect(mercuryDispatchOrigins.take(id), `${name}, taken twice`).toBeNull()
+      markMercuryOwnerSend(rpcContextFromTransport(h.runtime, request, transport, undefined), {
+        sessionId: 'chat',
+        messageId: id,
+        body: { blocks: [{ type: 'text', text: 'Rename it' }] }
+      })
+      expect(origins.claim('chat', id, 'Rename it')?.kind ?? null, name).toBe(expected)
+      expect(origins.claim('chat', id, 'Rename it'), `${name}, taken twice`).toBeNull()
     }
   })
 })

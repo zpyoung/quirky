@@ -49,6 +49,7 @@ export {
   type MercuryChatAvailability,
   type MercurySubmitOutcome
 } from './mercury-chat-contract'
+import type { MercurySubmissionSpend } from './mercury-spend-turn'
 import { mercuryProjectFor } from '../mercury-learning/mercury-project-binding'
 
 const MAX_ATTACH_BACKLOG = 4096
@@ -232,7 +233,7 @@ export class MercuryChat {
 
   async submit(
     text: string,
-    options: { queue?: boolean; submissionId?: string } = {}
+    options: { queue?: boolean; submissionId?: string; spend?: MercurySubmissionSpend } = {}
   ): Promise<MercurySubmitOutcome> {
     await this.grants.settled()
     return this.submissions.submit(text, options)

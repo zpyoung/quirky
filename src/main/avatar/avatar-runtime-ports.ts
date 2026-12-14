@@ -12,6 +12,7 @@ import type { AvatarGate } from './avatar-gate'
 import type { AvatarHome } from './avatar-home'
 import type { AvatarSessionStatePort } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 
 /** The host ledger's caller for wakes and seeds: never a client, so the journal records host origin. */
 export const AVATAR_WAKE_CALLER_KEY = 'avatar-wake'
@@ -53,6 +54,8 @@ export type AvatarLauncher = {
     prompt: string
     model: string | null
     agent: AvatarChatAgent
+    /** Who the first prompt is from; a Mercury chat refuses a prompt without one. */
+    origin?: MercuryDispatchOrigin
   }): Promise<{ tabId: string | null }>
   /** A new chat in the home continuing a dead session's provider conversation. */
   resume(args: {
@@ -78,6 +81,8 @@ export type AvatarMercuryPort = {
   engine(): MercuryEngine
   /** Why the profile can't take a turn now; null while it can. */
   blocked(): MercuryProfileBlock | null
+  /** Whether the profile may spend without you: a metering owner, your opt-in and a limit. */
+  unattendedReady?(): boolean
 }
 
 /** Presence on every host: while present, holds keep items for the avatar; absent, they deliver directly. */

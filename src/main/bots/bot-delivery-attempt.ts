@@ -32,13 +32,6 @@ export type BotDeliverOutcome =
   /** Admission refused it before anything was sent. */
   | { kind: 'refused'; reason: string }
 
-/** The profile's one-turn gate refused a send before it was submitted; nothing ran. */
-export class BotTurnBusyError extends Error {
-  constructor() {
-    super('Another turn is running on this Mercury profile.')
-  }
-}
-
 /** A launch failed before the host recorded the chat, in this process: nothing was sent. */
 export class BotLaunchNotStartedError extends Error {
   constructor(cause: unknown) {

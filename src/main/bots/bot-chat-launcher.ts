@@ -8,10 +8,7 @@ import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queue
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat, launchStructuredHostChat } from '../agent-launch/host-chat-launch'
 import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
-import {
-  mercuryAdmissionFor,
-  takeMercuryTurnBusy
-} from '../mercury-supervisor/mercury-supervisor-receipts'
+import { mercuryAdmissionFor } from '../mercury-supervisor/mercury-supervisor-receipts'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import type { Store } from '../persistence'
@@ -20,7 +17,8 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
 import { botReceiptFromEvidence } from './bot-delivery-receipts'
-import { BotLaunchNotStartedError, BotTurnBusyError } from './bot-delivery-attempt'
+import { BotLaunchNotStartedError } from './bot-delivery-attempt'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 
@@ -66,26 +64,34 @@ export function createBotChatLauncher(
   store: Store,
   soulMarker: BotSoulMarker
 ): BotChatLauncher {
-  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun, operationId) => {
+  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun, operationId, origin) => {
     const host = await installedHost(runtime)
     const sentAs = operationId ?? mintAvatarOperationId(Date.now())
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text }]
+    }
+    if (origin) {
+      mercuryDispatchOrigins.mark({ sessionId, messageId: sentAs, body }, origin)
+    }
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
       host,
       sessionId,
       callerKey: BOT_WAKE_CALLER_KEY,
       turn: {
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        body,
         operationId: sentAs,
         expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
         delivery: beforeRun ? 'now' : 'queue',
         ...(beforeRun ? { beforeRun } : {})
       }
     })
-    const taken =
+    return (
       outcome.kind !== 'refused' &&
       !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-    return !taken && takeMercuryTurnBusy(sentAs) ? 'busy' : taken
+    )
   }
   const launchClaudeBotChat = (args: {
     home: BotHome
@@ -132,10 +138,7 @@ export function createBotChatLauncher(
           : error
       }
       if (agent !== 'claude' || beforePrompt) {
-        const seeded = await send(sessionId, prompt, beforePrompt, args.operationId)
-        if (seeded === 'busy') {
-          throw new BotTurnBusyError()
-        }
+        const seeded = await send(sessionId, prompt, beforePrompt, args.operationId, args.origin)
         if (!seeded) {
           throw new Error(
             beforePrompt

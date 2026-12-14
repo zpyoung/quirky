@@ -30,7 +30,11 @@ export async function sendStructuredAgentSessionForClient(
   context: RpcContext
 ) {
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
-  markMercuryOwnerSend(context, params.envelope.clientOperationId)
+  markMercuryOwnerSend(context, {
+    sessionId: params.envelope.sessionId,
+    messageId: params.envelope.clientOperationId,
+    body: params.body
+  })
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const result = await host.send(structuredCallerFor(context), {
     ...params,

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MERCURY_API_CONSENT_REVISION } from '../../shared/mercury-profiles'
+import { MERCURY_API_CONSENT_REVISION, mercuryBlockText } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import {
@@ -17,8 +17,11 @@ import {
   MercuryProfileService,
   MercuryResetRefusedError
 } from './mercury-profile-service'
+import { MercuryStopIncompleteError } from './mercury-profile-stop'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { LedgerSpendGate } from './mercury-spend-gate'
+import { MercurySpendLedger } from './mercury-spend-ledger'
+import { messages, post } from './__fixtures__/fake-relay-harness'
 
 const KEY_ONE = 'sk-ant-api03-first-key-000000000000'
 const KEY_TWO = 'sk-ant-api03-second-key-11111111111'
@@ -58,23 +61,36 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
   const offered: { botId: string; text: string }[] = []
   // what the store reports when a reset counts open turns: a number, or a read that fails
   let unsettled: () => Promise<number> = async () => 0
+  let retire: () => Promise<void> = async () => {}
+  // every request that would have left for Anthropic; none may in these tests
+  const outbound: string[] = []
   const registry = new MercuryProfileRegistry(root, now)
   const credentials = new MercuryProviderCredentials(root, () => sealingStore(options.sealed), now)
-  const spend = new OwnerTurnSpendGate()
+  const ledger = new MercurySpendLedger({ directory: ':memory:' })
+  ledger.heartbeat()
+  const spend = new LedgerSpendGate(ledger)
   const relay = new MercuryMessagesRelay({
     openCredential: (ref) => credentials.open(ref),
     spend,
-    onProviderFault: (profileKey, fault) => service.onProviderFault(profileKey, fault)
+    onProviderFault: (profileKey, fault) => service.onProviderFault(profileKey, fault),
+    upstream: {
+      url: new URL('http://127.0.0.1:1/v1/messages'),
+      request: () => {
+        outbound.push('request')
+        throw new Error('no provider is reachable from this test')
+      }
+    }
   })
   relays.push(relay)
   const service: MercuryProfileService = new MercuryProfileService({
     registry,
     credentials,
     relay,
-    spend,
+    ledger,
     runtime: () => (available ? { available: true } : { available: false, reason: 'not pinned' }),
     retireOwner: async (ref) => {
       events.push(`retire ${mercuryProfileKey(ref)}`)
+      await retire()
     },
     closeSessions: async (ref) => {
       events.push(`close ${mercuryProfileKey(ref)}`)
@@ -96,11 +112,14 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     root,
     service,
     registry,
+    ledger,
+    outbound,
     events,
     souls,
     offered,
     setAvailable: (next: boolean) => (available = next),
     setUnsettled: (next: () => Promise<number>) => (unsettled = next),
+    setRetire: (next: () => Promise<void>) => (retire = next),
     advance: (ms: number) => (clock += ms)
   }
 }
@@ -170,6 +189,8 @@ describe('MercuryProfileService readiness', () => {
 
     await h.service.setPaused(avatar, true)
     expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'paused' })
+    // the spending record refuses new calls too, in every process that shares it
+    expect(h.service.spending.summary([avatar]).profiles[0].controls.paused).toBe(true)
     expect(() => h.service.openOwnerTurn(avatar, 'turn-1')).toThrow(MercuryProfileRefusedError)
     expect(h.events).toContain(`retire ${h.service.status(avatar).profileKey}`)
   })
@@ -259,11 +280,43 @@ describe('MercuryProfileService reset', () => {
     expect(await h.service.unsettled(bot('bot-1'))).toBe(0)
   })
 
+  it('refuses every turn on a used-up limit for its own reason, apart from the unattended opt-in', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const budget = { assignmentId: null, capMicros: null, parentGrantHash: null }
+    expect(h.service.spending.block(avatar)).toBeNull()
+
+    h.service.spending.setLimit(avatar, 'day', 0, null)
+    // the profile itself is healthy, so its chats still open; only spending stops
+    expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
+    expect(h.service.spending.block(avatar)).toEqual({
+      reason: 'spend-limit-reached',
+      retryAt: expect.any(Number)
+    })
+    expect(() => h.service.openOwnerTurn(avatar, 'mine')).toThrow(
+      mercuryBlockText('spend-limit-reached')
+    )
+    expect(() => h.service.openUnattendedTurn(avatar, 'quirky', budget)).toThrow(
+      mercuryBlockText('spend-limit-reached')
+    )
+
+    h.service.spending.setLimit(avatar, 'day', null, 0)
+    h.service.openOwnerTurn(avatar, 'mine').close()
+    expect(() => h.service.openUnattendedTurn(avatar, 'quirky', budget)).toThrow(
+      mercuryBlockText('unattended-unmetered')
+    )
+    expect(h.service.spending.unresolved(avatar)).toEqual({
+      inFlightCalls: 0,
+      uncertainCalls: 0,
+      heldMicros: 0
+    })
+  })
+
   it('fences new turns, owner starts and a second reset while it counts, but lets the open turn finish', async () => {
     const h = await harness()
     await makeReady(h, avatar)
     const ref = h.service.ref(avatar)
-    const closeOpenTurn = h.service.openOwnerTurn(avatar, 'turn-open')
+    const openTurn = h.service.openOwnerTurn(avatar, 'turn-open')
     let release!: (count: number) => void
     h.setUnsettled(() => new Promise<number>((resolve) => (release = resolve)))
 
@@ -276,7 +329,7 @@ describe('MercuryProfileService reset', () => {
     await expect(h.service.reset(avatar, 0)).rejects.toThrow(/already being reset/)
 
     // the open turn settled before the count came back, so the reset goes ahead
-    closeOpenTurn()
+    openTurn.close()
     release(0)
     await expect(resetting).resolves.toMatchObject({ storeGeneration: 1 })
     expect(h.service.readiness(avatar)).toMatchObject({
@@ -327,5 +380,89 @@ describe('MercuryProfileService SOUL.md', () => {
     expect(await readFile(join(paths.dataDir, 'SOUL.md'), 'utf8')).toBe(h.souls.get('bot-1'))
     expect(h.service.status(slot).soul).toMatchObject({ conflict: false })
     await expect(h.service.prepareProfile(ref, paths)).resolves.toBeUndefined()
+  })
+})
+
+describe('MercuryProfileService pause without a spending record', () => {
+  /** Makes every read and write of the record fail, as an unreadable or locked database does. */
+  function breakRecord(h: Harness) {
+    const broken = () => {
+      throw new Error('database disk image is malformed')
+    }
+    return [
+      vi.spyOn(h.ledger, 'controls').mockImplementation(broken),
+      vi.spyOn(h.ledger, 'setControls').mockImplementation(broken),
+      vi.spyOn(h.ledger, 'reserve').mockImplementation(broken)
+    ]
+  }
+
+  it('pauses, ends the routes and stops the owner, then says the record could not be told', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const ref = h.service.ref(avatar)
+    const key = mercuryProfileKey(ref)
+    const route = await h.service.providerRoute(ref)
+    const spies = breakRecord(h)
+
+    const failure = await h.service.setPaused(avatar, true).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(MercuryStopIncompleteError)
+    expect(failure).toMatchObject({ ownerStopped: true, failed: [{ step: 'spend-record' }] })
+    expect(String(failure)).toContain('Mercury stopped this profile')
+    expect(h.registry.get(avatar).paused).toBe(true)
+    expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'paused' })
+    expect(h.events).toEqual(expect.arrayContaining([`close ${key}`, `retire ${key}`]))
+    // the owner's route is gone, so nothing it still sends reaches the provider or settles
+    expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    expect(h.outbound).toEqual([])
+    // resuming needs the record: while it can't be read the profile stays paused
+    await expect(h.service.setPaused(avatar, false)).rejects.toThrow('malformed')
+    expect(h.registry.get(avatar).paused).toBe(true)
+    for (const spy of spies) {
+      spy.mockRestore()
+    }
+    expect(h.ledger.totals(key)[0]?.projectedMicros ?? 0).toBe(0)
+  })
+
+  it('still pauses and ends the routes when the owner does not stop, and says it could not confirm', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const ref = h.service.ref(avatar)
+    const route = await h.service.providerRoute(ref)
+    breakRecord(h)
+    h.setRetire(async () => {
+      throw new Error('the owner did not exit')
+    })
+
+    const failure = await h.service.setPaused(avatar, true).catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({
+      ownerStopped: false,
+      failed: [{ step: 'owner' }, { step: 'spend-record' }]
+    })
+    expect(String(failure)).toContain('could not confirm this profile stopped')
+    expect(h.registry.get(avatar).paused).toBe(true)
+    expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    expect(h.outbound).toEqual([])
+  })
+
+  it('stops the owner and pauses the record when the registry cannot be written', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const ref = h.service.ref(avatar)
+    const key = mercuryProfileKey(ref)
+    const route = await h.service.providerRoute(ref)
+    vi.spyOn(h.registry, 'update').mockImplementation(() => {
+      throw new Error('EACCES: the registry is read-only')
+    })
+
+    const failure = await h.service.setPaused(avatar, true).catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({ ownerStopped: true, failed: [{ step: 'pause' }] })
+    expect(h.events).toContain(`retire ${key}`)
+    // the record's pause refuses every call in every process even though the registry missed it
+    expect(h.ledger.controls(key).paused).toBe(true)
+    expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    expect(h.outbound).toEqual([])
   })
 })

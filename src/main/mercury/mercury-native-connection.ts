@@ -10,6 +10,7 @@ import {
 } from '../../shared/mercury-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { isRecord } from './mercury-owner-control'
+import { type MercuryOwnerSpendMode, readMercuryOwnerSpendMode } from './mercury-owner-spend-mode'
 import {
   NO_MERCURY_OWNER_OFFERS,
   readMercuryOwnerOffers,
@@ -33,6 +34,8 @@ export const MERCURY_REQUIRED_CAPABILITIES = [
   'session-recovery-v1',
   MERCURY_EXECUTION_POLICY_CONTRACT
 ] as const
+
+export type { MercuryOwnerSpendMode } from './mercury-owner-spend-mode'
 
 export const MERCURY_POLICY_METHODS = [
   'session.policy.bind',
@@ -138,6 +141,7 @@ export class MercuryNativeConnection {
   private readonly closeListeners = new Set<(reason: string) => void>()
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private closedReason: string | null = null
+  private qualifiedSpendMode: MercuryOwnerSpendMode = 'none'
   private offered: MercuryOwnerOffers = NO_MERCURY_OWNER_OFFERS
 
   private constructor(
@@ -148,6 +152,10 @@ export class MercuryNativeConnection {
 
   get closed(): boolean {
     return this.closedReason !== null
+  }
+
+  get spendMode(): MercuryOwnerSpendMode {
+    return this.qualifiedSpendMode
   }
 
   /** What the owner said it offers when it qualified, so optional contracts are asked, not assumed. */
@@ -324,6 +332,14 @@ export class MercuryNativeConnection {
         'This Mercury owner does not enforce the required execution policy.'
       )
     }
+    const spendMode = readMercuryOwnerSpendMode(this.owner.runtime)
+    if (!spendMode) {
+      throw new MercuryProtocolError(
+        'unsupported-host',
+        'This Mercury owner lists spending grants but does not describe how it enforces them.'
+      )
+    }
+    this.qualifiedSpendMode = spendMode
     const discovered = await this.request('rpc.discover', {})
     const methods = Array.isArray(discovered.methods) ? discovered.methods : []
     const missingMethod = MERCURY_REQUIRED_METHODS.find((method) => !methods.includes(method))

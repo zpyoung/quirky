@@ -38,7 +38,7 @@ import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { assertBotOwner, assertBotReader, requireBot, requireBots } from './bot-rpc-access'
 
-function requireProfiles(): MercuryProfileService {
+export function requireProfiles(): MercuryProfileService {
   const service = getMercuryProfiles()?.service
   if (!service) {
     throw new PublicRpcError(
@@ -53,7 +53,7 @@ function requireProfiles(): MercuryProfileService {
 }
 
 /** The profile a target names; a bot must exist on this host. */
-function requireSlot(context: RpcContext, target: MercuryProfileTarget): MercuryProfileSlot {
+export function requireSlot(context: RpcContext, target: MercuryProfileTarget): MercuryProfileSlot {
   if (target.role === 'bot') {
     requireBot(requireBots(context), target.botId)
   }
@@ -88,25 +88,29 @@ async function refusedAs<T>(run: () => Promise<T> | T): Promise<T> {
   }
 }
 
-function listResult(
-  context: RpcContext,
-  service: MercuryProfileService
-): MercuryProfilesListResult {
+/** The Avatar's profile and every live bot's, in that order. */
+export function mercuryProfileSlots(context: RpcContext): MercuryProfileSlot[] {
   const avatar = mercurySlotFor({ role: 'avatar' })
   const bots = requireBots(context)
     .runtime.store.listBots()
     .filter((bot) => bot.deletedAt === null)
-  const slots = [
+  return [
     ...(avatar ? [avatar] : []),
     ...bots.flatMap((bot) => {
       const slot = mercurySlotFor({ role: 'bot', botId: bot.id })
       return slot ? [slot] : []
     })
   ]
+}
+
+function listResult(
+  context: RpcContext,
+  service: MercuryProfileService
+): MercuryProfilesListResult {
   return {
     runtime: mercuryRuntimeAvailability(mercuryReleaseInstalled(getProfileUserDataPath())),
     consentRevision: MERCURY_API_CONSENT_REVISION,
-    profiles: slots.map((slot) => service.status(slot))
+    profiles: mercuryProfileSlots(context).map((slot) => service.status(slot))
   }
 }
 

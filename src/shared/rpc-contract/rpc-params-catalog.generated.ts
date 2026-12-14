@@ -116,6 +116,11 @@ import {
   MercuryProfilesSoulResolveParams,
   MercuryProfilesTargetParams
 } from '../mercury-profiles'
+import {
+  MercurySpendSetControlsParams,
+  MercurySpendSetLimitParams,
+  MercurySpendSummaryParams
+} from '../mercury-spend'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
@@ -1751,6 +1756,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'mercuryProfiles.setPaused': MercuryProfilesSetPausedParams,
   'mercuryProfiles.soulResolve': MercuryProfilesSoulResolveParams,
   'mercuryProfiles.soulReview': MercuryProfilesTargetParams,
+  'mercurySpend.setControls': MercurySpendSetControlsParams,
+  'mercurySpend.setLimit': MercurySpendSetLimitParams,
+  'mercurySpend.summary': MercurySpendSummaryParams,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,

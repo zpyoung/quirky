@@ -16,6 +16,7 @@ function facts(patch: Partial<AvatarStartFacts>): AvatarStartFacts {
     mercuryBlock: null,
     health: () => 'missing',
     ownerStart: false,
+    mercuryUnattended: false,
     ...patch
   }
 }
@@ -47,6 +48,22 @@ describe('planAvatarStart', () => {
       refusal: 'unattended-unmetered'
     })
     expect(planAvatarStart({ ...mercury, ownerStart: true })).toEqual({ kind: 'fresh' })
+  })
+
+  it('restarts a crashed Mercury chat on its own only within metered limits you opted into', () => {
+    const crashed = state({ sessionId: 'm-1', engine: 'mercury-supervisor', status: 'running' })
+    const metered = facts({
+      agent: 'mercury-supervisor',
+      state: crashed,
+      health: () => 'crashed',
+      mercuryUnattended: true
+    })
+    expect(planAvatarStart(metered)).toEqual({ kind: 'restart', sessionId: 'm-1' })
+    // a blocked profile stays down whatever its opt-in says
+    expect(planAvatarStart({ ...metered, mercuryBlock: 'paused' })).toEqual({
+      kind: 'down',
+      refusal: 'paused'
+    })
   })
 
   it('stays down while the Mercury profile is blocked, even when you start it', () => {

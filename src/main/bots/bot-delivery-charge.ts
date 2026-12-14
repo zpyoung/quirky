@@ -13,6 +13,7 @@ export function admitBotTrigger(
   const port: BotMercuryPort | undefined = mercury && {
     engine: (botId) => mercury.engine(botId),
     blocked: (botId) => mercury.blocked(botId),
+    unattendedReady: (botId) => mercury.unattendedReady?.(botId) === true,
     refused: (botId, refusal) => {
       reason = refusal
       if (notify) {
@@ -23,15 +24,13 @@ export function admitBotTrigger(
   return mercuryAdmitsTrigger(port, trigger) ? { ok: true } : { ok: false, reason }
 }
 
-/** Whether a trigger would spend without you there on a metered engine, so it needs a budget. */
+/** Whether a trigger would spend on a metered engine, so it needs a budget: every delivery the
+ *  bot runtime sends is Quirky's, never a message you typed. */
 export function botTriggerNeedsMetering(
   mercury: BotMercuryPort | undefined,
   trigger: BotTrigger
 ): boolean {
-  return (
-    botChatAgent(mercury, trigger.botId) !== 'claude' &&
-    !(trigger.kind === 'home' && trigger.askedBy === 'owner')
-  )
+  return botChatAgent(mercury, trigger.botId) !== 'claude'
 }
 
 /** One accepted wake against the bot's usage, and a rewake against the item it woke, if any. */

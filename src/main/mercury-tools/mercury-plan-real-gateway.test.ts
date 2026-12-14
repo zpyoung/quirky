@@ -12,7 +12,10 @@ import type { AvatarFloorHoldInput, AvatarFloorOutcome } from '../avatar/avatar-
 import { PipelineStore } from '../fork-workstreams/pipeline-store'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
 import { PIN } from '../mercury/__fixtures__/mercury-real-gateway-inputs'
-import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
+import {
+  bindDurableDispatchOrigins,
+  type DurableDispatchOrigins
+} from '../mercury/__fixtures__/durable-dispatch-origins'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
   MERCURY_MCP_ENDPOINT_FILE,
@@ -157,6 +160,7 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
     let pipelines: PipelineStore | null = null
     let run: QuirkyRun | null = null
     let stack: ReturnType<typeof bridgeStack> | null = null
+    let origins: DurableDispatchOrigins | null = null
 
     const started = () => {
       if (!owners || !pipelines || !run || !stack) {
@@ -167,6 +171,7 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
 
     beforeAll(async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
+      origins = bindDurableDispatchOrigins()
       await model.listen()
       owners = await startRealOwner(COMBINED, model)
       pipelines = new PipelineStore(join(owners.root, 'workspaces'))
@@ -180,6 +185,7 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
       await owners?.close()
       await stack?.bridge.close()
       run?.close()
+      origins?.close()
       await model.close()
       vi.restoreAllMocks()
     }, 60_000)
@@ -204,9 +210,13 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
       const clientMessageId = randomUUID()
       markMercuryOwnerSend(
         { caller: resolveRpcCallerIdentity(PHONE), clientKind: PHONE.clientKind },
-        clientMessageId
+        {
+          sessionId: chatKey,
+          messageId: clientMessageId,
+          body: { blocks: [{ type: 'text', text }] }
+        }
       )
-      const origin = mercuryDispatchOrigins.take(clientMessageId)
+      const origin = origins?.claim(chatKey, clientMessageId, text) ?? null
       const done = turns.submitting(chatKey)
       try {
         const sent = await chat.submit(text)

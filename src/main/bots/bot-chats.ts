@@ -26,8 +26,10 @@ import type {
 } from './bot-delivery-attempt'
 import {
   botChatAgent,
+  botDispatchOrigin,
   mercuryBlocksToolFree,
-  type BotChatAgent,
+  mercuryOwnerHomeStartable,
+  ownerHomeTrigger,
   type BotMercuryPort
 } from './bot-mercury-admission'
 import {
@@ -41,46 +43,12 @@ import { newBotChatSeed } from './bot-chat-seed'
 import { prepareTriggerChat, triggerChat } from './bot-chat-routing'
 import { botSessionRole } from './bot-session-role'
 import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
+import type { BotChatLauncher } from './bot-chat-launcher-port'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
+
+export type { BotChatLauncher } from './bot-chat-launcher-port'
 
 export const PAUSE_ALL_KEY = 'pause-all'
-
-/** How bot chats are made and reached; startup wires it to the host chat launch and turn send. */
-export type BotChatLauncher = {
-  ensureHome(bot: BotDefinition): Promise<BotHome>
-  mintSessionId(agent?: BotChatAgent): string
-  launch(args: {
-    home: BotHome
-    sessionId: string
-    prompt: string
-    model: string | null
-    title: string
-    beforePrompt?: () => void
-    agent?: BotChatAgent
-    /** The host operation id a Mercury chat's first prompt goes out under. */
-    operationId?: string
-  }): Promise<{ tabId: string | null }>
-  /** A host turn into a running or idle chat, queued behind its current turn. A retry under the
-   *  same `operationId` is answered from the host's record instead of being sent again. `busy`:
-   *  the Mercury profile's one-turn gate refused it before anything was submitted. */
-  send(
-    sessionId: string,
-    text: string,
-    beforeRun?: () => void,
-    operationId?: string
-  ): Promise<boolean | 'busy'>
-  /** What the host, and Mercury for a Mercury chat, can prove about one send; null asks about the
-   *  chat's first prompt. Absent, every interrupted send is held as unknown. */
-  receipt?(
-    sessionId: string,
-    clientMessageId: string | null,
-    receiver: 'claude' | 'mercury'
-  ): Promise<BotReceiptLookup>
-  close(sessionId: string): Promise<void>
-  /** Commits retirement only while the native chat cannot have a live or queued turn. */
-  retireIdle(sessionId: string, retire: () => boolean): Promise<void>
-  /** The text of the chat's newest assistant message, or null. */
-  lastReply(sessionId: string): Promise<string | null>
-}
 
 /** What a bot reports to the avatar: quiet log updates, and items that wake it. */
 export type BotAvatarPort = {
@@ -404,13 +372,11 @@ export class BotChats {
         sessionId,
         trigger.text,
         fence?.beforeRun,
-        operationId
+        operationId,
+        botDispatchOrigin(trigger)
       )
       if (fence?.isCurrent() === false) {
         return dropped('review-fence')
-      }
-      if (sent === 'busy') {
-        return { kind: 'refused', reason: 'mercury-turn-busy' }
       }
       if (sent) {
         const touched: BotChat = {
@@ -466,7 +432,8 @@ export class BotChats {
     trigger: BotTrigger,
     existing: BotChat | null,
     fence: ReviewWakeFence | undefined,
-    attempt: BotDeliveryAttempt | undefined
+    attempt: BotDeliveryAttempt | undefined,
+    origin: MercuryDispatchOrigin = botDispatchOrigin(trigger)
   ): Promise<BotChat | null> {
     const home = await this.deps.launcher.ensureHome(bot)
     const review = fence !== undefined
@@ -502,6 +469,7 @@ export class BotChats {
         title: `${bot.name} · ${chat.title}`,
         ...(fence ? { beforePrompt: fence.beforeRun } : {}),
         ...(seedId === null ? {} : { operationId: seedId }),
+        origin,
         agent
       })
       if (fence?.isCurrent() === false) {
@@ -594,13 +562,36 @@ export class BotChats {
    * reply read back as text. The chat closes afterwards. Resolves null on a timeout or rejection.
    */
   runToolFree(bot: BotDefinition, prompt: string, timeoutMs: number): Promise<string | null> {
-    return runBotToolFree(this.deps.launcher, this.toolFree, { bot, prompt, timeoutMs }, (error) =>
-      this.warn('a tidy-up chat could not close', { error: errorText(error) })
+    const agent = botChatAgent(this.deps.mercury, bot.id)
+    return runBotToolFree(
+      this.deps.launcher,
+      this.toolFree,
+      { bot, prompt, timeoutMs, agent },
+      (error) => this.warn('a tidy-up chat could not close', { error: errorText(error) })
     )
   }
 
   /** The bot's Home chat, where your messages count as your instructions. */
   homeChat(botId: string): BotChat | null {
     return this.store.getHomeChat(botId)
+  }
+
+  /** Your opening of a Mercury bot whose Home has no live chat: its seed is your turn. */
+  startOwnerHome(botId: string): Promise<BotChat | null> {
+    return this.serialized(botId, async () => {
+      const bot = this.deps.store.getBot(botId)
+      const home = this.homeChat(botId)
+      if (
+        bot === null ||
+        bot.deletedAt !== null ||
+        home?.sessionId != null ||
+        !this.isRunnable(botId) ||
+        !mercuryOwnerHomeStartable(this.deps.mercury, botId)
+      ) {
+        return null
+      }
+      const trigger = ownerHomeTrigger(botId)
+      return this.startChat(bot, trigger, home, undefined, undefined, { kind: 'owner' })
+    })
   }
 }

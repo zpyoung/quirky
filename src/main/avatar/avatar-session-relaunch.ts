@@ -9,7 +9,7 @@ import {
 
 /** What starting the avatar's chat again needs of the runtime that owns its state. */
 export type AvatarRelaunchHost = {
-  deps: AvatarRuntimeDeps
+  deps: Pick<AvatarRuntimeDeps, 'launcher' | 'mercury' | 'settings'>
   state(): AvatarSessionState
   update(patch: Partial<AvatarSessionState>): void
   /** The session was replaced; it stays readable and never runs again. */
@@ -22,7 +22,6 @@ export type AvatarRelaunchHost = {
   goDown(reason: AvatarDownReason): Promise<void>
   warn(message: string, fields: Record<string, unknown>): void
   now(): number
-  ownerStart(): boolean
 }
 
 function errorText(error: unknown): string {
@@ -33,7 +32,8 @@ function errorText(error: unknown): string {
 export class AvatarRelaunch {
   constructor(private readonly host: AvatarRelaunchHost) {}
 
-  async launchFresh(mode: 'fresh' | 'restart'): Promise<void> {
+  /** `owner` only for the start your own switch asked for; every other launch is Quirky's work. */
+  async launchFresh(mode: 'fresh' | 'restart', owner: boolean): Promise<void> {
     const home = await this.host.deps.launcher.ensureHome()
     const previous = this.host.state().sessionId
     if (previous) {
@@ -59,7 +59,16 @@ export class AvatarRelaunch {
         sessionId,
         prompt: await this.host.seed(mode),
         model: agent === 'claude' ? this.host.deps.settings().engine.model : null,
-        agent
+        agent,
+        origin: owner
+          ? { kind: 'owner' }
+          : {
+              kind: 'unattended',
+              actor: 'avatar',
+              reason: mode,
+              assignmentId: null,
+              budgetRef: null
+            }
       })
       this.host.update({ tabId })
       // Mercury reports no init frame; its execution policy was bound before the seed ran
@@ -77,12 +86,16 @@ export class AvatarRelaunch {
     if (sessionId !== this.host.state().sessionId || this.host.state().status === 'down') {
       return
     }
-    await this.restart(sessionId, reason)
+    await this.restart(sessionId, reason, false)
   }
 
-  async restart(sessionId: string, reason: string): Promise<void> {
-    // a restart's first turn would be billed to your key, so a Mercury avatar waits for you
-    if (this.host.state().engine === MERCURY_SUPERVISOR_AGENT && !this.host.ownerStart()) {
+  async restart(sessionId: string, reason: string, owner: boolean): Promise<void> {
+    // a restart nobody asked for runs only under a metered unattended budget
+    if (
+      this.host.state().engine === MERCURY_SUPERVISOR_AGENT &&
+      !owner &&
+      this.host.deps.mercury?.unattendedReady?.() !== true
+    ) {
       await this.host.goDown('crashed')
       return
     }
@@ -102,7 +115,7 @@ export class AvatarRelaunch {
     if (providerSessionId && (await this.resume(sessionId, providerSessionId))) {
       return
     }
-    await this.launchFresh('restart')
+    await this.launchFresh('restart', owner)
   }
 
   async resume(sessionId: string, providerSessionId: string): Promise<boolean> {

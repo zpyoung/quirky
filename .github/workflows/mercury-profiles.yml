@@ -2,7 +2,8 @@ name: Mercury profiles on a real owner
 
 # Runs isolated Avatar and Bot profiles against a real owner: the profile service, the Messages
 # relay and a loopback Anthropic stand-in. The owner is the combined unsigned build with all nine
-# refusals, which the real-owner harness fetches and checks by digest. It is a protocol test input
+# refusals, which meters every call through the relay, so the metered cases must pass on it too.
+# The real-owner harness fetches it and checks it by digest. It is a protocol test input
 # only: no secret or live provider is used, nothing is signed, and the product never installs or
 # launches it.
 on:
@@ -29,7 +30,7 @@ concurrency:
 
 jobs:
   real-owner:
-    name: isolated profiles against the qualified gateway
+    name: isolated profiles against the combined metering gateway
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     # a rebuild from source, once the fork no longer retains the artifact, takes most of this
@@ -83,7 +84,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mercury-profiles-evidence
+          name: mercury-profiles-evidence-combined
           path: ${{ runner.temp }}/mercury-profiles
           retention-days: 90
           if-no-files-found: warn

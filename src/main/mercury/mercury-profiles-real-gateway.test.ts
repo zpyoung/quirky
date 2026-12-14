@@ -12,7 +12,12 @@ import { runProcess } from '@quirky/process-host'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MERCURY_API_CONSENT_REVISION } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
-import { FAKE_ANTHROPIC_KEYS, FakeAnthropicMessages } from './__fixtures__/fake-anthropic-messages'
+import Database from '../sqlite/sync-database'
+import {
+  FAKE_ANTHROPIC_FLAKY,
+  FAKE_ANTHROPIC_KEYS,
+  FakeAnthropicMessages
+} from './__fixtures__/fake-anthropic-messages'
 import { PIN, testManifest } from './__fixtures__/mercury-real-gateway-inputs'
 import { emptyMercuryPolicyGrant } from './mercury-execution-policy'
 import { MercuryMessagesRelay, type MercuryProviderRoute } from './mercury-messages-relay'
@@ -27,9 +32,13 @@ import { MercuryRuntimeManager } from './mercury-runtime-manager'
 import { missingMercuryRefusals } from './mercury-runtime-release'
 import { MercurySessionService } from './mercury-session-service'
 import { countUnsettledAdmissions } from './mercury-session-store'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { LedgerSpendGate } from './mercury-spend-gate'
+import { MercurySpendLedger } from './mercury-spend-ledger'
+import type { MercurySubmissionSpend } from './mercury-spend-turn'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY ?? ''
+/** Only an owner that negotiates spend grants runs the cases that need one. */
+const METERED = PIN.expect.runtimeCapabilities.includes('quirky-spend-grant-v1')
 const run = `${Date.now()}`
 const keyFor = (name: string) =>
   `sk-ant-api03-${name}-${createHash('sha256')
@@ -40,7 +49,10 @@ const KEYS = {
   avatar: keyFor('avatar'),
   bot1: keyFor('bot1'),
   bot2: keyFor('bot2'),
-  clone: keyFor('clone')
+  clone: keyFor('clone'),
+  spendRetry: keyFor('spend-retry'),
+  spendRefuse: keyFor('spend-refuse'),
+  spendGrantless: keyFor('spend-grantless')
 }
 
 const avatar: MercuryProfileSlot = { quirkyProfileId: 'real-gateway', role: 'avatar' }
@@ -87,14 +99,37 @@ async function until(check: () => boolean, what: string, timeoutMs = 90_000): Pr
 
 /** Every file under `dir` as text, skipping the release folder that only links the binary. */
 async function everyFile(dir: string): Promise<{ path: string; text: string }[]> {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true })
-  const files = entries.filter((entry) => entry.isFile() && !entry.parentPath.includes('/release'))
-  return Promise.all(
-    files.map(async (entry) => {
-      const path = join(entry.parentPath, entry.name)
-      return { path, text: (await readFile(path)).toString('latin1') }
-    })
-  )
+  // an owner's atomic write can rename its temp file away between listing and reading; list again
+  for (let attempt = 0; ; attempt += 1) {
+    const entries = await readdir(dir, { withFileTypes: true, recursive: true })
+    const files = entries.filter(
+      (entry) => entry.isFile() && !entry.parentPath.includes('/release')
+    )
+    const read = await Promise.all(
+      files.map(async (entry) => {
+        const path = join(entry.parentPath, entry.name)
+        const text = await readFile(path).then(
+          (bytes) => bytes.toString('latin1'),
+          (error: unknown) => {
+            if (
+              attempt < 20 &&
+              error instanceof Error &&
+              'code' in error &&
+              error.code === 'ENOENT'
+            ) {
+              return null
+            }
+            throw error
+          }
+        )
+        return text === null ? null : { path, text }
+      })
+    )
+    if (read.every((file) => file !== null)) {
+      return read.filter((file) => file !== null)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
 }
 
 describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
@@ -103,6 +138,8 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
     const upstream = new FakeAnthropicMessages()
     const owners: MercuryOwnerProcess[] = []
     const tokens: string[] = []
+    /** The route each profile's owner runs on now, as the relay issued it. */
+    const routes = new Map<string, MercuryProviderRoute>()
     const runtimes: MercuryRuntimeFeatures[] = []
     const diagnostics: string[] = []
     const souls = new Map([
@@ -111,7 +148,10 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       ['bot-1-copy', '# Helper\n\nReview pull requests.\n'],
       ['bot-rate', '# Helper\n\nWait.\n'],
       ['bot-credit', '# Helper\n\nWait.\n'],
-      ['bot-idle', '# Helper\n\nWait.\n']
+      ['bot-idle', '# Helper\n\nWait.\n'],
+      ['bot-spend-retry', '# Helper\n\nWatch the spending.\n'],
+      ['bot-spend-refuse', '# Helper\n\nWatch the spending.\n'],
+      ['bot-spend-grantless', '# Helper\n\nWatch the spending.\n']
     ])
     let root = ''
     let mercuryRoot = ''
@@ -120,6 +160,7 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
     let sessions: MercurySessionService
     let relay: MercuryMessagesRelay
     let service: MercuryProfileService
+    let ledger: MercurySpendLedger
 
     beforeAll(async () => {
       expect(await sha256(BINARY)).toBe(PIN.binary.sha256)
@@ -143,7 +184,10 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       await symlink(BINARY, join(release, pinned.binary.path))
       const registry = new MercuryProfileRegistry(mercuryRoot)
       const credentials = new MercuryProviderCredentials(mercuryRoot, () => sealing)
-      const spend = new OwnerTurnSpendGate()
+      // on disk under the scanned root, so no grant or key it holds escapes the secret scan
+      ledger = new MercurySpendLedger({ directory: join(root, 'spend-ledger') })
+      ledger.heartbeat()
+      const spend = new LedgerSpendGate(ledger)
       relay = new MercuryMessagesRelay({
         openCredential: (ref) => credentials.open(ref),
         spend,
@@ -182,12 +226,13 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
           issue: async (grant) => {
             const route: MercuryProviderRoute = await relay.issue(grant)
             tokens.push(route.token)
+            routes.set(grant.profileKey, route)
             return route
           },
           revokeProfile: (profileKey) => relay.revokeProfile(profileKey),
           revokeCredential: (credentialRef) => relay.revokeCredential(credentialRef)
         },
-        spend,
+        ledger,
         runtime: () => ({ available: true }),
         retireOwner: (ref) => manager.retire(ref),
         closeSessions: (ref) => sessions.close(ref, 'profile-stopped'),
@@ -204,6 +249,7 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       await sessions?.shutdown()
       await manager?.shutdown()
       await relay?.close()
+      ledger?.release()
       await upstream.close()
       vi.restoreAllMocks()
       if (root) {
@@ -222,13 +268,32 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       return client.chat(chatKey, { title: chatKey, cwd: workspace })
     }
 
-    /** One turn you sent: its spend window is open only while it runs. */
-    async function ownerTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
-      const close = service.openOwnerTurn(slot, `${chatKey}:${text}`)
+    /** One turn you sent: its grant is open only while it runs. */
+    function ownerTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
+      return runTurn(slot, chatKey, text, service.openOwnerTurn(slot, `${chatKey}:${text}`))
+    }
+
+    /** One turn nobody sent, which may spend only inside its profile's limits. */
+    function unattendedTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
+      const budget = { assignmentId: null, capMicros: null, parentGrantHash: null }
+      return runTurn(
+        slot,
+        chatKey,
+        text,
+        service.openUnattendedTurn(slot, `${chatKey}:${text}`, budget)
+      )
+    }
+
+    async function runTurn(
+      slot: MercuryProfileSlot,
+      chatKey: string,
+      text: string,
+      spend: MercurySubmissionSpend
+    ) {
       try {
         const chat = await chatOf(slot, chatKey)
         const before = chat.admissions().length
-        await chat.submit(text)
+        await chat.submit(text, { spend })
         await until(
           () =>
             chat.admissions().length > before &&
@@ -237,8 +302,38 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
         )
         return chat
       } finally {
-        close()
+        spend.close()
       }
+    }
+
+    /** Every attempt the relay reserved for one profile, in the order it reserved them. */
+    function attempts(profileKey: string) {
+      const db = new Database(join(root, 'spend-ledger', 'spend', 'spend.db'), { readonly: true })
+      try {
+        return db
+          .prepare(
+            'SELECT call_id, attempt_id, call_kind, state, reserved_micros FROM spend_attempts ' +
+              'WHERE profile_key = ? ORDER BY created_ms, rowid'
+          )
+          .all(profileKey)
+          .map((row) => ({
+            callId: String(row.call_id),
+            attemptId: String(row.attempt_id),
+            kind: String(row.call_kind),
+            state: String(row.state),
+            reservedMicros: Number(row.reserved_micros)
+          }))
+      } finally {
+        db.close()
+      }
+    }
+
+    function today(profileKey: string) {
+      const day = ledger.totals(profileKey).find((totals) => totals.period === 'day')
+      if (!day) {
+        throw new Error('the ledger kept no day for this profile')
+      }
+      return day
     }
 
     it('streams an owner turn through the relay on the profile key, which the owner never holds', async () => {
@@ -246,7 +341,11 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       const chat = await ownerTurn(avatar, 'avatar-home', 'Say hello.')
 
       const [request] = upstream.forKey(KEYS.avatar)
-      expect(request).toMatchObject({ model: 'claude-sonnet-5-5', stream: true })
+      // a refused call names its reason in the turn's outcome and rows, which this shows on failure
+      expect(
+        request,
+        JSON.stringify({ admission: chat.admissions().at(-1), rows: chat.rows().slice(-4) })
+      ).toMatchObject({ model: 'claude-sonnet-5-5', stream: true })
       expect(chat.admissions().at(-1)?.state).toBe('terminal')
       // the profile's session ran over the capabilities the owner's readiness proof negotiated
       expect(runtimes[0]?.capabilities).toEqual(PIN.expect.runtimeCapabilities)
@@ -344,6 +443,151 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       )
       expect(upstream.forKey(idleKey)).toHaveLength(0)
     }, 180_000)
+
+    /** A bot that ran one turn you sent on the metering owner and opted in to unattended work. */
+    async function meteredBot(botId: string, apiKey: string) {
+      const slot = bot(botId)
+      await ready(slot, apiKey)
+      const { profileKey } = service.status(slot)
+      const hello = await accounted(apiKey, profileKey, () => ownerTurn(slot, 'home', 'Say hello.'))
+      expect(hello.sent.length, JSON.stringify(hello.made)).toBe(hello.made.length)
+      expect(hello.made.every((attempt) => attempt.state === 'settled')).toBe(true)
+      expect(service.spending.summary([slot]).profiles[0].mode).toBe('hard')
+      service.spending.setControls(slot, ledger.controls(profileKey).revision, { unattended: true })
+      return { slot, profileKey, hello }
+    }
+
+    /** Everything one action sent upstream on `apiKey` and reserved for the profile, nothing filtered. */
+    async function accounted<T>(apiKey: string, profileKey: string, action: () => Promise<T>) {
+      const sentBefore = upstream.forKey(apiKey).length
+      const madeBefore = attempts(profileKey).length
+      const result = await action()
+      // a call sent after the turn ended would still be counted here
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      return {
+        result,
+        sent: upstream.forKey(apiKey).slice(sentBefore),
+        made: attempts(profileKey).slice(madeBefore)
+      }
+    }
+
+    it.runIf(METERED)(
+      'metered: sends an overloaded call again as a new attempt and keeps the first one uncertain',
+      async () => {
+        const { slot, profileKey, hello } = await meteredBot('bot-spend-retry', KEYS.spendRetry)
+        service.spending.setLimit(slot, 'day', 5_000_000, null)
+        expect(service.spending.unattendedReady(slot)).toBe(true)
+        const text = `${FAKE_ANTHROPIC_FLAKY} Check the queue.`
+
+        const {
+          result: chat,
+          sent,
+          made
+        } = await accounted(KEYS.spendRetry, profileKey, () => unattendedTurn(slot, 'queue', text))
+
+        const detail = JSON.stringify({ admission: chat.admissions().at(-1), made })
+        expect(chat.admissions().at(-1)?.outcome, detail).toBe(
+          hello.result.admissions().at(-1)?.outcome
+        )
+        // every request upstream is one reserved attempt: the overloaded one and its single retry
+        expect(sent.length, detail).toBe(2)
+        expect(made.length, detail).toBe(2)
+        expect(sent.every((request) => request.text.includes(text))).toBe(true)
+        expect(new Set(made.map((attempt) => attempt.callId)).size, detail).toBe(1)
+        expect(
+          made.map((attempt) => attempt.state),
+          detail
+        ).toEqual(['uncertain', 'settled'])
+        expect(new Set(made.map((attempt) => attempt.attemptId)).size).toBe(2)
+        expect(made.some((attempt) => attempt.attemptId === attempt.callId)).toBe(false)
+        const day = today(profileKey)
+        expect(day.uncertainCalls).toBe(1)
+        expect(day.uncertainMicros).toBe(made[0]?.reservedMicros)
+        expect(day.projectedMicros).toBe(day.settledMicros + day.uncertainMicros)
+      },
+      300_000
+    )
+
+    it.runIf(METERED)(
+      'metered: refuses a retry the limit has no room for before it reaches the provider',
+      async () => {
+        const { slot, profileKey, hello } = await meteredBot('bot-spend-refuse', KEYS.spendRefuse)
+        const bound = hello.made[0]?.reservedMicros ?? 0
+        expect(bound).toBeGreaterThan(0)
+        // room for one more bound the size of the hello turn's, not two
+        const limit = today(profileKey).projectedMicros + Math.floor(bound * 1.5)
+        service.spending.setLimit(slot, 'day', limit, null)
+        expect(service.spending.unattendedReady(slot)).toBe(true)
+        const text = `${FAKE_ANTHROPIC_FLAKY} Check again.`
+
+        const {
+          result: chat,
+          sent,
+          made
+        } = await accounted(KEYS.spendRefuse, profileKey, () => unattendedTurn(slot, 'again', text))
+
+        const detail = JSON.stringify({ admission: chat.admissions().at(-1), made, limit })
+        expect(sent, detail).toHaveLength(1)
+        expect(sent[0]?.text).toContain(text)
+        expect(
+          made.map((attempt) => attempt.state),
+          detail
+        ).toEqual(['uncertain'])
+        expect(chat.admissions().at(-1)?.state, detail).toBe('terminal')
+        expect(chat.admissions().at(-1)?.outcome, detail).not.toBe(
+          hello.result.admissions().at(-1)?.outcome
+        )
+        // the refused retry released nothing: the first attempt's whole bound still counts
+        const day = today(profileKey)
+        expect(day.uncertainCalls).toBe(1)
+        expect(day.uncertainMicros).toBe(made[0]?.reservedMicros)
+        expect(day.projectedMicros).toBe(day.settledMicros + day.uncertainMicros)
+        expect(day.projectedMicros).toBeLessThanOrEqual(limit)
+      },
+      300_000
+    )
+
+    it.runIf(METERED)(
+      'metered: refuses a call or a turn without a grant before anything reaches the provider',
+      async () => {
+        const { slot, profileKey } = await meteredBot('bot-spend-grantless', KEYS.spendGrantless)
+        const route = routes.get(profileKey)
+        if (!route) {
+          throw new Error('the relay issued no route for this profile')
+        }
+
+        const { result, sent, made } = await accounted(
+          KEYS.spendGrantless,
+          profileKey,
+          async () => {
+            // what an owner that ignores the spend relay would send: the route's own token, no grant
+            const direct = await fetch(route.baseUrl, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-api-key': route.token },
+              body: JSON.stringify({
+                model: 'claude-sonnet-5-5',
+                max_tokens: 64,
+                messages: [{ role: 'user', content: 'Spend without a grant.' }]
+              })
+            })
+            // a turn submitted to the metering owner with no spend of its own
+            const chat = await chatOf(slot, 'grantless')
+            const submitted = await chat.submit('Run without a grant.')
+            return { status: direct.status, refusal: await direct.json(), submitted }
+          }
+        )
+
+        expect(result.status).toBe(403)
+        expect(result.refusal).toMatchObject({ error: { quirky_spend_refusal: 'grant-missing' } })
+        expect(result.submitted).toMatchObject({
+          state: 'rejected',
+          reason: 'spend_refused:grant-missing'
+        })
+        expect(sent).toHaveLength(0)
+        expect(made).toHaveLength(0)
+      },
+      300_000
+    )
 
     it('leaves no API key or route token in any stored state or diagnostic', async () => {
       // stored state is read at rest: sessions detach with every record written, owners drain

@@ -18,6 +18,7 @@ import {
   type MercuryEvent
 } from './mercury-native-connection'
 import { isRecord } from './mercury-owner-control'
+import type { MercurySubmissionSpend } from './mercury-spend-turn'
 import {
   mercuryTextDigest,
   newMercuryAdmission,
@@ -39,6 +40,10 @@ const PRE_ADMISSION_REFUSALS = new Set([
   'revision_conflict',
   'session_busy',
   'shutdown',
+  'spend_grant_invalid',
+  'spend_grant_not_allowed',
+  'spend_grant_required',
+  'spend_grant_unsupported',
   'stale_route',
   'unsupported_capability',
   'unsupported_control'
@@ -85,6 +90,8 @@ export class MercuryChatSubmissions {
    *  send left, its entry only keeps the owner that may be running it from being reclaimed. */
   private readonly unsentTexts = new Map<string, string>()
   private readonly receipts = new Map<string, MercuryReceipt>()
+  /** How each send this process made may spend; never persisted, so a restart grants nothing. */
+  private readonly spending = new Map<string, MercurySubmissionSpend>()
 
   constructor(private readonly chat: MercurySubmissionChat) {}
 
@@ -106,7 +113,7 @@ export class MercuryChatSubmissions {
    *  only after the owner refused it before admission. */
   async submit(
     text: string,
-    options: { queue?: boolean; submissionId?: string } = {}
+    options: { queue?: boolean; submissionId?: string; spend?: MercurySubmissionSpend } = {}
   ): Promise<MercurySubmitOutcome> {
     if (Buffer.byteLength(text, 'utf8') > MERCURY_MAX_PROMPT_BYTES) {
       throw new Error('That message is larger than Mercury accepts.')
@@ -130,6 +137,9 @@ export class MercuryChatSubmissions {
     const admission = newMercuryAdmission(text, host.now(), options.submissionId)
     record.admissions.push(admission)
     this.unsentTexts.set(admission.submissionId, text)
+    if (options.spend) {
+      this.spending.set(admission.submissionId, options.spend)
+    }
     // the submission exists on disk before it can exist on the owner
     await this.chat.save()
     host.onSettlementChanged()
@@ -323,6 +333,20 @@ export class MercuryChatSubmissions {
   ): Promise<MercurySubmitOutcome> {
     const { submissionId } = admission
     const live = this.chat.attached()
+    const spend = this.spending.get(submissionId)
+    const authorized = spend
+      ? spend.authorize({
+          sessionId: this.chat.sessionId(),
+          submissionId,
+          hard: live.connection.spendMode === 'hard'
+        })
+      : live.connection.spendMode === 'hard'
+        ? { refused: 'grant-missing' as const }
+        : { token: null }
+    if ('refused' in authorized) {
+      // nothing left this process, so the send ends here with the reason it may not spend
+      return this.refuseLocally(admission, `spend_refused:${authorized.refused}`)
+    }
     admission.sentOn = {
       instanceId: live.lease.instanceId,
       authorityEpoch: live.lease.authorityEpoch
@@ -333,7 +357,8 @@ export class MercuryChatSubmissions {
         session_id: this.chat.sessionId(),
         submission_id: submissionId,
         text,
-        ...(queue ? { queued: true } : {})
+        ...(queue ? { queued: true } : {}),
+        ...(authorized.token ? { spend_grant: authorized.token } : {})
       })
       const receipt = readMercuryReceipt(reply)
       if (!receipt) {
@@ -361,14 +386,28 @@ export class MercuryChatSubmissions {
         return { state: 'unconfirmed', submissionId }
       }
       // a refusal before admission: the owner recorded nothing, so nothing runs
-      this.unsentTexts.delete(submissionId)
-      admission.state = 'terminal'
-      admission.outcome = `rejected:${error.reason ?? error.code}`
-      admission.updatedAt = this.chat.host.now()
-      await this.chat.save()
-      this.chat.host.onSettlementChanged()
-      return { state: 'rejected', submissionId, reason: error.reason ?? 'refused' }
+      return this.refuseLocally(
+        admission,
+        `rejected:${error.reason ?? error.code}`,
+        error.reason ?? 'refused'
+      )
     }
+  }
+
+  private async refuseLocally(
+    admission: MercuryStoredAdmission,
+    outcome: string,
+    reason = outcome
+  ): Promise<MercurySubmitOutcome> {
+    this.unsentTexts.delete(admission.submissionId)
+    this.spending.get(admission.submissionId)?.close()
+    this.spending.delete(admission.submissionId)
+    admission.state = 'terminal'
+    admission.outcome = outcome
+    admission.updatedAt = this.chat.host.now()
+    await this.chat.save()
+    this.chat.host.onSettlementChanged()
+    return { state: 'rejected', submissionId: admission.submissionId, reason }
   }
 
   private async sendCancel(admission: MercuryStoredAdmission): Promise<void> {
@@ -399,6 +438,12 @@ export class MercuryChatSubmissions {
     }
     this.unsentTexts.delete(admission.submissionId)
     this.receipts.set(admission.submissionId, receipt)
+    const spend = this.spending.get(admission.submissionId)
+    spend?.admitted(receipt.admissionId)
+    if (receipt.status === 'terminal' || receipt.status === 'unknown') {
+      spend?.close()
+      this.spending.delete(admission.submissionId)
+    }
     admission.admissionId = receipt.admissionId
     if (admission.state !== 'terminal') {
       admission.state = receipt.status

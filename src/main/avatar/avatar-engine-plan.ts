@@ -21,8 +21,10 @@ export type AvatarStartFacts = {
   claudeEligible: boolean
   mercuryBlock: MercuryProfileBlock | null
   health: (sessionId: string) => 'alive' | 'crashed' | 'missing'
-  /** You turned the avatar on or picked its engine: the only start a Mercury avatar takes. */
+  /** You turned the avatar on or picked its engine. */
   ownerStart: boolean
+  /** A Mercury avatar may also start without you, metered within the limits you set. */
+  mercuryUnattended: boolean
 }
 
 export function avatarChatAgent(mercury: AvatarMercuryPort | undefined): AvatarChatAgent {
@@ -48,8 +50,8 @@ export function planAvatarStart(facts: AvatarStartFacts): AvatarStartPlan {
   if (own && health === 'alive') {
     return { kind: 'attach', sessionId: own }
   }
-  // a Mercury chat's first turn is billed to your key, so only you start one
-  if (agent !== 'claude' && !facts.ownerStart) {
+  // a Mercury chat's first turn is billed to your key, so without you it needs metered limits
+  if (agent !== 'claude' && !facts.ownerStart && !facts.mercuryUnattended) {
     return { kind: 'down', refusal: 'unattended-unmetered' }
   }
   if (own && health === 'crashed') {

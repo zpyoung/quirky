@@ -97,7 +97,7 @@ Avatar settings on the desktop, and the Bots screen on the phone, show each plan
 
 Paired clients control that desktop-hosted supervisor. They never run a Mercury owner:
 
-- **Your phone** sends a turn over the paired RPC path. `agentSession.send` and Send-now record it as yours only when the transport proves it's you, meaning the desktop window or your paired phone ([`mercury-owner-send-origin.ts`](../../src/main/runtime/rpc/methods/mercury-owner-send-origin.ts)). That record is what lets the turn propose.
+- **Your phone** sends a turn over the paired RPC path. `agentSession.send`, and an edit to a queued card, record it as yours only when the transport proves it's you, meaning the desktop window or your paired phone ([`mercury-owner-send-origin.ts`](../../src/main/runtime/rpc/methods/mercury-owner-send-origin.ts)). Send-now adds no record: a card runs as whoever queued or last edited it. That record is durable and claimed once, so it is what lets the turn propose, after a restart too ([spending limits](mercury-spend-limits.md#who-a-message-is-from)).
 - **A paired desktop client, a CLI or another agent** can send turns too, but they're never recorded as yours, so those turns may only read.
 - **Approval** goes through the floor's verified hold. `ask.answer` takes it only from the desktop window or a paired phone that renders verified holds. The first answer commits. A resend after reconnecting, or a second device answering at the same moment, finds the card already answered and applies nothing. A quit leaves the card open, and the next start waits on that same card, so an answer given across a restart still applies once.
 

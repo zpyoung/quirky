@@ -47,9 +47,14 @@ export const MERCURY_PROFILE_BLOCK_VALUES = [
 ] as const
 export type MercuryProfileBlock = (typeof MERCURY_PROFILE_BLOCK_VALUES)[number]
 
-/** Why one trigger was refused while the profile itself is ready. Unattended work stays refused
- *  until spending is metered against a limit you set. */
-export const MERCURY_TRIGGER_BLOCK_VALUES = ['unattended-unmetered'] as const
+/** Why one turn was refused while the profile itself is ready. Unattended work stays refused
+ *  until spending is metered against a limit you set. A spending limit with no room left, or a
+ *  spending record Quirky can't read, refuses every turn, yours included. */
+export const MERCURY_TRIGGER_BLOCK_VALUES = [
+  'unattended-unmetered',
+  'spend-limit-reached',
+  'spend-record-unavailable'
+] as const
 export type MercuryTriggerBlock = (typeof MERCURY_TRIGGER_BLOCK_VALUES)[number]
 
 export type MercuryProfileReadiness =
@@ -202,5 +207,9 @@ export function mercuryBlockText(reason: MercuryProfileBlock | MercuryTriggerBlo
       return "Mercury's copy of SOUL.md changed. Review it before the bot runs again."
     case 'unattended-unmetered':
       return 'Mercury runs only turns you send yourself until spending limits are available.'
+    case 'spend-limit-reached':
+      return 'This profile reached a spending limit you set. It runs again when that period resets or you raise the limit.'
+    case 'spend-record-unavailable':
+      return "Quirky can't read its spending record, so Mercury sends no calls."
   }
 }

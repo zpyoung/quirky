@@ -1,6 +1,7 @@
 // A deterministic Anthropic Messages endpoint on loopback, standing in for api.anthropic.com
 // behind the Mercury relay. The API key picks the answer, so a test names a profile's provider
 // state by the key it stores, and every request is kept so a leaked fact or key shows up here.
+// A request whose text says FAKE_ANTHROPIC_FLAKY is overloaded once, so its retry is answered.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 
@@ -9,6 +10,8 @@ export const FAKE_ANTHROPIC_KEYS = {
   rateLimited: 'sk-ant-api03-fixture-ratelimit-00000',
   noCredit: 'sk-ant-api03-fixture-nocredit-000000'
 } as const
+
+export const FAKE_ANTHROPIC_FLAKY = '[flaky]'
 
 export type FakeAnthropicRequest = {
   apiKey: string
@@ -20,6 +23,7 @@ export type FakeAnthropicRequest = {
 
 export class FakeAnthropicMessages {
   readonly requests: FakeAnthropicRequest[] = []
+  private readonly overloaded = new Set<string>()
   private server: Server | null = null
   url = new URL('http://127.0.0.1/v1/messages')
 
@@ -70,6 +74,10 @@ export class FakeAnthropicMessages {
           'invalid_request_error',
           'Your credit balance is too low to access the Anthropic API.'
         )
+      }
+      if (body.includes(FAKE_ANTHROPIC_FLAKY) && !this.overloaded.has(body)) {
+        this.overloaded.add(body)
+        return error(response, 503, 'overloaded_error', 'Overloaded')
       }
       const reply = `Noted (${this.requests.length}).`
       if (parsed.stream !== true) {

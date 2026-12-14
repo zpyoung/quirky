@@ -3,7 +3,6 @@ import type { BotDeliveryReceipt } from '../../shared/bots/bot-delivery-types'
 import { botDeliveryOperationId } from './bot-delivery-ids'
 import {
   BotLaunchNotStartedError,
-  BotTurnBusyError,
   type BotDeliverOutcome,
   type BotDeliveryAttempt,
   type BotReceiptLookup
@@ -338,11 +337,6 @@ export class BotDeliveryDrain {
   private async failed(row: BotDeliveryRow, error: unknown): Promise<void> {
     const current = this.store.get(row.id)
     if (current === null || current.epoch !== row.epoch) {
-      return
-    }
-    if (error instanceof BotTurnBusyError && current.state !== 'unknown') {
-      this.deps.budget?.release(row)
-      this.store.refuse(current, `${REFUSED_PREFIX}mercury-turn-busy`, this.now() + 60_000)
       return
     }
     this.warn('a bot delivery failed', { botId: row.botId, error: errorText(error) })

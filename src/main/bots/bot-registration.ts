@@ -46,10 +46,15 @@ import { BotReviewChannel } from './channels/review-channel'
 import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
+import { deliverBotOccurrence } from './bot-delivery-occurrence'
+import { bindMercuryBotIntake } from '../mercury-supervisor/mercury-supervisor-chat-intake'
 import { BotAssignments } from './bot-assignment-outcomes'
 import { assignmentWorkerControl } from './bot-assignment-worker-stop'
 import { assignmentDelegationRevoker, assignmentGrantContributor } from './bot-assignment-grant'
+import { botAssignmentDispatchAuthority } from './bot-assignment-dispatch-authority'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import {
+  botMercuryDeliveryBudget,
   botMercuryPort,
   startMercurySupervision
 } from '../mercury-supervisor/mercury-supervisor-startup'
@@ -178,10 +183,12 @@ export function startBots(
   let homeIds: string[] | null = null
   const vault = new BotChannelVault(botStore)
   const launcher = createBotChatLauncher(runtime, store, soulMarker)
+  const mercuryPort = botMercuryPort()
   const botRuntime: BotRuntime = new BotRuntime({
     store: botStore,
     launcher,
-    mercury: botMercuryPort(),
+    mercury: mercuryPort,
+    deliveryBudget: botMercuryDeliveryBudget(mercuryPort),
     avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
     onBotsChanged: () => {
       homeIds = null
@@ -241,6 +248,13 @@ export function startBots(
     soul,
     closeChat: (sessionId) => launcher.close(sessionId),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
+  })
+  bindMercuryBotIntake({
+    chatBySession: (sessionId) => botStore.chatBySession(sessionId),
+    getBot: (botId) => botStore.getBot(botId),
+    engine: (botId) => mercuryPort.engine(botId),
+    admits: (trigger) => botRuntime.admits(trigger, false),
+    deliver: (occurrence) => deliverBotOccurrence(botRuntime, occurrence)
   })
   const prs = createBotPRServices(runtime, store, botRuntime, warn, (prKey, headSha) => {
     void assignments
@@ -313,6 +327,7 @@ export function startBots(
     armDeadline
   })
   botRuntime.assignments = assignments
+  mercuryDispatchOrigins.bindAssignments(botAssignmentDispatchAuthority(assignments.rows))
   const runner = new BotVerbRunner(
     botRuntime,
     asks,
@@ -469,6 +484,8 @@ export function startBots(
     asks?.dispose()
     workerAsks.dispose()
     bindBotWorkerAsks(null)
+    bindMercuryBotIntake(null)
+    mercuryDispatchOrigins.bindAssignments(null)
     stopCompletions?.()
     bindBotLaunch(null)
     setBotSessionIdentity(null)

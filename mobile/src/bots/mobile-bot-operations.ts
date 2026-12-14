@@ -123,6 +123,7 @@ export const mobileBotCreate = botOperation('bots.create', z.object({ bot: botDe
 export const mobileBotReopen = botOperation('avatar.reopen', z.object({ item: inboxItemSchema }))
 
 const mercuryProfileSchema = z.looseObject({
+  profileKey: z.string(),
   role: z.enum(['avatar', 'bot']),
   botId: z.string().nullable(),
   engine: z.enum(['claude', 'mercury']),
@@ -140,6 +141,22 @@ export const mobileMercuryProfileSetPaused = botOperation(
   mercuryProfileSchema
 )
 
+const spendPeriodSchema = z.looseObject({
+  period: z.enum(['day', 'week', 'month']),
+  limitMicros: z.number().nullable(),
+  projectedMicros: z.number(),
+  uncertainCalls: z.number()
+})
+
+/** Read-only on the phone: limits change only on the computer. */
+export const mobileMercurySpendSummary = botOperation(
+  'mercurySpend.summary',
+  z.looseObject({
+    profiles: z.array(
+      z.looseObject({ profileKey: z.string(), periods: z.array(spendPeriodSchema) })
+    )
+  })
+)
 const mercuryChangeItemSchema = z.looseObject({
   proposalId: z.string(),
   key: z.string().nullable(),

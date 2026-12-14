@@ -18,7 +18,10 @@ import {
   type MercuryGatewayBuildPin
 } from '../mercury/__fixtures__/mercury-real-gateway-inputs'
 import type { MercuryChatBinder } from '../mercury/mercury-chat-contract'
-import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
+import {
+  bindDurableDispatchOrigins,
+  type DurableDispatchOrigins
+} from '../mercury/__fixtures__/durable-dispatch-origins'
 import { mercuryDigest, mercuryPolicyDocument } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
@@ -92,6 +95,7 @@ type ToolStack = ReturnType<typeof toolStack>
 /** Quirky's side of the tools: bridge, bindings, turns, proposals, a fake gate and one bot. */
 function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   const turns = new MercuryToolTurns()
+  const origins: DurableDispatchOrigins = bindDurableDispatchOrigins()
   const bindings = new MercuryToolBindings()
   // the last capability registered for each chat, so a case can call the bridge as that binding
   const registered = new Map<string, { capability: string; binding: MercuryToolBinding }>()
@@ -187,6 +191,7 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   })
   return {
     turns,
+    origins,
     bindings,
     registered,
     lastTurns,
@@ -203,7 +208,7 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
 
 /**
  * One turn Quirky dispatched on `chat` as sent from `from`, answering any native prompt once, as
- * transport only. The send is marked and its mark taken the way the RPC handler and adapter do.
+ * transport only. The send is marked and its mark claimed the way the RPC handler and adapter do.
  */
 async function dispatch(
   stack: ToolStack,
@@ -217,9 +222,9 @@ async function dispatch(
   const clientMessageId = randomUUID()
   markMercuryOwnerSend(
     { caller: resolveRpcCallerIdentity(from), clientKind: from.clientKind },
-    clientMessageId
+    { sessionId: chatKey, messageId: clientMessageId, body: { blocks: [{ type: 'text', text }] } }
   )
-  const origin = mercuryDispatchOrigins.take(clientMessageId)
+  const origin = stack.origins.claim(chatKey, clientMessageId, text)
   const done = stack.turns.submitting(chatKey)
   try {
     const sent = await chat.submit(text)
@@ -304,6 +309,7 @@ function realOwners(start: (model: FakeMercuryModel) => Promise<RealOwnerHarness
     await harness?.close()
     await stack?.bridge.close()
     stack?.store.close()
+    stack?.origins.close()
     await model.close()
     vi.restoreAllMocks()
   }, 60_000)

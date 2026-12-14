@@ -21,6 +21,7 @@ export type MercurySessionServiceDeps = {
   mercuryRoot: string
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>
   connect?: MercurySessionClientDeps['connect']
+  onSpendMode?: MercurySessionClientDeps['onSpendMode']
   binder?: MercuryChatBinder
   revokeTools?: (chatKey: string) => Promise<void>
 }
@@ -134,6 +135,7 @@ export class MercurySessionService {
       store,
       ...(grant ? { grant } : {}),
       ...(this.deps.connect ? { connect: this.deps.connect } : {}),
+      ...(this.deps.onSpendMode ? { onSpendMode: this.deps.onSpendMode } : {}),
       ...(this.deps.binder ? { binder: this.deps.binder } : {}),
       ...(this.deps.revokeTools ? { revokeTools: this.deps.revokeTools } : {})
     })
@@ -152,12 +154,21 @@ function sameMercuryGrant(a: MercuryPolicyGrant, b: MercuryPolicyGrant): boolean
 }
 
 let service: MercurySessionService | null = null
+let spendModeListener: MercurySessionClientDeps['onSpendMode'] = undefined
+
+/** Where the host's profiles hear which owners meter their calls; bound once when they install. */
+export function bindMercuryOwnerSpendMode(
+  listener: NonNullable<MercurySessionClientDeps['onSpendMode']>
+): void {
+  spendModeListener = listener
+}
 
 /** The host's Mercury sessions, over the supervisor rooted in this Quirky profile's data folder. */
 export function getMercurySessionService(dataDirectory: string): MercurySessionService {
   service ??= new MercurySessionService({
     mercuryRoot: join(dataDirectory, 'mercury'),
     acquire: (ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref),
+    onSpendMode: (ref, mode) => spendModeListener?.(ref, mode),
     binder: (input) => chatBinder?.(input) ?? Promise.resolve(null),
     revokeTools: (chatKey) => chatToolRevoker?.(chatKey) ?? Promise.resolve()
   })

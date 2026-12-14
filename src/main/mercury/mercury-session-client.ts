@@ -14,6 +14,7 @@ import type { MercuryProfileRef } from './mercury-profile-store'
 import type { MercuryChatBinder, MercuryChatHost, MercuryLive } from './mercury-chat-contract'
 import { MercuryChat } from './mercury-session-chat'
 import type { MercuryStoredAdmission, MercurySessionStore } from './mercury-session-store'
+import type { MercuryOwnerSpendMode } from './mercury-native-connection'
 import { stopAndConfirmChatTurns, type MercuryTurnStop } from './mercury-chat-turn-stop'
 
 const RECONNECT_DELAYS_MS = [250, 1_000, 2_000, 5_000, 10_000, 30_000] as const
@@ -31,6 +32,8 @@ export type MercurySessionClientDeps = {
   connect?: (lease: MercuryOwnerLease) => Promise<MercuryNativeConnection>
   reconnectDelaysMs?: readonly number[]
   now?: () => number
+  /** What each qualified owner showed it can meter, so unattended readiness reads the live owner. */
+  onSpendMode?: (ref: MercuryProfileRef, mode: MercuryOwnerSpendMode) => void
 }
 
 export type MercuryChatOpen = { title: string; cwd: string | null }
@@ -210,6 +213,7 @@ export class MercurySessionClient {
       connection.close('stale')
       throw new Error('The Mercury owner went away while Quirky connected.')
     }
+    this.deps.onSpendMode?.(this.deps.ref, connection.spendMode)
     const token = (this.token += 1)
     const ownerChanged =
       this.lastOwner !== null &&

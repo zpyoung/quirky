@@ -1,7 +1,8 @@
 // The only way a Mercury owner reaches a model. Each owner launch gets a loopback route and a
 // random token in place of an API key; the relay checks that token, the profile's readiness, its
-// model and a spend reservation on every request, then forwards just that Messages call to the
-// fixed Anthropic endpoint under the profile's own key. A token is never a credential anywhere else.
+// model, the call's attribution and a spend reservation on every request, then forwards just that
+// Messages call to the fixed Anthropic endpoint under the profile's own key. A token is never a
+// credential anywhere else, and no attribution header ever goes upstream.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import {
@@ -15,14 +16,15 @@ import {
 import { request as httpsRequest } from 'node:https'
 import { pipeline } from 'node:stream'
 import type { MercuryProviderFault } from '../../shared/mercury-profiles'
+import { mercurySpendRefusalText, type MercurySpendRefusal } from '../../shared/mercury-spend'
 import type { MercuryObservedUsage, MercurySpendGate } from './mercury-spend-gate'
 import {
   parseMessagesBody,
   providerFault,
   sanitizedProviderError,
-  spendRefusalText,
   usageMeter
 } from './mercury-messages-wire'
+import { readMercuryAttribution } from './mercury-spend-attribution'
 
 /** The one upstream a production relay forwards to. */
 export const ANTHROPIC_MESSAGES_ENDPOINT = new URL('https://api.anthropic.com/v1/messages')
@@ -50,6 +52,8 @@ export type MercuryRouteGrant = {
 }
 
 export type MercuryProviderRoute = {
+  /** The launch this route serves; grants are minted for exactly one. */
+  launchId: string
   /** What the owner's provider settings name: a loopback base ending in `/v1/messages`. */
   baseUrl: string
   /** The owner's `HERMES_RUST_API_KEY`: random, scoped to this route, worthless upstream. */
@@ -67,6 +71,8 @@ export type MercuryMessagesRelayDeps = {
   openCredential: (credentialRef: string) => string | null
   spend: MercurySpendGate
   onProviderFault: (profileKey: string, fault: MercuryProviderFault | null) => void
+  /** A launch's route is gone, so every grant minted for that launch ends with it. */
+  onRouteRevoked?: (launchId: string) => void
   upstream?: MercuryMessagesUpstream
   now?: () => number
 }
@@ -92,6 +98,7 @@ export class MercuryMessagesRelay {
     const route: Route = { ...grant, id, token: Buffer.from(token), revoked: false }
     this.routes.set(id, route)
     return {
+      launchId: id,
       baseUrl: `http://127.0.0.1:${port}/r/${id}/v1/messages`,
       token,
       revoke: () => this.revokeRoute(route)
@@ -128,6 +135,9 @@ export class MercuryMessagesRelay {
   }
 
   private revokeRoute(route: Route): void {
+    if (!route.revoked) {
+      this.deps.onRouteRevoked?.(route.id)
+    }
     route.revoked = true
     this.routes.delete(route.id)
     for (const call of this.inflight) {
@@ -190,14 +200,20 @@ export class MercuryMessagesRelay {
       refuse(response, 400, 'invalid_request_error', body)
       return
     }
+    const attribution = readMercuryAttribution(request.headers)
+    if ('refused' in attribution) {
+      refuseSpend(response, attribution.refused)
+      return
+    }
     const decision = this.deps.spend.reserve({
+      ...attribution,
       profileKey: route.profileKey,
+      launchId: route.id,
       model: admitted.model,
-      maxOutputTokens: body.maxTokens,
-      requestBytes: raw.length
+      shape: body.shape
     })
     if (!decision.ok) {
-      refuse(response, 403, 'permission_error', spendRefusalText(decision.reason))
+      refuseSpend(response, decision.reason)
       return
     }
     let settled = false
@@ -210,7 +226,7 @@ export class MercuryMessagesRelay {
     const settle = (observed: boolean): void => {
       if (!settled) {
         settled = true
-        this.deps.spend.settle(decision.reservation, observed ? usage : null)
+        this.deps.spend.settle(decision.attemptId, observed ? usage : null)
       }
     }
     let apiKey: string | null
@@ -394,7 +410,18 @@ function tokenMatches(header: string | string[] | undefined, token: Buffer): boo
   return presented.length === token.length && timingSafeEqual(presented, token)
 }
 
-function refuse(response: ServerResponse, status: number, type: string, message: string): void {
+/** A spending refusal the owner must treat as final for that call: no retry and no other route. */
+function refuseSpend(response: ServerResponse, reason: MercurySpendRefusal): void {
+  refuse(response, 403, 'permission_error', mercurySpendRefusalText(reason), reason)
+}
+
+function refuse(
+  response: ServerResponse,
+  status: number,
+  type: string,
+  message: string,
+  spendRefusal?: MercurySpendRefusal
+): void {
   if (response.destroyed) {
     return
   }
@@ -402,7 +429,10 @@ function refuse(response: ServerResponse, status: number, type: string, message:
     response.destroy()
     return
   }
-  const body = JSON.stringify({ type: 'error', error: { type, message } })
+  const error = spendRefusal
+    ? { type, message, quirky_spend_refusal: spendRefusal }
+    : { type, message }
+  const body = JSON.stringify({ type: 'error', error })
   response.writeHead(status, {
     'content-type': 'application/json',
     'content-length': Buffer.byteLength(body)

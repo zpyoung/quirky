@@ -67,9 +67,30 @@ const REPLIES: Record<string, unknown> = {
   'mercuryLearning.skillShare': summary('review-3', 'pending'),
   'mercuryProfiles.list': {
     profiles: [
-      { role: 'avatar', botId: null, engine: 'claude' },
-      { role: 'bot', botId: 'bot-1', engine: 'mercury' },
-      { role: 'bot', botId: 'bot-2', engine: 'mercury' }
+      {
+        profileKey: '3f9c1a7e5b2d4c6e8a0f1b3d',
+        role: 'avatar',
+        botId: null,
+        engine: 'claude',
+        paused: false,
+        readiness: { state: 'ready' }
+      },
+      {
+        profileKey: '7a2e4c6b8d0f1a3c5e7b9d1f',
+        role: 'bot',
+        botId: 'bot-1',
+        engine: 'mercury',
+        paused: false,
+        readiness: { state: 'ready' }
+      },
+      {
+        profileKey: 'c4e6a8b0d2f4a6c8e0b2d4f6',
+        role: 'bot',
+        botId: 'bot-2',
+        engine: 'mercury',
+        paused: false,
+        readiness: { state: 'ready' }
+      }
     ]
   },
   'bots.list': {

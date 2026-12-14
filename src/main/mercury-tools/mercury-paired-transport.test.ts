@@ -20,7 +20,10 @@ import { createAskAttachedSurfaceRoster } from '../fork-ask-question-tool/ask-at
 import { AskDb } from '../fork-ask-question-tool/ask-db'
 import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import { createAskWaitConcurrencyGate } from '../fork-ask-question-tool/ask-wait-concurrency-gate'
-import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
+import {
+  bindDurableDispatchOrigins,
+  type DurableDispatchOrigins
+} from '../mercury/__fixtures__/durable-dispatch-origins'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import type * as MercuryProfilesHost from '../mercury/mercury-profiles-host'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -95,8 +98,11 @@ describe('a paired phone driving a desktop-hosted Mercury supervisor', () => {
   let current: BotDefinition
   let writes: string[]
   let gateway: { call(name: string, args: unknown, turnId: string): Promise<unknown> }
+  let origins: DurableDispatchOrigins
 
   beforeEach(async () => {
+    origins = bindDurableDispatchOrigins()
+    cleanups.push(() => origins.close())
     const userDataPath = mkdtempSync(join(tmpdir(), 'mercury-paired-transport-'))
     cleanups.push(() => rmSync(userDataPath, { recursive: true, force: true }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture store carries the surface these RPCs read, as in the sibling WebSocket tests.
@@ -298,7 +304,7 @@ describe('a paired phone driving a desktop-hosted Mercury supervisor', () => {
   }
 
   /** Sends a message to the chat as `send` does, then admits its turn with the origin it was
-   *  marked with, taken once by the id the host dispatches it under, as the adapter does. */
+   *  marked with, claimed once by the id the host dispatches it under, as the adapter does. */
   async function sendTurn(
     send: (method: string, params: unknown) => Promise<unknown>,
     turnId: string
@@ -308,7 +314,7 @@ describe('a paired phone driving a desktop-hosted Mercury supervisor', () => {
       'agentSession.send',
       sendParams({ envelope: envelope({ sessionId: CHAT, clientOperationId }) })
     )
-    turns.admit(CHAT, turnId, mercuryDispatchOrigins.take(clientOperationId))
+    turns.admit(CHAT, turnId, origins.claim(CHAT, clientOperationId, 'hi'))
   }
 
   function proposeRename(name: string, turnId: string) {

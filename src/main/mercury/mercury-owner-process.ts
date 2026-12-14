@@ -83,7 +83,14 @@ export function mercuryOwnerEnvironment(
     LANG: 'en_US.UTF-8',
     NO_PROXY: '127.0.0.1,localhost',
     HERMES_RUST_BASE_URL: provider?.baseUrl ?? MERCURY_UNROUTED_PROVIDER_URL,
-    ...(provider ? { HERMES_RUST_API_KEY: provider.token, HERMES_RUST_MODEL: provider.model } : {})
+    ...(provider
+      ? {
+          HERMES_RUST_API_KEY: provider.token,
+          HERMES_RUST_MODEL: provider.model,
+          // an owner that meters calls sends each one only here, attributed; an older one ignores it
+          QUIRKY_SPEND_RELAY: provider.baseUrl
+        }
+      : {})
   }
 }
 

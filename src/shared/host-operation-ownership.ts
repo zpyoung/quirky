@@ -57,6 +57,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   mercuryChanges: 'host',
   mercuryLearning: 'host',
   mercuryProfiles: 'host',
+  mercurySpend: 'host',
   mobileRelay: 'host',
   mobileWeb: 'host',
   nativeChat: 'host',

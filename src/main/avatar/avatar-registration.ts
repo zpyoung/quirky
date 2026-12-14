@@ -48,6 +48,7 @@ import {
 } from './avatar-home'
 import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
+import { sendMercuryAvatarSeed } from './avatar-mercury-seed'
 import { createAvatarLiaisonMessenger } from './avatar-liaison-message'
 import { createWorkstreamAvatarRuleSource } from './avatar-liaison-rules'
 import { bindAvatarLaunch } from './avatar-launch-binding'
@@ -113,15 +114,17 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
   return {
     ensureHome: () => ensureAvatarHome(runtime, store.getProfileStorageDirectory()),
     mintSessionId: (agent) => createStructuredAgentSessionId(agent, randomUUID),
-    launch: async ({ home, sessionId, prompt, model, agent }) => {
+    launch: async ({ home, sessionId, prompt, model, agent, origin }) => {
       if (agent !== 'claude') {
+        // the seed goes out below under an id Quirky marked with who it is from
         const started = await launchStructuredHostChat(runtime, {
           agent,
           workspaceKey: home.workspaceKey,
           sessionId,
-          prompt
+          prompt: ''
         })
         await nameAvatarChat(sessionId)
+        await sendMercuryAvatarSeed(runtime, sessionId, prompt, origin)
         return started
       }
       const launched = await launchHostChat(runtime, {
