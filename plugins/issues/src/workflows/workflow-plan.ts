@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { canonicalJson, planContent } from './plan-content.mjs'
 import { oneOffPipelineBlock, oneOffPipelineBlockReason } from './pipeline-selection'
 import type { PipelineDefinition, PipelineLibraryEntry } from './pipeline-selection'
 import { IssuesError } from '../issues-error'
@@ -67,24 +68,12 @@ export function isPlanFailure(plan: PinnedPlan | PlanFailure): plan is PlanFailu
   return 'failed' in plan
 }
 
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalJson).join(',')}]`
-  }
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(',')}}`
-  }
-  return JSON.stringify(value) ?? 'null'
-}
-
 function pipelineHash(entry: PipelineLibraryEntry): string {
   return sha256(canonicalJson(entry.definition))
 }
 
 function withHash(plan: Omit<PinnedPlan, 'hash'>): PinnedPlan {
-  const hashed = Object.entries(plan).filter(([key]) => key !== 'summary')
-  return { ...plan, hash: sha256(canonicalJson(Object.fromEntries(hashed))) }
+  return { ...plan, hash: sha256(planContent(plan)) }
 }
 
 const EMPTY_PLAN = {
@@ -308,12 +297,17 @@ export function pinnedDefinition(db: DatabaseSync, plan: PinnedPlan): PipelineDe
     plan.pipelineId !== null && plan.pipelineRev !== null
       ? db
           .prepare(
-            'SELECT definition_json FROM workflow_pipeline_snapshots WHERE pipeline_id = ? AND rev = ?'
+            'SELECT definition_json FROM workflow_pipeline_snapshots WHERE pipeline_id = ? AND rev = ? AND content_hash = ?'
           )
-          .get(plan.pipelineId, plan.pipelineRev)
+          .get(plan.pipelineId, plan.pipelineRev, plan.pipelineHash)
       : undefined
   const parsed: unknown = row ? JSON.parse(readText(row, 'definition_json')) : null
-  if (!isPipelineDefinition(parsed)) {
+  if (
+    !isPipelineDefinition(parsed) ||
+    parsed.id !== plan.pipelineId ||
+    sha256(canonicalJson(parsed)) !== plan.pipelineHash ||
+    sha256(planContent(plan)) !== plan.hash
+  ) {
     throw new IssuesError('not_found', 'The pinned pipeline definition is not stored')
   }
   return parsed

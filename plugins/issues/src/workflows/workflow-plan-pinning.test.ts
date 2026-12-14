@@ -52,6 +52,21 @@ async function setup() {
 }
 
 describe('prepare, then pin', () => {
+  it('rejects a stale plan hash or replaced snapshot before calling the provider', async () => {
+    const { h, prepare } = await setup()
+    const prepared = await prepare()
+    pin(h, prepared)
+    const plan = prepared.plan
+    if (isPlanFailure(plan)) {
+      throw new Error('expected a plan')
+    }
+    const db = h.store.connection()
+    expect(() => pinnedDefinition(db, { ...plan, repoId: 'another-repo' })).toThrow(/not stored/)
+    db.exec(`UPDATE workflow_pipeline_snapshots SET definition_json =
+      json_set(definition_json, '$.description', 'changed after review')`)
+    expect(() => pinnedDefinition(db, plan)).toThrow(/not stored/)
+  })
+
   it('writes nothing when the issue was edited between prepare and pin', async () => {
     const { h, issue, prepare } = await setup()
     const prepared = await prepare()

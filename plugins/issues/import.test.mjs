@@ -1,3 +1,4 @@
+import { seedHistory } from './import-workflow-fixture.mjs'
 import { reviewSetup } from './src/import/review.mjs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -115,25 +116,7 @@ test('preserves workflow history and conflicting files, isolates interrupted wor
   const files = join(source, 'workflows', 'project-p')
   mkdirSync(files, { recursive: true })
   writeFileSync(join(files, 'flow.yaml'), 'id: changed')
-  db.exec(`
-    INSERT INTO workflows(uid,project_key,slug,position,enabled,live_rev,armed_at,created_at,updated_at)
-      VALUES ('w','project:p','flow',0,1,1,10,10,10);
-    INSERT INTO workflow_revisions(workflow_uid,rev,status,yaml,definition_json,content_hash,source,author_json,created_at)
-      VALUES ('w',1,'live','id: flow','{}','${digest('id: flow')}','editor','{"kind":"human"}',10);
-    INSERT INTO workflow_runs(id,workflow_uid,workflow_rev,project_key,issue_uid,origin,claiming,state,started_by_json,created_at,updated_at)
-      VALUES ('r','w',1,'project:p','a','automatic',1,'launching','{"kind":"human"}',10,10);
-    INSERT INTO workflow_run_holds VALUES ('r','branch',NULL,10);
-    INSERT INTO workflow_offers(id,run_id,step_id,kind,workflow_rev,status,created_at) VALUES ('o','r','s','plan',1,'open',10);
-    INSERT INTO workflow_steps(run_id,step_id,kind,state,offer_id,approved_at,entered_at,updated_at) VALUES ('r','s','new_workstream','launching','o',10,10,10);
-    INSERT INTO workflow_step_attempts(run_id,step_id,attempt,started_at) VALUES ('r','s',1,10);
-    INSERT INTO workflow_events(id,project_key,issue_uid,run_id,workflow_uid,at,kind,actor_json,summary)
-      VALUES (72,'project:p','a','r','w',10,'opened','{"kind":"human"}','private text');
-    INSERT INTO workflow_branch_guards(run_id,repo_id,branch,status) VALUES ('r','repo','main','open');
-    INSERT INTO workflow_time_crossings VALUES ('w','a','stale',1,5,'met');
-    INSERT INTO workflow_pipeline_snapshots VALUES ('p',1,'hash','{}',10);
-    INSERT INTO workflow_change_log VALUES (15,'a','project:old',NULL,'{}','{}','[]',10);
-    UPDATE sqlite_sequence SET seq=100 WHERE name='workflow_change_log';
-    INSERT INTO issue_work_reservations VALUES ('a','workflow','r','{"kind":"human"}',10,NULL);`)
+  seedHistory(db)
   const { approval } = await setup({ profile })
   const result = await setup({ profile, action: 'apply', approval })
   assert.equal(result.review, 5)
@@ -163,6 +146,31 @@ test('preserves workflow history and conflicting files, isolates interrupted wor
     'id: changed'
   )
   live.close()
+})
+
+test('rejects a damaged approval or missing workflow dependency before activation', async (t) => {
+  for (const [sql, reason] of [
+    ["UPDATE workflow_revisions SET yaml='private text'", /Invalid workflow revision/],
+    [
+      "UPDATE workflow_pipeline_snapshots SET definition_json='{}'",
+      /Invalid workflow pipeline snapshot/
+    ],
+    ['UPDATE workflow_pipeline_snapshots SET rev=2', /Unresolved workflow pipeline snapshot/],
+    ["UPDATE workflow_offers SET plan_hash='different'", /Invalid workflow plan/],
+    [
+      "UPDATE workflow_steps SET plan_json=json_set(plan_json,'$.repoId','different')",
+      /Invalid workflow plan/
+    ],
+    ["UPDATE workflow_runs SET preapproved_plan_json='{}'", /Invalid workflow plan/],
+    ['UPDATE workflow_offers SET workflow_rev=2', /Unresolved reference/],
+    ["UPDATE workflow_step_attempts SET step_id='unknown'", /Unresolved reference/]
+  ]) {
+    const { profile, db, directory } = fixture(t)
+    seedHistory(db)
+    db.exec(sql)
+    await assert.rejects(setup({ profile }), reason)
+    assert.equal(receipt(directory), null)
+  }
 })
 
 for (const phase of [

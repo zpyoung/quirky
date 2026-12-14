@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { digest } from '../profile.mjs'
+import { canonicalJson, planContent } from '../workflows/plan-content.mjs'
 import { domainSchema, workflowSchema } from '../schema.mjs'
 
 const kinds = ['bug', 'task', 'test_gap', 'idea']
@@ -197,6 +199,20 @@ function checkRow(table, columns, row) {
   ) {
     throw new Error('Invalid label color')
   }
+  if (table === 'workflow_revisions' && (row.rev < 1 || digest(row.yaml) !== row.content_hash)) {
+    throw new Error('Invalid workflow revision')
+  }
+  if (table === 'workflow_pipeline_snapshots') {
+    const definition = JSON.parse(row.definition_json)
+    if (
+      row.rev < 1 ||
+      definition?.id !== row.pipeline_id ||
+      !Array.isArray(definition.stages) ||
+      digest(canonicalJson(definition)) !== row.content_hash
+    ) {
+      throw new Error('Invalid workflow pipeline snapshot')
+    }
+  }
   if (table === 'relations' && !['blocks', 'related', 'duplicate_of'].includes(row.kind)) {
     throw new Error('Invalid relation')
   }
@@ -322,6 +338,11 @@ const brokenReferences = [
   `SELECT 1 FROM workflow_runs r LEFT JOIN workflows w ON w.uid=r.workflow_uid AND w.project_key=r.project_key
     LEFT JOIN workflow_revisions v ON v.workflow_uid=w.uid AND v.rev=r.workflow_rev
     LEFT JOIN issues i ON i.uid=r.issue_uid AND i.project_key=r.project_key WHERE i.uid IS NULL OR v.rev IS NULL`,
+  `SELECT 1 FROM workflow_offers o JOIN workflow_runs r ON r.id=o.run_id
+    LEFT JOIN workflow_steps s ON s.run_id=o.run_id AND s.step_id=o.step_id
+    WHERE s.step_id IS NULL OR r.workflow_rev<>o.workflow_rev OR o.kind NOT IN ('wait','start-work')
+      OR (o.kind='wait')<>(o.plan_json IS NULL) OR (o.plan_json IS NULL)<>(o.plan_hash IS NULL)`,
+  'SELECT 1 FROM workflow_step_attempts a LEFT JOIN workflow_steps s USING(run_id,step_id) WHERE s.step_id IS NULL',
   'SELECT 1 FROM workflow_steps s LEFT JOIN workflow_offers o ON s.offer_id=o.id AND s.run_id=o.run_id AND s.step_id=o.step_id WHERE s.offer_id IS NOT NULL AND o.id IS NULL',
   'SELECT 1 FROM workflow_time_crossings t JOIN issues i ON i.uid=t.issue_uid LEFT JOIN workflows w ON w.uid=t.workflow_uid AND w.project_key=i.project_key WHERE w.uid IS NULL',
   "SELECT 1 FROM issue_work_reservations r LEFT JOIN workflow_runs w ON w.id=r.holder_ref AND w.issue_uid=r.issue_uid WHERE r.holder='workflow' AND w.id IS NULL",
@@ -332,6 +353,40 @@ const brokenReferences = [
   `SELECT 1 FROM workflow_change_log c LEFT JOIN project_key_aliases a ON c.project_key=a.old_key
     LEFT JOIN issues i ON i.uid=c.issue_uid AND i.project_key=coalesce(a.project_key,c.project_key) WHERE i.uid IS NULL`
 ]
+
+// Validate historical approvals without consulting a live provider. Use indexed lookups
+// so the number of old plans does not determine the amount of memory needed.
+function checkPlans(db) {
+  const snapshot = db.prepare(
+    'SELECT 1 FROM workflow_pipeline_snapshots WHERE pipeline_id=? AND rev=? AND content_hash=?'
+  )
+  const plans = db.prepare(`
+    SELECT plan_json, plan_hash FROM workflow_offers WHERE plan_json IS NOT NULL
+    UNION ALL SELECT plan_json,NULL FROM workflow_steps WHERE plan_json IS NOT NULL
+    UNION ALL SELECT preapproved_plan_json,NULL FROM workflow_runs WHERE preapproved_plan_json IS NOT NULL`)
+  for (const row of plans.iterate()) {
+    const plan = JSON.parse(row.plan_json)
+    if (
+      !record(plan) ||
+      digest(planContent(plan)) !== plan.hash ||
+      (row.plan_hash !== null && plan.hash !== row.plan_hash)
+    ) {
+      throw new Error('Invalid workflow plan')
+    }
+    const { pipelineId, pipelineRev, pipelineHash } = plan
+    if (pipelineId === null && pipelineRev === null && pipelineHash === null) {
+      continue
+    }
+    if (
+      typeof pipelineId !== 'string' ||
+      !Number.isSafeInteger(pipelineRev) ||
+      typeof pipelineHash !== 'string' ||
+      !snapshot.get(pipelineId, pipelineRev, pipelineHash)
+    ) {
+      throw new Error('Unresolved workflow pipeline snapshot')
+    }
+  }
+}
 
 export function checkReferences(db, tables) {
   const revision = db.prepare("SELECT value FROM meta WHERE key='revision'").get()?.value
@@ -357,6 +412,7 @@ export function checkReferences(db, tables) {
      UNION ALL SELECT uid,project_key,prefix||'-D'||number FROM decisions JOIN projects USING(project_key);
     CREATE INDEX temp.subject_uid ON subjects(uid);
     CREATE INDEX temp.subject_ref ON subjects(project_key,ref COLLATE NOCASE);`)
+  checkPlans(db)
   for (const query of brokenReferences) {
     if (db.prepare(`${query} LIMIT 1`).get()) {
       throw new Error('Unresolved reference or collision')
