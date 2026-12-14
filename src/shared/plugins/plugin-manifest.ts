@@ -88,6 +88,7 @@ const eventContributionSchema = z.object({
 
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
+  ['tools', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],
@@ -159,6 +160,7 @@ const pluginManifestObject = z.object({
   profileSetup: z.literal('setup.mjs').optional(),
   contributes: z
     .object({
+      tools: pluginCommandIdSchema.optional(),
       chatWorkflows: z.array(chatContribution).min(1).max(8).optional(),
       slots: z.array(nativeSlot).max(16).optional(),
       jobs: z
@@ -276,6 +278,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       jobs ||
       calls ||
       exportsList ||
+      manifest.contributes.tools ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
       manifest.profileSetup ||
@@ -338,6 +341,23 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     ) {
       reject('Invalid scoped request declaration')
     }
+  }
+  const tools = manifest.contributes.tools
+  if (
+    tools &&
+    (!has('projects:read') ||
+      manifest.requires?.tools !== 1 ||
+      manifest.requires.invocation !== 1 ||
+      manifest.requires.projects !== 1 ||
+      manifest.requires.commands !== 1 ||
+      manifest.contributes.slots?.some((slot) => slot.command === tools) ||
+      !commands.some((c) => c.id === tools && !c.action) ||
+      keybindings.some((binding) => binding.command === tools) ||
+      jobs?.some((j) => j.command === tools) ||
+      panelCommands?.some((c) => c.id === tools) ||
+      exportsList?.some((e) => e.command === tools))
+  ) {
+    reject('Tool catalogs require a separate scoped worker command')
   }
   const slotIds = new Set<string>()
   for (const s of manifest.contributes.slots ?? []) {

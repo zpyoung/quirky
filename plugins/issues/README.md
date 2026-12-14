@@ -102,3 +102,20 @@ After an ambiguous failure, repeat the same approval to query `operations.get@1`
 A missing receipt keeps the reservation. Never start again under a different operation ID
 while the provider outcome remains uncertain. The packaged test uses fixture providers
 pending the integration checks in #1058 and #1059.
+
+## Project tools
+
+After setup and plugin approval, discover schemas and the agent skill from the
+active release. Use the stable project or folder key granted by the owning host.
+
+```sh
+quirky plugin tools quirky.issues --project project:p1 --json
+quirky plugin call quirky.issues list --project project:p1 --input '{"readyOnly":true}' --json
+quirky plugin call quirky.issues create --project project:p1 --input '{"kind":"bug","title":"Tab loses focus"}'
+quirky plugin call quirky.issues workflow_runs_list --project project:p1
+quirky plugin mcp quirky.issues --project project:p1
+```
+
+The last command serves MCP over standard input and output. Tool inputs omit the
+project selector. The host binds the selected project and caller for each request.
+Approving a draft, starting external work and reviewing rules require owner review.

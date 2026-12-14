@@ -1,3 +1,4 @@
+import { listTools, callTool, serveTools } from './plugin-tools'
 import { pluginChat } from './plugin-chat'
 import { resolve } from 'node:path'
 import type {
@@ -147,6 +148,9 @@ function change(
 }
 
 export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
+  'plugin tools': listTools,
+  'plugin call': callTool,
+  'plugin mcp': serveTools,
   'plugin chat': pluginChat,
   'plugin create': async ({ cwd, flags, json }) => {
     const path = await createPlugin(

@@ -764,6 +764,7 @@ import {
   PluginRestartServiceParams,
   PluginSetEnabledParams,
   PluginSetSecretParams,
+  PluginToolsParams,
   PluginsPanelActionParams
 } from './plugins-params'
 import {
@@ -1805,6 +1806,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.restartService': PluginRestartServiceParams,
   'plugins.setEnabled': PluginSetEnabledParams,
   'plugins.setSecret': PluginSetSecretParams,
+  'plugins.tools': PluginToolsParams,
   'plugins.workflowCatalog': null,
   'plugins.workflowChanges': null,
   'plugins.workflowPreferences': WorkflowPreferencesParams,

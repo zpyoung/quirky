@@ -122,6 +122,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: '--id <consultId>       The consult id the started or pending line printed',
     'chunk-ms': '--chunk-ms <ms>        How long to wait for replies before printing pending'
   },
+  'plugin call': {
+    project: '--project <key>       Granted project or folder key',
+    input: '--input <json>        JSON object matching the tool schema'
+  },
+  'plugin tools': { project: '--project <key>       Granted project or folder key' },
+  'plugin mcp': { project: '--project <key>       Granted project or folder key' },
   'plugin chat': { file: '--file <path>      Input file in the chat scratch directory' },
   'review show': { host: REVIEW_HOST_HELP },
   'review checks': { host: REVIEW_HOST_HELP },

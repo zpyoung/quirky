@@ -83,6 +83,7 @@ export type PluginListEntry = {
   needsReconsent: boolean
   error?: string
   pluginApi?: 1 | 2
+  tools?: string
   mobileReadable?: boolean
   isDev: boolean
   generation?: string
@@ -250,6 +251,9 @@ export async function buildPluginList(
                 (c) => c.access === 'read'
               )
             }
+          : {}),
+        ...(activation === 'approved' && plugin.manifest.contributes.tools
+          ? { tools: plugin.manifest.contributes.tools }
           : {}),
         revision: plugin.revision,
         previousRevision: plugin.previousRevision,

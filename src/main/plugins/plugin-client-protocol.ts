@@ -32,6 +32,7 @@ export function peerCatalog(rows: PluginListEntry[], context: RpcContext): Plugi
     return {
       ...row,
       panels,
+      tools: restricted ? undefined : row.tools,
       commands: restricted ? [] : row.commands,
       slots: legacy ? undefined : row.slots,
       developmentFolder: undefined,
