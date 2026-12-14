@@ -14,7 +14,8 @@
     "commands": 1,
     "projects": 1,
     "profile": 1,
-    "invocation": 1
+    "invocation": 1,
+    "requests": 1
   },
   "capabilities": [
     {
@@ -22,6 +23,12 @@
     },
     {
       "kind": "profile:own"
+    },
+    {
+      "kind": "requests:verify"
+    },
+    {
+      "kind": "requests:send"
     }
   ],
   "contributes": {
@@ -117,6 +124,165 @@
       {
         "id": "decision.update",
         "title": "Update decision"
+      },
+      {
+        "id": "approval.list",
+        "title": "Review pending actions"
+      },
+      {
+        "id": "approval.decide",
+        "title": "Approve or refuse an action"
+      },
+      {
+        "id": "start.plan",
+        "title": "Plan issue work"
+      },
+      {
+        "id": "start.approve",
+        "title": "Approve or reconcile a work start"
+      },
+      {
+        "id": "pipeline.list",
+        "title": "Choose a pipeline"
+      }
+    ],
+    "provides": [
+      {
+        "name": "lookup",
+        "version": 1,
+        "handler": "export.lookup",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker"
+        ]
+      },
+      {
+        "name": "search",
+        "version": 1,
+        "handler": "export.search",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker"
+        ]
+      },
+      {
+        "name": "changes",
+        "version": 1,
+        "handler": "export.changes",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker"
+        ]
+      },
+      {
+        "name": "propose",
+        "version": 1,
+        "handler": "export.propose",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker",
+          "lab.follow-ups"
+        ]
+      },
+      {
+        "name": "outcome",
+        "version": 1,
+        "handler": "export.outcome",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker",
+          "lab.follow-ups"
+        ]
+      },
+      {
+        "name": "link",
+        "version": 1,
+        "handler": "export.link",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker"
+        ]
+      },
+      {
+        "name": "reserve",
+        "version": 1,
+        "handler": "export.reserve",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker"
+        ]
+      },
+      {
+        "name": "commit",
+        "version": 1,
+        "handler": "export.commit",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker"
+        ]
+      },
+      {
+        "name": "release",
+        "version": 1,
+        "handler": "export.release",
+        "consumers": [
+          "quirky.workstreams",
+          "quirky.pipelines",
+          "quirky.consult",
+          "quirky.automations",
+          "quirky.tracker"
+        ]
+      }
+    ],
+    "requests": [
+      {
+        "pluginKey": "quirky.workstreams",
+        "version": 1,
+        "name": "work.create"
+      },
+      {
+        "pluginKey": "quirky.workstreams",
+        "version": 1,
+        "name": "operations.get"
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 1,
+        "name": "definitions.list"
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 1,
+        "name": "runs.start"
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 1,
+        "name": "operations.get"
       }
     ]
   }

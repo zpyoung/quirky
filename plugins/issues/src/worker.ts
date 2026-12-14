@@ -1,3 +1,6 @@
+import { runWorkCommand } from './work-intents'
+import { installExchange, readExchange } from './issue-exchange'
+import { proposeChange, review } from './issue-approvals'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import type { IssueActor } from './issue-types'
 import { IssueStore } from './issue-store'
@@ -46,11 +49,18 @@ const actions: Record<string, Action> = {
 
 let disposed = false
 
-async function invoke(context: Context, action: Action, input: unknown) {
+const starts = ['start.plan', 'start.approve', 'pipeline.list']
+const reads = ['lookup', 'search', 'changes']
+const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
+const reviews = ['approval.list', 'approval.decide']
+async function invoke(context: Context, id: string, input: unknown) {
+  const method = id.startsWith('export.') ? id.slice('export.'.length) : null
   const caller = context.invocation
   if (
     !caller ||
-    !['desktop', 'local-cli'].includes(caller.kind) ||
+    (method
+      ? caller.kind !== 'plugin' || caller.projectKeys.length !== 1 || !caller.authority
+      : !['desktop', 'local-cli'].includes(caller.kind)) ||
     !caller.projectKeys.length ||
     disposed
   ) {
@@ -75,6 +85,23 @@ async function invoke(context: Context, action: Action, input: unknown) {
     }
   })
   try {
+    installExchange(store.connection())
+    if (method) {
+      const key = caller.projectKeys[0]
+      if (!key || !approved.has(key) || !caller.authority) {
+        throw new Error('scope_denied')
+      }
+      const value = reads.includes(method)
+        ? readExchange(store.connection(), key, method, input)
+        : proposeChange(store, key, caller.subject, caller.authority, method, input)
+      return { ok: true, value }
+    }
+    if (starts.includes(id)) {
+      return { ok: true, value: await runWorkCommand(store, context, catalog, approved, id, input) }
+    }
+    if (reviews.includes(id)) {
+      return { ok: true, value: await review(store, context, approved, catalog, id, input) }
+    }
     const service = new IssuesService({
       db: store,
       catalog: () => catalog,
@@ -82,11 +109,11 @@ async function invoke(context: Context, action: Action, input: unknown) {
     })
     const actor: IssueActor =
       caller.kind === 'desktop' ? { kind: 'human' } : { kind: 'unknown-agent' }
-    const result = await action(service, input, actor)
+    const result = await actions[id](service, input, actor)
     return { ok: true, value: result ?? null }
   } catch (error) {
     if (error instanceof IssuesError) {
-      return { ok: false, code: error.code, message: error.message, details: error.details }
+      return { ok: false, code: error.code, message: error.message, details: error.details ?? null }
     }
     throw error
   } finally {
@@ -96,8 +123,13 @@ async function invoke(context: Context, action: Action, input: unknown) {
 
 export default definePlugin({
   prepare(registry) {
-    for (const [id, action] of Object.entries(actions)) {
-      registry.command(id, (context, input) => invoke(context, action, input))
+    for (const id of [
+      ...Object.keys(actions),
+      ...reviews,
+      ...starts,
+      ...[...reads, ...requests].map((name) => `export.${name}`)
+    ]) {
+      registry.command(id, (context, input) => invoke(context, id, input))
     }
   },
   dispose() {

@@ -20,7 +20,7 @@ test('packed setup and worker run independently across invocations and reloads',
       catalog: async () => ({
         approved: [project],
         projects: [{ id: 'p1', displayName: 'Quirky', sourceRepoIds: ['repo'] }],
-        worktrees: [],
+        worktrees: [{ id: 't1', repoId: 'repo', projectId: 'p1' }],
         repos: [],
         folders: [],
         groups: [],
@@ -36,7 +36,10 @@ test('packed setup and worker run independently across invocations and reloads',
     invocation: { kind: 'desktop', subject: 'owner', projectKeys: [project] }
   }
   const url = pathToFileURL(join(path, manifest.main))
-  const commands = manifest.contributes.commands.map((c) => c.id)
+  const commands = [
+    ...manifest.contributes.commands.map((c) => c.id),
+    ...manifest.contributes.provides.map((p) => p.handler)
+  ]
   const { default: plugin } = await import(url.href)
   const invoke = await preparePlugin(plugin, commands)
   await assert.rejects(invoke('list', context, { target }), /setup required/)
@@ -84,10 +87,182 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal(result.value.issue.filedBy.kind, 'unknown-agent')
   const ref = { target, id: 'QRK-1' }
   await invoke('comment', agent, { ...ref, body: 'Investigating' })
+  const authority = 'a'.repeat(64)
+  const consumer = {
+    ...context,
+    invocation: { kind: 'plugin', subject: 'quirky.workstreams', authority, projectKeys: [project] }
+  }
+  const owner = {
+    ...context,
+    requests: {
+      verify: async (claim) => claim.authority === authority && claim.projectKey === project
+    }
+  }
+  const send = (method, input, from = consumer) => invoke(`export.${method}`, from, input)
+  const decide = (proposal, approve = true, from = owner) =>
+    invoke('approval.decide', from, { projectKey: project, approve, digest: proposal.value.digest })
+  const lookup = await send('lookup', { id: 'QRK-1' })
+  assert.equal(lookup.value.uid, filed.value.issue.uid)
+  const search = await send('search', { text: 'query', limit: 1 })
+  assert.equal(search.value.items[0].uid, result.value.issue.uid)
+  const first = await send('changes', { limit: 1 })
+  const more = await send('changes', { cursor: first.value.cursor })
+  assert.ok(more.value.items.length >= 3)
+  assert.notEqual(first.value.items[0].eventId, more.value.items[0].eventId)
+  await assert.rejects(send('search', {}, context), /scope_denied/)
+  const draft = {
+    operationId: 'file-1',
+    draft: { title: 'Record all receipt details', description: 'Check across restart' }
+  }
+  const proposal = await send('propose', draft)
+  assert.equal(proposal.value.status, 'pending')
+  assert.deepEqual(await send('propose', draft), proposal)
+  assert.equal(
+    (await send('propose', { ...draft, draft: { ...draft.draft, title: 'Replaced' } })).code,
+    'conflict'
+  )
+  await assert.rejects(decide(proposal, true, agent), /scope_denied/)
+  await assert.rejects(
+    decide(proposal, true, { ...owner, requests: { verify: async () => false } }),
+    /scope_denied/
+  )
+  const queue = await invoke('approval.list', owner, { projectKey: project })
+  assert.equal(queue.value[0].payload.draft.title, draft.draft.title)
+  const approved = await decide(proposal)
+  assert.equal(approved.value.result.issue.id, 'QRK-3')
+  assert.deepEqual(await decide(proposal), approved)
+  assert.deepEqual(await send('outcome', { operationId: 'file-1' }), approved)
+  const denied = await send('propose', { ...draft, operationId: 'file-2' })
+  assert.equal((await decide(denied, false)).value.status, 'refused')
+  const subject = { uid: result.value.issue.uid, revision: result.value.issue.revision }
+  const link = await send('link', {
+    ...subject,
+    reference: 'workstream:old',
+    operationId: 'link-1'
+  })
+  assert.equal((await decide(link)).value.result.reference, 'workstream:old')
+  const reserve = async (operationId) => decide(await send('reserve', { ...subject, operationId }))
+  const held = await reserve('reserve-1')
+  assert.equal((await reserve('reserve-2')).code, 'conflict')
+  const release = await send('release', {
+    ...subject,
+    operationId: 'release-1',
+    reservationId: held.value.result.reservationId
+  })
+  assert.equal((await decide(release)).value.status, 'applied')
+  const reservation = await reserve('reserve-3')
+  const commit = await send('commit', {
+    ...subject,
+    operationId: 'commit-1',
+    reservationId: reservation.value.result.reservationId,
+    reference: 'workstream:new'
+  })
+  const started = await decide(commit)
+  assert.equal(started.value.result.reference, 'workstream:new')
+  assert.deepEqual(await decide(commit), started)
+  const worked = await invoke('show', context, { target, id: 'QRK-2' })
+  assert.equal(worked.value.issue.status, 'in_progress')
+  assert.equal(worked.value.issue.linkedWork.length, 2)
+  const stale = await send('link', {
+    ...subject,
+    reference: 'workstream:conflict',
+    operationId: 'link-2'
+  })
+  assert.equal(stale.code, 'conflict')
+  const definition = { id: 'build', revision: 4, digest: '1'.repeat(64) }
+  const providerResults = new Map()
+  const calls = []
+  const providers = {
+    ...context,
+    requests: {
+      send: async ({ pluginKey, name, input, projectKey }) => {
+        assert.equal(projectKey, project)
+        calls.push(name)
+        if (name === 'definitions.list') {
+          return {
+            available: true,
+            result: { items: [{ ...definition, title: 'Build' }], cursor: null }
+          }
+        }
+        const { operationId } = input
+        if (name === 'operations.get') {
+          return { available: true, result: providerResults.get(operationId) }
+        }
+        if (pluginKey === 'quirky.pipelines') {
+          assert.deepEqual(input.definition, definition)
+        }
+        assert.equal(input.tracker.namespace, 'quirky.issues')
+        assert.equal(input.workspace, 'worktree:t1')
+        assert.equal(providerResults.has(operationId), false)
+        const outcome = { status: 'committed', operationId, reference: `run:${operationId}` }
+        providerResults.set(operationId, outcome)
+        if (name === 'work.create') {
+          throw new Error('reply lost')
+        }
+        return { available: true, result: outcome }
+      }
+    }
+  }
+  const disabled = {
+    ...context,
+    requests: { send: async () => ({ available: false, reason: 'not_enabled' }) }
+  }
+  const planStart = async (operationId, issue, provider = 'quirky.workstreams') => {
+    const plan = await invoke('start.plan', providers, {
+      provider,
+      operationId,
+      projectKey: project,
+      uid: issue.uid,
+      revision: issue.revision,
+      workspace: 'worktree:t1',
+      ...(provider === 'quirky.pipelines' ? { definition } : {})
+    })
+    return { projectKey: project, digest: plan.value.digest }
+  }
+  const plan = await planStart('work-1', approved.value.result.issue)
+  const uncertain = await invoke('start.approve', providers, plan)
+  assert.equal(uncertain.value.status, 'uncertain')
+  const blocked = await planStart('work-2', approved.value.result.issue)
+  assert.equal((await invoke('start.approve', providers, blocked)).code, 'conflict')
+  const missing = await invoke('start.approve', disabled, plan)
+  assert.equal(missing.value.status, 'uncertain')
+  assert.equal(missing.value.reason, 'not_enabled')
+  const recovered = await invoke('start.approve', providers, plan)
+  assert.equal(recovered.value.reference, 'run:work-1')
+  assert.deepEqual(await invoke('start.approve', providers, plan), recovered)
+  assert.deepEqual(calls, ['work.create', 'operations.get'])
+  assert.equal(
+    (await invoke('pipeline.list', disabled, { projectKey: project })).value.reason,
+    'not_enabled'
+  )
+  const selectable = await invoke('pipeline.list', providers, { projectKey: project })
+  assert.equal(selectable.value.items[0].revision, 4)
+  const task = await invoke('create', context, {
+    target,
+    kind: 'task',
+    title: 'Prepare the archived build',
+    status: 'todo'
+  })
+  const absent = await planStart('build-off', task.value.issue, 'quirky.pipelines')
+  assert.equal((await invoke('start.approve', disabled, absent)).value.status, 'refused')
+  const live = await planStart('build-on', task.value.issue, 'quirky.pipelines')
+  const startedPipeline = await invoke('start.approve', providers, live)
+  assert.equal(startedPipeline.value.reference, 'run:build-on')
+  assert.equal(calls.filter((name) => name === 'runs.start').length, 1)
+  const expired = await send('propose', { ...draft, operationId: 'file-expired' })
+  const now = Date.now
+  try {
+    Date.now = () => expired.value.expiresAt
+    assert.equal((await decide(expired)).code, 'conflict')
+    assert.equal((await send('outcome', { operationId: 'file-expired' })).value.status, 'expired')
+  } finally {
+    Date.now = now
+  }
   plugin.dispose()
   await assert.rejects(invoke('show', context, ref), /scope_denied/)
   const { default: reloaded } = await import(`${url.href}?generation=next`)
   const next = await preparePlugin(reloaded, commands)
+  assert.deepEqual(await next('export.outcome', consumer, { operationId: 'commit-1' }), started)
   const detail = await next('show', context, ref)
   assert.equal(detail.value.activity.at(-1).body, 'Investigating')
   assert.equal(detail.value.issue.status, 'in_progress')

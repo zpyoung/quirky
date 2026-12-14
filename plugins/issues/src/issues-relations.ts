@@ -99,6 +99,8 @@ export function removeRelation(
 
 export function linkKeyFor(work: IssueLinkedWork): string {
   switch (work.kind) {
+    case 'external':
+      return JSON.stringify([work.kind, work.provider, work.reference])
     case 'worktree':
       return `worktree:${work.worktreeId}`
     case 'pr':
