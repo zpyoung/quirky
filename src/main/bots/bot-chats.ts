@@ -40,7 +40,7 @@ import {
 } from './bot-delivery-charge'
 import { runBotToolFree } from './bot-tool-free-run'
 import { newBotChatSeed } from './bot-chat-seed'
-import { prepareTriggerChat, triggerChat } from './bot-chat-routing'
+import { linkItemChat, prepareTriggerChat, triggerChat } from './bot-chat-routing'
 import { botSessionRole } from './bot-session-role'
 import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
 import type { BotChatLauncher } from './bot-chat-launcher-port'
@@ -419,7 +419,7 @@ export class BotChats {
       return dropped(fence?.isCurrent() === false ? 'review-fence' : 'superseded')
     }
     if (trigger.kind === 'pull-request' && trigger.itemId !== undefined) {
-      this.linkItemChat(trigger.itemId, started.id)
+      linkItemChat(this.store, trigger.itemId, started.id, this.now())
     }
     return {
       kind: 'delivered',
@@ -430,14 +430,6 @@ export class BotChats {
           ? null
           : (attempt?.operationId ?? null),
       charge
-    }
-  }
-
-  /** Points a PR item at the chat that follows it, so its later events wake the same chat. */
-  private linkItemChat(itemId: string, chatId: string): void {
-    const item = this.store.getItem(itemId)
-    if (item !== null && item.chatId !== chatId) {
-      this.store.saveItem({ ...item, chatId, updatedAt: this.now() })
     }
   }
 

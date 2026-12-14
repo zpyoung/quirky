@@ -25,7 +25,6 @@ export class BotRuntime extends BotWorkflowChats {
   /** Durable assignments, told about each worker a bot launches; bound by the registration. */
   assignments: BotWorkerLinks | null = null
   private readonly deleting = new Set<string>()
-  private readonly closeListeners = new Set<(item: BotItem) => void>()
   private gatedBotRecords: boolean | null = null
   private purging: Promise<void> | undefined
 
@@ -219,13 +218,7 @@ export class BotRuntime extends BotWorkflowChats {
       }
     }
     this.deps.avatar.cancelAsks([item.id])
-    for (const listener of this.closeListeners) {
-      try {
-        listener(closed)
-      } catch (error) {
-        this.warn('an item-closed listener failed', { error: errorText(error) })
-      }
-    }
+    this.itemClosed(closed)
     const bot = this.deps.store.getBot(item.botId)
     if (bot === null) {
       return { item: closed, journal: null }
@@ -234,14 +227,6 @@ export class BotRuntime extends BotWorkflowChats {
     this.deps.store.addActivity(item.id, 'journal', journal)
     this.deps.avatar.logUpdate(bot.id, { event: 'item-closed', itemId: item.id, line: journal })
     return { item: closed, journal }
-  }
-
-  /** Told once for each item `closeItem` closes. */
-  onItemClosed(listener: (item: BotItem) => void): () => void {
-    this.closeListeners.add(listener)
-    return () => {
-      this.closeListeners.delete(listener)
-    }
   }
 
   protected override async queueOverflowed(trigger: BotTrigger): Promise<void> {

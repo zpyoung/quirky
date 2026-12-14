@@ -5,7 +5,7 @@ import {
 } from '../../shared/bots/bot-types'
 import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats } from './bot-chats'
+import { BotChats, errorText } from './bot-chats'
 import type { BotDeliverOutcome, BotDeliveryAttempt } from './bot-delivery-attempt'
 import { botChatAgent } from './bot-mercury-admission'
 import type { BotTrigger } from './bot-trigger-queue'
@@ -14,6 +14,26 @@ const ALREADY_DELIVERED = 'workflow-delivered'
 
 /** The bot chats plus the delivery of items a workflow hands to a bot. */
 export class BotWorkflowChats extends BotChats {
+  private readonly closeListeners = new Set<(item: BotItem) => void>()
+
+  /** Told once for each item `closeItem` closes. */
+  onItemClosed(listener: (item: BotItem) => void): () => void {
+    this.closeListeners.add(listener)
+    return () => {
+      this.closeListeners.delete(listener)
+    }
+  }
+
+  protected itemClosed(closed: BotItem): void {
+    for (const listener of this.closeListeners) {
+      try {
+        listener(closed)
+      } catch (error) {
+        this.warn('an item-closed listener failed', { error: errorText(error) })
+      }
+    }
+  }
+
   findItemsByExternalKey(externalKey: string): BotItem[] {
     return this.deps.store.workflow.findByExternalKey(externalKey)
   }
