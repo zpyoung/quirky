@@ -53,7 +53,6 @@ export const PLUGIN_COMMAND_SPECS = [
   command('track', 'Request review of signed branch updates for a pinned Git install', 'key'),
   command('update', 'Check a signed release and resume tracking', 'key'),
   command('untrack', 'Return to pinned content review', 'key'),
-  command('proposals', 'Review pending Issue drafts and operation digests', 'key'),
   command('status', 'Show the current plugin revision', 'key'),
   command('pause', 'Pin the current development build', 'key'),
   command('resume', 'Follow the latest completed development build', 'key'),

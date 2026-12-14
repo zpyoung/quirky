@@ -270,8 +270,6 @@ export async function startPluginWorker(
                   'profile.directory',
                   'records.get',
                   'records.list',
-                  'issues.list',
-                  'issues.proposal',
                   'agents.completed',
                   'agents.inspect',
                   'pipelines.runs.get',

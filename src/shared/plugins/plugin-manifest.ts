@@ -103,7 +103,6 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['jobs', 1],
   ['schedules', 1],
   ['agents', 1],
-  ['issues', 1],
   ['requests', 1],
   ['plugins', 1]
 ])
@@ -111,9 +110,9 @@ export const PLUGIN_V2_CONTRACTS = new Map([
 const slotTitle = z.string().trim().min(1).max(64)
 const nativeSlot = z.strictObject({
   id: pluginCommandIdSchema,
-  location: z.enum(['workspace', 'issue', 'status', 'settings']),
+  location: z.enum(['workspace', 'status', 'settings']),
   icon: z.enum(['history', 'list', 'check', 'settings', 'clock']),
-  when: z.enum(['always', 'workspace', 'folder', 'worktree', 'issue']),
+  when: z.enum(['always', 'workspace', 'folder', 'worktree']),
   title: slotTitle,
   translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
   command: pluginCommandIdSchema
@@ -373,8 +372,6 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.requires.commands !== 1 ||
       !commands.some((c) => c.id === s.command) ||
       jobs?.some((j) => j.command === s.command) ||
-      (s.location === 'issue' && (!has('issues:read') || s.when !== 'issue')) ||
-      (s.location !== 'issue' && s.when === 'issue') ||
       (s.location === 'settings' && s.when !== 'always')
     ) {
       reject(`Invalid slot or conflicting slot ID: ${s.id}`)

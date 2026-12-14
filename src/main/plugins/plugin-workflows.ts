@@ -9,12 +9,7 @@ import {
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
-import {
-  proposalSchema,
-  type Proposal,
-  type Completion,
-  workflowKey
-} from '../../shared/plugins/plugin-workflows'
+import { type Completion, workflowKey } from '../../shared/plugins/plugin-workflows'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { jobClaim, operationDigest, type WorkflowIdentity } from './plugin-workflow-store'
 import { PluginWorkflowClient } from './plugin-workflow-client'
@@ -24,11 +19,6 @@ export type WorkflowPorts = {
   inspect: (project: string, session: string) => Promise<unknown>
   start: (project: string, source: string, prompt: string, check: () => void) => Promise<unknown>
   message: (project: string, session: string, prompt: string, check: () => void) => Promise<unknown>
-  issues: (project: string, limit: number) => Promise<{ id: string; title: string }[]>
-  issueTarget: (
-    project: string
-  ) => Promise<{ workspace: string; projectKeys: string[]; baseRevision: number }>
-  create: (project: string, proposal: Proposal, check: () => void) => Promise<string>
 }
 type Active = {
   identity: WorkflowIdentity
@@ -72,7 +62,6 @@ export class PluginWorkflows {
       ),
       projectId,
       pluginKey,
-      codeRevision: plugin.revision ?? generation,
       scope: operationDigest([
         plugin.grantKey ?? plugin.dataNamespace ?? 'installed',
         pluginKey,
@@ -148,7 +137,7 @@ export class PluginWorkflows {
         !(
           manifest.contributes.exports?.length ||
           Object.keys(manifest.requires ?? {}).some((c) =>
-            ['jobs', 'records', 'agents', 'issues', 'plugins', 'projects', 'profile'].includes(c)
+            ['jobs', 'records', 'agents', 'plugins', 'projects', 'profile'].includes(c)
           )
         )
       ) {
@@ -329,16 +318,6 @@ export class PluginWorkflows {
             cursor: offset + items.length < list.length ? items.at(-1)?.cursor : null
           }
         }
-        case 'issues.proposeChange': {
-          if (!this.ports) {
-            throw new Error('unsupported_contract')
-          }
-          const target = await this.ports.issueTarget(project)
-          check()
-          return call(method, { ...args, ...target })
-        }
-        case 'issues.list':
-          return this.ports?.issues(project, z.number().parse(args.limit))
         case 'agents.inspect':
         case 'agents.message':
           if (!(await call('owned', { session: args.session }))) {
@@ -414,38 +393,6 @@ export class PluginWorkflows {
     const value = await readPluginExport(plugin, project, item, input, this.ensure, this.invoke)
     this.require(target, plugin.generation)
     return value
-  }
-  async proposals(key: string, generation: string) {
-    const { identity } = this.require(key, generation)
-    return z.array(proposalSchema).parse(await this.db.call(identity, 'proposals', {}))
-  }
-  async decide(
-    key: string,
-    generation: string,
-    request: { operationId: string; digest: string; approve: boolean }
-  ) {
-    const active = this.require(key, generation)
-    if (
-      !this.ports ||
-      !active.plugin.manifest.capabilities.some((c) => c.kind === 'issues:propose')
-    ) {
-      throw new Error('scope_denied')
-    }
-    const check = () => {
-      this.require(key, generation)
-    }
-    const { operationId, digest, approve } = request
-    const proposal = proposalSchema.parse(
-      await this.db.call(active.identity, 'decide', { operationId, digest, approve })
-    )
-    if (!approve) {
-      return proposal
-    }
-    check()
-    const reference = await this.ports.create(active.plugin.projectId!, proposal, check)
-    return proposalSchema.parse(
-      await this.db.call(active.identity, 'settle', { operationId, digest, reference })
-    )
   }
   close() {
     clearInterval(this.timer)

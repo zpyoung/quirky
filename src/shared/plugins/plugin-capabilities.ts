@@ -25,8 +25,6 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'agents:read',
   'agents:message',
   'agents:launch',
-  'issues:read',
-  'issues:propose',
   'plugins:call',
   'requests:send',
   'requests:verify',

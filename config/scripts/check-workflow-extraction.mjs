@@ -1,5 +1,8 @@
 import { runProcess } from '@quirky/process-host'
 
+// Match only the removed host contracts. Third-party issue trackers and the
+// native tracker still in use during the staged migration have separate APIs.
+const retired = String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots`
 const scope = [
   '.',
   ':(exclude)plugins/brainstorm/**',
@@ -14,9 +17,11 @@ if (process.argv.includes('--built')) {
     args: [
       'grep',
       '--no-index',
-      '-Iil',
+      '-IilE',
       '-e',
       'brainstorm',
+      '-e',
+      retired,
       '--',
       'out/cli',
       'out/main',
@@ -34,7 +39,10 @@ if (process.argv.includes('--built')) {
 }
 for (const args of [
   ['ls-files', '-z', '--', ...scope],
-  ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope]
+  ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope],
+  ['grep', '-IilzE', '-e', retired, '--', 'src', 'examples/plugins'],
+  // References to an optional provider belong in plugin manifests and fixtures.
+  ['grep', '-IlzE', '-e', 'quirky[.]issues', '--', 'src', ':(exclude)**/*.test.*']
 ]) {
   const result = await runProcess({
     program: 'git',

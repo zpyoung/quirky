@@ -5,7 +5,6 @@ import { z } from 'zod'
 import {
   jobSchema,
   lease,
-  proposalSchema,
   workflowKey,
   workflowMethods,
   writeBatch,
@@ -25,7 +24,6 @@ export type WorkflowIdentity = {
   scope: string
   pluginKey: string
   projectId: string
-  codeRevision: string
   generation: string
   launchLimit: number
   guard: Int32Array
@@ -96,8 +94,7 @@ export class PluginWorkflowStore {
           db.prepare('DELETE FROM records WHERE scope=?').run(scope)
           db.prepare('DELETE FROM jobs WHERE scope=?').run(scope)
           db.prepare('DELETE FROM migrations WHERE scope=?').run(scope)
-          // Keep deduplication receipts. Never re-issue a launch or an Issue
-          // write just because its associated feature data was deleted.
+          // Retain operation IDs so a purge cannot repeat a paid launch.
           db.prepare(
             "UPDATE receipts SET status='purged', payload=NULL, result=NULL WHERE scope=? AND kind<>'session.completed'"
           ).run(scope)
@@ -153,29 +150,11 @@ export class PluginWorkflowStore {
       )
       .get(scope, kind, id)
   }
-  private proposal(scope: string, id: string) {
-    const row = this.receipt(scope, 'issue', id)
-    if (row?.status === 'purged') {
-      return null
-    }
-    return row
-      ? proposalSchema.parse({
-          operationId: id,
-          digest: row.digest,
-          status: row.status,
-          ...z.record(z.string(), z.unknown()).parse(decode(row.payload)),
-          reference: row.result
-        })
-      : null
-  }
   private execute(identity: WorkflowIdentity, method: string, raw: unknown): unknown {
     const { scope, generation, handlers, schema } = identity
     const db = this.db
     const spec = workflowMethods.find((s) => s.name === method)
-    const request = z.record(z.string(), z.unknown()).parse(raw)
-    const args = z
-      .record(z.string(), z.unknown())
-      .parse(method === 'issues.proposeChange' ? request : spec ? spec.params.parse(raw) : raw)
+    const args = z.record(z.string(), z.unknown()).parse(spec ? spec.params.parse(raw) : raw)
     const id = () => workflowKey.parse(args.operationId)
     switch (method) {
       case 'records.get':
@@ -320,82 +299,6 @@ export class PluginWorkflowStore {
           "UPDATE jobs SET state='cancelled',token=NULL WHERE scope=? AND id=? AND state NOT IN ('done','cancelled')"
         ).run(scope, jobId)
         return this.job(scope, jobId)
-      }
-      case 'issues.proposeChange': {
-        this.requireLease(identity, args.lease)
-        if (this.receipt(scope, 'issue', id())?.status === 'purged') {
-          throw new Error('revision_conflict')
-        }
-        const prior = this.proposal(scope, id())
-        if (prior) {
-          if (operationDigest(prior.draft) !== operationDigest(args.draft)) {
-            throw new Error('revision_conflict')
-          }
-          return prior
-        }
-        const payload = {
-          draft: args.draft,
-          actor: 'desktop-owner',
-          contract: 'issues.create@1',
-          pluginKey: identity.pluginKey,
-          projectId: identity.projectId,
-          codeRevision: identity.codeRevision,
-          workspace: args.workspace,
-          projectKeys: args.projectKeys,
-          baseRevision: args.baseRevision,
-          expiresAt: this.now() + 86400000
-        }
-        const digest = operationDigest([scope, id(), payload])
-        db.prepare("INSERT OR IGNORE INTO receipts VALUES(?,'issue',?,?,'pending',?,NULL)").run(
-          scope,
-          id(),
-          digest,
-          JSON.stringify(payload)
-        )
-        return this.proposal(scope, id())
-      }
-      case 'issues.proposal':
-        return this.proposal(scope, id())
-      case 'proposals':
-        return db
-          .prepare(
-            "SELECT operation FROM receipts WHERE scope=? AND kind='issue' AND status<>'purged' ORDER BY rowid DESC LIMIT 50"
-          )
-          .all(scope)
-          .map((r) => this.proposal(scope, workflowKey.parse(r.operation)))
-      case 'decide': {
-        const { operationId, digest, approve } = operation
-          .extend({ approve: z.boolean() })
-          .parse(args)
-        const prior = this.proposal(scope, operationId)
-        if (!prior || prior.digest !== digest || prior.status !== 'pending') {
-          throw new Error('revision_conflict')
-        }
-        if (
-          approve &&
-          (prior.expiresAt <= this.now() ||
-            prior.codeRevision !== identity.codeRevision ||
-            prior.projectId !== identity.projectId ||
-            prior.pluginKey !== identity.pluginKey)
-        ) {
-          throw new Error('approval_expired')
-        }
-        const changes = db
-          .prepare(
-            "UPDATE receipts SET status=? WHERE scope=? AND kind='issue' AND operation=? AND digest=? AND status='pending'"
-          )
-          .run(approve ? 'uncertain' : 'refused', scope, operationId, digest).changes
-        if (!changes) {
-          throw new Error('revision_conflict')
-        }
-        return this.proposal(scope, operationId)
-      }
-      case 'settle': {
-        const data = operation.extend({ reference: workflowKey }).parse(args)
-        db.prepare(
-          "UPDATE receipts SET status='applied',result=? WHERE scope=? AND kind='issue' AND operation=? AND digest=? AND status='uncertain'"
-        ).run(data.reference, scope, data.operationId, data.digest)
-        return this.proposal(scope, id())
       }
       case 'delivered':
         return Boolean(this.receipt(scope, 'session.completed', id()))

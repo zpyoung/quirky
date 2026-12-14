@@ -72,7 +72,7 @@ export function PluginDataPurge({ plugin }: { plugin: PluginHostListEntry }) {
           <DialogDescription>
             {translate(
               'auto.components.settings.PluginWorkflows.purgeBody',
-              'Delete this plugin’s preferences, records, jobs and drafts for {{scope}}? This cannot be undone. Run history and receipts that prevent duplicate actions are kept.',
+              'Delete this plugin’s preferences, records and jobs for {{scope}}? This cannot be undone. Run history and receipts that prevent duplicate actions are kept.',
               { scope }
             )}
           </DialogDescription>

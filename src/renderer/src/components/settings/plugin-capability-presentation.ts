@@ -38,13 +38,6 @@ export function pluginCapabilityDescription(
           'auto.components.settings.PluginWorkflows.message',
           'Send instructions to agents started by this plugin'
         )
-      case 'issues:read':
-        return translate('auto.components.settings.PluginWorkflows.issues', 'List project issues')
-      case 'issues:propose':
-        return translate(
-          'auto.components.settings.PluginWorkflows.propose',
-          'Submit issue drafts for owner approval'
-        )
       case 'plugins:call':
         return translate(
           'auto.components.settings.PluginWorkflows.calls',

@@ -83,7 +83,6 @@ function change(
     | 'track'
     | 'untrack'
     | 'update'
-    | 'proposals'
     | 'status'
     | 'unlink'
     | 'reload'
@@ -119,15 +118,6 @@ function change(
           ? JSON.stringify(result)
           : 'Review the repository, branch and signing key in Settings → Plugins.'
       )
-      return
-    }
-    if (action === 'proposals') {
-      const result = await manage(ctx, {
-        pluginKey,
-        expectedGeneration: entry.generation ?? null,
-        action
-      })
-      console.log(JSON.stringify(result.proposals, null, ctx.json ? 0 : 2))
       return
     }
     if (action === 'status') {
@@ -170,7 +160,6 @@ export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
   'plugin track': change('track'),
   'plugin untrack': change('untrack'),
   'plugin update': change('update'),
-  'plugin proposals': change('proposals'),
   'plugin status': change('status'),
   'plugin rollback': change('rollback'),
   'plugin unlink': change('unlink'),
