@@ -120,7 +120,7 @@ function waitForGate(name, proceed) {
   check()
 }
 
-function startTurn(frame) {
+async function startTurn(frame) {
   recordPausedEvent('turn-start')
   // The CLI's --replay-user-messages echo, which opens the turn.
   const replay = {
@@ -144,25 +144,66 @@ function startTurn(frame) {
     return
   }
   const prompt = JSON.stringify(frame.message ?? '')
+  if (prompt.includes('Show an ordinary inline chart')) {
+    const result = await require('@quirky/process-host').runProcess({
+      program: process.execPath,
+      args: [
+        fs.readFileSync(join(dirname(launchLog), 'visual-cli'), 'utf8'),
+        'view',
+        'open',
+        '--spec',
+        JSON.stringify({
+          title: 'Sales report',
+          root: { type: 'markdown', props: { text: 'Quarterly revenue' } }
+        }),
+        '--placement',
+        'inline',
+        '--json'
+      ],
+      cwd: process.cwd(),
+      env: process.env,
+      timeoutMs: 30000
+    })
+    fs.appendFileSync(
+      `${launchLog}.visual`,
+      JSON.stringify({ code: result.code, stdout: result.stdout, stderr: result.stderr })
+    )
+    finishTurn(result.code === 0 ? 'Created the chart.' : 'Visual refused.')
+    return
+  }
   const scenario = join(dirname(launchLog), 'workflow.json')
   if (fs.existsSync(scenario)) {
     fs.appendFileSync(`${launchLog}.turns`, `${prompt}\n`)
-    const { tool, input, cli } = JSON.parse(fs.readFileSync(scenario, 'utf8'))
+    const { tool, input, cli, sequence, reset } = JSON.parse(fs.readFileSync(scenario, 'utf8'))
     if (prompt.includes('<!-- quirky-workflow -->')) {
-      const file = join(process.env.QUIRKY_CHAT_SCRATCH_DIR, 'sample-step.json')
-      fs.writeFileSync(file, JSON.stringify(input))
-      const result = require('@quirky/process-host').runProcessSync({
-        program: process.execPath,
-        args: [cli, 'plugin', 'chat', tool, '--file', file, '--json'],
-        cwd: process.cwd(),
-        env: process.env,
-        timeoutMs: 30000
-      })
-      fs.appendFileSync(
-        `${launchLog}.calls`,
-        `${JSON.stringify({ code: result.code, stdout: result.stdout, stderr: result.stderr })}\n`
+      const index = fs.readFileSync(`${launchLog}.turns`, 'utf8').trim().split('\n').length - 1
+      const steps = reset || index === 0 ? [{ tool, input }] : (sequence[index - 1] ?? [])
+      let ok = true
+      for (const step of steps) {
+        const file = join(process.env.QUIRKY_CHAT_SCRATCH_DIR, 'sample-step.json')
+        fs.writeFileSync(
+          file,
+          typeof step.input === 'string' ? step.input : JSON.stringify(step.input)
+        )
+        const result = await require('@quirky/process-host').runProcess({
+          program: process.execPath,
+          args: [cli, 'plugin', 'chat', step.tool, '--file', file, '--json'],
+          cwd: process.cwd(),
+          env: process.env,
+          timeoutMs: 30000
+        })
+        fs.appendFileSync(
+          `${launchLog}.calls`,
+          `${JSON.stringify({ code: result.code, stdout: result.stdout, stderr: result.stderr })}\n`
+        )
+        if (result.code !== 0) {
+          ok = false
+          break
+        }
+      }
+      finishTurn(
+        !ok ? 'Tool refused.' : steps.length ? 'Posted a card.' : 'Ready for implementation.'
       )
-      finishTurn(result.code === 0 ? 'Posted a card.' : 'Tool refused.')
       return
     }
   }
@@ -413,7 +454,7 @@ process.stdin.on('data', (chunk) => {
       frame = null
     }
     if (frame?.type === 'user') {
-      startTurn(frame)
+      void startTurn(frame)
       continue
     }
     if (

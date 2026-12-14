@@ -86,7 +86,7 @@ export function createHostWorkflows(host: Host) {
     registry: currentChatRegistry,
     serialize: host.serialize,
     async context(id) {
-      const { location, lease, provider, permissionMode } = session(id)
+      const { location, lease, provider, permissionMode, options } = session(id)
       const { workspaceId } = location
       const workspace = location.workspaceKind === 'folder' ? 'folder' : 'git'
       const skills = chatCatalog().flatMap((route) => route.workflow.skills ?? [])
@@ -104,7 +104,7 @@ export function createHostWorkflows(host: Host) {
         project: workspace === 'git' ? getRepoIdFromWorktreeId(workspaceId) : workspaceId,
         provider,
         fence: lease.runtimeFence,
-        priorMode: permissionMode,
+        priorMode: permissionMode ?? options?.permissionMode ?? 'ask',
         skills:
           found?.skills.map((s) => (s.pluginName ? `${s.pluginName}:${s.name}` : s.name)) ?? []
       }
@@ -128,7 +128,11 @@ export function createHostWorkflows(host: Host) {
     async policy(record) {
       const current = session(record.sessionId)
       const mode = record.policy === 'finished' ? record.priorMode : 'ask'
-      if (current.provider === 'claude' && mode && mode !== current.permissionMode) {
+      if (
+        current.provider === 'claude' &&
+        mode &&
+        mode !== (current.permissionMode ?? current.options?.permissionMode)
+      ) {
         await host.setPermissionMode(record.sessionId, mode)
       }
     },

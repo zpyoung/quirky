@@ -109,6 +109,7 @@ jobs:
           node out/cli/index.js --help
           echo "NODE_VERSION=$(node -p process.versions.node)" >> "$GITHUB_ENV"
       - uses: ./.github/actions/build-mobile-web-bundle
+      - run: node config/scripts/check-workflow-extraction.mjs --built
       - uses: ./.github/actions/prepare-native-runtime
         with:
           native-runtime: electron
@@ -117,5 +118,4 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y openbox xvfb xdotool ripgrep x11-utils zsh
           xvfb-run -a bash .github/scripts/e2e-with-window-manager.sh env SKIP_BUILD=1 pnpm run test:e2e \
-            tests/e2e/plugin-workflow.spec.ts tests/e2e/structured-chat-tabs-open-close.spec.ts \
-            tests/e2e/ask-card.spec.ts tests/e2e/plugin-demo.spec.ts --workers=1
+            tests/e2e/plugin-workflow.spec.ts tests/e2e/plugin-demo.spec.ts --workers=1

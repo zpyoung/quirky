@@ -1,3 +1,4 @@
+import { normalizeSupportedUiLocale } from '../ui-locale'
 import { z } from 'zod'
 import {
   chatEvent,
@@ -51,6 +52,22 @@ export type WorkflowRoute = {
   revision: string
   workflow: ChatContribution
 }
+export function localizedWorkflowRoute(route: WorkflowRoute, language: string): WorkflowRoute {
+  const locale = normalizeSupportedUiLocale(language)
+  const { workflow } = route
+  return {
+    ...route,
+    workflow: {
+      ...workflow,
+      title: workflow.translations?.[locale] ?? workflow.title,
+      preferences: workflow.preferences?.map((p) => ({
+        ...p,
+        label: p.translations?.[locale] ?? p.label
+      }))
+    }
+  }
+}
+
 export type WorkflowSnapshot = { instanceId: string; revision: number; active: boolean } & (
   | { suspended: true }
   | {

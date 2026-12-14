@@ -1,21 +1,54 @@
-import { readFile } from 'node:fs/promises'
 import { runProcess } from '@quirky/process-host'
-const result = await runProcess({
-  program: 'git',
-  args: ['ls-files', '-z', 'src', 'mobile/src', 'resources', 'tests', 'examples'],
-  cwd: process.cwd(),
-  maxOutputBytes: 16777216,
-  timeoutMs: 30000
-})
-if (result.code !== 0) {
-  throw new Error('Unable to enumerate tracked sources')
+
+const scope = [
+  '.',
+  ':(exclude)plugins/brainstorm/**',
+  ':(exclude)docs/**',
+  ':(exclude)CHANGELOG.md',
+  ':(exclude)config/plugin-projects.json',
+  ':(exclude)config/scripts/check-workflow-extraction.mjs'
+]
+if (process.argv.includes('--built')) {
+  const guard = await runProcess({
+    program: 'git',
+    args: [
+      'grep',
+      '--no-index',
+      '-Iil',
+      '-e',
+      'brainstorm',
+      '--',
+      'out/cli',
+      'out/main',
+      'out/plugins',
+      'out/renderer',
+      'out/web',
+      'out/mobile-web'
+    ],
+    cwd: process.cwd(),
+    timeoutMs: 60000
+  })
+  if (guard.code !== 1) {
+    throw new Error(guard.stdout || guard.stderr || 'Unable to inspect build')
+  }
 }
-for (const path of result.stdout.split('\0').filter(Boolean)) {
-  if (
-    /brainstorm/i.test(path) ||
-    (/\.(?:[cm]?[jt]sx?|css|json|md|html|ya?ml)$/.test(path) &&
-      /brainstorm/i.test(await readFile(path, 'utf8')))
-  ) {
-    throw new Error(`Native feature dependency in ${path}`)
+for (const args of [
+  ['ls-files', '-z', '--', ...scope],
+  ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope]
+]) {
+  const result = await runProcess({
+    program: 'git',
+    args,
+    cwd: process.cwd(),
+    maxOutputBytes: 16777216,
+    timeoutMs: 60000
+  })
+  if (result.code !== 0 && !(args[0] === 'grep' && result.code === 1)) {
+    throw new Error(result.stderr || 'Could not inspect tracked sources')
+  }
+  const names = result.stdout.split('\0').filter(Boolean)
+  const leaks = args[0] === 'grep' ? names : names.filter((path) => /brainstorm/i.test(path))
+  if (leaks.length) {
+    throw new Error(`Native feature dependency in ${leaks.join(', ')}`)
   }
 }

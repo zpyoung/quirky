@@ -1,3 +1,6 @@
+import { registerAsk } from './helpers/register-ask'
+import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
+import { ensureTerminalVisible } from './helpers/store'
 import { randomUUID } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -40,34 +43,89 @@ test.use({
 })
 
 const projects: string[] = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
-test('global disable removes workflow routes and leaves ordinary chat available', async ({
-  quirkyPage: page
-}) => {
-  await waitForSessionReady(page)
-  const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
-  try {
-    const catalog = () => phone.call<WorkflowRoute[]>('plugins.workflowCatalog', {})
-    if (!projects.length) {
-      expect(await catalog()).toEqual([])
-    }
-    await page.evaluate(() => window.api.settings.set({ pluginSystemEnabled: false }))
-    await expect.poll(catalog).toEqual([])
-    const id = await waitForActiveWorktree(page)
-    expect(
-      await phone.request(
-        'agentSession.create',
-        structuredAgentSessionCreateParams({
-          sessionId: createStructuredAgentSessionId('claude', randomUUID),
-          worktree: `id:${id}`,
-          agent: 'claude',
-          randomUuid: randomUUID
-        })
+for (const disabled of projects.length ? [true] : [true, false]) {
+  test(`ordinary provider, CLI visuals, Ask and phone with plugins ${disabled ? 'off' : 'on'}`, async ({
+    quirkyPage: page,
+    claudeStub
+  }) => {
+    test.skip(!SUPPORTED, 'POSIX provider fixture')
+    test.setTimeout(120000)
+    await waitForSessionReady(page)
+    const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+    try {
+      const catalog = () => phone.call<WorkflowRoute[]>('plugins.workflowCatalog', {})
+      if (disabled) {
+        await page.evaluate(() => window.api.settings.set({ pluginSystemEnabled: false }))
+      }
+      await expect.poll(catalog).toEqual([])
+      const id = await waitForActiveWorktree(page)
+      await ensureTerminalVisible(page)
+      await waitForActiveTerminalManager(page, 30000)
+      const { paneKey, worktreeId } = await waitForActivePaneHookDescriptor(page)
+      const askId = await registerAsk(page, {
+        paneKey,
+        worktreeId,
+        questionId: 'q1',
+        question: 'Report title?'
+      })
+      expect(
+        await page.evaluate(
+          (askId) =>
+            window.api.runtime.call({
+              method: 'ask.answer',
+              params: { askId, answers: { q1: { value: 'Sales', source: 'input' } }, skipped: [] }
+            }),
+          askId
+        )
+      ).toMatchObject({ ok: true, result: { committed: true } })
+      await writeFile(
+        join(dirname(claudeStub.launchLog), 'visual-cli'),
+        resolve('out/cli/index.js')
       )
-    ).toMatchObject({ ok: true, result: { ok: true } })
-  } finally {
-    phone.dispose()
-  }
-})
+      await page.evaluate(
+        (command) =>
+          window.__store?.getState().updateSettings({ agentCmdOverrides: { claude: command } }),
+        buildFakeAgentCommandOverride(claudeStub.command)
+      )
+      const sessionId = createStructuredAgentSessionId('claude', randomUUID)
+      expect(
+        await phone.request(
+          'agentSession.create',
+          structuredAgentSessionCreateParams({
+            sessionId,
+            worktree: `id:${id}`,
+            agent: 'claude',
+            randomUuid: randomUUID,
+            firstMessage: {
+              clientMessageId: createStructuredAgentSessionOperationId(randomUUID),
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'text', text: 'Show an ordinary inline chart' }]
+              }
+            }
+          })
+        )
+      ).toMatchObject({ ok: true, result: { ok: true } })
+      await expect
+        .poll(() => readFile(`${claudeStub.launchLog}.visual`, 'utf8').catch(() => ''), {
+          timeout: 45000
+        })
+        .toContain('"code":0')
+      await expect
+        .poll(
+          async () =>
+            JSON.stringify(
+              await phone.call('agentSession.history', { sessionId, direction: 'tail', limit: 25 })
+            ),
+          { timeout: 20000 }
+        )
+        .toContain('Created the chart.')
+    } finally {
+      phone.dispose()
+    }
+  })
+}
 for (const name of projects) {
   const root = join('plugins', name)
   const spec = JSON.parse(readFileSync(join(root, 'fixture.json'), 'utf8'))
@@ -89,7 +147,13 @@ for (const name of projects) {
     await writeFile(legacy, 'untouched')
     await writeFile(
       join(dirname(claudeStub.launchLog), 'workflow.json'),
-      JSON.stringify({ ...spec, cli: resolve('out/cli/index.js') })
+      JSON.stringify({
+        ...spec,
+        sequence: delivery
+          ? [[spec.probe]]
+          : spec.followUps.map((step: { tools: unknown[] }) => step.tools),
+        cli: resolve('out/cli/index.js')
+      })
     )
     await page.evaluate(
       (command) =>
@@ -181,28 +245,43 @@ for (const name of projects) {
       })
       const fence = history.page.fence
       const method = 'agentSession.workflow.act'
-      const act = (kind: string, values: unknown) => {
+      const act = (
+        kind: string,
+        values: unknown,
+        current = snapshot,
+        action = spec.action,
+        confirmed = false,
+        expectedRuntimeFence = fence,
+        desktop = false
+      ) => {
         const fields = {
           pluginKey: key,
           generation: route.generation,
           workflowId: route.workflow.id,
-          stepId: snapshot.view.stepId,
-          expectedRevision: snapshot.revision,
-          event: kind === 'draft' ? { kind, values } : { kind, id: spec.action, values }
+          stepId: current.view.stepId,
+          expectedRevision: current.revision,
+          confirmed,
+          event: kind === 'draft' ? { kind, values } : { kind, id: action, values }
         }
-        return phone.request(method, {
+        const params = {
           ...fields,
           envelope: {
             sessionId,
             clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
-            expectedRuntimeFence: fence,
+            expectedRuntimeFence,
             payloadFingerprint: structuredAgentSessionPayloadFingerprint({
               sessionId,
               method,
               fields
             })
           }
-        })
+        }
+        return desktop
+          ? page.evaluate(({ method, params }) => window.api.runtime.call({ method, params }), {
+              method,
+              params
+            })
+          : phone.request(method, params)
       }
       expect(await act('draft', spec.draft)).toMatchObject({ ok: true })
       expect(await read()).toMatchObject({ draft: spec.draft })
@@ -217,11 +296,16 @@ for (const name of projects) {
         expect(await act('action', spec.values)).toMatchObject({ ok: false })
         route = (await catalog()).find((r) => r.pluginKey === key)!
       }
-      expect(await act('action', spec.values)).toMatchObject({ ok: true })
-      expect(await act('action', spec.values)).toMatchObject({ ok: false })
+      const race = await Promise.all([
+        act('action', spec.values),
+        act('action', spec.values, snapshot, spec.action, false, fence, true)
+      ])
+      expect(race.filter((r) => r.ok)).toHaveLength(1)
+      expect(race.filter((r) => !r.ok)).toHaveLength(1)
       await expect
         .poll(async () => (await calls()).trim().split('\n').length, { timeout: 30000 })
         .toBe(2)
+      const firstResponse = Date.now()
       const turns = await readFile(`${claudeStub.launchLog}.turns`, 'utf8')
       expect(turns.split(spec.instruction).length - 1).toBe(1)
       await page.screenshot({ path: join(dir, `${name}-answered.png`) })
@@ -237,8 +321,76 @@ for (const name of projects) {
         await expect(chat.getByText(spec.nextLabel, { exact: true }).first()).toBeVisible()
         expect(turns.split(spec.nextInstruction).length - 1).toBe(1)
         await page.screenshot({ path: join(dir, `${name}-replacement.png`) })
-        await delivery.recover(sessionId, dir)
+        await delivery.recover(sessionId, dir, claudeStub, firstResponse)
       } else {
+        for (const response of spec.followUps) {
+          await expect
+            .poll(read, { timeout: 30000 })
+            .toMatchObject({ instanceId: snapshot.instanceId, view: { attention: response.title } })
+          const pending = await read()
+          if (!pending || pending.suspended) {
+            throw new Error('The pending step disappeared')
+          }
+          const latest = await phone.call<AgentSessionHistoryResult>('agentSession.history', {
+            sessionId,
+            direction: 'tail',
+            limit: 60
+          })
+          expect(
+            latest.page.items.filter(
+              (item) =>
+                item.body.kind === 'plugin-workflow' && item.body.attention === response.title
+            )
+          ).toHaveLength(1)
+          for (const block of pending.view.blocks) {
+            if (block.artifact) {
+              const file = await phone.call<{ format: string; content: string }>(
+                'agentSession.workflow.artifact',
+                {
+                  sessionId,
+                  instanceId: pending.instanceId,
+                  revision: pending.revision,
+                  id: block.artifact.id
+                }
+              )
+              expect(file.format).toBe(block.artifact.format)
+              expect(file.content).toBeTruthy()
+            }
+          }
+          await expect(chat.getByText(response.title, { exact: true }).first()).toBeVisible({
+            timeout: 15000
+          })
+          await page.screenshot({ path: join(dir, `${name}-${pending.revision}.png`) })
+          if (response.confirmed) {
+            expect(
+              await act(
+                'action',
+                response.values,
+                pending,
+                response.action,
+                false,
+                latest.page.fence
+              )
+            ).toMatchObject({ ok: false })
+          }
+          expect(
+            await act(
+              'action',
+              response.values,
+              pending,
+              response.action,
+              response.confirmed,
+              latest.page.fence
+            )
+          ).toMatchObject({ ok: true })
+        }
+        await expect.poll(read).toMatchObject({ active: false })
+        expect(
+          (await calls())
+            .trim()
+            .split('\n')
+            .every((line) => JSON.parse(line).code === 0)
+        ).toBe(true)
         await page.evaluate(
           (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
           key

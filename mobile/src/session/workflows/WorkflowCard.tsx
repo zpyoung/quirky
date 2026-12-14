@@ -1,8 +1,11 @@
 import { useEffect, useState, useCallback } from 'react'
+import { watchWorkflows } from './workflow-changes'
 import { View, Text } from 'react-native'
-import type {
-  WorkflowRoute,
-  WorkflowSnapshot
+import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import {
+  localizedWorkflowRoute,
+  type WorkflowRoute,
+  type WorkflowSnapshot
 } from '../../../../src/shared/rpc-contract/agent-session-workflow-params'
 import type { ChatValues, ChatView } from '../../../../src/shared/plugins/chat-workflow'
 import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session-journal-types'
@@ -24,6 +27,7 @@ export function useMobileWorkflow(
   source: { client: RpcClient; sessionId: string } | null,
   items: readonly AgentJournalRenderItem[] | undefined
 ) {
+  const language = useMobileUiLocale()
   const client = source?.client
   const sessionId = source?.sessionId
   const revision = items?.findLast((item) => item.body.kind === 'plugin-workflow')?.revision
@@ -45,7 +49,7 @@ export function useMobileWorkflow(
       void callAgentSession<WorkflowRoute[]>(client, 'plugins.workflowCatalog', {})
         .then((rows) => {
           if (live && request === latest && Array.isArray(rows)) {
-            catalog(rows)
+            catalog(rows.map((route) => localizedWorkflowRoute(route, language)))
           }
         })
         .catch(() => {
@@ -55,7 +59,13 @@ export function useMobileWorkflow(
         })
     }
     refresh()
-    const stop = client.subscribe('plugins.workflowChanges', {}, () => {
+    const stop = watchWorkflows(client, (connected) => {
+      if (!connected) {
+        latest++
+        catalog([])
+        set(null)
+        return
+      }
       if (live) {
         refresh()
         reload((n) => n + 1)
@@ -65,7 +75,7 @@ export function useMobileWorkflow(
       live = false
       stop()
     }
-  }, [client, sessionId])
+  }, [client, sessionId, language])
   useEffect(() => {
     if (!client || !sessionId || (!revision && !updated)) {
       return

@@ -34,5 +34,205 @@
   },
   "answer": "Visible only",
   "submitLabel": "Continue",
-  "legacy": ".quirky/brainstorms/old/state.json"
+  "legacy": ".quirky/brainstorms/old/state.json",
+  "followUps": [
+    {
+      "title": "Change export columns",
+      "action": "cancel",
+      "values": {},
+      "confirmed": false,
+      "tools": [
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "edit-card",
+            "title": "Change export columns",
+            "stage": "questions",
+            "decision_id": "scope",
+            "origin": "chat",
+            "invalidates": [],
+            "from": "Visible only",
+            "to": "All columns"
+          }
+        }
+      ]
+    },
+    {
+      "title": "Choose a format",
+      "action": "submit",
+      "values": {
+        "pick": "csv"
+      },
+      "confirmed": false,
+      "tools": [
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "approaches",
+            "title": "Choose a format",
+            "stage": "questions",
+            "approaches": [
+              {
+                "id": "csv",
+                "title": "CSV",
+                "summary_md": "Everywhere",
+                "recommended": true
+              },
+              {
+                "id": "tsv",
+                "title": "TSV",
+                "summary_md": "For spreadsheets",
+                "recommended": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Preview the export",
+      "action": "approve",
+      "values": {},
+      "confirmed": false,
+      "tools": [
+        {
+          "tool": "mock",
+          "input": "<button onclick=\"this.textContent=123\">Export</button>"
+        },
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "mock-review",
+            "title": "Preview the export",
+            "stage": "questions",
+            "version": 1
+          }
+        }
+      ]
+    },
+    {
+      "title": "Check CSV design",
+      "action": "approve",
+      "values": {},
+      "confirmed": false,
+      "tools": [
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "design-section",
+            "title": "Check CSV design",
+            "stage": "questions",
+            "sections": [
+              {
+                "id": "export",
+                "title": "Export",
+                "body_md": "Use visible columns."
+              }
+            ],
+            "index": 1,
+            "total": 1
+          }
+        }
+      ]
+    },
+    {
+      "title": "Approve the document",
+      "action": "sign",
+      "values": {},
+      "confirmed": true,
+      "tools": [
+        {
+          "tool": "spec",
+          "input": "# Export\nUse visible columns."
+        },
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "spec-review",
+            "title": "Approve the document",
+            "stage": "questions",
+            "format": "markdown",
+            "sections": [
+              {
+                "id": "export",
+                "title": "Export",
+                "body_md": "Use visible columns."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "Start the export task",
+      "action": "launch",
+      "values": {
+        "process": "from-spec",
+        "where": "current"
+      },
+      "confirmed": true,
+      "tools": [
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "hand-off",
+            "title": "Start the export task",
+            "stage": "questions",
+            "choices": [
+              {
+                "id": "from-spec",
+                "label": "From spec",
+                "description": "Direct",
+                "recommended": true
+              },
+              {
+                "id": "sdd",
+                "label": "SDD",
+                "description": "Plan",
+                "recommended": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "probe": {
+    "tool": "step",
+    "input": {
+      "v": 1,
+      "kind": "questions",
+      "stage": "questions",
+      "title": "Review output location",
+      "questions": [
+        {
+          "id": "title",
+          "type": "text",
+          "prompt": "Default filename?"
+        },
+        {
+          "id": "destination",
+          "type": "single",
+          "prompt": "Where should it go?",
+          "recommended": "all",
+          "options": [
+            {
+              "id": "visible",
+              "label": "Clipboard"
+            },
+            {
+              "id": "all",
+              "label": "Downloads"
+            }
+          ]
+        }
+      ]
+    }
+  }
 }

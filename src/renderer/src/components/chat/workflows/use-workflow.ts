@@ -3,9 +3,11 @@ import { subscribeRuntimeRpc } from '@/runtime/runtime-rpc-subscribe'
 import { toast } from 'sonner'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
-import type {
-  WorkflowRoute,
-  WorkflowSnapshot
+import { getIntlLocale } from '@/i18n/i18n'
+import {
+  localizedWorkflowRoute,
+  type WorkflowRoute,
+  type WorkflowSnapshot
 } from '../../../../../shared/rpc-contract/agent-session-workflow-params'
 import {
   CHAT_WORKFLOW_CAPABILITY,
@@ -19,6 +21,7 @@ import { callStructuredAgentSessionOwnerMethod } from '../../native-chat/structu
 const empty: WorkflowRoute[] = []
 export function useWorkflowCatalog(target: RuntimeClientTarget) {
   const served = useStructuredAgentSessionHostCapability(target, CHAT_WORKFLOW_CAPABILITY)
+  const language = getIntlLocale()
   const key = JSON.stringify(target)
   const [catalog, set] = useState<{ key: string; rows: WorkflowRoute[] }>()
   useEffect(() => {
@@ -31,7 +34,12 @@ export function useWorkflowCatalog(target: RuntimeClientTarget) {
       void callStructuredAgentSession<WorkflowRoute[]>(JSON.parse(key), 'plugins.workflowCatalog')
         .then((rows) => {
           if (request === counter) {
-            set({ key, rows: Array.isArray(rows) ? rows : [] })
+            set({
+              key,
+              rows: Array.isArray(rows)
+                ? rows.map((route) => localizedWorkflowRoute(route, language))
+                : []
+            })
           }
         })
         .catch(() => {
@@ -83,7 +91,7 @@ export function useWorkflowCatalog(target: RuntimeClientTarget) {
       stop?.()
       window.removeEventListener('focus', refresh)
     }
-  }, [key, served])
+  }, [key, served, language])
   return served && catalog?.key === key ? catalog.rows : empty
 }
 

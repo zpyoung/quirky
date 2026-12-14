@@ -125,7 +125,7 @@ It receives IDs and statuses only.
 
 ## Chat workflows v1
 
-See [check-in](../../examples/plugins/check-in) for a standalone API 2 project and
+See [check-in](../../examples/plugins/check-in/src/worker.ts) for a standalone API 2 project and
 [the type declarations](../../src/packages/plugin-sdk/chat.d.ts) for inputs, views and effects.
 Declare `commands: 1` and `"chat.workflows": 1` in `requires`, request `chat:context`,
 `chat:render` and `chat:effects`, then register each private handler exactly once with
