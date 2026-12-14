@@ -30,54 +30,38 @@ export function normalizeWorkspaceActivityUI(
   }
 }
 
-function resolveActivityWindow(
-  previousWindow: WorkspaceActivityWindow,
-  explicitWindow: WorkspaceActivityWindow | undefined,
-  legacyHideSleeping: boolean | undefined
-): WorkspaceActivityWindow {
-  if (explicitWindow !== undefined) {
-    return explicitWindow
+function legacyHideSleeping(updates: WorkspaceActivityUIInput): boolean | undefined {
+  if (typeof updates.hideSleepingWorkspaces === 'boolean') {
+    return updates.hideSleepingWorkspaces
   }
-  if (legacyHideSleeping === true) {
-    return 'live-only'
+  if (typeof updates.showSleepingWorkspaces === 'boolean') {
+    return !updates.showSleepingWorkspaces
   }
-  // a bare "show sleeping" only lifts live-only: every time window already shows them, so
-  // widening to 'all' would let one legacy client erase another client's window selection.
-  if (legacyHideSleeping === false) {
-    return previousWindow === 'live-only' ? 'all' : previousWindow
+  if (typeof updates.showInactiveWorkspaces === 'boolean') {
+    return !updates.showInactiveWorkspaces
   }
-  return previousWindow
+  return undefined
 }
 
 export function mergeWorkspaceActivityUI(
   current: WorkspaceActivityUIInput | null | undefined,
   updates: WorkspaceActivityUIInput
 ): NormalizedWorkspaceActivityUI {
-  const previous = normalizeWorkspaceActivityUI(current)
-  const explicitWindow = isWorkspaceActivityWindow(updates.workspaceActivityWindow)
-    ? updates.workspaceActivityWindow
-    : undefined
-  const legacyActivityValue =
-    typeof updates.hideSleepingWorkspaces === 'boolean'
-      ? updates.hideSleepingWorkspaces
-      : typeof updates.showSleepingWorkspaces === 'boolean'
-        ? !updates.showSleepingWorkspaces
-        : typeof updates.showInactiveWorkspaces === 'boolean'
-          ? !updates.showInactiveWorkspaces
-          : undefined
-  const workspaceActivityWindow = resolveActivityWindow(
-    previous.workspaceActivityWindow,
-    explicitWindow,
-    legacyActivityValue
-  )
-  const workspaceActivityCustomDays = isValidWorkspaceActivityCustomDays(
-    updates.workspaceActivityCustomDays
-  )
-    ? updates.workspaceActivityCustomDays
-    : previous.workspaceActivityCustomDays
-  return {
-    workspaceActivityWindow,
-    workspaceActivityCustomDays,
-    hideSleepingWorkspaces: workspaceActivityWindow === 'live-only'
+  const result = normalizeWorkspaceActivityUI(current)
+  if (isWorkspaceActivityWindow(updates.workspaceActivityWindow)) {
+    result.workspaceActivityWindow = updates.workspaceActivityWindow
+  } else {
+    const hide = legacyHideSleeping(updates)
+    if (hide === true) {
+      result.workspaceActivityWindow = 'live-only'
+    } else if (hide === false && result.workspaceActivityWindow === 'live-only') {
+      // time windows already show sleeping workspaces; a legacy toggle must not erase them.
+      result.workspaceActivityWindow = 'all'
+    }
   }
+  if (isValidWorkspaceActivityCustomDays(updates.workspaceActivityCustomDays)) {
+    result.workspaceActivityCustomDays = updates.workspaceActivityCustomDays
+  }
+  result.hideSleepingWorkspaces = result.workspaceActivityWindow === 'live-only'
+  return result
 }
