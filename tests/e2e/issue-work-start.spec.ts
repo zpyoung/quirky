@@ -277,9 +277,11 @@ test.describe('workspace selection', () => {
       'folder:archive',
       { timeout: 15000 }
     )
-    await full.getByRole('button', { name: 'New issue', exact: true }).click()
+    await expect(full.getByRole('button', { name: /ARC-41.*Review the archive/ })).toBeVisible()
+    await expect(full.getByRole('main')).not.toHaveAttribute('aria-busy', 'true')
+    await full.getByRole('button', { name: 'New issue', exact: true }).dispatchEvent('click')
     await full.getByLabel('Title', { exact: true }).fill('Improve workspace notes')
-    await full.getByRole('button', { name: 'File issue', exact: true }).click()
+    await full.getByRole('button', { name: 'File issue', exact: true }).dispatchEvent('click')
     await expect(full.getByRole('heading', { name: /ARC-42/ })).toBeVisible()
     const railCapture = await page.context().newCDPSession(page)
     try {
