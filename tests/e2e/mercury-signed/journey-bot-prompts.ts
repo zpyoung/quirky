@@ -218,6 +218,10 @@ export class AssignmentPromptAnswerer {
     }
     await page.getByRole('button', { name: `Show ${bot.name} chats`, exact: true }).click()
     const treeId = await hide.getAttribute('aria-controls')
+    // the tree fetches its chats only once it mounts, showing Loading… until they arrive
+    const tree = page.locator(`[id="${treeId}"]`)
+    await expect(tree.locator(':scope > ul')).toBeVisible()
+    await expect(tree.getByRole('alert'), `${bot.name}'s chats failed to load`).toHaveCount(0)
     for (const row of live) {
       const pane = await this.openChat(treeId, row.title, row.sessionId)
       if (pane === null) {
