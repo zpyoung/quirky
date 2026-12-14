@@ -1,16 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
-import { buildIssuePilot } from './helpers/issue-plugin-build'
-import { prepareIssueArchive } from './helpers/issues-pilot'
-import {
-  launchHeadlessPairedRuntimeHost,
-  type HeadlessPairedRuntimeHost
-} from './helpers/headless-paired-runtime-host'
+import { withTracker } from './helpers/issue-plugin-host'
+import type { HeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { launchPairedElectronClient } from './helpers/paired-electron-client'
 import { test, expect } from './helpers/quirky-app'
@@ -22,55 +17,6 @@ test.skip(
   !existsSync(resolve('plugins/issues/quirky-plugin.json')),
   'Optional tracker package is absent'
 )
-
-async function withTracker(
-  pairingScope: 'runtime' | 'mobile',
-  exercise: (host: HeadlessPairedRuntimeHost, generation: string) => Promise<void>
-) {
-  const base = await mkdtemp(join(tmpdir(), 'tracker-host-'))
-  try {
-    const { root } = await buildIssuePilot(base)
-    const host = await launchHeadlessPairedRuntimeHost({
-      pairingScope,
-      pinnedServePort: true,
-      initialSettings: { pluginSystemEnabled: true, devPluginPaths: [root] },
-      extraEnv: {
-        QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
-          [pluginKey]: [projectKey, 'folder:private']
-        })
-      },
-      prepareProfile: async (dir) => {
-        await prepareIssueArchive(dir)
-      }
-    })
-    try {
-      const active = async () =>
-        (
-          await host.client.call<
-            { pluginKey: string; consentFingerprint?: string; generation?: string }[]
-          >('plugins.list')
-        ).result.find((p) => p.pluginKey === pluginKey)
-      const reviewedFingerprint = (await active())?.consentFingerprint
-      if (!reviewedFingerprint) {
-        throw new Error('Tracker setup is missing')
-      }
-      await host.client.call('plugins.consent', {
-        pluginKey,
-        reviewedFingerprint,
-        decision: 'approve'
-      })
-      const generation = (await active())?.generation
-      if (!generation) {
-        throw new Error('Tracker has no active generation')
-      }
-      await exercise(host, generation)
-    } finally {
-      await host.dispose()
-    }
-  } finally {
-    await rm(base, { recursive: true, force: true })
-  }
-}
 
 // The isolated runtime owns its device registry. Grant only the already-paired
 // subject in this disposable profile. No device credentials enter assertions.
