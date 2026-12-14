@@ -38,6 +38,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "ledger-retired-selection",
+      "sourceSha": "56b85be5d74a599791e56dd105bbc742cbc65924",
+      "runId": 49380871860,
+      "specs": ["tests/e2e/retired-ledger-navigation.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-plugin-reload",
       "sourceSha": "5ef517409ad3865938604c46b5aa40ec024452fd",
       "runId": 49299426068,
