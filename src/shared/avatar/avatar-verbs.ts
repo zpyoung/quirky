@@ -492,7 +492,6 @@ export const AVATAR_VERBS = [
     effect: 'mutate',
     authority: 'scoped',
     args: PluginRunActionParams,
-    prompts: (params) => [JSON.stringify(params)],
     toParams: (args) => args
   }),
   ...IN_HOST_VERBS,

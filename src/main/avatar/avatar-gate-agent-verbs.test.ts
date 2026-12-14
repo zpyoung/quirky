@@ -45,8 +45,17 @@ it('shows the exact plugin action for review and sends nothing after a decline',
   }
   const error = await refusal(harness.gate.invoke(SESSION_ID, { verb: 'plugins.runAction', args }))
   expect(error.code).toBe('avatar_floor_declined')
-  expect(JSON.parse(harness.floor.holds[0].prompts[0])).toEqual(args)
+  const [method, details] = harness.floor.holds[0].actionDetails ?? []
+  expect(method).toBe('plugins.runAction')
+  expect(JSON.parse(details)).toEqual(args)
   expect(harness.rpc.calls.some((call) => call.method === 'plugins.runAction')).toBe(false)
+
+  const reviewed = createGateHarness(userTurn('append a note'))
+  reviewed.floor.outcome = 'approved'
+  await reviewed.gate.invoke(SESSION_ID, { verb: 'plugins.runAction', args })
+  expect(reviewed.rpc.calls.filter((call) => call.method === 'plugins.runAction')).toEqual([
+    { hostId: AVATAR_LOCAL_HOST_ID, method, params: args }
+  ])
 })
 
 describe('verbs.find', () => {
