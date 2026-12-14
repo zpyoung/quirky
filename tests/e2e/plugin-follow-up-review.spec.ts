@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { cp, symlink, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { runProcess } from '@quirky/process-host'
 import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
@@ -7,7 +7,8 @@ import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profile
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { RuntimeClient } from '../../src/cli/runtime/client'
-import { createPlugin, buildPlugin } from '../../src/cli/plugin-build'
+import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { buildPlugin } from '../../src/cli/plugin-build'
 import { createStructuredAgentSessionOperationId } from '../../src/shared/structured-agent-session-mutation'
 import {
   structuredAgentSessionMessageSendMutation,
@@ -25,22 +26,7 @@ const projectKey = 'project:repo:demo-project'
 const source = resolve('plugins/issues')
 test.skip(!existsSync(join(source, 'quirky-plugin.json')), 'Optional provider package is absent')
 async function prepareProvider(base: string, directory: string) {
-  const root = await createPlugin(base, 'issues', 'quirky')
-  await cp(source, root, {
-    recursive: true,
-    filter: (path) => !/(^|\/)(node_modules|sdk|\.quirky)$/.test(path)
-  })
-  const modules = join(root, 'node_modules')
-  await mkdir(join(modules, '@quirky'), { recursive: true })
-  await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
-  await symlink(resolve('node_modules/esbuild'), join(modules, 'esbuild'), 'dir')
-  for (const name of ['zod', 'yaml']) {
-    await cp(resolve('node_modules', name), join(modules, name), {
-      recursive: true,
-      dereference: true
-    })
-  }
-  const build = await buildPlugin(root, pilotVersion)
+  const { root, build } = await buildIssuePilot(base)
   const profile = getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, directory)
   await mkdir(profile, { recursive: true })
   const setup = await runProcess({

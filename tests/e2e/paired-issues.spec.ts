@@ -1,0 +1,284 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { z } from 'zod'
+import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
+import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { prepareIssueArchive } from './helpers/issues-pilot'
+import {
+  launchHeadlessPairedRuntimeHost,
+  type HeadlessPairedRuntimeHost
+} from './helpers/headless-paired-runtime-host'
+import { pairMobileClient } from './helpers/paired-mobile-client'
+import { launchPairedElectronClient } from './helpers/paired-electron-client'
+import { test, expect } from './helpers/quirky-app'
+import type { AppStore } from './helpers/runtime-types'
+
+const pluginKey = 'quirky.issues'
+const projectKey = 'folder:archive'
+test.skip(
+  !existsSync(resolve('plugins/issues/quirky-plugin.json')),
+  'Optional tracker package is absent'
+)
+
+async function withTracker(
+  pairingScope: 'runtime' | 'mobile',
+  exercise: (host: HeadlessPairedRuntimeHost, generation: string) => Promise<void>
+) {
+  const base = await mkdtemp(join(tmpdir(), 'tracker-host-'))
+  try {
+    const { root } = await buildIssuePilot(base)
+    const host = await launchHeadlessPairedRuntimeHost({
+      pairingScope,
+      pinnedServePort: true,
+      initialSettings: { pluginSystemEnabled: true, devPluginPaths: [root] },
+      extraEnv: {
+        QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
+          [pluginKey]: [projectKey, 'folder:private']
+        })
+      },
+      prepareProfile: async (dir) => {
+        await prepareIssueArchive(dir)
+      }
+    })
+    try {
+      const active = async () =>
+        (
+          await host.client.call<
+            { pluginKey: string; consentFingerprint?: string; generation?: string }[]
+          >('plugins.list')
+        ).result.find((p) => p.pluginKey === pluginKey)
+      const reviewedFingerprint = (await active())?.consentFingerprint
+      if (!reviewedFingerprint) {
+        throw new Error('Tracker setup is missing')
+      }
+      await host.client.call('plugins.consent', {
+        pluginKey,
+        reviewedFingerprint,
+        decision: 'approve'
+      })
+      const generation = (await active())?.generation
+      if (!generation) {
+        throw new Error('Tracker has no active generation')
+      }
+      await exercise(host, generation)
+    } finally {
+      await host.dispose()
+    }
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+}
+
+// The isolated runtime owns its device registry. Grant only the already-paired
+// subject in this disposable profile. No device credentials enter assertions.
+async function initialDeviceGrant(host: HeadlessPairedRuntimeHost) {
+  const entries = z
+    .array(z.object({ deviceId: z.string() }))
+    .parse(JSON.parse(await readFile(join(host.userDataDir, 'quirky-devices.json'), 'utf8')))
+  expect(entries.length).toBe(1)
+  return { [entries[0].deviceId]: { [pluginKey]: [projectKey] } }
+}
+
+async function allowDevice(host: HeadlessPairedRuntimeHost, allowed: boolean) {
+  // A restarted server can also have an unclaimed pairing offer. Revoke all
+  // access without choosing a new device from that later registry.
+  const value = JSON.stringify(allowed ? await initialDeviceGrant(host) : {})
+  host.env.QUIRKY_PLUGIN_DEVICE_SCOPES = value
+  await host.app.evaluate((_, grants) => {
+    process.env.QUIRKY_PLUGIN_DEVICE_SCOPES = grants
+  }, value)
+}
+
+const envelope = z.object({
+  outcome: z.object({ ok: z.literal(true), value: z.object({ result: z.unknown() }) })
+})
+const ok = z.object({ ok: z.literal(true), value: z.unknown() })
+const claimed = z.object({ issue: z.object({ id: z.string() }).nullable() })
+
+test('a paired phone and a local agent share scoped issues without sharing owner approvals', async () => {
+  test.setTimeout(180000)
+  await withTracker('mobile', async (host, generation) => {
+    const phone = pairMobileClient(host.offer)
+    try {
+      const socket = await phone.openSocket()
+      const request = async (method: string, params: unknown) => {
+        const id = randomUUID()
+        socket.send(id, method, params)
+        const frame = () => socket.frames.find((f) => f.id === id)
+        await expect
+          .poll(frame, { timeout: 15000, intervals: [10, 30, 100] })
+          .toMatchObject({ ok: true })
+        return frame()?.result
+      }
+      expect(await request('plugins.mobile.catalog', {})).toContainEqual(
+        expect.objectContaining({ pluginKey, id: 'tracker' })
+      )
+      const handle = randomUUID()
+      const ready = mobilePluginPanelFrameSchema.parse(
+        await request('plugins.mobile.panelOpen', { handle, pluginKey, panelId: 'tracker' })
+      )
+      if (ready.type !== 'ready') {
+        throw new Error('Tracker panel did not open')
+      }
+      const call = (id: string, args: unknown) =>
+        request('plugins.mobile.panelAction', {
+          handle,
+          sessionToken: ready.sessionToken,
+          action: 'commands.invoke',
+          params: { id, args }
+        })
+      const action = (name: string, input: unknown = {}, key = projectKey) =>
+        call('panel.action', { projectKey: key, name, input })
+      const use = async (name: string, input: unknown = {}) => {
+        const response = await action(name, input)
+        expect(response, JSON.stringify(response)).toMatchObject({
+          outcome: { ok: true, value: { result: { ok: true } } }
+        })
+        return ok.parse(envelope.parse(response).outcome.value.result).value
+      }
+      const agent = async (name: string, input: unknown = {}) =>
+        ok.parse(
+          (
+            await host.client.call('plugins.tools', {
+              pluginKey,
+              generation,
+              request: { method: 'call', name, projectKey, input }
+            })
+          ).result
+        ).value
+      const denied = { outcome: { ok: false } }
+      expect(await call('panel.projects', {})).toMatchObject(denied)
+      await allowDevice(host, true)
+      expect(envelope.parse(await call('panel.projects', {})).outcome.value.result).toMatchObject({
+        owner: false,
+        ready: true,
+        projects: [{ key: projectKey }]
+      })
+      expect(await action('inbox', {}, 'folder:private')).toMatchObject(denied)
+      expect(await action('recovery.list')).toMatchObject(denied)
+      expect(await action('approval.list')).toMatchObject(denied)
+      expect(await call('setup', {})).toMatchObject(denied)
+      const id = 'ARC-1'
+      const input = { kind: 'bug', title: 'Keep selected file after reconnecting', status: 'todo' }
+      expect(await use('create', input)).toMatchObject({
+        issue: { id, filedBy: { kind: 'human' } }
+      })
+      expect(await agent('create', input)).toMatchObject({
+        kind: 'duplicates',
+        matches: [{ issue: { id } }]
+      })
+      await use('comment', { id, body: 'Reproduced on phone' })
+      const work = { kind: 'external', provider: 'sample', reference: 'result/42' }
+      await use('link', { id, work })
+      expect(await agent('show', { id })).toMatchObject({
+        issue: { linkedWork: [work] },
+        activity: expect.arrayContaining([expect.objectContaining({ body: 'Reproduced on phone' })])
+      })
+      await agent('update', { id, status: 'canceled', cancelReason: 'already_fixed' })
+      const triage = z
+        .object({ changedByAgents: z.array(z.object({ activity: z.object({ id: z.string() }) })) })
+        .parse(await use('triage'))
+      expect(triage.changedByAgents).toHaveLength(1)
+      expect(
+        await use('undo', { activityId: triage.changedByAgents[0].activity.id })
+      ).toMatchObject({ issue: { status: 'todo' } })
+      const claims = await Promise.all([use('claim'), agent('claim')])
+      expect(claims.flatMap((c) => claimed.parse(c).issue?.id ?? [])).toEqual([id])
+      await use('decision.create', { title: 'Keep selection', relatedIssueIds: [id] })
+      await use('decision.create', { title: 'Save selection per workspace' })
+      expect(
+        await use('decision.update', { id: 'ARC-D1', status: 'superseded', supersededBy: 'ARC-D2' })
+      ).toMatchObject({ decision: { supersededBy: 'ARC-D2' } })
+      expect(await use('workflow.runs.list')).toMatchObject({ runs: [] })
+      await allowDevice(host, false)
+      expect(await action('show', { id })).toMatchObject(denied)
+      expect(await action('comment', { id, body: 'Revoked' })).toMatchObject(denied)
+      expect(JSON.stringify(await agent('show', { id }))).not.toContain('Revoked')
+      await request('plugins.mobile.panelClose', { handle })
+    } finally {
+      phone.dispose()
+    }
+  })
+})
+
+test('a paired desktop uses the owning host after a disconnect and loses access on revocation', async ({
+  testRepoPath
+}, testInfo) => {
+  test.setTimeout(180000)
+  await withTracker('runtime', async (host) => {
+    await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
+    await host.client.call('terminal.create', {
+      worktree: `path:${testRepoPath}`,
+      title: 'Tracker workspace'
+    })
+    const client = await launchPairedElectronClient(host.offer, testInfo, 'paired Issues')
+    try {
+      const { page } = client
+      await expect
+        .poll(() =>
+          page.evaluate(
+            ({ path, env }) => {
+              const store: AppStore | undefined = window.__store
+              const state = store?.getState()
+              const repo = state?.repos.find((r) => r.path === path)
+              const id = state && repo ? state.worktreesByRepo[repo.id]?.[0]?.id : undefined
+              if (!id) {
+                return false
+              }
+              state?.setActiveWorktree(id, `runtime:${env}`)
+              return true
+            },
+            { path: testRepoPath, env: client.environmentId }
+          )
+        )
+        .toBe(true)
+      await allowDevice(host, true)
+      await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
+      await page.getByRole('menuitem', { name: 'Host plugin: Issues' }).click()
+      const panel = page.frameLocator('iframe[title="Issues"]')
+      const click = async (name: string) => {
+        const button = panel.getByRole('button', { name, exact: true })
+        await expect(button).toBeEnabled()
+        await expect(panel.locator('main')).not.toHaveAttribute('aria-busy', 'true')
+        await button.dispatchEvent('click')
+      }
+      await expect(panel.getByText('No issues here.', { exact: false })).toBeVisible({
+        timeout: 20000
+      })
+      await expect(panel.getByRole('button', { name: /Reviews/ })).toHaveCount(0)
+      await click('New issue')
+      await panel.getByLabel('Title', { exact: true }).fill('Remember the remote workspace')
+      await click('File issue')
+      await expect(panel.getByRole('heading', { name: /ARC-1 · Remember/ })).toBeVisible()
+      await host.restartServeProcess()
+      await expect(panel.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible({
+        timeout: 45000
+      })
+      await click('Refresh')
+      await expect(panel.getByText(/Remember the remote workspace/).first()).toBeVisible({
+        timeout: 20000
+      })
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        const dir = testInfo.outputPath('appearance-screenshots')
+        await mkdir(dir, { recursive: true })
+        await cdp.send('Page.captureScreenshot', { format: 'png' })
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(join(dir, 'issues-remote.png'), Buffer.from(data, 'base64'))
+      } finally {
+        await cdp.detach()
+      }
+      await allowDevice(host, false)
+      await click('Refresh')
+      await expect(panel.getByRole('alert')).toBeVisible()
+      await expect(panel.getByText(/Remember the remote workspace/)).toHaveCount(0)
+      await host.client.call('plugins.setEnabled', { pluginKey, enabled: false })
+      await expect(page.locator('iframe[title="Issues"]')).toHaveCount(0)
+    } finally {
+      await client.dispose()
+    }
+  })
+})
