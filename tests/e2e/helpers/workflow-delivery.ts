@@ -181,6 +181,12 @@ async function pinned(
       }
     })
     const before = await read()
+    if (before.suspended) {
+      throw new Error('Pinned workflow was suspended')
+    }
+    expect(before.view.blocks.map((b) => b.id).filter((id) => spec.nextOrder.includes(id))).toEqual(
+      spec.nextOrder
+    )
     await host.restartServeProcess()
     await expect
       .poll(read, { timeout: 30000 })

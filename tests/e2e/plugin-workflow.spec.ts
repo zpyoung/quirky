@@ -307,7 +307,10 @@ for (const name of projects) {
         .toBe(2)
       const firstResponse = Date.now()
       const turns = await readFile(`${claudeStub.launchLog}.turns`, 'utf8')
-      expect(turns.split(spec.instruction).length - 1).toBe(1)
+      const initialInstruction = delivery
+        ? spec.instruction
+        : (spec.nextInstruction ?? spec.instruction)
+      expect(turns.split(initialInstruction).length - 1).toBe(1)
       await page.screenshot({ path: join(dir, `${name}-answered.png`) })
       if (delivery) {
         await expect.poll(read).toMatchObject({
@@ -318,6 +321,13 @@ for (const name of projects) {
             ])
           }
         })
+        const updated = await read()
+        if (!updated || updated.suspended) {
+          throw new Error('No updated workflow')
+        }
+        expect(
+          updated.view.blocks.map((b) => b.id).filter((id) => spec.nextOrder.includes(id))
+        ).toEqual(spec.nextOrder)
         await expect(chat.getByText(spec.nextLabel, { exact: true }).first()).toBeVisible()
         expect(turns.split(spec.nextInstruction).length - 1).toBe(1)
         await page.screenshot({ path: join(dir, `${name}-replacement.png`) })
@@ -373,16 +383,20 @@ for (const name of projects) {
               )
             ).toMatchObject({ ok: false })
           }
-          expect(
-            await act(
-              'action',
-              response.values,
-              pending,
-              response.action,
-              response.confirmed,
-              latest.page.fence
+          const accepted = await act(
+            'action',
+            response.values,
+            pending,
+            response.action,
+            response.confirmed,
+            latest.page.fence
+          )
+          if (!accepted.ok) {
+            const after = await read()
+            throw new Error(
+              `${response.title} at revision ${pending.revision} (now ${after?.revision}): ${JSON.stringify(accepted.error)}`
             )
-          ).toMatchObject({ ok: true })
+          }
         }
         await expect.poll(read).toMatchObject({ active: false })
         expect(
