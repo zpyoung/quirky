@@ -298,6 +298,8 @@ export const STRUCTURED_CALLS: {
     'continueToLead',
     'debate.start',
     'debate.control',
+    'debate.destinations',
+    'debate.export',
     'debate.saveDecision'
   ].map((name) => ({
     method: `agentSession.consult.${name}`,

@@ -345,6 +345,8 @@ import {
 import {
   AgentSessionConsultContinueToLeadParams,
   AgentSessionConsultDebateControlParams,
+  AgentSessionConsultDebateDestinationsParams,
+  AgentSessionConsultDebateExportParams,
   AgentSessionConsultDebateSaveDecisionParams,
   AgentSessionConsultDebateStartParams,
   AgentSessionConsultMarkOpenParams,
@@ -1041,6 +1043,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.commands': OptionsParams,
   'agentSession.consult.continueToLead': AgentSessionConsultContinueToLeadParams,
   'agentSession.consult.debate.control': AgentSessionConsultDebateControlParams,
+  'agentSession.consult.debate.destinations': AgentSessionConsultDebateDestinationsParams,
+  'agentSession.consult.debate.export': AgentSessionConsultDebateExportParams,
   'agentSession.consult.debate.saveDecision': AgentSessionConsultDebateSaveDecisionParams,
   'agentSession.consult.debate.start': AgentSessionConsultDebateStartParams,
   'agentSession.consult.markOpen': AgentSessionConsultMarkOpenParams,

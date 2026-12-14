@@ -164,6 +164,33 @@ export const AgentSessionConsultDebateControlParams = z.object({
 })
 export type AgentSessionConsultDebateControlResult = { ok: true }
 
+export const AgentSessionConsultDebateDestinationsParams = z.object({
+  envelope: MutationEnvelope,
+  leadSessionId: SessionId
+})
+
+const destination = z.object({
+  pluginKey: z.string().min(1).max(256),
+  projectKey: z.string().min(1).max(512),
+  generation: z.string().min(1).max(256)
+})
+export type DebateDestination = z.infer<typeof destination> & {
+  title: string
+  translations?: Partial<Record<'en' | 'es' | 'fr' | 'ko' | 'ja' | 'zh', string>>
+}
+export type AgentSessionConsultDebateDestinationsResult = { destinations: DebateDestination[] }
+
+export const AgentSessionConsultDebateExportParams =
+  AgentSessionConsultDebateDestinationsParams.extend({
+    debateId: DebateId,
+    destination,
+    title: z.string().trim().min(1).max(300),
+    context: z.string().max(MAX_TEXT_LENGTH),
+    summary: z.string().max(MAX_TEXT_LENGTH),
+    openPoints: z.string().max(MAX_TEXT_LENGTH)
+  })
+export type AgentSessionConsultDebateExportResult = { reference: string }
+
 export const AgentSessionConsultDebateSaveDecisionParams = z.object({
   envelope: MutationEnvelope,
   leadSessionId: SessionId,

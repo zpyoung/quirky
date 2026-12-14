@@ -32,6 +32,8 @@ const OWNER_ONLY = [
   'continueToLead',
   'debate.start',
   'debate.control',
+  'debate.destinations',
+  'debate.export',
   'debate.saveDecision'
 ].map((name) => `agentSession.consult.${name}`)
 
@@ -72,6 +74,8 @@ function fakeConsults(): FakeConsults {
     continueToLead: ok(),
     debateStart: ok({ debateId: 'debate-1' }),
     debateControl: ok(),
+    debateDestinations: ok({ destinations: [] }),
+    debateExport: ok({ reference: 'note-5' }),
     debateSaveDecision: ok({ decisionId: 'decision-1' }),
     roster: ok({ peers: [] })
   }
@@ -172,6 +176,8 @@ const SERVICE_CALL: Record<string, keyof ConsultService> = {
   'agentSession.consult.continueToLead': 'continueToLead',
   'agentSession.consult.debate.start': 'debateStart',
   'agentSession.consult.debate.control': 'debateControl',
+  'agentSession.consult.debate.destinations': 'debateDestinations',
+  'agentSession.consult.debate.export': 'debateExport',
   'agentSession.consult.debate.saveDecision': 'debateSaveDecision',
   'agentSession.consult.stopPeer': 'stopPeer',
   'agentSession.consult.roster': 'roster'
@@ -300,7 +306,10 @@ describe('the owner-side methods', () => {
   )('%s reaches the service as the owner from the %s', async (name, caller) => {
     await run(name, caller === 'desktop' ? 'desktop' : 'phone')
 
-    expect(serviceCallFor(name)).toHaveBeenCalledWith(expect.anything(), { kind: 'owner' })
+    expect(serviceCallFor(name)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: 'owner' })
+    )
   })
 
   it.each(OWNER_OR_LEAD)('%s also admits the lead, as itself', async (name) => {
@@ -318,6 +327,18 @@ describe('the owner-side methods', () => {
   })
 })
 
+it.each(['destinations', 'export'])(
+  'binds the debate %s call to the authenticated phone',
+  async (operation) => {
+    const name = `agentSession.consult.debate.${operation}`
+    await run(name, 'phone')
+    expect(serviceCallFor(name)).toHaveBeenCalledWith(expect.anything(), {
+      kind: 'owner',
+      transport: { kind: 'paired-device', subject: 'phone-1' }
+    })
+  }
+)
+
 describe('the owner envelope', () => {
   const OWNER_WRITES = [...OWNER_ONLY, 'agentSession.consult.stopPeer']
 
@@ -327,7 +348,10 @@ describe('the owner envelope', () => {
 
     await run(name, 'desktop', { sessionId: PEER, expectedRuntimeFence: 4 })
 
-    expect(serviceCallFor(name)).toHaveBeenCalledWith(expect.anything(), { kind: 'owner' })
+    expect(serviceCallFor(name)).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: 'owner' })
+    )
   })
 
   it('admits a retired peer tab of this lead, so its own Start fresh still lands', async () => {

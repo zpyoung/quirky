@@ -1,6 +1,7 @@
 // What the consult service reads and does on the host and its runtime, named as one surface so the
 // service never imports the host class and its tests drive a fake.
 
+import type { PluginConsultRegistry } from '../../plugins/plugin-consult-registry'
 import type { AgentSessionAgentAvailability } from '../../../shared/agent-session-agent-availability'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
@@ -44,6 +45,7 @@ export type ConsultHostPorts = {
   harnessVersion?: (agent: StructuredAgentId) => string | null
   createPeer: PeerSessionCreate
   closePeerChild: (sessionId: string) => Promise<void>
+  consultExports: () => Pick<PluginConsultRegistry, 'list' | 'save'> | undefined
   decisions: DebateDecisionPort
   /** Where a chat's scratch folder lives on this host. */
   stateDirectory: () => string

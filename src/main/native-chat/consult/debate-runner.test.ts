@@ -507,6 +507,74 @@ describe('Save as decision', () => {
     )
   }
 
+  it('rechecks the owner at dispatch, discloses only reviewed fields and journals a single receipt', async () => {
+    const phone = {
+      kind: 'owner' as const,
+      transport: { kind: 'paired-device' as const, subject: 'phone-1' }
+    }
+    const debateId = await finishedDebate()
+    const read = { envelope: envelope(), leadSessionId: LEAD }
+    const destination = { pluginKey: 'lab.notebook', projectKey: 'project:a', generation: 'v1' }
+    const fields = {
+      title: 'Cache policy',
+      context: 'Reviewed',
+      summary: 'Use TTL',
+      openPoints: 'Duration'
+    }
+    const request = { ...read, debateId, destination, ...fields }
+    expect(await service.debateDestinations(read, phone)).toEqual({ ok: true, destinations: [] })
+    expect(await service.debateExport(request, phone)).toMatchObject({
+      ok: false,
+      reason: 'unavailable'
+    })
+    expect(rig.savedDecisions).toEqual([])
+    const write = vi.fn()
+    const target = { ...destination, title: 'Save note', translations: undefined }
+    const list = vi.fn(async () => [target])
+    const registry: NonNullable<ReturnType<typeof rig.ports.consultExports>> = {
+      list,
+      save: async (caller, workspace, selected, lead, id, reviewed, check) => {
+        check?.()
+        write(caller, workspace, selected, lead, id, reviewed)
+        return { reference: 'N-7' }
+      }
+    }
+    rig.ports.consultExports = () => registry
+    expect(await service.debateDestinations(read, phone)).toEqual({
+      ok: true,
+      destinations: [target]
+    })
+    expect(list).toHaveBeenCalledWith(phone.transport, 'workspace-1')
+    expect(await service.debateExport(request, { kind: 'agent', sessionId: LEAD })).toMatchObject({
+      ok: false
+    })
+    rig.ports.turns.fence = () => 2
+    expect(await service.debateExport(request, phone)).toMatchObject({
+      ok: false,
+      reason: 'unavailable'
+    })
+    expect(write).not.toHaveBeenCalled()
+    rig.ports.turns.fence = () => 1
+    const [first, second] = await Promise.all([
+      service.debateExport(request, phone),
+      service.debateExport(request, phone)
+    ])
+    expect(first).toEqual({ ok: true, reference: 'N-7' })
+    expect(second).toMatchObject({ ok: false, reason: 'conflict' })
+    expect(write).toHaveBeenCalledWith(
+      phone.transport,
+      'workspace-1',
+      destination,
+      LEAD,
+      debateId,
+      fields
+    )
+    expect(rig.debateRounds().at(-1)?.decision).toMatchObject({ state: 'saved', decisionId: 'N-7' })
+    expect(await save(debateId)).toMatchObject({ ok: false, reason: 'conflict' })
+    expect(rig.savedDecisions).toEqual([])
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
   it('files the decision once and records its id on the closing round (SC-27)', async () => {
     const debateId = await finishedDebate()
     expect(rig.debateRounds().at(-1)?.decision).toEqual({

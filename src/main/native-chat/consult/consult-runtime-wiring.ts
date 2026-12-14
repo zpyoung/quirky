@@ -2,6 +2,7 @@
 // session, read settings and know which harnesses this host can run.
 
 import { randomUUID } from 'node:crypto'
+import { consultExports } from '../../plugins/plugin-chat-registry'
 import { IssuesError } from '../../../shared/issues/issues-error'
 import type { AgentSessionAgentAvailability } from '../../../shared/agent-session-agent-availability'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
@@ -156,6 +157,7 @@ function consultHostPorts(
     closePeerChild: async (sessionId) => {
       await closeStructuredAgentSessionChild(sessionId, { restoreTabOnUnprovenClose: false })
     },
+    consultExports,
     decisions: {
       unavailableReason: async (workspaceId) => {
         try {

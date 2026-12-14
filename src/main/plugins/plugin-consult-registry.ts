@@ -87,7 +87,8 @@ export class PluginConsultRegistry {
     target: Target,
     leadSessionId: string,
     debateId: string,
-    fields: z.input<typeof draft>
+    fields: z.input<typeof draft>,
+    checkSession?: () => void
   ): Promise<ConsultReceipt> {
     const reviewed = draft.parse(fields)
     const { pluginKey, generation, projectKey } = target
@@ -118,6 +119,7 @@ export class PluginConsultRegistry {
       .update(JSON.stringify([pluginKey, projectKey, leadSessionId, debateId]))
       .digest('hex')
     const payload: ConsultExport = { version: 1, projectKey, ...reviewed }
+    checkSession?.()
     const result = await worker.invokeCommand(contribution.command, payload, {
       kind: 'consult',
       subject,
