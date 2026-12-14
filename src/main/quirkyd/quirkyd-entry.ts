@@ -50,7 +50,7 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoption/unshown-live-terminal-placement'
 import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
 import { startQuirkydEventLoopWatchdog } from '../server/quirkyd-event-loop-watchdog'
-import { existingMercuryRuntimeManager } from '../mercury/mercury-managed-runtime'
+import { shutdownMercury } from '../mercury/mercury-session-service'
 
 export { parseArgs }
 
@@ -154,7 +154,7 @@ async function startQuirkydRuntime(
   // disconnect, registered above, runs last.
   registerCleanup(() => agentHookServer.stop())
   // owned Mercury processes drain so a remote host's admitted turns settle before it exits
-  registerCleanup(() => existingMercuryRuntimeManager()?.shutdown())
+  registerCleanup(() => shutdownMercury())
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(async () => {
