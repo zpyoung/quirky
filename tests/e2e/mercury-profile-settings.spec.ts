@@ -51,7 +51,7 @@ test.describe('Mercury profile settings', () => {
     await capture(quirkyPage, testInfo, 'mercury-profile-switch-preview')
     await preview.getByRole('button', { name: 'Switch to Mercury' }).click()
 
-    // no signed release is pinned in CI, so the profile stays blocked and nothing is billed
+    // CI never installs Mercury, so the profile stays blocked and nothing is billed
     const readiness = profile.getByTestId('mercury-profile-readiness')
     await expect(readiness).toContainText('Not running', { timeout: 15_000 })
     await expect(readiness).toContainText("Mercury isn't installed and ready on this host.")
