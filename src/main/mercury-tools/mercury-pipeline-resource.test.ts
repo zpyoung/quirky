@@ -18,7 +18,11 @@ import {
 } from './mercury-pipeline-resource'
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
-import { MercuryToolRefusal, type MercuryToolCaller } from './mercury-tool-contract'
+import {
+  MercuryToolRefusal,
+  mercuryMcpToolResult,
+  type MercuryToolCaller
+} from './mercury-tool-contract'
 
 const AVATAR: MercuryToolCaller = {
   role: 'avatar',
@@ -273,14 +277,27 @@ describe('Mercury pipeline proposals', () => {
     await h.pipelines.saveYaml('bug', starterYamlFor('bug-fix', 'bug', 'Bug'))
     const [, get] = mercuryPipelineReads({ store: h.pipelines, runs: async () => [] })
     const read = await get?.read(AVATAR, { id: 'bug' })
-    // what Mercury hands the model: the MCP result, with the read as one line of JSON text
-    const result = JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(read) }] })
+    const result = JSON.stringify(mercuryMcpToolResult({ ok: true, result: read }))
     expect(Buffer.byteLength(result, 'utf8')).toBeLessThan(MERCURY_TOOL_OUTPUT_BYTES)
     expect((await h.read('bug')).rawYaml).toBe(starterYamlFor('bug-fix', 'bug', 'Bug'))
 
-    const large = `# ${'x'.repeat(MERCURY_TOOL_OUTPUT_BYTES)}\n${REVIEW_OPTIONAL.replace('id: delivery', 'id: large')}`
-    await h.pipelines.saveYaml('large', large)
-    expect(await refusal(() => h.read('large'))).toBe('unavailable')
+    // each padding byte adds one byte to the result, so a read exactly at the budget arrives
+    const padded = (id: string, pad: number) =>
+      h.pipelines.saveYaml(
+        id,
+        `# ${'x'.repeat(pad)}\n${REVIEW_OPTIONAL.replace('id: delivery', `id: ${id}`)}`
+      )
+    await padded('fits', 0)
+    const base = Buffer.byteLength(
+      JSON.stringify(
+        mercuryMcpToolResult({ ok: true, result: await get?.read(AVATAR, { id: 'fits' }) })
+      ),
+      'utf8'
+    )
+    await padded('fits', MERCURY_TOOL_OUTPUT_BYTES - base)
+    expect((await h.read('fits')).rawYaml.length).toBeGreaterThan(MERCURY_TOOL_OUTPUT_BYTES / 2)
+    await padded('over', MERCURY_TOOL_OUTPUT_BYTES - base + 1)
+    expect(await refusal(() => h.read('over'))).toBe('unavailable')
   })
 
   it('clones a pipeline without its defaults and keeps its existing commands', async () => {

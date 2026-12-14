@@ -67,6 +67,19 @@ export const MERCURY_TOOL_REFUSAL_CODES = [
 ] as const
 export type MercuryToolRefusalCode = (typeof MERCURY_TOOL_REFUSAL_CODES)[number]
 
+/** The MCP tool result the bridge answers with: the `{ ok, result | error }` envelope as text. */
+export function mercuryMcpToolResult(output: unknown): {
+  content: { type: 'text'; text: string }[]
+  isError?: true
+} {
+  const failed =
+    typeof output === 'object' && output !== null && Reflect.get(output, 'ok') === false
+  return {
+    content: [{ type: 'text', text: JSON.stringify(output) }],
+    ...(failed ? { isError: true as const } : {})
+  }
+}
+
 /** A refusal the model sees as the tool's error result; it never carries a credential. */
 export class MercuryToolRefusal extends Error {
   constructor(
