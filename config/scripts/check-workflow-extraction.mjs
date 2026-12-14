@@ -41,6 +41,8 @@ for (const args of [
   ['ls-files', '-z', '--', ...scope],
   ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope],
   ['grep', '-IilzE', '-e', retired, '--', 'src', 'examples/plugins'],
+  // Plugin skills are discovered from the active version with its tool schemas.
+  ['grep', '-Ilz', '-e', 'quirky-issues', '--', 'src/cli', 'skills', 'skill-guides', 'skill-stubs'],
   // References to an optional provider belong in plugin manifests and fixtures.
   ['grep', '-IlzE', '-e', 'quirky[.]issues', '--', 'src', ':(exclude)**/*.test.*']
 ]) {
