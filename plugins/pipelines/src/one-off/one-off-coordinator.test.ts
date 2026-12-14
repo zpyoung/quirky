@@ -106,14 +106,14 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
 
   it('completes all-skipped one-off runs immediately without launching workers and archives on worktree removal', async () => {
     const { db, library, coordinator, engine, ws, runs } = setupOneOff()
-    library.create('project:p1', {
+    library.create('folder:f1', {
       id: 'skip-all',
       name: 'Skip All',
       starter: 'blank',
       actor: 'owner'
     })
-    const def = library.get('project:p1', 'skip-all')!
-    library.saveDefinition('project:p1', {
+    const def = library.get('folder:f1', 'skip-all')!
+    library.saveDefinition('folder:f1', {
       definition: {
         ...def.definition!,
         stages: [
