@@ -479,6 +479,10 @@ export class IssuesService {
     return catalog
   }
 
+  approvedKeys(): string[] {
+    return [...this.options.approved()]
+  }
+
   private requireApproved(key: string): void {
     if (!this.options.approved().has(key)) {
       throw new IssuesError('not_found', 'Project not available')

@@ -202,9 +202,13 @@ export function planProjectKeyRemaps(
   catalog: ProjectCatalog
 ): ProjectKeyRemap[] {
   const live = liveProjectKeys(catalog)
+  const approvedDetached = catalog.detached ? new Set(catalog.detached) : null
   const storedKeys = new Set(stored.map((row) => row.projectKey))
   const remaps: ProjectKeyRemap[] = []
   for (const row of stored) {
+    if (approvedDetached && !approvedDetached.has(row.projectKey)) {
+      continue
+    }
     if (!row.projectKey.startsWith(PROJECT_KEY_PREFIX) || live.has(row.projectKey)) {
       continue
     }

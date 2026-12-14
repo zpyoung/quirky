@@ -57,9 +57,9 @@ export function replayChangeLog(
   const rows = ctx.store
     .connection()
     .prepare(
-      'SELECT * FROM workflow_change_log WHERE id>(SELECT processed FROM event_cursor) ORDER BY id LIMIT 256'
+      'SELECT * FROM workflow_change_log WHERE id>(SELECT processed FROM event_cursor) AND project_key IN (SELECT value FROM json_each(?)) ORDER BY id LIMIT 256'
     )
-    .all()
+    .all(JSON.stringify(ctx.service.approvedKeys()))
   const blocked = new Set<string>()
   let replayed = 0
   for (const row of rows) {
@@ -99,6 +99,7 @@ export function replayChangeLog(
         scope.db.prepare('DELETE FROM workflow_change_log WHERE id = ?').run(id)
         scope.touch(after.projectKey)
       })
+      failures.delete(id)
       replayed += 1
     } catch (error) {
       blocked.add(issueUid)

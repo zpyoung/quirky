@@ -226,7 +226,7 @@ describe('the branch guard', () => {
   })
 
   it('does not hold issues in a folder project or issues filed by a person', async () => {
-    const h = workflowHarness()
+    const h = workflowHarness({ approved: ['project:p-quirky', 'folder:f-notes'] })
     const notify = hotBugs({
       start: 'tell',
       steps: { tell: { type: 'notify', to: ['desktop'], next: 'end' } }

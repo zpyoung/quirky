@@ -285,12 +285,12 @@ export class FakeAttention implements AttentionPort {
   }
 }
 
-export function workflowHarness(options: { bind?: boolean } = {}) {
+export function workflowHarness(options: { bind?: boolean; approved?: string[] } = {}) {
   let clock = START_TIME
   const store = new IssueStore(memoryStore(), () => {})
   const service = new IssuesService({
     db: store,
-    approved: () => new Set([QUIRKY_KEY]),
+    approved: () => new Set(options.approved ?? [QUIRKY_KEY]),
     catalog: () => fixtureCatalog(),
     now: () => clock
   })
