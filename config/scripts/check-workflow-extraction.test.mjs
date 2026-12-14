@@ -70,17 +70,45 @@ it('checks host and mobile RPCs even when the plugin and its catalog entry are g
   expect(result.stderr).toContain('mobile/src/client.ts')
 })
 
+it('rejects empty entry points and native UI or automation reintroduced under a new path', async () => {
+  const wrappers = [
+    'src/main/runtime/quirky-runtime-issues.ts',
+    'src/renderer/src/runtime/runtime-issue-workflows-client.ts',
+    'src/renderer/src/components/right-sidebar/IssuesPanel.tsx',
+    'src/renderer/src/store/slices/ui/ui-slice-issues-page-actions.ts'
+  ]
+  const { check } = await repository(Object.fromEntries(wrappers.map((path) => [path, ''])))
+  const failure = await check()
+  for (const path of wrappers) {
+    expect(failure.stderr).toContain(path)
+  }
+  const renamed = {
+    'src/main/start.ts': 'new IssueWorkflowEngine()',
+    'src/renderer/src/menu.ts': 'store.openIssuesPage()',
+    'mobile/src/requests.ts': "if (source.kind === 'issue-workflow') return true",
+    'src/preload/bridge.ts': 'export const api = { issuesApi }'
+  }
+  const other = await repository(renamed)
+  const result = await other.check()
+  for (const path of Object.keys(renamed)) {
+    expect(result.stderr).toContain(path)
+  }
+})
+
 it('allows third-party trackers and checks untracked packaged outputs for local readers', async () => {
   const { check, write } = await repository({
     'src/main/github/issues.ts': 'octokit.rest.issues.get(params)',
     'src/main/gitlab/issues.ts': 'gitlab.Issues.list()',
     'src/main/jira/issues.ts': 'function JiraIssuesPanel() {}',
     'src/cli/handlers/linear-list-issues.ts': 'linear.issues.list()',
+    'src/main/linear/linear-issue-listing.ts': 'readListIssuesPageForState(state)',
+    'src/main/ledger/ledger-service.ts': 'ledger.list()',
     'plugins/issues/src/import.ts': "open('issues.db')"
   })
   for (const dir of [
     'cli',
     'main',
+    'preload',
     'plugins',
     'shared',
     'packages',
@@ -92,10 +120,14 @@ it('allows third-party trackers and checks untracked packaged outputs for local 
   }
   const clean = await check('--built')
   expect(clean.code, clean.stderr).toBe(0)
+  write('out/preload/bridge.js', 'subscribe("issues:changed")')
+  write('out/renderer/menu.js', 'if(key==="quirky.issues")show()')
   write('out/shared/table.js', "read('issues.db')")
   write('out/mobile-web/client.js', 'rpc("issues.decisions.list")')
   const leak = await check('--built')
   expect(leak.code).not.toBe(0)
+  expect(leak.stderr).toContain('out/preload/bridge.js')
+  expect(leak.stderr).toContain('out/renderer/menu.js')
   expect(leak.stderr).toContain('out/shared/table.js')
   expect(leak.stderr).toContain('out/mobile-web/client.js')
 })
