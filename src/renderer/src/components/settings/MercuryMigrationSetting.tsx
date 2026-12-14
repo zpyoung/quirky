@@ -26,6 +26,7 @@ import {
 import { mercuryBlockText } from '../../../../shared/mercury-profiles'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { formatMercuryMicros } from './MercurySpendControls'
+import { mercuryMigrationDecisionText } from './mercury-migration-decision-text'
 
 type Props = { host: RuntimeClientTarget; profiles: MercuryProfiles }
 
@@ -94,7 +95,7 @@ export function MercuryMigrationSetting({ host, profiles }: Props): React.JSX.El
         <div className="flex min-w-0 flex-col gap-0.5">
           <Label>{translate('components.mercury-migration.title', 'Move to Mercury')}</Label>
           <span className="text-xs text-muted-foreground" data-testid="mercury-migration-state">
-            {decisionText(status, onMercury)}
+            {mercuryMigrationDecisionText(status)}
           </span>
           {blockers.map((block) => (
             <span key={block} className="text-xs text-muted-foreground">
@@ -192,54 +193,6 @@ export function MercuryMigrationSetting({ host, profiles }: Props): React.JSX.El
       <DiagnosticsDialog report={diagnostics} close={() => setDiagnostics(null)} />
     </div>
   )
-}
-
-function decisionText(status: MercuryMigrationStatus, onMercury: number): string {
-  const total = status.slots.length
-  switch (status.decision) {
-    case 'migrated':
-      return onMercury === total
-        ? translate('components.mercury-migration.migrated', 'The avatar and bots run on Mercury.')
-        : translate(
-            'components.mercury-migration.migratedPartly',
-            '{{count}} of {{total}} run on Mercury. Review the move to see what the rest need.',
-            { count: onMercury, total }
-          )
-    case 'declined':
-      return translate(
-        'components.mercury-migration.declined',
-        'You chose to keep Claude. You can review the move any time.'
-      )
-    case 'rolled-back':
-      return translate(
-        'components.mercury-migration.rolledBack',
-        'You moved back to Claude. Mercury stores stay on this host.'
-      )
-    case 'undecided':
-      if (status.defaultEngine === 'mercury') {
-        return translate(
-          'components.mercury-migration.newInstall',
-          'New profiles start on Mercury. Nothing runs or charges until you add a key and allow API charges.'
-        )
-      }
-      // a first run cut short leaves some profiles moved before any decision was recorded
-      if (onMercury > 0) {
-        return translate(
-          'components.mercury-migration.migratedPartly',
-          '{{count}} of {{total}} run on Mercury. Review the move to see what the rest need.',
-          { count: onMercury, total }
-        )
-      }
-      return status.stage === 'default'
-        ? translate(
-            'components.mercury-migration.offerDefault',
-            'Mercury is now the recommended engine for the avatar and bots. Nothing moves until you review it.'
-          )
-        : translate(
-            'components.mercury-migration.undecided',
-            'The avatar and bots run on Claude. Nothing moves until you review it.'
-          )
-  }
 }
 
 function runSummary(run: MercuryMigrationRun): string {
