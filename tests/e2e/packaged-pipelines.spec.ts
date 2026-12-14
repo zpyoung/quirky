@@ -159,18 +159,11 @@ async function installPinned(
     const listed = listSchema.parse(await call('definitions_list'))
     expect(listed.value.map((entry) => entry.id)).toContain('feature')
 
-    const created = (
-      await host.client.call('plugins.invokeCommand', {
-        pluginKey,
-        commandId: 'panel.action',
-        args: {
-          projectKey,
-          action: 'definition.create',
-          payload: { id: 'pinned-verify', starter: 'blank' }
-        }
-      })
-    ).result
-    expect(created).toMatchObject({ id: 'pinned-verify', revision: 1 })
+    const created = await call('definitions_create', { id: 'pinned-verify', starter: 'blank' })
+    expect(created).toMatchObject({
+      ok: true,
+      value: { id: 'pinned-verify', revision: 1 }
+    })
 
     await host.restartServeProcess()
 
