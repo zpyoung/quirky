@@ -39,8 +39,7 @@ import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
-import { RepositoryIssuesSection } from './RepositoryIssuesSection'
-import { REPOSITORY_ISSUES_SETTING_TITLE } from './repository-issues-search-entries'
+import { ProjectPluginSettings } from '../plugin-tab/PluginNativeSlots'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../store/worktree-visibility-defaults-by-host'
 export { getRepositoryPaneSearchEntries }
 export { matchesRepositoryIdentitySearch } from './repository-identity-search'
@@ -227,10 +226,6 @@ export function RepositoryPane({
   const symlinkEntries = allEntries.filter((entry) => entry.title === 'Worktree Shared Paths')
   const sourceControlAiEntries = allEntries.filter((entry) => entry.title === 'Git AI Author')
   const hostSetupEntries = allEntries.filter((entry) => entry.title === 'Available Hosts')
-  const issuesSettingsEntries = allEntries.filter(
-    (entry) => entry.title === REPOSITORY_ISSUES_SETTING_TITLE
-  )
-
   const hooksSection =
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries) ? (
       <RepositoryHooksSection
@@ -377,10 +372,7 @@ export function RepositoryPane({
               forceVisible={forceFullPaneForRepoMatch}
             />
 
-            {forceFullPaneForRepoMatch ||
-            matchesSettingsSearch(searchQuery, issuesSettingsEntries) ? (
-              <RepositoryIssuesSection repo={repo} forceVisible={forceFullPaneForRepoMatch} />
-            ) : null}
+            <ProjectPluginSettings repo={repo} forceVisible={forceFullPaneForRepoMatch} />
           </>
         ) : null}
       </section>

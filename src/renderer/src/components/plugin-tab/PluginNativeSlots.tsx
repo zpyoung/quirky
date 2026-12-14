@@ -14,6 +14,8 @@ import { openPluginPanelFromHost } from '@/lib/ensure-plugin-tab'
 import { translate } from '@/i18n/i18n'
 import { Button } from '../ui/button'
 import { DropdownMenuItem } from '../ui/dropdown-menu'
+import { projectSettingEntry } from '@/lib/plugin-project-settings'
+import { SearchableSetting } from '../settings/SearchableSetting'
 import { Badge } from '../ui/badge'
 
 const icons = { history: History, list: ListChecks, check: Check, settings: Settings, clock: Clock }
@@ -32,6 +34,7 @@ type Context = {
   groupId?: string
   inGroup?: (scopes?: string[]) => boolean
   disabled?: boolean
+  forceVisible?: boolean
 }
 function items(plugins: PluginHostListEntry[], location: PluginSlot['location'], context: Context) {
   const { workspace } = context
@@ -148,6 +151,21 @@ function NativeSlots({
         </DropdownMenuItem>
       )
     }
+    if (location === 'projectSettings') {
+      const entry = projectSettingEntry(plugin, slot, language ?? '')
+      return (
+        <SearchableSetting
+          key={key}
+          {...entry}
+          id={entry.targetSectionId}
+          forceVisible={context.forceVisible}
+        >
+          <Button variant="outline" title={hint} onClick={() => void run()}>
+            {contents}
+          </Button>
+        </SearchableSetting>
+      )
+    }
     if (location === 'status') {
       return (
         <Badge asChild variant="outline" key={key}>
@@ -163,6 +181,18 @@ function NativeSlots({
       </Button>
     )
   })
+}
+export function ProjectPluginSettings({
+  repo,
+  forceVisible
+}: {
+  repo: Repo
+  forceVisible: boolean
+}) {
+  const approvedKey = localProjectKey(repo)
+  return approvedKey ? (
+    <NativeSlots location="projectSettings" context={{ approvedKey, forceVisible }} />
+  ) : null
 }
 export function ProjectPluginSlots({ repo }: { repo: Repo }) {
   const approvedKey = localProjectKey(repo)
