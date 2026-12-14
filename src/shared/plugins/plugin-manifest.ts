@@ -380,16 +380,10 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
   }
   if (
-    has('projectAlerts:send') &&
+    (has('projectAlerts:send') || has('botItems:send')) &&
     (!jobs?.length || !has('projects:read') || manifest.requires?.invocation !== 1)
   ) {
-    reject('Project alerts require an authenticated job and project access')
-  }
-  if (
-    has('botItems:send') &&
-    (!jobs?.length || !has('projects:read') || manifest.requires?.invocation !== 1)
-  ) {
-    reject('Sending bot items requires authenticated jobs and project access')
+    reject('Project alerts and bot items require an authenticated job and project access')
   }
   if (manifest.profileSetup && (!has('profile:own') || manifest.main === manifest.profileSetup)) {
     reject('A separate setup entry requires private profile storage')
