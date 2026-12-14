@@ -191,7 +191,7 @@ export async function runs({ call, go }, history) {
   ]
 }
 
-export async function runDetail({ call, id, owner, save, go, open }) {
+export async function runDetail({ call, id, owner, reviewer, save, go, open }) {
   const { run } = await call('workflow.runs.get', { runId: id })
   const command = (label, action, params = { runId: id }) =>
     button(label, () => save(`workflow.runs.${action}`, params))
@@ -214,7 +214,7 @@ export async function runDetail({ call, id, owner, save, go, open }) {
   }
   if (run.offer) {
     body.push(heading(t('Offer')), code(run.offer))
-    if (owner && run.offer.status === 'open') {
+    if (reviewer && run.offer.status === 'open') {
       body.push(
         actions(
           command(t('Approve'), 'approve', { offerId: run.offer.id }),

@@ -2,12 +2,12 @@ import { t, button, element, group, heading, meta, note, words } from './control
 
 // Refresh just the actions. Replacing the entire detail view would discard focus,
 // draft text and the open work-start confirmation while a job runs.
-export function issueAutomation({ call, id, owner, go, save }) {
+export function issueAutomation({ call, id, reviewer, go, save }) {
   const region = element('div', { 'aria-live': 'polite' })
   let last = ''
   function show(run) {
     const offer = run.offer?.status === 'open' ? run.offer : null
-    const wait = owner && offer?.kind === 'wait'
+    const wait = reviewer && offer?.kind === 'wait'
     return element(
       'article',
       {},

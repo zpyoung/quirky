@@ -1,4 +1,4 @@
-import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
+import type { PluginCaller as Caller } from '../../shared/plugins/plugin-host-protocol'
 import { createHmac, randomBytes } from 'node:crypto'
 import type {
   PluginPanelActionOutcome,
@@ -19,7 +19,6 @@ import {
 } from './plugin-artifact-validation'
 import { PluginPanelSessions, type PluginPanelSessionBinding } from './plugin-panel-sessions'
 
-type Caller = Pick<PluginInvocation, 'kind' | 'subject'>
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   contentVerifier: Pick<PluginContentVerifier, 'verify'>

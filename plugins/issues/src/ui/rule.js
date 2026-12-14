@@ -113,12 +113,13 @@ export async function rule(ctx) {
     actions(button(t('Back to workflows'), () => go('Workflows'))),
     title(item?.name ?? (starter ? t(starter.name) : t('New workflow')))
   ]
-  if (owner && item?.proposed) {
+  if (ctx.reviewer && item?.proposed) {
     const { rev, contentHash, yaml } = item.proposed
     const review = (decision) => save('workflow.review', { workflow, rev, contentHash, decision })
     body.push(
       article(
         heading(t('Proposed revision {rev}', { rev })),
+        item.proposed.proposesEnable && note(t('Accepting this revision also enables the rule.')),
         code(yaml),
         actions(
           button(t('Accept revision'), () => review('accept'), 'primary'),

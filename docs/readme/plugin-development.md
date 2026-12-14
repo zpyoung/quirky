@@ -402,3 +402,11 @@ of the palette. The manifest can grant a panel two additional access modes.
 
 Both modes require a desktop or paired caller. The existing panel session
 token still binds the frame, owning connection, plugin and generation.
+
+A project panel can also declare `panels.mobile@1`. Only the authenticated mobile
+panel session supplies both `ctx.invocation.kind === 'paired-device'` and
+`ctx.invocation.clientKind === 'mobile'`. The host checks the device grant again
+after worker activation. This signal identifies a phone and grants no additional
+projects or host capabilities. A runtime pairing, CLI argument or panel payload
+cannot supply it. Limit mobile review to an exact pending action in the current
+project and reject stale decisions. Keep profile administration on the owner.

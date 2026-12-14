@@ -1,5 +1,5 @@
 import type { VerifyToolAgent } from './plugin-tool-source'
-import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
+import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
@@ -454,7 +454,7 @@ export class PluginService {
     pluginKey: string,
     commandId: string,
     args?: unknown,
-    caller?: Pick<PluginInvocation, 'kind' | 'subject'>,
+    caller?: PluginCaller,
     verifyAgent?: VerifyToolAgent,
     checkBot?: () => void
   ): Promise<unknown> {

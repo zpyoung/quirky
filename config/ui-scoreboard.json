@@ -130,6 +130,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "issues-mobile-review",
+      "sourceSha": "055371f1f2b75ecf4c57a6d945dc7c5d4c27143a",
+      "runId": 49409955972,
+      "specs": [
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/issue-workflows-automation.spec.ts",
+        "tests/e2e/issue-tools.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-history",
       "sourceSha": "f622466292f43995d51718d77d0e36edb6694664",
       "runId": 49118782161,

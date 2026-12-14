@@ -234,7 +234,11 @@ export function mobilePluginPanelMethods(
           session.controllerOwner,
           call,
           context.caller?.kind === 'paired-device'
-            ? { kind: context.caller.kind, subject: rpcCallerOperationKey(context.caller) }
+            ? {
+                kind: context.caller.kind,
+                subject: rpcCallerOperationKey(context.caller),
+                clientKind: 'mobile'
+              }
             : undefined
         )
         return fitsBridge(outcome) ? { outcome } : resultTooLarge()

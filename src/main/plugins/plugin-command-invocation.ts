@@ -4,7 +4,10 @@ import { z } from 'zod'
 import { deviceGrants } from './plugin-device-grants'
 import { projectScope } from '../../shared/plugins/project-catalog'
 import type { PluginWorkerController } from './plugin-worker-controller'
-import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
+import type {
+  PluginInvocation,
+  PluginCaller as Caller
+} from '../../shared/plugins/plugin-host-protocol'
 import { PluginHostServiceError } from './plugin-host-method-bindings'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 
@@ -29,7 +32,6 @@ export function assertPluginWorkerCommand(plugin: ValidDiscoveredPlugin, command
   }
 }
 
-type Caller = Pick<PluginInvocation, 'kind' | 'subject'>
 function callerProjects(plugin: ValidDiscoveredPlugin, caller: Caller) {
   const grants = plugin.projectScopes ?? []
   if (caller.kind !== 'paired-device') {
@@ -55,15 +57,21 @@ export function scopedPanelCaller(
   if (!permitted.length) {
     throw new Error('scope_denied')
   }
+  const identity =
+    caller.kind === 'paired-device' &&
+    caller.clientKind === 'mobile' &&
+    plugin.manifest.requires?.['panels.mobile'] === 1
+      ? caller
+      : { kind: caller.kind, subject: caller.subject }
   if (access === 'projects') {
     z.strictObject({}).parse(args)
-    return { ...caller, projectKeys: permitted }
+    return { ...identity, projectKeys: permitted }
   }
   const { projectKey } = z.object({ projectKey: projectScope }).parse(args)
   if (!permitted.includes(projectKey)) {
     throw new Error('scope_denied')
   }
-  return { ...caller, projectKeys: [projectKey] }
+  return { ...identity, projectKeys: [projectKey] }
 }
 
 export function scopedToolCaller(
@@ -112,7 +120,7 @@ export async function invokePluginCommand(
   pluginKey: string,
   commandId: string,
   args?: unknown,
-  caller?: Pick<PluginInvocation, 'kind' | 'subject'>,
+  caller?: Caller,
   resolver?: ToolSourceResolver,
   checkBot?: () => void
 ) {
@@ -165,6 +173,24 @@ export async function invokePluginCommand(
       if (source) {
         scoped.source = source
       }
+    }
+  }
+  // A phone can lose its project grant while the worker is starting.
+  if (panel?.clientKind === 'mobile') {
+    const current = enabled()
+    if (
+      !current ||
+      current.generation !== generation ||
+      current.consentFingerprint !== consentFingerprint
+    ) {
+      throw new Error('scope_denied')
+    }
+    const live = scopedPanelCaller(current, commandId, args, caller)
+    if (
+      live?.clientKind !== 'mobile' ||
+      panel.projectKeys.some((key) => !live.projectKeys.includes(key))
+    ) {
+      throw new Error('scope_denied')
     }
   }
   if (scoped?.kind === 'avatar' || scoped?.kind === 'bot') {

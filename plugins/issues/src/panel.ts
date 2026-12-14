@@ -6,6 +6,12 @@ import { receipt, openStore } from './profile.mjs'
 import { WORKFLOW_STARTERS } from './workflows/workflow-starters'
 import { runTool } from './tools'
 
+function mayReview(caller: NonNullable<Context['invocation']>) {
+  return (
+    caller.kind === 'desktop' || (caller.kind === 'paired-device' && caller.clientKind === 'mobile')
+  )
+}
+
 export async function panelProjects(context: Context) {
   const caller = context.invocation
   if (!caller || !['desktop', 'paired-device'].includes(caller.kind)) {
@@ -47,7 +53,13 @@ export async function panelProjects(context: Context) {
     }
   })
   const { path } = await context.profile.directory()
-  return { owner: caller.kind === 'desktop', ready: !!receipt(path), projects, groups }
+  return {
+    owner: caller.kind === 'desktop',
+    reviewer: mayReview(caller),
+    ready: !!receipt(path),
+    projects,
+    groups
+  }
 }
 
 export async function panelBadge(context: Context, input: unknown) {
@@ -94,14 +106,11 @@ const ownerProject = new Set([
 const ownerRule = new Set([
   'workflow.save',
   'workflow.setEnabled',
-  'workflow.review',
   'workflow.archive',
   'workflow.restore',
   'workflow.reorder',
   'workflow.restoreFile',
   'workflow.runs.start',
-  'workflow.runs.approve',
-  'workflow.runs.dismiss',
   'workflow.runs.release',
   'workflow.runs.continue',
   'workflow.runs.retry',
@@ -126,6 +135,15 @@ export async function panelAction(
   }
   if (name === 'notices' || name === 'inbox') {
     return run(name, { ...input, projectKey })
+  }
+  if (
+    mayReview(caller) &&
+    ['workflow.review', 'workflow.runs.approve', 'workflow.runs.dismiss'].includes(name)
+  ) {
+    if (caller.kind !== 'desktop' && name === 'workflow.runs.dismiss' && !input.offerId) {
+      throw new Error('scope_denied')
+    }
+    return run(name, { ...input, target: { project: projectKey } })
   }
   if (caller.kind === 'desktop') {
     if (name === 'workflow.starters') {

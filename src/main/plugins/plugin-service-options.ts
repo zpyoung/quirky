@@ -1,4 +1,4 @@
-import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
+import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
@@ -15,7 +15,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings'
 
 export type PluginHostCallOrigin = {
   viaPanel: boolean
-  caller?: Pick<PluginInvocation, 'kind' | 'subject'>
+  caller?: PluginCaller
   scope?: RequestScope
 }
 

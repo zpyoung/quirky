@@ -554,6 +554,24 @@ steps:
   assert.equal(secondEdit.value.workflow.yaml, yaml)
   assert.equal(secondEdit.value.workflow.proposed.yaml, replacement)
   assert.equal(secondEdit.value.workflow.proposed.author.kind, 'unknown-agent')
+  const decision = {
+    workflow: 'annotate',
+    rev: 3,
+    decision: 'accept',
+    contentHash: secondEdit.value.workflow.proposed.contentHash
+  }
+  await assert.rejects(
+    panel('workflow.review', { ...decision, clientKind: 'mobile' }),
+    /scope_denied/
+  )
+  const reviewer = { ...phone, invocation: { ...phone.invocation, clientKind: 'mobile' } }
+  await assert.rejects(panel('approval.list', {}, reviewer), /scope_denied/)
+  await assert.rejects(panel('recovery.list', {}, reviewer), /scope_denied/)
+  await assert.rejects(panel('start.pending', {}, reviewer), /scope_denied/)
+  await assert.rejects(
+    panel('workflow.runs.cancel', { runId: 'unknown' }, reviewer),
+    /scope_denied/
+  )
   const accepted = await invoke('workflow.review', disabled, {
     target,
     workflow: 'annotate',

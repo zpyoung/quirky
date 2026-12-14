@@ -26,7 +26,7 @@ export function requirePerson(context: WorkflowHost, message: string) {
   }
 }
 export function reviewerFor(context: WorkflowHost): HumanReviewer {
-  return humanReviewerFrom(context)
+  return humanReviewerFrom({ caller: context.caller, clientKind: context.caller.clientKind })
 }
 
 export function command<T>(spec: {

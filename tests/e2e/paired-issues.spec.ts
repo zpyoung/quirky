@@ -59,7 +59,7 @@ const envelope = z.object({
 const ok = z.object({ ok: z.literal(true), value: z.unknown() })
 const claimed = z.object({ issue: z.object({ id: z.string() }).nullable() })
 
-test('a paired phone and a local agent share scoped issues without sharing owner approvals', async () => {
+test('a paired phone reviews a rule proposed by an agent without granting profile access', async () => {
   test.setTimeout(180000)
   await withTracker('mobile', async (host, generation) => {
     const phone = pairMobileClient(host.offer)
@@ -115,6 +115,7 @@ test('a paired phone and a local agent share scoped issues without sharing owner
       await setDeviceProjects(host, [projectKey])
       expect(envelope.parse(await call('panel.projects', {})).outcome.value.result).toMatchObject({
         owner: false,
+        reviewer: true,
         ready: true,
         projects: [{ key: projectKey }]
       })
@@ -155,6 +156,33 @@ test('a paired phone and a local agent share scoped issues without sharing owner
       ).toMatchObject({ decision: { supersededBy: 'ARC-D2' } })
       expect(await use('workflow.runs.list')).toMatchObject({ runs: [] })
       const otherProject = 'folder:private'
+      const workflow = 'annotate'
+      const yaml = `id: annotate
+name: Flag new bugs
+claims_issue: false
+approval: ask
+max_active: 1
+trigger:
+  type: issue
+  match: { kind: [bug] }
+  accept_automation_filed: false
+start: tell
+steps:
+  tell:
+    notify: { to: [desktop], text: "Investigate" }
+    next: end
+`
+      await agent('workflow_save', { workflow, yaml, ifRevision: 0 })
+      expect(await agent('workflow_set_enabled', { workflow, enabled: true })).toMatchObject({
+        status: 'proposed',
+        proposedRev: 2
+      })
+      const review = { workflow, rev: 2, decision: 'accept', contentHash: '0'.repeat(64) }
+      expect(await action('workflow.review', review, otherProject)).toMatchObject(denied)
+      expect(
+        envelope.parse(await action('workflow.review', review)).outcome.value.result
+      ).toMatchObject({ ok: false, code: 'conflict' })
+      expect(await action('workflow.runs.dismiss', { runId: 'missing' })).toMatchObject(denied)
       await setDeviceProjects(host, [projectKey, otherProject])
       const page = await openMobilePanelView(host.app, request, handle, ready, 'Issues')
       try {
@@ -176,6 +204,20 @@ test('a paired phone and a local agent share scoped issues without sharing owner
         await expect(panel.getByText(/Keep selected file/)).toHaveCount(0)
         await capture(page, 'issues-project-selection.png')
         await scope.selectOption(projectKey)
+        await click('Workflows (1)')
+        await click('Flag new bugs')
+        await expect(panel.getByRole('button', { name: 'Save rule' })).toHaveCount(0)
+        const warning = panel.getByText('Accepting this revision also enables the rule.')
+        await expect(warning).toBeVisible()
+        await expect(panel.locator('article pre').filter({ hasText: 'Investigate' })).toBeVisible()
+        await warning.scrollIntoViewIfNeeded()
+        await capture(page, 'issues-mobile-review.png')
+        await click('Accept revision')
+        await expect(warning).toHaveCount(0)
+        expect(await agent('workflow_get', { workflow })).toMatchObject({
+          workflow: { enabled: true, liveRev: 2 }
+        })
+        await click(/^Issues/)
         await click(/ARC-1.*Keep selected file/)
         await expect(panel.getByRole('button', { name: 'Reviews' })).toHaveCount(0)
         await expect(panel.getByText('Reproduced on phone')).toBeVisible()
