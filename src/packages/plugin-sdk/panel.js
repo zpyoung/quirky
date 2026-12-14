@@ -5,3 +5,7 @@ export function invoke(id, input) {
 export function registerView(version, capture, restore) {
   window.quirky.view?.(version, capture, restore)
 }
+
+export function onPanelCommand(handler) {
+  return window.quirky.on('panel-command', ({ command }) => handler(command))
+}

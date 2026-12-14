@@ -113,7 +113,7 @@ export class PluginWorkerController {
       }
       const declaredCommands = new Set(
         plugin.manifest.contributes.commands
-          .filter((command) => command.action === undefined)
+          .filter((command) => !command.action && !command.openPanel)
           .map((command) => command.id)
       )
       for (const route of plugin.manifest.contributes.chatWorkflows ?? []) {

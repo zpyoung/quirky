@@ -16,6 +16,7 @@ import {
 } from './plugin-content-pack-contributions'
 import {
   PLUGIN_V2_CONTRACTS,
+  quirkyEngineRangeSchema,
   nativeSlot,
   requestContributions,
   pluginCommandIdSchema,
@@ -43,13 +44,6 @@ export const PLUGIN_PANEL_LIMIT = 64
 export const PLUGIN_COMMAND_LIMIT = 256
 export const PLUGIN_SERVICE_LIMIT = 4
 
-// Why: v0 supports only the ">=x.y.z" form. A closed grammar keeps the gate
-// predictable; richer ranges can be added without breaking old manifests.
-export const quirkyEngineRangeSchema = z
-  .string()
-  .max(64)
-  .regex(/^>=\d+\.\d+\.\d+$/, 'must be a ">=x.y.z" version range')
-
 const panelContributionSchema = z.object({
   id: pluginIdSchema,
   title: z.string().min(1).max(256),
@@ -66,6 +60,7 @@ const commandContributionSchema = z.object({
   id: pluginCommandIdSchema,
   title: z.string().min(1).max(256),
   context: z.enum(['global', 'worktree']).optional(),
+  openPanel: pluginIdSchema.optional(),
   /** Built-in action aliases remain declarative and do not activate a worker. */
   internal: z.literal(true).optional(),
   action: pluginCommandIdSchema.optional()
@@ -211,7 +206,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const chatGrants = Object.keys(chatScopes).filter(has)
   if (manifest.pluginApi === 1) {
     if (
-      commands.some((c) => c.internal) ||
+      commands.some((c) => c.internal || c.openPanel) ||
       manifest.contributes.panels.some((p) => p.clientApi !== undefined) ||
       routes.length ||
       chatGrants.length ||
@@ -291,6 +286,26 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
   }
   const { tools, consultExports } = manifest.contributes
+  for (const command of commands) {
+    if (!command.openPanel) {
+      continue
+    }
+    const panel = manifest.contributes.panels.find((p) => p.id === command.openPanel)
+    if (
+      manifest.requires?.['panels.shortcuts'] !== 1 ||
+      manifest.requires.commands !== 1 ||
+      command.context !== 'worktree' ||
+      command.internal ||
+      command.id === tools ||
+      panel?.location !== 'main' ||
+      panelCommands?.some((c) => c.id === command.id) ||
+      jobs?.some((j) => j.command === command.id) ||
+      exportsList?.some((e) => e.command === command.id) ||
+      manifest.contributes.slots?.some((s) => s.command === command.id)
+    ) {
+      reject('Panel shortcuts require a dedicated workspace command and a main panel')
+    }
+  }
   if (consultExports || manifest.requires?.consultExports) {
     const id = consultExports?.command
     if (
@@ -441,7 +456,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     ) ||
     agents.length ||
     vmRecipes.length ||
-    keybindings.length ||
+    keybindings.some((binding) => !commands.some((c) => c.id === binding.command && c.openPanel)) ||
     languagePacks.length ||
     commands.some((c) => c.action)
   ) {
@@ -507,25 +522,5 @@ export function parsePluginManifest(raw: unknown): PluginManifestParseResult {
   return { ok: false, error: `${path}: ${issue?.message ?? 'invalid manifest'}` }
 }
 
-/** v0 engines gate: supports the ">=x.y.z" grammar the schema enforces.
- *  Prerelease/build suffixes on the host version are ignored for ordering. */
-export function satisfiesQuirkyEngineRange(hostVersion: string, range: string): boolean {
-  const minimum = range.slice(2)
-  const parse = (value: string): number[] =>
-    value
-      .split(/[-+]/)[0]!
-      .split('.')
-      .map((part) => Number.parseInt(part, 10) || 0)
-  const host = parse(hostVersion)
-  const min = parse(minimum)
-  for (let i = 0; i < 3; i++) {
-    const a = host[i] ?? 0
-    const b = min[i] ?? 0
-    if (a !== b) {
-      return a > b
-    }
-  }
-  return true
-}
-
+export { quirkyEngineRangeSchema, satisfiesQuirkyEngineRange } from './plugin-manifest-fields'
 export { isPluginPanelTabKey, isQualifiedPluginKey, pluginPanelTabKey } from './plugin-tab-key'

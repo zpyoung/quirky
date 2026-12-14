@@ -769,8 +769,8 @@ steps:
   const id = botFiled.value.issue.id
   assert.equal((await botCall('list', { text: 'screen reader' })).ok, true)
   assert.equal((await botCall('comment', { id, body: 'Read the instructions aloud' })).ok, true)
-  const inspected = (await botCall('show', { id })).value
-  assert.equal(inspected.issue.filedBy.tool, 'bot')
-  assert.equal(inspected.issue.filedBy.session.agentSessionId, bot.invocation.subject)
-  assert.equal(inspected.activity.at(-1).actor.tool, 'bot')
+  const botDetail = (await botCall('show', { id })).value
+  assert.equal(botDetail.issue.filedBy.tool, 'bot')
+  assert.equal(botDetail.issue.filedBy.session.agentSessionId, bot.invocation.subject)
+  assert.equal(botDetail.activity.at(-1).actor.tool, 'bot')
 })

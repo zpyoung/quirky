@@ -16,7 +16,7 @@ export function assertPluginWorkerCommand(plugin: ValidDiscoveredPlugin, command
       `plugin ${plugin.pluginKey} does not contribute command ${commandId}`
     )
   }
-  if (plugin.manifest.contributes.consultExports?.command === commandId) {
+  if (command.openPanel || plugin.manifest.contributes.consultExports?.command === commandId) {
     throw new Error('scope_denied')
   }
   // Declarative aliases are renderer-owned and must never cross the worker

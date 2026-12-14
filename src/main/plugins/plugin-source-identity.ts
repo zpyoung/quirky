@@ -34,7 +34,8 @@ export function authorizeSource(
     }
     const scoped =
       Object.keys(requires ?? {}).find(
-        (key) => !['commands', 'storage', 'services', 'chat.workflows'].includes(key)
+        (key) =>
+          !['commands', 'storage', 'services', 'chat.workflows', 'panels.shortcuts'].includes(key)
       ) ?? (contributes.exports?.length ? 'exports' : null)
     if (plugin.projectScopes) {
       plugin.projectId = `scope:${createHash('sha256').update(JSON.stringify(plugin.projectScopes)).digest('hex')}`
@@ -50,6 +51,20 @@ export function authorizeSource(
   if (plugin.isDev) {
     plugin.grantKey = `dev.${developmentIdentity(origin)}`
   }
+  const { commands, panels, keybindings } = plugin.manifest.contributes
+  const shortcuts = commands.filter((command) => command.openPanel)
+  // API 2 navigation is fully described by the approved manifest. Keep the
+  // immutable tree hash for integrity checks on each development generation.
+  const navigation =
+    plugin.manifest.pluginApi === 2 && shortcuts.length
+      ? {
+          shortcuts,
+          keybindings,
+          panels: panels.filter((panel) =>
+            shortcuts.some((command) => command.openPanel === panel.id)
+          )
+        }
+      : undefined
   plugin.consentFingerprint = fingerprintPluginConsent(
     { ...plugin.manifest, pluginApi: 2 },
     JSON.stringify([
@@ -57,7 +72,8 @@ export function authorizeSource(
       plugin.manifest.pluginApi,
       origin,
       plugin.projectId,
-      plugin.consentContentHash,
+      plugin.isDev && navigation ? navigation : plugin.consentContentHash,
+      ...(!plugin.isDev && navigation ? [navigation] : []),
       plugin.manifest.contributes.slots,
       plugin.manifest.contributes.services,
       plugin.manifest.contributes.jobs,
@@ -68,6 +84,14 @@ export function authorizeSource(
         ? [plugin.manifest.contributes.provides, plugin.manifest.contributes.requests]
         : []),
       ...(plugin.manifest.contributes.tools ? [plugin.manifest.contributes.tools] : []),
+      ...(plugin.manifest.contributes.avatarActions || plugin.manifest.contributes.botActions
+        ? [
+            {
+              avatar: plugin.manifest.contributes.avatarActions,
+              bot: plugin.manifest.contributes.botActions
+            }
+          ]
+        : []),
       ...(plugin.manifest.contributes.chatWorkflows
         ? [plugin.manifest.contributes.chatWorkflows]
         : [])
