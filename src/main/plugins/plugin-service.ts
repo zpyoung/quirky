@@ -410,19 +410,15 @@ export class PluginService {
     caller?: Pick<PluginInvocation, 'kind' | 'subject'>
   ): PluginHostServices {
     const plugin = this.findValidPlugin(pluginKey)
+    const { profileDirectory, userDataPath } = this.options
+    const root =
+      plugin?.manifest.pluginApi === 2 ? (profileDirectory ?? userDataPath) : userDataPath
     return {
       workflow: plugin ? this.workflows.bind(plugin) : undefined,
       ...bindRunHistory(this.options, plugin?.projectId),
       ...bindPluginHostServices({
         delegate,
-        pluginsDataDir: pluginStorageRoot(
-          getPluginsDataDir(
-            plugin?.manifest.pluginApi === 2
-              ? (this.options.profileDirectory ?? this.options.userDataPath)
-              : this.options.userDataPath
-          ),
-          plugin
-        ),
+        pluginsDataDir: pluginStorageRoot(getPluginsDataDir(root), plugin),
         subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),
