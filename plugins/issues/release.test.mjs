@@ -431,6 +431,67 @@ steps:
     after.value.activity.filter((a) => a.body === 'Remember to check both tabs').length,
     1
   )
+  const worktreeId = 'repo::/sibling'
+  const source = {
+    workspace: `worktree:${worktreeId}`,
+    branch: 'verify-branch',
+    commit: 'b'.repeat(40),
+    agent: 'codex',
+    session: 'a'.repeat(64)
+  }
+  const author = {
+    ...agent,
+    projects: {
+      catalog: async () => {
+        const identities = await context.projects.catalog()
+        identities.worktrees.push({ id: worktreeId, repoId: 'repo', projectId: 'p1' })
+        return identities
+      }
+    },
+    invocation: { ...agent.invocation, source }
+  }
+  const fileFromAgent = {
+    method: 'call',
+    name: 'create',
+    input: { title: 'Overflow when opening a pinned dashboard', kind: 'bug' }
+  }
+  const guarded = await tools(fileFromAgent, author)
+  assert.equal(guarded.ok, true, JSON.stringify(guarded))
+  assert.deepEqual(guarded.value.issue.filedBy, {
+    kind: 'agent',
+    tool: 'codex',
+    model: null,
+    session: { agentSessionId: source.session },
+    worktreeId,
+    branch: source.branch,
+    commit: source.commit
+  })
+  const probes = []
+  jobContext.repositoryReviews = {
+    inspect: async (query) => {
+      probes.push(query)
+      return { state: 'unknown' }
+    }
+  }
+  assert.equal((await tick()).errors, 0)
+  const heldHistory = await invoke('workflow.runs.list', disabled, {
+    target,
+    issue: guarded.value.issue.id
+  })
+  assert.equal(heldHistory.value.runs.length, 1)
+  assert.equal(heldHistory.value.runs[0].state, 'held')
+  assert.ok(heldHistory.value.runs[0].holds.some((hold) => hold.reason === 'branch'))
+  assert.ok(
+    probes.some(
+      (q) => q.projectKey === project && q.repoId === 'repo' && q.branch === source.branch
+    )
+  )
+  assert.equal(
+    (await invoke('show', context, { target, id: guarded.value.issue.id })).value.activity.some(
+      (a) => a.body === 'Remember to check both tabs'
+    ),
+    false
+  )
   plugin.dispose()
   await assert.rejects(invoke('show', context, ref), /scope_denied/)
   const { default: reloaded } = await import(`${url.href}?generation=next`)

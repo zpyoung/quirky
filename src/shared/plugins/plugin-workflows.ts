@@ -197,6 +197,8 @@ export const workflowMethods = [
   )
 ]
 export const workflowCapabilities = {
+  'toolSource:read':
+    'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
   'pullRequests:read': 'Read pull requests, branch heads and commit ancestry in approved projects',
   'requests:verify': 'Verify the current grant of a plugin requesting an action',
   'requests:send':

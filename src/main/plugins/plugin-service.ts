@@ -1,3 +1,4 @@
+import type { VerifyToolAgent } from './plugin-tool-source'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { pauseFailedRelease } from './plugin-tracking'
@@ -453,7 +454,8 @@ export class PluginService {
     pluginKey: string,
     commandId: string,
     args?: unknown,
-    caller?: Pick<PluginInvocation, 'kind' | 'subject'>
+    caller?: Pick<PluginInvocation, 'kind' | 'subject'>,
+    verifyAgent?: VerifyToolAgent
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
@@ -464,7 +466,8 @@ export class PluginService {
       pluginKey,
       commandId,
       args,
-      caller
+      caller,
+      verifyAgent && { verifyAgent, catalog: this.options.projectCatalog }
     )
   }
 
