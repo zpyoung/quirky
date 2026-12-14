@@ -33,12 +33,15 @@ import {
   type MercuryPipelinePort,
   type PipelineChange
 } from './mercury-pipeline-port'
+import { MERCURY_TOOL_OUTPUT_BYTES } from '../mercury/mercury-profile-store'
 import { applyPipelineChange, recoverPipelineChange } from './mercury-pipeline-writes'
 import { mercuryTextDiff } from './mercury-text-diff'
 
 export type { MercuryPipelinePort } from './mercury-pipeline-port'
 
 const Revision = z.string().min(1).describe('The revision quirky_pipeline_get returned.')
+// the read is escaped once more inside the MCP result, so half the budget still arrives whole
+const WHOLE_READ_BYTES = Math.floor(MERCURY_TOOL_OUTPUT_BYTES / 2) - 1024
 const Yaml = z.string().min(1).max(200_000).describe('The complete pipeline YAML.')
 
 const getArgs = z.object({ id: PipelineId }).strict()
@@ -103,7 +106,7 @@ export function mercuryPipelineReads(port: MercuryPipelinePort): MercuryResource
         }
         const text = snapshot.rawYaml ?? snapshot.archivedYaml ?? ''
         const parsed = parsePipelineYaml(id, text)
-        return {
+        const read = {
           id,
           archived: snapshot.rawYaml === null,
           rawYaml: text,
@@ -111,6 +114,16 @@ export function mercuryPipelineReads(port: MercuryPipelinePort): MercuryResource
           revision: snapshot.revision,
           references: await references(port, id, parsed.definition)
         }
+        const bytes = Buffer.byteLength(JSON.stringify(read), 'utf8')
+        if (bytes > WHOLE_READ_BYTES) {
+          // a shortened YAML proposed back whole would delete the stages the model never saw
+          throw new MercuryToolRefusal(
+            'unavailable',
+            `Pipeline ${id} is too large to read whole here, so it can't be edited from this chat.`,
+            { reason: 'too_large', bytes, limit: WHOLE_READ_BYTES }
+          )
+        }
+        return read
       }
     }
   ]

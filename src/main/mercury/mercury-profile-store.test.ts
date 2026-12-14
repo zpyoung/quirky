@@ -8,6 +8,7 @@ import {
   listMercuryBackups,
   mercuryProfilePaths,
   planMercuryActivation,
+  prepareMercuryProfile,
   readMercuryStoreState,
   restoreMercuryStore,
   writeMercuryStoreState,
@@ -102,6 +103,28 @@ describe('Mercury profile snapshots', () => {
     expect(await readMercuryStoreState(paths.root)).toEqual(schema2)
     expect((await readdir(paths.root)).filter((name) => name.startsWith('.'))).toEqual([])
     expect(await listMercuryBackups(paths.root)).toEqual([source])
+  })
+})
+
+describe('prepareMercuryProfile', () => {
+  it('lets an existing profile hand the model a whole one-line tool result within the same budget', async () => {
+    const { paths } = await profile('rows', null)
+    const settingsPath = join(paths.dataDir, 'agent-settings.json')
+    await writeFile(
+      settingsPath,
+      JSON.stringify({
+        approval_mode: 'smart',
+        tool_output_bytes: 50_000,
+        tool_output_line_length: 2000
+      })
+    )
+    await prepareMercuryProfile(paths)
+    expect(JSON.parse(await readFile(settingsPath, 'utf8'))).toMatchObject({
+      approval_mode: 'smart',
+      tool_output_bytes: 50_000,
+      tool_output_line_length: 50_000,
+      plugin_auto_update: false
+    })
   })
 })
 

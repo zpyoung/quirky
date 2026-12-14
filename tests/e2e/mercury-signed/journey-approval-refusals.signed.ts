@@ -24,7 +24,6 @@ import {
   setSharedDayLimit
 } from './journey-app'
 import type { JourneyMessagesProvider } from './journey-messages-provider'
-import { smallPipelineYaml } from './journey-pipeline-yaml'
 import { pipelineRead } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
@@ -93,7 +92,7 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
       provider.scriptToolCall('create', 'quirky_pipeline_create_propose', {
         id: PIPELINE,
         name: 'Approvals',
-        rawYaml: smallPipelineYaml(PIPELINE, 'Approvals')
+        starter: 'bug-fix'
       })
       await sayToAvatar(page, provider, 'create', 'Add an approvals pipeline.', 1)
       const hold = await holdOnPhone(phone, PIPELINE)

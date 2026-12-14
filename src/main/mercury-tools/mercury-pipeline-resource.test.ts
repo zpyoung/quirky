@@ -2,11 +2,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { FEATURE_STARTER_YAML } from '../../shared/fork-workstreams/pipeline-starters'
+import {
+  FEATURE_STARTER_YAML,
+  starterYamlFor
+} from '../../shared/fork-workstreams/pipeline-starters'
 import { parsePipelineYaml } from '../../shared/fork-workstreams/pipeline-yaml'
 import type { PipelineRun } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { AvatarFloorHoldInput } from '../avatar/avatar-floor-hold'
 import { PipelineStore } from '../fork-workstreams/pipeline-store'
+import { MERCURY_TOOL_OUTPUT_BYTES } from '../mercury/mercury-profile-store'
 import {
   mercuryPipelineOperations,
   mercuryPipelineReads,
@@ -262,6 +266,21 @@ describe('Mercury pipeline proposals', () => {
     await h.pipelines.createFromStarter({ id: 'hand-made', name: 'Hand made', starter: 'bug-fix' })
     expect((await h.pipelines.list()).map((entry) => entry.id)).toContain('hand-made')
     expect(h.store.pending()).toEqual([])
+  })
+
+  it('reads a starter pipeline whole within the tool output budget, and refuses one too large to arrive whole', async () => {
+    const h = await harness()
+    await h.pipelines.saveYaml('bug', starterYamlFor('bug-fix', 'bug', 'Bug'))
+    const [, get] = mercuryPipelineReads({ store: h.pipelines, runs: async () => [] })
+    const read = await get?.read(AVATAR, { id: 'bug' })
+    // what Mercury hands the model: the MCP result, with the read as one line of JSON text
+    const result = JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(read) }] })
+    expect(Buffer.byteLength(result, 'utf8')).toBeLessThan(MERCURY_TOOL_OUTPUT_BYTES)
+    expect((await h.read('bug')).rawYaml).toBe(starterYamlFor('bug-fix', 'bug', 'Bug'))
+
+    const large = `# ${'x'.repeat(MERCURY_TOOL_OUTPUT_BYTES)}\n${REVIEW_OPTIONAL.replace('id: delivery', 'id: large')}`
+    await h.pipelines.saveYaml('large', large)
+    expect(await refusal(() => h.read('large'))).toBe('unavailable')
   })
 
   it('clones a pipeline without its defaults and keeps its existing commands', async () => {

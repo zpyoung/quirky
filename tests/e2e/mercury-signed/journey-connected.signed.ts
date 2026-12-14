@@ -36,7 +36,6 @@ import {
   switchOn,
   turnAvatarOn
 } from './journey-app'
-import { smallPipelineYaml } from './journey-pipeline-yaml'
 import { pipelineRead } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
@@ -76,7 +75,7 @@ const TRIAGE_PLAN = {
     {
       key: 'pipeline',
       operation: 'pipeline_create',
-      args: { id: 'triage', name: 'Triage', rawYaml: smallPipelineYaml('triage', 'Triage') }
+      args: { id: 'triage', name: 'Triage', starter: 'bug-fix' }
     }
   ]
 }
