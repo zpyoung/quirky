@@ -1,3 +1,4 @@
+import { workProviders } from './release-providers.mjs'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -279,50 +280,8 @@ test('packed setup and worker run independently across invocations and reloads',
     operationId: 'link-2'
   })
   assert.equal(stale.code, 'conflict')
-  const definition = { id: 'build', revision: 4, digest: '1'.repeat(64) }
-  const pipelineRun = { kind: 'pipeline-run', runId: 'run:build-on', scopeId: 'scope:1' }
-  const providerResults = new Map()
-  const submitted = new Map()
-  const calls = []
-  const providers = {
-    ...context,
-    requests: {
-      send: async ({ pluginKey, name, input, projectKey }) => {
-        assert.equal(projectKey, project)
-        calls.push(name)
-        if (name === 'definitions.list') {
-          return {
-            available: true,
-            result: { items: [{ ...definition, title: 'Build' }], cursor: null }
-          }
-        }
-        const { operationId } = input
-        if (name === 'operations.get') {
-          return { available: true, result: providerResults.get(operationId) }
-        }
-        if (pluginKey === 'quirky.pipelines') {
-          assert.deepEqual(input.definition, definition)
-          if (operationId === 'build-refused') {
-            return {
-              available: true,
-              result: { status: 'refused', operationId, reason: 'Definition changed' }
-            }
-          }
-        }
-        assert.equal(input.tracker.namespace, 'quirky.issues')
-        assert.equal(input.workspace, 'worktree:t1')
-        submitted.set(operationId, input)
-        assert.equal(providerResults.has(operationId), false)
-        const reference = name === 'runs.start' ? pipelineRun : `run:${operationId}`
-        providerResults.set(operationId, { status: 'committed', operationId, reference })
-        throw new Error('reply lost')
-      }
-    }
-  }
-  const disabled = {
-    ...context,
-    requests: { send: async () => ({ available: false, reason: 'not_enabled' }) }
-  }
+  const { definition, pipelineRun, providerResults, submitted, calls, providers, disabled } =
+    workProviders(context, project)
   const planStart = async (operationId, issue, provider = 'quirky.workstreams') => {
     const plan = await invoke('start.plan', providers, {
       provider,
@@ -398,10 +357,15 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal(calls.length, beforeCancel)
   const live = await planStart('build-on', task.value.issue, 'quirky.pipelines')
   const beforeStart = calls.length
-  assert.equal((await invoke('start.approve', providers, live)).value.status, 'uncertain')
+  const ambiguous = await invoke('start.approve', providers, live)
+  assert.equal(ambiguous.value.status, 'uncertain')
+  assert.equal(ambiguous.value.reason, 'outcome_unknown')
   assert.equal((await invoke('start.cancel', providers, live)).code, 'conflict')
+  const duplicate = await planStart('build-again', task.value.issue, 'quirky.pipelines')
+  assert.equal((await invoke('start.approve', providers, duplicate)).code, 'conflict')
   const receipt = providerResults.get('build-on')
   for (const invalid of [
+    { status: 'missing', operationId: 'build-on' },
     { ...receipt, reference: 'run:build-on' },
     { ...receipt, reference: { ...pipelineRun, runId: '../other' } },
     { ...receipt, operationId: 'other' }
@@ -414,7 +378,7 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal(startedPipeline.value.status, 'applied')
   assert.deepEqual(JSON.parse(startedPipeline.value.reference), pipelineRun)
   assert.deepEqual(await invoke('start.approve', providers, live), startedPipeline)
-  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(4).fill('operations.get')])
+  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(5).fill('operations.get')])
   const linkedPipeline = await invoke('show', context, { target, id: task.value.issue.id })
   assert.deepEqual(linkedPipeline.value.issue.linkedWork, [
     { kind: 'external', provider: 'quirky.pipelines', reference: startedPipeline.value.reference }
@@ -696,7 +660,7 @@ steps:
   assert.equal(savedDebate.activity.length, 1)
   assert.deepEqual(await next('export.outcome', consumer, { operationId: 'commit-1' }), started)
   assert.deepEqual(await next('start.approve', providers, live), startedPipeline)
-  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(4).fill('operations.get')])
+  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(5).fill('operations.get')])
   const detail = await next('show', context, ref)
   assert.equal(detail.value.activity.at(-1).body, 'Investigating')
   assert.equal(detail.value.issue.status, 'in_progress')
