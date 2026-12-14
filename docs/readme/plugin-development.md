@@ -130,11 +130,14 @@ Run History. Set `QUIRKY_PLUGIN_REVIEW_AGENT` to a configured structured agent a
 `QUIRKY_PLUGIN_LAUNCH_LIMIT` to a small positive integer on the host. The default is
 zero. Each review can incur provider charges. Use a disposable project first.
 
-Link the built folder, approve its grants, then finish a session. Open the Follow-ups
-workspace action. After one minute the plugin asks the host to start a review. Close
-the panel or rebuild the worker during review, then reopen the queue. Review the text
-under Settings → Plugins → Follow-ups → Review issue drafts. Only the owner can
-approve or refuse. Inspect draft status with `quirky plugin proposals lab.follow-ups --json`.
+Grant both plugins the same project or folder on the owning host using
+`QUIRKY_PLUGIN_PROJECT_SCOPES`. Finish a session in that project and open Follow-ups.
+After a minute the worker checks for the Issues provider using `outcome@1`.
+If it is disabled or incompatible, the reminder stays queued and no paid review
+starts. With the provider enabled, close the panel or rebuild the worker during
+review and reopen the queue. Follow-ups sends the result via `propose@1`. The
+desktop owner reviews the exact draft in **Issues → Reviews** and can approve or
+refuse it. The queue reads the resulting receipt using the same operation ID.
 Disable the plugin before deleting its data. Purging removes that origin's project data.
 The host retains pipeline history and duplicate-prevention receipts.
 

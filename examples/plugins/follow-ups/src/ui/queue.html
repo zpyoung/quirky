@@ -40,8 +40,8 @@
 </style>
 <h1>Follow-ups</h1>
 <p>
-  Reviews are scheduled one minute after a session ends. To review a draft, open Settings → Plugins
-  → Follow-ups on the host.
+  Reviews are scheduled one minute after a session ends. To review a draft, open Issues → Reviews on
+  the owning desktop. Reviews pause when the Issues provider is unavailable.
 </p>
 <button id="refresh">Refresh</button>
 <p role="status" id="status">Loading reminders…</p>
@@ -52,7 +52,7 @@
   async function refresh() {
     const current = ++revision
     try {
-      const list = await window.quirky.commands.invoke('queue.list', {})
+      const list = await window.quirky.commands.invoke('queue.panel', {})
       if (current !== revision) return
       statusLine.textContent = list.length ? '' : 'No reminders yet.'
       document.getElementById('queue').replaceChildren(

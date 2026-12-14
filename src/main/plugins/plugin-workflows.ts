@@ -1,6 +1,8 @@
+import { canReadExport, readPluginExport } from './plugin-exports'
 import { sendPluginRequest, verifyPluginRequest } from './plugin-requests'
 import {
   approvedCatalog,
+  eventProject,
   profileDataDirectory,
   type ProjectIdentities
 } from './plugin-project-scopes'
@@ -201,7 +203,9 @@ export class PluginWorkflows {
   private async advance({ identity, plugin, seen }: Active) {
     const key = plugin.pluginKey
     if (plugin.manifest.contributes.events.some((e) => e.on === 'agent.session.completed')) {
-      const events = this.ports?.completed(plugin.projectId!) ?? []
+      const events = (plugin.projectScopes ?? [plugin.projectId!]).flatMap(
+        (key) => this.ports?.completed(key) ?? []
+      )
       for (const item of events.filter((e) => !seen.has(e.eventId)).slice(0, 8)) {
         this.require(key, identity.generation)
         const request = { operationId: item.eventId }
@@ -259,8 +263,8 @@ export class PluginWorkflows {
       const check = () => {
         this.require(pluginKey, generation)
       }
-      const project = active.plugin.projectId!
       const args = z.record(z.string(), z.unknown()).parse(input)
+      const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
       switch (method) {
         case 'projects.catalog': {
@@ -374,7 +378,7 @@ export class PluginWorkflows {
   exportsFor(project: string | undefined, consumer: string) {
     return [...this.active.values()]
       .flatMap(({ plugin }) => {
-        if (!project || plugin.projectId !== project || !this.approved(plugin)) {
+        if (!project || !canReadExport(plugin, project, consumer) || !this.approved(plugin)) {
           return []
         }
         return (
@@ -403,25 +407,13 @@ export class PluginWorkflows {
     const item = plugin?.manifest.contributes.exports?.find(
       (e) => e.name === name && e.version === version && e.consumers.includes(consumer)
     )
-    if (!plugin || plugin.projectId !== project || !item) {
+    if (!plugin || !canReadExport(plugin, project, consumer) || !item) {
       throw new Error('scope_denied')
     }
     this.require(target, plugin.generation)
-    const params =
-      item.input === 'empty'
-        ? z.strictObject({}).parse(input)
-        : z.strictObject({ id: workflowKey }).parse(input)
-    const value = await this.invoke(target, item.command, params)
-    if (Buffer.byteLength(JSON.stringify(value ?? null)) > 65536) {
-      throw new Error('payload_too_large')
-    }
+    const value = await readPluginExport(plugin, project, item, input, this.ensure, this.invoke)
     this.require(target, plugin.generation)
-    const results = {
-      'status-list': z.array(z.strictObject({ id: workflowKey, status: workflowKey })).max(100),
-      text: z.string().max(16384),
-      number: z.number()
-    }
-    return results[item.output].parse(value)
+    return value
   }
   async proposals(key: string, generation: string) {
     const { identity } = this.require(key, generation)

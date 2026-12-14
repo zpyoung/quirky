@@ -91,6 +91,7 @@ export type PluginListEntry = {
   paused?: boolean
   developmentFolder?: string
   slots?: PluginSlot[]
+  projectScopes?: string[]
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   failedRevision?: string
@@ -261,6 +262,7 @@ export async function buildPluginList(
         ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
         slots: plugin.manifest.contributes.slots,
         projectId: plugin.projectId,
+        ...(localSettings && plugin.projectScopes ? { projectScopes: plugin.projectScopes } : {}),
         tracking: plugin.tracking,
         failedRevision: plugin.failedRevision,
         reloadError: plugin.reloadError,
@@ -271,7 +273,9 @@ export async function buildPluginList(
           kind: capability.kind,
           description:
             plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
-              ? 'Receive changes to pipeline runs for the approved project'
+              ? plugin.manifest.contributes.events.some((e) => e.on === 'agent.session.completed')
+                ? 'Receive completed agent session references for approved projects'
+                : 'Receive changes to pipeline runs for the approved project'
               : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({

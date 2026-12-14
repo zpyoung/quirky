@@ -159,16 +159,23 @@ export const workflowMethods = [
     'agents.completed',
     'agents:read',
     false,
-    z.strictObject(page),
+    z.strictObject({ ...page, projectKey: projectScope.optional() }),
     z.strictObject({ items: z.array(completionSchema).max(100), cursor: workflowKey.nullable() })
   ),
-  method('agents.inspect', 'agents:read', false, z.strictObject({ session: workflowKey }), session),
+  method(
+    'agents.inspect',
+    'agents:read',
+    false,
+    z.strictObject({ projectKey: projectScope.optional(), session: workflowKey }),
+    session
+  ),
   method(
     'agents.start',
     'agents:launch',
     true,
     z.strictObject({
       ...idempotency,
+      projectKey: projectScope.optional(),
       lease,
       source: workflowKey,
       prompt: z.string().min(1).max(4096)
@@ -181,6 +188,7 @@ export const workflowMethods = [
     true,
     z.strictObject({
       ...idempotency,
+      projectKey: projectScope.optional(),
       lease,
       session: workflowKey,
       prompt: z.string().min(1).max(4096)

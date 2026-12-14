@@ -1,3 +1,4 @@
+import { getProjectIdentityKey } from '../../../../shared/project-host-setup-projection'
 import { Clock, History, ListChecks, Check, Settings } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -26,6 +27,7 @@ function project(workspace: string) {
 type Context = {
   workspace?: string | null
   issueId?: string
+  approvedKey?: string
   projectId?: string
   disabled?: boolean
 }
@@ -38,7 +40,10 @@ function items(plugins: PluginHostListEntry[], location: PluginSlot['location'],
         !plugin.generation ||
         !['running', 'idle'].includes(plugin.status) ||
         plugin.needsReconsent ||
-        (location !== 'settings' && plugin.projectId !== scope)
+        (location !== 'settings' &&
+          (plugin.projectScopes
+            ? !context.approvedKey || !plugin.projectScopes.includes(context.approvedKey)
+            : plugin.projectId !== scope))
       ) {
         return []
       }
@@ -65,10 +70,23 @@ function NativeSlots({
   context: Context
   plugin?: PluginHostListEntry
 }) {
+  const workspace = context.workspace
+  const repoId = workspace?.startsWith('worktree:') ? project(workspace) : null
+  const approvedKey = useAppStore((s) => {
+    if (workspace?.startsWith('folder:')) {
+      return workspace
+    }
+    if (!repoId) {
+      return
+    }
+    const repo = s.repos.find((item) => item.id === repoId)
+    return repo ? `project:${getProjectIdentityKey(repo)}` : undefined
+  })
   const plugins = usePluginPanelsStore((state) => state.plugins)
   const { i18n } = useTranslation()
   const language = i18n.language?.split('-')[0]
-  return items(single ? [single] : plugins, location, context).map(({ plugin, slot, key }) => {
+  const matches = items(single ? [single] : plugins, location, { ...context, approvedKey })
+  return matches.map(({ plugin, slot, key }) => {
     const title =
       Object.entries(slot.translations ?? {}).find(([lang]) => lang === language)?.[1] ?? slot.title
     const Icon = icons[slot.icon]

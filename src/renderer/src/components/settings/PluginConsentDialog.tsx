@@ -381,7 +381,7 @@ export function PluginConsentDialog({
                 {translate(
                   'auto.components.settings.PluginConsentDialog.project',
                   'Project {{project}}',
-                  { project: plugin.projectId }
+                  { project: plugin.projectScopes?.join(', ') ?? plugin.projectId }
                 )}
               </p>
             ) : null}
