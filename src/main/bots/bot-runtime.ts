@@ -401,13 +401,7 @@ export class BotRuntime extends BotChats {
   }
 
   clearSchedule(botId: string): BotDefinition | null {
-    const bot = this.deps.store.getBot(botId)
-    if (bot === null || bot.deletedAt !== null) {
-      return null
-    }
-    const next: BotDefinition = { ...bot, schedule: null, updatedAt: this.now() }
-    this.deps.store.saveBot(next)
-    return next
+    return this.proposeSchedule(botId, null, { by: 'owner' })
   }
 
   // definition lifecycle
