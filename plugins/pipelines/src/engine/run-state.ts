@@ -1,0 +1,221 @@
+import type { ScopeLease } from '../contracts/workstreams-scope-v1'
+import type {
+  CastSelector,
+  ModelFamily,
+  PipelineDefinition,
+  PipelineStage
+} from '../domain/pipeline-schema'
+
+export type StageStatus =
+  | 'waiting'
+  | 'open'
+  | 'in-round'
+  | 'checking-gate'
+  | 'waiting-on-you'
+  | 'passed'
+  | 'skipped'
+
+export type GateCheckOutcome =
+  | 'verified'
+  | 'failed'
+  | 'skipped'
+  | 'waived'
+  | 'unavailable'
+  | 'check-error'
+
+export type StageSessionRole = 'work' | 'check' | 'fix'
+
+export type StageSessionBinding = {
+  sessionId: string
+  role: StageSessionRole
+  memberKey: string | null
+  hostId: string
+  surface: 'chat' | 'terminal'
+  agent: string
+  model: string | null
+  family: ModelFamily | null
+  castReason: string
+  round: number | null
+  attempt: number
+  relaunchOf: string | null
+  taintedAsAuthor: boolean
+  startedAt: string
+  endedAt: string | null
+  outcome: string
+}
+
+export type StageVerdict = {
+  round: number
+  memberKey: string
+  status: 'pass' | 'fail'
+  bySessionId: string
+  relayed: boolean
+  reviewedHeadOid: string | null
+  findingKeys: string[]
+  summary: string
+  at: string
+}
+
+export type MemberGateCheckResult = {
+  memberKey: string
+  hostId: string
+  check: string
+  command: string | null
+  outcome: GateCheckOutcome
+  reason: string
+  diagnostic: string
+  inputFingerprint: string | null
+  attempt: number
+  round: number
+  at: string
+}
+
+export type LockedTest = {
+  memberKey: string
+  hostId: string
+  command: string
+  testFilePath: string
+  commitOid: string
+  contentsSha256: string
+  contents: string
+}
+
+export type StageDecisionKind =
+  | 'stage-approval'
+  | 'handoff-approval'
+  | 'round-cap'
+  | 'attempts-exhausted'
+  | 'check-errors'
+  | 'relaunches-exhausted'
+  | 'stage-skip'
+  | 'cast-fallback'
+  | 'missing-skill'
+  | 'stuck-hard-limit'
+  | 'unanswered-question'
+
+export type StageDecisionRecord = {
+  decisionId: string
+  correlationId: string
+  kind: StageDecisionKind
+  state: 'pending' | 'settled' | 'withdrawn'
+  by: string | null
+  at: string
+  round: number | null
+  optionId: string | null
+  degradedReasons?: string[]
+}
+
+export type CastOverride = {
+  selector: CastSelector | { kind: 'relax' }
+  decisionId: string
+}
+
+export type StageRunState = {
+  stageId: string
+  status: StageStatus
+  round: number
+  attempts: number
+  relaunches: number
+  consecutiveCheckErrors: number
+  extraRounds: number
+  extraAttempts: number
+  extraRelaunches: number
+  castOverrides: CastOverride[]
+  allowPromptOnly: boolean
+  startingCommitByMember: Record<string, string>
+  sessions: StageSessionBinding[]
+  verdicts: StageVerdict[]
+  lastFailFindingsSignature: string | null
+  gateResults: MemberGateCheckResult[]
+  declaredTest: { memberKey: string; command: string; testFilePath: string } | null
+  lockedTest: LockedTest | null
+  reproTestModifiedByFix: boolean
+  outputs: Record<string, string>
+  handoffNote: string | null
+  decisions: StageDecisionRecord[]
+  passedBy: 'gate' | 'approved' | 'accepted' | null
+  skippedBy: 'condition' | 'liaison' | 'user' | null
+  skipReason: string | null
+  openedAt: string | null
+  finishedAt: string | null
+}
+
+export type OneOffMetadata = {
+  workspaceId: string
+  hostId: string
+  workspaceLabel: string
+  goal: string
+  startedBy: 'user' | 'agent' | 'plugin'
+  outcome: 'finished' | 'stopped' | 'worktree-removed' | null
+  prUrl: string | null
+  trackerRef: Record<string, unknown> | null
+}
+
+export type PipelineRunRecord = {
+  projectKey: string
+  runId: string
+  scopeId: string
+  pipelineId: string
+  pipelineName: string
+  definitionRevision: number
+  definitionDigest: string
+  definition: PipelineDefinition
+  oneOff: OneOffMetadata | null
+  status: 'running' | 'completed' | 'stopped'
+  currentStageId: string | null
+  revision: number
+  scopeEpoch: number
+  membershipRevision: number
+  lease: ScopeLease | null
+  stages: Record<string, StageRunState>
+  authorSessionIds: string[]
+  authorFamiliesByMember: Record<string, ModelFamily[]>
+  orchestratorUnresponsiveSince: string | null
+  rewakeSentAt: string | null
+  startedAt: string
+  updatedAt: string
+  finishedAt: string | null
+  archivedAt: string | null
+}
+
+export function createInitialStageState(stage: PipelineStage): StageRunState {
+  return {
+    stageId: stage.id,
+    status: 'waiting',
+    round: 0,
+    attempts: 0,
+    relaunches: 0,
+    consecutiveCheckErrors: 0,
+    extraRounds: 0,
+    extraAttempts: 0,
+    extraRelaunches: 0,
+    castOverrides: [],
+    allowPromptOnly: false,
+    startingCommitByMember: {},
+    sessions: [],
+    verdicts: [],
+    lastFailFindingsSignature: null,
+    gateResults: [],
+    declaredTest: null,
+    lockedTest: null,
+    reproTestModifiedByFix: false,
+    outputs: {},
+    handoffNote: null,
+    decisions: [],
+    passedBy: null,
+    skippedBy: null,
+    skipReason: null,
+    openedAt: null,
+    finishedAt: null
+  }
+}
+
+export function createInitialStagesMap(
+  definition: PipelineDefinition
+): Record<string, StageRunState> {
+  const map: Record<string, StageRunState> = {}
+  for (const stage of definition.stages) {
+    map[stage.id] = createInitialStageState(stage)
+  }
+  return map
+}

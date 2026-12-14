@@ -1,20 +1,20 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { runsListParams } from './contracts/pipelines-exports-v1'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
+import { PipelineRunStore } from './engine/run-store'
 import { RunHistoryStore } from './history/run-history'
 import { DefinitionLibrary } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
-import { registerProviderCommands } from './worker-providers'
+import {
+  buildRuntimeCoordinators,
+  registerProviderCommands,
+  type OpenedPluginContext
+} from './worker-providers'
+import { dispatchPipelineTools } from './worker-tools'
 
 let disposed = false
 
-async function openContextDb(context: Context): Promise<{
-  db: PipelinesDb
-  library: DefinitionLibrary
-  history: RunHistoryStore
-  approved: Set<string>
-}> {
+async function openContextDb(context: Context): Promise<OpenedPluginContext> {
   if (disposed) {
     throw new Error('stale_generation')
   }
@@ -38,10 +38,12 @@ async function openContextDb(context: Context): Promise<{
       }
     }
   })
+  const runs = new PipelineRunStore(db)
   return {
     db,
     library: new DefinitionLibrary(db),
-    history: new RunHistoryStore(db),
+    history: runs.history,
+    runs,
     approved
   }
 }
@@ -178,16 +180,32 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.archive',
         'definition.restore',
         'definition.validateImport',
-        'settings.saveTiers'
+        'settings.saveTiers',
+        'oneOff.preflight',
+        'oneOff.start',
+        'oneOff.stop',
+        'run.apply',
+        'run.switch',
+        'run.advance',
+        'run.stop'
       ]),
       payload: z.record(z.string(), z.unknown())
     })
     .parse(rawInput)
   const caller = context.invocation
-  if (!caller || caller.kind !== 'desktop') {
+  const pairedScopedActions: Record<string, true> = {
+    'oneOff.preflight': true,
+    'run.advance': true
+  }
+  if (
+    !caller ||
+    (caller.kind !== 'desktop' &&
+      !(caller.kind === 'paired-device' && Object.hasOwn(pairedScopedActions, input.action)))
+  ) {
     throw new Error('scope_denied')
   }
-  const { db, library, approved } = await openContextDb(context)
+  const opened = await openContextDb(context)
+  const { db, library, approved } = opened
   try {
     const projectKey = requireProject(approved, input.projectKey)
     const p = input.payload
@@ -232,6 +250,59 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return library.validateImportYaml(z.string().parse(p.id), z.string().parse(p.rawYaml))
       case 'settings.saveTiers':
         return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
+      case 'oneOff.preflight': {
+        const { oneOff } = buildRuntimeCoordinators(context, opened)
+        return oneOff.preflight(projectKey, {
+          workspaceId: z.string().parse(p.workspaceId),
+          hostId: z.string().optional().parse(p.hostId)
+        })
+      }
+      case 'oneOff.start': {
+        const { oneOff } = buildRuntimeCoordinators(context, opened)
+        return oneOff.start(projectKey, {
+          operationId: z.string().parse(p.operationId),
+          workspaceId: z.string().parse(p.workspaceId),
+          hostId: z.string().optional().parse(p.hostId),
+          workspaceLabel: z.string().parse(p.workspaceLabel ?? p.workspaceId),
+          pipelineId: z.string().parse(p.pipelineId),
+          goal: z.string().parse(p.goal),
+          startedBy: 'user'
+        })
+      }
+      case 'oneOff.stop': {
+        const { oneOff } = buildRuntimeCoordinators(context, opened)
+        return oneOff.stop(projectKey, z.string().parse(p.runId))
+      }
+      case 'run.apply': {
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return engine.apply(projectKey, {
+          scopeId: z.string().parse(p.scopeId),
+          pipelineId: z.string().parse(p.pipelineId),
+          operationId: z.string().parse(p.operationId),
+          startStageId: z.string().optional().parse(p.startStageId)
+        })
+      }
+      case 'run.switch': {
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return engine.switchPipeline(projectKey, {
+          scopeId: z.string().parse(p.scopeId),
+          pipelineId: z.string().parse(p.pipelineId),
+          operationId: z.string().parse(p.operationId),
+          startStageId: z.string().optional().parse(p.startStageId)
+        })
+      }
+      case 'run.advance': {
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return engine.advanceStage(projectKey, {
+          runId: z.string().parse(p.runId),
+          stageId: z.string().parse(p.stageId),
+          handoffNote: z.string().optional().parse(p.handoffNote)
+        })
+      }
+      case 'run.stop': {
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return engine.stopRun(projectKey, z.string().parse(p.runId), 'stopped')
+      }
     }
   } finally {
     db.close()
@@ -239,83 +310,11 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
 }
 
 async function handleTools(context: Context, rawInput: unknown) {
-  const req = z
-    .strictObject({
-      method: z.enum(['list', 'call']),
-      projectKey: z.string().min(1),
-      name: z.string().optional(),
-      input: z.unknown().optional()
-    })
-    .parse(rawInput)
-  if (req.method === 'list') {
-    return {
-      skill: {
-        name: 'quirky-pipelines',
-        instructions:
-          'Manage pipeline definitions, inspect revision history, and query pipeline runs and costs.'
-      },
-      tools: [
-        {
-          name: 'definitions_list',
-          description: 'List pipeline definitions in the approved project.',
-          inputSchema: { type: 'object', properties: {} }
-        },
-        {
-          name: 'definitions_get',
-          description: 'Get a pipeline definition and validation diagnostics.',
-          inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
-        },
-        {
-          name: 'definitions_revisions',
-          description: 'List immutable revisions of a pipeline definition.',
-          inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
-        },
-        {
-          name: 'runs_list',
-          description: 'List pipeline runs and cost summaries.',
-          inputSchema: {
-            type: 'object',
-            properties: {
-              status: { type: 'string', enum: ['running', 'completed', 'stopped'] },
-              oneOffOnly: { type: 'boolean' }
-            }
-          }
-        },
-        {
-          name: 'runs_get',
-          description: 'Inspect stage timing, gate checks, decisions and cost breakdown of a run.',
-          inputSchema: {
-            type: 'object',
-            required: ['runId'],
-            properties: { runId: { type: 'string' } }
-          }
-        }
-      ]
-    }
-  }
-  const { db, library, history, approved } = await openContextDb(context)
-  try {
-    const projectKey = requireProject(approved, req.projectKey)
-    const args = (req.input ?? {}) as Record<string, unknown>
-    switch (req.name) {
-      case 'definitions_list':
-        return { ok: true, value: library.list(projectKey) }
-      case 'definitions_get':
-        return { ok: true, value: library.get(projectKey, z.string().parse(args.id)) }
-      case 'definitions_revisions':
-        return { ok: true, value: library.listRevisions(projectKey, z.string().parse(args.id)) }
-      case 'runs_list':
-        await syncProjectUsage(context, history, projectKey)
-        return { ok: true, value: history.listRuns(projectKey, runsListParams.parse(args)) }
-      case 'runs_get':
-        await syncProjectUsage(context, history, projectKey)
-        return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
-      default:
-        return { ok: false, code: 'unknown_tool', message: `Unknown tool: ${String(req.name)}` }
-    }
-  } finally {
-    db.close()
-  }
+  return dispatchPipelineTools(context, rawInput, {
+    openContextDb,
+    requireProject,
+    syncProjectUsage
+  })
 }
 
 export default definePlugin({
