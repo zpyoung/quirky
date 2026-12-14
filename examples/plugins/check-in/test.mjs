@@ -23,7 +23,7 @@ test('a workflow only receives declared events through its private transition', 
     state: note.state,
     event: { kind: 'action', id: 'send', values: { status: 'Good' } }
   })
-  assert.equal(done.policy, 'finished')
+  assert.equal(done.view.stepId, null)
   assert.equal(done.effects.length, 1)
   await assert.rejects(run('pulse.update', {}, input), /Unknown command/)
   await assert.rejects(preparePlugin(plugin, ['pulse.update']), /Invalid workflow registration/)

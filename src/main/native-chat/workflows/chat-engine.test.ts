@@ -1,0 +1,225 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { pluginManifestSchema } from '../../../shared/plugins/plugin-manifest'
+import { chatTransition } from '../../../shared/plugins/chat-workflow'
+import { ChatEngine, type ChatRequest, type ChatPorts, type ChatAuthority } from './chat-engine'
+import { ChatRecords } from './chat-records'
+
+const roots: string[] = []
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+const owner: ChatAuthority = { actor: 'owner', verify: () => {} }
+const start: ChatRequest = {
+  pluginKey: 'lab.check-in',
+  workflowId: 'pulse',
+  sessionId: 'codex_chat',
+  fence: 1,
+  generation: 'one',
+  operationId: 'begin',
+  expectedRevision: 0,
+  stepId: null,
+  event: { kind: 'start', text: 'Daily' }
+}
+const answer: ChatRequest = {
+  ...start,
+  operationId: 'phone',
+  expectedRevision: 1,
+  stepId: 'status',
+  event: { kind: 'action', id: 'send', values: { update: 'OK' } }
+}
+const manifest = pluginManifestSchema.parse({
+  pluginApi: 2,
+  manifestVersion: 1,
+  id: 'check-in',
+  publisher: 'lab',
+  name: 'Status',
+  version: '1.0.0',
+  engines: { quirky: '>=1.0.0' },
+  main: 'worker.mjs',
+  capabilities: ['chat:context', 'chat:render', 'chat:effects'].map((kind) => ({ kind })),
+  requires: { commands: 1, 'chat.workflows': 1 },
+  contributes: {
+    chatWorkflows: [
+      {
+        id: 'pulse',
+        handler: 'pulse.update',
+        slashCommand: 'check-in',
+        title: 'Check in',
+        surfaces: ['composer', 'transcript'],
+        schemaVersion: 1,
+        tools: [{ id: 'note', description: 'Status note', input: 'text' }]
+      }
+    ]
+  }
+})
+const view = {
+  version: 1,
+  title: 'Check in',
+  stepId: 'status',
+  blocks: [
+    {
+      id: 'update',
+      fields: [{ id: 'update', kind: 'text', label: 'Status', required: true }],
+      actions: [
+        { id: 'send', label: 'Send', submit: true },
+        { id: 'approve', label: 'Approve report', confirm: 'authorize' },
+        { id: 'open', label: 'Open', confirm: 'launch' }
+      ]
+    }
+  ]
+}
+function output(effects: unknown[], policy = 'restricted') {
+  return chatTransition.parse({
+    version: 1,
+    state: { team: 'test' },
+    instructions: { version: 'v1', text: 'Summarize the update.' },
+    view,
+    effects,
+    policy
+  })
+}
+async function setup() {
+  const root = await mkdtemp(join(tmpdir(), 'chat-record-'))
+  roots.push(root)
+  const route = {
+    pluginKey: start.pluginKey,
+    generation: 'one',
+    revision: 'a',
+    workflow: manifest.contributes.chatWorkflows![0]!
+  }
+  const binding = {
+    route,
+    source: 'dev.original',
+    plugin: {
+      manifest,
+      rootDir: root,
+      pluginKey: start.pluginKey,
+      isDev: true,
+      consentFingerprint: 'consent',
+      contentHash: null
+    }
+  }
+  const resolve = vi.fn(() => binding)
+  const transition = vi.fn(async () => output([{ kind: 'turn', text: 'Request an update.' }]))
+  const turn = vi.fn<ChatPorts['turn']>(async () => {})
+  const ports: ChatPorts = {
+    registry: () => ({ resolve, transition }),
+    serialize: (_session, fn) => fn(),
+    context: async () => ({
+      project: 'repo',
+      workspaceId: 'repo:one',
+      workspace: 'git',
+      provider: 'codex',
+      skills: [],
+      fence: 1
+    }),
+    check: () => {},
+    preferences: async () => ({ values: {}, locale: 'en' }),
+    policy: async () => {},
+    publish: async () => {},
+    turn,
+    restart: async () => {}
+  }
+  const reopen = () => new ChatEngine(new ChatRecords(root), ports)
+  return { engine: reopen(), reopen, route, binding, transition, turn, ports, resolve }
+}
+
+it('survives restart and serializes competing owner answers across generation changes', async () => {
+  const { engine, route, turn, reopen, transition } = await setup()
+  await engine.dispatch(start, owner)
+  const values = { update: 'unfinished' }
+  await engine.dispatch(
+    { ...answer, operationId: 'draft', event: { kind: 'draft', values } },
+    owner
+  )
+  route.generation = 'two'
+  const next = reopen()
+  expect((await next.read(start.sessionId))?.record.draft).toEqual(values)
+  await expect(next.dispatch(answer, owner)).rejects.toThrow('stale_generation')
+  const current = { ...answer, generation: 'two' }
+  const results = await Promise.allSettled([
+    next.dispatch(current, owner),
+    next.dispatch({ ...current, operationId: 'desktop' }, owner)
+  ])
+  expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
+  await next.dispatch(current, owner)
+  expect(transition).toHaveBeenCalledTimes(2)
+  expect(turn).toHaveBeenCalledTimes(2)
+  expect(turn.mock.calls[0]![2]).toContain('Summarize')
+  expect(turn.mock.calls[1]![2]).not.toContain('Summarize')
+})
+
+it('rechecks revocation and the session fence inside the commit queue', async () => {
+  const { engine, ports, binding, turn } = await setup()
+  await engine.dispatch(start, owner)
+  ports.serialize = async (_session, fn) => {
+    binding.source = 'dev.changed'
+    return fn()
+  }
+  await expect(engine.dispatch(answer, owner)).rejects.toThrow('stale_generation')
+  binding.source = 'dev.original'
+  ports.serialize = async (_session, fn) => {
+    ports.check = () => {
+      throw new Error('stale fence')
+    }
+    return fn()
+  }
+  await expect(engine.dispatch(answer, owner)).rejects.toThrow('stale fence')
+  expect(turn).toHaveBeenCalledOnce()
+  expect((await engine.records.read(start.sessionId))?.revision).toBe(1)
+})
+
+it('reuses the queued turn receipt across a lost acknowledgement and rejects changed payloads', async () => {
+  const { engine, reopen, turn, transition } = await setup()
+  turn.mockRejectedValueOnce(new Error('lost'))
+  await expect(engine.dispatch(start, owner)).rejects.toThrow('lost')
+  await expect(
+    reopen().dispatch({ ...start, event: { kind: 'start', text: 'Other' } }, owner)
+  ).rejects.toThrow('operation_conflict')
+  await reopen().dispatch(start, owner)
+  expect(turn.mock.calls[0]!.slice(1)).toEqual(turn.mock.calls[1]!.slice(1))
+  expect(transition).toHaveBeenCalledOnce()
+})
+
+it('requires explicit review, rejects agent answers and reconciles an uncertain worktree launch once', async () => {
+  const { engine, transition, reopen } = await setup()
+  transition.mockResolvedValueOnce(
+    output([{ kind: 'store', id: 'report', format: 'markdown', content: '# Update' }])
+  )
+  await engine.dispatch(start, owner)
+  await expect(engine.dispatch(answer, { ...owner, actor: 'agent' })).rejects.toThrow(
+    'scope_denied'
+  )
+  const review: ChatRequest = { ...answer, event: { kind: 'action', id: 'approve', values: {} } }
+  await expect(engine.dispatch(review, owner)).rejects.toThrow('confirmation')
+  const effect = {
+    kind: 'launch',
+    artifact: 'report',
+    target: 'worktree',
+    prompt: 'Read the report'
+  }
+  transition.mockResolvedValueOnce(output([effect], 'finished'))
+  const launch = vi.fn(async () => {
+    throw new Error('lost')
+  })
+  const open: ChatRequest = {
+    ...answer,
+    operationId: 'open',
+    confirmed: true,
+    event: { kind: 'action', id: 'open', values: {} }
+  }
+  await expect(engine.dispatch(open, { ...owner, launch })).rejects.toThrow('Unapproved')
+  transition.mockResolvedValueOnce(output([]))
+  await engine.dispatch({ ...review, confirmed: true }, owner)
+  transition.mockResolvedValueOnce(output([effect], 'finished'))
+  const confirmed = { ...open, expectedRevision: 2 }
+  await expect(engine.dispatch(confirmed, { ...owner, launch })).rejects.toThrow('lost')
+  await expect(reopen().dispatch(confirmed, { ...owner, launch })).rejects.toThrow(
+    'outcome_unknown'
+  )
+  await reopen().dispatch(confirmed, { ...owner, launch, reconcile: () => true })
+  expect(launch).toHaveBeenCalledOnce()
+})
