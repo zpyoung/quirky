@@ -214,6 +214,11 @@
         "internal": true
       },
       {
+        "id": "start.cancel",
+        "title": "Cancel a pending work start",
+        "internal": true
+      },
+      {
         "id": "pipeline.list",
         "title": "Choose a pipeline",
         "internal": true

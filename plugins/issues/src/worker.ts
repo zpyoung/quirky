@@ -65,7 +65,7 @@ const actions: Record<string, Action> = {
 
 let disposed = false
 
-const starts = ['start.plan', 'start.approve', 'pipeline.list']
+const starts = ['start.plan', 'start.approve', 'start.cancel', 'pipeline.list']
 const reads = ['lookup', 'search', 'changes']
 const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
 const reviews = ['approval.list', 'approval.decide']

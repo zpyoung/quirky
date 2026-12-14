@@ -27,10 +27,22 @@ const comma = (list) => list?.join(', ') ?? ''
 const locationText = (location) =>
   location ? [location.path, location.line].filter(Boolean).join(':') : ''
 const actor = (who) => who?.tool ?? words(who?.kind ?? 'unknown')
-const linkTitle = (link) =>
-  link.kind === 'external'
-    ? `${link.provider} · ${link.reference}`
-    : (link.label ?? link.title ?? link.name)
+function linkTitle(link) {
+  if (link.kind !== 'external') {
+    return link.label ?? link.title ?? link.name
+  }
+  if (link.provider === 'quirky.pipelines') {
+    try {
+      const ref = JSON.parse(link.reference)
+      if (ref?.kind === 'pipeline-run' && typeof ref.runId === 'string') {
+        return details(`Pipeline run · ${ref.runId}`, code(ref))
+      }
+    } catch {
+      // A manually entered reference can be any text.
+    }
+  }
+  return `${link.provider} · ${link.reference}`
+}
 const prose = (text) => element('p', { class: 'prose' }, text)
 function history(ctx, items, undo) {
   return group(
@@ -259,10 +271,13 @@ function startWork({ call, perform, project, render, id }, issue) {
       const available = pipelines
         ? { available: false, reason: pipelines }
         : await call('pipeline.list').catch(() => ({ available: false, reason: 'unavailable' }))
-      const options = [
-        ...(workstreams ? [] : [['', 'New workstream']]),
-        ...(available.items ?? []).map((item) => [item.id, item.title])
-      ]
+      const choices = new Map()
+      const options = workstreams ? [] : [['', 'New workstream']]
+      const label = (item) => `${item.title} · ${item.id}`
+      for (const item of available.items ?? []) {
+        choices.set(item.id, item)
+        options.push([item.id, label(item)])
+      }
       const notices = []
       if (workstreams) {
         notices.push(note(`Workstreams unavailable. ${reasons[workstreams]}`))
@@ -276,10 +291,34 @@ function startWork({ call, perform, project, render, id }, issue) {
         body.replaceChildren(...notices)
         return
       }
+      const picker = field('provider', 'Start with', options[0][0], { choices: options })
+      let cursor = available.cursor
+      const seen = new Set()
+      const more = button('More pipelines', () =>
+        perform(async () => {
+          const page = await call('pipeline.list', { cursor })
+          seen.add(cursor)
+          for (const item of page.items) {
+            if (!choices.has(item.id)) {
+              choices.set(item.id, item)
+              picker
+                .querySelector('select')
+                .append(element('option', { value: item.id }, label(item)))
+            }
+          }
+          cursor = page.cursor
+          if (!cursor || seen.has(cursor)) {
+            more.remove()
+          }
+        })
+      )
       const plan = form(
         ({ workspace, provider }) =>
           perform(async () => {
-            const definition = available.items?.find((item) => item.id === provider)
+            const definition = choices.get(provider)
+            if (!definition && (provider !== '' || workstreams)) {
+              throw new Error('Choose a work provider.')
+            }
             const request = {
               uid: issue.uid,
               revision: issue.revision,
@@ -313,20 +352,28 @@ function startWork({ call, perform, project, render, id }, issue) {
                       } else {
                         body.replaceChildren(
                           note(outcome.reason ?? outcome.status),
-                          note('Open Reviews to check for an uncertain outcome.')
+                          ...(outcome.status === 'uncertain'
+                            ? [note('Open Reviews to check for an uncertain outcome.')]
+                            : [])
                         )
                       }
                     }),
                   'primary'
                 ),
-                button('Cancel', () => body.replaceChildren())
+                button('Cancel start', () =>
+                  perform(async () => {
+                    await call('start.cancel', { digest: intent.digest })
+                    body.replaceChildren(note('Start canceled.'))
+                  })
+                )
               )
             )
           }),
         group(
           'fields',
           field('workspace', 'Workspace', project.workspaces[0], { choices: project.workspaces }),
-          field('provider', 'Start with', options[0][0], { choices: options }),
+          picker,
+          cursor && more,
           primary('Review start')
         )
       )

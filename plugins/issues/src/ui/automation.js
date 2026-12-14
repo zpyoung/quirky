@@ -422,8 +422,12 @@ export async function approvalQueue(ctx) {
         heading('Start work'),
         meta(item.status, time(item.expires_at)),
         code(JSON.parse(item.payload)),
-        button(item.status === 'uncertain' ? 'Check outcome' : 'Approve start', () =>
-          save('start.approve', { digest: item.digest })
+        actions(
+          button(item.status === 'uncertain' ? 'Check outcome' : 'Approve start', () =>
+            save('start.approve', { digest: item.digest })
+          ),
+          item.status === 'pending' &&
+            button('Cancel start', () => save('start.cancel', { digest: item.digest }))
         )
       )
     ),
