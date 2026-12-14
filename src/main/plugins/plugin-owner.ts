@@ -1,0 +1,52 @@
+import { dirname } from 'node:path'
+import {
+  normalizePluginConsents,
+  normalizePluginIdList
+} from '../../shared/plugins/plugin-consent-state'
+import type { Store } from '../persistence'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
+import { applyPluginConsent, applyPluginEnablement } from './plugin-enablement'
+import { readProjectGrants } from './plugin-project-scopes'
+import type { PluginService } from './plugin-service'
+import type { PluginServiceOptions } from './plugin-service-options'
+
+export function pluginOwnerOptions(
+  store: Store,
+  runtime: QuirkyRuntimeService,
+  userDataPath: string,
+  hostVersion: string
+): PluginServiceOptions {
+  return {
+    userDataPath,
+    hostVersion,
+    profileDirectory: dirname(store.getDataFile()),
+    projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
+    projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
+    projectCatalog: async () => ({
+      projects: store.getProjects(),
+      groups: store.getProjectGroups(),
+      folders: store.getFolderWorkspaces(),
+      worktrees: await runtime.listPluginWorkspaceIdentities(),
+      repos: runtime
+        .listRepos()
+        .map(({ id, projectGroupId }) => ({ id, projectGroupId: projectGroupId ?? null }))
+    }),
+    isPluginSystemEnabled: () =>
+      process.env.QUIRKY_PLUGIN_RECOVERY !== '1' &&
+      store.getSettings().pluginSystemEnabled === true,
+    getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
+    getPluginConsents: () => normalizePluginConsents(store.getSettings().pluginConsents),
+    setDevPluginPaths: (devPluginPaths) =>
+      store.updateSettings({ devPluginPaths }, { notifyListeners: true }),
+    getDevPluginPaths: () => normalizePluginIdList(store.getSettings().devPluginPaths)
+  }
+}
+
+export function bindPluginOwner(store: Store, pluginService: PluginService) {
+  setPluginServiceForRpc(pluginService, {
+    applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
+    applyEnablement: (pluginKey, enabled) =>
+      applyPluginEnablement({ store, pluginService, pluginKey, enabled })
+  })
+}
