@@ -8,7 +8,11 @@ import type { MercuryQualifiedRelease } from './mercury-runtime-release'
 /** The owner's recorded approval of one signed release for Avatar and Bots: `{releaseTag, stage,
  *  decision}`, where `decision` links the owner's written decision. Null until the owner approves a
  *  qualified release; while null, nothing moves to Mercury on any host. */
-const ROLLOUT_APPROVAL: unknown = null
+const ROLLOUT_APPROVAL: unknown = {
+  releaseTag: 'quirky-mercury-0.3.0-5c61908b4130',
+  stage: 'preview',
+  decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7685337074'
+}
 
 const approvalSchema = z.strictObject({
   releaseTag: z.string().min(1).max(128),
