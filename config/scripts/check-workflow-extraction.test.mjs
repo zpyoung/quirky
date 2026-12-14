@@ -76,7 +76,7 @@ it('allows third-party trackers and checks untracked packaged outputs for local 
     'web',
     'mobile-web'
   ]) {
-    write('out/' + dir + '/main.js', 'const read = github.issues.get')
+    write(join('out', dir, 'main.js'), 'const read = github.issues.get')
   }
   const clean = await check('--built')
   expect(clean.code, clean.stderr).toBe(0)
