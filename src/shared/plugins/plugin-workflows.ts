@@ -1,3 +1,4 @@
+import { projectCatalog } from './project-catalog'
 import { z } from 'zod'
 import type { PluginCapabilityKind } from './plugin-capabilities'
 
@@ -83,6 +84,14 @@ function method(
   }
 }
 export const workflowMethods = [
+  method('projects.catalog', 'projects:read', false, z.strictObject({}), projectCatalog),
+  method(
+    'profile.directory',
+    'profile:own',
+    false,
+    z.strictObject({}),
+    z.strictObject({ path: z.string().min(1), generation: z.string().min(1) })
+  ),
   method('records.get', 'records:own', false, z.strictObject(key), feature.nullable()),
   method(
     'records.list',
@@ -175,6 +184,10 @@ export const workflowMethods = [
   )
 ]
 export const workflowCapabilities = {
+  'projects:read':
+    'Read identities and workspace membership for explicitly granted projects and folders',
+  'profile:own':
+    'Use persistent private data shared by approved installations and development links of this plugin',
   'records:own': 'Read and write private project records',
   'jobs:own': 'Schedule background work on this host',
   'agents:read':

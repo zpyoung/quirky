@@ -11,8 +11,33 @@ Use Node 24, a CLI and host from the same build, and a separate directory for th
 plugin. Enable the plugin system in Settings → Plugins. This single setting controls
 both API 1 and API 2. For the two project examples, set
 `QUIRKY_PLUGIN_PROJECT_ID` to the local repository ID used by the workstream's anchor or the folder workspace key.
-Each host process uses one explicitly chosen project. Changing the
-project requires restarting the host and reviewing permissions again.
+Those pilots use one explicitly chosen project. Changing the project requires restarting
+the host and reviewing permissions again.
+
+For a worker that needs several projects, declare `projects@1` and `projects:read`.
+On the owning host, set the exact project and folder keys for each plugin before
+starting Quirky. For example, a notebook plugin could use the following grant.
+
+```sh
+export QUIRKY_PLUGIN_PROJECT_SCOPES='{"lab.notebook":["project:p1","folder:f1"]}'
+```
+
+Review and enable the plugin after every grant change. A missing, empty or invalid
+grant fails closed, even when the single-project development variable is set.
+`await ctx.projects.catalog()` returns the approved keys, matching project, repository,
+folder and worktree identities, their group ancestry and any explicitly granted keys
+that are no longer in the live catalog. Groups grant no access to siblings.
+Re-read the catalog on the owning host for each invocation. Keep data partitioned by
+key and restrict requests to the intersection with the authenticated caller’s scope.
+
+For persistent private files, request `profile@1` and `profile:own` with explicit
+project grants. `await ctx.profile.directory()` returns the plugin’s profile path and
+activation generation to the trusted worker. The path is stable across approved
+development links, reloads and reinstalls for that plugin key. Review the source before
+granting it access to that data. Create the directory with mode 0700. Keep paths out
+of client results. Use a transaction fence when writing across asynchronous operations.
+The worker build supports Node built-ins via `node:` imports. Panel code remains
+browser-only.
 
 ```sh
 quirky plugin create my-panel --publisher lab

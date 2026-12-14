@@ -18,6 +18,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'chat:context',
   'chat:render',
   'chat:effects',
+  'projects:read',
+  'profile:own',
   'records:own',
   'jobs:own',
   'agents:read',
