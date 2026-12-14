@@ -4,6 +4,7 @@ import { _electron, type ElectronApplication, type Page } from '@stablyai/playwr
 import { z } from 'zod'
 import { expect, test } from '../helpers/quirky-app'
 import { closeElectronAppForE2E } from '../helpers/electron-process-shutdown'
+import { expectMigrationActionsOnTheirOwnRow } from '../helpers/mercury-migration-layout'
 import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args'
 import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_API_CONSENT_REVISION } from '../../../src/shared/mercury-profiles'
@@ -154,7 +155,12 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       await expect(reopened.getByTestId('mercury-migration-state')).toContainText(
         '1 of 2 run on Mercury.'
       )
-      await capture(page, testInfo, 'mercury-signed-interrupted-found', interrupted)
+      // three actions, the status still readable across the section
+      await expect(
+        reopened.getByTestId('mercury-migration-actions').getByRole('button')
+      ).toHaveCount(3)
+      await expectMigrationActionsOnTheirOwnRow(reopened)
+      await capture(page, testInfo, 'mercury-signed-interrupted-found', reopened)
       const found = await diagnostics(page)
       expect(found.runs[0]).toMatchObject({
         phase: 'interrupted',

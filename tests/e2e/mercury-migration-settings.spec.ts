@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
+import { expectMigrationActionsOnTheirOwnRow } from './helpers/mercury-migration-layout'
 import { waitForSessionReady } from './helpers/store'
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -60,6 +61,7 @@ test.describe('Mercury migration settings', () => {
     await expect(preview).toBeChecked({ timeout: 15_000 })
     await expect(migration.getByRole('button', { name: 'Keep Claude' })).toBeVisible()
     await expect(migration).not.toContainText('Join the Mercury preview on this host')
+    await expectMigrationActionsOnTheirOwnRow(migration)
 
     // a used-up limit stops every profile spending, and the plan lists it apart from the gates
     const day = quirkyPage

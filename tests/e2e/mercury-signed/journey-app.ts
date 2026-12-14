@@ -30,6 +30,7 @@ import {
   type JourneyRequest
 } from './journey-messages-provider'
 import { requireMercuryChoice } from './signed-mercury-choice'
+import { MERCURY_SUPERVISOR_AGENT } from '../../../src/shared/mercury-profiles'
 import { call, openAvatarSettings } from './signed-migration-steps'
 
 /** What one journey test shares between its fixtures and its steps. */
@@ -186,6 +187,20 @@ export async function putAvatarOnMercury(page: Page): Promise<Locator> {
       })
       .toBe('on')
   }
+  // the saved switch is not the proof: the host itself runs the avatar's chat on Mercury
+  await expect
+    .poll(
+      async () => {
+        const state = await call(page, 'avatar.state', {})
+        const session =
+          typeof state === 'object' && state !== null ? Reflect.get(state, 'session') : null
+        return typeof session === 'object' && session !== null
+          ? { status: Reflect.get(session, 'status'), engine: Reflect.get(session, 'engine') }
+          : null
+      },
+      { timeout: 60_000, message: 'the avatar runs on Mercury' }
+    )
+    .toEqual({ status: 'running', engine: MERCURY_SUPERVISOR_AGENT })
   return profile
 }
 

@@ -5,7 +5,8 @@ import { expect } from '../helpers/quirky-app'
 
 /**
  * Saves a screenshot of the page as `name`. With `shown`, the element the screenshot claims to
- * show is centred and must be visible in the viewport, with animations off, before it is taken.
+ * show is centred and must be visible in the viewport, with animations off, before it is taken,
+ * and the whole element is saved too as `name-section`, however far it runs past the viewport.
  */
 export async function capture(
   page: Page,
@@ -30,6 +31,11 @@ export async function capture(
     await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
   } finally {
     await cdp.detach()
+  }
+  if (shown) {
+    const section = testInfo.outputPath('appearance-screenshots', `${name}-section.png`)
+    await shown.screenshot({ path: section, animations: 'disabled' })
+    await testInfo.attach(`${name}-section`, { path: section, contentType: 'image/png' })
   }
 }
 

@@ -90,7 +90,7 @@ export function MercuryMigrationSetting({ host, profiles }: Props): React.JSX.El
           />
         </div>
       ) : null}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <Label>{translate('components.mercury-migration.title', 'Move to Mercury')}</Label>
           <span className="text-xs text-muted-foreground" data-testid="mercury-migration-state">
@@ -118,7 +118,7 @@ export function MercuryMigrationSetting({ host, profiles }: Props): React.JSX.El
               ))
             : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center gap-2" data-testid="mercury-migration-actions">
           {status.offer ? (
             <Button
               size="sm"
