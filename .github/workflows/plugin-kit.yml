@@ -114,6 +114,18 @@ jobs:
               fi
             )
           done
+      - name: Measure independent profile imports and retain redacted counts
+        run: |
+          for manifest in plugins/*/package.json; do
+            project="${manifest%/package.json}"
+            name="${project#plugins/}"
+            isolated=$(mktemp -d)
+            cp -R "$project/." "$isolated"
+            (
+              cd "$isolated"
+              npm run benchmark:import --if-present -- "$RUNNER_TEMP/plugin-kit/$name-import.json"
+            )
+          done
       - name: Compare isolated author builds with distribution bytes
         run: |
           for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do

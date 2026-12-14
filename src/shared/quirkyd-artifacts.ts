@@ -257,6 +257,8 @@ export const QUIRKYD_ARTIFACTS: readonly QuirkydArtifact[] = [
   { filename: QUIRKYD_CLI_PACKAGE_FILENAME },
   { filename: QUIRKYD_LAUNCHER_FILENAME },
   { filename: QUIRKYD_SERVER_ENTRY_FILENAME },
+  { filename: 'plugin-host-entry.js' },
+  { filename: 'plugin-workflow-entry.js' },
   // Forked so a native @parcel/watcher fault kills the child, not the server.
   { filename: 'parcel-watcher-process-entry.js' },
   // Forked so PTYs outlive the runtime process; its absence makes every restart destructive.

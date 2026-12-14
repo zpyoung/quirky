@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import {
   existsSync,
@@ -162,21 +163,30 @@ for (const phase of [
   'backup',
   'published'
 ]) {
-  test(`interruption at ${phase} can only publish once`, async (t) => {
+  test(`process death at ${phase} can only publish once`, async (t) => {
     const { profile, directory } = fixture(t)
     const { approval } = await setup({ profile })
     const apply = { profile, action: 'apply', approval }
-    await assert.rejects(
-      setup({
-        ...apply,
-        progress: (event) => {
-          if (event.phase === phase) {
-            throw new Error('interrupted')
-          }
-        }
-      }),
-      /interrupted/
+    // Abrupt exit skips every finally block, including closing live SQLite transactions.
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      import {setup} from './src/import/setup.mjs'
+      const [profile,approval,phase]=process.argv.slice(1)
+      await setup({profile,action:'apply',approval,progress(event){
+        if(event.phase===phase){ process.exit(77) }
+      }})
+    `,
+        profile,
+        approval,
+        phase
+      ],
+      { cwd: new URL('.', import.meta.url), encoding: 'utf8' }
     )
+    assert.equal(child.status, 77, child.stderr)
     assert.equal(!!receipt(directory), phase === 'published')
     const result = await setup(apply)
     assert.deepEqual(await setup(apply), result)
@@ -249,4 +259,62 @@ test('rejects unsupported schemas, locks, quotas, bad filters, broken edges and 
     await assert.rejects(setup({ profile: invalid.profile }))
     assert.equal(receipt(invalid.directory), null)
   }
+})
+
+test('changing a sealed generation without corrupting SQLite blocks activation', async (t) => {
+  const { profile, directory } = fixture(t)
+  const { approval } = await setup({ profile })
+  const apply = { profile, action: 'apply', approval }
+  await assert.rejects(
+    setup({
+      ...apply,
+      progress({ phase }) {
+        if (phase === 'sealed') {
+          throw new Error('stop')
+        }
+      }
+    }),
+    /stop/
+  )
+  const db = new DatabaseSync(join(directory, '.staging.db'))
+  db.exec("UPDATE issues SET title='changed' WHERE uid='a'")
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
+  db.close()
+  await assert.rejects(setup(apply), /Staged generation does not match/)
+  assert.equal(receipt(directory), null)
+  await setup({ profile, action: 'discard' })
+  const { seal } = await setup(apply)
+  assert.match(seal, /^[0-9a-f]{64}$/)
+  const live = openStore(directory)
+  assert.equal(live.prepare("SELECT title FROM issues WHERE uid='a'").get().title, 'private text')
+  live.close()
+})
+
+test('a concurrent workflow edit or corrupted archive cannot publish a sealed stage', async (t) => {
+  const { profile, source, directory } = fixture(t)
+  const folder = join(source, 'workflows', 'project-p')
+  mkdirSync(folder, { recursive: true })
+  const path = join(folder, 'sample.yaml')
+  writeFileSync(path, 'original')
+  const { approval, fingerprint } = await setup({ profile })
+  const apply = { profile, action: 'apply', approval }
+  await assert.rejects(
+    setup({
+      ...apply,
+      progress({ phase }) {
+        if (phase === 'backup') {
+          writeFileSync(path, 'changed')
+        }
+      }
+    }),
+    /Workflow files changed/
+  )
+  assert.equal(receipt(directory), null)
+  writeFileSync(path, 'original')
+  writeFileSync(
+    join(directory, `backup-${fingerprint}`, 'workflows', 'project-p', 'sample.yaml'),
+    'damaged'
+  )
+  await assert.rejects(setup(apply), /Backup mismatch/)
+  assert.equal(receipt(directory), null)
 })
