@@ -2,10 +2,11 @@ import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced-sea
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/experimental-search'
 import { getPluginsPaneSearchEntries } from '@/components/settings/plugins-search'
+import { projectSettingEntries } from '@/lib/plugin-project-settings'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/settings-project-list'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh-search'
-import { translate } from '@/i18n/i18n'
+import { i18n, translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/lib/settings-navigation-types'
 import { getRepoKindLabel } from '../../../shared/repo-kind'
 import type { Repo } from '../../../shared/repo-types'
@@ -28,6 +29,7 @@ export function buildRemoteSettingsSections(
     isWebClient,
     isDev,
     repos,
+    plugins,
     projectGrouping
   }: SettingsNavigationBuildOptions,
   runtimeEnvironmentsSearchEntry: SettingsNavSection['searchEntries'][number],
@@ -162,6 +164,10 @@ export function buildRemoteSettingsSections(
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
         searchEntries: getRepositoryPaneSearchEntries(representativeRepo, {
+          pluginSettings:
+            !isWebClient && plugins
+              ? projectSettingEntries(representativeRepo, plugins, i18n.language ?? '')
+              : [],
           windowsRuntimeSupported: isWindowsTerminalHost
         }),
         group: 'repositories'

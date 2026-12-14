@@ -28,6 +28,7 @@ import {
   buildCapabilitySettingsSections,
   buildSetupSettingsSections
 } from './settings-navigation-capability-sections'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 import { buildInterfaceSettingsSections } from './settings-navigation-interface-sections'
 import { buildRemoteSettingsSections } from './settings-navigation-remote-sections'
@@ -48,6 +49,7 @@ export function buildSettingsNavigationMetadata({
   showWorkspaceCardLayout = true,
   isDev = import.meta.env.DEV,
   isLinearConnected = false,
+  plugins,
   repos,
   projectGrouping
 }: {
@@ -62,6 +64,7 @@ export function buildSettingsNavigationMetadata({
   showWorkspaceCardLayout?: boolean
   isDev?: boolean
   isLinearConnected?: boolean
+  plugins?: SettingsNavigationBuildOptions['plugins']
   repos: readonly Repo[]
   projectGrouping?: ProjectGroupingModel
 }): SettingsNavSection[] {
@@ -91,6 +94,7 @@ export function buildSettingsNavigationMetadata({
     showWorkspaceCardLayout,
     isDev,
     isLinearConnected,
+    plugins,
     repos,
     projectGrouping
   }
@@ -114,6 +118,7 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
   // stuck in the old language until Settings is remounted.
   const { i18n } = useTranslation()
   const activeLocale = i18n.language
+  const plugins = usePluginPanelsStore((s) => s.plugins)
   const repos = useAppStore((state) => state.repos)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStore((state) => state.settings)
@@ -177,6 +182,7 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
         showWorkspaceCardLayout,
         isDev: import.meta.env.DEV,
         isLinearConnected,
+        plugins,
         repos,
         projectGrouping: {
           projects: projectHostSetupProjection.projects,
@@ -195,6 +201,7 @@ export function useSettingsNavigationMetadata(): SettingsNavSection[] {
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
       isLinearConnected,
+      plugins,
       repos,
       projectHostSetupProjection,
       activeLocale

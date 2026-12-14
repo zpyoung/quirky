@@ -1,4 +1,5 @@
 import type { ProjectGroupingModel } from '../../../shared/project-section-grouping'
+import type { PluginHostListEntry } from '../../../preload/api-types'
 import type { Repo } from '../../../shared/repo-types'
 
 export type SettingsNavigationBuildOptions = {
@@ -13,6 +14,7 @@ export type SettingsNavigationBuildOptions = {
   showWorkspaceCardLayout: boolean
   isDev: boolean
   isLinearConnected: boolean
+  plugins?: readonly PluginHostListEntry[]
   repos: readonly Repo[]
   projectGrouping?: ProjectGroupingModel
 }
