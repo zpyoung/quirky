@@ -36,8 +36,7 @@ import type {
   IssueRecord,
   IssueSavedView,
   IssueSummary,
-  IssueTriageResult,
-  LedgerConversionSummary
+  IssueTriageResult
 } from '../../shared/issues/issue-types'
 import type Database from '../sqlite/sync-database'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
@@ -91,12 +90,10 @@ import { readActivity } from './issues-activity'
 import { buildSummary, changedByAgents, markTriageSeen, triageItems } from './issues-triage'
 import { addComment, undoStatusChange, updateIssue } from './issues-update'
 import { touchIssueRow } from './issues-writes'
-import { convertLedgers, emptyConversionSummary, readLastConversion } from './ledger-conversion'
 
 export type IssuesServiceOptions = {
   db: IssueStore
   catalog: () => LedgerCatalog | Promise<LedgerCatalog>
-  ledgerDirectory?: string
   now?: () => number
 }
 
@@ -288,13 +285,7 @@ export class IssuesService {
   async summary(q: IssueSummaryQuery): Promise<IssueSummary> {
     const keys = await this.resolveProjectKeys(q.target)
     const db = this.readDb()
-    return buildSummary(
-      db,
-      keys,
-      this.now(),
-      this.options.db.revision(),
-      readLastConversion(this.options.db)
-    )
+    return buildSummary(db, keys, this.now(), this.options.db.revision())
   }
 
   async getSettings(projectKey: string): Promise<IssueProjectSettings> {
@@ -387,23 +378,6 @@ export class IssuesService {
       return requireDecision(scope.db, before.uid)
     })
     return { decision: value, revision }
-  }
-
-  /** Copies ledger entries into Issues; safe to rerun because converted entries are recorded. */
-  async convertLedgers(): Promise<LedgerConversionSummary> {
-    const directory = this.options.ledgerDirectory
-    if (!directory) {
-      return emptyConversionSummary(this.now())
-    }
-    const catalog = await this.loadCatalog()
-    this.readDb()
-    return convertLedgers({
-      directory,
-      catalog,
-      now: this.now(),
-      write: (work) => this.commit(work).value,
-      store: this.options.db
-    })
   }
 
   /**

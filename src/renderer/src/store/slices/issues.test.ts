@@ -5,14 +5,12 @@ import {
   issuesLabelsList,
   issuesList,
   issuesSummary,
-  issuesViewsList,
-  probeIssuesHostMode
+  issuesViewsList
 } from '@/runtime/runtime-issues-client'
 import { createIssuesSlice, resetIssuesSliceCoordinationForTests, type IssuesSlice } from './issues'
 
 vi.mock('@/runtime/runtime-issues-client', async () => ({
   ...(await vi.importActual<Record<string, unknown>>('@/runtime/runtime-issues-client')),
-  probeIssuesHostMode: vi.fn(),
   issuesList: vi.fn(),
   issuesSummary: vi.fn(),
   issuesLabelsList: vi.fn(),
@@ -41,7 +39,6 @@ function deferred<T>() {
 beforeEach(() => {
   resetIssuesSliceCoordinationForTests()
   vi.stubGlobal('window', { api: { issues: { onChanged: vi.fn(() => () => {}) } } })
-  vi.mocked(probeIssuesHostMode).mockReset().mockResolvedValue('issues')
   vi.mocked(issuesList)
     .mockReset()
     .mockResolvedValue(listResult(['project:p1']))
@@ -49,8 +46,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({
       revision: 1,
-      perProject: [{ projectKey: 'project:p1', prefix: 'QRK', triageCount: 2, openCount: 3 }],
-      lastConversion: null
+      perProject: [{ projectKey: 'project:p1', prefix: 'QRK', triageCount: 2, openCount: 3 }]
     })
   vi.mocked(issuesLabelsList).mockReset().mockResolvedValue([])
   vi.mocked(issuesViewsList).mockReset().mockResolvedValue([])
