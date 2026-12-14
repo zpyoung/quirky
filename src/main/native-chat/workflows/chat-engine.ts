@@ -1,6 +1,7 @@
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { createStructuredAgentSessionId } from '../../../shared/structured-agent-session-create'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import {
   chatEvent,
   validateChatAction,
@@ -318,7 +319,7 @@ export class ChatEngine {
         event.kind === 'settled' &&
         next.effects.length === 0 &&
         previous.policy === next.policy &&
-        digest(previous.state) === digest(next.state)
+        isDeepStrictEqual(previous.state, next.state)
       ) {
         return { revision: previous.revision }
       }

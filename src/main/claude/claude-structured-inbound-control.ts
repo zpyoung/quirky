@@ -50,7 +50,9 @@ function denySafeResult(toolUseId: string | undefined): PermissionResult {
  */
 function gateWorkflowReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
   // read at acquisition so the first permission request finds the answer cached
-  void workflowReadOnlyGateNow(sessionId)
+  void Promise.resolve(workflowReadOnlyGateNow(sessionId)).catch(() => {
+    // A request retries a failed prefetch before it can reach the permission handler.
+  })
   return (toolName, input, options) => {
     const pending = workflowReadOnlyGateNow(sessionId)
     if (pending === null) {

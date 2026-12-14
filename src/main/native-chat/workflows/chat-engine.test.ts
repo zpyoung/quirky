@@ -358,3 +358,39 @@ it('keeps the instructions for an in-flight tool and adopts the new version once
     [replacement.text, 'Sent.'].join('\n\n')
   ])
 })
+
+it('answers ordinary permission requests synchronously once acquired and tracks committed restrictions', async () => {
+  const { engine, reopen } = await setup()
+  const { sessionId } = start
+  expect(await engine.records.restricted(sessionId)).toBe(false)
+  expect(engine.records.restricted(sessionId)).toBe(false)
+  await engine.dispatch(start, owner)
+  expect(engine.records.restricted(sessionId)).toBe(true)
+  const restored = reopen().records
+  expect(await restored.restricted(sessionId)).toBe(true)
+  const current = await restored.read(sessionId)
+  if (!current) {
+    throw new Error('Missing check-in')
+  }
+  current.policy = 'finished'
+  await restored.write(current, () => {})
+  expect(restored.restricted(sessionId)).toBe(false)
+})
+
+it('does not invalidate an open review when a provider finishes with reordered JSON keys', async () => {
+  const { engine, transition, turn } = await setup()
+  transition.mockResolvedValueOnce({ ...output([]), state: { team: 'dev', open: true } })
+  await engine.dispatch(start, owner)
+  transition.mockResolvedValueOnce({ ...output([]), state: { open: true, team: 'dev' } })
+  await engine.dispatch(
+    {
+      ...answer,
+      operationId: 'settle',
+      event: { kind: 'settled', outcome: 'success', changed: false }
+    },
+    { actor: 'host', verify: () => {} }
+  )
+  expect((await engine.read(start.sessionId))?.record.revision).toBe(1)
+  await engine.dispatch(answer, owner)
+  expect(turn).toHaveBeenCalledOnce()
+})

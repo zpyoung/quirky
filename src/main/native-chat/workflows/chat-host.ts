@@ -184,14 +184,16 @@ export function createHostWorkflows(host: Host) {
   })
   return {
     engine,
-    async readOnlyGate(id: string) {
-      const record = await records.read(id)
-      return record && record.policy !== 'finished'
-        ? {
-            scratchDir: scratch(id),
-            sessionFolder: join(getProfileUserDataPath(), 'chat-workflows')
-          }
-        : null
+    readOnlyGate(id: string) {
+      const restricted = records.restricted(id)
+      const gate = (active: boolean) =>
+        active
+          ? {
+              scratchDir: scratch(id),
+              sessionFolder: join(getProfileUserDataPath(), 'chat-workflows')
+            }
+          : null
+      return typeof restricted === 'boolean' ? gate(restricted) : restricted.then(gate)
     },
     async settle(sessionId: string, turnId: string, outcome: string) {
       const active = await engine.read(sessionId)

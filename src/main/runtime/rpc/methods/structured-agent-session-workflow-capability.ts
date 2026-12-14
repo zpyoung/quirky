@@ -1,7 +1,4 @@
-// A client that predates `CHAT_WORKFLOW_CAPABILITY` would draw a `workflow-step` or
-// `workflow-state` item as nothing or as raw text, and could not answer the step. The host
-// publishes a status row in their place at the RPC boundary only. The journal and every in-process
-// reader keep the canonical body.
+// Older clients receive a status at the RPC boundary. The journal keeps the workflow body.
 
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../../shared/plugins/chat-workflow'
 import { isWorkflowItemKind } from '../../../../shared/plugins/workflow-journal'

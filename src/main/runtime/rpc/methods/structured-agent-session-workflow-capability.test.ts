@@ -65,7 +65,7 @@ function batch(items: AgentJournalRenderItem[]): AgentSessionSubscribeEvent {
 }
 
 describe('the workflow downgrade', () => {
-  it('swaps both kinds for one status row for a client without the capability', () => {
+  it('swaps each workflow revision for a status row for a client without the capability', () => {
     const projected = projectWorkflowItemHistory(
       OLD_CLIENT,
       history([MESSAGE_ROW, STEP_ROW, STATE_ROW])
@@ -88,7 +88,7 @@ describe('the workflow downgrade', () => {
 
     projectWorkflowItemHistory(OLD_CLIENT, original)
 
-    expect(original.page.items[0]?.body.kind).toBe('workflow-step')
+    expect(original.page.items[0]?.body.kind).toBe(STEP.kind)
   })
 
   it('passes the items through for a client with the capability and for an in-process reader', () => {
