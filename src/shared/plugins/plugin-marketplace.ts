@@ -147,7 +147,6 @@ export function isReservedPluginIdentity(pluginKey: string): boolean {
   return (
     identity !== null &&
     (identity.publisher === OFFICIAL_PLUGIN_PUBLISHER ||
-      identity.publisher === FIRST_PARTY_PLUGIN_PUBLISHER ||
       identity.id.startsWith(OFFICIAL_PLUGIN_ID_PREFIX))
   )
 }
