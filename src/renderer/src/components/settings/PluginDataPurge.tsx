@@ -28,6 +28,7 @@ export function PluginDataPurge({ plugin }: { plugin: PluginHostListEntry }) {
   }
   const title = translate('auto.components.settings.PluginWorkflows.purge', 'Delete plugin data')
   const scope =
+    plugin.projectScopes?.join(', ') ??
     plugin.projectId ??
     translate('auto.components.settings.PluginWorkflows.profile', 'this profile')
   const remove = async () => {

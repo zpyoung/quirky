@@ -44,11 +44,11 @@ function sourceFor(project: string, session: string, runtime: QuirkyRuntimeServi
   }
   return record
 }
-function target(project: string) {
+function target(project: string, runtime: QuirkyRuntimeService) {
   if (project.startsWith('folder:')) {
     return { workspace: project }
   }
-  const record = records(project)[0]
+  const record = records(project, runtime)[0]
   if (!record) {
     throw new Error('scope_denied')
   }
@@ -144,11 +144,13 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
       return { session, state: 'running' }
     },
     issues: async (project, limit) => {
-      const result = await runtime.requireIssuesService().list({ target: target(project), limit })
+      const result = await runtime
+        .requireIssuesService()
+        .list({ target: target(project, runtime), limit })
       return result.issues.map(({ id, title }) => ({ id, title }))
     },
     issueTarget: async (project) => {
-      const { workspace } = target(project)
+      const { workspace } = target(project, runtime)
       const { revision, projectKeys } = await runtime
         .requireIssuesService()
         .list({ target: { workspace }, limit: 1 })
@@ -158,7 +160,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
       return { workspace, projectKeys, baseRevision: revision }
     },
     create: async (project, proposal, check) => {
-      const issueTarget = target(project)
+      const issueTarget = target(project, runtime)
       check()
       const result = await runtime
         .requireIssuesService()

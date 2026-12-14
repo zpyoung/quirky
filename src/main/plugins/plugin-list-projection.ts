@@ -91,6 +91,7 @@ export type PluginListEntry = {
   paused?: boolean
   developmentFolder?: string
   slots?: PluginSlot[]
+  projectScopes?: string[]
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   failedRevision?: string
@@ -260,10 +261,8 @@ export async function buildPluginList(
         paused: plugin.paused,
         ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
         slots: plugin.manifest.contributes.slots,
-        projectId:
-          localSettings && plugin.projectScopes
-            ? plugin.projectScopes.join(', ')
-            : plugin.projectId,
+        projectId: plugin.projectId,
+        ...(localSettings && plugin.projectScopes ? { projectScopes: plugin.projectScopes } : {}),
         tracking: plugin.tracking,
         failedRevision: plugin.failedRevision,
         reloadError: plugin.reloadError,

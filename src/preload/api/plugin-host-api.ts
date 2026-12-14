@@ -72,6 +72,7 @@ export type PluginHostListEntry = {
   isDev: boolean
   developmentFolder?: string
   slots?: PluginSlot[]
+  projectScopes?: string[]
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   revision?: string
