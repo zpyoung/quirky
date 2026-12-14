@@ -483,7 +483,7 @@ describe('DebateRunner', () => {
   })
 })
 
-describe('Save as decision', () => {
+describe('Export a debate', () => {
   async function finishedDebate(): Promise<string> {
     const debateId = await startDebate(1)
     await runToCheck(1)
@@ -493,17 +493,18 @@ describe('Save as decision', () => {
   }
 
   function save(debateId: string) {
-    return service.debateSaveDecision(
+    return service.debateExport(
       {
         envelope: envelope(),
         leadSessionId: LEAD,
         debateId,
         title: 'Per-worktree status caches',
         context: 'git status is slow',
-        decision: 'cache per worktree',
-        consequences: 'a watcher per repo'
+        destination: { pluginKey: 'lab.notebook', projectKey: 'project:a', generation: 'v1' },
+        summary: 'cache per worktree',
+        openPoints: 'a watcher per repo'
       },
-      owner
+      { kind: 'owner', transport: { kind: 'desktop', subject: 'desktop' } }
     )
   }
 
@@ -527,7 +528,6 @@ describe('Save as decision', () => {
       ok: false,
       reason: 'unavailable'
     })
-    expect(rig.savedDecisions).toEqual([])
     const write = vi.fn()
     const target = { ...destination, title: 'Save note', translations: undefined }
     const list = vi.fn(async () => [target])
@@ -571,42 +571,7 @@ describe('Save as decision', () => {
     )
     expect(rig.debateRounds().at(-1)?.decision).toMatchObject({ state: 'saved', decisionId: 'N-7' })
     expect(await save(debateId)).toMatchObject({ ok: false, reason: 'conflict' })
-    expect(rig.savedDecisions).toEqual([])
     expect(write).toHaveBeenCalledTimes(1)
-  })
-
-  it('files the decision once and records its id on the closing round (SC-27)', async () => {
-    const debateId = await finishedDebate()
-    expect(rig.debateRounds().at(-1)?.decision).toEqual({
-      state: 'available',
-      decisionId: null,
-      reason: null
-    })
-
-    expect(await save(debateId)).toEqual({ ok: true, decisionId: 'D-1' })
-    expect(rig.savedDecisions).toEqual([
-      { workspaceId: 'workspace-1', title: 'Per-worktree status caches' }
-    ])
-    expect(rig.debateRounds().at(-1)?.decision).toEqual({
-      state: 'saved',
-      decisionId: 'D-1',
-      reason: null
-    })
-    expect(await save(debateId)).toMatchObject({ ok: false, reason: 'conflict' })
-    expect(rig.savedDecisions).toHaveLength(1)
-  })
-
-  it('is unavailable, with the reason, in a workspace the issue store cannot resolve (SC-27)', async () => {
-    rig.setDecisionUnavailable('Workspace project is missing or ambiguous')
-    const debateId = await finishedDebate()
-
-    expect(rig.debateRounds().at(-1)?.decision).toEqual({
-      state: 'unavailable',
-      decisionId: null,
-      reason: 'Workspace project is missing or ambiguous'
-    })
-    expect(await save(debateId)).toMatchObject({ ok: false, reason: 'unavailable' })
-    expect(rig.savedDecisions).toEqual([])
   })
 
   it('refuses to save a debate that was stopped after an earlier round finished (SC-27)', async () => {
@@ -618,7 +583,6 @@ describe('Save as decision', () => {
 
     expect(rig.debateRounds().map((round) => round.state)).toEqual(['finished', 'stopped'])
     expect(await save(debateId)).toMatchObject({ ok: false, reason: 'not-found' })
-    expect(rig.savedDecisions).toEqual([])
   })
 
   it('refuses to save a debate that has not finished (SC-27)', async () => {

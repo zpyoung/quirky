@@ -202,14 +202,6 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
     context: 'c',
     summary: 'd',
     openPoints: 'q'
-  },
-  'agentSession.consult.debate.saveDecision': {
-    leadSessionId: SESSION,
-    debateId: 'debate-1',
-    title: 'Keep the lock',
-    context: 'c',
-    decision: 'd',
-    consequences: 'q'
   }
 }
 

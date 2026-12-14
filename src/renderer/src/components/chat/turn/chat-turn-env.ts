@@ -6,7 +6,7 @@ import type { StructuredAgentSubagentRoster } from '../../../../../shared/struct
 import type { StructuredPromptItem } from '../../native-chat/use-structured-agent-session'
 import type { NativeChatRewindSurface } from '../../native-chat/use-native-chat-rewind'
 import type { AgentJournalDebateRoundItem } from '../../../../../shared/consult/consult-journal-items'
-import type { ConsultActions, DebateDecisionDraft } from '../consult/use-consult'
+import type { ConsultActions, DebateExportDraft } from '../consult/use-consult'
 import type { ChatMarkdownAssets } from '../markdown'
 import type { WorkspaceImage } from '../panels/view-render/view-runtime'
 import type { AgentsCardWatch } from './use-agents-cards-on-screen'
@@ -57,8 +57,8 @@ export type ConsultTurnEnv = {
   actions: ConsultActions
   /** Opens a peer's own session in a tab beside this chat. */
   openPeerSession: (peerSessionId: string, peer: { name: string; agent: string }) => void
-  /** What Save as decision prefills for a finished debate: its topic, summary and open points. */
-  decisionDraftFor: (round: AgentJournalDebateRoundItem) => DebateDecisionDraft
+  /** What A debate export prefills for a finished debate: its topic, summary and open points. */
+  exportDraftFor: (round: AgentJournalDebateRoundItem) => DebateExportDraft
 }
 
 export const ChatTurnEnvContext = createContext<ChatTurnEnv | null>(null)

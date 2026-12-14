@@ -1,5 +1,5 @@
 import type { DebateDestination } from '../../../src/shared/rpc-contract/consult-params'
-import { destinationTitle } from '../../../src/shared/consult/consult-debate-decision-draft'
+import { destinationTitle } from '../../../src/shared/consult/consult-debate-export-draft'
 import { useContext, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
@@ -86,7 +86,7 @@ export function MobileNativeChatDebateRoundRow({
               <ConsultRowButton
                 key={entry.pluginKey}
                 label={entries.length > 1 ? `${title} · ${entry.pluginKey}` : title}
-                onPress={() => consult.openSaveDecision(item, entry)}
+                onPress={() => consult.openDebateExport(item, entry)}
               />
             )
           })}

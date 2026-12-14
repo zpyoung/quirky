@@ -32,8 +32,8 @@ vi.mock('./MobileNativeChatVisual', () => ({ useMobileNativeChatVisualRenderer: 
 vi.mock('./MobileNativeChatSkillFileSheet', () => ({
   MobileNativeChatSkillFileSheet: 'SkillFileSheet'
 }))
-vi.mock('./MobileNativeChatSaveDecisionSheet', () => ({
-  MobileNativeChatSaveDecisionSheet: 'SaveDecisionSheet'
+vi.mock('./MobileNativeChatDebateExportSheet', () => ({
+  MobileNativeChatDebateExportSheet: 'DebateExportSheet'
 }))
 vi.mock('./MobileNativeChatRowOverlaysHost', () => ({
   MobileNativeChatRowOverlaysHost: 'View'

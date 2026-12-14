@@ -3,7 +3,6 @@
 
 import { randomUUID } from 'node:crypto'
 import { consultExports } from '../../plugins/plugin-chat-registry'
-import { IssuesError } from '../../../shared/issues/issues-error'
 import type { AgentSessionAgentAvailability } from '../../../shared/agent-session-agent-availability'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
 import {
@@ -158,25 +157,6 @@ function consultHostPorts(
       await closeStructuredAgentSessionChild(sessionId, { restoreTabOnUnprovenClose: false })
     },
     consultExports,
-    decisions: {
-      unavailableReason: async (workspaceId) => {
-        try {
-          await runtime.requireIssuesService().resolveProjectKey({ workspace: workspaceId })
-          return null
-        } catch (error) {
-          if (error instanceof IssuesError) {
-            return error.message
-          }
-          throw error
-        }
-      },
-      create: async ({ workspaceId, ...fields }) => {
-        const created = await runtime
-          .requireIssuesService()
-          .createDecision({ target: { workspace: workspaceId }, ...fields }, { kind: 'human' })
-        return { decisionId: created.decision.id }
-      }
-    },
     stateDirectory: getProfileUserDataPath
   }
 }

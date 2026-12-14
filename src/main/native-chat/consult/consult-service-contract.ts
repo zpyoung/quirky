@@ -14,10 +14,8 @@ import type {
   AgentSessionConsultDebateControlResult,
   AgentSessionConsultDebateDestinationsParams,
   AgentSessionConsultDebateExportParams,
-  AgentSessionConsultDebateSaveDecisionParams,
   AgentSessionConsultDebateDestinationsResult,
   AgentSessionConsultDebateExportResult,
-  AgentSessionConsultDebateSaveDecisionResult,
   AgentSessionConsultDebateStartParams,
   AgentSessionConsultDebateStartResult,
   AgentSessionConsultMarkOpenParams,
@@ -48,9 +46,10 @@ import type {
  * orchestration caller; `owner` is the desktop or a phone, proven by user transport provenance.
  * The service still refuses an agent caller that is a peer (`caller-is-peer`).
  */
+export type ConsultOwnerTransport = { kind: 'desktop' | 'paired-device'; subject: string }
 export type ConsultCaller =
   | { kind: 'agent'; sessionId: string }
-  | { kind: 'owner'; transport?: { kind: 'desktop' | 'paired-device'; subject: string } }
+  | { kind: 'owner'; transport?: ConsultOwnerTransport }
 
 export type ConsultServiceResult<T> =
   | ({ ok: true } & T)
@@ -92,10 +91,6 @@ export type ConsultService = {
     typeof AgentSessionConsultDebateExportParams,
     AgentSessionConsultDebateExportResult
   >
-  debateSaveDecision: Call<
-    typeof AgentSessionConsultDebateSaveDecisionParams,
-    AgentSessionConsultDebateSaveDecisionResult
-  >
   roster: Call<typeof AgentSessionConsultRosterParams, AgentSessionConsultRosterResult>
 }
 
@@ -131,6 +126,5 @@ export const UNAVAILABLE_CONSULT_SERVICE: ConsultService = {
   debateControl: refuseUnavailable,
   debateDestinations: refuseUnavailable,
   debateExport: refuseUnavailable,
-  debateSaveDecision: refuseUnavailable,
   roster: refuseUnavailable
 }

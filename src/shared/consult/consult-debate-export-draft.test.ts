@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../agent-session-journal-types'
-import { debateDecisionDraft } from './consult-debate-decision-draft'
+import { debateExportDraft } from './consult-debate-export-draft'
 import type { AgentJournalDebateRoundItem } from './consult-journal-items'
 
 const words = {
@@ -41,7 +41,7 @@ function point(state: 'open' | 'dismissed', text: string): AgentJournalRenderIte
   }
 }
 
-describe('debateDecisionDraft', () => {
+describe('debateExportDraft', () => {
   it('prefills from the summary and the points whose newest write is still open (SC-27)', () => {
     const items = [
       item('summary', {
@@ -57,7 +57,7 @@ describe('debateDecisionDraft', () => {
       item('p2', point('dismissed', 'was resolved'))
     ]
 
-    expect(debateDecisionDraft(round(' caches? '), items, 'Claude Code', words)).toEqual({
+    expect(debateExportDraft(round(' caches? '), items, 'Claude Code', words)).toEqual({
       title: 'caches?',
       context: 'Claude Code and neon debated: caches?',
       summary: 'Use a per-worktree cache.\n\nEvict on branch switch.',
@@ -66,7 +66,7 @@ describe('debateDecisionDraft', () => {
   })
 
   it('caps a long topic title and leaves open points empty with nothing open', () => {
-    const draft = debateDecisionDraft(round('x'.repeat(200)), [], 'Codex', words)
+    const draft = debateExportDraft(round('x'.repeat(200)), [], 'Codex', words)
 
     expect(draft.title).toHaveLength(120)
     expect(draft.title.endsWith('…')).toBe(true)

@@ -36,7 +36,7 @@ vi.mock('../components/BottomDrawer', () => ({
 
 import { MobileNativeChatDebateControls } from './MobileNativeChatDebateControls'
 import { MobileNativeChatDebateRoundRow } from './MobileNativeChatDebateRoundRow'
-import { MobileNativeChatSaveDecisionSheet } from './MobileNativeChatSaveDecisionSheet'
+import { MobileNativeChatDebateExportSheet } from './MobileNativeChatDebateExportSheet'
 import { MobileNativeChatOpenPointRow } from './MobileNativeChatOpenPointRow'
 import { MobileNativeChatPeerCardRow } from './MobileNativeChatPeerCardRow'
 import { MobileNativeChatPeerSessionBanner } from './MobileNativeChatPeerSessionBanner'
@@ -144,7 +144,7 @@ function setup() {
     actions,
     leadLabel: 'Claude Code',
     openPeerSession: vi.fn(),
-    openSaveDecision: vi.fn(),
+    openDebateExport: vi.fn(),
     reportError: vi.fn()
   }
   const openActions = vi.fn()
@@ -455,7 +455,7 @@ describe('Save as decision (SC-27)', () => {
       openActions
     )
     await press(root, 'Save note')
-    expect(consult.openSaveDecision).toHaveBeenCalledWith(round, destination)
+    expect(consult.openDebateExport).toHaveBeenCalledWith(round, destination)
     act(() => renderer?.unmount())
 
     const earlier = await mount(
@@ -502,7 +502,7 @@ describe('Save as decision (SC-27)', () => {
       blocks: [{ type: 'text' as const, text: 'Use a per-worktree cache.' }]
     })
     const root = await mount(
-      createElement(MobileNativeChatSaveDecisionSheet, {
+      createElement(MobileNativeChatDebateExportSheet, {
         destination,
         round: debateRound('finished'),
         items: [summary, openPoint()],
@@ -516,12 +516,12 @@ describe('Save as decision (SC-27)', () => {
     )
     const field = (name: string) =>
       root.find((node) => hostType(node) === 'TextInput' && node.props.testID === name)
-    expect(field('save-decision-context').props.value).toBe('Claude Code and neon debated: caches')
-    expect(field('save-decision-openPoints').props.value).toBe(
+    expect(field('debate-export-context').props.value).toBe('Claude Code and neon debated: caches')
+    expect(field('debate-export-openPoints').props.value).toBe(
       'Still open:\n- the renew holds the lock throughout'
     )
     await act(async () => {
-      field('save-decision-title').props.onChangeText('  per-worktree caches ')
+      field('debate-export-title').props.onChangeText('  per-worktree caches ')
     })
     await press(root, 'Save note')
 
@@ -537,7 +537,7 @@ describe('Save as decision (SC-27)', () => {
   it('keeps an empty title from being filed', async () => {
     const { actions, consult, openActions } = setup()
     const root = await mount(
-      createElement(MobileNativeChatSaveDecisionSheet, {
+      createElement(MobileNativeChatDebateExportSheet, {
         destination,
         round: debateRound('finished'),
         items: [],
@@ -550,7 +550,7 @@ describe('Save as decision (SC-27)', () => {
       openActions
     )
     const title = root.find(
-      (node) => hostType(node) === 'TextInput' && node.props.testID === 'save-decision-title'
+      (node) => hostType(node) === 'TextInput' && node.props.testID === 'debate-export-title'
     )
     await act(async () => {
       title.props.onChangeText('   ')

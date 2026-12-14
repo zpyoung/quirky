@@ -16,13 +16,13 @@ export function destinationTitle(destination: DebateDestination, locale: string)
 export function debateExportPayload(
   debateId: string,
   destination: DebateDestination,
-  draft: DebateDecisionDraft
+  draft: DebateExportDraft
 ) {
   const { pluginKey, projectKey, generation } = destination
   return { debateId, destination: { pluginKey, projectKey, generation }, ...draft }
 }
 
-export type DebateDecisionDraft = {
+export type DebateExportDraft = {
   title: string
   context: string
   summary: string
@@ -30,7 +30,7 @@ export type DebateDecisionDraft = {
 }
 
 /** The draft's own words, in the reader's language. */
-export type DebateDecisionDraftWords = {
+export type DebateExportDraftWords = {
   context: (fields: { lead: string; peer: string; topic: string }) => string
   /** Heads the list of points still open. */
   openPoints: string
@@ -47,12 +47,12 @@ function messageText(item: AgentJournalRenderItem | undefined): string {
 }
 
 // Only the editable fields are included in an export.
-export function debateDecisionDraft(
+export function debateExportDraft(
   round: AgentJournalDebateRoundItem,
   items: readonly AgentJournalRenderItem[],
   leadLabel: string,
-  words: DebateDecisionDraftWords
-): DebateDecisionDraft {
+  words: DebateExportDraftWords
+): DebateExportDraft {
   const summary = items.find((item) => item.itemId === round.summaryItemId)
   // a revision re-appends its identity, so only an open point's newest write says whether it is open
   const newestPoints = new Map<string, AgentJournalRenderItem>()

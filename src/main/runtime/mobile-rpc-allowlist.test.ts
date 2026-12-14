@@ -290,7 +290,6 @@ describe('mobile RPC allowlist', () => {
       'agentSession.consult.debate.control',
       'agentSession.consult.debate.destinations',
       'agentSession.consult.debate.export',
-      'agentSession.consult.debate.saveDecision',
       'agentSession.consult.roster',
       'agentSession.hold',
       'agentSession.release'

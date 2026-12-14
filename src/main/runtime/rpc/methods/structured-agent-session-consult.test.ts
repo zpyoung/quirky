@@ -33,8 +33,7 @@ const OWNER_ONLY = [
   'debate.start',
   'debate.control',
   'debate.destinations',
-  'debate.export',
-  'debate.saveDecision'
+  'debate.export'
 ].map((name) => `agentSession.consult.${name}`)
 
 const PARAMS: Record<string, unknown> = Object.fromEntries(
@@ -76,7 +75,6 @@ function fakeConsults(): FakeConsults {
     debateControl: ok(),
     debateDestinations: ok({ destinations: [] }),
     debateExport: ok({ reference: 'note-5' }),
-    debateSaveDecision: ok({ decisionId: 'decision-1' }),
     roster: ok({ peers: [] })
   }
 }
@@ -178,7 +176,6 @@ const SERVICE_CALL: Record<string, keyof ConsultService> = {
   'agentSession.consult.debate.control': 'debateControl',
   'agentSession.consult.debate.destinations': 'debateDestinations',
   'agentSession.consult.debate.export': 'debateExport',
-  'agentSession.consult.debate.saveDecision': 'debateSaveDecision',
   'agentSession.consult.stopPeer': 'stopPeer',
   'agentSession.consult.roster': 'roster'
 }

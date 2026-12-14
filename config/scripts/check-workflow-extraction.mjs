@@ -3,7 +3,7 @@ import { runProcess } from '@quirky/process-host'
 
 // Match only the removed host contracts. Third-party issue trackers and the
 // native tracker still in use during the staged migration have separate APIs.
-const retired = String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots`
+const retired = String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots|consult[.]debate[.]saveDecision|SaveDecisionSheet`
 // Forbid two owners at distribution. Once the native store is removed,
 // keep checking even in builds which remove every plugin and catalog entry.
 const projects = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
@@ -16,7 +16,7 @@ const nativeTracker = [
   `["']issues[.](list|get|create|update|comment|relate|link|startWork|reserveStart|releaseStart|claim|triage|triageSeen|undo|summary)["']`,
   `["']issues[.](decisions|settings|labels|views)[.]`,
   'ISSUES_RPC_METHOD|ISSUE_WORKFLOWS_RPC_METHOD|ISSUES_RUNTIME_CAPABILITY',
-  '(^|[^[:alnum:]_])(IssuesService|IssueStoreSchema|IssuesPanel|SaveDecisionSheet|MobileNativeChatSaveDecisionSheet|convertLedgers|translateLedgerRequest)([^[:alnum:]_]|$)',
+  '(^|[^[:alnum:]_])(IssuesService|IssueStoreSchema|IssuesPanel|convertLedgers|translateLedgerRequest)([^[:alnum:]_]|$)',
   'issue_work_reservations|workflow_change_log|quirky issue (list|show|create|workflow|claim|triage)'
 ].join('|')
 const nativeFiles = [
@@ -67,7 +67,7 @@ for (const args of [
     ? [['grep', '-IlzE', '-e', nativeTracker, '--', 'src', 'mobile/src', 'resources']]
     : []),
   ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope],
-  ['grep', '-IilzE', '-e', retired, '--', 'src', 'examples/plugins'],
+  ['grep', '-IilzE', '-e', retired, '--', 'src', 'mobile/src', 'examples/plugins'],
   // Plugin skills are discovered from the active version with its tool schemas.
   ['grep', '-Ilz', '-e', 'quirky-issues', '--', 'src/cli', 'skills', 'skill-guides', 'skill-stubs'],
   // References to an optional provider belong in plugin manifests and fixtures.

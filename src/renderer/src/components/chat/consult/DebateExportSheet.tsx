@@ -12,20 +12,20 @@ import {
   SheetTitle
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { destinationTitle } from '../../../../../shared/consult/consult-debate-decision-draft'
+import { destinationTitle } from '../../../../../shared/consult/consult-debate-export-draft'
 import { getIntlLocale, translate } from '@/i18n/i18n'
-import type { DebateDecisionDraft, DebateDestination } from './use-consult'
+import type { DebateExportDraft, DebateDestination } from './use-consult'
 
-type Field = keyof DebateDecisionDraft
+type Field = keyof DebateExportDraft
 
 const MULTILINE_FIELDS: readonly Exclude<Field, 'title'>[] = ['context', 'summary', 'openPoints']
 
 function fieldLabel(field: Field): string {
   switch (field) {
     case 'title':
-      return translate('components.chat.consult.decisionTitle', 'Title')
+      return translate('components.chat.consult.exportTitle', 'Title')
     case 'context':
-      return translate('components.chat.consult.decisionContext', 'Context')
+      return translate('components.chat.consult.exportContext', 'Context')
     case 'summary':
       return translate('components.chat.consult.exportSummary', 'Summary')
     case 'openPoints':
@@ -33,7 +33,7 @@ function fieldLabel(field: Field): string {
   }
 }
 
-export function SaveDecisionSheet({
+export function DebateExportSheet({
   open,
   destination,
   onOpenChange,
@@ -43,8 +43,8 @@ export function SaveDecisionSheet({
   destination: DebateDestination
   open: boolean
   onOpenChange: (open: boolean) => void
-  initial: DebateDecisionDraft
-  onSave: (draft: DebateDecisionDraft) => Promise<boolean>
+  initial: DebateExportDraft
+  onSave: (draft: DebateExportDraft) => Promise<boolean>
 }): React.JSX.Element {
   const [draft, setDraft] = useState(initial)
   const [saving, setSaving] = useState(false)
@@ -78,9 +78,9 @@ export function SaveDecisionSheet({
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-5 scrollbar-sleek">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="save-decision-title">{fieldLabel('title')}</Label>
+            <Label htmlFor="debate-export-title">{fieldLabel('title')}</Label>
             <Input
-              id="save-decision-title"
+              id="debate-export-title"
               value={draft.title}
               maxLength={300}
               disabled={saving}
@@ -89,9 +89,9 @@ export function SaveDecisionSheet({
           </div>
           {MULTILINE_FIELDS.map((field) => (
             <div key={field} className="flex flex-col gap-1.5">
-              <Label htmlFor={`save-decision-${field}`}>{fieldLabel(field)}</Label>
+              <Label htmlFor={`debate-export-${field}`}>{fieldLabel(field)}</Label>
               <Textarea
-                id={`save-decision-${field}`}
+                id={`debate-export-${field}`}
                 value={draft[field]}
                 maxLength={20000}
                 rows={field === 'summary' ? 6 : 4}

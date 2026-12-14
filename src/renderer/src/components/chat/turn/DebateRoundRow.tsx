@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
-import { destinationTitle } from '../../../../../shared/consult/consult-debate-decision-draft'
+import { destinationTitle } from '../../../../../shared/consult/consult-debate-export-draft'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import type { RenderItemOf } from '../chat-turns'
-import { SaveDecisionSheet } from '../consult/SaveDecisionSheet'
+import { DebateExportSheet } from '../consult/DebateExportSheet'
 import type { DebateControlAction, DebateDestination } from '../consult/use-consult'
 import { useChatTurnEnv, type ConsultTurnEnv } from './chat-turn-env'
 
@@ -138,7 +138,7 @@ function DebateExports({
         </Button>
       ))}
       {selected ? (
-        <SaveDecisionSheet
+        <DebateExportSheet
           open
           destination={selected}
           onOpenChange={(open) => {
@@ -146,7 +146,7 @@ function DebateExports({
               setSelected(null)
             }
           }}
-          initial={consult.decisionDraftFor(item.body)}
+          initial={consult.exportDraftFor(item.body)}
           onSave={async (draft) => (await actions.exportDebate(debateId, selected, draft)) !== null}
         />
       ) : null}

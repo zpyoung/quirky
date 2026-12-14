@@ -4,8 +4,8 @@ import type {
 } from '../../../src/shared/agent-session-wire'
 import {
   debateExportPayload,
-  type DebateDecisionDraft
-} from '../../../src/shared/consult/consult-debate-decision-draft'
+  type DebateExportDraft
+} from '../../../src/shared/consult/consult-debate-export-draft'
 import type { PeerRefOrName } from '../../../src/shared/consult/consult-saved-peer'
 import {
   CONSULT_REFUSAL_REASONS,
@@ -55,7 +55,7 @@ export type MobileConsultActions = {
   exportDebate: (
     debateId: string,
     destination: DebateDestination,
-    draft: DebateDecisionDraft
+    draft: DebateExportDraft
   ) => Promise<MobileConsultOutcome>
 }
 

@@ -66,9 +66,6 @@ export function createConsultRig(
   let now = 1_000
   let working = false
   let runningLeadTurn: string | null = null
-  let decisionUnavailable: string | null = null
-  const savedDecisions: { workspaceId: string; title: string }[] = []
-
   const journal = (
     sessionId: string
   ): ConsultJournal &
@@ -157,13 +154,6 @@ export function createConsultRig(
       closed.push(sessionId)
     },
     consultExports: () => undefined,
-    decisions: {
-      unavailableReason: async () => decisionUnavailable,
-      create: async ({ workspaceId, title }) => {
-        savedDecisions.push({ workspaceId, title })
-        return { decisionId: `D-${savedDecisions.length}` }
-      }
-    },
     stateDirectory: () => '/tmp/consult-rig'
   }
 
@@ -175,10 +165,6 @@ export function createConsultRig(
     leadSends,
     pendingTurns,
     leadJournal: journal(LEAD),
-    savedDecisions,
-    setDecisionUnavailable: (reason: string | null) => {
-      decisionUnavailable = reason
-    },
     debateRounds: () =>
       journal(LEAD)
         .items()

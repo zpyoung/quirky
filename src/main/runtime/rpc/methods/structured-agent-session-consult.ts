@@ -19,7 +19,6 @@ import {
   AgentSessionConsultDebateControlParams,
   AgentSessionConsultDebateDestinationsParams,
   AgentSessionConsultDebateExportParams,
-  AgentSessionConsultDebateSaveDecisionParams,
   AgentSessionConsultDebateStartParams,
   AgentSessionConsultMarkOpenParams,
   AgentSessionConsultOpenPointParams,
@@ -341,16 +340,6 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
       const { consults, caller } = await ownerConsults(ctx, params)
       const { reference } = settle(await consults.debateExport(params, caller))
       return { reference }
-    }
-  }),
-  defineMethod({
-    name: 'agentSession.consult.debate.saveDecision',
-    permission: 'workspace',
-    params: AgentSessionConsultDebateSaveDecisionParams,
-    handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params)
-      const { decisionId } = settle(await owner.consults.debateSaveDecision(params, owner.caller))
-      return { decisionId }
     }
   })
 ]

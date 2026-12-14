@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import {
-  debateDecisionDraft,
+  debateExportDraft,
   destinationTitle,
-  type DebateDecisionDraft,
-  type DebateDecisionDraftWords
-} from '../../../src/shared/consult/consult-debate-decision-draft'
+  type DebateExportDraft,
+  type DebateExportDraftWords
+} from '../../../src/shared/consult/consult-debate-export-draft'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -15,19 +15,19 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 
-const DRAFT_WORDS: DebateDecisionDraftWords = {
+const DRAFT_WORDS: DebateExportDraftWords = {
   context: ({ lead, peer, topic }) => `${lead} and ${peer} debated: ${topic}`,
   openPoints: 'Still open:'
 }
 
-const FIELDS: readonly { field: keyof DebateDecisionDraft; label: string; lines: number }[] = [
+const FIELDS: readonly { field: keyof DebateExportDraft; label: string; lines: number }[] = [
   { field: 'title', label: 'Title', lines: 1 },
   { field: 'context', label: 'Context', lines: 4 },
   { field: 'summary', label: 'Summary', lines: 6 },
   { field: 'openPoints', label: 'Open points', lines: 4 }
 ]
 
-export function MobileNativeChatSaveDecisionSheet({
+export function MobileNativeChatDebateExportSheet({
   destination,
   round,
   items,
@@ -47,7 +47,7 @@ export function MobileNativeChatSaveDecisionSheet({
 }): React.JSX.Element {
   useMobileColorScheme()
   const [draft, setDraft] = useState(() =>
-    debateDecisionDraft(round.body, items, leadLabel, DRAFT_WORDS)
+    debateExportDraft(round.body, items, leadLabel, DRAFT_WORDS)
   )
   const [saving, setSaving] = useState(false)
   const [visible, setVisible] = useState(true)
@@ -83,7 +83,7 @@ export function MobileNativeChatSaveDecisionSheet({
           <View key={field} style={styles.field}>
             <Text style={styles.label}>{label}</Text>
             <TextInput
-              testID={`save-decision-${field}`}
+              testID={`debate-export-${field}`}
               accessibilityLabel={label}
               style={[styles.input, lines > 1 && { minHeight: 22 * lines }]}
               value={draft[field]}

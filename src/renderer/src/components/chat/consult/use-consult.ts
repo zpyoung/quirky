@@ -20,8 +20,8 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import {
   debateExportPayload,
-  type DebateDecisionDraft
-} from '../../../../../shared/consult/consult-debate-decision-draft'
+  type DebateExportDraft
+} from '../../../../../shared/consult/consult-debate-export-draft'
 import { callStructuredAgentSessionOwnerMethod } from '@/components/native-chat/structured-agent-session-owner-call'
 import { callConsult } from './consult-call'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
@@ -34,7 +34,7 @@ export type OwnerSendImages = NonNullable<
 
 export type DebateControlAction = 'wrap-up' | 'stop' | 'add-round'
 export type OpenPointResolution = 'sided-lead' | 'sided-peer' | 'dismissed'
-export type { DebateDecisionDraft, DebateDestination }
+export type { DebateExportDraft, DebateDestination }
 
 /** What the owner can do to a chat's consults and debates. Each write reports whether the host
  *  took it; a refusal has already been shown as a toast. */
@@ -52,7 +52,7 @@ export type ConsultActions = {
   exportDebate(
     debateId: string,
     destination: DebateDestination,
-    draft: DebateDecisionDraft
+    draft: DebateExportDraft
   ): Promise<string | null>
 }
 

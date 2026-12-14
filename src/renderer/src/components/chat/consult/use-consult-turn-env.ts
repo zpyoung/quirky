@@ -9,14 +9,14 @@ import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import type { ConsultTurnEnv } from '../turn/chat-turn-env'
-import { debateDecisionDraft } from './debate-decision-draft'
+import { debateExportDraft } from './debate-export-draft'
 import type { ConsultController } from './use-consult'
 
 type RevealReply = { ok?: boolean }
 
 /**
  * What the lead chat's transcript needs to act on its consults: the calls, opening a peer's session
- * in a tab beside this one, and the Save as decision prefill. Undefined where the host serves no
+ * in a tab beside this one, and an export draft. Undefined where the host serves no
  * consults, which leaves every consult row as history.
  */
 export function useConsultTurnEnv(args: {
@@ -68,13 +68,13 @@ export function useConsultTurnEnv(args: {
     },
     [chatLabel, tabId, target, worktreeId]
   )
-  const decisionDraftFor = useCallback(
-    (round: AgentJournalDebateRoundItem) => debateDecisionDraft(round, journalItems, leadLabel),
+  const exportDraftFor = useCallback(
+    (round: AgentJournalDebateRoundItem) => debateExportDraft(round, journalItems, leadLabel),
     [journalItems, leadLabel]
   )
   return useMemo(
     () =>
-      consult.served ? { actions: consult.actions, openPeerSession, decisionDraftFor } : undefined,
-    [consult.actions, consult.served, decisionDraftFor, openPeerSession]
+      consult.served ? { actions: consult.actions, openPeerSession, exportDraftFor } : undefined,
+    [consult.actions, consult.served, exportDraftFor, openPeerSession]
   )
 }
