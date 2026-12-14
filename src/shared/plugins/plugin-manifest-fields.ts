@@ -1,3 +1,4 @@
+import { isQualifiedPluginKey } from './plugin-tab-key'
 import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
@@ -63,7 +64,15 @@ export const requestContributions = {
     .min(1)
     .max(64)
     .optional(),
-  requests: z.array(remoteCommand).min(1).max(64).optional(),
+  requests: z
+    .array(
+      remoteCommand.extend({
+        dependencies: z.array(remoteCommand).min(1).max(8).optional()
+      })
+    )
+    .min(1)
+    .max(64)
+    .optional(),
   exports: z
     .array(
       z.strictObject({
@@ -78,6 +87,34 @@ export const requestContributions = {
     .max(32)
     .optional(),
   calls: z.array(remoteCommand).max(32).optional()
+}
+
+type RequestTarget = z.infer<typeof remoteCommand>
+function uniqueTargets(targets: RequestTarget[]) {
+  return (
+    new Set(targets.map((r) => JSON.stringify([r.pluginKey, r.name, r.version]))).size ===
+    targets.length
+  )
+}
+
+export function validRequestTargets(
+  requests: NonNullable<z.infer<typeof requestContributions.requests>>,
+  owner: string
+) {
+  return (
+    uniqueTargets(requests) &&
+    requests.every(
+      ({ pluginKey, dependencies = [] }) =>
+        isQualifiedPluginKey(pluginKey) &&
+        uniqueTargets(dependencies) &&
+        dependencies.every(
+          (target) =>
+            isQualifiedPluginKey(target.pluginKey) &&
+            target.pluginKey !== pluginKey &&
+            target.pluginKey !== owner
+        )
+    )
+  )
 }
 
 export const PLUGIN_V2_CONTRACTS = new Map([
@@ -109,6 +146,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['schedules', 1],
   ['agents', 1],
   ['requests', 1],
+  ['requests.dependencies', 1],
   ['availability', 1],
   ['plugins', 1]
 ])

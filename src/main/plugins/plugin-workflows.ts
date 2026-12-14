@@ -2,7 +2,12 @@ import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-al
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
-import { checkAvailability, sendPluginRequest, verifyPluginRequest } from './plugin-requests'
+import {
+  checkAvailability,
+  sendPluginRequest,
+  verifyPluginRequest,
+  type RequestScope
+} from './plugin-requests'
 import {
   approvedCatalog,
   eventProject,
@@ -255,7 +260,7 @@ export class PluginWorkflows {
     }
     await this.invoke(key, handler.command, next, { kind: 'job', subject: next.job.jobId })
   }
-  bind(plugin: ValidDiscoveredPlugin) {
+  bind(plugin: ValidDiscoveredPlugin, scope?: RequestScope) {
     const { pluginKey, generation } = plugin
     return async (method: string, input: unknown) => {
       const active = this.require(pluginKey, generation)
@@ -317,7 +322,8 @@ export class PluginWorkflows {
             args,
             (key) => this.active.get(key)?.plugin,
             this.approved,
-            this.ensure
+            this.ensure,
+            scope
           )
         }
         case 'plugins.call': {
