@@ -1,3 +1,4 @@
+import { workflowRepository } from './workflow-repository'
 import type { Context, Lease } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { referenceOf, revision, token } from '../issue-exchange'
@@ -5,11 +6,7 @@ import type { IssueStore } from '../issue-store'
 import { digest } from '../profile.mjs'
 import { projectIdentityFor } from '../issue-project-resolution'
 import type { ProjectCatalog } from '../projects'
-import type {
-  StartWorkLauncher,
-  WorkflowRuntimePorts,
-  ReviewProbeResult
-} from './workflow-launch-ports'
+import type { StartWorkLauncher, WorkflowRuntimePorts } from './workflow-launch-ports'
 import type { WorkflowValidationContext } from './workflow-validation'
 import { StepResourceSchema as resource } from './workflow-row-schemas'
 import { pinnedDefinition } from './workflow-plan'
@@ -66,13 +63,16 @@ export async function workflowProviders(
   lease?: Lease
 ) {
   const db = store.connection()
-  const send = async (pluginKey: string, name: string, input: Record<string, unknown>) => {
+  const check = async () => {
     if (db.isTransaction) {
       throw new Error('transaction_active')
     }
     if (lease) {
       await context.jobs.verify({ lease })
     }
+  }
+  const send = async (pluginKey: string, name: string, input: Record<string, unknown>) => {
+    await check()
     const response = await context.requests.send({ pluginKey, name, version: 1, projectKey, input })
     if (!response.available) {
       throw new Error(response.reason)
@@ -155,10 +155,6 @@ export async function workflowProviders(
         .run(projectKey, digest(JSON.stringify([projectKey, kind, json])), kind, json, scope.now)
     })
   }
-  const unknown = (): ReviewProbeResult => ({
-    state: 'unknown',
-    reason: 'No review provider available'
-  })
   const ports: WorkflowRuntimePorts = {
     worktreeRun: library ? launcher(pipelines) : null,
     newWorkstream: plan ? launcher(provider) : null,
@@ -184,12 +180,7 @@ export async function workflowProviders(
       resolve: (subject, outcome) => attention('resolve', { subject, outcome }),
       notify: (message) => attention('notify', message)
     },
-    review: {
-      byUrl: async () => unknown(),
-      byBranch: async () => unknown(),
-      containedInBase: async () => 'unknown',
-      branchHead: async () => 'unknown'
-    }
+    review: workflowRepository(context.repositoryReviews, projectKey, repos, check)
   }
   return { ports, validation }
 }

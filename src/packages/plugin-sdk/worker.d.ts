@@ -106,7 +106,22 @@ export type Invocation = {
   authority?: string
   projectKeys: string[]
 }
+export type ReviewIdentity = { provider: 'github' | 'gitlab'; repo: string; number: number }
+export type RepositoryQuery = { projectKey: string; repoId: string } & (
+  | { kind: 'review'; branch: string; headCommit: string | null; known?: ReviewIdentity | null }
+  | { kind: 'head'; branch: string }
+  | { kind: 'contains'; commit: string; baseRef: string }
+)
+export type RepositoryResult =
+  | {
+      state: 'open' | 'closed' | 'merged' | 'draft'
+      identity: ReviewIdentity
+      headSha: string | null
+    }
+  | { state: 'head'; head: string }
+  | { state: 'missing' | 'none' | 'yes' | 'no' | 'unknown' }
 export type Context = {
+  repositoryReviews: { inspect(input: RepositoryQuery): Promise<RepositoryResult> }
   invocation?: Invocation
   projects: { catalog(): Promise<ProjectCatalog> }
   profile: { directory(): Promise<{ path: string; generation: string }> }

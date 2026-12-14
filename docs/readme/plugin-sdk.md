@@ -172,3 +172,21 @@ controls. The replacement worker must understand the pending state. Use a new sc
 version for incompatible data. The host suspends access until a compatible version
 returns or the owner exits. Retries of the same operation keep the same operation ID
 even across generations. An uncertain worktree launch requires reconciliation.
+
+### Repository reviews
+
+An API 2 worker can declare `repositoryReviews@1`, `pullRequests@1`, `projects@1`
+and `invocation@1` with the `pullRequests:read` and `projects:read` permissions.
+The host checks the current invocation and project grant. It verifies that the
+repository belongs to the project before the read and again before delivery.
+
+Call `ctx.repositoryReviews.inspect({ projectKey, repoId, kind: 'head', branch })`
+for a local branch head. Use `kind: 'contains'` with a full commit ID and `baseRef`
+to check ancestry against the locally available base. The worker cannot fetch
+refs, supply a path or evaluate arbitrary Git revisions. Missing or inaccessible
+data may yield `unknown`. Remote repositories only support hosted review reads.
+
+For `kind: 'review'`, pass a branch and a full `headCommit` or null. Supply
+`known: { provider, repo, number }` when tracking an existing review, so that
+branch reuse cannot silently switch the result to a different pull request.
+A worker must leave dependent operations pending if the answer is uncertain.

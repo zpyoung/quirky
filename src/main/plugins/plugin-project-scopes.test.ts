@@ -327,3 +327,59 @@ it('delivers bounded review metadata to one approved notebook and drops a revoke
   await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce())
   expect(deliverEvent).toHaveBeenCalledOnce()
 })
+
+it('lets a notebook read branch facts only while the repository remains in the approved project', async () => {
+  const base = notebook(['project:a'])
+  const notebookPlugin = {
+    ...base,
+    manifest: pluginManifestSchema.parse({
+      ...base.manifest,
+      requires: { ...base.manifest.requires, pullRequests: 1, repositoryReviews: 1, invocation: 1 },
+      capabilities: [...base.manifest.capabilities, { kind: 'pullRequests:read' }]
+    })
+  }
+  const sourceRepoIds = ['r']
+  const catalog = async () => ({
+    projects: [{ id: 'a', displayName: 'Notebook', sourceRepoIds }],
+    repos: [
+      { id: 'r', projectGroupId: null },
+      { id: 's', projectGroupId: null }
+    ],
+    groups: [],
+    folders: [],
+    worktrees: []
+  })
+  const inspect = vi.fn(async () => ({ state: 'head' as const, head: 'a'.repeat(40) }))
+  const runtime = new PluginWorkflows(
+    '/profile',
+    undefined,
+    async () => undefined,
+    () => true,
+    async () => {},
+    catalog,
+    undefined,
+    undefined,
+    inspect
+  )
+  try {
+    runtime.reconcile([notebookPlugin])
+    const call = runtime.bind(notebookPlugin)
+    const query = { projectKey: 'project:a', repoId: 'r', kind: 'head', branch: 'team/notes' }
+    const read = (change: Record<string, unknown>) =>
+      call('repositoryReviews.inspect', { ...query, ...change })
+    for (const branch of ['--help', 'main~1', 'refs/../main', 'topic:secret', 'a..b', 'main@{0}']) {
+      await expect(read({ branch })).rejects.toThrow()
+    }
+    await expect(read({ projectKey: 'project:b' })).rejects.toThrow('scope_denied')
+    await expect(read({ repoId: 's' })).rejects.toThrow('scope_denied')
+    expect(inspect).not.toHaveBeenCalled()
+    expect(await read({})).toEqual({ state: 'head', head: 'a'.repeat(40) })
+    inspect.mockImplementationOnce(async () => {
+      sourceRepoIds.length = 0
+      return { state: 'head', head: 'b'.repeat(40) }
+    })
+    await expect(read({})).rejects.toThrow('scope_denied')
+  } finally {
+    runtime.close()
+  }
+})

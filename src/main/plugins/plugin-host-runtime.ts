@@ -133,6 +133,7 @@ export function createPluginWorkerRuntime(
             callHost(name, params, invocationId, eventId)
         return {
           projects: { catalog: method('projects.catalog') },
+          repositoryReviews: { inspect: method('repositoryReviews.inspect') },
           profile: { directory: method('profile.directory') },
           records: {
             get: method('records.get'),

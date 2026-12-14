@@ -1,3 +1,4 @@
+import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
 import type { ProjectIdentities } from './plugin-project-scopes'
 import type { RunSessionTarget } from '../../shared/plugins/plugin-host-api'
@@ -16,6 +17,7 @@ export type PluginServiceOptions = {
   projectId?: string
   projectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>
+  inspectRepository?: InspectRepository
   subscribeToPullRequests?: SubscribeToPullRequests
   subscribeToRuns?: (listener: (id: string) => void) => () => void
   resolveSession?: (
