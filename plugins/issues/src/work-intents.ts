@@ -245,13 +245,14 @@ export async function runWorkCommand(
       }
       refusal = response.reason
       result = { operationId, status: 'refused' }
-    } else {
-      result = (pluginKey === 'quirky.pipelines' ? pipelineOutcome : workstreamOutcome).parse(
-        response.result
-      )
-      if ('reason' in result) {
-        refusal = result.reason
+    } else if (pluginKey === 'quirky.pipelines') {
+      const receipt = pipelineOutcome.parse(response.result)
+      if (receipt.status === 'refused') {
+        refusal = receipt.reason
       }
+      result = receipt
+    } else {
+      result = workstreamOutcome.parse(response.result)
     }
   } catch {
     return { ...describe(read()), reason: 'outcome_unknown' }
