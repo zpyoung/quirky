@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+import { setup, storageDirectory } from './import/setup.mjs'
+import { digest, openStore, receipt, transaction } from './src/profile.mjs'
+import { upgradePrivateCopy } from './import/backfill.mjs'
+
+function fixture(t, version = 2) {
+  const profile = mkdtempSync(join(tmpdir(), 'issues-'))
+  const directory = storageDirectory(profile)
+  const source = join(profile, 'issues')
+  mkdirSync(source)
+  const path = join(source, 'issues.db')
+  const db = new DatabaseSync(path)
+  t.after(() => {
+    if (db.isOpen) {
+      db.close()
+    }
+    rmSync(profile, { recursive: true, force: true })
+  })
+  db.exec(readFileSync(new URL('import/v1.sql', import.meta.url), 'utf8'))
+  db.exec(`PRAGMA user_version=1;
+    UPDATE meta SET value='87' WHERE key='revision';
+    INSERT INTO projects VALUES ('project:p','QRK',30,77,3,101,'["r"]'),('folder:f','FLD',90,NULL,1,1,'[]');
+    INSERT INTO project_key_aliases VALUES ('project:old','project:p');
+    INSERT INTO issues VALUES ('a','project:p',8,'bug','private text','body','in_progress',NULL,'high','{"path":"README"}','{"kind":"human"}','{"kind":"unknown-agent"}',11,1,8,7),
+    ('b','project:p',9,'task','other','','todo',NULL,'none',NULL,'{"kind":"human"}',NULL,1,2,2,2);
+    INSERT INTO labels VALUES ('project:p','test','Test','gray');
+    INSERT INTO issue_labels VALUES ('a','test');
+    INSERT INTO links VALUES ('a','worktree:gone','{"kind":"worktree","worktreeId":"gone","name":"Test"}');
+    INSERT INTO relations VALUES ('a','blocks','b');
+    INSERT INTO activity VALUES ('first','a',4,'{"kind":"human"}','status',NULL,'{"status":"todo"}','{"status":"in_progress"}'),
+      ('second','a',6,'{"kind":"human"}','undo',NULL,NULL,NULL);
+    INSERT INTO aliases VALUES ('project:p','bug-12','a');
+    INSERT INTO ledger_conversions VALUES ('legacy','bug-12','a');
+    INSERT INTO decisions VALUES ('d','project:p',4,'choice','superseded','e','why','what','result','["a"]','{"kind":"human"}',3,1,7),
+      ('e','project:p',5,'new','accepted',NULL,'why','what','result','[]','{"kind":"human"}',1,5,5);
+    INSERT INTO saved_views VALUES ('v','project:p','Ready','{"readyOnly":true}',8);`)
+  if (version === 2) {
+    upgradePrivateCopy(db)
+  }
+  return { profile, source, path, db, directory }
+}
+
+test('v1 WAL snapshot, backfills, sparse numbering, ordered history and restart without the old profile data', async (t) => {
+  const { profile, source, path, db, directory } = fixture(t, 1)
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+    INSERT INTO activity VALUES ('third','a',6,'{"kind":"human"}','comment','private text',NULL,NULL)`)
+  const wal = readFileSync(`${path}-wal`)
+  assert.ok(wal.length)
+  const preview = await setup({ profile, mappedKeys: new Set(['project:p']) })
+  assert.deepEqual(preview.unmapped, [digest('folder:f')])
+  assert.equal(preview.counts.activity, 3)
+  assert.equal(preview.completedAt, null)
+  assert.equal(receipt(directory), null)
+  const apply = { profile, action: 'apply', approval: preview.approval }
+  const result = await setup(apply)
+  assert.equal(result.checksum, preview.checksum)
+  assert.equal(result.repaired, 1)
+  assert.equal(JSON.stringify(result).includes('private text'), false)
+  assert.deepEqual(readFileSync(`${path}-wal`), wal)
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1)
+  const backup = new DatabaseSync(join(directory, `backup-${result.fingerprint}`, 'issues.db'), {
+    readOnly: true
+  })
+  assert.equal(backup.prepare('SELECT count(*) n FROM activity').get().n, 3)
+  assert.equal(backup.prepare('PRAGMA user_version').get().user_version, 1)
+  backup.close()
+  db.close()
+  renameSync(source, `${source}-offline`)
+  const live = openStore(directory)
+  const issue = live.prepare("SELECT * FROM issues WHERE uid='a'").get()
+  assert.deepEqual(
+    [issue.number, issue.revision, issue.last_external_touch_at, issue.status_changed_at],
+    [8, 11, 7, 6]
+  )
+  assert.deepEqual(
+    live
+      .prepare('SELECT id FROM activity ORDER BY at,rowid')
+      .all()
+      .map((r) => r.id),
+    ['first', 'second', 'third']
+  )
+  const project = live.prepare("SELECT * FROM projects WHERE prefix='QRK'").get()
+  assert.deepEqual([project.next_issue_seq, project.next_decision_seq], [10, 101])
+  assert.equal(live.prepare('SELECT subject_uid FROM ledger_conversions').get().subject_uid, 'a')
+  assert.equal(
+    live.prepare("SELECT superseded_by_uid FROM decisions WHERE uid='d'").get().superseded_by_uid,
+    'e'
+  )
+  transaction(live, () => live.exec("UPDATE issues SET title='edited' WHERE uid='a'"))
+  live.close()
+  assert.deepEqual(await setup(apply), result)
+  const restarted = openStore(directory)
+  assert.equal(restarted.prepare("SELECT title FROM issues WHERE uid='a'").get().title, 'edited')
+  restarted.close()
+  await assert.rejects(setup({ profile, action: 'empty' }), /active/)
+})
+
+test('preserves workflow history and conflicting files, isolates interrupted work from dispatch', async (t) => {
+  const { profile, source, db, directory } = fixture(t)
+  const files = join(source, 'workflows', 'project-p')
+  mkdirSync(files, { recursive: true })
+  writeFileSync(join(files, 'flow.yaml'), 'id: changed')
+  db.exec(`
+    INSERT INTO workflows(uid,project_key,slug,position,enabled,live_rev,armed_at,created_at,updated_at)
+      VALUES ('w','project:p','flow',0,1,1,10,10,10);
+    INSERT INTO workflow_revisions(workflow_uid,rev,status,yaml,definition_json,content_hash,source,author_json,created_at)
+      VALUES ('w',1,'live','id: flow','{}','${digest('id: flow')}','editor','{"kind":"human"}',10);
+    INSERT INTO workflow_runs(id,workflow_uid,workflow_rev,project_key,issue_uid,origin,claiming,state,started_by_json,created_at,updated_at)
+      VALUES ('r','w',1,'project:p','a','automatic',1,'launching','{"kind":"human"}',10,10);
+    INSERT INTO workflow_run_holds VALUES ('r','branch',NULL,10);
+    INSERT INTO workflow_offers(id,run_id,step_id,kind,workflow_rev,status,created_at) VALUES ('o','r','s','plan',1,'open',10);
+    INSERT INTO workflow_steps(run_id,step_id,kind,state,offer_id,approved_at,entered_at,updated_at) VALUES ('r','s','new_workstream','launching','o',10,10,10);
+    INSERT INTO workflow_step_attempts(run_id,step_id,attempt,started_at) VALUES ('r','s',1,10);
+    INSERT INTO workflow_events(id,project_key,issue_uid,run_id,workflow_uid,at,kind,actor_json,summary)
+      VALUES (72,'project:p','a','r','w',10,'opened','{"kind":"human"}','private text');
+    INSERT INTO workflow_branch_guards(run_id,repo_id,branch,status) VALUES ('r','repo','main','open');
+    INSERT INTO workflow_time_crossings VALUES ('w','a','stale',1,5,'met');
+    INSERT INTO workflow_pipeline_snapshots VALUES ('p',1,'hash','{}',10);
+    INSERT INTO workflow_change_log VALUES (15,'a','project:old',NULL,'{}','{}','[]',10);
+    UPDATE sqlite_sequence SET seq=100 WHERE name='workflow_change_log';
+    INSERT INTO issue_work_reservations VALUES ('a','workflow','r','{"kind":"human"}',10,NULL);`)
+  const { approval } = await setup({ profile })
+  const result = await setup({ profile, action: 'apply', approval })
+  assert.equal(result.review, 5)
+  assert.deepEqual(result.yaml, { files: 1, conflicts: 1, missing: 0 })
+  assert.ok(Object.values(result.counts).every((n) => n > 0))
+  const live = openStore(directory)
+  assert.equal(live.prepare('SELECT enabled FROM workflows').get().enabled, 0)
+  assert.equal(live.prepare('SELECT status FROM workflow_offers').get().status, 'review')
+  assert.equal(live.prepare('SELECT state FROM workflow_runs').get().state, 'review')
+  assert.equal(live.prepare('SELECT approved_at FROM workflow_steps').get().approved_at, null)
+  assert.equal(live.prepare('SELECT processed FROM event_cursor').get().processed, 100)
+  assert.equal(live.prepare('SELECT id FROM workflow_events').get().id, 72)
+  assert.equal(live.prepare('SELECT * FROM issue_work_reservations').get(), undefined)
+  assert.equal(
+    Buffer.from(live.prepare('SELECT content FROM workflow_files').get().content).toString(),
+    'id: changed'
+  )
+  live.close()
+})
+
+for (const phase of [
+  'snapshot',
+  'validated',
+  'copy',
+  'reconciled',
+  'prepared',
+  'sealed',
+  'backup',
+  'published'
+]) {
+  test(`interruption at ${phase} can only publish once`, async (t) => {
+    const { profile, directory } = fixture(t)
+    const { approval } = await setup({ profile })
+    const apply = { profile, action: 'apply', approval }
+    await assert.rejects(
+      setup({
+        ...apply,
+        progress: (event) => {
+          if (event.phase === phase) {
+            throw new Error('interrupted')
+          }
+        }
+      }),
+      /interrupted/
+    )
+    assert.equal(!!receipt(directory), phase === 'published')
+    const result = await setup(apply)
+    assert.deepEqual(await setup(apply), result)
+    assert.equal(result.counts.issues, 2)
+  })
+}
+
+test('competing owners, changed source and an interrupted multi-page copy', async (t) => {
+  const { profile, db, directory } = fixture(t)
+  db.exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<10000)
+    INSERT INTO activity SELECT 'comment-'||n,'a',n,'{"kind":"human"}','comment','text',NULL,NULL FROM seq`)
+  const { approval } = await setup({ profile })
+  const apply = { profile, action: 'apply', approval }
+  await assert.rejects(
+    setup({
+      ...apply,
+      progress: (event) => {
+        if (event.table === 'activity' && event.after > 500) {
+          throw new Error('stop')
+        }
+      }
+    }),
+    /stop/
+  )
+  db.exec("UPDATE issues SET revision=12 WHERE uid='a'")
+  await assert.rejects(setup(apply), /Review/)
+  const next = await setup({ profile })
+  const changed = { ...apply, approval: next.approval }
+  await assert.rejects(setup(changed), /Different staged/)
+  assert.equal(receipt(directory), null)
+  await setup({ profile, action: 'discard' })
+  const results = await Promise.allSettled([setup(changed), setup(changed)])
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)
+  assert.equal(receipt(directory).counts.activity, 10002)
+})
+
+test('new profile needs explicit owner setup, no source is created or merged', async (t) => {
+  const profile = mkdtempSync(join(tmpdir(), 'fresh-'))
+  t.after(() => rmSync(profile, { force: true, recursive: true }))
+  const directory = storageDirectory(profile)
+  assert.throws(() => openStore(directory), /setup required/)
+  const result = await setup({ profile, action: 'empty' })
+  assert.equal(existsSync(join(profile, 'issues')), false)
+  const db = openStore(directory)
+  assert.equal(db.prepare('SELECT * FROM projects').get(), undefined)
+  db.close()
+  assert.deepEqual(await setup({ profile, action: 'empty' }), result)
+  await assert.rejects(setup({ profile, action: 'apply', approval: 'unknown' }), /active/)
+})
+
+test('rejects unsupported schemas, locks, quotas, bad filters, broken edges and ambiguous aliases before publication', async (t) => {
+  const { profile, db } = fixture(t)
+  await assert.rejects(setup({ profile, quota: 1 }), /quota/)
+  db.exec('BEGIN IMMEDIATE')
+  await assert.rejects(setup({ profile }), /locked/)
+  db.exec('ROLLBACK')
+  for (const sql of [
+    'PRAGMA user_version=3',
+    "UPDATE saved_views SET filter_json='[]'",
+    'UPDATE saved_views SET filter_json=\'{"status":["other"]}\'',
+    'UPDATE issues SET created_at=-1',
+    "UPDATE aliases SET alias='QRK-9'",
+    'UPDATE decisions SET related_issue_uids_json=\'["missing"]\'',
+    'DELETE FROM labels',
+    "DELETE FROM issues WHERE uid='b'",
+    'CREATE TABLE unknown (value TEXT)'
+  ]) {
+    const invalid = fixture(t)
+    invalid.db.exec(sql)
+    await assert.rejects(setup({ profile: invalid.profile }))
+    assert.equal(receipt(invalid.directory), null)
+  }
+})
