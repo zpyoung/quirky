@@ -9,6 +9,9 @@ test('queries quirky.pipelines v1 exports with scoped project grants', async () 
     'history.list',
     'history.get',
     'history.changes',
+    'panel.list',
+    'panel.get',
+    'panel.changes',
     'history.filter',
     'history.save'
   ])

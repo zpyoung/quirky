@@ -204,7 +204,7 @@
     }
     try {
       if (!activeProjectKey) return
-      const result = await invoke('history.get', { projectKey: activeProjectKey, runId, cursor })
+      const result = await invoke('panel.get', { projectKey: activeProjectKey, runId, cursor })
       if (version !== detailVersion) return
       if (!cursor && result.run.definition) {
         detail.append(
@@ -279,7 +279,7 @@
   async function ensureProjectKey() {
     if (activeProjectKey) return activeProjectKey
     const catalog = await invoke('history.projects', {})
-    activeProjectKey = catalog.projects?.[0]?.projectKey || ''
+    activeProjectKey = catalog.approved?.[0] || ''
     return activeProjectKey
   }
   async function load(cursor) {
@@ -295,7 +295,7 @@
         render()
         return
       }
-      const page = await invoke('history.list', {
+      const page = await invoke('panel.list', {
         projectKey,
         cursor,
         status: element('filter').value

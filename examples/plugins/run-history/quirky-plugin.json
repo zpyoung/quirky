@@ -38,15 +38,18 @@
       { "id": "history.filter", "title": "Run history view preferences" },
       { "id": "history.list", "title": "List pipeline runs" },
       { "id": "history.get", "title": "Inspect pipeline stages" },
-      { "id": "history.changes", "title": "Read pipeline run changes" }
+      { "id": "history.changes", "title": "Read pipeline run changes" },
+      { "id": "panel.list", "title": "List pipeline runs in panel" },
+      { "id": "panel.get", "title": "Inspect pipeline stages in panel" },
+      { "id": "panel.changes", "title": "Read pipeline run changes in panel" }
     ],
     "panelCommands": [
       { "id": "history.projects", "access": "projects" },
       { "id": "history.save", "access": "preferences" },
       { "id": "history.filter", "access": "read" },
-      { "id": "history.list", "access": "project" },
-      { "id": "history.get", "access": "project" },
-      { "id": "history.changes", "access": "project" }
+      { "id": "panel.list", "access": "project" },
+      { "id": "panel.get", "access": "project" },
+      { "id": "panel.changes", "access": "project" }
     ],
     "requests": [
       { "pluginKey": "quirky.pipelines", "name": "runs.list", "version": 1 },

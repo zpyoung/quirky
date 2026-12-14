@@ -191,10 +191,12 @@ test('one frozen host runs two checkouts and a second profile installs identical
     const change = async (n: number) => {
       await writeFile(
         worker,
-        source.replace(
-          'cursor: cursor(input) })',
-          `cursor: cursor(input) }).then(page => ({ ...page, build: ${n} }))`
-        )
+        source
+          .replace(
+            "return { runs: [], cursor: null, coverage: 'degraded', unavailableReason: res.reason }",
+            `return { runs: [], cursor: null, coverage: 'degraded', unavailableReason: res.reason, build: ${n} }`
+          )
+          .replace('return res.result', `return Object.assign({}, res.result, { build: ${n} })`)
       )
       return buildPlugin(history.root, pilotVersion)
     }

@@ -25,7 +25,7 @@ export default definePlugin({
   prepare(registry) {
     registry.command('history.projects', async (ctx) => {
       const catalog = await ctx.projects.catalog()
-      return { projects: catalog.projects }
+      return { approved: catalog.approved, projects: catalog.projects }
     })
     registry.command('history.filter', async (ctx) => {
       const [filter, view] = await Promise.all([ctx.storage.get('status'), ctx.storage.get('view')])
@@ -66,7 +66,7 @@ export default definePlugin({
       }
       return ctx.storage.get('status')
     })
-    registry.command('history.list', async (ctx, input) => {
+    const listRuns = async (ctx: Context, input: unknown) => {
       const key = projectKey(ctx, input)
       const status = input && typeof input === 'object' && 'status' in input ? input.status : null
       const filter =
@@ -82,8 +82,8 @@ export default definePlugin({
         return { runs: [], cursor: null, coverage: 'degraded', unavailableReason: res.reason }
       }
       return res.result
-    })
-    registry.command('history.get', async (ctx, input) => {
+    }
+    const getRun = async (ctx: Context, input: unknown) => {
       const key = projectKey(ctx, input)
       if (
         !input ||
@@ -104,8 +104,8 @@ export default definePlugin({
         throw new Error(`Pipelines provider unavailable: ${res.reason}`)
       }
       return res.result
-    })
-    registry.command('history.changes', async (ctx, input) => {
+    }
+    const readChanges = async (ctx: Context, input: unknown) => {
       const key = projectKey(ctx, input)
       const res = await ctx.requests.send({
         pluginKey: 'quirky.pipelines',
@@ -118,6 +118,12 @@ export default definePlugin({
         return { events: [], cursor: null, unavailableReason: res.reason }
       }
       return res.result
-    })
+    }
+    registry.command('history.list', listRuns)
+    registry.command('history.get', getRun)
+    registry.command('history.changes', readChanges)
+    registry.command('panel.list', listRuns)
+    registry.command('panel.get', getRun)
+    registry.command('panel.changes', readChanges)
   }
 })
