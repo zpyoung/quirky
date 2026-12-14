@@ -49,7 +49,11 @@ const inventory = z
       ),
     'Duplicate screen, state or pin'
   )
-const pending = z.object({ key: id, step: BrainstormStep })
+const pending = z.object({
+  key: id,
+  step: BrainstormStep,
+  layout: z.literal('columns').optional()
+})
 export const snapshot = z.object({
   v: z.literal(1),
   idea: z.string(),
@@ -192,7 +196,12 @@ export function post(
       if (s.kind === 'edit-card') {
         state.edit = s.decision_id
       }
-      state.open = { step: s, key }
+      if (s.kind === 'questions') {
+        s.questions.sort((a, b) => Number(a.type === 'text') - Number(b.type === 'text'))
+        state.open = { step: s, key, layout: 'columns' }
+      } else {
+        state.open = { step: s, key }
+      }
       state.stage = s.stage
       state.status = {}
       state.stalls = 0

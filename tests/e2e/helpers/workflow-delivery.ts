@@ -230,7 +230,11 @@ export async function linkWorkflow(name: string, profile: string, page: Page) {
   const release = await plugin(candidate, profile, 'pack')
   expect(release.hash).not.toEqual(first.hash)
   const controller = new AbortController()
+  let diagnostics = ''
   const watch = runProcess({
+    onStderr: (chunk) => {
+      diagnostics = (diagnostics + chunk.toString()).slice(-8192)
+    },
     program: process.execPath,
     args: [cli, 'plugin', 'dev'],
     cwd: root,
@@ -257,9 +261,22 @@ export async function linkWorkflow(name: string, profile: string, page: Page) {
       markerMs = Date.now() - marker
       reloadMs = Date.now() - start
     },
-    async recover(sessionId: string, dir: string, stub: ClaudeStub, firstResponse: number) {
+    async recover(
+      sessionId: string,
+      dir: string,
+      stub: ClaudeStub,
+      firstCommand: number,
+      firstResponse: number
+    ) {
       const worker = join(root, 'src', 'worker.ts')
       const good = await readFile(worker, 'utf8')
+      const ready = join(root, '.quirky', 'ready.json')
+      const previousMarker = await readFile(ready, 'utf8')
+      diagnostics = ''
+      await writeFile(worker, 'export default {prepare(')
+      await expect.poll(() => diagnostics, { timeout: 25000 }).toMatch(/build failed|\[error\]/i)
+      expect(await readFile(ready, 'utf8')).toBe(previousMarker)
+      expect(await revision()).toBe(release.hash)
       await writeFile(worker, 'export default {prepare(){throw Error("Rejected candidate")}}')
       await expect.poll(async () => (await row())?.failedRevision, { timeout: 25000 }).toBeTruthy()
       expect(await revision()).toBe(release.hash)
@@ -279,6 +296,7 @@ export async function linkWorkflow(name: string, profile: string, page: Page) {
         host,
         consumer,
         markerMs,
+        markerToCommandMs: firstCommand - marker,
         markerToResponseMs: firstResponse - marker,
         pluginKey: key,
         revision: release.hash,

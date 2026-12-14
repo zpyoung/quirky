@@ -40,7 +40,7 @@ function cards({ open, mock, inventory, threads }: State, input: ChatInput): Cha
             .filter(Boolean)
             .join('\n'),
           html: q.content_html,
-          layout: 'stack',
+          layout: open.layout ?? 'stack',
           fields: [
             {
               id: `q.${q.id}`,
@@ -62,7 +62,10 @@ function cards({ open, mock, inventory, threads }: State, input: ChatInput): Cha
               : [{ id: `other.${q.id}`, label: 'Other', kind: 'text' as const }])
           ]
         })),
-        { ...end, actions: [submit] }
+        {
+          ...end,
+          actions: [open.layout === 'columns' ? { ...submit, label: 'Send answers' } : submit]
+        }
       ]
     case 'approaches':
       return [

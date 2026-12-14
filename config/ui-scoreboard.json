@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-workflow-independent-delivery",
+      "sourceSha": "37402396ef1c638bb8b8697c0598c67e6d872cc9",
+      "runId": 49222809803,
+      "specs": ["tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["packaged-chat-proof"]
+    },
+    {
+      "id": "plugin-workflow-choices",
+      "sourceSha": "37402396ef1c638bb8b8697c0598c67e6d872cc9",
+      "runId": 49222809753,
+      "specs": ["tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
       "id": "packaged-chat-workflow",
       "sourceSha": "19905a691a031a7956a82963c3d2af78a2bc6a38",
       "runId": 49209745767,

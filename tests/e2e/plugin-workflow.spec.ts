@@ -305,6 +305,7 @@ for (const name of projects) {
         act('action', spec.values),
         act('action', spec.values, snapshot, spec.action, false, fence, true)
       ])
+      const firstCommand = Date.now()
       expect(race.filter((r) => r.ok)).toHaveLength(1)
       expect(race.filter((r) => !r.ok)).toHaveLength(1)
       await expect
@@ -336,7 +337,7 @@ for (const name of projects) {
         await expect(chat.getByText(spec.nextLabel, { exact: true }).first()).toBeVisible()
         expect(turns.split(spec.nextInstruction).length - 1).toBe(1)
         await page.screenshot({ path: join(dir, `${name}-replacement.png`) })
-        await delivery.recover(sessionId, dir, claudeStub, firstResponse)
+        await delivery.recover(sessionId, dir, claudeStub, firstCommand, firstResponse)
       } else {
         let instanceId = snapshot.instanceId
         for (const response of spec.followUps) {

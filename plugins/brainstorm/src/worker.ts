@@ -271,7 +271,7 @@ export function transition(input: ChatInput): ChatTransition {
     result,
     policy: state.finished ? 'finished' : state.paused ? 'paused' : 'restricted',
     view: present(state, input),
-    instructions: { version: 'v1', text: skill }
+    instructions: { version: 'v2', text: skill }
   }
 }
 export default definePlugin({
