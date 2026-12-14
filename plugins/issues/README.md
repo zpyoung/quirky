@@ -210,6 +210,7 @@ quirky plugin tools quirky.issues --project project:p1 --json
 quirky plugin call quirky.issues list --project project:p1 --input '{"readyOnly":true}' --json
 quirky plugin call quirky.issues create --project project:p1 --input '{"kind":"bug","title":"Tab loses focus"}'
 quirky plugin call quirky.issues workflow_runs_list --project project:p1
+quirky plugin call quirky.issues workflow_get --project project:p1 --input '{"workflow":"annotate"}' --json
 quirky plugin mcp quirky.issues --project project:p1
 ```
 
@@ -220,3 +221,11 @@ request. Use `decision_show` with the display ID to read the text, references an
 The last command serves MCP over standard input and output. Tool inputs omit the
 project selector. The host binds the selected project and caller for each request.
 Approving a draft, starting external work and reviewing rules require owner review.
+
+Use `workflow_validate` to check YAML. With the local CLI or MCP, pass that YAML to
+`workflow_save` with `ifRevision: 0` to create a disabled rule. To revise it, pass
+`workflow` and the current `proposedRev` or, when there is no proposal, `liveRev`
+from `workflow_get`. Read the proposed YAML before replacing it. Edits to enabled rules
+and requests to enable them via `workflow_set_enabled` wait for owner review on desktop.
+Disabling takes effect immediately. Use `workflow_reorder` to move rules to the front,
+`workflow_archive` to stop new matches and `workflow_restore` to restore a disabled rule.

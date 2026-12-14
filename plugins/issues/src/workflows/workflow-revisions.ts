@@ -341,14 +341,17 @@ export class WorkflowRevisions {
     if (workflow.archivedAt !== null) {
       throw new IssuesError('invalid_argument', 'An archived workflow cannot be edited')
     }
-    const newest = newestRevision(scope.db, workflow.uid)
-    if (input.ifRevision !== undefined && input.ifRevision !== newest?.rev) {
+    const proposal = proposedRevision(scope.db, workflow.uid)
+    if (
+      input.ifRevision !== undefined &&
+      input.ifRevision !== (proposal?.rev ?? workflow.liveRev)
+    ) {
       throw conflict('The workflow changed since you opened it', 'stale_revision')
     }
     const live =
       workflow.liveRev === null ? null : readRevision(scope.db, workflow.uid, workflow.liveRev)
     const hash = sha256(input.yaml)
-    if (live?.contentHash === hash && !proposedRevision(scope.db, workflow.uid)) {
+    if (live?.contentHash === hash && !proposal) {
       return { uid: workflow.uid, status: 'saved' }
     }
     if (!input.byUser && workflow.enabled) {
@@ -362,7 +365,7 @@ export class WorkflowRevisions {
       return { uid: workflow.uid, status: 'proposed', proposedRev }
     }
     rejectProposal(scope, fx, workflow, 'replaced', 'superseded')
-    const rev = (newest?.rev ?? 0) + 1
+    const rev = (newestRevision(scope.db, workflow.uid)?.rev ?? 0) + 1
     this.insertRevision(scope, {
       uid: workflow.uid,
       rev,
@@ -386,12 +389,11 @@ export class WorkflowRevisions {
     input: { workflowUid: string; enabled: boolean; byUser: boolean },
     actor: IssueActor
   ): SaveWorkflowResult {
-    const db = this.ctx.store.connection()
-    const workflow = requireWorkflow(db, input.workflowUid)
-    if (workflow.archivedAt !== null || workflow.liveRev === null) {
-      throw new IssuesError('invalid_argument', 'This workflow cannot be turned on or off')
-    }
     const proposedRev = writeTx(this.ctx, SYSTEM_ORIGIN, (scope, fx): number | null => {
+      const workflow = requireWorkflow(scope.db, input.workflowUid)
+      if (workflow.archivedAt !== null || workflow.liveRev === null) {
+        throw new IssuesError('invalid_argument', 'This workflow cannot be turned on or off')
+      }
       if (!input.enabled) {
         scope.db
           .prepare('UPDATE workflows SET enabled = 0, updated_at = ? WHERE uid = ?')
@@ -406,8 +408,10 @@ export class WorkflowRevisions {
         this.enable(scope, workflow, actor)
         return null
       }
-      const newest = newestRevision(scope.db, workflow.uid)
-      if (!newest) {
+      const candidate =
+        proposedRevision(scope.db, workflow.uid) ??
+        readRevision(scope.db, workflow.uid, workflow.liveRev)
+      if (!candidate) {
         throw new IssuesError('not_found', 'Workflow has no revisions')
       }
       return this.propose(
@@ -415,15 +419,15 @@ export class WorkflowRevisions {
         fx,
         workflow,
         {
-          yaml: newest.yaml,
-          definition: readDefinition(scope.db, workflow.uid, newest.rev),
+          yaml: candidate.yaml,
+          definition: readDefinition(scope.db, workflow.uid, candidate.rev),
           source: 'cli',
           proposesEnable: true
         },
         actor
       )
     })
-    return this.saved(workflow.uid, proposedRev)
+    return this.saved(input.workflowUid, proposedRev)
   }
 
   /**

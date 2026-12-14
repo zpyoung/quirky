@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { Invocation } from '@quirky/plugin-sdk'
 import * as p from './issues-params'
 import * as w from './workflows/workflow-params'
-import { instructions } from './agent-guide'
+import { instructions, ruleInstructions } from './agent-guide'
 
 // Deliberately omit owner actions, provider exports, jobs and approval receipts.
 // The public names also meet MCP's portable tool-name restrictions.
@@ -51,6 +51,34 @@ const definitions: [string, string, z.ZodObject][] = [
   ['workflow.runs.get', 'Inspect one automation run.', w.IssueWorkflowRunsGetParamsSchema]
 ]
 
+const authoring: typeof definitions = [
+  [
+    'workflow.save',
+    'Create a disabled rule or revise the current YAML.',
+    w.IssueWorkflowSaveParamsSchema.extend({ ifRevision: z.number().int().nonnegative() })
+  ],
+  [
+    'workflow.setEnabled',
+    'Disable a rule or request owner approval to enable it.',
+    w.IssueWorkflowSetEnabledParamsSchema
+  ],
+  [
+    'workflow.archive',
+    'Stop matching new issues and archive the rule.',
+    w.IssueWorkflowRefParamsSchema
+  ],
+  [
+    'workflow.restore',
+    'Restore an archived rule in the disabled state.',
+    w.IssueWorkflowRefParamsSchema
+  ],
+  [
+    'workflow.reorder',
+    'Move the named rules to the front in the given order.',
+    w.IssueWorkflowReorderParamsSchema
+  ]
+]
+
 function buildTool([id, description, schema]: (typeof definitions)[number]) {
   const { target, projectKey, ...rest } = schema.shape
   const input = z.strictObject(rest)
@@ -61,7 +89,7 @@ function buildTool([id, description, schema]: (typeof definitions)[number]) {
     target,
     projectKey,
     info: {
-      name: id.replaceAll('.', '_'),
+      name: id.replaceAll('.', '_').replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase()),
       description,
       inputSchema: { ...json, properties: json.properties ?? {} }
     }
@@ -69,6 +97,7 @@ function buildTool([id, description, schema]: (typeof definitions)[number]) {
 }
 
 const tools = definitions.map(buildTool)
+const cliTools = [...tools, ...authoring.map(buildTool)]
 const avatarTools = definitions
   .filter(([id]) => ['create', 'update', 'comment'].includes(id))
   .map(([id, description, schema]) => {
@@ -98,7 +127,8 @@ export function runTool(
 ) {
   const params = request.parse(raw)
   const avatar = caller?.kind === 'avatar' && /^[0-9a-f]{64}$/.test(caller.subject)
-  const available = avatar ? avatarTools : tools
+  const cli = caller?.kind === 'local-cli'
+  const available = avatar ? avatarTools : cli ? cliTools : tools
   if (
     !caller ||
     (!avatar && !['local-cli', 'desktop', 'paired-device'].includes(caller.kind)) ||
@@ -108,7 +138,10 @@ export function runTool(
     throw new Error('scope_denied')
   }
   if (params.method === 'list') {
-    return { skill: { name: 'issues', instructions }, tools: available.map((tool) => tool.info) }
+    return {
+      skill: { name: 'issues', instructions: cli ? instructions + ruleInstructions : instructions },
+      tools: available.map((tool) => tool.info)
+    }
   }
   const tool = available.find((t) => t.info.name === params.name)
   if (!tool) {

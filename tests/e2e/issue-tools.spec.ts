@@ -33,6 +33,7 @@ test('the installed CLI and MCP stdio use the same tool catalog, revisions and o
     const names = catalog.tools.map((t) => t.name)
     expect(names).toEqual(expect.arrayContaining(['create', 'claim', 'undo', 'workflow_runs_get']))
     expect(names).not.toContain('approval_decide')
+    expect(names).not.toContain('workflow_review')
     expect((await run('tools', key, '--project', 'folder:elsewhere')).code).not.toBe(0)
     const title = 'Report a broken workspace link'
     const input = { kind: 'bug', title }
@@ -104,6 +105,46 @@ test('the installed CLI and MCP stdio use the same tool catalog, revisions and o
       expect(await call('list', { target: { project: 'folder:private' } })).toMatchObject({
         ok: false,
         code: 'invalid_argument'
+      })
+      const workflow = 'annotate'
+      const yaml = `id: annotate
+name: Flag new bugs
+claims_issue: false
+approval: ask
+max_active: 1
+trigger:
+  type: issue
+  match: { kind: [bug] }
+  accept_automation_filed: false
+start: tell
+steps:
+  tell:
+    notify: { to: [desktop], text: "Investigate" }
+    next: end
+`
+      expect((await tool('workflow_save', { workflow, yaml, ifRevision: 0 })).json).toMatchObject({
+        ok: true,
+        value: { status: 'saved', workflow: { liveRev: 1, enabled: false } }
+      })
+      expect(await call('workflow_save', { workflow, yaml, ifRevision: 0 })).toMatchObject({
+        ok: false,
+        code: 'conflict'
+      })
+      expect(await call('workflow_reorder', { workflows: [workflow] })).toMatchObject({ ok: true })
+      expect(await call('workflow_archive', { workflow })).toMatchObject({ ok: true })
+      expect(await call('workflow_restore', { workflow })).toMatchObject({
+        ok: true,
+        value: { workflow: { enabled: false } }
+      })
+      expect(await call('workflow_set_enabled', { workflow, enabled: true })).toMatchObject({
+        ok: true,
+        value: { status: 'proposed', proposedRev: 2 }
+      })
+      expect((await tool('workflow_get', { workflow })).json).toMatchObject({
+        ok: true,
+        value: {
+          workflow: { enabled: false, liveRev: 1, proposed: { yaml, proposesEnable: true } }
+        }
       })
       await host.client.call('plugins.setEnabled', { pluginKey: key, enabled: false })
       await expect(client.listTools()).rejects.toThrow()
