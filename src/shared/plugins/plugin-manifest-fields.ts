@@ -1,3 +1,4 @@
+import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
 import { isSafePluginId } from './plugin-id-format'
@@ -42,6 +43,41 @@ export const nativeSlot = z.strictObject({
   command: pluginCommandIdSchema
 })
 
+const remoteCommand = z.strictObject({
+  pluginKey: workflowKey,
+  name: workflowKey,
+  version: z.number().int().positive()
+})
+export const requestContributions = {
+  provides: z
+    .array(
+      z.strictObject({
+        name: workflowKey,
+        version: z.number().int().positive(),
+        handler: pluginCommandIdSchema,
+        consumers: z.array(workflowKey).min(1).max(32)
+      })
+    )
+    .min(1)
+    .max(64)
+    .optional(),
+  requests: z.array(remoteCommand).min(1).max(64).optional(),
+  exports: z
+    .array(
+      z.strictObject({
+        name: workflowKey,
+        version: z.number().int().positive(),
+        command: pluginCommandIdSchema,
+        consumers: z.array(workflowKey).min(1).max(16),
+        input: z.enum(['empty', 'id']),
+        output: z.enum(['status-list', 'text', 'number'])
+      })
+    )
+    .max(32)
+    .optional(),
+  calls: z.array(remoteCommand).max(32).optional()
+}
+
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
@@ -53,6 +89,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],
+  ['consultExports', 1],
   ['pipelines.runs', 1],
   ['storage', 1],
   ['services', 1],

@@ -1,5 +1,7 @@
 import type { ChatInput } from '../../packages/plugin-sdk/chat'
 import { chatTransition, type ChatContribution } from '../../shared/plugins/chat-workflow'
+import { PluginConsultRegistry } from './plugin-consult-registry'
+import type { ProjectIdentities } from './plugin-project-scopes'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
 
@@ -11,10 +13,15 @@ export type ChatRoute = {
 }
 
 export class PluginChatRegistry {
+  readonly consultExports: PluginConsultRegistry
+
   constructor(
     private readonly approved: () => readonly ValidDiscoveredPlugin[],
-    private readonly ensure: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
-  ) {}
+    private readonly ensure: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>,
+    catalog: () => Promise<ProjectIdentities | undefined> = async () => undefined
+  ) {
+    this.consultExports = new PluginConsultRegistry(approved, ensure, catalog)
+  }
 
   private entries() {
     const claims = new Map<string, { plugin: ValidDiscoveredPlugin; route: ChatRoute } | null>()

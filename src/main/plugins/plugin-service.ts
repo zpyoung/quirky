@@ -57,7 +57,8 @@ export type { PluginServiceOptions } from './plugin-service-options'
 export class PluginService {
   readonly chat = new PluginChatRegistry(
     () => this.approvedPlugins(),
-    (plugin) => this.workerController.ensure(plugin)
+    (plugin) => this.workerController.ensure(plugin),
+    () => this.whenReady('invocation').then(() => this.options.projectCatalog?.())
   )
   readonly workflows: PluginWorkflows
   readonly options: PluginServiceOptions
@@ -115,10 +116,7 @@ export class PluginService {
         this.options.notifyServicesChanged?.(pluginKey, services)
     })
     this.panels = new PluginPanelController({
-      resolveApprovedPlugin: (pluginKey) => {
-        const plugin = this.findValidPlugin(pluginKey)
-        return plugin && this.canStartPluginWork(plugin) ? plugin : null
-      },
+      resolveApprovedPlugin: (key) => this.approvedPlugin(key),
       contentVerifier: this.contentVerifier,
       executeHostCall: (pluginKey, method, params, caller) =>
         this.executeHostCall(pluginKey, method, params, { viaPanel: true, caller }),
@@ -171,6 +169,11 @@ export class PluginService {
   onChanged(listener: (event: PluginChangeEvent) => void): () => void {
     this.changeListeners.add(listener)
     return () => this.changeListeners.delete(listener)
+  }
+
+  private approvedPlugin(key: string) {
+    const plugin = this.findValidPlugin(key)
+    return plugin && this.canStartPluginWork(plugin) ? plugin : null
   }
 
   private approvedPlugins() {
@@ -456,10 +459,7 @@ export class PluginService {
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
-      () => {
-        const plugin = this.findValidPlugin(pluginKey)
-        return plugin && this.canStartPluginWork(plugin) ? plugin : null
-      },
+      () => this.approvedPlugin(pluginKey),
       pluginKey,
       commandId,
       args,

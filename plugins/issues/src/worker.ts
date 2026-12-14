@@ -1,3 +1,4 @@
+import { recordConsult } from './consult-decisions'
 import { inspectHolds, resolveHold } from './import-holds'
 import { observePullRequests } from './pr-observations'
 import { panelAction, panelProjects } from './panel'
@@ -233,6 +234,9 @@ export default definePlugin({
         avatarExport(context, method, input, () => disposed)
       )
     }
+    registry.command('consult.decision', (context, input) =>
+      recordConsult(context, input, () => disposed)
+    )
     registry.command('open', () => ({ panelId: 'tracker' }))
     registry.command('panel.projects', panelProjects)
     registry.command('panel.action', (context, input) =>
