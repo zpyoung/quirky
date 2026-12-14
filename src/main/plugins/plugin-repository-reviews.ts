@@ -35,7 +35,7 @@ export async function inspectScopedRepository(
   const verify = async () => {
     const identities = await catalog()
     check()
-    const owner = identities.projects.find((p) => query.projectKey === 'project:' + p.id)
+    const owner = identities.projects.find((p) => query.projectKey === `project:${p.id}`)
     if (
       !owner?.sourceRepoIds.includes(query.repoId) ||
       !identities.repos.some((r) => r.id === query.repoId)
@@ -62,7 +62,7 @@ export function repositoryInspector(
       if (query.kind === 'review') {
         const { known, branch, headCommit } = query
         const info = await runtime.getHostedReviewForBranch({
-          repoSelector: 'id:' + repo.id,
+          repoSelector: `id:${repo.id}`,
           branch,
           currentHeadOid: headCommit,
           ...(known?.provider === 'github' ? { linkedGitHubPR: known.number } : {}),
@@ -73,7 +73,7 @@ export function repositoryInspector(
         }
         const name =
           info.provider === 'github' && info.githubRepository
-            ? info.githubRepository.owner + '/' + info.githubRepository.repo
+            ? `${info.githubRepository.owner}/${info.githubRepository.repo}`
             : info.gitlabProject?.path
         if (
           !name ||
@@ -98,15 +98,15 @@ export function repositoryInspector(
       const git = async (args: string[]) =>
         (await gitExecFileAsync(args, { cwd: repo.path, timeout: 10000 })).stdout.trim()
       if (query.kind === 'head') {
-        const head = await git(['rev-parse', '--verify', '--quiet', 'refs/heads/' + query.branch])
+        const head = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${query.branch}`])
         return { state: 'head', head }
       }
       const base = query.baseRef
         .replace(/^refs\/(heads|remotes\/origin)\//, '')
         .replace(/^origin\//, '')
       const ref = query.baseRef.startsWith('refs/heads/')
-        ? 'refs/heads/' + base
-        : 'refs/remotes/origin/' + base
+        ? `refs/heads/${base}`
+        : `refs/remotes/origin/${base}`
       await git(['merge-base', '--is-ancestor', query.commit, ref])
       return { state: 'yes' }
     } catch (error) {
