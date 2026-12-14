@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
-import plugin from './src/worker.ts'
+import plugin, { transition } from './src/worker.ts'
+import fixture from './fixture.json' with { type: 'json' }
 
 async function create(provider = 'claude', workspace = 'git', skills = []) {
   const runtime = await preparePlugin(plugin, [], [], ['brainstorm.transition'])
@@ -230,4 +231,64 @@ test('a pending step survives ordinary messages, a provider failure and a resume
   const done = await action('skip')
   assert.equal(done.view.stepId, null)
   assert.ok(done.view.blocks.find((b) => b.id === open.view.stepId).collapsed)
+})
+
+test('new batches ask choices first and keep the order within both groups', async () => {
+  const { tool } = await create()
+  const input = fixture.probe.input
+  const result = await tool('step', {
+    ...input,
+    questions: [...input.questions, { id: 'notes', prompt: 'Other notes?', type: 'text' }, question]
+  })
+  assert.deepEqual(
+    result.state.open.step.questions.map((q) => q.id),
+    ['destination', 'scope', 'title', 'notes']
+  )
+  const first = result.view.blocks.find((b) => b.id === fixture.nextFirst)
+  assert.equal(first.layout, fixture.nextLayout)
+  assert.equal(
+    result.view.blocks.find((b) => b.id === 'response').actions[0].label,
+    fixture.nextLabel
+  )
+  assert.ok(result.instructions.text.includes(fixture.nextInstruction))
+})
+
+test('an existing pending batch retains its order and action through an update until answered', () => {
+  const step = fixture.probe.input
+  const input = {
+    version: 1,
+    schemaVersion: 1,
+    operationId: 'restore',
+    revision: 2,
+    state: { v: 1, idea: 'Export', open: { key: 'step-2', step } },
+    event: { kind: 'settled', outcome: 'success', changed: false },
+    preferences: {},
+    locale: 'en',
+    provider: 'claude',
+    workspace: 'git',
+    skills: []
+  }
+  const pending = transition(input)
+  assert.deepEqual(
+    pending.view.blocks.filter((b) => b.id.startsWith('question-')).map((b) => b.id),
+    ['question-title', 'question-destination']
+  )
+  assert.equal(pending.view.blocks.find((b) => b.id === 'question-destination').layout, 'stack')
+  assert.equal(
+    pending.view.blocks.find((b) => b.id === 'response').actions[0].label,
+    fixture.submitLabel
+  )
+  const answered = transition({
+    ...input,
+    operationId: 'answer',
+    revision: 3,
+    state: pending.state,
+    event: { kind: 'action', id: 'submit', values: { 'q.title': 'Report', 'q.destination': 'all' } }
+  })
+  assert.equal(answered.effects.length, 1)
+  assert.equal(answered.view.stepId, null)
+  assert.deepEqual(
+    answered.state.decisions.map((d) => d.value),
+    ['Report', 'Downloads']
+  )
 })

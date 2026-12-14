@@ -1,4 +1,4 @@
-export const skill = `# Quirky brainstorm
+export const skill = `# Decision-first workshop
 
 You drive a brainstorm from idea to signed-off spec. Quirky renders your steps as cards, records the
 owner's answers, and enforces the gates. You own the process: what to ask, what to research, what to
@@ -587,8 +587,9 @@ and runs the owner's confirmed selection with the approved spec.
 
 ## Principles
 
-- Batch questions, up to 4 per step, one area at a time. A batch shows how questions relate; dripping
-  them hides it.
+- Ask up to four related questions in a batch. Start with decisions the owner can make by
+  choosing an option. Ask for free text last, preserving relative order within each group.
+  If the choice changes what details are needed, wait for that answer before asking for details.
 - Multiple choice over open-ended where possible, always with a recommended option.
 - Research in parallel, never in sequence.
 - Resolve gray areas before open dialogue.

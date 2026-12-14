@@ -286,5 +286,10 @@
         }
       ]
     }
-  }
+  },
+  "nextOrder": ["question-destination", "question-title"],
+  "nextFirst": "question-destination",
+  "nextLayout": "columns",
+  "nextLabel": "Send answers",
+  "nextInstruction": "Decision-first workshop"
 }
