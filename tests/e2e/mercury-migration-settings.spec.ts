@@ -43,7 +43,7 @@ test.describe('Mercury migration settings', () => {
     await expect(migration).toBeVisible({ timeout: 15_000 })
     const state = migration.getByTestId('mercury-migration-state')
     await expect(state).toContainText('The avatar and bots run on Claude.')
-    // CI pins no signed release, so every gate a real move needs stays shut
+    // the Linux runner can't run the pinned release, so every gate a real move needs stays shut
     await expect(migration).toContainText(
       'No signed Mercury release this Quirky can run is available yet.'
     )

@@ -7,7 +7,9 @@ run-name: Mercury signed qualification ${{ github.ref_name }} (${{ github.event_
 # real-owner profile suite on the installed release. It runs on a fast-forward push to the #1035
 # branch that changes only the rollout approval, or by dispatch once on the default branch. No pull
 # request runs it; it uses no secrets and no token. The gate parses the pin and approval, checks
-# the published fork release, and fixes the tested commit.
+# the published fork release, and fixes the tested commit. Fixes push without touching the
+# approval and run nothing here; each re-run is its own approval-only push, naming the owner's
+# authorization for it in `decision`.
 on:
   push:
     branches: [mercury/1007-migration]

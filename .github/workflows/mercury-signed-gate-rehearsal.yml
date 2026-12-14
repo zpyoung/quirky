@@ -1,0 +1,36 @@
+name: Mercury signed gate rehearsal
+
+# Runs the signed-qualification gate's pin and published-asset checks on a pull request that
+# changes the pin, the approval or the gate, so a mismatch shows up before an approval push. It
+# skips only the approval and push checks, writes no outputs and starts no signed lane.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'src/main/mercury/mercury-qualified-release.ts'
+      - 'src/main/mercury/mercury-rollout-approval.ts'
+      - 'src/main/mercury/mercury-runtime-release.ts'
+      - 'config/scripts/mercury-signed-qualification-gate.mts'
+      - '.github/workflows/mercury-signed-gate-rehearsal.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mercury-signed-gate-rehearsal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: the pinned signed release is published as the gate requires
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts --rehearse

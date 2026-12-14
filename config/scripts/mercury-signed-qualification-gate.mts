@@ -6,15 +6,24 @@
 // the pinned tag and version to $GITHUB_OUTPUT. Fork release assets are public; no token is used.
 //
 // usage: pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts [<branch> <before> <after>]
+//        pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts --rehearse
+// --rehearse runs every pin and published-asset check but not the approval or push checks, and
+// writes no outputs, so it can never admit the lane.
 
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { MERCURY_QUALIFIED_RELEASE } from '../../src/main/mercury/mercury-qualified-release'
+import {
+  MERCURY_QUALIFIED_MANIFEST_SHA256,
+  MERCURY_QUALIFIED_RELEASE
+} from '../../src/main/mercury/mercury-qualified-release'
 import { mercuryRolloutApproval } from '../../src/main/mercury/mercury-rollout-approval'
-import { mercuryIncompatibility } from '../../src/main/mercury/mercury-runtime-release'
+import {
+  MercuryManifestSchema,
+  mercuryIncompatibility
+} from '../../src/main/mercury/mercury-runtime-release'
 
 const APPROVAL_FILE = 'src/main/mercury/mercury-rollout-approval.ts'
 const APPROVAL_BRANCH = 'mercury/1007-migration'
@@ -57,7 +66,8 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.from(await response.arrayBuffer())
 }
 
-const [branch, before, after] = process.argv.slice(2)
+const rehearsal = process.argv[2] === '--rehearse'
+const [branch, before, after] = rehearsal ? [] : process.argv.slice(2)
 if (branch !== undefined) {
   checkPush(branch, before ?? '', after ?? '')
 }
@@ -78,7 +88,7 @@ if (incompatible !== null) {
   refuse(`the pinned release can't run on macOS arm64 at ${quirkyVersion}: ${incompatible}`)
 }
 const approval = mercuryRolloutApproval(release)
-if (approval === null) {
+if (approval === null && !rehearsal) {
   refuse(`no owner approval names the pinned release ${release.tag}`)
 }
 
@@ -112,13 +122,25 @@ const archiveSha256 = createHash('sha256').update(archiveBytes).digest('hex')
 if (archiveBytes.length !== manifest.archive.size || archiveSha256 !== manifest.archive.sha256) {
   refuse(`the published ${manifest.archive.name} doesn't match the pinned size and digest`)
 }
-const publishedManifest: unknown = JSON.parse(
-  (await download(asset(MANIFEST_ASSET).browser_download_url)).toString('utf8')
+const manifestBytes = await download(asset(MANIFEST_ASSET).browser_download_url)
+if (
+  createHash('sha256').update(manifestBytes).digest('hex') !== MERCURY_QUALIFIED_MANIFEST_SHA256
+) {
+  refuse(`the published ${MANIFEST_ASSET} doesn't match the pinned digest`)
+}
+const publishedManifest = MercuryManifestSchema.safeParse(
+  JSON.parse(manifestBytes.toString('utf8'))
 )
-if (!isDeepStrictEqual(publishedManifest, manifest)) {
+if (!publishedManifest.success || !isDeepStrictEqual(publishedManifest.data, manifest)) {
   refuse(`the published ${MANIFEST_ASSET} differs from the pinned manifest`)
 }
 
+if (rehearsal || approval === null) {
+  console.log(
+    `rehearsal: signed release ${release.tag} (${manifest.version}) is published as pinned`
+  )
+  process.exit(0)
+}
 console.log(`signed release ${release.tag} (${manifest.version}) approved for ${approval.stage}`)
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(

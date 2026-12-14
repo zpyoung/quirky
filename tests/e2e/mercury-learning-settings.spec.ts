@@ -39,7 +39,8 @@ test.describe('Mercury memory and skills settings', () => {
     await expect(profile).toBeVisible({ timeout: 15_000 })
     await expect(profile.getByTestId('mercury-learning')).toHaveCount(0)
 
-    // CI pins no signed, approved release, so the host refuses Mercury and the profile says why once
+    // the Linux runner can't run the pinned release and no approval names it, so the host refuses
+    // Mercury and the profile says why once
     await expect(profile).toContainText('Join the Mercury preview on this host to move to Mercury.')
     const engine = quirkyPage.locator('#avatar-engine')
     await engine.click()

@@ -37,7 +37,8 @@ test.describe('Mercury spending settings', () => {
     const profile = quirkyPage.getByTestId('mercury-profile-avatar')
     await profile.scrollIntoViewIfNeeded()
     await expect(profile).toBeVisible({ timeout: 15_000 })
-    // CI pins no signed, approved release, so the avatar stays on Claude with no spend of its own
+    // the Linux runner can't run the pinned release and no approval names it, so the avatar stays
+    // on Claude with no spend of its own
     const engine = quirkyPage.locator('#avatar-engine')
     await engine.click()
     await expect(quirkyPage.getByRole('option', { name: 'Mercury (preview)' })).toHaveAttribute(

@@ -170,3 +170,9 @@ const QUALIFIED_RELEASE: unknown = {
 
 export const MERCURY_QUALIFIED_RELEASE: MercuryQualifiedRelease | null =
   parseMercuryQualifiedRelease(QUALIFIED_RELEASE)
+
+/** SHA-256 of the published `mercury-manifest.json` bytes for that release. The parsed manifest
+ *  keeps only the fields Quirky reads, so only this digest holds the provenance and notarization
+ *  record to what the signing workflow published. */
+export const MERCURY_QUALIFIED_MANIFEST_SHA256 =
+  '1e39b468dfe393711a4c527221db758fcaf10db87f189c225682d98a755a8dbe'

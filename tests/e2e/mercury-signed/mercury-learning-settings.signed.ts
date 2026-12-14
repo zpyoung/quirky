@@ -6,6 +6,7 @@ import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
 import { requireMercuryChoice } from './signed-mercury-choice'
+import { giveAvatarKeyAndConsent } from './signed-migration-steps'
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
@@ -25,7 +26,7 @@ test.describe('Mercury memory and skills settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('says once why memory and skills are unavailable while Mercury cannot run, and offers no switch', async ({
+  test('asks the signed owner once the profile has a key and consent, offering notes and keeping unmetered work off', async ({
     quirkyPage
   }, testInfo) => {
     await quirkyPage.evaluate(() => {
@@ -44,24 +45,40 @@ test.describe('Mercury memory and skills settings', () => {
 
     await requireMercuryChoice(quirkyPage)
     const engine = quirkyPage.locator('#avatar-engine')
+    const chooseMercury = async () => {
+      await engine.click()
+      await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
+      await quirkyPage
+        .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
+        .getByRole('button', { name: 'Switch to Mercury' })
+        .click()
+      await expect(engine).toContainText('Mercury', { timeout: 15_000 })
+    }
+    await chooseMercury()
+    await giveAvatarKeyAndConsent(quirkyPage)
+    // the panel asks once when it appears; choose Mercury again so it asks the now-startable owner
     await engine.click()
-    await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-    const preview = quirkyPage.getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    await preview.getByRole('button', { name: 'Switch to Mercury' }).click()
+    await quirkyPage.getByRole('option', { name: 'Claude' }).click()
+    await expect(profile.getByTestId('mercury-learning')).toHaveCount(0, { timeout: 15_000 })
+    await chooseMercury()
 
-    // no Mercury release is installed in CI, so Quirky can't ask an owner and claims nothing
     const learning = profile.getByTestId('mercury-learning')
-    await expect(learning).toBeVisible({ timeout: 15_000 })
-    await expect(learning.getByTestId('mercury-learning-down')).toHaveText(
-      "Mercury isn't running for this profile, so Quirky couldn't ask it.",
-      { timeout: 30_000 }
+    const features = learning.getByTestId('mercury-learning-features')
+    await expect(features).toBeVisible({ timeout: 120_000 })
+    await expect(learning.getByTestId('mercury-learning-down')).toHaveCount(0)
+    await expect(features.locator('[data-feature="notes"]')).toHaveAttribute(
+      'data-available',
+      'true'
     )
-    await expect(learning.getByTestId('mercury-learning-features')).toHaveCount(0)
-    await expect(learning.getByRole('switch')).toHaveCount(0)
-    await expect(learning.getByTestId('mercury-notes')).toHaveCount(0)
-    await expect(learning.getByTestId('mercury-skill-reviews')).toHaveCount(0)
+    // left out of the managed build, or run without a turn you sent, so nothing meters them
+    for (const feature of ['embedding', 'background-processing', 'skill-drafts']) {
+      await expect(features.locator(`[data-feature="${feature}"]`)).toHaveAttribute(
+        'data-available',
+        'false'
+      )
+    }
     await learning.scrollIntoViewIfNeeded()
-    await capture(quirkyPage, testInfo, 'mercury-learning-unavailable')
+    await capture(quirkyPage, testInfo, 'mercury-learning-signed-owner')
 
     await engine.click()
     await quirkyPage.getByRole('option', { name: 'Claude' }).click()

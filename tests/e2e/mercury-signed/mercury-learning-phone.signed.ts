@@ -51,7 +51,8 @@ test('a paired phone reaches note correction and skill history, restore and shar
       expect.arrayContaining([MERCURY_LEARNING_CAPABILITY, MERCURY_LEARNING_PHONE_CAPABILITY])
     )
 
-    // no Mercury release is installed in CI, so each call reaches the host and its owner can't answer
+    // the profile has no key or consent yet, so its owner can't start: each call reaches the host
+    // and is refused there
     const reached = [
       ['mercuryLearning.noteCorrect', correction],
       ['mercuryLearning.skillHistory', { target: avatar, name: 'deploy' }],

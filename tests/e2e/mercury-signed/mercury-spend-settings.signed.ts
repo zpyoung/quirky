@@ -6,6 +6,7 @@ import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
 import { requireMercuryChoice } from './signed-mercury-choice'
+import { giveAvatarKeyAndConsent } from './signed-migration-steps'
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
@@ -47,8 +48,10 @@ test.describe('Mercury spending settings', () => {
       .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
       .getByRole('button', { name: 'Switch to Mercury' })
       .click()
+    await giveAvatarKeyAndConsent(quirkyPage)
 
-    // no owner has connected, so nothing may spend on the profile's key and unattended work stays off
+    // with a key and consent the profile is ready, yet this release negotiates no hard budget, so
+    // nothing may spend on the key without a turn you sent and unattended work stays off
     const own = profile.locator('[data-testid^="mercury-spend-"]').first()
     await expect(own.getByTestId('mercury-spend-mode')).toContainText('may spend on your key yet', {
       timeout: 15_000

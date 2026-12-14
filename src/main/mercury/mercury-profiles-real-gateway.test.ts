@@ -1,9 +1,11 @@
-// Isolated Avatar and Bot profiles on a real Mercury owner: the combined build with all nine
-// refusals, which tests/tools/mercury-real-owner/fetch-qualified-gateway.sh checks by digest against
-// the pin CI names in MERCURY_REAL_GATEWAY_PIN, the real supervisor, owner process, profile service
-// and Messages relay, and a loopback Anthropic stand-in in place of api.anthropic.com. Only the
-// no-secret CI job sets MERCURY_REAL_GATEWAY; elsewhere this suite skips. No live or paid provider
-// is ever called, and the product never installs this build.
+// Isolated Avatar and Bot profiles on a real Mercury owner, the real supervisor, owner process,
+// profile service and Messages relay, and a loopback Anthropic stand-in in place of
+// api.anthropic.com. It runs on one of two builds. The signed lane (MERCURY_SIGNED_LANE=1) installs
+// the release this build pins through the product installer and launches it only after the
+// product's own signature, notarization and digest check. Otherwise it runs on the combined
+// unsigned build, which tests/tools/mercury-real-owner/fetch-qualified-gateway.sh checks by digest
+// against the pin CI names in MERCURY_REAL_GATEWAY_PIN, and skips where no job sets
+// MERCURY_REAL_GATEWAY. No live or paid provider is ever called.
 
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
@@ -19,6 +21,11 @@ import {
   FakeAnthropicMessages
 } from './__fixtures__/fake-anthropic-messages'
 import { PIN, testManifest } from './__fixtures__/mercury-real-gateway-inputs'
+import {
+  installSignedMercury,
+  SIGNED_EXPECTATIONS,
+  type SignedExpectations
+} from './__fixtures__/mercury-signed-install'
 import { emptyMercuryPolicyGrant } from './mercury-execution-policy'
 import { MercuryMessagesRelay, type MercuryProviderRoute } from './mercury-messages-relay'
 import { MercuryMigrationCoordinator } from './mercury-migration-coordinator'
@@ -30,7 +37,8 @@ import { MercuryProfileRegistry, type MercuryProfileSlot } from './mercury-profi
 import { MercuryProfileRefusedError, MercuryProfileService } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import type { MercuryRuntimeFeatures } from './mercury-runtime-capabilities'
-import { MercuryRuntimeManager } from './mercury-runtime-manager'
+import { verifyMercuryRelease } from './mercury-managed-runtime'
+import { MercuryRuntimeManager, type MercuryRuntimeManagerDeps } from './mercury-runtime-manager'
 import { missingMercuryRefusals, type MercuryManifest } from './mercury-runtime-release'
 import { MercurySessionService } from './mercury-session-service'
 import { countUnsettledAdmissions } from './mercury-session-store'
@@ -42,8 +50,10 @@ const BINARY = process.env.MERCURY_REAL_GATEWAY ?? ''
 /** Set only by mercury-signed-qualification.yml: the suite must then run on the signed release the
  *  product installer verified, and fails rather than skip or fall back to a pin file. */
 const SIGNED_LANE = process.env.MERCURY_SIGNED_LANE === '1'
+/** What the owner must prove: Quirky's own requirements of a signed build, or the pin's. */
+const EXPECT: SignedExpectations = SIGNED_LANE ? SIGNED_EXPECTATIONS : PIN.expect
 /** Only an owner that negotiates spend grants runs the cases that need one. */
-const METERED = PIN.expect.runtimeCapabilities.includes('quirky-spend-grant-v1')
+const METERED = EXPECT.runtimeCapabilities.includes('quirky-spend-grant-v1')
 const run = `${Date.now()}`
 const keyFor = (name: string) =>
   `sk-ant-api03-${name}-${createHash('sha256')
@@ -142,7 +152,7 @@ async function everyFile(dir: string): Promise<{ path: string; text: string }[]>
 }
 
 describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin'))(
-  `isolated Mercury profiles on the real ${PIN.generation} gateway`,
+  `isolated Mercury profiles on the real ${SIGNED_LANE ? 'signed' : PIN.generation} gateway`,
   () => {
     const upstream = new FakeAnthropicMessages()
     const owners: MercuryOwnerProcess[] = []
@@ -175,32 +185,63 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
     let ledger: MercurySpendLedger
     let registry: MercuryProfileRegistry
     let pinned: MercuryManifest
+    let releaseTag = ''
 
     beforeAll(async () => {
-      if (SIGNED_LANE) {
-        throw new Error(
-          'the signed lane runs on installSignedMercury from #1020, which this commit lacks'
-        )
-      }
-      expect(await sha256(BINARY)).toBe(PIN.binary.sha256)
-      pinned = await testManifest(BINARY)
-      // only a build that refuses all nine capabilities may reach the manager
-      expect(missingMercuryRefusals(pinned.unsupportedCapabilities)).toEqual([])
-      expect(PIN.expect.managerLifecycle).toBe(true)
       for (const method of ['warn', 'error', 'info', 'log'] as const) {
         vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
           diagnostics.push(args.map(String).join(' '))
         })
       }
-      await upstream.listen()
       // a short root keeps each owner's control socket path bindable
       root = await mkdtemp('/private/tmp/mqp-')
       mercuryRoot = join(root, 'mercury')
       workspace = join(root, 'workspace')
       await mkdir(workspace)
-      const release = join(root, 'release', pinned.version)
-      await mkdir(release, { recursive: true })
-      await symlink(BINARY, join(release, pinned.binary.path))
+      let release: Pick<
+        MercuryRuntimeManagerDeps,
+        'host' | 'pinnedManifest' | 'installedRelease' | 'releaseFolder' | 'verifyLaunch'
+      >
+      if (SIGNED_LANE) {
+        // the binary under the scan-skipped release folder, put there by the product installer
+        const install = await installSignedMercury(
+          join(root, 'release'),
+          AbortSignal.timeout(10 * 60_000)
+        )
+        pinned = install.manifest
+        releaseTag = install.tag
+        release = {
+          ...install.source,
+          verifyLaunch: (folder, manifest, signal) =>
+            verifyMercuryRelease(folder, manifest, 'launch', signal)
+        }
+      } else {
+        expect(await sha256(BINARY)).toBe(PIN.binary.sha256)
+        pinned = await testManifest(BINARY)
+        releaseTag = `mercury-v${pinned.version}`
+        const folder = join(root, 'release', pinned.version)
+        await mkdir(folder, { recursive: true })
+        await symlink(BINARY, join(folder, pinned.binary.path))
+        release = {
+          host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
+          pinnedManifest: () => pinned,
+          installedRelease: () => ({ folder, version: pinned.version, current: true }),
+          releaseFolder: () => folder,
+          // the unsigned build is held to its digest; signature checks need the signed lane
+          verifyLaunch: async (launchFolder, expected) => {
+            if (
+              (await sha256(join(launchFolder, expected.binary.path))) !== expected.binary.sha256
+            ) {
+              throw new Error('the pinned Mercury test build changed')
+            }
+          }
+        }
+      }
+      // only a build that refuses all nine capabilities may reach the manager
+      expect(missingMercuryRefusals(pinned.unsupportedCapabilities)).toEqual(EXPECT.missingRefusals)
+      expect(EXPECT.missingRefusals).toEqual([])
+      expect(EXPECT.managerLifecycle).toBe(true)
+      await upstream.listen()
       registry = new MercuryProfileRegistry(mercuryRoot)
       const credentials = new MercuryProviderCredentials(mercuryRoot, () => sealing)
       // on disk under the scanned root, so no grant or key it holds escapes the secret scan
@@ -215,16 +256,7 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
       })
       manager = new MercuryRuntimeManager({
         mercuryRoot,
-        host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
-        pinnedManifest: () => pinned,
-        installedRelease: () => ({ folder: release, version: pinned.version, current: true }),
-        releaseFolder: () => release,
-        // protocol tests pin the unsigned build by digest; signed verification is the product's
-        verifyLaunch: async (folder, expected) => {
-          if ((await sha256(join(folder, expected.binary.path))) !== expected.binary.sha256) {
-            throw new Error('the pinned Mercury test build changed')
-          }
-        },
+        ...release,
         startOwner: async (launch) => {
           const owner = await MercuryOwnerProcess.start(launch)
           owners.push(owner)
@@ -262,7 +294,7 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
         conversationCount: () => 0,
         dataPaths: (ref) => mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref))
       })
-    }, 120_000)
+    }, 15 * 60_000)
 
     afterAll(async () => {
       await sessions?.shutdown()
@@ -367,7 +399,7 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
       ).toMatchObject({ model: 'claude-sonnet-5-5', stream: true })
       expect(chat.admissions().at(-1)?.state).toBe('terminal')
       // the profile's session ran over the capabilities the owner's readiness proof negotiated
-      expect(runtimes[0]?.capabilities).toEqual(PIN.expect.runtimeCapabilities)
+      expect(runtimes[0]?.capabilities).toEqual(EXPECT.runtimeCapabilities)
       expect(runtimes[0]?.ignored).toEqual([])
       expect(
         chat
@@ -665,8 +697,8 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
       const migrating = bot('bot-migrate')
       await service.setCredential(migrating, KEYS.migrate)
       service.setConsent(migrating, MERCURY_API_CONSENT_REVISION, true)
-      // the release this suite pins by digest, approved only inside this coordinator
-      const tag = `mercury-v${pinned.version}`
+      // the release this suite runs on, approved only inside this coordinator
+      const tag = releaseTag
       const migration = new MercuryMigrationCoordinator({
         journal: new MercuryMigrationJournal(join(root, 'migration')),
         registry,

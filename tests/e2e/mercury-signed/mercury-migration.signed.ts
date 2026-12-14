@@ -7,10 +7,14 @@ import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args
 import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_QUALIFIED_RELEASE } from '../../../src/main/mercury/mercury-qualified-release'
 import { requireMercuryChoice } from './signed-mercury-choice'
-import { call, capture, openAvatarSettings, rollBack } from './signed-migration-steps'
-
-// shaped like a key so the profile is ready; no turn is sent, so nothing reaches Anthropic
-const FAKE_KEY = 'sk-ant-api03-signed-qualification-000000000000'
+import {
+  call,
+  capture,
+  FAKE_KEY,
+  giveAvatarKeyAndConsent,
+  openAvatarSettings,
+  rollBack
+} from './signed-migration-steps'
 const EARLIER_BOT = {
   name: 'Earlier bot',
   instructions: 'Made by the earlier release.',
@@ -39,13 +43,7 @@ async function migrateAndRollBack(
     .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
     .getByRole('button', { name: 'Switch to Mercury' })
     .click()
-  const profile = page.getByTestId('mercury-profile-avatar')
-  await profile.getByLabel('Anthropic API key').fill(FAKE_KEY)
-  await profile.getByRole('button', { name: 'Save' }).click()
-  await profile.getByRole('switch', { name: 'Allow API charges' }).click()
-  await expect(profile.getByTestId('mercury-profile-readiness')).toContainText('Ready', {
-    timeout: 30_000
-  })
+  await giveAvatarKeyAndConsent(page)
   await capture(page, testInfo, `mercury-signed-${scenario}-avatar-ready`)
 
   await rollBack(page)
