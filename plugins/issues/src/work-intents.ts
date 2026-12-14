@@ -298,6 +298,11 @@ export async function runWorkCommand(
       result = { operationId, status: 'refused' }
     } else if (pluginKey === 'quirky.pipelines') {
       const receipt = pipelineOutcome.parse(response.result)
+      // The Pipeline start handler can catch an error after creating a run.
+      // Only its operation lookup can resolve this ambiguous dispatch.
+      if (prepared.dispatch && receipt.status === 'refused' && receipt.reason === 'start_failed') {
+        return { ...describe(read()), reason: 'outcome_unknown' }
+      }
       if (receipt.status === 'refused') {
         refusal = receipt.reason
       }

@@ -38,6 +38,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "issues-automation-history",
+      "sourceSha": "cb33718190bc7a0eb52f4b7740b146bd7b07abc9",
+      "runId": 49400791004,
+      "specs": [
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/issue-tools.spec.ts",
+        "tests/e2e/paired-issues.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-profile-recovery",
       "sourceSha": "0cb3e40c16001a4695dd8298716085701afabf0d",
       "runId": 49304354496,
@@ -391,6 +402,17 @@
         "tests/e2e/issues-plugin.spec.ts",
         "tests/e2e/paired-issues.spec.ts",
         "tests/e2e/plugin-panel-shortcuts.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-project-settings",
+      "sourceSha": "b2546dd6e130e8330e196c47d38b9e07c5a351dd",
+      "runId": 49394145886,
+      "specs": [
+        "tests/e2e/issue-project-settings.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/settings-display-name-ime.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }

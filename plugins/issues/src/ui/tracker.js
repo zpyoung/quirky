@@ -41,6 +41,11 @@ for (const node of [main, scope, nav, view]) {
 }
 refresh.title = t(refresh.title)
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
+const historyPages = (saved) => ({
+  runs: Array.isArray(saved?.runs) ? saved.runs : [],
+  events: Array.isArray(saved?.events) ? saved.events : [],
+  notices: Array.isArray(saved?.notices) ? saved.notices : []
+})
 const state = {
   key: null,
   board: false,
@@ -49,6 +54,7 @@ const state = {
   filters: {},
   pages: [],
   decisionPages: [],
+  history: historyPages(),
   drafts: {}
 }
 let session
@@ -116,6 +122,7 @@ function followNavigation() {
   if (projectKey && (state.key !== projectKey || projectKey.startsWith('group:'))) {
     navigation = undefined
     selectProject(projectKey)
+    state.page = page
     perform(load)
     return
   }
@@ -145,7 +152,7 @@ function go(page, id = '') {
 }
 function save(name, input, page, id = '') {
   return perform(async () => {
-    await call(name, input)
+    const result = await call(name, input)
     if (name === 'decision.create') {
       state.decisionPages = []
     }
@@ -153,6 +160,14 @@ function save(name, input, page, id = '') {
       delete state.drafts[draftKey()]
     }
     await render(page ?? state.page, page ? id : state.id)
+    if (name === 'configure') {
+      message(
+        t('Saved {prefix} with a stale threshold of {days} days.', {
+          prefix: result.prefix,
+          days: result.staleDays
+        })
+      )
+    }
   })
 }
 const open = (id) => go('Detail', id)
@@ -317,7 +332,7 @@ const pages = {
   Settings: settings,
   Workflows: workflows,
   Rule: rule,
-  Runs: runs,
+  Runs: (ctx) => runs(ctx, state.history),
   Run: runDetail,
   Reviews: approvalQueue
 }
@@ -380,7 +395,8 @@ function selectProject(key) {
     id: '',
     filters: {},
     pages: [],
-    decisionPages: []
+    decisionPages: [],
+    history: historyPages()
   })
 }
 async function load() {
@@ -512,6 +528,8 @@ document.addEventListener('keydown', (event) => {
 onPanelSlot(({ slotId, projectKey, groupId }) => {
   if (slotId === 'issues.settings') {
     navigation = { page: 'Settings' }
+  } else if (slotId === 'issues.projectSettings' && projectKey) {
+    navigation = { page: 'Settings', projectKey }
   } else if (slotId === 'issues.group' && groupId) {
     navigation = { page: 'Issues', projectKey: `group:${groupId}` }
   } else if (
@@ -546,6 +564,7 @@ registerView(
         filters: value.filters,
         pages: value.pages,
         decisionPages: Array.isArray(value.decisionPages) ? value.decisionPages : [],
+        history: historyPages(value.history),
         drafts: value.drafts ?? {}
       })
       return perform(load)

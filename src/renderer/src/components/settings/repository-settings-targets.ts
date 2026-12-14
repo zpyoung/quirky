@@ -18,7 +18,3 @@ export function getRepositorySourceControlAiActionRecipeSectionId(
 ): string {
   return `repo-${repoId}-source-control-ai-${actionId}`
 }
-
-export function getRepositoryIssuesSectionId(repoId: string): string {
-  return `repo-${repoId}-issues`
-}
