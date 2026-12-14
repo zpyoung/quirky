@@ -19,9 +19,7 @@ function projectFor(catalog: ProjectIdentities, { repoId, worktreeId }: Observat
   const owners = catalog.projects.filter(
     (p) => p.sourceRepoIds.includes(repoId) && (!tree.projectId || tree.projectId === p.id)
   )
-  if (owners.length === 1) {
-    return `project:${owners[0]!.id}`
-  }
+  return owners.length === 1 ? `project:${owners[0]!.id}` : undefined
 }
 
 export class ScopedPullRequests {
