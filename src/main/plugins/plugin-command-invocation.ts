@@ -79,7 +79,19 @@ export function scopedToolCaller(
     }
     return
   }
-  const { projectKey } = toolRequest.parse(args)
+  const request = toolRequest.parse(args)
+  const { projectKey } = request
+  if (caller?.kind === 'avatar') {
+    const names = plugin.manifest.contributes.avatarActions
+    if (
+      !names ||
+      !plugin.projectScopes?.includes(projectKey) ||
+      (request.method === 'call' && !names.includes(request.name))
+    ) {
+      throw new Error('scope_denied')
+    }
+    return { ...caller, projectKeys: [projectKey] }
+  }
   if (
     !caller ||
     !['desktop', 'local-cli', 'paired-device'].includes(caller.kind) ||
@@ -141,6 +153,19 @@ export async function invokePluginCommand(
       if (source) {
         scoped.source = source
       }
+    }
+  }
+  if (scoped?.kind === 'avatar') {
+    // Activation can overlap a reload, revoked consent or a change in project grants.
+    const current = enabled()
+    if (
+      !current ||
+      !plugin.generation ||
+      current.generation !== plugin.generation ||
+      current.consentFingerprint !== plugin.consentFingerprint ||
+      !scopedToolCaller(current, commandId, args, caller)
+    ) {
+      throw new Error('scope_denied')
     }
   }
   const result =

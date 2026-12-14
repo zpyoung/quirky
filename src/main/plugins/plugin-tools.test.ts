@@ -1,7 +1,8 @@
+import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
 import { PluginCommandRegistry } from './plugin-command-registry'
 import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
-import { toolCatalog } from '../../shared/plugins/plugin-tools'
+import { toolCatalog, toolRequest } from '../../shared/plugins/plugin-tools'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { approvedCatalog } from './plugin-project-scopes'
 import {
@@ -254,4 +255,89 @@ it('binds a tool call to a verified live session in its approved project', async
     })
   ).rejects.toThrow('scope_denied')
   expect(invokeCommand).toHaveBeenCalledTimes(3)
+})
+
+it('shares only declared Avatar actions, scoped to the selected project and the reviewed generation', async () => {
+  const declaration = {
+    ...notebook,
+    requires: { ...notebook.requires, avatarActions: 1 },
+    contributes: { ...notebook.contributes, avatarActions: ['append'] }
+  }
+  expect(
+    pluginManifestSchema.safeParse({ ...declaration, requires: notebook.requires }).success
+  ).toBe(false)
+  const generation = '84966870-f316-4cc3-8cc1-38dfb17c8246'
+  const current = { ...plugin, generation, manifest: pluginManifestSchema.parse(declaration) }
+  const invoke = vi.fn(async (_id: string, args: unknown, _caller?: PluginInvocation) =>
+    toolRequest.parse(args).method === 'list'
+      ? {
+          skill: { name: 'notes', instructions: 'Edit a note.' },
+          tools: ['append', 'erase'].map((name) => ({
+            name,
+            description: name,
+            inputSchema: { type: 'object', properties: {} }
+          }))
+        }
+      : { ok: true, value: 'added' }
+  )
+  let revoked = false
+  let enabled = true
+  const controller = {
+    ensure: async () => {
+      if (revoked) {
+        current.projectScopes = ['project:a']
+      }
+      return {
+        commands: ['catalog'],
+        invokeCommand: invoke,
+        deliverEvent: vi.fn(),
+        lastActivityAt: () => 0,
+        inFlightCount: () => 0,
+        dispose: async () => {},
+        kill: vi.fn(),
+        onExit: vi.fn()
+      }
+    }
+  }
+  const host: Parameters<typeof listAvatarActions>[0] = {
+    options: { projectId: 'folder:b' },
+    whenReady: async () => {},
+    getDiscovered: () => [current],
+    findValidPlugin: (key) => (key === plugin.pluginKey ? current : null),
+    activationState: () => (enabled ? 'approved' : 'disabled'),
+    invokeCommand: (key, id, input, caller) =>
+      invokePluginCommand(controller, () => (enabled ? current : null), key, id, input, caller)
+  }
+  const params = {
+    pluginKey: plugin.pluginKey,
+    projectKey: request.projectKey,
+    generation,
+    name: request.name,
+    version: 1 as const,
+    input: request.input
+  }
+  const actions = await listAvatarActions(host, 'private-session')
+  expect(actions.map((action) => action.name)).toEqual(['append'])
+  expect(actions[0]).toMatchObject({ generation, projectKey: 'folder:b', version: 1 })
+  await expect(runAvatarAction(host, 'private-session', params)).resolves.toEqual({
+    ok: true,
+    value: 'added'
+  })
+  expect(invoke.mock.calls[1][2]).toEqual({
+    kind: 'avatar',
+    subject: expect.stringMatching(/^[a-f0-9]{64}$/),
+    projectKeys: ['folder:b']
+  })
+  for (const change of [{ name: 'erase' }, { projectKey: 'project:a' }, { generation: 'old' }]) {
+    await expect(
+      runAvatarAction(host, 'private-session', { ...params, ...change })
+    ).rejects.toThrow('scope_denied')
+  }
+  enabled = false
+  expect(await listAvatarActions(host, 'private-session')).toEqual([])
+  await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')
+  enabled = true
+  revoked = true
+  await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')
+  expect(invoke).toHaveBeenCalledTimes(2)
 })

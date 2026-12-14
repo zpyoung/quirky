@@ -20,6 +20,7 @@
     "jobs": 1,
     "schedules": 1,
     "tools": 1,
+    "avatarActions": 1,
     "projectAlerts": 1,
     "toolSource": 1,
     "panels.project": 1,
@@ -555,6 +556,7 @@
       }
     ],
     "tools": "tools",
+    "avatarActions": ["create", "update", "comment"],
     "panels": [
       {
         "id": "tracker",

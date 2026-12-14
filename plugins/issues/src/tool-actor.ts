@@ -7,6 +7,14 @@ export function toolActor(caller: Invocation, catalog: ProjectCatalog): IssueAct
   if (caller.kind === 'desktop' || caller.kind === 'paired-device') {
     return { kind: 'human' }
   }
+  if (caller.kind === 'avatar') {
+    return {
+      kind: 'agent',
+      tool: 'avatar',
+      model: null,
+      session: { agentSessionId: caller.subject }
+    }
+  }
   const { source } = caller
   if (!source) {
     return { kind: 'unknown-agent' }

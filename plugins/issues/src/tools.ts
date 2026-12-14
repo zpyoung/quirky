@@ -51,7 +51,7 @@ const definitions: [string, string, z.ZodObject][] = [
   ['workflow.runs.get', 'Inspect one automation run.', w.IssueWorkflowRunsGetParamsSchema]
 ]
 
-const tools = definitions.map(([id, description, schema]) => {
+function buildTool([id, description, schema]: (typeof definitions)[number]) {
   const { target, projectKey, ...rest } = schema.shape
   const input = z.strictObject(rest)
   const { $schema: _, ...json } = z.toJSONSchema(input, { io: 'input' })
@@ -66,7 +66,21 @@ const tools = definitions.map(([id, description, schema]) => {
       inputSchema: { ...json, properties: json.properties ?? {} }
     }
   }
-})
+}
+
+const tools = definitions.map(buildTool)
+const avatarTools = definitions
+  .filter(([id]) => ['create', 'update', 'comment'].includes(id))
+  .map(([id, description, schema]) => {
+    if (id === 'update') {
+      return buildTool([id, description, p.IssueUpdateInputSchema.required({ ifRevision: true })])
+    }
+    if (id === 'create') {
+      return buildTool([id, description, p.IssueCreateInputSchema.omit({ notDuplicate: true })])
+    }
+    return buildTool([id, description, schema])
+  })
+
 const request = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('list'), projectKey: z.string() }),
   z.strictObject({
@@ -83,18 +97,20 @@ export function runTool(
   run: (id: string, input: unknown) => Promise<unknown>
 ) {
   const params = request.parse(raw)
+  const avatar = caller?.kind === 'avatar' && /^[0-9a-f]{64}$/.test(caller.subject)
+  const available = avatar ? avatarTools : tools
   if (
     !caller ||
-    !['local-cli', 'desktop', 'paired-device'].includes(caller.kind) ||
+    (!avatar && !['local-cli', 'desktop', 'paired-device'].includes(caller.kind)) ||
     caller.projectKeys.length !== 1 ||
     caller.projectKeys[0] !== params.projectKey
   ) {
     throw new Error('scope_denied')
   }
   if (params.method === 'list') {
-    return { skill: { name: 'issues', instructions }, tools: tools.map((tool) => tool.info) }
+    return { skill: { name: 'issues', instructions }, tools: available.map((tool) => tool.info) }
   }
-  const tool = tools.find((t) => t.info.name === params.name)
+  const tool = available.find((t) => t.info.name === params.name)
   if (!tool) {
     throw new Error('scope_denied')
   }
