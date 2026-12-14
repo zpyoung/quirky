@@ -395,11 +395,15 @@ describe.runIf(process.env.MERCURY_SIGNED_LANE === '1')('the signed Mercury rele
 
       const [avatar, raced] = await Promise.all([manager.acquire(AVATAR), manager.acquire(AVATAR)])
       expect(raced.instanceId).toBe(avatar.instanceId)
+      // active profiles hold work open, since idle reclaim waits on holds rather than leases
+      const settleAvatar = avatar.hold('resource measurement')
       const readyMs: number[] = []
       const botLeases: MercuryOwnerLease[] = []
       for (const ref of bots) {
         const started = performance.now()
-        botLeases.push(await manager.acquire(ref))
+        const lease = await manager.acquire(ref)
+        lease.hold('resource measurement')
+        botLeases.push(lease)
         readyMs.push(performance.now() - started)
       }
       const pids = await gatewayPids(mercuryRoot)
@@ -427,6 +431,7 @@ describe.runIf(process.env.MERCURY_SIGNED_LANE === '1')('the signed Mercury rele
         true
       )
       expect(await gatewayPids(dataDir(AVATAR))).toHaveLength(1)
+      settleAvatar()
       avatar.release()
       raced.release()
       await manager.shutdown()
