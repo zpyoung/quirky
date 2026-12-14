@@ -1,0 +1,102 @@
+import type { Context } from '@quirky/plugin-sdk'
+import { z } from 'zod'
+import { projectIdentityFor, groupMemberKeys, resolveProjectKey } from './issue-project-resolution'
+import { receipt } from './profile.mjs'
+import { runTool } from './tools'
+
+export async function panelProjects(context: Context) {
+  const caller = context.invocation
+  if (!caller || !['desktop', 'paired-device'].includes(caller.kind)) {
+    throw new Error('scope_denied')
+  }
+  const catalog = await context.projects.catalog()
+  const keys = catalog.approved.filter((key) => caller.projectKeys.includes(key))
+  if (!keys.length) {
+    throw new Error('scope_denied')
+  }
+  const projects = keys.map((key) => {
+    const identity = projectIdentityFor(key, catalog)
+    const groups = catalog.groups
+      .filter((g) => groupMemberKeys(g.id, catalog).includes(key))
+      .map((g) => g.name)
+    const workspaces =
+      key.startsWith('folder:') && identity
+        ? [key]
+        : catalog.worktrees.flatMap((tree) => {
+            const workspace = `worktree:${tree.id}`
+            try {
+              return resolveProjectKey({ workspace }, catalog) === key ? [workspace] : []
+            } catch {
+              return []
+            }
+          })
+    return { key, name: identity?.displayName ?? key, detached: !identity, workspaces, groups }
+  })
+  const { path } = await context.profile.directory()
+  return { owner: caller.kind === 'desktop', ready: !!receipt(path), projects }
+}
+
+const action = z.strictObject({
+  projectKey: z.string().min(1),
+  name: z.string().min(1),
+  input: z.record(z.string(), z.json())
+})
+const ownerProject = new Set([
+  'configure',
+  'approval.list',
+  'approval.decide',
+  'pipeline.list',
+  'start.plan',
+  'start.approve',
+  'start.pending'
+])
+const ownerRule = new Set([
+  'workflow.save',
+  'workflow.setEnabled',
+  'workflow.review',
+  'workflow.archive',
+  'workflow.restore',
+  'workflow.reorder',
+  'workflow.restoreFile',
+  'workflow.runs.start',
+  'workflow.runs.approve',
+  'workflow.runs.dismiss',
+  'workflow.runs.release',
+  'workflow.runs.continue',
+  'workflow.runs.retry',
+  'workflow.runs.cancel'
+])
+export async function panelAction(
+  context: Context,
+  args: unknown,
+  run: (id: string, input: unknown) => Promise<unknown>
+) {
+  const caller = context.invocation
+  const { projectKey, name, input } = action.parse(args)
+  if (
+    !caller ||
+    caller.projectKeys.length !== 1 ||
+    caller.projectKeys[0] !== projectKey ||
+    !['desktop', 'paired-device'].includes(caller.kind) ||
+    Object.hasOwn(input, 'target') ||
+    Object.hasOwn(input, 'projectKey')
+  ) {
+    throw new Error('scope_denied')
+  }
+  if (name === 'notices' || name === 'inbox') {
+    return run(name, { ...input, projectKey })
+  }
+  if (caller.kind === 'desktop') {
+    if (ownerProject.has(name)) {
+      return run(name, { ...input, projectKey })
+    }
+    if (ownerRule.has(name)) {
+      return run(name, { ...input, target: { project: projectKey } })
+    }
+  }
+  return runTool(
+    caller,
+    { method: 'call', projectKey, name: name.replaceAll('.', '_'), input },
+    run
+  )
+}

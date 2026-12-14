@@ -1,3 +1,4 @@
+import { declaredId } from './workflow-revisions'
 import { IssuesError } from '../issues-error'
 import type { CapSummary, WorkflowDetail } from './workflow-run-types'
 import type { WorkflowProblem } from './workflow-types'
@@ -146,7 +147,7 @@ export const ruleCommands = [
         problems: await draftProblems(
           host.engine,
           projectKey,
-          params.workflow ?? DRAFT_SLUG,
+          params.workflow ?? declaredId(params.yaml) ?? DRAFT_SLUG,
           params.yaml
         )
       }
@@ -172,7 +173,14 @@ export const ruleCommands = [
       const byUser = isPersonCall(ctx)
       await host.service.getSettings(projectKey)
       return host.engine.revisions.saveWorkflow(
-        { projectKey, slug, yaml: params.yaml, source: byUser ? 'editor' : 'cli', byUser },
+        {
+          projectKey,
+          slug,
+          yaml: params.yaml,
+          ifRevision: params.ifRevision,
+          source: byUser ? 'editor' : 'cli',
+          byUser
+        },
         actor
       )
     }

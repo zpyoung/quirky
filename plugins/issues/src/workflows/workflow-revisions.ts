@@ -66,7 +66,7 @@ type Saved =
   | { uid: string; status: 'proposed'; proposedRev: number }
 
 /** The `id` the file declares, which must equal its slug; null when it declares none. */
-function declaredId(yaml: string): string | null {
+export function declaredId(yaml: string): string | null {
   try {
     const raw: unknown = parseYaml(yaml)
     return typeof raw === 'object' && raw !== null && 'id' in raw && typeof raw.id === 'string'
@@ -280,11 +280,13 @@ export class WorkflowRevisions {
     },
     actor: IssueActor
   ): SaveWorkflowResult {
-    const db = this.ctx.store.connection()
     const slug = input.slug ?? declaredId(input.yaml) ?? this.slugFor(input.projectKey, input.yaml)
-    const existing = readWorkflowBySlug(db, input.projectKey, slug)
     const definition = this.parseAndValidate(input.projectKey, slug, input.yaml)
     const saved = writeTx(this.ctx, SYSTEM_ORIGIN, (scope, fx): Saved => {
+      const existing = readWorkflowBySlug(scope.db, input.projectKey, slug)
+      if (!existing && input.ifRevision !== undefined && input.ifRevision !== 0) {
+        throw conflict('The workflow changed since you opened it', 'stale_revision')
+      }
       if (!existing) {
         return this.create(scope, fx, input, slug, definition, actor)
       }

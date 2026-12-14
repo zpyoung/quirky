@@ -107,6 +107,19 @@ test('packed setup and worker run independently across invocations and reloads',
   await assert.rejects(tools({ ...read, projectKey: 'project:p2' }), /scope_denied/)
   await assert.rejects(tools({ ...read, name: 'approval_decide' }), /scope_denied/)
   await assert.rejects(tools(read, { ...agent, invocation: undefined }), /scope_denied/)
+  const panel = (name, input = {}, from = phone) =>
+    invoke('panel.action', from, { name, projectKey: project, input })
+  assert.equal((await invoke('panel.projects', phone, {})).projects[0].workspaces[0], 'worktree:t1')
+  assert.equal((await panel('inbox', { text: 'stale', kind: ['bug'] })).value.items[0].id, 'QRK-1')
+  assert.equal((await panel('inbox', { text: 'stale', priority: ['high'] })).value.items.length, 0)
+  assert.equal((await panel('show', { id: 'QRK-1' })).value.issue.id, 'QRK-1')
+  await assert.rejects(panel('approval.list'), /scope_denied/)
+  await assert.rejects(panel('show', ref), /scope_denied/)
+  await assert.rejects(panel('inbox', {}, agent), /scope_denied/)
+  await assert.rejects(
+    invoke('panel.action', phone, { name: 'inbox', projectKey: 'folder:f', input: {} }),
+    /scope_denied/
+  )
   const authority = 'a'.repeat(64)
   const consumer = {
     ...context,
@@ -293,7 +306,11 @@ steps:
     issue_action: { comment: "Remember to check both tabs" }
     next: end
 `
-  const saved = await invoke('workflow.save', disabled, { target, workflow: 'annotate', yaml })
+  const validation = await invoke('workflow.validate', disabled, { target, yaml })
+  assert.deepEqual(validation.value.problems, [])
+  const createRule = () => invoke('workflow.save', disabled, { target, yaml, ifRevision: 0 })
+  const saved = await createRule()
+  assert.equal((await createRule()).code, 'conflict')
   assert.equal(saved.ok, true, JSON.stringify(saved))
   const enabled = await invoke('workflow.setEnabled', disabled, {
     target,
