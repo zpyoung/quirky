@@ -172,6 +172,18 @@
       "runId": 49334035497,
       "specs": ["tests/e2e/issues-plugin.spec.ts", "tests/e2e/packaged-issues.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-paged-decisions",
+      "sourceSha": "350d16826bf9ca8975fe2a189994db3b7f625f82",
+      "runId": 49347187875,
+      "specs": [
+        "tests/e2e/packaged-issues.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/issue-tools.spec.ts",
+        "tests/e2e/paired-issues.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
