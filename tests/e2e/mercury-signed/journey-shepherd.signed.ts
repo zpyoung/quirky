@@ -39,6 +39,7 @@ import {
   checkoutPr6,
   checksReport,
   expectedChecksVerdict,
+  hostCheckoutId,
   PR6,
   pr6MetadataHead,
   requirePr6Copy,
@@ -62,7 +63,7 @@ const state = newJourneyState()
 const shared: { pr6Dir: string; checkout: Pr6Checkout | null; ids: ShepherdJourneyIds } = {
   pr6Dir: '',
   checkout: null,
-  ids: { implementerBotId: '', reviewerBotId: '', shepherdBotId: '', checkoutPath: '' }
+  ids: { implementerBotId: '', reviewerBotId: '', shepherdBotId: '', checkoutWorktreeId: '' }
 }
 
 test.use({
@@ -70,7 +71,6 @@ test.use({
   quirkyAppExtraEnv: async ({}, provideFixture) => {
     shared.pr6Dir = requirePr6Copy()
     shared.checkout = checkoutPr6(shared.pr6Dir)
-    shared.ids.checkoutPath = shared.checkout.path
     scriptShepherdJourney(state.provider, () => shared.ids)
     await provideFixture(await journeyAppEnv(state))
     await state.provider.close()
@@ -128,7 +128,8 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     requireJourneyBuild()
     await waitForSessionReady(page)
     expect(pr6MetadataHead(shared.pr6Dir), 'PR #6 metadata names the pinned head').toBe(PR6.head)
-    await onboardRepo(page, checkout.path)
+    const repoId = await onboardRepo(page, checkout.path)
+    shared.ids.checkoutWorktreeId = await hostCheckoutId(page, repoId, checkout)
     await putAvatarOnMercury(page)
     await setSharedDayLimit(page, '5')
     // turning the avatar on sent its briefing as your turn; no bot has run yet

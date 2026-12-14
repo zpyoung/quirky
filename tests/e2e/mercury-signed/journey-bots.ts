@@ -89,7 +89,7 @@ export type ShepherdJourneyIds = {
   implementerBotId: string
   reviewerBotId: string
   shepherdBotId: string
-  checkoutPath: string
+  checkoutWorktreeId: string
 }
 
 /** The head a non-matching evidence call names, which the host must refuse. */
@@ -172,7 +172,7 @@ function implementerTurn(ids: ShepherdJourneyIds, typed: string, results: string
     return callTool(BOT_TOOLS.list, { args: { assignmentId } })
   }
   if (results.length === 1) {
-    return callTool(BOT_TOOLS.worktree, { args: { worktree: `path:${ids.checkoutPath}` } })
+    return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
   if (head === null) {
     return say(`The host reported no head for the checkout. ${quoted(results)}`)
@@ -237,7 +237,7 @@ function reviewerTurn(ids: ShepherdJourneyIds, typed: string, results: string[])
     return say(`There is no delivered head to review. ${quoted(results)}`)
   }
   if (results.length === 1) {
-    return callTool(BOT_TOOLS.worktree, { args: { worktree: `path:${ids.checkoutPath}` } })
+    return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
   const verdict = worktreeHead(results[1]) === head ? 'pass' : 'fail'
   const review = (commitSha: string) => ({
@@ -345,7 +345,7 @@ function shepherdWake(
     return say(`There is no delivered head to monitor. ${quoted(results)}`)
   }
   if (results.length === 1) {
-    return callTool(BOT_TOOLS.worktree, { args: { worktree: `path:${ids.checkoutPath}` } })
+    return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
   const verdict = worktreeHead(results[1]) === head ? 'pass' : 'fail'
   switch (results.length) {
@@ -402,7 +402,7 @@ function shepherdReport(
     return say(`There is no delivered head to judge. ${quoted(results)}`)
   }
   if (results.length === 1) {
-    return callTool(BOT_TOOLS.worktree, { args: { worktree: `path:${ids.checkoutPath}` } })
+    return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
   if (report.head !== head || worktreeHead(results[1]) !== head) {
     return say(`The report is for ${report.head}, not the delivered ${head}; nothing recorded.`)

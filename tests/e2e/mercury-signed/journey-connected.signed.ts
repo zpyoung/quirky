@@ -2,6 +2,8 @@
 // tests/playwright.config.ts, run by .github/workflows/mercury-signed-qualification.yml on the packaged
 // e2e app built with the journey's loopback Messages provider. The whole desktop and paired-phone
 // journey of #1007 item 2, except Shepherd evidence, which needs a PR the app can observe.
+import type { Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
 import { expect, test } from '../helpers/quirky-app'
 import { closeElectronAppForE2E } from '../helpers/electron-process-shutdown'
 import { createDesktopMobilePairingOffer } from '../helpers/paired-electron-client'
@@ -84,6 +86,20 @@ const EDITED_NAME = 'Triage, reviewed'
 const SKILL = 'journey-triage'
 const DRAFTED = 'Label each new issue.'
 const REFINED = 'Label each new issue, then ask for repro steps.'
+
+/** The avatar's skill reviews as the host lists them, in the order Settings shows them. */
+async function skillReviews(page: Page): Promise<{ id: string; status: string; stale: boolean }[]> {
+  return z
+    .object({
+      reviews: z.array(z.object({ id: z.string(), status: z.string(), stale: z.boolean() }))
+    })
+    .parse(await call(page, 'mercuryLearning.skillReviews', { target: { role: 'avatar' } })).reviews
+}
+
+/** One review as the host records it, decided or not. */
+async function skillReview(page: Page, proposalId?: string): Promise<unknown> {
+  return call(page, 'mercuryLearning.skillReview', { target: { role: 'avatar' }, proposalId })
+}
 
 function skillMd(body: string): string {
   return `---\nname: ${SKILL}\ndescription: Triage a new issue\n---\n${body}\n`
@@ -406,30 +422,46 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       await openAvatarSettings(page)
       const reviews = avatar.getByTestId('mercury-skill-reviews')
       await reviews.scrollIntoViewIfNeeded()
-      const drafted = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Pending' })
-      await expect(drafted).toHaveCount(1, { timeout: 60_000 })
-      await drafted.getByRole('button', { name: 'Review' }).click()
+      const row = reviews.getByTestId('mercury-skill-review')
+      await expect(row).toHaveCount(1, { timeout: 60_000 })
+      const [draft] = await skillReviews(page)
+      expect(draft).toMatchObject({ status: 'pending', stale: false })
+      await row.getByRole('button', { name: 'Review' }).click()
       const dialog = page.getByRole('dialog', { name: new RegExp(`Review .*${SKILL}`) })
-      await expect(dialog.getByTestId('mercury-skill-change')).toContainText(DRAFTED)
+      const change = dialog.getByTestId('mercury-skill-change')
+      await expect(change).toContainText(DRAFTED)
       await dialog.getByRole('button', { name: 'Edit' }).click()
       await dialog.getByRole('textbox', { name: 'Edit SKILL.md' }).fill(skillMd(REFINED))
       await dialog.getByRole('button', { name: 'Propose as replacement' }).click()
-      // the replacement lands first; only then is a dialog still open closed, by Escape
-      const stale = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Stale' })
-      await expect(stale).toHaveCount(1, { timeout: 30_000 })
-      const replacement = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Pending' })
-      await expect(replacement).toHaveCount(1)
-      if (await dialog.isVisible()) {
-        await page.keyboard.press('Escape')
-        await expect(dialog).toBeHidden()
-      }
-      await replacement.getByRole('button', { name: 'Review' }).click()
-      const second = page.getByRole('dialog', { name: new RegExp(`Review .*${SKILL}`) })
-      await expect(second.getByTestId('mercury-skill-change')).toContainText(REFINED)
-      await second.getByRole('button', { name: 'Approve this revision' }).click()
-      await expect(
-        reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Approved' })
-      ).toHaveCount(1, { timeout: 30_000 })
+      await expect(dialog).toBeHidden()
+
+      // the draft stays pending, not stale, beside its replacement until that is approved
+      await expect(row).toHaveCount(2, { timeout: 30_000 })
+      const proposed = await skillReviews(page)
+      const replacement = proposed.find((review) => review.id !== draft?.id)
+      expect(proposed.find((review) => review.id === draft?.id)).toMatchObject({ stale: false })
+      expect(replacement).toMatchObject({ status: 'pending', stale: false })
+      const at = (id?: string) => row.nth(proposed.findIndex((review) => review.id === id))
+      await expect(row.filter({ hasText: 'Stale' })).toHaveCount(0)
+      await at(replacement?.id).getByRole('button', { name: 'Review' }).click()
+      await expect(change).toContainText(REFINED)
+      await expect(change).not.toContainText(DRAFTED)
+      await dialog.getByRole('button', { name: 'Approve this revision' }).click()
+      await expect(dialog).toBeHidden()
+      // the list holds only pending reviews, so a decided one leaves it
+      await expect(row).toHaveCount(1, { timeout: 30_000 })
+      expect(await skillReview(page, replacement?.id)).toMatchObject({ status: 'approved' })
+      await expect(row).toContainText('Stale')
+      expect(await skillReviews(page)).toEqual([
+        expect.objectContaining({ id: draft?.id, status: 'pending', stale: true })
+      ])
+      await row.getByRole('button', { name: 'Review' }).click()
+      await expect(change).toContainText(DRAFTED)
+      await expect(dialog.getByRole('button', { name: 'Approve this revision' })).toBeDisabled()
+      await dialog.getByRole('button', { name: 'Reject' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(row).toHaveCount(0, { timeout: 30_000 })
+      expect(await skillReview(page, draft?.id)).toMatchObject({ status: 'rejected' })
       await capture(page, testInfo, 'journey-skill-approved')
     })
 

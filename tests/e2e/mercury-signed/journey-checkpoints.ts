@@ -25,8 +25,9 @@ export function turnFacts(
 }
 
 /**
- * Waits up to `timeout` for `reached` to say true, failing at once on a provider problem or when
- * it names a reason it never will (an explicit refusal), and names the step and what `facts` saw.
+ * Waits up to `timeout` for `reached` to say true, failing at once on a provider problem, on any
+ * host tool that failed outright, or when `reached` names a reason it never will (an explicit
+ * refusal), and names the step and what `facts` saw.
  */
 export async function checkpoint(
   provider: JourneyMessagesProvider,
@@ -41,7 +42,7 @@ export async function checkpoint(
       expect
         .poll(
           async () => {
-            last.outcome = await reached()
+            last.outcome = toolFailed(provider) ? 'a host tool failed outright' : await reached()
             return last.outcome !== false
           },
           { timeout, intervals: [2_000], message: step }
@@ -54,6 +55,13 @@ export async function checkpoint(
   if (typeof last.outcome === 'string') {
     throw new Error(`${step}: ${last.outcome}; last seen ${JSON.stringify(await facts())}`)
   }
+}
+
+// no scripted call expects tool_failed: every refusal the journeys provoke carries its own code
+function toolFailed(provider: JourneyMessagesProvider): boolean {
+  return provider.requests.some((request) =>
+    resultCodes(request.toolResults).includes('tool_failed')
+  )
 }
 
 /** Whether each bot's own Mercury profile may take work you didn't send now, as the host says. */

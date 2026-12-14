@@ -3,10 +3,13 @@
 // validated against the runs pinned in journey-pr6-check-runs.json.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import type { Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
 import { expect } from '../helpers/quirky-app'
+import { call } from './signed-migration-steps'
 
 export const PR6 = {
   head: '1401959bc662d71c19935b879efb5516a327f434',
@@ -49,7 +52,8 @@ export type Pr6Checkout = {
  * empty directory and checked out detached, then verified against the PR's own file list.
  */
 export function checkoutPr6(pr6Dir: string): Pr6Checkout {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'quirky-journey-pr-6-'))
+  // the host knows a checkout by git's resolved path, which on macOS is under /private/var
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'quirky-journey-pr-6-')))
   expect(readdirSync(dir), 'the checkout starts in an empty directory').toEqual([])
   const git = (...args: string[]): string =>
     execFileSync('git', args, {
@@ -91,6 +95,38 @@ export function checkoutPr6(pr6Dir: string): Pr6Checkout {
     listed,
     dispose: () => rmSync(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * The host's own id for the onboarded checkout, the selector a bot names it by, once the host
+ * shows that id at the checkout's path and PR #6's pinned head.
+ */
+export async function hostCheckoutId(
+  page: Page,
+  repoId: string,
+  checkout: Pr6Checkout
+): Promise<string> {
+  const Listed = z.object({ worktrees: z.array(z.object({ id: z.string() })) })
+  let id = ''
+  await expect
+    .poll(
+      async () => {
+        const { worktrees } = Listed.parse(
+          await call(page, 'worktree.list', { repo: `id:${repoId}` })
+        )
+        id = worktrees.length === 1 ? (worktrees[0]?.id ?? '') : ''
+        return id
+      },
+      { timeout: 30_000, message: 'the host never listed the onboarded checkout alone' }
+    )
+    .not.toBe('')
+  const Shown = z.object({ worktree: z.looseObject({ path: z.string(), head: z.string() }) })
+  const { worktree } = Shown.parse(await call(page, 'worktree.show', { worktree: `id:${id}` }))
+  expect({ path: worktree.path, head: worktree.head }).toEqual({
+    path: checkout.path,
+    head: PR6.head
+  })
+  return id
 }
 
 /** A check run as the workflow's sanitized copy keeps it: no ids, and a job URL or null. */

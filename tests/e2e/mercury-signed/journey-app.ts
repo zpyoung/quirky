@@ -23,6 +23,7 @@ import {
 } from '../../../src/main/mercury/mercury-journey-provider'
 import { expect, type test } from '../helpers/quirky-app'
 import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args'
+import { closeElectronAppForE2E } from '../helpers/electron-process-shutdown'
 import { chatComposer, chatSendButton, chatStopButton } from '../helpers/native-chat-view'
 import type { PairedMobileClient } from '../helpers/paired-mobile-client'
 import {
@@ -536,9 +537,10 @@ export async function relaunch(
   if (!executablePath) {
     throw new Error('the journey relaunches only the packaged app')
   }
-  const exited = new Promise<void>((resolve) => app.process().once('exit', () => resolve()))
-  await app.close()
-  await exited
+  const proc = app.process()
+  // bounded, and keeps the profile and its daemons for the reopen
+  await closeElectronAppForE2E(app)
+  expect(proc.exitCode, 'the app quit on its own, not by a forced kill').toBe(0)
   const next = await _electron.launch({
     executablePath,
     args: [...getElectronIsolatedKeychainArgs(), '-ApplePersistenceIgnoreState', 'YES'],
