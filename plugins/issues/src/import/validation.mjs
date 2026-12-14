@@ -309,13 +309,15 @@ export function sealedChecksum(db, receipt) {
     for (const row of db
       .prepare(`SELECT rowid AS ordinal, * FROM "${name}" ORDER BY rowid`)
       .iterate()) {
-      hash.update(
-        JSON.stringify(
-          Object.values(row).map((value) =>
-            value instanceof Uint8Array ? createHash('sha256').update(value).digest('hex') : value
+      hash
+        .update(
+          JSON.stringify(
+            Object.values(row).map((value) =>
+              value instanceof Uint8Array ? createHash('sha256').update(value).digest('hex') : value
+            )
           )
-        ) + '\n'
-      )
+        )
+        .update('\n')
     }
   }
   return hash.digest('hex')

@@ -79,9 +79,9 @@ async function measure() {
     assert.equal(live.prepare('SELECT count(*) n FROM workflow_change_log').get().n, 0)
     const history = live.prepare('SELECT * FROM activity WHERE subject_uid=? ORDER BY at')
     for (let i = 0; i < issues; i++) {
-      const rows = history.all('i' + i)
+      const rows = history.all(`i${i}`)
       assert.equal(rows.length, 10)
-      assert.equal(rows[9].id, 'a' + (i + 9 * issues))
+      assert.equal(rows[9].id, `a${i + 9 * issues}`)
     }
     assert.equal(live.prepare('SELECT min(next_issue_seq) n FROM projects').get().n, 1001)
     transaction(live, () =>
@@ -117,7 +117,7 @@ try {
   const report = JSON.stringify(await measure())
   console.log(report)
   if (reportPath) {
-    writeFileSync(reportPath, report + '\n', { flag: 'wx' })
+    writeFileSync(reportPath, `${report}\n`, { flag: 'wx' })
   }
 } finally {
   rmSync(profile, { recursive: true, force: true })
