@@ -9,7 +9,6 @@
 // workflow fetched; it records checks only from that report. Each bot turn goes through the
 // product relay to the loopback provider on the fixture key; no worker agent is launched, and no
 // store is written here.
-import type { Page } from '@stablyai/playwright-test'
 import { BOT_TEMPLATES } from '../../../src/shared/bots/bot-templates'
 import type { BotAssignmentView } from '../../../src/shared/bots/bot-assignment-types'
 import { expect, test } from '../helpers/quirky-app'
@@ -50,6 +49,7 @@ import {
 import { journeyMarker } from './journey-messages-provider'
 import { toolAnswer } from './journey-tool-result'
 import { checkpoint, resultCodes, turnFacts, unattendedReady } from './journey-checkpoints'
+import { AssignmentPromptAnswerer, assignmentTree } from './journey-bot-prompts'
 import { call, capture } from './signed-migration-steps'
 
 const LEAD = 'Journey Lead'
@@ -77,27 +77,6 @@ test.use({
     shared.checkout.dispose()
   }
 })
-
-function viewsOf(listed: unknown): BotAssignmentView[] {
-  const assignments =
-    typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'assignments') : null
-  expect(Array.isArray(assignments), 'bots.assignments returned no list').toBe(true)
-  return Array.isArray(assignments) ? assignments : []
-}
-
-/** Every assignment the bots carry, as Settings reads them from the host. */
-async function assignmentTree(
-  page: Page,
-  botIds: string[]
-): Promise<Map<string, BotAssignmentView>> {
-  const tree = new Map<string, BotAssignmentView>()
-  for (const botId of botIds) {
-    for (const view of viewsOf(await call(page, 'bots.assignments', { botId }))) {
-      tree.set(view.assignmentId, view)
-    }
-  }
-  return tree
-}
 
 function created(result: unknown): string {
   const bot = typeof result === 'object' && result !== null ? Reflect.get(result, 'bot') : null
@@ -246,6 +225,23 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       expect(typeof id, 'bots.assign returned no assignment').toBe('string')
       return String(id)
     })
+  const scripted = (...tools: (keyof typeof BOT_TOOLS)[]) => new Set(tools.map((t) => BOT_TOOLS[t]))
+  const judge = scripted('list', 'worktree', 'evidence', 'result', 'complete')
+  const prompts = new AssignmentPromptAnswerer(
+    page,
+    [
+      { botId: ids.leadId, name: LEAD, tools: scripted('list', 'delegate') },
+      {
+        botId: ids.implementerBotId,
+        name: IMPLEMENTER,
+        tools: scripted('list', 'worktree', 'evidence', 'result')
+      },
+      { botId: ids.reviewerBotId, name: REVIEWER, tools: judge },
+      { botId: ids.shepherdBotId, name: SHEPHERD_TEMPLATE.name, tools: judge }
+    ],
+    rootId
+  )
+  const tended = prompts.tended
 
   await test.step('the lead opens its assignment, delegates the checkout, and the child exists', async () => {
     const lead = () => state.provider.forScenario(BOT_SCENARIOS.lead)
@@ -262,26 +258,27 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     await checkpoint(
       state.provider,
       'the lead was woken with its assignment',
-      () => opened().length > 0,
+      tended(() => opened().length > 0),
       facts
     )
     await checkpoint(
       state.provider,
       'the lead’s delegation was accepted',
-      () => {
+      tended(() => {
         // the delegate is the opening turn's first tool call, whichever of its turns answers it
         const firsts = opened().flatMap((turn) => resultCodes(turn.toolResults.slice(0, 1)))
         return firsts.includes('ok') || (firsts.find((code) => code !== 'ok') ?? false)
-      },
+      }),
       facts
     )
     await checkpoint(
       state.provider,
       'the delegated checkout exists under the lead’s assignment',
-      async () =>
+      tended(async () =>
         [...(await assignmentTree(page, botIds)).values()].some(
           (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
-        ),
+        )
+      ),
       facts
     )
   })
@@ -302,7 +299,7 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       await checkpoint(
         state.provider,
         'the Mercury bots judged the delivered head',
-        async () => {
+        tended(async () => {
           const tree = [...(await assignmentTree(page, botIds)).values()]
           found.implement = tree.find(
             (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
@@ -323,12 +320,15 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
             from(found.monitor) === 1 &&
             (found.monitor?.result ?? null) !== null
           )
-        },
+        }),
         () => ({
           implement: seen(found.implement),
           review: seen(found.review),
           monitor: seen(found.monitor),
-          turns: Object.values(BOT_SCENARIOS).map((scenario) => turnFacts(state.provider, scenario))
+          turns: Object.values(BOT_SCENARIOS).map((scenario) =>
+            turnFacts(state.provider, scenario)
+          ),
+          allowed: Object.fromEntries(prompts.answered)
         }),
         15 * 60_000
       )
@@ -441,6 +441,8 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       expect
         .poll(
           async () => {
+            await prompts.tend()
+            expect(prompts.refusal()).toBeNull()
             const tree = await assignmentTree(page, botIds)
             const monitor = tree.get(judged.monitor.assignmentId)
             const implement = tree.get(judged.implement.assignmentId)
