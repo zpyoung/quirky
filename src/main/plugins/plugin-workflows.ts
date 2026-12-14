@@ -40,7 +40,7 @@ type Active = {
   running: boolean
   abort: AbortController
 }
-type Dispatch = (
+export type WorkflowDispatch = (
   key: string,
   command: string,
   input: unknown,
@@ -54,7 +54,7 @@ export class PluginWorkflows {
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
-    private invoke: Dispatch,
+    private invoke: WorkflowDispatch,
     private approved: (plugin: ValidDiscoveredPlugin) => boolean,
     private event: (plugin: string, event: Completion) => Promise<void>,
     private readonly catalog?: () => Promise<ProjectIdentities>,
@@ -464,45 +464,4 @@ export class PluginWorkflows {
     }
     this.db.close()
   }
-}
-
-export function bindWorkflows(
-  options: PluginServiceOptions,
-  dispatch: Dispatch,
-  find: (key: string) => ValidDiscoveredPlugin | null,
-  approved: (plugin: ValidDiscoveredPlugin) => boolean,
-  ensure: PluginWorkerController['ensure']
-) {
-  const isLive = (plugin: ValidDiscoveredPlugin) =>
-    find(plugin.pluginKey)?.generation === plugin.generation && approved(plugin)
-  const deliver = async (key: string, event: Completion) => {
-    const current = find(key)
-    if (!current || !approved(current)) {
-      throw new Error('stale_generation')
-    }
-    const handle = await ensure(current)
-    if (!isLive(current)) {
-      throw new Error('stale_generation')
-    }
-    await new Promise<void>((resolve, reject) =>
-      handle.deliverEvent('agent.session.completed', event, (ok) =>
-        ok ? resolve() : reject(new Error('delivery_failed'))
-      )
-    )
-  }
-  return new PluginWorkflows(
-    options.profileDirectory ?? options.userDataPath,
-    options.workflows,
-    dispatch,
-    isLive,
-    deliver,
-    options.projectCatalog,
-    ensure,
-    options.subscribeToPullRequests,
-    options.inspectRepository,
-    options.dispatchProjectAlert,
-    options.botItems,
-    options.executionSnapshots,
-    options.agentUsage
-  )
 }

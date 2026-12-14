@@ -46,7 +46,7 @@ import { deliverPluginEvent } from './plugin-event-delivery'
 import { syncRunEvents, bindRunHistory } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
-import { bindWorkflows, type PluginWorkflows } from './plugin-workflows'
+import { bindWorkflows, type PluginWorkflows } from './plugin-workflows-binding'
 import { PluginGenerations } from './plugin-generation'
 import { PluginInstallationState } from './plugin-installation-state'
 
