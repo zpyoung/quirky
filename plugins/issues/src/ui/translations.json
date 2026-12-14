@@ -295,7 +295,12 @@
     "yellow": "amarillo",
     "{count} active": "En curso: {count}",
     "{count} held by pause": "En espera por la pausa: {count}",
-    "{count} matches today": "Coincidencias hoy: {count}"
+    "{count} matches today": "Coincidencias hoy: {count}",
+    "Fix a bug": "Corregir un error",
+    "Route to a workstream": "Enviar a un flujo de trabajo",
+    "Follow up after merge": "Hacer seguimiento tras la fusión",
+    "Start from scratch": "Empezar de cero",
+    "Could not refresh workflow status.": "No se pudo actualizar el estado de la automatización."
   },
   "fr": {
     " (detached)": " (détaché)",
@@ -593,7 +598,12 @@
     "yellow": "jaune",
     "{count} active": "En cours : {count}",
     "{count} held by pause": "En attente suite à la pause : {count}",
-    "{count} matches today": "Correspondances aujourd’hui : {count}"
+    "{count} matches today": "Correspondances aujourd’hui : {count}",
+    "Fix a bug": "Corriger un bug",
+    "Route to a workstream": "Envoyer à un chantier",
+    "Follow up after merge": "Assurer le suivi après fusion",
+    "Start from scratch": "Partir de zéro",
+    "Could not refresh workflow status.": "Impossible d’actualiser l’état du flux de travail."
   },
   "ja": {
     " (detached)": "（未接続）",
@@ -891,7 +901,12 @@
     "yellow": "黄",
     "{count} active": "実行中 {count} 件",
     "{count} held by pause": "一時停止により保留中 {count} 件",
-    "{count} matches today": "本日の一致 {count} 件"
+    "{count} matches today": "本日の一致 {count} 件",
+    "Fix a bug": "バグを修正",
+    "Route to a workstream": "ワークストリームに送る",
+    "Follow up after merge": "マージ後にフォローアップ",
+    "Start from scratch": "最初から作成",
+    "Could not refresh workflow status.": "ワークフローの状態を更新できませんでした。"
   },
   "ko": {
     " (detached)": " (분리됨)",
@@ -1189,7 +1204,12 @@
     "yellow": "노란색",
     "{count} active": "진행 중 {count}개",
     "{count} held by pause": "일시 중지로 보류된 항목 {count}개",
-    "{count} matches today": "오늘 일치 {count}건"
+    "{count} matches today": "오늘 일치 {count}건",
+    "Fix a bug": "버그 수정",
+    "Route to a workstream": "워크스트림으로 보내기",
+    "Follow up after merge": "병합 후 후속 작업",
+    "Start from scratch": "처음부터 시작",
+    "Could not refresh workflow status.": "워크플로 상태를 새로 고칠 수 없습니다."
   },
   "zh": {
     " (detached)": "（未连接）",
@@ -1487,6 +1507,11 @@
     "yellow": "黄色",
     "{count} active": "运行中 {count} 项",
     "{count} held by pause": "因暂停而搁置 {count} 项",
-    "{count} matches today": "今日匹配 {count} 项"
+    "{count} matches today": "今日匹配 {count} 项",
+    "Fix a bug": "修复缺陷",
+    "Route to a workstream": "转到工作流",
+    "Follow up after merge": "合并后跟进",
+    "Start from scratch": "从头开始",
+    "Could not refresh workflow status.": "无法刷新工作流状态。"
   }
 }

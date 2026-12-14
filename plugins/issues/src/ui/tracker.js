@@ -24,7 +24,8 @@ import {
   split
 } from './controls.js'
 import { editIssue, issueDetail, decisions, decision, settings } from './records.js'
-import { workflows, rule, runs, runDetail, approvalQueue } from './automation.js'
+import { rule } from './rule.js'
+import { workflows, runs, runDetail, approvalQueue } from './automation.js'
 
 const main = document.querySelector('main')
 const nav = document.querySelector('nav')
@@ -373,6 +374,7 @@ async function render(page, id = '') {
   state.id = id
   view.replaceChildren(...content)
   bindDraft(view, state.drafts, draftKey())
+  void ctx.onShown?.()
   view.querySelector('h1')?.setAttribute('tabindex', '-1')
   view.inert = false
   const target = view.querySelector('[data-autofocus]') ?? view.querySelector('h1')

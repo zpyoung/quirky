@@ -2,6 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { projectIdentityFor, groupMemberKeys, resolveProjectKey } from './issue-project-resolution'
 import { receipt } from './profile.mjs'
+import { WORKFLOW_STARTERS } from './workflows/workflow-starters'
 import { runTool } from './tools'
 
 export async function panelProjects(context: Context) {
@@ -103,6 +104,12 @@ export async function panelAction(
     return run(name, { ...input, projectKey })
   }
   if (caller.kind === 'desktop') {
+    if (name === 'workflow.starters') {
+      return {
+        ok: true,
+        value: WORKFLOW_STARTERS.map(({ id, name, yaml }) => ({ id, name, yaml }))
+      }
+    }
     if (ownerProject.has(name)) {
       return run(name, { ...input, projectKey })
     }

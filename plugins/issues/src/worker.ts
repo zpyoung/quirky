@@ -182,7 +182,9 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
     if (workflow) {
       const { target } = z.object({ target: IssueTargetSchema.optional() }).parse(input)
       const key = target && !target.group ? await service.resolveProjectKey(target) : undefined
-      const provider = key ? await workflowProviders(store, context, key, catalog) : undefined
+      const needsProviders = id !== 'workflow.runs.list' && id !== 'workflow.runs.get'
+      const provider =
+        key && needsProviders ? await workflowProviders(store, context, key, catalog) : undefined
       const engine = new IssueWorkflowEngine({
         store,
         service,
