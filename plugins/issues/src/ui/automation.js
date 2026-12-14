@@ -410,21 +410,24 @@ export async function approvalQueue(ctx) {
     call('start.pending'),
     call('recovery.list')
   ])
-  const held = group('stack')
-  function append({ records, more }) {
-    held.append(...records.map((item) => heldWork(ctx, item)))
-    if (more) {
-      const next = button(t('More held work'), () =>
-        perform(async () => {
-          const page = await call('recovery.list', { after: records.at(-1).cursor })
-          next.remove()
-          append(page)
-        })
-      )
-      held.append(next)
+  const pages = (initial, method, label, render) => {
+    const list = group('stack')
+    const append = ({ records, more }) => {
+      list.append(...records.map(render))
+      if (more) {
+        const next = button(label, () =>
+          perform(async () => {
+            const page = await call(method, { after: records.at(-1).cursor })
+            next.remove()
+            append(page)
+          })
+        )
+        list.append(next)
+      }
     }
+    append(initial)
+    return list
   }
-  append(recovery)
   return [
     title(t('Owner review')),
     note(t('Check the caller, exact change and revision before approving.')),
@@ -449,11 +452,11 @@ export async function approvalQueue(ctx) {
         )
       )
     ),
-    ...starts.map((item) =>
+    pages(starts, 'start.pending', t('More work requests'), (item) =>
       article(
         heading(t('Start work')),
-        meta(words(item.status), time(item.expires_at)),
-        code(JSON.parse(item.payload)),
+        meta(item.request.tracker.id, words(item.status), time(item.expiresAt)),
+        code(item.request),
         actions(
           button(item.status === 'uncertain' ? t('Check outcome') : t('Approve start'), () =>
             save('start.approve', { digest: item.digest })
@@ -463,8 +466,8 @@ export async function approvalQueue(ctx) {
         )
       )
     ),
-    held,
-    ...(!requests.length && !starts.length && !recovery.records.length
+    pages(recovery, 'recovery.list', t('More held work'), (item) => heldWork(ctx, item)),
+    ...(!requests.length && !starts.records.length && !recovery.records.length
       ? [empty(t('Nothing needs review.'))]
       : []),
     details(t('Import receipt'), code(recovery.receipt))

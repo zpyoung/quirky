@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { ruleCommands } from './workflows/workflow-command-definitions'
 import { runCommands } from './workflows/workflow-command-runs'
 import { IssueWorkflowEngine } from './workflows/workflow-engine'
-import { runWorkCommand } from './work-intents'
+import { pendingStarts, runWorkCommand } from './work-intents'
 import { installExchange, readExchange } from './issue-exchange'
 import { proposeChange, review } from './issue-approvals'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
@@ -152,13 +152,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
         if (caller.kind !== 'desktop') {
           throw new Error('scope_denied')
         }
-        const value = store
-          .connection()
-          .prepare(
-            "SELECT payload,status,digest,expires_at FROM work_intents WHERE project_key=? AND subject=? AND (status='uncertain' OR (status='pending' AND expires_at>?)) ORDER BY expires_at LIMIT 25"
-          )
-          .all(key, caller.subject, Date.now())
-        return { ok: true, value }
+        return { ok: true, value: pendingStarts(store, key, caller.subject, input) }
       }
       return {
         ok: true,
