@@ -64,6 +64,9 @@ export function authorizeSource(
       plugin.manifest.contributes.calls,
       plugin.manifest.contributes.exports,
       plugin.manifest.contributes.panelCommands,
+      ...(plugin.manifest.contributes.provides || plugin.manifest.contributes.requests
+        ? [plugin.manifest.contributes.provides, plugin.manifest.contributes.requests]
+        : []),
       ...(plugin.manifest.contributes.chatWorkflows
         ? [plugin.manifest.contributes.chatWorkflows]
         : [])

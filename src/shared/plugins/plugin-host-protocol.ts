@@ -36,6 +36,10 @@ export const pluginWorkerInitSchema = z.object({
 
 const invocation = z.strictObject({
   kind: z.enum(['desktop', 'local-cli', 'paired-device', 'avatar', 'plugin', 'job']),
+  authority: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   subject: z.string().min(1).max(512),
   projectKeys: z.array(z.string().min(1)).max(256)
 })

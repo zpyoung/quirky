@@ -1,3 +1,4 @@
+import { sendPluginRequest, verifyPluginRequest } from './plugin-requests'
 import {
   approvedCatalog,
   profileDataDirectory,
@@ -44,7 +45,8 @@ export class PluginWorkflows {
     private invoke: Dispatch,
     private approved: (plugin: ValidDiscoveredPlugin) => boolean,
     private event: (plugin: string, event: Completion) => Promise<void>,
-    private readonly catalog?: () => Promise<ProjectIdentities>
+    private readonly catalog?: () => Promise<ProjectIdentities>,
+    private readonly ensure?: PluginWorkerController['ensure']
   ) {
     this.db = new PluginWorkflowClient(directory)
   }
@@ -264,6 +266,22 @@ export class PluginWorkflows {
             generation: active.identity.generation
           }
         }
+        case 'requests.verify':
+          return verifyPluginRequest(
+            active.plugin,
+            args,
+            (key) => this.active.get(key)?.plugin,
+            this.approved
+          )
+        case 'requests.send': {
+          return sendPluginRequest(
+            active.plugin,
+            args,
+            (key) => this.active.get(key)?.plugin,
+            this.approved,
+            this.ensure
+          )
+        }
         case 'plugins.call': {
           const target = z.string().parse(args.pluginKey)
           if (
@@ -455,6 +473,7 @@ export function bindWorkflows(
         )
       })
     },
-    options.projectCatalog
+    options.projectCatalog,
+    ensure
   )
 }

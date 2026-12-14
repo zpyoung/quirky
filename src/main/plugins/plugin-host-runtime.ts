@@ -155,6 +155,7 @@ export function createPluginWorkerRuntime(
             proposeChange: method('issues.proposeChange'),
             proposal: method('issues.proposal')
           },
+          requests: { send: method('requests.send'), verify: method('requests.verify') },
           plugins: { call: method('plugins.call') }
         }
       }

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { projectCatalog } from '../../shared/plugins/project-catalog'
 import { authorizeSource } from './plugin-source-identity'
@@ -109,5 +109,119 @@ it('projects the approved catalog, including siblings and ancestors, and fences 
     await expect(call('projects.catalog', {})).rejects.toThrow('stale_generation')
   } finally {
     runtime.close()
+  }
+})
+
+it('limits private versioned notebook requests to the intersection and rechecks both grants', async () => {
+  const notebookPlugin = notebook(['folder:f', 'project:a'])
+  const request = { pluginKey: 'lab.index', name: 'record', version: 1 }
+  const envelope = {
+    ...request,
+    input: { subject: 'forged', title: 'Draft' },
+    projectKey: 'folder:f'
+  }
+  const base = notebookPlugin.manifest
+  const requires = { ...base.requires, requests: 1, invocation: 1 }
+  const caller = {
+    ...notebookPlugin,
+    manifest: pluginManifestSchema.parse({
+      ...base,
+      requires,
+      capabilities: [...base.capabilities, { kind: 'requests:send' }],
+      contributes: { ...base.contributes, requests: [request] }
+    })
+  }
+  const route = { name: 'record', version: 1, handler: 'recordNote', consumers: [caller.pluginKey] }
+  const provider = {
+    ...notebookPlugin,
+    pluginKey: request.pluginKey,
+    projectScopes: ['folder:f', 'project:b'],
+    projectId: 'different-grants',
+    manifest: pluginManifestSchema.parse({
+      ...base,
+      id: 'index',
+      requires,
+      contributes: { provides: [route] }
+    })
+  }
+  expect(
+    pluginManifestSchema.safeParse({
+      ...provider.manifest,
+      contributes: { provides: [route], commands: [{ id: route.handler, title: 'forbidden' }] }
+    }).success
+  ).toBe(false)
+  let revoked = ''
+  let proof: string | undefined
+  const invokeCommand = vi.fn(
+    async (_id: string, _input?: unknown, invocation?: { authority?: string }) => {
+      proof = invocation?.authority
+      return { uid: 'note-3' }
+    }
+  )
+  const host = new PluginWorkflows(
+    '/profile',
+    undefined,
+    async () => undefined,
+    (p) => p.pluginKey !== revoked,
+    async () => {},
+    undefined,
+    async () => ({
+      commands: [route.handler],
+      invokeCommand,
+      deliverEvent: vi.fn(),
+      lastActivityAt: () => 0,
+      inFlightCount: () => 0,
+      dispose: async () => {},
+      kill: vi.fn(),
+      onExit: vi.fn()
+    })
+  )
+  try {
+    const send = (params: unknown) => host.bind(caller)('requests.send', params)
+    host.reconcile([caller])
+    await expect(send(envelope)).resolves.toEqual({ available: false, reason: 'not_enabled' })
+    host.reconcile([
+      caller,
+      {
+        ...provider,
+        manifest: pluginManifestSchema.parse({
+          ...provider.manifest,
+          contributes: { provides: [{ ...route, version: 2 }] }
+        })
+      }
+    ])
+    await expect(send(envelope)).resolves.toEqual({ available: false, reason: 'incompatible' })
+    host.reconcile([caller, provider])
+    for (const projectKey of ['project:a', 'project:b']) {
+      await expect(send({ ...envelope, projectKey })).rejects.toThrow('scope_denied')
+    }
+    await expect(send({ ...envelope, name: 'other' })).rejects.toThrow('scope_denied')
+    await expect(send({ ...envelope, input: { text: 'x'.repeat(65536) } })).rejects.toThrow(
+      'payload_too_large'
+    )
+    expect(invokeCommand).not.toHaveBeenCalled()
+    await expect(send(envelope)).resolves.toEqual({ available: true, result: { uid: 'note-3' } })
+    expect(invokeCommand).toHaveBeenCalledWith('recordNote', envelope.input, {
+      kind: 'plugin',
+      authority: expect.any(String),
+      subject: 'lab.notebook',
+      projectKeys: ['folder:f']
+    })
+    const verify = () =>
+      host.bind(provider)('requests.verify', {
+        consumer: caller.pluginKey,
+        name: request.name,
+        version: 1,
+        projectKey: 'folder:f',
+        authority: proof
+      })
+    await expect(verify()).resolves.toBe(true)
+    const pending = send(envelope)
+    revoked = caller.pluginKey
+    await expect(pending).rejects.toThrow('stale_generation')
+    await expect(verify()).resolves.toBe(false)
+    expect(invokeCommand).toHaveBeenCalledTimes(1)
+  } finally {
+    host.close()
   }
 })

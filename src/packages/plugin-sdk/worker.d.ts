@@ -119,6 +119,7 @@ export type ProjectCatalog = {
 export type Invocation = {
   kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'plugin' | 'job'
   subject: string
+  authority?: string
   projectKeys: string[]
 }
 export type Context = {
@@ -155,6 +156,25 @@ export type Context = {
     list(input?: { limit?: number }): Promise<{ id: string; title: string }[]>
     proposeChange(input: Operation & { draft: Proposal['draft'] }): Promise<Proposal>
     proposal(input: { operationId: string }): Promise<Proposal | null>
+  }
+  requests: {
+    verify(input: {
+      consumer: string
+      projectKey: string
+      name: string
+      version: number
+      authority: string
+    }): Promise<boolean>
+    send(input: {
+      pluginKey: string
+      name: string
+      version: number
+      projectKey: string
+      input: Record<string, unknown>
+    }): Promise<
+      | { available: false; reason: 'not_enabled' | 'incompatible' }
+      | { available: true; result: Record<string, unknown> }
+    >
   }
   plugins: {
     call(input: {

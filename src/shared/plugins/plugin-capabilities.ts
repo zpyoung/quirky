@@ -28,6 +28,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'issues:read',
   'issues:propose',
   'plugins:call',
+  'requests:send',
+  'requests:verify',
   'pipelines:read',
   'workspace:read',
   'project:visibility',

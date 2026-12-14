@@ -210,3 +210,25 @@ jitter. Missing ancestry within 256 commits, changed manifest permissions, migra
 unreachable remote or an invalid signature pause tracking. Check the pinned revision and
 publisher key before requesting another update. Install a new pinned release to review changed
 permissions or move to a different publisher. Untracking restores per-build review.
+
+### Scoped requests between API 2 workers
+
+Use `requests@1`, `invocation@1`, `projects@1`, `commands@1` and `projects:read` on both sides.
+A consumer adds `requests:send` and declares each destination in `contributes.requests`, for example
+`{"pluginKey":"lab.index","name":"record","version":1}`. A provider declares
+`{"name":"record","version":1,"handler":"recordNote","consumers":["lab.notebook"]}`
+in `contributes.provides`. Register that handler with `registry.command` and leave it out of
+the public command list. The owner grants both plugins the project on the same host.
+
+Call `ctx.requests.send({pluginKey,name,version,projectKey,input})` from an authorized command.
+The host checks both declarations and grants and supplies one project and the authenticated
+consumer in `ctx.invocation`. The input and result are JSON objects up to 64 KiB each. Validate
+each version's schema in both plugins. A missing or incompatible provider returns
+`{available:false,reason}`. A failed call after dispatch can have an unknown outcome.
+Persist an operation ID first and query the outcome before retrying a write.
+
+For delayed approval, store the host-supplied `authority` with the original subject, project,
+operation, payload, revision and expiry. Declare `requests:verify` and call
+`ctx.requests.verify({consumer,projectKey,name,version,authority})` before committing. Reject
+changes to either grant or code identity. A provider handler cannot forward a request to a
+third plugin. Do all external calls outside private storage transactions.

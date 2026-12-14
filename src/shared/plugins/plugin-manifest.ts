@@ -1,3 +1,4 @@
+import { isQualifiedPluginKey } from './plugin-tab-key'
 import { chatContribution, chatScopes } from './chat-workflow'
 import { workflowKey, workflowCapabilities } from './plugin-workflows'
 import { z } from 'zod'
@@ -99,6 +100,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['jobs', 1],
   ['agents', 1],
   ['issues', 1],
+  ['requests', 1],
   ['plugins', 1]
 ])
 
@@ -167,6 +169,29 @@ const pluginManifestObject = z.object({
           })
         )
         .max(32)
+        .optional(),
+      provides: z
+        .array(
+          z.strictObject({
+            name: workflowKey,
+            version: z.number().int().positive(),
+            handler: pluginCommandIdSchema,
+            consumers: z.array(workflowKey).min(1).max(32)
+          })
+        )
+        .min(1)
+        .max(64)
+        .optional(),
+      requests: z
+        .array(
+          z.strictObject({
+            pluginKey: workflowKey,
+            name: workflowKey,
+            version: z.number().int().positive()
+          })
+        )
+        .min(1)
+        .max(64)
         .optional(),
       exports: z
         .array(
@@ -249,6 +274,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       jobs ||
       calls ||
       exportsList ||
+      manifest.contributes.provides ||
+      manifest.contributes.requests ||
       manifest.profileSetup ||
       manifest.dataSchema ||
       panelCommands ||
@@ -287,6 +314,27 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
     if (routes.some((r) => commands.some((c) => c.id === r.handler))) {
       reject('A chat handler cannot be a public command')
+    }
+  }
+  const { provides = [], requests = [] } = manifest.contributes
+  if (provides.length || requests.length) {
+    const handlers = provides.map((p) => p.handler)
+    if (
+      !manifest.main ||
+      !has('projects:read') ||
+      manifest.requires?.invocation !== 1 ||
+      manifest.requires.requests !== 1 ||
+      manifest.requires.commands !== 1 ||
+      (requests.length && !has('requests:send')) ||
+      new Set(handlers).size !== handlers.length ||
+      commands.length + routes.length + handlers.length > PLUGIN_COMMAND_LIMIT ||
+      commands.some((c) => handlers.includes(c.id)) ||
+      routes.some((r) => handlers.includes(r.handler)) ||
+      new Set(provides.map((p) => JSON.stringify([p.name, p.version]))).size !== provides.length ||
+      provides.some((p) => p.consumers.some((key) => !isQualifiedPluginKey(key))) ||
+      requests.some((r) => !isQualifiedPluginKey(r.pluginKey))
+    ) {
+      reject('Invalid scoped request declaration')
     }
   }
   const slotIds = new Set<string>()
