@@ -151,6 +151,20 @@ beforeEach(async () => {
   }
 })
 
+/** What the host and adapter warned of, so a failing case names the step that stopped the start. */
+function hostWarnings(): string[] {
+  const told = (error: unknown): string =>
+    error instanceof Error
+      ? `${error.name}: ${error.message}${error.cause === undefined ? '' : ` <- ${told(error.cause)}`}`
+      : String(error)
+  return log.entries.map(
+    (entry) =>
+      `${entry.message} [${String(entry.fields.scope)}]${
+        entry.fields.error === undefined ? '' : `: ${told(entry.fields.error)}`
+      }`
+  )
+}
+
 afterEach(async () => {
   await host.flushAllStreamedEvents()
   await recoveryCapsule.settled()
@@ -159,8 +173,12 @@ afterEach(async () => {
 })
 
 it('hands your seed to the avatar profile as your turn, once', async () => {
-  await sendMercuryAvatarSeedTo(host, SESSION, SEED, { kind: 'owner' })
+  const sent = await sendMercuryAvatarSeedTo(host, SESSION, SEED, { kind: 'owner' }).then(
+    () => 'sent',
+    (error: unknown) => String(error)
+  )
 
+  expect({ sent, warnings: hostWarnings() }).toEqual({ sent: 'sent', warnings: [] })
   expect(chat.submit).toHaveBeenCalledTimes(1)
   expect(chat.submit).toHaveBeenCalledWith(SEED, expect.objectContaining({ spend: SPEND }))
   expect(profiles.openOwnerTurn).toHaveBeenCalledTimes(1)
@@ -183,7 +201,9 @@ it('makes no billable call for a start nobody asked for without an unattended bu
   const refusal = log.entries.find(
     (entry) => entry.message === 'a Mercury chat message was not run'
   )
-  expect(refusal?.fields).toMatchObject({ cause: 'profile-unattended-unmetered' })
+  expect(refusal?.fields, hostWarnings().join('\n')).toMatchObject({
+    cause: 'profile-unattended-unmetered'
+  })
   expect(JSON.stringify(log.entries)).not.toContain(SEED)
 })
 
@@ -193,6 +213,7 @@ it('refuses a seed nobody marked, before any owner call', async () => {
   )
   expect(chat.submit).not.toHaveBeenCalled()
   expect(
-    log.entries.find((entry) => entry.message === 'a Mercury chat message was not run')?.fields
+    log.entries.find((entry) => entry.message === 'a Mercury chat message was not run')?.fields,
+    hostWarnings().join('\n')
   ).toMatchObject({ cause: 'origin-unmarked' })
 })
