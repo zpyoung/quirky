@@ -1,3 +1,4 @@
+import { authorizeSource } from './plugin-source-identity'
 import { buildPluginWorkerSpawnSpec } from './plugin-worker-spawn-spec'
 import { PluginConsultRegistry } from './plugin-consult-registry'
 import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
@@ -488,4 +489,47 @@ it('publishes only dedicated main-panel shortcuts without adding a worker entry 
   ]) {
     expect(pluginManifestSchema.safeParse({ ...definition, ...changes }).success).toBe(false)
   }
+})
+
+it('reviews navigation separately from project access and development panel edits', () => {
+  const fingerprint = (hash: string, key = 'Mod+Alt+J', panelId = 'notes') => {
+    const manifest = pluginManifestSchema.parse({
+      ...notebook,
+      capabilities: [],
+      requires: { commands: 1, 'panels.shortcuts': 1 },
+      contributes: {
+        panels: ['notes', 'archive'].map((id) => ({
+          id,
+          title: id,
+          entry: id + '.html',
+          location: 'main'
+        })),
+        commands: [
+          { id: 'compose', title: 'Write a note', context: 'worktree', openPanel: panelId }
+        ],
+        keybindings: [{ command: 'compose', key }]
+      }
+    })
+    const unscoped = {
+      ...plugin,
+      projectScopes: undefined,
+      manifest,
+      isDev: true,
+      consentContentHash: hash
+    }
+    const result = authorizeSource(unscoped, '/notebook', {})
+    if ('error' in result) {
+      throw new Error(result.error)
+    }
+    expect(result.projectId).toBeUndefined()
+    expect(result.projectScopes).toBeUndefined()
+    expect(result.consentContentHash).toBe(hash)
+    return result.consentFingerprint
+  }
+  expect(fingerprint('initial')).toBe(fingerprint('edit'))
+  expect(fingerprint('edit')).not.toBe(fingerprint('edit', 'Mod+Shift+K'))
+  expect(fingerprint('edit')).not.toBe(fingerprint('edit', 'Mod+Alt+J', 'archive'))
+  expect(authorizeSource({ ...plugin, projectScopes: undefined }, '/notebook', {})).toHaveProperty(
+    'error'
+  )
 })

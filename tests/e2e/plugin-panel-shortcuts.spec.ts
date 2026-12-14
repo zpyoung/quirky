@@ -67,7 +67,7 @@ test('opens and reuses a notebook through an approved panel shortcut and revokes
   await page.evaluate(async (pluginKey) => {
     const entry = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
     if (!entry?.consentFingerprint) {
-      throw new Error('Missing notebook')
+      throw new Error(entry?.error ?? 'Missing notebook')
     }
     await window.api.plugins.consent({
       pluginKey,
