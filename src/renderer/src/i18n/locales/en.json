@@ -21709,7 +21709,8 @@
       "checkingDetail": "Verifying {{agent}}…",
       "stepDownload": "Download",
       "stepUnpack": "Unpack",
-      "stepCheck": "Check"
+      "stepCheck": "Check",
+      "repair": "Repair"
     },
     "activity": {
       "agentApiTrail": {
@@ -22485,6 +22486,13 @@
         "retained": "Quirky kept an earlier copy of {{name}}",
         "show": "Show saved copy"
       }
+    },
+    "mercury-runtime": {
+      "title": "Mercury runtime (preview)",
+      "hint": "Quirky downloads and verifies the signed runtime only when you install it. Claude keeps running the avatar.",
+      "version": "Version {{version}}",
+      "versionRetained": "Version {{version}}, kept from before an update.",
+      "host": "On {{host}}"
     }
   },
   "dashboardPopout": {

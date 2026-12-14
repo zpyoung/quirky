@@ -15,6 +15,7 @@ import { setAvatarEnabled, useAvatarState } from '../avatar/use-avatar-state'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { getAvatarSettingsSearchEntries } from './avatar-settings-nav-section'
+import { MercuryRuntimeSetting } from './MercuryRuntimeSetting'
 
 /** Claude is the only engine that runs the avatar with its one in-process tool. */
 const AVATAR_ENGINES = ['claude'] as const
@@ -96,6 +97,7 @@ export function AvatarSettingsSection(): React.JSX.Element {
               </SelectContent>
             </Select>
           </div>
+          <MercuryRuntimeSetting />
           {error ? (
             <p role="alert" className="text-xs text-destructive">
               {error}

@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "mercury-runtime-settings",
+      "sourceSha": "7f034d3688d34a2d455b3c6f5a7677360ad8f902",
+      "runId": 49193302073,
+      "specs": ["tests/e2e/mercury-runtime-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
