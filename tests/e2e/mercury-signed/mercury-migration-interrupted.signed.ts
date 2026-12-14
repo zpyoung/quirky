@@ -13,7 +13,7 @@ import { pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
 import {
   call,
   capture,
-  closeLaunchFeatureTip,
+  closeLaunchFeatureTips,
   openAvatarSettings,
   rollBack,
   skipFreshOnboarding
@@ -170,7 +170,7 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
 
     const { app, page } = await relaunch()
     try {
-      await closeLaunchFeatureTip(page)
+      await closeLaunchFeatureTips(page)
       await openAvatarSettings(page)
       const reopened = page.getByTestId('mercury-migration')
       const interrupted = reopened.getByRole('status')

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
+import { FEATURE_TIP_IDS } from '../../../src/shared/feature-tips'
 import { expect } from '../helpers/quirky-app'
 
 /**
@@ -106,24 +107,37 @@ export async function skipFreshOnboarding(page: Page): Promise<void> {
 }
 
 /**
- * Closes with Escape, as you would, the feature tip a later launch of a fresh install may open once
- * its saved UI is ready; the first launch suppresses tips while onboarding shows.
+ * Closes, with each tip's own Close button as you would, the feature tips a later launch of a fresh
+ * install may open once its saved UI is ready (the first launch suppresses them while onboarding
+ * shows), and returns their titles. It waits for the dialog itself, not only the store's flag,
+ * never takes a tip's action, and stops past as many tips as the app has.
  */
-export async function closeLaunchFeatureTip(page: Page): Promise<void> {
+export async function closeLaunchFeatureTips(page: Page): Promise<string[]> {
   await page.waitForFunction(() => window.__store?.getState().persistedUIReady === true, null, {
     timeout: 30_000
   })
   const tipOpen = () =>
     page.evaluate(() => window.__store?.getState().activeModal === 'feature-tips')
-  const opened = await expect
-    .poll(tipOpen, { timeout: 3_000 })
-    .toBe(true)
-    .then(
-      () => true,
-      () => false
+  const closed: string[] = []
+  for (;;) {
+    const opened = await expect
+      .poll(tipOpen, { timeout: 3_000 })
+      .toBe(true)
+      .then(
+        () => true,
+        () => false
+      )
+    if (!opened) {
+      return closed
+    }
+    expect(closed.length, `more feature tips than the app has: ${closed.join(', ')}`).toBeLessThan(
+      FEATURE_TIP_IDS.length
     )
-  if (opened) {
-    await page.keyboard.press('Escape')
+    const dialog = page.getByRole('dialog').filter({ visible: true })
+    await expect(dialog).toHaveCount(1, { timeout: 15_000 })
+    closed.push((await dialog.getByRole('heading').first().textContent())?.trim() ?? '')
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
     await expect.poll(tipOpen).toBe(false)
   }
 }
