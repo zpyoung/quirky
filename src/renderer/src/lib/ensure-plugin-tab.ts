@@ -124,7 +124,7 @@ export function openPluginPanelFromHost(
           (slot.location === 'settings'
             ? target.projectKey !== undefined
             : !target.projectKey || !plugin.projectScopes?.includes(target.projectKey))) ||
-      (slot.location === 'project' &&
+      ((slot.location === 'project' || slot.location === 'projectSettings') &&
         !store.repos.some((repo) => localProjectKey(repo) === target.projectKey))
     ) {
       throw new Error('Plugin panel target unavailable')

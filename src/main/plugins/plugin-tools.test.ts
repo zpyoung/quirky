@@ -692,6 +692,30 @@ it('requires an authenticated project selector and the named main panel for cont
     }
   }
   expect(pluginManifestSchema.safeParse(definition).success).toBe(true)
+  const settingsSlot = {
+    ...slot,
+    location: 'projectSettings',
+    when: 'always',
+    keywords: ['journal']
+  }
+  const projectSettings = {
+    ...definition,
+    requires: { ...definition.requires, 'panels.settings': 1 },
+    contributes: { ...definition.contributes, slots: [settingsSlot] }
+  }
+  expect(pluginManifestSchema.safeParse(projectSettings).success).toBe(true)
+  expect(
+    pluginManifestSchema.safeParse({ ...projectSettings, requires: definition.requires }).success
+  ).toBe(false)
+  expect(
+    pluginManifestSchema.safeParse({
+      ...projectSettings,
+      contributes: {
+        ...definition.contributes,
+        slots: [{ ...settingsSlot, keywords: Array(13).fill('term') }]
+      }
+    }).success
+  ).toBe(false)
   for (const location of ['project', 'group']) {
     const menu = { ...slot, location, when: 'always' }
     const contributes = { ...definition.contributes, slots: [menu] }

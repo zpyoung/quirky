@@ -123,6 +123,7 @@ function followNavigation() {
   if (projectKey && (state.key !== projectKey || projectKey.startsWith('group:'))) {
     navigation = undefined
     selectProject(projectKey)
+    state.page = page
     perform(load)
     return
   }
@@ -152,7 +153,7 @@ function go(page, id = '') {
 }
 function save(name, input, page, id = '') {
   return perform(async () => {
-    await call(name, input)
+    const result = await call(name, input)
     if (name === 'decision.create') {
       state.decisionPages = []
     }
@@ -160,6 +161,14 @@ function save(name, input, page, id = '') {
       delete state.drafts[draftKey()]
     }
     await render(page ?? state.page, page ? id : state.id)
+    if (name === 'configure') {
+      message(
+        t('Saved {prefix} with a stale threshold of {days} days.', {
+          prefix: result.prefix,
+          days: result.staleDays
+        })
+      )
+    }
   })
 }
 const open = (id) => go('Detail', id)
@@ -521,6 +530,8 @@ document.addEventListener('keydown', (event) => {
 onPanelSlot(({ slotId, projectKey, groupId }) => {
   if (slotId === 'issues.settings') {
     navigation = { page: 'Settings' }
+  } else if (slotId === 'issues.projectSettings' && projectKey) {
+    navigation = { page: 'Settings', projectKey }
   } else if (slotId === 'issues.group' && groupId) {
     navigation = { page: 'Issues', projectKey: `group:${groupId}` }
   } else if (

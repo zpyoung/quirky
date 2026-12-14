@@ -409,6 +409,17 @@
         "tests/e2e/plugin-panel-shortcuts.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-project-settings",
+      "sourceSha": "b2546dd6e130e8330e196c47d38b9e07c5a351dd",
+      "runId": 49394145886,
+      "specs": [
+        "tests/e2e/issue-project-settings.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/settings-display-name-ime.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
