@@ -28,7 +28,7 @@ The seen tool marks this project's triage inbox reviewed. Only call it when aske
 List ready work with {"readyOnly":true}. When authorized to take work, call claim with {} once.
 A null issue means nothing is available. A successful claim has already changed the status.
 Use link to record existing work. The following example references a completed run.
-{"id":"QRK-12","work":{"kind":"external","provider":"example","reference":"run/17"}}.
+{"id":"QRK-12","work":{"kind":"external","provider":"example","reference":"run/17"}}
 Use relate for dependencies, related issues or duplicates. Review both ends before marking
 a duplicate because the source issue will be canceled.
 
