@@ -162,7 +162,10 @@ export class JourneyMessagesProvider {
       const offered = resolveTool(entry.tools, reply.tool)
       reply =
         offered === null
-          ? { text: `JOURNEY_TOOL_NOT_OFFERED ${reply.tool}` }
+          ? {
+              // tool names only, so the code says which tools that turn did get
+              text: `JOURNEY_TOOL_NOT_OFFERED ${reply.tool} (offered: ${[...entry.tools].sort().join(', ') || 'none'})`
+            }
           : { tool: offered, input: reply.input }
     }
     // a script answers JOURNEY_<code> only when it can't go on; the code names why, never the payload

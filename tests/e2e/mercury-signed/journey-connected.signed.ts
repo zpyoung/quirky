@@ -36,7 +36,7 @@ import {
   switchOn,
   turnAvatarOn
 } from './journey-app'
-import { pipelineRead } from './journey-tool-result'
+import { pipelineRead, toolAnswer } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
 const state = newJourneyState()
@@ -257,11 +257,32 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       due.setUTCSeconds(0, 0)
       const minute = due.getUTCMinutes()
       const summary = `every hour at minute ${minute}`
-      provider.scriptToolCall('schedule', 'quirky_bot_schedule_propose', {
-        botId,
-        schedule: { rrule: `FREQ=HOURLY;BYMINUTE=${minute}`, timezone: 'UTC', summary }
+      // a live bot's schedule is proposed on the revision the avatar read, as the tool requires
+      provider.script('schedule', ({ toolResults }) => {
+        if (toolResults.length === 0) {
+          return { tool: 'quirky_bot_get', input: { botId } }
+        }
+        if (toolResults.length === 1) {
+          const read = toolAnswer(toolResults[0] ?? '')
+          const bot = read.ok ? read.result.bot : null
+          const id = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'id') : null
+          if (!read.ok || id !== botId || typeof read.result.revision !== 'string') {
+            return {
+              text: `JOURNEY_NO_BOT_READ ${read.ok ? 'other-bot-or-no-revision' : read.code}`
+            }
+          }
+          return {
+            tool: 'quirky_bot_schedule_propose',
+            input: {
+              botId,
+              baseRevision: read.result.revision,
+              schedule: { rrule: `FREQ=HOURLY;BYMINUTE=${minute}`, timezone: 'UTC', summary }
+            }
+          }
+        }
+        return { text: `TOOL_RESULT ${toolResults.at(-1) ?? ''}` }
       })
-      await sayToAvatar(page, provider, 'schedule', 'Have Triage sweep issues every hour.', 1)
+      await sayToAvatar(page, provider, 'schedule', 'Have Triage sweep issues every hour.', 2)
       const hold = await holdOnPhone(phone, summary)
       expect(hold.verified).toBe(true)
       expect(await answerOnPhone(phone, hold, true)).toMatchObject({

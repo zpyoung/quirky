@@ -245,39 +245,66 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
         review?: BotAssignmentView
         monitor?: BotAssignmentView
       } = {}
-      await state.provider.unlessProblem(
-        expect
-          .poll(
-            async () => {
-              const tree = [...(await assignmentTree(page, botIds)).values()]
-              found.implement = tree.find(
-                (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
-              )
-              const judging = (kind: string) =>
-                tree.find(
-                  (view) => view.kind === kind && view.reviewOf === found.implement?.assignmentId
+      await state.provider
+        .unlessProblem(
+          expect
+            .poll(
+              async () => {
+                const tree = [...(await assignmentTree(page, botIds)).values()]
+                found.implement = tree.find(
+                  (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
                 )
-              found.review = judging('review')
-              found.monitor = judging('monitor')
-              const from = (judge?: BotAssignmentView) =>
-                (found.implement?.evidence ?? []).filter(
-                  (entry) => entry.fromAssignmentId === judge?.assignmentId
-                ).length
-              return (
-                from(found.review) === 1 &&
-                found.review?.state === 'done' &&
-                from(found.monitor) === 1 &&
-                (found.monitor?.result ?? null) !== null
-              )
-            },
-            {
-              timeout: 15 * 60_000,
-              intervals: [5_000],
-              message: 'the Mercury bots never judged the delivered head'
-            }
+                const judging = (kind: string) =>
+                  tree.find(
+                    (view) => view.kind === kind && view.reviewOf === found.implement?.assignmentId
+                  )
+                found.review = judging('review')
+                found.monitor = judging('monitor')
+                const from = (judge?: BotAssignmentView) =>
+                  (found.implement?.evidence ?? []).filter(
+                    (entry) => entry.fromAssignmentId === judge?.assignmentId
+                  ).length
+                return (
+                  from(found.review) === 1 &&
+                  found.review?.state === 'done' &&
+                  from(found.monitor) === 1 &&
+                  (found.monitor?.result ?? null) !== null
+                )
+              },
+              {
+                timeout: 15 * 60_000,
+                intervals: [5_000],
+                message: 'the Mercury bots never judged the delivered head'
+              }
+            )
+            .toBe(true)
+        )
+        .catch((error: unknown) => {
+          // states, kinds and counts only, so a stall says where it stopped without any payload
+          const seen = (view?: BotAssignmentView) =>
+            view === undefined
+              ? null
+              : {
+                  state: view.state,
+                  result: view.result !== null,
+                  evidence: view.evidence.map((entry) => entry.kind)
+                }
+          const turns = Object.fromEntries(
+            Object.values(BOT_SCENARIOS).map((scenario) => [
+              scenario,
+              state.provider.forScenario(scenario).length
+            ])
           )
-          .toBe(true)
-      )
+          throw new Error(
+            `${error instanceof Error ? error.message : String(error)}; last seen ${JSON.stringify({
+              implement: seen(found.implement),
+              review: seen(found.review),
+              monitor: seen(found.monitor),
+              turns
+            })}`,
+            { cause: error }
+          )
+        })
       const { implement, review, monitor } = found
       if (implement === undefined || review === undefined || monitor === undefined) {
         throw new Error('the assignment tree lost its implementation, review or monitor')
