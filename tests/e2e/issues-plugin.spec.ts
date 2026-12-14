@@ -186,16 +186,14 @@ for (const disable of ['tracker', 'all plugins']) {
     } finally {
       await cdp.detach()
     }
-    if (disable === 'tracker') {
-      await page.evaluate(
-        (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
-        key
-      )
-    } else {
-      await page.evaluate(() =>
-        window.__store!.getState().updateSettingsOrThrow({ pluginSystemEnabled: false })
-      )
-    }
+    await (disable === 'tracker'
+      ? page.evaluate(
+          (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
+          key
+        )
+      : page.evaluate(() =>
+          window.__store!.getState().updateSettingsOrThrow({ pluginSystemEnabled: false })
+        ))
     await expectInactiveTracker(page)
     expect(await press('y')).toBe(false)
     expect(await press('n')).toBe(false)
