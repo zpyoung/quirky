@@ -3,7 +3,7 @@ import { BOT_OPEN_ITEM_STATUSES, type BotItem } from '../../shared/bots/bot-type
 import { botAction, botProject } from '../../shared/plugins/plugin-workflows'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
-import type { PluginServiceOptions } from './plugin-service-options'
+import type { BotRuntime } from '../bots/bot-runtime'
 import { operationDigest } from './plugin-workflow-store'
 
 const grants = z.record(z.string(), z.record(z.string(), z.array(z.string().min(1)).max(100)))
@@ -21,7 +21,7 @@ export async function scopedBotItems(
   plugin: ValidDiscoveredPlugin,
   method: 'botItems.list' | 'botItems.execute',
   input: unknown,
-  runtime: PluginServiceOptions['botRuntime'],
+  runtime: () => BotRuntime | undefined,
   catalog: (() => Promise<ProjectIdentities>) | undefined,
   call: (method: string, data: unknown) => Promise<unknown>,
   check: () => void
@@ -43,7 +43,7 @@ export async function scopedBotItems(
     }
     return allowedBots(pluginKey, projectKey)
   }
-  const bots = runtime?.()
+  const bots = runtime()
   const authorized = permitted()
   if (!bots || !catalog || !authorized.size) {
     if (method === 'botItems.list') {
@@ -56,7 +56,7 @@ export async function scopedBotItems(
   }
   const confirm = () => {
     const current = permitted()
-    if (runtime?.() !== bots) {
+    if (runtime() !== bots) {
       throw new Error('stale_generation')
     }
     return (id: string) => authorized.has(id) && current.has(id)

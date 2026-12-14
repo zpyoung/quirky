@@ -1,3 +1,4 @@
+import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
 import { repositoryInspector } from './plugin-repository-owner'
 import { dirname } from 'node:path'
@@ -25,7 +26,16 @@ export function pluginOwnerOptions(
     profileDirectory: dirname(store.getDataFile()),
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
-    botRuntime: () => getBotServices(runtime)?.runtime,
+    botItems: (plugin, method, input, catalog, call, check) =>
+      scopedBotItems(
+        plugin,
+        method,
+        input,
+        () => getBotServices(runtime)?.runtime,
+        catalog,
+        call,
+        check
+      ),
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
     projectCatalog: async () => ({

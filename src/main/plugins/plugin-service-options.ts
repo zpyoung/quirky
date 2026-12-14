@@ -1,4 +1,4 @@
-import type { BotRuntime } from '../bots/bot-runtime'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
@@ -19,7 +19,14 @@ export type PluginServiceOptions = {
   projectId?: string
   projectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>
-  botRuntime?: () => BotRuntime | undefined
+  botItems?: (
+    plugin: ValidDiscoveredPlugin,
+    method: 'botItems.list' | 'botItems.execute',
+    input: unknown,
+    catalog: PluginServiceOptions['projectCatalog'],
+    call: (method: string, data: unknown) => Promise<unknown>,
+    check: () => void
+  ) => Promise<unknown>
   dispatchProjectAlert?: DispatchProjectAlert
   inspectRepository?: InspectRepository
   subscribeToPullRequests?: SubscribeToPullRequests
