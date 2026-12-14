@@ -9,7 +9,7 @@ import type { PluginLockfile } from '../../shared/plugins/plugin-install-lockfil
 import { isInvalidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginService } from './plugin-service'
 import { listPluginVmRecipeCommands } from '../../shared/plugins/plugin-vm-recipe-artifact'
-import type { PluginCommandAliasActionId } from '../../shared/plugins/plugin-command-actions'
+import type { PluginCommandRegistration } from './plugin-command-registry'
 import {
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
@@ -105,7 +105,7 @@ export type PluginListEntry = {
     id: string
     title: string
     context: 'global' | 'worktree'
-    handler: { type: 'built-in'; action: PluginCommandAliasActionId } | { type: 'worker' }
+    handler: PluginCommandRegistration['handler']
     keybindings: { key: string; when: 'global' | 'worktree' }[]
   }[]
   /** Filled by the service supervisor; shape pinned by the services projection schema. */

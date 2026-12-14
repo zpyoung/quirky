@@ -24,7 +24,10 @@ export type PluginCommandRegistration = {
   id: string
   title: string
   context: 'global' | 'worktree'
-  handler: { type: 'built-in'; action: PluginCommandAliasActionId } | { type: 'worker' }
+  handler:
+    | { type: 'built-in'; action: PluginCommandAliasActionId }
+    | { type: 'worker' }
+    | { type: 'panel'; panelId: string }
   keybindings: PluginCommandKeybinding[]
 }
 
@@ -146,8 +149,9 @@ function registrationsForManifest(
       id: command.id,
       title: command.title,
       context: command.context ?? 'global',
-      handler:
-        command.action === undefined
+      handler: command.openPanel
+        ? { type: 'panel' as const, panelId: command.openPanel }
+        : command.action === undefined
           ? { type: 'worker' as const }
           : { type: 'built-in' as const, action: command.action as PluginCommandAliasActionId },
       keybindings: keybindingsForCommand(command, bindingsByCommand.get(command.id) ?? [])

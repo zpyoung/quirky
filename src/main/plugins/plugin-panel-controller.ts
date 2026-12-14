@@ -90,6 +90,7 @@ export class PluginPanelController {
     this.options.onPanelOpened?.(pluginKey)
     return {
       ...loaded.entry,
+      ...(loaded.binding.generation ? { generation: loaded.binding.generation } : {}),
       sessionToken: this.sessions.issue(ownerKey, loaded.binding)
     }
   }

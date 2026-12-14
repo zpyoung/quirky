@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { createBrowserUuid } from './browser-uuid'
+import { navigatePluginPanel } from './plugin-panel-navigation'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 
 type EnsurePluginTabOptions = {
@@ -66,6 +67,30 @@ export function ensurePluginTab(
     }
   }
   return tabId
+}
+
+export function openPluginPanelCommand(
+  pluginKey: string,
+  panelId: string,
+  commandId: string
+): void {
+  const plugin = usePluginPanelsStore.getState().plugins.find((p) => p.pluginKey === pluginKey)
+  const worktreeId = useAppStore.getState().activeWorktreeId
+  const handler = plugin?.commands.find((command) => command.id === commandId)?.handler
+  const panel = plugin?.panels.find((p) => p.id === panelId && p.location === 'main')
+  if (
+    !worktreeId ||
+    !plugin?.generation ||
+    plugin.needsReconsent ||
+    !['idle', 'running', 'restarting'].includes(plugin.status) ||
+    !panel ||
+    handler?.type !== 'panel' ||
+    handler.panelId !== panelId
+  ) {
+    throw new Error('Plugin panel command unavailable')
+  }
+  const tabId = ensurePluginTab(worktreeId, panel.tabKey)
+  navigatePluginPanel({ tabId, generation: plugin.generation }, commandId)
 }
 
 /** Surfaces a plugin panel in the location assigned by its manifest. */

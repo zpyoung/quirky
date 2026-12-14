@@ -10,7 +10,11 @@ type ContributionValidationManifest = {
   contributes: {
     panels: IdentifiedContribution[]
     services?: (IdentifiedContribution & { port?: number | 'auto' })[]
-    commands: (IdentifiedContribution & { action?: string; context?: 'global' | 'worktree' })[]
+    commands: (IdentifiedContribution & {
+      action?: string
+      openPanel?: string
+      context?: 'global' | 'worktree'
+    })[]
     events: { on: string }[]
     languagePacks: { locale: string }[]
     keybindings: { command: string; key: string; when?: 'global' | 'worktree' }[]
@@ -125,7 +129,7 @@ export function validatePluginManifestContributions(
 
   if (
     !manifest.main &&
-    manifest.contributes.commands.some((command) => command.action === undefined)
+    manifest.contributes.commands.some((command) => !command.action && !command.openPanel)
   ) {
     ctx.addIssue({
       code: 'custom',
