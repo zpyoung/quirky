@@ -36,13 +36,17 @@ function lease(): MercuryOwnerLease & { retire(): void; released: number } {
   return fake as unknown as MercuryOwnerLease & { retire(): void; released: number }
 }
 
+const closed: string[] = []
+
 /** A connection that already verified its policy and metering, as open() returns it. */
 function connection(spendMode: MercuryOwnerSpendMode): MercuryNativeConnection {
   const fake = {
     spendMode,
     offers: NO_MERCURY_OWNER_OFFERS,
     request: async () => ({}),
-    close: () => undefined
+    close: (reason: string) => {
+      closed.push(reason)
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: use() reads only spendMode, offers, request and close.
   return fake as unknown as MercuryNativeConnection
@@ -51,37 +55,52 @@ function connection(spendMode: MercuryOwnerSpendMode): MercuryNativeConnection {
 async function readWith(
   leased: MercuryOwnerLease & { retire(): void },
   open: () => Promise<MercuryNativeConnection>
-): Promise<[MercuryProfileRef, MercuryOwnerSpendMode][]> {
+): Promise<{ seen: [MercuryProfileRef, MercuryOwnerSpendMode][]; ran: number; refused: boolean }> {
   const seen: [MercuryProfileRef, MercuryOwnerSpendMode][] = []
+  let ran = 0
   const owners = nativeLearningOwners(
     async () => leased,
     open,
     (ref, mode) => seen.push([ref, mode])
   )
-  await owners.use(BOT, async () => null).catch(() => null)
-  return seen
+  const refused = await owners
+    .use(BOT, async () => (ran += 1))
+    .then(
+      () => false,
+      () => true
+    )
+  return { seen, ran, refused }
 }
 
 describe('nativeLearningOwners', () => {
   it("reports the metering each owner's verified handshake showed, for that profile only", async () => {
-    expect(await readWith(lease(), async () => connection('hard'))).toEqual([[BOT, 'hard']])
+    expect(await readWith(lease(), async () => connection('hard'))).toEqual({
+      seen: [[BOT, 'hard']],
+      ran: 1,
+      refused: false
+    })
     // an owner that can't name its calls is reported as such, never taken for hard
-    expect(await readWith(lease(), async () => connection('none'))).toEqual([[BOT, 'none']])
+    expect((await readWith(lease(), async () => connection('none'))).seen).toEqual([[BOT, 'none']])
   })
 
-  it('reports nothing for an open that failed or a lease retired while it connected', async () => {
+  it('reports nothing for an open that failed', async () => {
     expect(
       await readWith(lease(), async () => {
         throw new Error('the owner failed qualification')
       })
-    ).toEqual([])
+    ).toEqual({ seen: [], ran: 0, refused: true })
+  })
+
+  it('closes and refuses a connection whose owner went away while it opened, asking it nothing', async () => {
+    closed.length = 0
     const stale = lease()
     expect(
       await readWith(stale, async () => {
         stale.retire()
         return connection('hard')
       })
-    ).toEqual([])
+    ).toEqual({ seen: [], ran: 0, refused: true })
+    expect(closed).toEqual(['learning-done'])
     expect(stale.released).toBe(1)
   })
 })

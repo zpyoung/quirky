@@ -11,12 +11,13 @@ import {
   expectOnlyFixtureCalls,
   journeyFixtures,
   newJourneyState,
+  connectProfile,
   onboardRepo,
-  putAvatarOnMercury,
   requireJourneyBuild,
   sayToAvatar,
   turnAvatarOn
 } from './journey-app'
+import { chooseMercuryEngine, requireMercuryChoice } from './signed-mercury-choice'
 import { call, openAvatarSettings } from './signed-migration-steps'
 
 /** What the avatar's own profile has settled across its periods, in micro-dollars. */
@@ -85,22 +86,40 @@ test.describe('Mercury spending settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('sets a shared limit, asks before raising it, and meters the relay profile hard once its owner runs a turn', async ({
+  test('refuses spend before consent, proves the owner meters hard before any call, and settles only turns you send', async ({
     quirkyPage
   }, testInfo) => {
     test.setTimeout(20 * 60_000)
     const { provider } = state
     requireJourneyBuild()
     await onboardRepo(quirkyPage, createJourneyRepo(state).path)
-    // ready on the fixture key and consent with the avatar still off, so no owner has connected
-    // yet and none has named its calls: nothing has spent and nothing may spend unattended
-    const profile = await putAvatarOnMercury(quirkyPage, { run: false })
-    expect(provider.requests).toHaveLength(0)
+    // on Mercury with no key or consent yet: no owner may connect, so none has named its calls
+    await openAvatarSettings(quirkyPage)
+    await requireMercuryChoice(quirkyPage)
+    await chooseMercuryEngine(
+      quirkyPage,
+      quirkyPage.locator('#avatar-engine'),
+      'Run the avatar on Mercury?'
+    )
+    const profile = quirkyPage.getByTestId('mercury-profile-avatar')
     const own = profile.locator('[data-testid^="mercury-spend-"]').first()
     const mode = own.getByTestId('mercury-spend-mode')
     const unattended = own.getByRole('switch', { name: 'Allow work you didn’t send' })
     await expect(mode).toContainText('may spend on your key yet', { timeout: 15_000 })
     await expect(unattended).toBeDisabled()
+
+    // with the key and consent, the memory and skills panel opens the owner's own verified
+    // connection, which proves it meters its calls before any of them reaches a provider
+    await connectProfile(profile)
+    const profileKey = await avatarProfileKey(quirkyPage)
+    await expect(mode).toContainText('Mercury names the work behind every call', {
+      timeout: 90_000
+    })
+    expect(provider.requests).toHaveLength(0)
+    expect(await avatarSettledMicros(quirkyPage, profileKey)).toBe(0)
+    // proven hard, but no limit is in force yet, so unattended work stays off and can't be chosen
+    await expect(unattended).toBeDisabled()
+    await expect(unattended).not.toBeChecked()
 
     const shared = quirkyPage.getByTestId('mercury-spend-shared')
     await shared.scrollIntoViewIfNeeded()
@@ -108,6 +127,9 @@ test.describe('Mercury spending settings', () => {
     await day.getByRole('textbox', { name: 'Today' }).fill('5')
     await day.getByRole('button', { name: 'Set limit' }).click()
     await expect(day).toContainText('$0.00 of $5.00', { timeout: 15_000 })
+    // a limit is in force now, so it may be chosen, but nothing turns it on for you
+    await expect(unattended).toBeEnabled({ timeout: 30_000 })
+    await expect(unattended).not.toBeChecked()
 
     await day.getByRole('textbox', { name: 'Today' }).fill('10')
     await day.getByRole('button', { name: 'Set limit' }).click()
@@ -119,9 +141,11 @@ test.describe('Mercury spending settings', () => {
     await expect(day).toContainText('$0.00 of $10.00', { timeout: 15_000 })
     await expect(shared).toContainText('Your Anthropic bill and credit balance are separate')
 
+    expect(provider.requests).toHaveLength(0)
+    expect(await avatarSettledMicros(quirkyPage, profileKey)).toBe(0)
+
     // your switch turns the avatar on: its briefing is your first turn, through the relay to the
-    // loopback provider, and it connects the profile's owner
-    const profileKey = await avatarProfileKey(quirkyPage)
+    // loopback provider, and the first call anything spends on
     await turnAvatarOn(quirkyPage)
     await expectOnlyAvatarBriefing(provider)
     await expect
@@ -129,8 +153,7 @@ test.describe('Mercury spending settings', () => {
       .toBeGreaterThan(0)
     const afterBriefing = await avatarSettledMicros(quirkyPage, profileKey)
 
-    // one more turn you sent; a relay profile on the signed release negotiates hard grants, so its
-    // limits now bind, and this turn is metered to the avatar's own profile on top of the briefing
+    // one more turn you sent, metered to the avatar's own profile on top of the briefing
     await sayToAvatar(quirkyPage, provider, 'spend-hard', 'Say hello.', 0)
     await expect
       .poll(() => avatarSettledMicros(quirkyPage, profileKey), { timeout: 60_000 })

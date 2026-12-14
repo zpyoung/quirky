@@ -26,7 +26,8 @@ export type MercuryLearningOwners = {
 /**
  * Owners for the learning controls. Each connection is the same authenticated, qualified one a
  * session uses, so once it opens on a lease still serving, the spend mode it verified is reported
- * to `onSpendMode` as a session's would be; a failed or stale open reports nothing.
+ * to `onSpendMode` as a session's would be. An open that failed reports nothing; one whose owner
+ * went away meanwhile is closed and refused before anything is asked of it.
  */
 export function nativeLearningOwners(
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>,
@@ -40,10 +41,11 @@ export function nativeLearningOwners(
       const release = lease.hold('mercury learning controls')
       try {
         const connection = await open(lease)
-        if (!lease.retired) {
-          onSpendMode?.(ref, connection.spendMode)
-        }
         try {
+          if (lease.retired) {
+            throw new Error('The Mercury owner went away while Quirky connected.')
+          }
+          onSpendMode?.(ref, connection.spendMode)
           return await run({
             offers: connection.offers,
             bindsSessions: lease.runtime.mcpSessionBinding !== null,
