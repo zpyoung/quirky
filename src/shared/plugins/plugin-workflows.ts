@@ -92,7 +92,25 @@ export const responseSchema = z.discriminatedUnion('available', [
   z.strictObject({ available: z.literal(false), reason: z.enum(['not_enabled', 'incompatible']) }),
   z.strictObject({ available: z.literal(true), result: documentSchema })
 ])
+export const projectAlert = z.strictObject({
+  ...idempotency,
+  lease,
+  projectKey: projectScope,
+  to: z
+    .array(z.enum(['desktop', 'mobile']))
+    .min(1)
+    .max(2),
+  title: z.string().trim().min(1).max(160),
+  body: z.string().max(1024)
+})
 export const workflowMethods = [
+  method(
+    'projectAlerts.send',
+    'projectAlerts:send',
+    true,
+    projectAlert,
+    z.strictObject({ delivered: z.boolean() })
+  ),
   method('availability.check', 'requests:send', false, availabilityQuery, availabilityResult),
   method('requests.verify', 'requests:verify', false, verifyRequest, z.boolean()),
   method('requests.send', 'requests:send', true, requestSchema, responseSchema),
@@ -197,6 +215,8 @@ export const workflowMethods = [
   )
 ]
 export const workflowCapabilities = {
+  'projectAlerts:send':
+    'Display project notifications on this desktop and paired devices with access to the project',
   'toolSource:read':
     'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
   'pullRequests:read': 'Read pull requests, branch heads and commit ancestry in approved projects',

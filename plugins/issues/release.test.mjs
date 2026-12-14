@@ -372,6 +372,9 @@ start: annotate
 steps:
   annotate:
     issue_action: { comment: "Remember to check both tabs" }
+    next: tell
+  tell:
+    notify: { to: [desktop, mobile], text: "Check complete" }
     next: end
 `
   const validation = await invoke('workflow.validate', disabled, { target, yaml })
@@ -423,7 +426,14 @@ steps:
   const lease = { jobId, token: randomUUID() }
   let checkpoint = null
   let valid = true
+  const alerts = []
   const jobContext = {
+    projectAlerts: {
+      send: async (input) => {
+        alerts.push(input)
+        return { delivered: true }
+      }
+    },
     ...disabled,
     invocation: { kind: 'job', subject: jobId, projectKeys: [project] },
     jobs: {
@@ -475,6 +485,13 @@ steps:
     after.value.activity.filter((a) => a.body === 'Remember to check both tabs').length,
     1
   )
+  await tick()
+  const notices = alerts.filter((alert) => alert.body === 'Check complete')
+  assert.equal(notices.length, 1)
+  assert.equal(notices[0].projectKey, project)
+  assert.deepEqual(notices[0].lease, lease)
+  assert.deepEqual(notices[0].to, ['desktop', 'mobile'])
+  assert.match(notices[0].operationId, /^[0-9a-f]{64}$/)
   const worktreeId = 'repo::/sibling'
   const source = {
     workspace: `worktree:${worktreeId}`,

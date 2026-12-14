@@ -1,3 +1,4 @@
+import { deliverAlerts } from './workflow-alerts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
@@ -79,6 +80,7 @@ export async function automationJob(context: Context, input: unknown, disposed: 
         await engine.settle()
         engine.dispose()
       }
+      errors += await deliverAlerts(store, key, context, lease)
     } finally {
       store.close()
     }

@@ -14,6 +14,7 @@ import {
   pluginVmRecipeContributionSchema
 } from './plugin-content-pack-contributions'
 import {
+  PLUGIN_V2_CONTRACTS,
   nativeSlot,
   pluginCommandIdSchema,
   pluginIdSchema,
@@ -89,29 +90,7 @@ const eventContributionSchema = z.object({
   on: z.enum(PLUGIN_WORKER_EVENT_NAMES)
 })
 
-export const PLUGIN_V2_CONTRACTS = new Map([
-  ['commands', 1],
-  ['tools', 1],
-  ['toolSource', 1],
-  ['panels.project', 1],
-  ['invocation', 1],
-  ['chat.workflows', 1],
-  ['ui.slots', 1],
-  ['pipelines.runs', 1],
-  ['storage', 1],
-  ['services', 1],
-  ['projects', 1],
-  ['pullRequests', 1],
-  ['repositoryReviews', 1],
-  ['profile', 1],
-  ['records', 1],
-  ['jobs', 1],
-  ['schedules', 1],
-  ['agents', 1],
-  ['requests', 1],
-  ['availability', 1],
-  ['plugins', 1]
-])
+export { PLUGIN_V2_CONTRACTS }
 
 export type PluginSlot = z.infer<typeof nativeSlot>
 
@@ -387,6 +366,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     if (manifest.requires?.[cap.kind.split(':')[0]!] !== 1) {
       reject(`Missing required workflow contract for ${cap.kind}`)
     }
+  }
+  if (
+    has('projectAlerts:send') &&
+    (!jobs?.length || !has('projects:read') || manifest.requires?.invocation !== 1)
+  ) {
+    reject('Project alerts require an authenticated job and project access')
   }
   if (manifest.profileSetup && (!has('profile:own') || manifest.main === manifest.profileSetup)) {
     reject('A separate setup entry requires private profile storage')

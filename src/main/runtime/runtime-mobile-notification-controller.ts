@@ -18,7 +18,10 @@ import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import type { DeliveredNotificationIdentity } from '../../shared/mobile-notification-identity'
 
+const audience = Symbol('project alert recipients')
+
 export type MobileNotificationDispatchEvent = {
+  [audience]?: (deviceId: string) => boolean
   type: 'notification'
   legacySocketAllowed?: boolean
   desktopAllowed?: boolean
@@ -59,6 +62,12 @@ export type MobileNotificationDismissEvent = {
 export type MobileNotificationEvent =
   | MobileNotificationDispatchEvent
   | MobileNotificationDismissEvent
+
+function visible(event: MobileNotificationEvent, deviceId?: string) {
+  return (
+    event.type !== 'notification' || !event[audience] || (!!deviceId && event[audience](deviceId))
+  )
+}
 
 /** The desktop push service, once it exists; absent on hosts that never started one. */
 export type MobilePushRegistrar = {
@@ -114,9 +123,14 @@ export class RuntimeMobileNotificationController {
     return (await this.pushRegistrar?.unregister(deviceId)) ?? { unregistered: false }
   }
 
-  onDispatched(listener: (event: MobileNotificationEvent) => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+  onDispatched(listener: (event: MobileNotificationEvent) => void, deviceId?: string): () => void {
+    const receive = (event: MobileNotificationEvent) => {
+      if (visible(event, deviceId)) {
+        listener(event)
+      }
+    }
+    this.listeners.add(receive)
+    return () => this.listeners.delete(receive)
   }
 
   getListenerCount(): number {
@@ -162,8 +176,10 @@ export class RuntimeMobileNotificationController {
     )
   }
 
-  getMissedSince(lastSeenSeq: number, epoch?: string) {
-    return this.replay.getMissedSince(lastSeenSeq, epoch)
+  getMissedSince(lastSeenSeq: number, epoch?: string, deviceId?: string) {
+    return this.replay
+      .getMissedSince(lastSeenSeq, epoch)
+      .filter((event) => visible(event, deviceId))
   }
 
   getEpoch(): string {
@@ -209,16 +225,28 @@ export class RuntimeMobileNotificationController {
     pluginId: string
     title: string
     body?: string
+    desktop?: boolean
+    mobile?: boolean
+    visibleTo?: (deviceId: string) => boolean
   }): Promise<{ delivered: boolean }> {
     const title = `${input.pluginId}: ${input.title}`
     const body = input.body ?? ''
     let delivered = false
     try {
-      delivered = getRuntimeDesktopSurface().showNotification({ title, body })
+      delivered =
+        input.desktop !== false && getRuntimeDesktopSurface().showNotification({ title, body })
     } catch {
       // Headless runtimes still relay the notification to mobile clients.
     }
-    this.dispatch({ type: 'notification', source: 'plugin', title, body })
+    if (input.mobile !== false) {
+      this.dispatch({
+        type: 'notification',
+        source: 'plugin',
+        title,
+        body,
+        ...(input.visibleTo ? { [audience]: input.visibleTo } : {})
+      })
+    }
     return { delivered }
   }
 }

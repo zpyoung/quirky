@@ -24,6 +24,7 @@ export function pluginOwnerOptions(
     profileDirectory: dirname(store.getDataFile()),
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
+    dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
     projectCatalog: async () => ({
       projects: store.getProjects(),

@@ -28,7 +28,7 @@ export const NOTIFICATION_METHODS = [
           if (shouldEmit(event)) {
             emit(projectNotificationChatIdentity(event, context))
           }
-        })
+        }, context.pairedDeviceId)
 
         // Why: scope by per-ws connectionId + per-process counter so
         // concurrent subscribes never collide on the cleanup map.
@@ -68,7 +68,11 @@ export const NOTIFICATION_METHODS = [
     // client missed while its socket was reaped.
     handler: async (params, context) => {
       const { runtime } = context
-      const missed = runtime.getMissedNotificationsSince(params.lastSeenSeq, params.epoch)
+      const missed = runtime.getMissedNotificationsSince(
+        params.lastSeenSeq,
+        params.epoch,
+        context.pairedDeviceId
+      )
       return {
         notifications: missed
           .filter(createNotificationStreamFilter(params.includeDesktopSuppressed))
