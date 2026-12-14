@@ -26,6 +26,7 @@ const KEYS = {
 }
 
 const Diagnostics = z.looseObject({
+  rollout: z.looseObject({ decision: z.string() }),
   runs: z.array(
     z.looseObject({
       phase: z.string(),
@@ -180,13 +181,21 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       await expect(reopened.getByTestId('mercury-migration-state')).toContainText(
         '1 of 2 run on Mercury.'
       )
-      // three actions, the status still readable across the section
-      await expect(
-        reopened.getByTestId('mercury-migration-actions').getByRole('button')
-      ).toHaveCount(3)
+      // both ways out of the cut-short run; Keep Claude only while you never decided, so a new
+      // install you already moved back no longer offers it
+      const decided = pinnedStage() === 'default'
+      const actions = reopened.getByTestId('mercury-migration-actions')
+      for (const name of ['Move back to Claude…', 'Continue migration…']) {
+        await expect(actions.getByRole('button', { name, exact: true })).toBeEnabled()
+      }
+      await expect(actions.getByRole('button', { name: 'Keep Claude', exact: true })).toHaveCount(
+        decided ? 0 : 1
+      )
+      await expect(actions.getByRole('button')).toHaveCount(decided ? 2 : 3)
       await expectMigrationActionsOnTheirOwnRow(reopened)
       await capture(page, testInfo, 'mercury-signed-interrupted-found', reopened)
       const found = await diagnostics(page)
+      expect(found.rollout.decision).toBe(decided ? 'rolled-back' : 'undecided')
       expect(found.runs[0]).toMatchObject({
         phase: 'interrupted',
         direction: 'to-mercury',
@@ -214,6 +223,7 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       )
       await expect(reopened.getByRole('status')).toHaveCount(0)
       const continued = await diagnostics(page)
+      expect(continued.rollout.decision).toBe('migrated')
       // each profile moved exactly once across the two runs; the interrupted one is settled
       expect(continued.runs[0]).toMatchObject({
         phase: 'done',
@@ -245,6 +255,7 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
         reopened.getByTestId('mercury-migration-state')
       )
       const back = await diagnostics(page)
+      expect(back.rollout.decision).toBe('rolled-back')
       expect(back.runs[0]).toMatchObject({
         phase: 'done',
         direction: 'to-claude',
