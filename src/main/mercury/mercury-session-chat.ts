@@ -5,6 +5,7 @@
 
 import {
   MercuryChatUnavailableError,
+  type MercuryBindPlan,
   type MercuryChatAvailability,
   type MercuryChatHost,
   type MercuryChatViewer,
@@ -262,7 +263,12 @@ export class MercuryChat {
         ...(cursor ? { last_sequence: cursor.lastSequence, replay_epoch: cursor.replayEpoch } : {})
       })
       this.adoptSnapshot(sessionId, snapshot, cursor)
-      this.policy = await bindMercuryChatPolicy(live, this.host.grant, sessionId)
+      this.policy = await bindMercuryChatPolicy(
+        live,
+        this.host.grant,
+        sessionId,
+        await this.planBind(live, sessionId)
+      )
       this.attachedOn = live.token
       const held = this.backlog ?? []
       this.backlog = null
@@ -291,6 +297,10 @@ export class MercuryChat {
       }
       throw error
     }
+  }
+
+  private planBind(live: MercuryLive, sessionId: string): Promise<MercuryBindPlan | null> {
+    return this.host.planBind?.({ chatKey: this.chatKey, sessionId, live }) ?? Promise.resolve(null)
   }
 
   private async ensureSession(live: MercuryLive): Promise<string> {
@@ -422,7 +432,13 @@ export class MercuryChat {
     }
     // a configuration or tool refresh invalidates the binding until the host binds it again
     try {
-      this.policy = await bindMercuryChatPolicy(live, this.host.grant, this.requireSessionId())
+      const sessionId = this.requireSessionId()
+      this.policy = await bindMercuryChatPolicy(
+        live,
+        this.host.grant,
+        sessionId,
+        await this.planBind(live, sessionId)
+      )
     } catch (error) {
       this.markUnavailable(
         error instanceof MercuryChatUnavailableError ? error.reason : 'policy_unavailable'

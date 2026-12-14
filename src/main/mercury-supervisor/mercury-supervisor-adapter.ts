@@ -11,6 +11,7 @@ import type { AgentSessionPromptResponse } from '../../shared/agent-session-ques
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 import {
   emptyMercuryPolicyGrant,
   type MercuryPolicyGrant
@@ -23,6 +24,7 @@ import {
 } from '../mercury/mercury-profile-service'
 import type { MercuryChatOpen } from '../mercury/mercury-session-client'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
+import type { MercuryToolTurns } from '../mercury-tools/mercury-tool-turns'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import {
   AgentSessionPreSpawnError,
@@ -86,6 +88,10 @@ export type MercurySupervisorAdapterDeps = {
   resolveSession: (sessionId: string) => MercurySupervisorSession | null
   profiles: () => MercurySupervisorProfiles | null
   sessions: () => MercurySupervisorSessions
+  /** Told of each turn this adapter dispatched, so Quirky's tool bridge checks the turn a call names. */
+  toolTurns?: MercuryToolTurns
+  /** Who Quirky recorded sending a message, taken once by the id the host dispatches it under. */
+  takeDispatchOrigin?: (clientMessageId: string) => MercuryDispatchOrigin | null
   readProcessStartTime?: (pid: number) => Promise<number | null>
   logger: StructuredAgentSessionLogger
   now?: () => number
@@ -120,6 +126,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId
+    if (input.launch && !this.supportsLocation(input.launch.location)) {
+      throw new AgentSessionPreSpawnError(
+        new Error('Mercury chats run only on the computer that runs Avatar and Bots.')
+      )
+    }
     if (this.sessions.get(id)?.closed === false) {
       throw new AgentSessionPreSpawnError(new Error('This Mercury chat is already attached.'))
     }
@@ -227,6 +238,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     if (!profiles) {
       return rejected(mercuryBlockText('runtime-unavailable'))
     }
+    const origin = this.deps.takeDispatchOrigin?.(input.clientMessageId) ?? null
     let closeWindow: () => void
     try {
       closeWindow = profiles.openOwnerTurn(live.slot, input.clientMessageId)
@@ -239,6 +251,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       closeWindow()
       throw error
     }
+    // the owner may call a tool before its receipt reaches Quirky, so the bridge waits for it
+    const submitted = this.deps.toolTurns?.submitting(input.sessionId)
     live.admitting += 1
     try {
       const outcome = await live.chat.submit(text)
@@ -253,6 +267,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       }
       const turn = outcome.receipt.admissionId
       live.windows.set(turn, closeWindow)
+      this.deps.toolTurns?.admit(input.sessionId, turn, origin)
       live.lane?.apply([
         {
           type: 'input.accepted',
@@ -269,6 +284,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       closeWindow()
       return rejected(error instanceof Error ? error.message : String(error))
     } finally {
+      submitted?.()
       live.admitting -= 1
       if (live.admitting === 0) {
         this.apply(live, live.held.splice(0))
@@ -344,6 +360,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       return true
     }
     live.closed = true
+    this.deps.toolTurns?.endSession(sessionId)
     live.stopViewing()
     live.lane?.finalize()
     for (const close of live.windows.values()) {
@@ -398,6 +415,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (update.kind === 'turn-ended') {
         live.windows.get(update.admissionId)?.()
         live.windows.delete(update.admissionId)
+        this.deps.toolTurns?.end(live.input.identity.sessionId, update.admissionId)
       }
     }
   }

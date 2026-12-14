@@ -14,6 +14,7 @@ import type { AvatarRpcPort } from '../avatar/avatar-rpc-port'
 import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
+import { bindMercuryBotTools } from '../mercury-tools/mercury-tool-host'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -296,6 +297,20 @@ export function startBots(
     hold: avatarHoldFor(runtime).port,
     bots: runner.gatePort()
   }).gate
+  const botGate = gate
+  bindMercuryBotTools(botGate, {
+    get: (botId) => botStore.getBot(botId),
+    update: (botId, patch, record, guard) => botRuntime.update(botId, patch, record, guard),
+    offerInstructions: async (botId, instructions, guard) => {
+      const bot = botStore.getBot(botId)
+      if (bot === null) {
+        return false
+      }
+      guard(bot)
+      return soul.offer(bot, instructions)
+    },
+    name: (botId) => botStore.getBot(botId)?.name ?? 'A bot'
+  })
   bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
   const scheduler = new BotScheduler({ runtime: botRuntime, prSweep: prs.sweep, warn })

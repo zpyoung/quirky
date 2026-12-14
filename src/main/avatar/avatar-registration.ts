@@ -31,8 +31,13 @@ import {
   avatarMercuryPort,
   bindAvatarMercurySupervision
 } from '../mercury-supervisor/mercury-supervisor-startup'
+import {
+  bindMercuryAvatarTools,
+  bindMercuryProposalHolds
+} from '../mercury-tools/mercury-tool-host'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
+import { holdForYou } from './avatar-floor-hold'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
 import {
@@ -287,6 +292,10 @@ export function startAvatar(
       avatarSessionId: () => avatar.currentSessionId()
     })
   }).gate
+  bindMercuryAvatarTools({ invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call) })
+  bindMercuryProposalHolds((input, signal) =>
+    holdForYou(runtime.getAskServices().registry, input, signal)
+  )
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({
     stores,

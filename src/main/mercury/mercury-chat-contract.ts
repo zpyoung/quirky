@@ -5,6 +5,7 @@ import type { MercuryChatUpdate, MercuryReceipt } from './mercury-chat-projectio
 import type { MercuryPolicyGrant } from './mercury-execution-policy'
 import type { MercuryNativeConnection } from './mercury-native-connection'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
+import type { MercuryProfileRef } from './mercury-profile-store'
 import type { MercurySessionStore } from './mercury-session-store'
 
 /** The owner refuses prompts above 256 KiB; Quirky refuses them first. */
@@ -49,6 +50,27 @@ export type MercuryChatHost = {
   current(): MercuryLive | null
   store: MercurySessionStore
   grant: MercuryPolicyGrant
+  /** Plans each bind of one chat when the client has a binder; otherwise every chat binds `grant`. */
+  planBind?: (input: {
+    chatKey: string
+    sessionId: string
+    live: MercuryLive
+  }) => Promise<MercuryBindPlan | null>
   onSettlementChanged(): void
   now(): number
 }
+
+/** One bind of one chat: its grant, and the authenticated MCP session the bind carries, if any. */
+export type MercuryBindPlan = {
+  grant: MercuryPolicyGrant
+  mcpSession?: { endpoint: string; capability: string }
+  /** Told whether the owner proved it holds exactly this binding; anything else revokes it. */
+  settle(proven: boolean): void
+}
+
+export type MercuryChatBinder = (input: {
+  ref: MercuryProfileRef
+  chatKey: string
+  sessionId: string
+  live: MercuryLive
+}) => Promise<MercuryBindPlan | null>

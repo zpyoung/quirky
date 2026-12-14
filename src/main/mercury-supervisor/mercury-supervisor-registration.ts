@@ -1,8 +1,10 @@
 // The Mercury chat agent's adapter, built when the structured-session host is.
 
 import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { getMercuryProfiles } from '../mercury/mercury-profiles-host'
-import { getMercurySessionService } from '../mercury/mercury-session-service'
+import { bindMercuryChatBinder, getMercurySessionService } from '../mercury/mercury-session-service'
+import { mercuryChatBinder, mercuryToolTurns } from '../mercury-tools/mercury-tool-host'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import type { StructuredAgentRuntimeRegistration } from '../runtime/structured-agent-runtime-registration-types'
 import { MercurySupervisorAdapter } from './mercury-supervisor-adapter'
@@ -11,15 +13,21 @@ import { resolveMercurySupervisorSession } from './mercury-supervisor-sessions'
 
 export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegistration =
   Object.assign(MERCURY_SUPERVISOR_RUNTIME_METADATA, {
-    createAdapter: (context: Parameters<StructuredAgentRuntimeRegistration['createAdapter']>[0]) =>
-      new MercurySupervisorAdapter({
+    createAdapter: (
+      context: Parameters<StructuredAgentRuntimeRegistration['createAdapter']>[0]
+    ) => {
+      bindMercuryChatBinder(mercuryChatBinder(getProfileUserDataPath()))
+      return new MercurySupervisorAdapter({
         agent: MERCURY_SUPERVISOR_AGENT,
         resolveSession: resolveMercurySupervisorSession,
         profiles: () => getMercuryProfiles()?.service ?? null,
         sessions: () => getMercurySessionService(getProfileUserDataPath()),
+        toolTurns: mercuryToolTurns(),
+        takeDispatchOrigin: (clientMessageId) => mercuryDispatchOrigins.take(clientMessageId),
         ...(context.deps.readProcessStartTime
           ? { readProcessStartTime: context.deps.readProcessStartTime }
           : {}),
         logger: context.deps.logger
       })
+    }
   })

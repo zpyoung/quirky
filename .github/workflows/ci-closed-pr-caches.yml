@@ -52,7 +52,8 @@ jobs:
               ['mercury-real-owner-rebuild', 'mercury-real-owner-rebuild.yml'],
               ['mercury-signed-install', 'mercury-signed-install.yml'],
               ['mercury-sessions', 'mercury-sessions.yml'],
-              ['mercury-profiles', 'mercury-profiles.yml']
+              ['mercury-profiles', 'mercury-profiles.yml'],
+              ['mercury-tools', 'mercury-tools.yml']
             ]
             // A schedule runs trusted default-branch code; never read PR code or artifacts.
             const repo = context.repo
