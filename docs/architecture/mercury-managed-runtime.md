@@ -1,8 +1,8 @@
 # Mercury M04: managed runtime install and owner supervision
 
-**Mercury can't be installed from this build.** `MERCURY_QUALIFIED_RELEASE` in [`mercury-qualified-release.ts`](../../src/main/mercury/mercury-qualified-release.ts) is `null`, so Settings reports "No signed Mercury release is qualified for this Quirky build yet" and Claude stays the Avatar runtime. No unsigned path exists: the install validator, the launch verifier and the manifest parser all refuse anything that isn't the signed release this build pins.
+**This build pins signed Mercury 0.3.0.** `MERCURY_QUALIFIED_RELEASE` in [`mercury-qualified-release.ts`](../../src/main/mercury/mercury-qualified-release.ts) is the fork release `quirky-mercury-0.3.0-5c61908b4130`, built from fork commit `5c61908`, signed by team `89BDXMGPG6` and notarized. Settings offers it on Apple silicon Macs and reports "Mercury runs only on Apple silicon Macs" everywhere else. Installing it doesn't change the Avatar's engine: Claude stays the Avatar runtime until a profile is switched to Mercury in Settings. No unsigned path exists: the install validator, the launch verifier and the manifest parser all refuse anything that isn't the signed release this build pins.
 
-This record is for whoever pins the first signed release or changes how owners run. The qualification evidence for the gateway itself is in [`mercury-gateway-qualification.md`](./mercury-gateway-qualification.md).
+This record is for whoever pins the next signed release or changes how owners run. The qualification evidence for the gateway itself is in [`mercury-gateway-qualification.md`](./mercury-gateway-qualification.md).
 
 ## Pinning a signed release
 
@@ -88,4 +88,24 @@ It also measures startup and idle resources against the M01 scale baseline, and 
 
 `legacy` (`qualified-unsigned-gateway.json`, fork `3ad0896`) stays as a passing case for consumers of that pin. It runs in `auto` mode, which rebuilds once its artifact expires. It lacks `reliquary_memory` and `unmetered_skill_drafting`, so it could never be installed even if signed, and its run proves only the direct owner and the manager's refusal. Manager lifecycle proof comes from the combined build. Every pinned build is unsigned and test-only: the manager there gets a stand-in manifest and a digest-only verifier, and the production parser refuses its manifest (`mercury-runtime-release.test.ts`).
 
-[`mercury-sessions.yml`](../../.github/workflows/mercury-sessions.yml), [`mercury-profiles.yml`](../../.github/workflows/mercury-profiles.yml) and [`mercury-tools.yml`](../../.github/workflows/mercury-tools.yml) start owners through the manager, so they run only on the combined build. The tools workflow also runs the older builds directly, to show the manager refuses them and their chats get no tool ([`mercury-quirky-tools.md`](./mercury-quirky-tools.md)). Each sets `MERCURY_REAL_GATEWAY_PIN` to its pin and builds the stand-in manifest with `testManifest` from [`mercury-real-gateway-inputs.ts`](../../src/main/mercury/__fixtures__/mercury-real-gateway-inputs.ts).
+[`mercury-sessions.yml`](../../.github/workflows/mercury-sessions.yml), [`mercury-profiles.yml`](../../.github/workflows/mercury-profiles.yml) and [`mercury-tools.yml`](../../.github/workflows/mercury-tools.yml) start owners through the manager, so they run only on the combined build. The tools workflow also runs the older builds directly, to show the manager refuses them and their chats get no tool ([`mercury-quirky-tools.md`](./mercury-quirky-tools.md)). They prove isolated profile, session and tool behavior against the unsigned pin, not the signed harness, so they keep running whichever release is pinned. Each sets `MERCURY_REAL_GATEWAY_PIN` to its pin and builds the stand-in manifest with `testManifest` from [`mercury-real-gateway-inputs.ts`](../../src/main/mercury/__fixtures__/mercury-real-gateway-inputs.ts).
+
+### The signed release
+
+[`mercury-signed-install.yml`](../../.github/workflows/mercury-signed-install.yml) runs only where it can pass: when a pull request or a push to `avatar-bots-mercury` changes `MERCURY_QUALIFIED_RELEASE` or the signed harness. It runs on `macos-15` with read-only contents and no secrets. It runs `mercury-signed-release.test.ts` with `MERCURY_SIGNED_LANE=1` and fails unless every case ran and passed. Elsewhere the file skips.
+
+The harness is `installSignedMercury()` in `src/main/mercury/__fixtures__/mercury-signed-install.ts`. It installs the pinned release from its public fork release assets through the product installer, the same path Settings takes, then verifies it as a launch would. `SIGNED_EXPECTATIONS` holds what Quirky requires of any signed build, taken from Quirky's own constants rather than from the build. Suites that need the signed binary call the harness. They never use a pin file, the fetch script or a stand-in manifest.
+
+The cases are:
+
+- install, notarization included, and the release's own `mercury-manifest.json` asset equal to the constant
+- refusal of an archive altered in transit, and of an installed binary changed after install
+- an owner with every capability Quirky negotiates
+- a store reopening on its remembered signed manifest when nothing is pinned, and refusing to reopen without one
+- a failed upgrade that leaves the working install, the profile's data and its store record unchanged
+- refusal, before any launch, of the signed manifest with one of the nine refusals removed
+- startup and idle use held to the M01 scale baseline (`results.json`): an Avatar and five active Bots holding work open, two racing Avatar starts sharing one owner, twenty dormant profiles with no process, and released Bots reclaimed while the held Avatar keeps running
+
+They upload their evidence as `mercury-signed-install-evidence`.
+
+Only one signed release exists so far. The failed upgrade therefore uses the pinned release relabelled with the next patch version and altered in transit, and the evidence says so. Rollback between two signed releases stays unverified until a second one is published.
