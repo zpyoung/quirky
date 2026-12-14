@@ -64,6 +64,7 @@ export async function exercisePipelinesPanel(
     await capture('pipelines-library')
 
     // Switch to YAML editor, edit Feature description, save r2, verify #1014 revisions & diff
+    await click(/Feature \(r1\)/)
     await click('YAML')
     const editor = frame.getByLabel('Pipeline YAML editor')
     await expect(editor).toBeVisible()
