@@ -4,13 +4,13 @@ import type { PipelineStarterKind } from './workstream-pipeline-types'
 export const FEATURE_STARTER_YAML = `# Standard feature delivery pipeline
 id: feature
 name: Feature
-description: Brainstorm, tech spec, implement, simplify, review, and open a draft PR.
+description: Discovery, tech spec, implement, simplify, review, and open a draft PR.
 defaultFor:
   - task
 stages:
-  - id: brainstorm
-    name: Brainstorm
-    skill: brainstorming
+  - id: discovery
+    name: Discovery
+    skill: null
     prompt: Explore requirements and design with the user and write logic.md.
     interactive: true
     cast: null
@@ -46,7 +46,7 @@ stages:
       kind: reviewer
     rounds: null
     inputs:
-      - stageId: brainstorm
+      - stageId: discovery
         output: logic
     outputs:
       - key: tech

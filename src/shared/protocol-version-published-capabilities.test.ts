@@ -22,7 +22,7 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'agent-session.background-task-child-views.v1',
   'agent-session.background-task-row-stop.v1',
   'agent-session.background-task-stop.v1',
-  'agent-session.brainstorm.v1',
+  'plugins.chat.workflows.v1',
   'agent-session.codebuddy-resume.v1',
   'agent-session.continue-interrupted.v1',
   'agent-session.conversation-outline.v1',

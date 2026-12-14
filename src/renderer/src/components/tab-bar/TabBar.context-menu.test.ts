@@ -152,7 +152,7 @@ vi.mock('./QuickLaunchButton', () => ({
   QuickLaunchAgentMenuItems: function QuickLaunchAgentMenuItems() {
     return null
   },
-  NewBrainstormMenuItems: () => null,
+  NewWorkflowMenuItems: () => null,
   ProjectedAgentMenuItems: function ProjectedAgentMenuItems() {
     return null
   },

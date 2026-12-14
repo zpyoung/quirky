@@ -1,3 +1,4 @@
+import { WorkflowMarkdown } from './workflows/WorkflowFields'
 import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { Text, View } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
@@ -66,9 +67,6 @@ import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { Prose } from './MobileNativeChatProse'
 import { MobileNativeChatConsultRow } from './MobileNativeChatConsultRow'
 import type { MobileConsultRow } from './mobile-native-chat-consult-items'
-import { parseBrainstormEventTurn } from '../../../src/shared/agent-session-brainstorm/brainstorm-events'
-import { mobileBrainstormEventLabel } from './brainstorm/mobile-brainstorm-model'
-import { MobileBrainstormEventRow } from './brainstorm/MobileBrainstormEventRow'
 import { splitUserScreenContext } from '../avatar/avatar-screen-context'
 
 function MobileNativeChatMessageImpl({
@@ -297,15 +295,12 @@ function MobileNativeChatMessageImpl({
       </>
     )
   }
-  // An owner action sent to a brainstorm agent reads as one line, never as its envelope.
-  const brainstormEvent = isUser
-    ? parseBrainstormEventTurn(deriveNativeChatRowContent(message.blocks).markdown.trim())
-    : null
-  if (brainstormEvent) {
+  const submitted = isUser ? deriveNativeChatRowContent(message.blocks).markdown.trim() : ''
+  if (submitted.startsWith('<!-- quirky-workflow -->')) {
     return (
       <>
-        <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
-          <MobileBrainstormEventRow label={mobileBrainstormEventLabel(brainstormEvent)} />
+        <View style={styles.row}>
+          <WorkflowMarkdown text={submitted.split('\n', 2)[1] ?? ''} />
         </View>
         {footerRow}
       </>

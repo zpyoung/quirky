@@ -201,6 +201,7 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerChatTouch',
   'orchestration.workerAutoClose',
   'orchestration.workerKeepOpen',
+  'plugins.workflowCatalog',
   'plugins.mobile.catalog',
   'plugins.mobile.panelAction',
   'plugins.mobile.panelClose',

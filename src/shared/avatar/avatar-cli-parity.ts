@@ -40,7 +40,6 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'avatar log': { verb: 'avatar.log' },
   'avatar rules': { verb: 'avatar.rules' },
   back: { excluded: 'gui' },
-  'brainstorm *': { excluded: 'user-only' },
   'browser *': { excluded: 'gui' },
   'capture *': { excluded: 'gui' },
   'chat *': { excluded: 'user-only' },

@@ -109,13 +109,12 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
       return skillUseItemDowngradeText(body)
     case 'mention':
       return mentionItemDowngradeText(body)
-    case 'brainstorm-state':
-      return `Brainstorm: ${body.title}. Open on an updated app.`
+    case 'plugin-workflow':
+      return `Workflow: Open on an updated app.`
     case 'peer-card':
     case 'debate-round':
     case 'open-point':
       return consultItemDowngradeText(body)
-    case 'brainstorm-step':
     case 'message':
     case 'tool-call':
     case 'diff':
@@ -289,8 +288,8 @@ function pendingStructuredAgentSessionPrompt(
   return (item) => {
     const { body } = item
     // an open step stays current across turn end and restart, so it skips the scope
-    if (body.kind === 'brainstorm-step') {
-      return body.state === 'open' && body.step.kind !== 'done'
+    if (body.kind === 'plugin-workflow') {
+      return Boolean(body.attention)
     }
     return (
       (body.kind === 'approval' || body.kind === 'question') &&

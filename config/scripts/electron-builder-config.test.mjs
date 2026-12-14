@@ -254,7 +254,7 @@ describe('electron-builder config', () => {
 
   it('keeps runtime resources available through extraResources', () => {
     const bundledPluginResources = expect.objectContaining({
-      from: 'resources/plugins/launch',
+      from: 'out/plugins/launch',
       to: 'plugins/launch'
     })
     for (const platform of ['mac']) {

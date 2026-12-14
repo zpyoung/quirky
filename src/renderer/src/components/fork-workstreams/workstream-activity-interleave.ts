@@ -63,7 +63,7 @@ function blockObservedAt(
     case 'avatar-rule-confirm':
       return block.rule.confirmedAt ?? block.rule.createdAt
     case 'ask':
-    case 'brainstorm-step':
+    case 'plugin-workflow':
     case 'changes':
     case 'error':
     case 'file-change':

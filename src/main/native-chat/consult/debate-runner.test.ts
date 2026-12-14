@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
-import { peerToolDecision } from '../../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
+import { peerToolDecision } from '../../../shared/plugins/workflow-read-only-policy'
 import { createStructuredAgentSessionId } from '../../../shared/structured-agent-session-create'
 import { installConsultPeerSource, isConsultPeerSession } from '../consult-peer-session-gate'
 import { newestOwnerMessageId } from './consult-budget'

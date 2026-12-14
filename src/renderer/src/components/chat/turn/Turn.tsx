@@ -25,11 +25,8 @@ import {
   WorkstreamSettledForYouRow
 } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { readAgentMessageSource } from '../../../../../shared/agent-session-message-source'
-import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
 import { AvatarBlockView, isAvatarBlock } from '../../avatar/blocks/AvatarBlockView'
-import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
-import { BrainstormStepBlock } from '../brainstorm/BrainstormStepBlock'
 import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
@@ -102,13 +99,8 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   if (ping) {
     return <PingTurnMessage ping={ping} />
   }
-  const brainstormEvent = parseBrainstormEventTurn(sent)
-  if (brainstormEvent) {
-    return (
-      <div data-chat-row="brainstorm-event" className="text-xs text-chat-foreground-faint">
-        {brainstormEventSummary(brainstormEvent)}
-      </div>
-    )
+  if (sent.startsWith('<!-- quirky-workflow -->')) {
+    return <div className="text-xs text-chat-foreground-faint">{sent.split('\n', 2)[1]}</div>
   }
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
@@ -240,8 +232,8 @@ function BlockView({
       return <PlanChip item={block.item} />
     case 'visual':
       return <VisualBlock item={block.item} />
-    case 'brainstorm-step':
-      return <BrainstormStepBlock item={block.item} />
+    case 'plugin-workflow':
+      return null
     case 'agents':
       return <AgentsCard agentIds={block.agentIds} roster={roster} watch={watchAgentsCard} />
     case 'mode':
@@ -355,7 +347,7 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'switch':
     case 'test-result':
     case 'visual':
-    case 'brainstorm-step':
+    case 'plugin-workflow':
     case 'peer-card':
     case 'debate-round':
     case 'open-point':

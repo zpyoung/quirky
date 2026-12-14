@@ -75,10 +75,10 @@ describe('WorkstreamPipelines', () => {
 
     await h.pipelines.apply('ws_1', { pipelineId: 'feature' }, USER_CALLER)
 
-    // SC-9: Brainstorm (interactive) launched in home folder with anchor repo in additionalDirectories
+    // SC-9: Discovery (interactive) launched in home folder with anchor repo in additionalDirectories
     const wsAfterApply = h.getWorkstream()
-    expect(wsAfterApply.pipelineRun?.currentStageId).toBe('brainstorm')
-    expect(wsAfterApply.pipelineRun?.stages.brainstorm?.status).toBe('waiting-on-you')
+    expect(wsAfterApply.pipelineRun?.currentStageId).toBe('discovery')
+    expect(wsAfterApply.pipelineRun?.stages.discovery?.status).toBe('waiting-on-you')
     expect(h.launchedWorkers[0]?.interactive).toBe(true)
     expect(h.launchedWorkers[0]?.additionalDirectories).toEqual(['/tmp/anchor-repo'])
 
@@ -261,7 +261,7 @@ describe('WorkstreamPipelines', () => {
     const dec2 = skip2.decision!
     await h.pipelines.switchPipeline(
       'ws_1',
-      { pipelineId: 'feature', startStageId: 'brainstorm' },
+      { pipelineId: 'feature', startStageId: 'discovery' },
       USER_CALLER
     )
 
@@ -279,8 +279,8 @@ describe('WorkstreamPipelines', () => {
     cleanups.push(h.cleanup)
 
     await h.pipelines.apply('ws_1', { pipelineId: 'feature' }, USER_CALLER)
-    const brainstormSessionId = h.launchedWorkers[0]!.sessionId
-    expect(h.aliveSessions.has(brainstormSessionId)).toBe(true)
+    const discoverySessionId = h.launchedWorkers[0]!.sessionId
+    expect(h.aliveSessions.has(discoverySessionId)).toBe(true)
 
     h.existingFiles.add(join(h.homeDir, 'logic.md'))
     const approvalRes = await h.pipelines.requestAdvance('ws_1', {}, USER_CALLER)
@@ -292,9 +292,9 @@ describe('WorkstreamPipelines', () => {
       { agentSessionId: null }
     )
 
-    expect(h.stoppedSessions).toContain(brainstormSessionId)
-    expect(h.aliveSessions.has(brainstormSessionId)).toBe(false)
-    expect(h.getWorkstream().pipelineRun?.stages.brainstorm?.sessions[0]?.endedAt).not.toBeNull()
+    expect(h.stoppedSessions).toContain(discoverySessionId)
+    expect(h.aliveSessions.has(discoverySessionId)).toBe(false)
+    expect(h.getWorkstream().pipelineRun?.stages.discovery?.sessions[0]?.endedAt).not.toBeNull()
 
     // Also test round-cap accept on tech-spec with a live check session
     await h.mutateWorkstream((draft) => {

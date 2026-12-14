@@ -27,9 +27,9 @@ describe('parseNativeChatCommandEnvelope', () => {
     ).toEqual({ name: '/model', args: '' })
     expect(
       parseNativeChatCommandEnvelope(
-        '<command-message>ce-brainstorm</command-message>\n<command-name>/ce-brainstorm</command-name>\n<command-args>improve the picker</command-args>'
+        '<command-message>ce-discovery</command-message>\n<command-name>/ce-discovery</command-name>\n<command-args>improve the picker</command-args>'
       )
-    ).toEqual({ name: '/ce-brainstorm', args: 'improve the picker' })
+    ).toEqual({ name: '/ce-discovery', args: 'improve the picker' })
   })
 
   it('ignores ordinary prompts and non-leading envelope tags', () => {
@@ -43,22 +43,22 @@ describe('surfaceSkillInvocationUserTurns', () => {
   it('renders a skill-invocation envelope as the literal user token', () => {
     const messages = [
       userTurn(
-        '<command-message>ce-brainstorm</command-message>\n<command-name>/ce-brainstorm</command-name>\n<command-args>improve the picker</command-args>'
+        '<command-message>ce-discovery</command-message>\n<command-name>/ce-discovery</command-name>\n<command-args>improve the picker</command-args>'
       )
     ]
     const out = surfaceSkillInvocationUserTurns(messages, CATALOG)
-    expect(out[0].blocks).toEqual([{ type: 'text', text: '/ce-brainstorm improve the picker' }])
+    expect(out[0].blocks).toEqual([{ type: 'text', text: '/ce-discovery improve the picker' }])
     expect(out[0].id).toBe('user-1')
   })
 
   it('shortens plugin-qualified names back to the token the user sent', () => {
     const messages = [
       userTurn(
-        '<command-message>compound-engineering:ce-brainstorm</command-message>\n<command-name>/compound-engineering:ce-brainstorm</command-name>\n<command-args>hi</command-args>'
+        '<command-message>compound-engineering:ce-discovery</command-message>\n<command-name>/compound-engineering:ce-discovery</command-name>\n<command-args>hi</command-args>'
       )
     ]
     const out = surfaceSkillInvocationUserTurns(messages, CATALOG)
-    expect(out[0].blocks).toEqual([{ type: 'text', text: '/ce-brainstorm hi' }])
+    expect(out[0].blocks).toEqual([{ type: 'text', text: '/ce-discovery hi' }])
   })
 
   it('never hides a plugin skill whose short name shadows a catalog command', () => {

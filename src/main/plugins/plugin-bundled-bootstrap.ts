@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { z } from 'zod'
@@ -59,7 +60,14 @@ export function resolveBundledPluginRoot(options: {
 }): string {
   return options.isPackaged
     ? join(options.resourcesPath, 'plugins', 'launch')
-    : join(options.appPath, 'resources', 'plugins', 'launch')
+    : join(
+        options.appPath,
+        existsSync(join(options.appPath, 'out', 'plugins', 'launch', BUNDLED_PLUGIN_INDEX_FILENAME))
+          ? 'out'
+          : 'resources',
+        'plugins',
+        'launch'
+      )
 }
 
 async function readBundledPluginIndex(

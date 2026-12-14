@@ -22,7 +22,7 @@ afterEach(() => {
 })
 
 const TARGET: RuntimeClientTarget = { kind: 'local' }
-const PATH = '/home/dev/.claude/plugins/quirk/skills/brainstorming/SKILL.md'
+const PATH = '/home/dev/.claude/plugins/quirk/skills/planning/SKILL.md'
 
 function skillUse(body: Partial<AgentJournalSkillUseItem> = {}): RenderItemOf<'skill-use'> {
   return {
@@ -32,7 +32,7 @@ function skillUse(body: Partial<AgentJournalSkillUseItem> = {}): RenderItemOf<'s
     observedAt: 1,
     body: {
       kind: 'skill-use',
-      name: 'quirk:brainstorming',
+      name: 'quirk:planning',
       path: PATH,
       source: { kind: 'plugin', label: 'quirk' },
       origin: 'picked',
@@ -48,8 +48,8 @@ function renderRow(item = skillUse()) {
 describe('SkillUseRow', () => {
   it('says which skill ran and where it comes from, when the owner picked it', () => {
     renderRow()
-    const row = screen.getByRole('button', { name: /Used skill quirk:brainstorming/ })
-    expect(row).toHaveTextContent('Used skill quirk:brainstorming')
+    const row = screen.getByRole('button', { name: /Used skill quirk:planning/ })
+    expect(row).toHaveTextContent('Used skill quirk:planning')
     expect(row).toHaveTextContent('quirk')
     expect(row).not.toHaveTextContent("agent's choice")
   })
@@ -70,21 +70,21 @@ describe('SkillUseRow', () => {
   it('draws no source tag when the host reported none', () => {
     const { source: _source, ...withoutSource } = skillUse().body
     renderRow({ ...skillUse(), body: withoutSource })
-    expect(screen.getByRole('button')).toHaveTextContent(/^Used skill quirk:brainstorming$/)
+    expect(screen.getByRole('button')).toHaveTextContent(/^Used skill quirk:planning$/)
   })
 
   it('opens the SKILL.md the host reads for this chat', async () => {
     mocks.call.mockResolvedValue({
-      name: 'quirk:brainstorming',
+      name: 'quirk:planning',
       path: PATH,
       source: { kind: 'plugin', label: 'quirk' },
-      content: '---\nname: brainstorming\n---\n# Brainstorming Ideas Into Designs',
+      content: '---\nname: planning\n---\n# Planning Ideas Into Designs',
       truncated: false
     })
     renderRow()
     fireEvent.click(screen.getByRole('button', { name: /Used skill/ }))
 
-    expect(await screen.findByText(/# Brainstorming Ideas Into Designs/)).toBeInTheDocument()
+    expect(await screen.findByText(/# Planning Ideas Into Designs/)).toBeInTheDocument()
     expect(mocks.call).toHaveBeenCalledWith(TARGET, 'agentSession.readSkillFile', {
       sessionId: 'session-1',
       path: PATH
@@ -120,7 +120,7 @@ describe('SkillUseRow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Used skill/ }))
 
     expect(await screen.findByText('This skill is no longer available')).toBeInTheDocument()
-    expect(screen.queryByText(/# Brainstorming/)).toBeNull()
+    expect(screen.queryByText(/# Planning/)).toBeNull()
   })
 
   it('reports any other failure as a read error', async () => {

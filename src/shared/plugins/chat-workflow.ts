@@ -24,7 +24,21 @@ const unique = <T extends { id: string }>(items: T[]) =>
   new Set(items.map((item) => item.id)).size === items.length
 export const chatContribution = z.strictObject({
   id: pluginIdSchema,
-  slashCommand: pluginIdSchema.refine((name) => !['clear', 'compact'].includes(name)),
+  slashCommand: pluginIdSchema.refine(
+    (name) =>
+      ![
+        'clear',
+        'compact',
+        'debate',
+        'model',
+        'effort',
+        'mode',
+        'switch',
+        'stop',
+        'plan',
+        'default'
+      ].includes(name)
+  ),
   title: label,
   translations,
   handler: id,
@@ -39,6 +53,7 @@ export const chatContribution = z.strictObject({
         items.includes('transcript') &&
         new Set(items).size === items.length
     ),
+  skills: z.array(label).max(8).optional(),
   tools: z.array(tool).min(1).max(24).refine(unique),
   preferences: z
     .array(

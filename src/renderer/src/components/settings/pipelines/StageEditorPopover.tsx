@@ -238,7 +238,7 @@ export function StageEditorPopover({
             label={translate('settings.pipelines.instructions.interactive', 'Interactive')}
             description={translate(
               'settings.pipelines.instructions.interactiveDescription',
-              'You work directly in the session (such as Brainstorm).'
+              'You work directly in the session (such as Discovery).'
             )}
             checked={stage.interactive}
             onChange={() => onChange({ ...stage, interactive: !stage.interactive })}

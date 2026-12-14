@@ -69,9 +69,15 @@ function validateEffects(
     throw new Error('Owner resume required')
   }
   if (
-    (event.kind === 'tool' || event.kind === 'settled') &&
-    next.effects.some((e) => e.kind !== 'store')
+    event.kind === 'settled' &&
+    next.effects.some(
+      (e) =>
+        e.kind !== 'store' && (e.kind !== 'turn' || previous?.reminded || previous?.view.stepId)
+    )
   ) {
+    throw new Error('Automatic turn limit')
+  }
+  if (event.kind === 'tool' && next.effects.some((e) => e.kind !== 'store')) {
     throw new Error('Owner request required')
   }
   if (next.policy === 'finished' && (!confirm || event.kind !== 'action')) {
@@ -235,7 +241,7 @@ export class ChatEngine {
         locale,
         provider: context.provider,
         workspace: context.workspace,
-        skills: context.skills,
+        skills: context.skills.filter((skill) => route.workflow.skills?.includes(skill)),
         instructions: previous?.instructions
       })
       validateEffects(previous, next, event, action?.confirm)
@@ -269,6 +275,12 @@ export class ChatEngine {
         fence: context.fence,
         priorMode: previous ? previous.priorMode : context.priorMode,
         revision,
+        reminded:
+          event.kind === 'settled'
+            ? Boolean(previous?.reminded || next.effects.some((e) => e.kind === 'turn'))
+            : actor === 'owner'
+              ? false
+              : (previous?.reminded ?? false),
         policy: next.policy,
         state: next.state,
         view: next.view,

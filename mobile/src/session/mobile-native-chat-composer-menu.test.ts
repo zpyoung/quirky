@@ -87,10 +87,10 @@ describe('mobileComposerSlashItems', () => {
 describe('the unified skill catalog', () => {
   const unified: AgentSessionSlashCommand[] = [
     {
-      name: 'quirk:brainstorming',
+      name: 'quirk:planning',
       kind: 'skill',
       description: 'Explore intent and design before building',
-      path: '/plugins/quirk/skills/brainstorming/SKILL.md',
+      path: '/plugins/quirk/skills/planning/SKILL.md',
       source: { kind: 'plugin', label: 'quirk' }
     },
     {
@@ -130,7 +130,7 @@ describe('the unified skill catalog', () => {
     for (const agent of ['codex', 'claude', 'pi']) {
       expect(skillRows(agent).map((row) => row.token)).toEqual([
         '/pdf',
-        '/quirk:brainstorming',
+        '/quirk:planning',
         '/review'
       ])
     }
@@ -144,7 +144,7 @@ describe('the unified skill catalog', () => {
     })
     expect(items.flatMap((item) => (item.kind === 'skill' ? [item.token] : []))).toEqual([
       '$pdf',
-      '$quirk:brainstorming',
+      '$quirk:planning',
       '$review'
     ])
   })
@@ -152,8 +152,8 @@ describe('the unified skill catalog', () => {
   it('carries each row as the host sent it and withholds a skill that only arrives at the next start', () => {
     const rows = skillRows('codex')
     expect(rows.map((row) => row.name)).not.toContain('deploy-check')
-    expect(rows.find((row) => row.name === 'quirk:brainstorming')).toMatchObject({
-      path: '/plugins/quirk/skills/brainstorming/SKILL.md',
+    expect(rows.find((row) => row.name === 'quirk:planning')).toMatchObject({
+      path: '/plugins/quirk/skills/planning/SKILL.md',
       source: { kind: 'plugin', label: 'quirk' },
       sources: []
     })
@@ -176,7 +176,7 @@ describe('the unified skill catalog', () => {
 
   it('words the source tag, the clash marker with its paths, and the pick to use marker', () => {
     const rows = skillRows('codex')
-    expect(mobileSkillRowMarkers(rows.find((row) => row.name === 'quirk:brainstorming')!)).toEqual({
+    expect(mobileSkillRowMarkers(rows.find((row) => row.name === 'quirk:planning')!)).toEqual({
       sourceLabel: 'quirk',
       clashLabel: null,
       clashPaths: [],

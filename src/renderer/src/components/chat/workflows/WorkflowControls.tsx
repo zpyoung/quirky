@@ -1,0 +1,265 @@
+import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
+import { HtmlFrame } from '../panels/view-render/HtmlFrame'
+import { WorkflowMarkdown } from './WorkflowMarkdown'
+import { useRequiredWorkflowEnv, useWorkflowEnv } from './workflow-env'
+import type { ChatView } from '../../../../../shared/plugins/chat-workflow'
+import '../panels/panels.css'
+
+type Block = ChatView['blocks'][number]
+function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
+  const { artifact } = useRequiredWorkflowEnv()
+  const [body, set] = useState<string>()
+  useEffect(() => {
+    let live = true
+    void artifact(file.id)
+      .then((result) => {
+        if (live && result.format === file.format) {
+          set(result.content)
+        }
+      })
+      .catch(() => {
+        if (live) {
+          set('')
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [artifact, file.id, file.format])
+  if (!body) {
+    return body === undefined ? null : <p role="alert">Preview unavailable</p>
+  }
+  return file.format === 'markdown' ? (
+    <WorkflowMarkdown text={body} />
+  ) : (
+    <HtmlFrame html={body} title={file.id} height={520} interactive />
+  )
+}
+
+function Controls({ block: b }: { block: Block }) {
+  const { values, update, act, busy, snapshot } = useRequiredWorkflowEnv()
+  const [confirmation, set] = useState<string>()
+  const content = (
+    <fieldset
+      className="grid min-w-0 gap-3"
+      disabled={busy || !snapshot?.active || snapshot.suspended || snapshot.paused}
+    >
+      {b.body && <WorkflowMarkdown text={b.body} />}
+      {b.html && <HtmlFrame html={b.html} title={b.title ?? b.id} interactive={false} />}
+      {b.artifact && <Artifact key={b.artifact.id} file={b.artifact} />}
+      {b.messages?.map((m) => (
+        <div key={m.id}>
+          <strong>{m.author}</strong>
+          <WorkflowMarkdown text={m.text} />
+        </div>
+      ))}
+      {b.fields?.map((f) => {
+        const value = values[f.id]
+        const items = Array.isArray(value) ? value : []
+        return (
+          <fieldset key={f.id} className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium">
+              {f.label}
+              {f.required ? ' *' : ''}
+            </legend>
+            {f.hint && <p className="text-xs text-chat-foreground-faint">{f.hint}</p>}
+            {f.kind === 'text' ? (
+              <Textarea
+                aria-label={f.label}
+                value={typeof value === 'string' ? value : ''}
+                onChange={(e) => update(f.id, e.currentTarget.value)}
+              />
+            ) : (
+              <div className={cn('grid gap-2', b.layout === 'columns' && 'grid-cols-2')}>
+                {f.choices?.map((o) => (
+                  <div
+                    className="rounded-md border border-border p-2 has-checked:border-primary"
+                    key={o.id}
+                  >
+                    <label className="flex cursor-pointer items-start gap-2">
+                      <input
+                        type={f.kind === 'multi' ? 'checkbox' : 'radio'}
+                        name={f.id}
+                        className="mt-1 accent-primary"
+                        checked={f.kind === 'multi' ? items.includes(o.id) : value === o.id}
+                        onChange={(e) =>
+                          update(
+                            f.id,
+                            f.kind === 'multi'
+                              ? e.target.checked
+                                ? [...items, o.id]
+                                : items.filter((i) => i !== o.id)
+                              : o.id
+                          )
+                        }
+                      />
+                      <span>
+                        {o.label}
+                        {o.recommended && (
+                          <span className="ml-2 text-xs text-chat-foreground-faint">
+                            Recommended
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                    {o.detail && <WorkflowMarkdown text={o.detail} />}
+                    {o.preview && (
+                      <HtmlFrame html={o.preview} interactive={false} title={o.label} />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </fieldset>
+        )
+      })}
+      {b.actions?.length ? (
+        <div className="flex flex-wrap gap-2">
+          {b.actions.map((a) =>
+            confirmation === a.id && a.confirm ? (
+              <div role="group" key={a.id} className="grid gap-2">
+                <p>
+                  {a.confirm === 'launch'
+                    ? 'Allow this plugin to launch work with the approved document?'
+                    : 'Authorize the content shown in this workflow?'}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      set(undefined)
+                      act(a.id, true)
+                    }}
+                  >
+                    Confirm
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => set(undefined)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                key={a.id}
+                size="sm"
+                variant={
+                  a.style === 'primary'
+                    ? 'default'
+                    : a.style === 'danger'
+                      ? 'destructive'
+                      : 'outline'
+                }
+                onClick={() => (a.confirm ? set(a.id) : act(a.id))}
+              >
+                {a.label}
+              </Button>
+            )
+          )}
+        </div>
+      ) : null}
+    </fieldset>
+  )
+  if (b.collapsed) {
+    return (
+      <details className="text-sm">
+        <summary className="cursor-pointer py-1 text-chat-foreground-faint">
+          {b.title ?? b.id}
+        </summary>
+        {content}
+      </details>
+    )
+  }
+  return (
+    <section className={cn('grid min-w-0 gap-2', b.layout !== 'compact' && 'py-1')}>
+      {b.title && <h4 className="text-sm font-semibold">{b.title}</h4>}
+      {content}
+    </section>
+  )
+}
+export function WorkflowChip({ onOpenPanel }: { onOpenPanel?: () => void }) {
+  const env = useRequiredWorkflowEnv()
+  if (!env.snapshot?.active) {
+    return null
+  }
+  return (
+    <Button size="sm" variant="ghost" onClick={onOpenPanel}>
+      {env.state?.title}
+    </Button>
+  )
+}
+export function WorkflowTranscriptFooter() {
+  const env = useWorkflowEnv()
+  if (!env?.snapshot) {
+    return null
+  }
+  const { snapshot, state } = env
+  return (
+    <section
+      className="my-3 grid min-w-0 gap-3 rounded-lg border border-border bg-card p-4 text-sm text-card-foreground"
+      aria-label={state?.title}
+    >
+      {snapshot.suspended ? (
+        <p role="status">Workflow unavailable</p>
+      ) : snapshot.paused ? (
+        <Button onClick={env.resume} disabled={env.busy}>
+          Resume
+        </Button>
+      ) : (
+        state?.blocks.map((block) => (
+          <Controls key={`${snapshot.instanceId}.${state.stepId}.${block.id}`} block={block} />
+        ))
+      )}
+      {snapshot.active && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-self-start"
+          disabled={env.busy}
+          onClick={() => void env.exit()}
+        >
+          Exit workflow
+        </Button>
+      )}
+    </section>
+  )
+}
+export function WorkflowPanel({ onClose }: { onClose: () => void }) {
+  const { state, snapshot } = useRequiredWorkflowEnv()
+  if (!state || !snapshot?.active || !state.rail) {
+    return null
+  }
+  return (
+    <aside className="native-chat-panel-panel native-chat-workflow-panel" aria-label={state.title}>
+      <header className="native-chat-panel-panel-header">
+        <h3 className="native-chat-panel-panel-title">{state.title}</h3>
+        <Button size="sm" variant="ghost" className="ml-auto" onClick={onClose} aria-label="Close">
+          <X size={14} />
+        </Button>
+      </header>
+      <div className="grid min-h-0 gap-4 overflow-y-auto scrollbar-sleek p-3 text-sm">
+        <ol className="grid gap-1">
+          {state.progress?.map((p) => (
+            <li
+              key={p.id}
+              aria-current={p.state === 'current' ? 'step' : undefined}
+              className={cn(
+                'rounded-md px-2 py-1',
+                p.state === 'current' ? 'bg-muted font-medium' : 'text-muted-foreground'
+              )}
+            >
+              {p.state === 'past' ? '✓ ' : ''}
+              {p.label}
+            </li>
+          ))}
+        </ol>
+        {state.rail.map((block) => (
+          <Controls key={block.id} block={block} />
+        ))}
+      </div>
+    </aside>
+  )
+}

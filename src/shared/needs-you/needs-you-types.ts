@@ -70,7 +70,7 @@ export function needsYouGroupOf(kind: InboxItemKind): NeedsYouGroup {
 
 /**
  * How a row answers an item. `reopened` takes a free-text note, which is why it has the options
- * shape with no fixed options; a prompt that needs its source (a brainstorm step, a terminal
+ * shape with no fixed options; a prompt that needs its source (a workflow step, a terminal
  * agent's permission prompt) and every update have none.
  */
 export function needsYouAnswerShapeOf(

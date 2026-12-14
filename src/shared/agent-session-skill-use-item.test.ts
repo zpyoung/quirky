@@ -68,9 +68,9 @@ describe('the words for a skill use', () => {
       revision: 1,
       sequence: 4,
       observedAt: 1_000,
-      body: skillUseItem({ name: 'quirk:brainstorming' })
+      body: skillUseItem({ name: 'quirk:planning' })
     })
     expect(projected?.role).toBe('system')
-    expect(projected?.blocks).toEqual([{ type: 'text', text: 'Used skill quirk:brainstorming' }])
+    expect(projected?.blocks).toEqual([{ type: 'text', text: 'Used skill quirk:planning' }])
   })
 })

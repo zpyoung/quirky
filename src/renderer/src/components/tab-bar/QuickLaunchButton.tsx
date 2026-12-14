@@ -1,3 +1,4 @@
+import { useWorkflowCatalog } from '../chat/workflows/use-workflow'
 import React, { useCallback } from 'react'
 import { toast } from 'sonner'
 import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
@@ -15,11 +16,9 @@ import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-la
 import type { LaunchSource } from '../../../../shared/agent-kind'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
-import { newBrainstormMenuRows, type NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
+import { newWorkflowMenuRows, type NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 import { structuredAgentSessionTargetForHost } from '@/runtime/structured-agent-session-owner'
-import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
-import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../shared/agent-session-brainstorm/brainstorm-capability'
-import { markBrainstormPending } from '../chat/brainstorm/brainstorm-pending-launches'
+import { markWorkflowPending } from '../chat/workflows/workflow-pending-launches'
 import { useNewTabAgentMenuRows, type NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
 import { rowLabel } from './tab-agent-row-presentation'
@@ -75,7 +74,7 @@ export function useTabAgentMenuLaunch({
   onFocusChat?: (tabId: string) => void
 }) {
   const handleLaunched = useCallback(
-    (result: LaunchAgentInNewTabResult, label: string, brainstorm = false) => {
+    (result: LaunchAgentInNewTabResult, label: string, workflow?: string) => {
       if (!result) {
         toast.error(
           translate(
@@ -106,14 +105,14 @@ export function useTabAgentMenuLaunch({
           }
         })
       }
-      if (brainstorm) {
+      if (workflow) {
         // the chat takes its first send as the idea; a host-published chat is known only by session
         if (result.surface.kind === 'local-chat') {
-          markBrainstormPending(result.surface.tabId)
+          markWorkflowPending(result.surface.tabId, workflow)
         }
         void result.structuredSettlement?.then((settlement) => {
           if (settlement.kind === 'structured' || settlement.kind === 'visibility-unknown') {
-            markBrainstormPending(settlement.sessionId)
+            markWorkflowPending(settlement.sessionId, workflow)
           }
         })
       }
@@ -154,7 +153,7 @@ export function useTabAgentMenuLaunch({
             toast.error(chatLaunchRefusalText(outcome.reason))
             return
           }
-          handleLaunched(outcome.launch, rowLabel(row), row.brainstorm === true)
+          handleLaunched(outcome.launch, rowLabel(row), row.workflowCommand)
         })
         return
       }
@@ -203,13 +202,13 @@ function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): 
       {...props}
       model={model}
       runLaunch={runLaunch}
-      brainstorm={props.prompt === undefined}
+      workflow={props.prompt === undefined}
     />
   )
 }
 
-/** The New brainstorm row, on the Chat row's engine, once the chat's host serves brainstorms. */
-export function NewBrainstormMenuItems({
+/** The New workflow row, on the Chat row's engine, once the chat's host serves workflows. */
+export function NewWorkflowMenuItems({
   rows,
   disabled,
   runLaunch
@@ -220,10 +219,8 @@ export function NewBrainstormMenuItems({
 }): React.JSX.Element | null {
   const row = rows.find((each) => each.kind === 'chat')
   const target = structuredAgentSessionTargetForHost(row?.executionHostId)
-  const served = useStructuredAgentSessionHostCapability(
-    target ?? { kind: 'local' },
-    AGENT_SESSION_BRAINSTORM_CAPABILITY
-  )
+  const routes = useWorkflowCatalog(target ?? { kind: 'local' })
+  const served = routes.length > 0
   if (!served || target === null || !row || row.engine === null) {
     return null
   }
@@ -231,23 +228,19 @@ export function NewBrainstormMenuItems({
   return (
     <>
       <DropdownMenuSeparator />
-      <DropdownMenuItem
-        variant="launch"
-        disabled={disabled}
-        onSelect={() => runLaunch(row)}
-        title={translate(
-          'components.tab-bar.quickLaunch.newBrainstormTitle',
-          'Turn an idea into a signed-off spec with {{agent}}',
-          { agent: label }
-        )}
-      >
-        <ChatProviderIcon engine={row.engine} size={14} />
-        <span className="flex-1">
-          {translate('components.tab-bar.quickLaunch.newBrainstorm', 'New brainstorm · {{agent}}', {
-            agent: label
-          })}
-        </span>
-      </DropdownMenuItem>
+      {routes.map(({ workflow }) => (
+        <DropdownMenuItem
+          key={workflow.slashCommand}
+          variant="launch"
+          disabled={disabled}
+          onSelect={() => runLaunch({ ...row, workflowCommand: workflow.slashCommand })}
+        >
+          <ChatProviderIcon engine={row.engine!} size={14} />
+          <span className="flex-1">
+            {workflow.title} · {label}
+          </span>
+        </DropdownMenuItem>
+      ))}
     </>
   )
 }
@@ -258,15 +251,15 @@ export function ProjectedAgentMenuItems({
   onDone,
   model,
   runLaunch,
-  brainstorm = true
+  workflow = true
 }: {
   disabled?: boolean
   worktreeId: string
   onDone?: () => void
   model: NewTabAgentMenuModel
   runLaunch: (row: NewTabAgentMenuRow, overrides?: AgentLaunchOverrides) => void
-  /** Offers the New brainstorm row; a menu that sends a prompt does not. */
-  brainstorm?: boolean
+  /** Offers the New workflow row; a menu that sends a prompt does not. */
+  workflow?: boolean
 }): React.JSX.Element {
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
@@ -336,9 +329,9 @@ export function ProjectedAgentMenuItems({
         onDone={onDone}
         disabled={disabled}
       />
-      {brainstorm ? (
-        <NewBrainstormMenuItems
-          rows={newBrainstormMenuRows(rows)}
+      {workflow ? (
+        <NewWorkflowMenuItems
+          rows={newWorkflowMenuRows(rows)}
           disabled={disabled}
           runLaunch={runLaunch}
         />

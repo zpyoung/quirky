@@ -33,6 +33,7 @@ const schema = z.strictObject({
   codeRevision: z.string(),
   generation: z.string(),
   fence: z.number().int(),
+  reminded: z.boolean().default(false),
   policy: chatTransition.shape.policy,
   state: z.json(),
   instructions: chatTransition.shape.instructions,
@@ -51,9 +52,13 @@ export function digest(value: unknown) {
 }
 
 export class ChatRecords {
-  constructor(private readonly root: string) {}
+  constructor(private readonly root: string | (() => string)) {}
   private directory(session: string) {
-    return join(this.root, 'chat-workflows', digest(session))
+    return join(
+      typeof this.root === 'function' ? this.root() : this.root,
+      'chat-workflows',
+      digest(session)
+    )
   }
   run<T>(session: string, fn: () => Promise<T>) {
     return serializePluginMutation(this.directory(session), fn)

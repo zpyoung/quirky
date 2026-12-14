@@ -111,11 +111,6 @@ export function structuredHostStub(
     switchHarness: vi.fn(async () => ({ ok: false, refusal: { code: 'agent_session_conflict' } })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
     readItemBody: vi.fn(() => null),
-    brainstormStart: vi.fn(async () => ({ ok: true, brainstormId: 'brainstorm-1' })),
-    brainstormOwnerAction: vi.fn(async () => ({ ok: true })),
-    brainstormReadMock: vi.fn(async () => ({ html: '<p>mock</p>', screens: [] })),
-    brainstormReadSpec: vi.fn(async () => ({ markdown: '# Spec', path: 'spec.md' })),
-    brainstormReadDraft: vi.fn(async () => ({ draft: null })),
     journalSnapshot: vi.fn(() => ({
       sessionId,
       cursor: { epoch: 'epoch-a', sequence: 0 },
@@ -149,13 +144,6 @@ export function installableHost(
     deps: {
       modelCatalog: { read: hostCalls.modelCatalog },
       store: { getRecord: hostCalls.getRecord, getOperationRow: () => null }
-    },
-    brainstorms: {
-      start: hostCalls.brainstormStart,
-      ownerAction: hostCalls.brainstormOwnerAction,
-      readMock: hostCalls.brainstormReadMock,
-      readSpec: hostCalls.brainstormReadSpec,
-      readDraft: hostCalls.brainstormReadDraft
     },
     rewindCheckpoints: {
       checkRewindCheckpoint: hostCalls.checkRewindCheckpoint,
@@ -328,7 +316,10 @@ export function readyCodexProviderAdapter(input: {
           observedAt: now
         }
       }),
-      dispatch: async () => ({ state: 'accepted' }),
+      dispatch: async () => ({
+        state: 'accepted',
+        providerIdentity: { provider: 'quirky', clientMessageId: 'sent' }
+      }),
       cancelTurn: async () => ({ cancelled: true }),
       answerPrompt: async () => undefined,
       setOption: async () => undefined

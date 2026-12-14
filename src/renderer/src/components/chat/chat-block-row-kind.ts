@@ -21,8 +21,8 @@ export function chatBlockRowKind(block: ChatBlock): {
       return { kind: 'pending-ask' }
     case 'plan':
       return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
-    case 'brainstorm-step':
-      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
+    case 'plugin-workflow':
+      return { kind: block.item.body.attention ? 'pending-ask' : 'card' }
     case 'open-point':
       return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
     case 'peer-card':
