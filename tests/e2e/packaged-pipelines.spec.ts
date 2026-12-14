@@ -166,6 +166,7 @@ async function installPinned(
     })
 
     await host.restartServeProcess()
+    await expect.poll(async () => (await active())?.generation, { timeout: 20000 }).toBeTruthy()
 
     const afterRestart = listSchema.parse(await call('definitions_list'))
     expect(afterRestart.value).toContainEqual(
