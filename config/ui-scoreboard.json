@@ -184,6 +184,18 @@
         "tests/e2e/paired-issues.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-project-selection",
+      "sourceSha": "c072a74ca0c313e80f6cd59ceaf2b4e8147634f3",
+      "runId": 49353750301,
+      "specs": [
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/packaged-issues.spec.ts",
+        "tests/e2e/plugin-follow-up-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
