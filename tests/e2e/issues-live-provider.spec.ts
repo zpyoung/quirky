@@ -273,7 +273,7 @@ test('links a persisted Pipeline run with one acquisition and one milestone from
     (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'inspect' }),
     scopes
   )
-  expect(result).toMatchObject({ ok: true, value: { acquired: 1, reports: 1, released: 0 } })
+  expect(result).toEqual({ acquired: 1, reports: 1, released: 0 })
   const cdp = await page.context().newCDPSession(page)
   try {
     await receipt.scrollIntoViewIfNeeded()
