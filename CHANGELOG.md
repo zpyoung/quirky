@@ -12,6 +12,49 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1214.1] - 2026-12-14
+
+### Added
+
+- The Avatar and bots can now run on **Mercury**, a second engine for Apple silicon Macs. You
+  install its signed runtime under Settings → Avatar, and each profile needs its own Anthropic API
+  key and your consent to API charges. Claude remains available.
+- Mercury spending limits by day, week and month, per profile and shared across profiles. Work
+  Quirky starts on its own also needs a separate opt-in and a limit. The amounts Quirky shows are
+  estimates, not your Anthropic bill.
+- Mercury chats can read Quirky and propose changes to pipelines, Avatar settings, bots and
+  automations. Nothing changes until you approve the proposal on your computer or paired phone,
+  and **Mercury changes** lets you retry or restore it.
+- Mercury profiles have memory notes and reviewed skills that you can inspect, correct, export and
+  share between profiles. A chat saves or uses them only after you opt that profile in.
+- Bots can hand out **assignments**, such as a fix, an independent review and pull request
+  monitoring, and you can retry or cancel them from the bot's Settings, the workstream panel or
+  your phone. A finished assignment doesn't merge, release or deploy anything.
+- Agents can call an approved plugin's tools for a project with `quirky plugin tools`, `call` and
+  `mcp`. The project panels of API 2 plugins can now make changes within the projects you grant,
+  including from a paired phone, and a headless host serves its own installed plugins.
+- API 2 plugins can also ask for keyboard shortcuts that open their panels, follow pull requests,
+  send alerts, hand work to bots you allow and offer edits to the Avatar.
+
+### Changed
+
+- **New installations on Apple silicon start the Avatar and bots on Mercury.** Nothing runs or
+  charges until you add an API key and allow charges. If you already use Quirky, you stay on Claude
+  unless you review and accept the move in Settings → Avatar, and you can switch back later.
+- A bot's wake now survives a failed launch, a restart or sleep without being sent twice. If Quirky
+  can't tell whether a message arrived, it waits for you in the bot's Settings instead of sending it
+  again.
+- `quirky ledger` commands write to the Ledger again, so new entries no longer show up in Issues,
+  and Quirky no longer turns Ledger entries into issues when it starts.
+
+### Removed
+
+- **The `quirky issue` commands are gone, including `issue decision` and `issue workflow`, along
+  with the `quirky-issues` skill.** The Issues page and its workflows stay. Command-line and agent
+  access to issues is moving to an Issues plugin that isn't bundled with this release.
+- Plugins can no longer draft issues through Quirky itself, so `quirky plugin proposals` and its
+  review dialog are gone.
+
 ## [2026.1214.0] - 2026-12-14
 
 ### Changed
