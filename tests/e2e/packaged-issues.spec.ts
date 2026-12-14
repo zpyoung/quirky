@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -39,7 +39,7 @@ test.use({
       if (!present) {
         return
       }
-      migration = await prepareIssueArchive(directory)
+      migration = await prepareIssueArchive(directory, 'history')
       const path = join(await realpath(directory), 'project')
       await mkdir(path)
       await git(path, 'init', '--quiet', '-b', 'main')
@@ -95,7 +95,7 @@ async function installPinned(base: string, release: z.infer<typeof releaseSchema
     initialSettings: { pluginSystemEnabled: true },
     extraEnv: { ...env, GIT_CONFIG_GLOBAL: config, QUIRKY_BACKGROUND_LAUNCH: '1' },
     prepareProfile: async (dir) => {
-      await prepareIssueArchive(dir)
+      await prepareIssueArchive(dir, 'history')
     }
   })
   try {
@@ -137,14 +137,28 @@ async function installPinned(base: string, release: z.infer<typeof releaseSchema
         })
       ).result
     await expect(call('list', {}, 'folder:other')).rejects.toThrow()
-    expect(await call('list')).toMatchObject({ ok: true, value: { issues: [] } })
+    const imported = () => call('show', { id: 'ARC-41' })
+    const before = await imported()
+    expect(before).toMatchObject({
+      ok: true,
+      value: {
+        issue: { uid: 'archive-uid', id: 'ARC-41', revision: 7, title: 'Review the archive' },
+        activity: [{ id: 'archive-comment', body: 'Recorded before import' }]
+      }
+    })
     expect(
       await call('create', { kind: 'task', title: 'Verify isolated installation' })
-    ).toMatchObject({ ok: true, value: { issue: { id: 'ARC-1' } } })
+    ).toMatchObject({ ok: true, value: { issue: { id: 'ARC-42' } } })
     await host.restartServeProcess()
+    expect(await imported()).toEqual(before)
     expect(await call('list')).toMatchObject({
       ok: true,
-      value: { issues: [{ id: 'ARC-1', title: 'Verify isolated installation' }] }
+      value: {
+        issues: [
+          { id: 'ARC-41', uid: 'archive-uid' },
+          { id: 'ARC-42', title: 'Verify isolated installation' }
+        ]
+      }
     })
     return commit
   } finally {
@@ -163,15 +177,20 @@ test('reloads a development folder and installs the packed commit on a second ho
   await page.waitForFunction(() => Boolean(window.api?.plugins))
   const host = await electronApp.evaluate(({ app }) => ({
     binary: process.execPath,
+    archive: app.isPackaged ? app.getAppPath() : null,
     packaged: app.isPackaged,
     version: app.getVersion()
   }))
   expect(host.packaged).toBe(Boolean(executablePath))
-  const digest = async () =>
-    createHash('sha256')
-      .update(await readFile(host.binary))
-      .digest('hex')
-  const binaryHash = await digest()
+  const digest = async (path: string) => {
+    const sha = createHash('sha256')
+    for await (const part of createReadStream(path)) {
+      sha.update(part)
+    }
+    return sha.digest('hex')
+  }
+  const binaryHash = await digest(host.binary)
+  const applicationHash = host.archive ? await digest(host.archive) : null
   const tree = page.locator('[role="option"][data-worktree-id^="pilot::"]').first()
   await tree.click({ timeout: 60000 })
   const root = await checkout(base)
@@ -239,7 +258,7 @@ test('reloads a development folder and installs the packed commit on a second ho
         { timeout: 30000 }
       )
       .toBe(1)
-    const journey = await exerciseIssuePanel(page, root, first, rebuild)
+    const journey = await exerciseIssuePanel(page, root, first, rebuild, 'history')
     // Pack a pristine copy with no development markers or test edits.
     const clean = join(base, 'release-source')
     await mkdir(clean)
@@ -250,9 +269,13 @@ test('reloads a development folder and installs the packed commit on a second ho
     registerPostElectronShutdownCleanup(() => rm(release.path, { recursive: true, force: true }))
     expect(release.hash).toEqual(first.hash)
     const commit = await installPinned(base, release, host.binary)
-    expect(await digest()).toBe(binaryHash)
+    expect(await digest(host.binary)).toBe(binaryHash)
+    if (host.archive) {
+      expect(await digest(host.archive)).toBe(applicationHash)
+    }
     const report = JSON.stringify({
       binaryHash,
+      applicationHash,
       version: host.version,
       packaged: host.packaged,
       commit,
