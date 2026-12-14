@@ -179,7 +179,9 @@ export async function buildPlugin(root: string, version: string) {
   const stage = await mkdtemp(join(metadata, 'stage-'))
   try {
     const { build }: { build: typeof bundle } = createRequire(join(root, 'package.json'))('esbuild')
-    const entries = [{ source: 'src/worker.ts', entry: manifest.main }]
+    const entries: { source: string; entry: string }[] = [
+      { source: 'src/worker.ts', entry: manifest.main }
+    ]
     if (manifest.profileSetup) {
       entries.push({ source: 'src/setup.mjs', entry: manifest.profileSetup })
     }
