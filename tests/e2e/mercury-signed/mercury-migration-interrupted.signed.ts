@@ -9,7 +9,7 @@ import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args
 import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_API_CONSENT_REVISION } from '../../../src/shared/mercury-profiles'
 import { armMainProcessStop } from './main-process-stop-point'
-import { requireMercuryChoice } from './signed-mercury-choice'
+import { pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
 import { call, capture, openAvatarSettings, rollBack } from './signed-migration-steps'
 
 // shaped like keys so both profiles are ready; no turn is sent, so nothing reaches Anthropic
@@ -94,6 +94,16 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       .parse(await call(quirkyPage, 'bots.list', {}))
     expect(listed.bots).toHaveLength(1)
     const botId = listed.bots[0].bot.id
+    if (pinnedStage() === 'default') {
+      // a new install starts both on Mercury with no consent; moving them back gives the run work
+      const profiles = z
+        .object({
+          profiles: z.array(z.object({ engine: z.string(), consent: z.null() }).loose())
+        })
+        .parse(await call(quirkyPage, 'mercuryProfiles.list', {}))
+      expect(profiles.profiles.map((profile) => profile.engine)).toEqual(['mercury', 'mercury'])
+      await rollBack(quirkyPage)
+    }
     for (const [target, apiKey] of [
       [{ role: 'avatar' }, KEYS.avatar],
       [{ role: 'bot', botId }, KEYS.bot]

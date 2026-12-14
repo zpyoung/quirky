@@ -8,7 +8,7 @@ import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args
 import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_QUALIFIED_RELEASE } from '../../../src/main/mercury/mercury-qualified-release'
 import { MERCURY_API_CONSENT_REVISION } from '../../../src/shared/mercury-profiles'
-import { requireMercuryChoice } from './signed-mercury-choice'
+import { chooseMercuryEngine, pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
 import { call, capture, openAvatarSettings, rollBack } from './signed-migration-steps'
 
 // shaped like a key so the profile is ready; no turn is sent, so nothing reaches Anthropic
@@ -20,28 +20,55 @@ const EARLIER_BOT = {
   channels: ['home']
 }
 
-/** The avatar on the installed signed release: chosen, given a key and consent, moved back,
- *  reviewed and moved as a migration, then moved back again, each step rendered. */
+/**
+ * The avatar on the installed signed release, as this build's approval stage has it start: a new
+ * install at default already on Mercury with no key or consent, every other start on Claude, where
+ * an earlier install first keeps Claude. Then it is given a key and consent, moved back, reviewed
+ * and moved as a migration, a bot made after the move starts on Mercury without consent, and all
+ * moves back again, each step rendered.
+ */
 async function migrateAndRollBack(
   page: Page,
   testInfo: TestInfo,
-  scenario: string,
+  scenario: 'clean' | 'upgrade',
   keptBots: { id: string; name: string }[] = []
 ) {
+  const stage = pinnedStage()
   await openAvatarSettings(page)
   await requireMercuryChoice(page)
   const migration = page.getByTestId('mercury-migration')
-  await expect(migration.getByTestId('mercury-migration-state')).toContainText(
-    'The avatar and bots run on Claude.'
-  )
-
+  const state = migration.getByTestId('mercury-migration-state')
   const engine = page.locator('#avatar-engine')
-  await engine.click()
-  await page.getByRole('option', { name: 'Mercury (preview)' }).click()
-  await page
-    .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    .getByRole('button', { name: 'Switch to Mercury' })
-    .click()
+  if (scenario === 'clean' && stage === 'default') {
+    await expect(state).toContainText(
+      'New profiles start on Mercury. Nothing runs or charges until you add a key and allow API charges.'
+    )
+    await expect(engine).toContainText('Mercury')
+    expect(await profileOf(page, { role: 'avatar' })).toMatchObject({
+      engine: 'mercury',
+      consent: null,
+      credential: { present: false }
+    })
+    await expectNewBotWithoutConsent(page)
+  } else {
+    await expect(state).toContainText(
+      stage === 'default'
+        ? 'Mercury is now the recommended engine for the avatar and bots. Nothing moves until you review it.'
+        : 'The avatar and bots run on Claude. Nothing moves until you review it.'
+    )
+    await expect(engine).toContainText('Claude')
+  }
+  await capture(page, testInfo, `mercury-signed-${scenario}-${stage}-start`, state)
+  if (scenario === 'upgrade') {
+    // an earlier install may keep Claude; nothing moves and it can still review the move later
+    await migration.getByRole('button', { name: 'Keep Claude' }).click()
+    await expect(state).toContainText('You chose to keep Claude. You can review the move any time.')
+    await expect(engine).toContainText('Claude')
+    expect(await diagnostics(page)).toMatchObject({ rollout: { stage, decision: 'declined' } })
+    await capture(page, testInfo, `mercury-signed-${scenario}-${stage}-declined`, state)
+  }
+
+  await chooseMercuryEngine(page, engine, 'Run the avatar on Mercury?')
   const profile = page.getByTestId('mercury-profile-avatar')
   await profile.getByLabel('Anthropic API key').fill(FAKE_KEY)
   await profile.getByRole('button', { name: 'Save' }).click()
@@ -57,7 +84,6 @@ async function migrateAndRollBack(
   )
 
   await rollBack(page)
-  const state = migration.getByTestId('mercury-migration-state')
   await capture(page, testInfo, `mercury-signed-${scenario}-rolled-back`, state)
 
   await migration.getByRole('button', { name: 'Review move…' }).click()
@@ -87,7 +113,12 @@ async function migrateAndRollBack(
       installedVersion: MERCURY_QUALIFIED_RELEASE?.manifest.version,
       available: true
     },
-    rollout: { approvalTag: MERCURY_QUALIFIED_RELEASE?.tag, decision: 'migrated' },
+    rollout: {
+      stage,
+      approvalTag: MERCURY_QUALIFIED_RELEASE?.tag,
+      decision: 'migrated',
+      defaultEngine: 'mercury'
+    },
     blockers: []
   })
   // each kept bot is in the run, refused for want of its own key, and stays on Claude
@@ -105,6 +136,7 @@ async function migrateAndRollBack(
     ]
   })
   expect(JSON.stringify(parsed)).not.toContain(FAKE_KEY)
+  await expectNewBotWithoutConsent(page)
 
   await rollBack(page)
   await capture(page, testInfo, `mercury-signed-${scenario}-rolled-back-again`, state)
@@ -129,6 +161,46 @@ function botIdNamed(listing: unknown, name: string): string | null {
     return id
   }
   return botIdNamed(Object.values(listing), name)
+}
+
+/** One Mercury profile as the host lists it. */
+async function profileOf(
+  page: Page,
+  target: { role: 'avatar' } | { role: 'bot'; botId: string }
+): Promise<Record<string, unknown>> {
+  const listed = z
+    .object({
+      profiles: z.array(
+        z.looseObject({ role: z.enum(['avatar', 'bot']), botId: z.string().nullable() })
+      )
+    })
+    .parse(await call(page, 'mercuryProfiles.list', {}))
+  const found = listed.profiles.filter((profile) =>
+    target.role === 'avatar' ? profile.role === 'avatar' : profile.botId === target.botId
+  )
+  expect(found, `exactly one Mercury profile for ${target.role}`).toHaveLength(1)
+  return found[0] ?? {}
+}
+
+/** A bot made now starts on Mercury with no key and no consent to spend, so it can't run; it is
+ *  then deleted so the runs that follow cover the same profiles. */
+async function expectNewBotWithoutConsent(page: Page): Promise<void> {
+  const created = z.object({ bot: z.object({ id: z.string() }) }).parse(
+    await call(page, 'bots.create', {
+      name: 'Made after the move',
+      instructions: 'Wait for work.',
+      channels: ['home']
+    })
+  )
+  const botId = created.bot.id
+  const profile = await profileOf(page, { role: 'bot', botId })
+  expect(profile).toMatchObject({
+    engine: 'mercury',
+    consent: null,
+    credential: { present: false }
+  })
+  expect(profile.readiness).not.toMatchObject({ state: 'ready' })
+  await call(page, 'bots.delete', { botId })
 }
 
 /** The newest run in a migration report. */

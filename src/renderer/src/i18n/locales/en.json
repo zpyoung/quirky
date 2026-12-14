@@ -22361,6 +22361,7 @@
     },
     "mercury-runtime": {
       "title": "Mercury runtime (preview)",
+      "titleDefault": "Mercury runtime",
       "hint": "Quirky downloads and verifies the signed runtime only when you install it. Installing it doesn’t move the avatar or any bot to Mercury.",
       "version": "Version {{version}}",
       "versionRetained": "Version {{version}}, kept from before an update.",
@@ -22370,6 +22371,7 @@
       "engine": "Engine",
       "engineHint": "Claude keeps its sign-in and history. Mercury runs on its own profile and API key.",
       "mercury": "Mercury (preview)",
+      "mercuryRecommended": "Mercury (recommended)",
       "ready": "Ready",
       "blocked": "Not running",
       "model": "Model",
@@ -22405,6 +22407,7 @@
       "previewHint": "Lets you move the avatar and bots on this host to Mercury. Claude stays available.",
       "title": "Move to Mercury",
       "decline": "Keep Claude",
+      "newInstall": "New profiles start on Mercury. Nothing runs or charges until you add a key and allow API charges.",
       "rollback": "Move back to Claude…",
       "continue": "Continue migration…",
       "review": "Review move…",

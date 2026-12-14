@@ -114,7 +114,7 @@ export function AvatarSettingsSection(): React.JSX.Element {
               </Select>
             </div>
           )}
-          <MercuryRuntimeSetting />
+          <MercuryRuntimeSetting stage={profiles.migration?.stage ?? 'preview'} />
           {profiles.supported === true ? (
             <>
               <MercuryMigrationSetting host={scope.target} profiles={profiles} />

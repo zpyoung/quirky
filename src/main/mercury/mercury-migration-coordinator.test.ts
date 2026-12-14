@@ -123,6 +123,8 @@ async function fixture(
     unsettled?: () => Promise<number>
     /** False makes the owner refuse to stop, as a hung process would. */
     ownerStops?: () => boolean
+    /** An earlier install unless a case says otherwise, as every host upgrading to Mercury is. */
+    installCohort?: 'fresh' | 'existing' | null
   } = {}
 ) {
   const root = options.root ?? (await mkdtemp(join(tmpdir(), 'mercury-migration-')))
@@ -185,6 +187,7 @@ async function fixture(
     approval: () => approval,
     capabilities: () => ['mercury-runtime.v1', 'mercury-profiles.v1', 'mercury-migration.v1'],
     quirkyVersion: () => '2026.1213.0',
+    installCohort: () => (options.installCohort === undefined ? 'existing' : options.installCohort),
     now
   })
   return { root, service, registry, coordinator, supervisors, events, ledger }
@@ -379,6 +382,60 @@ describe('Mercury migration', () => {
     f.supervisors.bots.set('bot-4', 'Later')
     expect(f.coordinator.status().defaultEngine).toBe('claude')
     expect(f.service.engine(bot('bot-4'))).toBe('claude')
+  })
+
+  it('starts a new install on Mercury once it is the approved default, with no consent, and every earlier or unknown install on Claude', async () => {
+    const fresh = await fixture({ installCohort: 'fresh' })
+    expect(fresh.coordinator.status()).toMatchObject({ stage: 'default', defaultEngine: 'mercury' })
+    expect(fresh.service.engine(avatar)).toBe('mercury')
+    expect(fresh.service.engine(bot('bot-1'))).toBe('mercury')
+    // nothing may start or charge until you give it a key and allow API charges
+    expect(fresh.service.readiness(avatar)).toEqual({
+      state: 'blocked',
+      reason: 'credential-missing'
+    })
+    expect(fresh.registry.get(avatar).consent).toBeNull()
+    expect(fresh.events).toEqual([])
+    expect(fresh.supervisors.switches).toEqual([])
+
+    for (const installCohort of ['existing', null] as const) {
+      const earlier = await fixture({ installCohort })
+      expect(earlier.coordinator.status()).toMatchObject({
+        defaultEngine: 'claude',
+        offer: true
+      })
+      expect(earlier.service.engine(avatar)).toBe('claude')
+    }
+    const preview = await fixture({
+      installCohort: 'fresh',
+      approval: { ...APPROVED, stage: 'preview' }
+    })
+    expect(preview.service.engine(avatar)).toBe('claude')
+    const unsupported = await fixture({ installCohort: 'fresh', pinnedTag: null })
+    expect(unsupported.service.engine(avatar)).toBe('claude')
+  })
+
+  it("keeps a new install's default through later slots and a reset, and Claude after a decline or rollback", async () => {
+    const f = await fixture({ installCohort: 'fresh', installed: false })
+    expect(f.service.engine(avatar)).toBe('mercury')
+    // installing the runtime later never changes which engine the next slot gets
+    f.supervisors.bots.set('bot-3', 'Newcomer')
+    expect(f.service.engine(bot('bot-3'))).toBe('mercury')
+    await f.service.reset(bot('bot-3'), 0)
+    expect(f.service.engine(bot('bot-3'))).toBe('mercury')
+    expect(f.registry.get(bot('bot-3')).consent).toBeNull()
+
+    await f.coordinator.decline()
+    f.supervisors.bots.set('bot-4', 'Later')
+    expect(f.service.engine(bot('bot-4'))).toBe('claude')
+
+    const g = await fixture({ installCohort: 'fresh' })
+    await makeReady(g, avatar)
+    await g.coordinator.migrate(keysOf(g))
+    await g.coordinator.rollback(false)
+    g.supervisors.bots.set('bot-5', 'After')
+    expect(g.coordinator.status().defaultEngine).toBe('claude')
+    expect(g.service.engine(bot('bot-5'))).toBe('claude')
   })
 
   it('rolls back without gates, keeps unsettled Mercury turns in their store and never replays them', async () => {

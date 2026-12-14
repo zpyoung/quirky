@@ -717,7 +717,8 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
           decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7671488604'
         }),
         capabilities: () => ['mercury-profiles.v1', 'mercury-spend.v1', 'mercury-migration.v1'],
-        quirkyVersion: () => '2026.1213.0'
+        quirkyVersion: () => '2026.1213.0',
+        installCohort: () => 'existing'
       })
       const plan = migration.status().slots
       // no limit is used up, and this build doesn't meter, so only turns you send may spend

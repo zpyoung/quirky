@@ -11,7 +11,7 @@ import {
   newJourneyState,
   requireJourneyBuild
 } from './journey-app'
-import { requireMercuryChoice } from './signed-mercury-choice'
+import { chooseMercuryEngine, pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
@@ -50,19 +50,17 @@ test.describe('Mercury memory and skills settings', () => {
     const profile = quirkyPage.getByTestId('mercury-profile-avatar')
     await profile.scrollIntoViewIfNeeded()
     await expect(profile).toBeVisible({ timeout: 15_000 })
-    await expect(profile.getByTestId('mercury-learning')).toHaveCount(0)
+    const engine = quirkyPage.locator('#avatar-engine')
+    // a new install starts on Mercury only once Mercury is the approved default
+    if (pinnedStage() === 'default') {
+      await expect(engine).toContainText('Mercury')
+    } else {
+      await expect(profile.getByTestId('mercury-learning')).toHaveCount(0)
+    }
 
     await requireMercuryChoice(quirkyPage)
-    const engine = quirkyPage.locator('#avatar-engine')
-    const chooseMercury = async () => {
-      await engine.click()
-      await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-      await quirkyPage
-        .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-        .getByRole('button', { name: 'Switch to Mercury' })
-        .click()
-      await expect(engine).toContainText('Mercury', { timeout: 15_000 })
-    }
+    const chooseMercury = () =>
+      chooseMercuryEngine(quirkyPage, engine, 'Run the avatar on Mercury?')
     await chooseMercury()
     await connectProfile(profile)
     // the panel asks once when it appears; choose Mercury again so it asks the now-startable owner

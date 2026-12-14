@@ -216,6 +216,12 @@ function decisionText(status: MercuryMigrationStatus, onMercury: number): string
         'You moved back to Claude. Mercury stores stay on this host.'
       )
     case 'undecided':
+      if (status.defaultEngine === 'mercury') {
+        return translate(
+          'components.mercury-migration.newInstall',
+          'New profiles start on Mercury. Nothing runs or charges until you add a key and allow API charges.'
+        )
+      }
       // a first run cut short leaves some profiles moved before any decision was recorded
       if (onMercury > 0) {
         return translate(

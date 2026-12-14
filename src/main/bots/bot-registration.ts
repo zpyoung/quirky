@@ -243,14 +243,18 @@ export function startBots(
     marker: soulMarker,
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
-  startMercurySupervision(store.getProfileStorageDirectory(), {
-    store: botStore,
-    soul,
-    closeChat: (sessionId) => launcher.close(sessionId),
-    chatBusy: (sessionId) => botChatBusy(runtime, sessionId),
-    betweenDeliveries: (botId, body) => botRuntime.betweenDeliveries(botId, body),
-    log: (botId, body) => botRuntime.logUpdate(botId, body)
-  })
+  startMercurySupervision(
+    store.getProfileStorageDirectory(),
+    () => store.getSettings().mercuryInstallCohort ?? null,
+    {
+      store: botStore,
+      soul,
+      closeChat: (sessionId) => launcher.close(sessionId),
+      chatBusy: (sessionId) => botChatBusy(runtime, sessionId),
+      betweenDeliveries: (botId, body) => botRuntime.betweenDeliveries(botId, body),
+      log: (botId, body) => botRuntime.logUpdate(botId, body)
+    }
+  )
   bindMercuryBotIntake({
     chatBySession: (sessionId) => botStore.chatBySession(sessionId),
     getBot: (botId) => botStore.getBot(botId),

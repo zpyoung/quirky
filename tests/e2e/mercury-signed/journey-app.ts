@@ -29,7 +29,7 @@ import {
   journeyMarker,
   type JourneyRequest
 } from './journey-messages-provider'
-import { requireMercuryChoice } from './signed-mercury-choice'
+import { chooseMercuryEngine, requireMercuryChoice } from './signed-mercury-choice'
 import { call, openAvatarSettings } from './signed-migration-steps'
 import { dismissHostNotices, turnAvatarOn } from './journey-avatar'
 
@@ -172,14 +172,7 @@ export async function putAvatarOnMercury(
 ): Promise<Locator> {
   await openAvatarSettings(page)
   await requireMercuryChoice(page)
-  const engine = page.locator('#avatar-engine')
-  await engine.click()
-  await page.getByRole('option', { name: 'Mercury (preview)' }).click()
-  await page
-    .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    .getByRole('button', { name: 'Switch to Mercury' })
-    .click()
-  await expect(engine).toContainText('Mercury', { timeout: 15_000 })
+  await chooseMercuryEngine(page, page.locator('#avatar-engine'), 'Run the avatar on Mercury?')
   const profile = page.getByTestId('mercury-profile-avatar')
   await connectProfile(profile)
   if (run) {
@@ -484,12 +477,11 @@ export async function openBotSettings(page: Page, name: string): Promise<Locator
 export async function putBotOnMercury(page: Page, name: string): Promise<Locator> {
   const settings = await openBotSettings(page, name)
   const profile = settings.getByTestId('mercury-profile-bot')
-  await profile.locator('[id^="mercury-engine-"]').click()
-  await page.getByRole('option', { name: 'Mercury (preview)' }).click()
-  await page
-    .getByRole('dialog', { name: `Run ${name} on Mercury?` })
-    .getByRole('button', { name: 'Switch to Mercury' })
-    .click()
+  await chooseMercuryEngine(
+    page,
+    profile.locator('[id^="mercury-engine-"]'),
+    `Run ${name} on Mercury?`
+  )
   await connectProfile(profile)
   await switchOn(profile, 'Allow work you didn’t send')
   return profile

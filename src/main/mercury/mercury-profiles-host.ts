@@ -24,6 +24,7 @@ import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { mercuryIncompatibility } from './mercury-runtime-release'
 import {
   MercuryMigrationCoordinator,
+  type MercuryMigrationCoordinatorDeps,
   type MercuryMigrationSupervisors
 } from './mercury-migration-coordinator'
 import { MercuryMigrationJournal } from './mercury-migration-journal'
@@ -44,6 +45,7 @@ export type MercuryProfilesHostDeps = Pick<
   /** Whether an installed release is ready to start owners here. */
   installed: () => boolean
   supervisors: MercuryMigrationSupervisors
+  installCohort: MercuryMigrationCoordinatorDeps['installCohort']
 }
 
 type MercuryProfilesHost = {
@@ -177,7 +179,8 @@ export function installMercuryProfiles(
       MERCURY_SPEND_CAPABILITY,
       MERCURY_MIGRATION_CAPABILITY
     ],
-    quirkyVersion: () => getAppEnvironment().getVersion()
+    quirkyVersion: () => getAppEnvironment().getVersion(),
+    installCohort: deps.installCohort
   })
   host = {
     service,

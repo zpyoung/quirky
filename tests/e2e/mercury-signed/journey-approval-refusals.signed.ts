@@ -24,6 +24,7 @@ import {
   setSharedDayLimit
 } from './journey-app'
 import type { JourneyMessagesProvider } from './journey-messages-provider'
+import { chooseMercuryEngine } from './signed-mercury-choice'
 import { pipelineRead } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
@@ -142,12 +143,7 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
       await proposalSettles(page, 'Approvals, second try', 'refused')
       expect(await pipelineYaml(page, PIPELINE)).toBe(before)
 
-      await engine.click()
-      await page.getByRole('option', { name: 'Mercury (preview)' }).click()
-      await page
-        .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-        .getByRole('button', { name: 'Switch to Mercury' })
-        .click()
+      await chooseMercuryEngine(page, engine, 'Run the avatar on Mercury?')
       await expect(
         page.getByTestId('mercury-profile-avatar').getByTestId('mercury-profile-readiness')
       ).toContainText('Ready', { timeout: 180_000 })

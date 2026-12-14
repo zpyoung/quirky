@@ -70,6 +70,8 @@ export type MercuryMigrationCoordinatorDeps = {
   approval: () => MercuryRolloutApproval | null
   capabilities: () => readonly string[]
   quirkyVersion: () => string
+  /** Whether this Quirky profile was a new install, recorded once; null when it can't be read. */
+  installCohort: () => 'fresh' | 'existing' | null
   now?: () => number
   newId?: () => string
 }
@@ -107,12 +109,25 @@ export class MercuryMigrationCoordinator {
     return mercuryRolloutStage(this.deps.approval())
   }
 
-  /** New profiles start on Mercury only after you migrated, while an approved release can run. */
+  /**
+   * New profiles start on Mercury after you migrated, or on a new install once Mercury is the
+   * approved default and this host can run its release; in both cases with no consent to spend,
+   * so nothing starts or charges until you allow it. Every other host keeps Claude until you move.
+   */
   defaultEngine(): MercuryEngine {
-    if (!this.deps.journal.readable() || this.deps.journal.read().decision !== 'migrated') {
+    if (!this.deps.journal.readable()) {
       return 'claude'
     }
-    return this.deps.approval() !== null && this.deps.release().pinnedTag !== null
+    const decision = this.deps.journal.read().decision
+    const runnable = this.deps.approval() !== null && this.deps.release().pinnedTag !== null
+    if (decision === 'migrated') {
+      return runnable ? 'mercury' : 'claude'
+    }
+    // stable facts only, so a slot made later never lands on a different engine than the first
+    return decision === 'undecided' &&
+      runnable &&
+      this.stage() === 'default' &&
+      this.deps.installCohort() === 'fresh'
       ? 'mercury'
       : 'claude'
   }

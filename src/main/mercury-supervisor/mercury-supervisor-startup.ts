@@ -105,6 +105,7 @@ const migrationSupervisors: MercuryMigrationSupervisors = {
 /** Builds the host's profiles once Bots exist, since a bot's SOUL.md review runs through them. */
 export function startMercurySupervision(
   profileStorageDirectory: string,
+  installCohort: () => 'fresh' | 'existing' | null,
   bots: NonNullable<SupervisorBinding['bots']> & { soul: BotSoul }
 ): void {
   bindMercuryLearningGrants(getProfileUserDataPath())
@@ -126,7 +127,8 @@ export function startMercurySupervision(
         : binding.avatar?.currentSessionId()
           ? 1
           : 0,
-    supervisors: migrationSupervisors
+    supervisors: migrationSupervisors,
+    installCohort
   })
   binding.bots = bots
   bindMercurySupervisorSessions('bot', (sessionId) => {

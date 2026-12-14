@@ -36,6 +36,7 @@ import {
   type MercurySoulReview
 } from '../../../../shared/mercury-profiles'
 import { mercuryMigrationBlockText } from '../../../../shared/mercury-migration'
+import { mercuryEngineOptions } from './mercury-engine-options'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 const MODEL_LABELS: Record<MercuryModel, string> = {
@@ -147,10 +148,15 @@ export function MercuryProfileControls({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="claude">Claude</SelectItem>
-            <SelectItem value="mercury" disabled={!onMercury && choiceBlock !== null}>
-              {translate('components.mercury-profile.mercury', 'Mercury (preview)')}
-            </SelectItem>
+            {mercuryEngineOptions(profiles.migration?.stage).map((option) => (
+              <SelectItem
+                key={option.value}
+                value={option.value}
+                disabled={option.value === 'mercury' && !onMercury && choiceBlock !== null}
+              >
+                {option.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
