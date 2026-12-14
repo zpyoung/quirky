@@ -33,7 +33,7 @@ import {
 } from './journey-messages-provider'
 import { chooseMercuryEngine, requireMercuryChoice } from './signed-mercury-choice'
 import { call, openAvatarSettings } from './signed-migration-steps'
-import { homeChatPane } from './journey-bot-prompts'
+import { answerPrompts, homeChatPane, type PromptedBot } from './journey-bot-prompts'
 import { dismissHostNotices, turnAvatarOn } from './journey-avatar'
 
 export { expectOnlyAvatarBriefing, learningLoaded, turnAvatarOn } from './journey-avatar'
@@ -285,24 +285,23 @@ export async function sayToAvatar(
 }
 
 /**
- * Opens `name`'s Home chat from its sidebar row and pastes `text` as you would, then waits until
+ * Opens `bot`'s Home chat from its sidebar row and pastes `text` as you would, then waits until
  * the provider has answered this turn's request that follows `tools` tool results and the chat
  * has stopped. The bot's instructions name `scenario`, so its turns are found without a marker in
- * what you send. Mercury's prompt to run a tool is answered Allow once, as in the avatar's chat.
+ * what you send. Mercury's prompt to run one of the bot's scripted tools is answered Allow once in
+ * that chat alone; any other prompt stops the turn's wait at once.
  */
 export async function sayToBot(
   page: Page,
   provider: JourneyMessagesProvider,
-  name: string,
+  bot: PromptedBot,
   scenario: string,
   text: string,
   tools: number
 ): Promise<JourneyRequest[]> {
   const before = provider.forScenario(scenario).length
-  await page.getByTestId('bot-row').filter({ hasText: name }).click()
-  // the bot's own Home chat by session: the Avatar's dock shows a chat of its own beside it
-  const chat = await homeChatPane(page, await botNamed(page, name))
-  await expect(chat).toBeVisible({ timeout: 120_000 })
+  await page.getByTestId('bot-row').filter({ hasText: bot.name }).click()
+  const chat = await homeChatPane(page, bot.botId)
   await chatComposer(chat).click()
   await page.keyboard.insertText(text)
   await chatSendButton(chat).click()
@@ -312,14 +311,12 @@ export async function sayToBot(
       .forScenario(scenario)
       .slice(before)
       .filter((request) => request.typed.includes(firstLine))
+  const unexpected: string[] = []
   await expect
     .poll(
       async () => {
-        const allow = chat.getByRole('button', { name: 'Allow once', exact: true })
-        for (const button of await allow.all()) {
-          await button.click().catch(() => {})
-        }
-        if (provider.problems.length > 0) {
+        unexpected.push(...(await answerPrompts(chat, bot.tools)).unexpected)
+        if (provider.problems.length > 0 || unexpected.length > 0) {
           return 'stopped'
         }
         const answered = sent().some((request) => request.toolResults.length >= tools)
@@ -330,9 +327,10 @@ export async function sayToBot(
           ? 'finished'
           : 'running'
       },
-      { timeout: 300_000, message: `${name} never finished the turn you sent` }
+      { timeout: 300_000, message: `${bot.name} never finished the turn you sent` }
     )
     .not.toBe('running')
+  expect(unexpected, `${bot.name} asked to run a tool it isn't scripted to`).toEqual([])
   expect(provider.problems, `the provider refused or couldn't script ${scenario}`).toEqual([])
   return sent()
 }

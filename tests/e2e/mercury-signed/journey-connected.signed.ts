@@ -95,15 +95,17 @@ async function skillReviews(page: Page): Promise<{ id: string; status: string; s
     .parse(await call(page, 'mercuryLearning.skillReviews', { target: { role: 'avatar' } })).reviews
 }
 
-/** The avatar's Mercury profile key, as the host lists it. */
-async function avatarProfileKey(page: Page): Promise<string | undefined> {
+/** The avatar's Mercury profile key, as the host lists it; failing when it lists none. */
+async function avatarProfileKey(page: Page): Promise<string> {
   const { profiles } = z
     .object({ profiles: z.array(z.looseObject({ role: z.string(), profileKey: z.string() })) })
     .parse(await call(page, 'mercuryProfiles.list', {}))
-  return profiles.find((profile) => profile.role === 'avatar')?.profileKey
+  const key = profiles.find((profile) => profile.role === 'avatar')?.profileKey ?? ''
+  expect(key, "the host lists the avatar's Mercury profile").not.toBe('')
+  return key
 }
 
-/** Whether the avatar's Mercury profile may take work you didn't send, as the host says. */
+/** Whether the avatar's Mercury profile may take work you didn't send, as the host's spend says. */
 async function avatarUnattendedReady(page: Page): Promise<boolean> {
   const key = await avatarProfileKey(page)
   const summary = z
@@ -111,7 +113,11 @@ async function avatarUnattendedReady(page: Page): Promise<boolean> {
       profiles: z.array(z.looseObject({ profileKey: z.string(), unattendedReady: z.boolean() }))
     })
     .parse(await call(page, 'mercurySpend.summary', {}))
-  return summary.profiles.find((profile) => profile.profileKey === key)?.unattendedReady ?? false
+  const spend = summary.profiles.find((profile) => profile.profileKey === key)
+  if (spend === undefined) {
+    throw new Error("the spend summary has no entry for the avatar's profile")
+  }
+  return spend.unattendedReady
 }
 
 /** One review as the host records it, decided or not. */
@@ -489,6 +495,7 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
         provider.requests.filter((request) => !request.body.includes('You are Triage, a bot'))
       const sentBefore = avatarSent().length
       const thread = (await phone.call<{ sessionId: string }>('avatar.thread')).sessionId
+      expect(thread, 'the phone reaches an avatar thread before the restart').toBeTruthy()
       const profileKey = await avatarProfileKey(page)
       const { app, page: reopened } = await relaunch(state, electronApp)
       try {

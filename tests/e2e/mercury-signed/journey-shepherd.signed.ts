@@ -242,7 +242,6 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     ],
     rootId
   )
-  const tended = prompts.tended
 
   await test.step('the lead opens its assignment, delegates the checkout, and the child exists', async () => {
     const lead = () => state.provider.forScenario(BOT_SCENARIOS.lead)
@@ -259,13 +258,13 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     await checkpoint(
       state.provider,
       'the lead was woken with its assignment',
-      tended(() => opened().length > 0),
+      prompts.tended(() => opened().length > 0),
       facts
     )
     await checkpoint(
       state.provider,
       'the lead’s delegation was accepted',
-      tended(() => {
+      prompts.tended(() => {
         // the delegate is the opening turn's first tool call, whichever of its turns answers it
         const firsts = opened().flatMap((turn) => resultCodes(turn.toolResults.slice(0, 1)))
         return firsts.includes('ok') || (firsts.find((code) => code !== 'ok') ?? false)
@@ -275,7 +274,7 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     await checkpoint(
       state.provider,
       'the delegated checkout exists under the lead’s assignment',
-      tended(async () =>
+      prompts.tended(async () =>
         [...(await assignmentTree(page, botIds)).values()].some(
           (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
         )
@@ -300,7 +299,7 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       await checkpoint(
         state.provider,
         'the Mercury bots judged the delivered head',
-        tended(async () => {
+        prompts.tended(async () => {
           const tree = [...(await assignmentTree(page, botIds)).values()]
           found.implement = tree.find(
             (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
@@ -424,7 +423,7 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       const sent = await sayToBot(
         page,
         provider,
-        SHEPHERD_TEMPLATE.name,
+        prompts.named(SHEPHERD_TEMPLATE.name),
         BOT_SCENARIOS.shepherd,
         text,
         5

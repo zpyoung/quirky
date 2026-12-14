@@ -93,23 +93,52 @@ async function paneShowing(page: Page, sessionId: string): Promise<Locator | nul
   return tabId ? page.locator(`[data-structured-agent-session-overlay-tab-id="${tabId}"]`) : null
 }
 
-/** The bot's Home chat on screen, once the pane showing it is that chat's own session. */
+/** The bot's Home chat on screen: its own session as bots.chats names it, never another chat. */
 export async function homeChatPane(page: Page, botId: string): Promise<Locator> {
-  const sessionId = (await chatsInTree(page, botId))[0]?.sessionId
-  if (!sessionId) {
-    throw new Error('bots.chats answered no Home chat session')
-  }
-  const found: { pane: Locator | null } = { pane: null }
+  const found: { sessionId: string | null; pane: Locator | null } = { sessionId: null, pane: null }
   await expect
-    .poll(async () => (found.pane = await paneShowing(page, sessionId)) !== null, {
-      timeout: 120_000,
-      message: 'the Home chat never showed on screen'
-    })
+    .poll(
+      async () => {
+        const listed = await call(page, 'bots.chats', { botId })
+        const home =
+          typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'home') : null
+        found.sessionId = chatRow(home)?.sessionId ?? null
+        found.pane = found.sessionId === null ? null : await paneShowing(page, found.sessionId)
+        return found.pane !== null
+      },
+      { timeout: 120_000, message: 'the Home chat never showed on screen as its own session' }
+    )
     .toBe(true)
   if (found.pane === null) {
-    throw new Error('the Home chat never showed on screen')
+    throw new Error('the Home chat never showed on screen as its own session')
   }
   return found.pane
+}
+
+/**
+ * Allow once, as you would, on each Mercury prompt in `pane` for a tool in `tools`; any other
+ * prompt is left open and named in what this returns.
+ */
+export async function answerPrompts(
+  pane: Locator,
+  tools: ReadonlySet<string>
+): Promise<{ allowed: string[]; unexpected: string[] }> {
+  const allowed: string[] = []
+  const unexpected: string[] = []
+  for (const card of await pane.locator('[data-chat-ask="approval"]').all()) {
+    const allow = card.getByRole('button', { name: 'Allow once', exact: true })
+    if ((await allow.count()) === 0 || !(await allow.isEnabled())) {
+      continue
+    }
+    const tool = (await card.getByRole('heading').first().textContent())?.trim() ?? ''
+    if (!tools.has(tool)) {
+      unexpected.push(tool)
+      continue
+    }
+    await allow.click()
+    allowed.push(tool)
+  }
+  return { allowed, unexpected }
 }
 
 /**
@@ -127,6 +156,15 @@ export class AssignmentPromptAnswerer {
     private readonly bots: readonly PromptedBot[],
     private readonly rootId: string
   ) {}
+
+  /** The fixture bot named `name`, with the tools its script calls. */
+  named(name: string): PromptedBot {
+    const bot = this.bots.find((candidate) => candidate.name === name)
+    if (bot === undefined) {
+      throw new Error(`no fixture bot is named ${name}`)
+    }
+    return bot
+  }
 
   /** A reason the journey can't go on, once a prompt it must not answer appeared. */
   refusal(): string | null {
@@ -194,17 +232,9 @@ export class AssignmentPromptAnswerer {
       if (pane === null) {
         throw new Error(`${bot.name}'s ${row.title} chat left the screen`)
       }
-      for (const card of await pane.locator('[data-chat-ask="approval"]').all()) {
-        const allow = card.getByRole('button', { name: 'Allow once', exact: true })
-        if ((await allow.count()) === 0 || !(await allow.isEnabled())) {
-          continue
-        }
-        const tool = (await card.getByRole('heading').first().textContent())?.trim() ?? ''
-        if (!bot.tools.has(tool)) {
-          this.unexpected.push(`${bot.name}: ${tool}`)
-          continue
-        }
-        await allow.click()
+      const { allowed, unexpected } = await answerPrompts(pane, bot.tools)
+      this.unexpected.push(...unexpected.map((tool) => `${bot.name}: ${tool}`))
+      for (const tool of allowed) {
         this.answered.set(tool, (this.answered.get(tool) ?? 0) + 1)
       }
     }
