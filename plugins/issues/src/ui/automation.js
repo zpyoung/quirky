@@ -1,4 +1,3 @@
-import { markDraft } from './drafts.js'
 import {
   t,
   button,
@@ -14,27 +13,11 @@ import {
   empty,
   meta,
   details,
-  split,
   words,
   time,
   code
 } from './controls.js'
 
-const sample = `id: annotate
-name: Annotate a new bug
-claims_issue: false
-approval: ask
-max_active: 1
-trigger:
-  type: issue
-  match: { kind: [bug] }
-  accept_automation_filed: false
-start: annotate
-steps:
-  annotate:
-    issue_action: { comment: "Please include reproduction steps." }
-    next: end
-`
 const article = (...children) => element('article', {}, ...children)
 const actions = (...children) => group('actions', ...children)
 const changes = (items) =>
@@ -83,6 +66,7 @@ async function hostControls({ call, save }) {
 export async function workflows(ctx) {
   const { call, go, save, owner } = ctx
   const { workflows: items } = await call('workflow.list')
+  const starters = owner ? await call('workflow.starters') : []
   const archived = owner
     ? (await call('workflow.list', { archived: true })).workflows.filter((item) => item.archivedAt)
     : []
@@ -100,6 +84,14 @@ export async function workflows(ctx) {
         ? button(t('New workflow'), () => go('Rule'))
         : note(t('Manage rules on the owning desktop.'))
     ),
+    owner &&
+      !items.length &&
+      actions(
+        ...starters.map((starter) =>
+          button(t(starter.name), () => go('Rule', `starter:${starter.id}`))
+        ),
+        button(t('Start from scratch'), () => go('Rule', 'starter:blank'))
+      ),
     owner && (await hostControls(ctx)),
     ...items.map((item, index) =>
       article(
@@ -145,140 +137,6 @@ export async function workflows(ctx) {
         ]
       : [])
   ]
-}
-
-export async function rule(ctx) {
-  const { call, id, go, perform, owner, save, clear } = ctx
-  const workflow = id || undefined
-  const item = id ? (await call('workflow.get', { workflow })).workflow : null
-  const output = group('stack')
-  const editor = field('yaml', t('Rule YAML'), item?.yaml ?? sample, {
-    class: 'mono',
-    lines: 16,
-    required: true,
-    readonly: !owner,
-    spellcheck: 'false'
-  })
-  const area = editor.querySelector('textarea')
-  const inspect = (method, input) =>
-    perform(async () => {
-      const response = await call(method, input)
-      output.replaceChildren(
-        method === 'workflow.validate' && !response.problems.length
-          ? note(t('No validation problems.'))
-          : code(response)
-      )
-    })
-  const body = [
-    actions(button(t('Back to workflows'), () => go('Workflows'))),
-    title(item?.name ?? t('New workflow'))
-  ]
-  if (owner && item?.proposed) {
-    const { rev, contentHash, yaml } = item.proposed
-    const review = (decision) => save('workflow.review', { workflow, rev, contentHash, decision })
-    body.push(
-      article(
-        heading(t('Proposed revision {rev}', { rev })),
-        code(yaml),
-        actions(
-          button(t('Accept revision'), () => review('accept'), 'primary'),
-          button(t('Reject revision'), () => review('reject'))
-        )
-      )
-    )
-  }
-  const controls = actions(
-    button(t('Validate'), () => inspect('workflow.validate', { workflow, yaml: area.value })),
-    button(t('Select YAML'), () => {
-      area.focus()
-      area.select()
-    })
-  )
-  if (owner) {
-    controls.append(
-      button(
-        t('Save rule'),
-        () =>
-          perform(async () => {
-            const result = await call('workflow.save', {
-              workflow,
-              yaml: area.value,
-              ifRevision: item ? (item.proposedRev ?? item.liveRev ?? undefined) : 0
-            })
-            clear()
-            await ctx.render('Rule', result.workflow.slug)
-          }),
-        'primary'
-      )
-    )
-  }
-  if (item) {
-    controls.append(button(t('Check matches'), () => inspect('workflow.matches', { workflow })))
-    if (owner) {
-      controls.append(button(t('Restore file'), () => save('workflow.restoreFile', { workflow })))
-    }
-  }
-  const draft = form(() => {}, editor, controls)
-  markDraft(draft, item?.uid, item && JSON.stringify([item.liveRev, item.proposedRev]))
-  body.push(draft)
-  if (item) {
-    if (item.problems.length) {
-      body.push(code(item.problems))
-    }
-    body.push(
-      details(
-        t('Revision history'),
-        (item.revisions ?? []).map(({ rev, status }) =>
-          button(`${t('Revision {rev}', { rev })} · ${words(status)}`, () =>
-            perform(async () => {
-              const old = await call('workflow.get', { workflow, rev })
-              output.replaceChildren(code(old.workflow.yaml))
-            })
-          )
-        )
-      )
-    )
-    body.push(
-      form(
-        ({ ids }) =>
-          perform(async () => {
-            const issues = split(ids)
-            const preview = await call('workflow.preview', { workflow, issues })
-            output.replaceChildren(heading(t('Run preview')), code(preview))
-            const items = preview.items
-              .filter((row) => row.startable)
-              .map((row) => ({
-                issue: row.issueId,
-                stepId: row.stepId,
-                planHash: row.plan?.hash ?? null
-              }))
-            if (owner && items.length) {
-              output.append(
-                button(
-                  t('Start reviewed runs'),
-                  () =>
-                    save(
-                      'workflow.runs.start',
-                      { workflow, items, workflowRev: preview.workflowRev },
-                      'Runs'
-                    ),
-                  'primary'
-                )
-              )
-            }
-          }),
-        group(
-          'fields',
-          field('ids', t('Issue IDs'), '', {
-            required: true,
-            placeholder: t('Separate with commas')
-          }),
-          primary(t('Preview runs'))
-        )
-      )
-    )
-  }
-  return [...body, output]
 }
 
 export async function runs({ call, go }, history) {
