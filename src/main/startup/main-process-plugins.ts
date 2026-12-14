@@ -1,5 +1,4 @@
-import { readProjectGrants } from '../plugins/plugin-project-scopes'
-import { dirname } from 'node:path'
+import { bindPluginOwner, pluginOwnerOptions } from '../plugins/plugin-owner'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
@@ -11,12 +10,6 @@ import { PluginBundledBootstrapCoordinator } from '../plugins/plugin-bundled-boo
 import { getPluginsDataDir } from '../plugins/plugin-discovery'
 import { resolveBundledPluginRoot } from '../plugins/plugin-bundled-bootstrap'
 import { resolvePluginHostEntryPath } from '../plugins/plugin-host-process'
-import { applyPluginConsent, applyPluginEnablement } from '../plugins/plugin-enablement'
-import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
-import {
-  normalizePluginConsents,
-  normalizePluginIdList
-} from '../../shared/plugins/plugin-consent-state'
 import { projectPluginAgentStatusChangedPayload } from '../plugins/plugin-agent-status-event'
 import { setMainPluginLanguagePacks, setMainUiLanguage } from '../i18n/main-i18n'
 import { rebuildAppMenu } from '../menu/register-app-menu'
@@ -52,34 +45,13 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     hostVersion: app.getVersion()
   })
   state.pluginService = new PluginService({
-    userDataPath: app.getPath('userData'),
-    hostVersion: app.getVersion(),
-    profileDirectory: dirname(store.getDataFile()),
+    ...pluginOwnerOptions(store, runtime, app.getPath('userData'), app.getVersion()),
     workflows: pluginWorkflowPorts(runtime),
-    projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
-    projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
-    projectCatalog: async () => ({
-      projects: store.getProjects(),
-      groups: store.getProjectGroups(),
-      folders: store.getFolderWorkspaces(),
-      worktrees: await runtime.listPluginWorkspaceIdentities(),
-      repos: runtime
-        .listRepos()
-        .map(({ id, projectGroupId }) => ({ id, projectGroupId: projectGroupId ?? null }))
-    }),
     resolveSession: (project, runId, sessionId) =>
       requireWorkstreamService(runtime).resolveHistorySession(project, runId, sessionId),
     pipelineHistory: (project) => requireWorkstreamService(runtime).pipelineHistory(project),
     currentRuns: (projectId) => requireWorkstreamService(runtime).currentPipelineRuns(projectId),
     subscribeToRuns: (listener) => requireWorkstreamService(runtime).onChanged(listener),
-    isPluginSystemEnabled: () =>
-      process.env.QUIRKY_PLUGIN_RECOVERY !== '1' &&
-      state.store?.getSettings().pluginSystemEnabled === true,
-    getDisabledPlugins: () => normalizePluginIdList(state.store?.getSettings().disabledPlugins),
-    getPluginConsents: () => normalizePluginConsents(state.store?.getSettings().pluginConsents),
-    setDevPluginPaths: (devPluginPaths) =>
-      store.updateSettings({ devPluginPaths }, { notifyListeners: true }),
-    getDevPluginPaths: () => normalizePluginIdList(state.store?.getSettings().devPluginPaths),
     getKeybindings: () => state.keybindings?.getOverrides() ?? {},
     hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
     linkHooks: {
@@ -128,15 +100,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
       requestBundledPluginBootstrap()
     }
   })
-  // Why: headless `quirky serve` clients reach plugins through the runtime RPC
-  // methods, which resolve the service via this module-level setter. Consent
-  // over RPC uses the same hash-keyed write path as the desktop dialog.
-  setPluginServiceForRpc(state.pluginService, {
-    applyConsent: (request) =>
-      applyPluginConsent({ store, pluginService: state.pluginService!, ...request }),
-    applyEnablement: (pluginKey, enabled) =>
-      applyPluginEnablement({ store, pluginService: state.pluginService!, pluginKey, enabled })
-  })
+  bindPluginOwner(store, state.pluginService)
   // Lazy kernel: initialize() only discovers manifests — no worker forks, no
   // panel reads. Zero plugin code runs before an explicit trigger.
   void state.pluginService
