@@ -126,19 +126,20 @@ describe('bundled plugin bootstrap', () => {
     await writeFile(
       join(pluginsDir, 'plugins.lock.json'),
       JSON.stringify({
-        lockfileVersion: 1,
+        version: 1,
         plugins: {
           'zpyoung.quirky-skills': {
             pluginKey: 'zpyoung.quirky-skills',
             version: '1.1.0',
             contentHash: pinnedHash,
+            consentFingerprint: 'c'.repeat(64),
             source: {
               kind: 'git',
               url: 'https://github.com/zpyoung/quirky-skills.git',
               ref: 'b'.repeat(40)
             },
             resolvedCommit: 'b'.repeat(40),
-            installedAt: new Date().toISOString()
+            installedAt: Date.now()
           }
         }
       })
