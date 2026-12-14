@@ -9,12 +9,43 @@ import { test, expect } from './helpers/quirky-app'
 
 const key = 'quirky.issues'
 const project = 'folder:archive'
-test.skip(
-  !existsSync(resolve('plugins/issues/quirky-plugin.json')),
-  'Optional tracker package is absent'
-)
+
+test('the shipped CLI advertises project tools without native tracker commands or aliases', async ({}, testInfo) => {
+  const run = (...args: string[]) => runCompiledQuirkyCli(testInfo.outputPath('cli-profile'), args)
+  const context = await run('agent-context', '--json')
+  const { commands } = z
+    .object({ commands: z.array(z.object({ command: z.string() })) })
+    .parse(context.json)
+  const names = commands.map(({ command }) => command)
+  expect(names).toEqual(
+    expect.arrayContaining([
+      'plugin tools',
+      'plugin call',
+      'plugin mcp',
+      'ledger list',
+      'linear issue',
+      'jira issue'
+    ])
+  )
+  expect(names.some((name) => name.startsWith('issue '))).toBe(false)
+  const help = await run('--help')
+  expect(help.stdout).toContain('plugin tools')
+  expect(help.stdout).not.toMatch(/^\s*issue /m)
+  for (const args of [
+    ['issue', 'list'],
+    ['issue', 'workflow', 'list']
+  ]) {
+    const result = await run(...args)
+    expect(result.code).toBe(2)
+    expect(result.stderr).toContain('Unknown command')
+  }
+})
 
 test('the installed CLI and MCP stdio use the same tool catalog, revisions and owner grants', async () => {
+  test.skip(
+    !existsSync(resolve('plugins/issues/quirky-plugin.json')),
+    'Optional tracker package is absent'
+  )
   test.setTimeout(180000)
   await withTracker('runtime', async (host) => {
     const run = (...args: string[]) =>
