@@ -129,7 +129,7 @@ The cases are:
 - a store reopening on its remembered signed manifest when nothing is pinned, and refusing to reopen without one
 - a failed upgrade that leaves the working install, the profile's data and its store record unchanged
 - refusal, before any launch, of the signed manifest with one of the nine refusals removed
-- startup and idle use held to the M01 scale baseline (`results.json`): an Avatar and five active Bots, two racing Avatar starts sharing one owner, twenty dormant profiles with no process, and released Bots reclaimed while the held Avatar keeps running
+- startup and idle use held to the M01 scale baseline (`results.json`): an Avatar and five active Bots holding work open, two racing Avatar starts sharing one owner, twenty dormant profiles with no process, and released Bots reclaimed while the held Avatar keeps running
 
 They upload their evidence as `mercury-signed-install-evidence`.
 
