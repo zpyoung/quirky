@@ -374,6 +374,18 @@
         "tests/e2e/issues-plugin.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-group",
+      "sourceSha": "15d2d6f9c9025292987a6fe111aa6eb3e5637b0d",
+      "runId": 49391170870,
+      "specs": [
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/plugin-panel-shortcuts.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
