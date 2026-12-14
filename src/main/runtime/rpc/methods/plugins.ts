@@ -19,8 +19,10 @@ import {
   pluginConsentRequestSchema,
   type PluginConsentRequest
 } from '../../../../shared/plugins/plugin-consent-request'
+import { listAvatarActions, runAvatarAction } from '../../../plugins/plugin-avatar-actions'
 import {
   PluginReadExportParams,
+  PluginRunActionParams,
   PluginManageParams,
   PluginInvokeCommandParams,
   PluginPanelPushSubscribeParams,
@@ -147,6 +149,28 @@ export const PLUGIN_METHODS = [
         throw new Error('Owner review required in desktop Settings')
       }
       return managePlugin(requirePluginService(), params)
+    }
+  }),
+  defineMethod({
+    name: 'plugins.listActions',
+    permission: 'workspace',
+    params: null,
+    handler: async (_params, context) => {
+      if (context.caller?.kind !== 'avatar') {
+        throw new Error('scope_denied')
+      }
+      return listAvatarActions(requirePluginService(), context.caller.sessionId)
+    }
+  }),
+  defineMethod({
+    name: 'plugins.runAction',
+    permission: 'workspace',
+    params: PluginRunActionParams,
+    handler: async (params, context) => {
+      if (context.caller?.kind !== 'avatar') {
+        throw new Error('scope_denied')
+      }
+      return runAvatarAction(requirePluginService(), context.caller.sessionId, params)
     }
   }),
   defineMethod({
@@ -345,6 +369,7 @@ export const PLUGIN_METHODS = [
       const plugin = service.findValidPlugin(pluginKey)
       if (
         !context.caller ||
+        context.caller.kind === 'avatar' ||
         !plugin?.manifest.contributes.tools ||
         plugin.generation !== generation
       ) {
@@ -369,6 +394,9 @@ export const PLUGIN_METHODS = [
     permission: 'host-admin',
     params: PluginInvokeCommandParams,
     handler: async (params, context) => {
+      if (context.caller?.kind === 'avatar') {
+        throw new Error('scope_denied')
+      }
       const service = requirePluginService()
       await service.whenReady('invocation')
       return service.invokeCommand(

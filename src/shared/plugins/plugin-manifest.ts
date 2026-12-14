@@ -1,3 +1,4 @@
+import { toolName } from './plugin-tools'
 import { isQualifiedPluginKey } from './plugin-tab-key'
 import { chatContribution, chatScopes } from './chat-workflow'
 import { workflowKey, workflowCapabilities } from './plugin-workflows'
@@ -137,6 +138,7 @@ const pluginManifestObject = z.object({
   contributes: z
     .object({
       tools: pluginCommandIdSchema.optional(),
+      avatarActions: z.array(toolName).min(1).max(16).optional(),
       chatWorkflows: z.array(chatContribution).min(1).max(8).optional(),
       slots: z.array(nativeSlot).max(16).optional(),
       jobs: z
@@ -259,6 +261,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       calls ||
       exportsList ||
       manifest.contributes.tools ||
+      manifest.contributes.avatarActions ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
       manifest.profileSetup ||
@@ -325,7 +328,16 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject('Invalid scoped request declaration')
     }
   }
-  const tools = manifest.contributes.tools
+  const { tools, avatarActions } = manifest.contributes
+  if (
+    (avatarActions || manifest.requires?.avatarActions) &&
+    (!tools ||
+      !avatarActions ||
+      manifest.requires?.avatarActions !== 1 ||
+      new Set(avatarActions).size !== avatarActions.length)
+  ) {
+    reject('Avatar actions require a unique tool list and avatarActions@1')
+  }
   if (
     tools &&
     (!has('projects:read') ||

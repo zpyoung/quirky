@@ -32,6 +32,32 @@ async function refusal(promise: Promise<unknown>): Promise<AvatarGateError> {
   return error
 }
 
+it('shows the exact plugin action for review and sends nothing after a decline', async () => {
+  const harness = createGateHarness(userTurn('append a note'))
+  harness.floor.outcome = 'declined'
+  const args = {
+    pluginKey: 'lab.notebook',
+    projectKey: 'folder:b',
+    generation: '84966870-f316-4cc3-8cc1-38dfb17c8246',
+    version: 1,
+    name: 'append',
+    input: { text: 'Review the changes' }
+  }
+  const error = await refusal(harness.gate.invoke(SESSION_ID, { verb: 'plugins.runAction', args }))
+  expect(error.code).toBe('avatar_floor_declined')
+  const [method, details] = harness.floor.holds[0].actionDetails ?? []
+  expect(method).toBe('plugins.runAction')
+  expect(JSON.parse(details)).toEqual(args)
+  expect(harness.rpc.calls.some((call) => call.method === 'plugins.runAction')).toBe(false)
+
+  const reviewed = createGateHarness(userTurn('append a note'))
+  reviewed.floor.outcome = 'approved'
+  await reviewed.gate.invoke(SESSION_ID, { verb: 'plugins.runAction', args })
+  expect(reviewed.rpc.calls.filter((call) => call.method === 'plugins.runAction')).toEqual([
+    { hostId: AVATAR_LOCAL_HOST_ID, method, params: args }
+  ])
+})
+
 describe('verbs.find', () => {
   it('finds a verb outside the core set, with its args and when it holds, the same way every time', async () => {
     const harness = createGateHarness()

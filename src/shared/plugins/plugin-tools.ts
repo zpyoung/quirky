@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { projectScope } from './project-catalog'
-const toolName = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+export const toolName = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 
 export const toolRequest = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('list'), projectKey: projectScope }),

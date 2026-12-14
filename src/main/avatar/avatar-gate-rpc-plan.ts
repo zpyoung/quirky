@@ -376,7 +376,7 @@ export async function planRpcCall(
   })
 
   let exactAction: string[] | undefined
-  if (frame.bot?.origin === 'outsider') {
+  if (frame.bot?.origin === 'outsider' || call.method === 'plugins.runAction') {
     if (call.method === 'hostedReview.merge') {
       const pinned = await pinOutsiderMerge(svc, frame, call)
       call = pinned.call

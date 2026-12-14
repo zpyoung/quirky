@@ -45,6 +45,7 @@ export const nativeSlot = z.strictObject({
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
+  ['avatarActions', 1],
   ['projectAlerts', 1],
   ['toolSource', 1],
   ['panels.project', 1],

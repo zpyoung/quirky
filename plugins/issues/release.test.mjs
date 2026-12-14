@@ -620,4 +620,48 @@ steps:
     (await next('show', context, { target: { project: 'project:other' }, id: 'QRK-1' })).code,
     'not_found'
   )
+
+  const voiceWriter = { ...context, invocation: { ...avatar, subject: 'a'.repeat(64) } }
+  const write = (name, input, key = project) =>
+    next(manifest.contributes.tools, voiceWriter, { method: 'call', projectKey: key, name, input })
+  const shared = await next(manifest.contributes.tools, voiceWriter, {
+    method: 'list',
+    projectKey: project
+  })
+  assert.deepEqual(
+    shared.tools.map((tool) => tool.name),
+    manifest.contributes.avatarActions
+  )
+  await assert.rejects(write('show', { id: 'QRK-1' }), /scope_denied/)
+  await assert.rejects(write('claim', {}), /scope_denied/)
+  await assert.rejects(
+    write('comment', { id: 'QRK-1', body: 'Spoof' }, 'project:other'),
+    /scope_denied/
+  )
+  const suggestion = { kind: 'task', title: 'Schedule a review of the keybindings' }
+  assert.equal(
+    (await write('create', { ...suggestion, notDuplicate: true })).code,
+    'invalid_argument'
+  )
+  const createdByVoice = await write('create', suggestion)
+  assert.equal(createdByVoice.ok, true, JSON.stringify(createdByVoice))
+  const voiceIssue = createdByVoice.value.issue
+  assert.deepEqual(Object.keys(voiceIssue).sort(), ['id', 'projectKey', 'revision', 'uid'])
+  const duplicateByVoice = await write('create', suggestion)
+  assert.equal(duplicateByVoice.value.kind, 'duplicates')
+  assert.deepEqual(duplicateByVoice.value.matches[0].issue, voiceIssue)
+  const voiceEdit = { id: voiceIssue.id, priority: 'high' }
+  assert.equal((await write('update', voiceEdit)).code, 'invalid_argument')
+  const changeByVoice = () => write('update', { ...voiceEdit, ifRevision: voiceIssue.revision })
+  assert.equal((await changeByVoice()).ok, true)
+  assert.equal((await changeByVoice()).code, 'conflict')
+  assert.equal(
+    (await write('comment', { id: voiceIssue.id, body: 'Check the laptop layout' })).ok,
+    true
+  )
+  const voiceDetail = (await next('show', context, { target, id: voiceIssue.id })).value
+  assert.equal(voiceDetail.issue.filedBy.tool, 'avatar')
+  assert.equal(voiceDetail.issue.filedBy.session.agentSessionId, voiceWriter.invocation.subject)
+  assert.equal(voiceDetail.issue.priority, 'high')
+  assert.equal(voiceDetail.activity.at(-1).actor.tool, 'avatar')
 })

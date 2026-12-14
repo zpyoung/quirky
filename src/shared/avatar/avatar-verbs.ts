@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PluginRunActionParams } from '../rpc-contract/plugins-params'
 import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
@@ -483,6 +484,16 @@ export const AVATAR_VERBS = [
   ...AVATAR_LANDING_VERBS,
   ...AVATAR_COORDINATE_VERBS,
   ...AVATAR_HOUSEKEEPING_VERBS,
+  rpcVerb({
+    name: 'plugins.runAction',
+    method: 'plugins.runAction',
+    summary: 'Run a project action from plugins.listActions with the listed generation and inputs',
+    keywords: ['plugins', 'actions', 'tools'],
+    effect: 'mutate',
+    authority: 'scoped',
+    args: PluginRunActionParams,
+    toParams: (args) => args
+  }),
   ...IN_HOST_VERBS,
   ...AVATAR_BOT_VERBS
 ] as const satisfies readonly AvatarVerb[]

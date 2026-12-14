@@ -114,6 +114,21 @@ operation ID and digest. The authenticated Avatar caller can discover and read
 the `reminders` export with `plugins.listExports` and `plugins.readExport`.
 It receives IDs and statuses only.
 
+### Avatar actions
+
+An API 2 worker with `tools@1` can opt in with `"avatarActions": 1` in `requires`
+and a list such as `"avatarActions": ["append"]` in `contributes`. Expose only
+project edits that are safe for Avatar to request. Validate the input in the worker
+and restrict results to what the caller needs. Keep launches and approval commands
+private. The tool receives an `avatar` invocation with one project and a session
+identifier scoped to that project and plugin.
+
+The local Avatar calls `plugins.listActions` to discover the selected project's
+actions. The host intersects approved declarations with the live tool catalog.
+`plugins.runAction` takes the listed plugin key, project key, generation, version,
+name and a matching input object. It uses Avatar's scoped write policy. A reload,
+disabled plugin or revoked grant invalidates the selection.
+
 ## Migrations and downgrades
 
 1. Declare `dataSchema.min`, `max` and `write`. Ship a reader covering both versions

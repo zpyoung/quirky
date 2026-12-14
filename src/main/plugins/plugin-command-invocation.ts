@@ -79,7 +79,19 @@ export function scopedToolCaller(
     }
     return
   }
-  const { projectKey } = toolRequest.parse(args)
+  const request = toolRequest.parse(args)
+  const { projectKey } = request
+  if (caller?.kind === 'avatar') {
+    const names = plugin.manifest.contributes.avatarActions
+    if (
+      !names ||
+      !plugin.projectScopes?.includes(projectKey) ||
+      (request.method === 'call' && !names.includes(request.name))
+    ) {
+      throw new Error('scope_denied')
+    }
+    return { ...caller, projectKeys: [projectKey] }
+  }
   if (
     !caller ||
     !['desktop', 'local-cli', 'paired-device'].includes(caller.kind) ||
@@ -107,6 +119,7 @@ export async function invokePluginCommand(
   const panel = scopedPanelCaller(plugin, commandId, args, caller)
   const scoped: PluginInvocation | undefined =
     panel ?? scopedToolCaller(plugin, commandId, args, caller)
+  const { generation, consentFingerprint } = plugin
   const handle = await controller.ensure(plugin)
   if (!handle.commands.includes(commandId)) {
     throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
@@ -132,15 +145,28 @@ export async function invokePluginCommand(
       const current = enabled()
       if (
         !current ||
-        current.generation !== plugin.generation ||
+        current.generation !== generation ||
         !current.projectScopes?.includes(request.projectKey) ||
-        current.consentFingerprint !== plugin.consentFingerprint
+        current.consentFingerprint !== consentFingerprint
       ) {
         throw new Error('scope_denied')
       }
       if (source) {
         scoped.source = source
       }
+    }
+  }
+  if (scoped?.kind === 'avatar') {
+    // Activation can overlap a reload, revoked consent or a change in project grants.
+    const current = enabled()
+    if (
+      !current ||
+      !generation ||
+      current.generation !== generation ||
+      current.consentFingerprint !== consentFingerprint ||
+      !scopedToolCaller(current, commandId, args, caller)
+    ) {
+      throw new Error('scope_denied')
     }
   }
   const result =
@@ -155,7 +181,7 @@ export async function invokePluginCommand(
         )
       : await handle.invokeCommand(commandId, args)
   const current = enabled()
-  if (!current || current.generation !== plugin.generation) {
+  if (!current || current.generation !== generation) {
     throw new Error('plugin generation is no longer available')
   }
   if (panel) {

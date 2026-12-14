@@ -2,7 +2,7 @@ import { inspectHolds, resolveHold } from './import-holds'
 import { observePullRequests } from './pr-observations'
 import { panelAction, panelProjects } from './panel'
 import { inbox, notices } from './panel-inbox'
-import { avatarExport } from './avatar-exports'
+import { avatarActionResult, avatarExport } from './avatar-exports'
 import { runTool } from './tools'
 import { automationJob } from './workflows/workflow-job'
 import { workflowProviders } from './workflows/workflow-providers'
@@ -80,7 +80,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
     (method
       ? caller.kind !== 'plugin' || caller.projectKeys.length !== 1 || !caller.authority
       : !['desktop', 'local-cli'].includes(caller.kind) &&
-        !(tool && caller.kind === 'paired-device')) ||
+        !(tool && (caller.kind === 'paired-device' || caller.kind === 'avatar'))) ||
     !caller.projectKeys.length ||
     disposed
   ) {
@@ -203,10 +203,18 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       }
     }
     const result = await actions[id](service, input, actor)
-    return { ok: true, value: result ?? null }
+    return {
+      ok: true,
+      value: caller.kind === 'avatar' ? avatarActionResult(result) : (result ?? null)
+    }
   } catch (error) {
     if (error instanceof IssuesError) {
-      return { ok: false, code: error.code, message: error.message, details: error.details ?? null }
+      return {
+        ok: false,
+        code: error.code,
+        message: error.message,
+        details: caller.kind === 'avatar' ? null : (error.details ?? null)
+      }
     }
     throw error
   } finally {
