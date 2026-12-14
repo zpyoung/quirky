@@ -170,6 +170,7 @@ test('a paired phone and a local agent share scoped issues without sharing owner
         await panel.getByLabel('Comment', { exact: true }).fill(body)
         await click('Add comment')
         await expect(panel.getByText(body, { exact: true })).toBeVisible()
+        await expect(panel.getByLabel('Comment', { exact: true })).toHaveValue('')
         expect(await agent('show', { id })).toMatchObject({
           activity: expect.arrayContaining([expect.objectContaining({ body })])
         })
