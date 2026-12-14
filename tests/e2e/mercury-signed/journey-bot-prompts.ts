@@ -4,6 +4,8 @@
 import type { Locator, Page } from '@stablyai/playwright-test'
 import type { BotAssignmentView } from '../../../src/shared/bots/bot-assignment-types'
 import { expect } from '../helpers/quirky-app'
+import { checkpoint, typedTurnCodes } from './journey-checkpoints'
+import type { JourneyMessagesProvider } from './journey-messages-provider'
 import { call } from './signed-migration-steps'
 
 /** One fixture bot and the tools its scripted wakes call, the only ones it may be allowed. */
@@ -265,4 +267,50 @@ export class AssignmentPromptAnswerer {
     }
     return null
   }
+}
+
+/**
+ * Waits, answering the bots' prompts, until the host holds one checks entry on the judged
+ * implementation and, on a pass, the monitor is done. A completion the host refused, such as one
+ * naming a revision that moved, fails at once: the turn names the exact revision and never retries.
+ */
+export async function checksRecorded(
+  page: Page,
+  provider: JourneyMessagesProvider,
+  prompts: AssignmentPromptAnswerer,
+  judged: {
+    botIds: string[]
+    implementId: string
+    monitorId: string
+    scenario: string
+    title: string
+    verdict: string
+  }
+): Promise<void> {
+  const codes = () => typedTurnCodes(provider, judged.scenario, judged.title)
+  const views = async () => {
+    const tree = await assignmentTree(page, judged.botIds)
+    const evidence = tree.get(judged.implementId)?.evidence ?? []
+    return { monitor: tree.get(judged.monitorId), evidence }
+  }
+  await checkpoint(
+    provider,
+    'the Shepherd recorded the reported checks',
+    prompts.tended(async () => {
+      const { monitor, evidence } = await views()
+      const refused = codes()
+        .slice(5)
+        .find((code) => code !== 'ok')
+      return refused !== undefined
+        ? `its monitor's completion was refused (${refused})`
+        : evidence.filter((entry) => entry.kind === 'checks').length === 1 &&
+            (judged.verdict === 'fail' || monitor?.state === 'done')
+    }),
+    async () => {
+      const { monitor, evidence } = await views()
+      const states = evidence.map((entry) => `${entry.kind}:${entry.state}`)
+      return { monitor: monitor?.state, evidence: states, report: codes() }
+    },
+    120_000
+  )
 }

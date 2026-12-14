@@ -50,7 +50,7 @@ import {
 import { journeyMarker } from './journey-messages-provider'
 import { toolAnswer } from './journey-tool-result'
 import { checkpoint, resultCodes, turnFacts, unattendedReady } from './journey-checkpoints'
-import { AssignmentPromptAnswerer, assignmentTree } from './journey-bot-prompts'
+import { AssignmentPromptAnswerer, assignmentTree, checksRecorded } from './journey-bot-prompts'
 import { call, capture } from './signed-migration-steps'
 
 const LEAD = 'Journey Lead'
@@ -426,7 +426,8 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
         prompts.named(SHEPHERD_TEMPLATE.name),
         BOT_SCENARIOS.shepherd,
         text,
-        5
+        // a pass ends the turn on the monitor's completion, which waits on your Allow once too
+        verdict === 'pass' ? 6 : 5
       )
       // the Shepherd's turn read the report from what you typed, not from anything else
       expect(sent.length).toBeGreaterThan(0)
@@ -437,22 +438,14 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     })
 
   await test.step('the host records the Shepherd’s checks for exactly the delivered head', async () => {
-    await state.provider.unlessProblem(
-      expect
-        .poll(
-          async () => {
-            await prompts.tend()
-            expect(prompts.refusal()).toBeNull()
-            const tree = await assignmentTree(page, botIds)
-            const monitor = tree.get(judged.monitor.assignmentId)
-            const implement = tree.get(judged.implement.assignmentId)
-            const checks = (implement?.evidence ?? []).filter((entry) => entry.kind === 'checks')
-            return checks.length === 1 && (verdict === 'fail' || monitor?.state === 'done')
-          },
-          { timeout: 120_000, message: 'the Shepherd never recorded the reported checks' }
-        )
-        .toBe(true)
-    )
+    await checksRecorded(page, provider, prompts, {
+      botIds,
+      implementId: judged.implement.assignmentId,
+      monitorId: judged.monitor.assignmentId,
+      scenario: BOT_SCENARIOS.shepherd,
+      title: CHECKS_REPORT_TITLE,
+      verdict
+    })
     const tree = await assignmentTree(page, botIds)
     const implement = tree.get(judged.implement.assignmentId)
     const monitor = tree.get(judged.monitor.assignmentId)

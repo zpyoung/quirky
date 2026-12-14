@@ -24,6 +24,16 @@ export function turnFacts(
   return { turns: turns.length, results: turns.map((turn) => resultCodes(turn.toolResults)) }
 }
 
+/** The codes of the tool results in the newest `scenario` turn you typed `title` into. */
+export function typedTurnCodes(
+  provider: JourneyMessagesProvider,
+  scenario: string,
+  title: string
+): string[] {
+  const turns = provider.forScenario(scenario).filter((turn) => turn.typed.includes(title))
+  return resultCodes(turns.at(-1)?.toolResults ?? [])
+}
+
 /**
  * Waits up to `timeout` for `reached` to say true, failing at once on a provider problem or when
  * it names a reason it never will (an explicit refusal), and names the step and what `facts` saw.
