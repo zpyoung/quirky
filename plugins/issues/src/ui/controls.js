@@ -1,3 +1,8 @@
+import { panelMessages } from './messages.js'
+
+export const { t, language } = panelMessages(document.documentElement.lang || navigator.language)
+document.documentElement.lang = language
+
 export function element(tag, attributes, ...children) {
   const node = document.createElement(tag)
   for (const [key, value] of Object.entries(attributes)) {
@@ -25,8 +30,8 @@ export const note = (text) => element('p', { class: 'muted' }, text)
 export const empty = (text) => element('p', { class: 'empty' }, text)
 export const meta = (...items) =>
   group('meta', ...items.filter(Boolean).map((label) => element('span', {}, label)))
-export const words = (value) => String(value).replaceAll('_', ' ')
-export const time = (value) => new Date(value).toLocaleString()
+export const words = (value) => t(String(value).replaceAll('_', ' '))
+export const time = (value) => new Date(value).toLocaleString(language)
 export const code = (value) =>
   element('pre', {}, typeof value === 'string' ? value : JSON.stringify(value, null, 2))
 export const details = (text, ...content) =>
@@ -78,7 +83,7 @@ export function pageControls(previous, cursor, refresh) {
   const controls = group('actions')
   if (previous.length) {
     controls.append(
-      button('Newer', () => {
+      button(t('Newer'), () => {
         previous.pop()
         refresh()
       })
@@ -86,7 +91,7 @@ export function pageControls(previous, cursor, refresh) {
   }
   if (cursor) {
     controls.append(
-      button('Older', () => {
+      button(t('Older'), () => {
         previous.push(cursor)
         refresh()
       })
@@ -108,8 +113,8 @@ export function issueRow(item, open, description) {
         {},
         item.title,
         meta(
-          item.kind,
-          item.priority !== 'none' ? item.priority : null,
+          item.kind && words(item.kind),
+          item.priority && item.priority !== 'none' ? words(item.priority) : null,
           Array.isArray(item.labels) ? item.labels.map((l) => l.name).join(', ') : item.labels,
           description
         )

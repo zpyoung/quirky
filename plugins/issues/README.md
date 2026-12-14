@@ -129,6 +129,14 @@ current `ifRevision` from `issueSummary`. A possible duplicate returns reference
 for inspection. The action cannot skip duplicate checks, change the target project,
 claim work or approve a start. Discover actions again after reload.
 
+## Panel language
+
+The tracker supports English, Spanish, French, Japanese, Korean and Simplified Chinese.
+Desktop uses the client’s Quirky language when the tab opens. After changing it, save
+drafts and reopen the tab. The phone uses its device language. Unsupported languages
+use English. Names, entered text, YAML, event records and provider diagnostics stay
+in their original form.
+
 ## Worker requests
 
 The declared v1 exports accept one approved project from the host. Responses use
@@ -152,6 +160,12 @@ Mutations wait for owner review for ten minutes. Review the original operation i
 and the mutation commit together. Resubmit a changed payload under a new operation ID.
 
 ### Work providers
+
+Open **Start work** on an issue in an attached project. **More pipelines** keeps
+the current selection while loading another page. Review the project, workspace,
+revision and selected definition before approving. **Cancel start** invalidates a
+pending approval, including in Reviews. After dispatch, use **Check outcome** in
+Reviews if the reply was lost. Expand the linked run to see its provider reference.
 
 The `start.plan` command binds a UID, edit revision, project, workspace, provider,
 operation ID and optional Pipeline definition ID, revision and digest. The desktop owner

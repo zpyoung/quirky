@@ -1,4 +1,4 @@
-import type { Page } from '@stablyai/playwright-test'
+import type { Page, CDPSession } from '@stablyai/playwright-test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { runProcess } from '@quirky/process-host'
@@ -104,27 +104,7 @@ export async function exerciseIssuePanel(
   await expect(frame.getByText('Found the cause')).toBeVisible()
   await frame.getByLabel('Comment', { exact: true }).fill('Keep this draft')
   const cdp = await page.context().newCDPSession(page)
-  const capture = async (name: string) => {
-    // A hidden window can still display the previous compositor frame after the DOM settles.
-    await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
-    await frame.locator('main').evaluate(async () => {
-      await document.fonts.ready
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 1500)
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            clearTimeout(timer)
-            resolve()
-          })
-        )
-      })
-    })
-    await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const dir = test.info().outputPath('appearance-screenshots')
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'))
-  }
+  const capture = (name: string) => captureIssuePanel(page, cdp, name)
   try {
     await capture('issues-detail')
     const started = Date.now()
@@ -281,4 +261,27 @@ export async function exerciseIssuePanel(
   } finally {
     await cdp.detach()
   }
+}
+
+export async function captureIssuePanel(page: Page, cdp: CDPSession, name: string) {
+  const frame = page.frameLocator('iframe[title="Issues"]')
+  // A hidden window can still display the previous compositor frame after the DOM settles.
+  await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
+  await frame.locator('main').evaluate(async () => {
+    await document.fonts.ready
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 1500)
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          clearTimeout(timer)
+          resolve()
+        })
+      )
+    })
+  })
+  await cdp.send('Page.captureScreenshot', { format: 'png' })
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+  const dir = test.info().outputPath('appearance-screenshots')
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'))
 }

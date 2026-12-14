@@ -170,6 +170,7 @@ test('packed setup and worker run independently across invocations and reloads',
     /scope_denied/
   )
   await assert.rejects(panel('start.options'), /scope_denied/)
+  await assert.rejects(panel('start.cancel', { digest: 'a'.repeat(64) }), /scope_denied/)
   for (const off of ['quirky.workstreams', 'quirky.pipelines', 'both', 'neither']) {
     const ownerWithProviders = {
       ...context,
@@ -354,9 +355,15 @@ test('packed setup and worker run independently across invocations and reloads',
   const declined = await invoke('start.approve', providers, refused)
   assert.equal(declined.value.status, 'refused')
   assert.equal(declined.value.reason, 'Definition changed')
+  const canceled = await planStart('build-canceled', task.value.issue, 'quirky.pipelines')
+  const beforeCancel = calls.length
+  assert.equal((await invoke('start.cancel', providers, canceled)).value.status, 'refused')
+  assert.equal((await invoke('start.approve', providers, canceled)).value.status, 'refused')
+  assert.equal(calls.length, beforeCancel)
   const live = await planStart('build-on', task.value.issue, 'quirky.pipelines')
   const beforeStart = calls.length
   assert.equal((await invoke('start.approve', providers, live)).value.status, 'uncertain')
+  assert.equal((await invoke('start.cancel', providers, live)).code, 'conflict')
   const receipt = providerResults.get('build-on')
   for (const invalid of [
     { ...receipt, reference: 'run:build-on' },

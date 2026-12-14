@@ -81,6 +81,9 @@ the placeholder uses the CLI's stamped version.
   Register every declared command exactly once inside `prepare(registry)`. The host
   passes a context to each invocation. Keep preparation free of side effects. Disposal
   is optional and may be asynchronous.
+- Bundle panel translations in the plugin. Desktop sets `document.documentElement.lang`
+  to the client UI language when the panel opens. For clients that leave it empty,
+  including the phone WebView, use `navigator.language`. Treat both as display hints.
 - `commands@1` supports `registry.command(id, async (ctx, input) => result)`.
   Validate inputs and return bounded serializable data. List panel commands in
   `contributes.panelCommands` with `access: "read"` or `"preferences"`. Only reads

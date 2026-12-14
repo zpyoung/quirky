@@ -51,6 +51,7 @@ const ownerProject = new Set([
   'start.options',
   'start.plan',
   'start.approve',
+  'start.cancel',
   'start.pending'
 ])
 const ownerRule = new Set([

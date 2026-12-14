@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/plugins/plugin-panel-bridge'
 import {
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
+  PANEL_SHELL_LANGUAGE_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
 } from '../../../../shared/plugins/plugin-panel-shell'
 import {
@@ -20,7 +21,8 @@ import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
 import { usePluginPanels, usePluginPanelsStore } from '@/store/plugin-panels'
 import type { ActivePluginPanel } from '@/store/plugin-panels'
 import type { PluginsApi } from '../../../../preload/api/plugin-host-api'
-import { translate } from '@/i18n/i18n'
+import { normalizeSupportedUiLocale } from '../../../../shared/ui-locale'
+import { i18n, translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
 
 import { runSessionResult } from '../../../../shared/plugins/plugin-host-api'
@@ -51,11 +53,12 @@ function PluginPanelMessage({ children }: { children: React.ReactNode }): React.
   )
 }
 
-/** Fills the shell placeholders main cannot know (theme class + token
+/** Fills the shell placeholders main cannot know (language, theme class and token
  *  values). First-occurrence replace: the prelude parses before any plugin
  *  content, so a plugin echoing the placeholder string is inert. */
-function fillPanelShell(html: string): string {
+function fillPanelShell(html: string, language: string): string {
   return html
+    .replace(PANEL_SHELL_LANGUAGE_PLACEHOLDER, normalizeSupportedUiLocale(language))
     .replace(PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER, currentPanelColorScheme())
     .replace(PANEL_SHELL_TOKENS_PLACEHOLDER, buildPanelDesignTokenCss())
 }
@@ -72,6 +75,8 @@ export function PluginPanelSurface({
   const [entryState, setEntryState] = useState<PluginPanelEntryState>({ status: 'loading' })
   const [sessionToken, setSessionToken] = useState<string | null>(null)
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
+  // Keep the document stable while editing. Reopening the panel picks up language changes.
+  const [language] = useState(() => i18n.language)
   const [reloads, setReloads] = useState(0)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const pendingView = useRef<PanelView | null>(null)
@@ -81,7 +86,7 @@ export function PluginPanelSurface({
   const pluginKey = panel?.pluginKey ?? null
   const panelId = panel?.id ?? null
   const panelShell = entryState.status === 'ready' ? entryState.shellHtml : null
-  const panelDocument = panelShell ? fillPanelShell(panelShell) : null
+  const panelDocument = panelShell ? fillPanelShell(panelShell, language) : null
   // Why: the shell bakes Quirky's color scheme + design tokens into srcdoc, so the
   // frame must be rebuilt when the app theme changes, not only when the document does.
   const panelFrameKey =

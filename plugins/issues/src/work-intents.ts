@@ -184,6 +184,17 @@ export async function runWorkCommand(
     return intentSchema.parse(row)
   }
   const prior = describe(read())
+  if (method === 'start.cancel') {
+    return store.write(Date.now(), () => {
+      const change = db
+        .prepare("UPDATE work_intents SET status='refused' WHERE digest=? AND status='pending'")
+        .run(approval.digest)
+      if (!change.changes) {
+        throw new IssuesError('conflict', 'Only a pending start can be canceled. Check Reviews.')
+      }
+      return describe(read())
+    }).value
+  }
   const { request } = prior
   const { operationId, uid, provider: pluginKey } = request
   if (prior.status === 'applied' || prior.status === 'refused') {
@@ -195,7 +206,7 @@ export async function runWorkCommand(
   const prepared = store.write(Date.now(), (scope) => {
     const current = read()
     if (current.status !== 'pending') {
-      return { dispatch: false } as const
+      return { dispatch: false, current } as const
     }
     if (scope.now >= current.expires_at) {
       throw new IssuesError('conflict', 'Start approval expired')
@@ -222,6 +233,9 @@ export async function runWorkCommand(
       tracker: { namespace: 'quirky.issues', ...referenceOf(issue) }
     } as const
   }).value
+  if (!prepared.dispatch && prepared.current.status !== 'uncertain') {
+    return describe(prepared.current)
+  }
   let result: z.infer<typeof workstreamOutcome> | z.infer<typeof pipelineOutcome>
   let refusal: string | undefined
   try {

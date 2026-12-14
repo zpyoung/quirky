@@ -3,14 +3,19 @@ import {
   mobilePluginActions,
   PANEL_ACTION_REQUEST_TYPE
 } from '../../../src/shared/plugins/plugin-panel-session-wire'
-import { PLUGIN_PANEL_CSP } from '../../../src/shared/plugins/plugin-panel-shell'
+import {
+  PANEL_SHELL_LANGUAGE_PLACEHOLDER,
+  PLUGIN_PANEL_CSP
+} from '../../../src/shared/plugins/plugin-panel-shell'
 import { containRuntimePluginPanelHtml } from '../../../src/shared/plugins/runtime-plugin-panels'
 import { inlineScriptLiteral } from '../components/inline-script-json'
 
 export const MOBILE_PLUGIN_PANEL_DELIVER = '__quirkyPluginPanelDeliver'
 
 export function buildMobilePluginPanelDocument(html: string, nonce: string, title: string): string {
-  const child = inlineScriptLiteral(containRuntimePluginPanelHtml(html))
+  const child = inlineScriptLiteral(
+    containRuntimePluginPanelHtml(html.replace(PANEL_SHELL_LANGUAGE_PLACEHOLDER, ''))
+  )
   const config = inlineScriptLiteral({
     nonce,
     title,
