@@ -42,6 +42,11 @@ export const IssueSessionRefSchema = z.object({
 })
 
 export const IssueLinkedWorkSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('external'),
+    provider: z.string().min(1).max(180),
+    reference: z.string().min(1).max(512)
+  }),
   z.object({
     kind: z.literal('worktree'),
     worktreeId: z.string().min(1),

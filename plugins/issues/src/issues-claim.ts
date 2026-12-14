@@ -136,7 +136,7 @@ export function releaseIssueStart(scope: IssueWriteScope, reservationId: string)
     .run(reservationId)
 }
 
-function consumeReservation(
+export function consumeReservation(
   scope: IssueWriteScope,
   issue: IssueRecord,
   reservationId: string

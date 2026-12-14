@@ -72,6 +72,7 @@ export type IssueRelation = {
   direction: 'out' | 'in'
 }
 export type IssueLinkedWork =
+  | { kind: 'external'; provider: string; reference: string }
   | { kind: 'worktree'; worktreeId: string; name: string; branch?: string }
   | {
       kind: 'pr'
