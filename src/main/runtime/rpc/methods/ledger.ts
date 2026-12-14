@@ -96,12 +96,6 @@ const ledgerRequestSchema: z.ZodType<LedgerRequest> = ledgerRequestBaseSchema.su
   }
 ) as z.ZodType<LedgerRequest>
 
-/** The workspace a ledger request targets, so an unverified caller's issue records where it ran. */
-function issueTargetOf(request: LedgerRequest): { workspace: string } | undefined {
-  const workspaceId = request.target?.workspaceId
-  return workspaceId ? { workspace: workspaceId } : undefined
-}
-
 export const LEDGER_METHODS = [
   defineMethod({
     name: 'ledger.request',
@@ -109,15 +103,6 @@ export const LEDGER_METHODS = [
     params: z.object({ request: ledgerRequestSchema }).strict(),
     handler: async (params, ctx) => {
       const { runtime } = ctx
-      if (runtime.canTranslateLedgerForIssues(params.request)) {
-        const translated = await runtime.translateLedgerForIssues(
-          params.request,
-          await runtime.resolveIssueActor(ctx, issueTargetOf(params.request))
-        )
-        if (translated) {
-          return translated
-        }
-      }
       return runtime.executeLedgerRequest(params.request, ctx.orchestrationCompatibilityEvidence)
     }
   }),
@@ -142,14 +127,6 @@ export const LEDGER_METHODS = [
         params.attestation,
         authenticatedCredential
       )
-      if (runtime.canTranslateLedgerForIssues(params.request)) {
-        const translated = await runtime.translateLedgerForIssues(params.request, {
-          kind: 'human'
-        })
-        if (translated) {
-          return translated
-        }
-      }
       return runtime.executeLedgerUiRequest(params.request)
     }
   })

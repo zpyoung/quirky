@@ -501,7 +501,7 @@ it('reviews navigation separately from project access and development panel edit
         panels: ['notes', 'archive'].map((id) => ({
           id,
           title: id,
-          entry: id + '.html',
+          entry: `${id}.html`,
           location: 'main'
         })),
         commands: [

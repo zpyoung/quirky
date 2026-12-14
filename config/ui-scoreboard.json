@@ -246,6 +246,18 @@
         "tests/e2e/paired-issues.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-shortcut-draft",
+      "sourceSha": "f800743e9add7479b4d48708ec805f571a658662",
+      "runId": 49380806960,
+      "specs": [
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/packaged-issues.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

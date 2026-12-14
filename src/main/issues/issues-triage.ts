@@ -5,8 +5,7 @@ import type {
   IssueRecord,
   IssueSummary,
   IssueTriageItem,
-  IssueTriageResult,
-  LedgerConversionSummary
+  IssueTriageResult
 } from '../../shared/issues/issue-types'
 import type { IssueWriteScope } from './issue-store'
 import { activityFromRow } from './issues-activity'
@@ -145,8 +144,7 @@ export function buildSummary(
   db: Database.Database,
   projectKeys: string[],
   now: number,
-  revision: number,
-  lastConversion: LedgerConversionSummary | null
+  revision: number
 ): IssueSummary {
   const perProject = readProjects(db, projectKeys).map((project) => {
     const count = db
@@ -166,7 +164,7 @@ export function buildSummary(
       workflowPendingCount: workflowPendingCount(db, project.projectKey)
     }
   })
-  return { revision, perProject, lastConversion }
+  return { revision, perProject }
 }
 
 /** Open workflow approvals plus revisions waiting for review. */
