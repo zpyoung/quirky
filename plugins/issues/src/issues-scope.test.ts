@@ -108,3 +108,84 @@ it('rolls back allocation, mutation and event together if the lease is lost or t
   ).toEqual([{ n: 1 }])
   store.close()
 })
+
+it('pages tied decision numbers across a group and rechecks grants on continuation', async () => {
+  const store = new IssueStore(memoryStore(), () => {})
+  const mobile = 'project:p-mobile'
+  const allowed = new Set([QUIRKY_KEY, mobile])
+  const service = new IssuesService({ db: store, catalog: fixtureCatalog, approved: () => allowed })
+  const target = { group: 'g-platform' }
+  const create = async (key: string, title: string) =>
+    (
+      await service.createDecision(
+        { target: { project: key }, title, context: 'Detailed notes' },
+        HUMAN
+      )
+    ).decision
+  const desktopDecision = await create(QUIRKY_KEY, 'Check desktop')
+  const phoneDecision = await create(mobile, 'Check phone')
+  const first = await service.listDecisions({ target, limit: 1 })
+  expect(first.items.map((d) => d.uid)).toEqual([desktopDecision.uid])
+  expect(first.items[0]).not.toHaveProperty('context')
+  const cursor = first.cursor
+  if (!cursor) {
+    throw new Error('Expected a second page')
+  }
+  const successor = await create(mobile, 'Update phone')
+  await service.updateDecision(
+    { id: phoneDecision.id, status: 'superseded', supersededBy: successor.id },
+    HUMAN
+  )
+  const next = await service.listDecisions({ target, cursor, limit: 1 })
+  expect(next).toMatchObject({
+    items: [{ uid: phoneDecision.uid, supersededBy: successor.id }],
+    cursor: null
+  })
+  expect((await service.getDecision({ id: phoneDecision.id })).decision.context).toBe(
+    'Detailed notes'
+  )
+  allowed.delete(mobile)
+  expect(await service.listDecisions({ target, cursor })).toEqual({ items: [], cursor: null })
+  await expect(service.getDecision({ id: phoneDecision.id })).rejects.toMatchObject({
+    code: 'not_found'
+  })
+  store.close()
+})
+
+it('never follows project-mismatched aliases, blockers or decision references', async () => {
+  const db = memoryStore()
+  const store = new IssueStore(db, () => {})
+  const mobile = 'project:p-mobile'
+  const allowed = new Set([QUIRKY_KEY, mobile])
+  const service = new IssuesService({ db: store, catalog: fixtureCatalog, approved: () => allowed })
+  const target = QUIRKY_TARGET
+  const local = await service.create(
+    { target, title: 'Local ticket', kind: 'task', status: 'todo' },
+    HUMAN
+  )
+  const other = await service.create(
+    { target: { project: mobile }, title: 'Private ticket', kind: 'task', status: 'todo' },
+    HUMAN
+  )
+  if (local.kind !== 'created' || other.kind !== 'created') {
+    throw new Error('Expected two independent issues')
+  }
+  const { decision } = await service.createDecision({ target, title: 'Local decision' }, HUMAN)
+  allowed.delete(mobile)
+  db.prepare("INSERT INTO aliases VALUES (?, 'misplaced', ?)").run(QUIRKY_KEY, other.issue.uid)
+  db.prepare("INSERT INTO relations(from_uid,kind,to_uid) VALUES (?, 'blocks', ?)").run(
+    other.issue.uid,
+    local.issue.uid
+  )
+  db.prepare('UPDATE decisions SET related_issue_uids_json=? WHERE uid=?').run(
+    JSON.stringify([other.issue.uid]),
+    decision.uid
+  )
+  await expect(service.get({ id: 'misplaced' })).rejects.toMatchObject({ code: 'not_found' })
+  expect((await service.list({ target, readyOnly: true })).issues).toMatchObject([
+    { uid: local.issue.uid, relations: [] }
+  ])
+  expect((await service.getDecision({ id: decision.id })).decision.relatedIssueIds).toEqual([])
+  expect((await service.claim({ target }, HUMAN)).issue?.uid).toBe(local.issue.uid)
+  store.close()
+})

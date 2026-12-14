@@ -12,6 +12,7 @@ import {
   empty,
   meta,
   issueRow,
+  pageControls,
   statuses,
   priorities,
   kinds,
@@ -334,8 +335,8 @@ function startWork({ call, perform, project, render, id }, issue) {
   return group('stack', group('actions', button('Start work…', show)), body)
 }
 
-export async function decisions({ call, go }) {
-  const items = await call('decisions')
+export async function decisions({ call, go }, previous) {
+  const { items, cursor } = await call('decisions', { cursor: previous.at(-1) })
   return [
     group(
       'bar',
@@ -353,7 +354,8 @@ export async function decisions({ call, go }) {
             )
           )
         )
-      : empty('No decisions recorded.')
+      : empty('No decisions recorded.'),
+    pageControls(previous, cursor, () => go('Decisions'))
   ]
 }
 

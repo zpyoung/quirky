@@ -12,6 +12,7 @@ import {
   title,
   empty,
   issueRow,
+  pageControls,
   statuses,
   priorities,
   kinds,
@@ -29,7 +30,15 @@ const feedback = document.querySelector('#feedback')
 const fresh = document.querySelector('#new')
 const refresh = document.querySelector('#refresh')
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
-const state = { key: '', page: 'Issues', id: '', filters: {}, pages: [], drafts: {} }
+const state = {
+  key: '',
+  page: 'Issues',
+  id: '',
+  filters: {},
+  pages: [],
+  decisionPages: [],
+  drafts: {}
+}
 let session
 let pending = false
 let restore
@@ -100,6 +109,9 @@ function go(page, id = '') {
 function save(name, input, page, id = '') {
   return perform(async () => {
     await call(name, input)
+    if (name === 'decision.create') {
+      state.decisionPages = []
+    }
     if (name === 'comment' || name === 'decision.create' || name === 'decision.update') {
       delete state.drafts[draftKey()]
     }
@@ -190,23 +202,6 @@ async function list() {
       }
     })
   )
-  const pages = group('actions')
-  if (state.pages.length) {
-    pages.append(
-      button('Newer', () => {
-        state.pages.pop()
-        go('Issues')
-      })
-    )
-  }
-  if (result.before) {
-    pages.append(
-      button('Older', () => {
-        state.pages.push(result.before)
-        go('Issues')
-      })
-    )
-  }
   return [
     toolbar,
     group('bar', details('Save this view', saveFilter), claim),
@@ -216,7 +211,7 @@ async function list() {
           result.items.map((item) => issueRow(item, open))
         )
       : empty('No issues here. Change filters or file a new issue.'),
-    pages
+    pageControls(state.pages, result.before, () => go('Issues'))
   ]
 }
 async function triage() {
@@ -255,7 +250,7 @@ const pages = {
   Triage: triage,
   Detail: issueDetail,
   Edit: editIssue,
-  Decisions: decisions,
+  Decisions: (ctx) => decisions(ctx, state.decisionPages),
   Decision: decision,
   Settings: settings,
   Workflows: workflows,
@@ -337,6 +332,7 @@ async function load() {
       id: '',
       filters: {},
       pages: [],
+      decisionPages: [],
       drafts: {}
     })
   }
@@ -355,7 +351,14 @@ async function load() {
   await render(state.page, state.id)
 }
 scope.addEventListener('change', () => {
-  Object.assign(state, { key: scope.value, page: 'Issues', id: '', filters: {}, pages: [] })
+  Object.assign(state, {
+    key: scope.value,
+    page: 'Issues',
+    id: '',
+    filters: {},
+    pages: [],
+    decisionPages: []
+  })
   perform(load)
 })
 fresh.addEventListener('click', () => go('Edit'))
@@ -398,6 +401,7 @@ registerView(
         id: value.id,
         filters: value.filters,
         pages: value.pages,
+        decisionPages: Array.isArray(value.decisionPages) ? value.decisionPages : [],
         drafts: value.drafts
       })
       return perform(load)

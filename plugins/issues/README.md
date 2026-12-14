@@ -176,6 +176,10 @@ quirky plugin call quirky.issues workflow_runs_list --project project:p1
 quirky plugin mcp quirky.issues --project project:p1
 ```
 
+The `decisions` tool returns up to 40 summaries by default. Set `limit` from 1 to 100.
+For the next page, pass the response’s non-null `cursor` as the `cursor` field in the next
+request. Use `decision_show` with the display ID to read the text, references and activity.
+
 The last command serves MCP over standard input and output. Tool inputs omit the
 project selector. The host binds the selected project and caller for each request.
 Approving a draft, starting external work and reviewing rules require owner review.

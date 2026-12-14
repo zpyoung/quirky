@@ -34,6 +34,10 @@ export async function prepareIssueArchive(directory: string, archive: Archive = 
           const now=Date.now()
           const human=JSON.stringify({kind:'human'})
           db.prepare("UPDATE meta SET value='23' WHERE key='revision'").run()
+          const archiveDecision=db.prepare("INSERT INTO decisions(uid,project_key,number,title,status,context,related_issue_uids_json,filed_by_json,revision,created_at,updated_at) VALUES (?,'folder:archive',?,?,'accepted',?,?,?,1,?,?)")
+          for(let n=1;n<=40;n++){
+            archiveDecision.run('decision-'+n,n,'Archive policy '+n,'Original review notes',JSON.stringify(['archive-uid']),human,now,now)
+          }
           db.prepare("INSERT INTO issues VALUES ('archive-uid','folder:archive',41,'task','Review the archive','Check the migration', 'todo',NULL,'medium',NULL,?,NULL,7,?,?,?)").run(human,now-2,now,now)
           db.prepare("INSERT INTO activity VALUES ('archive-comment','archive-uid',?,?,'comment','Recorded before import',NULL,NULL)").run(now,human)
         }
@@ -45,6 +49,7 @@ export async function prepareIssueArchive(directory: string, archive: Archive = 
         assert.deepEqual(retry, JSON.parse(JSON.stringify(report)))
         assert.equal(report.counts.issues,process.argv[2]==='history'?1:0)
         assert.equal(report.counts.activity,report.counts.issues)
+        assert.equal(report.counts.decisions,process.argv[2]==='history'?40:0)
         const {counts,migration,sourceVersion,targetVersion,fingerprint}=report
         console.log(JSON.stringify({counts,migration,sourceVersion,targetVersion,fingerprint}))
       `,
@@ -159,6 +164,22 @@ export async function exerciseIssuePanel(
     await frame.getByLabel('Related issues').fill(nextId)
     await click('Save decision')
     await expect(frame.getByText('Persist selection')).toBeVisible()
+    if (archive === 'history') {
+      await expect(frame.getByRole('button', { name: /ARC-D41.*Persist selection/ })).toBeVisible()
+      await expect(frame.getByText('Archive policy 1', { exact: true })).toHaveCount(0)
+      await click('Older')
+      await expect(frame.getByText('Archive policy 1', { exact: true })).toBeVisible()
+      await expect(frame.getByText('Persist selection')).toHaveCount(0)
+      await capture('issues-decisions')
+      await click(/ARC-D1.*Archive policy 1/)
+      await expect(frame.getByLabel('Context', { exact: true })).toHaveValue(
+        'Original review notes'
+      )
+      await expect(frame.getByLabel('Related issues')).toHaveValue('ARC-41')
+      await click('Cancel')
+      await click('Newer')
+      await expect(frame.getByText('Persist selection')).toBeVisible()
+    }
     await click(/^Workflows/)
     const limit = frame.getByLabel('Maximum concurrent starts')
     await limit.fill('2')

@@ -36,7 +36,7 @@ export function findSubjectUid(
     const aliasRows = db
       .prepare(
         `SELECT DISTINCT a.subject_uid AS uid, a.project_key AS project_key
-         FROM aliases a JOIN ${table} t ON t.uid = a.subject_uid
+         FROM aliases a JOIN ${table} t ON t.uid = a.subject_uid AND t.project_key = a.project_key
          WHERE a.project_key IN (SELECT value FROM json_each(?)) AND a.alias = ? COLLATE NOCASE`
       )
       .all(keyList, reference)

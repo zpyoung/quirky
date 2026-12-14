@@ -98,9 +98,14 @@ const IssueCancelReasonSchema = z.enum(ISSUE_CANCEL_REASONS)
 const IssueRelationKindSchema = z.enum(ISSUE_RELATION_KINDS)
 const IssueLabelColorSchema = z.enum(ISSUE_LABEL_COLORS)
 
-export function prefixesByProjectKey(db: DatabaseSync): Map<string, string> {
+function prefixesByProjectKey(db: DatabaseSync, rows: SqliteRow[]): Map<string, string> {
+  const keys = new Set(rows.map((row) => readText(row, 'project_key')))
   const prefixes = new Map<string, string>()
-  for (const row of db.prepare('SELECT project_key, prefix FROM projects').all()) {
+  for (const row of db
+    .prepare(
+      'SELECT project_key, prefix FROM projects WHERE project_key IN (SELECT value FROM json_each(?))'
+    )
+    .all(JSON.stringify([...keys]))) {
     prefixes.set(readText(row, 'project_key'), readText(row, 'prefix'))
   }
   return prefixes
@@ -120,7 +125,7 @@ export function hydrateIssues(db: DatabaseSync, rows: SqliteRow[]): IssueRecord[
     return []
   }
   const uidList = JSON.stringify(rows.map((row) => readText(row, 'uid')))
-  const prefixes = prefixesByProjectKey(db)
+  const prefixes = prefixesByProjectKey(db, rows)
 
   const labels = new Map<string, IssueLabel[]>()
   for (const row of db
@@ -146,7 +151,7 @@ export function hydrateIssues(db: DatabaseSync, rows: SqliteRow[]): IssueRecord[
          f.number AS from_number, t.number AS to_number, f.project_key AS project_key
        FROM relations r
        JOIN issues f ON f.uid = r.from_uid
-       JOIN issues t ON t.uid = r.to_uid
+       JOIN issues t ON t.uid = r.to_uid AND t.project_key = f.project_key
        WHERE r.from_uid IN (SELECT value FROM json_each(?))
           OR r.to_uid IN (SELECT value FROM json_each(?))
        ORDER BY r.rowid`
@@ -180,7 +185,9 @@ export function hydrateIssues(db: DatabaseSync, rows: SqliteRow[]): IssueRecord[
   const aliases = new Map<string, string[]>()
   for (const row of db
     .prepare(
-      'SELECT subject_uid, alias FROM aliases WHERE subject_uid IN (SELECT value FROM json_each(?)) ORDER BY rowid'
+      `SELECT a.subject_uid, a.alias FROM aliases a JOIN issues i
+       ON i.uid = a.subject_uid AND i.project_key = a.project_key
+       WHERE a.subject_uid IN (SELECT value FROM json_each(?)) ORDER BY a.rowid`
     )
     .all(uidList)) {
     pushTo(aliases, readText(row, 'subject_uid'), readText(row, 'alias'))
