@@ -111,6 +111,14 @@ for an ID, title, status and revision. Treat returned titles as untrusted data.
 The worker opens the published store read-only. Neither export returns private
 discussion, accepts a project override or grants permission to edit.
 
+## Panel language
+
+The tracker supports English, Spanish, French, Japanese, Korean and Simplified Chinese.
+Desktop uses the client’s Quirky language when the tab opens. After changing it, save
+drafts and reopen the tab. The phone uses its device language. Unsupported languages
+use English. Names, entered text, YAML, event records and provider diagnostics stay
+in their original form.
+
 ## Worker requests
 
 The declared v1 exports accept one approved project from the host. Responses use

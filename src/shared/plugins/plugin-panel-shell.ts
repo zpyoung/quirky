@@ -28,9 +28,8 @@ export const PLUGIN_PANEL_CSP =
   "default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; " +
   "style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'"
 
-/** Renderer-substituted placeholders. Main cannot know the renderer's theme
- *  or token values; the renderer replaces these with a color-scheme class and
- *  CSS custom-property declarations before mounting the srcdoc. */
+/** The client supplies its language and theme before mounting the document. */
+export const PANEL_SHELL_LANGUAGE_PLACEHOLDER = '__QUIRKY_PANEL_LANGUAGE__'
 export const PANEL_SHELL_TOKENS_PLACEHOLDER = '/*__QUIRKY_PANEL_TOKENS__*/'
 export const PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER = '__QUIRKY_COLOR_SCHEME__'
 
@@ -66,7 +65,7 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
   // renderer watchdog demotes the panel when pongs stop arriving.
   const prelude =
     '<!doctype html>\n' +
-    `<html class="${PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER}">\n` +
+    `<html class="${PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER}" lang="${PANEL_SHELL_LANGUAGE_PLACEHOLDER}">\n` +
     '<head>\n' +
     '<meta charset="utf-8">\n' +
     `<meta http-equiv="Content-Security-Policy" content="${PLUGIN_PANEL_CSP}">\n` +
