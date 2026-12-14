@@ -80,7 +80,8 @@ export function resolvePluginPanelIcon(iconName: string | undefined): PluginPane
 /** Maps active plugin panel contributions onto right-sidebar activity items. */
 export function getPluginPanelActivityItems(
   panels: ActivePluginPanel[],
-  panelErrors: Readonly<Record<string, true>> = {}
+  panelErrors: Readonly<Record<string, true>> = {},
+  badges: Readonly<Record<string, { badgeCount: number; badgeLabel: string }>> = {}
 ): ActivityBarItem[] {
   return panels
     .filter((panel) => panel.location !== 'page')
@@ -91,6 +92,7 @@ export function getPluginPanelActivityItems(
       // they render untranslated by design.
       title: panel.title,
       shortcut: '',
+      ...badges[panel.tabKey],
       ...(panelErrors[panel.tabKey] ? { statusIndicator: 'failure' as const } : {})
     }))
 }

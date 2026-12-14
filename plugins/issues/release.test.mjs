@@ -44,6 +44,9 @@ test('packed setup and worker run independently across invocations and reloads',
   ]
   const { default: plugin } = await import(url.href)
   const invoke = await preparePlugin(plugin, commands, ['pullRequest.observed'])
+  const badge = (from = context, projectKey = project) =>
+    invoke('panel.badge', from, { projectKey })
+  assert.equal(await badge(), 0)
   await assert.rejects(invoke('list', context, { target }), /setup required/)
   const report = JSON.parse(
     execFileSync(process.execPath, [join(path, manifest.profileSetup), profile, 'empty'], {
@@ -154,6 +157,10 @@ test('packed setup and worker run independently across invocations and reloads',
   await assert.rejects(tools(read, { ...agent, invocation: undefined }), /scope_denied/)
   const panel = (name, input = {}, from = phone) =>
     invoke('panel.action', from, { name, projectKey: project, input })
+  assert.equal(await badge(), 1)
+  await assert.rejects(badge(phone), /scope_denied/)
+  await assert.rejects(badge(agent), /scope_denied/)
+  await assert.rejects(badge(context, 'folder:f'), /scope_denied/)
   assert.equal((await invoke('panel.projects', phone, {})).projects[0].workspaces[0], 'worktree:t1')
   assert.equal((await panel('inbox', { text: 'stale', kind: ['bug'] })).value.items[0].id, 'QRK-1')
   assert.equal((await panel('inbox', { text: 'stale', priority: ['high'] })).value.items.length, 0)

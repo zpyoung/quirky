@@ -60,8 +60,8 @@ export function authorizeSource(
       ? {
           shortcuts,
           keybindings,
-          panels: panels.filter((panel) =>
-            shortcuts.some((command) => command.openPanel === panel.id)
+          panels: panels.filter(
+            (panel) => panel.badge || shortcuts.some((command) => command.openPanel === panel.id)
           )
         }
       : undefined

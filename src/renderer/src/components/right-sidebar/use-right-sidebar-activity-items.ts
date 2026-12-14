@@ -1,13 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import {
-  CircleDot,
-  Plug,
-  Files,
-  GitBranch,
-  ListChecks,
-  MessagesSquare,
-  Workflow
-} from 'lucide-react'
+import { Plug, Files, GitBranch, ListChecks, MessagesSquare, Workflow } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/selectors'
 import { isFolderRepo } from '../../../../shared/repo-kind'
@@ -27,8 +19,8 @@ import {
 } from '@/store/plugin-panels'
 import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
-import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
-import { useIssuesTriageBadge } from '@/components/issues/use-issues-triage-badge'
+import { ensurePluginTab, openPluginPanelFromHost } from '@/lib/ensure-plugin-tab'
+import { usePluginPanelBadges } from './use-plugin-panel-badges'
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
@@ -87,6 +79,7 @@ export function useRightSidebarActivityItems({
     [installedPlugins]
   )
 
+  const panelBadges = usePluginPanelBadges(visiblePluginPanels, installedPlugins)
   const mainPanelTabKeys = useMemo(
     () =>
       new Set<string>(
@@ -101,17 +94,22 @@ export function useRightSidebarActivityItems({
       if (!mainPanelTabKeys.has(tabKey)) {
         return false
       }
+      const target = panelBadges?.[tabKey]?.open
+      if (target) {
+        const { pluginKey, panelId, slotId, projectKey } = target
+        openPluginPanelFromHost(pluginKey, panelId, { slotId, projectKey })
+        return true
+      }
       const worktreeId = useAppStore.getState().activeWorktreeId
       if (worktreeId) {
         ensurePluginTab(worktreeId, tabKey)
       }
       return true
     },
-    [mainPanelTabKeys]
+    [mainPanelTabKeys, panelBadges]
   )
 
   const sourceControlDirtyItemOverride = useSourceControlDirtyItemOverride()
-  const issuesTriageCount = useIssuesTriageBadge()
   const workstreamActivityItems = useWorkstreamActivityItems()
   const avatarActivityItems = useAvatarActivityItems()
   const needsYouActivityItems = useNeedsYouActivityItems()
@@ -190,23 +188,16 @@ export function useRightSidebarActivityItems({
         shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
         remoteHostOnly: true
       },
-      {
-        id: 'issues',
-        icon: CircleDot,
-        title: translate('auto.components.right.sidebar.index.issues', 'Issues'),
-        shortcut: '',
-        badgeCount: issuesTriageCount
-      },
       // Why: plugin panels append after the built-in tabs so core navigation
       // keeps stable positions regardless of which plugins are installed.
-      ...getPluginPanelActivityItems(visiblePluginPanels, pluginPanelErrors)
+      ...getPluginPanelActivityItems(visiblePluginPanels, pluginPanelErrors, panelBadges)
     ],
     [
       avatarActivityItems,
       botsActivityItems,
       checksShortcut,
       explorerShortcut,
-      issuesTriageCount,
+      panelBadges,
       isFolderWorkspace,
       needsYouActivityItems,
       pluginPanelErrors,

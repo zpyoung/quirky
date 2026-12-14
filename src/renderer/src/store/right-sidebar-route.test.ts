@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { normalizeRightSidebarRoute } from './right-sidebar-route'
 
 describe('normalizeRightSidebarRoute', () => {
-  it('preserves the Issues route and resets its Explorer subview', () => {
+  it('drops a retired Issues route', () => {
     expect(normalizeRightSidebarRoute('issues')).toEqual({
-      rightSidebarTab: 'issues',
+      rightSidebarTab: 'explorer',
       rightSidebarExplorerView: 'files'
     })
   })
@@ -30,7 +30,7 @@ describe('normalizeRightSidebarRoute', () => {
     })
   })
 
-  it('restores a serialized Issues route during hydration', () => {
+  it('drops a serialized Issues route during hydration', () => {
     const persistedRoute = JSON.parse(
       JSON.stringify({ rightSidebarTab: 'issues', rightSidebarExplorerView: 'files' })
     )
@@ -39,7 +39,7 @@ describe('normalizeRightSidebarRoute', () => {
       normalizeRightSidebarRoute(persistedRoute.rightSidebarTab, {
         installedPluginTabKeys: new Set()
       })
-    ).toEqual({ rightSidebarTab: 'issues', rightSidebarExplorerView: 'files' })
+    ).toEqual({ rightSidebarTab: 'explorer', rightSidebarExplorerView: 'files' })
   })
 
   it('preserves the folder-only PR Checks route', () => {

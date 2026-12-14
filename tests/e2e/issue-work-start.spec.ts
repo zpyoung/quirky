@@ -247,15 +247,34 @@ test.describe('workspace selection', () => {
         decision: 'approve'
       })
     }, tracker)
+    const badge = page.getByRole('button', { name: 'Issues, 1 to triage', exact: true })
+    await expect(badge).toHaveCount(0)
+    const moved = await page.evaluate(async (pluginKey) => {
+      return window.api.plugins.invokeCommand({
+        pluginKey,
+        commandId: 'panel.action',
+        args: {
+          projectKey: 'folder:archive',
+          name: 'update',
+          input: { id: 'ARC-41', ifRevision: 7, status: 'triage' }
+        }
+      })
+    }, tracker)
+    expect(moved).toMatchObject({ ok: true })
     const status = page.locator('button[title="Issues · Issues"]')
     await expect(status).toHaveCount(0)
     await page.evaluate(() => window.__store!.getState().setActiveFolderWorkspace('archive'))
     await expect(status).toBeVisible({ timeout: 15000 })
-    await status.dispatchEvent('click')
+    await expect(badge).toBeVisible({ timeout: 15000 })
+    await badge.click()
     const frame = page.frameLocator('iframe[title="Issues"]')
     const scope = frame.getByLabel('Project or folder', { exact: true })
     await expect(scope).toHaveValue('folder:archive', { timeout: 15000 })
     await expect(scope.locator('option[value="folder:reserve"]')).toHaveCount(1)
+    await scope.selectOption('folder:reserve')
+    await expect(scope).toHaveValue('folder:reserve')
+    await status.dispatchEvent('click')
+    await expect(scope).toHaveValue('folder:archive')
     await expect(frame.getByRole('button', { name: /ARC-41.*Review the archive/ })).toBeVisible()
     await page.locator('[data-project-group-header-id="root"]').hover()
     const groupActions = page.getByRole('button', {
@@ -300,5 +319,11 @@ test.describe('workspace selection', () => {
     } finally {
       await cdp.detach()
     }
+    await page.evaluate(
+      (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
+      tracker
+    )
+    await expect(badge).toHaveCount(0)
+    await expect(status).toHaveCount(0)
   })
 })

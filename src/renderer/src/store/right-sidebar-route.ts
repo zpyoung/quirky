@@ -50,7 +50,6 @@ export function normalizeRightSidebarRoute(
     tab === 'source-control' ||
     tab === 'checks' ||
     tab === 'ports' ||
-    tab === 'issues' ||
     tab === 'workstream' ||
     tab === 'avatar' ||
     tab === 'needs-you' ||
