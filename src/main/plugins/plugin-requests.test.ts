@@ -17,10 +17,10 @@ const outer = {
 const inner = { ...archive, projectKey, input: { text: 'Note' } }
 
 function plugin(id: string, contributes: unknown, dependencies = false): ValidDiscoveredPlugin {
-  const pluginKey = 'lab.' + id
+  const pluginKey = `lab.${id}`
   return {
     pluginKey,
-    rootDir: '/' + id,
+    rootDir: `/${id}`,
     isDev: false,
     contentHash: null,
     projectScopes: [projectKey, 'folder:other'],
