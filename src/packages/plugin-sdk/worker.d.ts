@@ -119,6 +119,7 @@ export type ProjectCatalog = {
 export type Invocation = {
   kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'plugin' | 'job'
   subject: string
+  authority?: string
   projectKeys: string[]
 }
 export type Context = {
@@ -157,6 +158,13 @@ export type Context = {
     proposal(input: { operationId: string }): Promise<Proposal | null>
   }
   requests: {
+    verify(input: {
+      consumer: string
+      projectKey: string
+      name: string
+      version: number
+      authority: string
+    }): Promise<boolean>
     send(input: {
       pluginKey: string
       name: string

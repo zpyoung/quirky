@@ -151,7 +151,13 @@ it('limits private versioned notebook requests to the intersection and rechecks 
     }).success
   ).toBe(false)
   let revoked = ''
-  const invokeCommand = vi.fn(async () => ({ uid: 'note-3' }))
+  let proof: string | undefined
+  const invokeCommand = vi.fn(
+    async (_id: string, _input?: unknown, invocation?: { authority?: string }) => {
+      proof = invocation?.authority
+      return { uid: 'note-3' }
+    }
+  )
   const host = new PluginWorkflows(
     '/profile',
     undefined,
@@ -197,12 +203,23 @@ it('limits private versioned notebook requests to the intersection and rechecks 
     await expect(send(envelope)).resolves.toEqual({ available: true, result: { uid: 'note-3' } })
     expect(invokeCommand).toHaveBeenCalledWith('recordNote', envelope.input, {
       kind: 'plugin',
+      authority: expect.any(String),
       subject: 'lab.notebook',
       projectKeys: ['folder:f']
     })
+    const verify = () =>
+      host.bind(provider)('requests.verify', {
+        consumer: caller.pluginKey,
+        name: request.name,
+        version: 1,
+        projectKey: 'folder:f',
+        authority: proof
+      })
+    await expect(verify()).resolves.toBe(true)
     const pending = send(envelope)
     revoked = caller.pluginKey
     await expect(pending).rejects.toThrow('stale_generation')
+    await expect(verify()).resolves.toBe(false)
     expect(invokeCommand).toHaveBeenCalledTimes(1)
   } finally {
     host.close()

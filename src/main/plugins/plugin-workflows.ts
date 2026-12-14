@@ -1,4 +1,4 @@
-import { sendPluginRequest } from './plugin-requests'
+import { sendPluginRequest, verifyPluginRequest } from './plugin-requests'
 import {
   approvedCatalog,
   profileDataDirectory,
@@ -266,6 +266,13 @@ export class PluginWorkflows {
             generation: active.identity.generation
           }
         }
+        case 'requests.verify':
+          return verifyPluginRequest(
+            active.plugin,
+            args,
+            (key) => this.active.get(key)?.plugin,
+            this.approved
+          )
         case 'requests.send': {
           return sendPluginRequest(
             active.plugin,
