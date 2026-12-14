@@ -51,6 +51,21 @@ working copies. It keeps a SQLite online backup plus the original YAML under
   rollback to native storage. After new writes, restore only a consistent backup
   of the plugin data including the receipt.
 
+## Rehearsal evidence
+
+The standalone SDK workflow attaches `issues-import.json` to the
+`standalone-plugin-kit` artifact. The synthetic v2 profile spans ten project
+and folder identities, including eight detached identities. It holds 10,000
+issues and 100,000 activity records. The report includes the source and live
+sizes, SDK key-value limits, copy pages, checksum, peak resident memory and
+elapsed times. The job checks each subject's ordered history again with the
+source moved away. Run benchmarks only through GitHub Actions.
+
+Import tests terminate a separate Node process at each phase, then reopen the
+same profile and retry. If the sealed generation or retained backup fails
+verification, stop and investigate. Discarding an inactive generation never
+removes an archive or a published store.
+
 ## Testing a packed folder
 
 Use the CLI and matching SDK from the same build. Put the published SDK in `sdk/`,
