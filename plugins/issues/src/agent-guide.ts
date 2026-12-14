@@ -50,7 +50,7 @@ Use workflow_list and workflow_get to inspect live rules. Use workflow_validate,
 workflow_matches and workflow_preview before proposing a change. Use beforeRunId and beforeEventId from workflow_runs_list to page older runs and
 events independently, keeping the project and filters fixed. Inspect workflow_runs_list
 and workflow_runs_get for run history, holds and failed attempts. Leave uncertain starts on hold.
-The owner reviews changes, approvals and external starts on the owning desktop.
+Use the owning desktop for draft approvals and manual work starts. Review workflow offers and rule proposals on the desktop or an authorized phone.
 
 On denied access or a disconnected host, stop and report which operation could not finish.
 After a release change, rediscover this catalog before sending another request.`
@@ -64,7 +64,7 @@ workflow_get first. Include workflow (the slug) and use proposedRev when a propo
 open, otherwise liveRev. Inspect proposed.yaml before replacing a pending change.
 On conflict, reread and reconcile the changes. Never resubmit with a guessed revision.
 
-Changes to enabled rules and requests to enable a rule need desktop owner review.
+Changes to enabled rules and requests to enable a rule need review on the desktop or an authorized phone.
 Use workflow_set_enabled to request enablement or disable immediately.
 {"workflow":"annotate","enabled":true}
 Use workflow_reorder with workflows in priority order. Use workflow_archive to stop

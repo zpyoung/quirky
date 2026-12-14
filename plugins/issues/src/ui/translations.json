@@ -301,7 +301,8 @@
     "Route to a workstream": "Enviar a un flujo de trabajo",
     "Follow up after merge": "Hacer seguimiento tras la fusión",
     "Start from scratch": "Empezar de cero",
-    "Could not refresh workflow status.": "No se pudo actualizar el estado de la automatización."
+    "Could not refresh workflow status.": "No se pudo actualizar el estado de la automatización.",
+    "Accepting this revision also enables the rule.": "Si aceptas esta revisión, también se activará la regla."
   },
   "fr": {
     " (detached)": " (détaché)",
@@ -605,7 +606,8 @@
     "Route to a workstream": "Envoyer à un chantier",
     "Follow up after merge": "Assurer le suivi après fusion",
     "Start from scratch": "Partir de zéro",
-    "Could not refresh workflow status.": "Impossible d’actualiser l’état du flux de travail."
+    "Could not refresh workflow status.": "Impossible d’actualiser l’état du flux de travail.",
+    "Accepting this revision also enables the rule.": "Accepter cette révision active aussi la règle."
   },
   "ja": {
     " (detached)": "（未接続）",
@@ -909,7 +911,8 @@
     "Route to a workstream": "ワークストリームに送る",
     "Follow up after merge": "マージ後にフォローアップ",
     "Start from scratch": "最初から作成",
-    "Could not refresh workflow status.": "ワークフローの状態を更新できませんでした。"
+    "Could not refresh workflow status.": "ワークフローの状態を更新できませんでした。",
+    "Accepting this revision also enables the rule.": "このリビジョンを承認すると、ルールも有効になります。"
   },
   "ko": {
     " (detached)": " (분리됨)",
@@ -1213,7 +1216,8 @@
     "Route to a workstream": "워크스트림으로 보내기",
     "Follow up after merge": "병합 후 후속 작업",
     "Start from scratch": "처음부터 시작",
-    "Could not refresh workflow status.": "워크플로 상태를 새로 고칠 수 없습니다."
+    "Could not refresh workflow status.": "워크플로 상태를 새로 고칠 수 없습니다.",
+    "Accepting this revision also enables the rule.": "이 수정본을 수락하면 규칙도 활성화됩니다."
   },
   "zh": {
     " (detached)": "（未连接）",
@@ -1517,6 +1521,7 @@
     "Route to a workstream": "转到工作流",
     "Follow up after merge": "合并后跟进",
     "Start from scratch": "从头开始",
-    "Could not refresh workflow status.": "无法刷新工作流状态。"
+    "Could not refresh workflow status.": "无法刷新工作流状态。",
+    "Accepting this revision also enables the rule.": "接受此修订也会启用规则。"
   }
 }
