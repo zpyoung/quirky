@@ -7,6 +7,7 @@ import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotChats, errorText } from './bot-chats'
 import type { BotDeliverOutcome, BotDeliveryAttempt } from './bot-delivery-attempt'
+import type { BotDeliveryRow } from './bot-delivery-rows'
 import { botChatAgent } from './bot-mercury-admission'
 import type { BotTrigger } from './bot-trigger-queue'
 
@@ -63,8 +64,8 @@ export class BotWorkflowChats extends BotChats {
    * Delivers a workflow item's prompt in exactly one new chat. Each stage is recorded before and
    * after its effect, so a call after a crash either proves the launch happened or knows it did
    * not. It never sends into an existing session. A bot that can't take it now, or whose turns
-   * are metered, gets it as a durable delivery. Throws when it cannot tell, or when admission
-   * refuses it.
+   * are metered, gets it as a durable delivery, admitted and settled by the drain; it counts as
+   * delivered only once the drain accepts its receipt. Throws when it cannot tell.
    */
   deliverWorkflowItem(itemId: string): Promise<'delivered' | 'queued'> {
     const botId = this.deps.store.getItem(itemId)?.botId ?? `item:${itemId}`
@@ -125,25 +126,25 @@ export class BotWorkflowChats extends BotChats {
       workflow: true,
       text: `[Quirky: a workflow handed you item ${item.id} (#${item.number}).]\n${info.text}`
     }
+    const metered = this.meteringRequired(trigger)
+    if (attempt === undefined && (metered || !this.isRunnable(bot.id))) {
+      await this.queueWorkflowItem(trigger, itemId)
+      return { kind: 'deferred' }
+    }
+    if (!this.isRunnable(bot.id)) {
+      return { kind: 'deferred' }
+    }
     if (delivery.state === 'sending' && delivery.sessionId !== null && delivery.chatId !== null) {
       const ids = { sessionId: delivery.sessionId, chatId: delivery.chatId }
       if (await this.sessionExists(ids.sessionId)) {
+        if (metered) {
+          // a Mercury chat's record proves its launch, not that its first prompt was admitted
+          return { kind: 'refused', reason: 'workflow-launch-unproven' }
+        }
         store.workflow.setDelivery(itemId, { state: 'delivered', ...ids })
         return { kind: 'dropped', reason: ALREADY_DELIVERED }
       }
       return this.launchWorkflowChat(bot, trigger, ids, attempt)
-    }
-    if (attempt === undefined) {
-      if (!this.isRunnable(bot.id) || this.meteringRequired(trigger)) {
-        await this.queueWorkflowItem(trigger, itemId)
-        return { kind: 'deferred' }
-      }
-      const admitted = this.admits(trigger, true)
-      if (!admitted.ok) {
-        return { kind: 'refused', reason: admitted.reason }
-      }
-    } else if (!this.isRunnable(bot.id)) {
-      return { kind: 'deferred' }
     }
     const ids = {
       sessionId: this.deps.launcher.mintSessionId(botChatAgent(this.deps.mercury, bot.id)),
@@ -157,7 +158,16 @@ export class BotWorkflowChats extends BotChats {
   private async queueWorkflowItem(trigger: BotTrigger, itemId: string): Promise<void> {
     const { store } = this.deps
     const info = store.workflow.info(itemId)
-    if (info === null || info.delivery.state === 'queued') {
+    if (info === null || info.delivery.state !== 'pending') {
+      // a sending item keeps its minted ids; its row, already taken in, finds them
+      if (info?.delivery.state === 'sending') {
+        this.deliveries.intake({
+          botId: trigger.botId,
+          occurrenceKey: `workflow:${itemId}`,
+          source: 'deferred',
+          trigger
+        })
+      }
       return
     }
     const { delivery } = info
@@ -190,9 +200,7 @@ export class BotWorkflowChats extends BotChats {
     if (started === null) {
       return { kind: 'dropped', reason: 'superseded' }
     }
-    if (trigger.itemId !== undefined) {
-      this.deps.store.workflow.setDelivery(trigger.itemId, { state: 'delivered', ...ids })
-    }
+    const { itemId } = trigger
     return {
       kind: 'delivered',
       chat: started,
@@ -201,7 +209,33 @@ export class BotWorkflowChats extends BotChats {
         botChatAgent(this.deps.mercury, bot.id) === 'claude'
           ? null
           : (attempt?.operationId ?? null),
-      charge: () => this.chargeWake(bot.id, null)
+      // runs once, when the receipt is accepted: only then has the item reached the bot
+      charge: () => {
+        if (itemId !== undefined) {
+          this.deps.store.workflow.setDelivery(itemId, { state: 'delivered', ...ids })
+        }
+        this.chargeWake(bot.id, null)
+      }
+    }
+  }
+
+  /** A workflow item whose lost acknowledgement a late receipt proved is delivered after all. */
+  override chargeRecovered(row: BotDeliveryRow): void {
+    super.chargeRecovered(row)
+    const itemId = row.trigger?.workflow === true ? row.trigger.itemId : undefined
+    const delivery = itemId === undefined ? null : this.deps.store.workflow.info(itemId)?.delivery
+    if (
+      itemId !== undefined &&
+      delivery?.state === 'sending' &&
+      delivery.sessionId !== null &&
+      delivery.sessionId === row.sessionId &&
+      delivery.chatId !== null
+    ) {
+      this.deps.store.workflow.setDelivery(itemId, {
+        state: 'delivered',
+        sessionId: delivery.sessionId,
+        chatId: delivery.chatId
+      })
     }
   }
 

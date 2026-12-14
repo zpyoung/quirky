@@ -5,8 +5,13 @@ import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
+import {
+  connectProfile,
+  journeyFixtures,
+  newJourneyState,
+  requireJourneyBuild
+} from './journey-app'
 import { requireMercuryChoice } from './signed-mercury-choice'
-import { giveAvatarKeyAndConsent } from './signed-migration-steps'
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
@@ -21,6 +26,9 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   }
 }
 
+const state = newJourneyState()
+test.use(journeyFixtures(state))
+
 test.describe('Mercury memory and skills settings', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
@@ -29,6 +37,7 @@ test.describe('Mercury memory and skills settings', () => {
   test('asks the signed owner once the profile has a key and consent, offering notes and keeping unmetered work off', async ({
     quirkyPage
   }, testInfo) => {
+    requireJourneyBuild()
     await quirkyPage.evaluate(() => {
       const state = window.__store!.getState()
       state.openSettingsTarget({ pane: 'avatar', repoId: null })
@@ -55,7 +64,7 @@ test.describe('Mercury memory and skills settings', () => {
       await expect(engine).toContainText('Mercury', { timeout: 15_000 })
     }
     await chooseMercury()
-    await giveAvatarKeyAndConsent(quirkyPage)
+    await connectProfile(profile)
     // the panel asks once when it appears; choose Mercury again so it asks the now-startable owner
     await engine.click()
     await quirkyPage.getByRole('option', { name: 'Claude' }).click()

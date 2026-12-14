@@ -16,20 +16,6 @@ export async function capture(page: Page, testInfo: TestInfo, name: string): Pro
   }
 }
 
-// shaped like a key so the profile is ready; the journey's loopback provider stands in for Anthropic
-export const FAKE_KEY = 'sk-ant-api03-signed-qualification-000000000000'
-
-/** Gives the avatar profile its own key and API-charge consent, and waits until it reads Ready. */
-export async function giveAvatarKeyAndConsent(page: Page): Promise<void> {
-  const profile = page.getByTestId('mercury-profile-avatar')
-  await profile.getByLabel('Anthropic API key').fill(FAKE_KEY)
-  await profile.getByRole('button', { name: 'Save' }).click()
-  await profile.getByRole('switch', { name: 'Allow API charges' }).click()
-  await expect(profile.getByTestId('mercury-profile-readiness')).toContainText('Ready', {
-    timeout: 30_000
-  })
-}
-
 export async function openAvatarSettings(page: Page): Promise<void> {
   await page.evaluate(() => {
     const state = window.__store!.getState()

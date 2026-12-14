@@ -5,8 +5,17 @@ import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
-import { requireMercuryChoice } from './signed-mercury-choice'
-import { giveAvatarKeyAndConsent } from './signed-migration-steps'
+import {
+  createJourneyRepo,
+  expectOnlyFixtureCalls,
+  journeyFixtures,
+  newJourneyState,
+  onboardRepo,
+  putAvatarOnMercury,
+  requireJourneyBuild,
+  sayToAvatar
+} from './journey-app'
+import { openAvatarSettings } from './signed-migration-steps'
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
@@ -21,42 +30,30 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   }
 }
 
+const state = newJourneyState()
+test.use(journeyFixtures(state))
+
 test.describe('Mercury spending settings', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('sets a shared limit, asks before raising it, and keeps unattended work off', async ({
+  test('sets a shared limit, asks before raising it, and meters the relay profile hard once its owner runs a turn', async ({
     quirkyPage
   }, testInfo) => {
-    await quirkyPage.evaluate(() => {
-      const state = window.__store!.getState()
-      state.openSettingsTarget({ pane: 'avatar', repoId: null })
-      state.openSettingsPage()
-    })
-    const featureTip = quirkyPage.getByRole('dialog', { name: 'Voice Dictation is here' })
-    if (await featureTip.isVisible().catch(() => false)) {
-      await quirkyPage.getByRole('button', { name: 'Maybe Later' }).click()
-    }
-    const profile = quirkyPage.getByTestId('mercury-profile-avatar')
-    await profile.scrollIntoViewIfNeeded()
-    await expect(profile).toBeVisible({ timeout: 15_000 })
-    await requireMercuryChoice(quirkyPage)
-    await quirkyPage.locator('#avatar-engine').click()
-    await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-    await quirkyPage
-      .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-      .getByRole('button', { name: 'Switch to Mercury' })
-      .click()
-    await giveAvatarKeyAndConsent(quirkyPage)
+    test.setTimeout(20 * 60_000)
+    const { provider } = state
+    requireJourneyBuild()
+    await onboardRepo(quirkyPage, createJourneyRepo(state).path)
+    const profile = await putAvatarOnMercury(quirkyPage)
 
-    // with a key and consent the profile is ready, yet this release negotiates no hard budget, so
-    // nothing may spend on the key without a turn you sent and unattended work stays off
+    // ready on the fixture key and consent, but no owner has connected yet, so none has named its
+    // calls: nothing may spend unattended
     const own = profile.locator('[data-testid^="mercury-spend-"]').first()
-    await expect(own.getByTestId('mercury-spend-mode')).toContainText('may spend on your key yet', {
-      timeout: 15_000
-    })
-    await expect(own.getByRole('switch', { name: 'Allow work you didn’t send' })).toBeDisabled()
+    const mode = own.getByTestId('mercury-spend-mode')
+    const unattended = own.getByRole('switch', { name: 'Allow work you didn’t send' })
+    await expect(mode).toContainText('may spend on your key yet', { timeout: 15_000 })
+    await expect(unattended).toBeDisabled()
 
     const shared = quirkyPage.getByTestId('mercury-spend-shared')
     await shared.scrollIntoViewIfNeeded()
@@ -74,6 +71,17 @@ test.describe('Mercury spending settings', () => {
     await raise.getByRole('button', { name: 'Change limit' }).click()
     await expect(day).toContainText('$0.00 of $10.00', { timeout: 15_000 })
     await expect(shared).toContainText('Your Anthropic bill and credit balance are separate')
+
+    // one turn you sent, through the relay to the loopback provider, connects the profile's owner;
+    // a relay profile on the signed release negotiates hard grants, so its limits now bind
+    await sayToAvatar(quirkyPage, provider, 'spend-hard', 'Say hello.', 0)
+    await openAvatarSettings(quirkyPage)
+    await own.scrollIntoViewIfNeeded()
+    await expect(mode).toContainText('Mercury names the work behind every call', {
+      timeout: 60_000
+    })
+    await expect(unattended).toBeEnabled()
     await capture(quirkyPage, testInfo, 'mercury-spend-settings')
+    expectOnlyFixtureCalls(provider)
   })
 })

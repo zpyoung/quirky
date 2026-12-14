@@ -20,7 +20,7 @@ import {
   MERCURY_JOURNEY_FIXTURE_KEY,
   MERCURY_JOURNEY_PORT_ENV
 } from '../../../src/main/mercury/mercury-journey-provider'
-import { expect } from '../helpers/quirky-app'
+import { expect, type test } from '../helpers/quirky-app'
 import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args'
 import { chatComposer, chatSendButton, chatStopButton } from '../helpers/native-chat-view'
 import type { PairedMobileClient } from '../helpers/paired-mobile-client'
@@ -44,6 +44,28 @@ export function newJourneyState(): JourneyState {
     provider: new JourneyMessagesProvider(),
     profile: { userDataDir: '', env: {} },
     cleanups: []
+  }
+}
+
+/** What a spec on the journey's loopback provider passes to `test.use`: the provider's env for
+ *  the app, closed with its cleanups after, and the profile the app runs on. */
+export function journeyFixtures(state: JourneyState): Parameters<typeof test.use>[0] {
+  return {
+    // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
+    quirkyAppExtraEnv: async ({}, provideFixture) => {
+      await provideFixture(await journeyAppEnv(state))
+      await state.provider.close()
+      for (const cleanup of state.cleanups.splice(0).toReversed()) {
+        cleanup()
+      }
+    },
+    // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
+    prepareUserData: async ({}, provideFixture) => {
+      await provideFixture(async (prepared) => {
+        state.profile.userDataDir = prepared.userDataDir
+        state.profile.env = prepared.env
+      })
+    }
   }
 }
 

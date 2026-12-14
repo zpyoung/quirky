@@ -1,5 +1,7 @@
 // Signed-qualification lane only: the mercury-signed-qualification project in
-// tests/playwright.config.ts, run by .github/workflows/mercury-signed-qualification.yml.
+// tests/playwright.config.ts, run by .github/workflows/mercury-signed-qualification.yml on the packaged
+// e2e app built with the journey's loopback Messages provider.
+import { z } from 'zod'
 import { expect, test } from '../helpers/quirky-app'
 import { createDesktopMobilePairingOffer } from '../helpers/paired-electron-client'
 import { pairMobileClient } from '../helpers/paired-mobile-client'
@@ -8,71 +10,190 @@ import {
   MERCURY_LEARNING_CAPABILITY,
   MERCURY_LEARNING_PHONE_CAPABILITY
 } from '../../../src/shared/mercury-learning'
-import { requireMercuryChoice } from './signed-mercury-choice'
+import {
+  createJourneyRepo,
+  expectOnlyFixtureCalls,
+  journeyFixtures,
+  newJourneyState,
+  onboardRepo,
+  putAvatarOnMercury,
+  requireJourneyBuild,
+  sayToAvatar,
+  setSharedDayLimit,
+  switchOn
+} from './journey-app'
+import { call, capture } from './signed-migration-steps'
 
-const avatar = { role: 'avatar' }
-const correction = {
-  target: avatar,
-  scope: { target: 'user' },
-  entryId: 'sha256:a',
-  expectedRevision: 1,
-  text: 'Prefers tabs'
+const state = newJourneyState()
+test.use(journeyFixtures(state))
+
+const avatar = { role: 'avatar' } as const
+const scope = { target: 'user' } as const
+const SKILL = 'phone-deploy'
+const FIRST = 'Check the deploy log.'
+const SECOND = 'Deploy on Fridays only.'
+
+function skillMd(body: string): string {
+  return `---\nname: ${SKILL}\ndescription: Ship a deploy\n---\n${body}\n`
 }
 
-test('a paired phone reaches note correction and skill history, restore and share, never export, until revoked', async ({
-  quirkyPage
-}) => {
-  test.setTimeout(180_000)
-  await waitForSessionReady(quirkyPage)
-  await quirkyPage.evaluate(() => {
-    const state = window.__store!.getState()
-    state.openSettingsTarget({ pane: 'avatar', repoId: null })
-    state.openSettingsPage()
-  })
-  const featureTip = quirkyPage.getByRole('dialog', { name: 'Voice Dictation is here' })
-  if (await featureTip.isVisible().catch(() => false)) {
-    await quirkyPage.getByRole('button', { name: 'Maybe Later' }).click()
-  }
-  await requireMercuryChoice(quirkyPage)
-  const engine = quirkyPage.locator('#avatar-engine')
-  await engine.scrollIntoViewIfNeeded()
-  await engine.click()
-  await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-  await quirkyPage
-    .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    .getByRole('button', { name: 'Switch to Mercury' })
-    .click()
-  await expect(quirkyPage.getByTestId('mercury-learning')).toBeVisible({ timeout: 15_000 })
+const NoteWrite = z.object({
+  entry: z.object({ id: z.string(), text: z.string() }),
+  revision: z.number()
+})
+const NoteScope = z.object({
+  revision: z.number(),
+  entries: z.array(z.object({ id: z.string(), text: z.string() }))
+})
+const ReviewSummary = z.object({
+  id: z.string(),
+  revision: z.string(),
+  status: z.string(),
+  skills: z.array(z.string())
+})
+const History = z.object({
+  name: z.string(),
+  current: z.number(),
+  revisions: z.array(z.object({ revision: z.number() }))
+})
 
-  const phone = pairMobileClient(await createDesktopMobilePairingOffer(quirkyPage))
+/** Approves the one pending skill review on the desktop, as you would after reading it. */
+async function approvePending(page: Parameters<typeof call>[0]): Promise<void> {
+  const { reviews } = z
+    .object({ reviews: z.array(ReviewSummary) })
+    .parse(await call(page, 'mercuryLearning.skillReviews', { target: avatar }))
+  const pending = reviews.filter((review) => review.status === 'pending')
+  expect(pending.map((review) => review.skills)).toEqual([[SKILL]])
+  const review = ReviewSummary.parse(
+    await call(page, 'mercuryLearning.skillReview', { target: avatar, proposalId: pending[0]?.id })
+  )
+  await call(page, 'mercuryLearning.skillDecide', {
+    target: avatar,
+    proposalId: review.id,
+    expectedRevision: review.revision,
+    approve: true
+  })
+}
+
+test('a paired phone corrects a real note and restores a real skill revision on the signed owner, never exports, until revoked', async ({
+  quirkyPage
+}, testInfo) => {
+  test.setTimeout(30 * 60_000)
+  const { provider } = state
+  const page = quirkyPage
+  requireJourneyBuild()
+  await waitForSessionReady(page)
+  await onboardRepo(page, createJourneyRepo(state).path)
+  const profile = await putAvatarOnMercury(page)
+  await setSharedDayLimit(page, '5')
+  const learning = profile.getByTestId('mercury-learning')
+  await expect(learning).toBeVisible({ timeout: 30_000 })
+  await switchOn(learning, 'Chats propose skills from finished work')
+  await switchOn(learning, 'Chats use approved skills')
+
+  // every record below lives in the signed owner's own store: a note you wrote, and a skill a chat
+  // drafted twice and you approved twice
+  const added = NoteWrite.parse(
+    await call(page, 'mercuryLearning.noteAdd', { target: avatar, scope, text: 'Prefers spaces' })
+  )
+  provider.scriptToolCall('phone-skill-one', 'skill_manage', {
+    action: 'propose',
+    operations: [
+      {
+        name: SKILL,
+        action: 'create',
+        files: [{ action: 'put', path: 'SKILL.md', content: skillMd(FIRST) }]
+      }
+    ]
+  })
+  await sayToAvatar(page, provider, 'phone-skill-one', 'Make a skill from this finished deploy.', 1)
+  await approvePending(page)
+  provider.scriptToolCall('phone-skill-two', 'skill_manage', {
+    action: 'propose',
+    operations: [
+      {
+        name: SKILL,
+        action: 'edit',
+        expected_revision: 1,
+        files: [{ action: 'put', path: 'SKILL.md', content: skillMd(SECOND) }]
+      }
+    ]
+  })
+  await sayToAvatar(page, provider, 'phone-skill-two', 'Refine the deploy skill.', 1)
+  await approvePending(page)
+
+  const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
   try {
     const status = await phone.call<{ capabilities: string[] }>('status.get')
     expect(status.capabilities).toEqual(
       expect.arrayContaining([MERCURY_LEARNING_CAPABILITY, MERCURY_LEARNING_PHONE_CAPABILITY])
     )
 
-    // the profile has no key or consent yet, so its owner can't start: each call reaches the host
-    // and is refused there
-    const reached = [
-      ['mercuryLearning.noteCorrect', correction],
-      ['mercuryLearning.skillHistory', { target: avatar, name: 'deploy' }],
-      ['mercuryLearning.skillRestore', { target: avatar, name: 'deploy', revision: 1 }]
-    ] as const
-    for (const [method, params] of reached) {
-      expect(await phone.request(method, params, 60_000), method).toMatchObject({
-        ok: false,
-        error: { code: 'unavailable' }
-      })
-    }
+    const corrected = NoteWrite.parse(
+      await phone.call(
+        'mercuryLearning.noteCorrect',
+        {
+          target: avatar,
+          scope,
+          entryId: added.entry.id,
+          expectedRevision: added.revision,
+          text: 'Prefers tabs'
+        },
+        60_000
+      )
+    )
+    expect(corrected.entry.text).toBe('Prefers tabs')
+    expect(corrected.revision).toBeGreaterThan(added.revision)
+    const notes = NoteScope.parse(
+      await call(page, 'mercuryLearning.notesList', { target: avatar, scope })
+    )
+    expect(notes.entries.map((entry) => entry.text)).toContain('Prefers tabs')
+    expect(notes.entries.map((entry) => entry.text)).not.toContain('Prefers spaces')
+    // the file moved past the revision this correction names, so the owner refuses it
+    expect(
+      await phone.request(
+        'mercuryLearning.noteCorrect',
+        {
+          target: avatar,
+          scope,
+          entryId: corrected.entry.id,
+          expectedRevision: added.revision,
+          text: 'Prefers neither'
+        },
+        60_000
+      )
+    ).toMatchObject({ ok: false })
+
+    const history = History.parse(
+      await phone.call('mercuryLearning.skillHistory', { target: avatar, name: SKILL }, 60_000)
+    )
+    expect(history.current).toBe(2)
+    expect(history.revisions.map((entry) => entry.revision)).toEqual(expect.arrayContaining([1, 2]))
+    const restore = ReviewSummary.parse(
+      await phone.call(
+        'mercuryLearning.skillRestore',
+        { target: avatar, name: SKILL, revision: 1 },
+        60_000
+      )
+    )
+    // a restore from the phone waits for your review like any change; nothing moved yet
+    expect(restore).toMatchObject({ status: 'pending', skills: [SKILL] })
+    await approvePending(page)
+    provider.scriptToolCall('phone-skill-use', 'skill_view', { name: `managed:${SKILL}` })
+    const sent = await sayToAvatar(page, provider, 'phone-skill-use', 'Run the deploy skill.', 1)
+    const viewed = sent.find((request) => request.toolResults.length > 0)?.toolResults[0] ?? ''
+    expect(viewed).toContain(FIRST)
+    expect(viewed).not.toContain(SECOND)
+    await capture(page, testInfo, 'mercury-learning-phone-restored')
+
     expect(
       await phone.request('mercuryLearning.skillShare', {
         source: avatar,
         destination: avatar,
-        name: 'deploy',
+        name: SKILL,
         revision: 1
       })
     ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-
     expect(await phone.request('mercuryLearning.notesExport', { target: avatar })).toMatchObject({
       ok: false,
       error: {
@@ -83,12 +204,12 @@ test('a paired phone reaches note correction and skill history, restore and shar
     expect(
       await phone.request('mercuryLearning.skillEdit', {
         target: avatar,
-        proposalId: 'review-1',
+        proposalId: restore.id,
         files: [{ action: 'put', path: 'SKILL.md', content: 'x' }]
       })
     ).toMatchObject({ ok: false, error: { code: 'forbidden' } })
 
-    const revoked = await quirkyPage.evaluate(async () => {
+    const revoked = await page.evaluate(async () => {
       const { devices } = await window.api.mobile.listDevices()
       const newest = [...devices].sort((a, b) => b.pairedAt - a.pairedAt)[0]
       return newest
@@ -97,10 +218,27 @@ test('a paired phone reaches note correction and skill history, restore and shar
     })
     expect(revoked).toBe(true)
     const afterRevoke = await phone
-      .request('mercuryLearning.noteCorrect', correction, 15_000)
+      .request(
+        'mercuryLearning.noteCorrect',
+        {
+          target: avatar,
+          scope,
+          entryId: corrected.entry.id,
+          expectedRevision: corrected.revision,
+          text: 'Prefers tabs, always'
+        },
+        15_000
+      )
       .catch((error: unknown) => ({ ok: false, thrown: String(error) }))
     expect(afterRevoke).toMatchObject({ ok: false })
     expect(afterRevoke).not.toMatchObject({ error: { code: 'unavailable' } })
+    // the revoked phone changed nothing
+    const kept = NoteScope.parse(
+      await call(page, 'mercuryLearning.notesList', { target: avatar, scope })
+    )
+    expect(kept.entries.map((entry) => entry.text)).toContain('Prefers tabs')
+    expect(kept.entries.map((entry) => entry.text)).not.toContain('Prefers tabs, always')
+    expectOnlyFixtureCalls(provider)
   } finally {
     phone.dispose()
   }
