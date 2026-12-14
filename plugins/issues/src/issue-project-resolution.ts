@@ -104,7 +104,7 @@ export function groupMemberKeys(groupId: string, catalog: ProjectCatalog): strin
     )
     .map((project) => projectKeyFor(project.id))
   const folderKeys = catalog.folders
-    .filter((folder) => groupIds.has(folder.projectGroupId))
+    .filter((folder) => folder.projectGroupId !== null && groupIds.has(folder.projectGroupId))
     .map((folder) => folderKeyFor(folder.id))
   return [...projectKeys, ...folderKeys]
 }

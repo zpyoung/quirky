@@ -1,3 +1,4 @@
+import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
@@ -42,7 +43,7 @@ import { PluginContentPackRegistry } from './plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
-import { assertPluginWorkerCommand } from './plugin-command-invocation'
+import { invokePluginCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { syncRunEvents, bindRunHistory } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
@@ -448,22 +449,23 @@ export class PluginService {
     await this.serviceController.setSecretAndRestart(pluginKey, name, value)
   }
 
-  async invokeCommand(pluginKey: string, commandId: string, args?: unknown): Promise<unknown> {
-    const plugin = this.findValidPlugin(pluginKey)
-    if (!plugin || !this.canStartPluginWork(plugin)) {
-      throw new Error(`plugin ${pluginKey} is not enabled`)
-    }
-    assertPluginWorkerCommand(plugin, commandId)
-    const handle = await this.workerController.ensure(plugin)
-    if (!handle.commands.includes(commandId)) {
-      throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
-    }
-    const result = await handle.invokeCommand(commandId, args)
-    const current = this.findValidPlugin(pluginKey)
-    if (!current || current.generation !== plugin.generation || !this.canStartPluginWork(current)) {
-      throw new Error('plugin generation is no longer available')
-    }
-    return result
+  async invokeCommand(
+    pluginKey: string,
+    commandId: string,
+    args?: unknown,
+    caller?: Pick<PluginInvocation, 'kind' | 'subject'>
+  ): Promise<unknown> {
+    return invokePluginCommand(
+      this.workerController,
+      () => {
+        const plugin = this.findValidPlugin(pluginKey)
+        return plugin && this.canStartPluginWork(plugin) ? plugin : null
+      },
+      pluginKey,
+      commandId,
+      args,
+      caller
+    )
   }
 
   emitEvent(event: PluginEventName, payload: unknown): void {

@@ -116,7 +116,13 @@ export type ProjectCatalog = {
   worktrees: { id: string; repoId: string; projectId: string | null }[]
   detached: string[]
 }
+export type Invocation = {
+  kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'plugin' | 'job'
+  subject: string
+  projectKeys: string[]
+}
 export type Context = {
+  invocation?: Invocation
   projects: { catalog(): Promise<ProjectCatalog> }
   profile: { directory(): Promise<{ path: string; generation: string }> }
   records: {

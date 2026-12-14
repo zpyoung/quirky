@@ -179,32 +179,40 @@ export async function buildPlugin(root: string, version: string) {
   const stage = await mkdtemp(join(metadata, 'stage-'))
   try {
     const { build }: { build: typeof bundle } = createRequire(join(root, 'package.json'))('esbuild')
-    const output = await build({
-      absWorkingDir: resolve(root),
-      entryPoints: ['src/worker.ts'],
-      outfile: join(stage, manifest.main),
-      bundle: true,
-      platform: 'neutral',
-      external: ['node:*'],
-      format: 'esm',
-      target: 'es2022',
-      metafile: true,
-      write: false
-    })
-    for (const input of Object.keys(output.metafile.inputs)) {
-      if (
-        (!input.startsWith('src/') &&
-          !input.startsWith('node_modules/') &&
-          !input.startsWith('sdk/')) ||
-        /(^|\/)electron(\/|$)/.test(input)
-      ) {
-        throw new Error(`Unsupported plugin import ${input}`)
+    const entries: { source: string; entry: string }[] = [
+      { source: 'src/worker.ts', entry: manifest.main }
+    ]
+    if (manifest.profileSetup) {
+      entries.push({ source: 'src/setup.mjs', entry: manifest.profileSetup })
+    }
+    for (const { source, entry } of entries) {
+      const output = await build({
+        absWorkingDir: resolve(root),
+        entryPoints: [source],
+        outfile: join(stage, entry),
+        bundle: true,
+        platform: 'neutral',
+        external: ['node:*'],
+        format: 'esm',
+        target: 'es2022',
+        metafile: true,
+        write: false
+      })
+      for (const input of Object.keys(output.metafile.inputs)) {
+        if (
+          (!input.startsWith('src/') &&
+            !input.startsWith('node_modules/') &&
+            !input.startsWith('sdk/')) ||
+          /(^|\/)electron(\/|$)/.test(input)
+        ) {
+          throw new Error(`Unsupported plugin import ${input}`)
+        }
       }
+      if (output.outputFiles.length !== 1) {
+        throw new Error('Each entry must be a single ESM bundle')
+      }
+      await writeFile(join(stage, entry), output.outputFiles[0]!.contents)
     }
-    if (output.outputFiles.length !== 1) {
-      throw new Error('The worker must be a single ESM bundle')
-    }
-    await writeFile(join(stage, manifest.main), output.outputFiles[0]!.contents)
     for (const panel of manifest.contributes.panels) {
       if (!panel.entry.endsWith('.html')) {
         throw new Error('Expected an inline HTML panel')

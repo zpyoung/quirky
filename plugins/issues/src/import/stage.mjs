@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { digest, initialize, transaction } from '../src/profile.mjs'
+import { digest, initialize, transaction } from '../profile.mjs'
 import { checkReferences, inspectSchema, reconcile } from './validation.mjs'
 
 const pageSize = 256

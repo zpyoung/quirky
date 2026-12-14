@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
-import { digest } from '../src/profile.mjs'
+import { digest } from '../profile.mjs'
 import { upgradePrivateCopy } from './backfill.mjs'
 
 export function ensureRoom(directory, size, quota) {

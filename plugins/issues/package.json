@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test import.test.mjs && vitest run src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "quirky plugin pack",
+    "dev": "quirky plugin dev"
   },
   "devDependencies": {
+    "@quirky/plugin-sdk": "file:./sdk",
     "@types/node": "^24.0.0",
     "esbuild": "0.28.2",
     "typescript": "6.0.3",

@@ -27,6 +27,7 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
   return [
     ...declaredFile('icon', manifest.icon, PLUGIN_ICON_MAX_BYTES),
     ...declaredFile('worker entry', manifest.main, PLUGIN_WORKER_ENTRY_MAX_BYTES),
+    ...declaredFile('profile setup', manifest.profileSetup, PLUGIN_WORKER_ENTRY_MAX_BYTES),
     ...c.panels.flatMap((panel) =>
       declaredFile(`panel "${panel.id}" entry`, panel.entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
     ),

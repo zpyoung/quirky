@@ -18,7 +18,7 @@ import {
   transaction,
   version,
   withSetupLease
-} from '../src/profile.mjs'
+} from '../profile.mjs'
 import { fingerprint, withSnapshot, yamlFiles } from './snapshot.mjs'
 import { stage } from './stage.mjs'
 

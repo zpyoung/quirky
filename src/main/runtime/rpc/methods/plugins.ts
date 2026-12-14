@@ -1,3 +1,4 @@
+import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import { WorkflowPreferencesParams } from '../../../../shared/rpc-contract/agent-session-workflow-params'
 import { workflowPreferences } from '../../../native-chat/workflows/chat-host'
 import { verifyWorkflowOwner } from './structured-agent-session-workflow'
@@ -331,10 +332,17 @@ export const PLUGIN_METHODS = [
     name: 'plugins.invokeCommand',
     permission: 'host-admin',
     params: PluginInvokeCommandParams,
-    handler: async (params) => {
+    handler: async (params, context) => {
       const service = requirePluginService()
       await service.whenReady('invocation')
-      return service.invokeCommand(params.pluginKey, params.commandId, params.args)
+      return service.invokeCommand(
+        params.pluginKey,
+        params.commandId,
+        params.args,
+        context.caller
+          ? { kind: context.caller.kind, subject: rpcCallerOperationKey(context.caller) }
+          : undefined
+      )
     }
   })
 ]

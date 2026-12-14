@@ -1,4 +1,4 @@
-import { workflowSchema } from '../src/schema.mjs'
+import { workflowSchema } from '../schema.mjs'
 
 export function upgradePrivateCopy(db) {
   db.exec(`BEGIN;

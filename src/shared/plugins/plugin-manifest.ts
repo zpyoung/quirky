@@ -87,6 +87,7 @@ const eventContributionSchema = z.object({
 
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
+  ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],
   ['pipelines.runs', 1],
@@ -152,6 +153,7 @@ const pluginManifestObject = z.object({
   requires: z.record(z.string().min(1).max(128), z.number().int().positive()).optional(),
   /** Node entry executed inside the out-of-process plugin worker. */
   main: pluginRelativePathSchema.optional(),
+  profileSetup: z.literal('setup.mjs').optional(),
   contributes: z
     .object({
       chatWorkflows: z.array(chatContribution).min(1).max(8).optional(),
@@ -247,6 +249,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       jobs ||
       calls ||
       exportsList ||
+      manifest.profileSetup ||
       manifest.dataSchema ||
       panelCommands ||
       manifest.requires ||
@@ -306,6 +309,9 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     if (manifest.requires?.[cap.kind.split(':')[0]!] !== 1) {
       reject(`Missing required workflow contract for ${cap.kind}`)
     }
+  }
+  if (manifest.profileSetup && (!has('profile:own') || manifest.main === manifest.profileSetup)) {
+    reject('A separate setup entry requires private profile storage')
   }
   const schema = manifest.dataSchema
   if (schema && (schema.min > schema.write || schema.max < schema.write)) {

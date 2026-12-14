@@ -195,7 +195,10 @@ export function registerPluginHandlers(
   ipcMain.handle('plugins:invokeCommand', async (_event, args: unknown) => {
     await pluginService.whenReady('invocation')
     const parsed = invokeCommandArgsSchema.parse(args)
-    return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args)
+    return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, {
+      kind: 'desktop',
+      subject: 'trusted-local:desktop'
+    })
   })
 
   ipcMain.handle('plugins:restartService', async (_event, args: unknown) => {

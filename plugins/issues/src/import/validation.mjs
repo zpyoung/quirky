@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { domainSchema, workflowSchema } from '../src/schema.mjs'
+import { domainSchema, workflowSchema } from '../schema.mjs'
 
 const kinds = ['bug', 'task', 'test_gap', 'idea']
 const statuses = ['triage', 'backlog', 'todo', 'in_progress', 'done', 'canceled']
