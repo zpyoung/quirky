@@ -27,6 +27,7 @@ import {
   PluginReadPanelEntryParams,
   PluginRestartServiceParams,
   PluginSetSecretParams,
+  PluginToolsParams,
   PluginSetEnabledParams,
   PluginsPanelActionParams
 } from '../../../../shared/rpc-contract/plugins-params'
@@ -326,6 +327,27 @@ export const PLUGIN_METHODS = [
         return null
       }
       return entry
+    }
+  }),
+  defineMethod({
+    name: 'plugins.tools',
+    permission: 'workspace',
+    params: PluginToolsParams,
+    handler: async ({ pluginKey, generation, request }, context) => {
+      const service = requirePluginService()
+      await service.whenReady('invocation')
+      const plugin = service.findValidPlugin(pluginKey)
+      if (
+        !context.caller ||
+        !plugin?.manifest.contributes.tools ||
+        plugin.generation !== generation
+      ) {
+        throw new Error('scope_denied')
+      }
+      return service.invokeCommand(pluginKey, plugin.manifest.contributes.tools, request, {
+        kind: context.caller.kind,
+        subject: rpcCallerOperationKey(context.caller)
+      })
     }
   }),
   defineMethod({

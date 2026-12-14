@@ -1,0 +1,94 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import { toolCatalog } from '../../shared/plugins/plugin-tools'
+import { scopedToolCaller } from './plugin-command-invocation'
+
+const notebook = {
+  manifestVersion: 1,
+  pluginApi: 2,
+  publisher: 'lab',
+  id: 'notebook',
+  name: 'Notebook',
+  version: '1.0.0',
+  engines: { quirky: '>=2.0.0' },
+  main: 'worker.mjs',
+  requires: { commands: 1, projects: 1, invocation: 1, tools: 1 },
+  capabilities: [{ kind: 'projects:read' }],
+  contributes: {
+    commands: [
+      { id: 'catalog', title: 'Tools' },
+      { id: 'purge', title: 'Purge' }
+    ],
+    tools: 'catalog'
+  }
+}
+const plugin = {
+  manifest: pluginManifestSchema.parse(notebook),
+  pluginKey: 'lab.notebook',
+  rootDir: '/notebook',
+  isDev: false,
+  contentHash: null,
+  consentFingerprint: '',
+  projectScopes: ['project:a', 'folder:b']
+}
+const device = { kind: 'paired-device' as const, subject: 'phone' }
+const request = {
+  method: 'call',
+  projectKey: 'folder:b',
+  name: 'append',
+  input: { text: 'new line' }
+}
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+it('only invokes the declared tool entry with the intersection of project and device grants', () => {
+  vi.stubEnv(
+    'QUIRKY_PLUGIN_DEVICE_SCOPES',
+    JSON.stringify({ phone: { 'lab.notebook': ['folder:b', 'project:c'] } })
+  )
+  const call = (params: unknown) => scopedToolCaller(plugin, 'catalog', params, device)
+  expect(call(request)).toEqual({ ...device, projectKeys: ['folder:b'] })
+  expect(() => call({ ...request, projectKey: 'project:a' })).toThrow('scope_denied')
+  expect(() => call({ ...request, projectKey: 'project:c' })).toThrow('scope_denied')
+  expect(() => call({ ...request, subject: 'owner' })).toThrow()
+  expect(() => scopedToolCaller(plugin, 'purge', request, device)).toThrow('scope_denied')
+  vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+  expect(() => call(request)).toThrow('scope_denied')
+})
+
+it('requires an authenticated CLI and refuses direct calls to private worker actions', () => {
+  const cli = { kind: 'local-cli' as const, subject: 'local' }
+  expect(scopedToolCaller(plugin, 'catalog', request, cli)?.projectKeys).toEqual(['folder:b'])
+  expect(() => scopedToolCaller(plugin, 'purge', request, cli)).toThrow('scope_denied')
+  expect(() => scopedToolCaller(plugin, 'catalog', request)).toThrow('scope_denied')
+  expect(() =>
+    scopedToolCaller(plugin, 'catalog', request, { kind: 'avatar', subject: 'agent' })
+  ).toThrow('scope_denied')
+})
+
+it('rejects undeclared, ambiguous and unversioned tool routes', () => {
+  expect(
+    pluginManifestSchema.safeParse({
+      ...notebook,
+      requires: { ...notebook.requires, tools: undefined }
+    }).success
+  ).toBe(false)
+  expect(
+    pluginManifestSchema.safeParse({
+      ...notebook,
+      contributes: { ...notebook.contributes, tools: 'missing' }
+    }).success
+  ).toBe(false)
+  const tool = {
+    name: 'append',
+    description: 'Append note',
+    inputSchema: { type: 'object', properties: {} }
+  }
+  expect(
+    toolCatalog.safeParse({
+      skill: { name: 'notes', instructions: 'Write notes.' },
+      tools: [tool, tool]
+    }).success
+  ).toBe(false)
+})

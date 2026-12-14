@@ -88,6 +88,25 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal(result.value.issue.filedBy.kind, 'unknown-agent')
   const ref = { target, id: 'QRK-1' }
   await invoke('comment', agent, { ...ref, body: 'Investigating' })
+  const tools = (request, from = agent) =>
+    invoke(manifest.contributes.tools, from, { projectKey: project, ...request })
+  const catalog = await tools({ method: 'list' })
+  assert.equal(catalog.skill.name, 'issues')
+  assert.ok(catalog.tools.some((tool) => tool.name === 'workflow_runs_list'))
+  assert.ok(!catalog.tools.some((tool) => tool.name.includes('approve')))
+  const create = catalog.tools.find((tool) => tool.name === 'create')
+  assert.equal(create.inputSchema.type, 'object')
+  assert.equal(create.inputSchema.properties.target, undefined)
+  const read = { method: 'call', name: 'show', input: { id: 'QRK-1' } }
+  const phone = {
+    ...context,
+    invocation: { kind: 'paired-device', subject: 'phone', projectKeys: [project] }
+  }
+  assert.equal((await tools(read, phone)).value.issue.uid, filed.value.issue.uid)
+  assert.equal((await tools({ ...read, input: ref })).code, 'invalid_argument')
+  await assert.rejects(tools({ ...read, projectKey: 'project:p2' }), /scope_denied/)
+  await assert.rejects(tools({ ...read, name: 'approval_decide' }), /scope_denied/)
+  await assert.rejects(tools(read, { ...agent, invocation: undefined }), /scope_denied/)
   const authority = 'a'.repeat(64)
   const consumer = {
     ...context,

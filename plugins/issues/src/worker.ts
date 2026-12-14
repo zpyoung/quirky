@@ -1,3 +1,4 @@
+import { runTool } from './tools'
 import { automationJob } from './workflows/workflow-job'
 import { workflowProviders } from './workflows/workflow-providers'
 import { IssueTargetSchema } from './issues-params'
@@ -62,7 +63,7 @@ const starts = ['start.plan', 'start.approve', 'pipeline.list']
 const reads = ['lookup', 'search', 'changes']
 const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
 const reviews = ['approval.list', 'approval.decide']
-async function invoke(context: Context, id: string, input: unknown) {
+async function invoke(context: Context, id: string, input: unknown, tool = false) {
   if (id === 'automation.tick') {
     return automationJob(context, input, () => disposed)
   }
@@ -72,7 +73,8 @@ async function invoke(context: Context, id: string, input: unknown) {
     !caller ||
     (method
       ? caller.kind !== 'plugin' || caller.projectKeys.length !== 1 || !caller.authority
-      : !['desktop', 'local-cli'].includes(caller.kind)) ||
+      : !['desktop', 'local-cli'].includes(caller.kind) &&
+        !(tool && caller.kind === 'paired-device')) ||
     !caller.projectKeys.length ||
     disposed
   ) {
@@ -120,7 +122,9 @@ async function invoke(context: Context, id: string, input: unknown) {
       approved: () => approved
     })
     const actor: IssueActor =
-      caller.kind === 'desktop' ? { kind: 'human' } : { kind: 'unknown-agent' }
+      caller.kind === 'desktop' || caller.kind === 'paired-device'
+        ? { kind: 'human' }
+        : { kind: 'unknown-agent' }
     const workflow = workflowCommands.find((command) => command.id === id)
     if (workflow) {
       const { target } = z.object({ target: IssueTargetSchema.optional() }).parse(input)
@@ -160,6 +164,9 @@ async function invoke(context: Context, id: string, input: unknown) {
 
 export default definePlugin({
   prepare(registry) {
+    registry.command('tools', async (context, input) =>
+      runTool(context.invocation, input, (id, args) => invoke(context, id, args, true))
+    )
     for (const id of [
       'automation.tick',
       ...Object.keys(actions),

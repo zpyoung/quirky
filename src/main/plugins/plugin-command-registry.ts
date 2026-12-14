@@ -135,7 +135,11 @@ function registrationsForManifest(
     }
   }
   return manifest.contributes.commands
-    .filter((command) => !manifest.contributes.jobs?.some((job) => job.command === command.id))
+    .filter(
+      (command) =>
+        command.id !== manifest.contributes.tools &&
+        !manifest.contributes.jobs?.some((job) => job.command === command.id)
+    )
     .map((command) => ({
       pluginKey,
       id: command.id,

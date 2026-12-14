@@ -232,3 +232,32 @@ operation, payload, revision and expiry. Declare `requests:verify` and call
 `ctx.requests.verify({consumer,projectKey,name,version,authority})` before committing. Reject
 changes to either grant or code identity. A provider handler cannot forward a request to a
 third plugin. Do all external calls outside private storage transactions.
+
+### Contributing project tools
+
+Declare `commands@1`, `projects@1`, `invocation@1`, `tools@1` and the
+`projects:read` capability. Set `contributes.tools` to the ID of one dedicated
+worker command. The host keeps this ID out of the command palette. For this
+contract only the desktop may call ordinary commands directly. Jobs and
+provider requests retain their own dispatch paths.
+
+The worker receives the authenticated subject and exactly one project in
+`ctx.invocation`. Accept two JSON requests on the dedicated handler.
+
+- `{"method":"list","projectKey":"folder:b"}` returns a skill with `name` and
+  `instructions` and an array named `tools`. Each tool supplies a unique portable
+  name, description and object input schema. Validate inputs again in the worker.
+- `{"method":"call","projectKey":"folder:b","name":"append","input":{"text":"Reminder"}}`
+  returns `{"ok":true,"value":...}` or `{"ok":false,"code":"...","message":"..."}`.
+  Allow only explicitly published actions. Never derive authority from input.
+
+Use `quirky plugin tools lab.notebook --project folder:b --json` to read the
+catalog. Use `quirky plugin call lab.notebook append --project folder:b --input
+'{"text":"Reminder"}'` to invoke an action. Configure a stdio MCP client with
+the executable `quirky` and arguments `["plugin","mcp","lab.notebook","--project","folder:b"]`.
+Restart the MCP connection after replacing a plugin.
+
+The owner grants a paired device a subset of the plugin's projects by setting
+`QUIRKY_PLUGIN_DEVICE_SCOPES='{"device-id":{"lab.notebook":["folder:b"]}}'`
+on the owning host. Restart the host to change its environment. Missing or
+malformed grants deny access. Both the plugin grant and device grant must match.

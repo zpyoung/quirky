@@ -25,6 +25,22 @@ function command(verb: string, summary: string, argument?: string, local = false
 }
 export const PLUGIN_COMMAND_SPECS = [
   {
+    ...command('tools', 'Show a plugin’s skill and tools for a project', 'key'),
+    usage: 'quirky plugin tools <key> --project <key> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'project']
+  },
+  {
+    ...command('call', 'Run a project tool contributed by a plugin', 'key'),
+    usage: 'quirky plugin call <key> <tool> --project <key> [--input <json>] [--json]',
+    positionalArgs: ['key', 'tool'],
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'tool', 'project', 'input']
+  },
+  {
+    ...command('mcp', 'Serve a plugin’s project tools over MCP stdio', 'key'),
+    usage: 'quirky plugin mcp <key> --project <key>',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'project']
+  },
+  {
     ...command('chat', 'List or invoke a tool of this chat’s workflow', 'tool'),
     usage: 'quirky plugin chat <tool|list> [--file <path>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'tool', 'file']

@@ -1,3 +1,4 @@
+import { toolRequest } from '../plugins/plugin-tools'
 import type { Proposal } from '../plugins/plugin-workflows'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
@@ -33,6 +34,12 @@ export const PluginSetEnabledParams = z.object({
 export const PluginReadPanelEntryParams = z.object({
   pluginKey: z.string().min(1),
   panelId: z.string().min(1)
+})
+
+export const PluginToolsParams = z.strictObject({
+  pluginKey: z.string().min(1),
+  generation: z.string().min(1),
+  request: toolRequest
 })
 
 export const PluginInvokeCommandParams = z.object({
