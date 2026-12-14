@@ -2,14 +2,7 @@ import { z } from 'zod'
 import type { Invocation } from '@quirky/plugin-sdk'
 import * as p from './issues-params'
 import * as w from './workflows/workflow-params'
-
-const instructions = [
-  'Work within the selected project. Start with list or triage and show the relevant issue before editing.',
-  'Search for duplicates before filing. Only set notDuplicate after checking the suggested matches.',
-  'Use display IDs in conversation. Pass ifRevision from the current record to update or decision_update. Refresh on conflict.',
-  'Claim one ready issue at a time. Link work you can identify and add a comment explaining the outcome.',
-  'Check workflow_matches and workflow_preview before suggesting automation. An owner must review approvals and starts.'
-].join(' ')
+import { instructions } from './agent-guide'
 
 // Deliberately omit owner actions, provider exports, jobs and approval receipts.
 // The public names also meet MCP's portable tool-name restrictions.

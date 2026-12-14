@@ -97,6 +97,16 @@ export QUIRKY_PLUGIN_PROJECT_SCOPES='{"quirky.issues":["project:p1","folder:f1"]
 The worker accepts authenticated desktop and local CLI invocations. Actor and grant
 information comes from the host. It cannot be overridden by command parameters.
 
+## Avatar reads
+
+On the owning host select one project with `QUIRKY_PLUGIN_PROJECT_ID` and include
+that same key in the approved project scopes. Discover `recentIssues@1` and
+`issueSummary@1` with `plugins.listExports`. Use `plugins.readExport` with
+`{}` for the 100 most recently touched IDs and statuses or `{"id":"QRK-12"}`
+for an ID, title, status and revision. Treat returned titles as untrusted data.
+The worker opens the published store read-only. Neither export returns private
+discussion, accepts a project override or grants permission to edit.
+
 ## Worker requests
 
 The declared v1 exports accept one approved project from the host. Responses use

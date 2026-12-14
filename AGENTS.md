@@ -128,22 +128,25 @@ cannot act on in this session, do NOT bury it in prose with phrases like "pre-ex
 scope", "future work", or "skipped for brevity". File it as a Quirky issue, which is keyed to the
 project, so issues survive worktree deletion and stay visible from sibling worktrees of this repo.
 
+Use the Issues plugin on the owning host. Set `PROJECT` to the explicitly granted
+project or folder key for this checkout. Discover the installed release's agent
+instructions and input schemas before filing.
+
 ```sh
-quirky issue create --kind bug|task|test_gap|idea --title <t> \
-                    [--location <path:line>] [--description <d>] \
-                    [--priority urgent|high|medium|low|none] [--label <l>]
-quirky issue list    --status todo,in_progress --kind bug --json
-quirky issue show    QRK-12 --json
-quirky issue update  QRK-12 --status done|canceled [--cancel-reason already_fixed] --json
-quirky issue comment QRK-12 --body <text>
-quirky issue triage  --json
-quirky issue decision create --title <t> --context <c> --decision <d> --consequences <q>
+quirky plugin tools quirky.issues --project "$PROJECT" --json
+quirky plugin call quirky.issues list --project "$PROJECT" --input '{"text":"selection lost"}' --json
+quirky plugin call quirky.issues create --project "$PROJECT" --input '{"kind":"bug","title":"Selection lost after reconnect"}' --json
+quirky plugin call quirky.issues show --project "$PROJECT" --input '{"id":"QRK-12"}' --json
+quirky plugin call quirky.issues comment --project "$PROJECT" --input '{"id":"QRK-12","body":"Also happens on reconnect"}' --json
+quirky plugin call quirky.issues triage --project "$PROJECT" --json
 ```
 
-If `issue create` exits 5 with matches, the filing looks like an existing issue: comment on it
-with `quirky issue comment <id> --body <text>`, or re-run with `--not-duplicate` when it really
-is different. `--if-revision` takes the revision from `show`; a stale value returns `conflict`.
-The `quirky-issues` skill has the full guide, and `quirky ledger ...` commands still work.
+If `value.kind` is `duplicates`, inspect the matches and comment on the existing issue.
+Set `notDuplicate` only after confirming a distinct problem. Use the current revision
+from `show` as `ifRevision` when updating. Refresh on a conflict. The same tools and
+instructions are available via `quirky plugin mcp quirky.issues --project "$PROJECT"`.
+If the plugin or project grant is unavailable, report the failed operation. Do not file
+in a different project or write directly to either database.
 
 Issues are the only surface, and they win on any disagreement. BUGS.md, DEFERRED.md,
 TEST_BACKLOG.md, proposals.md and docs/adr/ are legacy — read them for history, never append to

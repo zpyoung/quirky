@@ -88,10 +88,54 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal(result.value.issue.filedBy.kind, 'unknown-agent')
   const ref = { target, id: 'QRK-1' }
   await invoke('comment', agent, { ...ref, body: 'Investigating' })
+  const avatar = { kind: 'avatar', subject: 'avatar', projectKeys: [project] }
+  const recent = manifest.contributes.exports.find((e) => e.name === 'recentIssues')
+  const summary = manifest.contributes.exports.find((e) => e.name === 'issueSummary')
+  const voice = (command, input, caller = avatar) =>
+    invoke(command, { ...context, invocation: caller }, input)
+  assert.deepEqual(recent.consumers, ['avatar'])
+  assert.deepEqual(summary.consumers, ['avatar'])
+  const statuses = await voice(recent.command, {})
+  assert.equal(statuses.length, 2)
+  assert.deepEqual(
+    statuses.find((item) => item.id === 'QRK-1'),
+    { id: 'QRK-1', status: 'in_progress' }
+  )
+  const detailBeforeAvatar = (await invoke('show', context, ref)).value
+  const entry = JSON.parse(await voice(summary.command, { id: 'QRK-1' }))
+  assert.deepEqual(entry, {
+    id: 'QRK-1',
+    status: 'in_progress',
+    title: 'Close the stale tab',
+    revision: detailBeforeAvatar.issue.revision
+  })
+  await assert.rejects(voice(summary.command, { id: 'QRK-1', target }))
+  await assert.rejects(voice(recent.command, {}, context.invocation), /scope_denied/)
+  await assert.rejects(voice(recent.command, {}, { ...avatar, subject: 'another' }), /scope_denied/)
+  await assert.rejects(
+    voice(recent.command, {}, { ...avatar, projectKeys: [project, 'project:p2'] }),
+    /scope_denied/
+  )
+  await assert.rejects(
+    voice(summary.command, { id: 'QRK-1' }, { ...avatar, projectKeys: ['project:p2'] }),
+    /scope_denied/
+  )
+  await assert.rejects(voice('create', { target, title: 'Injected', kind: 'bug' }), /scope_denied/)
+  assert.deepEqual((await invoke('show', context, ref)).value, detailBeforeAvatar)
   const tools = (request, from = agent) =>
     invoke(manifest.contributes.tools, from, { projectKey: project, ...request })
   const catalog = await tools({ method: 'list' })
   assert.equal(catalog.skill.name, 'issues')
+  for (const { name } of catalog.tools) {
+    if (name.startsWith('workflow_')) {
+      assert.ok(catalog.skill.instructions.includes(name), name)
+    }
+  }
+  for (const example of catalog.skill.instructions
+    .split('\n')
+    .filter((line) => line.startsWith('{'))) {
+    assert.doesNotThrow(() => JSON.parse(example))
+  }
   assert.ok(catalog.tools.some((tool) => tool.name === 'workflow_runs_list'))
   assert.ok(!catalog.tools.some((tool) => tool.name.includes('approve')))
   const create = catalog.tools.find((tool) => tool.name === 'create')
