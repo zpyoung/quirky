@@ -1,3 +1,4 @@
+import type { SubscribeToPullRequests } from './plugin-pull-requests'
 import type { ProjectIdentities } from './plugin-project-scopes'
 import type { RunSessionTarget } from '../../shared/plugins/plugin-host-api'
 import type { WorkflowPorts } from './plugin-workflows'
@@ -15,7 +16,7 @@ export type PluginServiceOptions = {
   projectId?: string
   projectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>
-  subscribeToPullRequests?: import('./plugin-pull-requests').SubscribeToPullRequests
+  subscribeToPullRequests?: SubscribeToPullRequests
   subscribeToRuns?: (listener: (id: string) => void) => () => void
   resolveSession?: (
     project: string,
