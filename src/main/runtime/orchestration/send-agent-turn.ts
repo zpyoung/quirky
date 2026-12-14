@@ -102,6 +102,24 @@ export type StructuredSessionTurnOutcome =
   | { kind: 'queued'; clientMessageId: string; queued: AgentSessionQueuedSendReceipt }
   | { kind: 'sent'; clientMessageId: string; submission: AgentJournalSubmission | undefined }
 
+/** Why a structured send wasn't taken, as stable codes a log may carry: the host's refusal code
+ *  and typed reason, or the kind of the agent's rejection, never its words. Null when it was taken
+ *  or is still settling. */
+export function structuredTurnNotTaken(outcome: StructuredSessionTurnOutcome): string | null {
+  if (outcome.kind === 'refused') {
+    const details: unknown = outcome.refusal.details
+    const reason: unknown =
+      typeof details === 'object' && details !== null ? Reflect.get(details, 'reason') : undefined
+    return typeof reason === 'string'
+      ? `refused:${outcome.refusal.code}:${reason}`
+      : `refused:${outcome.refusal.code}`
+  }
+  if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
+    return `rejected:${outcome.submission.rejection?.kind ?? 'unclassified'}`
+  }
+  return null
+}
+
 export function sendAgentTurn(
   send: StructuredSessionTurnSend
 ): Promise<StructuredSessionTurnOutcome>

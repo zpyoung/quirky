@@ -72,3 +72,32 @@ export function withEngineSession(
 ): NonNullable<AvatarSessionState['engineSessions']> {
   return { ...state.engineSessions, [engine]: { sessionId, providerSessionId } }
 }
+
+/**
+ * One engine switch, run inside the avatar's own queue: `write` records the engine only once the
+ * live chat has no turn running or waiting, unless `stopRunning`. That chat is then kept as its
+ * engine's last one and closed, and the avatar goes down for the start that follows. False means
+ * nothing changed.
+ */
+export async function switchAvatarEngineWhenIdle(
+  state: AvatarSessionState,
+  write: () => void,
+  stopRunning: boolean,
+  ports: {
+    busy: (sessionId: string) => Promise<boolean>
+    retire: (engine: string, sessionId: string) => Promise<void>
+    down: () => void
+  }
+): Promise<boolean> {
+  const { sessionId, engine, status } = state
+  const live = sessionId !== null && status !== 'down' ? sessionId : null
+  if (live !== null && !stopRunning && (await ports.busy(live))) {
+    return false
+  }
+  write()
+  if (live !== null && engine) {
+    await ports.retire(engine, live)
+  }
+  ports.down()
+  return true
+}

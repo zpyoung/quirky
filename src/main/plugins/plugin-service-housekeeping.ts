@@ -11,6 +11,7 @@ export class PluginServiceHousekeeping {
   sync(options: {
     enabled: boolean
     devPaths: readonly string[]
+    markerPaths?: readonly string[]
     reapIdle: () => void
     refresh: () => void
   }): void {
@@ -26,16 +27,21 @@ export class PluginServiceHousekeeping {
       }, 60_000)
       this.reapTimer.unref?.()
     }
-    const pathsKey = JSON.stringify(options.devPaths)
+    const pathsKey = JSON.stringify([options.devPaths, options.markerPaths])
     if (pathsKey !== this.watchedPathsKey) {
       this.bindingCheck = null
       this.watchedPathsKey = pathsKey
-      this.devWatcher.start(options.devPaths, options.refresh, (retry = true) => {
-        // Retry failed registration even when the configured paths are unchanged.
-        if (retry) {
-          this.watchedPathsKey = null
-        }
-      })
+      this.devWatcher.start(
+        options.devPaths,
+        options.refresh,
+        (retry = true) => {
+          // Retry failed registration even when the configured paths are unchanged.
+          if (retry) {
+            this.watchedPathsKey = null
+          }
+        },
+        options.markerPaths
+      )
     }
   }
 

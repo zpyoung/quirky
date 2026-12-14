@@ -25,5 +25,6 @@ export function projectActivityForWire(entry: ActivityEntry): ActivityEntry {
 }
 
 export function projectWorkstreamForWire(workstream: Workstream): Workstream {
-  return { ...workstream, activity: workstream.activity.map(projectActivityForWire) }
+  const { pipelineHistory: _outbox, ...visible } = workstream
+  return { ...visible, activity: workstream.activity.map(projectActivityForWire) }
 }

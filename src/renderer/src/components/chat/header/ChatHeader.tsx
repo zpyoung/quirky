@@ -137,7 +137,7 @@ export function ChatHeader({
   forkAvailable,
   onRename,
   onForked,
-  brainstormChip
+  workflowChip
 }: {
   title: string
   /** The harness the chat is on now. */
@@ -156,8 +156,8 @@ export function ChatHeader({
   forkAvailable: boolean
   onRename: ((title: string) => void) | undefined
   onForked: ((sessionId: string, agent?: string) => void) | undefined
-  /** The mark a brainstorm chat carries, drawn after the status. */
-  brainstormChip?: ReactNode
+  /** The mark a workflow chat carries, drawn after the status. */
+  workflowChip?: ReactNode
 }): React.JSX.Element {
   const [cacheWarm, setCacheWarm] = useState(false)
   const now = useClock(status.kind === 'working' || cacheWarm, journalItems)
@@ -206,7 +206,7 @@ export function ChatHeader({
         />
         {statusWords(status, now)}
       </span>
-      {brainstormChip}
+      {workflowChip}
       {contextUsage && (
         <span
           className="shrink-0"

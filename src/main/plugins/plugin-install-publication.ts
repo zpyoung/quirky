@@ -1,3 +1,5 @@
+import { beginPublication } from './plugin-publication-intent'
+import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -23,6 +25,8 @@ export async function publishPluginInstall(input: {
   pluginsDir: string
   pluginDir: string
   entry: PluginLockEntry
+  manifest: PluginManifest
+  fresh?: boolean
 }): Promise<void> {
   const previousContentHash = await readPluginCurrentPointer(input.pluginDir)
   const currentLock = await readPluginLockfile(input.pluginsDir)
@@ -44,6 +48,15 @@ export async function publishPluginInstall(input: {
   // is a no-op so a failed or interrupted source change cannot be recovered
   // later as though it had successfully published.
   const publishedEntry = existingProvenance ?? legacyCurrentEntry ?? input.entry
+  if (input.manifest.pluginApi === 2) {
+    await beginPublication(
+      input.pluginDir,
+      previousContentHash,
+      publishedEntry,
+      input.manifest,
+      input.fresh
+    )
+  }
   const nextLock = upsertPluginLock(currentLock, publishedEntry)
   // Why: after a crash between pointer and global-index publication, startup
   // can reconstruct exact source/commit identity from this immutable record.

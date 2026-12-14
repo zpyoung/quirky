@@ -1,7 +1,13 @@
-import { readdir } from 'node:fs/promises'
+import { serializePluginMutation } from './plugin-mutation-queue'
+import { recoverPublication } from './plugin-publication-intent'
+import { readTracking, trackingOrigin, type TrackingRecord } from './plugin-signed-release'
+import { authorizeSource, installedNamespace } from './plugin-source-identity'
+import { createHash } from 'node:crypto'
+import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import type { PluginDevelopmentState } from './plugin-development-state'
 import { PLUGIN_CONTENT_HASH_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
 import {
   PLUGIN_MANIFEST_FILENAME,
@@ -19,6 +25,9 @@ import {
 import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
 import { readPluginManifestText } from './plugin-manifest-file'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
+import { developmentIdentity, readPluginReady, snapshotPluginBuild } from './plugin-dev-build'
+import { pluginInstallTrustError } from './plugin-install-trust'
+import { readPluginInstallProvenance } from './plugin-install-provenance'
 import { hashPluginTree } from './plugin-content-hash'
 
 export { PLUGIN_CURRENT_POINTER_FILENAME } from './plugin-current-pointer'
@@ -36,9 +45,8 @@ const lenientEngineSchema = z
  *   <userData>/plugins/<publisher>.<id>/<hash>/   ← immutable install tree
  *
  * plus dev-mode plugins loaded straight from arbitrary local directories.
- * Discovery reads manifests and checks only their declared artifact paths —
- * never plugin bytes or whole trees. Full content hashing stays lazy so
- * startup cost is bounded by installed plugins plus declared entries.
+ * Installed trees keep lazy verification. Mutable development trees need a
+ * fresh revision even when neither the path nor the manifest changed.
  */
 
 export type ValidDiscoveredPlugin = {
@@ -52,6 +60,22 @@ export type ValidDiscoveredPlugin = {
   consentContentHash?: string | null
   /** Content hash the install dir is named by; null for dev plugins. */
   contentHash: string | null
+  revision?: string
+  runtimeRevision?: string
+  panelRevisions?: ReadonlyMap<string, string>
+  generation?: string
+  devPath?: string
+  grantKey?: string
+  dataNamespace?: string
+  tracking?: TrackingRecord
+  projectId?: string
+  projectScopes?: string[]
+  failedRevision?: string
+  reloadError?: string
+  marker?: boolean
+  followAfterRecovery?: boolean
+  paused?: boolean
+  previousRevision?: string
   isDev: boolean
 }
 
@@ -143,12 +167,38 @@ async function readManifestDir(
   if (installedContentHash && hasInstructionalPluginContributions(manifest)) {
     consentContentIdentity = installedContentHash
   }
-  if (isDev && hasInstructionalPluginContributions(manifest)) {
-    const treeHash = await hashPluginTree(rootDir)
+  let revision = installedContentHash
+  let runtimeRevision: string | undefined
+  const panelRevisions = new Map<string, string>()
+  if (isDev) {
+    const files = new Map<string, string>()
+    const treeHash = await hashPluginTree(rootDir, files)
     if (!treeHash.ok) {
       return { pluginKey, rootDir, error: treeHash.error, isDev }
     }
-    consentContentIdentity = treeHash.hash
+    revision = treeHash.hash
+    if (hasInstructionalPluginContributions(manifest)) {
+      consentContentIdentity = revision
+    }
+    const panels = new Set<string>()
+    for (const panel of manifest.contributes.panels) {
+      const path = panel.entry.replaceAll('\\', '/')
+      const hash = files.get(path)
+      if (hash) {
+        panelRevisions.set(panel.id, hash)
+      }
+      if (path.endsWith('.html') && path !== manifest.main) {
+        panels.add(path)
+      }
+    }
+    // Undeclared files can be imported dependencies of any process.
+    const runtime = createHash('sha256')
+    for (const [path, hash] of files) {
+      if (!panels.has(path)) {
+        runtime.update(JSON.stringify([path, hash]))
+      }
+    }
+    runtimeRevision = runtime.digest('hex')
   }
   return {
     pluginKey,
@@ -156,6 +206,9 @@ async function readManifestDir(
     manifest,
     consentFingerprint: fingerprintPluginConsent(manifest, consentContentIdentity),
     consentContentHash: consentContentIdentity ?? null,
+    revision,
+    runtimeRevision,
+    panelRevisions,
     contentHash: null,
     isDev
   }
@@ -168,12 +221,15 @@ async function readInstalledPlugin(
 ): Promise<DiscoveredPlugin> {
   let contentHash: string
   try {
-    contentHash = (await readPluginCurrentPointer(pluginDir)) ?? ''
+    contentHash = await serializePluginMutation(dirname(pluginDir), async () => {
+      await recoverPublication(pluginDir)
+      return (await readPluginCurrentPointer(pluginDir)) ?? ''
+    })
   } catch {
     return {
       pluginKey: dirName,
       rootDir: pluginDir,
-      error: 'missing current-version pointer',
+      error: 'missing current-version pointer or unverified publication',
       isDev: false
     }
   }
@@ -230,11 +286,173 @@ async function readInstalledPlugins(
   return results
 }
 
-export async function discoverPlugins(options: {
+type DiscoveryOptions = {
   pluginsDir: string
   devPluginPaths: readonly string[]
   hostVersion: string
-}): Promise<DiscoveredPlugin[]> {
+  projectId?: string
+  projectGrants?: Record<string, string[]>
+  development?: PluginDevelopmentState
+  previous?: readonly DiscoveredPlugin[]
+}
+
+async function readDevelopmentPlugin(
+  devPath: string,
+  options: DiscoveryOptions
+): Promise<DiscoveredPlugin> {
+  const previous = options.previous?.find(
+    (p): p is ValidDiscoveredPlugin => !isInvalidDiscoveredPlugin(p) && p.devPath === devPath
+  )
+  const saved = await options.development?.read(devPath).catch(() => undefined)
+  const linked = options.development
+    ? await options.development.binding(devPath).catch(() => undefined)
+    : null
+  const expected = linked?.pluginKey ?? previous?.pluginKey ?? saved?.pluginKey
+  const invalid = (error: string, pluginKey = expected) => ({
+    rootDir: devPath,
+    pluginKey,
+    isDev: true,
+    error
+  })
+  const physical = await realpath(devPath).catch(() => null)
+  if (
+    !physical ||
+    (previous?.grantKey && previous.grantKey !== `dev.${developmentIdentity(physical)}`)
+  ) {
+    return invalid('development source missing or moved')
+  }
+  let failedRevision: string | undefined
+  try {
+    if (linked === undefined || (linked && physical !== devPath)) {
+      return invalid('Development link changed. Unlink and review the source.')
+    }
+    if (saved === undefined && options.development) {
+      return invalid('Invalid saved selection')
+    }
+    const pinned = options.development?.target(devPath, saved ?? null)
+    const marker = await readPluginReady(physical)
+    failedRevision = marker?.hash
+    if (linked?.marker && !marker && !saved && !previous) {
+      return invalid('Waiting for the first build. Run quirky plugin dev in the linked project.')
+    }
+    if ((linked?.marker || previous?.marker || saved?.marker) && !marker) {
+      return invalid('build marker missing')
+    }
+    if (expected && marker && expected !== marker.pluginKey) {
+      return invalid('linked plugin identity changed')
+    }
+    let plugin = marker ? null : await readManifestDir(devPath, options.hostVersion, true)
+    if (
+      linked &&
+      plugin &&
+      (plugin.pluginKey !== linked.pluginKey ||
+        (!isInvalidDiscoveredPlugin(plugin) && plugin.manifest.pluginApi !== 2))
+    ) {
+      return invalid('linked plugin identity changed')
+    }
+    if (plugin && isInvalidDiscoveredPlugin(plugin)) {
+      if (previous?.manifest.pluginApi === 2) {
+        throw new Error('invalid candidate')
+      }
+      return { ...plugin, pluginKey: previous?.pluginKey ?? plugin.pluginKey }
+    }
+    if (
+      previous &&
+      plugin &&
+      (previous.pluginKey !== plugin.pluginKey ||
+        previous.manifest.pluginApi !== plugin.manifest.pluginApi)
+    ) {
+      return invalid('linked plugin identity changed')
+    }
+    if (
+      saved &&
+      plugin &&
+      (plugin.pluginKey !== saved.pluginKey || plugin.manifest.pluginApi !== 2)
+    ) {
+      return invalid('linked plugin identity changed')
+    }
+    if (!plugin || plugin.manifest.pluginApi === 2) {
+      const cache =
+        options.development?.cache(devPath) ??
+        join(dirname(options.pluginsDir), 'plugin-dev', developmentIdentity(physical))
+      // A marker written before a crash may describe a worker that never became ready.
+      const recover =
+        !previous && saved && !pinned && marker && marker.hash !== saved.active
+          ? saved.active
+          : undefined
+      const retained = pinned ?? recover
+      const build = retained
+        ? { path: join(cache, retained), hash: retained }
+        : await snapshotPluginBuild({ root: physical, cache, marker })
+      failedRevision = build.hash
+      plugin = await readManifestDir(build.path, options.hostVersion, true)
+      if (isInvalidDiscoveredPlugin(plugin)) {
+        throw new Error('invalid build')
+      }
+      if (
+        plugin.revision !== build.hash ||
+        plugin.manifest.pluginApi !== 2 ||
+        (marker && marker.pluginKey !== plugin.pluginKey) ||
+        (expected && expected !== plugin.pluginKey)
+      ) {
+        return invalid('linked build identity mismatch')
+      }
+      plugin.contentHash = build.hash
+      plugin.marker = !!marker
+      plugin.paused = !!pinned
+      plugin.followAfterRecovery = !!recover
+      plugin.previousRevision = saved?.active === build.hash ? saved.previous : saved?.active
+    }
+    plugin.devPath = devPath
+    const trust = pluginInstallTrustError(plugin.pluginKey, { kind: 'local-path', path: physical })
+    if (trust) {
+      return invalid(trust, plugin.pluginKey)
+    }
+    return authorizeSource(plugin, physical, options)
+  } catch {
+    if (previous?.manifest.pluginApi === 2 && previous.generation) {
+      const verified = await hashPluginTree(previous.rootDir)
+      if (verified.ok && verified.hash === previous.revision) {
+        return {
+          ...previous,
+          failedRevision,
+          reloadError: 'Build verification failed. Check the manifest and rebuild.'
+        }
+      }
+    }
+    if (saved && options.development) {
+      const cached = await readManifestDir(
+        join(options.development.cache(devPath), saved.active),
+        options.hostVersion,
+        true
+      )
+      if (
+        !isInvalidDiscoveredPlugin(cached) &&
+        cached.manifest.pluginApi === 2 &&
+        cached.revision === saved.active &&
+        cached.pluginKey === saved.pluginKey
+      ) {
+        return authorizeSource(
+          {
+            ...cached,
+            devPath,
+            marker: saved.marker,
+            paused: saved.paused,
+            contentHash: saved.active,
+            previousRevision: saved.previous,
+            failedRevision,
+            reloadError: 'Restored the last verified build.'
+          },
+          physical,
+          options
+        )
+      }
+    }
+    return invalid('Invalid development build. Check .quirky/ready.json and quirky-plugin.json.')
+  }
+}
+
+export async function discoverPlugins(options: DiscoveryOptions): Promise<DiscoveredPlugin[]> {
   const discovered: DiscoveredPlugin[] = []
   let entries: Dirent[] = []
   try {
@@ -250,18 +468,53 @@ export async function discoverPlugins(options: {
   discovered.push(
     ...(await readInstalledPlugins(options.pluginsDir, installedEntries, options.hostVersion))
   )
-  for (const devPath of options.devPluginPaths) {
-    const plugin = await readManifestDir(devPath, options.hostVersion, true)
-    // A dev path that duplicates an installed plugin's identity wins — that
-    // is the point of dev mode — but two dev paths must not collide.
-    if (!isInvalidDiscoveredPlugin(plugin)) {
-      const collision = discovered.find(
-        (existing) =>
-          !isInvalidDiscoveredPlugin(existing) && existing.pluginKey === plugin.pluginKey
-      )
-      if (collision) {
-        discovered.splice(discovered.indexOf(collision), 1)
+  for (const [index, plugin] of discovered.entries()) {
+    if (isInvalidDiscoveredPlugin(plugin) || plugin.manifest.pluginApi !== 2) {
+      continue
+    }
+    const provenance = await readPluginInstallProvenance(
+      dirname(plugin.rootDir),
+      plugin.contentHash!
+    )
+    if (
+      !provenance ||
+      provenance.pluginKey !== plugin.pluginKey ||
+      provenance.contentHash !== plugin.contentHash ||
+      pluginInstallTrustError(plugin.pluginKey, provenance.source)
+    ) {
+      discovered[index] = {
+        pluginKey: plugin.pluginKey,
+        rootDir: plugin.rootDir,
+        isDev: false,
+        error: 'invalid install provenance'
       }
+      continue
+    }
+    plugin.dataNamespace = installedNamespace(provenance.source)
+    plugin.tracking = await readTracking(dirname(plugin.rootDir), provenance)
+    discovered[index] = authorizeSource(
+      plugin,
+      plugin.tracking
+        ? trackingOrigin(plugin.tracking, plugin.manifest)
+        : JSON.stringify([provenance.source, plugin.contentHash]),
+      options
+    )
+  }
+  for (const devPath of options.devPluginPaths) {
+    const plugin = await readDevelopmentPlugin(devPath, options)
+    const index = plugin.pluginKey
+      ? discovered.findIndex((p) => p.pluginKey === plugin.pluginKey)
+      : -1
+    if (index >= 0) {
+      if (discovered[index]!.isDev) {
+        discovered.push({
+          rootDir: devPath,
+          isDev: true,
+          error: `duplicate development link for ${plugin.pluginKey}`
+        })
+        continue
+      }
+      discovered.splice(index, 1)
     }
     discovered.push(plugin)
   }

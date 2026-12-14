@@ -13,6 +13,7 @@ on:
       - 'src/main/mercury/**'
       - 'src/main/mercury-supervisor/**'
       - 'src/shared/mercury-profiles.ts'
+      - 'src/shared/mercury-migration.ts'
       - 'src/shared/mercury-runtime.ts'
       - 'src/main/startup/main-process-quit.ts'
       - 'src/main/quirkyd/quirkyd-entry.ts'
@@ -66,7 +67,9 @@ jobs:
             --outputFile.json="$RUNNER_TEMP/mercury-profiles/results.json" \
             src/main/mercury/mercury-profiles-real-gateway.test.ts \
             src/main/mercury/mercury-messages-relay.test.ts \
-            src/main/mercury/mercury-profile-service.test.ts
+            src/main/mercury/mercury-profile-service.test.ts \
+            src/main/mercury/mercury-migration-coordinator.test.ts \
+            src/main/mercury/mercury-rollout-approval.test.ts
 
       - name: Require every real-owner case to have run and passed
         if: always()

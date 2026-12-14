@@ -5,7 +5,11 @@ import { workstreamBranchBase, workstreamSlug } from '../../shared/fork-workstre
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { OneOffRunErrorCode } from '../../shared/fork-workstreams/one-off-run-contract'
 import type { StableErrorCode } from '../../shared/public-rpc/error-contract'
-import type { PipelineRun } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  PipelineDefinition,
+  PipelineRun
+} from '../../shared/fork-workstreams/workstream-pipeline-types'
+import type { WorkflowOrigin } from '../../shared/issues/workflows/workflow-run-types'
 import type {
   OneOffOutcome,
   OneOffRunInfo,
@@ -19,11 +23,14 @@ import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import { workstreamError } from './workstream-escalation-port'
 import {
   createWorkstreamFolder,
+  ensureWorkstreamFolder,
+  planWorkstreamFolder,
   readWorkstreamDoc,
   seedWorkstreamDocs,
   workstreamsRootForWorkspaceDir,
   type TrackerBriefDetails
 } from './workstream-folder'
+import type { ProvisioningEntry } from './workstream-provisioning-journal'
 import type { WorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
@@ -41,6 +48,10 @@ export type OneOffCreateInput = {
   orchestratorAgent: string
   orchestratorModel: string | null
   startedBy: OneOffStarter
+  /** A workflow step's identity; a second create with the same step key returns the first run. */
+  origin?: WorkflowOrigin
+  /** Applied in place of the library's pipeline, so later library edits cannot change the launch. */
+  pinnedDefinition?: PipelineDefinition
 }
 
 export type AttachSingleMember = (
@@ -59,6 +70,10 @@ export type ProvisionRecordArgs = {
   anchorRepoId: string | null
   liaisonEnabled: boolean
   oneOff: OneOffRunInfo | null
+  origin?: WorkflowOrigin
+  workerBase?: Workstream['workerBase']
+  /** The identity a workflow-origin create chose first; effects are looked up by it before they are made. */
+  journaled?: ProvisioningEntry
 }
 
 export type ProvisionedRecord = {
@@ -74,6 +89,12 @@ export type OneOffCreateDeps = RecordCreationDeps & {
   hooks: WorkstreamLifecyclePipelineHooks | undefined
   attachMember: AttachSingleMember | undefined
   launchOrchestrator: (id: string, mode: 'fresh' | 'reopen', brief: string) => Promise<void>
+  /** Finishes a half-made record in place; the create lock is already held. */
+  resumeCreate: (
+    id: string,
+    pinned: PipelineDefinition | undefined,
+    options: { attempt?: number; pipelineId?: string }
+  ) => Promise<Workstream>
 }
 
 const STABLE_CODE_FOR_ONE_OFF_ERROR = {
@@ -111,10 +132,31 @@ export function findActiveOneOff(
   )
 }
 
+/** The record with the highest attempt for a workflow step key, archived ones included. */
+export function findRecordByOrigin(
+  records: readonly Workstream[],
+  stepKey: string
+): Workstream | null {
+  let best: Workstream | null = null
+  for (const record of records) {
+    if (record.origin?.stepKey !== stepKey) {
+      continue
+    }
+    const better =
+      best === null ||
+      record.origin.attempt > (best.origin?.attempt ?? 0) ||
+      (record.origin.attempt === (best.origin?.attempt ?? 0) && record.createdAt > best.createdAt)
+    if (better) {
+      best = record
+    }
+  }
+  return best
+}
+
 const DRAFT_PR_URL = /\((https?:\/\/[^)\s]+)\)/
 
 /** The draft PR URL the run's draft-pr gate recorded, or null when no such gate passed. */
-function draftPrUrlOf(run: PipelineRun | undefined): string | null {
+export function draftPrUrlOf(run: PipelineRun | undefined): string | null {
   let url: string | null = null
   for (const stage of run?.definition.stages ?? []) {
     if (stage.gate.kind !== 'evidence' || stage.gate.check !== 'draft-pr-open') {
@@ -148,6 +190,24 @@ export async function createOneOffRun(
   if (!attachMember) {
     throw new Error('one_off_attach_unavailable')
   }
+  const { origin } = input
+  const earlier = origin
+    ? findRecordByOrigin(
+        book.all().filter((record) => record.oneOff),
+        origin.stepKey
+      )
+    : null
+  if (origin && earlier) {
+    if (earlier.archivedAt === null) {
+      return deps.resumeCreate(earlier.id, input.pinnedDefinition, {
+        attempt: origin.attempt,
+        pipelineId: input.pipelineId
+      })
+    }
+    if ((earlier.origin?.attempt ?? 0) >= origin.attempt) {
+      return structuredClone(earlier)
+    }
+  }
   const target = { hostId: input.hostId, workspaceKey: input.workspaceKey }
   const active = findActiveOneOff(book.all(), target)
   if (active) {
@@ -165,7 +225,7 @@ export async function createOneOffRun(
       { workstreamId: holder.id }
     )
   }
-  await hooks?.validatePipelineBeforeCreate?.(input.pipelineId)
+  await hooks?.validatePipelineBeforeCreate?.(input.pipelineId, input.pinnedDefinition)
 
   const tracker = input.tracker
   const trackerDetails = tracker ? await ports.fetchTracker(tracker) : null
@@ -177,14 +237,25 @@ export async function createOneOffRun(
       ? { ...trackerDetails, ...(description ? { description } : {}) }
       : null
 
+  const name = `${input.workspaceLabel} · ${input.pipelineName}`
+  const journaled = origin
+    ? await beginProvisioning(deps, origin, {
+        name,
+        trackerKey: tracker?.key,
+        workspaceKey: input.workspaceKey,
+        orchestratorAgent: input.orchestratorAgent
+      })
+    : undefined
   const { id, folder, homeWorkspaceId } = await provisionRecord(deps, {
-    name: `${input.workspaceLabel} · ${input.pipelineName}`,
+    name,
     tracker,
     details,
     orchestratorAgent: input.orchestratorAgent,
     orchestratorModel: input.orchestratorModel,
     anchorRepoId: null,
     liaisonEnabled: false,
+    ...(origin ? { origin } : {}),
+    ...(journaled ? { journaled } : {}),
     oneOff: {
       workspaceKey: input.workspaceKey,
       hostId: input.hostId,
@@ -199,9 +270,16 @@ export async function createOneOffRun(
   try {
     // stage launch resolves its member, so the member must be attached before the pipeline opens
     await attachMember(id, target, 'user')
-    await hooks?.onPipelineApplyOnCreate?.(id, input.pipelineId, input.startStageId)
+    await hooks?.onPipelineApplyOnCreate?.(
+      id,
+      input.pipelineId,
+      input.startStageId,
+      input.pinnedDefinition
+    )
   } catch (error) {
-    await rollbackCreatedWorkstream(deps, id, folder.folderPath, homeWorkspaceId, hooks)
+    if (!origin) {
+      await rollbackCreatedWorkstream(deps, id, folder.folderPath, homeWorkspaceId, hooks)
+    }
     throw error
   }
   const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
@@ -219,43 +297,105 @@ export async function createOneOffRun(
     }
   })
   if (launchFailure !== null) {
+    if (origin) {
+      // a stopped result does not show that no session began, so recovery asks before it launches again
+      throw new Error(launchFailure)
+    }
     await rollbackCreatedWorkstream(deps, id, folder.folderPath, homeWorkspaceId, hooks)
     throw oneOffError('one_off_orchestrator_unavailable', launchFailure)
   }
   return structuredClone(book.require(id))
 }
 
-/** Creates the folder, docs, home workspace and the persisted record; undoes its own partial work on failure. */
+/**
+ * Chooses and persists the identity a workflow-origin create will use, or returns the one an
+ * earlier attempt of the same step key already chose.
+ */
+export async function beginProvisioning(
+  { book, ports }: RecordCreationDeps,
+  origin: WorkflowOrigin,
+  subject: {
+    name: string
+    trackerKey: string | undefined
+    workspaceKey: string | null
+    orchestratorAgent: string
+  }
+): Promise<ProvisioningEntry> {
+  const existing = book.journal.find(origin.stepKey)
+  if (existing) {
+    return existing
+  }
+  const taken = new Set([
+    ...book.all().map((record) => record.slug),
+    ...book.journal.list().map((entry) => entry.slug)
+  ])
+  const folder = await planWorkstreamFolder({
+    workspaceDir: ports.workspaceDir(),
+    slug: workstreamSlug(subject.name, subject.trackerKey),
+    takenSlugs: taken
+  })
+  const entry: ProvisioningEntry = {
+    stepKey: origin.stepKey,
+    attempt: origin.attempt,
+    workstreamId: createWorkstreamId(book.now().getTime()),
+    slug: folder.slug,
+    folderPath: folder.folderPath,
+    orchestratorSessionId: ports.mintOrchestratorSessionId(subject.orchestratorAgent),
+    createdAt: book.now().toISOString(),
+    name: subject.name,
+    workspaceKey: subject.workspaceKey
+  }
+  await book.journal.begin(entry)
+  return entry
+}
+
+/**
+ * Creates the folder, docs, home workspace and the persisted record. A create without an identity
+ * undoes its own partial work on failure; one with a journaled identity leaves what exists, finds
+ * each effect by that identity on the next call, and never removes anything it cannot prove unused.
+ */
 export async function provisionRecord(
   { book, ports }: RecordCreationDeps,
   args: ProvisionRecordArgs
 ): Promise<ProvisionedRecord> {
-  const { name, tracker, details } = args
-  const folder = await createWorkstreamFolder({
-    workspaceDir: ports.workspaceDir(),
-    slug: workstreamSlug(name, tracker?.key),
-    takenSlugs: new Set(book.all().map((record) => record.slug))
-  })
+  const { name, tracker, details, journaled } = args
+  let folder: { slug: string; folderPath: string }
+  if (journaled) {
+    await ensureWorkstreamFolder(journaled.folderPath)
+    folder = { slug: journaled.slug, folderPath: journaled.folderPath }
+  } else {
+    folder = await createWorkstreamFolder({
+      workspaceDir: ports.workspaceDir(),
+      slug: workstreamSlug(name, tracker?.key),
+      takenSlugs: new Set(book.all().map((record) => record.slug))
+    })
+  }
   let homeWorkspaceId: string | null = null
   try {
     await seedWorkstreamDocs({ folderPath: folder.folderPath, name, tracker, details })
     const projectGroupId = await ports.ensureProjectGroup(
       workstreamsRootForWorkspaceDir(ports.workspaceDir())
     )
-    const home = await ports.createFolderWorkspace({
-      projectGroupId,
-      name,
-      folderPath: folder.folderPath
-    })
+    const found = journaled ? await ports.findFolderWorkspaceByPath?.(folder.folderPath) : null
+    const home =
+      found ??
+      (await ports.createFolderWorkspace({
+        projectGroupId,
+        name,
+        folderPath: folder.folderPath
+      }))
     homeWorkspaceId = home.id
 
-    const id = createWorkstreamId(book.now().getTime())
-    const sessionId = ports.mintOrchestratorSessionId(args.orchestratorAgent)
-    const runId = ports.createRun({
-      objective: `Workstream ${name}`,
-      coordinatorSessionId: sessionId,
-      workstreamId: id
-    })
+    const id = journaled?.workstreamId ?? createWorkstreamId(book.now().getTime())
+    const sessionId =
+      journaled?.orchestratorSessionId ?? ports.mintOrchestratorSessionId(args.orchestratorAgent)
+    const runId =
+      (journaled ? ports.findRunByWorkstreamId?.(id) : null) ??
+      ports.createRun({
+        objective: `Workstream ${name}`,
+        coordinatorSessionId: sessionId,
+        workstreamId: id
+      })
     const at = book.now().toISOString()
     const launchOverrides = normalizeAutomationLaunchOverrides(args.orchestratorLaunchOverrides)
     const record: Workstream = {
@@ -291,13 +431,20 @@ export async function provisionRecord(
       activity: [],
       anchorRepoId: args.anchorRepoId,
       authorshipTrackedSince: at,
-      ...(args.oneOff ? { oneOff: args.oneOff } : {})
+      ...(args.oneOff ? { oneOff: args.oneOff } : {}),
+      ...(args.origin ? { origin: args.origin } : {}),
+      ...(args.workerBase ? { workerBase: args.workerBase } : {})
     }
     // persisted before the launch so a failed launch never loses the record
     await book.insert(record)
+    if (journaled) {
+      await book.journal.finish(journaled.stepKey)
+    }
     return { id, folder, homeWorkspaceId: home.id }
   } catch (error) {
-    await discardPartialCreate(ports, folder.folderPath, homeWorkspaceId)
+    if (!journaled) {
+      await discardPartialCreate(ports, folder.folderPath, homeWorkspaceId)
+    }
     throw error
   }
 }

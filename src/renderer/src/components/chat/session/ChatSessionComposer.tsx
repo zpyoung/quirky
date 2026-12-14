@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/components/ui/button'
 import { AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
-import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
+import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import { isAgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
@@ -41,7 +41,7 @@ import { consultSendRoute } from '../../../../../shared/consult/consult-send-rou
 import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
 import { useBotComposerPermissionLabel } from './use-bot-composer-permission-label'
 import {
-  brainstormIdeaFrom,
+  workflowRequest,
   composerCommandsFor,
   type ComposerCommand
 } from '../composer/composer-commands'
@@ -185,9 +185,11 @@ export type ChatSessionComposerProps = {
   onStop: (() => void) | undefined
   notices: readonly NativeChatComposerNotice[]
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void
-  /** Starts a brainstorm from an idea. `awaitingIdea` is a New brainstorm chat whose first message
-   *  is that idea. */
-  brainstorm?: { awaitingIdea: boolean; start: (idea: string) => Promise<boolean> }
+  workflow?: {
+    pendingCommand?: string
+    commands: { title: string; slashCommand: string }[]
+    start: (idea: string) => Promise<boolean>
+  }
   /** The avatar's chat: a send never steers the running turn, the engine never switches, no model
    *  or permission picker shows, and each message carries the prefix taken at send time. */
   avatar?: { takeMessagePrefix: () => string | null }
@@ -226,7 +228,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       onStop,
       notices,
       onError,
-      brainstorm,
+      workflow,
       avatar,
       consult,
       fork,
@@ -277,9 +279,9 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
     const runtimeEnvironmentId = target.kind === 'local' ? null : (target.environmentId ?? null)
     const fixedPermissionLabel = useBotComposerPermissionLabel(worktreeId, runtimeEnvironmentId)
 
-    const hostServesBrainstorm = useStructuredAgentSessionHostCapability(
+    const hostServesWorkflow = useStructuredAgentSessionHostCapability(
       target,
-      AGENT_SESSION_BRAINSTORM_CAPABILITY
+      CHAT_WORKFLOW_CAPABILITY
     )
     const hostSharesSkills = useStructuredAgentSessionHostCapability(
       target,
@@ -291,7 +293,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         composerCommandsFor({
           conversationCommands: controller.conversationCommands,
           sessionCommands: controller.sessionCommands,
-          brainstorm: hostServesBrainstorm,
+          workflows: hostServesWorkflow ? workflow?.commands : undefined,
           sharedSkills: hostSharesSkills,
           consult: consultServed
         }),
@@ -299,7 +301,8 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         consultServed,
         controller.conversationCommands,
         controller.sessionCommands,
-        hostServesBrainstorm,
+        hostServesWorkflow,
+        workflow?.commands,
         hostSharesSkills
       ]
     )
@@ -384,11 +387,11 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       onError(null)
       const onAdmitted = options?.dictated ? spokenReplies.track : undefined
       const idea =
-        brainstorm && hostServesBrainstorm && attachments.length === 0
-          ? brainstormIdeaFrom(text, brainstorm.awaitingIdea)
+        workflow && hostServesWorkflow && attachments.length === 0
+          ? workflowRequest(text, workflow.commands, workflow.pendingCommand)
           : null
-      if (brainstorm && idea !== null) {
-        return brainstorm.start(idea)
+      if (workflow && idea !== null) {
+        return workflow.start(idea)
       }
       const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null
       if (consult && route) {

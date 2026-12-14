@@ -22,7 +22,7 @@ export const TURN_COMPLETION_FEED_METHOD = 'agentSession.subscribeTurnCompletion
  *  error, which is why `result` is declared per method rather than inferred from
  *  "did not say method_not_found". `result` is omitted only where the method
  *  legitimately answers with no reply at all. */
-// The in-chat agent verbs (`quirky view`, `quirky brainstorm`) answer only the chat they run in.
+// The in-chat agent verbs (`quirky view`, `quirky plugin chat`) answer only the chat they run in.
 const IN_CHAT_ONLY = 'acts only on the chat it runs in'
 // `quirky consult` answers a chat's own shell; the owner's consult writes refuse an agent client.
 const CONSULT_IN_CHAT_ONLY = 'quirky consult runs inside a Quirky chat'
@@ -279,72 +279,11 @@ export const STRUCTURED_CALLS: {
   { method: 'agentSession.view.patch', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.close', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.get', hostMethod: null, refusal: IN_CHAT_ONLY },
-  { method: 'agentSession.brainstorm.step', hostMethod: null, refusal: IN_CHAT_ONLY },
-  { method: 'agentSession.brainstorm.status', hostMethod: null, refusal: IN_CHAT_ONLY },
-  { method: 'agentSession.brainstorm.decide', hostMethod: null, refusal: IN_CHAT_ONLY },
-  { method: 'agentSession.brainstorm.reply', hostMethod: null, refusal: IN_CHAT_ONLY },
-  { method: 'agentSession.brainstorm.mock', hostMethod: null, refusal: IN_CHAT_ONLY },
-  { method: 'agentSession.brainstorm.spec', hostMethod: null, refusal: IN_CHAT_ONLY },
-  {
-    method: 'agentSession.brainstorm.start',
-    hostMethod: 'brainstormStart',
-    result: { brainstormId: 'brainstorm-1' }
-  },
-  {
-    method: 'agentSession.brainstorm.submit',
-    hostMethod: 'brainstormOwnerAction',
-    result: { ok: true }
-  },
-  {
-    method: 'agentSession.brainstorm.draft',
-    hostMethod: 'brainstormOwnerAction',
-    result: { ok: true }
-  },
-  {
-    method: 'agentSession.brainstorm.change',
-    hostMethod: 'brainstormOwnerAction',
-    result: { ok: true }
-  },
-  {
-    method: 'agentSession.brainstorm.confirmEdit',
-    hostMethod: 'brainstormOwnerAction',
-    result: { ok: true }
-  },
-  {
-    method: 'agentSession.brainstorm.continue',
-    hostMethod: 'brainstormOwnerAction',
-    result: { ok: true }
-  },
-  {
-    method: 'agentSession.brainstorm.remind',
-    hostMethod: 'brainstormOwnerAction',
-    result: { ok: true }
-  },
-  {
-    method: 'agentSession.brainstorm.comment',
-    hostMethod: 'brainstormOwnerAction',
-    result: { threadId: '' }
-  },
-  {
-    method: 'agentSession.brainstorm.resume',
-    hostMethod: 'brainstormOwnerAction',
-    result: { sessionId: SESSION }
-  },
-  {
-    method: 'agentSession.brainstorm.readMock',
-    hostMethod: 'brainstormReadMock',
-    result: { html: '<p>mock</p>', screens: [] }
-  },
-  {
-    method: 'agentSession.brainstorm.readSpec',
-    hostMethod: 'brainstormReadSpec',
-    result: { markdown: '# Spec', path: 'spec.md' }
-  },
-  {
-    method: 'agentSession.brainstorm.readDraft',
-    hostMethod: 'brainstormReadDraft',
-    result: { draft: null }
-  },
+  { method: 'agentSession.workflow.act', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
+  { method: 'agentSession.workflow.artifact', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
+  { method: 'agentSession.workflow.exit', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
+  { method: 'agentSession.workflow.read', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
+  { method: 'agentSession.workflow.tool', hostMethod: null, refusal: IN_CHAT_ONLY },
   ...['start', 'wait', 'openPoint', 'stopPeer', 'roster'].map((name) => ({
     method: `agentSession.consult.${name}`,
     hostMethod: null,

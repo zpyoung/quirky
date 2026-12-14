@@ -35,6 +35,9 @@ jobs:
               ['preflight-cli', 'preflight-cli-platforms.yml'],
               ['macos-updater', 'macos-updater-tests.yml'],
               ['macos-packaged-startup', 'macos-packaged-startup.yml'],
+              ['plugin-pilots', 'plugin-pilots.yml'],
+              ['plugin-kit', 'plugin-kit.yml'],
+              ['workflow-release', 'chat-workflow-proof.yml'],
               ['preflight-comparison', 'preflight-benchmark.yml'],
               ['zcode-transcript-contract', 'zcode-transcript-contract.yml'],
               ['docs-pr', 'docs.yml'],
@@ -50,12 +53,13 @@ jobs:
               ['mercury-runtime-release', 'mercury-runtime-release.yml'],
               ['mercury-real-owner', 'mercury-real-owner.yml'],
               ['mercury-real-owner-rebuild', 'mercury-real-owner-rebuild.yml'],
-              ['mercury-signed-install', 'mercury-signed-install.yml'],
               ['mercury-sessions', 'mercury-sessions.yml'],
               ['mercury-profiles', 'mercury-profiles.yml'],
               ['mercury-tools', 'mercury-tools.yml'],
               ['mercury-learning', 'mercury-learning.yml'],
-              ['mobile-native-render-check', 'mobile-native-render-check.yml']
+              ['mobile-native-render-check', 'mobile-native-render-check.yml'],
+              ['mercury-signed-install', 'mercury-signed-install.yml'],
+              ['mercury-signed-gate-rehearsal', 'mercury-signed-gate-rehearsal.yml']
             ]
             // A schedule runs trusted default-branch code; never read PR code or artifacts.
             const repo = context.repo

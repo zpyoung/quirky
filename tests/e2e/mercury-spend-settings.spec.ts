@@ -22,7 +22,7 @@ test.describe('Mercury spending settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('sets a shared limit, asks before raising it, and keeps unattended work off', async ({
+  test('sets a shared limit, asks before raising it, and lets no profile spend without Mercury', async ({
     quirkyPage
   }, testInfo) => {
     await quirkyPage.evaluate(() => {
@@ -37,19 +37,17 @@ test.describe('Mercury spending settings', () => {
     const profile = quirkyPage.getByTestId('mercury-profile-avatar')
     await profile.scrollIntoViewIfNeeded()
     await expect(profile).toBeVisible({ timeout: 15_000 })
-    await quirkyPage.locator('#avatar-engine').click()
-    await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-    await quirkyPage
-      .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-      .getByRole('button', { name: 'Switch to Mercury' })
-      .click()
-
-    // no owner has connected, so nothing may spend on the profile's key and unattended work stays off
-    const own = profile.locator('[data-testid^="mercury-spend-"]').first()
-    await expect(own.getByTestId('mercury-spend-mode')).toContainText('may spend on your key yet', {
-      timeout: 15_000
-    })
-    await expect(own.getByRole('switch', { name: 'Allow work you didn’t send' })).toBeDisabled()
+    // the Linux runner can't run the pinned release and no approval names it, so the avatar stays
+    // on Claude with no spend of its own
+    const engine = quirkyPage.locator('#avatar-engine')
+    await engine.click()
+    await expect(quirkyPage.getByRole('option', { name: 'Mercury (preview)' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    await quirkyPage.keyboard.press('Escape')
+    await expect(engine).toContainText('Claude')
+    await expect(profile.locator('[data-testid^="mercury-spend-"]')).toHaveCount(0)
 
     const shared = quirkyPage.getByTestId('mercury-spend-shared')
     await shared.scrollIntoViewIfNeeded()

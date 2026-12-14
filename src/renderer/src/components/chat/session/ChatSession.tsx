@@ -48,13 +48,10 @@ import { PeerSessionFooter } from '../consult/PeerSessionFooter'
 import { useConsult } from '../consult/use-consult'
 import { useConsultTurnEnv } from '../consult/use-consult-turn-env'
 import { usePeerSession } from '../consult/use-peer-session'
-import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
-import { BrainstormPanel } from '../brainstorm/BrainstormPanel'
-import { BrainstormSpecReviewView } from '../brainstorm/BrainstormSpecReviewView'
-import { BrainstormUxReviewView } from '../brainstorm/BrainstormUxReviewView'
-import { useBrainstormPending } from '../brainstorm/brainstorm-pending-launches'
-import { useBrainstorm } from '../brainstorm/use-brainstorm'
-import { useChatBrainstormStart } from '../brainstorm/use-chat-brainstorm-start'
+import { WorkflowPanel } from '../workflows/WorkflowControls'
+import { useWorkflowPending } from '../workflows/workflow-pending-launches'
+import { useWorkflow } from '../workflows/use-workflow'
+import { useChatWorkflowStart } from '../workflows/use-chat-workflow-start'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
@@ -104,9 +101,7 @@ export type AvatarChatMount = {
 type OpenPanel =
   | { kind: 'plan'; version: number }
   | { kind: 'visual'; viewId: string }
-  | { kind: 'brainstorm' }
-
-type BrainstormReview = { kind: 'ux' | 'spec'; stepId: string }
+  | { kind: 'workflow' }
 
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
 
@@ -356,7 +351,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const closePanel = useCallback(() => setPanel(null), [])
   const onOpenPlan = useCallback((version: number) => setPanel({ kind: 'plan', version }), [])
   const onOpenVisual = useCallback((viewId: string) => setPanel({ kind: 'visual', viewId }), [])
-  const onOpenBrainstormPanel = useCallback(() => setPanel({ kind: 'brainstorm' }), [])
+  const onOpenWorkflowPanel = useCallback(() => setPanel({ kind: 'workflow' }), [])
   const journalItems = useMemo(() => [...controller.journalItems], [controller.journalItems])
   const markdown = useChatMarkdownWiring(tabId)
   const imageRuntimeContext = useNativeChatImageRuntimeContext(tabId)
@@ -406,63 +401,26 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     onForked
   })
 
-  const onBrainstormResumedElsewhere = useCallback(
-    (resumedSessionId: string, resumedAgent: string) => {
-      if (ownerWorktreeId === null || !isTuiAgent(resumedAgent)) {
-        return
-      }
-      openStructuredAgentSessionProvisionalTab({
-        worktreeId: ownerWorktreeId,
-        executionHostId: executionHostIdForStructuredTarget(target),
-        sessionId: resumedSessionId,
-        agent: resumedAgent,
-        afterTabId: tabId
-      })
-    },
-    [ownerWorktreeId, tabId, target]
-  )
-  const brainstormBase = useBrainstorm({
-    sessionId,
-    target,
-    agent,
-    journalItems: controller.journalItems,
-    fence: controller.fence,
-    agentLabel,
-    onResumedInNewChat: onBrainstormResumedElsewhere
-  })
-  const [review, setReview] = useState<BrainstormReview | null>(null)
-  const brainstorm = useMemo(
-    () => ({
-      ...brainstormBase,
-      openUxReview: (stepId: string) => setReview({ kind: 'ux', stepId }),
-      openSpecReview: (stepId: string) => setReview({ kind: 'spec', stepId })
-    }),
-    [brainstormBase]
-  )
-  const brainstormState = brainstorm.state
-  const brainstormAwaitsIdea = useBrainstormPending([tabId, sessionId]) && brainstormState === null
+  const pendingCommand = useWorkflowPending([tabId, sessionId])
+  const workflow = useWorkflow({ target, sessionId, fence: controller.fence, journalItems })
+  const workflowState = workflow.state
+  const workflowAwaitsIdea = Boolean(pendingCommand && !workflowState)
   const continuation =
-    !avatar && !brainstormAwaitsIdea && !hostOutage ? controller.usageLimitContinuation : null
-  const startBrainstorm = useChatBrainstormStart({
+    !avatar && !workflowAwaitsIdea && !hostOutage ? controller.usageLimitContinuation : null
+  const startWorkflow = useChatWorkflowStart({
     tabId,
     sessionId,
     worktreeId: ownerWorktreeId,
     fence: controller.fence,
     launch: provisionalLaunch,
-    start: brainstormBase.actions.start
+    start: workflow.start
   })
-  const brainstormKey = brainstormState?.brainstormId ?? (brainstormAwaitsIdea ? 'pending' : null)
+  const workflowKey = workflow.snapshot?.instanceId ?? (workflowAwaitsIdea ? 'pending' : null)
   const [panelOpenedFor, setPanelOpenedFor] = useState<string | null>(null)
-  if (brainstormKey !== null && panelOpenedFor !== brainstormKey) {
-    setPanelOpenedFor(brainstormKey)
-    setPanel({ kind: 'brainstorm' })
+  if (workflowKey !== null && panelOpenedFor !== workflowKey) {
+    setPanelOpenedFor(workflowKey)
+    setPanel({ kind: 'workflow' })
   }
-  const activeReview =
-    review !== null && brainstorm.steps.some((entry) => entry.body.stepId === review.stepId)
-      ? review
-      : null
-  const closeReview = useCallback(() => setReview(null), [])
-
   const planPanel =
     panel?.kind === 'plan' ? (
       <PlanPanel
@@ -490,15 +448,8 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
       />
     ) : undefined
 
-  const brainstormPanel =
-    panel?.kind === 'brainstorm' ? <BrainstormPanel onClose={closePanel} /> : undefined
-  const reviewView =
-    activeReview === null || brainstormState === null ? undefined : activeReview.kind === 'ux' ? (
-      <BrainstormUxReviewView stepId={activeReview.stepId} onClose={closeReview} />
-    ) : (
-      <BrainstormSpecReviewView stepId={activeReview.stepId} onClose={closeReview} />
-    )
-
+  const workflowPanel =
+    panel?.kind === 'workflow' ? <WorkflowPanel onClose={closePanel} /> : undefined
   return (
     <div
       ref={rootRef}
@@ -523,16 +474,15 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           onOpenVisual={onOpenVisual}
           onForked={onForked}
           {...(avatar ? {} : { fork })}
-          {...(composerReady && !avatar && !brainstormAwaitsIdea ? { onReply: startReply } : {})}
+          {...(composerReady && !avatar && !workflowAwaitsIdea ? { onReply: startReply } : {})}
           workspaceRoot={imageRuntimeContext?.worktreePath ?? null}
           worktreeId={ownerWorktreeId}
           {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
           planPanel={planPanel}
           visualPanel={visualPanel}
-          brainstorm={brainstorm}
-          brainstormPanel={brainstormPanel}
-          reviewView={reviewView}
-          onOpenBrainstormPanel={onOpenBrainstormPanel}
+          workflow={workflow}
+          workflowPanel={workflowPanel}
+          onOpenWorkflowPanel={onOpenWorkflowPanel}
           {...(avatar
             ? {
                 header: avatar.header,
@@ -540,13 +490,10 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                 emptyState: avatar.emptyState
               }
             : {})}
-          {...(brainstormAwaitsIdea
+          {...(workflowAwaitsIdea
             ? {
-                emptyState: <BrainstormEmptyState />,
-                headerTitle: translate(
-                  'components.chat.brainstorm.newBrainstormTitle',
-                  'New brainstorm'
-                )
+                headerTitle: workflow.routes.find((r) => r.workflow.slashCommand === pendingCommand)
+                  ?.workflow.title
               }
             : {})}
           backgroundTasks={
@@ -615,7 +562,11 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                     ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
                     : {
                         fork,
-                        brainstorm: { awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm },
+                        workflow: {
+                          pendingCommand,
+                          commands: workflow.commands,
+                          start: startWorkflow
+                        },
                         consult
                       })}
                 />

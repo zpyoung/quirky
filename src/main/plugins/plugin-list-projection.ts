@@ -1,3 +1,4 @@
+import type { PluginSlot } from '../../shared/plugins/plugin-manifest'
 import {
   PLUGIN_CAPABILITY_DESCRIPTIONS,
   type PluginCapabilityKind
@@ -38,6 +39,7 @@ export function setPluginConsentSnapshotReader(
  */
 
 export type PluginListPanelEntry = {
+  clientApi?: 1
   id: string
   title: string
   icon?: string
@@ -80,7 +82,19 @@ export type PluginListEntry = {
   status: PluginListStatus
   needsReconsent: boolean
   error?: string
+  pluginApi?: 1 | 2
+  mobileReadable?: boolean
   isDev: boolean
+  generation?: string
+  previousRevision?: string
+  paused?: boolean
+  developmentFolder?: string
+  slots?: PluginSlot[]
+  projectId?: string
+  tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
+  failedRevision?: string
+  reloadError?: string
+  revision?: string
   official: boolean
   bundled: boolean
   capabilities: { kind: PluginCapabilityKind; description: string }[]
@@ -140,7 +154,8 @@ function projectServices(
 
 export async function buildPluginList(
   service: PluginService,
-  lock: PluginLockfile
+  lock: PluginLockfile,
+  localSettings = false
 ): Promise<PluginListEntry[]> {
   const consents = {
     pluginConsents: service.options.getPluginConsents(),
@@ -213,24 +228,50 @@ export async function buildPluginList(
       return {
         pluginKey: plugin.pluginKey,
         consentFingerprint: plugin.consentFingerprint,
-        consentSnapshot: consentSnapshots[plugin.pluginKey] ?? null,
+        consentSnapshot: consentSnapshots[plugin.grantKey ?? plugin.pluginKey] ?? null,
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         publisher: plugin.manifest.publisher,
         ...(plugin.manifest.description ? { description: plugin.manifest.description } : {}),
         status,
-        needsReconsent: needsReconsent(plugin.pluginKey, plugin.consentFingerprint, consents),
+        needsReconsent: needsReconsent(
+          plugin.grantKey ?? plugin.pluginKey,
+          plugin.consentFingerprint,
+          consents
+        ),
         ...(status === 'errored'
           ? { error: activationError ?? 'plugin worker crashed repeatedly' }
           : {}),
         isDev: plugin.isDev,
+        ...(plugin.manifest.pluginApi === 2
+          ? {
+              pluginApi: plugin.manifest.pluginApi,
+              mobileReadable: !!plugin.manifest.contributes.panelCommands?.some(
+                (c) => c.access === 'read'
+              )
+            }
+          : {}),
+        revision: plugin.revision,
+        previousRevision: plugin.previousRevision,
+        paused: plugin.paused,
+        ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
+        slots: plugin.manifest.contributes.slots,
+        projectId: plugin.projectId,
+        tracking: plugin.tracking,
+        failedRevision: plugin.failedRevision,
+        reloadError: plugin.reloadError,
+        generation: activation === 'approved' ? plugin.generation : undefined,
         official,
         bundled,
         capabilities: plugin.manifest.capabilities.map((capability) => ({
           kind: capability.kind,
-          description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
+          description:
+            plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
+              ? 'Receive changes to pipeline runs for the approved project'
+              : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({
+          ...(panel.clientApi ? { clientApi: panel.clientApi } : {}),
           id: panel.id,
           title: panel.title,
           ...(panel.icon ? { icon: panel.icon } : {}),

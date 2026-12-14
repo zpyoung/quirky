@@ -1,7 +1,13 @@
+import type { RunSessionTarget } from '../../shared/plugins/plugin-host-api'
+import { workflowMethods } from '../../shared/plugins/plugin-workflows'
+import type { PluginPipelineRuns } from './plugin-pipeline-runs'
 import {
   browserFocusTabParams,
   browserOpenTabParams,
   commandsInvokeParams,
+  runListParams,
+  runGetParams,
+  runSessionParams,
   getPluginHostMethodSpec,
   panelsOpenParams,
   panelsPublishParams,
@@ -32,6 +38,9 @@ export type PluginHostRuntimeServices = Omit<
 /** Structural service surface the facade delegates to. Desktop main binds it
  *  over runtime services; relay policy and conformance tests bind fakes. */
 export type PluginHostServices = {
+  workflow?: (method: string, input: unknown) => Promise<unknown>
+  pipelineRuns?: PluginPipelineRuns
+  resolveSession?: (runId: string, sessionId: string) => Promise<RunSessionTarget | null>
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<{ id: string }[]>
   setProjectHidden?(projectId: string, hidden: boolean): Promise<{ hidden: boolean }>
@@ -125,6 +134,34 @@ function definePluginMethod(
 }
 
 const HANDLERS = new Map<string, BoundPluginHostMethod>([
+  ...workflowMethods.map((entry) =>
+    definePluginMethod(entry.name, async (params, { services }) => {
+      if (!services.workflow) {
+        throw new PluginHostServiceError('unavailable', 'Workflow unavailable')
+      }
+      return services.workflow(entry.name, params)
+    })
+  ),
+  definePluginMethod('pipelines.runs.session', async (params, { services }) => {
+    const { runId, sessionId } = runSessionParams.parse(params)
+    const resolved = await services.resolveSession?.(runId, sessionId)
+    if (!resolved) {
+      throw new PluginHostServiceError('unavailable', 'Session unavailable')
+    }
+    return resolved
+  }),
+  definePluginMethod('pipelines.runs.list', async (params, { services }) => {
+    if (!services.pipelineRuns) {
+      throw new PluginHostServiceError('unavailable', 'no approved project')
+    }
+    return services.pipelineRuns.list(runListParams.parse(params))
+  }),
+  definePluginMethod('pipelines.runs.get', async (params, { services }) => {
+    if (!services.pipelineRuns) {
+      throw new PluginHostServiceError('unavailable', 'no approved project')
+    }
+    return services.pipelineRuns.get(runGetParams.parse(params))
+  }),
   definePluginMethod('workspace.readContext', async (_params, { services }) => {
     const context = await services.resolveActiveWorktreeContext()
     if (!context) {

@@ -35,6 +35,7 @@ import {
   avatarChatAgent,
   avatarSessionEngine,
   planAvatarStart,
+  switchAvatarEngineWhenIdle,
   withEngineSession
 } from './avatar-engine-plan'
 import { AvatarSessionBriefing } from './avatar-session-briefing'
@@ -147,6 +148,12 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
   }
 
+  /** The session the avatar runs now, or the one a start or resume is bringing up; never one it
+   *  replaced. Mercury binds a chat's tools while it opens, before a resume makes it current. */
+  isLiveSession(sessionId: string): boolean {
+    return sessionId === this.currentSessionId() || sessionId === this.launching
+  }
+
   /** The current session, the replacement a resume is launching, or one the avatar replaced. */
   isAvatarSession(sessionId: string): boolean {
     return (
@@ -170,17 +177,24 @@ export class AvatarRuntime implements AvatarSessionPort {
     await this.reconcile(true)
   }
 
-  /** You chose another engine: this chat stays readable as that engine's last one. */
-  async switchEngine(): Promise<void> {
-    await this.serialized(async () => {
-      const { sessionId, engine, status } = this.current
-      if (sessionId && engine && status !== 'down') {
-        this.rememberEngineSession(engine, sessionId)
-        await this.closeSession(sessionId)
-      }
-      this.update({ status: 'down', downReason: 'disabled' })
-    })
-    await this.reconcile(true)
+  /** You chose another engine: `write` records it once no turn runs or waits, and this chat stays
+   *  readable as that engine's last one. False changed nothing; `stopRunning` doesn't wait. */
+  async switchEngineWhenIdle(write: () => void, stopRunning: boolean): Promise<boolean> {
+    const switched = await this.serialized(() =>
+      switchAvatarEngineWhenIdle(this.current, write, stopRunning, {
+        busy: async (id) =>
+          this.turns.current() !== null || this.hostTurns.busy(await this.host(), id),
+        retire: async (engine, id) => {
+          this.rememberEngineSession(engine, id)
+          await this.closeSession(id)
+        },
+        down: () => this.update({ status: 'down', downReason: 'disabled' })
+      })
+    )
+    if (switched) {
+      await this.reconcile(true)
+    }
+    return switched
   }
 
   /**

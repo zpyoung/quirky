@@ -37,6 +37,7 @@ import {
 } from '../mercury-tools/mercury-tool-host'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
+import { bindAvatarEnabledSetting } from './avatar-enabled-setting'
 import { holdForYou } from './avatar-floor-hold'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
@@ -263,10 +264,14 @@ export function startAvatar(
     release: createAvatarPresenceRelease(runtime, userDataPath, getAvatarHold),
     avatarHostId: () => runtime.getRuntimeId()
   })
+  let writeEnabled: ((enabled: boolean) => void) | null = null
   const avatar = new AvatarRuntime({
     settings: () => avatarSettings(store),
     setEnabledSetting: (enabled) => {
-      store.updateSettings({ avatar: { ...avatarSettings(store), enabled } })
+      if (!writeEnabled) {
+        throw new Error('The avatar setting is not ready yet.')
+      }
+      writeEnabled(enabled)
     },
     isDesktopHost: true,
     stores,
@@ -282,8 +287,9 @@ export function startAvatar(
     mercury: avatarMercuryPort()
   })
   bindAvatarMercurySupervision({
-    switchEngine: () => avatar.switchEngine(),
-    currentSessionId: () => avatar.currentSessionId()
+    switchEngineWhenIdle: (write, stopRunning) => avatar.switchEngineWhenIdle(write, stopRunning),
+    currentSessionId: () => avatar.currentSessionId(),
+    isLiveSession: (sessionId) => avatar.isLiveSession(sessionId)
   })
   wake = (batch) => avatar.wake(batch)
   gate = createAvatarAuthority({
@@ -350,16 +356,16 @@ export function startAvatar(
       listProjects: () => runtime.listProjects()
     })
   )
-  store.onSettingsChanged((updates) => {
-    if (updates.avatar !== undefined) {
-      collection.apply(avatarSettings(store).enabled)
+  writeEnabled = bindAvatarEnabledSetting(store, {
+    applied: (enabled) => collection.apply(enabled),
+    reconcile: () => {
       void avatar
         .reconcile()
         .catch((error: unknown) =>
           console.warn('[avatar] could not apply the avatar setting', error)
         )
     }
-  })
+  }).write
   onStructuredAgentSessionHostInstalled(() => avatar.hostInstalled())
   app.once('will-quit', () => {
     setAvatarSessionIdProvider(null)

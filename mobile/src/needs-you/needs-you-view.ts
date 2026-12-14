@@ -44,6 +44,8 @@ export type NeedsYouHostBanner = {
 export type NeedsYouView = {
   /** Counted blocking items and older hosts' asks, oldest first. */
   waiting: readonly NeedsYouRow[]
+  /** Counted issue-workflow approvals, oldest first; they count in `count` but not in `waiting`. */
+  workflowApprovals: readonly NeedsYouItemRow[]
   /** Blocking items the avatar is looking at; shown, never counted. */
   held: readonly NeedsYouItemRow[]
   /** Updates, newest first. */
@@ -59,6 +61,7 @@ export type NeedsYouView = {
 
 export const EMPTY_NEEDS_YOU_VIEW: NeedsYouView = {
   waiting: [],
+  workflowApprovals: [],
   held: [],
   updates: [],
   banners: [],
@@ -66,6 +69,8 @@ export const EMPTY_NEEDS_YOU_VIEW: NeedsYouView = {
   multiHost: false,
   loading: true
 }
+
+const ISSUE_WORKFLOW_SOURCE_KIND = 'issue-workflow'
 
 const PENDING_CONNECTIONS = new Set(['connecting', 'handshaking'])
 
@@ -93,6 +98,7 @@ function waitStartOf(row: NeedsYouRow): number {
  */
 export function buildNeedsYouView(inputs: readonly NeedsYouHostInput[], now: number): NeedsYouView {
   const waiting: NeedsYouRow[] = []
+  const workflowApprovals: NeedsYouItemRow[] = []
   const held: NeedsYouItemRow[] = []
   const updates: NeedsYouItemRow[] = []
   const banners: NeedsYouHostBanner[] = []
@@ -152,7 +158,11 @@ export function buildNeedsYouView(inputs: readonly NeedsYouHostInput[], now: num
       if (item.group === 'update') {
         updates.push(row(item, false))
       } else if (item.counted) {
-        waiting.push(row(item, false))
+        if (item.source.kind === ISSUE_WORKFLOW_SOURCE_KIND) {
+          workflowApprovals.push(row(item, false))
+        } else {
+          waiting.push(row(item, false))
+        }
         countedItems.push(item)
       } else {
         held.push(row(item, false))
@@ -164,10 +174,12 @@ export function buildNeedsYouView(inputs: readonly NeedsYouHostInput[], now: num
   }
 
   waiting.sort((a, b) => waitStartOf(a) - waitStartOf(b))
+  workflowApprovals.sort((a, b) => a.item.waitStartAt - b.item.waitStartAt)
   held.sort((a, b) => a.item.waitStartAt - b.item.waitStartAt)
   updates.sort((a, b) => b.item.updatedAt - a.item.updatedAt)
   return {
     waiting,
+    workflowApprovals,
     held,
     updates,
     banners,

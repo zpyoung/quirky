@@ -9,6 +9,8 @@ import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/exec
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
 import { ORCHESTRATION_CONTRACT_VERSION, RUNTIME_CAPABILITIES } from '../../shared/protocol-version'
+import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
+import { historyDigest } from './pipeline-history-delta'
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import {
@@ -348,6 +350,23 @@ function createWorkstreamPorts(
     removeFolderWorkspace: async (id) => {
       await runtime.deleteFolderWorkspace(id)
     },
+    findFolderWorkspaceByPath: (folderPath) => {
+      const found = runtime.listFolderWorkspaces().find((entry) => entry.folderPath === folderPath)
+      return Promise.resolve(found ? { id: found.id } : null)
+    },
+    findRunByWorkstreamId: (workstreamId) =>
+      runtime
+        .getOrchestrationDb()
+        .listRuns()
+        .runs.find((run) => run.workstream_id === workstreamId)?.id ?? null,
+    isSessionLive: async (sessionId) => {
+      await runtime.ensureStructuredAgentSessionHost()
+      const host = getStructuredAgentSessionHost()
+      if (!host) {
+        throw new Error('The agent session host is not installed.')
+      }
+      return Boolean(host.deps.store.getRecord(sessionId))
+    },
     mintOrchestratorSessionId: (agent) => createStructuredAgentSessionId(agent, randomUUID),
     createRun: ({ objective, coordinatorSessionId, workstreamId }) => {
       if (!isQuirkySessionId(coordinatorSessionId)) {
@@ -431,6 +450,29 @@ export function startWorkstreams(
   }
   const ports = createWorkstreamPorts(runtime, store, supervision.rollup, workstreamNameFor)
   const service = new WorkstreamService({
+    readPipelineUsage: async (sessionId) => {
+      if (!isQuirkySessionId(sessionId)) {
+        return []
+      }
+      const snapshot = await getStructuredAgentSessionHost()?.journalSnapshot(sessionId)
+      return (
+        snapshot?.items.flatMap((item) => {
+          const cost = readAgentJournalTurn(item.body)?.contextUsage?.sessionCost
+          return cost
+            ? [
+                {
+                  sampleId: historyDigest([sessionId, item.itemId]),
+                  revision: item.revision,
+                  capturedAt: cost.capturedAt,
+                  micros: Math.round(cost.usd * 1_000_000),
+                  quality: 'reported' as const,
+                  currency: 'USD'
+                }
+              ]
+            : []
+        }) ?? []
+      )
+    },
     store: new WorkstreamStore(workstreamDirectoryForDataFile(store.getDataFile())),
     ports
   })

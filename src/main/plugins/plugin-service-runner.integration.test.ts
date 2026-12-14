@@ -1,5 +1,14 @@
+import { allocateFreeLoopbackPort } from './plugin-service-readiness'
+import { parsePluginManifest } from '../../shared/plugins/plugin-manifest'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import {
+  discoverPlugins,
+  isInvalidDiscoveredPlugin,
+  type ValidDiscoveredPlugin
+} from './plugin-discovery'
+import { PluginServiceController } from './plugin-service-controller'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -139,7 +148,164 @@ afterEach(() => {
   }
 })
 
-describe.runIf(process.platform === 'darwin')('PluginServiceRunner with a real process', () => {
+describe.skipIf(process.platform !== 'darwin')('PluginServiceRunner with a real process', () => {
+  it.each(['auto', 'fixed'])(
+    'rolls back a failed %s service and publishes a healthy replacement',
+    async (mode) => {
+      const controller = new PluginServiceController({
+        pluginsDataDir: tempDir(),
+        resolveLoginShellEnv: async () => ({ PATH: '/usr/bin:/bin' }),
+        log: () => undefined,
+        publishPush: () => undefined,
+        notifyServicesChanged: () => undefined
+      })
+      const port = mode === 'auto' ? 'auto' : await allocateFreeLoopbackPort()
+      const pluginKey = 'acme.hub'
+      async function build(code: string): Promise<ValidDiscoveredPlugin> {
+        const rootDir = tempDir()
+        const listenPort = port === 'auto' ? 'Number(process.env.PORT)' : String(port)
+        await writeFile(
+          join(rootDir, 'service.cjs'),
+          code === 'bad'
+            ? 'process.exit(1)'
+            : `require('node:http').createServer((req,res)=>res.end('${code}:'+process.pid)).listen(${listenPort},'127.0.0.1')`
+        )
+        const manifest = parsePluginManifest({
+          manifestVersion: 1,
+          pluginApi: 2,
+          publisher: 'acme',
+          id: 'hub',
+          name: 'Hub',
+          version: '1.0.0',
+          engines: { quirky: '>=1.0.0' },
+          requires: { services: 1 },
+          capabilities: [{ kind: 'service' }],
+          contributes: {
+            services: [
+              {
+                id: 'web',
+                command: process.execPath,
+                args: ['service.cjs'],
+                port,
+                prepareSafe: mode === 'auto',
+                health: { path: '/health' }
+              }
+            ]
+          }
+        })
+        if (!manifest.ok) {
+          throw new Error(manifest.error)
+        }
+        return {
+          pluginKey,
+          manifest: manifest.manifest,
+          isDev: true,
+          generation: code,
+          rootDir,
+          consentFingerprint: 'approved',
+          contentHash: null
+        }
+      }
+      const read = async () => (await controller.fetch(pluginKey, 'web', '/health', undefined)).body
+      const prepare = async (code: string) =>
+        controller.prepare(await build(code), new AbortController().signal, () => true)
+      try {
+        await controller.reconcile([await build('first')])
+        await waitFor(() => controller.snapshot(pluginKey)[0]?.state === 'running')
+        const before = await read()
+        await expect(prepare('bad')).rejects.toThrow('service_unavailable')
+        expect(await read()).toMatch(/^first:/)
+        const next = await prepare('next')
+        if (port === 'auto') {
+          expect(await read()).toBe(before)
+        }
+        next.publish()
+        await next.discard()
+        expect(await read()).toMatch(/^next:/)
+        await waitFor(() => !alive(Number(before.split(':')[1])))
+      } finally {
+        await controller.dispose()
+      }
+    },
+    45000
+  )
+
+  it('serves changed bytes at the same path without restarting an unchanged service', async () => {
+    const roots = [tempDir(), tempDir()]
+    const pluginsDir = tempDir()
+    const controller = new PluginServiceController({
+      pluginsDataDir: tempDir(),
+      resolveLoginShellEnv: async () => ({ PATH: '/usr/bin:/bin' }),
+      log: () => undefined,
+      publishPush: () => undefined,
+      notifyServicesChanged: () => undefined
+    })
+    const write = (root: string, value: string) =>
+      writeFile(
+        join(root, 'service.cjs'),
+        `require('node:http').createServer((req,res)=>res.end('${value}:'+process.pid)).listen(Number(process.env.PORT),'127.0.0.1')`
+      )
+    for (const [index, root] of roots.entries()) {
+      await write(root, 'one')
+      await writeFile(
+        join(root, 'quirky-plugin.json'),
+        JSON.stringify({
+          manifestVersion: 1,
+          pluginApi: 1,
+          publisher: 'acme',
+          id: `hub${index}`,
+          name: 'Hub',
+          version: '1.0.0',
+          engines: { quirky: '>=1.0.0' },
+          capabilities: [{ kind: 'service' }],
+          contributes: {
+            services: [
+              {
+                id: 'hub',
+                command: process.execPath,
+                args: ['service.cjs'],
+                port: 'auto',
+                health: { path: '/health' }
+              }
+            ]
+          }
+        })
+      )
+    }
+    const refresh = async () => {
+      const plugins = await discoverPlugins({
+        pluginsDir,
+        devPluginPaths: roots,
+        hostVersion: '1.4.0'
+      })
+      await controller.reconcile(
+        plugins.filter((p): p is ValidDiscoveredPlugin => !isInvalidDiscoveredPlugin(p))
+      )
+      await waitFor(() =>
+        roots.every((_, index) => controller.snapshot(`acme.hub${index}`)[0]?.state === 'running')
+      )
+    }
+    const read = async (index: number) =>
+      (await controller.fetch(`acme.hub${index}`, 'hub', '/health', undefined)).body
+    try {
+      await refresh()
+      const before = await read(0)
+      const control = await read(1)
+      expect(before).toMatch(/^one:[0-9]+$/)
+      await write(roots[0]!, 'two')
+      await refresh()
+      const after = await read(0)
+      expect(after).toMatch(/^two:[0-9]+$/)
+      expect(after.split(':')[1]).not.toBe(before.split(':')[1])
+      await waitFor(() => !alive(Number(before.split(':')[1])))
+      await refresh()
+      expect(await read(0)).toBe(after)
+      expect(await read(1)).toBe(control)
+    } finally {
+      await controller.dispose()
+    }
+  }, 30000)
+
   it('becomes running through health, serves the proxy, and stops the whole group', async () => {
     const { runner, dataDir, ledger } = createRunner('run')
     await runner.start()
@@ -202,7 +368,7 @@ describe.runIf(process.platform === 'darwin')('PluginServiceRunner with a real p
   }, 30_000)
 })
 
-describe.runIf(process.platform === 'darwin')('PluginServicePidLedger sweep', () => {
+describe.skipIf(process.platform !== 'darwin')('PluginServicePidLedger sweep', () => {
   function spawnIdle(): number {
     const child = spawn(process.execPath, ['-e', IDLE_SCRIPT], { detached: true, stdio: 'ignore' })
     child.unref()

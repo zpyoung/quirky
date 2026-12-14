@@ -32,13 +32,7 @@ test('a paired phone reaches note correction and skill history, restore and shar
   }
   const engine = quirkyPage.locator('#avatar-engine')
   await engine.scrollIntoViewIfNeeded()
-  await engine.click()
-  await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-  await quirkyPage
-    .getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    .getByRole('button', { name: 'Switch to Mercury' })
-    .click()
-  await expect(quirkyPage.getByTestId('mercury-learning')).toBeVisible({ timeout: 15_000 })
+  await expect(engine).toContainText('Claude', { timeout: 15_000 })
 
   const phone = pairMobileClient(await createDesktopMobilePairingOffer(quirkyPage))
   try {
@@ -47,11 +41,15 @@ test('a paired phone reaches note correction and skill history, restore and shar
       expect.arrayContaining([MERCURY_LEARNING_CAPABILITY, MERCURY_LEARNING_PHONE_CAPABILITY])
     )
 
-    // no Mercury release is installed in CI, so each call reaches the host and its owner can't answer
+    // CI can't choose Mercury, so each call reaches the host, which refuses it as unavailable
     const reached = [
       ['mercuryLearning.noteCorrect', correction],
       ['mercuryLearning.skillHistory', { target: avatar, name: 'deploy' }],
-      ['mercuryLearning.skillRestore', { target: avatar, name: 'deploy', revision: 1 }]
+      ['mercuryLearning.skillRestore', { target: avatar, name: 'deploy', revision: 1 }],
+      [
+        'mercuryLearning.skillShare',
+        { source: avatar, destination: avatar, name: 'deploy', revision: 1 }
+      ]
     ] as const
     for (const [method, params] of reached) {
       expect(await phone.request(method, params, 60_000), method).toMatchObject({
@@ -59,14 +57,6 @@ test('a paired phone reaches note correction and skill history, restore and shar
         error: { code: 'unavailable' }
       })
     }
-    expect(
-      await phone.request('mercuryLearning.skillShare', {
-        source: avatar,
-        destination: avatar,
-        name: 'deploy',
-        revision: 1
-      })
-    ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
 
     expect(await phone.request('mercuryLearning.notesExport', { target: avatar })).toMatchObject({
       ok: false,

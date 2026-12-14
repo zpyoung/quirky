@@ -12,6 +12,7 @@ import type { MercuryToolBinding, MercuryToolBindings } from './mercury-tool-bin
 import type { MercuryBridgeTool } from './mercury-tool-catalog'
 import {
   MercuryToolRefusal,
+  mercuryMcpToolResult,
   type MercuryCallOrigin,
   type MercuryToolCaller,
   type MercuryToolRole,
@@ -300,7 +301,7 @@ export class MercuryMcpBridge {
             )
       }
       const args = params.arguments === undefined ? {} : params.arguments
-      return toolResult({ ok: true, result: await tool.run(caller, args) })
+      return mercuryMcpToolResult({ ok: true, result: await tool.run(caller, args) })
     } catch (error) {
       const refusal = refusalOf(error)
       this.deps.log?.('a Mercury tool call was refused', {
@@ -308,7 +309,7 @@ export class MercuryMcpBridge {
         profile: endpoint.profileKey,
         code: refusal.code
       })
-      return toolResult({ ok: false, error: refusal })
+      return mercuryMcpToolResult({ ok: false, error: refusal })
     }
   }
 
@@ -406,14 +407,6 @@ function readId(value: unknown): JsonRpcId | null {
   return typeof value === 'string' || (typeof value === 'number' && Number.isSafeInteger(value))
     ? value
     : null
-}
-
-function toolResult(output: unknown): unknown {
-  const failed = isRecord(output) && output.ok === false
-  return {
-    content: [{ type: 'text', text: JSON.stringify(output) }],
-    ...(failed ? { isError: true } : {})
-  }
 }
 
 function refusalOf(error: unknown): { code: string; message: string } & Record<string, unknown> {

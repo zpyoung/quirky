@@ -35,6 +35,8 @@ import {
   type MercuryResetPreview,
   type MercurySoulReview
 } from '../../../../shared/mercury-profiles'
+import { mercuryMigrationBlockText } from '../../../../shared/mercury-migration'
+import { mercuryEngineOptions } from './mercury-engine-options'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 const MODEL_LABELS: Record<MercuryModel, string> = {
@@ -112,6 +114,11 @@ export function MercuryProfileControls({
       )
   }
   const onMercury = profile.engine === 'mercury'
+  // the host refuses a choice of Mercury while any migration gate is shut; name the one you can act on
+  const gates = profiles.migration?.blockers.filter((block) => block !== 'run-interrupted') ?? []
+  const choiceBlock = gates.includes('preview-not-enrolled')
+    ? 'preview-not-enrolled'
+    : (gates[0] ?? null)
   const engineId =
     target.role === 'avatar' ? 'avatar-engine' : `mercury-engine-${profile.profileKey}`
   return (
@@ -122,12 +129,14 @@ export function MercuryProfileControls({
             {translate('components.mercury-profile.engine', 'Engine')}
           </Label>
           <span className="text-xs text-muted-foreground">
-            {runtime.available
-              ? translate(
-                  'components.mercury-profile.engineHint',
-                  'Claude keeps its sign-in and history. Mercury runs on its own profile and API key.'
-                )
-              : runtime.reason}
+            {choiceBlock !== null && !onMercury
+              ? mercuryMigrationBlockText(choiceBlock)
+              : runtime.available
+                ? translate(
+                    'components.mercury-profile.engineHint',
+                    'Claude keeps its sign-in and history. Mercury runs on its own profile and API key.'
+                  )
+                : runtime.reason}
           </span>
         </div>
         <Select
@@ -139,10 +148,15 @@ export function MercuryProfileControls({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="claude">Claude</SelectItem>
-            <SelectItem value="mercury">
-              {translate('components.mercury-profile.mercury', 'Mercury (preview)')}
-            </SelectItem>
+            {mercuryEngineOptions(profiles.migration?.stage).map((option) => (
+              <SelectItem
+                key={option.value}
+                value={option.value}
+                disabled={option.value === 'mercury' && !onMercury && choiceBlock !== null}
+              >
+                {option.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>

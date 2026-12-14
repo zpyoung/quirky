@@ -6,12 +6,15 @@ import {
   MERCURY_PROFILES_CAPABILITY,
   type MercuryRuntimeAvailability
 } from '../../shared/mercury-profiles'
+import { MERCURY_MIGRATION_CAPABILITY } from '../../shared/mercury-migration'
+import { getAppEnvironment } from '../../shared/app-environment'
 import { MERCURY_QUALIFIED_RELEASE } from './mercury-qualified-release'
 import {
   bindMercuryProfileHooks,
   currentMercuryHost,
   getMercuryRuntimeManager
 } from './mercury-managed-runtime'
+import { mercuryJourneyProvider } from './mercury-journey-provider'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
 import { countUnsettledAdmissions } from './mercury-session-store'
@@ -19,10 +22,20 @@ import { MercuryProfileRegistry } from './mercury-profile-registry'
 import { MercuryProfileService, type MercuryProfileServiceDeps } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { mercuryIncompatibility } from './mercury-runtime-release'
+import {
+  MercuryMigrationCoordinator,
+  type MercuryMigrationCoordinatorDeps,
+  type MercuryMigrationSupervisors
+} from './mercury-migration-coordinator'
+import { MercuryMigrationJournal } from './mercury-migration-journal'
+import { mercuryRolloutApproval } from './mercury-rollout-approval'
 import { bindMercuryOwnerSpendMode, getMercurySessionService } from './mercury-session-service'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
-import { mercuryIncompatibilityText } from '../../shared/mercury-runtime'
+import {
+  MERCURY_RUNTIME_CAPABILITY,
+  mercuryIncompatibilityText
+} from '../../shared/mercury-runtime'
 import { MERCURY_SPEND_CAPABILITY } from '../../shared/mercury-spend'
 
 export type MercuryProfilesHostDeps = Pick<
@@ -31,11 +44,14 @@ export type MercuryProfilesHostDeps = Pick<
 > & {
   /** Whether an installed release is ready to start owners here. */
   installed: () => boolean
+  supervisors: MercuryMigrationSupervisors
+  installCohort: MercuryMigrationCoordinatorDeps['installCohort']
 }
 
 type MercuryProfilesHost = {
   service: MercuryProfileService
   relay: MercuryMessagesRelay
+  migration: MercuryMigrationCoordinator
   ledger: MercurySpendLedger
   heartbeat: ReturnType<typeof setInterval>
   quirkyProfileId: string
@@ -45,11 +61,25 @@ const SPEND_HEARTBEAT_MS = 30_000
 
 let host: MercuryProfilesHost | null = null
 
-/** What a Settings row and launch eligibility say about the runtime itself. */
+/** The pinned release this host can run, or null when there is none. */
+function runnableRelease(): typeof MERCURY_QUALIFIED_RELEASE {
+  return mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, currentMercuryHost()) === null
+    ? MERCURY_QUALIFIED_RELEASE
+    : null
+}
+
+/** What a Settings row and launch eligibility say about the runtime itself. A signed release the
+ *  owner hasn't approved for Avatar and Bots never takes a turn, whatever was chosen. */
 export function mercuryRuntimeAvailability(installed: boolean): MercuryRuntimeAvailability {
   const incompatible = mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, currentMercuryHost())
   if (incompatible) {
     return { available: false, reason: mercuryIncompatibilityText(incompatible) }
+  }
+  if (mercuryRolloutApproval(MERCURY_QUALIFIED_RELEASE) === null) {
+    return {
+      available: false,
+      reason: "This Mercury release hasn't been approved for Avatar and Bots yet."
+    }
   }
   return installed
     ? { available: true }
@@ -87,8 +117,11 @@ export function installMercuryProfiles(
   heartbeat.unref()
   const spend = new LedgerSpendGate(ledger)
   let service: MercuryProfileService | null = null
+  const journey = mercuryJourneyProvider(dataDirectory)
+  const openStored = (credentialRef: string): string | null => credentials.open(credentialRef)
   const relay = new MercuryMessagesRelay({
-    openCredential: (credentialRef) => credentials.open(credentialRef),
+    openCredential: journey ? journey.openCredential(openStored) : openStored,
+    ...(journey ? { upstream: journey.upstream } : {}),
     spend,
     onProviderFault: (profileKey, fault) => service?.onProviderFault(profileKey, fault),
     onRouteRevoked: (launchId) => {
@@ -127,9 +160,32 @@ export function installMercuryProfiles(
     providerRoute: (ref) => bound.providerRoute(ref),
     prepareProfile: (ref, paths) => bound.prepareProfile(ref, paths)
   })
+  const migration = new MercuryMigrationCoordinator({
+    journal: new MercuryMigrationJournal(mercuryRoot),
+    registry,
+    profiles: bound,
+    supervisors: deps.supervisors,
+    release: () => {
+      const release = runnableRelease()
+      return {
+        pinnedTag: release?.tag ?? null,
+        installedVersion: release && deps.installed() ? release.manifest.version : null
+      }
+    },
+    approval: () => mercuryRolloutApproval(runnableRelease()),
+    capabilities: () => [
+      MERCURY_RUNTIME_CAPABILITY,
+      MERCURY_PROFILES_CAPABILITY,
+      MERCURY_SPEND_CAPABILITY,
+      MERCURY_MIGRATION_CAPABILITY
+    ],
+    quirkyVersion: () => getAppEnvironment().getVersion(),
+    installCohort: deps.installCohort
+  })
   host = {
     service,
     relay,
+    migration,
     ledger,
     heartbeat,
     quirkyProfileId: quirkyProfileIdOf(profileStorageDirectory)
@@ -141,12 +197,16 @@ export function getMercuryProfiles(): MercuryProfilesHost | null {
   return host
 }
 
-/** `mercury-profiles.v1` on the host that runs Avatar and Bots on its own Mercury profiles. */
+/** `mercury-profiles.v1`, the spend capability and `mercury-migration.v1` on the host that runs
+ *  Avatar and Bots on its own Mercury profiles. */
 export function mercuryProfilesCapabilities(): (
   | typeof MERCURY_PROFILES_CAPABILITY
   | typeof MERCURY_SPEND_CAPABILITY
+  | typeof MERCURY_MIGRATION_CAPABILITY
 )[] {
-  return host ? [MERCURY_PROFILES_CAPABILITY, MERCURY_SPEND_CAPABILITY] : []
+  return host
+    ? [MERCURY_PROFILES_CAPABILITY, MERCURY_SPEND_CAPABILITY, MERCURY_MIGRATION_CAPABILITY]
+    : []
 }
 
 /** Quit: every route closes after the owners drained, so nothing is relayed past shutdown. */

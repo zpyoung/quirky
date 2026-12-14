@@ -35,6 +35,7 @@ import {
 } from '../../../mercury-supervisor/mercury-supervisor-startup'
 import { getProfileUserDataPath } from '../../../quirky-profiles/profile-storage-paths'
 import { defineMethod, type RpcContext } from '../core'
+import { migrationRefusedAs } from './mercury-migration'
 import { PublicRpcError } from '../public-rpc-error'
 import { assertBotOwner, assertBotReader, requireBot, requireBots } from './bot-rpc-access'
 
@@ -132,7 +133,7 @@ export const MERCURY_PROFILE_METHODS = [
       assertBotOwner(context)
       const service = requireProfiles()
       const slot = requireSlot(context, params.target)
-      await refusedAs(() => switchSupervisorEngine(params.target, params.engine))
+      await migrationRefusedAs(() => switchSupervisorEngine(params.target, params.engine))
       return service.status(slot)
     }
   }),

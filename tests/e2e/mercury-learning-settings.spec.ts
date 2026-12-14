@@ -22,7 +22,7 @@ test.describe('Mercury memory and skills settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('says once why memory and skills are unavailable while Mercury cannot run, and offers no switch', async ({
+  test('says once why memory and skills are unavailable while Mercury cannot be chosen, and offers no switch', async ({
     quirkyPage
   }, testInfo) => {
     await quirkyPage.evaluate(() => {
@@ -39,29 +39,21 @@ test.describe('Mercury memory and skills settings', () => {
     await expect(profile).toBeVisible({ timeout: 15_000 })
     await expect(profile.getByTestId('mercury-learning')).toHaveCount(0)
 
+    // the Linux runner can't run the pinned release and no approval names it, so the host refuses
+    // Mercury and the profile says why once
+    await expect(profile).toContainText('Join the Mercury preview on this host to move to Mercury.')
     const engine = quirkyPage.locator('#avatar-engine')
     await engine.click()
-    await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-    const preview = quirkyPage.getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    await preview.getByRole('button', { name: 'Switch to Mercury' }).click()
-
-    // no Mercury release is installed in CI, so Quirky can't ask an owner and claims nothing
-    const learning = profile.getByTestId('mercury-learning')
-    await expect(learning).toBeVisible({ timeout: 15_000 })
-    await expect(learning.getByTestId('mercury-learning-down')).toHaveText(
-      "Mercury isn't running for this profile, so Quirky couldn't ask it.",
-      { timeout: 30_000 }
+    await expect(quirkyPage.getByRole('option', { name: 'Mercury (preview)' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
     )
-    await expect(learning.getByTestId('mercury-learning-features')).toHaveCount(0)
-    await expect(learning.getByRole('switch')).toHaveCount(0)
-    await expect(learning.getByTestId('mercury-notes')).toHaveCount(0)
-    await expect(learning.getByTestId('mercury-skill-reviews')).toHaveCount(0)
-    await learning.scrollIntoViewIfNeeded()
-    await capture(quirkyPage, testInfo, 'mercury-learning-unavailable')
-
-    await engine.click()
-    await quirkyPage.getByRole('option', { name: 'Claude' }).click()
-    await expect(engine).toContainText('Claude', { timeout: 15_000 })
+    await quirkyPage.keyboard.press('Escape')
+    await expect(quirkyPage.getByRole('listbox')).toHaveCount(0)
+    await expect(engine).toContainText('Claude')
     await expect(profile.getByTestId('mercury-learning')).toHaveCount(0)
+    await expect(profile.getByTestId('mercury-notes')).toHaveCount(0)
+    await expect(profile.getByTestId('mercury-skill-reviews')).toHaveCount(0)
+    await capture(quirkyPage, testInfo, 'mercury-learning-unavailable')
   })
 })

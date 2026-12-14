@@ -1,3 +1,4 @@
+import { serializePluginMutation } from './plugin-mutation-queue'
 import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,29 +44,11 @@ export {
  * swap; the previous version dir is kept for one-step rollback.
  */
 
-const pluginMutationChains = new Map<string, Promise<void>>()
-
-async function serializePluginMutation<T>(
-  pluginsDir: string,
-  operation: () => Promise<T>
-): Promise<T> {
-  const previous = pluginMutationChains.get(pluginsDir) ?? Promise.resolve()
-  const run = previous.catch(() => undefined).then(operation)
-  const settled = run.then(
-    () => undefined,
-    () => undefined
-  )
-  pluginMutationChains.set(pluginsDir, settled)
-  try {
-    return await run
-  } finally {
-    if (pluginMutationChains.get(pluginsDir) === settled) {
-      pluginMutationChains.delete(pluginsDir)
-    }
-  }
-}
+export { serializePluginMutation }
 
 export async function installPluginFromLocalPath(input: {
+  expectedPluginKey?: string
+  expectedHash?: string
   pluginsDir: string
   sourcePath: string
   hostVersion: string
@@ -77,6 +60,8 @@ export async function installPluginFromLocalPath(input: {
     return installStagedPluginTree({
       pluginsDir: input.pluginsDir,
       stagingDir: input.sourcePath,
+      expectedHash: input.expectedHash,
+      expectedPluginKey: input.expectedPluginKey,
       hostVersion: input.hostVersion,
       source: { kind: 'local-path', path: input.sourcePath },
       resolvedCommit: null
@@ -104,6 +89,8 @@ export async function installBundledPlugin(input: {
 }
 
 export async function installPluginFromGit(input: {
+  expectedPluginKey?: string
+  expectedHash?: string
   pluginsDir: string
   url: string
   /** `#ref` suffix: branch, tag, or full commit SHA. Empty = default branch. */
@@ -127,6 +114,8 @@ export async function installPluginFromGit(input: {
         pluginsDir: input.pluginsDir,
         stagingDir,
         hostVersion: input.hostVersion,
+        expectedHash: input.expectedHash,
+        expectedPluginKey: input.expectedPluginKey,
         source: { kind: 'git', url: input.url, ref },
         resolvedCommit
       })
@@ -240,7 +229,12 @@ export async function rollbackInstalledPlugin(input: {
       }
     }
     try {
-      await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry: provenance })
+      await publishPluginInstall({
+        pluginsDir: input.pluginsDir,
+        pluginDir,
+        entry: provenance,
+        manifest: inspection.manifest
+      })
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }

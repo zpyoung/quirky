@@ -1,3 +1,4 @@
+import { PLUGIN_COMMAND_SPECS } from './specs/plugin'
 import type { CommandHandler } from './dispatch'
 import { BROWSER_HANDLER_GROUPS } from './browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from './jira-handler-group'
@@ -24,6 +25,11 @@ export type HandlerGroup = {
 // Why: `keys` mirrors each group's exported record and is verified against the
 // real exports by handler-group-manifest.test.ts, so drift fails CI, not dispatch.
 export const HANDLER_GROUPS: readonly HandlerGroup[] = [
+  {
+    name: 'plugin',
+    keys: PLUGIN_COMMAND_SPECS.map((spec) => spec.path.join(' ')),
+    load: async () => (await import('./handlers/plugin.js')).PLUGIN_HANDLERS
+  },
   JIRA_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
@@ -42,18 +48,6 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'view',
     keys: ['view open', 'view update', 'view patch', 'view get', 'view close'],
     load: async () => (await import('./handlers/view.js')).VIEW_HANDLERS
-  },
-  {
-    name: 'brainstorm',
-    keys: [
-      'brainstorm step',
-      'brainstorm status',
-      'brainstorm decide',
-      'brainstorm reply',
-      'brainstorm mock',
-      'brainstorm spec'
-    ],
-    load: async () => (await import('./handlers/brainstorm.js')).BRAINSTORM_HANDLERS
   },
   {
     name: 'consult',
@@ -175,6 +169,28 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'issue decision update'
     ],
     load: async () => (await import('./handlers/issue.js')).ISSUE_HANDLERS
+  },
+  {
+    name: 'issue-workflow',
+    keys: [
+      'issue workflow list',
+      'issue workflow show',
+      'issue workflow create',
+      'issue workflow edit',
+      'issue workflow enable',
+      'issue workflow disable',
+      'issue workflow archive',
+      'issue workflow restore',
+      'issue workflow order',
+      'issue workflow test',
+      'issue workflow run',
+      'issue workflow runs',
+      'issue workflow approve',
+      'issue workflow dismiss',
+      'issue workflow retry',
+      'issue workflow cancel'
+    ],
+    load: async () => (await import('./handlers/issue-workflow.js')).ISSUE_WORKFLOW_HANDLERS
   },
   {
     name: 'ledger',

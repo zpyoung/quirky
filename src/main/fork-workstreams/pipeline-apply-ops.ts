@@ -1,6 +1,7 @@
 import { copyFile, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type {
+  PipelineDefinition,
   PipelineLibraryEntry,
   PipelineRun,
   StageView,
@@ -40,17 +41,23 @@ async function requireValidPipeline(
   return entry
 }
 
+export type ApplyPipelineOptions = {
+  /** Applied in place of the library entry, so a later library edit cannot change the apply. */
+  pinnedDefinition?: PipelineDefinition
+}
+
 export async function applyPipeline(
   ctx: PipelineRuntimeContext,
   id: string,
   params: Omit<WorkstreamPipelineApplyParams, 'id'>,
-  caller: PipelineCaller
+  caller: PipelineCaller,
+  options: ApplyPipelineOptions = {}
 ): Promise<Workstream> {
   if (caller.userTransport !== true) {
     throw workstreamError('caller_not_allowed', 'Only the user can apply a pipeline.')
   }
-  const entry = await requireValidPipeline(ctx, params.pipelineId)
-  const definition = entry.definition!
+  const definition =
+    options.pinnedDefinition ?? (await requireValidPipeline(ctx, params.pipelineId)).definition!
   const startStageId = params.startStageId ?? definition.stages[0]?.id
   if (!startStageId || !definition.stages.some((stage) => stage.id === startStageId)) {
     throw workstreamError('stage_not_found', `Stage "${startStageId ?? ''}" not found.`)

@@ -1,7 +1,9 @@
+import { pipelineHistorySchema } from './pipeline-history'
 import { z } from 'zod'
 import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { ISSUE_KINDS } from '../issues/issue-types'
+import type { WorkflowOrigin } from '../issues/workflows/workflow-run-types'
 import { isWorkspaceKey } from '../workspace-scope'
 import { hostUnionArms, openEnum } from '../zod-salvage'
 import { liaisonSummaryVersionSchema } from './liaison-summary-schema'
@@ -26,7 +28,8 @@ import type {
   TrackerRef,
   Workstream,
   WorkstreamRollup,
-  WorkstreamSummary
+  WorkstreamSummary,
+  WorkstreamWorkerBase
 } from './workstream-types'
 
 export const MAX_WORKSTREAM_ACTIVITY = 500
@@ -107,6 +110,17 @@ export const memberSchema: z.ZodType<Member, unknown> = z.looseObject({
   addedBy: actorSchema
 })
 
+export const workflowOriginSchema: z.ZodType<WorkflowOrigin, unknown> = z.looseObject({
+  stepKey: z.string(),
+  attempt: z.number().int(),
+  lineage: z.looseObject({ runId: z.string(), stepId: z.string(), depth: z.number().int() })
+})
+
+const workerBaseSchema: z.ZodType<WorkstreamWorkerBase, unknown> = z.looseObject({
+  repoId: z.string(),
+  baseRef: z.string()
+})
+
 export const todoSchema: z.ZodType<Todo, unknown> = z.looseObject({
   id: z.string(),
   text: z.string(),
@@ -114,7 +128,8 @@ export const todoSchema: z.ZodType<Todo, unknown> = z.looseObject({
   ownerSessionId: z.string().nullable(),
   createdBy: actorSchema,
   createdAt: isoTimestampSchema,
-  updatedAt: isoTimestampSchema
+  updatedAt: isoTimestampSchema,
+  origin: workflowOriginSchema.nullable().optional().catch(undefined)
 })
 
 export const activityEntrySchema: z.ZodType<ActivityEntry, unknown> = z.looseObject({
@@ -135,11 +150,21 @@ const homeSchema = z.looseObject({
 
 const oneOffStarterSchema = z
   .looseObject({
-    kind: openEnum(['user', 'agent'], 'user'),
+    kind: openEnum(['user', 'agent', 'workflow'], 'user'),
     agentSessionId: z.string().optional(),
-    label: z.string().nullable().optional()
+    label: z.string().nullable().optional(),
+    workflowName: z.string().optional(),
+    runId: z.string().optional()
   })
   .transform((starter): OneOffStarter => {
+    if (starter.kind === 'workflow') {
+      return {
+        kind: 'workflow',
+        workflowName: starter.workflowName ?? '',
+        runId: starter.runId ?? '',
+        label: starter.label ?? null
+      }
+    }
     if (starter.kind === 'agent') {
       return {
         kind: 'agent',
@@ -200,8 +225,11 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   liaisonSummarySeenVersion: z.number().int().min(0).default(0),
   lastOrchestratorReportAt: isoTimestampSchema.nullable().default(null),
   anchorRepoId: z.string().nullable().default(null),
+  pipelineHistory: pipelineHistorySchema.optional(),
   pipelineRun: pipelineRunSchema.nullable().default(null),
   oneOff: oneOffRunInfoSchema.nullable().default(null),
+  origin: workflowOriginSchema.nullable().optional().catch(undefined),
+  workerBase: workerBaseSchema.nullable().optional().catch(undefined),
   authorship: z.record(z.string(), z.array(authorRecordSchema)).default({}),
   authorshipTrackedSince: isoTimestampSchema.nullable().default(null)
 })

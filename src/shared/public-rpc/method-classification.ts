@@ -61,8 +61,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'agentSession.respondToQuestion': destructive('permission-answers'),
   // An answer the agent acts on, a confirmed decision change, and (as a hand-off answer) the end
   // of the read-only gate: none can be taken back once the agent has them.
-  'agentSession.brainstorm.submit': destructive('permission-answers'),
-  'agentSession.brainstorm.confirmEdit': destructive('permission-answers'),
+  'agentSession.workflow.act': destructive('permission-answers'),
+  'agentSession.workflow.exit': destructive('permission-answers'),
   'agentSession.subscribe': internal(CHAT_STREAM),
   'agentSession.subscribeAvailability': internal(CHAT_STREAM),
   'agentSession.subscribeStatus': internal(CHAT_STREAM),
@@ -199,6 +199,9 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'avatar.': internal('avatar state for the desktop, phone and quirky avatar commands'),
   'avatarInbox.': internal('avatar inbox mirroring between paired desktops'),
   'bots.': internal('the Bots section, bot settings and items for the desktop and phone'),
+  'mercuryMigration.': internal(
+    'moving Avatar and Bots to Mercury and back, for the desktop and phone'
+  ),
   'mercuryProfiles.': internal('Avatar and Bot Mercury profile settings for the desktop and phone'),
   'mercurySpend.': internal('Mercury spending limits and totals for the desktop and phone'),
   'mercuryChanges.': internal('Mercury proposal and plan history for the desktop and phone'),

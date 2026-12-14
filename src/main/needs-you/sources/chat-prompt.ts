@@ -44,7 +44,7 @@ type PromptDescription = {
   answerOptions: InboxItemAnswerOption[]
 }
 
-const BRAINSTORM_SOURCE_KIND = 'brainstorm-step'
+const WORKFLOW_SOURCE_KIND = 'plugin-workflow'
 
 function optionsOf(options: readonly AgentJournalPromptOption[]): InboxItemAnswerOption[] {
   return options.map(({ id, label }) => ({ id, label }))
@@ -96,11 +96,11 @@ function describePrompt(body: AgentJournalItemBody): PromptDescription | null {
   if (body.kind === 'question') {
     return describeQuestion(body)
   }
-  if (body.kind === 'brainstorm-step') {
+  if (body.kind === 'plugin-workflow') {
     return {
-      sourceKind: BRAINSTORM_SOURCE_KIND,
-      title: 'A brainstorm step is waiting for your answer',
-      originalText: `The ${body.step.kind} step of a brainstorm is waiting for your answer.`,
+      sourceKind: WORKFLOW_SOURCE_KIND,
+      title: body.attention ?? 'Workflow',
+      originalText: body.attention ?? 'Workflow',
       context: null,
       command: null,
       answerOptions: []
@@ -110,7 +110,7 @@ function describePrompt(body: AgentJournalItemBody): PromptDescription | null {
 }
 
 /**
- * Items for native chat approvals, questions and brainstorm steps waiting on you. The host feed
+ * Items for native chat approvals, questions and workflow steps waiting on you. The host feed
  * reports the full set of waiting prompts per session, so each report is reconciled against the
  * session's open items: new prompts are recorded and ones that left the set are ended.
  */

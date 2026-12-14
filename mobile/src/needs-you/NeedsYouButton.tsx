@@ -7,16 +7,19 @@ export function NeedsYouButton({
   label,
   onPress,
   disabled = false,
-  tone = 'default'
+  tone = 'default',
+  testID
 }: {
   label: string
   onPress: () => void
   disabled?: boolean
   tone?: 'default' | 'primary' | 'destructive'
+  testID?: string
 }) {
   useMobileColorScheme()
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}

@@ -1,3 +1,4 @@
+import { buildPluginSdk } from './build-plugin-sdk.mjs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { runProcess } from '@quirky/process-host'
@@ -66,6 +67,7 @@ export async function buildCli({
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
     await buildCli()
+    await buildPluginSdk()
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

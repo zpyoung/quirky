@@ -7,6 +7,7 @@ import type { MercuryChatBinder } from './mercury-chat-contract'
 import { canonicalMercuryJson, type MercuryPolicyGrant } from './mercury-execution-policy'
 import { existingMercuryRuntimeManager, getMercuryRuntimeManager } from './mercury-managed-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
+import type { MercuryOwnerSpendMode } from './mercury-owner-spend-mode'
 import {
   mercuryProfileKey,
   mercuryProfilePaths,
@@ -161,6 +162,14 @@ export function bindMercuryOwnerSpendMode(
   listener: NonNullable<MercurySessionClientDeps['onSpendMode']>
 ): void {
   spendModeListener = listener
+}
+
+/** Reports what an owner's authenticated, qualified connection showed about metering its calls. */
+export function noteMercuryOwnerSpendMode(
+  ref: MercuryProfileRef,
+  mode: MercuryOwnerSpendMode
+): void {
+  spendModeListener?.(ref, mode)
 }
 
 /** The host's Mercury sessions, over the supervisor rooted in this Quirky profile's data folder. */

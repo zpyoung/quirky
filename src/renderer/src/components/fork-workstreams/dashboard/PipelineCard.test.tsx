@@ -341,7 +341,7 @@ describe('PipelineCard and Dashboard integration', () => {
       description: '',
       defaultFor: ['task'],
       stages: [
-        makeStage('brainstorm', 'Brainstorm', { interactive: true, gate: { kind: 'approval' } }),
+        makeStage('discovery', 'Discovery', { interactive: true, gate: { kind: 'approval' } }),
         makeStage('tech-spec', 'Tech spec', { gate: { kind: 'approval' }, handoffApproval: true })
       ]
     }
@@ -352,7 +352,7 @@ describe('PipelineCard and Dashboard integration', () => {
       status: 'running',
       currentStageId: 'tech-spec',
       stages: {
-        brainstorm: makeStageState('brainstorm', { status: 'passed', passedBy: 'approved' }),
+        discovery: makeStageState('discovery', { status: 'passed', passedBy: 'approved' }),
         'tech-spec': makeStageState('tech-spec', { status: 'waiting-on-you' })
       },
       orchestratorUnresponsiveSince: null,
@@ -414,7 +414,7 @@ describe('PipelineCard and Dashboard integration', () => {
       description: '',
       defaultFor: ['task'],
       stages: [
-        makeStage('brainstorm', 'Brainstorm', {
+        makeStage('discovery', 'Discovery', {
           interactive: true,
           gate: { kind: 'approval' },
           outputs: [{ key: 'logic', path: 'logic.md' }]
@@ -426,13 +426,13 @@ describe('PipelineCard and Dashboard integration', () => {
       pipelineId: 'feature',
       definition: def,
       status: 'running',
-      currentStageId: 'brainstorm',
+      currentStageId: 'discovery',
       stages: {
-        brainstorm: makeStageState('brainstorm', {
+        discovery: makeStageState('discovery', {
           status: 'waiting-on-you',
           sessions: [
             {
-              sessionId: 'sess-brainstorm',
+              sessionId: 'sess-discovery',
               role: 'work',
               memberKey: null,
               hostId: 'local',
@@ -474,13 +474,13 @@ describe('PipelineCard and Dashboard integration', () => {
     const openBtn = container.querySelector<HTMLButtonElement>(
       '[data-testid="pipeline-open-session-btn"]'
     )!
-    expect(openBtn.textContent).toContain('Open brainstorm session')
+    expect(openBtn.textContent).toContain('Open discovery session')
     fireEvent.click(openBtn)
     expect(mocks.activateWorkspaceKey).toHaveBeenCalledWith('folder:ws-1', 'local')
     expect(mocks.openProvisionalTab).toHaveBeenCalledWith({
       worktreeId: 'folder:ws-1',
       executionHostId: 'local',
-      sessionId: 'sess-brainstorm',
+      sessionId: 'sess-discovery',
       agent: 'claude'
     })
 
@@ -492,7 +492,7 @@ describe('PipelineCard and Dashboard integration', () => {
     })
     expect(mocks.runMutation).toHaveBeenCalledWith('ws-1', 'stageAdvance', {
       id: 'ws-1',
-      stageId: 'brainstorm'
+      stageId: 'discovery'
     })
     await waitFor(() =>
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('logic.md')

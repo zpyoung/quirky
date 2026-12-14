@@ -1,3 +1,4 @@
+import { listenForPanelChecks } from './plugin-panel-preflight'
 import { ipcRenderer } from 'electron'
 import type {
   PluginPanelActionOutcome,
@@ -25,7 +26,10 @@ export const pluginsApi = {
   readPanelEntry: (args: {
     pluginKey: string
     panelId: string
-  }): Promise<PluginPanelEntry | null> => ipcRenderer.invoke('plugins:readPanelEntry', args),
+  }): Promise<PluginPanelEntry | null> => {
+    listenForPanelChecks()
+    return ipcRenderer.invoke('plugins:readPanelEntry', args)
+  },
   invokeCommand: (args: { pluginKey: string; commandId: string; args?: unknown }) =>
     ipcRenderer.invoke('plugins:invokeCommand', args),
   panelAction: (args: {
@@ -50,6 +54,7 @@ export const pluginsApi = {
     ipcRenderer.invoke('plugins:remove', args),
   getLogs: (args: { pluginKey: string }): Promise<PluginHostLogLine[]> =>
     ipcRenderer.invoke('plugins:getLogs', args),
+  manage: (input) => ipcRenderer.invoke('plugins:manage', input),
   refresh: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:refresh'),
   openLink: (sessionToken: string, href: string) =>
     ipcRenderer.invoke('plugins:panelAction', {

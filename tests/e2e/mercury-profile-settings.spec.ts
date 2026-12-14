@@ -22,7 +22,7 @@ test.describe('Mercury profile settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('previews the switch, then shows the avatar blocked until Mercury and its key are ready', async ({
+  test('keeps Mercury unselectable until a signed, approved release can run here', async ({
     quirkyPage
   }, testInfo) => {
     await quirkyPage.evaluate(() => {
@@ -39,31 +39,26 @@ test.describe('Mercury profile settings', () => {
     await expect(profile).toBeVisible({ timeout: 15_000 })
     const engine = quirkyPage.locator('#avatar-engine')
     await expect(engine).toContainText('Claude')
+    await expect(profile).toContainText('Join the Mercury preview on this host to move to Mercury.')
 
+    // joining the preview opens the choice only for a pinned, approved release this host can run;
+    // the Linux runner can't run the pin and nothing approves it
+    const preview = quirkyPage.getByRole('switch', { name: 'Try Mercury (preview)' })
+    await preview.click()
+    await expect(preview).toBeChecked({ timeout: 15_000 })
+    await expect(profile).toContainText(
+      'No signed Mercury release this Quirky can run is available yet.'
+    )
     await engine.click()
-    await quirkyPage.getByRole('option', { name: 'Mercury (preview)' }).click()
-    const preview = quirkyPage.getByRole('dialog', { name: 'Run the avatar on Mercury?' })
-    await expect(preview).toBeVisible()
-    await expect(preview).toContainText('No API key, private memory or tool access is imported.')
-    await expect(quirkyPage.getByRole('listbox')).toHaveCount(0)
-    // let the dialog finish its open animation before the frame is captured
-    await expect(preview).toHaveCSS('opacity', '1')
-    await capture(quirkyPage, testInfo, 'mercury-profile-switch-preview')
-    await preview.getByRole('button', { name: 'Switch to Mercury' }).click()
-
-    // CI never installs Mercury, so the profile stays blocked and nothing is billed
-    const readiness = profile.getByTestId('mercury-profile-readiness')
-    await expect(readiness).toContainText('Not running', { timeout: 15_000 })
-    await expect(readiness).toContainText("Mercury isn't installed and ready on this host.")
-    await expect(profile.getByLabel('Anthropic API key')).toHaveAttribute('type', 'password')
-    await expect(profile.getByRole('switch', { name: 'Allow API charges' })).not.toBeChecked()
-    await profile.scrollIntoViewIfNeeded()
+    const mercury = quirkyPage.getByRole('option', { name: 'Mercury (preview)' })
+    await expect(mercury).toHaveAttribute('aria-disabled', 'true')
     await capture(quirkyPage, testInfo, 'mercury-profile-settings')
+    await quirkyPage.keyboard.press('Escape')
+    await expect(quirkyPage.getByRole('listbox')).toHaveCount(0)
 
-    // switching back keeps Claude's own settings and needs no preview
-    await engine.click()
-    await quirkyPage.getByRole('option', { name: 'Claude' }).click()
-    await expect(engine).toContainText('Claude', { timeout: 15_000 })
-    await expect(readiness).toHaveCount(0)
+    // Claude keeps running the avatar, with no Mercury profile details or charges shown
+    await expect(engine).toContainText('Claude')
+    await expect(profile.getByTestId('mercury-profile-readiness')).toHaveCount(0)
+    await expect(profile.getByRole('switch', { name: 'Allow API charges' })).toHaveCount(0)
   })
 })

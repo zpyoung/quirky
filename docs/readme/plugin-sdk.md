@@ -1,0 +1,163 @@
+# Plugin SDK 2.0.0-alpha.1
+
+Use the [author guide](plugin-development.md) to create, link, sign and recover a release.
+The SDK travels with the CLI and in the `standalone-plugin-kit` artifact from
+[the kit workflow](../../.github/workflows/plugin-kit.yml). To install the SDK alone,
+run `npm install --save-dev --ignore-scripts ./quirky-plugin-sdk-2.0.0-alpha.1.tgz` in
+a Node 24 project. The example source archives include the SDK under `sdk/`. The
+`-release.tar.gz` archives contain only the loadable tree.
+
+## Compatibility
+
+| Host                | Caller                          | Behavior                                                                                            |
+| ------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                          |
+| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                     |
+| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                 |
+| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                         |
+| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.  |
+| Plugin system on    | Paired phone                    | Read commands in eligible main panels over a leased connection. No preferences writes or approvals. |
+
+Version 2026.1212.0 is the build stamp used for pilot testing. A stock release with
+the same stamp may lack API 2. Check `plugins.protocol` for majors, contracts, slots,
+reload and bridge limits. A missing method means API 1. A remote caller advertises
+`plugins.catalog.v2` to receive the expanded catalog. Execution and data stay on the
+selected host. Only the local desktop can decide a proposal or delete project data.
+
+## Entry points
+
+- `@quirky/plugin-sdk/manifest` exports the bundled host validator
+  `parsePluginManifest(value)`, `satisfiesQuirkyEngineRange(version, range)` and
+  `PLUGIN_V2_CONTRACTS`. Replace the engine placeholder before parsing.
+- `@quirky/plugin-sdk/worker` and the root export `definePlugin`. See the
+  [worker types](../../src/packages/plugin-sdk/worker.d.ts). A worker is trusted
+  Node code. Grants control host APIs. They cannot prevent direct filesystem
+  or network access by a process running as the owner.
+- `@quirky/plugin-sdk/panel.css` provides a panel container and native controls.
+  Import it with `@import "@quirky/plugin-sdk/panel.css";` in an inlined stylesheet.
+  Wrap the view in `<main class="quirky-panel">` and use ordinary buttons, labels,
+  inputs, text areas and selects. Use `role="status"` for updates. The
+  [host token list](../../src/shared/plugins/plugin-panel-shell.ts) defines the
+  available CSS variables, including `--background`, `--foreground` and `--ring`.
+- `@quirky/plugin-sdk/panel` exports `invoke(id, input)` for bundled browser code.
+  Inline HTML can call `window.quirky.commands.invoke` and subscribe with
+  `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
+  on the desktop's `quirky.resync` notification. Keep a versioned view in preferences
+  for document replacements. Discard responses superseded by a later request.
+  To transfer transient view state between open desktop documents, call
+  `registerView(1, capture, restore)` from the panel entry point or use
+  `window.quirky.view(1, capture, restore)`. Return non-sensitive JSON from
+  `capture` within 250 ms. The version and value together must fit in 32 KiB.
+  The new document receives the value only for the same version, host, source,
+  project, panel and grant. Validate the value in `restore`. Always support
+  a cold start, including on older clients, phones and host reconnects.
+- `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
+  The returned function invokes a registered handler with a test context.
+  Use `.emit(event, context, payload)` for events. Run a real host test for permission,
+  timing, process and persistence behavior.
+
+## Contracts and grants
+
+Declare each required major in `requires`. All entries below have major 1.
+Unknown majors fail admission. Register declared handlers exactly once during
+`prepare(registry)`. The host supplies contexts per invocation after publication.
+Do not keep an invocation context in module state. Optional `dispose()` runs on shutdown.
+
+| Contract         | Operations                                    | Grant and bounds                                                                                                                                    |
+| ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands`       | `registry.command`, `registry.on`             | `panel:invoke` plus an explicit panel command list. Event listeners need `events:subscribe` and access to the source.                               |
+| `storage`        | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
+| `pipelines.runs` | `list`, `get`, `pipeline.run.changed`         | `pipelines:read` within the host-selected project. List pages contain up to 100 summaries.                                                          |
+| `records`        | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
+| `jobs`           | `enqueue`, `checkpoint`, `cancel`             | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
+| `agents`         | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
+| `issues`         | `list`, `proposeChange`, `proposal`           | `issues:read` or `issues:propose`. Draft creation accepts a title up to 160 characters and a description up to 8,192. Drafts expire in 24 hours.    |
+| `plugins`        | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
+| `ui.slots`       | Workspace, status, Settings and Issue actions | Declare localized titles, built-in icons, a predicate and a command. An Issue action also needs `issues:read`.                                      |
+| `services`       | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
+
+A service may opt into `prepareSafe: true` only on an automatic port. The old and
+new process can overlap. Avoid shared writers during preparation. For a fixed port,
+the host stops the old process before starting its replacement and attempts restoration
+on failure. Close the server when standard input ends. The supervisor handles escalation.
+
+## Data and side effects
+
+The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail
+pages from the executing host. Restart pagination on `cursor_expired`. A result may
+cover the current state, saved history or degraded storage. Use `quality` with
+`currency` and decimal-string `micros`. Missing usage has no numeric value. A
+partial sum omits unknown usage and mixed currencies cannot be added.
+
+The [Follow-ups example](../../examples/plugins/follow-ups/README.md) uses completion event IDs
+as operation IDs. Reconcile against `agents.completed` after gaps. Event delivery can
+repeat. Workflow requests and responses are limited to 1 MiB. Job leases expire in
+60 seconds. A new generation can reclaim an unfinished job. An unknown handler
+version or repeated abandoned attempts pause the job. Checkpoint with the current
+lease. The host counts launch receipts against the configured limit for the scope.
+
+A write or launch that loses confirmation can return `outcome_unknown`. Inspect the
+actual session or Issue and receipt before intervening. Do not invent another operation
+ID to force a retry. Owner decisions bind the exact text, project, base revision,
+operation ID and digest. The authenticated Avatar caller can discover and read
+the `reminders` export with `plugins.listExports` and `plugins.readExport`.
+It receives IDs and statuses only.
+
+## Migrations and downgrades
+
+1. Declare `dataSchema.min`, `max` and `write`. Ship a reader covering both versions
+   before raising the writer. Both versions must be able to read each other's writes.
+2. Put additive defaults under `dataSchema.additions` with collection, field, value
+   and version. Keep prior additions unchanged. The host compares checksums and
+   applies defaults transactionally to records missing the field. Preserve unknown
+   fields on later writes. Test replay, rollback and a quota failure before publishing.
+3. For incompatible changes, pause tracking, stop new work, finish pending decisions
+   and drain history delivery on the current host. Check for degraded history and
+   pending workstream outbox entries before downgrading. Disable the plugin.
+4. Quit all processes using the profile. Copy the whole profile and installation
+   directory to a protected backup, including SQLite sidecars, workstream JSON,
+   `history/pipelines.sqlite`, `plugins-data/workflows.sqlite`, the lockfile and
+   `plugin-dev` selections. Verify readability on a separate copy. Keep the original
+   untouched if opening it with an older host could discard fields.
+5. Use a plugin-specific offline converter on a copy for destructive schema changes.
+   Quirky refuses incompatible hot rollback. Restore the full backup with its original
+   binary to recover. Start with `QUIRKY_PLUGIN_RECOVERY=1` if activation is unsafe.
+
+## Chat workflows v1
+
+See [check-in](../../examples/plugins/check-in/src/worker.ts) for a standalone API 2 project and
+[the type declarations](../../src/packages/plugin-sdk/chat.d.ts) for inputs, views and effects.
+Declare `commands: 1` and `"chat.workflows": 1` in `requires`, request `chat:context`,
+`chat:render` and `chat:effects`, then register each private handler exactly once with
+`registry.workflow` during preparation. A handler gets a frozen input and returns JSON.
+Never perform I/O in a transition. A trusted worker runs with the user's OS privileges.
+
+The host publishes approved routes through `plugins.workflowCatalog` and invalidates
+them through `plugins.workflowChanges`. Remote clients must negotiate
+`plugins.chat.workflows.v1`. A duplicate slash command disables both claims.
+The composer starts a workflow on the session's own host, workspace and project.
+A paired phone can answer cards using the owner transport, including explicit confirmations.
+This gives no permission to approve a plugin, change its grants or answer through a panel.
+
+Each transition returns version 1, the complete next state, a view, a policy, instructions
+and up to six effects. Controls have stable IDs unique within a view. Set `layout` to
+`columns`, `stack` or `compact`. Pair an HTML artifact's optional `pointField` with a text
+field in the same block to receive a picked percentage pair such as `25,80`. Static inline
+HTML and interactive artifact previews run in the host's sealed frames. The host persists
+drafts separately. Owner actions include the values keyed by field ID.
+
+The agent can enumerate its tools with `quirky plugin chat list`. Invoke a declared tool
+with `quirky plugin chat TOOL --file PATH` from the owning provider session, using a file
+in `$QUIRKY_CHAT_SCRATCH_DIR`. Omit the file for input kind `none`. A tool can store
+artifacts and update the view. It cannot answer a card or launch work. A completed turn
+without an open step can request one reminder. An owner resume can request a restart.
+For hand-off, display the Markdown artifact, request an `authorize` confirmation, then
+request a separate `launch` confirmation. A launch identifies the approved artifact by ID.
+Only Git workspaces support a new worktree.
+
+Keep a pending step ID and schema stable across compatible builds. The host preserves
+its fields, draft and instruction snapshot and validates the response against those
+controls. The replacement worker must understand the pending state. Use a new schema
+version for incompatible data. The host suspends access until a compatible version
+returns or the owner exits. Retries of the same operation keep the same operation ID
+even across generations. An uncertain worktree launch requires reconciliation.

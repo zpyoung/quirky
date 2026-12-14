@@ -12,6 +12,64 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1214.0] - 2026-12-14
+
+### Changed
+
+- **Brainstorm is now a bundled plugin, and brainstorms from earlier versions can't be resumed.**
+  Finish or export any important one before you update. Your old files stay where they are, but
+  your Brainstorm settings aren't carried over.
+- To use Brainstorm, turn on the plugin system in Settings → Plugins and approve Brainstorm, then
+  choose **New brainstorm** or type `/brainstorm <idea>`. Set standing instructions in Chat
+  settings. The `quirky brainstorm` commands are gone.
+- Brainstorm asks choice questions before free-text ones and shows the options in two columns on
+  desktop and phone.
+- The first stage of the built-in Feature pipeline is now called **Discovery** and no longer needs
+  a `brainstorming` skill.
+
+### Added
+
+- The plugin system now supports **plugin API 2** alongside API 1. API 2 plugins can add panels on
+  desktop and phone (read-only on phone), add actions to workspaces, issues, the status bar and
+  Settings, read your pipeline runs, run background jobs and draft issues for you to approve.
+  Agent launches from these jobs stay off until you configure them on the host.
+- You can write an API 2 plugin in its own repository with the bundled SDK and `quirky plugin
+  create`, `link`, `dev` and `pack`. Linked plugins reload as you build, a broken build leaves the
+  working version running, and `quirky plugin rollback` goes back to an earlier one.
+- A plugin installed from Git stays pinned unless you choose to follow a branch with `quirky plugin
+  track`, which only accepts releases signed with the key you give it.
+- Quirky now keeps a history of pipeline runs with their attempts and cost, including archived and
+  replaced runs.
+- You can delete the data of a disabled plugin in Settings.
+- If you linked a plugin development folder before, review it once more in Settings → Plugins.
+
+### Fixed
+
+- A gate result or approval request that arrives late no longer applies to the pipeline run that
+  replaced the one it came from.
+- Changes to a development plugin's worker, dependencies or panel at the same path are now picked
+  up.
+
+## [2026.1213.0] - 2026-12-13
+
+### Added
+
+- Issues now have **workflows**: per-project rules that start work when an issue starts matching.
+  A trigger picks issues by kind, priority, status, labels, who filed them, file location and time.
+  Steps can start a worktree run or a new workstream, feed a workstream, hand the issue to a bot,
+  wait for a merge, an approval or a number of days, branch on a condition, update or file issues,
+  and notify you.
+- You build a workflow on a canvas or as a YAML file under **Automation** in Issues. Three starters
+  are included: Fix a bug, Route to a workstream and Follow up after merge. You can test a workflow
+  against an issue without starting anything.
+- A workflow can ask before it starts work or start on its own, and it caps how much runs at once.
+  A new workflow leaves issues that already match alone until you choose **Run on these**, an issue
+  an agent filed from an unmerged branch waits for that branch to merge, and you can pause all issue
+  automation.
+- You can approve a waiting step from the issue, or from **Needs you** on your phone.
+- Agents can manage workflows with `quirky issue workflow`. When an agent turns one on or changes
+  one that's already on, the change waits for your review.
+
 ## [2026.1212.0] - 2026-12-12
 
 ### Added

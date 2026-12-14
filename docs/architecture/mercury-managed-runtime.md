@@ -63,9 +63,34 @@ Lifecycle bounds (defaults in [`mercury-runtime-manager.ts`](../../src/main/merc
 
 Each profile records the newest store schema a release opened and which release ran it (`quirky-store.json`). Before a release with a newer schema opens a store, Quirky snapshots it. A release never opens a store a newer release upgraded. If the new release can't become ready, Quirky restores the snapshot and starts the release that profile last ran, provided its manifest was kept and it can open the store.
 
+## Rollout and migration
+
+**Nothing moves to Mercury from this build.** A move needs four things on the host, all checked in main by [`MercuryMigrationCoordinator`](../../src/main/mercury/mercury-migration-coordinator.ts):
+
+- the signed release this build pins, compatible with the host (see above)
+- an owner approval of that exact release, the reviewed constant in [`mercury-rollout-approval.ts`](../../src/main/mercury/mercury-rollout-approval.ts). It's `null` until the owner approves a qualified release, and it names the release tag, a stage and a link to the owner's written decision. A mismatched or malformed approval counts for nothing.
+- the runtime installed and verified on that host
+- each profile's own API key and current consent to API charges
+
+The stage decides who is offered the move. In `preview`, only a host whose owner turned on **Try Mercury (preview)** may choose Mercury, per profile or for everything at once. In `default`, every host is offered the migration. You can decline it, and Quirky then stops offering it. Profiles created after you migrate start on Mercury, so a new bot is blocked until it has its own key and consent. It never runs on Claude instead.
+
+A migration run moves the Avatar and every bot as one journaled step (`mercury-migration.json`, beside the profile registry):
+
+- A supervisor switches only when it has no turn running, queued or waiting on you. A busy one stays where it is and is reported, and so is one that is blocked or wasn't in the plan you reviewed.
+- Each step is written before the next, so a run cut short by a crash or a quit comes back as interrupted. It's never finished or repeated on its own. Running the migration again continues it.
+- Claude settings, Claude conversations (the Avatar's kept session, a bot's retired chats) and worker ACP configurations are never written.
+
+Moving back to Claude needs none of the gates, so a bad upgrade can always be left. A Mercury turn still running stays on Mercury unless you choose to stop it. Turns that hadn't settled stay in that profile's store, counted in the run as ambiguous, for the next owner to reconcile; they're never replayed into Claude. The profile keeps its key, consent and store. An unreadable registry or migration record is renamed aside, never deleted, so recovery doesn't depend on reading it. A fresh registry gets a new host scope, which leaves every old store and sealed key on disk under the scope it had.
+
+`mercuryMigration.diagnostics` returns a record you can share. It holds the Quirky version, the pinned and installed releases, a digest of the host's Mercury capabilities and required policy, the stage, the decision, per-profile digests and reason codes, each run by correlation ID, and recovery steps. It holds no key, key fingerprint, display name, prompt or path.
+
+Making Mercury the default runtime is a separate decision from removing the Claude supervisor path. This record covers only the first. Rollback stays until the owner records the second.
+
 ## Remote hosts and mixed versions
 
 Settings shows Mercury per execution host, under the Avatar section. A host that doesn't list the `mercury-runtime.v1` capability is shown as unable to run Mercury, so a newer client never sends `managedRuntime.*` for Mercury to an older host.
+
+The migration follows the same rule with `mercury-migration.v1`. A host without it keeps each profile's own engine control and no migration panel, and a newer host refuses an older client's `mercuryProfiles.setEngine` to Mercury until the host joins the preview. A phone reads the migration and may decline it or move everything back to Claude. The move to Mercury itself, keys and consent stay on the computer. Folder workspaces aren't affected, because a supervisor's home and its Mercury store don't depend on a git worktree.
 
 ## Verifying changes
 

@@ -1,0 +1,83 @@
+import { join } from 'node:path'
+import { z } from 'zod'
+import { projectGrants, type PluginProjectCatalog } from '../../shared/plugins/project-catalog'
+import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
+
+export type ProjectIdentities = Omit<PluginProjectCatalog, 'approved' | 'detached'>
+
+export function readProjectGrants(value: string | undefined): Record<string, string[]> {
+  if (!value) {
+    return {}
+  }
+  try {
+    const config = z
+      .record(z.string().refine(isQualifiedPluginKey), projectGrants)
+      .parse(JSON.parse(value))
+    return Object.fromEntries(
+      Object.entries(config).map(([key, ids]) => [key, [...new Set(ids)].sort()])
+    )
+  } catch {
+    return {}
+  }
+}
+
+export function approvedCatalog(
+  input: ProjectIdentities,
+  approved: string[]
+): PluginProjectCatalog {
+  const permitted = new Set(projectGrants.parse(approved))
+  const projects = input.projects
+    .filter((p) => permitted.has(`project:${p.id}`))
+    .map(({ id, displayName, sourceRepoIds }) => ({ id, displayName, sourceRepoIds }))
+  const folders = input.folders
+    .filter((f) => permitted.has(`folder:${f.id}`))
+    .map(({ id, name, projectGroupId }) => ({ id, name, projectGroupId }))
+  const repos = new Set(projects.flatMap((p) => p.sourceRepoIds))
+  const grants = input.repos
+    .filter((r) => repos.has(r.id))
+    .map(({ id, projectGroupId }) => ({ id, projectGroupId }))
+  const groups = new Map(input.groups.map((g) => [g.id, g]))
+  const ancestors = new Set<string>()
+  for (const member of [...grants, ...folders]) {
+    let key = member.projectGroupId
+    while (key && !ancestors.has(key)) {
+      ancestors.add(key)
+      key = groups.get(key)?.parentGroupId ?? null
+    }
+  }
+  const worktrees = input.worktrees
+    .filter((tree) => {
+      if (tree.projectId) {
+        return projects.some(
+          (p) => p.id === tree.projectId && p.sourceRepoIds.includes(tree.repoId)
+        )
+      }
+      return (
+        repos.has(tree.repoId) &&
+        input.projects.filter((p) => p.sourceRepoIds.includes(tree.repoId)).length === 1
+      )
+    })
+    .map(({ id, repoId, projectId }) => ({ id, repoId, projectId }))
+  const live = new Set([
+    ...projects.map((p) => `project:${p.id}`),
+    ...folders.map((f) => `folder:${f.id}`)
+  ])
+  return {
+    approved,
+    projects,
+    folders,
+    repos: grants,
+    worktrees,
+    groups: input.groups
+      .filter((group) => ancestors.has(group.id))
+      .map(({ id, name, parentGroupId }) => ({ id, name, parentGroupId })),
+    detached: approved.filter((key) => !live.has(key))
+  }
+}
+
+export function profileDataDirectory(profileDirectory: string, pluginKey: string): string {
+  if (!isQualifiedPluginKey(pluginKey)) {
+    throw new Error('scope_denied')
+  }
+  return join(profileDirectory, 'plugin-data', pluginKey)
+}

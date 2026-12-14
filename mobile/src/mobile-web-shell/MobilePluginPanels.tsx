@@ -4,12 +4,12 @@ import { randomUUID } from 'expo-crypto'
 import { WebView } from 'react-native-webview'
 import { z } from 'zod'
 import { MOBILE_PANEL_BRIDGE_MAX_CHARS } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
-import { mobilePluginActions } from '../../../src/shared/plugins/plugin-panel-session-wire'
 import {
   PANEL_ACTION_RESULT_TYPE,
   PANEL_PUSH_TYPE,
-  panelActionRequestSchema
-} from '../../../src/shared/plugins/plugin-panel-bridge'
+  mobilePluginActions,
+  panelRequestEnvelope
+} from '../../../src/shared/plugins/plugin-panel-session-wire'
 import {
   PANEL_DESIGN_TOKEN_ALLOWLIST,
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
@@ -42,7 +42,7 @@ const frameMessage = z.discriminatedUnion('kind', [
   z.object({
     nonce: z.string(),
     kind: z.literal('action'),
-    data: panelActionRequestSchema.extend({ action: z.enum(mobilePluginActions) })
+    data: panelRequestEnvelope.extend({ action: z.enum(mobilePluginActions) })
   })
 ])
 

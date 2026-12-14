@@ -1,4 +1,7 @@
-import type { PluginCapabilityKind } from '../../shared/plugins/plugin-capabilities'
+import {
+  capabilityKinds,
+  type PluginCapabilityKind
+} from '../../shared/plugins/plugin-capabilities'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import {
@@ -62,8 +65,29 @@ export class PluginWorkerController {
     }
   }
 
+  pending(pluginKey: string): number {
+    return this.manager.pending(pluginKey)
+  }
+
   activationError(pluginKey: string): string | null {
     return this.activationErrors.get(pluginKey) ?? null
+  }
+
+  async prepare(plugin: ValidDiscoveredPlugin, signal: AbortSignal) {
+    await this.options.contentVerifier.verify(plugin)
+    const spec = buildPluginWorkerSpawnSpec(plugin, capabilityKinds(plugin.manifest.capabilities))
+    const candidate = await this.manager.prepare(spec, signal)
+    return {
+      discard: candidate.discard,
+      publish: (select?: () => boolean) => {
+        if (!candidate.publish(select)) {
+          return false
+        }
+        this.activationErrors.delete(plugin.pluginKey)
+        this.registerCommands(plugin, spec, spec.prepare!.commands)
+        return true
+      }
+    }
   }
 
   async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
@@ -82,7 +106,9 @@ export class PluginWorkerController {
       const spec = buildPluginWorkerSpawnSpec(plugin, capabilities)
       const handle = await this.manager.ensureActive(spec, () => this.assertCurrentApproved(plugin))
       if (!this.options.isCurrentApproved(plugin)) {
-        await this.manager.deactivate(plugin.pluginKey)
+        if (this.manager.trackedSpecs().get(plugin.pluginKey) === spec) {
+          await this.manager.deactivate(plugin.pluginKey)
+        }
         throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
       }
       const declaredCommands = new Set(
@@ -90,6 +116,9 @@ export class PluginWorkerController {
           .filter((command) => command.action === undefined)
           .map((command) => command.id)
       )
+      for (const route of plugin.manifest.contributes.chatWorkflows ?? []) {
+        declaredCommands.add(route.handler)
+      }
       const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
       if (undeclaredCommand) {
         await this.manager.deactivate(plugin.pluginKey)
@@ -156,6 +185,9 @@ export class PluginWorkerController {
   ): void {
     this.options.registry.clearPlugin(plugin.pluginKey)
     for (const commandId of commands) {
+      if (spec.prepare?.workflows?.includes(commandId)) {
+        continue
+      }
       this.options.registry.register(
         PLUGIN_COMMAND_EXTENSION_POINT,
         plugin.pluginKey,

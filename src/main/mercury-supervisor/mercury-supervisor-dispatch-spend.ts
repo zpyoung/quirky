@@ -8,7 +8,10 @@ import {
   type MercuryOriginProfile
 } from '../mercury/mercury-dispatch-origins'
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
-import type { MercuryProfileService } from '../mercury/mercury-profile-service'
+import {
+  MercuryProfileRefusedError,
+  type MercuryProfileService
+} from '../mercury/mercury-profile-service'
 import { mercuryProfileKey } from '../mercury/mercury-profile-store'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -22,7 +25,22 @@ export type MercuryDispatchSpend =
       /** Gives the mark back; only for a hand-over that provably sent nothing. */
       release: () => void
     }
-  | { ok: false; reason: string }
+  | { ok: false; reason: string; cause: MercuryDispatchRefusal }
+
+/** Why Quirky didn't hand a message to Mercury, as a stable code a log may carry: never the
+ *  message, a provider's words or an error's text. */
+export type MercuryDispatchRefusal =
+  | 'not-text'
+  | 'runtime-unavailable'
+  | 'held-elsewhere'
+  | `origin-${Extract<MercuryOriginClaim, { ok: false }>['reason']}`
+  | 'other-profile'
+  | 'budget-unreadable'
+  | 'assignment-refused'
+  | `profile-${string}`
+  | 'spend-unopened'
+  | 'owner-rejected'
+  | 'owner-failed'
 
 type OriginProfiles = Pick<MercuryProfileService, 'ref'> & {
   record(slot: MercuryProfileSlot): Pick<MercuryProfileRecord, 'storeGeneration'>
@@ -88,16 +106,20 @@ export async function openMercuryDispatchSpend(
   clientMessageId: string,
   body: MercuryMessageBody
 ): Promise<MercuryDispatchSpend> {
-  const refused = (reason: string): MercuryDispatchSpend => ({ ok: false, reason })
+  const refused = (reason: string, cause: MercuryDispatchRefusal): MercuryDispatchSpend => ({
+    ok: false,
+    reason,
+    cause
+  })
   const text = mercuryRunText(body)
   if (text === null) {
-    return refused('Mercury chats take text only.')
+    return refused('Mercury chats take text only.', 'not-text')
   }
   let profile: MercuryOriginProfile
   try {
     profile = mercuryOriginProfile(profiles, slot)
   } catch {
-    return refused(CLAIM_REFUSALS.unavailable)
+    return refused(CLAIM_REFUSALS.unavailable, 'origin-unavailable')
   }
   const queued = await queuedCardId(sessionId, clientMessageId)
   const claim = mercuryDispatchOrigins.claim({
@@ -108,22 +130,25 @@ export async function openMercuryDispatchSpend(
     profile
   })
   if (!claim.ok) {
-    return refused(CLAIM_REFUSALS[claim.reason])
+    return refused(CLAIM_REFUSALS[claim.reason], `origin-${claim.reason}`)
   }
-  const fail = (reason: string): MercuryDispatchSpend => {
+  const fail = (reason: string, cause: MercuryDispatchRefusal): MercuryDispatchSpend => {
     claim.release()
-    return refused(reason)
+    return refused(reason, cause)
   }
   const { origin } = claim
   if (origin.kind === 'unattended' && origin.actor !== mercuryActorOf(slot)) {
-    return fail('That message was meant for another Mercury profile.')
+    return fail('That message was meant for another Mercury profile.', 'other-profile')
   }
   const capMicros =
     origin.kind === 'unattended' && origin.budgetRef !== null
       ? readMercuryBudgetRef(origin.budgetRef)
       : null
   if (origin.kind === 'unattended' && origin.budgetRef !== null && capMicros === null) {
-    return fail("Quirky couldn't read this work's budget, so Mercury didn't run it.")
+    return fail(
+      "Quirky couldn't read this work's budget, so Mercury didn't run it.",
+      'budget-unreadable'
+    )
   }
   if (origin.kind === 'unattended' && origin.assignmentId !== null) {
     // checked at every hand-over, fresh or recovered: a wake may have gone stale since it was marked
@@ -134,7 +159,7 @@ export async function openMercuryDispatchSpend(
       attempt: origin.attempt ?? null
     })
     if (!verdict.ok) {
-      return fail(`${verdict.reason} Mercury didn't run it.`)
+      return fail(`${verdict.reason} Mercury didn't run it.`, 'assignment-refused')
     }
   }
   try {
@@ -152,6 +177,11 @@ export async function openMercuryDispatchSpend(
             })
     }
   } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error))
+    return fail(
+      error instanceof Error ? error.message : String(error),
+      error instanceof MercuryProfileRefusedError
+        ? `profile-${error.reason.state === 'ready' ? 'ready' : error.reason.reason}`
+        : 'spend-unopened'
+    )
   }
 }

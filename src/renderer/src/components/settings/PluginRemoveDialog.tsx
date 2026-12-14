@@ -40,11 +40,17 @@ export function PluginRemoveDialog({
             {translate('auto.components.settings.PluginRemoveDialog.title', 'Remove plugin?')}
           </DialogTitle>
           <DialogDescription>
-            {translate(
-              'auto.components.settings.PluginRemoveDialog.description',
-              'This removes {{value0}} and its stored plugin data from this computer. You can install it again later.',
-              { value0: plugin?.name ?? '' }
-            )}
+            {plugin?.pluginApi === 2
+              ? translate(
+                  'auto.components.settings.PluginInstallDialog.keepData',
+                  'Remove {{value0}} from this computer? Preferences and project records are kept. To delete them, disable the plugin and choose Delete plugin data before removal.',
+                  { value0: plugin.name }
+                )
+              : translate(
+                  'auto.components.settings.PluginRemoveDialog.description',
+                  'This removes {{value0}} and its stored plugin data from this computer. You can install it again later.',
+                  { value0: plugin?.name ?? '' }
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

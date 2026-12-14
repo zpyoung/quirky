@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   MERCURY_LEARNING_CAPABILITY,
   type MercuryLearningStatus
@@ -22,16 +22,22 @@ export type MercuryLearning = {
   refresh: () => Promise<void>
 }
 
-/** One Mercury profile's memory and skills on the host `target` names, read once when `shown`
- *  and again after each change, never on a timer: reading starts the profile's owner. */
+/** What one read showed, and for which host, profile and store generation. */
+type Shown = { identity: string; status: MercuryLearningStatus | null; error: string | null }
+
+/** One Mercury profile's memory and skills on the host `target` names, read when `shown`, again
+ *  after each change, and again whenever `eligibility` changes (the profile's key, consent,
+ *  readiness or store moved), never on a timer: reading starts the profile's owner. What it
+ *  returns belongs to this host, profile and `generation` only: a read or change begun for another
+ *  one neither starts a read nor shows its answer here, and no answer older than the latest does. */
 export function useMercuryLearning(
   host: RuntimeClientTarget,
   target: MercuryProfileTarget,
-  shown: boolean
+  shown: boolean,
+  eligibility: string | null = null,
+  generation: number | null = null
 ): MercuryLearning {
   const supported = useHostCapability(host, MERCURY_LEARNING_CAPABILITY)
-  const [status, setStatus] = useState<MercuryLearningStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const botId = target.role === 'bot' ? target.botId : null
   const environmentId = host.kind === 'environment' ? host.environmentId : null
   const stableHost = useMemo<RuntimeClientTarget>(
@@ -43,24 +49,50 @@ export function useMercuryLearning(
     [botId]
   )
 
-  const refresh = useCallback(async () => {
-    try {
-      setStatus(
-        await callRuntimeRpc<MercuryLearningStatus>(stableHost, 'mercuryLearning.status', {
-          target: stableTarget
-        })
-      )
-      setError(null)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+  const identity = JSON.stringify([environmentId, botId, generation])
+  const [shownState, setShown] = useState<Shown>({ identity, status: null, error: null })
+  // the identity reads may start and publish for; moved before any effect of the new one runs
+  const current = useRef({ identity, read: 0 })
+  useLayoutEffect(() => {
+    if (current.current.identity !== identity) {
+      current.current = { identity, read: 0 }
     }
-  }, [stableHost, stableTarget])
+  }, [identity])
+
+  const refresh = useCallback(async () => {
+    // each switch makes a new object, so a read begun before A→B→A never counts as the new A's
+    const mine = current.current
+    if (mine.identity !== identity) {
+      return
+    }
+    const read = ++mine.read
+    const latest = (): boolean => current.current === mine && mine.read === read
+    try {
+      const next = await callRuntimeRpc<MercuryLearningStatus>(
+        stableHost,
+        'mercuryLearning.status',
+        { target: stableTarget }
+      )
+      if (latest()) {
+        setShown({ identity, status: next, error: null })
+      }
+    } catch (caught) {
+      if (latest()) {
+        const error = caught instanceof Error ? caught.message : String(caught)
+        setShown((before) => ({
+          identity,
+          status: before.identity === identity ? before.status : null,
+          error
+        }))
+      }
+    }
+  }, [stableHost, stableTarget, identity])
 
   useEffect(() => {
     if (shown && supported === true) {
       void refresh()
     }
-  }, [refresh, shown, supported])
+  }, [refresh, shown, supported, eligibility])
 
   const call = useCallback(
     async <T>(method: string, params: object): Promise<T> => {
@@ -79,5 +111,14 @@ export function useMercuryLearning(
     [stableHost]
   )
 
-  return { supported, status, error, target: stableTarget, read, call, refresh }
+  const mine = shownState.identity === identity
+  return {
+    supported,
+    status: mine ? shownState.status : null,
+    error: mine ? shownState.error : null,
+    target: stableTarget,
+    read,
+    call,
+    refresh
+  }
 }

@@ -18,7 +18,8 @@ export const FAKE_DISCOVERED_METHODS = [
   'clarify.respond',
   'session.policy.bind',
   'session.policy.get',
-  'session.policy.revoke'
+  'session.policy.revoke',
+  'session.context.refresh'
 ] as const
 
 export function fakeDescription(owner: {

@@ -1,3 +1,5 @@
+import { chatScopes } from './chat-workflow'
+import { workflowCapabilities } from './plugin-workflows'
 import { z } from 'zod'
 
 /**
@@ -13,6 +15,20 @@ import { z } from 'zod'
  */
 
 export const PLUGIN_CAPABILITY_KINDS = [
+  'chat:context',
+  'chat:render',
+  'chat:effects',
+  'projects:read',
+  'profile:own',
+  'records:own',
+  'jobs:own',
+  'agents:read',
+  'agents:message',
+  'agents:launch',
+  'issues:read',
+  'issues:propose',
+  'plugins:call',
+  'pipelines:read',
   'workspace:read',
   'project:visibility',
   'terminal:send',
@@ -38,6 +54,9 @@ export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 /** Plain-language consent copy per capability. Shown verbatim in the install
  *  preview / consent dialog; keep each line honest about what is enforced. */
 export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string> = {
+  ...chatScopes,
+  ...workflowCapabilities,
+  'pipelines:read': 'Read pipeline history, stage diagnostics and costs for the approved project',
   'workspace:read': 'Read the name, branch, and terminal list of your focused worktree',
   'project:visibility': 'Hide or show projects on this host',
   'terminal:send': 'Type text into a terminal you can see (always a specific terminal)',

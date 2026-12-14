@@ -24,6 +24,7 @@ import {
   mobileBotsList
 } from './mobile-bot-operations'
 import { MobileBotReopen } from './MobileBotReopen'
+import { MobileMercuryMigration } from './MobileMercuryMigration'
 import { MobileBotDeliveries } from './MobileBotDeliveries'
 import { MobileBotAssignments } from './MobileBotAssignments'
 import { MobileMercuryChanges } from './MobileMercuryChanges'
@@ -493,6 +494,7 @@ export function MobileBotsScreen({ footer, ...host }: Host & { footer: ReactNode
         {!host.connected ? (
           <Text style={styles.secondary}>Connect to the bot’s Mac to refresh.</Text>
         ) : null}
+        {page.kind === 'list' ? <MobileMercuryMigration {...host} /> : null}
         {page.kind === 'list' ? <BotList {...host} select={select} /> : null}
         {page.kind === 'list' ? <MobileMercuryChanges {...host} /> : null}
         {page.kind === 'create' ? (

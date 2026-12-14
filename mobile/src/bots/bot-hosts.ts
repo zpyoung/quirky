@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { BOTS_CAPABILITY } from '../../../src/shared/bots/bot-capability'
+import { MERCURY_MIGRATION_CAPABILITY } from '../../../src/shared/mercury-migration'
 import { MERCURY_CHANGES_CAPABILITY } from '../../../src/shared/mercury-changes'
 import {
   MERCURY_LEARNING_CAPABILITY,
@@ -9,6 +10,7 @@ import { MERCURY_PROFILES_CAPABILITY } from '../../../src/shared/mercury-profile
 
 let botHosts: ReadonlySet<string> = new Set()
 let mercuryHosts: ReadonlySet<string> = new Set()
+let migrationHosts: ReadonlySet<string> = new Set()
 let changeHosts: ReadonlySet<string> = new Set()
 let learningHosts: ReadonlySet<string> = new Set()
 let phoneLearningHosts: ReadonlySet<string> = new Set()
@@ -39,6 +41,11 @@ function withHost(
 export function recordBotsCapability(hostId: string, capabilities: readonly string[]): void {
   const bots = withHost(botHosts, hostId, capabilities.includes(BOTS_CAPABILITY))
   const mercury = withHost(mercuryHosts, hostId, capabilities.includes(MERCURY_PROFILES_CAPABILITY))
+  const migration = withHost(
+    migrationHosts,
+    hostId,
+    capabilities.includes(MERCURY_MIGRATION_CAPABILITY)
+  )
   const changes = withHost(changeHosts, hostId, capabilities.includes(MERCURY_CHANGES_CAPABILITY))
   const learning = withHost(
     learningHosts,
@@ -53,6 +60,7 @@ export function recordBotsCapability(hostId: string, capabilities: readonly stri
   if (
     bots === botHosts &&
     mercury === mercuryHosts &&
+    migration === migrationHosts &&
     changes === changeHosts &&
     learning === learningHosts &&
     phoneLearning === phoneLearningHosts
@@ -61,6 +69,7 @@ export function recordBotsCapability(hostId: string, capabilities: readonly stri
   }
   botHosts = bots
   mercuryHosts = mercury
+  migrationHosts = migration
   changeHosts = changes
   learningHosts = learning
   phoneLearningHosts = phoneLearning
@@ -72,6 +81,11 @@ export function recordBotsCapability(hostId: string, capabilities: readonly stri
 /** Whether a host runs its bots on Mercury profiles it reports; an older host never does. */
 export function useMercuryProfilesHost(hostId: string): boolean {
   return useSyncExternalStore(subscribe, () => mercuryHosts).has(hostId)
+}
+
+/** Whether a host reports the move of its Avatar and Bots to Mercury; an older host never does. */
+export function useMercuryMigrationHost(hostId: string): boolean {
+  return useSyncExternalStore(subscribe, () => migrationHosts).has(hostId)
 }
 
 /** Whether a host keeps the Mercury proposal history; an older host never does. */

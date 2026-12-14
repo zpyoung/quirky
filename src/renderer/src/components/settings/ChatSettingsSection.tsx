@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
-import { BrainstormInstructionsSetting } from './BrainstormInstructionsSetting'
+import { WorkflowSettings } from './WorkflowSettings'
 import { AppearanceChatSection } from './AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
 import { ChatNamingSetting } from './ChatNamingSetting'
@@ -118,14 +118,9 @@ export function ChatSettingsSection({
             />
           ) : null}
           {showDesktopOnlySettings ? (
-            <BrainstormInstructionsSetting
-              key={`brainstorm-instructions-${chatPromptDiscardSignal}`}
-              settings={settings}
-              updateSettings={updateSettings}
+            <WorkflowSettings
+              key={`workflows-${chatPromptDiscardSignal}`}
               onDirtyChange={(dirty) => reportUnsaved('instructions', dirty)}
-              forceVisible={
-                matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges
-              }
             />
           ) : null}
         </div>

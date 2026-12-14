@@ -65,6 +65,8 @@ export type MercurySubmissionChat = {
   /** Whether the chat is still attached on `live`, without throwing. */
   attachedOn(live: MercuryLive): boolean
   sessionId(): string
+  /** Readies the session on `live` for work that starts at once; it throws when it can't. */
+  beforeNewWork(live: MercuryLive): Promise<void>
   save(): Promise<void>
   /** Shows what a receipt settles, after its record was updated. */
   receiptApplied(admission: MercuryStoredAdmission, receipt: MercuryReceipt): void
@@ -130,6 +132,9 @@ export class MercuryChatSubmissions {
     }
     if (prior && !mercuryAdmissionProvablyUnsent(prior)) {
       return this.answerFromRecord(prior)
+    }
+    if (!queue) {
+      await this.chat.beforeNewWork(this.chat.attached())
     }
     if (prior) {
       record.admissions.splice(record.admissions.indexOf(prior), 1)

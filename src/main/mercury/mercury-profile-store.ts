@@ -136,8 +136,14 @@ export async function prepareMercuryProfile(paths: MercuryProfilePaths): Promise
   await rename(temporary, settingsPath)
 }
 
+/** The most a managed profile hands the model from one tool result; past it Mercury shortens it. */
+export const MERCURY_TOOL_OUTPUT_BYTES = 50_000
+
 /** What a managed profile always runs with, whatever an earlier start or the model wrote. */
 const MANAGED_PROFILE_SETTINGS: Readonly<Record<string, unknown>> = {
+  tool_output_bytes: MERCURY_TOOL_OUTPUT_BYTES,
+  // a Quirky tool answers one line of compact JSON, which Mercury's 2,000-character line default cut
+  tool_output_line_length: MERCURY_TOOL_OUTPUT_BYTES,
   // auto-update fetches a remote catalog and runs git fetch for plugins by default
   plugin_auto_update: false,
   // a failed call must surface as that profile's provider state, never move to another provider

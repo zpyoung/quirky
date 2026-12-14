@@ -1,10 +1,11 @@
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import {
   mercuryDispatchOrigins,
   type MercuryDispatchOrigin
 } from '../mercury/mercury-dispatch-origins'
-import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
+import { sendAgentTurn, structuredTurnNotTaken } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { mintAvatarOperationId } from './avatar-host-turns'
 import { AVATAR_WAKE_CALLER_KEY } from './avatar-runtime-ports'
@@ -25,6 +26,16 @@ export async function sendMercuryAvatarSeed(
   if (!host) {
     throw new Error('The agent session host is not installed.')
   }
+  await sendMercuryAvatarSeedTo(host, sessionId, prompt, origin)
+}
+
+/** The seed's send into `host`, the route every Mercury avatar start takes. */
+export async function sendMercuryAvatarSeedTo(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  prompt: string,
+  origin: MercuryDispatchOrigin | undefined
+): Promise<void> {
   const operationId = mintAvatarOperationId(Date.now())
   const body = {
     kind: 'message' as const,
@@ -46,10 +57,8 @@ export async function sendMercuryAvatarSeed(
       delivery: 'now'
     }
   })
-  if (
-    outcome.kind === 'refused' ||
-    (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-  ) {
-    throw new Error("The avatar's first message was not admitted.")
+  const notTaken = structuredTurnNotTaken(outcome)
+  if (notTaken !== null) {
+    throw new Error(`The avatar's first message was not admitted (${notTaken}).`)
   }
 }

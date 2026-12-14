@@ -293,7 +293,7 @@ describe('pipeline RPC caller matrix and wire projection', () => {
       store: pipelineStore,
       pipelines,
       gateRunner,
-      listStageSkills: async () => ['quirk:brainstorming']
+      listStageSkills: async () => ['quirk:planning']
     })
 
     workstream = await service.create({ name: 'Pipeline RPC test', orchestratorAgent: 'claude' })
@@ -346,7 +346,7 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     const stageSkills = pipelineStageSkillsResult.parse(
       await call('pipeline.stageSkills', {}, mobileCtx())
     )
-    expect(stageSkills.skills).toEqual(['quirk:brainstorming'])
+    expect(stageSkills.skills).toEqual(['quirk:planning'])
 
     const fetched = pipelineGetResult.parse(await call('pipeline.get', { id: 'custom' }, orchCtx()))
     expect(fetched.pipeline.id).toBe('custom')

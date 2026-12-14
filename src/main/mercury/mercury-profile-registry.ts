@@ -10,6 +10,7 @@ import {
   MERCURY_DEFAULT_MODEL,
   MERCURY_ENGINE_VALUES,
   MERCURY_MODEL_VALUES,
+  type MercuryEngine,
   type MercuryProfileTarget
 } from '../../shared/mercury-profiles'
 import type { MercuryProfileRef } from './mercury-profile-store'
@@ -56,9 +57,14 @@ function slotKey(slot: MercuryProfileSlot): string {
 
 /** A profile nobody changed yet still names one stable reference, so its first key lands where
  *  its record will look once one is written. */
-function freshRecord(now: number, hostScopeId: string, key: string): MercuryProfileRecord {
+function freshRecord(
+  now: number,
+  hostScopeId: string,
+  key: string,
+  engine: MercuryEngine
+): MercuryProfileRecord {
   return {
-    engine: 'claude',
+    engine,
     model: MERCURY_DEFAULT_MODEL,
     storeGeneration: 0,
     paused: false,
@@ -89,11 +95,40 @@ export class MercuryProfileRegistryUnreadableError extends Error {
 export class MercuryProfileRegistry {
   private cache: RegistryFile | null = null
   private readonly listeners = new Set<() => void>()
+  private defaultEngine: () => MercuryEngine = () => 'claude'
 
   constructor(
     private readonly root: string,
     private readonly now: () => number = Date.now
   ) {}
+
+  /** The engine a profile with no record yet reads as; a migration writes every existing one. */
+  setDefaultEngine(engine: () => MercuryEngine): void {
+    this.defaultEngine = engine
+  }
+
+  /** Whether the host's records can be read now; an unreadable file keeps every profile stopped. */
+  readable(): boolean {
+    try {
+      this.read()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Moves an unreadable records file aside, never deleting it, so the host starts over with fresh
+   * records under a new host scope: every profile reads as Claude again and each old Mercury store
+   * and sealed key stays on disk under the scope it had.
+   */
+  setAside(): string {
+    const kept = `${REGISTRY_FILE}.unreadable-${this.now()}-${randomUUID().slice(0, 8)}`
+    renameSync(join(this.root, REGISTRY_FILE), join(this.root, kept))
+    this.cache = null
+    this.read()
+    return kept
+  }
 
   hostScopeId(): string {
     return this.read().hostScopeId
@@ -102,7 +137,9 @@ export class MercuryProfileRegistry {
   get(slot: MercuryProfileSlot): MercuryProfileRecord {
     const file = this.read()
     const key = slotKey(slot)
-    return file.profiles[key] ?? freshRecord(this.now(), file.hostScopeId, key)
+    return (
+      file.profiles[key] ?? freshRecord(this.now(), file.hostScopeId, key, this.defaultEngine())
+    )
   }
 
   /** Every recorded profile of one Quirky profile, by its slot. */
@@ -136,7 +173,8 @@ export class MercuryProfileRegistry {
   ): MercuryProfileRecord {
     const file = this.read()
     const key = slotKey(slot)
-    const current = file.profiles[key] ?? freshRecord(this.now(), file.hostScopeId, key)
+    const current =
+      file.profiles[key] ?? freshRecord(this.now(), file.hostScopeId, key, this.defaultEngine())
     const next = recordSchema.parse({ ...current, ...change(current), updatedAt: this.now() })
     this.write({ ...file, profiles: { ...file.profiles, [key]: next } })
     return next

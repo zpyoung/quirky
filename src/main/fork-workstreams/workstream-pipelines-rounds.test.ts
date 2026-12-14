@@ -373,25 +373,25 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
       enabledAgents: [
         { agent: 'claude', defaultModel: 'claude-sonnet-4-5', isStructuredNativeChat: true }
       ],
-      missingSkills: new Set(['brainstorming'])
+      missingSkills: new Set(['planning'])
     })
     cleanups.push(h.cleanup)
 
     await h.pipelines.apply('ws_1', { pipelineId: 'feature' }, USER_CALLER)
 
-    // SC-12: Brainstorm had missing skill -> decision filed, stage-session-launch-failed emitted
+    // SC-12: Discovery had missing skill -> decision filed, stage-session-launch-failed emitted
     const missingSkillDec = h
       .getWorkstream()
       .decisions?.find((d) => d.stage?.kind === 'missing-skill')
     expect(missingSkillDec).toBeDefined()
 
-    // Switch to bug-fix at review, while Brainstorm is NOT passed and a mock stage IS passed
+    // Switch to bug-fix at review, while Discovery is NOT passed and a mock stage IS passed
     await h.mutateWorkstream((draft) => {
       draft.pipelineRun!.definition.stages[0]!.name = 'Reproduce'
-      draft.pipelineRun!.stages.brainstorm!.status = 'passed'
-      draft.pipelineRun!.stages.brainstorm!.handoffNote = 'Repro handoff kept'
-      draft.pipelineRun!.stages.brainstorm!.outputs = { repro: 'paste.test.ts' }
-      draft.pipelineRun!.stages.brainstorm!.sessions.push({
+      draft.pipelineRun!.stages.discovery!.status = 'passed'
+      draft.pipelineRun!.stages.discovery!.handoffNote = 'Repro handoff kept'
+      draft.pipelineRun!.stages.discovery!.outputs = { repro: 'paste.test.ts' }
+      draft.pipelineRun!.stages.discovery!.sessions.push({
         sessionId: 'old_sess_1',
         role: 'work',
         memberKey: null,

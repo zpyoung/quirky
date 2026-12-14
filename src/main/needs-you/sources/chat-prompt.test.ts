@@ -51,12 +51,17 @@ const PROSE_QUESTION: AgentJournalItemBody = {
   resolution: PENDING
 }
 
-const BRAINSTORM_STEP: AgentJournalItemBody = {
-  kind: 'brainstorm-step',
-  brainstormId: 'b1',
-  stepId: 's1',
-  step: { v: 1, stage: 'context', title: 'Review the mock', kind: 'mock-review', version: 1 },
-  state: 'open'
+const WORKFLOW_STEP: AgentJournalItemBody = {
+  kind: 'plugin-workflow',
+  version: 1,
+  provider: 'codex',
+  sessionId: 's1',
+  pluginKey: 'lab.check-in',
+  workflowId: 'pulse',
+  instanceId: 'i1',
+  revision: 1,
+  payload: null,
+  attention: 'Check in'
 }
 
 function snapshot(
@@ -127,10 +132,10 @@ describe('ChatPromptSource', () => {
     dispose()
   })
 
-  it('counts a brainstorm step as blocking with no answer controls', () => {
+  it('counts a workflow step as blocking with no answer controls', () => {
     const { source, open, dispose } = setup()
 
-    source.reconcile(snapshot([['step-1', BRAINSTORM_STEP]]))
+    source.reconcile(snapshot([['step-1', WORKFLOW_STEP]]))
 
     expect(open()[0]).toMatchObject({ group: 'blocking', counted: true, answerShape: 'none' })
     dispose()

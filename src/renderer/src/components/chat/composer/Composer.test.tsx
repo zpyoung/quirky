@@ -718,7 +718,7 @@ describe('Composer skill menu', () => {
   it('lists commands, then skills with their source tags', () => {
     const { typeSlash } = menu([
       { name: 'compact', kind: 'command', description: 'Summarize and free context' },
-      row('quirk:brainstorming', 'Explore intent', { source: { kind: 'plugin', label: 'quirk' } }),
+      row('quirk:planning', 'Explore intent', { source: { kind: 'plugin', label: 'quirk' } }),
       row('release', 'Cut a release', { source: { kind: 'project', label: 'Project' } }),
       row('pdf', 'Merge PDF files'),
       row('quirky-chat-visuals', 'Show a chart', { source: { kind: 'quirky', label: 'Quirky' } })
@@ -731,7 +731,7 @@ describe('Composer skill menu', () => {
     ).toEqual(['Commands', 'Skills'])
     expect(optionTexts()).toEqual([
       '/compact Summarize and free context sent',
-      '/quirk:brainstorming Explore intent quirk',
+      '/quirk:planning Explore intent quirk',
       '/release Cut a release Project',
       '/pdf Merge PDF files Personal',
       '/quirky-chat-visuals Show a chart Quirky'

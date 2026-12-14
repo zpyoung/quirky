@@ -33,6 +33,7 @@ import { WorkstreamMembers } from './workstream-members'
 import { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamServiceOptions, WorkstreamSignalSender } from './workstream-service-ports'
 import { appendTodo, patchTodo, reorderTodos, type TodoPatch } from './workstream-todos'
+import { WorkstreamWorkflowRecords } from './workstream-workflow-records'
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 
 export type { WorkstreamPorts, WorkstreamServiceOptions } from './workstream-service-ports'
@@ -64,6 +65,8 @@ export class WorkstreamService {
   private readonly lifecycle: WorkstreamLifecycle
   /** One-off pipeline runs; callers reach them here rather than through the service. */
   readonly oneOff: WorkstreamOneOffRuns
+  /** Lookups and recovery for the records workflow steps make. */
+  readonly workflow: WorkstreamWorkflowRecords
   private userTodoChange: ((workstreamId: string, todo: Todo | null) => void) | undefined
   private milestoneListener: ((workstream: Workstream, text: string) => void) | undefined
   private readonly signals: WorkstreamLiaisonSignals
@@ -77,6 +80,7 @@ export class WorkstreamService {
       this.members.attach(id, target, actor)
     )
     this.oneOff = new WorkstreamOneOffRuns(this.book, this.lifecycle)
+    this.workflow = new WorkstreamWorkflowRecords(this.book, this.lifecycle)
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
     this.signals = new WorkstreamLiaisonSignals(this.book, options.onSignal)
@@ -102,6 +106,18 @@ export class WorkstreamService {
   }
 
   // reads
+
+  resolveHistorySession(project: string, runId: string, sessionId: string) {
+    return this.book.resolveHistorySession(this.options.ports, project, runId, sessionId)
+  }
+
+  pipelineHistory(projectId: string) {
+    return this.book.pipelineHistory(projectId)
+  }
+
+  currentPipelineRuns(projectId: string) {
+    return this.book.currentPipelineRuns(projectId)
+  }
 
   async list(params: { archived?: boolean; query?: string }): Promise<WorkstreamSummary[]> {
     const wantArchived = params.archived === true
@@ -141,7 +157,9 @@ export class WorkstreamService {
     if (id !== undefined) {
       return id
     }
-    const found = caller.agentSessionId ? this.findByAgentSession(caller.agentSessionId) : undefined
+    const found = caller.agentSessionId
+      ? this.book.findByAgentSession(caller.agentSessionId)
+      : undefined
     if (!found) {
       throw workstreamError(
         'workstream_not_found',
@@ -154,7 +172,7 @@ export class WorkstreamService {
   /** The id of the active workstream this verified session orchestrates or liaises for, or null when it runs none. */
   orchestratedWorkstreamId(caller: WorkstreamCaller): string | null {
     return caller.agentSessionId
-      ? (this.findByAgentSession(caller.agentSessionId)?.id ?? null)
+      ? (this.book.findByAgentSession(caller.agentSessionId)?.id ?? null)
       : null
   }
 
@@ -378,13 +396,21 @@ export class WorkstreamService {
     return {
       ...this.members.hooks(),
       onClientChatSend: (input) => this.signals.userMessagedOrchestrator(input),
+      workerBaseFor: (id, repoId) => this.workflow.workerBaseFor(id, repoId),
       onLateApproval: (id, input) => this.signals.lateApproval(id, input)
     }
   }
 
   // todos and activity
 
-  async addTodo(id: string, input: { text: string; by: WorkstreamActor }): Promise<Workstream> {
+  /**
+   * With an `origin`, a todo already carrying its step key is returned as it is, so a repeated
+   * add from the same workflow step makes one todo.
+   */
+  async addTodo(
+    id: string,
+    input: { text: string; by: WorkstreamActor; origin?: Todo['origin'] }
+  ): Promise<Workstream> {
     const text = input.text.trim()
     if (!text) {
       throw new PublicRpcError(
@@ -399,10 +425,12 @@ export class WorkstreamService {
     return this.book.mutate(
       id,
       (draft) => {
-        added = appendTodo(draft, { text, by: input.by, at: this.book.now().toISOString() })
-        this.book.pushActivity(draft, 'todo-changed', `Todo added: ${text}`, added.id)
+        added = appendTodo(draft, { ...input, text, at: this.book.now().toISOString() })
+        if (added) {
+          this.book.pushActivity(draft, 'todo-changed', `Todo added: ${text}`, added.id)
+        }
       },
-      () => this.notifyUserTodo(id, input.by, added)
+      () => added && this.notifyUserTodo(id, input.by, added)
     )
   }
 
@@ -572,18 +600,6 @@ export class WorkstreamService {
 
   private liveWorkerCount(record: Workstream): number {
     return this.options.ports.liveWorkerCount(record.runId)
-  }
-
-  private findByAgentSession(agentSessionId: string): Workstream | undefined {
-    return (
-      this.book.findByOrchestratorSession(agentSessionId) ??
-      this.book
-        .all()
-        .find(
-          (record) =>
-            record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
-        )
-    )
   }
 
   private assertCallerIs(id: string, caller: WorkstreamCaller, allowed: WorkstreamActor): void {

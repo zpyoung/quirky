@@ -1,3 +1,13 @@
+import { WorkflowPreferencesParams } from '../../../../shared/rpc-contract/agent-session-workflow-params'
+import { workflowPreferences } from '../../../native-chat/workflows/chat-host'
+import { verifyWorkflowOwner } from './structured-agent-session-workflow'
+import {
+  pluginClientApi,
+  protocolForHost,
+  peerCatalog
+} from '../../../plugins/plugin-client-protocol'
+import { installChatRegistry } from '../../../plugins/plugin-chat-registry'
+import { managePlugin } from '../../../plugins/plugin-management'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-bridge'
 import { listPluginsForClients } from '../../../plugins/plugin-client-list'
@@ -9,6 +19,8 @@ import {
   type PluginConsentRequest
 } from '../../../../shared/plugins/plugin-consent-request'
 import {
+  PluginReadExportParams,
+  PluginManageParams,
   PluginInvokeCommandParams,
   PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
@@ -41,6 +53,7 @@ export function setPluginServiceForRpc(
     applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
   }
 ): void {
+  installChatRegistry(service?.chat)
   pluginServiceForRpc = service
   pluginConsentForRpc = writes?.applyConsent ?? null
   pluginEnablementForRpc = writes?.applyEnablement ?? null
@@ -124,10 +137,126 @@ export const PLUGIN_METHODS = [
     }
   }),
   defineMethod({
+    name: 'plugins.manage',
+    permission: 'host-admin',
+    params: PluginManageParams,
+    handler: async (params) => {
+      if (params.action === 'decide' || params.action === 'purge') {
+        throw new Error('Owner review required in desktop Settings')
+      }
+      return managePlugin(requirePluginService(), params)
+    }
+  }),
+  defineMethod({
+    name: 'plugins.readExport',
+    permission: 'workspace',
+    params: PluginReadExportParams,
+    handler: async (params, context) => {
+      if (context.caller?.kind !== 'avatar') {
+        throw new Error('scope_denied')
+      }
+      const service = requirePluginService()
+      await service.whenReady()
+      const project = service.options.projectId
+      if (!project) {
+        throw new Error('scope_denied')
+      }
+      return service.workflows.callExport(
+        params.pluginKey,
+        project,
+        'avatar',
+        params.name,
+        params.version,
+        params.input
+      )
+    }
+  }),
+  defineStreamingMethod({
+    name: 'plugins.workflowChanges',
+    permission: 'workspace',
+    params: null,
+    handler: async (_, ctx, emit) => {
+      verifyWorkflowOwner(ctx)
+      const service = requirePluginService()
+      await service.whenReady()
+      if (!ctx.signal || ctx.signal.aborted) {
+        return
+      }
+      const signal = ctx.signal
+      await new Promise<void>((resolve) => {
+        const stop = service.onChanged(() => emit({ type: 'changed' }))
+        signal.addEventListener(
+          'abort',
+          () => {
+            stop()
+            resolve()
+          },
+          { once: true }
+        )
+        emit({ type: 'ready' })
+      })
+    }
+  }),
+  defineMethod({
+    name: 'plugins.workflowCatalog',
+    permission: 'workspace',
+    params: null,
+    handler: async (_, ctx) => {
+      verifyWorkflowOwner(ctx)
+      const service = requirePluginService()
+      await service.whenReady()
+      return service.chat.list()
+    }
+  }),
+  defineMethod({
+    name: 'plugins.workflowPreferences',
+    permission: 'workspace',
+    params: WorkflowPreferencesParams,
+    handler: async (params, ctx) => {
+      verifyWorkflowOwner(ctx)
+      const { pluginKey, workflowId, generation, values } = params
+      const binding = requirePluginService().chat.settings(pluginKey, workflowId)
+      if (binding.route.generation !== generation) {
+        throw new Error('stale_generation')
+      }
+      if (values) {
+        for (const [id, value] of Object.entries(values)) {
+          const pref = binding.route.workflow.preferences?.find((p) => p.id === id)
+          if (!pref || value.length > pref.maxLength) {
+            throw new Error('Invalid preference')
+          }
+        }
+      }
+      return workflowPreferences(pluginKey, workflowId, binding.source, values)
+    }
+  }),
+  defineMethod({
     name: 'plugins.list',
     permission: 'workspace',
     params: null,
-    handler: async () => listForRpc()
+    handler: async (_params, context) => peerCatalog(await listForRpc(), context)
+  }),
+  defineMethod({
+    name: 'plugins.protocol',
+    permission: 'workspace',
+    params: null,
+    handler: async () => {
+      requirePluginService()
+      return protocolForHost()
+    }
+  }),
+  defineMethod({
+    name: 'plugins.listExports',
+    permission: 'workspace',
+    params: null,
+    handler: async (_params, context) => {
+      if (context.caller?.kind !== 'avatar') {
+        throw new Error('scope_denied')
+      }
+      const service = requirePluginService()
+      await service.whenReady()
+      return service.workflows.exportsFor(service.options.projectId, 'avatar')
+    }
   }),
   defineMethod({
     // Why: headless serve has no consent dialog — an explicit consent call is
@@ -170,7 +299,7 @@ export const PLUGIN_METHODS = [
     params: PluginsPanelActionParams,
     handler: async (params, context) => {
       const service = requirePluginService()
-      await service.whenReady()
+      await service.whenReady('invocation')
       return {
         outcome: await service.panels.execute(bindRpcPanelOwner(service, context), params)
       }
@@ -184,7 +313,13 @@ export const PLUGIN_METHODS = [
       const service = requirePluginService()
       await service.whenReady()
       const ownerKey = bindRpcPanelOwner(service, context)
-      const entry = await service.panels.open(ownerKey, params.pluginKey, params.panelId)
+      const entry = await service.panels.open(
+        ownerKey,
+        params.pluginKey,
+        params.panelId,
+        undefined,
+        pluginClientApi(context)
+      )
       if (context.signal?.aborted) {
         service.panels.revokeOwner(ownerKey)
         return null
@@ -198,7 +333,7 @@ export const PLUGIN_METHODS = [
     params: PluginInvokeCommandParams,
     handler: async (params) => {
       const service = requirePluginService()
-      await service.whenReady()
+      await service.whenReady('invocation')
       return service.invokeCommand(params.pluginKey, params.commandId, params.args)
     }
   })

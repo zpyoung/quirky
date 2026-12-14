@@ -72,6 +72,26 @@ vi.mock('../transport/runtime-status-probe', () => ({
 vi.mock('../ask/host-ask-stream', () => ({
   hostAskStreamFor: (client: object) => mocks.askStreams.get(client)
 }))
+vi.mock('../components/ConfirmModal', async () => {
+  const { createElement } = await import('react')
+  return {
+    ConfirmModal: (props: {
+      visible: boolean
+      confirmLabel: string
+      onConfirm: () => void
+      onCancel: () => void
+    }) =>
+      props.visible
+        ? createElement('Pressable', {
+            accessibilityLabel: props.confirmLabel,
+            onPress: () => {
+              props.onConfirm()
+              props.onCancel()
+            }
+          })
+        : null
+  }
+})
 vi.mock('./needs-you-operations', () => ({
   readNeedsYouSnapshot: mocks.snapshot,
   answerNeedsYouItem: mocks.answer,
@@ -186,6 +206,10 @@ function button(label: string): ReactTestInstance | undefined {
   return tree.root.findAll(
     (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === label
   )[0]
+}
+
+function hostsWithTestId(testID: string): ReactTestInstance[] {
+  return tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === testID)
 }
 
 function settle(): Promise<void> {
@@ -433,5 +457,105 @@ describe('NeedsYouScreen', () => {
     ])
     expect(button('Allow')).toBeUndefined()
     expect(button('Open chat')).toBeDefined()
+  })
+
+  describe('workflow approvals (SC-17, SC-18, SC-45, SC-49)', () => {
+    const OFFER_SOURCE = { kind: 'issue-workflow', id: 'iwf:host-a:offer:offer_1' }
+    const planItem = () =>
+      inboxItem('itm_plan', 'approval', 'Worktree run · bug-fix rev 7 · quirky/main', {
+        source: OFFER_SOURCE,
+        holdKey: 'iwf:host-a:offer:offer_1',
+        originalText: 'QRK-229 is waiting for approval',
+        origin: {
+          projectLabel: 'Quirky',
+          workspaceLabel: null,
+          workspaceKind: null,
+          worktreeId: null,
+          paneKey: null,
+          workstreamId: null,
+          workstreamLabel: null,
+          loopLabel: null,
+          agentLabel: null
+        }
+      })
+
+    async function showPlan(): Promise<FakeHost> {
+      const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+      render()
+      await settle()
+      publish(buildBox, [
+        planItem(),
+        inboxItem('itm_dec', 'workstream-decision', 'Add decimal.js to web?', {
+          answerOptions: [{ id: 'decimal', label: 'Add decimal.js' }]
+        })
+      ])
+      return buildBox
+    }
+
+    it('lists a workflow plan in its own section above Waiting on you', async () => {
+      await showPlan()
+
+      const shown = texts()
+      expect(shown.indexOf('Workflow approvals')).toBeGreaterThan(-1)
+      expect(shown.indexOf('Workflow approvals')).toBeLessThan(shown.indexOf('Waiting on you'))
+      expect(shown).toContain('Worktree run · bug-fix rev 7 · quirky/main')
+      expect(shown).toContain('Quirky › QRK-229')
+      expect(hostsWithTestId('needs-you-workflow-approvals')).toHaveLength(1)
+      expect(hostsWithTestId('needs-you-workflow-approval')).toHaveLength(1)
+      expect(hostsWithTestId('needs-you-row')).toHaveLength(1)
+      // each header counts its own rows: Waiting on you leaves the plan out of its count
+      expect(shown.filter((text) => text === '1')).toHaveLength(2)
+    })
+
+    it('approves with the approve option', async () => {
+      const buildBox = await showPlan()
+      mocks.answer.mockResolvedValue({ kind: 'done', item: needsYouItemView(planItem()) })
+
+      await press('Approve')
+
+      expect(mocks.answer).toHaveBeenCalledWith(buildBox.client, 'itm_plan', {
+        optionId: 'approve'
+      })
+    })
+
+    it('dismisses only after the confirmation', async () => {
+      const buildBox = await showPlan()
+      mocks.answer.mockResolvedValue({ kind: 'done', item: needsYouItemView(planItem()) })
+
+      await press('Dismiss')
+      expect(mocks.answer).not.toHaveBeenCalled()
+      await press('Yes, dismiss')
+
+      expect(mocks.answer).toHaveBeenCalledWith(buildBox.client, 'itm_plan', {
+        optionId: 'reject'
+      })
+    })
+
+    it.each([
+      [
+        'approved on another device',
+        { by: 'you', surface: 'desktop', answerLabel: 'Approve', reason: 'answered' },
+        'Already approved'
+      ],
+      [
+        'replaced by a new plan',
+        { by: 'source', reason: 'withdrawn' },
+        'This changed. Review the new one.'
+      ]
+    ] as const)('says so when the plan was %s', async (_case, resolution, text) => {
+      await showPlan()
+      mocks.answer.mockResolvedValue({
+        kind: 'already-resolved',
+        item: needsYouItemView({
+          ...planItem(),
+          state: 'resolved',
+          resolution: { ...resolution, at: NOW }
+        })
+      })
+
+      await press('Approve')
+
+      expect(texts()).toContain(text)
+    })
   })
 })

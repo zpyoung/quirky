@@ -14,13 +14,25 @@ export function snapshotPluginConsentLists(source: {
   }
 }
 
+export function pluginActivationState(
+  enabled: boolean,
+  plugin: ValidDiscoveredPlugin,
+  lists: PluginConsentLists
+) {
+  if (!enabled || lists.disabledPlugins.includes(plugin.pluginKey)) {
+    return 'disabled'
+  }
+  return getPluginActivationState(
+    plugin.grantKey ?? plugin.pluginKey,
+    plugin.consentFingerprint,
+    lists
+  )
+}
+
 export function isPluginApproved(
   enabled: boolean,
   plugin: ValidDiscoveredPlugin,
   lists: PluginConsentLists
 ): boolean {
-  return (
-    enabled &&
-    getPluginActivationState(plugin.pluginKey, plugin.consentFingerprint, lists) === 'approved'
-  )
+  return pluginActivationState(enabled, plugin, lists) === 'approved'
 }

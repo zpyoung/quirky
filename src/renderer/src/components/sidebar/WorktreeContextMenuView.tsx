@@ -1,3 +1,4 @@
+import { WorkspacePluginSlots } from '../plugin-tab/PluginNativeSlots'
 import { useState } from 'react'
 import {
   DropdownMenu,
@@ -402,6 +403,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                 {showWorkstreamMembership ? (
                   <WorkstreamMembershipMenuItems disabled={isDeleting} />
                 ) : null}
+                <WorkspacePluginSlots
+                  workspace={workstreamWorkspaceKey}
+                  host={oneOffHostId}
+                  disabled={isDeleting}
+                />
                 <WorktreeOneOffRunMenuItems
                   workspaceKey={workstreamWorkspaceKey}
                   hostId={oneOffHostId}

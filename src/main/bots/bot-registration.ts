@@ -27,7 +27,7 @@ import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
 import { botOrphanInput } from './bot-orphan'
 import { botHomePath, botSoulPath, type BotSoulMarker } from './bot-home'
-import { createBotChatLauncher, installedHost } from './bot-chat-launcher'
+import { botChatBusy, createBotChatLauncher, installedHost } from './bot-chat-launcher'
 import { BotRuntime, type BotAvatarPort } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
 import { BotSoul } from './bot-soul'
@@ -243,12 +243,18 @@ export function startBots(
     marker: soulMarker,
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
-  startMercurySupervision(store.getProfileStorageDirectory(), {
-    store: botStore,
-    soul,
-    closeChat: (sessionId) => launcher.close(sessionId),
-    log: (botId, body) => botRuntime.logUpdate(botId, body)
-  })
+  startMercurySupervision(
+    store.getProfileStorageDirectory(),
+    () => store.getSettings().mercuryInstallCohort ?? null,
+    {
+      store: botStore,
+      soul,
+      closeChat: (sessionId) => launcher.close(sessionId),
+      chatBusy: (sessionId) => botChatBusy(runtime, sessionId),
+      betweenDeliveries: (botId, body) => botRuntime.betweenDeliveries(botId, body),
+      log: (botId, body) => botRuntime.logUpdate(botId, body)
+    }
+  )
   bindMercuryBotIntake({
     chatBySession: (sessionId) => botStore.chatBySession(sessionId),
     getBot: (botId) => botStore.getBot(botId),

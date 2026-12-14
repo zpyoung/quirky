@@ -278,8 +278,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
-  /** Standing instructions sent with the first turn of every brainstorm; at most 8000 characters. */
-  brainstormInstructions: string
   /** Structured chat only: Codex/Claude children inherit the whole login-shell environment.
    *  Off passes only `nativeChatShellEnvironmentVariables` (plus a PATH/locale baseline). */
   nativeChatInheritShellEnvironment?: boolean
@@ -603,6 +601,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** One-shot cohort marker for the tab-switch keybinding swap. 'pending' =
    *  pre-existing install (seed pins old chords, then flips to 'done'); 'done' = fresh install. */
   tabSwitchKeybindingSeed?: 'pending' | 'done'
+  /** Recorded once, when this build first loads the profile: 'fresh' only when no saved profile
+   *  existed, so it is a new install; 'existing' for every profile saved before, whatever it holds.
+   *  Only 'fresh' lets an approved default Mercury preselect it for the first avatar and bots. */
+  mercuryInstallCohort?: 'fresh' | 'existing'
   /** Local voice/dictation config. Optional for pre-voice profiles; getDefaultSettings() hydrates defaults via the persistence merge. */
   voice?: VoiceSettings
   /** One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks. */

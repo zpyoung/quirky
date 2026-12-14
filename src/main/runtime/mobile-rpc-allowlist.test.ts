@@ -227,8 +227,12 @@ describe('mobile RPC allowlist', () => {
   it('does not expose host rollback, recovery or lifecycle removal to phones', () => {
     const allowed = mobileRpcAllowlist()
     expect(
-      ['managedServer.rollback', 'managedServer.recover', 'managedServer.stop', 'managedServer.forget']
-        .filter((method) => allowed.has(method))
+      [
+        'managedServer.rollback',
+        'managedServer.recover',
+        'managedServer.stop',
+        'managedServer.forget'
+      ].filter((method) => allowed.has(method))
     ).toEqual([])
   })
 
@@ -271,18 +275,10 @@ describe('mobile RPC allowlist', () => {
       'agentSession.switchHarness',
       'agentSession.readVisual',
       'agentSession.item',
-      'agentSession.brainstorm.start',
-      'agentSession.brainstorm.submit',
-      'agentSession.brainstorm.draft',
-      'agentSession.brainstorm.comment',
-      'agentSession.brainstorm.change',
-      'agentSession.brainstorm.confirmEdit',
-      'agentSession.brainstorm.continue',
-      'agentSession.brainstorm.remind',
-      'agentSession.brainstorm.resume',
-      'agentSession.brainstorm.readMock',
-      'agentSession.brainstorm.readSpec',
-      'agentSession.brainstorm.readDraft',
+      'agentSession.workflow.act',
+      'agentSession.workflow.artifact',
+      'agentSession.workflow.exit',
+      'agentSession.workflow.read',
       'agentSession.consult.ownerSend',
       'agentSession.consult.retry',
       'agentSession.consult.stopPeer',

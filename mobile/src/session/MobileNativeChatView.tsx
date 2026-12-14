@@ -1,3 +1,5 @@
+import { WorkflowButton } from './workflows/WorkflowFields'
+import { WorkflowCard, useMobileWorkflow } from './workflows/WorkflowCard'
 import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
 import { useCallback, useContext, useMemo } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
@@ -33,9 +35,6 @@ import {
   type MobileNativeChatPendingItem
 } from './mobile-native-chat-render-data'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
-import { MobileBrainstormHeader } from './brainstorm/MobileBrainstormHeader'
-import { withMobileBrainstormRows } from './brainstorm/mobile-brainstorm-model'
-import { useMobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { useMobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './use-mobile-native-chat-pinch-gesture'
 import { useMobileNativeChatTailFollow } from './use-mobile-native-chat-tail-follow'
@@ -272,24 +271,20 @@ export function MobileNativeChatView({
   // `data` is the list source: folded transcript + synthetic streaming bubble +
   // route-owned accepted echoes. Memoize on the same deps so the
   // downstream autoscroll effects/`renderItem` keep referential stability.
-  const brainstorm = useMobileBrainstorm({
-    items: turnJournal?.items,
-    source: useContext(MobileNativeChatItemSourceContext)
-  })
-  const foldedWithBrainstorm = useMemo(
-    () => withMobileBrainstormRows(folded, turnJournal?.items, brainstorm.snapshot),
-    [folded, turnJournal, brainstorm.snapshot]
+  const workflow = useMobileWorkflow(
+    useContext(MobileNativeChatItemSourceContext),
+    turnJournal?.items
   )
   const { data } = useMemo(
     () =>
       buildMobileNativeChatTransientData({
         messages,
-        folded: foldedWithBrainstorm,
+        folded,
         streaming,
         pending,
         imagePreviewsByMessageId
       }),
-    [messages, foldedWithBrainstorm, streaming, pending, imagePreviewsByMessageId]
+    [messages, folded, streaming, pending, imagePreviewsByMessageId]
   )
   const tail = useMobileNativeChatTailFollow({ hasItems: data.length > 0, scopeKey: sendSurfaceId })
   const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier, pageSettled } = tail
@@ -297,7 +292,14 @@ export function MobileNativeChatView({
   const handleSend = useCallback(
     async (text: string, intent?: MobileChatFollowUpIntent): Promise<boolean> => {
       const historyText = text.trim()
-      const accepted = intent ? await onSend(text, intent) : await onSend(text)
+      const route =
+        !attachments?.length &&
+        workflow.routes.find((r) => text.startsWith(`/${r.workflow.slashCommand} `))
+      const accepted = route
+        ? await workflow.start(route, text.slice(route.workflow.slashCommand.length + 2))
+        : intent
+          ? await onSend(text, intent)
+          : await onSend(text)
       if (accepted && historyText) {
         recordTerminalInputHistory(historyText, 'chat')
       }
@@ -311,7 +313,7 @@ export function MobileNativeChatView({
       jumpToTail()
       return true
     },
-    [onSend, onClearSendError, jumpToTail]
+    [onSend, onClearSendError, jumpToTail, attachments, workflow]
   )
 
   const loadEarlier = useCallback(() => onLoadEarlier?.(pageSettled), [onLoadEarlier, pageSettled])
@@ -350,12 +352,7 @@ export function MobileNativeChatView({
   })
 
   // What the reader opened in this chat's runs, kept above the rows the list recycles or windows out.
-  const rowKeys = useMobileNativeChatRowKeys(
-    foldedWithBrainstorm,
-    messages,
-    sendSurfaceId,
-    turns.presentation
-  )
+  const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, turns.presentation)
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
@@ -378,7 +375,6 @@ export function MobileNativeChatView({
     agent,
     receipts,
     actionablePromptIds,
-    brainstorm,
     skillUses,
     mentions,
     consultRows
@@ -409,7 +405,15 @@ export function MobileNativeChatView({
   const layoutKey = `${fontScale}`
   const pageHeader = (measuring: boolean) =>
     mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, measuring)
-  const footer = mobileNativeChatListFooter(liveStatus, turns.waitingRows, renderItem)
+  const tailRows = mobileNativeChatListFooter(liveStatus, turns.waitingRows, renderItem)
+  const footer = workflow.snapshot ? (
+    <>
+      {tailRows}
+      <WorkflowCard model={workflow} />
+    </>
+  ) : (
+    tailRows
+  )
   const emptyState = mobileNativeChatEmptyState(status, agent ?? null, error)
 
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
@@ -432,8 +436,19 @@ export function MobileNativeChatView({
 
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
-      {brainstorm.snapshot.state ? (
-        <MobileBrainstormHeader state={brainstorm.snapshot.state} actions={brainstorm.actions} />
+      {workflow.routes.length && composerText.startsWith('/') && !composerText.includes(' ') ? (
+        <View>
+          {workflow.routes
+            .filter((r) => r.workflow.slashCommand.startsWith(composerText.slice(1)))
+            .map((r) => (
+              <WorkflowButton
+                key={r.workflow.slashCommand}
+                label={r.workflow.title}
+                disabled={false}
+                onPress={() => onComposerTextChange(`/${r.workflow.slashCommand} `)}
+              />
+            ))}
+        </View>
       ) : null}
       {transcriptHidden ? <View style={styles.listWrap} /> : null}
       {status === 'loading' && messages.length === 0 ? (

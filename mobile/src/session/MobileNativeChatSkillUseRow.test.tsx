@@ -38,8 +38,8 @@ const source = { client, sessionId: 'chat-1' }
 
 const picked: AgentJournalSkillUseItem = {
   kind: 'skill-use',
-  name: 'quirk:brainstorming',
-  path: '/plugins/quirk/skills/brainstorming/SKILL.md',
+  name: 'quirk:planning',
+  path: '/plugins/quirk/skills/planning/SKILL.md',
   source: { kind: 'plugin', label: 'quirk' },
   origin: 'picked'
 }
@@ -90,7 +90,7 @@ describe('MobileNativeChatSkillUseRow', () => {
   it('shows the skill and its source for a skill the owner picked', async () => {
     await render(picked)
     expect(drawn()).toContain('Used skill ')
-    expect(drawn()).toContain('quirk:brainstorming')
+    expect(drawn()).toContain('quirk:planning')
     expect(drawn()).toContain('"quirk"')
     expect(drawn()).not.toContain("agent's choice")
   })
@@ -101,11 +101,11 @@ describe('MobileNativeChatSkillUseRow', () => {
   })
 
   it('opens the skill file the host lists, with a notice when it was cut short', async () => {
-    readSkill.mockResolvedValue({ kind: 'ready', content: '# Brainstorming', truncated: true })
+    readSkill.mockResolvedValue({ kind: 'ready', content: '# Planning', truncated: true })
     await render(picked)
     await open()
     expect(readSkill).toHaveBeenCalledWith(source, picked.path)
-    expect(drawn()).toContain('# Brainstorming')
+    expect(drawn()).toContain('# Planning')
     expect(drawn()).toContain('Showing the start of this file.')
   })
 

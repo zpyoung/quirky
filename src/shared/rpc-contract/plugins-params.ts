@@ -1,3 +1,4 @@
+import type { Proposal } from '../plugins/plugin-workflows'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
 import { isPluginManifestId } from '../plugins/plugin-id-format'
@@ -15,6 +16,13 @@ export const MobilePluginPanelAction = MobilePluginPanelClose.extend({
   sessionToken: panelSessionTokenSchema,
   action: z.enum(mobilePluginActions),
   params: z.unknown().optional()
+})
+
+export const PluginReadExportParams = z.strictObject({
+  pluginKey: z.string().max(180).refine(isQualifiedPluginKey),
+  name: z.string().min(1).max(128),
+  version: z.number().int().positive(),
+  input: z.union([z.strictObject({}), z.strictObject({ id: z.string().min(1).max(128) })])
 })
 
 export const PluginSetEnabledParams = z.object({
@@ -47,3 +55,59 @@ export const PluginSetSecretParams = z.object({
   name: z.string().min(1),
   value: z.string()
 })
+
+const pluginKey = z.string().refine(isQualifiedPluginKey)
+const digest = z.string().regex(/^[0-9a-f]{64}$/)
+const source = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('folder'), path: z.string().min(1).max(32768) }),
+  z.strictObject({
+    kind: z.literal('git'),
+    url: z.string().min(1).max(32768),
+    ref: z.string().min(1).max(4096)
+  })
+])
+const target = { pluginKey, expectedGeneration: z.uuid().nullable() }
+export const PluginManageParams = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('preview'), source }),
+  z.strictObject({
+    action: z.literal('track'),
+    ...target,
+    branch: z.string().min(1).max(128),
+    publicKey: z.string().length(60).base64()
+  }),
+  z.strictObject({ action: z.enum(['untrack', 'update']), ...target }),
+  z.strictObject({
+    action: z.literal('purge'),
+    ...target,
+    fingerprint: z.string().min(1).max(512),
+    revision: digest,
+    confirm: z.literal(true)
+  }),
+  z.strictObject({ action: z.literal('proposals'), ...target }),
+  z.strictObject({
+    action: z.literal('decide'),
+    ...target,
+    operationId: z.string().min(1).max(128),
+    digest: z.string().regex(/^[a-f0-9]{64}$/),
+    approve: z.boolean()
+  }),
+  z.strictObject({ action: z.literal('apply'), ...target, source, hash: digest }),
+  z.strictObject({
+    action: z.literal('link'),
+    ...target,
+    path: z.string().min(1).max(32768),
+    hash: digest
+  }),
+  z.strictObject({ action: z.enum(['unlink', 'reload', 'rollback', 'pause', 'resume']), ...target })
+])
+export type PluginManageRequest = z.infer<typeof PluginManageParams>
+export type PluginManageResult = {
+  pluginKey: string
+  generation: string | null
+  revision?: string
+  hash?: string
+  commit?: string
+  proposals?: Proposal[]
+  awaitingBuild?: boolean
+  conflict?: boolean
+}

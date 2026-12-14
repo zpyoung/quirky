@@ -16,6 +16,7 @@ import type {
 } from '../fork-workstreams/pipeline-store'
 import {
   MercuryToolRefusal,
+  mercuryMcpToolResult,
   type MercuryProposalOperation,
   type MercuryProposalPlan,
   type MercuryProposalTarget,
@@ -33,6 +34,7 @@ import {
   type MercuryPipelinePort,
   type PipelineChange
 } from './mercury-pipeline-port'
+import { MERCURY_TOOL_OUTPUT_BYTES } from '../mercury/mercury-profile-store'
 import { applyPipelineChange, recoverPipelineChange } from './mercury-pipeline-writes'
 import { mercuryTextDiff } from './mercury-text-diff'
 
@@ -103,7 +105,7 @@ export function mercuryPipelineReads(port: MercuryPipelinePort): MercuryResource
         }
         const text = snapshot.rawYaml ?? snapshot.archivedYaml ?? ''
         const parsed = parsePipelineYaml(id, text)
-        return {
+        const read = {
           id,
           archived: snapshot.rawYaml === null,
           rawYaml: text,
@@ -111,6 +113,20 @@ export function mercuryPipelineReads(port: MercuryPipelinePort): MercuryResource
           revision: snapshot.revision,
           references: await references(port, id, parsed.definition)
         }
+        // exactly what the bridge sends and the runtime measures against its budget
+        const bytes = Buffer.byteLength(
+          JSON.stringify(mercuryMcpToolResult({ ok: true, result: read })),
+          'utf8'
+        )
+        if (bytes > MERCURY_TOOL_OUTPUT_BYTES) {
+          // a shortened YAML proposed back whole would delete the stages the model never saw
+          throw new MercuryToolRefusal(
+            'unavailable',
+            `Pipeline ${id} is too large to read whole here, so it can't be edited from this chat.`,
+            { reason: 'too_large', bytes, limit: MERCURY_TOOL_OUTPUT_BYTES }
+          )
+        }
+        return read
       }
     }
   ]

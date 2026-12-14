@@ -1,7 +1,7 @@
 // Codex server requests that consults answer directly, with no prompt registered and no card
 // journaled: everything a peer would ask a person, and a lead's lone `quirky consult` approval.
 
-import { isStandaloneQuirkyConsult } from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
+import { isStandaloneQuirkyConsult } from '../../shared/plugins/workflow-read-only-policy'
 import {
   CONSULT_PEER_QUESTION_REPLY,
   isConsultPeerSession

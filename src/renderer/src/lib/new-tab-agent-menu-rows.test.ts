@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import {
   buildNewTabAgentMenuRows,
-  newBrainstormMenuRows,
+  newWorkflowMenuRows,
   type HostChatAnswer
 } from './new-tab-agent-menu-rows'
 
@@ -111,11 +111,11 @@ describe('where Chat cannot run', () => {
   })
 })
 
-it('offers New brainstorm on the Chat row engine, and not where no engine can run a chat', () => {
-  expect(newBrainstormMenuRows(buildNewTabAgentMenuRows(input))).toEqual([
-    { kind: 'chat', engine: 'claude', brainstorm: true }
+it('offers New workflow on the Chat row engine, and not where no engine can run a chat', () => {
+  expect(newWorkflowMenuRows(buildNewTabAgentMenuRows(input))).toEqual([
+    { kind: 'chat', engine: 'claude' }
   ])
   expect(
-    newBrainstormMenuRows(buildNewTabAgentMenuRows({ ...input, detectedOnHost: ['gemini'] }))
+    newWorkflowMenuRows(buildNewTabAgentMenuRows({ ...input, detectedOnHost: ['gemini'] }))
   ).toEqual([])
 })

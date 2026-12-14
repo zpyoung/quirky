@@ -5,6 +5,10 @@ import {
   type MercuryProfileTarget,
   type MercuryProfilesListResult
 } from '../../../shared/mercury-profiles'
+import {
+  MERCURY_MIGRATION_CAPABILITY,
+  type MercuryMigrationStatus
+} from '../../../shared/mercury-migration'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
 import { useAppStore } from '@/store'
@@ -21,8 +25,11 @@ export type MercuryProfiles = {
   /** Whether the host answers `mercuryProfiles.*`; null until its capabilities are known. */
   supported: boolean | null
   result: MercuryProfilesListResult | null
+  /** Whether the host answers `mercuryMigration.*`; null until its capabilities are known. */
+  migrationSupported: boolean | null
+  migration: MercuryMigrationStatus | null
   error: string | null
-  /** Runs one change on the host, then reads every profile again. */
+  /** Runs one change on the host, then reads every profile and the migration again. */
   change: (method: string, params: object) => Promise<void>
 }
 
@@ -60,7 +67,9 @@ export function useHostCapability(target: RuntimeClientTarget, capability: strin
 export function useMercuryProfiles(target: RuntimeClientTarget, shown: boolean): MercuryProfiles {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const supported = useHostCapability(target, MERCURY_PROFILES_CAPABILITY)
+  const migrationSupported = useHostCapability(target, MERCURY_MIGRATION_CAPABILITY)
   const [result, setResult] = useState<MercuryProfilesListResult | null>(null)
+  const [migration, setMigration] = useState<MercuryMigrationStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const host = useCallback(
@@ -72,11 +81,16 @@ export function useMercuryProfiles(target: RuntimeClientTarget, shown: boolean):
   const read = useCallback(async () => {
     try {
       setResult(await callRuntimeRpc<MercuryProfilesListResult>(host(), 'mercuryProfiles.list', {}))
+      setMigration(
+        migrationSupported === true
+          ? await callRuntimeRpc<MercuryMigrationStatus>(host(), 'mercuryMigration.status', {})
+          : null
+      )
       setError(null)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     }
-  }, [host])
+  }, [host, migrationSupported])
 
   useEffect(() => {
     if (!shown || supported !== true) {
@@ -99,7 +113,7 @@ export function useMercuryProfiles(target: RuntimeClientTarget, shown: boolean):
     [host, read]
   )
 
-  return { supported, result, error, change }
+  return { supported, result, migrationSupported, migration, error, change }
 }
 
 export function mercuryProfileFor(

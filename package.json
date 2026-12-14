@@ -1,6 +1,6 @@
 {
   "name": "quirky",
-  "version": "2026.1212.0",
+  "version": "2026.1214.0",
   "description": "Next-gen IDE for parallel agentic development",
   "homepage": "https://github.com/zpyoung/quirky",
   "author": "zpyoung",
@@ -115,7 +115,7 @@
     "verify:localization-extraction": "node config/scripts/fork-localization-catalog-check.mjs --verify-extraction",
     "verify:localization-coverage": "node config/scripts/audit-localization-coverage.mjs --check",
     "audit:localization": "node config/scripts/audit-localization-coverage.mjs",
-    "build:cli": "pnpm run build:packages && node config/scripts/build-cli.mjs && pnpm run prepare:cli-output",
+    "build:cli": "pnpm run build:packages && node config/scripts/build-cli.mjs && node config/scripts/build-bundled-plugins.mjs && pnpm run prepare:cli-output",
     "prepare:cli-output": "node config/scripts/verify-cli-bin.mjs --fix-executable --fix-package-json && node config/scripts/install-dev-cli.mjs",
     "test:repro:skills-cli-runtime": "pnpm run build:cli && pnpm run build:electron-vite && pnpm run verify:built-skills-cli",
     "build:electron-vite": "pnpm run build:packages && node config/scripts/run-electron-vite-build.mjs",

@@ -38,6 +38,7 @@ import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { bindAvatarUserMethods } from '../avatar/avatar-authority'
 import { startAvatar } from '../avatar/avatar-registration'
 import { startBots } from '../bots/bot-registration'
+import { startIssueWorkflows } from '../issues/workflows/workflow-registration'
 import { startAvatarHold } from '../avatar/avatar-hold-startup'
 import { startNeedsYouSources } from '../needs-you/needs-you-sources'
 import { startClaudeSuppressionVerdictPublisher } from '../fork-ask-question-tool/claude-suppression-verdict-publisher'
@@ -154,7 +155,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   bindHostedReviewVerbStore(runtime, store)
   wireHeimdallFleetWindows(runtime, () => state.mainWindow)
   state.loops = startLoops(runtime, store, state.isServeMode)
-  startWorkstreams(runtime, store, state.isServeMode)
+  const workstreams = startWorkstreams(runtime, store, state.isServeMode)
   const avatarStores = createAvatarStores(
     new AvatarDatabase(() => store.getProfileStorageDirectory())
   )
@@ -174,11 +175,12 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     userDataPath: getCanonicalUserDataPath(),
     isServeMode: state.isServeMode
   })
-  startBots(runtime, store, {
+  const bots = startBots(runtime, store, {
     avatarStores,
     userDataPath: getCanonicalUserDataPath(),
     isServeMode: state.isServeMode
   })
+  startIssueWorkflows(runtime, store, { isServeMode: state.isServeMode, workstreams, bots })
   startClaudeSuppressionVerdictPublisher({
     store,
     ipcMain,

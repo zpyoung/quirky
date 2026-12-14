@@ -157,9 +157,9 @@ describe('buildSharedSkillInventory sources', () => {
 
   it('names a plugin skill after its plugin and frontmatter name', async () => {
     const fx = await fixture()
-    await enableClaudePlugin(fx, 'quirk', { 'brainstorm-folder': 'brainstorming' })
+    await enableClaudePlugin(fx, 'quirk', { 'discovery-folder': 'planning' })
 
-    const skill = named(await inventoryOf(fx), 'quirk:brainstorming')
+    const skill = named(await inventoryOf(fx), 'quirk:planning')
 
     expect(skill).toMatchObject({ pluginName: 'quirk', source: { kind: 'plugin', label: 'quirk' } })
     expect(skill?.nativeTo).toContain('claude')
@@ -168,7 +168,7 @@ describe('buildSharedSkillInventory sources', () => {
 
   it('leaves out skills of a disabled Claude plugin', async () => {
     const fx = await fixture()
-    await enableClaudePlugin(fx, 'quirk', { brainstorming: 'brainstorming' }, false)
+    await enableClaudePlugin(fx, 'quirk', { planning: 'planning' }, false)
 
     expect(await inventoryOf(fx)).toEqual([])
   })

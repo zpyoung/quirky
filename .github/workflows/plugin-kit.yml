@@ -1,0 +1,145 @@
+name: Standalone plugin SDK
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/plugin-kit.yml'
+      - 'config/scripts/build-plugin-sdk.mjs'
+      - 'config/scripts/probe-plugin-publication.cjs'
+      - 'src/packages/plugin-sdk/**'
+      - 'src/cli/plugin-build.ts'
+      - 'examples/plugins/**'
+      - 'plugins/**'
+      - 'src/**'
+      - 'mobile/src/**'
+      - 'resources/**'
+      - 'tests/**'
+      - 'config/plugin-projects.json'
+      - 'config/scripts/build-bundled-plugins.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: plugin-kit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  kit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Build CLI and pack the SDK
+        run: |
+          pnpm run build:cli
+          node config/scripts/check-workflow-extraction.mjs
+          mkdir "$RUNNER_TEMP/plugin-kit"
+          npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
+      - uses: actions/checkout@v6
+        with:
+          ref: 6110134ad45c7ee27570a4c795289630dd36552c
+          path: old-host
+          sparse-checkout: src/shared
+          persist-credentials: false
+      - name: Compile the original API 1 admission check
+        run: |
+          pnpm exec esbuild old-host/src/shared/plugins/plugin-manifest.ts --bundle --platform=node --format=cjs --outfile="$RUNNER_TEMP/legacy.cjs"
+      - name: Test isolated projects and verify the actual release manifests
+        run: |
+          cli="$PWD/out/cli/index.js"
+          kit="$RUNNER_TEMP/plugin-kit"
+          for pilot in hello run-history follow-ups check-in
+          do
+            project="$RUNNER_TEMP/$pilot"
+            if [ "$pilot" = hello ]; then
+              (cd "$RUNNER_TEMP" && node "$cli" plugin create hello --publisher lab)
+              mv "$project/sdk" "$RUNNER_TEMP/scaffold-sdk"
+            else
+              cp -R "examples/plugins/$pilot" "$project"
+            fi
+            mkdir "$project/sdk"
+            tar -xzf "$kit"/*.tgz -C "$project/sdk" --strip-components=1
+            tar -czf "$kit/$pilot.tar.gz" -C "$RUNNER_TEMP" "$pilot"
+            (
+              cd "$project"
+              if [ "$pilot" = hello ]; then
+                npm ci --ignore-scripts --no-audit --no-fund
+              else
+                npm install --ignore-scripts --no-audit --no-fund --install-links
+              fi
+              npm test
+              node "$cli" plugin pack --json > "$kit/$pilot.json"
+              release=$(node -p "require('$kit/$pilot.json').path")
+              node --input-type=module - "$release" <<'JS'
+          import assert from 'node:assert/strict'
+          import {readFileSync} from 'node:fs'
+          import {createRequire} from 'node:module'
+          import {parsePluginManifest} from '@quirky/plugin-sdk/manifest'
+          const legacy=createRequire(import.meta.url)('../legacy.cjs')
+          const raw=JSON.parse(readFileSync(process.argv[2]+'/quirky-plugin.json','utf8'))
+          assert.equal(parsePluginManifest(raw).ok,true)
+          assert.equal(legacy.parsePluginManifest(raw).ok,false)
+          const hello=JSON.parse(readFileSync(process.env.GITHUB_WORKSPACE+'/examples/plugins/hello-quirky/quirky-plugin.json','utf8'))
+          assert.equal(legacy.parsePluginManifest(hello).ok,true)
+          assert.equal(legacy.parsePluginManifest({...hello,pluginApi:2}).ok,false)
+          assert.equal(parsePluginManifest(hello).ok,true)
+          console.log(raw.id,raw.engines.quirky,'API 1 host refused API 2 before activation')
+          JS
+              tar -czf "$kit/$pilot-release.tar.gz" -C "$release" .
+              cat "$kit/$pilot.json"
+            )
+          done
+      - name: Check independent plugin packages before distribution
+        run: |
+          for manifest in plugins/*/package.json; do
+            project="${manifest%/package.json}"
+            if node -e "process.exit(require('./config/plugin-projects.json').includes(process.argv[1]) ? 0 : 1)" "${project#plugins/}"; then
+              continue
+            fi
+            dir=$(mktemp -d)
+            cp -R "$project/." "$dir"
+            (
+              cd "$dir"
+              npm ci --ignore-scripts --no-audit --no-fund
+              npm run typecheck --if-present
+              npm test
+            )
+          done
+      - name: Compare isolated author builds with distribution bytes
+        run: |
+          for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do
+            project="$RUNNER_TEMP/author-$name"
+            cp -R "plugins/$name" "$project"
+            mkdir "$project/sdk"
+            tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$project/sdk" --strip-components=1
+            (
+              cd "$project"
+              npm ci --ignore-scripts --no-audit --no-fund
+              npm test
+              node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$RUNNER_TEMP/plugin-kit/$name.json"
+            )
+            node - "$name" <<'JS'
+          const release=require(process.env.RUNNER_TEMP+'/plugin-kit/'+process.argv[2]+'.json')
+          const bundled=require('./out/plugins/launch/bundled-plugins.json').plugins.find(p=>p.pluginKey===release.pluginKey)
+          require('node:assert/strict').equal(release.hash,bundled.contentHash)
+          console.log(release)
+          JS
+          done
+      - name: Interrupt the publisher and reopen the profile after each durable boundary
+        run: |
+          for phase in .publication.json current plugins.lock.json routes
+          do
+            dir=$(mktemp -d)
+            status=0
+            node --require tsx/cjs config/scripts/probe-plugin-publication.cjs "$dir" "$phase" interrupt || status=$?
+            test "$status" -eq 77
+            node --require tsx/cjs config/scripts/probe-plugin-publication.cjs "$dir" "$phase" verify
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: standalone-plugin-kit
+          path: ${{ runner.temp }}/plugin-kit
+          retention-days: 14

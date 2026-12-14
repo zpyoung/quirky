@@ -162,7 +162,8 @@ describe('openMercuryDispatchSpend', () => {
     mark('msg-refused', OWNER)
     expect(await open(profiles({ refused: true }).service, 'msg-refused')).toEqual({
       ok: false,
-      reason: 'Mercury is resetting this profile.'
+      reason: 'Mercury is resetting this profile.',
+      cause: 'spend-unopened'
     })
     expect((await open(profiles().service, 'msg-refused')).ok).toBe(true)
   })

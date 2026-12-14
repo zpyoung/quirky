@@ -1,0 +1,14 @@
+{
+  "name": "check-in",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "quirky plugin pack",
+    "dev": "quirky plugin dev",
+    "test": "node --test test.mjs"
+  },
+  "devDependencies": {
+    "@quirky/plugin-sdk": "file:./sdk",
+    "esbuild": "0.28.2"
+  }
+}

@@ -55,7 +55,7 @@ describe('pipeline starters', () => {
     expect(feature.valid).toBe(true)
     expect(feature.definition?.defaultFor).toEqual(['task'])
     expect(feature.definition?.stages.map((s) => s.id)).toEqual([
-      'brainstorm',
+      'discovery',
       'tech-spec',
       'implement',
       'simplify',
@@ -180,26 +180,26 @@ describe('parsePipelineYaml and validatePipelineDefinition', () => {
 
     const issues = validatePipelineDefinition(broken)
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'brainstorm', tab: 'instructions', field: 'name' })
+      expect.objectContaining({ stageId: 'discovery', tab: 'instructions', field: 'name' })
     )
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'brainstorm', tab: 'instructions', field: 'skill' })
+      expect.objectContaining({ stageId: 'discovery', tab: 'instructions', field: 'skill' })
     )
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'brainstorm', tab: 'io', field: 'inputs' })
+      expect.objectContaining({ stageId: 'discovery', tab: 'io', field: 'inputs' })
     )
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'brainstorm', tab: 'limits', field: 'softMinutes' })
+      expect.objectContaining({ stageId: 'discovery', tab: 'limits', field: 'softMinutes' })
     )
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'brainstorm', tab: 'limits', field: 'idleMinutes' })
+      expect.objectContaining({ stageId: 'discovery', tab: 'limits', field: 'idleMinutes' })
     )
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'brainstorm', tab: 'limits', field: 'relaunches' })
+      expect.objectContaining({ stageId: 'discovery', tab: 'limits', field: 'relaunches' })
     )
     expect(issues).toContainEqual(
       expect.objectContaining({
-        stageId: 'brainstorm',
+        stageId: 'discovery',
         tab: 'instructions',
         code: 'duplicate_stage_id'
       })

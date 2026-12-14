@@ -1,3 +1,4 @@
+import { PLUGIN_COMMAND_SPECS } from './plugin'
 import { specPaths, type CommandSpec } from '../args'
 import { ASK_COMMAND_SPECS } from '../fork-ask-question-tool/specs'
 import { CONSULT_COMMAND_SPECS } from '../consult/specs'
@@ -29,6 +30,7 @@ import { LINEAR_COMMAND_SPECS } from './linear'
 import { VM_COMMAND_SPECS } from './vm'
 import { SKILL_COMMAND_SPECS } from './skills'
 import { ISSUE_COMMAND_SPECS } from './issue'
+import { ISSUE_WORKFLOW_COMMAND_SPECS } from './issue-workflow'
 import { LEDGER_COMMAND_SPECS } from './ledger'
 import { PORTS_COMMAND_SPECS } from './ports'
 import { AGENT_SESSION_COMMAND_SPECS } from './agent-sessions'
@@ -48,10 +50,10 @@ import { PUBLIC_CLI_COMMAND_SPECS } from './public-cli'
 import { buildGeneratedCommands } from '../public-cli/generated-commands'
 import { PUBLIC_METHOD_SPECS } from '../../shared/public-rpc/public-methods'
 import { VIEW_COMMAND_SPECS } from './view'
-import { BRAINSTORM_COMMAND_SPECS } from './brainstorm'
 
 const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
+  ...PLUGIN_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
   ...MCP_COMMAND_SPECS,
@@ -90,11 +92,11 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...SKILL_COMMAND_SPECS,
   ...LEDGER_COMMAND_SPECS,
   ...ISSUE_COMMAND_SPECS,
+  ...ISSUE_WORKFLOW_COMMAND_SPECS,
   ...SEARCH_COMMAND_SPECS,
   ...PORTS_COMMAND_SPECS,
   ...PROFILE_STATE_COMMAND_SPECS,
   ...VIEW_COMMAND_SPECS,
-  ...BRAINSTORM_COMMAND_SPECS,
   ...PUBLIC_CLI_COMMAND_SPECS,
   ...EVENTS_COMMAND_SPECS,
   ...CHAT_COMMAND_SPECS,

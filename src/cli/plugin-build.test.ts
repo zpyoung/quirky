@@ -1,0 +1,262 @@
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { runProcess } from '@quirky/process-host'
+import { PluginWorkflows } from '../main/plugins/plugin-workflows'
+import { PluginWorkflowClient } from '../main/plugins/plugin-workflow-client'
+import { PluginWorkflowStore } from '../main/plugins/plugin-workflow-store'
+import { pluginManifestSchema } from '../shared/plugins/plugin-manifest'
+import { expect, it, vi } from 'vitest'
+import { buildPlugin, createPlugin, packPlugin } from './plugin-build'
+import { readPluginReady } from '../main/plugins/plugin-dev-build'
+import { inspectPluginInstallTree } from '../main/plugins/plugin-install-staging'
+
+async function authorProject(base: string, id: string) {
+  const root = await createPlugin(base, id, 'lab')
+  const modules = join(root, 'node_modules')
+  await mkdir(join(modules, '@quirky'), { recursive: true })
+  await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
+  await symlink(resolve('node_modules', 'esbuild'), join(modules, 'esbuild'), 'dir')
+  return root
+}
+
+it('packs Follow-ups and replays events using only its own SDK', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'quirky-follow-ups-'))
+  try {
+    const root = await authorProject(base, 'follow-ups')
+    await cp(resolve('examples', 'plugins', 'follow-ups'), root, { recursive: true })
+    const result = await buildPlugin(root, '2026.1212.0')
+    expect((await readdir(result.path)).sort()).toEqual([
+      'queue.html',
+      'quirky-plugin.json',
+      'worker.mjs'
+    ])
+    const suite = await runProcess({
+      program: process.execPath,
+      args: ['--test', 'test.mjs'],
+      cwd: root,
+      timeoutMs: 15000
+    })
+    expect(suite.code, suite.stderr + suite.stdout).toBe(0)
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+it('resumes the built Follow-ups worker across a database reopen and applies exactly one approved Issue', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'follow-up-restart-'))
+  let db = new PluginWorkflowStore(base)
+  let workflows: PluginWorkflows | undefined
+  try {
+    const root = await authorProject(base, 'follow-ups')
+    await cp(resolve('examples', 'plugins', 'follow-ups'), root, { recursive: true })
+    const result = await buildPlugin(root, '2026.1212.0')
+    const manifest = pluginManifestSchema.parse(
+      JSON.parse(await readFile(join(result.path, 'quirky-plugin.json'), 'utf8'))
+    )
+    const { preparePlugin } = await import(pathToFileURL(join(root, 'sdk', 'test.js')).href)
+    const worker = await import(pathToFileURL(join(result.path, 'worker.mjs')).href)
+    const prepare = () =>
+      preparePlugin(
+        worker.default,
+        ['queue.list', 'queue.open', 'review.step'],
+        ['agent.session.completed']
+      )
+    let invoke = await prepare()
+    vi.stubEnv('QUIRKY_PLUGIN_LAUNCH_LIMIT', '1')
+    vi.useFakeTimers()
+    vi.spyOn(PluginWorkflowClient.prototype, 'call').mockImplementation(
+      async (owner, method, input) => db.run(owner, method, input)
+    )
+    const key = 'lab.follow-ups'
+    const project = 'demo'
+    const event = {
+      session: 'finished',
+      eventId: 'completion',
+      projectId: project,
+      cursor: 'cursor',
+      completedAt: Date.now() - 65000
+    }
+    const start = vi.fn(async () => ({ session: 'review', state: 'running' }))
+    const create = vi.fn(async () => 'QRK-7')
+    let context: unknown
+    workflows = new PluginWorkflows(
+      base,
+      {
+        completed: () => [event],
+        start,
+        create,
+        message: async () => {
+          throw new Error('unexpected message')
+        },
+        inspect: async () => ({
+          session: 'review',
+          state: 'completed',
+          summary: 'Check the remaining task'
+        }),
+        issues: async () => [],
+        issueTarget: async () => ({
+          workspace: 'folder:test',
+          projectKeys: [project],
+          baseRevision: 7
+        })
+      },
+      async (_, command, params) => invoke(command, context, params),
+      () => true,
+      async (_, item) => invoke.emit('agent.session.completed', context, item)
+    )
+    const host = workflows
+    function activate(generation: string) {
+      const plugin = {
+        pluginKey: key,
+        rootDir: result.path,
+        manifest,
+        projectId: project,
+        revision: result.hash,
+        consentFingerprint: 'grant',
+        contentHash: null,
+        isDev: true,
+        generation
+      }
+      host.reconcile([plugin])
+      const call = host.bind(plugin)
+      const route = (name: string) => (input: unknown) => call(name, input)
+      context = {
+        records: {
+          get: route('records.get'),
+          commit: route('records.commit'),
+          list: route('records.list')
+        },
+        jobs: { enqueue: route('jobs.enqueue'), checkpoint: route('jobs.checkpoint') },
+        agents: { start: route('agents.start'), inspect: route('agents.inspect') },
+        issues: {
+          proposal: route('issues.proposal'),
+          proposeChange: route('issues.proposeChange')
+        },
+        panels: { publish: async () => {} }
+      }
+      return call
+    }
+    const old = activate('first')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(start).toHaveBeenCalledOnce()
+    host.reconcile([])
+    db.close()
+    db = new PluginWorkflowStore(base)
+    invoke = await prepare()
+    activate('second')
+    await expect(old('records.list', {})).rejects.toThrow('stale_generation')
+    await vi.advanceTimersByTimeAsync(16000)
+    const proposals = await host.proposals(key, 'second')
+    expect(proposals).toHaveLength(1)
+    const { operationId, digest } = proposals[0]
+    const approve = () => host.decide(key, 'second', { operationId, digest, approve: true })
+    const results = await Promise.allSettled([approve(), approve()])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(create).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(32000)
+    expect(start).toHaveBeenCalledOnce()
+    const read = (consumer: string) => host.callExport(key, project, consumer, 'reminders', 1, {})
+    await expect(read('avatar')).resolves.toEqual([{ id: 'completion', status: 'applied' }])
+    await expect(read('other')).rejects.toThrow('scope_denied')
+    host.reconcile([])
+    await expect(read('avatar')).rejects.toThrow('scope_denied')
+  } finally {
+    workflows?.close()
+    db.close()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('packs Run History with only the public SDK and forwards invalidations without run data', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'quirky-history-'))
+  try {
+    const root = await authorProject(base, 'run-history')
+    await cp(resolve('examples', 'plugins', 'run-history'), root, { recursive: true })
+    const result = await buildPlugin(root, '2026.1212.0')
+    expect((await readdir(result.path)).sort()).toEqual([
+      'history.html',
+      'quirky-plugin.json',
+      'worker.mjs'
+    ])
+    const { preparePlugin } = await import(pathToFileURL(join(root, 'sdk', 'test.js')).href)
+    const plugin = await import(pathToFileURL(join(result.path, 'worker.mjs')).href)
+    const invoke = await preparePlugin(
+      plugin.default,
+      ['history.list', 'history.get', 'history.filter', 'history.save'],
+      ['pipeline.run.changed']
+    )
+    const requests: unknown[] = []
+    const context = { pipelines: { runs: { list: (input: unknown) => requests.push(input) } } }
+    await invoke('history.list', context, { projectId: 'other', cursor: 'next' })
+    expect(requests).toEqual([{ limit: 25, cursor: 'next' }])
+    const pushes: unknown[] = []
+    await invoke.emit(
+      'pipeline.run.changed',
+      { panels: { publish: (...args: unknown[]) => pushes.push(args) } },
+      { runId: 'r1', revision: '2' }
+    )
+    expect(pushes).toEqual([['history.invalidated', { runId: 'r1' }]])
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('builds a standalone scaffold and leaves its last complete marker intact after an error', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'quirky-author-'))
+  const hostVersion = '2026.1212.0'
+  try {
+    const root = await authorProject(base, 'example')
+    const ui = join(root, 'src', 'ui')
+    await writeFile(
+      join(ui, 'home.html'),
+      '<!-- quirky:inline theme.css --><p id="out"></p><!-- quirky:inline view.ts -->'
+    )
+    const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'))
+    expect(lock.packages[''].name).toBe('example')
+    expect(lock.packages['node_modules/esbuild'].integrity).toMatch(/^sha512-/)
+    await writeFile(
+      join(ui, 'view.ts'),
+      "import {invoke} from '@quirky/plugin-sdk/panel'; void invoke('hello')"
+    )
+    const release = await packPlugin(root, hostVersion)
+    try {
+      expect(release.path.startsWith(root)).toBe(false)
+      const html = await readFile(join(release.path, 'home.html'), 'utf8')
+      expect(html).toContain('var(--ring)')
+      expect(html).not.toContain('@import')
+      expect(html).toContain('window.quirky.commands.invoke')
+      expect(html).not.toContain('quirky:inline')
+    } finally {
+      await rm(release.path, { recursive: true, force: true })
+    }
+    const result = await buildPlugin(root, hostVersion)
+    expect(result.hash).toBe(release.hash)
+    expect((await readdir(result.path)).sort()).toEqual([
+      'home.html',
+      'quirky-plugin.json',
+      'worker.mjs'
+    ])
+    expect(await inspectPluginInstallTree({ rootDir: result.path, hostVersion })).toMatchObject({
+      ok: true,
+      contentHash: result.hash,
+      pluginKey: 'lab.example'
+    })
+    const { preparePlugin } = await import(pathToFileURL(join(root, 'sdk', 'test.js')).href)
+    const plugin = await import(pathToFileURL(join(result.path, 'worker.mjs')).href)
+    const invoke = await preparePlugin(plugin.default, ['hello'])
+    expect(await invoke('hello', {})).toBe('Hello from lab.example')
+    const worker = join(root, 'src', 'worker.ts')
+    await writeFile(worker, 'export default {')
+    await expect(buildPlugin(root, hostVersion)).rejects.toThrow()
+    expect(await readPluginReady(root)).toMatchObject({ hash: result.hash })
+    expect(await readFile(join(result.path, 'worker.mjs'), 'utf8')).toContain(
+      'Hello from lab.example'
+    )
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})

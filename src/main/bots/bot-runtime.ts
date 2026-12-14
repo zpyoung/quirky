@@ -7,11 +7,12 @@ import {
 } from '../../shared/bots/bot-types'
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
+import { PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
 import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 import type { BotWorkerLinks } from './bot-worker-launch'
+import { BotWorkflowChats } from './bot-workflow-chats'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
 export type { BotTrigger } from './bot-trigger-queue'
@@ -20,7 +21,7 @@ export type { BotTrigger } from './bot-trigger-queue'
  * Every bot on this desktop host: the chats, registry and caps of `BotChats`, plus the changes you
  * make to a bot's definition, schedule and memory, pause, item closes and delete.
  */
-export class BotRuntime extends BotChats {
+export class BotRuntime extends BotWorkflowChats {
   /** Durable assignments, told about each worker a bot launches; bound by the registration. */
   assignments: BotWorkerLinks | null = null
   private readonly deleting = new Set<string>()
@@ -217,6 +218,7 @@ export class BotRuntime extends BotChats {
       }
     }
     this.deps.avatar.cancelAsks([item.id])
+    this.itemClosed(closed)
     const bot = this.deps.store.getBot(item.botId)
     if (bot === null) {
       return { item: closed, journal: null }

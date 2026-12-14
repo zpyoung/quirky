@@ -16,7 +16,7 @@
   border-color: var(--primary);
 }
 
-.native-chat-brainstorm-panel {
+.native-chat-workflow-panel {
   flex: none;
   width: calc(var(--spacing) * 72);
 }

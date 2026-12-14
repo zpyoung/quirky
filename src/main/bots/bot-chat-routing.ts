@@ -55,3 +55,11 @@ export async function prepareTriggerChat(
   }
   return retireIdleBotChat(deps, chat, now - BOT_CHAT_IDLE_MS)
 }
+
+/** Points a PR item at the chat that follows it, so its later events wake the same chat. */
+export function linkItemChat(store: BotStore, itemId: string, chatId: string, at: number): void {
+  const item = store.getItem(itemId)
+  if (item !== null && item.chatId !== chatId) {
+    store.saveItem({ ...item, chatId, updatedAt: at })
+  }
+}

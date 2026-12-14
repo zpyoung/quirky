@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 9
+export const BOT_DATABASE_SCHEMA_VERSION = 10
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -196,6 +196,20 @@ CREATE TABLE IF NOT EXISTS bot_session_messages (
 );
 `
 
+// Items a workflow hands over carry the step key, and delivery records what reached the bot.
+const BOT_SCHEMA_V8_SQL = `
+ALTER TABLE bot_items ADD COLUMN external_key TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN workflow_attempt INTEGER NULL;
+ALTER TABLE bot_items ADD COLUMN workflow_lineage_json TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN workflow_text TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN delivery_state TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN delivery_session_id TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN delivery_chat_id TEXT NULL;
+CREATE UNIQUE INDEX bot_items_open_external_key ON bot_items (external_key)
+  WHERE external_key IS NOT NULL
+    AND status IN ('planned', 'working', 'waiting', 'needs-you', 'snoozed');
+`
+
 const LEGACY_QUEUE_ENTRY = `coalesce(CASE WHEN q.type = 'object' THEN
       json_extract(q.value, '$.botId') = substr(s.key, 7)
       AND json_type(q.value, '$.text') = 'text'
@@ -204,7 +218,7 @@ const LEGACY_QUEUE_ENTRY = `coalesce(CASE WHEN q.type = 'object' THEN
 
 // One row per occurrence Quirky took in; the legacy `queue:<botId>` arrays move here exactly once,
 // in order, and a malformed entry stays visible as a dead row instead of being guessed at.
-const BOT_SCHEMA_V8_SQL = `
+const BOT_SCHEMA_V9_SQL = `
 CREATE TABLE bot_deliveries (
   seq INTEGER PRIMARY KEY,
   id TEXT NOT NULL UNIQUE,
@@ -273,7 +287,7 @@ DELETE FROM bot_settings WHERE substr(key, 1, 6) = 'queue:';
 
 // Assignments on bot items: one row per stable ID, its single accepted result, commit-bound
 // evidence, the workers each attempt launched, and the wakes owed, all written with the change.
-const BOT_SCHEMA_V9_SQL = `
+const BOT_SCHEMA_V10_SQL = `
 CREATE TABLE bot_assignments (
   id TEXT PRIMARY KEY,
   bot_id TEXT NOT NULL,
@@ -355,6 +369,48 @@ CREATE TABLE bot_assignment_wakes (
 CREATE INDEX bot_assignment_wakes_pending ON bot_assignment_wakes (state, created_ms);
 `
 
+/** One SQL step per schema version, version 1 first. */
+export const BOT_SCHEMA_MIGRATIONS: readonly string[] = [
+  BOT_SCHEMA_V1_SQL,
+  BOT_SCHEMA_V2_SQL,
+  BOT_SCHEMA_V3_SQL,
+  BOT_SCHEMA_V4_SQL,
+  BOT_SCHEMA_V5_SQL,
+  BOT_SCHEMA_V6_SQL,
+  BOT_SCHEMA_V7_SQL,
+  BOT_SCHEMA_V8_SQL,
+  BOT_SCHEMA_V9_SQL,
+  BOT_SCHEMA_V10_SQL
+]
+
+/**
+ * Mercury preview builds numbered `bot_deliveries` as version 8 and `bot_assignments` as 9, where
+ * the released ladder has the workflow item columns at 8. Such a file gains those columns and
+ * resumes after the preview tables it already has, so none of its rows are rebuilt or lost.
+ */
+export function reconcileMercuryPreviewSchema(
+  db: Database.Database,
+  storedVersion: number
+): number {
+  if (storedVersion !== 8 && storedVersion !== 9) {
+    return storedVersion
+  }
+  const names = (sql: string) =>
+    new Set(
+      db
+        .prepare(sql)
+        .all()
+        .map((row) => String(Reflect.get(Object(row), 'name')))
+    )
+  const columns = names("SELECT name FROM pragma_table_info('bot_items')")
+  const tables = names("SELECT name FROM sqlite_master WHERE type = 'table'")
+  if (columns.has('external_key') || !tables.has('bot_deliveries')) {
+    return storedVersion
+  }
+  db.exec(BOT_SCHEMA_V8_SQL)
+  return tables.has('bot_assignments') ? 10 : 9
+}
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -370,17 +426,8 @@ export class BotDatabase {
       subdirectory: BOTS_DIRECTORY,
       filename: 'bots.db',
       schemaVersion: BOT_DATABASE_SCHEMA_VERSION,
-      migrations: [
-        BOT_SCHEMA_V1_SQL,
-        BOT_SCHEMA_V2_SQL,
-        BOT_SCHEMA_V3_SQL,
-        BOT_SCHEMA_V4_SQL,
-        BOT_SCHEMA_V5_SQL,
-        BOT_SCHEMA_V6_SQL,
-        BOT_SCHEMA_V7_SQL,
-        BOT_SCHEMA_V8_SQL,
-        BOT_SCHEMA_V9_SQL
-      ],
+      migrations: BOT_SCHEMA_MIGRATIONS,
+      reconcile: reconcileMercuryPreviewSchema,
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',
       readOnlyMessage: 'Bot database schema is newer than this build; database is read-only'

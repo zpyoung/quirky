@@ -259,7 +259,11 @@ export class BotDeliveryDrain {
       .deliverAttempt(trigger, {
         operationId: botDeliveryOperationId(row.submissionId, this.now()),
         dispatching: (sessionId, clientMessageId, receiver) =>
-          this.store.dispatching(row, sessionId, clientMessageId, receiver)
+          this.store.dispatching(row, sessionId, clientMessageId, receiver),
+        prior:
+          row.sessionId === null
+            ? null
+            : { sessionId: row.sessionId, clientMessageId: row.operationId, receiver: row.receiver }
       })
       .then(
         (outcome) => this.settle(row, outcome),

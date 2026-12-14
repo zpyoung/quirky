@@ -2,11 +2,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { FEATURE_STARTER_YAML } from '../../shared/fork-workstreams/pipeline-starters'
+import {
+  FEATURE_STARTER_YAML,
+  starterYamlFor
+} from '../../shared/fork-workstreams/pipeline-starters'
 import { parsePipelineYaml } from '../../shared/fork-workstreams/pipeline-yaml'
 import type { PipelineRun } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { AvatarFloorHoldInput } from '../avatar/avatar-floor-hold'
 import { PipelineStore } from '../fork-workstreams/pipeline-store'
+import { MERCURY_TOOL_OUTPUT_BYTES } from '../mercury/mercury-profile-store'
 import {
   mercuryPipelineOperations,
   mercuryPipelineReads,
@@ -14,7 +18,11 @@ import {
 } from './mercury-pipeline-resource'
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
-import { MercuryToolRefusal, type MercuryToolCaller } from './mercury-tool-contract'
+import {
+  MercuryToolRefusal,
+  mercuryMcpToolResult,
+  type MercuryToolCaller
+} from './mercury-tool-contract'
 
 const AVATAR: MercuryToolCaller = {
   role: 'avatar',
@@ -128,10 +136,13 @@ describe('Mercury pipeline proposals', () => {
     )
 
     // the owner edits the YAML in the pipeline editor while the proposal waits
+    // whatever the starter's own description says, the owner's edit prefixes it
     const manual = REVIEW_OPTIONAL.replace(
-      'description: Brainstorm',
-      'description: Edited by hand. Brainstorm'
+      /^description: (.+)$/m,
+      'description: Edited by hand. $1'
     )
+    expect(manual).not.toBe(REVIEW_OPTIONAL)
+    expect(manual).toMatch(/^description: Edited by hand\. \S/m)
     await h.pipelines.saveYaml('delivery', manual)
     expect(
       await h.service.decide(proposal.proposalId, proposal.digest, 'approve', 'desktop')
@@ -259,6 +270,34 @@ describe('Mercury pipeline proposals', () => {
     await h.pipelines.createFromStarter({ id: 'hand-made', name: 'Hand made', starter: 'bug-fix' })
     expect((await h.pipelines.list()).map((entry) => entry.id)).toContain('hand-made')
     expect(h.store.pending()).toEqual([])
+  })
+
+  it('reads a starter pipeline whole within the tool output budget, and refuses one too large to arrive whole', async () => {
+    const h = await harness()
+    await h.pipelines.saveYaml('bug', starterYamlFor('bug-fix', 'bug', 'Bug'))
+    const [, get] = mercuryPipelineReads({ store: h.pipelines, runs: async () => [] })
+    const read = await get?.read(AVATAR, { id: 'bug' })
+    const result = JSON.stringify(mercuryMcpToolResult({ ok: true, result: read }))
+    expect(Buffer.byteLength(result, 'utf8')).toBeLessThan(MERCURY_TOOL_OUTPUT_BYTES)
+    expect((await h.read('bug')).rawYaml).toBe(starterYamlFor('bug-fix', 'bug', 'Bug'))
+
+    // each padding byte adds one byte to the result, so a read exactly at the budget arrives
+    const padded = (id: string, pad: number) =>
+      h.pipelines.saveYaml(
+        id,
+        `# ${'x'.repeat(pad)}\n${REVIEW_OPTIONAL.replace('id: delivery', `id: ${id}`)}`
+      )
+    await padded('fits', 0)
+    const base = Buffer.byteLength(
+      JSON.stringify(
+        mercuryMcpToolResult({ ok: true, result: await get?.read(AVATAR, { id: 'fits' }) })
+      ),
+      'utf8'
+    )
+    await padded('fits', MERCURY_TOOL_OUTPUT_BYTES - base)
+    expect((await h.read('fits')).rawYaml.length).toBeGreaterThan(MERCURY_TOOL_OUTPUT_BYTES / 2)
+    await padded('over', MERCURY_TOOL_OUTPUT_BYTES - base + 1)
+    expect(await refusal(() => h.read('over'))).toBe('unavailable')
   })
 
   it('clones a pipeline without its defaults and keeps its existing commands', async () => {

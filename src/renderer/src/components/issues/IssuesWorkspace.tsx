@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
-import { issuesTargetKey, issuesTriageCount } from '@/store/slices/issues'
+import {
+  issuesTargetKey,
+  issuesTriageCount,
+  issuesWorkflowPendingCount
+} from '@/store/slices/issues'
 import type { IssueFieldPatch } from '@/store/slices/issues'
 import type {
   IssueRecord,
@@ -25,6 +29,7 @@ import {
 import { IssuesPaneResizeHandle } from './IssuesPaneResizeHandle'
 import { IssuesToolbar } from './IssuesToolbar'
 import { IssuesViewsSidebar } from './IssuesViewsSidebar'
+import { AutomationArea } from './workflows/AutomationArea'
 import { useIssuesPaneResize } from './use-issues-pane-resize'
 
 const NO_ISSUES: readonly IssueRecord[] = []
@@ -56,6 +61,7 @@ export function IssuesWorkspace({
   title
 }: IssuesWorkspaceProps): React.JSX.Element {
   const retainIssuesTarget = useAppStore((state) => state.retainIssuesTarget)
+  const retainIssueWorkflowsTarget = useAppStore((state) => state.retainIssueWorkflowsTarget)
   const refreshIssuesTarget = useAppStore((state) => state.refreshIssuesTarget)
   const selectIssue = useAppStore((state) => state.selectIssue)
   const setIssuesViewPreferences = useAppStore((state) => state.setIssuesViewPreferences)
@@ -76,14 +82,24 @@ export function IssuesWorkspace({
     return retained.release
   }, [retainIssuesTarget, workspace, project, group, environmentId])
 
+  useEffect(() => {
+    const retained = retainIssueWorkflowsTarget({ workspace, project, group }, environmentId)
+    return retained.release
+  }, [retainIssueWorkflowsTarget, workspace, project, group, environmentId])
+  const automationSupported = useAppStore(
+    (store) => store.issueWorkflowsTargets[key]?.supported === true
+  )
+
   const issues = state?.issues ?? NO_ISSUES
   const savedViews = state?.savedViews ?? NO_SAVED_VIEWS
   const filters = state?.filters ?? NO_FILTERS
-  const mainView = state?.mainView ?? 'issues'
+  const requestedMainView = state?.mainView ?? 'issues'
+  const mainView =
+    requestedMainView === 'automation' && !automationSupported ? 'issues' : requestedMainView
   const effectiveViewId =
     mainView === 'triage'
       ? 'triage'
-      : mainView === 'decisions'
+      : mainView === 'decisions' || mainView === 'automation'
         ? 'all'
         : (state?.viewId ?? 'active')
   const viewMode = state?.viewMode ?? 'list'
@@ -187,6 +203,9 @@ export function IssuesWorkspace({
         />
       )
     }
+    if (mainView === 'automation') {
+      return <AutomationArea targetKey={key} title={title} />
+    }
     if (empty) {
       return (
         <IssuesEmptyState disabled={readOnly} onNewIssue={() => requestIssueQuickCreate(key)} />
@@ -246,6 +265,14 @@ export function IssuesWorkspace({
             setIssuesViewPreferences(key, { mainView: 'triage', viewId: 'triage' })
           }
           onOpenDecisions={() => setIssuesViewPreferences(key, { mainView: 'decisions' })}
+          automation={
+            automationSupported
+              ? {
+                  pendingCount: issuesWorkflowPendingCount(state),
+                  onOpen: () => setIssuesViewPreferences(key, { mainView: 'automation' })
+                }
+              : undefined
+          }
           onSaveView={(name) =>
             saveIssuesView(key, name, effectiveViewFilter(effectiveViewId, savedViews, filters))
           }
@@ -256,7 +283,9 @@ export function IssuesWorkspace({
             title={
               mainView === 'decisions'
                 ? translate('issues.views.decisions', 'Decisions')
-                : viewTitle(effectiveViewId, savedViewName)
+                : mainView === 'automation'
+                  ? translate('issues.views.automation', 'Automation')
+                  : viewTitle(effectiveViewId, savedViewName)
             }
             filters={filters}
             labels={state.labels}

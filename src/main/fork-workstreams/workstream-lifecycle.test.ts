@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import type { WorkflowOrigin } from '../../shared/issues/workflows/workflow-run-types'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
+import { createPipelineCreateHooks } from './pipeline-create-hooks'
+import { createPipelineRunRecord } from './pipeline-stage-helpers'
+import { bugFixDefinition, makeStage } from './pipeline-test-fixtures'
 import { workstreamError } from './workstream-escalation-port'
 import { workstreamsRootForWorkspaceDir } from './workstream-folder'
 import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
@@ -381,5 +385,146 @@ describe('WorkstreamLifecycle pipeline create validation and rollback', () => {
     expect(existsSync(storeDir) ? readdirSync(storeDir) : []).toEqual([])
     const wsRoot = workstreamsRootForWorkspaceDir(ports.workspaceDir())
     expect(existsSync(wsRoot) ? readdirSync(wsRoot) : []).toEqual([])
+  })
+})
+
+describe('workstreams created by a workflow step', () => {
+  const origin: WorkflowOrigin = {
+    stepKey: 'wfr_1/plan',
+    attempt: 1,
+    lineage: { runId: 'wfr_1', stepId: 'plan', depth: 1 }
+  }
+  const pinned = bugFixDefinition({ stages: [makeStage({ id: 'fix', name: 'Fix' })] })
+  const input = (overrides: { attempt?: number } = {}) => ({
+    name: 'QRK-1 Flaky login',
+    orchestratorAgent: 'claude',
+    pipelineId: pinned.id,
+    pinnedDefinition: pinned,
+    origin: { ...origin, attempt: overrides.attempt ?? 1 }
+  })
+  let root: string
+  let store: FlakyStore
+  let orchestratorLaunches: string[]
+  let applied: number
+  let homes: string[]
+  let runs: Map<string, string>
+  let step: { failGroup: boolean; failRun: boolean }
+  let service: WorkstreamService
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'workstream-workflow-'))
+    store = new FlakyStore(join(root, 'profile', 'workstreams'))
+    orchestratorLaunches = []
+    applied = 0
+    homes = []
+    runs = new Map()
+    step = { failGroup: false, failRun: false }
+    const ports = testPorts(root, {
+      ensureProjectGroup: () => {
+        if (step.failGroup) {
+          step.failGroup = false
+          return Promise.reject(new Error('project group unavailable'))
+        }
+        return Promise.resolve('group-1')
+      },
+      createFolderWorkspace: ({ folderPath }) => {
+        homes.push(folderPath)
+        return Promise.resolve({ id: 'fw-1' })
+      },
+      findFolderWorkspaceByPath: (folderPath) =>
+        Promise.resolve(homes.includes(folderPath) ? { id: 'fw-1' } : null),
+      createRun: ({ workstreamId }) => {
+        if (step.failRun) {
+          step.failRun = false
+          throw new Error('orchestration unavailable')
+        }
+        if (workstreamId) {
+          runs.set(workstreamId, 'run_1')
+        }
+        return 'run_1'
+      },
+      findRunByWorkstreamId: (workstreamId) => runs.get(workstreamId) ?? null,
+      launchOrchestrator: ({ sessionId, role }) => {
+        if (role !== 'liaison') {
+          orchestratorLaunches.push(sessionId)
+        }
+        return Promise.resolve()
+      }
+    })
+    service = new WorkstreamService({ store, ports })
+    registerWorkstreamLifecyclePipelineHooks(
+      ports,
+      createPipelineCreateHooks({
+        getEntry: () => Promise.reject(new Error('the library is not read')),
+        apply: async (workstreamId, _params, definition) => {
+          if (!definition) {
+            throw new Error('expected a pinned definition')
+          }
+          applied += 1
+          await service.mutate(workstreamId, (draft) => {
+            draft.pipelineRun = createPipelineRunRecord({
+              runId: `prun_${applied}`,
+              definition,
+              startStageId: definition.stages[0]?.id ?? '',
+              oldRun: null,
+              at: new Date().toISOString(),
+              isSwitch: false
+            })
+          })
+        }
+      })
+    )
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('returns the first record for a second create with the same step key, and stores the worker base', async () => {
+    const workerBase = { repoId: 'repo-quirky', baseRef: 'origin/main' }
+
+    const first = await service.create({ ...input(), workerBase })
+    const second = await service.create({ ...input(), workerBase })
+
+    expect(second.id).toBe(first.id)
+    expect(orchestratorLaunches).toHaveLength(1)
+    expect(applied).toBe(1)
+    expect(first.origin).toEqual(origin)
+    expect(service.workflow.findByOrigin(origin.stepKey)?.id).toBe(first.id)
+    expect(service.workflow.workerBaseFor(first.id, 'repo-quirky')).toBe('origin/main')
+    expect(service.workflow.workerBaseFor(first.id, 'repo-other')).toBeNull()
+  })
+
+  it('finds each effect a cut-short create already made instead of making it twice', async () => {
+    step.failGroup = true
+    await expect(service.create(input())).rejects.toThrow('project group unavailable')
+    step.failRun = true
+    await expect(service.create(input())).rejects.toThrow('orchestration unavailable')
+    store.failNextSave = true
+    await expect(service.create(input())).rejects.toThrow('disk full')
+    expect(service.workflow.provisioningFor(origin.stepKey)).not.toBeNull()
+
+    const record = await service.create(input())
+
+    const folders = readdirSync(workstreamsRootForWorkspaceDir(join(root, 'quirky', 'workspaces')))
+    expect(folders).toEqual([record.slug])
+    expect(homes).toHaveLength(1)
+    expect(runs.size).toBe(1)
+    expect(orchestratorLaunches).toHaveLength(1)
+    expect(service.workflow.provisioningFor(origin.stepKey)).toBeNull()
+    expect(await service.list({})).toHaveLength(1)
+  })
+
+  it('reopens an ended workstream for a Retry and applies the pinned pipeline again', async () => {
+    const first = await service.create(input())
+    await service.closeCommit(first.id, { removeWorkspaceKeys: [] })
+
+    const retried = await service.create(input({ attempt: 2 }))
+
+    expect(retried.id).toBe(first.id)
+    expect(retried.archivedAt).toBeNull()
+    expect(retried.origin?.attempt).toBe(2)
+    expect(applied).toBe(2)
+    expect(orchestratorLaunches).toHaveLength(2)
   })
 })

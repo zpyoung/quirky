@@ -76,6 +76,7 @@ import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from './structured-agent-sess
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 import { ISSUES_METHODS } from './issues'
+import { ISSUE_WORKFLOW_METHODS } from './issue-workflows'
 import { LEDGER_METHODS } from './ledger'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
@@ -90,6 +91,7 @@ import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
 import { BOT_METHODS } from './bots'
 import { BOT_SOUL_METHODS } from './bots-soul'
+import { MERCURY_MIGRATION_METHODS } from './mercury-migration'
 import { BOT_DELIVERY_METHODS } from './bots-deliveries'
 import { BOT_ASSIGNMENT_METHODS } from './bots-assignments'
 import { AGENT_WORKER_METHODS } from './agent-worker-control'
@@ -118,6 +120,7 @@ const RPC_METHOD_GROUPS = [
   AI_VAULT_METHODS,
   LEDGER_METHODS,
   ISSUES_METHODS,
+  ISSUE_WORKFLOW_METHODS,
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,
@@ -133,6 +136,7 @@ const RPC_METHOD_GROUPS = [
   BOT_ASSIGNMENT_METHODS,
   AGENT_WORKER_METHODS,
   MERCURY_PROFILE_METHODS,
+  MERCURY_MIGRATION_METHODS,
   MERCURY_SPEND_METHODS,
   MERCURY_CHANGE_METHODS,
   MERCURY_LEARNING_METHODS,

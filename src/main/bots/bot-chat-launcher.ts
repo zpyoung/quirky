@@ -12,12 +12,13 @@ import { mercuryAdmissionFor } from '../mercury-supervisor/mercury-supervisor-re
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import type { Store } from '../persistence'
-import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
+import { sendAgentTurn, structuredTurnNotTaken } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
 import { botReceiptFromEvidence } from './bot-delivery-receipts'
 import { BotLaunchNotStartedError } from './bot-delivery-attempt'
+import { textOfMessage } from './bot-message-text'
 import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
@@ -35,28 +36,27 @@ export async function installedHost(runtime: QuirkyRuntimeService) {
   return host
 }
 
-function textOfMessage(body: unknown): string | null {
-  if (typeof body !== 'object' || body === null) {
-    return null
+/** Whether a bot chat has a viewer, a live or queued turn, or a prompt waiting on you: the same
+ *  facts `retireIdle` refuses on, read without closing anything. */
+export async function botChatBusy(
+  runtime: QuirkyRuntimeService,
+  sessionId: string
+): Promise<boolean> {
+  const host = await installedHost(runtime)
+  const record = host.deps.store.getRecord(sessionId)
+  if (record === null) {
+    return false
   }
-  if (Reflect.get(body, 'kind') !== 'message' || Reflect.get(body, 'role') !== 'assistant') {
-    return null
+  const work = host.currentWork(sessionId)
+  if (
+    !agentSessionLeaseIsReleased(record.lease) ||
+    work?.working() === true ||
+    work?.hasActionablePrompt() === true
+  ) {
+    return true
   }
-  const blocks = Reflect.get(body, 'blocks')
-  if (!Array.isArray(blocks)) {
-    return null
-  }
-  const text = blocks
-    .flatMap((block: unknown) =>
-      typeof block === 'object' &&
-      block !== null &&
-      Reflect.get(block, 'type') === 'text' &&
-      typeof Reflect.get(block, 'text') === 'string'
-        ? [String(Reflect.get(block, 'text'))]
-        : []
-    )
-    .join('\n')
-  return text.length > 0 ? text : null
+  const journal = await host.conversationJournal(sessionId)
+  return journal.submissions().some(isQueuedAgentJournalSubmission)
 }
 
 export function createBotChatLauncher(
@@ -88,10 +88,11 @@ export function createBotChatLauncher(
         ...(beforeRun ? { beforeRun } : {})
       }
     })
-    return (
-      outcome.kind !== 'refused' &&
-      !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-    )
+    const notTaken = structuredTurnNotTaken(outcome)
+    if (notTaken !== null) {
+      warn('a message to a bot chat was not taken', { sessionId, why: notTaken })
+    }
+    return notTaken === null
   }
   const launchClaudeBotChat = (args: {
     home: BotHome
@@ -207,6 +208,8 @@ export function createBotChatLauncher(
         }
       }
     },
+    sessionExists: async (sessionId) =>
+      Boolean((await installedHost(runtime)).deps.store.getRecord(sessionId)),
     lastReply: async (sessionId) => {
       const host = await installedHost(runtime)
       const { page } = await host.history({ sessionId, direction: 'tail', limit: 40 }, 'own-agent')

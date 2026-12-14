@@ -1,6 +1,5 @@
 import { getAppearancePaneSearchEntries } from '@/components/settings/appearance-search'
 import { getChatAppearanceSearchEntries } from '@/components/settings/chat-appearance-search'
-import { getBrainstormInstructionsSearchEntry } from '@/components/settings/brainstorm-instructions-search'
 import { getChatBehaviorSearchEntries } from '@/components/settings/chat-behavior-search'
 import { getNewChatEngineSearchEntry } from '@/components/settings/chat-new-chat-engine-search'
 import { getChatNamingSearchEntry } from '@/components/settings/chat-naming-search'
@@ -59,7 +58,6 @@ export function buildInterfaceSettingsSections({
               getNewChatEngineSearchEntry(),
               getChatProvidersSearchEntry(),
               getChatNamingSearchEntry(),
-              getBrainstormInstructionsSearchEntry(),
               getChatInlineVisualsSearchEntry()
             ]
           : [])

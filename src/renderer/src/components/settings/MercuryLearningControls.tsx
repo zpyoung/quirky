@@ -5,7 +5,7 @@ import { Switch } from '@/components/ui/switch'
 import { useBotsStore } from '@/components/bots/use-bots-state'
 import { translate } from '@/i18n/i18n'
 import { useMercuryLearning } from '@/runtime/use-mercury-learning'
-import type { MercuryProfiles } from '@/runtime/use-mercury-profiles'
+import { mercuryProfileFor, type MercuryProfiles } from '@/runtime/use-mercury-profiles'
 import {
   MERCURY_LEARNING_FEATURE_VALUES,
   mercuryLearningUnavailableText,
@@ -104,7 +104,27 @@ export function MercuryLearningControls({
   host,
   profiles
 }: Props): React.JSX.Element | null {
-  const learning = useMercuryLearning(host, target, true)
+  const profile = mercuryProfileFor(profiles.result, target)
+  // what decides whether its owner can answer: a key, consent or readiness change reads it again
+  const eligibility = profile
+    ? JSON.stringify([
+        profile.profileKey,
+        profile.engine,
+        profile.storeGeneration,
+        profile.paused,
+        profile.consent?.revision ?? null,
+        profile.credential.fingerprint,
+        profile.readiness.state,
+        profile.readiness.state === 'blocked' ? profile.readiness.reason : null
+      ])
+    : null
+  const learning = useMercuryLearning(
+    host,
+    target,
+    true,
+    eligibility,
+    profile?.storeGeneration ?? null
+  )
   const bots = useBotsStore((s) => s.list)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
