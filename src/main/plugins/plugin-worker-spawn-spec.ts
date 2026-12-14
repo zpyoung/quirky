@@ -28,7 +28,11 @@ export function buildPluginWorkerSpawnSpec(
             ],
             activationId: plugin.generation ?? randomUUID(),
             events: plugin.manifest.contributes.events.map((e) => e.on),
-            commands: plugin.manifest.contributes.commands.map((c) => c.id),
+            workflows: plugin.manifest.contributes.chatWorkflows?.map((w) => w.handler),
+            commands: [
+              ...plugin.manifest.contributes.commands.map((c) => c.id),
+              ...(plugin.manifest.contributes.chatWorkflows ?? []).map((w) => w.handler)
+            ],
             contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS)
           }
         }

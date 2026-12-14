@@ -252,19 +252,20 @@ export async function startPluginWorker(
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&
-            ((readOnly &&
-              ![
-                'storage.get',
-                'storage.keys',
-                'records.get',
-                'records.list',
-                'issues.list',
-                'issues.proposal',
-                'agents.completed',
-                'agents.inspect',
-                'pipelines.runs.get',
-                'pipelines.runs.list'
-              ].includes(message.method)) ||
+            ((invocation && options.prepare.workflows?.includes(invocation.commandId)) ||
+              (readOnly &&
+                ![
+                  'storage.get',
+                  'storage.keys',
+                  'records.get',
+                  'records.list',
+                  'issues.list',
+                  'issues.proposal',
+                  'agents.completed',
+                  'agents.inspect',
+                  'pipelines.runs.get',
+                  'pipelines.runs.list'
+                ].includes(message.method)) ||
               (message.method === 'panels.publish' ||
               (message.eventId !== undefined &&
                 ['records.get', 'records.commit', 'jobs.enqueue'].includes(message.method))

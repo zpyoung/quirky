@@ -21,7 +21,7 @@ export function authorizeSource(
     const { requires, contributes } = plugin.manifest
     const scoped =
       Object.keys(requires ?? {}).find(
-        (key) => !['commands', 'storage', 'services'].includes(key)
+        (key) => !['commands', 'storage', 'services', 'chat.workflows'].includes(key)
       ) ?? (contributes.exports?.length ? 'exports' : null)
     if (scoped && !options.projectId) {
       const { pluginKey, rootDir, isDev } = plugin
@@ -48,7 +48,10 @@ export function authorizeSource(
       plugin.manifest.contributes.jobs,
       plugin.manifest.contributes.calls,
       plugin.manifest.contributes.exports,
-      plugin.manifest.contributes.panelCommands
+      plugin.manifest.contributes.panelCommands,
+      ...(plugin.manifest.contributes.chatWorkflows
+        ? [plugin.manifest.contributes.chatWorkflows]
+        : [])
     ])
   )
   return plugin
