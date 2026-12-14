@@ -300,34 +300,45 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
           : undefined
       }
       expect(await spendFor()).toMatchObject({ unattendedReady: true })
+      const settled = async () => {
+        const periods = Reflect.get((await spendFor()) ?? {}, 'periods')
+        return Array.isArray(periods)
+          ? periods.reduce(
+              (total: number, period: unknown) =>
+                total +
+                (typeof period === 'object' && period !== null
+                  ? Number(Reflect.get(period, 'settledMicros')) || 0
+                  : 0),
+              0
+            )
+          : 0
+      }
+      const before = await settled()
 
+      // the wake Quirky sent Triage for this occurrence of the confirmed schedule, not any earlier run
+      const wake = `[Quirky: your confirmed schedule "${summary}" runs now (`
+      const scheduledRuns = () =>
+        provider.carrying(TRIAGE_RUN).filter((request) => {
+          const from = request.typed.indexOf(wake) + wake.length
+          const at =
+            from >= wake.length
+              ? Date.parse(request.typed.slice(from, request.typed.indexOf(')', from)))
+              : Number.NaN
+          return at >= due.getTime() && request.at >= due.getTime()
+        })
       await expect
-        .poll(
-          () =>
-            provider.carrying(TRIAGE_RUN).filter((request) => request.at >= due.getTime()).length,
-          {
-            timeout: 12 * 60_000,
-            intervals: [5_000],
-            message: 'the confirmed schedule never started a triage run'
-          }
-        )
+        .poll(() => scheduledRuns().length, {
+          timeout: 12 * 60_000,
+          intervals: [5_000],
+          message: 'the confirmed schedule never started a triage run'
+        })
         .toBeGreaterThan(0)
       await expect
-        .poll(
-          async () => {
-            const periods = Reflect.get((await spendFor()) ?? {}, 'periods')
-            return Array.isArray(periods)
-              ? periods.some(
-                  (period: unknown) =>
-                    typeof period === 'object' &&
-                    period !== null &&
-                    Number(Reflect.get(period, 'settledMicros')) > 0
-                )
-              : false
-          },
-          { timeout: 60_000, message: 'the scheduled run was never metered' }
-        )
-        .toBe(true)
+        .poll(settled, {
+          timeout: 60_000,
+          message: 'the scheduled run was never metered against the bot’s profile'
+        })
+        .toBeGreaterThan(before)
       await openBotSettings(page, 'Triage')
       await capture(page, testInfo, 'journey-scheduled-run')
     })
