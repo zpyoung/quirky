@@ -34,7 +34,8 @@
     "ui.slots": 1,
     "repositoryReviews": 1,
     "pullRequests": 1,
-    "panels.badges": 1
+    "panels.badges": 1,
+    "panels.dock": 1
   },
   "capabilities": [
     {
@@ -635,6 +636,8 @@
         "id": "tracker",
         "entry": "tracker.html",
         "location": "main",
+        "dock": true,
+        "icon": "clipboard-list",
         "title": "Issues",
         "clientApi": 1,
         "badge": {

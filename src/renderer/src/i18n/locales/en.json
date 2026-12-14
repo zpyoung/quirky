@@ -6609,10 +6609,7 @@
           "0ccba862b8": "Open GitHub tasks",
           "fee535205b": "Tasks",
           "d599269755": "Hide from sidebar",
-          "ledger": "Ledger",
-          "skills": "Skills",
-          "issues": "Issues",
-          "issuesTriageCount": "{{count}} issues to triage"
+          "skills": "Skills"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Clear",

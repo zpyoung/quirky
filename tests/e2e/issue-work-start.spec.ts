@@ -267,6 +267,30 @@ test.describe('workspace selection', () => {
     await expect(status).toBeVisible({ timeout: 15000 })
     await expect(badge).toBeVisible({ timeout: 15000 })
     await badge.click()
+    const dock = page.locator('[data-dock-tool="plugin:quirky.issues/tracker"]')
+    await expect(
+      dock.frameLocator('iframe').getByLabel('Project or folder', { exact: true })
+    ).toHaveValue('folder:archive', { timeout: 15000 })
+    await dock.getByRole('button', { name: 'Open as page' }).click()
+    const full = page.locator('[data-dock-page]').frameLocator('iframe[title="Issues"]')
+    await expect(full.getByLabel('Project or folder', { exact: true })).toHaveValue(
+      'folder:archive',
+      { timeout: 15000 }
+    )
+    await full.getByRole('button', { name: 'New issue', exact: true }).click()
+    await full.getByLabel('Title', { exact: true }).fill('Improve workspace notes')
+    await full.getByRole('button', { name: 'File issue', exact: true }).click()
+    await expect(full.getByRole('heading', { name: /ARC-42/ })).toBeVisible()
+    const railCapture = await page.context().newCDPSession(page)
+    try {
+      await captureIssuePanel(page, railCapture, 'issues-rail', full)
+    } finally {
+      await railCapture.detach()
+    }
+    await page.locator('[data-rail-window-bar]').getByRole('button', { name: 'Go back' }).click()
+    await badge.click()
+    await expect(dock).toHaveCount(0)
+    await status.dispatchEvent('click')
     const frame = page.frameLocator('iframe[title="Issues"]')
     const scope = frame.getByLabel('Project or folder', { exact: true })
     await expect(scope).toHaveValue('folder:archive', { timeout: 15000 })

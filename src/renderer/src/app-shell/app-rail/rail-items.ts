@@ -32,6 +32,7 @@ export type RailItem = {
   icon: ComponentType<{ size?: number; className?: string }>
   label: string
   badge?: number
+  badgeLabel?: string
 }
 
 export type RailToolItem = RailItem & {
@@ -46,7 +47,6 @@ export function getBuiltinRailTools(): RailToolItem[] {
   const tools: Record<BuiltinDockTool, RailItem> = {
     worktrees: { icon: GitFork, label: translate('appRail.tools.worktrees', 'Worktrees') },
     'needs-you': { icon: Inbox, label: translate('appRail.tools.needsYou', 'Needs you') },
-    issues: { icon: CircleDot, label: translate('appRail.tools.issues', 'Issues') },
     heimdall: { icon: Activity, label: translate('appRail.tools.heimdall', 'Heimdall') },
     workstreams: { icon: Workflow, label: translate('appRail.tools.workstreams', 'Workstreams') },
     bots: { icon: Terminal, label: translate('appRail.tools.bots', 'Bots') },
@@ -83,7 +83,7 @@ export function getBuiltinRailTools(): RailToolItem[] {
   return Object.entries(tools).map(([key, item]) => {
     // SAFETY: the only keys in the literal above are BuiltinDockTool ids.
     const id = key as BuiltinDockTool
-    return { ...item, id, canOpenAsPage: id === 'issues' || id === 'heimdall' }
+    return { ...item, id, canOpenAsPage: id === 'heimdall' }
   })
 }
 

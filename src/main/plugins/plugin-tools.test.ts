@@ -743,10 +743,10 @@ it('requires an authenticated project selector and the named main panel for cont
 })
 
 it('keeps automatic notebook badges private and bound to one project', () => {
-  const panel = { id: 'pages', title: 'Pages', entry: 'pages.html' }
+  const panel = { id: 'pages', title: 'Pages', entry: 'pages.html', location: 'main', dock: true }
   const declaration = {
     ...notebook,
-    requires: { ...notebook.requires, 'panels.project': 1, 'panels.badges': 1 },
+    requires: { ...notebook.requires, 'panels.project': 1, 'panels.badges': 1, 'panels.dock': 1 },
     capabilities: [...notebook.capabilities, { kind: 'panel:invoke' }],
     contributes: {
       ...notebook.contributes,
@@ -774,6 +774,7 @@ it('keeps automatic notebook badges private and bound to one project', () => {
     }).success
   ).toBe(false)
   for (const override of [
+    { panels: [{ ...panel, location: 'sidebar' }] },
     { panelCommands: [{ id: 'count', access: 'projects' }] },
     { commands: [...notebook.contributes.commands, { id: 'count', title: 'Unread' }] },
     { panels: [{ ...panel, badge: { command: 'count', label: 'Unread' } }] },

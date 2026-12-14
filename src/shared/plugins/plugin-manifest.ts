@@ -187,7 +187,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   if (manifest.pluginApi === 1) {
     if (
       commands.some((c) => c.internal || c.openPanel) ||
-      manifest.contributes.panels.some((p) => p.clientApi !== undefined || p.badge) ||
+      manifest.contributes.panels.some((p) => p.clientApi !== undefined || p.badge || p.dock) ||
       routes.length ||
       chatGrants.length ||
       manifest.contributes.slots ||
@@ -451,7 +451,10 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   ) {
     reject('unsupported API 2 contribution or capability')
   }
-  for (const { badge, location, id } of manifest.contributes.panels) {
+  for (const { badge, location, id, dock } of manifest.contributes.panels) {
+    if (dock && (manifest.requires?.['panels.dock'] !== 1 || location !== 'main')) {
+      reject('Dock contributions require a main panel')
+    }
     if (
       badge &&
       (location === 'page' ||

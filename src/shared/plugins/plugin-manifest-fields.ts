@@ -50,6 +50,7 @@ export const panelContributionSchema = z.object({
   /** Where the panel renders; an absent value means `sidebar`. */
   clientApi: z.literal(1).optional(),
   badge: panelBadge.optional(),
+  dock: z.literal(true).optional(),
   location: z.enum(['sidebar', 'main', 'page']).optional()
 })
 
@@ -124,6 +125,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['panels.menus', 1],
   ['panels.settings', 1],
   ['panels.badges', 1],
+  ['panels.dock', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],

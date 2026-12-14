@@ -13,7 +13,13 @@ type Badges = Record<
   {
     badgeCount: number
     badgeLabel: string
-    open?: { pluginKey: string; panelId: string; slotId: string; projectKey: string }
+    open?: {
+      generation: string
+      pluginKey: string
+      panelId: string
+      slotId: string
+      projectKey: string
+    }
   }
 >
 
@@ -63,7 +69,13 @@ export function usePluginPanelBadges(
           Object.entries(badge.translations ?? {}).find(([lang]) => lang === language)?.[1] ??
           badge.label
         const open = badge.slot
-          ? { pluginKey, panelId: id, slotId: badge.slot, projectKey }
+          ? {
+              generation: plugin.generation,
+              pluginKey,
+              panelId: id,
+              slotId: badge.slot,
+              projectKey
+            }
           : undefined
         return [{ pluginKey, tabKey, label, commandId: badge.command, projectKey, open }]
       }),

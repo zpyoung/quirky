@@ -13,7 +13,7 @@ export type DockSlot = (typeof DOCK_SLOTS)[number]
 
 const DEFAULT_GROUPS = {
   'left-top': ['worktrees'],
-  'left-bottom': ['needs-you', 'issues', 'heimdall', 'workstreams', 'bots'],
+  'left-bottom': ['needs-you', 'heimdall', 'workstreams', 'bots'],
   'right-top': ['avatar'],
   'right-bottom': [
     'files',
@@ -288,7 +288,6 @@ const LEGACY_TOOL: Partial<Record<RightSidebarTab, DockToolId>> = {
   checks: 'checks',
   ports: 'ports',
   workstream: 'workstreams',
-  issues: 'issues',
   avatar: 'avatar',
   'needs-you': 'needs-you',
   bots: 'bots'

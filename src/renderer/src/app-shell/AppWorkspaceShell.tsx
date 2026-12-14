@@ -11,7 +11,6 @@ import RightSidebar from '../components/right-sidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { IssueQuickCreateDialog } from '../components/issues/IssueQuickCreateDialog'
 import { IssueStartWorkDialog } from '../components/issues/IssueStartWorkDialog'
-import { IssuesTriageBadgeRetainer } from '../components/issues/IssuesTriageBadgeRetainer'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
 import { AvatarFloatingButton } from '../components/avatar/AvatarFloatingButton'
 import { WorkstreamBreadcrumb } from '../components/fork-workstreams/WorkstreamBreadcrumb'
@@ -165,7 +164,11 @@ function ActivePage({
               actions={<BackToDock />}
             />
           ) : null}
-          <PluginPanel key={activePluginPage} tabKey={activePluginPage} />
+          <PluginPanel
+            key={activePluginPage}
+            tabKey={activePluginPage}
+            tabId={`page:${activePluginPage}`}
+          />
         </>
       ) : null}
       {activeView === 'heimdall' ? <HeimdallPage /> : null}
@@ -278,7 +281,6 @@ export function AppWorkspaceShell(props: {
       )}
     >
       <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
-        <IssuesTriageBadgeRetainer />
         <IssueQuickCreateDialog />
         <IssueStartWorkDialog />
         {desktop ? (

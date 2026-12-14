@@ -18,6 +18,7 @@ import type { PluginMarketplaceGitSource } from '../../shared/plugins/plugin-mar
 /** Panel contribution as surfaced by the main-process plugin service. */
 export type PluginHostPanel = {
   badge?: PluginPanelContribution['badge']
+  dock?: true
   id: string
   title: string
   /** Lucide icon name declared in the plugin manifest. */

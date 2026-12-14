@@ -72,7 +72,7 @@ function RailButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          aria-label={item.label}
+          aria-label={item.badgeLabel ? `${item.label}, ${item.badgeLabel}` : item.label}
           variant="ghost"
           size="icon-sm"
           className={cn(
