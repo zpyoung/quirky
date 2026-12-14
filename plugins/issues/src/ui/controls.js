@@ -59,6 +59,10 @@ export function form(save, ...content) {
   const commit = editor.querySelector('[data-commit]')
   commit?.addEventListener('click', () => {
     if (editor.reportValidity()) {
+      // Flush a pending change before a successful save can clear the draft.
+      if (editor.contains(document.activeElement)) {
+        document.activeElement.blur()
+      }
       save(Object.fromEntries(new FormData(editor)), editor)
     }
   })

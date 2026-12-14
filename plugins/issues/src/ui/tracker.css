@@ -213,12 +213,20 @@ textarea.mono {
   main.quirky-panel {
     padding: 0.75rem;
   }
+  header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
   header strong {
-    width: 100%;
+    margin-right: 0;
+  }
+  #scope {
+    min-width: 0;
   }
   nav {
     flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: thin;
     white-space: nowrap;
   }
   .quirky-panel button.row {
