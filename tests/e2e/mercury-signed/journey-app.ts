@@ -33,6 +33,7 @@ import {
 } from './journey-messages-provider'
 import { chooseMercuryEngine, requireMercuryChoice } from './signed-mercury-choice'
 import { call, openAvatarSettings } from './signed-migration-steps'
+import { homeChatPane } from './journey-bot-prompts'
 import { dismissHostNotices, turnAvatarOn } from './journey-avatar'
 
 export { expectOnlyAvatarBriefing, learningLoaded, turnAvatarOn } from './journey-avatar'
@@ -299,7 +300,8 @@ export async function sayToBot(
 ): Promise<JourneyRequest[]> {
   const before = provider.forScenario(scenario).length
   await page.getByTestId('bot-row').filter({ hasText: name }).click()
-  const chat = page.locator('[data-native-chat-root="true"]').filter({ visible: true }).last()
+  // the bot's own Home chat by session: the Avatar's dock shows a chat of its own beside it
+  const chat = await homeChatPane(page, await botNamed(page, name))
   await expect(chat).toBeVisible({ timeout: 120_000 })
   await chatComposer(chat).click()
   await page.keyboard.insertText(text)

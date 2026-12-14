@@ -93,6 +93,25 @@ async function paneShowing(page: Page, sessionId: string): Promise<Locator | nul
   return tabId ? page.locator(`[data-structured-agent-session-overlay-tab-id="${tabId}"]`) : null
 }
 
+/** The bot's Home chat on screen, once the pane showing it is that chat's own session. */
+export async function homeChatPane(page: Page, botId: string): Promise<Locator> {
+  const sessionId = (await chatsInTree(page, botId))[0]?.sessionId
+  if (!sessionId) {
+    throw new Error('bots.chats answered no Home chat session')
+  }
+  const found: { pane: Locator | null } = { pane: null }
+  await expect
+    .poll(async () => (found.pane = await paneShowing(page, sessionId)) !== null, {
+      timeout: 120_000,
+      message: 'the Home chat never showed on screen'
+    })
+    .toBe(true)
+  if (found.pane === null) {
+    throw new Error('the Home chat never showed on screen')
+  }
+  return found.pane
+}
+
 /**
  * Answers, as you would, the Mercury prompts the fixture bots raise in the chats of their own
  * open assignments under `rootId`: Allow once on each prompt for a tool that bot's script calls,

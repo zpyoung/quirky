@@ -96,6 +96,20 @@ async function skillReviews(page: Page): Promise<{ id: string; status: string; s
     .parse(await call(page, 'mercuryLearning.skillReviews', { target: { role: 'avatar' } })).reviews
 }
 
+/** Whether the avatar's Mercury profile may take work you didn't send, as the host says. */
+async function avatarUnattendedReady(page: Page): Promise<boolean> {
+  const { profiles } = z
+    .object({ profiles: z.array(z.looseObject({ role: z.string(), profileKey: z.string() })) })
+    .parse(await call(page, 'mercuryProfiles.list', {}))
+  const key = profiles.find((profile) => profile.role === 'avatar')?.profileKey
+  const summary = z
+    .object({
+      profiles: z.array(z.looseObject({ profileKey: z.string(), unattendedReady: z.boolean() }))
+    })
+    .parse(await call(page, 'mercurySpend.summary', {}))
+  return summary.profiles.find((profile) => profile.profileKey === key)?.unattendedReady ?? false
+}
+
 /** One review as the host records it, decided or not. */
 async function skillReview(page: Page, proposalId?: string): Promise<unknown> {
   return call(page, 'mercuryLearning.skillReview', { target: { role: 'avatar' }, proposalId })
@@ -466,21 +480,16 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
     })
 
     await test.step('recalls the reviewed skill after a restart, reached by the same paired phone', async () => {
+      const sentBefore = provider.requests.length
       const { app, page: reopened } = await relaunch(state, electronApp)
       try {
         // each phone request opens a fresh socket, so this is the pairing from before the restart
         expect((await phone.call<{ sessionId: string }>('avatar.thread')).sessionId).toBeTruthy()
-        // a restart starts nothing on Mercury that may spend unattended; your own switch does
         await openAvatarSettings(reopened)
-        const avatarState = await call(reopened, 'avatar.state', {})
-        const session =
-          typeof avatarState === 'object' && avatarState !== null
-            ? Reflect.get(avatarState, 'session')
-            : null
-        expect(
-          typeof session === 'object' && session !== null ? Reflect.get(session, 'status') : null,
-          'the restart did not start the avatar on its own'
-        ).not.toBe('running')
+        // a restart may bring the avatar back, but a turn you didn't send needs metered opt-in
+        if (provider.requests.length > sentBefore) {
+          expect(await avatarUnattendedReady(reopened), 'the avatar spent unmetered').toBe(true)
+        }
         await turnAvatarOff(reopened)
         await turnAvatarOn(reopened)
         provider.scriptToolCall('skill-recall', 'skill_view', { name: `managed:${SKILL}` })
