@@ -62,6 +62,11 @@ import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import { createAvatarSessionStateFile } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
 import { AvatarUserActions, bindAvatarUserActions } from './avatar-user-actions'
+import {
+  bindMercuryAutomationTools,
+  bindMercurySettingsTools
+} from '../mercury-tools/mercury-editing-resources'
+import { SettingsUpdate } from '../../shared/rpc-contract/client-settings-params'
 
 // the structured host and Claude auth are wired after this runs, as the workstream supervisor waits too
 const AVATAR_STARTUP_DELAY_MS = 10_000
@@ -293,6 +298,18 @@ export function startAvatar(
     })
   }).gate
   bindMercuryAvatarTools({ invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call) })
+  bindMercurySettingsTools({
+    get: () => Object.fromEntries(Object.entries(runtime.getClientSettings())),
+    update: (patch) => runtime.updateClientSettings(SettingsUpdate.parse(patch))
+  })
+  bindMercuryAutomationTools({
+    list: () => runtime.listAutomationsForScope({}).automations,
+    create: (input) => runtime.createAutomation(input),
+    update: (id, updates) => runtime.updateAutomation(id, updates),
+    remove: async (id) => {
+      await runtime.deleteAutomation(id)
+    }
+  })
   bindMercuryProposalHolds((input, signal) =>
     holdForYou(runtime.getAskServices().registry, input, signal)
   )

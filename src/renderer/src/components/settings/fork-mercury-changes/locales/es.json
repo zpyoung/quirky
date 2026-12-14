@@ -1,0 +1,35 @@
+{
+  "components": {
+    "mercury-changes": {
+      "status": {
+        "applied": "Aplicado",
+        "pending": "Esperando tu respuesta",
+        "applying": "Aplicando",
+        "stale": "Cambió desde la propuesta",
+        "refused": "Rechazado por Quirky",
+        "failed": "Fallido",
+        "partial": "Aplicado en parte",
+        "rejected": "Rechazado",
+        "expired": "Caducado",
+        "skipped": "Omitido"
+      },
+      "resource": {
+        "bot": "Bot {{id}}",
+        "pipeline": "Pipeline {{id}}",
+        "automation": "Automatización",
+        "settings": "Configuración",
+        "assignment": "Tarea del bot"
+      },
+      "hideChange": "Ocultar el cambio",
+      "showChange": "Mostrar el cambio",
+      "retry": "Reintentar",
+      "restore": "Restaurar",
+      "proposedByBot": "Propuesto por un bot",
+      "proposedByAvatar": "Propuesto por el avatar",
+      "kept": "Se mantuvieron como estaban: {{list}}",
+      "title": "Cambios de Mercury",
+      "hint": "Lo que Mercury propuso y qué pasó con ello. Nada cambia hasta que apruebas el cambio exacto; reintentar o restaurar te lo vuelve a preguntar.",
+      "empty": "Todavía no hay propuestas."
+    }
+  }
+}

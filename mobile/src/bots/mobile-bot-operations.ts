@@ -108,3 +108,41 @@ export const mobileMercuryProfileSetPaused = botOperation(
   'mercuryProfiles.setPaused',
   mercuryProfileSchema
 )
+
+const mercuryChangeItemSchema = z.looseObject({
+  proposalId: z.string(),
+  key: z.string().nullable(),
+  summary: z.string(),
+  status: z.string(),
+  resource: z.looseObject({ kind: z.string(), id: z.string() }),
+  change: z.array(z.string()),
+  reason: z.string().nullable(),
+  canRetry: z.boolean(),
+  canRestore: z.boolean()
+})
+
+export const mobileMercuryChangesList = botOperation(
+  'mercuryChanges.list',
+  z.looseObject({
+    entries: z.array(
+      z.looseObject({
+        id: z.string(),
+        kind: z.string(),
+        title: z.string(),
+        status: z.string(),
+        createdAt: z.number(),
+        items: z.array(mercuryChangeItemSchema)
+      })
+    )
+  })
+)
+
+export const mobileMercuryChangesRetry = botOperation(
+  'mercuryChanges.retry',
+  z.looseObject({ proposalId: z.string() })
+)
+
+export const mobileMercuryChangesRestore = botOperation(
+  'mercuryChanges.restore',
+  z.looseObject({ proposalId: z.string() })
+)

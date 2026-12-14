@@ -28,6 +28,9 @@ import {
   type MercuryLiveSession,
   type MercuryMcpEndpoint
 } from './mercury-mcp-bridge'
+import { noteMercuryProposalsAvailable } from './mercury-changes-capability'
+import { mercuryEditingResources } from './mercury-editing-resources'
+import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
 import {
@@ -61,6 +64,7 @@ export function bindMercuryAvatarTools(gate: Pick<AvatarGate, 'invoke'>): void {
 export function bindMercuryBotTools(gate: Pick<AvatarGate, 'invoke'>, bots: MercuryBotTools): void {
   bindings.botGate = gate
   bindings.bots = bots
+  noteMercuryProposalsAvailable(mercuryProposalsAvailable())
 }
 
 type GrantContributor = NonNullable<MercuryToolBindDeps['extraGrants']>
@@ -98,12 +102,14 @@ const contributedGrants: GrantContributor = (ref, chatKey) => {
 /** The floor's hold, on this runtime's ask registry. */
 export function bindMercuryProposalHolds(hold: MercuryProposalHold): void {
   bindings.hold = hold
+  noteMercuryProposalsAvailable(mercuryProposalsAvailable())
 }
 
 type Host = {
   bridge: MercuryMcpBridge
   sessions: MercuryToolBindings
   proposals: MercuryProposalService
+  plans: MercuryPlanService
   catalogs: Map<MercuryToolRole, MercuryBridgeTool[]>
 }
 
@@ -145,7 +151,10 @@ export async function shutdownMercuryTools(): Promise<void> {
   const running = host
   host = null
   const built = await running?.catch(() => null)
+  built?.plans.close()
   built?.proposals.close()
+  proposalStore?.store.close()
+  proposalStore = null
   await built?.bridge.close()
   await Promise.all([...endpointFiles].map((path) => rm(path, { force: true })))
   endpointFiles.clear()
@@ -172,15 +181,29 @@ async function buildHost(userDataPath: string): Promise<Host> {
   if (bots === null || hold === null) {
     throw new Error('Mercury tools need the bots runtime and the floor holds.')
   }
-  const operations = [mercuryBotUpdate(bots), mercuryBotInstructions(bots)]
+  const editing = mercuryEditingResources()
+  const operations = [mercuryBotUpdate(bots), mercuryBotInstructions(bots), ...editing.operations]
+  const store = mercuryProposalStore(userDataPath)
   const proposals = new MercuryProposalService({
-    store: new MercuryProposalStore(join(userDataPath, 'mercury', 'quirky-proposals.db')),
+    store,
     operations,
     hold,
     actorPermitted: (actor) => actorPermitted(actor, bots),
     botName: (botId) => bots.name(botId)
   })
-  const sources = { reads: [mercuryBotRead(bots)], operations, proposals }
+  const plans = new MercuryPlanService({
+    store,
+    proposals,
+    hold,
+    botName: (botId) => bots.name(botId)
+  })
+  const sources = {
+    reads: [mercuryBotRead(bots), ...editing.reads],
+    operations,
+    proposals,
+    // plans set up several resources at once, so they come with the editing domains
+    plans: editing.operations.length > 0 ? plans : null
+  }
   const catalogs = new Map<MercuryToolRole, MercuryBridgeTool[]>([
     ['avatar', mercuryToolCatalog('avatar', { ...sources, gate: bindings.avatarGate })],
     ['bot', mercuryToolCatalog('bot', { ...sources, gate: bindings.botGate })]
@@ -197,7 +220,38 @@ async function buildHost(userDataPath: string): Promise<Host> {
   })
   await bridge.start()
   proposals.resume()
-  return { bridge, sessions, proposals, catalogs }
+  void plans.resume().catch((error: unknown) => {
+    console.warn('[mercury-tools] resuming plans failed:', error)
+  })
+  return { bridge, sessions, proposals, plans, catalogs }
+}
+
+let proposalStore: { path: string; store: MercuryProposalStore } | null = null
+
+/** The one proposal store of this run, shared by the bridge and your history views. */
+export function mercuryProposalStore(userDataPath: string): MercuryProposalStore {
+  const path = join(userDataPath, 'mercury', 'quirky-proposals.db')
+  if (proposalStore?.path !== path) {
+    proposalStore?.store.close()
+    proposalStore = { path, store: new MercuryProposalStore(path) }
+  }
+  return proposalStore.store
+}
+
+/** The proposal and plan services, starting the bridge if no chat has yet. */
+export async function mercuryProposalServices(
+  userDataPath: string
+): Promise<Pick<Host, 'proposals' | 'plans'> | null> {
+  if (bindings.bots === null || bindings.hold === null) {
+    return null
+  }
+  const { proposals, plans } = await startHost(userDataPath)
+  return { proposals, plans }
+}
+
+/** Whether this host can serve Mercury proposals, so clients show their history. */
+export function mercuryProposalsAvailable(): boolean {
+  return bindings.bots !== null && bindings.hold !== null
 }
 
 function liveSession(chatKey: string): MercuryLiveSession | null {

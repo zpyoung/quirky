@@ -147,6 +147,10 @@ export const PAIRED_DESKTOP_METHODS = [
   // A Bot's or the Avatar's Mercury profile: the phone reads readiness and pauses or resumes it.
   'mercuryProfiles.list',
   'mercuryProfiles.setPaused',
+  // What Mercury proposed and what became of it; a retry or restore opens a new held proposal.
+  'mercuryChanges.list',
+  'mercuryChanges.retry',
+  'mercuryChanges.restore',
   // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.
   'needsYou.answer',
   'needsYou.cancel',

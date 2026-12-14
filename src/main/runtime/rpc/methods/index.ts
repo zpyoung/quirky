@@ -91,6 +91,7 @@ import { AVATAR_INBOX_METHODS } from './avatar-inbox'
 import { BOT_METHODS } from './bots'
 import { BOT_SOUL_METHODS } from './bots-soul'
 import { BOT_DELIVERY_METHODS } from './bots-deliveries'
+import { MERCURY_CHANGE_METHODS } from './mercury-changes'
 import { MERCURY_PROFILE_METHODS } from './mercury-profiles'
 import { NEEDS_YOU_METHODS } from './needs-you'
 import { PUBLIC_EVENT_METHODS } from './public-events'
@@ -126,6 +127,7 @@ const RPC_METHOD_GROUPS = [
   BOT_SOUL_METHODS,
   BOT_DELIVERY_METHODS,
   MERCURY_PROFILE_METHODS,
+  MERCURY_CHANGE_METHODS,
   NEEDS_YOU_METHODS,
   AUTOMATION_METHODS,
   REPO_METHODS,

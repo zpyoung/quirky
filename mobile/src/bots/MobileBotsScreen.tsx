@@ -25,6 +25,7 @@ import {
 } from './mobile-bot-operations'
 import { MobileBotReopen } from './MobileBotReopen'
 import { MobileBotDeliveries } from './MobileBotDeliveries'
+import { MobileMercuryChanges } from './MobileMercuryChanges'
 import { MobileMercuryProfile } from './MobileMercuryProfile'
 
 const REFRESH_MS = 15_000
@@ -489,6 +490,7 @@ export function MobileBotsScreen({ footer, ...host }: Host & { footer: ReactNode
           <Text style={styles.secondary}>Connect to the bot’s Mac to refresh.</Text>
         ) : null}
         {page.kind === 'list' ? <BotList {...host} select={select} /> : null}
+        {page.kind === 'list' ? <MobileMercuryChanges {...host} /> : null}
         {page.kind === 'create' ? (
           <CreateBot
             {...host}

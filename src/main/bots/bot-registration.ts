@@ -15,6 +15,8 @@ import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
 import { bindMercuryBotTools } from '../mercury-tools/mercury-tool-host'
+import { bindMercuryBotEditingTools } from '../mercury-tools/mercury-editing-resources'
+import { botItemAssignments } from '../mercury-tools/mercury-bot-item-assignments'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -310,6 +312,21 @@ export function startBots(
       return soul.offer(bot, instructions)
     },
     name: (botId) => botStore.getBot(botId)?.name ?? 'A bot'
+  })
+  bindMercuryBotEditingTools({
+    get: (botId) => botStore.getBot(botId),
+    list: () => botStore.listBots(),
+    create: (input) => botRuntime.create({ ...input, template: null, schedule: null }),
+    remove: (botId) => botRuntime.delete(botId),
+    proposeSchedule: (botId, schedule, guard) =>
+      botRuntime.proposeSchedule(botId, schedule, { by: 'owner', via: 'mercury-proposal' }, guard),
+    assignments: botItemAssignments({
+      openItem: (input, notes) => botStore.openItem(input, notes),
+      botIds: () => botStore.listBots().map((bot) => bot.id),
+      listItems: (botId) => botStore.listItems(botId),
+      listActivity: (itemId) => botStore.listActivity(itemId),
+      cancelItem: (itemId, note) => botRuntime.cancelItem(itemId, note)
+    })
   })
   bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
