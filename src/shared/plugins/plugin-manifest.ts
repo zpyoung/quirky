@@ -186,7 +186,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const chatGrants = Object.keys(chatScopes).filter(has)
   if (manifest.pluginApi === 1) {
     if (
-      commands.some((c) => c.internal || c.openPanel) ||
+      commands.some((c) => c.internal || c.openPanel || c.selection) ||
       manifest.contributes.panels.some((p) => p.clientApi !== undefined || p.badge || p.dock) ||
       routes.length ||
       chatGrants.length ||
@@ -266,7 +266,16 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
   }
   const { tools, consultExports } = manifest.contributes
+  if (has('editorLocation:read') !== commands.some((c) => c.selection === 'editor')) {
+    reject('Editor locations require a dedicated panel command and explicit permission')
+  }
   for (const command of commands) {
+    if (
+      command.selection &&
+      (!command.openPanel || !has('projects:read') || manifest.requires?.projects !== 1)
+    ) {
+      reject('Command context requires an approved project panel')
+    }
     if (!command.openPanel) {
       continue
     }

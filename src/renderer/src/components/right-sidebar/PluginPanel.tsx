@@ -201,7 +201,9 @@ export function PluginPanelSurface({
             pushes: [
               typeof command === 'string'
                 ? { kind: 'panel-command', command }
-                : { kind: 'panel-slot', ...command }
+                : 'command' in command
+                  ? { kind: 'panel-command', ...command }
+                  : { kind: 'panel-slot', ...command }
             ]
           },
           '*'

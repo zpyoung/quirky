@@ -59,6 +59,7 @@ export const commandContributionSchema = z.object({
   title: z.string().min(1).max(256),
   context: z.enum(['global', 'worktree']).optional(),
   openPanel: pluginIdSchema.optional(),
+  selection: z.enum(['project', 'editor']).optional(),
   /** Built-in action aliases remain declarative and do not activate a worker. */
   internal: z.literal(true).optional(),
   action: pluginCommandIdSchema.optional()
@@ -119,6 +120,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['botItems', 1],
   ['projectAlerts', 1],
   ['toolSource', 1],
+  ['editorLocation', 1],
   ['panels.project', 1],
   ['panels.shortcuts', 1],
   ['panels.slots', 1],

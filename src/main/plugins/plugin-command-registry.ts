@@ -27,7 +27,7 @@ export type PluginCommandRegistration = {
   handler:
     | { type: 'built-in'; action: PluginCommandAliasActionId }
     | { type: 'worker' }
-    | { type: 'panel'; panelId: string }
+    | { type: 'panel'; panelId: string; selection?: 'project' | 'editor' }
   keybindings: PluginCommandKeybinding[]
 }
 
@@ -150,7 +150,11 @@ function registrationsForManifest(
       title: command.title,
       context: command.context ?? 'global',
       handler: command.openPanel
-        ? { type: 'panel' as const, panelId: command.openPanel }
+        ? {
+            type: 'panel' as const,
+            panelId: command.openPanel,
+            ...(command.selection ? { selection: command.selection } : {})
+          }
         : command.action === undefined
           ? { type: 'worker' as const }
           : { type: 'built-in' as const, action: command.action as PluginCommandAliasActionId },

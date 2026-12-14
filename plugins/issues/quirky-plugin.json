@@ -29,6 +29,7 @@
     "botItems": 1,
     "projectAlerts": 1,
     "toolSource": 1,
+    "editorLocation": 1,
     "panels.project": 1,
     "consultExports": 1,
     "ui.slots": 1,
@@ -43,6 +44,9 @@
     },
     {
       "kind": "projectAlerts:send"
+    },
+    {
+      "kind": "editorLocation:read"
     },
     {
       "kind": "toolSource:read"
@@ -405,12 +409,14 @@
       },
       {
         "id": "showIssues",
+        "selection": "project",
         "title": "Show issue list",
         "context": "worktree",
         "openPanel": "tracker"
       },
       {
         "id": "newIssue",
+        "selection": "editor",
         "title": "New issue",
         "context": "worktree",
         "openPanel": "tracker"
