@@ -61,15 +61,21 @@ export function DebateExportSheet({
     <Sheet
       open={open}
       onOpenChange={(next) => {
+        if (saving) {
+          return
+        }
         if (next) {
           setDraft(initial)
         }
         onOpenChange(next)
       }}
     >
-      <SheetContent className="w-[min(560px,calc(100vw-1rem))] sm:max-w-[560px]">
+      <SheetContent
+        showCloseButton={false}
+        className="w-[min(560px,calc(100vw-1rem))] sm:max-w-[560px]"
+      >
         <div className="border-b border-border">
-          <SheetHeader className="mr-12">
+          <SheetHeader className="mr-32">
             <SheetTitle>{destinationTitle(destination, getIntlLocale())}</SheetTitle>
             <SheetDescription className="break-words">
               {destination.pluginKey} · {destination.projectKey}

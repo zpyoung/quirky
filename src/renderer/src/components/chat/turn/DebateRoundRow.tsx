@@ -98,10 +98,11 @@ function DebateExports({
     if (decision.state === 'saved') {
       return
     }
-    let current = true
+    let generation = 0
     const refresh = () => {
+      const current = ++generation
       void actions.destinations().then((entries) => {
-        if (current) {
+        if (current === generation) {
           setDestinations(entries)
         }
       })
@@ -109,7 +110,7 @@ function DebateExports({
     refresh()
     window.addEventListener('focus', refresh)
     return () => {
-      current = false
+      generation++
       window.removeEventListener('focus', refresh)
     }
   }, [actions, plugins, decision.state, debateId])
