@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test import.test.mjs && vitest run src",
+    "benchmark:import": "node history-benchmark.mjs",
     "typecheck": "tsc --noEmit",
     "build": "quirky plugin pack",
     "dev": "quirky plugin dev"

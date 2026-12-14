@@ -289,3 +289,36 @@ export function checkReferences(db, tables) {
     }
   }
 }
+
+// The source checksum precedes sequence repairs and quarantine. Bind the resulting
+// schema and rows separately so a previously sealed generation can be resumed safely.
+export function sealedChecksum(db, receipt) {
+  const hash = createHash('sha256').update(JSON.stringify(receipt))
+  const schema = db
+    .prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name')
+    .all()
+  hash.update(JSON.stringify(schema))
+  for (const { type, name } of schema) {
+    if (type !== 'table' || name === 'setup') {
+      continue
+    }
+    if (!/^[a-z_]+$/.test(name)) {
+      throw new Error('Invalid staged table')
+    }
+    hash.update(name)
+    for (const row of db
+      .prepare(`SELECT rowid AS ordinal, * FROM "${name}" ORDER BY rowid`)
+      .iterate()) {
+      hash
+        .update(
+          JSON.stringify(
+            Object.values(row).map((value) =>
+              value instanceof Uint8Array ? createHash('sha256').update(value).digest('hex') : value
+            )
+          )
+        )
+        .update('\n')
+    }
+  }
+  return hash.digest('hex')
+}

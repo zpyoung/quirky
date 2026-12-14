@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { digest, initialize, transaction } from '../profile.mjs'
-import { checkReferences, inspectSchema, reconcile } from './validation.mjs'
+import { checkReferences, inspectSchema, reconcile, sealedChecksum } from './validation.mjs'
 
 const pageSize = 256
 
@@ -146,6 +146,7 @@ export function stage(snapshot, target, report, progress, mappedKeys) {
     }
     target.exec('DROP TABLE progress; DROP TABLE generation')
     receipt.completedAt = Date.now()
+    receipt.seal = sealedChecksum(target, receipt)
     target.prepare('INSERT INTO setup VALUES (1,?)').run(JSON.stringify(receipt))
     progress({ phase: 'prepared' })
     return receipt
