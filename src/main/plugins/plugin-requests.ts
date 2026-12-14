@@ -8,6 +8,15 @@ import {
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerController } from './plugin-worker-controller'
 
+// Only the host carries this guard. Worker input cannot mint a dependency grant.
+export type RequestDependency = (target: {
+  pluginKey: string
+  name: string
+  version: number
+  projectKey: string
+}) => void
+export type RequestScope = { check: () => void; dependency?: RequestDependency }
+
 function authority(
   caller: ValidDiscoveredPlugin,
   provider: ValidDiscoveredPlugin,
@@ -101,10 +110,13 @@ export async function sendPluginRequest(
   request: unknown,
   find: (key: string) => ValidDiscoveredPlugin | undefined,
   approved: (plugin: ValidDiscoveredPlugin) => boolean,
-  ensure?: PluginWorkerController['ensure']
+  ensure?: PluginWorkerController['ensure'],
+  scope?: RequestScope
 ) {
   const { pluginKey, projectKey, name, version, input } = requestSchema.parse(request)
 
+  scope?.check()
+  scope?.dependency?.({ pluginKey, projectKey, name, version })
   if (!ensure) {
     throw new Error('scope_denied')
   }
@@ -114,11 +126,16 @@ export async function sendPluginRequest(
   }
   const { provider, route } = resultRoute
   const check = () => {
+    scope?.check()
+    scope?.dependency?.({ pluginKey, projectKey, name, version })
     for (const plugin of [caller, provider]) {
       const current = find(plugin.pluginKey)
       if (
         !current ||
         current.generation !== plugin.generation ||
+        current.consentFingerprint !== plugin.consentFingerprint ||
+        current.contentHash !== plugin.contentHash ||
+        current.revision !== plugin.revision ||
         !approved(current) ||
         !current.projectScopes?.includes(projectKey)
       ) {
@@ -126,14 +143,38 @@ export async function sendPluginRequest(
       }
     }
   }
+  // Only the initiating command may opt in. A dependency cannot grant another hop.
+  const dependencies =
+    !scope?.dependency &&
+    caller.manifest.contributes.requests?.find(
+      (r) => r.pluginKey === pluginKey && r.name === name && r.version === version
+    )?.dependencies
+  const dependency: RequestDependency = (target) => {
+    check()
+    if (
+      target.projectKey !== projectKey ||
+      target.pluginKey === caller.pluginKey ||
+      !dependencies ||
+      !dependencies.some(
+        (d) =>
+          d.pluginKey === target.pluginKey && d.name === target.name && d.version === target.version
+      )
+    ) {
+      throw new Error('scope_denied')
+    }
+  }
+  check()
   const worker = await ensure(provider)
   check()
-  const result = await worker.invokeCommand(route.handler, input, {
+  const invocation = {
     authority: authority(caller, provider, projectKey, name, version),
     subject: caller.pluginKey,
-    kind: 'plugin',
+    kind: 'plugin' as const,
     projectKeys: [projectKey]
-  })
+  }
+  const result = dependencies
+    ? await worker.invokeCommand(route.handler, input, invocation, dependency)
+    : await worker.invokeCommand(route.handler, input, invocation)
   check()
   return responseSchema.parse({ available: true, result })
 }
