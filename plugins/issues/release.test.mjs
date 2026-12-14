@@ -708,7 +708,7 @@ steps:
     shared.tools.map((tool) => tool.name),
     manifest.contributes.avatarActions
   )
-  await assert.rejects(write('show', { id: 'QRK-1' }), /scope_denied/)
+  assert.equal((await write('show', { id: 'QRK-1' })).value.issue.id, 'QRK-1')
   await assert.rejects(write('claim', {}), /scope_denied/)
   await assert.rejects(
     write('comment', { id: 'QRK-1', body: 'Spoof' }, 'project:other'),
@@ -740,4 +740,37 @@ steps:
   assert.equal(voiceDetail.issue.filedBy.session.agentSessionId, voiceWriter.invocation.subject)
   assert.equal(voiceDetail.issue.priority, 'high')
   assert.equal(voiceDetail.activity.at(-1).actor.tool, 'avatar')
+
+  const bot = {
+    ...context,
+    invocation: { kind: 'bot', subject: 'b'.repeat(64), projectKeys: [project] }
+  }
+  const botCall = (name, input) =>
+    next(manifest.contributes.tools, bot, { method: 'call', projectKey: project, name, input })
+  const botCatalog = await next(manifest.contributes.tools, bot, {
+    method: 'list',
+    projectKey: project
+  })
+  assert.deepEqual(
+    botCatalog.tools.map((tool) => tool.name),
+    manifest.contributes.botActions
+  )
+  await assert.rejects(botCall('update', voiceEdit), /scope_denied/)
+  await assert.rejects(botCall('claim', {}), /scope_denied/)
+  assert.equal(
+    (await botCall('create', { ...suggestion, notDuplicate: true })).code,
+    'invalid_argument'
+  )
+  const botFiled = await botCall('create', {
+    kind: 'task',
+    title: 'Document a screen reader shortcut'
+  })
+  assert.equal(botFiled.ok, true, JSON.stringify(botFiled))
+  const id = botFiled.value.issue.id
+  assert.equal((await botCall('list', { text: 'screen reader' })).ok, true)
+  assert.equal((await botCall('comment', { id, body: 'Read the instructions aloud' })).ok, true)
+  const inspected = (await botCall('show', { id })).value
+  assert.equal(inspected.issue.filedBy.tool, 'bot')
+  assert.equal(inspected.issue.filedBy.session.agentSessionId, bot.invocation.subject)
+  assert.equal(inspected.activity.at(-1).actor.tool, 'bot')
 })

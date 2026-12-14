@@ -21,6 +21,7 @@
     "schedules": 1,
     "tools": 1,
     "avatarActions": 1,
+    "botActions": 1,
     "botItems": 1,
     "projectAlerts": 1,
     "toolSource": 1,
@@ -576,7 +577,8 @@
       }
     ],
     "tools": "tools",
-    "avatarActions": ["create", "update", "comment"],
+    "avatarActions": ["list", "show", "create", "update", "comment"],
+    "botActions": ["list", "show", "create", "comment"],
     "panels": [
       {
         "id": "tracker",

@@ -455,7 +455,8 @@ export class PluginService {
     commandId: string,
     args?: unknown,
     caller?: Pick<PluginInvocation, 'kind' | 'subject'>,
-    verifyAgent?: VerifyToolAgent
+    verifyAgent?: VerifyToolAgent,
+    checkBot?: () => void
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
@@ -464,7 +465,8 @@ export class PluginService {
       commandId,
       args,
       caller,
-      verifyAgent && { verifyAgent, catalog: this.options.projectCatalog }
+      verifyAgent && { verifyAgent, catalog: this.options.projectCatalog },
+      checkBot
     )
   }
 

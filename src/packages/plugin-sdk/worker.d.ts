@@ -119,7 +119,7 @@ export type ConsultReceipt = { reference: string }
 export type Invocation = {
   /** Only a verified local tool call with toolSource@1 can carry this project-bound identity. */
   source?: ToolSource
-  kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'plugin' | 'job' | 'consult'
+  kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'bot' | 'plugin' | 'job' | 'consult'
   subject: string
   authority?: string
   projectKeys: string[]

@@ -97,6 +97,17 @@ the placeholder uses the CLI's stamped version.
   and commit. Use the host's invocation only. Tool input cannot supply an identity.
   Calls without a verified agent have no source. The host refuses to share a verified
   source outside its project or after a session or grant change.
+- With `tools@1`, declare `botActions@1` and list the tool names in
+  `contributes.botActions`. On the owning host grant the bot access to specific
+  plugin projects in `QUIRKY_BOT_PLUGIN_SCOPES`, for example
+  `{"bot-scout":{"lab.notebook":["folder:notes"]}}`. The plugin must already
+  have access to those projects. Owner chats can use `bot_plugin_list` to
+  discover the schemas. Every `bot_plugin_run` requires a fresh review of the
+  plugin, project, generation, tool name and input. This includes reads.
+  The worker receives `kind: "bot"`, an opaque subject for this session and
+  plugin project, and one project key. Outsider chats have no access.
+  Use `avatarActions@1` and `contributes.avatarActions` for Avatar's separate
+  allowlist of tools in the selected project.
 - `botItems@1` with `botItems:send`, authenticated jobs and project access lets a
   worker send work to specific bots. The owner lists allowed IDs per plugin and
   project in `QUIRKY_PLUGIN_BOT_SCOPES`, for example
