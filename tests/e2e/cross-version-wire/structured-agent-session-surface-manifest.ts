@@ -193,6 +193,16 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
     debateId: 'debate-1',
     action: 'wrap-up'
   },
+  'agentSession.consult.debate.destinations': { leadSessionId: SESSION },
+  'agentSession.consult.debate.export': {
+    leadSessionId: SESSION,
+    debateId: 'debate-1',
+    destination: { pluginKey: 'lab.notebook', projectKey: 'project:a', generation: 'v1' },
+    title: 'Keep the lock',
+    context: 'c',
+    summary: 'd',
+    openPoints: 'q'
+  },
   'agentSession.consult.debate.saveDecision': {
     leadSessionId: SESSION,
     debateId: 'debate-1',

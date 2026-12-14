@@ -156,6 +156,7 @@ export function createConsultRig(
     closePeerChild: async (sessionId) => {
       closed.push(sessionId)
     },
+    consultExports: () => undefined,
     decisions: {
       unavailableReason: async () => decisionUnavailable,
       create: async ({ workspaceId, title }) => {

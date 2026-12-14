@@ -1,10 +1,8 @@
 // The host side of `agentSession.consult.*`: one method per RPC, each checking who may call it
 // before the consult runs and the debate runner own the work.
 
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalRenderItem
-} from '../../../shared/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import { debateExports } from './debate-exports'
 import { parsePeerMentions } from '../../../shared/consult/consult-peer-mention'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { openPointIdentity } from '../../../shared/consult/consult-journal-items'
@@ -53,7 +51,6 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
   const engine = new ConsultEngine(ports)
   const debates = new DebateRunner(engine)
   const debateStarts = new Map<string, string>()
-  const savingDecisions = new Set<string>()
 
   const ownedConsult = (
     leadSessionId: string,
@@ -402,25 +399,7 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
         : refusal('conflict', 'The debate is past the point where that applies.')
     },
 
-    debateSaveDecision: async (params, caller) => {
-      if (caller.kind !== 'owner') {
-        return refusal('conflict', 'Only the owner saves a debate as a decision.')
-      }
-      const refused = engine.callerRefusal(caller, params.leadSessionId)
-      if (refused) {
-        return refused
-      }
-      if (savingDecisions.has(params.debateId)) {
-        return refusal('conflict', 'That debate is already being saved.')
-      }
-      savingDecisions.add(params.debateId)
-      try {
-        return await saveDebateDecision(params)
-      } finally {
-        savingDecisions.delete(params.debateId)
-      }
-    },
-
+    ...debateExports(engine, debates),
     roster: async (params, caller) => {
       const refused = engine.callerRefusal(caller, params.leadSessionId)
       if (refused) {
@@ -432,60 +411,5 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
       }
     }
   }
-  /** Files the finished debate's decision once; its closing round item records the id. */
-  async function saveDebateDecision(params: {
-    leadSessionId: string
-    debateId: string
-    title: string
-    context: string
-    decision: string
-    consequences: string
-  }): Promise<{ ok: true; decisionId: string } | Refusal> {
-    if (debates.running(params.leadSessionId)?.debateId === params.debateId) {
-      return refusal('conflict', 'The debate is still running.')
-    }
-    let closing: AgentJournalRenderItem | undefined
-    for (const item of (await engine.writer.journal(params.leadSessionId)).snapshot().items) {
-      if (
-        item.body.kind === 'debate-round' &&
-        item.body.debateId === params.debateId &&
-        (closing?.body.kind !== 'debate-round' || item.body.round > closing.body.round)
-      ) {
-        closing = item
-      }
-    }
-    // a stopped debate's earlier rounds read finished too, so only its newest round decides
-    if (closing?.body.kind !== 'debate-round' || closing.body.state !== 'finished') {
-      return refusal('not-found', 'No finished debate with that id in this chat.')
-    }
-    const round = closing.body
-    if (round.decision.state === 'saved') {
-      return refusal('conflict', `Already saved as ${round.decision.decisionId ?? 'a decision'}.`)
-    }
-    const lead = ports.store.getRecord(params.leadSessionId)
-    if (!lead) {
-      return refusal('not-found', 'No such chat.')
-    }
-    const workspaceId = lead.location.workspaceId
-    const reason = await ports.decisions
-      .unavailableReason(workspaceId)
-      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
-    if (reason !== null) {
-      return refusal('unavailable', reason)
-    }
-    const { decisionId } = await ports.decisions.create({
-      workspaceId,
-      title: params.title,
-      context: params.context,
-      decision: params.decision,
-      consequences: params.consequences
-    })
-    await engine.writer.revise(params.leadSessionId, closing.itemId, {
-      ...round,
-      decision: { state: 'saved', decisionId, reason: null }
-    })
-    return { ok: true, decisionId }
-  }
-
   return service
 }

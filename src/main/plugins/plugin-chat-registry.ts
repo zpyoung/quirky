@@ -114,6 +114,9 @@ export function currentChatRegistry() {
   }
   return installed
 }
+export function consultExports() {
+  return installed?.consultExports
+}
 export function chatCatalog() {
   return installed?.list() ?? []
 }

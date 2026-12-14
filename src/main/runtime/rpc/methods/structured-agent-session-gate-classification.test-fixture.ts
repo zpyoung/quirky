@@ -43,6 +43,19 @@ export const CONSULT_METHODS = [
     method: 'agentSession.consult.debate.control',
     params: { ...lead, debateId: 'debate-1', action: 'wrap-up' }
   },
+  { method: 'agentSession.consult.debate.destinations', params: lead },
+  {
+    method: 'agentSession.consult.debate.export',
+    params: {
+      ...lead,
+      debateId: 'debate-1',
+      destination: { pluginKey: 'lab.notebook', projectKey: 'project:a', generation: 'v1' },
+      title: 'Keep the lock',
+      context: 'c',
+      summary: 'd',
+      openPoints: 'q'
+    }
+  },
   {
     method: 'agentSession.consult.debate.saveDecision',
     params: {

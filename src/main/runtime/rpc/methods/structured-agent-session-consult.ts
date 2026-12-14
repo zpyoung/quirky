@@ -17,6 +17,8 @@ import { LedgerError } from '../../../../shared/ledger'
 import {
   AgentSessionConsultContinueToLeadParams,
   AgentSessionConsultDebateControlParams,
+  AgentSessionConsultDebateDestinationsParams,
+  AgentSessionConsultDebateExportParams,
   AgentSessionConsultDebateSaveDecisionParams,
   AgentSessionConsultDebateStartParams,
   AgentSessionConsultMarkOpenParams,
@@ -41,6 +43,7 @@ import {
 } from '../../../native-chat/consult/consult-service-contract'
 import { defineMethod, type RpcContext } from '../core'
 import { refuseStaleOwnerFence } from './structured-agent-session-owner-fence'
+import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
 import {
   requireInstalledStructuredHost,
@@ -115,10 +118,18 @@ function leadCaller(
 }
 
 function ownerCaller(ctx: RpcContext): ConsultCaller {
-  if (!hasUserTransportProvenance(ctx.caller, ctx.clientKind)) {
+  const identity = ctx.caller
+  if (
+    !identity ||
+    (identity.kind !== 'desktop' && identity.kind !== 'paired-device') ||
+    !hasUserTransportProvenance(identity, ctx.clientKind)
+  ) {
     throw new LedgerError('unauthorized', OWNER_ONLY)
   }
-  return { kind: 'owner' }
+  return {
+    kind: 'owner',
+    transport: { kind: identity.kind, subject: rpcCallerOperationKey(identity) }
+  }
 }
 
 /**
@@ -310,6 +321,26 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
       const owner = await ownerConsults(ctx, params)
       settle(await owner.consults.debateControl(params, owner.caller))
       return { ok: true as const }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.consult.debate.destinations',
+    permission: 'workspace',
+    params: AgentSessionConsultDebateDestinationsParams,
+    handler: async (params, ctx) => {
+      const { consults, caller } = await ownerConsults(ctx, params)
+      const { destinations } = settle(await consults.debateDestinations(params, caller))
+      return { destinations }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.consult.debate.export',
+    permission: 'workspace',
+    params: AgentSessionConsultDebateExportParams,
+    handler: async (params, ctx) => {
+      const { consults, caller } = await ownerConsults(ctx, params)
+      const { reference } = settle(await consults.debateExport(params, caller))
+      return { reference }
     }
   }),
   defineMethod({
