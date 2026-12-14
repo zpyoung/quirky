@@ -6,7 +6,8 @@ run-name: Mercury signed qualification ${{ github.ref_name }} (${{ github.event_
 # earlier release used, per-profile spending, memory and skills, migration and rollback, and the
 # real-owner profile suite on the installed release. It runs on a fast-forward push to the #1035
 # branch that changes only the rollout approval, or by dispatch once on the default branch. No pull
-# request runs it; it uses no secrets and no token. The gate parses the pin and approval, checks
+# request runs it; it uses no secrets, and the automatic read-only token reaches only the steps that
+# read public GitHub metadata, never the app. The gate parses the pin and approval, checks
 # the published fork release, and fixes the tested commit. Fixes push without touching the
 # approval and run nothing here; each re-run is its own approval-only push, naming the owner's
 # authorization for it in `decision`.
@@ -46,6 +47,7 @@ jobs:
           native-runtime: node
       - id: pin
         env:
+          GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
           BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
           AFTER: ${{ github.sha }}
@@ -99,40 +101,51 @@ jobs:
           app="$RUNNER_TEMP/quirky-signed-qualification/mac-arm64/Quirky.app/Contents/MacOS/Quirky"
           test -x "$app"
           echo "QUIRKY_E2E_PACKAGED_EXECUTABLE=$app" >> "$GITHUB_ENV"
-      # the newest published release older than this build, notarized, to upgrade a profile from
+      # the release before this build, pinned by digest and notarized, to upgrade a profile from
       - name: Fetch the earlier Quirky release
+        env:
+          PREVIOUS: 2026.1212.0
+          PREVIOUS_SHA256: 69dc5a4b7c753d19c84fe06bf05b57c16c6cb2b29f24122c5fab782ea9cef85e
+          TEAM_ID: 89BDXMGPG6
         run: |
           current="$(node -p 'require("./package.json").version')"
-          previous="$(curl -fsSL 'https://api.github.com/repos/zpyoung/quirky/releases?per_page=30' | node -e '
-            const current = process.argv[1].split(".").map(Number)
-            const older = (v) => { const p = v.split(".").map(Number); for (let i = 0; i < 3; i++) if (p[i] !== current[i]) return p[i] < current[i]; return false }
-            const releases = JSON.parse(require("fs").readFileSync(0, "utf8"))
-            const found = releases.find((r) => !r.draft && !r.prerelease && /^v\d+\.\d+\.\d+$/.test(r.tag_name) && older(r.tag_name.slice(1)))
-            if (!found) process.exit(1)
-            console.log(found.tag_name.slice(1))
-          ' "$current")"
+          node -e '
+            const [previous, current] = process.argv.slice(1).map((v) => v.split(".").map(Number))
+            const older = previous.findIndex((part, i) => part !== current[i])
+            if (older === -1 || previous[older] > current[older]) {
+              console.error(`::error::the pinned earlier release ${process.argv[1]} is not older than ${process.argv[2]}`)
+              process.exit(1)
+            }
+          ' "$PREVIOUS" "$current"
           dir="$RUNNER_TEMP/quirky-previous"
           mkdir -p "$dir"
-          curl -fsSL -o "$dir/quirky.zip" \
-            "https://github.com/zpyoung/quirky/releases/download/v$previous/Quirky-$previous-arm64-mac.zip"
+          curl -fsSL --retry 3 -o "$dir/quirky.zip" \
+            "https://github.com/zpyoung/quirky/releases/download/v$PREVIOUS/Quirky-$PREVIOUS-arm64-mac.zip"
+          echo "$PREVIOUS_SHA256  $dir/quirky.zip" | shasum -a 256 -c -
           ditto -x -k "$dir/quirky.zip" "$dir"
-          codesign --verify --deep --strict "$dir/Quirky.app"
-          echo "upgrading from $previous"
-          echo "QUIRKY_E2E_PREVIOUS_PACKAGED_EXECUTABLE=$dir/Quirky.app/Contents/MacOS/Quirky" >> "$GITHUB_ENV"
+          app="$dir/Quirky.app"
+          codesign --verify --deep --strict "$app"
+          signature="$(codesign -dv --verbose=2 "$app" 2>&1)"
+          grep -qx "TeamIdentifier=$TEAM_ID" <<<"$signature"
+          grep -qx "Identifier=com.zpyoung.quirky" <<<"$signature"
+          echo "upgrading from $PREVIOUS (team $TEAM_ID)"
+          echo "QUIRKY_E2E_PREVIOUS_PACKAGED_EXECUTABLE=$app/Contents/MacOS/Quirky" >> "$GITHUB_ENV"
       # read-only public evidence for the journey's Shepherd step: fork PR #6 at its exact head,
-      # stripped to names, states, conclusions and Actions URLs, plus that commit's objects. No
-      # token, nothing written upstream, nothing fetched is executed.
+      # stripped to names, states, conclusions and Actions URLs, plus that commit's objects. Only
+      # this step holds the automatic read-only token, for public metadata; nothing is written
+      # upstream, nothing fetched is executed, and the app never sees the token.
       - name: Fetch fork PR 6 evidence for the journey
         env:
+          GH_TOKEN: ${{ github.token }}
           PR6_HEAD: 1401959bc662d71c19935b879efb5516a327f434
         run: |
           dir="$RUNNER_TEMP/journey-pr6"
           raw="$RUNNER_TEMP/journey-pr6-raw"
           mkdir -p "$dir" "$raw"
-          api=https://api.github.com/repos/zpyoung/mercury-hermes-rust-rewrite
-          curl -fsSL "$api/pulls/6" -o "$raw/pull.json"
-          curl -fsSL "$api/pulls/6/files?per_page=100" -o "$raw/files.json"
-          curl -fsSL "$api/commits/$PR6_HEAD/check-runs?per_page=100" -o "$raw/check-runs.json"
+          api=repos/zpyoung/mercury-hermes-rust-rewrite
+          gh api "$api/pulls/6" > "$raw/pull.json"
+          gh api "$api/pulls/6/files?per_page=100" > "$raw/files.json"
+          gh api "$api/commits/$PR6_HEAD/check-runs?per_page=100" > "$raw/check-runs.json"
           node -e '
             const fs = require("fs")
             const [raw, dir, head] = process.argv.slice(1)

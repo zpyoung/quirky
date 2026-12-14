@@ -3,7 +3,9 @@
 // fork release is published with the archive and manifest the pin names. A push run must be a
 // fast-forward of the #1035 branch that changes only the approval, so the tested head is the
 // reviewed pin plus its approval. Writes
-// the pinned tag and version to $GITHUB_OUTPUT. Fork release assets are public; no token is used.
+// the pinned tag and version to $GITHUB_OUTPUT. Fork release assets are public. GH_TOKEN, when set,
+// goes only to the GitHub API's release record, never to an asset download, whose digest is the
+// authority.
 //
 // usage: pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts [<branch> <before> <after>]
 //        pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts --rehearse
@@ -58,8 +60,11 @@ function checkPush(branch: string, before: string, after: string): void {
   }
 }
 
-async function download(url: string): Promise<Buffer> {
-  const response = await fetch(url, { redirect: 'follow' })
+async function download(url: string, api = false): Promise<Buffer> {
+  const token = process.env.GH_TOKEN
+  const headers: Record<string, string> =
+    api && token ? { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' } : {}
+  const response = await fetch(url, { redirect: 'follow', headers })
   if (!response.ok) {
     refuse(`${url} answered ${response.status}`)
   }
@@ -104,7 +109,8 @@ const published = z
     JSON.parse(
       (
         await download(
-          `https://api.github.com/repos/${manifest.fork.repository}/releases/tags/${encodeURIComponent(release.tag)}`
+          `https://api.github.com/repos/${manifest.fork.repository}/releases/tags/${encodeURIComponent(release.tag)}`,
+          true
         )
       ).toString('utf8')
     )

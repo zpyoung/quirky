@@ -33,4 +33,6 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-      - run: pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts --rehearse
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts --rehearse
