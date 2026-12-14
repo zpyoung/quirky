@@ -179,3 +179,63 @@ export function validatePluginManifestContributions(
     ports.add(service.port)
   }
 }
+
+export function validateApi2HostContracts(
+  manifest: {
+    requires?: Record<string, number>
+    contributes: {
+      commands: { id: string }[]
+      panelCommands?: { id: string; access: string }[]
+      exports?: { command: string }[]
+      slots?: { command: string }[]
+    }
+  },
+  has: (kind: string) => boolean,
+  reject: (message: string) => void
+): void {
+  for (const [contract, cap] of [
+    ['executionSnapshots', 'executionSnapshots:run'],
+    ['agentUsage', 'agentUsage:read']
+  ] as const) {
+    if (
+      (has(cap) || manifest.requires?.[contract]) &&
+      (!has(cap) ||
+        manifest.requires?.[contract] !== 1 ||
+        !has('projects:read') ||
+        manifest.requires?.projects !== 1 ||
+        manifest.requires?.invocation !== 1)
+    ) {
+      reject(`${contract} requires ${contract}@1, projects@1, invocation@1 and grants`)
+    }
+  }
+  const allowed = new Set<string>()
+  for (const { id, access } of manifest.contributes.panelCommands ?? []) {
+    if (
+      (access === 'project' || access === 'projects') &&
+      (manifest.requires?.['panels.project'] !== 1 ||
+        manifest.requires.projects !== 1 ||
+        manifest.requires.invocation !== 1 ||
+        manifest.requires.commands !== 1 ||
+        !has('projects:read') ||
+        manifest.contributes.exports?.some((e) => e.command === id) ||
+        manifest.contributes.slots?.some((slot) => slot.command === id))
+    ) {
+      reject('Project panels require authenticated project commands')
+    }
+    if (
+      access === 'preferences' &&
+      !has('storage') &&
+      !(has('profile:own') && manifest.requires?.invocation === 1)
+    ) {
+      reject('Preferences require plugin storage')
+    }
+    if (
+      !has('panel:invoke') ||
+      allowed.has(id) ||
+      !manifest.contributes.commands.some((c) => c.id === id)
+    ) {
+      reject(`invalid panel command: ${id}`)
+    }
+    allowed.add(id)
+  }
+}
