@@ -260,7 +260,10 @@ export async function buildPluginList(
         paused: plugin.paused,
         ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
         slots: plugin.manifest.contributes.slots,
-        projectId: plugin.projectId,
+        projectId:
+          localSettings && plugin.projectScopes
+            ? plugin.projectScopes.join(', ')
+            : plugin.projectId,
         tracking: plugin.tracking,
         failedRevision: plugin.failedRevision,
         reloadError: plugin.reloadError,
@@ -271,7 +274,9 @@ export async function buildPluginList(
           kind: capability.kind,
           description:
             plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
-              ? 'Receive changes to pipeline runs for the approved project'
+              ? plugin.manifest.contributes.events.some((e) => e.on === 'agent.session.completed')
+                ? 'Receive completed agent session references for approved projects'
+                : 'Receive changes to pipeline runs for the approved project'
               : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({

@@ -81,3 +81,20 @@ export function profileDataDirectory(profileDirectory: string, pluginKey: string
   }
   return join(profileDirectory, 'plugin-data', pluginKey)
 }
+
+export function eventProject(
+  plugin: { projectScopes?: string[]; projectId?: string },
+  method: string,
+  key: unknown
+) {
+  if (!method.startsWith('agents.')) {
+    return plugin.projectId!
+  }
+  if (!plugin.projectScopes && key === undefined) {
+    return plugin.projectId!
+  }
+  if (typeof key !== 'string' || !plugin.projectScopes?.includes(key)) {
+    throw new Error('scope_denied')
+  }
+  return key
+}

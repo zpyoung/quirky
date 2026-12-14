@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { projectCatalog } from '../../shared/plugins/project-catalog'
 import { authorizeSource } from './plugin-source-identity'
-import { readProjectGrants } from './plugin-project-scopes'
+import { eventProject, readProjectGrants } from './plugin-project-scopes'
 import { PluginWorkflows } from './plugin-workflows'
 
 function notebook(grants: string[]) {
@@ -224,4 +224,16 @@ it('limits private versioned notebook requests to the intersection and rechecks 
   } finally {
     host.close()
   }
+})
+
+it('requires an explicit approved workspace for project-aware session actions', () => {
+  const plugin = notebook(['folder:a', 'project:b'])
+  for (const method of ['agents.completed', 'agents.start', 'agents.inspect', 'agents.message']) {
+    for (const key of [undefined, plugin.projectId, 'folder:b', 'project:a']) {
+      expect(() => eventProject(plugin, method, key)).toThrow('scope_denied')
+    }
+    expect(eventProject(plugin, method, 'folder:a')).toBe('folder:a')
+    expect(eventProject(plugin, method, 'project:b')).toBe('project:b')
+  }
+  expect(eventProject(plugin, 'records.get', 'folder:a')).toBe(plugin.projectId)
 })

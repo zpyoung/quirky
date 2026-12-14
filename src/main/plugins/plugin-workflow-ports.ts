@@ -17,19 +17,28 @@ import {
 import type { WorkflowPorts } from './plugin-workflows'
 import { operationDigest } from './plugin-workflow-store'
 
-function records(project: string) {
+function records(project: string, runtime: QuirkyRuntimeService) {
+  const projects = project.startsWith('project:') ? runtime.listProjects() : undefined
   return (getStructuredAgentSessionHost()?.deps.store.listRecords() ?? []).filter((r) => {
     const { location } = r
     if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
       return false
     }
-    return location.workspaceKind === 'folder'
-      ? workspaceKeyForSession(location) === project
-      : getRepoIdFromWorktreeId(location.workspaceId) === project
+    if (location.workspaceKind === 'folder') {
+      return workspaceKeyForSession(location) === project
+    }
+    const repoId = getRepoIdFromWorktreeId(location.workspaceId)
+    if (!projects) {
+      return repoId === project
+    }
+    const owners = projects.filter((p) => p.sourceRepoIds.includes(repoId))
+    return owners.length === 1 && `project:${owners[0]!.id}` === project
   })
 }
-function sourceFor(project: string, session: string) {
-  const record = records(project).find((r) => operationDigest([project, r.sessionId]) === session)
+function sourceFor(project: string, session: string, runtime: QuirkyRuntimeService) {
+  const record = records(project, runtime).find(
+    (r) => operationDigest([project, r.sessionId]) === session
+  )
   if (!record) {
     throw new Error('scope_denied')
   }
@@ -50,7 +59,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
   const turns = createPipelineSessionPorts(runtime)
   return {
     completed: (project) =>
-      records(project)
+      records(project, runtime)
         .flatMap((r) => {
           const completedAt = r.sleptAt ?? r.lease.deathEvidence?.observedAt
           if (!completedAt) {
@@ -62,7 +71,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
         })
         .sort((a, b) => a.completedAt - b.completedAt || a.eventId.localeCompare(b.eventId)),
     start: async (project, source, prompt, check) => {
-      const sourceRecord = sourceFor(project, source)
+      const sourceRecord = sourceFor(project, source, runtime)
       const agent = process.env.QUIRKY_PLUGIN_REVIEW_AGENT
       if (!isTuiAgent(agent) || !(sourceRecord.sleptAt || sourceRecord.lease.deathEvidence)) {
         throw new Error('scope_denied')
@@ -102,7 +111,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
       return { state: 'running', session: operationDigest([project, result.outcome.sessionId]) }
     },
     inspect: async (project, session) => {
-      const record = sourceFor(project, session)
+      const record = sourceFor(project, session, runtime)
       const snapshot = await getStructuredAgentSessionHost()?.journalSnapshot(record.sessionId)
       const turn = snapshot?.items.map((i) => readAgentJournalTurn(i.body)).findLast((t) => !!t)
       if (!turn || turn.state === 'running') {
@@ -124,7 +133,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
       return { session, state: summary ? 'completed' : 'unavailable', summary }
     },
     message: async (project, session, prompt, check) => {
-      const record = sourceFor(project, session)
+      const record = sourceFor(project, session, runtime)
       if (record.provider !== process.env.QUIRKY_PLUGIN_REVIEW_AGENT) {
         throw new Error('scope_denied')
       }

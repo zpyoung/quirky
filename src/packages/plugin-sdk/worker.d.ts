@@ -148,10 +148,14 @@ export type Context = {
     cancel(input: { jobId: string }): Promise<Job>
   }
   agents: {
-    completed(input?: Query): Promise<Page<Completion>>
-    inspect(input: { session: string }): Promise<Session>
-    start(input: Operation & { source: string; prompt: string }): Promise<Session>
-    message(input: Operation & { session: string; prompt: string }): Promise<Session>
+    completed(input?: Query & { projectKey?: string }): Promise<Page<Completion>>
+    inspect(input: { projectKey?: string; session: string }): Promise<Session>
+    start(
+      input: Operation & { projectKey?: string; source: string; prompt: string }
+    ): Promise<Session>
+    message(
+      input: Operation & { projectKey?: string; session: string; prompt: string }
+    ): Promise<Session>
   }
   issues: {
     list(input?: { limit?: number }): Promise<{ id: string; title: string }[]>

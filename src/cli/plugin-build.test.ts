@@ -43,7 +43,7 @@ it('packs Follow-ups and replays events using only its own SDK', async () => {
     await rm(base, { recursive: true, force: true })
   }
 })
-it('resumes the built Follow-ups worker across a database reopen and applies exactly one approved Issue', async () => {
+it('resumes the built Follow-ups worker across a database reopen and observes one approved provider request', async () => {
   const base = await mkdtemp(join(tmpdir(), 'follow-up-restart-'))
   let db = new PluginWorkflowStore(base)
   let workflows: PluginWorkflows | undefined
@@ -59,7 +59,7 @@ it('resumes the built Follow-ups worker across a database reopen and applies exa
     const prepare = () =>
       preparePlugin(
         worker.default,
-        ['queue.list', 'queue.open', 'review.step'],
+        ['queue.list', 'queue.open', 'review.step', 'queue.panel'],
         ['agent.session.completed']
       )
     let invoke = await prepare()
@@ -69,7 +69,7 @@ it('resumes the built Follow-ups worker across a database reopen and applies exa
       async (owner, method, input) => db.run(owner, method, input)
     )
     const key = 'lab.follow-ups'
-    const project = 'demo'
+    const project = 'project:repo:demo'
     const event = {
       session: 'finished',
       eventId: 'completion',
@@ -78,8 +78,18 @@ it('resumes the built Follow-ups worker across a database reopen and applies exa
       completedAt: Date.now() - 65000
     }
     const start = vi.fn(async () => ({ session: 'review', state: 'running' }))
-    const create = vi.fn(async () => 'QRK-7')
-    let context: unknown
+    let status: string | undefined
+    const propose = vi.fn((params: { operationId: string }) => {
+      expect(params.operationId).toBe('completion')
+      status = 'pending'
+    })
+    const exportCall = vi.fn(async (command: string, input?: unknown, caller?: unknown) =>
+      invoke(command, { ...context, invocation: caller }, input)
+    )
+    const create = vi.fn(async () => {
+      throw new Error('Unexpected host creation')
+    })
+    let context: Record<string, unknown>
     workflows = new PluginWorkflows(
       base,
       {
@@ -103,7 +113,18 @@ it('resumes the built Follow-ups worker across a database reopen and applies exa
       },
       async (_, command, params) => invoke(command, context, params),
       () => true,
-      async (_, item) => invoke.emit('agent.session.completed', context, item)
+      async (_, item) => invoke.emit('agent.session.completed', context, item),
+      undefined,
+      async () => ({
+        commands: ['queue.list'],
+        invokeCommand: exportCall,
+        deliverEvent: vi.fn(),
+        inFlightCount: () => 0,
+        lastActivityAt: () => 0,
+        dispose: async () => {},
+        kill: vi.fn(),
+        onExit: vi.fn()
+      })
     )
     const host = workflows
     function activate(generation: string) {
@@ -111,7 +132,8 @@ it('resumes the built Follow-ups worker across a database reopen and applies exa
         pluginKey: key,
         rootDir: result.path,
         manifest,
-        projectId: project,
+        projectId: 'scope:stable',
+        projectScopes: [project, 'folder:other'],
         revision: result.hash,
         consentFingerprint: 'grant',
         contentHash: null,
@@ -127,11 +149,34 @@ it('resumes the built Follow-ups worker across a database reopen and applies exa
           commit: route('records.commit'),
           list: route('records.list')
         },
-        jobs: { enqueue: route('jobs.enqueue'), checkpoint: route('jobs.checkpoint') },
+        jobs: {
+          verify: route('jobs.verify'),
+          enqueue: route('jobs.enqueue'),
+          checkpoint: route('jobs.checkpoint')
+        },
         agents: { start: route('agents.start'), inspect: route('agents.inspect') },
-        issues: {
-          proposal: route('issues.proposal'),
-          proposeChange: route('issues.proposeChange')
+        invocation: { kind: 'job', subject: 'test', projectKeys: [project] },
+        requests: {
+          send: ({
+            name,
+            projectKey,
+            input
+          }: {
+            name: string
+            projectKey: string
+            input: { operationId: string }
+          }) => {
+            expect(projectKey).toBe(project)
+            if (name === 'propose') {
+              propose(input)
+            }
+            return {
+              available: true,
+              result: status
+                ? { ok: true, value: { operationId: 'completion', status } }
+                : { ok: false, code: 'not_found' }
+            }
+          }
         },
         panels: { publish: async () => {} }
       }
@@ -147,17 +192,24 @@ it('resumes the built Follow-ups worker across a database reopen and applies exa
     activate('second')
     await expect(old('records.list', {})).rejects.toThrow('stale_generation')
     await vi.advanceTimersByTimeAsync(16000)
-    const proposals = await host.proposals(key, 'second')
-    expect(proposals).toHaveLength(1)
-    const { operationId, digest } = proposals[0]
-    const approve = () => host.decide(key, 'second', { operationId, digest, approve: true })
-    const results = await Promise.allSettled([approve(), approve()])
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-    expect(create).toHaveBeenCalledOnce()
+    expect(propose).toHaveBeenCalledOnce()
+    expect(create).not.toHaveBeenCalled()
+    status = 'applied'
     await vi.advanceTimersByTimeAsync(32000)
     expect(start).toHaveBeenCalledOnce()
     const read = (consumer: string) => host.callExport(key, project, consumer, 'reminders', 1, {})
     await expect(read('avatar')).resolves.toEqual([{ id: 'completion', status: 'applied' }])
+    expect(exportCall).toHaveBeenCalledWith(
+      'queue.list',
+      {},
+      { kind: 'avatar', subject: 'avatar', projectKeys: [project] }
+    )
+    await expect(
+      host.callExport(key, 'folder:other', 'avatar', 'reminders', 1, {})
+    ).resolves.toEqual([])
+    await expect(
+      host.callExport(key, 'folder:private', 'avatar', 'reminders', 1, {})
+    ).rejects.toThrow('scope_denied')
     await expect(read('other')).rejects.toThrow('scope_denied')
     host.reconcile([])
     await expect(read('avatar')).rejects.toThrow('scope_denied')

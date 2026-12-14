@@ -15,8 +15,11 @@
     "records": 1,
     "jobs": 1,
     "agents": 1,
-    "issues": 1,
-    "ui.slots": 1
+    "ui.slots": 1,
+    "requests": 1,
+    "projects": 1,
+    "invocation": 1,
+    "panels.project": 1
   },
   "dataSchema": {
     "min": 1,
@@ -37,13 +40,16 @@
       "kind": "agents:launch"
     },
     {
-      "kind": "issues:propose"
-    },
-    {
       "kind": "events:subscribe"
     },
     {
       "kind": "panel:invoke"
+    },
+    {
+      "kind": "requests:send"
+    },
+    {
+      "kind": "projects:read"
     }
   ],
   "contributes": {
@@ -68,12 +74,17 @@
       {
         "id": "queue.open",
         "title": "Open follow-ups"
+      },
+      {
+        "id": "queue.panel",
+        "title": "Show approved reminders",
+        "internal": true
       }
     ],
     "panelCommands": [
       {
-        "id": "queue.list",
-        "access": "read"
+        "id": "queue.panel",
+        "access": "projects"
       }
     ],
     "events": [
@@ -143,6 +154,18 @@
         },
         "command": "queue.open",
         "when": "always"
+      }
+    ],
+    "requests": [
+      {
+        "pluginKey": "quirky.issues",
+        "name": "propose",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.issues",
+        "name": "outcome",
+        "version": 1
       }
     ]
   }
