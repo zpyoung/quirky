@@ -77,6 +77,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "issues-pipeline-automation",
+      "sourceSha": "4309fee2f1ff7762d054d50d84021aa87f3e7ce9",
+      "runId": 49408104356,
+      "specs": ["tests/e2e/issues-live-provider.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-draft-retirement",
       "sourceSha": "56aa7171741824a3b3836c2553ab37e918bb6d03",
       "runId": 49299133328,
@@ -89,6 +96,17 @@
       "runId": 49222809803,
       "specs": ["tests/e2e/plugin-workflow.spec.ts"],
       "artifacts": ["packaged-chat-proof"]
+    },
+    {
+      "id": "issues-pipeline-integration",
+      "sourceSha": "8cd9a27dd46fcd9a0690cbfa7fa500ebd7a40958",
+      "runId": 49406140143,
+      "specs": [
+        "tests/e2e/issues-live-provider.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     },
     {
       "id": "plugin-workflow-choices",
@@ -431,6 +449,21 @@
         "tests/e2e/settings-display-name-ime.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-rail",
+      "sourceSha": "f24f5f937bccf575ee96298ad02304466bb020f7",
+      "runId": 49396277585,
+      "specs": [
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/plugin-panel-shortcuts.spec.ts",
+        "tests/e2e/retired-ledger-navigation.spec.ts",
+        "tests/e2e/issue-project-settings.spec.ts",
+        "tests/e2e/app-rail-six-slots.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots", "app-rail-screenshots"]
     }
   ]
 }

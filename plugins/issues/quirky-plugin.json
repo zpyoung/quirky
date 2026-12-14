@@ -35,12 +35,20 @@
     "consultExports": 1,
     "ui.slots": 1,
     "repositoryReviews": 1,
-    "pullRequests": 1
+    "pullRequests": 1,
+    "panels.badges": 1,
+    "panels.dock": 1
   },
   "capabilities": [
-    { "kind": "botItems:send" },
-    { "kind": "projectAlerts:send" },
-    { "kind": "toolSource:read" },
+    {
+      "kind": "botItems:send"
+    },
+    {
+      "kind": "projectAlerts:send"
+    },
+    {
+      "kind": "toolSource:read"
+    },
     {
       "kind": "projects:read"
     },
@@ -97,9 +105,21 @@
       }
     ],
     "commands": [
-      { "id": "consult.decision", "title": "Save a reviewed debate", "internal": true },
-      { "id": "avatar.recent", "title": "Recent issue statuses", "internal": true },
-      { "id": "avatar.inspect", "title": "Issue summary", "internal": true },
+      {
+        "id": "consult.decision",
+        "title": "Save a reviewed debate",
+        "internal": true
+      },
+      {
+        "id": "avatar.recent",
+        "title": "Recent issue statuses",
+        "internal": true
+      },
+      {
+        "id": "avatar.inspect",
+        "title": "Issue summary",
+        "internal": true
+      },
       {
         "id": "list",
         "title": "List issues",
@@ -396,11 +416,22 @@
         "title": "New issue",
         "context": "worktree",
         "openPanel": "tracker"
+      },
+      {
+        "id": "panel.badge",
+        "title": "Count issues to triage",
+        "internal": true
       }
     ],
     "keybindings": [
-      { "command": "showIssues", "key": "Mod+Shift+Y" },
-      { "command": "newIssue", "key": "Mod+Alt+N" }
+      {
+        "command": "showIssues",
+        "key": "Mod+Shift+Y"
+      },
+      {
+        "command": "newIssue",
+        "key": "Mod+Alt+N"
+      }
     ],
     "provides": [
       {
@@ -617,8 +648,22 @@
         "id": "tracker",
         "entry": "tracker.html",
         "location": "main",
+        "dock": true,
+        "icon": "clipboard-list",
         "title": "Issues",
-        "clientApi": 1
+        "clientApi": 1,
+        "badge": {
+          "command": "panel.badge",
+          "label": "{count} to triage",
+          "slot": "issues.project",
+          "translations": {
+            "es": "{count} por clasificar",
+            "fr": "{count} à trier",
+            "ja": "未整理 {count} 件",
+            "ko": "분류 대기 {count}건",
+            "zh": "{count} 项待分类"
+          }
+        }
       }
     ],
     "panelCommands": [
@@ -632,6 +677,10 @@
       },
       {
         "id": "panel.action",
+        "access": "project"
+      },
+      {
+        "id": "panel.badge",
         "access": "project"
       }
     ],

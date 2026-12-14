@@ -41,6 +41,8 @@ export type FoundWork =
  */
 export type StartWorkLauncher = {
   find(stepKey: string): Promise<FoundWork>
+  /** A provider can commit the operation before it publishes the step index. */
+  recover?(origin: WorkflowOrigin, plan: PinnedPlan): Promise<LaunchResult>
   launch(
     plan: PinnedPlan,
     origin: WorkflowOrigin,

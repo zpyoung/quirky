@@ -33,6 +33,9 @@ test('drops obsolete Ledger selections and keeps the workspace and files usable 
     }
   })
   expect(hydrated).toEqual({ activeView: 'terminal', tab: 'explorer', plugins: false })
+  await expect(
+    page.locator('[data-rail-tool="issues"],[data-rail-tool="plugin:quirky.issues/tracker"]')
+  ).toHaveCount(0)
   await openFileExplorer(page)
   await expect(page.locator('[data-quirky-explorer-shell]')).toBeVisible()
   const cdp = await page.context().newCDPSession(page)

@@ -30,6 +30,7 @@ export type ActivityBarItem = {
   statusIndicator?: CheckStatus
   /** Count pill drawn on the tab; nothing shows at zero. */
   badgeCount?: number
+  badgeLabel?: string
 }
 
 function ActivityBadgeCount({ count, className }: { count: number; className?: string }) {
@@ -55,9 +56,7 @@ const STATUS_DOT_COLOR: Record<CheckStatus, string> = {
 
 function activityItemAriaLabel(item: ActivityBarItem, status?: CheckStatus | null): string {
   const titled = item.shortcut ? `${item.title} (${item.shortcut})` : item.title
-  const base = item.badgeCount
-    ? `${titled}, ${translate('auto.components.right.sidebar.activityBar.badgeCount', '{{count}} to triage', { count: item.badgeCount })}`
-    : titled
+  const base = item.badgeCount ? `${titled}, ${item.badgeLabel ?? item.badgeCount}` : titled
   return status === 'failure'
     ? `${base} — ${translate('auto.components.right.sidebar.activityBar.error', 'Error')}`
     : status === 'cancelled'

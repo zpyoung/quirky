@@ -1,4 +1,4 @@
-import type { PluginSlot } from '../../shared/plugins/plugin-manifest'
+import type { PluginSlot, PluginPanelContribution } from '../../shared/plugins/plugin-manifest'
 import {
   PLUGIN_CAPABILITY_DESCRIPTIONS,
   type PluginCapabilityKind
@@ -40,6 +40,8 @@ export function setPluginConsentSnapshotReader(
 
 export type PluginListPanelEntry = {
   clientApi?: 1
+  badge?: PluginPanelContribution['badge']
+  dock?: true
   id: string
   title: string
   icon?: string
@@ -281,6 +283,8 @@ export async function buildPluginList(
               : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({
+          ...(panel.dock ? { dock: panel.dock } : {}),
+          ...(panel.badge ? { badge: panel.badge } : {}),
           ...(panel.clientApi ? { clientApi: panel.clientApi } : {}),
           id: panel.id,
           title: panel.title,

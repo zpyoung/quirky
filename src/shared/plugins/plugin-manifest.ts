@@ -18,6 +18,8 @@ import {
   PLUGIN_V2_CONTRACTS,
   quirkyEngineRangeSchema,
   nativeSlot,
+  panelContributionSchema,
+  commandContributionSchema,
   requestContributions,
   validRequestTargets,
   pluginCommandIdSchema,
@@ -44,28 +46,6 @@ const SEMVER_RE =
 export const PLUGIN_PANEL_LIMIT = 64
 export const PLUGIN_COMMAND_LIMIT = 256
 export const PLUGIN_SERVICE_LIMIT = 4
-
-const panelContributionSchema = z.object({
-  id: pluginIdSchema,
-  title: z.string().min(1).max(256),
-  /** Lucide icon name rendered in application chrome. */
-  icon: z.string().min(1).max(64).optional(),
-  /** HTML entry rendered inside a sandboxed panel frame. */
-  entry: pluginRelativePathSchema,
-  /** Where the panel renders; an absent value means `sidebar`. */
-  clientApi: z.literal(1).optional(),
-  location: z.enum(['sidebar', 'main', 'page']).optional()
-})
-
-const commandContributionSchema = z.object({
-  id: pluginCommandIdSchema,
-  title: z.string().min(1).max(256),
-  context: z.enum(['global', 'worktree']).optional(),
-  openPanel: pluginIdSchema.optional(),
-  /** Built-in action aliases remain declarative and do not activate a worker. */
-  internal: z.literal(true).optional(),
-  action: pluginCommandIdSchema.optional()
-})
 
 /** Domain events a plugin can subscribe to in v0. Closed set: server-side
  *  filtering means plugins only ever receive what they subscribed to. */
@@ -208,7 +188,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   if (manifest.pluginApi === 1) {
     if (
       commands.some((c) => c.internal || c.openPanel) ||
-      manifest.contributes.panels.some((p) => p.clientApi !== undefined) ||
+      manifest.contributes.panels.some((p) => p.clientApi !== undefined || p.badge || p.dock) ||
       routes.length ||
       chatGrants.length ||
       manifest.contributes.slots ||
@@ -477,6 +457,24 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     commands.some((c) => c.action)
   ) {
     reject('unsupported API 2 contribution or capability')
+  }
+  for (const { badge, location, id, dock } of manifest.contributes.panels) {
+    if (dock && (manifest.requires?.['panels.dock'] !== 1 || location !== 'main')) {
+      reject('Dock contributions require a main panel')
+    }
+    if (
+      badge &&
+      (location === 'page' ||
+        (badge.slot &&
+          !manifest.contributes.slots?.some(
+            (slot) => slot.id === badge.slot && slot.panel === id && slot.location === 'project'
+          )) ||
+        manifest.requires?.['panels.badges'] !== 1 ||
+        !panelCommands?.some((c) => c.id === badge.command && c.access === 'project') ||
+        !commands.some((c) => c.id === badge.command && c.internal))
+    ) {
+      reject('Panel badges require an internal project command')
+    }
   }
   const allowed = new Set<string>()
   for (const { id, access } of panelCommands ?? []) {

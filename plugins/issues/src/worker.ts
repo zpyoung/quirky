@@ -1,7 +1,7 @@
 import { recordConsult } from './consult-decisions'
 import { inspectHolds, resolveHold } from './import-holds'
 import { observePullRequests } from './pr-observations'
-import { panelAction, panelProjects } from './panel'
+import { panelAction, panelProjects, panelBadge } from './panel'
 import { inbox, notices } from './panel-inbox'
 import { avatarActionResult, avatarExport } from './avatar-exports'
 import { runTool } from './tools'
@@ -242,6 +242,7 @@ export default definePlugin({
     )
     registry.command('open', () => ({ panelId: 'tracker' }))
     registry.command('panel.projects', panelProjects)
+    registry.command('panel.badge', panelBadge)
     registry.command('panel.action', (context, input) =>
       panelAction(context, input, (id, args) => invoke(context, id, args, true))
     )

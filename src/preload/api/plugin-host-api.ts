@@ -12,11 +12,13 @@ import type { PluginConsentRequest } from '../../shared/plugins/plugin-consent-r
 import type { PluginLanguagePackRegistration } from '../../shared/plugins/plugin-language-pack-artifact'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
-import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
+import type { PluginManifest, PluginPanelContribution } from '../../shared/plugins/plugin-manifest'
 import type { PluginMarketplaceGitSource } from '../../shared/plugins/plugin-marketplace'
 
 /** Panel contribution as surfaced by the main-process plugin service. */
 export type PluginHostPanel = {
+  badge?: PluginPanelContribution['badge']
+  dock?: true
   id: string
   title: string
   /** Lucide icon name declared in the plugin manifest. */

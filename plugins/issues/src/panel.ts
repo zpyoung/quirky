@@ -1,7 +1,8 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { projectIdentityFor, groupMemberKeys, resolveProjectKey } from './issue-project-resolution'
-import { receipt } from './profile.mjs'
+import { buildSummary } from './issues-triage'
+import { receipt, openStore } from './profile.mjs'
 import { WORKFLOW_STARTERS } from './workflows/workflow-starters'
 import { runTool } from './tools'
 
@@ -58,6 +59,29 @@ export async function panelProjects(context: Context) {
     ready: !!receipt(path),
     projects,
     groups
+  }
+}
+
+export async function panelBadge(context: Context, input: unknown) {
+  const { projectKey } = z.strictObject({ projectKey: z.string().min(1) }).parse(input)
+  const caller = context.invocation
+  if (
+    caller?.kind !== 'desktop' ||
+    caller.projectKeys.length !== 1 ||
+    caller.projectKeys[0] !== projectKey ||
+    !(await context.projects.catalog()).approved.includes(projectKey)
+  ) {
+    throw new Error('scope_denied')
+  }
+  const { path } = await context.profile.directory()
+  if (!receipt(path)) {
+    return 0
+  }
+  const db = openStore(path, { readOnly: true })
+  try {
+    return buildSummary(db, [projectKey], Date.now(), 0).perProject[0]?.triageCount ?? 0
+  } finally {
+    db.close()
   }
 }
 

@@ -15,7 +15,6 @@ const SessionInfoPanel = lazy(() => import('./fork-session-info/SessionInfoPanel
 const WorkstreamPanel = lazy(() => import('../fork-workstreams/WorkstreamPanel'))
 const FolderWorkspaceWorktreesPanel = lazy(() => import('./FolderWorkspaceWorktreesPanel'))
 const FolderWorkspacePrChecksPanel = lazy(() => import('./FolderWorkspacePrChecksPanel'))
-const IssuesPanel = lazy(() => import('./IssuesPanel'))
 const PluginPanel = lazy(() => import('./PluginPanel'))
 const AvatarPane = lazy(() => import('../avatar/AvatarPane'))
 const BotHomePanel = lazy(() => import('../bots/BotHomePanel'))
@@ -63,14 +62,17 @@ export function RightSidebarPanelContent({
           isVisible={rightSidebarOpen && effectiveTab === 'pr-checks'}
         />
       )}
-      {effectiveTab === 'issues' && <IssuesPanel isVisible={rightSidebarOpen} />}
       {/* Plugin-contributed tabs route by key prefix; the panel itself
             handles plugins that have since been uninstalled or disabled.
             Why key: switching plugin tabs must remount the sandboxed iframe —
             a reused frame could keep posting messages while the bridge is
             rebound under the next plugin's identity. */}
       {isPluginPanelTabKey(effectiveTab) && (
-        <PluginPanel key={effectiveTab} tabKey={effectiveTab} />
+        <PluginPanel
+          key={effectiveTab}
+          tabKey={effectiveTab}
+          tabId={docked ? `dock:${effectiveTab}` : undefined}
+        />
       )}
     </>
   )

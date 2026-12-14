@@ -3,7 +3,6 @@
     "tools": {
       "worktrees": "Arbres de travail",
       "needsYou": "À traiter",
-      "issues": "Tickets",
       "heimdall": "Heimdall",
       "workstreams": "Flux de travail",
       "bots": "Bots",
