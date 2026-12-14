@@ -88,7 +88,7 @@ export type AttentionSubject =
   | { kind: 'offer'; offerId: string }
   | { kind: 'revision'; workflowUid: string; rev: number; contentHash: string }
 
-/** Where the engine raises Needs you items and notifications; the host binds the implementation. */
+/** Writes notices to the current issue transaction. Only the fenced job sends them. */
 export type AttentionPort = {
   request(input: {
     subject: AttentionSubject
@@ -101,7 +101,6 @@ export type AttentionPort = {
     subject: AttentionSubject,
     outcome: 'approved' | 'dismissed' | 'superseded' | 'ended'
   ): void
-  stage(scope: IssueWriteScope, input: Parameters<AttentionPort['notify']>[0]): void
   notify(input: {
     title: string
     body: string
@@ -130,7 +129,7 @@ export type WorkflowRuntimePorts = {
   /** Null under `quirky serve`. */
   handToBot: StartWorkLauncher | null
   review: ReviewProbe
-  attention: AttentionPort
+  attention(scope: IssueWriteScope): AttentionPort
   planning: PlanningPort
   lineageForActor(actor: IssueActor): Promise<WorkflowLineage | null>
   pipelines: {

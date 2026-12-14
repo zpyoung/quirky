@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { installExchange } from './issue-exchange'
+import { workflowAttention } from './workflows/workflow-alerts'
 import type { IssueRecord } from './issue-types'
 import { MANUAL_RESERVATION_TTL_MS, reserveIssueStart, releaseIssueStart } from './issues-claim'
-import { HUMAN, QUIRKY_TARGET } from './issues-fixtures'
+import { HUMAN, QUIRKY_KEY, QUIRKY_TARGET } from './issues-fixtures'
 import { requireIssue } from './issues-row-mapping'
 import {
   MINUTE,
@@ -63,14 +65,19 @@ describe('reserving a manual start', () => {
 
   it('drops a workflow run that has not launched, and refuses once one has', async () => {
     const h = workflowHarness()
+    const db = h.store.connection()
+    installExchange(db)
+    h.ports.attention = (scope) => workflowAttention(scope, QUIRKY_KEY)
     h.saveWorkflow(hotBugs())
     const waiting = await h.fileIssue('Waiting', { priority: 'urgent' })
     await h.settle()
     const run = h.runOf(waiting.id)
     const offerId = run.offer?.id
 
+    const pending = db.prepare('SELECT count(*) AS n FROM workflow_alerts WHERE project_key=?')
+    expect(pending.get(QUIRKY_KEY)?.n).toBe(1)
     const result = reserve(h, waiting)
-
+    expect(pending.get(QUIRKY_KEY)?.n).toBe(0)
     expect(result.dropped).toEqual([{ runId: run.id, offerIds: [offerId] }])
     expect(h.detail(run.id)).toMatchObject({
       state: 'dropped',

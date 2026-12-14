@@ -232,7 +232,7 @@ export async function workflowProviders(
       onChanged: () => () => {}
     },
     lineageForActor: async () => null,
-    attention: workflowAttention(store, projectKey),
+    attention: (scope) => workflowAttention(scope, projectKey),
     review: workflowRepository(context.repositoryReviews, projectKey, repos, check)
   }
   return { ports, validation }
