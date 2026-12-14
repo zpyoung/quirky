@@ -269,6 +269,18 @@
         "tests/e2e/paired-issues.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-slot-settings",
+      "sourceSha": "90652523784f49a5986afdba727ec55cc7d1ca96",
+      "runId": 49383041517,
+      "specs": [
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/plugin-panel-shortcuts.spec.ts",
+        "tests/e2e/issues-board.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
