@@ -1,6 +1,9 @@
 import { addPRRefreshOutcomeObserver } from '../github/pr-refresh-coordinator'
 import { getPRBody } from '../github/pr-body'
 import { getGitHubLocalGitOptionArgs, getGitHubRepoConnectionId } from '../ipc/github-repo-routing'
+import { dirname } from 'node:path'
+import { agentUsageOwner, countActiveWorkspaceSessions } from '../plugins/plugin-agent-usage-owner'
+import { executionSnapshotsOwner } from '../plugins/plugin-execution-snapshot-owner'
 import { bindPluginOwner, pluginOwnerOptions } from '../plugins/plugin-owner'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
@@ -47,8 +50,16 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     userDataPath: app.getPath('userData'),
     hostVersion: app.getVersion()
   })
+  const profileDirectory = dirname(store.getDataFile())
   state.pluginService = new PluginService({
     ...pluginOwnerOptions(store, runtime, app.getPath('userData'), app.getVersion()),
+    executionSnapshots: executionSnapshotsOwner(
+      store,
+      runtime,
+      profileDirectory,
+      countActiveWorkspaceSessions
+    ),
+    agentUsage: agentUsageOwner(runtime),
     workflows: pluginWorkflowPorts(runtime),
     subscribeToPullRequests: (observe) =>
       addPRRefreshOutcomeObserver((candidate, outcome) => {
