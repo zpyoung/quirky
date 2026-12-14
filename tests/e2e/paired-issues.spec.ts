@@ -22,18 +22,18 @@ test.skip(
 
 // The isolated runtime owns its device registry. Grant only the already-paired
 // subject in this disposable profile. No device credentials enter assertions.
-async function initialDeviceGrant(host: HeadlessPairedRuntimeHost) {
+async function initialDeviceGrant(host: HeadlessPairedRuntimeHost, keys: string[]) {
   const entries = z
     .array(z.object({ deviceId: z.string() }))
     .parse(JSON.parse(await readFile(join(host.userDataDir, 'quirky-devices.json'), 'utf8')))
   expect(entries.length).toBe(1)
-  return { [entries[0].deviceId]: { [pluginKey]: [projectKey] } }
+  return { [entries[0].deviceId]: { [pluginKey]: keys } }
 }
 
-async function allowDevice(host: HeadlessPairedRuntimeHost, allowed: boolean) {
+async function setDeviceProjects(host: HeadlessPairedRuntimeHost, keys: string[]) {
   // A restarted server can also have an unclaimed pairing offer. Revoke all
   // access without choosing a new device from that later registry.
-  const value = JSON.stringify(allowed ? await initialDeviceGrant(host) : {})
+  const value = JSON.stringify(keys.length ? await initialDeviceGrant(host, keys) : {})
   host.env.QUIRKY_PLUGIN_DEVICE_SCOPES = value
   await host.app.evaluate((_, grants) => {
     process.env.QUIRKY_PLUGIN_DEVICE_SCOPES = grants
@@ -112,7 +112,7 @@ test('a paired phone and a local agent share scoped issues without sharing owner
         ).value
       const denied = { outcome: { ok: false } }
       expect(await call('panel.projects', {})).toMatchObject(denied)
-      await allowDevice(host, true)
+      await setDeviceProjects(host, [projectKey])
       expect(envelope.parse(await call('panel.projects', {})).outcome.value.result).toMatchObject({
         owner: false,
         ready: true,
@@ -154,6 +154,8 @@ test('a paired phone and a local agent share scoped issues without sharing owner
         await use('decision.update', { id: 'ARC-D1', status: 'superseded', supersededBy: 'ARC-D2' })
       ).toMatchObject({ decision: { supersededBy: 'ARC-D2' } })
       expect(await use('workflow.runs.list')).toMatchObject({ runs: [] })
+      const otherProject = 'folder:private'
+      await setDeviceProjects(host, [projectKey, otherProject])
       const page = await openMobilePanelView(host.app, request, handle, ready, 'Issues')
       try {
         const panel = page.frameLocator('iframe[title="Issues"]')
@@ -163,6 +165,17 @@ test('a paired phone and a local agent share scoped issues without sharing owner
           await expect(panel.locator('main')).not.toHaveAttribute('aria-busy', 'true')
           await button.dispatchEvent('click')
         }
+        const scope = panel.getByRole('combobox', { name: 'Project or folder' })
+        const create = panel.getByRole('button', { name: 'New issue' })
+        const choose = panel.getByRole('heading', { name: 'Choose a project or folder' })
+        await expect(choose).toBeVisible()
+        await expect(scope).toHaveValue('')
+        await expect(create).toBeDisabled()
+        await panel.locator('main').dispatchEvent('keydown', { key: 'n' })
+        await expect(choose).toBeVisible()
+        await expect(panel.getByText(/Keep selected file/)).toHaveCount(0)
+        await capture(page, 'issues-project-selection.png')
+        await scope.selectOption(projectKey)
         await click(/ARC-1.*Keep selected file/)
         await expect(panel.getByRole('button', { name: 'Reviews' })).toHaveCount(0)
         await expect(panel.getByText('Reproduced on phone')).toBeVisible()
@@ -178,7 +191,23 @@ test('a paired phone and a local agent share scoped issues without sharing owner
           await panel.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
         ).toBe(true)
         await capture(page, 'issues-mobile.png')
-        await allowDevice(host, false)
+        await panel.getByLabel('Comment', { exact: true }).fill('Unsent before revocation')
+        await setDeviceProjects(host, [otherProject])
+        await click('Refresh')
+        await expect(choose).toBeVisible()
+        await expect(panel.getByText(/previous selection is no longer available/)).toBeVisible()
+        await expect(scope).toHaveValue('')
+        await expect(create).toBeDisabled()
+        await expect(panel.getByText(body)).toHaveCount(0)
+        await expect(scope.locator('option')).toHaveCount(2)
+        await expect(scope.locator('option').last()).toHaveAttribute('value', otherProject)
+        await setDeviceProjects(host, [projectKey])
+        await click('Refresh')
+        await expect(scope.locator('option').last()).toHaveAttribute('value', projectKey)
+        await scope.selectOption(projectKey)
+        await click(/ARC-1.*Keep selected file/)
+        await expect(panel.getByLabel('Comment', { exact: true })).toHaveValue('')
+        await setDeviceProjects(host, [])
         await click('Refresh')
         await expect(panel.getByRole('alert')).toBeVisible()
         await expect(panel.getByText(body)).toHaveCount(0)
@@ -227,7 +256,7 @@ test('a paired desktop uses the owning host after a disconnect and loses access 
           )
         )
         .toBe(true)
-      await allowDevice(host, true)
+      await setDeviceProjects(host, [projectKey])
       await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
       await page.getByRole('menuitem', { name: 'Host plugin: Issues' }).click()
       const panel = page.frameLocator('iframe[title="Issues"]')
@@ -254,7 +283,7 @@ test('a paired desktop uses the owning host after a disconnect and loses access 
         timeout: 20000
       })
       await capture(page, 'issues-remote.png')
-      await allowDevice(host, false)
+      await setDeviceProjects(host, [])
       await click('Refresh')
       await expect(panel.getByRole('alert')).toBeVisible()
       await expect(panel.getByText(/Remember the remote workspace/)).toHaveCount(0)

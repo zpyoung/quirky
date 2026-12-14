@@ -31,7 +31,7 @@ const fresh = document.querySelector('#new')
 const refresh = document.querySelector('#refresh')
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
 const state = {
-  key: '',
+  key: null,
   page: 'Issues',
   id: '',
   filters: {},
@@ -81,7 +81,7 @@ async function perform(work) {
     view.inert = false
     nav.inert = false
     scope.disabled = !session?.ready
-    fresh.disabled = !session?.ready
+    fresh.disabled = !session?.ready || !active()
     if (restore) {
       const next = restore
       restore = undefined
@@ -310,12 +310,37 @@ async function render(page, id = '') {
   target?.focus({ preventScroll: true })
   window.scrollTo(0, 0)
 }
+function selectProject(key) {
+  Object.assign(state, {
+    key,
+    page: 'Issues',
+    id: '',
+    filters: {},
+    pages: [],
+    decisionPages: []
+  })
+}
 async function load() {
   session = undefined
   view.replaceChildren()
   nav.replaceChildren()
   scope.replaceChildren()
   session = await invoke('panel.projects', {})
+  const granted = new Set(session.projects.map((project) => project.key))
+  for (const key of Object.keys(state.drafts)) {
+    if (!granted.has(JSON.parse(key)[0])) {
+      delete state.drafts[key]
+    }
+  }
+  const lostSelection = state.key && !granted.has(state.key)
+  if (!granted.has(state.key)) {
+    selectProject(
+      state.key === null && session.projects.length === 1 ? session.projects[0].key : ''
+    )
+  }
+  if (!state.key) {
+    scope.append(element('option', { value: '', disabled: true }, 'Select a project or folder'))
+  }
   for (const project of session.projects) {
     const groupName = project.groups.length ? `${project.groups.join(' / ')} / ` : ''
     const suffix = project.detached
@@ -323,18 +348,13 @@ async function load() {
       : project.key.startsWith('folder:')
         ? ' (folder)'
         : ''
-    scope.append(element('option', { value: project.key }, `${groupName}${project.name}${suffix}`))
-  }
-  if (!active()) {
-    Object.assign(state, {
-      key: session.projects[0].key,
-      page: 'Issues',
-      id: '',
-      filters: {},
-      pages: [],
-      decisionPages: [],
-      drafts: {}
-    })
+    const duplicate = session.projects.some(
+      (other) => other.key !== project.key && other.name === project.name
+    )
+    const label = `${groupName}${project.name}${suffix}`
+    scope.append(
+      element('option', { value: project.key }, duplicate ? `${label} · ${project.key}` : label)
+    )
   }
   scope.value = state.key
   if (!session.ready) {
@@ -348,17 +368,21 @@ async function load() {
     )
     return
   }
+  if (!state.key) {
+    view.replaceChildren(
+      title('Choose a project or folder'),
+      note(
+        lostSelection
+          ? 'Your previous selection is no longer available. Choose another project or folder above.'
+          : 'Select a project or folder above to view or file issues.'
+      )
+    )
+    return
+  }
   await render(state.page, state.id)
 }
 scope.addEventListener('change', () => {
-  Object.assign(state, {
-    key: scope.value,
-    page: 'Issues',
-    id: '',
-    filters: {},
-    pages: [],
-    decisionPages: []
-  })
+  selectProject(scope.value)
   perform(load)
 })
 fresh.addEventListener('click', () => go('Edit'))
@@ -366,6 +390,7 @@ refresh.addEventListener('click', () => perform(load))
 document.addEventListener('keydown', (event) => {
   if (
     !session?.ready ||
+    !active() ||
     event.isComposing ||
     event.defaultPrevented ||
     event.metaKey ||
@@ -402,7 +427,7 @@ registerView(
         filters: value.filters,
         pages: value.pages,
         decisionPages: Array.isArray(value.decisionPages) ? value.decisionPages : [],
-        drafts: value.drafts
+        drafts: value.drafts ?? {}
       })
       return perform(load)
     }
