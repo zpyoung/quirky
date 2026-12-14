@@ -2,27 +2,32 @@ import { workflowAttention } from './workflow-alerts'
 import { workflowRepository } from './workflow-repository'
 import type { Context, Lease } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { referenceOf, revision, token } from '../issue-exchange'
+import { referenceOf, token } from '../issue-exchange'
 import type { IssueStore } from '../issue-store'
 import { digest } from '../profile.mjs'
 import { projectIdentityFor } from '../issue-project-resolution'
 import type { ProjectCatalog } from '../projects'
 import type { StartWorkLauncher, WorkflowRuntimePorts } from './workflow-launch-ports'
 import type { WorkflowValidationContext } from './workflow-validation'
-import { StepResourceSchema as resource } from './workflow-row-schemas'
+import { pipelineResource, pipelineToken } from '../pipeline-contract'
+import { WorkstreamResourceSchema, type StepResource } from './workflow-row-schemas'
+import type { WorkflowOrigin } from './workflow-run-types'
 import { pinnedDefinition } from './workflow-plan'
 
-const pipeline = z.object({
-  id: token,
+const pipeline = z.strictObject({
+  id: pipelineToken,
   valid: z.boolean(),
   definition: z
     .object({
-      id: token,
+      id: pipelineToken,
       name: z.string(),
       description: z.string(),
       defaultFor: z.array(z.string()),
       stages: z.array(
-        z.looseObject({ gate: z.looseObject({ kind: token, check: z.string().optional() }) })
+        z.looseObject({
+          id: pipelineToken,
+          gate: z.looseObject({ kind: pipelineToken, check: z.string().optional() })
+        })
       )
     })
     .passthrough()
@@ -42,23 +47,35 @@ const status = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('failed'), reason: z.string() }),
   z.strictObject({ state: z.literal('gone') })
 ])
-const found = z.discriminatedUnion('state', [
-  z.strictObject({ state: z.literal('none') }),
-  z.strictObject({ state: z.literal('incomplete'), resource, attempt: revision }),
-  z.strictObject({ state: z.literal('live'), resource, attempt: revision }),
-  z.strictObject({ state: z.literal('ended'), resource, attempt: revision, status }),
-  z.strictObject({ state: z.literal('unknown'), reason: z.string() })
-])
-const launched = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('started'), resource }),
-  z.strictObject({ status: z.literal('refused'), code: token, reason: z.string() })
-])
+function workflowResults(
+  resource: z.ZodType<StepResource>,
+  code: z.ZodString,
+  reason: z.ZodString
+) {
+  const attempt = z.number().int().positive()
+  const found = z.discriminatedUnion('state', [
+    z.strictObject({ state: z.literal('none') }),
+    z.strictObject({ state: z.literal('incomplete'), resource, attempt }),
+    z.strictObject({ state: z.literal('live'), resource, attempt }),
+    z.strictObject({ state: z.literal('ended'), resource, attempt, status }),
+    z.strictObject({ state: z.literal('unknown'), reason: z.string() })
+  ])
+  const launched = z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('started'), resource }),
+    z.strictObject({ status: z.literal('refused'), code, reason })
+  ])
+  return { found, launched }
+}
+const fromPipeline = workflowResults(pipelineResource, pipelineToken, z.string().max(512))
+const fromWorkstream = workflowResults(WorkstreamResourceSchema, token, z.string())
 const provider = 'quirky.workstreams'
 const pipelines = 'quirky.pipelines'
 
 export async function workflowProviders(
   store: IssueStore,
-  context: Context,
+  context: Pick<Context, 'requests' | 'repositoryReviews'> & {
+    jobs: Pick<Context['jobs'], 'verify'>
+  },
   projectKey: string,
   catalog: ProjectCatalog,
   lease?: Lease
@@ -75,6 +92,7 @@ export async function workflowProviders(
   const send = async (pluginKey: string, name: string, input: Record<string, unknown>) => {
     await check()
     const response = await context.requests.send({ pluginKey, name, version: 1, projectKey, input })
+    await check()
     if (!response.available) {
       throw new Error(response.reason)
     }
@@ -82,7 +100,7 @@ export async function workflowProviders(
   }
   const [library, plan] = await Promise.all([
     send(pipelines, 'workflows.catalog', {})
-      .then((data) => z.object({ items: z.array(pipeline) }).parse(data).items)
+      .then((data) => z.strictObject({ items: z.array(pipeline) }).parse(data).items)
       .catch(() => null),
     send(provider, 'workflows.catalog', {})
       .then((data) => planning.parse(data))
@@ -99,53 +117,64 @@ export async function workflowProviders(
     bots: [],
     botsAvailable: false
   }
-  const launcher = (pluginKey: string): StartWorkLauncher => ({
-    async find(stepKey) {
-      return found.parse(await send(pluginKey, 'workflows.find', { stepKey }))
-    },
-    async launch(plan, origin, issue, intent) {
-      if (!lease || issue.projectKey !== projectKey) {
-        throw new Error('scope_denied')
+  const launcher = (pluginKey: string): StartWorkLauncher => {
+    const isPipeline = pluginKey === pipelines
+    const { found, launched } = isPipeline ? fromPipeline : fromWorkstream
+    // The engine uses run/step internally. Pipelines accepts a bounded token, stable across attempts.
+    const keyFor = (key: string) => (isPipeline ? digest(JSON.stringify([projectKey, key])) : key)
+    const identity = (origin: WorkflowOrigin) => ({
+      origin: { ...origin, stepKey: keyFor(origin.stepKey) },
+      operationId: digest(JSON.stringify([projectKey, origin.stepKey, origin.attempt]))
+    })
+    const wireResource = (resource: StepResource) =>
+      isPipeline ? pipelineResource.parse(resource) : resource
+    return {
+      async find(stepKey) {
+        return found.parse(await send(pluginKey, 'workflows.find', { stepKey: keyFor(stepKey) }))
+      },
+      async launch(plan, origin, issue, intent) {
+        if (!lease || issue.projectKey !== projectKey) {
+          throw new Error('scope_denied')
+        }
+        return launched.parse(
+          await send(pluginKey, 'workflows.launch', {
+            plan,
+            ...identity(origin),
+            intent,
+            brief: issue.title.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 300),
+            tracker: { namespace: 'quirky.issues', ...referenceOf(issue) },
+            ...(plan.pipelineId ? { definition: pinnedDefinition(db, plan) } : {})
+          })
+        )
+      },
+      async resume(resource, plan, origin) {
+        if (!lease) {
+          throw new Error('scope_denied')
+        }
+        return launched.parse(
+          await send(pluginKey, 'workflows.resume', {
+            resource: wireResource(resource),
+            plan,
+            ...identity(origin)
+          })
+        )
+      },
+      async status(resource) {
+        return status.parse(
+          await send(pluginKey, 'workflows.status', { resource: wireResource(resource) })
+        )
+      },
+      describe(resource) {
+        const id =
+          resource.kind === 'bot-item'
+            ? resource.itemId
+            : resource.kind === 'todo'
+              ? resource.todoId
+              : resource.workstreamId
+        return { label: resource.label, stop: { kind: resource.kind, id } }
       }
-      const operationId = digest(JSON.stringify([projectKey, origin.stepKey, origin.attempt]))
-      return launched.parse(
-        await send(pluginKey, 'workflows.launch', {
-          plan,
-          origin,
-          operationId,
-          intent,
-          brief: issue.title.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 300),
-          tracker: { namespace: 'quirky.issues', ...referenceOf(issue) },
-          ...(plan.pipelineId ? { definition: pinnedDefinition(db, plan) } : {})
-        })
-      )
-    },
-    async resume(resource, plan, origin) {
-      if (!lease) {
-        throw new Error('scope_denied')
-      }
-      return launched.parse(
-        await send(pluginKey, 'workflows.resume', {
-          resource,
-          plan,
-          origin,
-          operationId: digest(JSON.stringify([projectKey, origin.stepKey, origin.attempt]))
-        })
-      )
-    },
-    async status(resource) {
-      return status.parse(await send(pluginKey, 'workflows.status', { resource }))
-    },
-    describe(resource) {
-      const id =
-        resource.kind === 'bot-item'
-          ? resource.itemId
-          : resource.kind === 'todo'
-            ? resource.todoId
-            : resource.workstreamId
-      return { label: resource.label, stop: { kind: resource.kind, id } }
     }
-  })
+  }
   const ports: WorkflowRuntimePorts = {
     worktreeRun: library ? launcher(pipelines) : null,
     newWorkstream: plan ? launcher(provider) : null,

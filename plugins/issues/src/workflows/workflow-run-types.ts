@@ -1,3 +1,4 @@
+import type { StepResource } from './workflow-row-schemas'
 import type { WorkspaceKey } from '../projects'
 import type { IssueActor, IssueKind, IssuePriority, IssueStatus } from '../issue-types'
 import type { WorkflowDefinition, WorkflowProblem } from './workflow-types'
@@ -104,17 +105,7 @@ export type WorkflowOffer = {
   replaces: string | null
 }
 
-export type StepResource =
-  | {
-      kind: 'one-off'
-      workstreamId: string
-      worktreeId: string | null
-      workspaceKey: WorkspaceKey
-      label: string
-    }
-  | { kind: 'workstream'; workstreamId: string; label: string }
-  | { kind: 'todo'; workstreamId: string; todoId: string; label: string }
-  | { kind: 'bot-item'; botId: string; itemId: string; label: string }
+export type { StepResource }
 
 export type WorkflowEventKind =
   | 'matched'

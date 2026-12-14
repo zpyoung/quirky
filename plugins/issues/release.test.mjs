@@ -271,6 +271,7 @@ test('packed setup and worker run independently across invocations and reloads',
   })
   assert.equal(stale.code, 'conflict')
   const definition = { id: 'build', revision: 4, digest: '1'.repeat(64) }
+  const pipelineRun = { kind: 'pipeline-run', runId: 'run:build-on', scopeId: 'scope:1' }
   const providerResults = new Map()
   const calls = []
   const providers = {
@@ -291,16 +292,19 @@ test('packed setup and worker run independently across invocations and reloads',
         }
         if (pluginKey === 'quirky.pipelines') {
           assert.deepEqual(input.definition, definition)
+          if (operationId === 'build-refused') {
+            return {
+              available: true,
+              result: { status: 'refused', operationId, reason: 'Definition changed' }
+            }
+          }
         }
         assert.equal(input.tracker.namespace, 'quirky.issues')
         assert.equal(input.workspace, 'worktree:t1')
         assert.equal(providerResults.has(operationId), false)
-        const outcome = { status: 'committed', operationId, reference: `run:${operationId}` }
-        providerResults.set(operationId, outcome)
-        if (name === 'work.create') {
-          throw new Error('reply lost')
-        }
-        return { available: true, result: outcome }
+        const reference = name === 'runs.start' ? pipelineRun : `run:${operationId}`
+        providerResults.set(operationId, { status: 'committed', operationId, reference })
+        throw new Error('reply lost')
       }
     }
   }
@@ -346,10 +350,32 @@ test('packed setup and worker run independently across invocations and reloads',
   })
   const absent = await planStart('build-off', task.value.issue, 'quirky.pipelines')
   assert.equal((await invoke('start.approve', disabled, absent)).value.status, 'refused')
+  const refused = await planStart('build-refused', task.value.issue, 'quirky.pipelines')
+  const declined = await invoke('start.approve', providers, refused)
+  assert.equal(declined.value.status, 'refused')
+  assert.equal(declined.value.reason, 'Definition changed')
   const live = await planStart('build-on', task.value.issue, 'quirky.pipelines')
+  const beforeStart = calls.length
+  assert.equal((await invoke('start.approve', providers, live)).value.status, 'uncertain')
+  const receipt = providerResults.get('build-on')
+  for (const invalid of [
+    { ...receipt, reference: 'run:build-on' },
+    { ...receipt, reference: { ...pipelineRun, runId: '../other' } },
+    { ...receipt, operationId: 'other' }
+  ]) {
+    providerResults.set('build-on', invalid)
+    assert.equal((await invoke('start.approve', providers, live)).value.status, 'uncertain')
+  }
+  providerResults.set('build-on', receipt)
   const startedPipeline = await invoke('start.approve', providers, live)
-  assert.equal(startedPipeline.value.reference, 'run:build-on')
-  assert.equal(calls.filter((name) => name === 'runs.start').length, 1)
+  assert.equal(startedPipeline.value.status, 'applied')
+  assert.deepEqual(JSON.parse(startedPipeline.value.reference), pipelineRun)
+  assert.deepEqual(await invoke('start.approve', providers, live), startedPipeline)
+  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(4).fill('operations.get')])
+  const linked = await invoke('show', context, { target, id: task.value.issue.id })
+  assert.deepEqual(linked.value.issue.linkedWork, [
+    { kind: 'external', provider: 'quirky.pipelines', reference: startedPipeline.value.reference }
+  ])
   const expired = await send('propose', { ...draft, operationId: 'file-expired' })
   const now = Date.now
   try {
@@ -558,6 +584,8 @@ steps:
   const { default: reloaded } = await import(`${url.href}?generation=next`)
   const next = await preparePlugin(reloaded, commands, ['pullRequest.observed'])
   assert.deepEqual(await next('export.outcome', consumer, { operationId: 'commit-1' }), started)
+  assert.deepEqual(await next('start.approve', providers, live), startedPipeline)
+  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(4).fill('operations.get')])
   const detail = await next('show', context, ref)
   assert.equal(detail.value.activity.at(-1).body, 'Investigating')
   assert.equal(detail.value.issue.status, 'in_progress')
