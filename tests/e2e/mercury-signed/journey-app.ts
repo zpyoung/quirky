@@ -179,9 +179,35 @@ export async function putAvatarOnMercury(page: Page): Promise<Locator> {
   if (!(await enabled.isChecked())) {
     await expect(enabled).toBeEnabled({ timeout: 15_000 })
     await enabled.click()
-    await expect(enabled).toBeChecked({ timeout: 30_000 })
+    await expect
+      .poll(() => avatarSwitchState(page, enabled), {
+        timeout: 30_000,
+        message: 'turning the avatar on'
+      })
+      .toBe('on')
   }
   return profile
+}
+
+/** 'on', or what Settings and the avatar itself say when it isn't: the alert you would read and
+ *  the avatar's status, engine and down reason, never any key or message. */
+async function avatarSwitchState(page: Page, enabled: Locator): Promise<string> {
+  if (await enabled.isChecked()) {
+    return 'on'
+  }
+  const alert = page.getByTestId('avatar-settings').getByRole('alert')
+  const said = (await alert.count()) > 0 ? ((await alert.first().textContent()) ?? '') : null
+  const state = await call(page, 'avatar.state', {}).catch((error: unknown) => String(error))
+  const session = typeof state === 'object' && state !== null ? Reflect.get(state, 'session') : null
+  const avatar =
+    typeof session === 'object' && session !== null
+      ? {
+          status: Reflect.get(session, 'status'),
+          engine: Reflect.get(session, 'engine'),
+          downReason: Reflect.get(session, 'downReason')
+        }
+      : state
+  return JSON.stringify({ switch: 'off', alert: said, avatar })
 }
 
 /** The fixture key and API-charge consent through a profile's own controls, until it runs. */
