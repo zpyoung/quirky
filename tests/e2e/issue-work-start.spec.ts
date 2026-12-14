@@ -264,6 +264,8 @@ test.describe('workspace selection', () => {
     })
     await groupActions.click()
     await page.getByRole('menuitem', { name: 'Issues', exact: true }).click()
+    // Leave the sidebar after closing its menu so the underlying worktree hover card stays closed.
+    await page.mouse.move(630, 20)
     await expect(scope).toHaveValue('group:root')
     await expect(frame.getByRole('heading', { name: 'History' })).toBeVisible()
     await expect(frame.getByRole('heading', { name: 'Archive' })).toBeVisible()
