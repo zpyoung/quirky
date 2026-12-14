@@ -115,6 +115,47 @@ describe('bundled plugin bootstrap', () => {
     expect((await readPluginLockfile(join(userDataPath, 'plugins'))).plugins).toEqual({})
   })
 
+  it('preserves an explicit non-bundled install instead of reverting to the bundled copy', async () => {
+    const root = await tempRoot('quirky-bundled-resources-')
+    const userDataPath = await tempRoot('quirky-bundled-user-data-')
+    const bundle = await writeBundle(root)
+    await writeIndex(root, bundle.path, bundle.hash)
+    const pluginsDir = join(userDataPath, 'plugins')
+    await mkdir(pluginsDir, { recursive: true })
+    const pinnedHash = 'a'.repeat(64)
+    await writeFile(
+      join(pluginsDir, 'plugins.lock.json'),
+      JSON.stringify({
+        lockfileVersion: 1,
+        plugins: {
+          'zpyoung.quirky-skills': {
+            pluginKey: 'zpyoung.quirky-skills',
+            version: '1.1.0',
+            contentHash: pinnedHash,
+            source: {
+              kind: 'git',
+              url: 'https://github.com/zpyoung/quirky-skills.git',
+              ref: 'b'.repeat(40)
+            },
+            resolvedCommit: 'b'.repeat(40),
+            installedAt: new Date().toISOString()
+          }
+        }
+      })
+    )
+
+    const result = await bootstrapBundledPlugins({ root, userDataPath, hostVersion: '1.4.0' })
+
+    expect(result).toEqual({
+      installed: [],
+      unchanged: ['zpyoung.quirky-skills'],
+      errors: []
+    })
+    expect(
+      (await readPluginLockfile(pluginsDir)).plugins['zpyoung.quirky-skills']?.contentHash
+    ).toBe(pinnedHash)
+  })
+
   it('resolves packaged and development resource roots without platform separators', () => {
     expect(
       resolveBundledPluginRoot({
