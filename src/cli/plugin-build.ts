@@ -185,6 +185,7 @@ export async function buildPlugin(root: string, version: string) {
       outfile: join(stage, manifest.main),
       bundle: true,
       platform: 'neutral',
+      external: ['node:*'],
       format: 'esm',
       target: 'es2022',
       metafile: true,

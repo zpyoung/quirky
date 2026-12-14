@@ -107,7 +107,18 @@ export type Proposal = {
 type Page<T> = { items: T[]; cursor: string | null }
 type Query = { cursor?: string; limit?: number }
 type Operation = { operationId: string; lease: Lease }
+export type ProjectCatalog = {
+  approved: string[]
+  projects: { id: string; displayName: string; sourceRepoIds: string[] }[]
+  repos: { id: string; projectGroupId: string | null }[]
+  groups: { id: string; name: string; parentGroupId: string | null }[]
+  folders: { id: string; name: string; projectGroupId: string | null }[]
+  worktrees: { id: string; repoId: string; projectId: string | null }[]
+  detached: string[]
+}
 export type Context = {
+  projects: { catalog(): Promise<ProjectCatalog> }
+  profile: { directory(): Promise<{ path: string; generation: string }> }
   records: {
     get(input: { collection: string; id: string }): Promise<Stored | null>
     list(input: Query & { collection: string }): Promise<Page<Stored>>

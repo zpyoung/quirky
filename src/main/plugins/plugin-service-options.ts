@@ -1,3 +1,4 @@
+import type { ProjectIdentities } from './plugin-project-scopes'
 import type { RunSessionTarget } from '../../shared/plugins/plugin-host-api'
 import type { WorkflowPorts } from './plugin-workflows'
 import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
@@ -12,6 +13,8 @@ export type PluginServiceOptions = {
   hostVersion: string
   workflows?: WorkflowPorts
   projectId?: string
+  projectGrants?: Record<string, string[]>
+  projectCatalog?: () => Promise<ProjectIdentities>
   subscribeToRuns?: (listener: (id: string) => void) => () => void
   resolveSession?: (
     project: string,

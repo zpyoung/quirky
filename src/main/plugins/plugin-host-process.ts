@@ -257,6 +257,8 @@ export async function startPluginWorker(
                 ![
                   'storage.get',
                   'storage.keys',
+                  'projects.catalog',
+                  'profile.directory',
                   'records.get',
                   'records.list',
                   'issues.list',
