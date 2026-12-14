@@ -13,7 +13,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { stripAnsiEscapeSequences } from '../../shared/ansi-escape-sequences'
 import { parsePorcelainV1Records } from '../git/porcelain-v1-records'
 import { gitExecFileAsync } from '../git/runner'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
@@ -475,7 +474,8 @@ export function createExecutionSnapshotsHost(deps: {
 export function executionSnapshotsOwner(
   store: Pick<Store, 'getFolderWorkspace'>,
   runtime: Pick<QuirkyRuntimeService, 'showTerminalWorkspaceLaunchScope'>,
-  profileDirectory: string
+  profileDirectory: string,
+  countActiveSessions: (workspaceId: string) => number = () => 0
 ): ExecutionSnapshotsPort {
   return createExecutionSnapshotsHost({
     profileDirectory,
@@ -503,21 +503,6 @@ export function executionSnapshotsOwner(
       }
       return null
     },
-    countActiveSessions(workspaceId) {
-      const host = getStructuredAgentSessionHost()
-      if (!host) {
-        return 0
-      }
-      return host.deps.store.listRecords().filter((record) => {
-        if (record.sleptAt || record.lease.deathEvidence) {
-          return false
-        }
-        const key =
-          record.location.workspaceKind === 'folder'
-            ? `folder:${record.location.workspaceId}`
-            : `worktree:${record.location.workspaceId}`
-        return key === workspaceId
-      }).length
-    }
+    countActiveSessions
   })
 }
