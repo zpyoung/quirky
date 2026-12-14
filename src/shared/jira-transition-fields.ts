@@ -32,12 +32,18 @@ export function classifyTransitionRequirements(
     return { kind: 'none' }
   }
 
+  // every occurrence of a duplicate key is unsupported, including the first.
+  const counts = new Map<string, number>()
+  for (const { key } of required) {
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+
   let resolution: JiraCreateField | null = null
   let commentRequired = false
   const unsupported: JiraCreateField[] = []
 
   for (const field of required) {
-    if (required.filter((other) => other.key === field.key).length > 1) {
+    if (counts.get(field.key) !== 1) {
       unsupported.push(field)
       continue
     }
