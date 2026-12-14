@@ -18,6 +18,9 @@ const checkTracker =
   process.argv.includes('--without-native-issues')
 const nativeTracker = [
   'issues[.]db|issues:changed|issues[.]v1|issues[.]workflows[.]',
+  '(^|[^[:alnum:]_])(issue-workflow|iwf:|IssueWorkflow[A-Z]|issueWorkflow[A-Z])',
+  '(^|[^[:alnum:]_])(openIssuesPage|issuesPageData|IssueQuickCreateDialog|IssueStartWorkDialog|IssuesTriageBadgeRetainer|IssuesPage)([^[:alnum:]_]|$)',
+  '(^|[^[:alnum:]_])(QuirkyRuntimeWithIssues|requireIssuesService|IssuesChangedPayload|issuesApi|issueWorkflowsApi)([^[:alnum:]_]|$)',
   `["']issues[.](list|get|create|update|comment|relate|link|startWork|reserveStart|releaseStart|claim|triage|triageSeen|undo|summary)["']`,
   `["']issues[.](decisions|settings|labels|views)[.]`,
   'ISSUES_RPC_METHOD|ISSUE_WORKFLOWS_RPC_METHOD|ISSUES_RUNTIME_CAPABILITY',
@@ -26,7 +29,10 @@ const nativeTracker = [
 ].join('|')
 const nativeFiles = [
   /^src\/(main|shared)\/issues\//,
-  /^src\/renderer\/src\/components\/issues\//,
+  /^src\/main\/runtime\/quirky-runtime-issues[.]/,
+  /^src\/renderer\/src\/components\/(issues\/|right-sidebar\/IssuesPanel[.])/,
+  /^src\/renderer\/src\/runtime\/runtime-(issues|issue-workflows)-client[.]/,
+  /^src\/renderer\/src\/store\/slices\/ui\/ui-slice-(contract-)?issues-page[-.]/,
   /^src\/(preload\/api|shared\/rpc-contract|main\/runtime\/rpc\/methods|renderer\/src\/store\/slices)\/(issues|issue-workflows)[-.]/
 ]
 const scope = [
@@ -48,10 +54,11 @@ if (process.argv.includes('--built')) {
       'brainstorm',
       '-e',
       retired,
-      ...(checkTracker ? ['-e', nativeTracker] : []),
+      ...(checkTracker ? ['-e', nativeTracker, '-e', 'quirky[.]issues'] : []),
       '--',
       'out/cli',
       'out/main',
+      'out/preload',
       'out/plugins',
       ...(checkTracker ? ['out/shared', 'out/packages'] : []),
       'out/renderer',
@@ -75,7 +82,17 @@ for (const args of [
   // Plugin skills are discovered from the active version with its tool schemas.
   ['grep', '-Ilz', '-e', 'quirky-issues', '--', 'src/cli', 'skills', 'skill-guides', 'skill-stubs'],
   // References to an optional provider belong in plugin manifests and fixtures.
-  ['grep', '-IlzE', '-e', 'quirky[.]issues', '--', 'src', ':(exclude)**/*.test.*']
+  [
+    'grep',
+    '-IlzE',
+    '-e',
+    'quirky[.]issues',
+    '--',
+    'src',
+    'mobile/src',
+    'resources',
+    ':(exclude)**/*.test.*'
+  ]
 ]) {
   const result = await runProcess({
     program: 'git',
