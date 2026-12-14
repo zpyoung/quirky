@@ -130,7 +130,7 @@ const SNAPSHOT = {
     'body.placement': ['inline', 'pane'],
     // The workflow item is new on the open body.kind path, so existing rows stay at v3.
     'body.version': [1],
-    'body.state': ['answered', 'failed', 'open', 'passed', 'running', 'superseded'],
+    'body.state': ['failed', 'passed', 'running'],
     'body.permission.from': ['accept-edits', 'ask', 'auto', 'full-access'],
     'body.permission.to': ['accept-edits', 'ask', 'auto', 'full-access'],
     'body.handoff.state': ['fresh-fallback', 'pending', 'sent'],
