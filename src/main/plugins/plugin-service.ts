@@ -258,6 +258,7 @@ export class PluginService {
           pluginsDir: getUserPluginsDir(this.options.userDataPath),
           devPluginPaths: devPaths,
           projectId: this.options.projectId,
+          projectGrants: this.options.projectGrants,
           previous: this.installed.discovered,
           development: this.development,
           hostVersion: this.options.hostVersion

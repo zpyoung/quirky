@@ -15,20 +15,35 @@ export function installedNamespace(source: PluginInstallSource) {
 export function authorizeSource(
   plugin: ValidDiscoveredPlugin,
   origin: string,
-  options: { projectId?: string }
+  options: { projectId?: string; projectGrants?: Record<string, string[]> }
 ): DiscoveredPlugin {
   if (plugin.manifest.pluginApi === 2) {
     const { requires, contributes } = plugin.manifest
+    if (requires?.projects || requires?.profile) {
+      const keys = options.projectGrants?.[plugin.pluginKey]
+      if (!keys?.length) {
+        const { pluginKey, rootDir, isDev } = plugin
+        return {
+          pluginKey,
+          rootDir,
+          isDev,
+          error: 'unsupported_contract: explicit project grants required'
+        }
+      }
+      plugin.projectScopes = [...new Set(keys)].sort()
+    }
     const scoped =
       Object.keys(requires ?? {}).find(
         (key) => !['commands', 'storage', 'services', 'chat.workflows'].includes(key)
       ) ?? (contributes.exports?.length ? 'exports' : null)
-    if (scoped && !options.projectId) {
+    if (plugin.projectScopes) {
+      plugin.projectId = `scope:${createHash('sha256').update(JSON.stringify(plugin.projectScopes)).digest('hex')}`
+    } else if (scoped && !options.projectId) {
       const { pluginKey, rootDir, isDev } = plugin
       const error = `unsupported_contract: ${scoped}@1 requires a project grant`
       return { pluginKey, rootDir, isDev, error }
     }
-    if (scoped) {
+    if (scoped && !plugin.projectScopes) {
       plugin.projectId = options.projectId
     }
   }
