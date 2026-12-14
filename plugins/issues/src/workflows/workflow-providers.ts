@@ -11,7 +11,8 @@ import type { ProjectCatalog } from '../projects'
 import type { StartWorkLauncher, WorkflowRuntimePorts } from './workflow-launch-ports'
 import type { WorkflowValidationContext } from './workflow-validation'
 import { pipelineResource, pipelineToken } from '../pipeline-contract'
-import { WorkstreamResourceSchema, type StepResource } from './workflow-row-schemas'
+import type { StepResource } from './workflow-row-schemas'
+import { workstreamResource } from './workflow-workstreams'
 import type { WorkflowOrigin } from './workflow-run-types'
 import { pinnedDefinition } from './workflow-plan'
 
@@ -68,7 +69,7 @@ function workflowResults(
   return { found, launched }
 }
 const fromPipeline = workflowResults(pipelineResource, pipelineToken, z.string().max(512))
-const fromWorkstream = workflowResults(WorkstreamResourceSchema, token, z.string())
+const fromWorkstream = workflowResults(workstreamResource, token, z.string().max(512))
 const provider = 'quirky.workstreams'
 const pipelines = 'quirky.pipelines'
 
@@ -129,7 +130,7 @@ export async function workflowProviders(
       operationId: digest(JSON.stringify([projectKey, origin.stepKey, origin.attempt]))
     })
     const wireResource = (resource: StepResource) =>
-      isPipeline ? pipelineResource.parse(resource) : resource
+      (isPipeline ? pipelineResource : workstreamResource).parse(resource)
     return {
       async find(stepKey) {
         return found.parse(await send(pluginKey, 'workflows.find', { stepKey: keyFor(stepKey) }))

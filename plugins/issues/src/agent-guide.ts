@@ -47,7 +47,8 @@ Record a proposal with decision_create using title, context, decision, consequen
 relatedIssueIds. To supersede a decision, create its successor first, then call decision_update
 on the earlier ID with ifRevision, status "superseded" and supersededBy set to the new ID.
 Use workflow_list and workflow_get to inspect live rules. Use workflow_validate, workflow_test,
-workflow_matches and workflow_preview before proposing a change. Inspect workflow_runs_list
+workflow_matches and workflow_preview before proposing a change. Use beforeRunId and beforeEventId from workflow_runs_list to page older runs and
+events independently, keeping the project and filters fixed. Inspect workflow_runs_list
 and workflow_runs_get for run history, holds and failed attempts. Leave uncertain starts on hold.
 The owner reviews changes, approvals and external starts on the owning desktop.
 
