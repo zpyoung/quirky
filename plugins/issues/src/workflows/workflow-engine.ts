@@ -462,13 +462,13 @@ export class IssueWorkflowEngine {
     input: { paused: true } | { paused: false; onResume: 'start' | 'dismiss' },
     actor: IssueActor
   ): Promise<void> {
-    const expected = this.ownerSettings({}, actor).version
+    const expected = this.ownerSettings({ read: true }, actor).version
     this.ownerSettings({ expected, ...input }, actor)
   }
 
   async setHostMax(hostMaxActive: number): Promise<void> {
     const actor = { kind: 'human' } as const
-    const expected = this.ownerSettings({}, actor).version
+    const expected = this.ownerSettings({ read: true }, actor).version
     this.ownerSettings({ expected, hostMaxActive }, actor)
   }
 

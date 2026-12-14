@@ -413,11 +413,11 @@ steps:
   await assert.rejects(tick(), /stale_lease/)
   valid = true
   assert.equal((await tick()).errors, 0)
-  const held = (await settings()).value
-  assert.equal(held.heldByPause, 1)
+  const waiting = (await settings()).value
+  assert.equal(waiting.heldByPause, 1)
   const resume = { paused: false, onResume: 'start' }
   assert.equal((await settings({ ...resume, expected: paused.version })).code, 'conflict')
-  assert.equal((await settings({ ...resume, expected: held.version })).value.paused, false)
+  assert.equal((await settings({ ...resume, expected: waiting.version })).value.paused, false)
   assert.equal((await tick()).errors, 0)
   assert.equal((await tick()).errors, 0)
   const history = await invoke('workflow.runs.list', disabled, {

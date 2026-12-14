@@ -115,6 +115,13 @@
       "runId": 49307360394,
       "specs": ["tests/e2e/issues-plugin.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-owner-automation",
+      "sourceSha": "d5d3b0e20dfaa606f0d38c43241a24b9385de431",
+      "runId": 49309558923,
+      "specs": ["tests/e2e/issues-plugin.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

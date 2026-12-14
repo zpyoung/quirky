@@ -132,6 +132,15 @@ A missing receipt keeps the reservation. Never start again under a different ope
 while the provider outcome remains uncertain. The packaged test uses fixture providers
 pending the integration checks in #1058 and #1059.
 
+## Host automation controls
+
+Open **Workflows** on the owning desktop to set the maximum number of concurrent
+starts across approved projects. Pausing automation leaves active work running.
+Before resuming, choose whether to start or dismiss runs held by the pause. Runs
+with other holds still need review, including work quarantined during import.
+If the held runs, project grants or settings change, refresh before deciding.
+These controls are unavailable to paired devices, tools and other plugins.
+
 ## Project tools
 
 After setup and plugin approval, discover schemas and the agent skill from the

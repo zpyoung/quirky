@@ -115,7 +115,7 @@ export type IssueWorkflowTestParams = z.infer<typeof IssueWorkflowTestParamsSche
 
 const expected = z.string().regex(/^[0-9a-f]{64}$/)
 export const IssueWorkflowSettingsSchema = z.union([
-  z.strictObject({}),
+  z.strictObject({}).transform(() => ({ read: true }) as const),
   z.strictObject({ expected, paused: z.literal(true) }),
   z.strictObject({ expected, paused: z.literal(false), onResume: z.enum(['start', 'dismiss']) }),
   z.strictObject({ expected, hostMaxActive: z.number().int().min(1).max(MAX_HOST_MAX_ACTIVE) })

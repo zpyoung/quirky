@@ -292,7 +292,13 @@ function touchEveryProject(scope: IssueWriteScope): void {
 
 function versionOfSettings(ctx: EngineContext) {
   const db = ctx.store.connection()
-  const held = runIdsHolding(db, 'paused')
+  const held = db
+    .prepare(`SELECT r.id, r.updated_at, h.reason, h.created_at
+    FROM workflow_runs r JOIN workflow_run_holds h ON h.run_id = r.id
+    WHERE project_permitted(r.project_key) AND r.state = 'held'
+      AND EXISTS(SELECT 1 FROM workflow_run_holds p WHERE p.run_id = r.id AND p.reason = 'paused')
+    ORDER BY r.id, h.reason`)
+    .all()
   const projects = ctx.service.approvedKeys().sort()
   return digest(JSON.stringify([projects, hostMaxActive(db), isPaused(db), held]))
 }
