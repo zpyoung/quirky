@@ -116,6 +116,7 @@ function followNavigation() {
   if (projectKey && (state.key !== projectKey || projectKey.startsWith('group:'))) {
     navigation = undefined
     selectProject(projectKey)
+    state.page = page
     perform(load)
     return
   }
@@ -512,6 +513,8 @@ document.addEventListener('keydown', (event) => {
 onPanelSlot(({ slotId, projectKey, groupId }) => {
   if (slotId === 'issues.settings') {
     navigation = { page: 'Settings' }
+  } else if (slotId === 'issues.projectSettings' && projectKey) {
+    navigation = { page: 'Settings', projectKey }
   } else if (slotId === 'issues.group' && groupId) {
     navigation = { page: 'Issues', projectKey: `group:${groupId}` }
   } else if (
