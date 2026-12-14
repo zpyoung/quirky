@@ -206,7 +206,10 @@ export class MercuryChat {
     }
   }
 
-  submit(text: string, options: { queue?: boolean } = {}): Promise<MercurySubmitOutcome> {
+  submit(
+    text: string,
+    options: { queue?: boolean; submissionId?: string } = {}
+  ): Promise<MercurySubmitOutcome> {
     return this.submissions.submit(text, options)
   }
 

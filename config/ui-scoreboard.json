@@ -34,6 +34,13 @@
         "tests/e2e/mercury-runtime-settings.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-durable-deliveries",
+      "sourceSha": "a66ff01d0654c0c74e9eda2f97b491322ff330c6",
+      "runId": 49074391054,
+      "specs": ["tests/e2e/bot-deliveries-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

@@ -19,6 +19,11 @@ import {
 } from '../../source-control/authored-review-observation'
 import type { BotRuntime } from '../bot-runtime'
 import {
+  botOccurrenceDigest,
+  deliverBotOccurrence,
+  type BotOccurrenceRuntime
+} from '../bot-delivery-occurrence'
+import {
   currentBotReviewRepository,
   identifyBotReviewSource,
   readAuthoredReviews
@@ -48,7 +53,8 @@ type ReviewGroup = { repo: Repo; watchers: ReviewWatcher[] }
 type BotPatch = Parameters<BotRuntime['update']>[1]
 
 type ReviewChannelOptions = {
-  runtime: Pick<BotRuntime, 'store' | 'isRunnable' | 'deliver' | 'closeItem' | 'update'>
+  runtime: Pick<BotRuntime, 'store' | 'isRunnable' | 'deliver' | 'closeItem' | 'update'> &
+    BotOccurrenceRuntime
   repos: () => readonly Repo[]
   warn: (message: string) => void
   identify?: typeof identifyBotReviewSource
@@ -301,14 +307,18 @@ export class BotReviewChannel {
       )
       if (recorded.cappedAt === null && recent.length < WAKES_PER_HOUR) {
         store.setSetting(wakeKey, [...recent, at])
-        await runtime.deliver({
-          botId,
-          kind: 'review',
-          askedBy: 'review',
-          itemId: recorded.id,
-          ...(recorded.chatId === null ? {} : { chatId: recorded.chatId }),
-          title,
-          text: header
+        await deliverBotOccurrence(runtime, {
+          occurrenceKey: `review:${recorded.id}:${botOccurrenceDigest(header)}`,
+          source: 'review',
+          trigger: {
+            botId,
+            kind: 'review',
+            askedBy: 'review',
+            itemId: recorded.id,
+            ...(recorded.chatId === null ? {} : { chatId: recorded.chatId }),
+            title,
+            text: header
+          }
         })
       }
     } finally {

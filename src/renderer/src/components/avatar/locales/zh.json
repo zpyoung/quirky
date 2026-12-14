@@ -374,7 +374,24 @@
         "usage": "{{turns}} 轮 · {{wakes}} 次唤醒",
         "waitingOn": "等待至 {{what}}",
         "whoMayAsk": "谁可以提出请求",
-        "youOnly": "仅你"
+        "youOnly": "仅你",
+        "deliveryRefused": "暂缓：{{reason}}",
+        "deliveryRetry": "因 {{reason}} 将重试",
+        "deliveryReady": "等待中",
+        "deliverySending": "正在发送",
+        "deliveryUnknown": "可能已运行；Quirky 不会自行再次发送",
+        "deliveryDead": "尝试 {{attempts}} 次后已停止：{{reason}}",
+        "deliveryAccepted": "已送达",
+        "deliveryCancelled": "已丢弃",
+        "deliverySendAgain": "再次发送",
+        "deliveryRetryNow": "重试",
+        "deliveryDiscard": "丢弃",
+        "deliveryConfirm": "已运行",
+        "deliveries": "唤醒与投递",
+        "deliveriesPaused": "已暂停。到期的唤醒在此等待，不会发送新的内容。",
+        "noNextWake": "没有设定唤醒它的内容。",
+        "nextWake": "下次唤醒 {{at}}",
+        "noDeliveries": "没有等待投递的内容。"
       }
     }
   }

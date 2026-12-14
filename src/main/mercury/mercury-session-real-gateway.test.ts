@@ -25,12 +25,23 @@ import { MercuryRuntimeManager } from './mercury-runtime-manager'
 import { missingMercuryRefusals } from './mercury-runtime-release'
 import { MercuryUnconfirmedSendError } from './mercury-chat-submissions'
 import { MercurySessionService } from './mercury-session-service'
+import { newMercuryAdmission, type MercuryStoredAdmission } from './mercury-session-store'
+import { BotDatabase } from '../bots/bot-database'
+import { botReceiptFromEvidence } from '../bots/bot-delivery-receipts'
+import { BotDeliveryStore } from '../bots/bot-delivery-store'
+import { botDeliveryOperationId } from '../bots/bot-delivery-ids'
+import { mercurySubmissionIdFor } from '../mercury-supervisor/mercury-supervisor-receipts'
 
 const BINARY = process.env.MERCURY_REAL_GATEWAY ?? ''
 const REF = { executionHostId: 'ci', quirkyProfileId: 'real-gateway', role: 'avatar' } as const
 const RELAYED_REF = {
   executionHostId: 'ci',
   quirkyProfileId: 'real-gateway-relayed',
+  role: 'avatar'
+} as const
+const DELIVERY_REF = {
+  executionHostId: 'ci',
+  quirkyProfileId: 'real-gateway-bot-delivery',
   role: 'avatar'
 } as const
 const API_KEY = `mq-fixture-key-${createHash('sha256').update(String(Date.now())).digest('hex').slice(0, 16)}`
@@ -44,6 +55,41 @@ async function prepareProfile(mercuryRoot: string, ref: MercuryProfileRef): Prom
     JSON.stringify({ plugin_auto_update: false, memory_provider: 'notes', approval_mode: 'smart' }),
     { mode: 0o600 }
   )
+}
+
+/** A Bot delivery claimed and marked as dispatching, as the drain leaves one mid-send. */
+function dispatchingDelivery(deliveries: BotDeliveryStore, occurrenceKey: string) {
+  deliveries.intake({
+    botId: 'bot-ci',
+    occurrenceKey,
+    source: 'wait',
+    trigger: { botId: 'bot-ci', kind: 'timer', askedBy: 'timer', title: 'Wake', text: 'Wake' }
+  })
+  const [waiting] = deliveries.list('bot-ci', ['ready'])
+  const claimed = waiting && deliveries.claim(waiting, 'drain_ci', 120_000)
+  if (!claimed || !deliveries.dispatching(claimed, occurrenceKey, null, 'mercury')) {
+    throw new Error('the delivery could not be claimed')
+  }
+  return claimed
+}
+
+async function admissionOf(
+  read: () => Promise<MercuryStoredAdmission[]>,
+  submissionId: string,
+  settled: (admission: MercuryStoredAdmission) => boolean,
+  what: string
+): Promise<MercuryStoredAdmission> {
+  const deadline = Date.now() + 120_000
+  for (;;) {
+    const admission = (await read()).find((entry) => entry.submissionId === submissionId)
+    if (admission && settled(admission)) {
+      return admission
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${what}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
 }
 
 async function sha256(path: string): Promise<string> {
@@ -138,6 +184,7 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       const mercuryRoot = join(root, 'mercury')
       await prepareProfile(mercuryRoot, REF)
       await prepareProfile(mercuryRoot, RELAYED_REF)
+      await prepareProfile(mercuryRoot, DELIVERY_REF)
       manager = new MercuryRuntimeManager({
         mercuryRoot,
         host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
@@ -308,6 +355,151 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       } finally {
         await relayed.shutdown()
         await relay.close()
+      }
+    }, 240_000)
+
+    it('settles a Bot delivery whose answer was lost from the owner’s own receipt and never sends it again', async () => {
+      const relay = await new LossyMercuryRelay().listen()
+      const relayed = new MercurySessionService({
+        mercuryRoot: join(root, 'mercury'),
+        acquire: async (ref) => relay.lease(await manager.acquire(ref))
+      })
+      const database = new BotDatabase(':memory:')
+      try {
+        const deliveries = new BotDeliveryStore(database)
+        const row = dispatchingDelivery(deliveries, 'wait:lost-answer')
+        const submissionId = mercurySubmissionIdFor(
+          botDeliveryOperationId(row.submissionId, Date.now())
+        )
+        const sessions = await relayed.client(DELIVERY_REF)
+        const chat = await sessions.chat('bot-delivery', { title: 'Bot delivery', cwd: workspace })
+        const effectsBefore = model.forScenario('slow').length
+        relay.loseAfterNextSubmit = true
+        const sending = chat.submit('[[mq:slow]] Wake once.', { submissionId })
+        await until(
+          () => model.forScenario('slow').length === effectsBefore + 1,
+          'the owner running the turn'
+        )
+        relay.dropConnections()
+        expect((await sending).state).toBe('unconfirmed')
+        // an owner that can't be asked proves nothing: the row is held for reconciliation, not resent
+        expect(
+          botReceiptFromEvidence({
+            receiver: 'mercury',
+            hostRecord: false,
+            submission: undefined,
+            mercury: undefined
+          })
+        ).toEqual({ state: 'unknown' })
+        expect(deliveries.markUnknown(row, 'answer_lost')).toBe(true)
+        expect(deliveries.unknownToReconcile(10).map((entry) => entry.id)).toEqual([row.id])
+        expect(deliveries.nextReady('bot-ci', Date.now())).toBeNull()
+        const admission = await admissionOf(
+          () => sessions.recordedAdmissions('bot-delivery'),
+          submissionId,
+          (entry) => entry.admissionId !== null,
+          'the owner’s pending row after reconnecting'
+        )
+        // the host journal is gone; the owner's own record still proves the effect once
+        const proof = botReceiptFromEvidence({
+          receiver: 'mercury',
+          hostRecord: false,
+          submission: undefined,
+          mercury: admission
+        })
+        expect(proof).toMatchObject({
+          state: 'accepted',
+          receipt: { kind: 'mercury', admissionId: admission.admissionId }
+        })
+        let charged = 0
+        if (proof.state === 'accepted') {
+          expect(deliveries.accept(row, proof.receipt, () => (charged += 1))).toBe(true)
+          expect(deliveries.accept(row, proof.receipt, () => (charged += 1))).toBe(false)
+        }
+        expect(charged).toBe(1)
+        expect(deliveries.get(row.id)?.state).toBe('accepted')
+        expect(deliveries.unknownToReconcile(10)).toEqual([])
+        expect((await chat.submit('[[mq:slow]] Wake once.', { submissionId })).state).toBe(
+          'admitted'
+        )
+        expect(relay.methods('prompt.submit')).toHaveLength(1)
+        model.releaseHung()
+        await admissionOf(
+          () => sessions.recordedAdmissions('bot-delivery'),
+          submissionId,
+          (entry) => entry.state === 'terminal',
+          'the turn ending'
+        )
+        expect(model.forScenario('slow')).toHaveLength(effectsBefore + 1)
+      } finally {
+        database.close()
+        await relayed.shutdown()
+        await relay.close()
+      }
+    }, 240_000)
+
+    it('sends once a Bot delivery whose process died before its submission left', async () => {
+      const mercuryRoot = join(root, 'mercury')
+      const paths = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(DELIVERY_REF))
+      const text = '[[mq:hello]] Wake after a crash.'
+      const first = new MercurySessionService({
+        mercuryRoot,
+        acquire: (ref) => manager.acquire(ref)
+      })
+      const opened = await (
+        await first.client(DELIVERY_REF)
+      ).chat('bot-unsent', {
+        title: 'Unsent',
+        cwd: workspace
+      })
+      await opened.flush()
+      await first.shutdown()
+      // the process recorded the submission, then died before it reached a socket
+      const file = join(paths.root, 'quirky-sessions.json')
+      const saved = JSON.parse(await readFile(file, 'utf8'))
+      const submissionId = mercurySubmissionIdFor(
+        botDeliveryOperationId('bdlv_ci_unsent', Date.now())
+      )
+      saved.sessions['bot-unsent'].admissions.push(
+        newMercuryAdmission(text, Date.now(), submissionId)
+      )
+      await writeFile(file, JSON.stringify(saved))
+      const effectsBefore = model.forScenario('hello').length
+      const second = new MercurySessionService({
+        mercuryRoot,
+        acquire: (ref) => manager.acquire(ref)
+      })
+      try {
+        const sessions = await second.client(DELIVERY_REF)
+        const unsent = await admissionOf(
+          () => sessions.recordedAdmissions('bot-unsent'),
+          submissionId,
+          (entry) => entry.state === 'terminal',
+          'the unsent submission to settle'
+        )
+        expect(unsent).toMatchObject({ outcome: 'not_sent', admissionId: null })
+        expect(
+          botReceiptFromEvidence({
+            receiver: 'mercury',
+            hostRecord: false,
+            submission: undefined,
+            mercury: unsent
+          })
+        ).toEqual({ state: 'absent' })
+        expect(model.forScenario('hello')).toHaveLength(effectsBefore)
+        const chat = await sessions.chat('bot-unsent', { title: 'Unsent', cwd: workspace })
+        expect((await chat.submit(text, { submissionId })).state).toBe('admitted')
+        await admissionOf(
+          () => sessions.recordedAdmissions('bot-unsent'),
+          submissionId,
+          (entry) => entry.state === 'terminal',
+          'the resent turn'
+        )
+        expect(model.forScenario('hello')).toHaveLength(effectsBefore + 1)
+        expect((await chat.submit(text, { submissionId })).state).toBe('admitted')
+        expect(model.forScenario('hello')).toHaveLength(effectsBefore + 1)
+      } finally {
+        await second.shutdown()
       }
     }, 240_000)
 

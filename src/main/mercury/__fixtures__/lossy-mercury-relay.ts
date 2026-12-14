@@ -52,6 +52,13 @@ export class LossyMercuryRelay {
     await new Promise<void>((resolve) => (this.http ? this.http.close(() => resolve()) : resolve()))
   }
 
+  /** Drops every relayed connection, as a network change would; new connections still relay. */
+  dropConnections(): void {
+    for (const socket of Array.from(this.sockets)) {
+      socket.terminate()
+    }
+  }
+
   methods(name: string): { connection: number; method: string }[] {
     return this.sent.filter((entry) => entry.method === name)
   }

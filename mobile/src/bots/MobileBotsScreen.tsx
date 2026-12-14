@@ -24,6 +24,7 @@ import {
   mobileBotsList
 } from './mobile-bot-operations'
 import { MobileBotReopen } from './MobileBotReopen'
+import { MobileBotDeliveries } from './MobileBotDeliveries'
 import { MobileMercuryChanges } from './MobileMercuryChanges'
 import { MobileMercuryProfile } from './MobileMercuryProfile'
 
@@ -299,6 +300,14 @@ function BotDetail({
       <MobileSegmentedControl segments={TABS} selected={tab} onSelect={setTab} fill />
       {value.allPaused || value.bot.paused ? <Text style={styles.secondary}>Paused</Text> : null}
       <MobileMercuryProfile hostId={hostId} client={client} connected={connected} botId={botId} />
+      <MobileBotDeliveries
+        client={client}
+        connected={connected}
+        botId={botId}
+        paused={value.allPaused || value.bot.paused}
+        deliveries={value.deliveries}
+        nextWakeAt={value.nextWakeAt}
+      />
       {error || chatError ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {chatError ?? error}

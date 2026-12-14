@@ -138,12 +138,15 @@ describe('bot scheduling', () => {
     now = Date.parse('2026-03-10T10:00:00-04:00')
     const next = Date.parse('2026-03-11T09:00:00-04:00')
     await Promise.all([scheduler.tick(), scheduler.tick()])
-    expect(launches).toEqual(ids.slice(0, 5).map((id) => `${id} · Morning check`))
-    expect(runs()).toEqual([next, next, next, next, next, missed])
+    // one round's attempts run side by side, so their launch order is not fixed
+    expect(launches.toSorted()).toEqual(ids.slice(0, 5).map((id) => `${id} · Morning check`))
+    // every missed run was taken in durably, so each schedule moved on; the sixth waits its turn
+    expect(runs()).toEqual(ids.map(() => next))
+    expect(runtime.queuedCount('bot-5')).toBe(1)
 
     await scheduler.tick()
     await new BotScheduler({ runtime, now: () => now }).tick()
-    expect(launches).toEqual(ids.map((id) => `${id} · Morning check`))
+    expect(launches.toSorted()).toEqual(ids.map((id) => `${id} · Morning check`))
     expect(runs()).toEqual(ids.map(() => next))
   })
 

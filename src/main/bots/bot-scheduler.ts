@@ -8,6 +8,8 @@ import {
 import { timerTrigger } from '../../shared/bots/bot-seed'
 import { checkTidyUp, tidyUpPrompt } from '../../shared/bots/bot-tidy-up'
 import type { BotDefinition, BotItem, BotWait } from '../../shared/bots/bot-types'
+import type { BotDeliverySource } from '../../shared/bots/bot-delivery-types'
+import { settleWithin, type BotDeliveryDrain } from './bot-delivery-drain'
 import type { BotRuntime, BotTrigger } from './bot-runtime'
 
 export const BOT_SCHEDULER_TICK_MS = 60_000
@@ -18,6 +20,10 @@ const TIDY_UP_RUN_MS = 10 * 60_000
 const TIDY_UPS_PER_TICK = 2
 const TIDY_KEY_PREFIX = 'tidy:'
 const HOUR_MS = 60 * 60_000
+/** The longest one step may hold a pass, so a stalled step never stops the next one; it outlasts
+ *  one delivery attempt's own bound. */
+const UPKEEP_STEP_MS = 120_000
+const PR_SWEEP_MS = 60_000
 
 type TidyState = { lastSlot: number; lastResult: string; at: number; inputHash?: string }
 
@@ -54,18 +60,23 @@ export type BotSchedulerDeps = {
 }
 
 /**
- * Fires bot timers. A due wait or reminder fires exactly once, however late: after a sleep, missed
- * timers fire once on wake, a few per tick, and a wake that fails to deliver goes back on the bot's
- * queue. A paused bot's timers and queue wait for it. A waiting item with nothing set to wake it
- * gets one check-back after 3 days. A schedule runs only once you confirmed it, and a run missed
- * during sleep fires once. Each bot's memory is tidied nightly.
+ * Quirky's one scheduler for bots. A due wait, reminder, check-back or schedule run becomes one
+ * durable delivery in the same write that settles its source, however late: after a sleep or a
+ * restart each fires once, and a schedule's missed runs coalesce into one. Deliveries go out a few
+ * per tick, fairly across bots, and one that fails waits its own backoff without holding the rest.
+ * A paused bot's timers and deliveries wait for it. Upkeep runs every pass whatever delivery did.
  */
 export class BotScheduler {
   private timer: ReturnType<typeof setInterval> | null = null
   private ticking = false
+  private kicked = false
   private readonly tidying = new Set<string>()
 
   constructor(private readonly deps: BotSchedulerDeps) {}
+
+  private get drain(): BotDeliveryDrain {
+    return this.deps.runtime.drain
+  }
 
   private now(): number {
     return (this.deps.now ?? Date.now)()
@@ -84,6 +95,19 @@ export class BotScheduler {
     }
     this.timer = setInterval(() => void this.tick(), BOT_SCHEDULER_TICK_MS)
     this.timer.unref()
+    this.deps.runtime.onDeliveryQueued(() => this.kick())
+    void this.tick()
+  }
+
+  /** Runs a pass soon for new interactive work; one pass at a time, and none is lost. */
+  kick(): void {
+    if (this.timer === null) {
+      return
+    }
+    if (this.ticking) {
+      this.kicked = true
+      return
+    }
     void this.tick()
   }
 
@@ -94,54 +118,72 @@ export class BotScheduler {
     }
   }
 
-  /** One pass; a pass still running makes the next one skip. */
+  /**
+   * One pass: take in what fell due, settle interrupted deliveries, send a few, then upkeep. Each
+   * step has its own error handling and bound, so one failing or stalling never stops the others.
+   */
   async tick(): Promise<void> {
     if (this.ticking) {
       return
     }
     this.ticking = true
     try {
-      let budget = BOT_CATCH_UP_PER_TICK
-      budget = await this.fireWaits(budget)
-      budget = await this.checkBack(budget)
-      budget = await this.runSchedules(budget)
-      await this.flushQueues(budget)
-      await this.deps.runtime.expireIdleChats()
-      this.tidyUps()
+      await this.step('wait intake', () => this.fireWaits())
+      await this.step('check-back intake', () => this.checkBack())
+      await this.step('schedule intake', () => this.runSchedules())
+      await this.step('delivery recovery', () => this.drain.recover())
+      await this.step('delivery', () => this.drain.run(BOT_CATCH_UP_PER_TICK))
+      await this.step('idle chats', () => this.deps.runtime.expireIdleChats())
+      await this.step('tidy-ups', async () => this.tidyUps())
       void this.deps.runtime
         .retryChannelSessionPurges()
         .catch((error: unknown) =>
           this.warn('channel history cleanup failed', { error: String(error) })
         )
-    } catch (error) {
-      this.warn('a scheduler pass failed', {
-        error: error instanceof Error ? error.message : String(error)
-      })
     } finally {
       this.ticking = false
     }
-  }
-
-  /** Delivers a timer's trigger; a failed launch puts it back on the bot's queue for a later tick. */
-  private async wake(trigger: BotTrigger): Promise<void> {
-    try {
-      await this.deps.runtime.deliver(trigger)
-    } catch (error) {
-      this.warn('a bot wake could not be delivered; it will retry', {
-        botId: trigger.botId,
-        error: error instanceof Error ? error.message : String(error)
-      })
-      this.deps.runtime.requeue(trigger)
+    if (this.kicked) {
+      this.kicked = false
+      void this.tick()
     }
   }
 
-  private async fireWaits(budget: number): Promise<number> {
+  private async step(name: string, body: () => Promise<unknown>): Promise<void> {
+    const work = Promise.resolve()
+      .then(body)
+      .catch((error: unknown) =>
+        this.warn(`a scheduler ${name} step failed`, {
+          error: error instanceof Error ? error.message : String(error)
+        })
+      )
+    if ((await settleWithin(work, UPKEEP_STEP_MS)) === 'timeout') {
+      this.warn(`a scheduler ${name} step is slow; the pass went on`)
+    }
+  }
+
+  /** Takes in one timer occurrence together with the change that settles its source. */
+  private intake(
+    occurrenceKey: string,
+    source: BotDeliverySource,
+    trigger: BotTrigger,
+    commitSource: () => boolean
+  ): boolean {
+    const result = this.deps.runtime.deliveries.intake(
+      { botId: trigger.botId, occurrenceKey, source, trigger },
+      commitSource
+    )
+    if (result === 'full') {
+      this.warn('a bot has too many deliveries waiting; this wake waits for room', {
+        botId: trigger.botId
+      })
+    }
+    return result === 'admitted'
+  }
+
+  private async fireWaits(): Promise<void> {
     const { runtime } = this.deps
-    let left = budget
     for (const wait of runtime.store.listDueWaits(this.now())) {
-      if (left <= 0) {
-        break
-      }
       if (!runtime.isRunnable(wait.botId)) {
         continue
       }
@@ -152,27 +194,27 @@ export class BotScheduler {
         }
         continue
       }
-      if (runtime.store.settleWait(wait.id, 'fired') === null) {
-        continue
-      }
-      left -= 1
-      await this.wake({
-        botId: wait.botId,
-        kind: 'timer',
-        askedBy: 'timer',
-        title: item === null ? wait.note : item.title,
-        rewake: item !== null,
-        ...(item === null ? {} : { itemId: item.id }),
-        ...(wait.chatId === null ? {} : { chatId: wait.chatId }),
-        text: timerTrigger({
-          kind: wait.kind === 'reminder' ? 'reminder' : 'wait',
-          note: wait.note,
-          itemId: wait.itemId,
-          at: wait.dueAt
-        })
-      })
+      this.intake(
+        `wait:${wait.id}`,
+        wait.kind === 'reminder' ? 'reminder' : 'wait',
+        {
+          botId: wait.botId,
+          kind: 'timer',
+          askedBy: 'timer',
+          title: item === null ? wait.note : item.title,
+          rewake: item !== null,
+          ...(item === null ? {} : { itemId: item.id }),
+          ...(wait.chatId === null ? {} : { chatId: wait.chatId }),
+          text: timerTrigger({
+            kind: wait.kind === 'reminder' ? 'reminder' : 'wait',
+            note: wait.note,
+            itemId: wait.itemId,
+            at: wait.dueAt
+          })
+        },
+        () => runtime.store.settleWait(wait.id, 'fired') !== null
+      )
     }
-    return left
   }
 
   /** A wait that ran to its 7-day expiry moves the item to Needs you, and you decide what's next. */
@@ -197,14 +239,10 @@ export class BotScheduler {
     )
   }
 
-  private async checkBack(budget: number): Promise<number> {
+  private async checkBack(): Promise<void> {
     const { runtime } = this.deps
-    let left = budget
     const now = this.now()
     for (const item of runtime.store.listWaitingItems()) {
-      if (left <= 0) {
-        break
-      }
       const since = item.waitingSince ?? item.updatedAt
       if (
         (item.checkedBackAt ?? null) !== null ||
@@ -217,35 +255,43 @@ export class BotScheduler {
       ) {
         continue
       }
-      runtime.store.saveItem({ ...item, checkedBackAt: now, updatedAt: now })
-      runtime.store.addActivity(
-        item.id,
-        'note',
-        'Waited 3 days with nothing set to wake it; checked back once'
-      )
-      left -= 1
-      await this.wake({
-        botId: item.botId,
-        kind: 'timer',
-        askedBy: 'timer',
-        title: item.title,
-        itemId: item.id,
-        ...(item.chatId === null ? {} : { chatId: item.chatId }),
-        rewake: true,
-        text: timerTrigger({
-          kind: 'check-back',
-          note: item.waitingOn ?? 'something to happen',
+      this.intake(
+        `check-back:${item.id}:${since}`,
+        'check-back',
+        {
+          botId: item.botId,
+          kind: 'timer',
+          askedBy: 'timer',
+          title: item.title,
           itemId: item.id,
-          at: now
-        })
-      })
+          ...(item.chatId === null ? {} : { chatId: item.chatId }),
+          rewake: true,
+          text: timerTrigger({
+            kind: 'check-back',
+            note: item.waitingOn ?? 'something to happen',
+            itemId: item.id,
+            at: now
+          })
+        },
+        () => {
+          const current = runtime.store.getItem(item.id)
+          if (current === null || (current.checkedBackAt ?? null) !== null) {
+            return false
+          }
+          runtime.store.saveItem({ ...current, checkedBackAt: now, updatedAt: now })
+          runtime.store.addActivity(
+            item.id,
+            'note',
+            'Waited 3 days with nothing set to wake it; checked back once'
+          )
+          return true
+        }
+      )
     }
-    return left
   }
 
-  private async runSchedules(budget: number): Promise<number> {
+  private async runSchedules(): Promise<void> {
     const { runtime } = this.deps
-    let left = budget
     const now = this.now()
     for (const bot of runtime.store.listBots()) {
       const schedule = bot.schedule
@@ -256,35 +302,54 @@ export class BotScheduler {
         this.saveNextRun(bot.id, now)
         continue
       }
-      if (schedule.nextRunAt > now || left <= 0) {
+      if (schedule.nextRunAt > now) {
         continue
       }
-      // one run however many were missed, then the next occurrence after now
-      this.saveNextRun(bot.id, now)
-      left -= 1
-      if (bot.channels.includes('pull-requests')) {
-        await this.deps.prSweep
-          ?.runIfDue()
+      const due = schedule.nextRunAt
+      const confirmedAt = schedule.confirmedAt
+      const advance = () => this.saveNextRun(bot.id, now, confirmedAt, due)
+      // missed runs coalesce: while one run waits to go out, later ones only move the schedule on
+      if (runtime.deliveries.hasWaitingSchedule(bot.id)) {
+        runtime.store.database.write(advance)
+        continue
+      }
+      const admitted = this.intake(
+        `schedule:${bot.id}:${confirmedAt}:${due}`,
+        'schedule',
+        {
+          botId: bot.id,
+          kind: 'timer',
+          askedBy: 'timer',
+          title: schedule.summary,
+          text: timerTrigger({ kind: 'schedule', note: schedule.summary, itemId: null, at: now })
+        },
+        advance
+      )
+      if (admitted && bot.channels.includes('pull-requests') && this.deps.prSweep) {
+        const sweep = this.deps.prSweep
+          .runIfDue()
           .catch((error: unknown) =>
             this.warn('the PR sweep failed; the schedule still runs', { error: String(error) })
           )
+        await settleWithin(sweep, PR_SWEEP_MS)
       }
-      await this.wake({
-        botId: bot.id,
-        kind: 'timer',
-        askedBy: 'timer',
-        title: schedule.summary,
-        text: timerTrigger({ kind: 'schedule', note: schedule.summary, itemId: null, at: now })
-      })
     }
-    return left
   }
 
-  /** Writes only the schedule's next run onto the bot as it is now, so a pause or edit isn't undone. */
-  private saveNextRun(botId: string, now: number): void {
+  /**
+   * Writes only the schedule's next run onto the bot as it is now, so a pause or edit isn't undone.
+   * With `confirmedAt` and `due`, only while the schedule is still the one that fell due.
+   */
+  private saveNextRun(botId: string, now: number, confirmedAt?: number, due?: number): boolean {
     const bot = this.deps.runtime.store.getBot(botId)
     if (bot === null || bot.schedule === null || bot.schedule.confirmedAt === null) {
-      return
+      return false
+    }
+    if (
+      confirmedAt !== undefined &&
+      (bot.schedule.confirmedAt !== confirmedAt || bot.schedule.nextRunAt !== due)
+    ) {
+      return false
     }
     let nextRunAt: number | null
     try {
@@ -293,16 +358,21 @@ export class BotScheduler {
       nextRunAt = null
     }
     this.deps.runtime.store.saveBot({ ...bot, schedule: { ...bot.schedule, nextRunAt } })
+    return true
   }
 
-  private async flushQueues(budget: number): Promise<void> {
-    let left = budget
-    for (const bot of this.deps.runtime.store.listBots()) {
-      if (left <= 0) {
-        return
-      }
-      left -= await this.deps.runtime.flushSome(bot.id, left)
-    }
+  /** The soonest this bot will next be woken by Quirky, or null when nothing is set to wake it. */
+  nextWake(botId: string): number | null {
+    const { runtime } = this.deps
+    const candidates = [
+      runtime.deliveries.nextAvailableAt(botId),
+      runtime.store.getBot(botId)?.schedule?.nextRunAt ?? null,
+      ...runtime.store
+        .listPendingWaits(botId)
+        .filter((wait) => !wait.expiryOnly)
+        .map((wait) => wait.dueAt)
+    ].filter((at): at is number => at !== null)
+    return candidates.length === 0 ? null : Math.max(this.now(), Math.min(...candidates))
   }
 
   // tidy-up

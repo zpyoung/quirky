@@ -68,7 +68,11 @@ function harness(options: {
     answerClarification: vi.fn()
   }
   const openChat = vi.fn(async () => chat)
-  const client = vi.fn(async () => ({ ownerPid: OWNER_PID, chat: openChat }))
+  const client = vi.fn(async () => ({
+    ownerPid: OWNER_PID,
+    chat: openChat,
+    recordedAdmissions: vi.fn(async () => [])
+  }))
   const profiles: MercurySupervisorProfiles = {
     readiness: vi.fn((): MercuryProfileReadiness => options.readiness ?? { state: 'ready' }),
     ref: vi.fn((slot: MercuryProfileSlot) => ({ executionHostId: 'host-scope', ...slot })),

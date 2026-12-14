@@ -374,7 +374,24 @@
         "usage": "{{turns}} ターン · {{wakes}} 回起動",
         "waitingOn": "{{what}} まで待機",
         "whoMayAsk": "依頼できる人",
-        "youOnly": "あなたのみ"
+        "youOnly": "あなたのみ",
+        "deliveryRefused": "保留中: {{reason}}",
+        "deliveryRetry": "{{reason}} のため再試行します",
+        "deliveryReady": "待機中",
+        "deliverySending": "送信中",
+        "deliveryUnknown": "実行された可能性があります。Quirky が自動で再送することはありません",
+        "deliveryDead": "{{attempts}} 回試して停止しました: {{reason}}",
+        "deliveryAccepted": "配信済み",
+        "deliveryCancelled": "破棄済み",
+        "deliverySendAgain": "もう一度送信",
+        "deliveryRetryNow": "再試行",
+        "deliveryDiscard": "破棄",
+        "deliveryConfirm": "実行済み",
+        "deliveries": "起動と配信",
+        "deliveriesPaused": "一時停止中です。予定の起動はここで待機し、新しい送信は行いません。",
+        "noNextWake": "起動の予定はありません。",
+        "nextWake": "次の起動 {{at}}",
+        "noDeliveries": "配信待ちのものはありません。"
       }
     }
   }

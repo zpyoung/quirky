@@ -52,6 +52,11 @@ export const MERCURY_REQUIRED_METHODS = [
   ...MERCURY_POLICY_METHODS
 ] as const
 
+/** Mercury's own scheduler routes, which Quirky never calls. */
+export function isMercuryNativeSchedulerMethod(method: string): boolean {
+  return method === 'cron' || method.startsWith('cron.')
+}
+
 export type MercuryProtocolFailure = 'endpoint' | 'identity' | 'unsupported-host' | 'closed'
 
 /** The owner can't be used: Quirky sent it no content, and won't. */
@@ -220,6 +225,10 @@ export class MercuryNativeConnection {
     params: Record<string, unknown>,
     timeoutMs = this.options.requestTimeoutMs
   ): Promise<Record<string, unknown>> {
+    if (isMercuryNativeSchedulerMethod(method)) {
+      // Quirky is the only scheduler for its Avatar and Bots; Mercury's cron never gets their work
+      return Promise.reject(new MercuryRpcError(method, -32601, 'scheduler_owned_by_quirky', {}))
+    }
     if (this.closedReason !== null || this.socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new MercuryRpcLostError(method, 'unsent'))
     }

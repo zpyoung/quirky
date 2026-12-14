@@ -347,6 +347,60 @@ describe('sessions, submissions and receipts', () => {
     expect(r.fake.onlySession().admissions).toEqual([])
   })
 
+  it('answers a repeated submission id from its record, and sends it again only after a refusal before admission', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Bot', cwd: null })
+    const session = r.fake.onlySession()
+    const binding = session.binding
+    session.binding = null
+    const id = 'quirky-submit-delivery-1'
+    expect(await chat.submit('Wake once.', { submissionId: id })).toMatchObject({
+      state: 'rejected'
+    })
+    session.binding = binding
+    expect((await chat.submit('Wake once.', { submissionId: id })).state).toBe('admitted')
+    expect(await chat.submit('Wake once.', { submissionId: id })).toMatchObject({
+      state: 'admitted',
+      submissionId: id
+    })
+    expect(r.fake.methods('prompt.submit').map(({ params }) => params.submission_id)).toEqual([
+      id,
+      id
+    ])
+    await expect(chat.submit('A different wake.', { submissionId: id })).rejects.toThrow(
+      'already names a different message'
+    )
+    expect(session.admissions).toHaveLength(1)
+    expect(chat.admissions().filter((entry) => entry.submissionId === id)).toHaveLength(1)
+    expect(await r.client.recordedAdmissions('chat-1')).toEqual(chat.admissions())
+  })
+
+  it('never sends again a named submission whose answer was lost', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Bot', cwd: null })
+    r.fake.withhold.add('prompt.submit')
+    r.fake.muted = true
+    const id = 'quirky-submit-delivery-2'
+    expect((await chat.submit('Wake once.', { submissionId: id })).state).toBe('unconfirmed')
+    expect((await chat.submit('Wake once.', { submissionId: id })).state).toBe('unconfirmed')
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+  })
+
+  it('never calls Mercury’s own scheduler, so Quirky stays the only one', async () => {
+    const r = await rig()
+    const connection = await MercuryNativeConnection.open(r.fake.lease(), {
+      requestTimeoutMs: 400,
+      heartbeatIntervalMs: 60_000
+    })
+    for (const method of ['cron.manage', 'cron.trigger', 'cron.chat']) {
+      await expect(connection.request(method, {})).rejects.toMatchObject({
+        reason: 'scheduler_owned_by_quirky'
+      })
+    }
+    expect(r.fake.requests.filter(({ method }) => method.startsWith('cron'))).toEqual([])
+    connection.close('test')
+  })
+
   it('leaves an owner restart mid-turn unknown, never resubmits, and settles only on an explicit resolve', async () => {
     const r = await rig()
     const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })

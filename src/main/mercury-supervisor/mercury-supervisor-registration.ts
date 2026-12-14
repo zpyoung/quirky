@@ -9,6 +9,7 @@ import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths
 import type { StructuredAgentRuntimeRegistration } from '../runtime/structured-agent-runtime-registration-types'
 import { MercurySupervisorAdapter } from './mercury-supervisor-adapter'
 import { MERCURY_SUPERVISOR_RUNTIME_METADATA } from './mercury-supervisor-metadata'
+import { bindMercuryAdmissionLookup } from './mercury-supervisor-receipts'
 import { resolveMercurySupervisorSession } from './mercury-supervisor-sessions'
 
 export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegistration =
@@ -17,7 +18,7 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
       context: Parameters<StructuredAgentRuntimeRegistration['createAdapter']>[0]
     ) => {
       bindMercuryChatBinder(mercuryChatBinder(getProfileUserDataPath()))
-      return new MercurySupervisorAdapter({
+      const adapter = new MercurySupervisorAdapter({
         agent: MERCURY_SUPERVISOR_AGENT,
         resolveSession: resolveMercurySupervisorSession,
         profiles: () => getMercuryProfiles()?.service ?? null,
@@ -29,5 +30,9 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
           : {}),
         logger: context.deps.logger
       })
+      bindMercuryAdmissionLookup((sessionId, clientMessageId) =>
+        adapter.admission(sessionId, clientMessageId)
+      )
+      return adapter
     }
   })

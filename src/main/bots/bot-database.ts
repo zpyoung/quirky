@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 7
+export const BOT_DATABASE_SCHEMA_VERSION = 8
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -196,6 +196,81 @@ CREATE TABLE IF NOT EXISTS bot_session_messages (
 );
 `
 
+const LEGACY_QUEUE_ENTRY = `coalesce(CASE WHEN q.type = 'object' THEN
+      json_extract(q.value, '$.botId') = substr(s.key, 7)
+      AND json_type(q.value, '$.text') = 'text'
+      AND json_type(q.value, '$.title') = 'text'
+      AND json_type(q.value, '$.kind') = 'text' END, 0)`
+
+// One row per occurrence Quirky took in; the legacy `queue:<botId>` arrays move here exactly once,
+// in order, and a malformed entry stays visible as a dead row instead of being guessed at.
+const BOT_SCHEMA_V8_SQL = `
+CREATE TABLE bot_deliveries (
+  seq INTEGER PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
+  bot_id TEXT NOT NULL,
+  occurrence_key TEXT NOT NULL,
+  source TEXT NOT NULL,
+  lane TEXT NOT NULL,
+  trigger_json TEXT NOT NULL,
+  input_hash TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL CHECK (state IN
+    ('ready', 'retry', 'leased', 'dispatching', 'accepted', 'unknown', 'dead', 'cancelled')),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  epoch INTEGER NOT NULL DEFAULT 0 CHECK (epoch >= 0),
+  available_ms INTEGER NOT NULL,
+  deadline_ms INTEGER NULL,
+  submission_id TEXT NOT NULL UNIQUE,
+  session_id TEXT NULL,
+  operation_id TEXT NULL,
+  receiver TEXT NULL CHECK (receiver IS NULL OR receiver IN ('claude', 'mercury')),
+  lease_owner TEXT NULL,
+  lease_until_ms INTEGER NULL,
+  receipt_json TEXT NULL,
+  error_code TEXT NULL,
+  wake_charged INTEGER NOT NULL DEFAULT 0 CHECK (wake_charged IN (0, 1)),
+  created_ms INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL,
+  UNIQUE (bot_id, occurrence_key),
+  CHECK ((state IN ('leased', 'dispatching')) =
+    (lease_owner IS NOT NULL AND lease_until_ms IS NOT NULL)),
+  CHECK (state <> 'accepted' OR receipt_json IS NOT NULL)
+);
+CREATE INDEX bot_deliveries_due ON bot_deliveries (bot_id, state, available_ms, seq);
+CREATE UNIQUE INDEX bot_deliveries_lane ON bot_deliveries (bot_id, lane)
+  WHERE state IN ('leased', 'dispatching', 'unknown');
+INSERT INTO bot_deliveries (id, bot_id, occurrence_key, source, lane, trigger_json, state,
+  available_ms, submission_id, error_code, created_ms, updated_ms)
+SELECT 'bdel_legacy_' || lower(hex(randomblob(10))), substr(s.key, 7), 'legacy:' || q.key, 'legacy',
+  CASE
+    WHEN NOT (${LEGACY_QUEUE_ENTRY}) THEN 'solo:legacy:' || q.key
+    WHEN json_type(q.value, '$.chatId') = 'text' THEN 'chat:' || json_extract(q.value, '$.chatId')
+    WHEN json_type(q.value, '$.channel') = 'object' THEN 'thread:'
+      || json_extract(q.value, '$.channel.bindingId') || ':' || json_extract(q.value, '$.channel.threadId')
+    WHEN json_type(q.value, '$.itemId') = 'text' THEN 'item:' || json_extract(q.value, '$.itemId')
+    WHEN json_extract(q.value, '$.kind') = 'home' THEN 'home'
+    ELSE 'solo:legacy:' || q.key
+  END,
+  q.value,
+  CASE WHEN ${LEGACY_QUEUE_ENTRY} THEN 'ready' ELSE 'dead' END,
+  0, 'bdlv_legacy_' || lower(hex(randomblob(16))),
+  CASE WHEN ${LEGACY_QUEUE_ENTRY} THEN NULL ELSE 'malformed' END,
+  0, 0
+FROM bot_settings AS s, json_each(CASE WHEN json_valid(s.value_json)
+    AND json_type(s.value_json) = 'array' THEN s.value_json ELSE '[]' END) AS q
+WHERE substr(s.key, 1, 6) = 'queue:'
+ORDER BY s.key, q.key;
+INSERT INTO bot_deliveries (id, bot_id, occurrence_key, source, lane, trigger_json, state,
+  available_ms, submission_id, error_code, created_ms, updated_ms)
+SELECT 'bdel_legacy_' || lower(hex(randomblob(10))), substr(s.key, 7), 'legacy:malformed', 'legacy',
+  'solo:legacy:malformed', s.value_json, 'dead', 0, 'bdlv_legacy_' || lower(hex(randomblob(16))),
+  'malformed', 0, 0
+FROM bot_settings AS s
+WHERE substr(s.key, 1, 6) = 'queue:'
+  AND NOT (json_valid(s.value_json) AND json_type(s.value_json) = 'array');
+DELETE FROM bot_settings WHERE substr(key, 1, 6) = 'queue:';
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -218,7 +293,8 @@ export class BotDatabase {
         BOT_SCHEMA_V4_SQL,
         BOT_SCHEMA_V5_SQL,
         BOT_SCHEMA_V6_SQL,
-        BOT_SCHEMA_V7_SQL
+        BOT_SCHEMA_V7_SQL,
+        BOT_SCHEMA_V8_SQL
       ],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',

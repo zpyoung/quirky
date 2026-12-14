@@ -13,7 +13,7 @@ import type { MercuryOwnerLease, MercuryRetirement } from './mercury-owner-lease
 import type { MercuryProfileRef } from './mercury-profile-store'
 import type { MercuryChatBinder, MercuryChatHost, MercuryLive } from './mercury-chat-contract'
 import { MercuryChat } from './mercury-session-chat'
-import type { MercurySessionStore } from './mercury-session-store'
+import type { MercuryStoredAdmission, MercurySessionStore } from './mercury-session-store'
 
 const RECONNECT_DELAYS_MS = [250, 1_000, 2_000, 5_000, 10_000, 30_000] as const
 const HOLD_REASON = 'mercury sessions have unsettled work'
@@ -82,6 +82,17 @@ export class MercurySessionClient {
     }
     await chat.attach()
     return chat
+  }
+
+  /** One chat's admissions as recorded, after reconciliation for a chat this client attached; it
+   *  creates nothing on the owner. */
+  async recordedAdmissions(chatKey: string): Promise<MercuryStoredAdmission[]> {
+    const chat = this.chats.get(chatKey)
+    if (chat) {
+      return chat.admissions()
+    }
+    const record = (await this.deps.store.sessions()).find(([key]) => key === chatKey)?.[1]
+    return structuredClone(record?.admissions ?? [])
   }
 
   /** Reattaches every chat Quirky recorded with unsettled work, so their outcomes reconcile

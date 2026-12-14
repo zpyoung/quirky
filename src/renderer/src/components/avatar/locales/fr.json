@@ -374,7 +374,24 @@
         "usage": "{{turns}} tours · {{wakes}} réveils",
         "waitingOn": "En attente jusqu’à {{what}}",
         "whoMayAsk": "Qui peut demander",
-        "youOnly": "Vous seul"
+        "youOnly": "Vous seul",
+        "deliveryRefused": "En attente : {{reason}}",
+        "deliveryRetry": "Nouvel essai après {{reason}}",
+        "deliveryReady": "En attente",
+        "deliverySending": "Envoi en cours",
+        "deliveryUnknown": "A peut-être été exécuté ; Quirky ne le renverra pas de lui-même",
+        "deliveryDead": "Arrêté après {{attempts}} essais : {{reason}}",
+        "deliveryAccepted": "Livré",
+        "deliveryCancelled": "Abandonné",
+        "deliverySendAgain": "Renvoyer",
+        "deliveryRetryNow": "Réessayer",
+        "deliveryDiscard": "Abandonner",
+        "deliveryConfirm": "C’est fait",
+        "deliveries": "Réveils et livraisons",
+        "deliveriesPaused": "En pause. Les réveils dus attendent ici et rien de nouveau n’est envoyé.",
+        "noNextWake": "Rien n’est prévu pour le réveiller.",
+        "nextWake": "Prochain réveil {{at}}",
+        "noDeliveries": "Rien en attente de livraison."
       }
     }
   }

@@ -8,9 +8,20 @@ import {
   botItemSchema,
   botWaitSchema
 } from '../../../src/shared/bots/bot-schema'
+import { BOT_DELIVERY_STATES } from '../../../src/shared/bots/bot-delivery-types'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
+
+const botDeliveryViewSchema = z.looseObject({
+  id: z.string(),
+  title: z.string(),
+  state: z.enum(BOT_DELIVERY_STATES),
+  attempts: z.number(),
+  availableAt: z.number().nullable(),
+  reason: z.string().nullable()
+})
+export type MobileBotDelivery = z.infer<typeof botDeliveryViewSchema>
 
 function botOperation<Method extends RpcMethodName, Value>(
   method: Method,
@@ -50,9 +61,13 @@ export const mobileBotGet = botOperation(
     allPaused: z.boolean(),
     items: z.array(botItemSchema),
     chats: z.array(botChatSchema),
-    waits: z.array(botWaitSchema)
+    waits: z.array(botWaitSchema),
+    deliveries: z.array(botDeliveryViewSchema).optional(),
+    nextWakeAt: z.number().nullable().optional()
   })
 )
+
+export const mobileBotDelivery = botOperation('bots.delivery', z.object({ ok: z.boolean() }))
 
 export const mobileBotItem = botOperation(
   'bots.item',
