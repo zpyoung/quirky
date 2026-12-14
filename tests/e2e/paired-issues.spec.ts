@@ -1,3 +1,4 @@
+import type { Page } from '@stablyai/playwright-test'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -6,6 +7,7 @@ import { z } from 'zod'
 import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { withTracker } from './helpers/issue-plugin-host'
 import type { HeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
+import { openMobilePanelView } from './helpers/mobile-panel-view'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { launchPairedElectronClient } from './helpers/paired-electron-client'
 import { test, expect } from './helpers/quirky-app'
@@ -36,6 +38,19 @@ async function allowDevice(host: HeadlessPairedRuntimeHost, allowed: boolean) {
   await host.app.evaluate((_, grants) => {
     process.env.QUIRKY_PLUGIN_DEVICE_SCOPES = grants
   }, value)
+}
+
+async function capture(page: Page, filename: string) {
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const dir = test.info().outputPath('appearance-screenshots')
+    await mkdir(dir, { recursive: true })
+    await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(join(dir, filename), Buffer.from(data, 'base64'))
+  } finally {
+    await cdp.detach()
+  }
 }
 
 const envelope = z.object({
@@ -139,7 +154,37 @@ test('a paired phone and a local agent share scoped issues without sharing owner
         await use('decision.update', { id: 'ARC-D1', status: 'superseded', supersededBy: 'ARC-D2' })
       ).toMatchObject({ decision: { supersededBy: 'ARC-D2' } })
       expect(await use('workflow.runs.list')).toMatchObject({ runs: [] })
-      await allowDevice(host, false)
+      const page = await openMobilePanelView(host.app, request, handle, ready, 'Issues')
+      try {
+        const panel = page.frameLocator('iframe[title="Issues"]')
+        const click = async (name: string | RegExp) => {
+          const button = panel.getByRole('button', { name, exact: typeof name === 'string' })
+          await expect(button).toBeEnabled({ timeout: 15000 })
+          await expect(panel.locator('main')).not.toHaveAttribute('aria-busy', 'true')
+          await button.dispatchEvent('click')
+        }
+        await click(/ARC-1.*Keep selected file/)
+        await expect(panel.getByRole('button', { name: 'Reviews' })).toHaveCount(0)
+        await expect(panel.getByText('Reproduced on phone')).toBeVisible()
+        const body = 'Verified after reconnecting'
+        await panel.getByLabel('Comment', { exact: true }).fill(body)
+        await click('Add comment')
+        await expect(panel.getByText(body, { exact: true })).toBeVisible()
+        expect(await agent('show', { id })).toMatchObject({
+          activity: expect.arrayContaining([expect.objectContaining({ body })])
+        })
+        expect(
+          await panel.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
+        ).toBe(true)
+        await capture(page, 'issues-mobile.png')
+        await allowDevice(host, false)
+        await click('Refresh')
+        await expect(panel.getByRole('alert')).toBeVisible()
+        await expect(panel.getByText(body)).toHaveCount(0)
+        await expect(panel.getByText(/Keep selected file/)).toHaveCount(0)
+      } finally {
+        await page.close()
+      }
       expect(await action('show', { id })).toMatchObject(denied)
       expect(await action('comment', { id, body: 'Revoked' })).toMatchObject(denied)
       expect(JSON.stringify(await agent('show', { id }))).not.toContain('Revoked')
@@ -207,16 +252,7 @@ test('a paired desktop uses the owning host after a disconnect and loses access 
       await expect(panel.getByText(/Remember the remote workspace/).first()).toBeVisible({
         timeout: 20000
       })
-      const cdp = await page.context().newCDPSession(page)
-      try {
-        const dir = testInfo.outputPath('appearance-screenshots')
-        await mkdir(dir, { recursive: true })
-        await cdp.send('Page.captureScreenshot', { format: 'png' })
-        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-        await writeFile(join(dir, 'issues-remote.png'), Buffer.from(data, 'base64'))
-      } finally {
-        await cdp.detach()
-      }
+      await capture(page, 'issues-remote.png')
       await allowDevice(host, false)
       await click('Refresh')
       await expect(panel.getByRole('alert')).toBeVisible()
