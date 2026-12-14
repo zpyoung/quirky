@@ -2,10 +2,17 @@ export type TaskProvider = 'github' | 'gitlab' | 'linear' | 'jira'
 
 export const TASK_PROVIDERS: readonly TaskProvider[] = ['github', 'gitlab', 'linear', 'jira']
 
-const TASK_PROVIDER_SET = new Set<TaskProvider>(TASK_PROVIDERS)
+const TASK_PROVIDER_SET: ReadonlySet<unknown> = new Set(TASK_PROVIDERS)
 
 export function isTaskProvider(value: unknown): value is TaskProvider {
-  return TASK_PROVIDER_SET.has(value as TaskProvider)
+  return TASK_PROVIDER_SET.has(value)
+}
+
+function includeDefaultProvider(visible: TaskProvider[], preferred: TaskProvider): TaskProvider[] {
+  if (visible.includes(preferred)) {
+    return visible
+  }
+  return TASK_PROVIDERS.filter((provider) => provider === preferred || visible.includes(provider))
 }
 
 export function normalizeTaskProviderSettings(value: {
@@ -17,18 +24,10 @@ export function normalizeTaskProviderSettings(value: {
     ? value.defaultTaskSource
     : resolveVisibleTaskProvider('github', visibleTaskProviders)
 
-  if (visibleTaskProviders.includes(defaultTaskSource)) {
-    return { visibleTaskProviders, defaultTaskSource }
-  }
-
-  // Why: older profiles can keep a saved default while the visible-provider
-  // list drifted. Persist the default back into the list so every surface
-  // reads the same settings contract.
+  // older profiles can retain a default that's missing from the visible list.
   return {
-    defaultTaskSource,
-    visibleTaskProviders: TASK_PROVIDERS.filter(
-      (provider) => provider === defaultTaskSource || visibleTaskProviders.includes(provider)
-    )
+    visibleTaskProviders: includeDefaultProvider(visibleTaskProviders, defaultTaskSource),
+    defaultTaskSource
   }
 }
 
@@ -39,11 +38,8 @@ export function normalizeVisibleTaskProviders(value: unknown): TaskProvider[] {
 
   const normalized: TaskProvider[] = []
   for (const provider of value) {
-    if (!TASK_PROVIDER_SET.has(provider as TaskProvider)) {
-      continue
-    }
-    if (!normalized.includes(provider as TaskProvider)) {
-      normalized.push(provider as TaskProvider)
+    if (isTaskProvider(provider) && !normalized.includes(provider)) {
+      normalized.push(provider)
     }
   }
 
@@ -77,17 +73,10 @@ export function restoreAvailableDefaultTaskProvider(
 
   // Why: older or drifted settings can hide the saved default while another
   // provider becomes available. Keep that default reachable after hydration.
-  if (
-    isTaskProvider(preferredProvider) &&
-    isTaskProviderAvailable(preferredProvider, availability) &&
-    !available.includes(preferredProvider)
-  ) {
-    return TASK_PROVIDERS.filter(
-      (provider) => provider === preferredProvider || available.includes(provider)
-    )
-  }
-
-  return available
+  return isTaskProvider(preferredProvider) &&
+    isTaskProviderAvailable(preferredProvider, availability)
+    ? includeDefaultProvider(available, preferredProvider)
+    : available
 }
 
 function isTaskProviderAvailable(
