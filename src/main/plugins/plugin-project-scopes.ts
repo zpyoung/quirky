@@ -7,9 +7,10 @@ export type ProjectIdentities = Omit<
   PluginProjectCatalog,
   'approved' | 'detached' | 'worktrees'
 > & {
-  worktrees: Array<
-    PluginProjectCatalog['worktrees'][number] & { branch?: string | null; head?: string | null }
-  >
+  worktrees: (PluginProjectCatalog['worktrees'][number] & {
+    branch?: string | null
+    head?: string | null
+  })[]
 }
 
 export function readProjectGrants(value: string | undefined): Record<string, string[]> {
