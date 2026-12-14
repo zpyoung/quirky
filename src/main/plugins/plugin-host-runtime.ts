@@ -128,6 +128,8 @@ export function createPluginWorkerRuntime(
           (params: unknown = {}) =>
             callHost(name, params, invocationId, eventId)
         return {
+          projects: { catalog: method('projects.catalog') },
+          profile: { directory: method('profile.directory') },
           records: {
             get: method('records.get'),
             list: method('records.list'),

@@ -1,3 +1,8 @@
+import {
+  approvedCatalog,
+  profileDataDirectory,
+  type ProjectIdentities
+} from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
@@ -34,11 +39,12 @@ export class PluginWorkflows {
   private db: PluginWorkflowClient
   private timer?: ReturnType<typeof setInterval>
   constructor(
-    directory: string,
+    private readonly directory: string,
     private ports: WorkflowPorts | undefined,
     private invoke: Dispatch,
     private approved: (plugin: ValidDiscoveredPlugin) => boolean,
-    private event: (plugin: string, event: Completion) => Promise<void>
+    private event: (plugin: string, event: Completion) => Promise<void>,
+    private readonly catalog?: () => Promise<ProjectIdentities>
   ) {
     this.db = new PluginWorkflowClient(directory)
   }
@@ -133,7 +139,7 @@ export class PluginWorkflows {
         !(
           manifest.contributes.exports?.length ||
           Object.keys(manifest.requires ?? {}).some((c) =>
-            ['jobs', 'records', 'agents', 'issues', 'plugins'].includes(c)
+            ['jobs', 'records', 'agents', 'issues', 'plugins', 'projects', 'profile'].includes(c)
           )
         )
       ) {
@@ -237,6 +243,27 @@ export class PluginWorkflows {
       const args = z.record(z.string(), z.unknown()).parse(input)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
       switch (method) {
+        case 'projects.catalog': {
+          if (
+            !this.catalog ||
+            !plugin.projectScopes?.length ||
+            !plugin.manifest.requires?.projects
+          ) {
+            throw new Error('scope_denied')
+          }
+          const identities = await this.catalog()
+          check()
+          return approvedCatalog(identities, plugin.projectScopes)
+        }
+        case 'profile.directory': {
+          if (!plugin.projectScopes?.length || !plugin.manifest.requires?.profile) {
+            throw new Error('scope_denied')
+          }
+          return {
+            path: profileDataDirectory(this.directory, pluginKey),
+            generation: active.identity.generation
+          }
+        }
         case 'plugins.call': {
           const target = z.string().parse(args.pluginKey)
           if (
@@ -427,6 +454,7 @@ export function bindWorkflows(
           success ? resolve() : reject(new Error('delivery_failed'))
         )
       })
-    }
+    },
+    options.projectCatalog
   )
 }

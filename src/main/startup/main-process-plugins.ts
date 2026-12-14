@@ -1,3 +1,4 @@
+import { readProjectGrants } from '../plugins/plugin-project-scopes'
 import { dirname } from 'node:path'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
@@ -56,6 +57,16 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     profileDirectory: dirname(store.getDataFile()),
     workflows: pluginWorkflowPorts(runtime),
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
+    projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
+    projectCatalog: async () => ({
+      projects: store.getProjects(),
+      groups: store.getProjectGroups(),
+      folders: store.getFolderWorkspaces(),
+      worktrees: await runtime.listPluginWorkspaceIdentities(),
+      repos: runtime
+        .listRepos()
+        .map(({ id, projectGroupId }) => ({ id, projectGroupId: projectGroupId ?? null }))
+    }),
     resolveSession: (project, runId, sessionId) =>
       requireWorkstreamService(runtime).resolveHistorySession(project, runId, sessionId),
     pipelineHistory: (project) => requireWorkstreamService(runtime).pipelineHistory(project),

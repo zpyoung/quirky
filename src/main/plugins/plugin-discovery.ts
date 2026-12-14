@@ -69,6 +69,7 @@ export type ValidDiscoveredPlugin = {
   dataNamespace?: string
   tracking?: TrackingRecord
   projectId?: string
+  projectScopes?: string[]
   failedRevision?: string
   reloadError?: string
   marker?: boolean
@@ -290,6 +291,7 @@ type DiscoveryOptions = {
   devPluginPaths: readonly string[]
   hostVersion: string
   projectId?: string
+  projectGrants?: Record<string, string[]>
   development?: PluginDevelopmentState
   previous?: readonly DiscoveredPlugin[]
 }
