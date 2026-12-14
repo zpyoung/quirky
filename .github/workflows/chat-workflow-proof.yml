@@ -46,7 +46,7 @@ jobs:
             test -n "$RUN" && test -n "$SOURCE"
             if [[ "$SOURCE" != "$BASE" ]]; then
               gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...$BASE" \
-                --jq '.status == "ahead" and (.files | length < 300) and all(.files[]; (.filename | startswith(".github/workflows/") or startswith("tests/") or startswith("docs/") or . == "config/ui-scoreboard.json"))' | grep -qx true
+                --jq '.status == "ahead" and (.files | length < 300) and all(.files[]; (.filename | startswith(".github/workflows/") or startswith("tests/") or startswith("plugins/") or startswith("docs/") or . == "config/ui-scoreboard.json"))' | grep -qx true
             fi
           fi
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
