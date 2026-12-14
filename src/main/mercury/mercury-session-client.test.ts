@@ -35,7 +35,10 @@ type Rig = {
   root: string
 }
 
-async function rig(prepare?: (fake: FakeMercuryNativeGateway) => void): Promise<Rig> {
+async function rig(
+  prepare?: (fake: FakeMercuryNativeGateway) => void,
+  grant?: MercuryPolicyGrant
+): Promise<Rig> {
   const fake = await new FakeMercuryNativeGateway().listen()
   prepare?.(fake)
   const root = await mkdtemp(join(tmpdir(), 'mercury-sessions-'))
@@ -44,6 +47,7 @@ async function rig(prepare?: (fake: FakeMercuryNativeGateway) => void): Promise<
   const client = new MercurySessionClient({
     ref: REF,
     store,
+    ...(grant ? { grant } : {}),
     acquire: async () => {
       const lease = fake.lease()
       leases.push(lease)
@@ -456,9 +460,21 @@ describe('sessions, submissions and receipts', () => {
 
 describe('prompt refresh after an owner change', () => {
   // a resumed session keeps the tool owners its prompt froze, and a new owner names the bridge anew
-  it('refreshes a recorded session once on a restarted owner before its next turn, and never on the same one', async () => {
-    const r = await rig()
-    r.fake.onSubmit = ({ session, admission }) => r.fake.complete(session, admission, 'Done.')
+  const BRIDGED: MercuryPolicyGrant = {
+    policyId: 'quirky-avatar',
+    revision: 1,
+    actor: 'quirky-host',
+    role: 'avatar',
+    tools: [
+      { name: 'quirky_bot_get', source: 'mcp:profile', schemaDigest: `sha256:${'a'.repeat(64)}` }
+    ]
+  }
+  const finishing = (fake: FakeMercuryNativeGateway) => {
+    fake.onSubmit = ({ session, admission }) => fake.complete(session, admission, 'Done.')
+  }
+
+  it('refreshes a recorded session with MCP tools once on a restarted owner before new work, and never on the same one', async () => {
+    const r = await rig(finishing, BRIDGED)
     const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
     await chat.submit('First.')
     await until(() => chat.admissions()[0]?.state === 'terminal', 'the first turn')
@@ -477,9 +493,32 @@ describe('prompt refresh after an owner change', () => {
     expect(r.fake.onlySession().contextRefreshes).toBe(1)
   })
 
-  it('refuses a turn on a restarted owner that cannot refresh, rather than sending it without its tools', async () => {
-    const r = await rig()
-    r.fake.onSubmit = ({ session, admission }) => r.fake.complete(session, admission, 'Done.')
+  it('never refreshes a session bound no MCP tools', async () => {
+    const r = await rig(finishing)
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('First.')
+    await until(() => chat.admissions()[0]?.state === 'terminal', 'the first turn')
+    await restartOwner(r)
+    await chat.submit('Second.')
+    expect(r.fake.methods('session.context.refresh')).toHaveLength(0)
+  })
+
+  it('answers a repeated submission from its record after a restart, before any refresh', async () => {
+    const r = await rig(finishing, BRIDGED)
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    const first = await chat.submit('First.', { submissionId: 'quirky-submit-once' })
+    await until(() => chat.admissions()[0]?.state === 'terminal', 'the first turn')
+    r.fake.discoverOverride = (methods) =>
+      methods.filter((method) => method !== 'session.context.refresh')
+    await restartOwner(r)
+    const again = await chat.submit('First.', { submissionId: 'quirky-submit-once' })
+    expect(again).toMatchObject({ state: 'admitted', submissionId: first.submissionId })
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+    expect(r.fake.methods('session.context.refresh')).toHaveLength(0)
+  })
+
+  it('refuses new work on a restarted owner that cannot refresh, rather than sending it without its tools', async () => {
+    const r = await rig(finishing, BRIDGED)
     const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
     await chat.submit('First.')
     await until(() => chat.admissions()[0]?.state === 'terminal', 'the first turn')
@@ -488,6 +527,7 @@ describe('prompt refresh after an owner change', () => {
     await restartOwner(r)
     await expect(chat.submit('Second.')).rejects.toBeInstanceOf(MercuryChatUnavailableError)
     expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+    expect(chat.admissions()).toHaveLength(1)
   })
 })
 

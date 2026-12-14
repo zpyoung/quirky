@@ -108,6 +108,8 @@ export class MercuryChat {
       attached: () => this.requireAttached(),
       attachedOn: (live) => this.attachedOn === live.token && this.host.current() === live,
       sessionId: () => this.requireSessionId(),
+      beforeNewWork: (live) =>
+        this.contextRefresh.beforeNewWork(live, this.requireSessionId(), this.policy),
       save: () => this.save(),
       showUnconfirmed: (admission) => this.showUnconfirmed(admission),
       noteCancelRequested: (admissionId) => this.projection?.noteCancelRequested(admissionId),
@@ -238,8 +240,6 @@ export class MercuryChat {
     options: { queue?: boolean; submissionId?: string; spend?: MercurySubmissionSpend } = {}
   ): Promise<MercurySubmitOutcome> {
     await this.grants.settled()
-    await this.attach()
-    await this.contextRefresh.beforeTurn(await this.host.live(), this.requireSessionId())
     return this.submissions.submit(text, options)
   }
 
@@ -330,10 +330,7 @@ export class MercuryChat {
       }
       this.availability = { state: 'attached' }
       await this.submissions.reconcile(live, snapshot)
-      const idle =
-        this.record.prompts.length === 0 &&
-        this.record.admissions.every((a) => a.state === 'terminal')
-      await this.contextRefresh.whenIdle(live, sessionId, idle)
+      await this.contextRefresh.whenIdle(live, sessionId, this.record, this.policy)
     } catch (error) {
       this.backlog = null
       // only the owner's own refusal makes the chat unavailable; a lost connection reattaches
