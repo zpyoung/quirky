@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { toolRequest, toolResult, toolCatalog } from '../../shared/plugins/plugin-tools'
 import { projectScope } from '../../shared/plugins/project-catalog'
 import type { CommandHandler, HandlerContext } from '../dispatch'
