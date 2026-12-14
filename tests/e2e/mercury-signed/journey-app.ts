@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { z } from 'zod'
 import {
   _electron,
   type ElectronApplication,
@@ -477,11 +478,17 @@ export async function openBotSettings(page: Page, name: string): Promise<Locator
 }
 
 /**
- * Moves a bot to Mercury through its settings, as you would, and connects its profile with the
- * fixture key and accepted API charges. It can't take work you didn't send until
- * allowBotUnattended.
+ * Moves a bot to Mercury through its settings, as you would, connects its profile with the fixture
+ * key and accepted API charges, and lets it run work you didn't send once the host has seen its
+ * own owner meter its calls. The proof comes from the owner's verified connection that its
+ * memory and skills panel opens, never from a model call, so moving it reaches no provider.
  */
-export async function putBotOnMercury(page: Page, name: string): Promise<Locator> {
+export async function putBotOnMercury(
+  page: Page,
+  provider: JourneyMessagesProvider,
+  name: string
+): Promise<Locator> {
+  const calls = provider.requests.length
   const settings = await openBotSettings(page, name)
   const profile = settings.getByTestId('mercury-profile-bot')
   await chooseMercuryEngine(
@@ -490,28 +497,34 @@ export async function putBotOnMercury(page: Page, name: string): Promise<Locator
     `Run ${name} on Mercury?`
   )
   await connectProfile(profile)
+  const botId = await botNamed(page, name)
+  await expect
+    .poll(() => botSpendMode(page, botId), {
+      timeout: 90_000,
+      message: `${name}'s own owner showed it meters its calls`
+    })
+    .toBe('hard')
+  expect(provider.requests.length, `moving ${name} to Mercury called no model`).toBe(calls)
+  const unattended = profile.getByRole('switch', { name: 'Allow work you didn’t send' })
+  await unattended.scrollIntoViewIfNeeded()
+  // the settings summary refreshes every few seconds
+  await expect(unattended).toBeEnabled({ timeout: 30_000 })
+  await switchOn(profile, 'Allow work you didn’t send')
   return profile
 }
 
-/**
- * Lets a running bot on Mercury take work you didn't send. Quirky allows that only once it has
- * seen this owner name the work behind its calls, so you first send the bot one turn, then turn
- * the switch on as soon as its settings offer it.
- */
-export async function allowBotUnattended(
-  page: Page,
-  provider: JourneyMessagesProvider,
-  name: string,
-  scenario: string
-): Promise<void> {
-  await sayToBot(page, provider, name, scenario, 'Hello, are you there?', 0)
-  const profile = (await openBotSettings(page, name)).getByTestId('mercury-profile-bot')
-  const unattended = profile.getByRole('switch', { name: 'Allow work you didn’t send' })
-  await unattended.scrollIntoViewIfNeeded()
-  await expect(unattended, 'its owner named the calls of the turn you sent').toBeEnabled({
-    timeout: 60_000
-  })
-  await switchOn(profile, 'Allow work you didn’t send')
+/** How the host's spending record meters one bot's own Mercury profile. */
+async function botSpendMode(page: Page, botId: string): Promise<unknown> {
+  const listed = z
+    .object({
+      profiles: z.array(z.looseObject({ botId: z.string().nullable(), profileKey: z.string() }))
+    })
+    .parse(await call(page, 'mercuryProfiles.list', {}))
+  const key = listed.profiles.find((profile) => profile.botId === botId)?.profileKey
+  const summary = z
+    .object({ profiles: z.array(z.looseObject({ profileKey: z.string(), mode: z.string() })) })
+    .parse(await call(page, 'mercurySpend.summary', {}))
+  return summary.profiles.find((profile) => profile.profileKey === key)?.mode ?? null
 }
 
 /** Quits the packaged app and opens it again on the same profile, as reopening it would. */

@@ -5,6 +5,7 @@
 import type { MercuryOwnerLease } from '../mercury/mercury-owner-lease'
 import { MercuryNativeConnection } from '../mercury/mercury-native-connection'
 import type { MercuryOwnerOffers } from '../mercury/mercury-owner-offers'
+import type { MercuryOwnerSpendMode } from '../mercury/mercury-owner-spend-mode'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 
 export type MercuryLearningOwner = {
@@ -22,10 +23,16 @@ export type MercuryLearningOwners = {
   use<T>(ref: MercuryProfileRef, run: (owner: MercuryLearningOwner) => Promise<T>): Promise<T>
 }
 
+/**
+ * Owners for the learning controls. Each connection is the same authenticated, qualified one a
+ * session uses, so once it opens on a lease still serving, the spend mode it verified is reported
+ * to `onSpendMode` as a session's would be; a failed or stale open reports nothing.
+ */
 export function nativeLearningOwners(
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>,
   open: (lease: MercuryOwnerLease) => Promise<MercuryNativeConnection> = (lease) =>
-    MercuryNativeConnection.open(lease)
+    MercuryNativeConnection.open(lease),
+  onSpendMode?: (ref: MercuryProfileRef, mode: MercuryOwnerSpendMode) => void
 ): MercuryLearningOwners {
   return {
     async use(ref, run) {
@@ -33,6 +40,9 @@ export function nativeLearningOwners(
       const release = lease.hold('mercury learning controls')
       try {
         const connection = await open(lease)
+        if (!lease.retired) {
+          onSpendMode?.(ref, connection.spendMode)
+        }
         try {
           return await run({
             offers: connection.offers,

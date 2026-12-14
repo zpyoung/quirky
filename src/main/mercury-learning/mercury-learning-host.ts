@@ -8,7 +8,10 @@ import type { MercuryProfileTarget } from '../../shared/mercury-profiles'
 import { getMercuryRuntimeManager } from '../mercury/mercury-managed-runtime'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 import { getMercuryProfiles } from '../mercury/mercury-profiles-host'
-import { revokeMercuryProfileGrants } from '../mercury/mercury-session-service'
+import {
+  noteMercuryOwnerSpendMode,
+  revokeMercuryProfileGrants
+} from '../mercury/mercury-session-service'
 import { mercurySlotFor } from '../mercury-supervisor/mercury-supervisor-startup'
 import { nativeLearningOwners } from './mercury-learning-owners'
 import { mercuryLearningSettings } from './mercury-learning-settings'
@@ -37,7 +40,11 @@ export function getMercuryLearning(dataDirectory: string): MercuryLearning | nul
     return learning.built
   }
   const mercuryRoot = join(dataDirectory, 'mercury')
-  const owners = nativeLearningOwners((ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref))
+  const owners = nativeLearningOwners(
+    (ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref),
+    undefined,
+    noteMercuryOwnerSpendMode
+  )
   const memory = new MercuryMemoryService({
     owners,
     settings: mercuryLearningSettings(mercuryRoot),

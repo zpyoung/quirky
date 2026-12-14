@@ -13,7 +13,6 @@ import {
 } from '../../../src/shared/mercury-learning'
 import {
   answerOnPhone,
-  allowBotUnattended,
   botNamed,
   botsListed,
   changes,
@@ -251,8 +250,7 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
 
     await test.step('runs the triage bot on Mercury on a schedule you confirmed, unattended', async () => {
       const botId = await botNamed(page, 'Triage')
-      await putBotOnMercury(page, 'Triage')
-      await allowBotUnattended(page, provider, 'Triage', TRIAGE_RUN)
+      await putBotOnMercury(page, provider, 'Triage')
 
       // the next run falls a few minutes out, so it is a real occurrence of the confirmed schedule
       const due = new Date(Date.now() + 4 * 60_000)
