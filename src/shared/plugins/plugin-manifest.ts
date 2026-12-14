@@ -368,6 +368,10 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   for (const s of manifest.contributes.slots ?? []) {
     if (
       slotIds.has(s.id) ||
+      (s.panel !== undefined &&
+        (manifest.requires?.['panels.slots'] !== 1 ||
+          !panelCommands?.some((c) => c.access === 'projects') ||
+          !manifest.contributes.panels.some((p) => p.id === s.panel && p.location === 'main'))) ||
       manifest.requires?.['ui.slots'] !== 1 ||
       manifest.requires.commands !== 1 ||
       !commands.some((c) => c.id === s.command) ||

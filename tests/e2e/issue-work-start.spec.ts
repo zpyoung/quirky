@@ -3,7 +3,7 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
-import { prepareIssueArchive } from './helpers/issues-pilot'
+import { captureIssuePanel, prepareIssueArchive } from './helpers/issues-pilot'
 import { pilotVersion } from './helpers/run-history-pilot'
 import { test, expect } from './helpers/quirky-app'
 
@@ -220,4 +220,62 @@ test('an owner cancels a plan and reconciles one Pipeline launch from the second
   } finally {
     await cdp.detach()
   }
+})
+
+test.describe('workspace selection', () => {
+  test.use({
+    quirkyAppExtraEnv: {
+      QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
+        [tracker]: ['folder:archive', 'folder:reserve'],
+        [pipelines]: ['folder:archive']
+      })
+    }
+  })
+
+  test('opens scoped panel actions at the requested folder and its settings', async ({
+    quirkyPage: page
+  }) => {
+    test.setTimeout(120000)
+    await page.evaluate(async (pluginKey) => {
+      const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+      if (!plugin?.consentFingerprint) {
+        throw new Error('Missing tracker')
+      }
+      await window.api.plugins.consent({
+        pluginKey,
+        reviewedFingerprint: plugin.consentFingerprint,
+        decision: 'approve'
+      })
+    }, tracker)
+    const status = page.locator('button[title="Issues · Issues"]')
+    await expect(status).toHaveCount(0)
+    await page.evaluate(() => window.__store!.getState().setActiveFolderWorkspace('archive'))
+    await expect(status).toBeVisible({ timeout: 15000 })
+    await status.dispatchEvent('click')
+    const frame = page.frameLocator('iframe[title="Issues"]')
+    const scope = frame.getByLabel('Project or folder', { exact: true })
+    await expect(scope).toHaveValue('folder:archive', { timeout: 15000 })
+    await expect(scope.locator('option[value="folder:reserve"]')).toHaveCount(1)
+    await expect(frame.getByRole('button', { name: /ARC-41.*Review the archive/ })).toBeVisible()
+    await page.evaluate(() => {
+      const store = window.__store!.getState()
+      store.openSettingsTarget({ pane: 'plugins', repoId: null })
+      store.openSettingsPage()
+    })
+    await page.getByRole('tab', { name: /^Installed/ }).click()
+    await page
+      .locator('[data-plugin-key="quirky.issues"]')
+      .getByRole('button', { name: 'Issues', exact: true })
+      .click()
+    await expect(frame.getByRole('heading', { name: 'Project settings' })).toBeVisible({
+      timeout: 15000
+    })
+    await expect(frame.getByLabel('Issue prefix')).toHaveValue('ARC')
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await captureIssuePanel(page, cdp, 'issues-slot-settings')
+    } finally {
+      await cdp.detach()
+    }
+  })
 })

@@ -106,7 +106,14 @@ function NativeSlots({
           'panelId' in result &&
           typeof result.panelId === 'string'
         ) {
-          openPluginPanelFromHost(plugin.pluginKey, result.panelId)
+          if (slot.panel && slot.panel !== result.panelId) {
+            throw new Error('Plugin returned an unexpected panel')
+          }
+          openPluginPanelFromHost(
+            plugin.pluginKey,
+            result.panelId,
+            slot.panel ? { slotId: slot.id, projectKey: approvedKey } : undefined
+          )
         }
       } catch {
         toast.error(translate('auto.components.settings.PluginSettingsRow.error', 'Error'), {

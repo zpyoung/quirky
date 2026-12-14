@@ -37,3 +37,13 @@ it('discards late navigation after a tab closes or fails to load', () => {
   expect(send).not.toHaveBeenCalled()
   reload()
 })
+
+it('never restores a selected folder into a replacement generation', () => {
+  const send = vi.fn()
+  navigatePluginPanel(current, { slotId: 'notebook.file', projectKey: 'folder:a' })
+  const close = attachPanelNavigation({ ...current, generation: 'new' }, send)
+  expect(send).not.toHaveBeenCalled()
+  navigatePluginPanel({ ...current, generation: 'new' }, { slotId: 'notebook.settings' })
+  expect(send.mock.calls).toEqual([[{ slotId: 'notebook.settings' }]])
+  close()
+})

@@ -40,7 +40,8 @@ export const nativeSlot = z.strictObject({
   when: z.enum(['always', 'workspace', 'folder', 'worktree']),
   title: slotTitle,
   translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
-  command: pluginCommandIdSchema
+  command: pluginCommandIdSchema,
+  panel: pluginIdSchema.optional()
 })
 
 const remoteCommand = z.strictObject({
@@ -87,6 +88,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['toolSource', 1],
   ['panels.project', 1],
   ['panels.shortcuts', 1],
+  ['panels.slots', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],
