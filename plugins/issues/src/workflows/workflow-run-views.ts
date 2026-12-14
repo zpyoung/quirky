@@ -70,6 +70,7 @@ export type RunListFilter = {
   states?: WorkflowRunState[]
   workflowUid?: string
   issueUid?: string
+  beforeRunId?: string
   limit?: number
 }
 
@@ -214,6 +215,10 @@ export function listRunSummaries(db: DatabaseSync, filter: RunListFilter): Workf
          AND (? IS NULL OR state IN (SELECT value FROM json_each(?)))
          AND (? IS NULL OR workflow_uid = ?)
          AND (? IS NULL OR issue_uid = ?)
+         AND (? IS NULL OR (created_at,rowid) < (
+           SELECT created_at,rowid FROM workflow_runs WHERE id=?
+           AND project_key IN (SELECT value FROM json_each(?))
+         ))
        ORDER BY created_at DESC, rowid DESC LIMIT ?`
     )
     .all(
@@ -224,6 +229,9 @@ export function listRunSummaries(db: DatabaseSync, filter: RunListFilter): Workf
       filter.workflowUid ?? null,
       filter.issueUid ?? null,
       filter.issueUid ?? null,
+      filter.beforeRunId ?? null,
+      filter.beforeRunId ?? null,
+      JSON.stringify(filter.projectKeys),
       filter.limit ?? 200
     )
   return rows.map((row) => summaryOf(db, runFromRow(row)))

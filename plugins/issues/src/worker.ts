@@ -161,7 +161,9 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       return {
         ok: true,
         value:
-          id === 'inbox' ? inbox(store.connection(), key, input) : notices(store.connection(), key)
+          id === 'inbox'
+            ? inbox(store.connection(), key, input)
+            : notices(store.connection(), key, input)
       }
     }
     if (starts.includes(id) || (tool && id === 'start.options')) {

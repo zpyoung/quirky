@@ -7,6 +7,7 @@ import {
   form,
   field,
   primary,
+  pageControls,
   heading,
   note,
   title,
@@ -37,7 +38,9 @@ steps:
 const article = (...children) => element('article', {}, ...children)
 const actions = (...children) => group('actions', ...children)
 const changes = (items) =>
-  items.map((item) => article(meta(time(item.at), item.issueId, item.stepId), item.summary))
+  items.map((item) =>
+    article(meta(time(item.at), item.issueId, item.stepId), element('div', {}, item.summary))
+  )
 
 async function hostControls({ call, save }) {
   const { paused, hostMaxActive, activeOnHost, heldByPause, version } =
@@ -278,37 +281,55 @@ export async function rule(ctx) {
   return [...body, output]
 }
 
-export async function runs({ call, go }) {
+export async function runs({ call, go }, history) {
+  const refresh = () => go('Runs')
   const [data, notices] = await Promise.all([
-    call('workflow.runs.list', { limit: 25 }),
-    call('notices')
+    call('workflow.runs.list', {
+      limit: 25,
+      beforeRunId: history.runs.at(-1),
+      beforeEventId: history.events.at(-1)
+    }),
+    call('notices', { before: history.notices.at(-1) })
   ])
   return [
     title(t('Automation history')),
-    ...(notices.length
+    ...(notices.items.length || history.notices.length
       ? [
-          details(
-            t('Notifications'),
-            notices.map((event) =>
+          element(
+            'details',
+            { open: history.notices.length > 0 },
+            element('summary', {}, t('Notifications')),
+            notices.items.map((event) =>
               article(meta(time(event.created), event.kind), code(JSON.parse(event.payload)))
-            )
+            ),
+            pageControls(history.notices, notices.before, refresh)
           )
         ]
       : []),
-    ...data.runs.map((run) =>
-      article(
-        group(
-          'bar',
-          button(`${run.workflowName} · ${run.issueId}`, () => go('Run', run.id)),
-          meta(words(run.state), time(run.updatedAt))
-        ),
-        run.issueTitle,
-        run.stateReason && note(run.stateReason)
-      )
+    element(
+      'section',
+      { 'aria-label': t('Runs') },
+      data.runs.map((run) =>
+        article(
+          group(
+            'bar',
+            button(`${run.workflowName} · ${run.issueId}`, () => go('Run', run.id)),
+            meta(words(run.state), time(run.updatedAt))
+          ),
+          run.issueTitle,
+          run.stateReason && note(run.stateReason)
+        )
+      ),
+      !data.runs.length && empty(t('No workflow runs yet.')),
+      pageControls(history.runs, data.beforeRunId, refresh)
     ),
-    ...(!data.runs.length ? [empty(t('No workflow runs yet.'))] : []),
-    heading(t('Recent events')),
-    ...changes(data.recent)
+    element(
+      'section',
+      { 'aria-label': t('Recent events') },
+      heading(t('Recent events')),
+      changes(data.recent),
+      pageControls(history.events, data.beforeEventId, refresh)
+    )
   ]
 }
 

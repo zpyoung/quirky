@@ -1,3 +1,4 @@
+import { matchesWorkstream, workstreamReference } from './workflow-workstreams'
 import { IssuesError } from '../issues-error'
 import { isIssueClosed, type IssueActor } from '../issue-types'
 import type { PinnedPlan, StepResource, WorkflowOrigin } from './workflow-run-types'
@@ -135,12 +136,13 @@ function claimForLaunch(
   }
   const worktreeId = 'worktreeId' in resource ? resource.worktreeId : null
   const pipeline = plan.action === 'worktree_run' && !('worktreeId' in resource)
+  const workstream = plan.action === 'new_workstream' || plan.action === 'feed_workstream'
   const branch = step.launchIntent?.branchName ?? null
   const worker: IssueActor = {
     kind: 'agent',
     tool: plan.orchestratorAgent ?? plan.botId ?? 'workflow',
     model: plan.orchestratorModel,
-    session: pipeline ? {} : { agentSessionId: resourceId(resource) },
+    session: pipeline || workstream ? {} : { agentSessionId: resourceId(resource) },
     ...(worktreeId ? { worktreeId } : {}),
     ...(branch ? { branch } : {})
   }
@@ -152,6 +154,12 @@ function claimForLaunch(
       kind: 'external',
       provider: 'quirky.pipelines',
       reference: JSON.stringify(reference)
+    })
+  } else if (workstream) {
+    putLinkRow(scope, issue.uid, {
+      kind: 'external',
+      provider: 'quirky.workstreams',
+      reference: workstreamReference(resource)
     })
   } else if (worktreeId) {
     putLinkRow(scope, issue.uid, {
@@ -299,10 +307,17 @@ export async function reconcileAndLaunch(
     attempt: step.attempt,
     lineage: runOrigin(db, run, stepId).lineage
   }
-  const settle = async (call: () => Promise<LaunchResult>): Promise<void> => {
+  const settle = async (
+    call: () => Promise<LaunchResult>,
+    previous?: StepResource
+  ): Promise<void> => {
     let result: LaunchResult
     try {
       result = await call()
+      if (result.status === 'started' && !matchesWorkstream(plan, result.resource, previous)) {
+        markReconciling(ctx, run, step, 'Workstream receipt does not match the approved action')
+        return
+      }
     } catch (error) {
       markReconciling(ctx, run, step, errorText(error))
       return
@@ -314,6 +329,15 @@ export async function reconcileAndLaunch(
     }
   }
   const found = await findWork(launcher, stepKey)
+  if (
+    'resource' in found &&
+    (!matchesWorkstream(plan, found.resource) ||
+      (found.attempt !== step.attempt &&
+        !(found.state === 'ended' && found.attempt < step.attempt)))
+  ) {
+    markReconciling(ctx, run, step, 'Work receipt does not match the approved action and attempt')
+    return
+  }
   switch (found.state) {
     case 'none':
       if (runHasEnded(ctx, runId)) {
@@ -323,7 +347,7 @@ export async function reconcileAndLaunch(
       await settle(() => launcher.launch(plan, origin, issue, launchIntent))
       return
     case 'incomplete':
-      await settle(() => launcher.resume(found.resource, plan, origin))
+      await settle(() => launcher.resume(found.resource, plan, origin), found.resource)
       return
     case 'live':
       acknowledge(ctx, run, step, found.resource)

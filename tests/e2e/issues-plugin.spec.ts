@@ -191,3 +191,80 @@ test('routes the workspace shortcuts to the enabled tracker and preserves an uns
   expect(await press('y')).toBe(false)
   expect(await press('n')).toBe(false)
 })
+
+test.describe('imported automation', () => {
+  test.use({
+    profileSetup: {
+      prepare: async (directory) => {
+        if (present) {
+          await prepareIssueArchive(directory, 'automation')
+        }
+      }
+    }
+  })
+  test('pages imported runs and events independently after removing the source', async ({
+    quirkyPage: page,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(120000)
+    const base = await mkdtemp(join(tmpdir(), 'issue-runs-'))
+    registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+    await linkPilot(page, (await buildIssuePilot(base)).root)
+    await page.evaluate(async (pluginKey) => {
+      const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+      if (!plugin?.consentFingerprint) {
+        throw new Error('Missing tracker fixture')
+      }
+      await window.api.plugins.consent({
+        pluginKey,
+        reviewedFingerprint: plugin.consentFingerprint,
+        decision: 'approve'
+      })
+      window.__store!.getState().openModal('worktree-palette')
+    }, key)
+    const palette = page.getByRole('dialog').filter({
+      has: page.getByRole('heading', { name: 'Jump to...' })
+    })
+    await palette.getByRole('combobox').fill('Open Issues')
+    await palette
+      .locator('[data-value="quick-action:plugin-panel:plugin:quirky.issues/tracker"]')
+      .click()
+    const frame = page.frameLocator('iframe[title="Issues"]')
+    const press = async (name: string, region?: string) => {
+      const scope = region ? frame.getByRole('region', { name: region, exact: true }) : frame
+      const control = scope.getByRole('button', { name, exact: true })
+      await expect(control).toBeVisible({ timeout: 20000 })
+      await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
+      await control.dispatchEvent('click')
+    }
+    const event = (n: number) => frame.getByText(`Archived event ${n}`, { exact: true })
+    const run = (n: number) =>
+      frame.getByRole('button', { name: `Annotate a new bug · ARC-${n}`, exact: true })
+    await press('Runs')
+    await expect(run(26)).toBeVisible()
+    await expect(run(1)).toHaveCount(0)
+    await press('Older', 'Runs')
+    await expect(run(1)).toBeVisible()
+    await expect(event(26)).toBeVisible()
+    await press('Older', 'Recent events')
+    await expect(event(1)).toBeVisible()
+    await expect(event(26)).toHaveCount(0)
+    await press('Annotate a new bug · ARC-1')
+    await expect(frame.getByRole('heading', { name: 'Events', exact: true })).toBeVisible()
+    await expect(event(1)).toBeVisible()
+    await press('Back to history')
+    await expect(run(1)).toBeVisible()
+    await expect(event(1)).toBeVisible()
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await captureIssuePanel(page, cdp, 'issues-automation-history')
+    } finally {
+      await cdp.detach()
+    }
+    await press('Newer', 'Runs')
+    await expect(run(26)).toBeVisible()
+    await expect(event(1)).toBeVisible()
+    await press('Newer', 'Recent events')
+    await expect(event(26)).toBeVisible()
+  })
+})
