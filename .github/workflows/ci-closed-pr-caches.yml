@@ -50,6 +50,7 @@ jobs:
               ['mercury-runtime-release', 'mercury-runtime-release.yml'],
               ['mercury-real-owner', 'mercury-real-owner.yml'],
               ['mercury-real-owner-rebuild', 'mercury-real-owner-rebuild.yml'],
+              ['mercury-signed-install', 'mercury-signed-install.yml'],
               ['mercury-sessions', 'mercury-sessions.yml'],
               ['mercury-profiles', 'mercury-profiles.yml'],
               ['mercury-tools', 'mercury-tools.yml']
