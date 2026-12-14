@@ -6,16 +6,11 @@ import type { ChatInput, ChatTransition } from './chat.js'
 export declare function preparePlugin(
   plugin: Plugin,
   commands: readonly string[],
-  events?: readonly ('agent.session.completed' | 'pipeline.run.changed')[],
+  events?: readonly 'agent.session.completed'[],
   workflows?: readonly string[]
 ): Promise<{
   (id: string, context: Context, input?: unknown): Promise<unknown>
   transition(id: string, input: ChatInput): Promise<ChatTransition>
-  emit(
-    event: 'pipeline.run.changed',
-    context: Publisher,
-    payload: { runId: string; revision: string }
-  ): Promise<void>
   emit(
     event: 'agent.session.completed',
     context: Publisher & Pick<Context, 'records' | 'jobs'>,

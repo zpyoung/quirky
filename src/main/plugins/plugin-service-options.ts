@@ -7,10 +7,7 @@ import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
 import type { ProjectIdentities } from './plugin-project-scopes'
-import type { RunSessionTarget } from '../../shared/plugins/plugin-host-api'
 import type { WorkflowPorts } from './plugin-workflows'
-import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
-import type { CurrentRun } from './plugin-pipeline-runs'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import type { PluginLinkHostHooks } from './plugin-host-service-bindings'
 import type { KeybindingOverrides } from '../../shared/keybindings'
@@ -42,14 +39,6 @@ export type PluginServiceOptions = {
   executionSnapshots?: ExecutionSnapshotsPort
   agentUsage?: AgentUsagePort
   subscribeToPullRequests?: SubscribeToPullRequests
-  subscribeToRuns?: (listener: (id: string) => void) => () => void
-  resolveSession?: (
-    project: string,
-    runId: string,
-    sessionId: string
-  ) => Promise<RunSessionTarget | null>
-  pipelineHistory?: (projectId: string) => { runs: HistoryRun[]; degraded: boolean }
-  currentRuns?: (projectId: string) => CurrentRun[]
   isPluginSystemEnabled: () => boolean
   getDisabledPlugins: () => string[]
   getPluginConsents: () => Record<string, string>

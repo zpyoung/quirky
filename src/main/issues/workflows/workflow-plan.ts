@@ -1,12 +1,10 @@
 import type Database from '../../sqlite/sync-database'
 import {
   oneOffPipelineBlock,
-  oneOffPipelineBlockReason
-} from '../../../shared/fork-workstreams/one-off-run'
-import type {
-  PipelineDefinition,
-  PipelineLibraryEntry
-} from '../../../shared/fork-workstreams/workstream-pipeline-types'
+  oneOffPipelineBlockReason,
+  type WorkflowPipelineDefinition as PipelineDefinition,
+  type WorkflowPipelineLibraryEntry as PipelineLibraryEntry
+} from '../../../shared/issues/workflows/workflow-pipeline-selection'
 import { IssuesError } from '../../../shared/issues/issues-error'
 import type { IssueRecord } from '../../../shared/issues/issue-types'
 import type {

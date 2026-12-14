@@ -1,7 +1,7 @@
 import type {
-  PipelineDefinition,
-  PipelineLibraryEntry
-} from '../../../shared/fork-workstreams/workstream-pipeline-types'
+  WorkflowPipelineDefinition as PipelineDefinition,
+  WorkflowPipelineLibraryEntry as PipelineLibraryEntry
+} from '../../../shared/issues/workflows/workflow-pipeline-selection'
 import type { IssueActor, IssueRecord } from '../../../shared/issues/issue-types'
 import type {
   ContinuingWork,

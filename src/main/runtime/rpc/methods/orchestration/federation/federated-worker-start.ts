@@ -43,12 +43,7 @@ import {
 } from '../worker/worker-worktree-creation'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host'
-import {
-  assertOneOffWorkerStartAllowedResolving,
-  type OneOffWorkerStartTarget
-} from '../../../workstream-boundary-gate'
 
-const remoteWorktreeShow = z.object({ worktree: z.object({ id: z.string() }) })
 const remoteRepoShow = z.object({ repo: z.object({ id: z.string() }) })
 
 /**
@@ -165,41 +160,6 @@ export async function startFederatedWorker(args: {
   const runId = typeof args.runId === 'function' ? args.runId() : args.runId
   const runWorkstream = getWorkstreamWorkerHooks().workstreamForRun(runId)
   const workstreamHostId = toRuntimeExecutionHostId(server.environmentId)
-  if (runWorkstream) {
-    await assertOneOffWorkerStartAllowedResolving(
-      runtime,
-      runWorkstream.workstreamId,
-      async (): Promise<OneOffWorkerStartTarget> => {
-        if (createsWorktree) {
-          return { kind: 'creates-worktree' }
-        }
-        // the selector may be id:, identity: or path:, so ask the host which worktree it names
-        const shown = await runtime
-          .callOrchestrationWorkerServer(
-            server.environmentId,
-            'worktree.show',
-            { worktree },
-            budgets.preflightTimeoutMs,
-            undefined,
-            pairingFence
-          )
-          .catch(() => {
-            throw new OrchestrationError(
-              'worktree_not_found_on_server',
-              `Worktree ${worktree} was not found on the selected worker server.`
-            )
-          })
-        const parsed = remoteWorktreeShow.safeParse(shown)
-        if (!parsed.success) {
-          throw new OrchestrationError(
-            'worktree_not_found_on_server',
-            `Worktree ${worktree} was not found on the selected worker server.`
-          )
-        }
-        return { kind: 'existing', hostId: workstreamHostId, worktreeId: parsed.data.worktree.id }
-      }
-    )
-  }
   const workstream = createsWorktree ? runWorkstream : null
   const newWorktreeBranch =
     workstream && params.repo

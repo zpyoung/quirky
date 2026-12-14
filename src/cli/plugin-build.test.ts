@@ -212,7 +212,7 @@ it('resumes the built Follow-ups worker across a database reopen and observes on
   }
 })
 
-it('packs Run History with only the public SDK and forwards invalidations without run data', async () => {
+it('packs Run History with only the public SDK and queries quirky.pipelines v1 exports', async () => {
   const base = await mkdtemp(join(tmpdir(), 'quirky-history-'))
   try {
     const root = await authorProject(base, 'run-history')
@@ -225,22 +225,33 @@ it('packs Run History with only the public SDK and forwards invalidations withou
     ])
     const { preparePlugin } = await import(pathToFileURL(join(root, 'sdk', 'test.js')).href)
     const plugin = await import(pathToFileURL(join(result.path, 'worker.mjs')).href)
-    const invoke = await preparePlugin(
-      plugin.default,
-      ['history.list', 'history.get', 'history.filter', 'history.save'],
-      ['pipeline.run.changed']
-    )
+    const invoke = await preparePlugin(plugin.default, [
+      'history.list',
+      'history.get',
+      'history.changes',
+      'history.filter',
+      'history.save'
+    ])
     const requests: unknown[] = []
-    const context = { pipelines: { runs: { list: (input: unknown) => requests.push(input) } } }
-    await invoke('history.list', context, { projectId: 'other', cursor: 'next' })
-    expect(requests).toEqual([{ limit: 25, cursor: 'next' }])
-    const pushes: unknown[] = []
-    await invoke.emit(
-      'pipeline.run.changed',
-      { panels: { publish: (...args: unknown[]) => pushes.push(args) } },
-      { runId: 'r1', revision: '2' }
-    )
-    expect(pushes).toEqual([['history.invalidated', { runId: 'r1' }]])
+    const context = {
+      invocation: { kind: 'desktop', subject: 'owner', projectKeys: ['project:p1'] },
+      requests: {
+        send: async (req: unknown) => {
+          requests.push(req)
+          return { available: true, result: { runs: [], cursor: null, coverage: 'complete' } }
+        }
+      }
+    }
+    await invoke('history.list', context, { projectKey: 'project:p1', cursor: 'next' })
+    expect(requests).toEqual([
+      {
+        pluginKey: 'quirky.pipelines',
+        name: 'runs.list',
+        version: 1,
+        projectKey: 'project:p1',
+        input: { limit: 25, cursor: 'next' }
+      }
+    ])
   } finally {
     await rm(base, { recursive: true, force: true })
   }

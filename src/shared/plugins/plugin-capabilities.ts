@@ -35,7 +35,6 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'plugins:call',
   'requests:send',
   'requests:verify',
-  'pipelines:read',
   'workspace:read',
   'project:visibility',
   'terminal:send',
@@ -63,7 +62,6 @@ export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string> = {
   ...chatScopes,
   ...workflowCapabilities,
-  'pipelines:read': 'Read pipeline history, stage diagnostics and costs for the approved project',
   'workspace:read': 'Read the name, branch, and terminal list of your focused worktree',
   'project:visibility': 'Hide or show projects on this host',
   'terminal:send': 'Type text into a terminal you can see (always a specific terminal)',

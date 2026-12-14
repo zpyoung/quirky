@@ -165,19 +165,7 @@
             (session.endedAt ? ' – ' + new Date(session.endedAt).toLocaleString() : '')
         )
       )
-      const link = label('button', 'Open session')
-      link.onclick = async () => {
-        try {
-          await window.quirky.call('pipelines.runs.session', {
-            runId,
-            sessionId: session.sessionId
-          })
-        } catch {
-          link.textContent = 'Session unavailable on this client'
-          link.disabled = true
-        }
-      }
-      line.append(link)
+      line.append(label('small', 'Session ' + session.sessionId))
       item.append(line)
     }
     for (const check of stage.checks || [])
@@ -265,7 +253,7 @@
     const list = element('runs')
     list.replaceChildren()
     for (const row of visible) {
-      const button = label('button', row.workstreamId)
+      const button = label('button', row.pipelineName || row.scopeId || row.runId)
       button.append(label('small', row.status + ' · ' + new Date(row.startedAt).toLocaleString()))
       button.append(label('small', cost(row.cost) + (row.archivedAt ? ' · Archived' : '')))
       button.dataset.run = row.runId

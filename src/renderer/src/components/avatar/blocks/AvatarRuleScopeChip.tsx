@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { selectListedWorkstreams } from '@/fork-workstreams/one-off-run-selectors'
+import { selectActiveWorkstreams } from '@/fork-workstreams/workstream-selectors'
 import type { AvatarRule, RuleScope } from '../../../../../shared/avatar/avatar-types'
 
 const SPECIFICITY: Record<RuleScope['kind'], number> = {
@@ -35,7 +35,7 @@ function useScopeNames(): {
   const workstreamList = Object.values(workstreamsById ?? {})
     .filter((workstream) => workstream.archivedAt === null)
     .map((workstream) => ({ id: workstream.id, name: workstream.name }))
-  const pickableWorkstreams = selectListedWorkstreams({ workstreamsById }).map((workstream) => ({
+  const pickableWorkstreams = selectActiveWorkstreams({ workstreamsById }).map((workstream) => ({
     id: workstream.id,
     name: workstream.name
   }))

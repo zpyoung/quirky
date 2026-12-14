@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { callOneOffRun } from '@/fork-workstreams/one-off-run-client'
 import { translate } from '@/i18n/i18n'
 import { issueWorkflowsRunsCancel } from '@/runtime/runtime-issue-workflows-client'
 import { useAppStore } from '@/store'
@@ -66,7 +65,6 @@ export function WorkflowCancelRunDialog({
   onCanceled
 }: WorkflowCancelRunDialogProps): React.JSX.Element {
   const host = useWorkflowEditorTarget(targetKey)
-  const client = host?.client
   const openWorkstreamDashboard = useAppStore((state) => state.openWorkstreamDashboard)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -98,11 +96,7 @@ export function WorkflowCancelRunDialog({
   const stop = (item: ContinuingWork): void => {
     switch (item.stop.kind) {
       case 'one-off':
-        void callOneOffRun(
-          { environmentId: client?.kind === 'environment' ? client.environmentId : null },
-          'workstream.oneOffStop',
-          { workstreamId: item.stop.id }
-        ).catch((failure: unknown) => setError(workflowActionErrorText(failure)))
+        setError('One-off pipeline runs are managed by the Pipelines plugin.')
         return
       case 'bot-item':
         openBot(item.stop.id)

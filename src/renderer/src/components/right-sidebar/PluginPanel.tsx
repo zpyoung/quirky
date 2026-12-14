@@ -26,11 +26,7 @@ import type { PluginsApi } from '../../../../preload/api/plugin-host-api'
 import { normalizeSupportedUiLocale } from '../../../../shared/ui-locale'
 import { i18n, translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
-
-import { runSessionResult } from '../../../../shared/plugins/plugin-host-api'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../shared/execution-host'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
+import type { ExecutionHostId } from '../../../../shared/execution-host'
 
 type PluginPanelProps = {
   tabKey: string
@@ -119,43 +115,7 @@ export function PluginPanelSurface({
     const handler = createPanelBridgeMessageHandler({
       sessionToken,
       getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
-      callPanelAction: async (call) => {
-        const sessionLink = call.action === 'pipelines.runs.session'
-        if (
-          sessionLink &&
-          (!navigator.userActivation.isActive || document.activeElement !== iframeRef.current)
-        ) {
-          return { ok: false, code: 'unavailable', error: 'Choose a session first' }
-        }
-        const response = await (client?.panelAction ?? callPanelActionViaPreload)(call)
-        if (!response.ok || !sessionLink) {
-          return response
-        }
-        const target = runSessionResult.parse(response.value)
-        const [{ openStructuredAgentSessionProvisionalTab }, { activateWorkspaceKey }] =
-          await Promise.all([
-            import('@/lib/structured-agent-session-launch-surface'),
-            import('../fork-workstreams/workstream-context-docs')
-          ])
-        if (!active || !isTuiAgent(target.agent)) {
-          return { ok: false, code: 'unavailable', error: 'Session unavailable' }
-        }
-        const executionHostId = client?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-        const workspace =
-          'folderId' in target
-            ? folderWorkspaceKey(target.folderId)
-            : worktreeWorkspaceKey(target.worktreeId)
-        if (!activateWorkspaceKey(workspace, executionHostId)) {
-          return { ok: false, code: 'unavailable', error: 'Session unavailable' }
-        }
-        openStructuredAgentSessionProvisionalTab({
-          worktreeId: 'worktreeId' in target ? target.worktreeId : workspace,
-          executionHostId,
-          sessionId: target.sessionId,
-          agent: target.agent
-        })
-        return { ok: true, value: { opened: true } }
-      },
+      callPanelAction: (call) => (client?.panelAction ?? callPanelActionViaPreload)(call),
       openLink: client?.openLink,
       isActive: () => active,
       onPong: (pingId) => watchdog.handlePong(pingId)

@@ -1,10 +1,24 @@
-import { definePlugin } from '@quirky/plugin-sdk'
+import { definePlugin, type Context } from '@quirky/plugin-sdk'
 
 function cursor(input: unknown) {
   if (input && typeof input === 'object' && 'cursor' in input && typeof input.cursor === 'string') {
     return input.cursor
   }
   return undefined
+}
+
+function projectKey(ctx: Context, input: unknown): string {
+  const fromInput =
+    input &&
+    typeof input === 'object' &&
+    'projectKey' in input &&
+    typeof input.projectKey === 'string'
+      ? input.projectKey
+      : ctx.invocation?.projectKeys[0]
+  if (!fromInput || !ctx.invocation?.projectKeys.includes(fromInput)) {
+    throw new Error('scope_denied')
+  }
+  return fromInput
 }
 
 export default definePlugin({
@@ -48,15 +62,25 @@ export default definePlugin({
       }
       return ctx.storage.get('status')
     })
-    registry.command('history.list', (ctx, input) => {
+    registry.command('history.list', async (ctx, input) => {
+      const key = projectKey(ctx, input)
       const status = input && typeof input === 'object' && 'status' in input ? input.status : null
       const filter =
-        status === 'running' || status === 'completed' || status === 'stopped'
-          ? ({ status } as const)
-          : {}
-      return ctx.pipelines.runs.list({ limit: 25, ...filter, cursor: cursor(input) })
+        status === 'running' || status === 'completed' || status === 'stopped' ? { status } : {}
+      const res = await ctx.requests.send({
+        pluginKey: 'quirky.pipelines',
+        name: 'runs.list',
+        version: 1,
+        projectKey: key,
+        input: { limit: 25, ...filter, ...(cursor(input) ? { cursor: cursor(input) } : {}) }
+      })
+      if (!res.available) {
+        return { runs: [], cursor: null, coverage: 'degraded', unavailableReason: res.reason }
+      }
+      return res.result
     })
-    registry.command('history.get', (ctx, input) => {
+    registry.command('history.get', async (ctx, input) => {
+      const key = projectKey(ctx, input)
       if (
         !input ||
         typeof input !== 'object' ||
@@ -65,10 +89,31 @@ export default definePlugin({
       ) {
         throw new Error('Choose a run to inspect')
       }
-      return ctx.pipelines.runs.get({ runId: input.runId, cursor: cursor(input) })
+      const res = await ctx.requests.send({
+        pluginKey: 'quirky.pipelines',
+        name: 'runs.get',
+        version: 1,
+        projectKey: key,
+        input: { runId: input.runId, ...(cursor(input) ? { cursor: cursor(input) } : {}) }
+      })
+      if (!res.available) {
+        throw new Error(`Pipelines provider unavailable: ${res.reason}`)
+      }
+      return res.result
     })
-    registry.on('pipeline.run.changed', async (ctx, { runId }) => {
-      await ctx.panels.publish('history.invalidated', { runId })
+    registry.command('history.changes', async (ctx, input) => {
+      const key = projectKey(ctx, input)
+      const res = await ctx.requests.send({
+        pluginKey: 'quirky.pipelines',
+        name: 'runs.changes',
+        version: 1,
+        projectKey: key,
+        input: { limit: 50, ...(cursor(input) ? { cursor: cursor(input) } : {}) }
+      })
+      if (!res.available) {
+        return { events: [], cursor: null, unavailableReason: res.reason }
+      }
+      return res.result
     })
   }
 })

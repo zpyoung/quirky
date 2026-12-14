@@ -1,6 +1,4 @@
-import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/utils'
 
 type DashboardStat = {
   key: string
@@ -16,10 +14,7 @@ export function DashboardStatusStrip({
   todosDone,
   todosTotal,
   prCount,
-  repoCount,
-  pipelineStageLabel,
-  pipelineGateLabel,
-  pipelineStageHighlight
+  repoCount
 }: {
   needsYou: number
   working: number
@@ -27,9 +22,6 @@ export function DashboardStatusStrip({
   todosTotal: number
   prCount: number
   repoCount: number
-  pipelineStageLabel?: string | null
-  pipelineGateLabel?: string | null
-  pipelineStageHighlight?: 'warning' | 'destructive' | 'success' | null
 }): React.JSX.Element {
   const stats: DashboardStat[] = [
     {
@@ -79,32 +71,6 @@ export function DashboardStatusStrip({
           <span className="text-xs">{stat.label}</span>
         </div>
       ))}
-      {pipelineStageLabel ? (
-        <div
-          data-stat="pipeline-stage"
-          data-highlight={pipelineStageHighlight ?? undefined}
-          className={cn(
-            'col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm sm:col-span-4',
-            pipelineStageHighlight === 'warning'
-              ? 'border-status-warning-border bg-status-warning-background text-status-warning-foreground'
-              : pipelineStageHighlight === 'destructive'
-                ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                : 'border-border bg-card text-card-foreground'
-          )}
-        >
-          <span className="font-medium">{pipelineStageLabel}</span>
-          {pipelineGateLabel ? (
-            <Badge variant={pipelineStageHighlight === 'destructive' ? 'destructive' : 'outline'}>
-              {pipelineStageHighlight === 'warning' ? (
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-status-warning" />
-              ) : pipelineStageHighlight === 'success' ? (
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-status-success" />
-              ) : null}
-              {pipelineGateLabel}
-            </Badge>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   )
 }

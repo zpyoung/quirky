@@ -3,27 +3,38 @@ import { strict as assert } from 'node:assert'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import plugin from './src/worker.ts'
 
-test('projects read requests and publishes a small invalidation', async () => {
-  const invoke = await preparePlugin(
-    plugin,
-    ['history.list', 'history.get', 'history.filter', 'history.save'],
-    ['pipeline.run.changed']
-  )
-  const ctx = { pipelines: { runs: { list: (args) => args, get: (args) => args } } }
-  assert.deepEqual(await invoke('history.list', ctx, { projectId: 'untrusted' }), {
-    limit: 25,
-    cursor: undefined
+test('queries quirky.pipelines v1 exports with scoped project grants', async () => {
+  const invoke = await preparePlugin(plugin, [
+    'history.list',
+    'history.get',
+    'history.changes',
+    'history.filter',
+    'history.save'
+  ])
+  const sent = []
+  const ctx = {
+    invocation: { kind: 'desktop', subject: 'owner', projectKeys: ['project:p1'] },
+    requests: {
+      send: async (req) => {
+        sent.push(req)
+        return { available: true, result: { ok: true, name: req.name } }
+      }
+    }
+  }
+  assert.deepEqual(await invoke('history.list', ctx, { projectKey: 'project:p1', cursor: 'c1' }), {
+    ok: true,
+    name: 'runs.list'
   })
   assert.deepEqual(
-    await invoke('history.get', ctx, { runId: 'r1', cursor: 'next', projectId: 'untrusted' }),
-    { runId: 'r1', cursor: 'next' }
+    await invoke('history.get', ctx, { projectKey: 'project:p1', runId: 'r1', cursor: 'next' }),
+    { ok: true, name: 'runs.get' }
   )
-  await assert.rejects(invoke('history.get', ctx), /Choose a run/)
-  const updates = []
-  await invoke.emit(
-    'pipeline.run.changed',
-    { panels: { publish: (...args) => updates.push(args) } },
-    { runId: 'r1', revision: '2' }
-  )
-  assert.deepEqual(updates, [['history.invalidated', { runId: 'r1' }]])
+  assert.deepEqual(await invoke('history.changes', ctx, { projectKey: 'project:p1' }), {
+    ok: true,
+    name: 'runs.changes'
+  })
+  await assert.rejects(invoke('history.get', ctx, { projectKey: 'project:p1' }), /Choose a run/)
+  await assert.rejects(invoke('history.list', ctx, { projectKey: 'project:other' }), /scope_denied/)
+  assert.equal(sent.length, 3)
+  assert.equal(sent[0].pluginKey, 'quirky.pipelines')
 })

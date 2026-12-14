@@ -4,15 +4,22 @@
   "publisher": "lab",
   "id": "run-history",
   "name": "Run History",
-  "description": "Compare pipeline attempts, gate results and costs across runs in one project.",
-  "version": "0.1.0",
+  "description": "Compare pipeline attempts, gate results and costs across runs in approved projects.",
+  "version": "0.2.0",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
-  "requires": { "commands": 1, "pipelines.runs": 1, "storage": 1 },
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "invocation": 1,
+    "requests": 1,
+    "panels.project": 1,
+    "storage": 1
+  },
   "capabilities": [
-    { "kind": "pipelines:read" },
+    { "kind": "projects:read" },
+    { "kind": "requests:send" },
     { "kind": "storage" },
-    { "kind": "events:subscribe" },
     { "kind": "panel:invoke" }
   ],
   "contributes": {
@@ -29,14 +36,20 @@
       { "id": "history.save", "title": "Save run history preferences" },
       { "id": "history.filter", "title": "Run history view preferences" },
       { "id": "history.list", "title": "List pipeline runs" },
-      { "id": "history.get", "title": "Inspect pipeline stages" }
+      { "id": "history.get", "title": "Inspect pipeline stages" },
+      { "id": "history.changes", "title": "Read pipeline run changes" }
     ],
     "panelCommands": [
       { "id": "history.save", "access": "preferences" },
       { "id": "history.filter", "access": "read" },
-      { "id": "history.list", "access": "read" },
-      { "id": "history.get", "access": "read" }
+      { "id": "history.list", "access": "project" },
+      { "id": "history.get", "access": "project" },
+      { "id": "history.changes", "access": "project" }
     ],
-    "events": [{ "on": "pipeline.run.changed" }]
+    "requests": [
+      { "pluginKey": "quirky.pipelines", "name": "runs.list", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "runs.get", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "runs.changes", "version": 1 }
+    ]
   }
 }

@@ -29,7 +29,6 @@ const DECISION: Decision = {
   refs: { todoIds: [], workerSessionIds: [] },
   floor: null,
   source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
-  stage: null,
   state: 'waiting-on-you',
   askId: null,
   batchId: null,

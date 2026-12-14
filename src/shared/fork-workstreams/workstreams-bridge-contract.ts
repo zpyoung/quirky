@@ -1,35 +1,4 @@
 import type {
-  WorkstreamOneOffListParams,
-  WorkstreamOneOffListResult,
-  WorkstreamOneOffPreflightParams,
-  WorkstreamOneOffPreflightResult,
-  WorkstreamOneOffStartParams,
-  WorkstreamOneOffStartResult,
-  WorkstreamOneOffStopParams,
-  WorkstreamOneOffStopResult
-} from './one-off-run-contract'
-import type {
-  PipelineCreateParams,
-  PipelineCreateResult,
-  PipelineGetParams,
-  PipelineGetResult,
-  PipelineListParams,
-  PipelineListResult,
-  PipelineSaveDefinitionParams,
-  PipelineSaveDefinitionResult,
-  PipelineSaveYamlParams,
-  PipelineSaveYamlResult,
-  PipelineStageSkillsResult,
-  StageAdvanceResult,
-  WorkstreamPipelineApplyParams,
-  WorkstreamPipelineSwitchParams,
-  WorkstreamStageAdvanceParams,
-  WorkstreamStageShowParams,
-  WorkstreamStageShowResult,
-  WorkstreamStageSkipRequestParams,
-  WorkstreamStageSkipRequestResult
-} from './workstream-pipeline-types'
-import type {
   ClosePreview,
   WorkstreamCloseCommitParams,
   WorkstreamCreateParams,
@@ -60,7 +29,6 @@ import type {
 } from './workstream-types'
 
 export const WORKSTREAMS_CHANGED_CHANNEL = 'workstreams:changed'
-export const PIPELINES_CHANGED_CHANNEL = 'pipelines:changed'
 
 /** Renderer-facing preload surface; each call takes and returns the matching RPC shape. */
 export type WorkstreamsBridge = {
@@ -88,26 +56,4 @@ export type WorkstreamsBridge = {
   ) => Promise<WorkstreamMutationResult>
   summaryMarkSeen: (params: WorkstreamSummaryMarkSeenParams) => Promise<WorkstreamMutationResult>
   onChanged: (callback: (event: { id: string }) => void) => () => void
-  pipelineList: (params?: PipelineListParams) => Promise<PipelineListResult>
-  pipelineStageSkills: () => Promise<PipelineStageSkillsResult>
-  pipelineGet: (params: PipelineGetParams) => Promise<PipelineGetResult>
-  pipelineSaveYaml: (params: PipelineSaveYamlParams) => Promise<PipelineSaveYamlResult>
-  pipelineSaveDefinition: (
-    params: PipelineSaveDefinitionParams
-  ) => Promise<PipelineSaveDefinitionResult>
-  pipelineCreate: (params: PipelineCreateParams) => Promise<PipelineCreateResult>
-  pipelineApply: (params: WorkstreamPipelineApplyParams) => Promise<WorkstreamMutationResult>
-  pipelineSwitch: (params: WorkstreamPipelineSwitchParams) => Promise<WorkstreamMutationResult>
-  stageShow: (params: WorkstreamStageShowParams) => Promise<WorkstreamStageShowResult>
-  stageAdvance: (params: WorkstreamStageAdvanceParams) => Promise<StageAdvanceResult>
-  stageSkipRequest: (
-    params: WorkstreamStageSkipRequestParams
-  ) => Promise<WorkstreamStageSkipRequestResult>
-  onPipelinesChanged: (callback: () => void) => () => void
-  oneOffPreflight: (
-    params: WorkstreamOneOffPreflightParams
-  ) => Promise<WorkstreamOneOffPreflightResult>
-  oneOffStart: (params: WorkstreamOneOffStartParams) => Promise<WorkstreamOneOffStartResult>
-  oneOffStop: (params: WorkstreamOneOffStopParams) => Promise<WorkstreamOneOffStopResult>
-  oneOffList: (params: WorkstreamOneOffListParams) => Promise<WorkstreamOneOffListResult>
 }

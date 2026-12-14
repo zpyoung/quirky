@@ -1,7 +1,6 @@
 import type { IssueActor } from '../../../shared/issues/issue-types'
 import type { WorkflowLineage } from '../../../shared/issues/workflows/workflow-run-types'
 import type { BotRuntime } from '../../bots/bot-runtime'
-import { workspaceKeyForSession } from '../../fork-workstreams/pipeline-registration-ports'
 import type { WorkstreamService } from '../../fork-workstreams/workstream-service'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/structured-session-lineage'
 
@@ -39,7 +38,10 @@ export function createLineageResolver(hosts: {
     if (!record) {
       return null
     }
-    const key = workspaceKeyForSession(record.location)
+    const key =
+      record.location.workspaceKind === 'folder'
+        ? `folder:${record.location.workspaceId}`
+        : `worktree:${record.location.workspaceId}`
     for (const summary of await service.list({})) {
       const { workstream } = service.get(summary.id)
       if (workstream.members.some((member) => member.workspaceKey === key)) {

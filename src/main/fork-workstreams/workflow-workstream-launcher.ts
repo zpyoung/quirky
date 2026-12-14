@@ -1,4 +1,3 @@
-import type { PipelineDefinition } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type {
   Workstream,
   WorkstreamCreateParams
@@ -11,19 +10,11 @@ import type {
   LaunchResult,
   StartWorkLauncher
 } from '../issues/workflows/workflow-launch-ports'
-import {
-  ResumeFailures,
-  pinnedDefinitionRefusal,
-  refusalOf,
-  refused,
-  workstreamStatus
-} from './workflow-launch-outcomes'
+import { ResumeFailures, refusalOf, refused, workstreamStatus } from './workflow-launch-outcomes'
 import type { WorkstreamService } from './workstream-service'
 
 export type WorkstreamLauncherDeps = {
   service: WorkstreamService
-  /** The definition the plan pinned, read from the host's own snapshot of it. */
-  pinnedDefinition(plan: PinnedPlan): PipelineDefinition
   /** The issue and intent a step key launched with, for a recovery that holds only the key. */
   recoverInputs(stepKey: string): { issue: IssueRecord; intent: LaunchIntent } | null
 }
@@ -41,8 +32,7 @@ export function createWorkstreamLauncher(deps: WorkstreamLauncherDeps): StartWor
     plan: PinnedPlan,
     origin: WorkflowOrigin,
     issue: IssueRecord,
-    intent: LaunchIntent,
-    pinned: PipelineDefinition | null
+    intent: LaunchIntent
   ): WorkstreamCreateParams => ({
     name: intent.title,
     tracker: {
@@ -54,8 +44,6 @@ export function createWorkstreamLauncher(deps: WorkstreamLauncherDeps): StartWor
     },
     orchestratorAgent: plan.orchestratorAgent ?? '',
     ...(plan.orchestratorModel ? { orchestratorModel: plan.orchestratorModel } : {}),
-    ...(pinned ? { pipelineId: pinned.id, pinnedDefinition: pinned } : {}),
-    anchorRepoId: plan.repoId,
     ...(plan.repoId && plan.baseRef
       ? { workerBase: { repoId: plan.repoId, baseRef: plan.baseRef } }
       : {}),
@@ -130,30 +118,17 @@ export function createWorkstreamLauncher(deps: WorkstreamLauncherDeps): StartWor
       if (!plan.orchestratorAgent) {
         return refused('orchestrator_unavailable', 'No orchestrator was chosen')
       }
-      const pinned = plan.pipelineId ? pinnedDefinitionRefusal(deps.pinnedDefinition, plan) : null
-      if (pinned && 'refusal' in pinned) {
-        return pinned.refusal
-      }
-      return create(
-        paramsFor(plan, origin, issue, intent, pinned?.definition ?? null),
-        issue,
-        origin.stepKey
-      )
+      return create(paramsFor(plan, origin, issue, intent), issue, origin.stepKey)
     },
 
     async resume(resource, plan, origin) {
-      const pinned = plan.pipelineId ? pinnedDefinitionRefusal(deps.pinnedDefinition, plan) : null
-      if (pinned && 'refusal' in pinned) {
-        return pinned.refusal
-      }
       const record = service.workflow.findByOrigin(origin.stepKey)
       const id = record?.id ?? (resource.kind === 'workstream' ? resource.workstreamId : '')
       try {
         let result: LaunchResult
         if (record) {
-          const run = await service.workflow.resumeCreate(record.id, pinned?.definition, {
-            attempt: origin.attempt,
-            ...(pinned ? { pipelineId: pinned.definition.id } : {})
+          const run = await service.workflow.resumeCreate(record.id, {
+            attempt: origin.attempt
           })
           result = { status: 'started', resource: resourceOf(run) }
         } else {
@@ -162,7 +137,7 @@ export function createWorkstreamLauncher(deps: WorkstreamLauncherDeps): StartWor
             throw new Error('The launch inputs for this step could not be found.')
           }
           result = await create(
-            paramsFor(plan, origin, recovered.issue, recovered.intent, pinned?.definition ?? null),
+            paramsFor(plan, origin, recovered.issue, recovered.intent),
             recovered.issue,
             origin.stepKey
           )

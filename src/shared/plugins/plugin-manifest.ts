@@ -62,7 +62,6 @@ export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
 export const PLUGIN_WORKER_EVENT_NAMES = [
   ...PLUGIN_EVENT_NAMES,
-  'pipeline.run.changed',
   'agent.session.completed',
   'pullRequest.observed'
 ] as const
@@ -193,12 +192,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.dataSchema ||
       panelCommands ||
       manifest.requires ||
-      has('pipelines:read') ||
       events.some(
-        (event) =>
-          event.on === 'pipeline.run.changed' ||
-          event.on === 'agent.session.completed' ||
-          event.on === 'pullRequest.observed'
+        (event) => event.on === 'agent.session.completed' || event.on === 'pullRequest.observed'
       )
     ) {
       reject('requires pluginApi 2')
@@ -423,17 +418,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   if (has('storage') && manifest.requires?.storage !== 1) {
     reject('storage requires storage@1')
   }
-  if (has('pipelines:read') && manifest.requires?.['pipelines.runs'] !== 1) {
-    reject('pipelines:read requires pipelines.runs@1')
-  }
   if (
     manifest.capabilities.some(
       (c) =>
         !Object.hasOwn(chatScopes, c.kind) &&
         !Object.hasOwn(workflowCapabilities, c.kind) &&
-        !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage', 'service'].includes(
-          c.kind
-        )
+        !['events:subscribe', 'panel:invoke', 'storage', 'service'].includes(c.kind)
     ) ||
     (has('service') && manifest.requires?.services !== 1) ||
     services?.some((s) => !s.port || !s.health || (s.prepareSafe && s.port !== 'auto')) ||
@@ -441,11 +431,9 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     events.some(
       (event) =>
         !has('events:subscribe') ||
-        (event.on === 'pipeline.run.changed'
-          ? !has('pipelines:read')
-          : event.on === 'pullRequest.observed'
-            ? !has('pullRequests:read') || !has('projects:read')
-            : event.on !== 'agent.session.completed' || !has('agents:read'))
+        (event.on === 'pullRequest.observed'
+          ? !has('pullRequests:read') || !has('projects:read')
+          : event.on !== 'agent.session.completed' || !has('agents:read'))
     ) ||
     agents.length ||
     vmRecipes.length ||

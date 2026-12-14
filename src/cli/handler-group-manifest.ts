@@ -137,20 +137,9 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'workstream summary set',
       'workstream rule add',
       'workstream rule rm',
-      'workstream list',
-      'workstream stage show',
-      'workstream stage launch',
-      'workstream stage advance',
-      'workstream stage skip',
-      'workstream stage verdict',
-      'workstream stage handoff'
+      'workstream list'
     ],
     load: async () => (await import('./fork-workstreams/handlers.js')).WORKSTREAM_HANDLERS
-  },
-  {
-    name: 'pipeline',
-    keys: ['pipeline run', 'pipeline stop', 'pipeline runs', 'pipeline wait'],
-    load: async () => (await import('./fork-workstreams/pipeline-handlers.js')).PIPELINE_HANDLERS
   },
   {
     name: 'ledger',

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -40,11 +40,6 @@ import {
   workstreamSessionHref,
   type WorkstreamEntry
 } from '../fork-workstreams/use-workstreams'
-import {
-  buildOneOffRowSummaries,
-  oneOffRowKey,
-  splitOneOffEntries
-} from '../fork-workstreams/one-off-entries'
 import { getWorktreeDotStatus } from '../worktree/workspace-list-ordering'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../src/shared/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
@@ -82,22 +77,16 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     state
   } = controller
   const { repoById } = sectionsResult
-  const allWorkstreamEntries = useWorkstreams({ client, connState, hostCapabilities })
-  const { workstreams, oneOffs } = useMemo(
-    () => splitOneOffEntries(allWorkstreamEntries),
-    [allWorkstreamEntries]
-  )
-  const oneOffByRow = useMemo(() => buildOneOffRowSummaries(oneOffs), [oneOffs])
+  const workstreams = useWorkstreams({ client, connState, hostCapabilities })
   const workstreamClaims = useMemo(
     () =>
-      allWorkstreamEntries.map(({ summary, members }) => ({
+      workstreams.map(({ summary, members }) => ({
         id: summary.id,
         archivedAt: summary.archivedAt,
         home: summary.home,
-        members: [...members],
-        oneOff: summary.oneOff
+        members: [...members]
       })),
-    [allWorkstreamEntries]
+    [workstreams]
   )
   const rawSections = useMemo(
     () =>
@@ -150,16 +139,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     ({ summary }: WorkstreamEntry) => openWorkstreamScreen(summary.id, summary.name),
     [openWorkstreamScreen]
   )
-  const oneOffTargets = useRef({ openWorkstreamScreen, oneOffs })
-  oneOffTargets.current = { openWorkstreamScreen, oneOffs }
-  // stable identity so memoized rows don't re-render when the controller's actions object changes
-  const openOneOff = useCallback((workstreamId: string) => {
-    const { openWorkstreamScreen: open, oneOffs: current } = oneOffTargets.current
-    const target = current.find((entry) => entry.summary.id === workstreamId)
-    if (target) {
-      open(target.summary.id, target.summary.name)
-    }
-  }, [])
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered spins on its header.
   const pendingCollapseKeys = useMemo(
@@ -352,17 +331,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
             const row = (
               <WorktreeListRow
                 item={item}
-                oneOff={
-                  oneOffByRow.size === 0
-                    ? null
-                    : (oneOffByRow.get(
-                        oneOffRowKey(
-                          resolveWorktreeHostId(item, state.repoHostIdByRepoId),
-                          workspaceKeyOfRow(item.worktreeId)
-                        )
-                      ) ?? null)
-                }
-                onOpenOneOff={openOneOff}
                 isReadOnly={isReadOnly}
                 status={getWorktreeDotStatus(item)}
                 repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}

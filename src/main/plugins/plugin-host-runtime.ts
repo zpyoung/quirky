@@ -219,13 +219,6 @@ export function createPluginWorkerRuntime(
                 contracts,
                 ...workflowContext(invocationId),
                 invocation,
-                pipelines: {
-                  runs: {
-                    list: (params: unknown = {}) =>
-                      callHost('pipelines.runs.list', params, invocationId),
-                    get: (params: unknown) => callHost('pipelines.runs.get', params, invocationId)
-                  }
-                },
                 storage: {
                   set: (key: string, value: unknown) =>
                     callHost('storage.set', { key, value }, invocationId),

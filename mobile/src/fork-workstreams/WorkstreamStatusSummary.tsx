@@ -1,23 +1,15 @@
 import { Text, View } from 'react-native'
-import type { PipelineRun } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { PipelineStageStrip } from './StageHandoffSheet'
-import type { StageHandoffSummary, WorkstreamEntry } from './use-workstreams'
+import type { WorkstreamEntry } from './use-workstreams'
 
 export function WorkstreamStatusSummary({
   entry,
-  needsYou,
-  pipelineRun,
-  handoff,
-  onOpenHandoff
+  needsYou
 }: {
   entry: WorkstreamEntry
   needsYou: number
-  pipelineRun: PipelineRun | null
-  handoff: StageHandoffSummary | null
-  onOpenHandoff: () => void
 }) {
   useMobileColorScheme()
   const { rollup } = entry.summary
@@ -27,27 +19,14 @@ export function WorkstreamStatusSummary({
     { label: 'working', value: `${rollup.working}`, needsYou: false },
     { label: 'todos done', value: `${todosDone} / ${entry.todos.length}`, needsYou: false }
   ]
-  const tilesStrip = (
-    <View style={[styles.strip, pipelineRun !== null && styles.stripCompact]}>
+  return (
+    <View style={styles.strip}>
       {tiles.map((tile) => (
         <View key={tile.label} style={styles.tile}>
           <Text style={[styles.tileValue, tile.needsYou && styles.needsYou]}>{tile.value}</Text>
           <Text style={styles.tileLabel}>{tile.label}</Text>
         </View>
       ))}
-    </View>
-  )
-  if (pipelineRun === null) {
-    return tilesStrip
-  }
-  return (
-    <View>
-      {tilesStrip}
-      <PipelineStageStrip
-        pipelineRun={pipelineRun}
-        handoff={handoff}
-        onOpenHandoff={onOpenHandoff}
-      />
     </View>
   )
 }
@@ -58,9 +37,6 @@ const styles = themedStyleSheet(() => ({
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.md
-  },
-  stripCompact: {
-    marginBottom: spacing.sm
   },
   tile: {
     flex: 1,

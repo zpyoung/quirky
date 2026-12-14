@@ -25,8 +25,7 @@ const CANCEL_LABELS: Partial<Record<InboxItemKind, string>> = {
 const FLOOR_BADGES = {
   irreversible: 'Irreversible',
   'scope-change': 'Changes scope',
-  approval: 'Always comes to you',
-  'required-stage': 'Required pipeline stage'
+  approval: 'Always comes to you'
 } as const
 
 /** Irreversible and scope-changing items show their reasons before any control. */

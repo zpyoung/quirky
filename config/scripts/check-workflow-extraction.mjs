@@ -5,6 +5,7 @@ import { runProcess } from '@quirky/process-host'
 // native tracker still in use during the staged migration have separate APIs.
 const retired = [
   String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots`,
+  String.raw`pipelines:read|pipelines[.]runs|pipeline[.]run[.]changed|ctx[.]pipelines[.]runs`,
   'consult[.]debate[.]saveDecision|SaveDecisionSheet',
   '(^|[^[:alnum:]_])ISSUE_(WORKFLOW_)?(COMMAND_SPECS|HANDLERS)($|[^[:alnum:]_])',
   'quirky issue (list|show|create|update|comment|relate|next|claim|triage|decision|workflow)'
@@ -16,6 +17,26 @@ const checkTracker =
   projects.includes('issues') ||
   !existsSync('src/main/issues/issue-store.ts') ||
   process.argv.includes('--without-native-issues')
+const checkPipelines =
+  projects.includes('pipelines') ||
+  !existsSync('src/main/fork-workstreams/pipeline-store.ts') ||
+  process.argv.includes('--without-native-pipelines')
+const nativePipelines = [
+  `["']pipeline[.](list|stageSkills|get|saveYaml|saveDefinition|create|runGateCheck|readMemberState)["']`,
+  `["']workstream[.](pipelineApply|pipelineSwitch|stageShow|stageLaunch|stageAdvance|stageSkipRequest|stageVerdict|stageHandoff|oneOffPreflight|oneOffStart|oneOffStop|oneOffList)["']`,
+  'WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY|WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY|WORKSTREAM_ONE_OFF_RUNS_RUNTIME_CAPABILITY',
+  'pipelineTierOverrides|assertOneOffWorkerStartAllowed|PIPELINES_CHANGED_CHANNEL',
+  '(^|[^[:alnum:]_])(WorkstreamPipelines|WorkstreamOneOffRuns|PipelineStore|PipelineGateRunner|PipelinesSettingsSection|RunPipelineDialog|PipelineRunsDialog|StageDetailSheet|StageHandoffSheet|OneOffStageChip)([^[:alnum:]_]|$)'
+].join('|')
+const nativePipelineFiles = [
+  /^src\/(main|shared)\/fork-workstreams\/(pipeline-|workstream-pipeline|workstream-one-off|one-off-)/,
+  /^src\/main\/runtime\/rpc\/methods\/fork-workstreams\/(pipelines|one-off-runs)/,
+  /^src\/cli\/fork-workstreams\/(pipeline-|stage-handlers)/,
+  /^src\/renderer\/src\/components\/settings\/pipelines\//,
+  /^src\/renderer\/src\/components\/fork-workstreams\/locales-(pipelines|one-off-)/,
+  /^src\/main\/plugins\/plugin-pipeline-runs/,
+  /^mobile\/src\/fork-workstreams\/(one-off-entries|StageHandoffSheet)/
+]
 const nativeTracker = [
   'issues[.]db|issues:changed|issues[.]v1|issues[.]workflows[.]',
   '(^|[^[:alnum:]_])(issue-workflow|iwf:|IssueWorkflow[A-Z]|issueWorkflow[A-Z])',
@@ -38,6 +59,7 @@ const nativeFiles = [
 const scope = [
   '.',
   ':(exclude)plugins/brainstorm/**',
+  ':(exclude)plugins/pipelines/**',
   ':(exclude)docs/**',
   ':(exclude)CHANGELOG.md',
   ':(exclude)config/plugin-projects.json',
@@ -55,12 +77,13 @@ if (process.argv.includes('--built')) {
       '-e',
       retired,
       ...(checkTracker ? ['-e', nativeTracker, '-e', 'quirky[.]issues'] : []),
+      ...(checkPipelines ? ['-e', nativePipelines] : []),
       '--',
       'out/cli',
       'out/main',
       'out/preload',
       'out/plugins',
-      ...(checkTracker ? ['out/shared', 'out/packages'] : []),
+      ...(checkTracker || checkPipelines ? ['out/shared', 'out/packages'] : []),
       'out/renderer',
       'out/web',
       'out/mobile-web'
@@ -76,6 +99,9 @@ for (const args of [
   ['ls-files', '-z', '--', ...scope],
   ...(checkTracker
     ? [['grep', '-IlzE', '-e', nativeTracker, '--', 'src', 'mobile/src', 'resources']]
+    : []),
+  ...(checkPipelines
+    ? [['grep', '-IlzE', '-e', nativePipelines, '--', 'src', 'mobile/src', 'resources']]
     : []),
   ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope],
   ['grep', '-IilzE', '-e', retired, '--', 'src', 'mobile/src', 'examples/plugins'],
@@ -112,7 +138,8 @@ for (const args of [
           (path) =>
             /brainstorm/i.test(path) ||
             /^src\/cli\/((handlers|specs)\/issue[-.]|issue-flag-help[.])/.test(path) ||
-            (checkTracker && nativeFiles.some((pattern) => pattern.test(path)))
+            (checkTracker && nativeFiles.some((pattern) => pattern.test(path))) ||
+            (checkPipelines && nativePipelineFiles.some((pattern) => pattern.test(path)))
         )
   if (leaks.length) {
     throw new Error(`Native feature dependency in ${leaks.join(', ')}`)

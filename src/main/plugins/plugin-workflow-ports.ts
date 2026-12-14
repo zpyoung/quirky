@@ -8,14 +8,61 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { executeAgentLaunch } from '../agent-launch/agent-launch-executor'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
+import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
+import { structuredAgentSessionMessageSendMutation } from '../../shared/structured-agent-session-send-mutation'
 import {
-  createPipelineSessionPorts,
-  selectorFor,
-  workspaceKeyForSession
-} from '../fork-workstreams/pipeline-registration-ports'
+  folderWorkspaceKey,
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../shared/workspace-scope'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { WorkflowPorts } from './plugin-workflows'
 import { operationDigest } from './plugin-workflow-store'
+
+const WORKFLOW_HOST_CALLER = { callerKey: 'host:plugin-workflows' } as const
+
+function selectorFor(workspaceKey: WorkspaceKey): string {
+  const scope = parseWorkspaceKey(workspaceKey)
+  if (!scope) {
+    throw new Error(`Not a workspace key: ${workspaceKey}`)
+  }
+  return scope.type === 'worktree' ? `id:${scope.worktreeId}` : `id:${workspaceKey}`
+}
+
+function workspaceKeyForSession(location: {
+  workspaceKind: string
+  workspaceId: string
+}): WorkspaceKey {
+  if (location.workspaceKind !== 'folder') {
+    return worktreeWorkspaceKey(location.workspaceId)
+  }
+  const scope = parseWorkspaceKey(location.workspaceId)
+  return folderWorkspaceKey(
+    scope?.type === 'folder' ? scope.folderWorkspaceId : location.workspaceId
+  )
+}
+
+async function sendStructuredTurn(sessionId: string, text: string): Promise<{ ok: boolean }> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return { ok: false }
+  }
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }]
+  }
+  const mutation = structuredAgentSessionMessageSendMutation({
+    sessionId,
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID, Date.now()),
+    expectedRuntimeFence: host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 1,
+    body
+  })
+  const result = await host.send(WORKFLOW_HOST_CALLER, mutation)
+  return { ok: result.ok }
+}
 
 function records(project: string, runtime: QuirkyRuntimeService) {
   const projects = project.startsWith('project:') ? runtime.listProjects() : undefined
@@ -45,7 +92,6 @@ function sourceFor(project: string, session: string, runtime: QuirkyRuntimeServi
   return record
 }
 export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPorts {
-  const turns = createPipelineSessionPorts(runtime)
   return {
     completed: (project) =>
       records(project, runtime)
@@ -127,7 +173,7 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
         throw new Error('scope_denied')
       }
       check()
-      if (!(await turns.sendStructuredTurn(record.sessionId, prompt)).ok) {
+      if (!(await sendStructuredTurn(record.sessionId, prompt)).ok) {
         throw new Error('outcome_unknown')
       }
       return { session, state: 'running' }

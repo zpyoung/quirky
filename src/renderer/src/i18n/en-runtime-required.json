@@ -551,6 +551,22 @@
           }
         }
       },
+      "fork": {
+        "workstreams": {
+          "StageDetailGateRounds": {
+            "1fa60b042d": "passed",
+            "365c62c444": "failed",
+            "5678a70557": "round ",
+            "76ceeac54a": "member busy",
+            "7b2a4a350f": "PASS",
+            "8b26a126ce": "commit first",
+            "c8c6695284": "NEEDS_FIXES",
+            "dabf6255d7": "doesn't apply here",
+            "de5dc29c28": " (relayed)",
+            "f9217b468a": "check error"
+          }
+        }
+      },
       "github": {
         "CloseReasonDropdown": {
           "e1f2a3b4c5": "Choose close reason"
@@ -1523,6 +1539,12 @@
           "fullCoverage_one": "All 1 detected agent has the skill.",
           "fullCoverage_other": "All {{value0}} detected agents have the skill."
         },
+        "PluginConsentDialog": {
+          "capability": {
+            "pipelineEvents": "Receive changes to pipeline runs for the approved project",
+            "pipelineRead": "Read pipeline history, stage diagnostics and costs for the approved project"
+          }
+        },
         "PrivacyPane": {
           "afec8b03be": "ci"
         },
@@ -2411,7 +2433,14 @@
         },
         "WorktreeContextMenu": {
           "76865d827f": "Move to group",
-          "d35dfeae58": "Remove from group"
+          "d35dfeae58": "Remove from group",
+          "openCurrentRun": "Open current run",
+          "pipelineRuns": "Pipeline runs…",
+          "runPipeline": "Run pipeline…",
+          "runPipelineActive": "{{pipeline}} pipeline is running here ({{stage}}, {{index}} of {{count}})",
+          "runPipelineActiveNoStage": "{{pipeline}} pipeline is running here",
+          "runPipelineHostTooOld": "Update Quirky on {{host}} to run pipelines there",
+          "runPipelineInWorkstream": "In workstream {{name}}. Use its pipeline instead."
         },
         "WorktreeIssueLinkField": {
           "0a7a2c6efd": "Not a GitHub issue number or issue URL.",
@@ -3152,6 +3181,21 @@
                   }
                 }
               }
+            }
+          }
+        }
+      },
+      "settings": {
+        "navigation": {
+          "workflow": {
+            "sections": {
+              "162c795139": "rounds",
+              "4092961eeb": "pipeline",
+              "7bb09b9bb4": "gate",
+              "963b47946e": "stages",
+              "9f062e0563": "yaml",
+              "e4cec444d8": "cast",
+              "e6a345b6ad": "limits"
             }
           }
         }

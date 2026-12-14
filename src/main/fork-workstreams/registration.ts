@@ -9,11 +9,10 @@ import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/exec
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
 import { ORCHESTRATION_CONTRACT_VERSION, RUNTIME_CAPABILITIES } from '../../shared/protocol-version'
-import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
-import { historyDigest } from './pipeline-history-delta'
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import {
+  folderWorkspaceKey,
   isWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
@@ -66,9 +65,20 @@ import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import type { TerminalWorkerWait, WorkstreamAgentRole } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
 import { listStalledWorkers, onWorkerStallChange } from '../runtime/orchestration/worker-stall'
-import { registerWorkstreamPipelines } from './pipeline-registration'
-import { workspaceKeyForSession } from './pipeline-registration-ports'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
+
+function workspaceKeyForSession(location: {
+  workspaceKind: string
+  workspaceId: string
+}): WorkspaceKey {
+  if (location.workspaceKind !== 'folder') {
+    return worktreeWorkspaceKey(location.workspaceId)
+  }
+  const scope = parseWorkspaceKey(location.workspaceId)
+  return folderWorkspaceKey(
+    scope?.type === 'folder' ? scope.folderWorkspaceId : location.workspaceId
+  )
+}
 
 /** The name of the workstream whose home is this workspace, or null before the service exists. */
 type WorkstreamNameLookup = (homeWorkspaceKey: WorkspaceKey) => Promise<string | null>
@@ -450,29 +460,6 @@ export function startWorkstreams(
   }
   const ports = createWorkstreamPorts(runtime, store, supervision.rollup, workstreamNameFor)
   const service = new WorkstreamService({
-    readPipelineUsage: async (sessionId) => {
-      if (!isQuirkySessionId(sessionId)) {
-        return []
-      }
-      const snapshot = await getStructuredAgentSessionHost()?.journalSnapshot(sessionId)
-      return (
-        snapshot?.items.flatMap((item) => {
-          const cost = readAgentJournalTurn(item.body)?.contextUsage?.sessionCost
-          return cost
-            ? [
-                {
-                  sampleId: historyDigest([sessionId, item.itemId]),
-                  revision: item.revision,
-                  capturedAt: cost.capturedAt,
-                  micros: Math.round(cost.usd * 1_000_000),
-                  quality: 'reported' as const,
-                  currency: 'USD'
-                }
-              ]
-            : []
-        }) ?? []
-      )
-    },
     store: new WorkstreamStore(workstreamDirectoryForDataFile(store.getDataFile())),
     ports
   })
@@ -494,13 +481,9 @@ export function startWorkstreams(
       runtime.notifyReposChangedForRemoteClients()
     }
   })
-  registerWorkstreamPipelines({
-    runtime,
-    store,
-    isServeMode,
+  supervision.start({
     service,
     ports,
-    supervision,
     resumeOrchestrator: (args) => resumeOrchestratorInProcess(runtime, args, workstreamNameFor)
   })
   return service
