@@ -1,3 +1,4 @@
+import { workflowAttention } from './workflow-alerts'
 import { workflowRepository } from './workflow-repository'
 import type { Context, Lease } from '@quirky/plugin-sdk'
 import { z } from 'zod'
@@ -145,16 +146,6 @@ export async function workflowProviders(
       return { label: resource.label, stop: { kind: resource.kind, id } }
     }
   })
-  const attention = (kind: string, body: unknown) => {
-    const json = JSON.stringify(body)
-    store.write(Date.now(), (scope) => {
-      scope.db
-        .prepare(
-          'INSERT OR IGNORE INTO workflow_notices(project_key,id,kind,payload,created) VALUES(?,?,?,?,?)'
-        )
-        .run(projectKey, digest(JSON.stringify([projectKey, kind, json])), kind, json, scope.now)
-    })
-  }
   const ports: WorkflowRuntimePorts = {
     worktreeRun: library ? launcher(pipelines) : null,
     newWorkstream: plan ? launcher(provider) : null,
@@ -175,11 +166,7 @@ export async function workflowProviders(
       onChanged: () => () => {}
     },
     lineageForActor: async () => null,
-    attention: {
-      request: (message) => attention('request', message),
-      resolve: (subject, outcome) => attention('resolve', { subject, outcome }),
-      notify: (message) => attention('notify', message)
-    },
+    attention: workflowAttention(store, projectKey),
     review: workflowRepository(context.repositoryReviews, projectKey, repos, check)
   }
   return { ports, validation }

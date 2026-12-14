@@ -1,3 +1,4 @@
+import type { IssueWriteScope } from '../issue-store'
 import type { PipelineLibraryEntry } from './pipeline-selection'
 import type { IssueActor, IssueRecord } from '../issue-types'
 import type {
@@ -98,6 +99,7 @@ export type AttentionPort = {
     subject: AttentionSubject,
     outcome: 'approved' | 'dismissed' | 'superseded' | 'ended'
   ): void
+  stage(scope: IssueWriteScope, input: Parameters<AttentionPort['notify']>[0]): void
   notify(input: {
     title: string
     body: string

@@ -148,6 +148,14 @@ pending the integration checks in #1058 and #1059.
 
 ## Host automation controls
 
+Workflow steps can notify the desktop, authorized paired clients or both. The
+owner must consent to project notifications. For mobile delivery, grant the
+paired device access to this plugin and project in `QUIRKY_PLUGIN_DEVICE_SCOPES`.
+Clients reconnecting to the same host process can recover recent alerts while
+their original grants remain valid. A headless owner can relay mobile alerts.
+Review durable notices under **Workflows** after a disconnect or host restart.
+Importing history never sends alerts.
+
 Open **Workflows** on the owning desktop to set the maximum number of concurrent
 starts across approved projects. Pausing automation leaves active work running.
 Before resuming, choose whether to start or dismiss runs held by the pause. Runs

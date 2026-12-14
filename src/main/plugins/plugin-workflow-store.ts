@@ -53,7 +53,10 @@ const claim = z.strictObject({ job: jobSchema, lease })
 export type ClaimedJob = z.infer<typeof claim>
 export const jobClaim = claim.nullable()
 const operation = z.strictObject({ operationId: workflowKey, digest: z.string().length(64) })
-const action = operation.extend({ kind: z.enum(['agents.start', 'agents.message']), lease })
+const action = operation.extend({
+  kind: z.enum(['agents.start', 'agents.message', 'projectAlerts.send']),
+  lease
+})
 export class PluginWorkflowStore {
   private readonly database: ScopedSqliteDatabase
   constructor(
