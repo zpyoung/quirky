@@ -51,15 +51,13 @@ export function normalizeRightSidebarRoute(
     tab === 'checks' ||
     tab === 'ports' ||
     tab === 'issues' ||
-    tab === 'ledger' ||
     tab === 'workstream' ||
     tab === 'avatar' ||
     tab === 'needs-you' ||
     tab === 'bots' ||
     tab === 'ask'
   ) {
-    // Why: Issues replaced Ledger and Needs you replaced Questions; persisted selections land on them.
-    const route = tab === 'ledger' ? 'issues' : tab === 'ask' ? 'needs-you' : tab
+    const route = tab === 'ask' ? 'needs-you' : tab
     return {
       rightSidebarTab: route,
       // Why: the Files view searches names and text together; a persisted 'search' view maps to it.

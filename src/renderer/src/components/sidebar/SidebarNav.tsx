@@ -64,7 +64,7 @@ const SidebarNav = React.memo(function SidebarNav() {
   const automationsActive = activeView === 'automations'
   const mobileActive = activeView === 'mobile'
   const skillsActive = activeView === 'skills'
-  const issuesActive = activeView === 'issues' || activeView === 'ledger'
+  const issuesActive = activeView === 'issues'
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(showMobileButton)
   const hideAutomationsButton = React.useCallback(() => {
     void updateSettings({ showAutomationsButton: false })

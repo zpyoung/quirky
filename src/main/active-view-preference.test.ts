@@ -69,6 +69,13 @@ describe('ActiveViewPreference', () => {
     })
   })
 
+  it('ignores retired Ledger views from the profile, sidecar and runtime', () => {
+    writeFileSync(getActiveViewPreferenceFile(dataFile), '{"activeView":"ledger"}', 'utf-8')
+    const preference = new ActiveViewPreference(dataFile, 'ledger')
+    expect(preference.get()).toBe('terminal')
+    expect(preference.set('ledger')).toBe(false)
+  })
+
   it('ignores an invalid sidecar and invalid updates', () => {
     writeFileSync(getActiveViewPreferenceFile(dataFile), '{"activeView":"unknown"}', 'utf-8')
     const preference = new ActiveViewPreference(dataFile, 'not-a-view')
