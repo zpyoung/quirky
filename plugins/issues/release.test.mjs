@@ -579,10 +579,41 @@ steps:
     ),
     false
   )
+  const exportDebate = manifest.contributes.consultExports.command
+  const debate = {
+    version: 1,
+    projectKey: project,
+    title: 'Cache policy',
+    context: 'Cache review',
+    summary: 'Keep a short cache',
+    openPoints: 'Check TTL'
+  }
+  const origin = {
+    ...context,
+    invocation: { kind: 'consult', subject: 'a'.repeat(64), projectKeys: [project] }
+  }
+  await assert.rejects(invoke(exportDebate, context, debate), /scope_denied/)
+  await assert.rejects(
+    invoke(exportDebate, origin, { ...debate, projectKey: 'project:p2' }),
+    /scope_denied/
+  )
+  const debateReceipt = await invoke(exportDebate, origin, debate)
+  assert.match(debateReceipt.reference, /^QRK-D[0-9]+$/)
+  await assert.rejects(
+    invoke(exportDebate, origin, { ...debate, title: 'Different' }),
+    /revision_conflict/
+  )
   plugin.dispose()
   await assert.rejects(invoke('show', context, ref), /scope_denied/)
   const { default: reloaded } = await import(`${url.href}?generation=next`)
   const next = await preparePlugin(reloaded, commands, ['pullRequest.observed'])
+  assert.deepEqual(await next(exportDebate, origin, debate), debateReceipt)
+  const savedDebate = (
+    await next('decision.show', context, { target, id: debateReceipt.reference })
+  ).value
+  assert.equal(savedDebate.decision.decision, debate.summary)
+  assert.equal(savedDebate.decision.consequences, debate.openPoints)
+  assert.equal(savedDebate.activity.length, 1)
   assert.deepEqual(await next('export.outcome', consumer, { operationId: 'commit-1' }), started)
   assert.deepEqual(await next('start.approve', providers, live), startedPipeline)
   assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(4).fill('operations.get')])

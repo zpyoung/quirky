@@ -107,10 +107,19 @@ export type ToolSource = {
   branch?: string
   commit?: string
 }
+export type ConsultExport = {
+  version: 1
+  projectKey: string
+  title: string
+  context: string
+  summary: string
+  openPoints: string
+}
+export type ConsultReceipt = { reference: string }
 export type Invocation = {
   /** Only a verified local tool call with toolSource@1 can carry this project-bound identity. */
   source?: ToolSource
-  kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'plugin' | 'job'
+  kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'plugin' | 'job' | 'consult'
   subject: string
   authority?: string
   projectKeys: string[]

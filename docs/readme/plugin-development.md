@@ -280,6 +280,23 @@ The owner grants a paired device a subset of the plugin's projects by setting
 on the owning host. Restart the host to change its environment. Missing or
 malformed grants deny access. Both the plugin grant and device grant must match.
 
+### Saving a reviewed Consult debate
+
+An API 2 worker can declare `requires.consultExports: 1` and a single
+`contributes.consultExports` entry with a title, optional translations and a
+dedicated internal command. It also needs `commands@1`, `projects@1`,
+`invocation@1` and the `projects:read` capability. Direct invocations of the
+command are denied.
+
+The owning host resolves the debate workspace to one approved project and
+intersects paired-device grants before disclosing the target. It checks the
+selected generation and authority again at dispatch. The worker receives a
+`ConsultExport` with the project key and the four reviewed fields. The
+`consult` invocation's subject is a stable opaque operation ID for the debate
+and destination. Persist it with the write, replay the same `ConsultReceipt`
+for the same content, and refuse a different payload on retry. The receipt
+contains only a short display reference.
+
 ### Scoped panel commands
 
 A project panel declares `panels.project@1` alongside `commands@1`, `projects@1`
