@@ -6,6 +6,7 @@ on:
       - 'tests/e2e/plugin-workflow.spec.ts'
       - 'tests/e2e/helpers/workflow-delivery.ts'
       - 'config/plugin-projects.json'
+      - 'plugins/**'
   push:
     branches: [main]
     paths: ['config/plugin-projects.json']
@@ -29,13 +30,27 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Select the host frozen on main for a plugin-only delivery
+        id: host
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.frozen_run }}
+          BRANCH: ${{ github.head_ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$BRANCH" == feature/plugin-only-* ]]; then
+            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$BASE&event=push" \
+              --jq '[.workflow_runs[] | select(.path == ".github/workflows/chat-workflow-proof.yml" and .head_branch == "main" and .conclusion == "success")][0].id // empty')
+            test -n "$RUN" || { echo "No verified package for $BASE" >&2; exit 1; }
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
           cache-electron-package: 'true'
       - uses: ./.github/actions/install-mobile-dependencies
       - name: Freeze a private package and its matching author kit
-        if: ${{ !inputs.frozen_run }}
+        if: ${{ !steps.host.outputs.run }}
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           VITE_EXPOSE_STORE: 'true'
@@ -51,24 +66,24 @@ jobs:
           tar -cf "$RUNNER_TEMP/frozen/host.tar" out/cli out/main out/packages out/plugins -C "$RUNNER_TEMP/package/mac-arm64" Quirky.app
           (cd "$RUNNER_TEMP/frozen" && shasum -a 256 host.tar | tee host.sha256)
       - uses: actions/upload-artifact@v7
-        if: ${{ !inputs.frozen_run }}
+        if: ${{ !steps.host.outputs.run }}
         with:
           name: frozen-chat-host
           path: ${{ runner.temp }}/frozen
           retention-days: 14
       - uses: actions/download-artifact@v8
-        if: inputs.frozen_run
+        if: steps.host.outputs.run
         with:
           name: frozen-chat-host
           path: ${{ runner.temp }}/frozen
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.frozen_run }}
+          run-id: ${{ steps.host.outputs.run }}
       - name: Exercise a packaged provider session
         env:
           QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/Quirky.app/Contents/MacOS/Quirky
           QUIRKY_BACKGROUND_LAUNCH: '1'
           SKIP_BUILD: '1'
-          FROZEN_RUN: ${{ inputs.frozen_run }}
+          FROZEN_RUN: ${{ steps.host.outputs.run }}
         run: |
           (cd "$RUNNER_TEMP/frozen" && shasum -a 256 -c host.sha256 && cat source)
           tar -xf "$RUNNER_TEMP/frozen/host.tar" out

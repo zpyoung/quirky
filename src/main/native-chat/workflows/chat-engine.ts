@@ -341,6 +341,8 @@ export class ChatEngine {
         previous?.pending && previous.pending.stepId === next.view.stepId
           ? previous.pending
           : undefined
+      // A provider can finish a turn on the revision that sent its instructions.
+      const pinned = sameStep || event.kind === 'tool' ? previous : restored
       const pending =
         event.kind === 'tool' && !sameStep && previous?.view.stepId && next.view.stepId
           ? {
@@ -362,7 +364,7 @@ export class ChatEngine {
         workflowId,
         source,
         schemaVersion: route.workflow.schemaVersion,
-        codeRevision: sameStep ? previous.codeRevision : (restored?.codeRevision ?? route.revision),
+        codeRevision: pinned?.codeRevision ?? route.revision,
         pending,
         provider: context.provider,
         generation: route.generation,
@@ -390,9 +392,7 @@ export class ChatEngine {
               }
             : next.view,
         draft: sameStep ? previous.draft : (restored?.draft ?? {}),
-        instructions: sameStep
-          ? previous.instructions
-          : (restored?.instructions ?? next.instructions),
+        instructions: pinned?.instructions ?? next.instructions,
         delivered:
           event.kind === 'resume' || previous?.provider !== context.provider
             ? undefined

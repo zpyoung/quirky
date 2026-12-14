@@ -27,10 +27,10 @@ The plugin suite in `test.mjs` runs with the packaged SDK. Each event starts wit
 | SC-11 · Destination and process | Review cases cover a plain folder and Git worktree, skill filtering and both destinations. The paired suite starts implementation here.                                            |
 | SC-12 · Pause                   | The pending-step case fails a provider turn and resumes. To change providers, use the existing chat agent selector while paused, then Resume.                                      |
 | SC-13 · Reopen                  | `chat-engine.test.ts` reopens the record, keeps a displaced draft and checks instruction delivery after changing providers. The frozen installation test restarts the paired host. |
-| SC-14 · Invalid or missing step | The offline case exercises invalid and oversized steps and the one-reminder limit. `brainstorm-steps.test.ts` covers the step grammar.                                         |
+| SC-14 · Invalid or missing step | The offline case exercises invalid and oversized steps and the one-reminder limit. `brainstorm-steps.test.ts` covers the step grammar.                                             |
 | SC-15 · Read-only               | `workflow-read-only-policy.test.ts` and `workflow-tool-mapping.test.ts` exercise provider restrictions. Codex reports changes.                                                     |
 | SC-16 · No research             | Each provider case checks the offline indicator after the agent reports missing research.                                                                                          |
-| SC-17 · Phone                   | `fixture.json` drives paired answers, including decision changes, sealed previews, spec approval and implementation. The offline case takes the alternative Done path.             |
+| SC-17 · Phone                   | `fixture.json` drives paired answers, including decision changes, sealed previews, spec approval and implementation. The next session takes the alternative Done path.             |
 | SC-18 · Instructions            | The start fixture checks standing guidance. The paired suite counts actual instruction copies at the provider and repeats the check across replacement.                            |
 
 The plugin has no background worker loop. A bound agent discovers its scoped tools with `quirky plugin chat list`. It can post a step from the session scratch directory. Only a human owner can authorize the approved artifact and launch work.

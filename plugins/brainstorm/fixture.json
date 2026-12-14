@@ -202,6 +202,57 @@
           }
         }
       ]
+    },
+    {
+      "start": "Record a decision without implementation",
+      "tools": []
+    },
+    {
+      "title": "Approve the notes",
+      "action": "sign",
+      "values": {},
+      "confirmed": true,
+      "tools": [
+        {
+          "tool": "spec",
+          "input": "# Notes\nNo implementation needed."
+        },
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "spec-review",
+            "title": "Approve the notes",
+            "stage": "questions",
+            "format": "markdown",
+            "sections": [
+              {
+                "id": "notes",
+                "title": "Notes",
+                "body_md": "No implementation needed."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "title": "File these notes",
+      "values": {},
+      "action": "finish",
+      "confirmed": true,
+      "tools": [
+        {
+          "tool": "step",
+          "input": {
+            "v": 1,
+            "kind": "done",
+            "stage": "hand-off",
+            "title": "File these notes",
+            "message_md": "Done"
+          }
+        }
+      ]
     }
   ],
   "probe": {

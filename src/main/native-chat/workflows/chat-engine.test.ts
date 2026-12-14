@@ -319,3 +319,42 @@ it('allows owner recovery of only the current committed operation', async () => 
   expect(turn).toHaveBeenCalledTimes(2)
   expect(turn.mock.calls[0]![1]).toBe(turn.mock.calls[1]![1])
 })
+
+it('keeps the instructions for an in-flight tool and adopts the new version once on answer', async () => {
+  const { engine, transition, route, turn, reopen } = await setup()
+  const opening = output([{ kind: 'turn', text: 'Opening.' }])
+  opening.view.stepId = null
+  opening.view.blocks = []
+  transition.mockResolvedValueOnce(opening)
+  await engine.dispatch(start, owner)
+  route.generation = 'two'
+  route.revision = 'b'
+  const replacement = { version: 'v2', text: 'Use the new short form.' }
+  transition.mockResolvedValueOnce({ ...output([]), instructions: replacement })
+  await reopen().dispatch(
+    {
+      ...answer,
+      stepId: null,
+      generation: route.generation,
+      operationId: 'tool',
+      event: { kind: 'tool', id: 'note', input: 'First question' }
+    },
+    { actor: 'agent', verify: () => {} }
+  )
+  expect((await engine.read(start.sessionId))?.record).toMatchObject({
+    instructions: opening.instructions,
+    codeRevision: 'a',
+    revision: 2
+  })
+  const next = output([{ kind: 'turn', text: 'Sent.' }])
+  next.view.stepId = null
+  next.instructions = replacement
+  transition.mockResolvedValueOnce(next)
+  const request = { ...answer, expectedRevision: 2, generation: route.generation }
+  await reopen().dispatch(request, owner)
+  await reopen().dispatch(request, owner)
+  expect(turn.mock.calls.map((call) => call[2])).toEqual([
+    [opening.instructions.text, 'Opening.'].join('\n\n'),
+    [replacement.text, 'Sent.'].join('\n\n')
+  ])
+})

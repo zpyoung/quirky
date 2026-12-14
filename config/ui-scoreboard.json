@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-chat-workflows",
+      "sourceSha": "2179addc9132a288e9228bada4e0535d2761f329",
+      "runId": 49208032265,
+      "specs": ["tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-history",
       "sourceSha": "f622466292f43995d51718d77d0e36edb6694664",
       "runId": 49118782161,

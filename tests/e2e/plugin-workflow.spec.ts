@@ -258,10 +258,15 @@ for (const name of projects) {
           pluginKey: key,
           generation: route.generation,
           workflowId: route.workflow.id,
-          stepId: current.view.stepId,
-          expectedRevision: current.revision,
+          stepId: kind === 'start' ? null : current.view.stepId,
+          expectedRevision: kind === 'start' ? 0 : current.revision,
           confirmed,
-          event: kind === 'draft' ? { kind, values } : { kind, id: action, values }
+          event:
+            kind === 'start'
+              ? { kind, text: values }
+              : kind === 'draft'
+                ? { kind, values }
+                : { kind, id: action, values }
         }
         const params = {
           ...fields,
@@ -333,10 +338,38 @@ for (const name of projects) {
         await page.screenshot({ path: join(dir, `${name}-replacement.png`) })
         await delivery.recover(sessionId, dir, claudeStub, firstResponse)
       } else {
+        let instanceId = snapshot.instanceId
         for (const response of spec.followUps) {
+          if (response.start) {
+            await expect.poll(read).toMatchObject({ active: false })
+            await expect
+              .poll(
+                async () =>
+                  (await readFile(`${claudeStub.launchLog}.turns`, 'utf8')).includes(
+                    spec.implementation
+                  ),
+                { timeout: 30000 }
+              )
+              .toBe(true)
+            const tail = await phone.call<AgentSessionHistoryResult>('agentSession.history', {
+              sessionId,
+              direction: 'tail',
+              limit: 10
+            })
+            const started = await act('start', response.start, snapshot, '', false, tail.page.fence)
+            if (!started.ok) {
+              throw new Error(JSON.stringify(started.error))
+            }
+            const fresh = await read()
+            if (!fresh || fresh.suspended || fresh.instanceId === instanceId) {
+              throw new Error('New workflow did not receive its own record')
+            }
+            instanceId = fresh.instanceId
+            continue
+          }
           await expect
             .poll(read, { timeout: 30000 })
-            .toMatchObject({ instanceId: snapshot.instanceId, view: { attention: response.title } })
+            .toMatchObject({ instanceId, view: { attention: response.title } })
           const pending = await read()
           if (!pending || pending.suspended) {
             throw new Error('The pending step disappeared')
@@ -370,7 +403,9 @@ for (const name of projects) {
           await expect(chat.getByText(response.title, { exact: true }).first()).toBeVisible({
             timeout: 15000
           })
-          await page.screenshot({ path: join(dir, `${name}-${pending.revision}.png`) })
+          await page.screenshot({
+            path: join(dir, `${name}-${instanceId}-${pending.revision}.png`)
+          })
           if (response.confirmed) {
             expect(
               await act(
