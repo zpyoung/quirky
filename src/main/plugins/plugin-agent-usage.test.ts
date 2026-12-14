@@ -106,6 +106,7 @@ describe('agentUsage@1', () => {
       undefined,
       undefined,
       undefined,
+      undefined,
       {
         async listProjectSamples(projectKey) {
           return samples.filter((s) => s.projectKey === projectKey)

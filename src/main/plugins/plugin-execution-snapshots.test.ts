@@ -293,6 +293,7 @@ describe('executionSnapshots@1', () => {
       undefined,
       undefined,
       undefined,
+      undefined,
       {
         readState: async () => ({
           state: 'git',
