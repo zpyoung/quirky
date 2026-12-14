@@ -48,7 +48,7 @@
         "icon": "layers",
         "location": "main",
         "clientApi": 1,
-        "entry": "ui/pipelines.html"
+        "entry": "pipelines.html"
       }
     ],
     "commands": [
