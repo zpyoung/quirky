@@ -187,7 +187,12 @@ export class FakeLauncher implements StartWorkLauncher {
   }
 
   describe(resource: StepResource): ContinuingWork {
-    const id = resource.kind === 'bot-item' ? resource.itemId : resource.workstreamId
+    const id =
+      resource.kind === 'bot-item'
+        ? resource.itemId
+        : 'workstreamId' in resource
+          ? resource.workstreamId
+          : resource.todoId
     return { label: resource.label, stop: { kind: 'one-off', id } }
   }
 
