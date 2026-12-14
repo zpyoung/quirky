@@ -1,7 +1,7 @@
 // Mercury asks before every call to a tool outside its own process, so each Quirky assignment
 // call a bot makes on a wake waits for Allow once in that assignment's chat, as it would for you.
 
-import type { Page } from '@stablyai/playwright-test'
+import type { Locator, Page } from '@stablyai/playwright-test'
 import type { BotAssignmentView } from '../../../src/shared/bots/bot-assignment-types'
 import { expect } from '../helpers/quirky-app'
 import { call } from './signed-migration-steps'
@@ -61,25 +61,43 @@ async function chatsInTree(page: Page, botId: string): Promise<ChatRow[]> {
   return rows.filter((row): row is ChatRow => row !== null)
 }
 
-async function needsYou(page: Page): Promise<Map<string, number>> {
-  const listed = await call(page, 'bots.list', {})
-  const rows = typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'bots') : null
-  const counts = new Map<string, number>()
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const bot = typeof row === 'object' && row !== null ? Reflect.get(row, 'bot') : null
-    const id = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'id') : null
-    const count = typeof row === 'object' && row !== null ? Reflect.get(row, 'needsYou') : null
-    if (typeof id === 'string' && typeof count === 'number') {
-      counts.set(id, count)
+/** The visible chat pane showing `sessionId`, read from the tab the pane names; null if none. */
+async function paneShowing(page: Page, sessionId: string): Promise<Locator | null> {
+  const panes = page
+    .locator('[data-structured-agent-session-overlay-tab-id]')
+    .filter({ visible: true })
+  const tabIds = await panes.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('data-structured-agent-session-overlay-tab-id'))
+  )
+  const sessions = await page.evaluate((ids) => {
+    const found: Record<string, string> = {}
+    const seen = new Set<object>()
+    const visit = (value: unknown, depth: number): void => {
+      if (depth > 6 || typeof value !== 'object' || value === null || seen.has(value)) {
+        return
+      }
+      seen.add(value)
+      const id = Reflect.get(value, 'id')
+      const entityId = Reflect.get(value, 'entityId')
+      if (typeof id === 'string' && typeof entityId === 'string' && ids.includes(id)) {
+        found[id] = entityId
+      }
+      for (const child of Object.values(value)) {
+        visit(child, depth + 1)
+      }
     }
-  }
-  return counts
+    visit(window.__store?.getState(), 0)
+    return found
+  }, tabIds)
+  const tabId = tabIds.find((id) => id !== null && sessions[id] === sessionId)
+  return tabId ? page.locator(`[data-structured-agent-session-overlay-tab-id="${tabId}"]`) : null
 }
 
 /**
  * Answers, as you would, the Mercury prompts the fixture bots raise in the chats of their own
- * assignments under `rootId`: Allow once on each prompt for a tool that bot's script calls, from
- * the chat opened through its sidebar tree. Any other prompt is left open and reported by name.
+ * open assignments under `rootId`: Allow once on each prompt for a tool that bot's script calls,
+ * in the chat opened through its sidebar tree once the pane on screen is that chat's session.
+ * Any other prompt is left open and reported by name.
  */
 export class AssignmentPromptAnswerer {
   readonly answered = new Map<string, number>()
@@ -106,27 +124,24 @@ export class AssignmentPromptAnswerer {
       return this.refusal() ?? probe()
     }
 
-  /** One pass over the bots that need you; prompts not shown yet are answered on a later pass. */
+  /** One pass over the bots' open assignment chats; a prompt not shown yet waits a pass. */
   async tend(): Promise<void> {
-    const waiting = await needsYou(this.page)
-    const tree = [
-      ...(
-        await assignmentTree(
-          this.page,
-          this.bots.map((bot) => bot.botId)
-        )
-      ).values()
-    ]
+    const botIds = this.bots.map((bot) => bot.botId)
+    const tree = [...(await assignmentTree(this.page, botIds)).values()]
     for (const bot of this.bots) {
-      if ((waiting.get(bot.botId) ?? 0) === 0) {
-        continue
-      }
       const items = new Set(
         tree
-          .filter((view) => view.botId === bot.botId && view.rootAssignmentId === this.rootId)
+          .filter(
+            (view) =>
+              view.botId === bot.botId &&
+              view.rootAssignmentId === this.rootId &&
+              view.state === 'open'
+          )
           .map((view) => view.itemId)
       )
-      await this.tendBot(bot, items)
+      if (items.size > 0) {
+        await this.tendBot(bot, items)
+      }
     }
   }
 
@@ -143,15 +158,24 @@ export class AssignmentPromptAnswerer {
     const branches = page.locator(`[id="${treeId}"] > ul > li > button`)
     await expect(branches).toHaveCount(rows.length)
     for (const [index, row] of rows.entries()) {
-      if (row.sessionId === null || row.itemId === null || !items.has(row.itemId)) {
+      const { sessionId, itemId } = row
+      if (sessionId === null || itemId === null || !items.has(itemId)) {
         continue
       }
       const branch = branches.nth(index)
       await expect(branch).toContainText(row.title)
       await branch.click()
-      const chat = page.locator('[data-native-chat-root="true"]').filter({ visible: true }).last()
-      await expect(chat).toBeVisible({ timeout: 30_000 })
-      for (const card of await chat.locator('[data-chat-ask="approval"]').all()) {
+      await expect
+        .poll(async () => (await paneShowing(page, sessionId)) !== null, {
+          timeout: 30_000,
+          message: `${bot.name}'s ${row.title} chat never came on screen`
+        })
+        .toBe(true)
+      const pane = await paneShowing(page, sessionId)
+      if (pane === null) {
+        throw new Error(`${bot.name}'s ${row.title} chat left the screen`)
+      }
+      for (const card of await pane.locator('[data-chat-ask="approval"]').all()) {
         const allow = card.getByRole('button', { name: 'Allow once', exact: true })
         if ((await allow.count()) === 0 || !(await allow.isEnabled())) {
           continue
