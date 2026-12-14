@@ -74,13 +74,18 @@ async function withTracker(
 
 // The isolated runtime owns its device registry. Grant only the already-paired
 // subject in this disposable profile. No device credentials enter assertions.
-async function allowDevice(host: HeadlessPairedRuntimeHost, allowed: boolean) {
+async function initialDeviceGrant(host: HeadlessPairedRuntimeHost) {
   const entries = z
     .array(z.object({ deviceId: z.string() }))
     .parse(JSON.parse(await readFile(join(host.userDataDir, 'quirky-devices.json'), 'utf8')))
   expect(entries.length).toBe(1)
-  const config = allowed ? { [entries[0].deviceId]: { [pluginKey]: [projectKey] } } : {}
-  const value = JSON.stringify(config)
+  return { [entries[0].deviceId]: { [pluginKey]: [projectKey] } }
+}
+
+async function allowDevice(host: HeadlessPairedRuntimeHost, allowed: boolean) {
+  // A restarted server can also have an unclaimed pairing offer. Revoke all
+  // access without choosing a new device from that later registry.
+  const value = JSON.stringify(allowed ? await initialDeviceGrant(host) : {})
   host.env.QUIRKY_PLUGIN_DEVICE_SCOPES = value
   await host.app.evaluate((_, grants) => {
     process.env.QUIRKY_PLUGIN_DEVICE_SCOPES = grants
@@ -269,6 +274,7 @@ test('a paired desktop uses the owning host after a disconnect and loses access 
       await allowDevice(host, false)
       await click('Refresh')
       await expect(panel.getByRole('alert')).toBeVisible()
+      await expect(panel.getByText(/Remember the remote workspace/)).toHaveCount(0)
       await host.client.call('plugins.setEnabled', { pluginKey, enabled: false })
       await expect(page.locator('iframe[title="Issues"]')).toHaveCount(0)
     } finally {
