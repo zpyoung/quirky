@@ -1,3 +1,5 @@
+import { panelAction, panelProjects } from './panel'
+import { inbox, notices } from './panel-inbox'
 import { runTool } from './tools'
 import { automationJob } from './workflows/workflow-job'
 import { workflowProviders } from './workflows/workflow-providers'
@@ -110,6 +112,29 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
         : proposeChange(store, key, caller.subject, caller.authority, method, input)
       return { ok: true, value }
     }
+    if (id === 'inbox' || id === 'notices' || id === 'start.pending') {
+      const key = caller.projectKeys[0]
+      if (caller.projectKeys.length !== 1 || !approved.has(key)) {
+        throw new Error('scope_denied')
+      }
+      if (id === 'start.pending') {
+        if (caller.kind !== 'desktop') {
+          throw new Error('scope_denied')
+        }
+        const value = store
+          .connection()
+          .prepare(
+            "SELECT payload,status,digest,expires_at FROM work_intents WHERE project_key=? AND subject=? AND (status='uncertain' OR (status='pending' AND expires_at>?)) ORDER BY expires_at LIMIT 25"
+          )
+          .all(key, caller.subject, Date.now())
+        return { ok: true, value }
+      }
+      return {
+        ok: true,
+        value:
+          id === 'inbox' ? inbox(store.connection(), key, input) : notices(store.connection(), key)
+      }
+    }
     if (starts.includes(id)) {
       return { ok: true, value: await runWorkCommand(store, context, catalog, approved, id, input) }
     }
@@ -164,6 +189,11 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
 
 export default definePlugin({
   prepare(registry) {
+    registry.command('open', () => ({ panelId: 'tracker' }))
+    registry.command('panel.projects', panelProjects)
+    registry.command('panel.action', (context, input) =>
+      panelAction(context, input, (id, args) => invoke(context, id, args, true))
+    )
     registry.command('tools', async (context, input) =>
       runTool(context.invocation, input, (id, args) => invoke(context, id, args, true))
     )

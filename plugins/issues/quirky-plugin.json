@@ -18,7 +18,9 @@
     "requests": 1,
     "jobs": 1,
     "schedules": 1,
-    "tools": 1
+    "tools": 1,
+    "panels.project": 1,
+    "ui.slots": 1
   },
   "capabilities": [
     {
@@ -35,221 +37,291 @@
     },
     {
       "kind": "jobs:own"
+    },
+    {
+      "kind": "panel:invoke"
     }
   ],
   "contributes": {
     "commands": [
       {
         "id": "list",
-        "title": "List issues"
+        "title": "List issues",
+        "internal": true
       },
       {
         "id": "show",
-        "title": "Show issue"
+        "title": "Show issue",
+        "internal": true
       },
       {
         "id": "create",
-        "title": "File issue"
+        "title": "File issue",
+        "internal": true
       },
       {
         "id": "update",
-        "title": "Edit issue"
+        "title": "Edit issue",
+        "internal": true
       },
       {
         "id": "comment",
-        "title": "Comment on issue"
+        "title": "Comment on issue",
+        "internal": true
       },
       {
         "id": "relate",
-        "title": "Relate issues"
+        "title": "Relate issues",
+        "internal": true
       },
       {
         "id": "link",
-        "title": "Link work"
+        "title": "Link work",
+        "internal": true
       },
       {
         "id": "claim",
-        "title": "Claim next issue"
+        "title": "Claim next issue",
+        "internal": true
       },
       {
         "id": "triage",
-        "title": "Review triage"
+        "title": "Review triage",
+        "internal": true
       },
       {
         "id": "seen",
-        "title": "Mark triage seen"
+        "title": "Mark triage seen",
+        "internal": true
       },
       {
         "id": "undo",
-        "title": "Undo status change"
+        "title": "Undo status change",
+        "internal": true
       },
       {
         "id": "summary",
-        "title": "Show issue counts"
+        "title": "Show issue counts",
+        "internal": true
       },
       {
         "id": "settings",
-        "title": "Show issue settings"
+        "title": "Show issue settings",
+        "internal": true
       },
       {
         "id": "configure",
-        "title": "Change issue settings"
+        "title": "Change issue settings",
+        "internal": true
       },
       {
         "id": "labels",
-        "title": "List labels"
+        "title": "List labels",
+        "internal": true
       },
       {
         "id": "label.set",
-        "title": "Set label color"
+        "title": "Set label color",
+        "internal": true
       },
       {
         "id": "views",
-        "title": "List saved views"
+        "title": "List saved views",
+        "internal": true
       },
       {
         "id": "view.save",
-        "title": "Save view"
+        "title": "Save view",
+        "internal": true
       },
       {
         "id": "view.delete",
-        "title": "Delete view"
+        "title": "Delete view",
+        "internal": true
       },
       {
         "id": "decisions",
-        "title": "List decisions"
+        "title": "List decisions",
+        "internal": true
       },
       {
         "id": "decision.show",
-        "title": "Show decision"
+        "title": "Show decision",
+        "internal": true
       },
       {
         "id": "decision.create",
-        "title": "Record decision"
+        "title": "Record decision",
+        "internal": true
       },
       {
         "id": "decision.update",
-        "title": "Update decision"
+        "title": "Update decision",
+        "internal": true
       },
       {
         "id": "approval.list",
-        "title": "Review pending actions"
+        "title": "Review pending actions",
+        "internal": true
       },
       {
         "id": "approval.decide",
-        "title": "Approve or refuse an action"
+        "title": "Approve or refuse an action",
+        "internal": true
       },
       {
         "id": "start.plan",
-        "title": "Plan issue work"
+        "title": "Plan issue work",
+        "internal": true
       },
       {
         "id": "start.approve",
-        "title": "Approve or reconcile a work start"
+        "title": "Approve or reconcile a work start",
+        "internal": true
       },
       {
         "id": "pipeline.list",
-        "title": "Choose a pipeline"
+        "title": "Choose a pipeline",
+        "internal": true
       },
       {
         "id": "workflow.list",
-        "title": "Issue workflow \u00b7 list"
+        "title": "Issue workflow · list",
+        "internal": true
       },
       {
         "id": "workflow.get",
-        "title": "Issue workflow \u00b7 get"
+        "title": "Issue workflow · get",
+        "internal": true
       },
       {
         "id": "workflow.validate",
-        "title": "Issue workflow \u00b7 validate"
+        "title": "Issue workflow · validate",
+        "internal": true
       },
       {
         "id": "workflow.save",
-        "title": "Issue workflow \u00b7 save"
+        "title": "Issue workflow · save",
+        "internal": true
       },
       {
         "id": "workflow.setEnabled",
-        "title": "Issue workflow \u00b7 set enabled"
+        "title": "Issue workflow · set enabled",
+        "internal": true
       },
       {
         "id": "workflow.reorder",
-        "title": "Issue workflow \u00b7 reorder"
+        "title": "Issue workflow · reorder",
+        "internal": true
       },
       {
         "id": "workflow.review",
-        "title": "Issue workflow \u00b7 review"
+        "title": "Issue workflow · review",
+        "internal": true
       },
       {
         "id": "workflow.archive",
-        "title": "Issue workflow \u00b7 archive"
+        "title": "Issue workflow · archive",
+        "internal": true
       },
       {
         "id": "workflow.restore",
-        "title": "Issue workflow \u00b7 restore"
+        "title": "Issue workflow · restore",
+        "internal": true
       },
       {
         "id": "workflow.restoreFile",
-        "title": "Issue workflow \u00b7 restore file"
+        "title": "Issue workflow · restore file",
+        "internal": true
       },
       {
         "id": "workflow.matches",
-        "title": "Issue workflow \u00b7 matches"
+        "title": "Issue workflow · matches",
+        "internal": true
       },
       {
         "id": "workflow.preview",
-        "title": "Issue workflow \u00b7 preview"
+        "title": "Issue workflow · preview",
+        "internal": true
       },
       {
         "id": "workflow.test",
-        "title": "Issue workflow \u00b7 test"
+        "title": "Issue workflow · test",
+        "internal": true
       },
       {
         "id": "workflow.settings.set",
-        "title": "Issue workflow \u00b7 settings set"
+        "title": "Issue workflow · settings set",
+        "internal": true
       },
       {
         "id": "workflow.runs.list",
-        "title": "Issue workflow \u00b7 runs list"
+        "title": "Issue workflow · runs list",
+        "internal": true
       },
       {
         "id": "workflow.runs.get",
-        "title": "Issue workflow \u00b7 runs get"
+        "title": "Issue workflow · runs get",
+        "internal": true
       },
       {
         "id": "workflow.runs.start",
-        "title": "Issue workflow \u00b7 runs start"
+        "title": "Issue workflow · runs start",
+        "internal": true
       },
       {
         "id": "workflow.runs.approve",
-        "title": "Issue workflow \u00b7 runs approve"
+        "title": "Issue workflow · runs approve",
+        "internal": true
       },
       {
         "id": "workflow.runs.dismiss",
-        "title": "Issue workflow \u00b7 runs dismiss"
+        "title": "Issue workflow · runs dismiss",
+        "internal": true
       },
       {
         "id": "workflow.runs.release",
-        "title": "Issue workflow \u00b7 runs release"
+        "title": "Issue workflow · runs release",
+        "internal": true
       },
       {
         "id": "workflow.runs.continue",
-        "title": "Issue workflow \u00b7 runs continue"
+        "title": "Issue workflow · runs continue",
+        "internal": true
       },
       {
         "id": "workflow.runs.retry",
-        "title": "Issue workflow \u00b7 runs retry"
+        "title": "Issue workflow · runs retry",
+        "internal": true
       },
       {
         "id": "workflow.runs.cancel",
-        "title": "Issue workflow \u00b7 runs cancel"
+        "title": "Issue workflow · runs cancel",
+        "internal": true
       },
       {
         "id": "automation.tick",
-        "title": "Process issue changes and workflow timers"
+        "title": "Process issue changes and workflow timers",
+        "internal": true
       },
       {
         "id": "tools",
-        "title": "Use project tools"
+        "title": "Use project tools",
+        "internal": true
+      },
+      {
+        "id": "panel.projects",
+        "title": "Choose a project",
+        "internal": true
+      },
+      {
+        "id": "panel.action",
+        "title": "Use the issue tracker",
+        "internal": true
+      },
+      {
+        "id": "open",
+        "title": "Open Issues"
       }
     ],
     "provides": [
@@ -449,6 +521,72 @@
         "onActivation": true
       }
     ],
-    "tools": "tools"
+    "tools": "tools",
+    "panels": [
+      {
+        "id": "tracker",
+        "entry": "tracker.html",
+        "location": "main",
+        "title": "Issues",
+        "clientApi": 1
+      }
+    ],
+    "panelCommands": [
+      {
+        "id": "panel.projects",
+        "access": "projects"
+      },
+      {
+        "id": "panel.action",
+        "access": "project"
+      }
+    ],
+    "slots": [
+      {
+        "id": "issues.workspace",
+        "command": "open",
+        "location": "workspace",
+        "when": "workspace",
+        "title": "Issues",
+        "icon": "list",
+        "translations": {
+          "es": "Incidencias",
+          "fr": "Tickets",
+          "ko": "이슈",
+          "ja": "課題",
+          "zh": "问题"
+        }
+      },
+      {
+        "id": "issues.status",
+        "command": "open",
+        "location": "status",
+        "when": "workspace",
+        "title": "Issues",
+        "icon": "list",
+        "translations": {
+          "es": "Incidencias",
+          "fr": "Tickets",
+          "ko": "이슈",
+          "ja": "課題",
+          "zh": "问题"
+        }
+      },
+      {
+        "id": "issues.settings",
+        "command": "open",
+        "location": "settings",
+        "when": "always",
+        "title": "Issues",
+        "icon": "list",
+        "translations": {
+          "es": "Incidencias",
+          "fr": "Tickets",
+          "ko": "이슈",
+          "ja": "課題",
+          "zh": "问题"
+        }
+      }
+    ]
   }
 }
