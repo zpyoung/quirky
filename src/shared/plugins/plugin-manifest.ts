@@ -100,6 +100,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['services', 1],
   ['projects', 1],
   ['pullRequests', 1],
+  ['repositoryReviews', 1],
   ['profile', 1],
   ['records', 1],
   ['jobs', 1],

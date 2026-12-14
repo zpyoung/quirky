@@ -1,3 +1,4 @@
+import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import { z } from 'zod'
 import type { PluginCapabilityKind } from './plugin-capabilities'
@@ -89,6 +90,13 @@ export const responseSchema = z.discriminatedUnion('available', [
 export const workflowMethods = [
   method('requests.verify', 'requests:verify', false, verifyRequest, z.boolean()),
   method('requests.send', 'requests:send', true, requestSchema, responseSchema),
+  method(
+    'repositoryReviews.inspect',
+    'pullRequests:read',
+    false,
+    repositoryQuery,
+    repositoryResult
+  ),
   method('projects.catalog', 'projects:read', false, z.strictObject({}), projectCatalog),
   method(
     'profile.directory',
@@ -183,8 +191,7 @@ export const workflowMethods = [
   )
 ]
 export const workflowCapabilities = {
-  'pullRequests:read':
-    'Read pull request titles, descriptions, branches and status in approved projects',
+  'pullRequests:read': 'Read pull requests, branch heads and commit ancestry in approved projects',
   'requests:verify': 'Verify the current grant of a plugin requesting an action',
   'requests:send':
     'Send declared requests, including changes, to approved plugins in shared projects',

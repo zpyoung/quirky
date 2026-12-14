@@ -253,7 +253,8 @@ export async function startPluginWorker(
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&
-            ((message.method === 'requests.send' &&
+            (((message.method === 'requests.send' ||
+              message.method === 'repositoryReviews.inspect') &&
               (!invocation?.caller ||
                 invocation.caller.kind === 'plugin' ||
                 !message.params ||
@@ -266,6 +267,7 @@ export async function startPluginWorker(
                 ![
                   'storage.get',
                   'storage.keys',
+                  'repositoryReviews.inspect',
                   'projects.catalog',
                   'profile.directory',
                   'records.get',

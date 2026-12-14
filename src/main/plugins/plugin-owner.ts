@@ -1,3 +1,4 @@
+import { repositoryInspector } from './plugin-repository-owner'
 import { dirname } from 'node:path'
 import {
   normalizePluginConsents,
@@ -23,6 +24,7 @@ export function pluginOwnerOptions(
     profileDirectory: dirname(store.getDataFile()),
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
+    inspectRepository: repositoryInspector(store, runtime),
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),

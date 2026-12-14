@@ -1,3 +1,4 @@
+import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
 import { sendPluginRequest, verifyPluginRequest } from './plugin-requests'
@@ -46,7 +47,8 @@ export class PluginWorkflows {
     private event: (plugin: string, event: Completion) => Promise<void>,
     private readonly catalog?: () => Promise<ProjectIdentities>,
     private readonly ensure?: PluginWorkerController['ensure'],
-    subscribe?: SubscribeToPullRequests
+    subscribe?: SubscribeToPullRequests,
+    private readonly inspectRepository?: InspectRepository
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
@@ -261,6 +263,8 @@ export class PluginWorkflows {
       const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
       switch (method) {
+        case 'repositoryReviews.inspect':
+          return inspectScopedRepository(plugin, input, this.catalog, this.inspectRepository, check)
         case 'projects.catalog': {
           if (
             !this.catalog ||
@@ -438,6 +442,7 @@ export function bindWorkflows(
     },
     options.projectCatalog,
     ensure,
-    options.subscribeToPullRequests
+    options.subscribeToPullRequests,
+    options.inspectRepository
   )
 }
