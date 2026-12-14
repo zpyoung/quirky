@@ -35,6 +35,7 @@ const nativePipelineFiles = [
   /^src\/renderer\/src\/components\/settings\/pipelines\//,
   /^src\/renderer\/src\/components\/fork-workstreams\/locales-(pipelines|one-off-)/,
   /^src\/main\/plugins\/plugin-pipeline-runs/,
+  /^src\/main\/mercury-tools\/mercury-pipeline-/,
   /^mobile\/src\/fork-workstreams\/(one-off-entries|StageHandoffSheet)/
 ]
 const nativeTracker = [

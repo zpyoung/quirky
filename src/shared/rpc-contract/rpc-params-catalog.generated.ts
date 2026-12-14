@@ -154,7 +154,6 @@ import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
-import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   WorkflowActParams,
   WorkflowArtifactParams,
@@ -163,6 +162,7 @@ import {
   WorkflowReadParams,
   WorkflowToolParams
 } from './agent-session-workflow-params'
+import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
