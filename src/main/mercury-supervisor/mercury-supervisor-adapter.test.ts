@@ -32,6 +32,7 @@ import {
 
 const BOT: MercuryProfileSlot = { quirkyProfileId: 'default', role: 'bot', botId: 'bot-1' }
 const OWNER_PID = 4321
+const GATEWAY_SESSION = 'gateway-session-1'
 const RECORD: MercuryProfileRecord = {
   engine: 'mercury',
   model: 'claude-sonnet-5-5',
@@ -84,6 +85,7 @@ function harness(options: {
   toolTurns?: MercuryToolTurns
 }) {
   const chat: MercurySupervisorChat = {
+    sessionId: GATEWAY_SESSION,
     subscribe: vi.fn(() => () => {}),
     submit: vi.fn(),
     rows: vi.fn(() => []),
@@ -178,6 +180,51 @@ describe('Mercury supervisor launch boundary', () => {
     // the owner serves the profile's other chats too, so recovery may never signal it
     expect(h.adapter.providerProcessShared(MERCURY_SUPERVISOR_AGENT)).toBe(true)
     expect(h.adapter.providerProcessShared('claude')).toBe(false)
+  })
+
+  it("proves the owner's session for the chat when it opens, and continues only that session", async () => {
+    const h = harness({
+      bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'none' } }
+    })
+    const open = async (
+      providerHandle: StructuredAgentSessionAcquireInput['identity']['providerHandle'],
+      fence: number
+    ) => {
+      const base = input('bot-chat')
+      const acquired = await h.adapter.acquire({
+        ...base,
+        fence,
+        identity: { ...base.identity, providerHandle },
+        events: timelineSink()
+      })
+      const opened = await h.adapter.open({
+        sessionId: 'bot-chat',
+        fence,
+        acquisitionGeneration: acquired.acquisitionGeneration,
+        signal: new AbortController().signal
+      })
+      await h.adapter.closeSession('bot-chat')
+      return opened.link
+    }
+    const handle = {
+      transport: 'mercury-native',
+      agent: MERCURY_SUPERVISOR_AGENT,
+      nativeId: GATEWAY_SESSION
+    }
+
+    // a new chat proves the session Mercury created for it, at the fence it was started under
+    expect(await open(null, 1)).toMatchObject({ handle, origin: 'created', mintedAtFence: 1 })
+    // after a restart the same chat continues that session under its new fence
+    expect(await open(handle, 2)).toMatchObject({ handle, origin: 'resumed', mintedAtFence: 2 })
+    // a chat that proved another session, or another agent's, is never bound to this one
+    for (const other of [
+      { ...handle, nativeId: 'gateway-session-2' },
+      { ...handle, agent: 'claude' },
+      { ...handle, transport: 'claude-sdk' }
+    ]) {
+      const refusal = await open(other, 3).catch((error: unknown) => error)
+      expect(isAgentSessionPreSpawnError(refusal)).toBe(true)
+    }
   })
 
   it('refuses a launch on another host before touching any profile or owner', async () => {

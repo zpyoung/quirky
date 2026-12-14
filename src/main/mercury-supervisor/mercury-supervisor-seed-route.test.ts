@@ -154,6 +154,7 @@ async function lifecycle(): Promise<Record<string, unknown>> {
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-mercury-seed-route-'))
   chat = {
+    sessionId: 'gateway-session-1',
     subscribe: vi.fn(() => () => {}),
     submit: vi.fn(async () => ({
       state: 'admitted' as const,
@@ -268,6 +269,35 @@ it('hands your seed to the avatar profile as your turn, once', async () => {
   expect(chat.submit).toHaveBeenCalledWith(SEED, expect.objectContaining({ spend: SPEND }))
   expect(profiles.openOwnerTurn).toHaveBeenCalledTimes(1)
   expect(profiles.openUnattendedTurn).not.toHaveBeenCalled()
+})
+
+it('reopens the chat after its child is put to rest on the same Mercury session, at a new fence', async () => {
+  const send = (text: string) =>
+    sendMercuryAvatarSeedTo(host, SESSION, text, { kind: 'owner' }).then(
+      () => 'sent',
+      (error: unknown) => String(error)
+    )
+  expect({ sent: await send(SEED), lifecycle: await lifecycle() }).toMatchObject({ sent: 'sent' })
+  const first = store.getRecord(SESSION)
+  // the host rests an idle chat the way its idle sweep does; the next message starts it again
+  const { lifetime, serialize } = host.collaboratorsForTests()
+  await serialize(SESSION, () => lifetime.stopAgent(SESSION, { cause: 'evict', resting: true }))
+
+  expect({ sent: await send('And now?'), lifecycle: await lifecycle() }).toMatchObject({
+    sent: 'sent'
+  })
+  const again = store.getRecord(SESSION)
+  const handle = {
+    transport: 'mercury-native',
+    agent: MERCURY_SUPERVISOR_AGENT,
+    nativeId: 'gateway-session-1'
+  }
+  expect(first?.providerHandleChain.map(({ handle, origin }) => ({ handle, origin }))).toEqual([
+    { handle, origin: 'created' }
+  ])
+  expect(again?.providerHandleChain.at(-1)).toMatchObject({ handle, origin: 'resumed' })
+  expect(again?.lease.runtimeFence).toBeGreaterThan(first?.lease.runtimeFence ?? Infinity)
+  expect(chat.submit).toHaveBeenCalledTimes(2)
 })
 
 it('makes no billable call for a start nobody asked for without an unattended budget', async () => {

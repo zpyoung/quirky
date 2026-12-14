@@ -9,9 +9,12 @@ import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-sessi
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeMetadata } from '../runtime/structured-agent-runtime-registration-types'
 
+/** The id space of a Mercury chat's handle: the owner's own session id. */
+export const MERCURY_SUPERVISOR_HANDLE_TRANSPORT = 'mercury-native'
+
 export const MERCURY_SUPERVISOR_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   agent: MERCURY_SUPERVISOR_AGENT,
-  handleTransport: 'mercury-native',
+  handleTransport: MERCURY_SUPERVISOR_HANDLE_TRANSPORT,
   // names the host's Mercury folder; no Mercury chat inherits a personal account home
   accountHomeVariable: 'QUIRKY_MERCURY_ROOT',
   capabilities: {

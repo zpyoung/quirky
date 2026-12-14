@@ -10,19 +10,9 @@ import type { AgentSessionPromptResponse } from '../../shared/agent-session-ques
 import { MERCURY_SUPERVISOR_AGENT, mercuryBlockText } from '../../shared/mercury-profiles'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import type { MercuryChatUpdate } from '../mercury/mercury-chat-projection'
-import {
-  emptyMercuryPolicyGrant,
-  type MercuryPolicyGrant
-} from '../mercury/mercury-execution-policy'
-import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
+import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
-import {
-  MercuryProfileRefusedError,
-  type MercuryProfileService
-} from '../mercury/mercury-profile-service'
-import type { MercuryChatOpen } from '../mercury/mercury-session-client'
-import type { MercuryChat } from '../mercury/mercury-session-chat'
-import type { MercuryToolTurns } from '../mercury-tools/mercury-tool-turns'
+import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import {
   AgentSessionPreSpawnError,
@@ -33,22 +23,24 @@ import {
   type StructuredAgentSessionAcquireInput,
   type StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
 import { mercurySubmissionIdFor } from './mercury-supervisor-receipts'
-import {
-  MercurySessionUnboundError,
-  type MercurySupervisorSession
-} from './mercury-supervisor-sessions'
+import { MercurySessionUnboundError } from './mercury-supervisor-sessions'
 import {
   MercuryRowRevisions,
   mercuryPromptRequestKey,
   mercuryTimelineEvents
 } from './mercury-supervisor-timeline'
+import {
+  mercurySessionLink,
+  sameMercurySession,
+  type MercurySupervisorAdapterDeps,
+  type MercurySupervisorChat
+} from './mercury-supervisor-adapter-contract'
 import {
   openMercuryDispatchSpend,
   type MercuryDispatchRefusal
@@ -57,57 +49,20 @@ import { mercuryRunText } from '../mercury/mercury-dispatch-origins'
 
 const AGENT_NAME = 'Mercury'
 
-/** What the adapter reads and asks of a profile. */
-export type MercurySupervisorProfiles = Pick<
-  MercuryProfileService,
-  'readiness' | 'ref' | 'record' | 'openOwnerTurn' | 'openUnattendedTurn'
->
-
-/** The parts of a Mercury chat a supervisor session drives. */
-export type MercurySupervisorChat = Pick<
-  MercuryChat,
-  | 'subscribe'
-  | 'submit'
-  | 'rows'
-  | 'admissions'
-  | 'openPrompts'
-  | 'cancel'
-  | 'flush'
-  | 'respondToApproval'
-  | 'answerClarification'
->
-
-/** A profile's session client: its owner and the chats it opens. */
-export type MercurySupervisorSessions = {
-  client(
-    ref: MercuryProfileRef,
-    grant: MercuryPolicyGrant
-  ): Promise<{
-    readonly ownerPid: number | null
-    chat(chatKey: string, open: MercuryChatOpen): Promise<MercurySupervisorChat>
-    /** A chat's admissions as recorded, reconciled when this client attached it. */
-    recordedAdmissions(chatKey: string): Promise<MercuryStoredAdmission[]>
-  }>
-}
-
-export type MercurySupervisorAdapterDeps = {
-  agent: string
-  /** Main's binding of a session to the Avatar or a Bot; a session it doesn't name never starts. */
-  resolveSession: (sessionId: string) => MercurySupervisorSession | null
-  profiles: () => MercurySupervisorProfiles | null
-  sessions: () => MercurySupervisorSessions
-  /** Told of each turn this adapter dispatched, so Quirky's tool bridge checks the turn a call names. */
-  toolTurns?: MercuryToolTurns
-  readProcessStartTime?: (pid: number) => Promise<number | null>
-  logger: StructuredAgentSessionLogger
-  now?: () => number
-}
+export type {
+  MercurySupervisorAdapterDeps,
+  MercurySupervisorChat,
+  MercurySupervisorProfiles,
+  MercurySupervisorSessions
+} from './mercury-supervisor-adapter-contract'
 
 type Live = {
   input: StructuredAgentSessionAcquireInput
   generation: string
   slot: MercuryProfileSlot
   chat: MercurySupervisorChat
+  /** The owner's own id for this chat's Mercury session, which its provider handle names. */
+  nativeId: string
   lane: JsonlRpcTimelineLane | null
   /** Updates that arrived before the journal was bound, or while a send is being admitted. */
   held: MercuryChatUpdate[]
@@ -169,11 +124,21 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (pid === null) {
         throw new Error('The Mercury owner went away while the chat attached.')
       }
+      const nativeId = chat.sessionId
+      if (!nativeId) {
+        throw new Error("Mercury didn't name the session this chat runs in.")
+      }
+      // a chat continues only the Mercury session it proved, never another profile's or a newer one
+      const proved = input.identity.providerHandle
+      if (proved && !sameMercurySession(proved, this.deps.agent, nativeId)) {
+        throw new Error('This chat belongs to another Mercury session, so it was not reopened.')
+      }
       const live: Live = {
         input,
         generation: randomUUID(),
         slot: session.slot,
         chat,
+        nativeId,
         lane: null,
         held: [],
         revisions: new MercuryRowRevisions(),
@@ -231,7 +196,16 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       .map((item): MercuryChatUpdate => ({ kind: 'item', item }))
     this.apply(live, [...earlier, ...live.held.splice(0)])
     const model = this.deps.profiles()?.record(live.slot).model
-    return { reportedOptions: model ? { model } : {} }
+    return {
+      link: mercurySessionLink({
+        agent: this.deps.agent,
+        nativeId: live.nativeId,
+        fence: input.fence,
+        resumed: live.input.identity.providerHandle !== null,
+        observedAt: this.now()
+      }),
+      reportedOptions: model ? { model } : {}
+    }
   }
 
   /** A message Mercury won't run: the chat shows `reason`, the log only the stable `cause`. */
