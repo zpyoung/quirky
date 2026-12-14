@@ -350,10 +350,18 @@ export const PLUGIN_METHODS = [
       ) {
         throw new Error('scope_denied')
       }
-      return service.invokeCommand(pluginKey, plugin.manifest.contributes.tools, request, {
-        kind: context.caller.kind,
-        subject: rpcCallerOperationKey(context.caller)
-      })
+      return service.invokeCommand(
+        pluginKey,
+        plugin.manifest.contributes.tools,
+        request,
+        {
+          kind: context.caller.kind,
+          subject: rpcCallerOperationKey(context.caller)
+        },
+        context.caller.kind === 'local-cli' && request.method === 'call'
+          ? () => context.runtime.verifiedTerminalAgent(context.orchestrationCompatibilityEvidence)
+          : undefined
+      )
     }
   }),
   defineMethod({

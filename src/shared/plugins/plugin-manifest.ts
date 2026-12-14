@@ -14,6 +14,7 @@ import {
   pluginVmRecipeContributionSchema
 } from './plugin-content-pack-contributions'
 import {
+  nativeSlot,
   pluginCommandIdSchema,
   pluginIdSchema,
   pluginRelativePathSchema
@@ -91,6 +92,7 @@ const eventContributionSchema = z.object({
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
+  ['toolSource', 1],
   ['panels.project', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
@@ -111,16 +113,6 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['plugins', 1]
 ])
 
-const slotTitle = z.string().trim().min(1).max(64)
-const nativeSlot = z.strictObject({
-  id: pluginCommandIdSchema,
-  location: z.enum(['workspace', 'status', 'settings']),
-  icon: z.enum(['history', 'list', 'check', 'settings', 'clock']),
-  when: z.enum(['always', 'workspace', 'folder', 'worktree']),
-  title: slotTitle,
-  translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
-  command: pluginCommandIdSchema
-})
 export type PluginSlot = z.infer<typeof nativeSlot>
 
 const pluginManifestObject = z.object({
@@ -370,6 +362,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       exportsList?.some((e) => e.command === tools))
   ) {
     reject('Tool catalogs require a separate scoped worker command')
+  }
+  if (
+    (has('toolSource:read') || manifest.requires?.toolSource) &&
+    (!tools || !has('toolSource:read') || manifest.requires?.toolSource !== 1)
+  ) {
+    reject('Verified sources require a scoped tool catalog and permission')
   }
   const slotIds = new Set<string>()
   for (const s of manifest.contributes.slots ?? []) {

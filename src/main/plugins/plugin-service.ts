@@ -1,13 +1,11 @@
+import type { VerifyToolAgent } from './plugin-tool-source'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
 import { pluginStorageRoot } from './plugin-storage-store'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
-import {
-  capabilityKinds,
-  type PluginCapabilityKind
-} from '../../shared/plugins/plugin-capabilities'
+import { capabilityKinds } from '../../shared/plugins/plugin-capabilities'
 import type { PluginConsentLists } from '../../shared/plugins/plugin-consent-state'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { createPluginExtensionRegistry } from '../../shared/plugins/plugin-extension-registry'
@@ -364,7 +362,7 @@ export class PluginService {
 
   /** Consented capability kinds for an approved plugin; null otherwise so
    *  callers deny uniformly (no probe-able distinction). */
-  getGrantedCapabilities(pluginKey: string): PluginCapabilityKind[] | null {
+  getGrantedCapabilities(pluginKey: string) {
     const plugin = this.findValidPlugin(pluginKey)
     return plugin && this.isRuntimeApproved(plugin)
       ? capabilityKinds(plugin.manifest.capabilities)
@@ -453,7 +451,8 @@ export class PluginService {
     pluginKey: string,
     commandId: string,
     args?: unknown,
-    caller?: Pick<PluginInvocation, 'kind' | 'subject'>
+    caller?: Pick<PluginInvocation, 'kind' | 'subject'>,
+    verifyAgent?: VerifyToolAgent
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
@@ -464,7 +463,8 @@ export class PluginService {
       pluginKey,
       commandId,
       args,
-      caller
+      caller,
+      verifyAgent && { verifyAgent, catalog: this.options.projectCatalog }
     )
   }
 

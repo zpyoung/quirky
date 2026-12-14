@@ -11,7 +11,6 @@ import {
 } from '../../shared/ledger'
 import { normalizeLedgerLocation } from '../../shared/ledger-locations'
 import type { OrchestrationCompatibilityEvidence } from '../../shared/orchestration-compatibility-evidence'
-import { isTuiAgent } from '../../shared/tui-agent-config'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { parseWslUncPath, toWindowsWslPath } from '../../shared/wsl-paths'
@@ -55,19 +54,11 @@ export abstract class QuirkyRuntimeWithLedger extends QuirkyRuntimeWithMigration
           resolveHost: (workspaceId) => this.resolveLedgerHost(workspaceId),
           normalizeUiLocation: (location) => this.normalizeLedgerLocationForUi(location),
           verify: (evidence) => {
-            const authority = this.verifyOrchestrationCompatibilityCaller(evidence)
-            if (!authority) {
+            const session = this.verifiedTerminalAgent(evidence)
+            if (!session) {
               return null
             }
-            const terminal = this.getOrchestrationDispatchAuthority(authority.terminalHandle)
-            if (!terminal || terminal.processIncarnation !== authority.processIncarnation) {
-              return null
-            }
-            const pty = this.ptysById.get(terminal.ptyId)
-            if (!pty || !isTuiAgent(pty.launchAgent)) {
-              return null
-            }
-            return { kind: 'agent', tool: pty.launchAgent, model: null, providerSessionId: null }
+            return { kind: 'agent', tool: session.agent, model: null, providerSessionId: null }
           }
         })
       : null

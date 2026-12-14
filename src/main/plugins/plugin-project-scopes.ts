@@ -3,7 +3,15 @@ import { z } from 'zod'
 import { projectGrants, type PluginProjectCatalog } from '../../shared/plugins/project-catalog'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 
-export type ProjectIdentities = Omit<PluginProjectCatalog, 'approved' | 'detached'>
+export type ProjectIdentities = Omit<
+  PluginProjectCatalog,
+  'approved' | 'detached' | 'worktrees'
+> & {
+  worktrees: (PluginProjectCatalog['worktrees'][number] & {
+    branch?: string | null
+    head?: string | null
+  })[]
+}
 
 export function readProjectGrants(value: string | undefined): Record<string, string[]> {
   if (!value) {

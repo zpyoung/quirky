@@ -96,6 +96,10 @@ export QUIRKY_PLUGIN_PROJECT_SCOPES='{"quirky.issues":["project:p1","folder:f1"]
 
 The worker accepts authenticated desktop and local CLI invocations. Actor and grant
 information comes from the host. It cannot be overridden by command parameters.
+For CLI and MCP calls from a verified terminal agent, the worker records the agent
+and an opaque session reference. Filing from a Git branch also records its name and
+available head commit. New matches wait for the branch guard. Unknown callers remain
+unverified, and folder workspaces need no branch check.
 
 ## Avatar reads
 

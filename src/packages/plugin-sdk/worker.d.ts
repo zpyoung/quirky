@@ -100,7 +100,16 @@ export type ProjectCatalog = {
   worktrees: { id: string; repoId: string; projectId: string | null }[]
   detached: string[]
 }
+export type ToolSource = {
+  agent: string
+  session: string
+  workspace: string
+  branch?: string
+  commit?: string
+}
 export type Invocation = {
+  /** Only a verified local tool call with toolSource@1 can carry this project-bound identity. */
+  source?: ToolSource
   kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'plugin' | 'job'
   subject: string
   authority?: string

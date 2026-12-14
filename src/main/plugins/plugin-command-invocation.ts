@@ -1,3 +1,4 @@
+import { verifiedToolSource, type ToolSourceResolver } from './plugin-tool-source'
 import { toolRequest, toolResult, toolCatalog } from '../../shared/plugins/plugin-tools'
 import { z } from 'zod'
 import { projectGrants, projectScope } from '../../shared/plugins/project-catalog'
@@ -99,12 +100,13 @@ export function scopedToolCaller(
 }
 
 export async function invokePluginCommand(
-  controller: PluginWorkerController,
+  controller: Pick<PluginWorkerController, 'ensure'>,
   enabled: () => ValidDiscoveredPlugin | null,
   pluginKey: string,
   commandId: string,
   args?: unknown,
-  caller?: Pick<PluginInvocation, 'kind' | 'subject'>
+  caller?: Pick<PluginInvocation, 'kind' | 'subject'>,
+  resolver?: ToolSourceResolver
 ) {
   const plugin = enabled()
   if (!plugin) {
@@ -112,7 +114,8 @@ export async function invokePluginCommand(
   }
   assertPluginWorkerCommand(plugin, commandId)
   const panel = scopedPanelCaller(plugin, commandId, args, caller)
-  const scoped = panel ?? scopedToolCaller(plugin, commandId, args, caller)
+  const scoped: PluginInvocation | undefined =
+    panel ?? scopedToolCaller(plugin, commandId, args, caller)
   const handle = await controller.ensure(plugin)
   if (!handle.commands.includes(commandId)) {
     throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
@@ -125,6 +128,29 @@ export async function invokePluginCommand(
     (!caller || (job ? caller.kind !== 'job' : !['desktop', 'local-cli'].includes(caller.kind)))
   ) {
     throw new Error('scope_denied')
+  }
+  if (
+    resolver &&
+    scoped?.kind === 'local-cli' &&
+    !panel &&
+    plugin.manifest.requires?.toolSource === 1
+  ) {
+    const request = toolRequest.parse(args)
+    if (request.method === 'call') {
+      const source = await verifiedToolSource(plugin, request.projectKey, resolver)
+      const current = enabled()
+      if (
+        !current ||
+        current.generation !== plugin.generation ||
+        !current.projectScopes?.includes(request.projectKey) ||
+        current.consentFingerprint !== plugin.consentFingerprint
+      ) {
+        throw new Error('scope_denied')
+      }
+      if (source) {
+        scoped.source = source
+      }
+    }
   }
   const result =
     authenticated && caller

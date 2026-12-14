@@ -16,6 +16,7 @@ import { runWorkCommand } from './work-intents'
 import { installExchange, readExchange } from './issue-exchange'
 import { proposeChange, review } from './issue-approvals'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { toolActor } from './tool-actor'
 import type { IssueActor } from './issue-types'
 import { IssueStore } from './issue-store'
 import { IssuesService } from './issues-service'
@@ -175,10 +176,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       catalog: () => catalog,
       approved: () => approved
     })
-    const actor: IssueActor =
-      caller.kind === 'desktop' || caller.kind === 'paired-device'
-        ? { kind: 'human' }
-        : { kind: 'unknown-agent' }
+    const actor = toolActor(caller, catalog)
     const workflow = workflowCommands.find((command) => command.id === id)
     if (workflow) {
       const { target } = z.object({ target: IssueTargetSchema.optional() }).parse(input)

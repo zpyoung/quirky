@@ -30,3 +30,14 @@ export const pluginCommandIdSchema = z
   .min(1)
   .max(256)
   .regex(/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/, 'must be a portable command id')
+
+const slotTitle = z.string().trim().min(1).max(64)
+export const nativeSlot = z.strictObject({
+  id: pluginCommandIdSchema,
+  location: z.enum(['workspace', 'status', 'settings']),
+  icon: z.enum(['history', 'list', 'check', 'settings', 'clock']),
+  when: z.enum(['always', 'workspace', 'folder', 'worktree']),
+  title: slotTitle,
+  translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
+  command: pluginCommandIdSchema
+})

@@ -2,7 +2,13 @@ import { PluginCommandRegistry } from './plugin-command-registry'
 import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { toolCatalog } from '../../shared/plugins/plugin-tools'
-import { scopedPanelCaller, scopedToolCaller } from './plugin-command-invocation'
+import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
+import { approvedCatalog } from './plugin-project-scopes'
+import {
+  invokePluginCommand,
+  scopedPanelCaller,
+  scopedToolCaller
+} from './plugin-command-invocation'
 
 const notebook = {
   manifestVersion: 1,
@@ -142,4 +148,110 @@ it('limits panel selectors and actions to the current caller and hides private c
   expect(
     scopedPanelCaller(panel, 'choose', {}, { kind: 'desktop', subject: 'owner' })?.projectKeys
   ).toEqual(plugin.projectScopes)
+})
+
+it('binds a tool call to a verified live session in its approved project', async () => {
+  const declaration = {
+    ...notebook,
+    requires: { ...notebook.requires, toolSource: 1 },
+    capabilities: [...notebook.capabilities, { kind: 'toolSource:read' }]
+  }
+  expect(
+    pluginManifestSchema.safeParse({ ...declaration, capabilities: notebook.capabilities }).success
+  ).toBe(false)
+  expect(
+    pluginManifestSchema.safeParse({ ...declaration, requires: notebook.requires }).success
+  ).toBe(false)
+  const active = { ...plugin, generation: 'one', manifest: pluginManifestSchema.parse(declaration) }
+  const cli = { kind: 'local-cli' as const, subject: 'cli' }
+  const agent = {
+    agent: 'codex',
+    terminalHandle: 'private-terminal',
+    worktreeId: 'repo::/sibling',
+    processIncarnation: 'private-process'
+  }
+  const identities = {
+    projects: [{ id: 'a', displayName: 'Notes', sourceRepoIds: ['repo'] }],
+    repos: [{ id: 'repo', projectGroupId: null }],
+    groups: [],
+    folders: [{ id: 'b', name: 'Archive', projectGroupId: null }],
+    worktrees: [
+      {
+        id: agent.worktreeId,
+        projectId: 'a',
+        repoId: 'repo',
+        branch: 'editor',
+        head: 'a'.repeat(40)
+      }
+    ]
+  }
+  expect(approvedCatalog(identities, ['project:a']).worktrees).toEqual([
+    { id: agent.worktreeId, projectId: 'a', repoId: 'repo' }
+  ])
+  let enabled = true
+  const invokeCommand = vi.fn(async (_id: string, _input: unknown, _caller?: PluginInvocation) => ({
+    ok: true,
+    value: null
+  }))
+  const controller = {
+    ensure: async () => ({
+      commands: ['catalog'],
+      invokeCommand,
+      deliverEvent: vi.fn(),
+      lastActivityAt: () => 0,
+      inFlightCount: () => 0,
+      dispose: async () => {},
+      kill: vi.fn(),
+      onExit: vi.fn()
+    })
+  }
+  let session: typeof agent | null = agent
+  const verifyAgent = vi.fn(() => session)
+  const call = (projectKey: string, during = () => {}) =>
+    invokePluginCommand(
+      controller,
+      () => (enabled ? active : null),
+      active.pluginKey,
+      'catalog',
+      { ...request, projectKey },
+      cli,
+      {
+        verifyAgent,
+        catalog: async () => {
+          during()
+          return identities
+        }
+      }
+    )
+  await call('project:a')
+  const source = invokeCommand.mock.calls[0]?.[2]?.source
+  expect(source).toEqual({
+    agent: 'codex',
+    workspace: 'worktree:repo::/sibling',
+    session: expect.stringMatching(/^[0-9a-f]{64}$/),
+    branch: 'editor',
+    commit: 'a'.repeat(40)
+  })
+  await expect(call('folder:b')).rejects.toThrow('scope_denied')
+  await expect(
+    call('project:a', () => {
+      session = { ...agent, processIncarnation: 'replaced' }
+    })
+  ).rejects.toThrow('scope_denied')
+  expect(invokeCommand).toHaveBeenCalledTimes(1)
+  session = { ...agent, worktreeId: 'folder:b' }
+  await call('folder:b')
+  const folder = invokeCommand.mock.calls[1]?.[2]?.source
+  expect(folder).toEqual({ agent: 'codex', workspace: 'folder:b', session: expect.any(String) })
+  expect(folder?.session).not.toEqual(source?.session)
+  session = null
+  await call('project:a')
+  expect(invokeCommand.mock.calls[2]?.[2]?.source).toBeUndefined()
+  session = agent
+  await expect(
+    call('project:a', () => {
+      enabled = false
+    })
+  ).rejects.toThrow('scope_denied')
+  expect(invokeCommand).toHaveBeenCalledTimes(3)
 })

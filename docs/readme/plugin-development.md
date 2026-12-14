@@ -88,6 +88,12 @@ the placeholder uses the CLI's stamped version.
   use plugin storage or a private profile with authenticated invocation. Check the
   desktop caller before changing a preference that applies to the whole profile.
   Grant `panel:invoke` and use `window.quirky.commands.invoke(id, input)` in the frame.
+- A scoped tool catalog can request `toolSource@1` with `toolSource:read`. A verified
+  local CLI or MCP call then carries `ctx.invocation.source` with the agent, a
+  plugin- and project-specific session reference, the workspace and available branch
+  and commit. Use the host's invocation only. Tool input cannot supply an identity.
+  Calls without a verified agent have no source. The host refuses to share a verified
+  source outside its project or after a session or grant change.
 - `pipelines.runs@1` requires `pipelines:read` and an approved project. Use
   `ctx.pipelines.runs.list({limit, cursor})` for up to 100 runs per page and
   `get({runId, cursor})` for paged stage details. A long stage may span multiple pages.
