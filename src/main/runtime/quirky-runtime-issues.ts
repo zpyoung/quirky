@@ -1,18 +1,15 @@
-import { basename, dirname } from 'node:path'
+import { dirname } from 'node:path'
 import { QuirkyRuntimeWithLedger } from './quirky-runtime-ledger'
 import type { RpcCallerIdentity } from './rpc/rpc-caller-identity'
 import { IssuesError } from '../../shared/issues/issues-error'
 import type { IssueActor } from '../../shared/issues/issue-types'
 import type { IssueTarget } from '../../shared/rpc-contract/issues-params'
-import { LedgerError, type LedgerRequest, type LedgerResponse } from '../../shared/ledger'
 import type { OrchestrationCompatibilityEvidence } from '../../shared/orchestration-compatibility-evidence'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
-import { ledgerDirectoryForStore } from '../ledger/ledger-service'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
 import { IssueStore } from '../issues/issue-store'
 import { IssuesService } from '../issues/issues-service'
 import { IssueWorkflowEngine } from '../issues/workflows/workflow-engine'
-import { isTranslatedLedgerOperation, translateLedgerRequest } from '../issues/ledger-translation'
 import { PullRequestIssueLinker, type ObservedPullRequest } from '../issues/pr-issue-linking'
 
 type IssueActorSource = {
@@ -27,8 +24,6 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
   private readonly issuePullRequestLinker: PullRequestIssueLinker | null = null
   private readonly issueWorkflowEngine: IssueWorkflowEngine | null = null
   private issuesMaintenanceQueued = false
-  private issuesConversionPending = false
-  private issuesCatalogAnnounced = false
   private issuesMaintenance: Promise<void> = Promise.resolve()
 
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithLedger>) {
@@ -44,8 +39,7 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
       })
       const service = new IssuesService({
         db: issueStore,
-        catalog: () => this.listIssuesCatalog(),
-        ledgerDirectory: ledgerDirectoryForStore(dataFile, basename(dirname(dataFile)))
+        catalog: () => this.listIssuesCatalog()
       })
       service.onChange((change) => {
         const payload = { projectKeys: change.projectKeys, revision: change.revision }
@@ -63,18 +57,18 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
       )
       return
     }
-    queueMicrotask(() => this.queueIssuesMaintenance({ convert: true }))
+    queueMicrotask(() => this.queueIssuesMaintenance())
   }
 
   notifyWorktreesChanged(
     ...args: Parameters<QuirkyRuntimeWithLedger['notifyWorktreesChanged']>
   ): void {
-    this.announceIssuesCatalog()
+    this.queueIssuesMaintenance()
     super.notifyWorktreesChanged(...args)
   }
 
   protected notifyReposChanged(): void {
-    this.announceIssuesCatalog()
+    this.queueIssuesMaintenance()
     super.notifyReposChanged()
   }
 
@@ -89,10 +83,6 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
     )
   }
 
-  /**
-   * Who an `issues.*` or translated `ledger.*` call acts as: a verified agent session, a human at
-   * the desktop or a paired device, or an unverified local caller treated as an unknown agent.
-   */
   async resolveIssueActor(source: IssueActorSource, target?: IssueTarget): Promise<IssueActor> {
     const agent = await this.verifiedAgentActor(source.orchestrationCompatibilityEvidence)
     if (agent) {
@@ -105,39 +95,6 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
     return {
       kind: 'unknown-agent',
       ...(worktreeId ? await this.worktreeFacts(worktreeId) : {})
-    }
-  }
-
-  /** Whether `request` would run on Issues rather than the old ledger store. */
-  canTranslateLedgerForIssues(request: LedgerRequest): boolean {
-    return this.issuesService !== null && isTranslatedLedgerOperation(request.operation)
-  }
-
-  /**
-   * Answers an old-style ledger request from Issues. Null means the old ledger store should answer
-   * instead, because Issues cannot open its database on this build.
-   */
-  async translateLedgerForIssues(
-    request: LedgerRequest,
-    actor: IssueActor
-  ): Promise<LedgerResponse | null> {
-    const service = this.issuesService
-    if (!service || !isTranslatedLedgerOperation(request.operation)) {
-      return null
-    }
-    try {
-      return await translateLedgerRequest(request, actor, service, {
-        runtime: {
-          runtimeId: this.runtimeId,
-          profileId: this.issuesProfileId()
-        },
-        catalog: () => this.listIssuesCatalog()
-      })
-    } catch (error) {
-      if (error instanceof LedgerError && error.code === 'incompatible-store') {
-        return null
-      }
-      throw error
     }
   }
 
@@ -169,11 +126,6 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
     })
   }
 
-  private issuesProfileId(): string {
-    const dataFile = this.store?.getDataFile?.()
-    return dataFile ? basename(dirname(dataFile)) : ''
-  }
-
   private async listIssuesCatalog(): Promise<LedgerCatalog> {
     const store = this.store
     return {
@@ -185,49 +137,20 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
     }
   }
 
-  /** The first repo or worktree notification proves the catalog is loaded, so conversion reruns then. */
-  private announceIssuesCatalog(): void {
-    const first = !this.issuesCatalogAnnounced
-    this.issuesCatalogAnnounced = true
-    this.queueIssuesMaintenance({ convert: first })
-  }
-
-  private queueIssuesMaintenance(options: { convert: boolean }): void {
-    if (!this.issuesService) {
-      return
-    }
-    this.issuesConversionPending = this.issuesConversionPending || options.convert
-    if (this.issuesMaintenanceQueued) {
+  private queueIssuesMaintenance(): void {
+    const service = this.issuesService
+    if (!service || this.issuesMaintenanceQueued) {
       return
     }
     this.issuesMaintenanceQueued = true
     this.issuesMaintenance = this.issuesMaintenance
       .then(async () => {
-        const convert = this.issuesConversionPending
         this.issuesMaintenanceQueued = false
-        this.issuesConversionPending = false
-        await this.runIssuesMaintenance(convert)
+        await service.syncProjectIdentities()
       })
       .catch((error) => {
-        console.error('[issues] maintenance failed', error)
+        console.error('[issues] project sync failed', error)
       })
-  }
-
-  private async runIssuesMaintenance(convert: boolean): Promise<void> {
-    const service = this.issuesService
-    if (!service) {
-      return
-    }
-    await service.syncProjectIdentities()
-    if (!convert) {
-      return
-    }
-    const summary = await service.convertLedgers()
-    if (summary.converted > 0 || summary.unplaced.length > 0) {
-      console.info(
-        `[issues] converted ${summary.converted} ledger entries, skipped ${summary.skipped}, unplaced ${summary.unplaced.length}`
-      )
-    }
   }
 
   private async verifiedAgentActor(
