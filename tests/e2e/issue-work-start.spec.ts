@@ -74,7 +74,6 @@ async function buildProvider(base: string) {
 }
 
 test.use({
-  seedTestRepo: false,
   quirkyAppExtraEnv: {
     QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
       [tracker]: ['folder:archive'],
