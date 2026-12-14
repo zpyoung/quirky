@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -131,6 +131,21 @@ test('links the issue tracker, edits a detached project and retains an unsent co
     await frame.getByLabel('Comment', { exact: true }).fill('Keep this draft')
     const cdp = await page.context().newCDPSession(page)
     const capture = async (name: string) => {
+      // A hidden window can still display the previous compositor frame after the DOM settles.
+      await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
+      await frame.locator('main').evaluate(async () => {
+        await document.fonts.ready
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 1500)
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              clearTimeout(timer)
+              resolve()
+            })
+          )
+        })
+      })
+      await cdp.send('Page.captureScreenshot', { format: 'png' })
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
       const dir = test.info().outputPath('appearance-screenshots')
       await mkdir(dir, { recursive: true })
@@ -139,12 +154,23 @@ test('links the issue tracker, edits a detached project and retains an unsent co
     try {
       await capture('issues-detail')
       const started = Date.now()
-      await writeFile(join(root, 'src/ui/tracker.html'), '\n<p>New panel revision</p>\n', {
-        flag: 'a'
-      })
+      const html = join(root, 'src/ui/tracker.html')
+      const triage = join(root, 'src/issues-triage.ts')
+      await writeFile(
+        html,
+        (await readFile(html, 'utf8'))
+          .replace('Refresh issues', 'Refresh tracker')
+          .replace('>Refresh<', '>Reload<')
+      )
+      await writeFile(
+        triage,
+        (await readFile(triage, 'utf8')).replace('now - staleDays * DAY_MS', 'now + DAY_MS')
+      )
       const changed = await buildPlugin(root, pilotVersion)
       expect(changed.hash).not.toBe(first.hash)
-      await expect(frame.getByText('New panel revision')).toBeVisible({ timeout: 30000 })
+      await expect(frame.getByRole('button', { name: 'Reload', exact: true })).toBeVisible({
+        timeout: 30000
+      })
       await expect(frame.getByLabel('Comment', { exact: true })).toHaveValue('Keep this draft')
       console.log(
         JSON.stringify({
@@ -156,6 +182,9 @@ test('links the issue tracker, edits a detached project and retains an unsent co
       await click('Back to issues')
       await expect(frame.getByRole('button', { name: /ARC-1.*Remember/ })).toBeVisible()
       await capture('issues-list')
+      await click(/^Triage/)
+      await expect(frame.getByRole('button', { name: /ARC-1.*Stale/ })).toBeVisible()
+      await capture('issues-triage')
       await click('Decisions')
       await click('New decision')
       await frame.getByLabel('Title', { exact: true }).fill('Persist selection')
@@ -169,6 +198,45 @@ test('links the issue tracker, edits a detached project and retains an unsent co
       await click('Save rule')
       await expect(frame.getByRole('heading', { name: 'Annotate a new bug' })).toBeVisible()
       await capture('issues-rule')
+      const status = () =>
+        page.evaluate(
+          async (key) => (await window.api.plugins.list()).find((p) => p.pluginKey === key),
+          key
+        )
+      const manage = (action: 'rollback' | 'unlink') =>
+        page.evaluate(
+          async ({ action, pluginKey }) => {
+            const active = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+            if (!active?.generation || !window.api.plugins.manage) {
+              throw new Error('No active revision')
+            }
+            return window.api.plugins.manage({
+              action,
+              pluginKey,
+              expectedGeneration: active.generation
+            })
+          },
+          { action, pluginKey: key }
+        )
+      await writeFile(html, '<script>throw new Error("broken view")</script>', { flag: 'a' })
+      const broken = await buildPlugin(root, pilotVersion)
+      await expect
+        .poll(async () => (await status())?.failedRevision, { timeout: 20000 })
+        .toBe(broken.hash)
+      expect((await status())?.revision).toBe(changed.hash)
+      await expect(frame.getByRole('heading', { name: 'Annotate a new bug' })).toBeVisible()
+      await manage('rollback')
+      await expect.poll(status).toMatchObject({ revision: first.hash, paused: true })
+      await expect(frame.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible()
+      await click(/^Triage/)
+      await expect(frame.getByText('Triage is clear.')).toBeVisible()
+      await click(/^Issues/)
+      await frame.getByRole('button', { name: /ARC-1.*Remember/ }).dispatchEvent('click')
+      await expect(frame.getByLabel('Comment', { exact: true })).toHaveValue('Keep this draft')
+      await manage('unlink')
+      await expect.poll(status).toBeUndefined()
+      await expect(page.locator('iframe[title="Issues"]')).toHaveCount(0)
+      console.log(JSON.stringify({ rejected: broken.hash, rolledBack: first.hash, unlinked: true }))
     } finally {
       await cdp.detach()
     }
