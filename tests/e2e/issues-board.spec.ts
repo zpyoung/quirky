@@ -63,7 +63,7 @@ test('moves a board card, requires a cancellation reason and refuses stale chang
     await control.dispatchEvent('click')
   }
   await click('Board')
-  const column = (value: string) => frame.locator('[data-status="' + value + '"]')
+  const column = (value: string) => frame.locator(`[data-status="${value}"]`)
   const move = frame.getByLabel('Move ARC-41', { exact: true })
   await expect(column('todo')).toContainText('Review the archive')
   await expect(move.locator('option[value=triage]')).toHaveCount(0)
