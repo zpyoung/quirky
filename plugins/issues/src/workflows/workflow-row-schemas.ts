@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pipelineResource } from '../pipeline-contract'
 import { isWorkspaceKey } from '../projects'
 import type { WorkspaceKey } from '../projects'
 
@@ -23,7 +24,7 @@ export const PinnedPlanSchema = z.object({
   hash: z.string()
 })
 
-export const StepResourceSchema = z.discriminatedUnion('kind', [
+export const WorkstreamResourceSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('one-off'),
     workstreamId: z.string(),
@@ -45,6 +46,10 @@ export const StepResourceSchema = z.discriminatedUnion('kind', [
     label: z.string()
   })
 ])
+
+// Imported rows can carry worktree and workspace metadata absent from a provider receipt.
+export const StepResourceSchema = z.union([WorkstreamResourceSchema, pipelineResource])
+export type StepResource = z.infer<typeof StepResourceSchema>
 
 export const LaunchIntentSchema = z.object({
   worktreeName: z.string().nullable(),

@@ -1,6 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import type { IssueStore } from './issue-store'
+import { pipelineDefinition, pipelineOutcome, pipelineToken } from './pipeline-contract'
 import { digest } from './profile.mjs'
 import { beginWork, consumeReservation, reserveIssueStart } from './issues-claim'
 import { referenceOf, revision, scopedIssue, token } from './issue-exchange'
@@ -10,7 +11,6 @@ import type { ProjectCatalog } from './projects'
 import { resolveProjectKey } from './issue-project-resolution'
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
-const definition = z.strictObject({ id: token, revision, digest: hash })
 const base = {
   projectKey: z.string().min(1),
   operationId: token,
@@ -20,7 +20,13 @@ const base = {
 }
 const plan = z.discriminatedUnion('provider', [
   z.strictObject({ ...base, provider: z.literal('quirky.workstreams') }),
-  z.strictObject({ ...base, provider: z.literal('quirky.pipelines'), definition })
+  z.strictObject({
+    ...base,
+    provider: z.literal('quirky.pipelines'),
+    definition: pipelineDefinition,
+    operationId: pipelineToken,
+    workspace: base.workspace.max(4110)
+  })
 ])
 const confirm = z.strictObject({ projectKey: base.projectKey, digest: hash })
 const intentSchema = z.object({
@@ -33,7 +39,7 @@ const intentSchema = z.object({
   reference: z.string().nullable()
 })
 type Intent = z.infer<typeof intentSchema>
-const outcome = z.discriminatedUnion('status', [
+const workstreamOutcome = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('committed'),
     operationId: token,
@@ -116,7 +122,7 @@ export async function runWorkCommand(
   }
   if (method === 'pipeline.list') {
     const { cursor } = z
-      .strictObject({ projectKey: base.projectKey, cursor: token.optional() })
+      .strictObject({ projectKey: base.projectKey, cursor: pipelineToken.optional() })
       .parse(input)
     const response = await context.requests.send({
       pluginKey: 'quirky.pipelines',
@@ -130,8 +136,8 @@ export async function runWorkCommand(
     }
     return z
       .strictObject({
-        items: z.array(definition.extend({ title: z.string().max(300) })).max(25),
-        cursor: token.nullable()
+        items: z.array(pipelineDefinition.extend({ title: z.string().max(300) })).max(25),
+        cursor: pipelineToken.nullable()
       })
       .parse(response.result)
   }
@@ -216,8 +222,8 @@ export async function runWorkCommand(
       tracker: { namespace: 'quirky.issues', ...referenceOf(issue) }
     } as const
   }).value
-  let result: z.infer<typeof outcome>
-  let unavailable: string | undefined
+  let result: z.infer<typeof workstreamOutcome> | z.infer<typeof pipelineOutcome>
+  let refusal: string | undefined
   try {
     const response = prepared.dispatch
       ? await send(pluginKey === 'quirky.workstreams' ? 'work.create' : 'runs.start', {
@@ -237,10 +243,16 @@ export async function runWorkCommand(
       if (!prepared.dispatch) {
         return { ...describe(read()), reason: response.reason }
       }
-      unavailable = response.reason
+      refusal = response.reason
       result = { operationId, status: 'refused' }
+    } else if (pluginKey === 'quirky.pipelines') {
+      const receipt = pipelineOutcome.parse(response.result)
+      if (receipt.status === 'refused') {
+        refusal = receipt.reason
+      }
+      result = receipt
     } else {
-      result = outcome.parse(response.result)
+      result = workstreamOutcome.parse(response.result)
     }
   } catch {
     return { ...describe(read()), reason: 'outcome_unknown' }
@@ -282,6 +294,6 @@ export async function runWorkCommand(
     } else {
       db.prepare("UPDATE work_intents SET status='refused' WHERE digest=?").run(approval.digest)
     }
-    return { ...describe(read()), ...(unavailable ? { reason: unavailable } : {}) }
+    return { ...describe(read()), ...(refusal ? { reason: refusal } : {}) }
   }).value
 }

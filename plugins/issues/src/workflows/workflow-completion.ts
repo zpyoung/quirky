@@ -19,7 +19,7 @@ function matches(step: StepRow, filter: CompletionFilter): boolean {
     return false
   }
   if (filter.workstreamId !== undefined) {
-    return resource.kind !== 'bot-item' && resource.workstreamId === filter.workstreamId
+    return 'workstreamId' in resource && resource.workstreamId === filter.workstreamId
   }
   if (filter.botItemId !== undefined) {
     return resource.kind === 'bot-item' && resource.itemId === filter.botItemId

@@ -148,6 +148,9 @@ submits the returned digest and project key to `start.approve`. The plugin reser
 and saves the intent before calling `work.create@1` or `runs.start@1`. The provider must
 deduplicate by caller, project and operation ID and return a durable receipt with
 `status: "committed"`, the operation ID and an opaque reference, or a final refusal.
+Pipelines v1 returns a `pipeline-run` reference with a run ID and optional scope ID.
+Issues retains both in the external link. Workflow launches use a project-scoped step
+key that stays the same across retries, and a separate operation ID for each attempt.
 After an ambiguous failure, repeat the same approval to query `operations.get@1`.
 A missing receipt keeps the reservation. Never start again under a different operation ID
 while the provider outcome remains uncertain. The packaged test uses fixture providers

@@ -67,8 +67,9 @@ function resourceId(resource: StepResource): string {
   switch (resource.kind) {
     case 'one-off':
     case 'workstream':
-    case 'todo':
       return resource.workstreamId
+    case 'todo':
+      return 'workstreamId' in resource ? resource.workstreamId : resource.todoId
     case 'bot-item':
       return resource.itemId
   }
@@ -132,18 +133,27 @@ function claimForLaunch(
   if (!plan || isIssueClosed(issue.status)) {
     return
   }
-  const worktreeId = resource.kind === 'one-off' ? resource.worktreeId : null
+  const worktreeId = 'worktreeId' in resource ? resource.worktreeId : null
+  const pipeline = plan.action === 'worktree_run' && !('worktreeId' in resource)
   const branch = step.launchIntent?.branchName ?? null
   const worker: IssueActor = {
     kind: 'agent',
     tool: plan.orchestratorAgent ?? plan.botId ?? 'workflow',
     model: plan.orchestratorModel,
-    session: { agentSessionId: resourceId(resource) },
+    session: pipeline ? {} : { agentSessionId: resourceId(resource) },
     ...(worktreeId ? { worktreeId } : {}),
     ...(branch ? { branch } : {})
   }
   beginWork(scope, issue, worker, step.approvedBy ?? WORKFLOW_ACTOR)
-  if (worktreeId) {
+  if (pipeline) {
+    // A label can change between polls. Only the provider identity belongs in a link.
+    const { label: _label, ...reference } = resource
+    putLinkRow(scope, issue.uid, {
+      kind: 'external',
+      provider: 'quirky.pipelines',
+      reference: JSON.stringify(reference)
+    })
+  } else if (worktreeId) {
     putLinkRow(scope, issue.uid, {
       kind: 'worktree',
       worktreeId,
