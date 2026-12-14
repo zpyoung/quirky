@@ -80,9 +80,18 @@ test('routes project settings to the approved plugin and removes its search resu
   await open()
   await entry.click({ timeout: 15000 })
   await expect(scope).toHaveValue(`project:repo:${repoId}`, { timeout: 15000 })
+  await expect(prefix).toHaveValue('JRN')
+  await expect(frame.getByRole('main')).not.toHaveAttribute('aria-busy', 'true')
   await prefix.fill('JNL')
   await days.fill('45')
+  await expect(prefix).toHaveValue('JNL')
+  await expect(days).toHaveValue('45')
   await frame.getByRole('button', { name: 'Save settings' }).click()
+  await expect(frame.locator('#feedback')).toHaveText(
+    'Saved JNL with a stale threshold of 45 days.'
+  )
+  await expect(prefix).toHaveValue('JNL')
+  await expect(days).toHaveValue('45')
   await expect(frame.getByRole('main')).not.toHaveAttribute('aria-busy', 'true')
   await scope.selectOption('folder:other')
   await expect(scope).toHaveValue('folder:other')
