@@ -124,7 +124,7 @@ export async function resumeHostChat(
   const options = args.model ? { model: args.model } : undefined
   const baseEnvelope = {
     sessionId: args.sessionId,
-    clientOperationId: randomUUID(),
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
     expectedRuntimeFence: null,
     payloadFingerprint: ''
   }
@@ -183,7 +183,7 @@ export async function launchStructuredHostChat(
   const worktree = hostChatWorkspaceSelector(args.workspaceKey)
   const baseEnvelope = {
     sessionId: args.sessionId,
-    clientOperationId: randomUUID(),
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
     expectedRuntimeFence: null,
     payloadFingerprint: ''
   }

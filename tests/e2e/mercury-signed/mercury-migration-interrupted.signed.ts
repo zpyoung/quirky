@@ -115,7 +115,14 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
     const exited = new Promise<void>((resolve) =>
       electronApp.process().once('exit', () => resolve())
     )
-    await review.getByRole('button', { name: 'Move 2 to Mercury' }).click()
+    // the paused main process can't acknowledge the click, so it settles only when the app is killed
+    const clicked = review
+      .getByRole('button', { name: 'Move 2 to Mercury' })
+      .click()
+      .then(
+        () => null,
+        (error: unknown) => (error instanceof Error ? error.message : String(error))
+      )
     const at = await stopped
     expect(at).toMatchObject({
       functionName: expect.stringMatching(/migrateSlot$/),
@@ -123,6 +130,10 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       argument: { role: 'bot', botId }
     })
     await exited
+    const clickEnd = await clicked
+    if (clickEnd !== null) {
+      expect(clickEnd).toContain('has been closed')
+    }
 
     const { app, page } = await relaunch()
     try {
