@@ -122,6 +122,13 @@
       "runId": 49309558923,
       "specs": ["tests/e2e/issues-plugin.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-packaged-history",
+      "sourceSha": "ce0a1bcee8aeefd604946d9e3f6a3ac97f547797",
+      "runId": 49320812354,
+      "specs": ["tests/e2e/packaged-issues.spec.ts"],
+      "artifacts": ["tracker-release"]
     }
   ]
 }
