@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivePluginPanel } from '@/store/plugin-panels'
 
 vi.mock('@/i18n/i18n', () => ({
+  i18n: { language: 'fr-CA' },
   translate: (_key: string, fallback: string) => fallback
 }))
 
@@ -189,12 +190,12 @@ describe('PluginPanel', () => {
 
   it('remounts with fresh host theme tokens when the app theme changes', async () => {
     readPanelEntryMock.mockResolvedValue({
-      html: '<html class="__QUIRKY_COLOR_SCHEME__"><head><style>:root{/*__QUIRKY_PANEL_TOKENS__*/}</style></head>',
+      html: '<html class="__QUIRKY_COLOR_SCHEME__" lang="__QUIRKY_PANEL_LANGUAGE__"><head><style>:root{/*__QUIRKY_PANEL_TOKENS__*/}</style></head>',
       sessionToken: SESSION_TOKEN
     })
     await renderPanel('plugin:quirky-samples.my-plugin/dashboard')
     const lightFrame = container.querySelector('iframe')
-    expect(lightFrame?.getAttribute('srcdoc')).toContain('<html class="light">')
+    expect(lightFrame?.getAttribute('srcdoc')).toContain('<html class="light" lang="fr">')
 
     await act(async () => {
       document.documentElement.classList.add('dark')
@@ -203,7 +204,7 @@ describe('PluginPanel', () => {
 
     const darkFrame = container.querySelector('iframe')
     expect(darkFrame).not.toBe(lightFrame)
-    expect(darkFrame?.getAttribute('srcdoc')).toContain('<html class="dark">')
+    expect(darkFrame?.getAttribute('srcdoc')).toContain('<html class="dark" lang="fr">')
   })
 
   it('rebinds a refreshed session without remounting unchanged panel HTML', async () => {

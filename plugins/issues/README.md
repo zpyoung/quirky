@@ -127,6 +127,14 @@ current `ifRevision` from `issueSummary`. A possible duplicate returns reference
 for inspection. The action cannot skip duplicate checks, change the target project,
 claim work or approve a start. Discover actions again after reload.
 
+## Panel language
+
+The tracker supports English, Spanish, French, Japanese, Korean and Simplified Chinese.
+Desktop uses the client’s Quirky language when the tab opens. After changing it, save
+drafts and reopen the tab. The phone uses its device language. Unsupported languages
+use English. Names, entered text, YAML, event records and provider diagnostics stay
+in their original form.
+
 ## Worker requests
 
 The declared v1 exports accept one approved project from the host. Responses use

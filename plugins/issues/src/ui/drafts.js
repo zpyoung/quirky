@@ -1,4 +1,4 @@
-import { button, code, element, group, heading, note } from './controls.js'
+import { t, button, code, element, group, heading, note } from './controls.js'
 
 export function markDraft(editor, record, revision) {
   editor.dataset.draft = record ?? ''
@@ -61,26 +61,30 @@ export function bindDraft(view, drafts, key) {
   const review = element(
     'article',
     { role: 'alert', tabindex: '-1', 'data-autofocus': true },
-    heading('Review your draft'),
+    heading(t('Review your draft')),
     note(
       canApply
-        ? 'The saved version changed while you were editing. Compare your changes before applying them. You can still edit before saving.'
-        : 'This draft cannot be applied to the current record. Copy any text you want to keep before discarding it.'
+        ? t(
+            'The saved version changed while you were editing. Compare your changes before applying them. You can still edit before saving.'
+          )
+        : t(
+            'This draft cannot be applied to the current record. Copy any text you want to keep before discarding it.'
+          )
     ),
     changes.map((control) =>
       group(
         'stack',
         element('strong', {}, control.getAttribute('aria-label') ?? control.name),
-        note('Saved value'),
-        code(original[control.name] || '(empty)'),
-        note('Your change'),
-        code(saved.changes[control.name] || '(empty)')
+        note(t('Saved value')),
+        code(original[control.name] || t('(empty)')),
+        note(t('Your change')),
+        code(saved.changes[control.name] || t('(empty)'))
       )
     ),
     group(
       'actions',
-      canApply && button('Apply my changes', () => resume(true), 'primary'),
-      button('Discard draft', () => resume(false))
+      canApply && button(t('Apply my changes'), () => resume(true), 'primary'),
+      button(t('Discard draft'), () => resume(false))
     )
   )
   editor.before(review)
