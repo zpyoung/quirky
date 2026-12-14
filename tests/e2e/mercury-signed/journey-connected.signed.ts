@@ -39,7 +39,6 @@ import {
   turnAvatarOn
 } from './journey-app'
 import { pipelineRead, toolAnswer } from './journey-tool-result'
-import { turnAvatarOff } from './journey-avatar'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
 const state = newJourneyState()
@@ -96,12 +95,17 @@ async function skillReviews(page: Page): Promise<{ id: string; status: string; s
     .parse(await call(page, 'mercuryLearning.skillReviews', { target: { role: 'avatar' } })).reviews
 }
 
-/** Whether the avatar's Mercury profile may take work you didn't send, as the host says. */
-async function avatarUnattendedReady(page: Page): Promise<boolean> {
+/** The avatar's Mercury profile key, as the host lists it. */
+async function avatarProfileKey(page: Page): Promise<string | undefined> {
   const { profiles } = z
     .object({ profiles: z.array(z.looseObject({ role: z.string(), profileKey: z.string() })) })
     .parse(await call(page, 'mercuryProfiles.list', {}))
-  const key = profiles.find((profile) => profile.role === 'avatar')?.profileKey
+  return profiles.find((profile) => profile.role === 'avatar')?.profileKey
+}
+
+/** Whether the avatar's Mercury profile may take work you didn't send, as the host says. */
+async function avatarUnattendedReady(page: Page): Promise<boolean> {
+  const key = await avatarProfileKey(page)
   const summary = z
     .object({
       profiles: z.array(z.looseObject({ profileKey: z.string(), unattendedReady: z.boolean() }))
@@ -480,18 +484,22 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
     })
 
     await test.step('recalls the reviewed skill after a restart, reached by the same paired phone', async () => {
-      const sentBefore = provider.requests.length
+      // the scheduled Triage bot may run on its own; the avatar may not
+      const avatarSent = () =>
+        provider.requests.filter((request) => !request.body.includes('You are Triage, a bot'))
+      const sentBefore = avatarSent().length
+      const thread = (await phone.call<{ sessionId: string }>('avatar.thread')).sessionId
+      const profileKey = await avatarProfileKey(page)
       const { app, page: reopened } = await relaunch(state, electronApp)
       try {
         // each phone request opens a fresh socket, so this is the pairing from before the restart
-        expect((await phone.call<{ sessionId: string }>('avatar.thread')).sessionId).toBeTruthy()
+        expect((await phone.call<{ sessionId: string }>('avatar.thread')).sessionId).toBe(thread)
         await openAvatarSettings(reopened)
-        // a restart may bring the avatar back, but a turn you didn't send needs metered opt-in
-        if (provider.requests.length > sentBefore) {
-          expect(await avatarUnattendedReady(reopened), 'the avatar spent unmetered').toBe(true)
-        }
-        await turnAvatarOff(reopened)
+        // the avatar may reattach its live chat, on the same profile, but spends nothing unasked
         await turnAvatarOn(reopened)
+        expect(await avatarProfileKey(reopened)).toBe(profileKey)
+        expect(await avatarUnattendedReady(reopened)).toBe(false)
+        expect(avatarSent().length, 'the restart reached the provider').toBe(sentBefore)
         provider.scriptToolCall('skill-recall', 'skill_view', { name: `managed:${SKILL}` })
         const sent = await sayToAvatar(
           reopened,
@@ -504,6 +512,11 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
           sent.find((request) => request.toolResults.length > 0)?.toolResults[0] ?? ''
         expect(recalled).toContain(REFINED)
         expect(recalled).not.toContain(DRAFTED)
+        expect(
+          avatarSent()
+            .slice(sentBefore)
+            .map((request) => request.scenario)
+        ).toEqual(sent.map(() => 'skill-recall'))
         await capture(reopened, testInfo, 'journey-skill-recalled')
         expectOnlyFixtureCalls(provider)
       } finally {
