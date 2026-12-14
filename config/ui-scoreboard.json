@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-panel-shortcut-navigation",
+      "sourceSha": "c1d1a06013856f0697135708db28ca6cc22ccdf0",
+      "runId": 49379821504,
+      "specs": ["tests/e2e/plugin-panel-shortcuts.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-agent-and-remote",
       "sourceSha": "e5af1eab9a75e280b893ac73e845a25083776c64",
       "runId": 49306262037,
