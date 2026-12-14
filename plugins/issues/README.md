@@ -151,6 +151,12 @@ and the mutation commit together. Resubmit a changed payload under a new operati
 
 ### Work providers
 
+Open **Start work** on an issue in an attached project. **More pipelines** keeps
+the current selection while loading another page. Review the project, workspace,
+revision and selected definition before approving. **Cancel start** invalidates a
+pending approval, including in Reviews. After dispatch, use **Check outcome** in
+Reviews if the reply was lost. Expand the linked run to see its provider reference.
+
 The `start.plan` command binds a UID, edit revision, project, workspace, provider,
 operation ID and optional Pipeline definition ID, revision and digest. The desktop owner
 submits the returned digest and project key to `start.approve`. The plugin reserves work
@@ -164,6 +170,18 @@ After an ambiguous failure, repeat the same approval to query `operations.get@1`
 A missing receipt keeps the reservation. Never start again under a different operation ID
 while the provider outcome remains uncertain. The packaged test uses fixture providers
 pending the integration checks in #1058 and #1059.
+
+### Handing work to a bot
+
+To allow a rule with `action: hand_to_bot`, approve the plugin’s bot permission and
+list the allowed bot IDs on the owner. For example, to allow one bot for one folder,
+set `QUIRKY_PLUGIN_BOT_SCOPES='{"quirky.issues":{"folder:f1":["bot-scout"]}}'`.
+The folder also needs the usual project grant. Work sent to the bot includes the
+issue ID, title and description. Only grant access to bots you trust with this content.
+
+An approved attempt creates one bot item. A paused bot queues the item. If the
+response is lost, the job finds that same item and resumes delivery when needed.
+Hosts without bots or a matching grant can still run unrelated rules.
 
 ## Host automation controls
 

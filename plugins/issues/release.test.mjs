@@ -17,6 +17,7 @@ test('packed setup and worker run independently across invocations and reloads',
   const project = 'project:p1'
   const target = { project }
   const context = {
+    botItems: { list: async () => [] },
     projects: {
       catalog: async () => ({
         approved: [project],
@@ -170,6 +171,7 @@ test('packed setup and worker run independently across invocations and reloads',
     /scope_denied/
   )
   await assert.rejects(panel('start.options'), /scope_denied/)
+  await assert.rejects(panel('start.cancel', { digest: 'a'.repeat(64) }), /scope_denied/)
   for (const off of ['quirky.workstreams', 'quirky.pipelines', 'both', 'neither']) {
     const ownerWithProviders = {
       ...context,
@@ -354,9 +356,15 @@ test('packed setup and worker run independently across invocations and reloads',
   const declined = await invoke('start.approve', providers, refused)
   assert.equal(declined.value.status, 'refused')
   assert.equal(declined.value.reason, 'Definition changed')
+  const canceled = await planStart('build-canceled', task.value.issue, 'quirky.pipelines')
+  const beforeCancel = calls.length
+  assert.equal((await invoke('start.cancel', providers, canceled)).value.status, 'refused')
+  assert.equal((await invoke('start.approve', providers, canceled)).value.status, 'refused')
+  assert.equal(calls.length, beforeCancel)
   const live = await planStart('build-on', task.value.issue, 'quirky.pipelines')
   const beforeStart = calls.length
   assert.equal((await invoke('start.approve', providers, live)).value.status, 'uncertain')
+  assert.equal((await invoke('start.cancel', providers, live)).code, 'conflict')
   const receipt = providerResults.get('build-on')
   for (const invalid of [
     { ...receipt, reference: 'run:build-on' },
@@ -405,6 +413,12 @@ steps:
 `
   const validation = await invoke('workflow.validate', disabled, { target, yaml })
   assert.deepEqual(validation.value.problems, [])
+  const handoff = `${yaml.slice(0, yaml.indexOf('    issue_action:'))}    action: hand_to_bot
+    bot: scout
+    done: end
+`
+  const unavailable = await invoke('workflow.validate', disabled, { target, yaml: handoff })
+  assert.ok(unavailable.value.problems.some((problem) => problem.code === 'bots_unavailable'))
   const createRule = () => invoke('workflow.save', disabled, { target, yaml, ifRevision: 0 })
   const saved = await createRule()
   assert.equal((await createRule()).code, 'conflict')
