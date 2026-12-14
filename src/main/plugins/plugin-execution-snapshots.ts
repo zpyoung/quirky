@@ -102,3 +102,17 @@ export async function runScopedExecutionSnapshot(
   await verifyWorkspaceScope(plugin, request.projectKey, request.workspaceId, catalog, check)
   return executionSnapshotRunResult.parse(result)
 }
+
+export function dispatchScopedExecutionSnapshot(
+  plugin: ValidDiscoveredPlugin,
+  method: 'executionSnapshots.readState' | 'executionSnapshots.run',
+  input: unknown,
+  catalog: (() => Promise<ProjectIdentities>) | undefined,
+  port: ExecutionSnapshotsPort | undefined,
+  check: () => void,
+  signal: AbortSignal
+) {
+  return method === 'executionSnapshots.readState'
+    ? readScopedExecutionState(plugin, input, catalog, port, check)
+    : runScopedExecutionSnapshot(plugin, input, catalog, port, check, signal)
+}
