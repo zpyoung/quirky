@@ -50,6 +50,8 @@ export type AgentLaunchFingerprintInput = {
   sessionId?: string
   /** In: unlike the user's default surface, an explicit pick is what the call asks to run. */
   surface?: string
+  /** In: a retry bound to another claimant's proof is another launch, never a replay of this one. */
+  workerOrigin?: { proofHash: string }
   /**
    * `launchSource` is deliberately absent, and this is the reasoned exclusion rather than an
    * oversight: it is telemetry, so two launches differing only in which button produced them do the
@@ -78,7 +80,8 @@ export function computeAgentLaunchFingerprint(input: AgentLaunchFingerprintInput
     // Absent keys are dropped by the canonical form, so every digest without one is unchanged.
     paneKey: input.paneKey,
     sessionId: input.sessionId,
-    surface: input.surface
+    surface: input.surface,
+    workerOrigin: input.workerOrigin
   })
 }
 

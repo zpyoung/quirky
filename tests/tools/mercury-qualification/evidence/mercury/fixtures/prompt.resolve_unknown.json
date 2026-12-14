@@ -1,0 +1,46 @@
+{
+  "method": "prompt.resolve_unknown",
+  "params": {
+    "session_id": "session-create-<hex-20>",
+    "admission_id": "<hex-21>",
+    "execution_generation": 1
+  },
+  "result_shape": {
+    "admission_id": "string",
+    "authority_epoch": "number",
+    "execution_generation": "number",
+    "outcome": "string",
+    "ref": {
+      "profile_id": "string",
+      "session_id": "string"
+    },
+    "result": {
+      "partial": "boolean",
+      "status": "string",
+      "text": "string",
+      "unknown_execution": "boolean"
+    },
+    "route_generation": "number",
+    "sequence": "number",
+    "status": "string"
+  },
+  "result": {
+    "admission_id": "<hex-21>",
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "outcome": "interrupted",
+    "ref": {
+      "profile_id": "<DISPOSABLE_ROOT>/profiles/crash",
+      "session_id": "session-create-<hex-20>"
+    },
+    "result": {
+      "partial": true,
+      "status": "interrupted",
+      "text": "",
+      "unknown_execution": true
+    },
+    "route_generation": 1,
+    "sequence": 1,
+    "status": "terminal"
+  }
+}

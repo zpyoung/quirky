@@ -139,6 +139,99 @@
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
     },
     {
+      "id": "mercury-runtime-settings",
+      "sourceSha": "7f034d3688d34a2d455b3c6f5a7677360ad8f902",
+      "runId": 49193302073,
+      "specs": ["tests/e2e/mercury-runtime-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-changes-settings",
+      "sourceSha": "095e707875d4e647b60908ba4909875f8c6007f8",
+      "runId": 49087206115,
+      "specs": ["tests/e2e/mercury-changes-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-profile-settings",
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
+      "specs": [
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-durable-deliveries",
+      "sourceSha": "a66ff01d0654c0c74e9eda2f97b491322ff330c6",
+      "runId": 49074391054,
+      "specs": ["tests/e2e/bot-deliveries-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-spend-settings",
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
+      "specs": [
+        "tests/e2e/mercury-spend-settings.spec.ts",
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "bot-assignments",
+      "sourceSha": "984af09666add0e0d885e863e4c6c8f9785cacdb",
+      "runId": 49133458043,
+      "specs": [
+        "tests/e2e/bot-assignments-settings.spec.ts",
+        "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-learning-settings",
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
+      "specs": ["tests/e2e/mercury-learning-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-budgets-integrated",
+      "sourceSha": "77a6f3fab31e1827e723881acca0ded915610c08",
+      "runId": 49146665060,
+      "specs": [
+        "tests/e2e/mercury-spend-settings.spec.ts",
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts",
+        "tests/e2e/mercury-learning-settings.spec.ts",
+        "tests/e2e/bot-assignments-settings.spec.ts",
+        "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-migration-settings",
+      "sourceSha": "097290ecc42c1135039f94954992324ef60dcf11",
+      "runId": 49346517143,
+      "specs": [
+        "tests/e2e/mercury-migration-settings.spec.ts",
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts",
+        "tests/e2e/mercury-learning-settings.spec.ts",
+        "tests/e2e/mercury-spend-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-phone-learning",
+      "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
+      "runId": 49144674132,
+      "specs": ["tests/e2e/mercury-learning-phone.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issue-workflows-automation",
       "sourceSha": "6be99ce400ff6268648f97a547d21222e82da1e5",
       "runId": 48976141754,

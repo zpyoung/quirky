@@ -1,0 +1,56 @@
+{
+  "event": "message.complete",
+  "payload": {
+    "text": "Wai",
+    "usage": {
+      "model": "mq-fixture",
+      "input": 0,
+      "output": 0,
+      "reasoning": 0,
+      "prompt": 0,
+      "completion": 0,
+      "total": 0,
+      "calls": 0,
+      "compressions": 0,
+      "active_subagents": 0
+    },
+    "status": "interrupted",
+    "persisted_turn": {
+      "row_ids": [
+        1,
+        2
+      ],
+      "complete": false,
+      "user_row_id": 1,
+      "user_row_ids": [
+        1
+      ]
+    }
+  },
+  "payload_shape": {
+    "persisted_turn": {
+      "complete": "boolean",
+      "row_ids": [
+        "number"
+      ],
+      "user_row_id": "number",
+      "user_row_ids": [
+        "number"
+      ]
+    },
+    "status": "string",
+    "text": "string",
+    "usage": {
+      "active_subagents": "number",
+      "calls": "number",
+      "completion": "number",
+      "compressions": "number",
+      "input": "number",
+      "model": "string",
+      "output": "number",
+      "prompt": "number",
+      "reasoning": "number",
+      "total": "number"
+    }
+  }
+}

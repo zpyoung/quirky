@@ -1,0 +1,118 @@
+name: Mercury tools on a real owner
+
+# Runs Quirky's MCP tool bridge and proposal approvals against real owners with a deterministic
+# loopback model. The manager-backed cases use the combined unsigned build with all nine refusals.
+# The legacy and paired builds lack refusals, so they run directly to prove the manager refuses
+# them and a chat on them gets no tool. The real-owner harness fetches each build and checks it by
+# digest. They are protocol test inputs only: no secret or live provider is used, nothing is
+# signed, and the product never installs or launches them.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'src/main/mercury/**'
+      - 'src/main/mercury-tools/**'
+      - 'src/main/mercury-supervisor/**'
+      - 'src/shared/mercury-runtime.ts'
+      - 'src/main/fork-workstreams/pipeline-store.ts'
+      - 'src/main/bots/bot-runtime.ts'
+      - 'src/main/bots/bot-assignment*.ts'
+      - 'src/main/avatar/avatar-floor-hold.ts'
+      - 'src/main/runtime/rpc/methods/mercury-owner-send-origin.ts'
+      - 'src/main/runtime/rpc/methods/fork-ask-question-tool/ask.ts'
+      - 'tests/tools/mercury-real-owner/**'
+      - '.github/workflows/mercury-tools.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mercury-tools-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  real-owner:
+    name: tool bridge against the combined gateway, with older builds refused
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    # a rebuild from source, once the fork no longer retains the artifact, takes most of this
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+
+      - name: Fetch the combined, legacy and paired gateways and check their digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: combined-unsigned-gateway.json
+        run: |
+          fetch=tests/tools/mercury-real-owner/fetch-qualified-gateway.sh
+          evidence="$RUNNER_TEMP/mercury-tools"
+          mkdir -p "$evidence"
+          "$fetch" "$RUNNER_TEMP/mercury" auto "$PIN"
+          "$fetch" "$RUNNER_TEMP/mercury-legacy" auto qualified-unsigned-gateway.json
+          "$fetch" "$RUNNER_TEMP/mercury-paired" artifact paired-session-binding-gateway.json
+          {
+            echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")"
+            echo "MERCURY_REAL_GATEWAY_PIN=$PIN"
+            echo "MERCURY_LEGACY_GATEWAY=$(cat "$RUNNER_TEMP/mercury-legacy/binary-path")"
+            echo "MERCURY_PAIRED_GATEWAY=$(cat "$RUNNER_TEMP/mercury-paired/binary-path")"
+          } >> "$GITHUB_ENV"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$evidence/digests-combined.json"
+          cp "$RUNNER_TEMP/mercury-legacy/digests.json" "$evidence/digests-legacy.json"
+          cp "$RUNNER_TEMP/mercury-paired/digests.json" "$evidence/digests-paired.json"
+
+      - name: Run the Mercury tool suites on Node
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/mercury-tools/results.json" \
+            src/main/mercury-tools/mercury-tools-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-plan-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-delegation-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-assignment-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-assignment-tools.test.ts \
+            src/main/mercury-tools/mercury-mcp-bridge.test.ts \
+            src/main/mercury-tools/mercury-paired-approval.test.ts \
+            src/main/mercury-tools/mercury-paired-transport.test.ts \
+            src/main/mercury-tools/mercury-tools-capability.test.ts \
+            src/main/mercury-tools/mercury-tool-binder.test.ts \
+            src/main/mercury-tools/mercury-proposal-service.test.ts \
+            src/main/mercury-tools/mercury-tool-catalog.test.ts \
+            src/main/mercury-tools/mercury-plan-service.test.ts \
+            src/main/mercury-tools/mercury-pipeline-resource.test.ts \
+            src/main/mercury-tools/mercury-editing-resources.test.ts
+
+      - name: Require every real-owner case to have run and passed
+        if: always()
+        run: |
+          node -e '
+            const report = require(process.argv[1])
+            const owners = ["mercury-tools-real-gateway.test.ts", "mercury-plan-real-gateway.test.ts", "mercury-delegation-real-gateway.test.ts", "mercury-assignment-real-gateway.test.ts"]
+            const files = report.testResults.filter((entry) => owners.some((name) => entry.name.endsWith(name)))
+            if (files.length !== owners.length) process.exit(1)
+            const cases = files.flatMap((file) => file.assertionResults)
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/mercury-tools/results.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-tools-evidence
+          path: ${{ runner.temp }}/mercury-tools
+          retention-days: 90
+          if-no-files-found: warn

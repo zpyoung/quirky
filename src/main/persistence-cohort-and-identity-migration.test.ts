@@ -117,6 +117,57 @@ describe('Store.migrateTabSwitchKeybindings', () => {
   })
 })
 
+describe('Store.captureMercuryInstallCohort', () => {
+  // only a profile with no saved state is a new install; anything saved before stays an earlier one
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'quirky-test-'))
+  })
+
+  afterEach(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('records a new install as fresh', async () => {
+    const store = await createStore()
+    expect(store.getSettings().mercuryInstallCohort).toBe('fresh')
+  })
+
+  it('records any profile saved before as existing, even one with nothing in it', async () => {
+    writeDataFile({
+      schemaVersion: 1,
+      repos: [],
+      worktreeMeta: {},
+      settings: {},
+      ui: {},
+      githubCache: { pr: {}, issue: {} },
+      workspaceSession: {}
+    })
+    const store = await createStore()
+    expect(store.getSettings().mercuryInstallCohort).toBe('existing')
+  })
+
+  it('records a recovered legacy backup as existing', async () => {
+    await withRecoveredLegacyProfile((store) => {
+      expect(store.getSettings().mercuryInstallCohort).toBe('existing')
+    })
+  })
+
+  it('keeps the cohort it recorded on every later launch', async () => {
+    writeDataFile({
+      schemaVersion: 1,
+      repos: [makeRepo()],
+      worktreeMeta: {},
+      settings: { mercuryInstallCohort: 'fresh' },
+      ui: {},
+      githubCache: { pr: {}, issue: {} },
+      workspaceSession: {}
+    })
+    const store = await createStore()
+    expect(store.getSettings().mercuryInstallCohort).toBe('fresh')
+  })
+})
+
 describe('Store.migrateWorktreeIdentity', () => {
   const OLD = 'repo1::/ws/cunner'
   const NEW = 'repo1::/ws/worktree-creation-spinner'

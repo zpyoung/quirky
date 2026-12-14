@@ -1,0 +1,47 @@
+name: Mercury real owner rebuild
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'tests/tools/mercury-real-owner/**'
+      - '.github/workflows/mercury-real-owner-rebuild.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mercury-real-owner-rebuild-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  rebuild:
+    name: pinned ${{ matrix.generation }} gateway rebuilds from source to the same digests
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - generation: legacy
+            pin: qualified-unsigned-gateway.json
+          - generation: combined
+            pin: combined-unsigned-gateway.json
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Rebuild the pinned fork commit and check every digest
+        shell: bash
+        env:
+          PIN: ${{ matrix.pin }}
+          GENERATION: ${{ matrix.generation }}
+        run: |
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" rebuild "$PIN"
+          { echo "### Rebuilt $GENERATION digests"; echo '```json'; cat "$RUNNER_TEMP/mercury/digests.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mercury-rebuild-digests-${{ matrix.generation }}
+          path: ${{ runner.temp }}/mercury/digests.json
+          retention-days: 90

@@ -10,6 +10,7 @@ import {
   decideWorkerStartMode,
   resolveWorkerStartModeOnHost
 } from './orchestration-worker-start-mode'
+import { MERCURY_SUPERVISOR_AGENT } from '../../../../shared/mercury-profiles'
 
 const REGISTERED_AGENTS = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
   ({ definition }) => definition.agent
@@ -17,7 +18,12 @@ const REGISTERED_AGENTS = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
 
 describe('a worker for a registered native-chat agent', () => {
   it('covers every registered agent, the ACP and Pi agents included', () => {
-    expect(REGISTERED_AGENTS).toHaveLength(STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.length)
+    // only Quirky starts the Mercury supervisor, for the Avatar and Bots, so no worker runs on it
+    const workerAgents = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.filter(
+      ({ definition }) => definition.agent !== MERCURY_SUPERVISOR_AGENT
+    )
+    expect(REGISTERED_AGENTS).toHaveLength(workerAgents.length)
+    expect(REGISTERED_AGENTS).not.toContain(MERCURY_SUPERVISOR_AGENT)
     expect(REGISTERED_AGENTS).toEqual(expect.arrayContaining(['grok', 'opencode', 'omp', 'pi']))
   })
 
@@ -44,6 +50,15 @@ describe('a worker for a registered native-chat agent', () => {
     await expect(resolveWorkerStartModeOnHost(host, mode, 'wt-1', 'opencode')).rejects.toThrow(
       "Chat can't start here: the execution host cannot create one here."
     )
+  })
+
+  it('refuses a chat worker or generic chat on the Mercury supervisor before anything is created', () => {
+    expect(() =>
+      decideWorkerStartMode({ params: { agent: MERCURY_SUPERVISOR_AGENT, surface: 'chat' } })
+    ).toThrow("Chat can't start here: this agent has no structured session.")
+    expect(() =>
+      decideAgentLaunchMode({ placement: { agent: MERCURY_SUPERVISOR_AGENT }, surface: 'chat' })
+    ).toThrow(/no structured session/)
   })
 
   it('refuses a chat worker for an agent with no native chat', () => {
