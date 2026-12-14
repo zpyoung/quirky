@@ -124,7 +124,7 @@ export async function resumeHostChat(
   const options = args.model ? { model: args.model } : undefined
   const baseEnvelope = {
     sessionId: args.sessionId,
-    clientOperationId: randomUUID(),
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
     expectedRuntimeFence: null,
     payloadFingerprint: ''
   }
@@ -170,4 +170,70 @@ export async function resumeHostChat(
   if (!result.ok) {
     throw new Error(result.refusal.message)
   }
+}
+
+/**
+ * Starts a chat of a structured agent no terminal launch knows (Mercury's) in `workspaceKey`, on the
+ * host's own behalf, with `prompt` as its first message. The tab opens in the background.
+ */
+export async function launchStructuredHostChat(
+  runtime: QuirkyRuntimeService,
+  args: { agent: string; workspaceKey: WorkspaceKey; sessionId: string; prompt: string }
+): Promise<{ tabId: string | null }> {
+  const worktree = hostChatWorkspaceSelector(args.workspaceKey)
+  const baseEnvelope = {
+    sessionId: args.sessionId,
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+    expectedRuntimeFence: null,
+    payloadFingerprint: ''
+  }
+  const envelope = {
+    ...baseEnvelope,
+    payloadFingerprint: structuredAgentSessionCreateIntentFingerprint({
+      envelope: baseEnvelope,
+      worktree,
+      agent: args.agent
+    })
+  }
+  const caller = structuredCallerFor({ runtime })
+  const prepared = await resolveUncommittedStructuredCreate(() =>
+    prepareStructuredAgentSessionCreateForWorktree({
+      runtime,
+      ensureHost: async () => {
+        await runtime.ensureStructuredAgentSessionHost()
+        const host = getStructuredAgentSessionHost()
+        if (!host) {
+          throw new Error('The agent session host is not installed.')
+        }
+        return host
+      },
+      envelope,
+      worktree,
+      agent: args.agent,
+      caller
+    })
+  )
+  if ('refusal' in prepared) {
+    throw new Error(prepared.refusal.message)
+  }
+  const result = await commitStructuredAgentSessionCreate({
+    runtime,
+    caller,
+    prepared,
+    activate: false
+  })
+  if (!result.ok) {
+    throw new Error(result.refusal.message)
+  }
+  const sent = await commitStructuredAgentSessionLaunchPrompt({
+    host: getStructuredAgentSessionHost(),
+    caller,
+    sessionId: args.sessionId,
+    fence: result.value.fence,
+    text: args.prompt
+  })
+  if (sent === null && args.prompt.trim() !== '') {
+    throw new Error('The first message was not admitted.')
+  }
+  return { tabId: result.value.tabId ?? null }
 }

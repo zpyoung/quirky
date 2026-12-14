@@ -215,11 +215,17 @@ export async function forceQuitElectronAppForE2E(
   ).catch(() => undefined)
 }
 
+/**
+ * Closes `app` and its process tree, then its daemons. `process` is the app's root as the fixture
+ * captured it at launch: Playwright drops its own handle once a test kills the app, so only a
+ * root proven exited skips the close call, and pipes and daemons are still released.
+ */
 export async function closeElectronAppForE2E(
   app: ElectronApplication,
-  options: { cleanupDaemonsForUserDataDir?: string } = {}
+  options: { cleanupDaemonsForUserDataDir?: string; process?: ChildProcess } = {}
 ): Promise<void> {
-  const proc = app.process()
+  const proc = options.process ?? app.process()
+  const killedBeforeClose = options.process !== undefined && hasExited(proc)
   const started = performance.now()
   let rootExitMs: number | null = hasExited(proc) ? 0 : null
   let pipesClosedMs: number | null = null
@@ -246,7 +252,11 @@ export async function closeElectronAppForE2E(
   proc.once('close', pipesClosed)
   releasePipes()
   try {
-    await withTimeout(app.close(), GRACEFUL_CLOSE_TIMEOUT_MS, 'Timed out closing Electron app')
+    if (killedBeforeClose) {
+      outcome = 'exited-before-close'
+    } else {
+      await withTimeout(app.close(), GRACEFUL_CLOSE_TIMEOUT_MS, 'Timed out closing Electron app')
+    }
     if (proc) {
       const exited = await waitForExit(proc, PROCESS_EXIT_TIMEOUT_MS)
       if (!exited) {

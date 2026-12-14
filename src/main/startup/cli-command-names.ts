@@ -48,7 +48,6 @@ export const CLI_COMMAND_NAMES = [
   'inserttext',
   'intercept',
   'is',
-  'issue',
   'keypress',
   'jira',
   'layout',

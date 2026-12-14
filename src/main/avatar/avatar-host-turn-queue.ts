@@ -53,6 +53,15 @@ export class AvatarHostTurnQueue {
 
   constructor(private readonly deps: AvatarHostTurnQueueDeps) {}
 
+  /** A wake waiting to be sent or attributed, or a turn the host is running: an engine switch waits. */
+  async busy(host: AvatarSessionHost, sessionId: string): Promise<boolean> {
+    return (
+      this.wakes.length > 0 ||
+      Object.keys(this.deps.pendingWakes()).length > 0 ||
+      (await host.isWorking(sessionId))
+    )
+  }
+
   enqueue(batch: InboxBatch): void {
     this.wakes.push(batch)
   }

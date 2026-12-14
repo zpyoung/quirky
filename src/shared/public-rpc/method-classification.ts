@@ -199,6 +199,15 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'avatar.': internal('avatar state for the desktop, phone and quirky avatar commands'),
   'avatarInbox.': internal('avatar inbox mirroring between paired desktops'),
   'bots.': internal('the Bots section, bot settings and items for the desktop and phone'),
+  'mercuryMigration.': internal(
+    'moving Avatar and Bots to Mercury and back, for the desktop and phone'
+  ),
+  'mercuryProfiles.': internal('Avatar and Bot Mercury profile settings for the desktop and phone'),
+  'mercurySpend.': internal('Mercury spending limits and totals for the desktop and phone'),
+  'mercuryChanges.': internal('Mercury proposal and plan history for the desktop and phone'),
+  'mercuryLearning.': internal(
+    'Mercury profile memory and reviewed skills for the desktop and phone'
+  ),
   'needsYou.': internal('the Needs you list for the desktop and phone'),
   'desktopBrowserBridge.': internal('desktop browser bridge handshake'),
   'layout.': internal('window layout stream and commands'),
