@@ -168,6 +168,7 @@ import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
+import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -218,6 +219,9 @@ import {
   AvatarSetEnabledParams
 } from './avatar-params'
 import {
+  BotsAssignParams,
+  BotsAssignmentActionParams,
+  BotsAssignmentsParams,
   BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
@@ -1027,6 +1031,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launchReplay': AgentLaunchReplay,
   'agent.send': AgentSendParams,
   'agent.wait': AgentWaitParams,
+  'agent.workerClaim': AgentWorkerClaimParams,
+  'agent.workerState': AgentWorkerControlParams,
+  'agent.workerStop': AgentWorkerControlParams,
   'agentCliUpdate.check': null,
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentMention.list': AgentMentionListParams,
@@ -1164,6 +1171,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.assign': BotsAssignParams,
+  'bots.assignmentAction': BotsAssignmentActionParams,
+  'bots.assignments': BotsAssignmentsParams,
   'bots.chats': BotsChatsParams,
   'bots.create': BotsCreateParams,
   'bots.delete': BotsDeleteParams,

@@ -285,7 +285,7 @@ export class MercuryMcpBridge {
         throw new MercuryToolRefusal('unknown_tool', `${name} is not granted to this chat.`)
       }
       const { unconfirmed, ...caller } = await this.caller(request, endpoint, bound)
-      if (caller.scope === 'none' || (tool.kind === 'propose' && caller.scope !== 'propose')) {
+      if (caller.scope === 'none' || (tool.kind !== 'read' && caller.scope !== 'propose')) {
         throw new MercuryToolRefusal('scope_refused', `This chat may not use ${name}.`)
       }
       if (tool.kind === 'propose' && caller.origin !== 'interactive') {

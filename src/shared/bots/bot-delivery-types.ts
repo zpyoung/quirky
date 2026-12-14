@@ -29,7 +29,8 @@ export const BOT_DELIVERY_SOURCES = [
   'owner-answer',
   'avatar',
   'deferred',
-  'legacy'
+  'legacy',
+  'assignment'
 ] as const
 export type BotDeliverySource = (typeof BOT_DELIVERY_SOURCES)[number]
 

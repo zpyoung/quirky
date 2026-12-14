@@ -14,6 +14,7 @@ import {
 } from './mercury-profile-store'
 import { MercurySessionClient, type MercurySessionClientDeps } from './mercury-session-client'
 import { MercurySessionStore } from './mercury-session-store'
+import type { MercuryTurnStop } from './mercury-chat-turn-stop'
 
 export type MercurySessionServiceDeps = {
   /** The folder the Mercury supervisor keeps its profiles under. */
@@ -21,6 +22,7 @@ export type MercurySessionServiceDeps = {
   acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>
   connect?: MercurySessionClientDeps['connect']
   binder?: MercuryChatBinder
+  revokeTools?: (chatKey: string) => Promise<void>
 }
 
 export class MercurySessionService {
@@ -61,7 +63,35 @@ export class MercurySessionService {
     await existing?.fence(reason)
   }
 
-  /** Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner. */
+  /** Stops one chat's turns on whichever profile's client has it open; any unknown wins. */
+  async stopChatTurns(chatKey: string, waitMs: number): Promise<MercuryTurnStop> {
+    const stops = await Promise.all(
+      Array.from(this.clients.values(), (client) => client.stopTurns(chatKey, waitMs))
+    )
+    return stops.includes('unknown') ? 'unknown' : stops.includes('stopped') ? 'stopped' : 'idle'
+  }
+
+  /** Takes one chat's bound grants back on whichever profile's client has it open. */
+  async revokeChatGrants(chatKey: string, reason: string): Promise<void> {
+    await Promise.all(
+      Array.from(this.clients.values(), (client) => client.revokeGrants(chatKey, reason))
+    )
+  }
+
+  /**
+   * Takes back the bound grants of every open chat on one profile (host, Quirky profile, role and
+   * bot), after any client replacement under way for it; other profiles are untouched.
+   */
+  async revokeProfileGrants(ref: MercuryProfileRef, reason: string): Promise<void> {
+    const key = mercuryProfileKey(ref)
+    await this.changing.get(key)?.catch(() => null)
+    await this.clients.get(key)?.revokeAllGrants(reason)
+  }
+
+  /**
+   * Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner.
+   * Resolves only once every session record write has landed.
+   */
   shutdown(): Promise<void> {
     this.closing ??= Promise.all(
       Array.from(this.clients.values(), (client) =>
@@ -104,7 +134,8 @@ export class MercurySessionService {
       store,
       ...(grant ? { grant } : {}),
       ...(this.deps.connect ? { connect: this.deps.connect } : {}),
-      ...(this.deps.binder ? { binder: this.deps.binder } : {})
+      ...(this.deps.binder ? { binder: this.deps.binder } : {}),
+      ...(this.deps.revokeTools ? { revokeTools: this.deps.revokeTools } : {})
     })
     this.clients.set(key, client)
     // a successor reconciles what its predecessor left unsettled; an owner that can't start now
@@ -127,7 +158,8 @@ export function getMercurySessionService(dataDirectory: string): MercurySessionS
   service ??= new MercurySessionService({
     mercuryRoot: join(dataDirectory, 'mercury'),
     acquire: (ref) => getMercuryRuntimeManager(dataDirectory).acquire(ref),
-    binder: (input) => chatBinder?.(input) ?? Promise.resolve(null)
+    binder: (input) => chatBinder?.(input) ?? Promise.resolve(null),
+    revokeTools: (chatKey) => chatToolRevoker?.(chatKey) ?? Promise.resolve()
   })
   return service
 }
@@ -137,6 +169,64 @@ let chatBinder: MercuryChatBinder | null = null
 /** Sets how the host's Mercury chats plan each bind; Quirky's tool bridge sets it when it can serve. */
 export function bindMercuryChatBinder(binder: MercuryChatBinder | null): void {
   chatBinder = binder
+}
+
+let chatToolRevoker: ((chatKey: string) => Promise<void>) | null = null
+
+/** Sets how a chat's tool-bridge bindings end before its policy is revoked; the bridge sets it. */
+export function bindMercuryChatToolRevoker(
+  revoker: ((chatKey: string) => Promise<void>) | null
+): void {
+  chatToolRevoker = revoker
+}
+
+/**
+ * Takes the bound grants of the chats keyed by these structured session ids back at once, so a
+ * grant source that narrowed (a canceled assignment) holds on the live owner, not at a reconnect.
+ * Chats this host never opened need nothing: their next attach binds the narrowed grants.
+ */
+export async function revokeMercuryChatGrants(
+  chatKeys: readonly string[],
+  reason: string
+): Promise<void> {
+  const running = service
+  if (running === null) {
+    return
+  }
+  await Promise.all(chatKeys.map((chatKey) => running.revokeChatGrants(chatKey, reason)))
+}
+
+const TURN_STOP_WAIT_MS = 30_000
+
+/**
+ * Stops the turns still queued or running on these chats, delegated children inside them
+ * included, after their grants were taken back. Returns the chat keys whose stop Quirky couldn't
+ * confirm, so their owner may still be running them; chats this host never opened run nothing.
+ */
+export async function stopMercuryChatTurns(chatKeys: readonly string[]): Promise<string[]> {
+  const running = service
+  if (running === null) {
+    return []
+  }
+  const stops = await Promise.all(
+    chatKeys.map(async (chatKey) => ({
+      chatKey,
+      stop: await running.stopChatTurns(chatKey, TURN_STOP_WAIT_MS).catch(() => 'unknown' as const)
+    }))
+  )
+  return stops.flatMap(({ chatKey, stop }) => (stop === 'unknown' ? [chatKey] : []))
+}
+
+/**
+ * Takes back the bound grants of every open chat on one profile at once, such as when an owner
+ * turns a learning tool off. A profile with no open client needs nothing: its next attach binds
+ * the narrowed grants.
+ */
+export async function revokeMercuryProfileGrants(
+  ref: MercuryProfileRef,
+  reason: string
+): Promise<void> {
+  await service?.revokeProfileGrants(ref, reason)
 }
 
 /** Quit and quirkyd shutdown: sessions detach first, then the owners drain their admitted work. */

@@ -11,6 +11,7 @@ import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
 import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
+import type { BotWorkerLinks } from './bot-worker-launch'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
 export type { BotTrigger } from './bot-trigger-queue'
@@ -20,6 +21,8 @@ export type { BotTrigger } from './bot-trigger-queue'
  * make to a bot's definition, schedule and memory, pause, item closes and delete.
  */
 export class BotRuntime extends BotChats {
+  /** Durable assignments, told about each worker a bot launches; bound by the registration. */
+  assignments: BotWorkerLinks | null = null
   private readonly deleting = new Set<string>()
   private gatedBotRecords: boolean | null = null
   private purging: Promise<void> | undefined

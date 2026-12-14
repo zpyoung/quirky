@@ -56,6 +56,8 @@ export type MercuryChatHost = {
     sessionId: string
     live: MercuryLive
   }) => Promise<MercuryBindPlan | null>
+  /** Ends every tool-bridge binding of one chat, so a call already at the bridge can't run on it. */
+  revokeTools?: (chatKey: string) => Promise<void>
   onSettlementChanged(): void
   now(): number
 }

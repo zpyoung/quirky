@@ -2,6 +2,12 @@
 // build on: one stable assignment id, opened at most once however often an apply is resumed, and
 // one durable record behind it. It imports nothing at runtime so other work can depend on it.
 
+import type {
+  BotAssignmentAction,
+  BotAssignmentExecutor,
+  BotAssignmentKind
+} from '../../shared/bots/bot-assignment-types'
+
 export type MercuryAssignmentInput = {
   /** Stable: chosen when the proposal is planned, so a resumed apply names the same one. */
   assignmentId: string
@@ -10,6 +16,18 @@ export type MercuryAssignmentInput = {
   workstreamId: string | null
   parentAssignmentId: string | null
   acceptance: string[]
+  /** Who the assignment answers to: `owner`, `avatar` or `bot:<id>`; defaults from the parent. */
+  owner?: string
+  /** Defaults to the parent's actions, or to every grantable action for a top-level one. */
+  permittedActions?: BotAssignmentAction[]
+  deadlineAt?: number | null
+  /** A spending cap the assignment and its children share, such as `usd-micros:<n>`. */
+  budgetRef?: string | null
+  kind?: BotAssignmentKind
+  /** Defaults to the bot carrying it out itself. */
+  executor?: BotAssignmentExecutor
+  /** For a review or monitor: the assignment whose work it judges. */
+  reviewOf?: string | null
 }
 
 export type MercuryAssignmentRecord = MercuryAssignmentInput & {

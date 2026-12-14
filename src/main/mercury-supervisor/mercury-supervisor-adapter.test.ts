@@ -104,7 +104,9 @@ describe('Mercury supervisor launch boundary', () => {
   })
 
   it('refuses a bound chat on a host without Mercury profiles, or one whose profile is blocked', async () => {
-    const bound = { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'none' as const } }
+    const bound: Record<string, MercurySupervisorSession> = {
+      'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'none' }
+    }
     const uninstalled = harness({ bound, installed: false })
     await expect(uninstalled.adapter.acquire(input('bot-chat'))).rejects.toMatchObject({
       reason: 'runtimeNotInstalled'

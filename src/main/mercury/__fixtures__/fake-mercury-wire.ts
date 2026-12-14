@@ -23,7 +23,12 @@ export type FakeSession = {
   events: Json[]
   admissions: FakeAdmission[]
   prompts: Map<string, Json>
-  binding: { connection: number; digest: string; state: 'active' | 'invalidated' } | null
+  binding: {
+    connection: number
+    digest: string
+    revision: number
+    state: 'active' | 'invalidated' | 'revoked'
+  } | null
   subscribers: Set<number>
 }
 

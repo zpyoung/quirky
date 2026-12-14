@@ -55,6 +55,8 @@ export type BotSchedulerDeps = {
   runtime: BotRuntime
   /** The sweep for your worktree-less PRs, run before a Pull requests bot's schedule wake. */
   prSweep?: { runIfDue(): Promise<unknown> }
+  /** Assignment upkeep: owed wakes, deadlines, worker stops and items a crash left open. */
+  assignments?: { reconcile(): Promise<void> }
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
@@ -131,6 +133,7 @@ export class BotScheduler {
       await this.step('wait intake', () => this.fireWaits())
       await this.step('check-back intake', () => this.checkBack())
       await this.step('schedule intake', () => this.runSchedules())
+      await this.step('assignments', async () => this.deps.assignments?.reconcile())
       await this.step('delivery recovery', () => this.drain.recover())
       await this.step('delivery', () => this.drain.run(BOT_CATCH_UP_PER_TICK))
       await this.step('idle chats', () => this.deps.runtime.expireIdleChats())

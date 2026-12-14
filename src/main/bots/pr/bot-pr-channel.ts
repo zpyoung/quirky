@@ -50,6 +50,8 @@ export type BotPRChannelDeps = {
   observe?(
     listener: (candidate: GitHubPRRefreshCandidate, outcome: PRRefreshOutcome) => void
   ): () => void
+  /** Told when a PR's head commit moved, so assignments bound to the old commit go stale. */
+  onHead?: (prKey: string, headSha: string) => void
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
@@ -126,6 +128,9 @@ export class BotPRChannel {
     store.savePRSnapshot(snapshot.prKey, settled)
     const headMoved =
       prev !== null && snapshot.headSha !== null && prev.headSha !== snapshot.headSha
+    if (snapshot.headSha !== null && prev?.headSha !== snapshot.headSha) {
+      this.deps.onHead?.(snapshot.prKey, snapshot.headSha)
+    }
     for (const bot of store.listBots()) {
       if (bot.deletedAt !== null || !bot.channels.includes('pull-requests')) {
         continue

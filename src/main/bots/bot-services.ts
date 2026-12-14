@@ -1,5 +1,6 @@
 import type { BotReviewRepository } from '../../shared/bots/bot-review'
 import type { RuntimeConstructionServices } from '../runtime/construction/runtime-construction-services'
+import type { BotAssignments } from './bot-assignment-outcomes'
 import type { BotLegacyChannelRecords } from './bot-legacy-channel-records'
 import type { BotRuntime } from './bot-runtime'
 import type { BotScheduler } from './bot-scheduler'
@@ -10,6 +11,8 @@ import type { BotReviewChannel } from './channels/review-channel'
 
 export type BotServices = {
   runtime: BotRuntime
+  /** Durable assignments; absent from a host that predates them. */
+  assignments?: BotAssignments
   scheduler: BotScheduler
   soul: BotSoul
   /** Where a bot's SOUL.md lives, for the settings hint. */

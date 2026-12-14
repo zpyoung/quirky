@@ -3,8 +3,16 @@
 import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { getMercuryProfiles } from '../mercury/mercury-profiles-host'
-import { bindMercuryChatBinder, getMercurySessionService } from '../mercury/mercury-session-service'
-import { mercuryChatBinder, mercuryToolTurns } from '../mercury-tools/mercury-tool-host'
+import {
+  bindMercuryChatBinder,
+  bindMercuryChatToolRevoker,
+  getMercurySessionService
+} from '../mercury/mercury-session-service'
+import {
+  mercuryChatBinder,
+  mercuryToolTurns,
+  revokeMercuryChatTools
+} from '../mercury-tools/mercury-tool-host'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import type { StructuredAgentRuntimeRegistration } from '../runtime/structured-agent-runtime-registration-types'
 import { MercurySupervisorAdapter } from './mercury-supervisor-adapter'
@@ -18,6 +26,7 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
       context: Parameters<StructuredAgentRuntimeRegistration['createAdapter']>[0]
     ) => {
       bindMercuryChatBinder(mercuryChatBinder(getProfileUserDataPath()))
+      bindMercuryChatToolRevoker(revokeMercuryChatTools)
       const adapter = new MercurySupervisorAdapter({
         agent: MERCURY_SUPERVISOR_AGENT,
         resolveSession: resolveMercurySupervisorSession,

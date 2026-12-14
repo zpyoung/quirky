@@ -25,6 +25,7 @@ import {
 } from './mobile-bot-operations'
 import { MobileBotReopen } from './MobileBotReopen'
 import { MobileBotDeliveries } from './MobileBotDeliveries'
+import { MobileBotAssignments } from './MobileBotAssignments'
 import { MobileMercuryChanges } from './MobileMercuryChanges'
 import { MobileMercuryProfile } from './MobileMercuryProfile'
 
@@ -308,6 +309,7 @@ function BotDetail({
         deliveries={value.deliveries}
         nextWakeAt={value.nextWakeAt}
       />
+      <MobileBotAssignments client={client} connected={connected} botId={botId} />
       {error || chatError ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {chatError ?? error}

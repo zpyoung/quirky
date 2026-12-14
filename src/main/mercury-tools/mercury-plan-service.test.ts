@@ -2,14 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotDefinition, BotItem, BotItemActivity } from '../../shared/bots/bot-types'
+import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from '../avatar/avatar-floor-hold'
 import { PipelineStore } from '../fork-workstreams/pipeline-store'
 import {
   mercuryBotEditingOperations,
   type MercuryBotEditingPort
 } from './mercury-bot-editing-resource'
-import { botItemAssignments } from './mercury-bot-item-assignments'
+import {
+  MercuryAssignmentConflict,
+  type MercuryAssignmentPort,
+  type MercuryAssignmentRecord
+} from './mercury-assignment-port'
 import { mercuryPipelineOperations } from './mercury-pipeline-resource'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService } from './mercury-proposal-service'
@@ -72,9 +76,8 @@ afterEach(() => {
 function botWorld() {
   const bots = new Map<string, BotDefinition>()
   const items: BotItem[] = []
-  const activity: BotItemActivity[] = []
   const events: string[] = []
-  return { bots, items, activity, events }
+  return { bots, items, events }
 }
 
 function botPort(
@@ -128,45 +131,8 @@ function botPort(
       world.bots.set(id, next)
       return next
     },
-    assignments: botItemAssignments({
-      openItem: (input, notes) => {
-        const item: BotItem = {
-          ...input,
-          id: `bitm_${world.items.length + 1}`,
-          number: world.items.length + 1,
-          waitingOn: null,
-          question: null,
-          turns: 0,
-          rewakes: 0,
-          cappedAt: null,
-          closeNote: null,
-          createdAt: (at += 1),
-          updatedAt: at,
-          closedAt: null
-        }
-        world.items.push(item)
-        notes.forEach((text, index) =>
-          world.activity.push({
-            id: `bact_${item.id}_${index}`,
-            itemId: item.id,
-            at,
-            kind: 'note',
-            text
-          })
-        )
-        return item
-      },
-      botIds: () => [...world.bots.keys()],
-      listItems: (botId) => world.items.filter((item) => item.botId === botId),
-      listActivity: (itemId) => world.activity.filter((entry) => entry.itemId === itemId),
-      cancelItem: async (itemId) => {
-        const item = world.items.find((entry) => entry.id === itemId)
-        if (item) {
-          item.status = 'canceled'
-          item.closedAt = at += 1
-        }
-      }
-    })
+    // the port as bot_assign sees it; bots.db's BotAssignments is the production one
+    assignments: fixtureAssignments(world, () => (at += 1))
   }
 }
 
@@ -411,3 +377,71 @@ describe('Mercury plans', () => {
     expect(h.store.pending()).toEqual([])
   })
 })
+
+/** An assignment port over the fixture world: each assignment is one planned item. */
+function fixtureAssignments(
+  world: { items: BotItem[] },
+  tick: () => number
+): MercuryAssignmentPort {
+  const records = new Map<string, MercuryAssignmentRecord>()
+  const terms = new Map<string, string>()
+  const stateOf = (itemId: string): MercuryAssignmentRecord['state'] => {
+    const status = world.items.find((item) => item.id === itemId)?.status
+    return status === 'canceled' ? 'canceled' : status === 'done' ? 'done' : 'open'
+  }
+  return {
+    open: (input) => {
+      const known = records.get(input.assignmentId)
+      if (known !== undefined) {
+        if (terms.get(input.assignmentId) !== JSON.stringify(input)) {
+          throw new MercuryAssignmentConflict(input.assignmentId)
+        }
+        return { ...known, state: stateOf(known.itemId) }
+      }
+      const at = tick()
+      const item: BotItem = {
+        id: `bitm_${world.items.length + 1}`,
+        botId: input.botId,
+        number: world.items.length + 1,
+        title: input.title,
+        askedBy: 'avatar',
+        asker: `assignment:${input.assignmentId}`,
+        status: 'planned',
+        chatId: null,
+        waitingOn: null,
+        question: null,
+        turns: 0,
+        rewakes: 0,
+        cappedAt: null,
+        closeNote: null,
+        createdAt: at,
+        updatedAt: at,
+        closedAt: null
+      }
+      world.items.push(item)
+      const record: MercuryAssignmentRecord = {
+        ...input,
+        itemId: item.id,
+        state: 'open',
+        createdAt: at
+      }
+      records.set(input.assignmentId, record)
+      terms.set(input.assignmentId, JSON.stringify(input))
+      return record
+    },
+    get: (assignmentId) => {
+      const record = records.get(assignmentId)
+      return record === undefined ? null : { ...record, state: stateOf(record.itemId) }
+    },
+    cancel: async (assignmentId) => {
+      const record = records.get(assignmentId)
+      const item = world.items.find((entry) => entry.id === record?.itemId)
+      if (item === undefined || item.status === 'canceled' || item.status === 'done') {
+        return false
+      }
+      item.status = 'canceled'
+      item.closedAt = tick()
+      return true
+    }
+  }
+}
