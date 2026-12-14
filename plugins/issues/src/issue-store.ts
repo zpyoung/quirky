@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { IssuesError } from './issues-error'
 import {
   ISSUE_KINDS,
@@ -10,7 +10,7 @@ import {
 } from './issue-types'
 import type { IssueMatchFacts, WorkflowLineage } from './workflows/workflow-run-types'
 import { transaction } from './profile.mjs'
-export type SqliteRow = Record<string, import('node:sqlite').SQLOutputValue>
+export type SqliteRow = Record<string, SQLOutputValue>
 import {
   parseActor,
   parseLocation,

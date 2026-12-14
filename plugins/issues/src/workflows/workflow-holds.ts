@@ -42,6 +42,8 @@ function stateFromCursor(db: DatabaseSync, run: RunRow): WorkflowRunState {
     return 'advancing'
   }
   switch (step.state) {
+    case 'review':
+      return 'review'
     case 'approval':
       return 'pending'
     case 'queued':

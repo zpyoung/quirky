@@ -52,6 +52,8 @@ function requireOffer(ctx: EngineContext, offerId: string): OfferRow {
 /** Why an offer can no longer be decided, as the error a caller sees; null while it is open. */
 function offerRefusal(scope: IssueWriteScope, offer: OfferRow): IssuesError | null {
   switch (offer.status) {
+    case 'review':
+      return conflict('Imported offers require fresh review', 'offer_ended')
     case 'open':
       return null
     case 'approved':
