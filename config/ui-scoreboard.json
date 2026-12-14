@@ -258,10 +258,15 @@
     },
     {
       "id": "issue-workflows-automation",
-      "sourceSha": "6be99ce400ff6268648f97a547d21222e82da1e5",
-      "runId": 48976141754,
-      "specs": ["tests/e2e/issue-workflows-automation.spec.ts"],
-      "artifacts": ["issue-workflows-screenshots"]
+      "sourceSha": "f1b7ad048b171e0dd2b2a509c2ecce0d97c1fe28",
+      "runId": 49402504547,
+      "specs": [
+        "tests/e2e/issue-workflows-automation.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/paired-issues.spec.ts"
+      ],
+      "artifacts": ["issue-workflows-screenshots", "appearance-screenshots"]
     },
     {
       "id": "issues-provider-availability",
