@@ -83,9 +83,11 @@ export abstract class RuntimeWorkspaceCatalog extends QuirkyRuntimeWithReadKitty
   }
 
   async listPluginWorkspaceIdentities() {
-    return (await this.listResolvedWorktrees()).map(({ id, repoId, projectId }) => ({
+    return (await this.listResolvedWorktrees()).map(({ id, repoId, projectId, branch, head }) => ({
       id,
       repoId,
+      branch,
+      head,
       projectId: projectId ?? null
     }))
   }

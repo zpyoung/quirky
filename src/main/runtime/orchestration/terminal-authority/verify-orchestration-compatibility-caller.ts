@@ -10,12 +10,35 @@ import type {
 } from '../../runtime-terminal-contracts'
 import { createHash } from 'node:crypto'
 import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 
 export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller extends QuirkyRuntimeWithSerializeHeadlessTerminalBuffer {
   abstract getOrchestrationDispatchAuthority(
     handle: string
   ): OrchestrationCompatibilityTerminalAuthority | null
+
+  verifiedTerminalAgent(evidence: OrchestrationCompatibilityEvidence | undefined) {
+    const authority = this.verifyOrchestrationCompatibilityCaller(evidence)
+    if (!authority) {
+      return null
+    }
+    const terminal = this.getOrchestrationDispatchAuthority(authority.terminalHandle)
+    if (!terminal || terminal.processIncarnation !== authority.processIncarnation) {
+      return null
+    }
+    const pty = this.ptysById.get(terminal.ptyId)
+    if (!pty || !isTuiAgent(pty.launchAgent)) {
+      return null
+    }
+    return {
+      agent: pty.launchAgent,
+      worktreeId: pty.worktreeId,
+      terminalHandle: authority.terminalHandle,
+      paneKey: authority.paneKey,
+      processIncarnation: authority.processIncarnation
+    }
+  }
 
   verifyOrchestrationCompatibilityCaller(
     evidence: OrchestrationCompatibilityEvidence | null | undefined,

@@ -34,7 +34,22 @@ export const pluginWorkerInitSchema = z.object({
   grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS))
 })
 
+export const pluginToolSource = z.strictObject({
+  agent: z.string().min(1).max(128),
+  session: z.string().regex(/^[a-f0-9]{64}$/),
+  workspace: z
+    .string()
+    .regex(/^(worktree|folder):[^\0\r\n]+$/)
+    .max(4110),
+  branch: z.string().min(1).max(4096).optional(),
+  commit: z
+    .string()
+    .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+    .optional()
+})
+
 const invocation = z.strictObject({
+  source: pluginToolSource.optional(),
   kind: z.enum(['desktop', 'local-cli', 'paired-device', 'avatar', 'plugin', 'job']),
   authority: z
     .string()

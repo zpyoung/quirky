@@ -3,6 +3,7 @@ import { observePullRequests } from './pr-observations'
 import { panelAction, panelProjects } from './panel'
 import { inbox, notices } from './panel-inbox'
 import { avatarExport } from './avatar-exports'
+import { toolActor } from './tool-actor'
 import { runTool } from './tools'
 import { automationJob } from './workflows/workflow-job'
 import { workflowProviders } from './workflows/workflow-providers'
@@ -175,10 +176,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       catalog: () => catalog,
       approved: () => approved
     })
-    const actor: IssueActor =
-      caller.kind === 'desktop' || caller.kind === 'paired-device'
-        ? { kind: 'human' }
-        : { kind: 'unknown-agent' }
+    const actor = toolActor(caller, catalog)
     const workflow = workflowCommands.find((command) => command.id === id)
     if (workflow) {
       const { target } = z.object({ target: IssueTargetSchema.optional() }).parse(input)

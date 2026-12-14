@@ -6,7 +6,6 @@ import type { IssueActor } from '../../shared/issues/issue-types'
 import type { IssueTarget } from '../../shared/rpc-contract/issues-params'
 import { LedgerError, type LedgerRequest, type LedgerResponse } from '../../shared/ledger'
 import type { OrchestrationCompatibilityEvidence } from '../../shared/orchestration-compatibility-evidence'
-import { isTuiAgent } from '../../shared/tui-agent-config'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { ledgerDirectoryForStore } from '../ledger/ledger-service'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
@@ -234,24 +233,16 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
   private async verifiedAgentActor(
     evidence: OrchestrationCompatibilityEvidence | undefined
   ): Promise<IssueActor | null> {
-    const authority = this.verifyOrchestrationCompatibilityCaller(evidence)
-    if (!authority) {
-      return null
-    }
-    const terminal = this.getOrchestrationDispatchAuthority(authority.terminalHandle)
-    if (!terminal || terminal.processIncarnation !== authority.processIncarnation) {
-      return null
-    }
-    const pty = this.ptysById.get(terminal.ptyId)
-    if (!pty || !isTuiAgent(pty.launchAgent)) {
+    const session = this.verifiedTerminalAgent(evidence)
+    if (!session) {
       return null
     }
     return {
       kind: 'agent',
-      tool: pty.launchAgent,
+      tool: session.agent,
       model: null,
-      session: { terminalHandle: authority.terminalHandle, paneKey: authority.paneKey },
-      ...(await this.worktreeFacts(pty.worktreeId))
+      session: { terminalHandle: session.terminalHandle, paneKey: session.paneKey },
+      ...(await this.worktreeFacts(session.worktreeId))
     }
   }
 

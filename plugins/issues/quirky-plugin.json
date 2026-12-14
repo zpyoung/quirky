@@ -20,12 +20,14 @@
     "jobs": 1,
     "schedules": 1,
     "tools": 1,
+    "toolSource": 1,
     "panels.project": 1,
     "ui.slots": 1,
     "repositoryReviews": 1,
     "pullRequests": 1
   },
   "capabilities": [
+    { "kind": "toolSource:read" },
     {
       "kind": "projects:read"
     },

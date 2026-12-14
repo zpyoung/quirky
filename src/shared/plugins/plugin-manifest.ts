@@ -91,6 +91,7 @@ const eventContributionSchema = z.object({
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
+  ['toolSource', 1],
   ['panels.project', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
@@ -370,6 +371,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       exportsList?.some((e) => e.command === tools))
   ) {
     reject('Tool catalogs require a separate scoped worker command')
+  }
+  if (
+    (has('toolSource:read') || manifest.requires?.toolSource) &&
+    (!tools || !has('toolSource:read') || manifest.requires?.toolSource !== 1)
+  ) {
+    reject('Verified sources require a scoped tool catalog and permission')
   }
   const slotIds = new Set<string>()
   for (const s of manifest.contributes.slots ?? []) {
