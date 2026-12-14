@@ -94,6 +94,13 @@ the placeholder uses the CLI's stamped version.
   and commit. Use the host's invocation only. Tool input cannot supply an identity.
   Calls without a verified agent have no source. The host refuses to share a verified
   source outside its project or after a session or grant change.
+- A background job with `projectAlerts@1`, `projectAlerts:send`, project access and
+  authenticated invocation can call `ctx.projectAlerts.send({lease, projectKey,
+  operationId, to, title, body})`. Choose `desktop`, `mobile` or both in `to`.
+  Keep the same operation ID and payload on retry. The host records the dispatch
+  before it calls the notification service. The result's `delivered` flag describes
+  desktop delivery. Mobile delivery uses the paired socket and its replay buffer.
+  Only devices authorized at dispatch and still authorized at delivery can read it.
 - `pipelines.runs@1` requires `pipelines:read` and an approved project. Use
   `ctx.pipelines.runs.list({limit, cursor})` for up to 100 runs per page and
   `get({runId, cursor})` for paged stage details. A long stage may span multiple pages.

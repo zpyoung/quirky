@@ -1,3 +1,4 @@
+import { projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -250,6 +251,25 @@ export async function startPluginWorker(
             message.invocationId === undefined
               ? undefined
               : pendingCommands.get(message.invocationId)
+          if (message.method === 'projectAlerts.send') {
+            const alert = projectAlert.safeParse(message.params)
+            const caller = invocation?.caller
+            if (
+              !alert.success ||
+              caller?.kind !== 'job' ||
+              caller.subject !== alert.data.lease.jobId ||
+              !caller.projectKeys.includes(alert.data.projectKey)
+            ) {
+              sendToChild({
+                type: 'hostResult',
+                callId: message.callId,
+                ok: false,
+                errorCode: 'capability_denied',
+                error: 'scope_denied'
+              })
+              return
+            }
+          }
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&

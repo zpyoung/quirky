@@ -130,6 +130,16 @@ export type RepositoryResult =
   | { state: 'head'; head: string }
   | { state: 'missing' | 'none' | 'yes' | 'no' | 'unknown' }
 export type Context = {
+  projectAlerts: {
+    send(input: {
+      operationId: string
+      lease: Lease
+      projectKey: string
+      to: ('desktop' | 'mobile')[]
+      title: string
+      body: string
+    }): Promise<{ delivered: boolean }>
+  }
   repositoryReviews: { inspect(input: RepositoryQuery): Promise<RepositoryResult> }
   invocation?: Invocation
   projects: { catalog(): Promise<ProjectCatalog> }

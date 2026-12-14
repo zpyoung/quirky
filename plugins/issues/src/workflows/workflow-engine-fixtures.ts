@@ -280,6 +280,12 @@ export class FakeAttention implements AttentionPort {
     this.resolved.push({ subject, outcome })
   }
 
+  stage(
+    _scope: Parameters<AttentionPort['stage']>[0],
+    input: Parameters<AttentionPort['notify']>[0]
+  ): void {
+    this.notify(input)
+  }
   notify(input: Parameters<AttentionPort['notify']>[0]): void {
     this.notifications.push(input)
   }

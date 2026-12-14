@@ -1,7 +1,8 @@
 import { verifiedToolSource, type ToolSourceResolver } from './plugin-tool-source'
 import { toolRequest, toolResult, toolCatalog } from '../../shared/plugins/plugin-tools'
 import { z } from 'zod'
-import { projectGrants, projectScope } from '../../shared/plugins/project-catalog'
+import { deviceGrants } from './plugin-device-grants'
+import { projectScope } from '../../shared/plugins/project-catalog'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { PluginHostServiceError } from './plugin-host-method-bindings'
@@ -25,16 +26,6 @@ export function assertPluginWorkerCommand(plugin: ValidDiscoveredPlugin, command
   }
 }
 
-function deviceGrants(subject: string, pluginKey: string): string[] {
-  try {
-    const config = z
-      .record(z.string(), z.record(z.string(), projectGrants))
-      .parse(JSON.parse(process.env.QUIRKY_PLUGIN_DEVICE_SCOPES ?? '{}'))
-    return config[subject]?.[pluginKey] ?? []
-  } catch {
-    return []
-  }
-}
 type Caller = Pick<PluginInvocation, 'kind' | 'subject'>
 function callerProjects(plugin: ValidDiscoveredPlugin, caller: Caller) {
   const grants = plugin.projectScopes ?? []

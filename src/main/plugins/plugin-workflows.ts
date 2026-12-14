@@ -1,3 +1,4 @@
+import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
@@ -48,7 +49,8 @@ export class PluginWorkflows {
     private readonly catalog?: () => Promise<ProjectIdentities>,
     private readonly ensure?: PluginWorkerController['ensure'],
     subscribe?: SubscribeToPullRequests,
-    private readonly inspectRepository?: InspectRepository
+    private readonly inspectRepository?: InspectRepository,
+    private readonly dispatchProjectAlert?: DispatchProjectAlert
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
@@ -263,6 +265,8 @@ export class PluginWorkflows {
       const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
       switch (method) {
+        case 'projectAlerts.send':
+          return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
         case 'repositoryReviews.inspect':
           return inspectScopedRepository(plugin, input, this.catalog, this.inspectRepository, check)
         case 'projects.catalog': {
@@ -450,6 +454,7 @@ export function bindWorkflows(
     options.projectCatalog,
     ensure,
     options.subscribeToPullRequests,
-    options.inspectRepository
+    options.inspectRepository,
+    options.dispatchProjectAlert
   )
 }

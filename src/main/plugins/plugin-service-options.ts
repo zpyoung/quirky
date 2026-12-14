@@ -1,3 +1,4 @@
+import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
 import type { ProjectIdentities } from './plugin-project-scopes'
@@ -17,6 +18,7 @@ export type PluginServiceOptions = {
   projectId?: string
   projectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>
+  dispatchProjectAlert?: DispatchProjectAlert
   inspectRepository?: InspectRepository
   subscribeToPullRequests?: SubscribeToPullRequests
   subscribeToRuns?: (listener: (id: string) => void) => () => void

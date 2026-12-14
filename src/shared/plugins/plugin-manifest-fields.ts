@@ -41,3 +41,28 @@ export const nativeSlot = z.strictObject({
   translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
   command: pluginCommandIdSchema
 })
+
+export const PLUGIN_V2_CONTRACTS = new Map([
+  ['commands', 1],
+  ['tools', 1],
+  ['projectAlerts', 1],
+  ['toolSource', 1],
+  ['panels.project', 1],
+  ['invocation', 1],
+  ['chat.workflows', 1],
+  ['ui.slots', 1],
+  ['pipelines.runs', 1],
+  ['storage', 1],
+  ['services', 1],
+  ['projects', 1],
+  ['pullRequests', 1],
+  ['repositoryReviews', 1],
+  ['profile', 1],
+  ['records', 1],
+  ['jobs', 1],
+  ['schedules', 1],
+  ['agents', 1],
+  ['requests', 1],
+  ['availability', 1],
+  ['plugins', 1]
+])
