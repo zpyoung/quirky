@@ -91,6 +91,17 @@
       "artifacts": ["packaged-chat-proof"]
     },
     {
+      "id": "issues-pipeline-integration",
+      "sourceSha": "8cd9a27dd46fcd9a0690cbfa7fa500ebd7a40958",
+      "runId": 49406140143,
+      "specs": [
+        "tests/e2e/issues-live-provider.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-workflow-choices",
       "sourceSha": "37402396ef1c638bb8b8697c0598c67e6d872cc9",
       "runId": 49222809753,
