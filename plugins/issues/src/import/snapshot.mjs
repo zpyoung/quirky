@@ -79,7 +79,8 @@ export async function fingerprint(root, files) {
 export async function withSnapshot(profile, scratch, quota, work) {
   const source = join(profile, 'issues')
   const path = join(source, 'issues.db')
-  if (!lstatSync(source).isDirectory() || !lstatSync(path).isFile()) {
+  const original = lstatSync(path)
+  if (!lstatSync(source).isDirectory() || !original.isFile()) {
     throw new Error('Missing source')
   }
   for (const suffix of ['-wal', '-shm', '-journal']) {
@@ -134,6 +135,12 @@ export async function withSnapshot(profile, scratch, quota, work) {
         id,
         files: yaml.files,
         checkSource() {
+          // The SQLite reservation belongs to the opened file. A replacement at
+          // the original path would escape that reservation.
+          const current = lstatSync(path)
+          if (!current.isFile() || current.dev !== original.dev || current.ino !== original.ino) {
+            throw new Error('Source database replaced')
+          }
           if (JSON.stringify(yamlFiles(source).files) !== JSON.stringify(yaml.files)) {
             throw new Error('Workflow files changed')
           }
