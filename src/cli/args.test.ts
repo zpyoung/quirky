@@ -178,9 +178,6 @@ describe('parseArgs', () => {
     { path: ['linear', 'label', 'set'], flag: 'label' },
     { path: ['linear', 'create'], flag: 'label' },
     { path: ['linear', 'save-issue', 'ENG-123'], flag: 'label' },
-    { path: ['issue', 'list'], flag: 'label' },
-    { path: ['issue', 'create'], flag: 'label' },
-    { path: ['issue', 'update', 'QRK-1'], flag: 'label' },
     { path: ['jira', 'label', 'set', 'ENG-123'], flag: 'label' },
     { path: ['skills', 'install'], flag: 'skill' },
     { path: ['skills', 'update'], flag: 'skill' }
@@ -446,11 +443,21 @@ describe('switch values', () => {
     )
   })
 
-  it('takes --group as a value where the command declares it one', () => {
-    const parsed = parseArgs(['issue', 'list', '--group', 'core'], paths, COMMAND_SPECS)
+  it.each(['list', 'create', 'update', 'workflow'])(
+    'rejects the retired issue %s command',
+    (verb) => {
+      const parsed = parseArgs(['issue', verb], paths, COMMAND_SPECS)
+      expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow('Unknown command')
+    }
+  )
 
-    expect(parsed.flags.get('group')).toBe('core')
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+  it('keeps the Ledger group switch separate from a named group selector', () => {
+    const group = parseArgs(['ledger', 'list', '--group'], paths, COMMAND_SPECS)
+    expect(group.flags.get('group')).toBe(true)
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, group)).not.toThrow()
+    const named = parseArgs(['ledger', 'list', '--group-selector', 'core'], paths, COMMAND_SPECS)
+    expect(named.flags.get('group-selector')).toBe('core')
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, named)).not.toThrow()
   })
 
   it.each([
