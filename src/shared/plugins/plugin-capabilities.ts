@@ -24,6 +24,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'projectAlerts:send',
   'toolSource:read',
   'editorLocation:read',
+  'executionSnapshots:run',
+  'agentUsage:read',
   'profile:own',
   'records:own',
   'jobs:own',

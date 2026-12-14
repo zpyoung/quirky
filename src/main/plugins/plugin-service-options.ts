@@ -1,4 +1,6 @@
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import type { AgentUsagePort } from './plugin-agent-usage'
+import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
@@ -29,6 +31,8 @@ export type PluginServiceOptions = {
   ) => Promise<unknown>
   dispatchProjectAlert?: DispatchProjectAlert
   inspectRepository?: InspectRepository
+  executionSnapshots?: ExecutionSnapshotsPort
+  agentUsage?: AgentUsagePort
   subscribeToPullRequests?: SubscribeToPullRequests
   subscribeToRuns?: (listener: (id: string) => void) => () => void
   resolveSession?: (

@@ -1,5 +1,5 @@
 import { getProjectIdentityKey } from '../../../../shared/project-host-setup-projection'
-import { Clock, History, ListChecks, Check, Settings } from 'lucide-react'
+import { Clock, History, Layers, ListChecks, Check, Play, Settings, Shield } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { PluginSlot } from '../../../../shared/plugins/plugin-manifest'
@@ -18,7 +18,16 @@ import { projectSettingEntry } from '@/lib/plugin-project-settings'
 import { SearchableSetting } from '../settings/SearchableSetting'
 import { Badge } from '../ui/badge'
 
-const icons = { history: History, list: ListChecks, check: Check, settings: Settings, clock: Clock }
+const icons = {
+  history: History,
+  list: ListChecks,
+  check: Check,
+  settings: Settings,
+  clock: Clock,
+  play: Play,
+  layers: Layers,
+  shield: Shield
+}
 function project(workspace: string) {
   if (workspace.startsWith('folder:')) {
     return workspace
@@ -166,7 +175,7 @@ function NativeSlots({
         </SearchableSetting>
       )
     }
-    if (location === 'status') {
+    if (location === 'status' || location === 'workspace-badge') {
       return (
         <Badge asChild variant="outline" key={key}>
           <button type="button" title={hint} onClick={() => void run()}>
@@ -231,6 +240,17 @@ export function WorkspacePluginSlots({
 }) {
   return host === LOCAL_EXECUTION_HOST_ID ? (
     <NativeSlots location="workspace" context={{ workspace, disabled }} />
+  ) : null
+}
+export function WorkspaceBadgePluginSlots({
+  workspace,
+  host
+}: {
+  workspace: string
+  host: string
+}) {
+  return host === LOCAL_EXECUTION_HOST_ID ? (
+    <NativeSlots location="workspace-badge" context={{ workspace }} />
   ) : null
 }
 export function PluginStatusSlots() {

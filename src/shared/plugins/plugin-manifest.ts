@@ -369,7 +369,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.requires.commands !== 1 ||
       !commands.some((c) => c.id === s.command) ||
       jobs?.some((j) => j.command === s.command) ||
-      (s.location === 'settings' && s.when !== 'always')
+      (s.location === 'settings' && s.when !== 'always') ||
+      (s.location === 'workspace-badge' && s.when === 'always')
     ) {
       reject(`Invalid slot or conflicting slot ID: ${s.id}`)
     }
@@ -385,6 +386,21 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     (!jobs?.length || !has('projects:read') || manifest.requires?.invocation !== 1)
   ) {
     reject('Project alerts and bot items require an authenticated job and project access')
+  }
+  for (const [contract, cap] of [
+    ['executionSnapshots', 'executionSnapshots:run'],
+    ['agentUsage', 'agentUsage:read']
+  ] as const) {
+    if (
+      (has(cap) || manifest.requires?.[contract]) &&
+      (!has(cap) ||
+        manifest.requires?.[contract] !== 1 ||
+        !has('projects:read') ||
+        manifest.requires?.projects !== 1 ||
+        manifest.requires?.invocation !== 1)
+    ) {
+      reject(`${contract} requires ${contract}@1, projects@1, invocation@1 and grants`)
+    }
   }
   if (manifest.profileSetup && (!has('profile:own') || manifest.main === manifest.profileSetup)) {
     reject('A separate setup entry requires private profile storage')

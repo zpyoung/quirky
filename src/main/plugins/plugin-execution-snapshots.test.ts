@@ -1,0 +1,350 @@
+import { execFile } from 'node:child_process'
+import { createServer } from 'node:net'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, describe, expect, it } from 'vitest'
+import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import {
+  executionSnapshotRunParams,
+  snapshotRelativePath
+} from '../../shared/plugins/execution-snapshots'
+import { authorizeSource } from './plugin-source-identity'
+import {
+  createExecutionSnapshotsHost,
+  reconcileOwnedExecutionSnapshots
+} from './plugin-execution-snapshot-owner'
+import { PluginWorkflows } from './plugin-workflows'
+
+const execFileAsync = promisify(execFile)
+const tempDirs: string[] = []
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com'
+    }
+  })
+  return stdout.trim()
+}
+
+async function createRepo(): Promise<{ repoDir: string; initialHead: string }> {
+  const repoDir = await makeTempDir('quirky-snap-repo-')
+  await git(repoDir, ['init'])
+  await git(repoDir, ['checkout', '-b', 'main'])
+  await writeFile(join(repoDir, 'app.txt'), 'v1\n', 'utf8')
+  await git(repoDir, ['add', 'app.txt'])
+  await git(repoDir, ['commit', '-m', 'init'])
+  const initialHead = await git(repoDir, ['rev-parse', 'HEAD'])
+  return { repoDir, initialHead }
+}
+
+function probePlugin(projectScopes: string[]) {
+  const manifest = pluginManifestSchema.parse({
+    manifestVersion: 1,
+    pluginApi: 2,
+    id: 'snapshot-probe',
+    publisher: 'lab',
+    version: '1.0.0',
+    name: 'Snapshot Probe',
+    main: 'worker.mjs',
+    engines: { quirky: '>=1.0.0' },
+    requires: {
+      commands: 1,
+      projects: 1,
+      invocation: 1,
+      executionSnapshots: 1,
+      'ui.slots': 1
+    },
+    capabilities: [{ kind: 'projects:read' }, { kind: 'executionSnapshots:run' }],
+    contributes: {
+      commands: [{ id: 'probe', title: 'Probe', internal: true }],
+      slots: [
+        {
+          id: 'badge',
+          location: 'workspace-badge',
+          icon: 'shield',
+          when: 'worktree',
+          title: 'Probe',
+          command: 'probe'
+        }
+      ]
+    }
+  })
+  const result = authorizeSource(
+    {
+      pluginKey: 'lab.snapshot-probe',
+      manifest,
+      rootDir: '/tmp/snapshot-probe',
+      generation: 'gen-1',
+      contentHash: 'a'.repeat(64),
+      consentFingerprint: 'c'.repeat(64),
+      isDev: false
+    },
+    'installed',
+    {
+      projectId: projectScopes[0],
+      projectGrants: { 'lab.snapshot-probe': projectScopes }
+    }
+  )
+  if ('error' in result) {
+    throw new Error(result.error)
+  }
+  return result
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+})
+
+describe('executionSnapshots@1', () => {
+  it('runs write-capable checks in an isolated snapshot without mutating user edits or staged index', async () => {
+    const profileDir = await makeTempDir('quirky-snap-profile-')
+    const { repoDir, initialHead } = await createRepo()
+    // User stages one edit and leaves another unstaged edit + untracked file.
+    await writeFile(join(repoDir, 'app.txt'), 'staged-edit\n', 'utf8')
+    await git(repoDir, ['add', 'app.txt'])
+    await writeFile(join(repoDir, 'app.txt'), 'working-edit\n', 'utf8')
+    await writeFile(join(repoDir, 'notes.txt'), 'untracked-user-note\n', 'utf8')
+
+    const host = createExecutionSnapshotsHost({
+      profileDirectory: profileDir,
+      async resolveWorkspace(id) {
+        return id === 'worktree:wt-1' ? { kind: 'git', path: repoDir, remote: false } : null
+      },
+      countActiveSessions: () => 0
+    })
+
+    const state = await host.readState({ projectKey: 'project:p1', workspaceId: 'worktree:wt-1' })
+    expect(state).toMatchObject({
+      state: 'git',
+      headOid: initialHead,
+      dirty: true,
+      branch: 'main',
+      activeSessions: 0
+    })
+
+    // Command overwrites tracked file and writes junk inside the snapshot only.
+    const result = await host.run(
+      'lab.snapshot-probe',
+      {
+        operationId: 'op-isolated-1',
+        projectKey: 'project:p1',
+        workspaceId: 'worktree:wt-1',
+        overlays: [{ relativePath: 'injected.test.txt', content: 'locked-test\n' }],
+        command:
+          'cat app.txt && cat injected.test.txt && echo clobbered > app.txt && echo junk > junk.tmp',
+        timeoutSeconds: 30
+      },
+      new AbortController().signal
+    )
+
+    expect(result.status).toBe('completed')
+    if (result.status === 'completed') {
+      expect(result.exitCode).toBe(0)
+      expect(result.sourceChanged).toBe(false)
+      expect(result.stdout).toContain('working-edit')
+      expect(result.stdout).toContain('locked-test')
+    }
+
+    // Active checkout working tree, staged index, and untracked files remain completely intact.
+    expect(await readFile(join(repoDir, 'app.txt'), 'utf8')).toBe('working-edit\n')
+    expect(await git(repoDir, ['show', ':app.txt'])).toBe('staged-edit')
+    expect(await readFile(join(repoDir, 'notes.txt'), 'utf8')).toBe('untracked-user-note\n')
+    await expect(readFile(join(repoDir, 'junk.tmp'), 'utf8')).rejects.toThrow()
+    await expect(readFile(join(repoDir, 'injected.test.txt'), 'utf8')).rejects.toThrow()
+
+    // Temp worktree was pruned cleanly.
+    const worktreeList = await git(repoDir, ['worktree', 'list'])
+    expect(worktreeList.split('\n')).toHaveLength(1)
+  })
+
+  it('detects concurrent user edits via sourceChanged without reverting them', async () => {
+    const profileDir = await makeTempDir('quirky-snap-profile-')
+    const { repoDir } = await createRepo()
+    const socketPath = join(profileDir, 'gate.sock')
+    const serverReady = Promise.withResolvers<void>()
+    const server = createServer((socket) => {
+      void writeFile(join(repoDir, 'app.txt'), 'concurrent-user-save\n', 'utf8').then(() => {
+        socket.end('go')
+      })
+    })
+    server.listen(socketPath, () => serverReady.resolve())
+    await serverReady.promise
+
+    try {
+      const host = createExecutionSnapshotsHost({
+        profileDirectory: profileDir,
+        async resolveWorkspace() {
+          return { kind: 'git', path: repoDir, remote: false }
+        },
+        countActiveSessions: () => 0
+      })
+
+      const result = await host.run(
+        'lab.snapshot-probe',
+        {
+          operationId: 'op-concurrent',
+          projectKey: 'project:p1',
+          workspaceId: 'worktree:wt-1',
+          env: { GATE_SOCKET: socketPath },
+          command: `${JSON.stringify(process.execPath)} -e "const n=require('node:net');const s=n.connect(process.env.GATE_SOCKET);s.on('end',()=>process.exit(0))"`,
+          timeoutSeconds: 30
+        },
+        new AbortController().signal
+      )
+
+      expect(result.status).toBe('completed')
+      if (result.status === 'completed') {
+        expect(result.exitCode).toBe(0)
+        expect(result.sourceChanged).toBe(true)
+      }
+      expect(await readFile(join(repoDir, 'app.txt'), 'utf8')).toBe('concurrent-user-save\n')
+    } finally {
+      server.close()
+    }
+  })
+
+  it('reports folder workspaces and remote hosts explicitly as unavailable for snapshot runs', async () => {
+    const profileDir = await makeTempDir('quirky-snap-profile-')
+    const folderDir = await makeTempDir('quirky-snap-folder-')
+    const host = createExecutionSnapshotsHost({
+      profileDirectory: profileDir,
+      async resolveWorkspace(id) {
+        if (id === 'folder:f1') {
+          return { kind: 'folder', path: folderDir, remote: false }
+        }
+        if (id === 'worktree:remote-wt') {
+          return { kind: 'git', path: '/remote/repo', remote: true }
+        }
+        return null
+      },
+      countActiveSessions: () => 2
+    })
+
+    expect(await host.readState({ projectKey: 'folder:f1', workspaceId: 'folder:f1' })).toEqual({
+      state: 'folder',
+      activeSessions: 2
+    })
+    expect(
+      await host.run(
+        'lab.snapshot-probe',
+        {
+          operationId: 'op-folder',
+          projectKey: 'folder:f1',
+          workspaceId: 'folder:f1',
+          command: 'echo hi',
+          timeoutSeconds: 10
+        },
+        new AbortController().signal
+      )
+    ).toEqual({ status: 'unavailable', reason: 'folder_workspace' })
+
+    expect(
+      await host.readState({ projectKey: 'project:p1', workspaceId: 'worktree:remote-wt' })
+    ).toEqual({ state: 'unavailable', reason: 'peer_unsupported' })
+  })
+
+  it('rejects path escapes, forbidden env keys, and cross-project workspace access', async () => {
+    expect(snapshotRelativePath.safeParse('../outside').success).toBe(false)
+    expect(snapshotRelativePath.safeParse('.git/config').success).toBe(false)
+    expect(snapshotRelativePath.safeParse('/etc/passwd').success).toBe(false)
+    expect(
+      executionSnapshotRunParams.safeParse({
+        operationId: 'op-bad-env',
+        projectKey: 'project:p1',
+        workspaceId: 'worktree:wt-1',
+        command: 'echo hi',
+        env: { DYLD_INSERT_LIBRARIES: '/tmp/evil.dylib' }
+      }).success
+    ).toBe(false)
+
+    const profileDir = await makeTempDir('quirky-snap-wf-')
+    const plugin = probePlugin(['project:p1'])
+    const workflows = new PluginWorkflows(
+      profileDir,
+      undefined,
+      async () => null,
+      () => true,
+      async () => {},
+      async () => ({
+        projects: [{ id: 'p1', displayName: 'P1', sourceRepoIds: ['r1'] }],
+        repos: [{ id: 'r1', projectGroupId: null }],
+        groups: [],
+        folders: [],
+        worktrees: [{ id: 'wt-1', repoId: 'r1', projectId: 'p1' }]
+      }),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        readState: async () => ({
+          state: 'git',
+          headOid: 'a'.repeat(40),
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'main',
+          activeSessions: 0
+        }),
+        run: async () => ({ status: 'unavailable', reason: 'cancelled' })
+      }
+    )
+    workflows.reconcile([plugin])
+    const call = workflows.bind(plugin)
+    // Workspace outside approved project must be rejected.
+    await expect(
+      call('executionSnapshots.readState', {
+        projectKey: 'project:p1',
+        workspaceId: 'worktree:wt-other'
+      })
+    ).rejects.toThrow('scope_denied')
+    await expect(
+      call('executionSnapshots.readState', {
+        projectKey: 'project:p2',
+        workspaceId: 'worktree:wt-1'
+      })
+    ).rejects.toThrow('scope_denied')
+    workflows.close()
+  })
+
+  it('reconciles leftover owned snapshot intents without touching unrelated user worktrees', async () => {
+    const profileDir = await makeTempDir('quirky-snap-reconcile-')
+    const { repoDir, initialHead } = await createRepo()
+    const orphanedPath = join(tmpdir(), 'quirky-plugin-snapshots', 'orphan-test', 'wt')
+    await mkdir(join(tmpdir(), 'quirky-plugin-snapshots', 'orphan-test'), { recursive: true })
+    await git(repoDir, ['worktree', 'add', '--detach', orphanedPath, initialHead])
+    const intentDir = join(profileDir, 'plugin-execution-snapshots')
+    await mkdir(intentDir, { recursive: true })
+    await writeFile(
+      join(intentDir, 'orphan.json'),
+      JSON.stringify({
+        pluginKey: 'lab.snapshot-probe',
+        operationId: 'op-crashed',
+        sourcePath: repoDir,
+        snapshotPath: orphanedPath,
+        createdAt: Date.now()
+      }),
+      'utf8'
+    )
+
+    await reconcileOwnedExecutionSnapshots(profileDir)
+    const worktrees = await git(repoDir, ['worktree', 'list'])
+    expect(worktrees.split('\n')).toHaveLength(1)
+  })
+})
