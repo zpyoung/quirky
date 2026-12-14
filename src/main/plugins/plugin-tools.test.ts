@@ -1,7 +1,8 @@
+import { PluginCommandRegistry } from './plugin-command-registry'
 import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { toolCatalog } from '../../shared/plugins/plugin-tools'
-import { scopedToolCaller } from './plugin-command-invocation'
+import { scopedPanelCaller, scopedToolCaller } from './plugin-command-invocation'
 
 const notebook = {
   manifestVersion: 1,
@@ -91,4 +92,54 @@ it('rejects undeclared, ambiguous and unversioned tool routes', () => {
       tools: [tool, tool]
     }).success
   ).toBe(false)
+})
+
+it('limits panel selectors and actions to the current caller and hides private commands', () => {
+  const declaration = {
+    ...notebook,
+    requires: { ...notebook.requires, 'panels.project': 1 },
+    capabilities: [...notebook.capabilities, { kind: 'panel:invoke' }],
+    contributes: {
+      ...notebook.contributes,
+      commands: [
+        ...notebook.contributes.commands,
+        { id: 'choose', title: 'Choose notebook', internal: true },
+        { id: 'edit', title: 'Add a line', internal: true }
+      ],
+      panelCommands: [
+        { id: 'choose', access: 'projects' },
+        { id: 'edit', access: 'project' }
+      ]
+    }
+  }
+  const panel = { ...plugin, manifest: pluginManifestSchema.parse(declaration) }
+  const registry = new PluginCommandRegistry()
+  registry.reconcile([panel], () => true)
+  expect(registry.list().map((c) => c.id)).toEqual(['purge'])
+  expect(
+    pluginManifestSchema.safeParse({ ...declaration, requires: notebook.requires }).success
+  ).toBe(false)
+  vi.stubEnv(
+    'QUIRKY_PLUGIN_DEVICE_SCOPES',
+    JSON.stringify({ phone: { 'lab.notebook': ['folder:b', 'project:c'] } })
+  )
+  expect(scopedPanelCaller(panel, 'choose', {}, device)?.projectKeys).toEqual(['folder:b'])
+  expect(() => scopedPanelCaller(panel, 'choose', { projectKey: 'project:a' }, device)).toThrow()
+  const write = { projectKey: 'folder:b', text: 'note' }
+  expect(scopedPanelCaller(panel, 'edit', write, device)).toEqual({
+    ...device,
+    projectKeys: ['folder:b']
+  })
+  expect(() =>
+    scopedPanelCaller(panel, 'edit', { ...write, projectKey: 'project:a' }, device)
+  ).toThrow('scope_denied')
+  expect(() => scopedPanelCaller(panel, 'edit', write)).toThrow('scope_denied')
+  expect(() =>
+    scopedPanelCaller(panel, 'edit', write, { kind: 'local-cli', subject: 'agent' })
+  ).toThrow('scope_denied')
+  vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+  expect(() => scopedPanelCaller(panel, 'edit', write, device)).toThrow('scope_denied')
+  expect(
+    scopedPanelCaller(panel, 'choose', {}, { kind: 'desktop', subject: 'owner' })?.projectKeys
+  ).toEqual(plugin.projectScopes)
 })

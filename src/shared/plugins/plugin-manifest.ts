@@ -63,6 +63,7 @@ const commandContributionSchema = z.object({
   title: z.string().min(1).max(256),
   context: z.enum(['global', 'worktree']).optional(),
   /** Built-in action aliases remain declarative and do not activate a worker. */
+  internal: z.literal(true).optional(),
   action: pluginCommandIdSchema.optional()
 })
 
@@ -89,6 +90,7 @@ const eventContributionSchema = z.object({
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
+  ['panels.project', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],
@@ -222,7 +224,10 @@ const pluginManifestObject = z.object({
         .optional(),
       panelCommands: z
         .array(
-          z.strictObject({ id: pluginCommandIdSchema, access: z.enum(['read', 'preferences']) })
+          z.strictObject({
+            id: pluginCommandIdSchema,
+            access: z.enum(['read', 'preferences', 'projects', 'project'])
+          })
         )
         .max(PLUGIN_COMMAND_LIMIT)
         .optional(),
@@ -270,6 +275,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const chatGrants = Object.keys(chatScopes).filter(has)
   if (manifest.pluginApi === 1) {
     if (
+      commands.some((c) => c.internal) ||
       manifest.contributes.panels.some((p) => p.clientApi !== undefined) ||
       routes.length ||
       chatGrants.length ||
@@ -454,6 +460,18 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   }
   const allowed = new Set<string>()
   for (const { id, access } of panelCommands ?? []) {
+    if (
+      (access === 'project' || access === 'projects') &&
+      (manifest.requires?.['panels.project'] !== 1 ||
+        manifest.requires.projects !== 1 ||
+        manifest.requires.invocation !== 1 ||
+        manifest.requires.commands !== 1 ||
+        !has('projects:read') ||
+        exportsList?.some((e) => e.command === id) ||
+        manifest.contributes.slots?.some((slot) => slot.command === id))
+    ) {
+      reject('Project panels require authenticated project commands')
+    }
     if (access === 'preferences' && !has('storage')) {
       reject('Preferences require plugin storage')
     }

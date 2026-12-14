@@ -83,7 +83,10 @@ describe('plugin panel serve RPC identity', () => {
       }
     } as unknown as PluginService
     setPluginServiceForRpc(service)
-    const rpcContext = context('connection-one')
+    const rpcContext = {
+      ...context('connection-one'),
+      caller: { kind: 'paired-device' as const, deviceId: 'phone' }
+    }
 
     await expect(
       method('plugins.readPanelEntry').handler(
@@ -105,11 +108,15 @@ describe('plugin panel serve RPC identity', () => {
         rpcContext
       )
     ).resolves.toEqual({ outcome: { ok: true, value: { branch: 'main' } } })
-    expect(service.panels.execute).toHaveBeenCalledWith('runtime:connection-one', {
-      sessionToken: SESSION_TOKEN,
-      action: 'workspace.readContext',
-      params: {}
-    })
+    expect(service.panels.execute).toHaveBeenCalledWith(
+      'runtime:connection-one',
+      {
+        sessionToken: SESSION_TOKEN,
+        action: 'workspace.readContext',
+        params: {}
+      },
+      { kind: 'paired-device', subject: 'phone' }
+    )
   })
 })
 

@@ -137,6 +137,7 @@ function registrationsForManifest(
   return manifest.contributes.commands
     .filter(
       (command) =>
+        !command.internal &&
         command.id !== manifest.contributes.tools &&
         !manifest.contributes.jobs?.some((job) => job.command === command.id)
     )

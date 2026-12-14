@@ -190,6 +190,7 @@ export class PluginWorkerController {
     for (const commandId of commands) {
       if (
         spec.prepare?.workflows?.includes(commandId) ||
+        plugin.manifest.contributes.commands.some((c) => c.id === commandId && c.internal) ||
         plugin.manifest.contributes.tools === commandId ||
         plugin.manifest.contributes.provides?.some((p) => p.handler === commandId) ||
         plugin.manifest.contributes.jobs?.some((j) => j.command === commandId)

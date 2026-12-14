@@ -1,6 +1,6 @@
 import { toolRequest, toolResult, toolCatalog } from '../../shared/plugins/plugin-tools'
 import { z } from 'zod'
-import { projectGrants } from '../../shared/plugins/project-catalog'
+import { projectGrants, projectScope } from '../../shared/plugins/project-catalog'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { PluginHostServiceError } from './plugin-host-method-bindings'
@@ -34,6 +34,43 @@ function deviceGrants(subject: string, pluginKey: string): string[] {
     return []
   }
 }
+type Caller = Pick<PluginInvocation, 'kind' | 'subject'>
+function callerProjects(plugin: ValidDiscoveredPlugin, caller: Caller) {
+  const grants = plugin.projectScopes ?? []
+  if (caller.kind !== 'paired-device') {
+    return grants
+  }
+  const approved = new Set(deviceGrants(caller.subject, plugin.pluginKey))
+  return grants.filter((key) => approved.has(key))
+}
+export function scopedPanelCaller(
+  plugin: ValidDiscoveredPlugin,
+  commandId: string,
+  args: unknown,
+  caller?: Caller
+) {
+  const access = plugin.manifest.contributes.panelCommands?.find((c) => c.id === commandId)?.access
+  if (access !== 'project' && access !== 'projects') {
+    return
+  }
+  if (!caller || !['desktop', 'paired-device'].includes(caller.kind)) {
+    throw new Error('scope_denied')
+  }
+  const permitted = callerProjects(plugin, caller)
+  if (!permitted.length) {
+    throw new Error('scope_denied')
+  }
+  if (access === 'projects') {
+    z.strictObject({}).parse(args)
+    return { ...caller, projectKeys: permitted }
+  }
+  const { projectKey } = z.object({ projectKey: projectScope }).parse(args)
+  if (!permitted.includes(projectKey)) {
+    throw new Error('scope_denied')
+  }
+  return { ...caller, projectKeys: [projectKey] }
+}
+
 export function scopedToolCaller(
   plugin: ValidDiscoveredPlugin,
   commandId: string,
@@ -54,9 +91,7 @@ export function scopedToolCaller(
   if (
     !caller ||
     !['desktop', 'local-cli', 'paired-device'].includes(caller.kind) ||
-    !plugin.projectScopes?.includes(projectKey) ||
-    (caller.kind === 'paired-device' &&
-      !deviceGrants(caller.subject, plugin.pluginKey).includes(projectKey))
+    !callerProjects(plugin, caller).includes(projectKey)
   ) {
     throw new Error('scope_denied')
   }
@@ -76,7 +111,8 @@ export async function invokePluginCommand(
     throw new Error(`plugin ${pluginKey} is not enabled`)
   }
   assertPluginWorkerCommand(plugin, commandId)
-  const scoped = scopedToolCaller(plugin, commandId, args, caller)
+  const panel = scopedPanelCaller(plugin, commandId, args, caller)
+  const scoped = panel ?? scopedToolCaller(plugin, commandId, args, caller)
   const handle = await controller.ensure(plugin)
   if (!handle.commands.includes(commandId)) {
     throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
@@ -104,6 +140,13 @@ export async function invokePluginCommand(
   const current = enabled()
   if (!current || current.generation !== plugin.generation) {
     throw new Error('plugin generation is no longer available')
+  }
+  if (panel) {
+    const again = scopedPanelCaller(current, commandId, args, caller)
+    if (!again || panel.projectKeys.some((key) => !again.projectKeys.includes(key))) {
+      throw new Error('scope_denied')
+    }
+    return result
   }
   if (scoped) {
     scopedToolCaller(current, commandId, args, caller)

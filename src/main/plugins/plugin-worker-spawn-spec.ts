@@ -21,7 +21,7 @@ export function buildPluginWorkerSpawnSpec(
             readOnly: [
               ...new Set([
                 ...(plugin.manifest.contributes.panelCommands ?? [])
-                  .filter((c) => c.access === 'read')
+                  .filter((c) => c.access === 'read' || c.access === 'projects')
                   .map((c) => c.id),
                 ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command)
               ])

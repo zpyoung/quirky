@@ -303,7 +303,13 @@ export const PLUGIN_METHODS = [
       const service = requirePluginService()
       await service.whenReady('invocation')
       return {
-        outcome: await service.panels.execute(bindRpcPanelOwner(service, context), params)
+        outcome: await service.panels.execute(
+          bindRpcPanelOwner(service, context),
+          params,
+          context.caller
+            ? { kind: context.caller.kind, subject: rpcCallerOperationKey(context.caller) }
+            : undefined
+        )
       }
     }
   }),
