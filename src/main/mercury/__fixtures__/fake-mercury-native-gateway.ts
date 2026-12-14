@@ -329,6 +329,18 @@ export class FakeMercuryNativeGateway {
         }
         return receiptOf(admission, this)
       }
+      case 'session.context.refresh': {
+        // as the pinned gateway: an attached client, and only while nothing runs or waits
+        const session = this.attached(connection, params)
+        if (
+          session.prompts.size > 0 ||
+          session.admissions.some((admission) => admission.status !== 'terminal')
+        ) {
+          throw new FakeRefusal(4001, 'session_busy')
+        }
+        session.contextRefreshes += 1
+        return { status: 'refresh_pending', session_id: session.id, cleared: 1 }
+      }
       case 'session.interrupt': {
         const session = this.attached(connection, params)
         if (params.execution_generation !== session.generation) {
@@ -393,6 +405,7 @@ export class FakeMercuryNativeGateway {
         events: [],
         admissions: [],
         prompts: new Map(),
+        contextRefreshes: 0,
         binding: null,
         subscribers: new Set()
       }

@@ -12,6 +12,7 @@ import {
   type MercuryLive,
   type MercurySubmitOutcome
 } from './mercury-chat-contract'
+import { MercuryChatContextRefresh } from './mercury-chat-context-refresh'
 import { MercuryChatGrantFence } from './mercury-chat-grant-fence'
 import { bindMercuryChatPolicy } from './mercury-chat-policy'
 import {
@@ -69,6 +70,7 @@ export class MercuryChat {
   private cursorTimer: ReturnType<typeof setTimeout> | null = null
   private saving: Promise<void> = Promise.resolve()
   private fenced: string | null = null
+  private readonly contextRefresh = new MercuryChatContextRefresh()
   private readonly grants = new MercuryChatGrantFence({
     bound: () => {
       const live = this.host.current()
@@ -236,6 +238,8 @@ export class MercuryChat {
     options: { queue?: boolean; submissionId?: string; spend?: MercurySubmissionSpend } = {}
   ): Promise<MercurySubmitOutcome> {
     await this.grants.settled()
+    await this.attach()
+    await this.contextRefresh.beforeTurn(await this.host.live(), this.requireSessionId())
     return this.submissions.submit(text, options)
   }
 
@@ -291,7 +295,9 @@ export class MercuryChat {
 
   private async attachOn(live: MercuryLive): Promise<void> {
     try {
+      const recorded = this.record.sessionId !== null
       const sessionId = await this.ensureSession(live)
+      this.contextRefresh.attachedSession(live, recorded)
       if (
         this.record.prompts.some(
           (prompt) =>
@@ -324,6 +330,10 @@ export class MercuryChat {
       }
       this.availability = { state: 'attached' }
       await this.submissions.reconcile(live, snapshot)
+      const idle =
+        this.record.prompts.length === 0 &&
+        this.record.admissions.every((a) => a.state === 'terminal')
+      await this.contextRefresh.whenIdle(live, sessionId, idle)
     } catch (error) {
       this.backlog = null
       // only the owner's own refusal makes the chat unavailable; a lost connection reattaches

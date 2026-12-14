@@ -454,6 +454,43 @@ describe('sessions, submissions and receipts', () => {
   })
 })
 
+describe('prompt refresh after an owner change', () => {
+  // a resumed session keeps the tool owners its prompt froze, and a new owner names the bridge anew
+  it('refreshes a recorded session once on a restarted owner before its next turn, and never on the same one', async () => {
+    const r = await rig()
+    r.fake.onSubmit = ({ session, admission }) => r.fake.complete(session, admission, 'Done.')
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('First.')
+    await until(() => chat.admissions()[0]?.state === 'terminal', 'the first turn')
+    // a session this process made on this owner already froze this owner's bridge
+    expect(r.fake.onlySession().contextRefreshes).toBe(0)
+
+    await restartOwner(r)
+    await chat.submit('Second.')
+    expect(r.fake.onlySession().contextRefreshes).toBe(1)
+    const methods = r.fake.requests.map((request) => request.method)
+    expect(methods.lastIndexOf('session.context.refresh')).toBeLessThan(
+      methods.lastIndexOf('prompt.submit')
+    )
+    await until(() => chat.admissions()[1]?.state === 'terminal', 'the second turn')
+    await chat.submit('Third.')
+    expect(r.fake.onlySession().contextRefreshes).toBe(1)
+  })
+
+  it('refuses a turn on a restarted owner that cannot refresh, rather than sending it without its tools', async () => {
+    const r = await rig()
+    r.fake.onSubmit = ({ session, admission }) => r.fake.complete(session, admission, 'Done.')
+    const chat = await r.client.chat('chat-1', { title: 'Avatar', cwd: null })
+    await chat.submit('First.')
+    await until(() => chat.admissions()[0]?.state === 'terminal', 'the first turn')
+    r.fake.discoverOverride = (methods) =>
+      methods.filter((method) => method !== 'session.context.refresh')
+    await restartOwner(r)
+    await expect(chat.submit('Second.')).rejects.toBeInstanceOf(MercuryChatUnavailableError)
+    expect(r.fake.methods('prompt.submit')).toHaveLength(1)
+  })
+})
+
 describe('the event stream', () => {
   it('ignores duplicated frames and recovers a missing one by resuming', async () => {
     const r = await rig()

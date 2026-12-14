@@ -30,6 +30,8 @@ export type FakeSession = {
     state: 'active' | 'invalidated' | 'revoked'
   } | null
   subscribers: Set<number>
+  /** How many times an attached client asked for a fresh prompt and tool snapshot. */
+  contextRefreshes: number
 }
 
 export class FakeRefusal extends Error {
