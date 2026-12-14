@@ -1,3 +1,5 @@
+import { createInterface } from 'node:readline/promises'
+import { reviewSetup } from './import/review.mjs'
 import { setup } from './import/setup.mjs'
 const [profile, action = 'preview', approval, ...extra] = process.argv.slice(2)
 let phase = 'preflight'
@@ -5,18 +7,35 @@ try {
   if (!profile || extra.length || (action === 'apply' ? !approval : approval !== undefined)) {
     throw new Error('Invalid arguments')
   }
-  console.log(
-    JSON.stringify(
-      await setup({
+  if (action === 'review') {
+    if (!process.stdin.isTTY || !process.stderr.isTTY) {
+      throw new Error('Local terminal required')
+    }
+    const terminal = createInterface({ input: process.stdin, output: process.stderr })
+    try {
+      const result = await reviewSetup(
         profile,
-        action,
-        approval,
-        progress: (event) => {
-          phase = event.phase
-        }
-      })
+        (question) => terminal.question(question),
+        (report) => console.error(JSON.stringify(report, null, 2))
+      )
+      console.log(JSON.stringify(result))
+    } finally {
+      terminal.close()
+    }
+  } else {
+    console.log(
+      JSON.stringify(
+        await setup({
+          profile,
+          action,
+          approval,
+          progress: (event) => {
+            phase = event.phase
+          }
+        })
+      )
     )
-  )
+  }
 } catch (error) {
   const code = ['ENOENT', 'EACCES', 'ENOSPC', 'EPERM'].includes(error.code)
     ? error.code

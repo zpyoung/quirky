@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { digest, initialize, transaction } from '../profile.mjs'
+import { digest, initialize, transaction, populateHolds } from '../profile.mjs'
 import { checkReferences, inspectSchema, reconcile, sealedChecksum } from './validation.mjs'
 
 const pageSize = 256
@@ -172,5 +172,6 @@ function quarantine(db) {
       FROM issue_work_reservations;
     DELETE FROM issue_work_reservations;
   `)
+  populateHolds(db)
   return db.prepare('SELECT count(*) AS total FROM workflow_review').get().total
 }

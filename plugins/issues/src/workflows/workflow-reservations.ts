@@ -4,7 +4,7 @@ import type { IssueWriteScope } from '../issue-store'
 import { readNumberOrNull, readText } from '../issues-row-mapping'
 
 export type IssueReservation = {
-  holder: 'manual' | 'workflow'
+  holder: 'manual' | 'workflow' | 'review'
   holderRef: string
   expiresAt: number | null
 }
@@ -15,6 +15,12 @@ export function reservationOf(
   issueUid: string,
   now: number
 ): IssueReservation | null {
+  const hold = db
+    .prepare('SELECT identity FROM import_holds WHERE issue_uid=? AND resolved_at IS NULL LIMIT 1')
+    .get(issueUid)
+  if (hold) {
+    return { holder: 'review', holderRef: readText(hold, 'identity'), expiresAt: null }
+  }
   const row = db
     .prepare(
       'SELECT holder, holder_ref, expires_at FROM issue_work_reservations WHERE issue_uid = ?'

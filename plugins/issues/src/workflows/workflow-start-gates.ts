@@ -40,7 +40,7 @@ import {
   type RunRow,
   type StepRow
 } from './workflow-run-rows'
-import { takeWorkflowReservation } from './workflow-reservations'
+import { reservationOf, takeWorkflowReservation } from './workflow-reservations'
 import { recordStartWorkOutcome } from './workflow-step-outcomes'
 
 export type GateOutcome = 'launching' | 'queued' | 'dropped'
@@ -167,7 +167,10 @@ export function passCapGate(
   if (!plan) {
     throw new Error(`Step ${stepId} of run ${runId} has no pinned plan`)
   }
-  if (listHolds(scope.db, runId).length > 0) {
+  if (
+    listHolds(scope.db, runId).length > 0 ||
+    reservationOf(scope.db, run.issueUid, scope.now)?.holder === 'review'
+  ) {
     return markQueued(scope, run, step)
   }
   if (isPaused(scope.db)) {

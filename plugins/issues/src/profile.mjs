@@ -19,6 +19,29 @@ export function digest(value) {
   return createHash('sha256').update(value).digest('hex')
 }
 
+const holdSchema = `
+    CREATE TABLE import_holds (
+      category TEXT NOT NULL, identity TEXT NOT NULL, issue_uid TEXT NOT NULL,
+      resolved_at INTEGER, resolved_by TEXT, outcome TEXT, reference TEXT,
+      PRIMARY KEY(category,identity)
+    ) STRICT;
+    CREATE INDEX unresolved_imports ON import_holds(issue_uid) WHERE resolved_at IS NULL;
+`
+
+// An additive schema change for existing plugin stores. Only the inert,
+// plugin-owned review records are needed to reconstruct outstanding holds.
+export function populateHolds(db) {
+  db.exec(`
+    INSERT INTO import_holds(category,identity,issue_uid)
+      SELECT 'run',id,issue_uid FROM workflow_runs WHERE state='review';
+    INSERT INTO import_holds(category,identity,issue_uid)
+      SELECT 'reservation',identity,identity FROM workflow_review w WHERE category='reservation' AND
+        (json_extract(previous_json,'$.holder')='manual' OR NOT EXISTS (
+          SELECT 1 FROM import_holds h WHERE h.category='run'
+          AND h.identity=json_extract(w.previous_json,'$.ref') AND h.issue_uid=w.identity));
+ `)
+}
+
 export function initialize(db) {
   db.exec(`${domainSchema}
     ${workflowSchema}
@@ -33,6 +56,7 @@ export function initialize(db) {
       category TEXT NOT NULL, identity TEXT NOT NULL, previous_json TEXT NOT NULL,
       PRIMARY KEY(category,identity)
     ) STRICT;
+    ${holdSchema}
     CREATE TABLE event_cursor (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1), processed INTEGER NOT NULL
     ) STRICT;
@@ -83,6 +107,18 @@ export function openStore(directory, options = {}) {
       !db.prepare('SELECT 1 FROM setup WHERE singleton=1').get()
     ) {
       throw new Error('Unsupported store')
+    }
+    if (!options.readOnly) {
+      const installed = () =>
+        db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='import_holds'").get()
+      if (!installed()) {
+        transaction(db, () => {
+          if (!installed()) {
+            db.exec(holdSchema)
+            populateHolds(db)
+          }
+        })
+      }
     }
     return db
   } catch (error) {

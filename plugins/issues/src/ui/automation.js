@@ -313,8 +313,57 @@ export async function runDetail({ call, id, owner, save, go, open }) {
   ]
 }
 
-export async function approvalQueue({ call, save }) {
-  const [requests, starts] = await Promise.all([call('approval.list'), call('start.pending')])
+function heldWork({ go, save, open }, item) {
+  const { category, identity, revision } = item
+  return article(
+    heading(item.title),
+    actions(
+      button(item.id, () => open(item.id)),
+      category === 'run' && button('Inspect run', () => go('Run', identity))
+    ),
+    meta(category, identity, item.prior),
+    note(
+      'Check the original work before allowing another start. Leave active or uncertain work on hold. Recording an outcome never restarts an old run.'
+    ),
+    form(
+      ({ outcome, reference }) =>
+        save('recovery.resolve', { category, identity, revision, outcome, reference }),
+      field('outcome', 'Verified outcome', '', {
+        required: true,
+        choices: [
+          ['', 'Leave on hold'],
+          ['not-started', 'I verified that work never started'],
+          ['finished', 'I verified that work ended']
+        ]
+      }),
+      field('reference', 'Result reference for finished work', '', { maxlength: 512 }),
+      primary('Record outcome and release hold')
+    )
+  )
+}
+
+export async function approvalQueue(ctx) {
+  const { call, save, perform } = ctx
+  const [requests, starts, recovery] = await Promise.all([
+    call('approval.list'),
+    call('start.pending'),
+    call('recovery.list')
+  ])
+  const held = group('stack')
+  function append({ records, more }) {
+    held.append(...records.map((item) => heldWork(ctx, item)))
+    if (more) {
+      const next = button('More held work', () =>
+        perform(async () => {
+          const page = await call('recovery.list', { after: records.at(-1).cursor })
+          next.remove()
+          append(page)
+        })
+      )
+      held.append(next)
+    }
+  }
+  append(recovery)
   return [
     title('Owner review'),
     note('Check the caller, exact change and revision before approving.'),
@@ -343,6 +392,10 @@ export async function approvalQueue({ call, save }) {
         )
       )
     ),
-    ...(!requests.length && !starts.length ? [empty('Nothing needs review.')] : [])
+    held,
+    ...(!requests.length && !starts.length && !recovery.records.length
+      ? [empty('Nothing needs review.')]
+      : []),
+    details('Import receipt', code(recovery.receipt))
   ]
 }
