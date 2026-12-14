@@ -10,8 +10,9 @@ import { test, expect } from './helpers/quirky-app'
 const key = 'quirky.issues'
 const project = 'folder:archive'
 
-test('the shipped CLI advertises project tools without native tracker commands or aliases', async ({}, testInfo) => {
-  const run = (...args: string[]) => runCompiledQuirkyCli(testInfo.outputPath('cli-profile'), args)
+test('the shipped CLI advertises project tools without native tracker commands or aliases', async () => {
+  const directory = test.info().outputPath('cli-profile')
+  const run = (...args: string[]) => runCompiledQuirkyCli(directory, args)
   const context = await run('agent-context', '--json')
   const { commands } = z
     .object({ commands: z.array(z.object({ command: z.string() })) })
