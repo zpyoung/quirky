@@ -7,37 +7,53 @@ import type { JourneyMessagesProvider } from './journey-messages-provider'
 import { toolAnswer } from './journey-tool-result'
 import { call } from './signed-migration-steps'
 
-/** How one scenario's turns went: how many, and how each tool result of the latest one read. */
+/** How a turn's tool results read: 'ok' or the refusal's code, never the result itself. */
+export function resultCodes(toolResults: readonly string[]): string[] {
+  return toolResults.map((result) => {
+    const answer = toolAnswer(result)
+    return answer.ok ? 'ok' : answer.code
+  })
+}
+
+/** How every turn of one scenario went, as the codes of its tool results. */
 export function turnFacts(
   provider: JourneyMessagesProvider,
   scenario: string
-): { turns: number; latest: string[] } {
+): { turns: number; results: string[][] } {
   const turns = provider.forScenario(scenario)
-  return {
-    turns: turns.length,
-    latest: (turns.at(-1)?.toolResults ?? []).map((result) => {
-      const answer = toolAnswer(result)
-      return answer.ok ? 'ok' : answer.code
-    })
-  }
+  return { turns: turns.length, results: turns.map((turn) => resultCodes(turn.toolResults)) }
 }
 
 /**
- * Waits up to `timeout` for `reached`, failing at once on a provider problem, and on a timeout
- * names the step and what `facts` saw.
+ * Waits up to `timeout` for `reached` to say true, failing at once on a provider problem or when
+ * it names a reason it never will (an explicit refusal), and names the step and what `facts` saw.
  */
 export async function checkpoint(
   provider: JourneyMessagesProvider,
   step: string,
-  reached: () => Promise<boolean> | boolean,
+  reached: () => Promise<boolean | string> | boolean | string,
   facts: () => Promise<unknown> | unknown,
   timeout = 180_000
 ): Promise<void> {
+  const last: { outcome: boolean | string } = { outcome: false }
   await provider
-    .unlessProblem(expect.poll(reached, { timeout, intervals: [2_000], message: step }).toBe(true))
+    .unlessProblem(
+      expect
+        .poll(
+          async () => {
+            last.outcome = await reached()
+            return last.outcome !== false
+          },
+          { timeout, intervals: [2_000], message: step }
+        )
+        .toBe(true)
+    )
     .catch(async (error: unknown) => {
       throw new Error(`${step}; last seen ${JSON.stringify(await facts())}`, { cause: error })
     })
+  if (typeof last.outcome === 'string') {
+    throw new Error(`${step}: ${last.outcome}; last seen ${JSON.stringify(await facts())}`)
+  }
 }
 
 /** Whether each bot's own Mercury profile may take work you didn't send now, as the host says. */

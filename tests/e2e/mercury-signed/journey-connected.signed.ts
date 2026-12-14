@@ -37,6 +37,7 @@ import {
   turnAvatarOn
 } from './journey-app'
 import { pipelineRead, toolAnswer } from './journey-tool-result'
+import { turnAvatarOff } from './journey-avatar'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
 const state = newJourneyState()
@@ -413,14 +414,15 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       await dialog.getByRole('button', { name: 'Edit' }).click()
       await dialog.getByRole('textbox', { name: 'Edit SKILL.md' }).fill(skillMd(REFINED))
       await dialog.getByRole('button', { name: 'Propose as replacement' }).click()
-      if (await dialog.isVisible().catch(() => false)) {
-        await dialog.getByRole('button', { name: 'Close' }).click()
-      }
-
+      // the replacement lands first; only then is a dialog still open closed, by Escape
       const stale = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Stale' })
       await expect(stale).toHaveCount(1, { timeout: 30_000 })
       const replacement = reviews.getByTestId('mercury-skill-review').filter({ hasText: 'Pending' })
       await expect(replacement).toHaveCount(1)
+      if (await dialog.isVisible()) {
+        await page.keyboard.press('Escape')
+        await expect(dialog).toBeHidden()
+      }
       await replacement.getByRole('button', { name: 'Review' }).click()
       const second = page.getByRole('dialog', { name: new RegExp(`Review .*${SKILL}`) })
       await expect(second.getByTestId('mercury-skill-change')).toContainText(REFINED)
@@ -436,6 +438,19 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       try {
         // each phone request opens a fresh socket, so this is the pairing from before the restart
         expect((await phone.call<{ sessionId: string }>('avatar.thread')).sessionId).toBeTruthy()
+        // a restart starts nothing on Mercury that may spend unattended; your own switch does
+        await openAvatarSettings(reopened)
+        const avatarState = await call(reopened, 'avatar.state', {})
+        const session =
+          typeof avatarState === 'object' && avatarState !== null
+            ? Reflect.get(avatarState, 'session')
+            : null
+        expect(
+          typeof session === 'object' && session !== null ? Reflect.get(session, 'status') : null,
+          'the restart did not start the avatar on its own'
+        ).not.toBe('running')
+        await turnAvatarOff(reopened)
+        await turnAvatarOn(reopened)
         provider.scriptToolCall('skill-recall', 'skill_view', { name: `managed:${SKILL}` })
         const sent = await sayToAvatar(
           reopened,

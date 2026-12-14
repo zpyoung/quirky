@@ -49,7 +49,7 @@ import {
 } from './journey-pr6-evidence'
 import { journeyMarker } from './journey-messages-provider'
 import { toolAnswer } from './journey-tool-result'
-import { checkpoint, turnFacts, unattendedReady } from './journey-checkpoints'
+import { checkpoint, resultCodes, turnFacts, unattendedReady } from './journey-checkpoints'
 import { call, capture } from './signed-migration-steps'
 
 const LEAD = 'Journey Lead'
@@ -268,10 +268,11 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     await checkpoint(
       state.provider,
       'the lead’s delegation was accepted',
-      () =>
-        opened().some(
-          (turn) => turn.toolResults.length > 0 && toolAnswer(turn.toolResults[0] ?? '').ok
-        ),
+      () => {
+        // the delegate is the opening turn's first tool call, whichever of its turns answers it
+        const firsts = opened().flatMap((turn) => resultCodes(turn.toolResults.slice(0, 1)))
+        return firsts.includes('ok') || (firsts.find((code) => code !== 'ok') ?? false)
+      },
       facts
     )
     await checkpoint(
