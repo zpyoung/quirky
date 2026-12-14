@@ -1,0 +1,52 @@
+{
+  "method": "client.capabilities",
+  "params": {
+    "server_requests": true
+  },
+  "result_shape": {
+    "canonical_clarify_batch": "boolean",
+    "client_activity": "boolean",
+    "client_activity_connection": "boolean",
+    "declines_not_shown": "boolean",
+    "device_bridge": "boolean",
+    "device_bridge_connections": "boolean",
+    "device_bridge_profiles": "boolean",
+    "project_sessions_paging": "boolean",
+    "server_requests": [
+      "string"
+    ]
+  },
+  "result": {
+    "server_requests": [
+      "approval",
+      "clarify",
+      "device.authorize",
+      "device.cancel",
+      "device.exec",
+      "device.release",
+      "display.install.sudo",
+      "plugin.request",
+      "preview.act",
+      "preview.read",
+      "secret",
+      "setup_beat",
+      "sudo",
+      "terminal.read",
+      "theme.apply",
+      "theme.pick",
+      "tour",
+      "vault.code",
+      "vault.save_login",
+      "vault.unlock_prompt",
+      "window.read"
+    ],
+    "declines_not_shown": true,
+    "canonical_clarify_batch": true,
+    "client_activity": false,
+    "client_activity_connection": false,
+    "project_sessions_paging": true,
+    "device_bridge": true,
+    "device_bridge_profiles": false,
+    "device_bridge_connections": false
+  }
+}

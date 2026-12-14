@@ -32,6 +32,9 @@ const PROGRESS_INTERVAL_MS = 250
 const TAR_UNPACKED_RATIO = 3
 const TAR_EXTRACT_TIMEOUT_MS = 10 * 60_000
 
+/** A validation refusal whose message already tells the person why nothing was installed. */
+export class ManagedRuntimeValidationRefusal extends Error {}
+
 export type RuntimeReleaseInstall = {
   /** Names the agent in log lines. */
   agent: string
@@ -201,6 +204,9 @@ async function validate(input: RuntimeReleaseInstall, folder: string): Promise<v
   const { runtime, pin, signal } = input
   await runtime.validate?.(folder, pin, signal).catch((error: unknown) => {
     signal.throwIfAborted()
+    if (error instanceof ManagedRuntimeValidationRefusal) {
+      throw error
+    }
     console.warn(`[managed-runtime] ${input.agent} did not start from ${folder}:`, error)
     throw new Error(
       `${runtime.label} couldn't start on this host, so it wasn't installed. This host may not support it.`,

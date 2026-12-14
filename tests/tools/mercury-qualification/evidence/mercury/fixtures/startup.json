@@ -1,0 +1,18 @@
+{
+  "startup": {
+    "http_url": "http://127.0.0.1:<PORT>",
+    "implementation": "hermes-rust",
+    "protocol": "hermes-gateway-v1",
+    "scope": "documented subset",
+    "token_file": "<DISPOSABLE_ROOT>/profiles/avatar/gateway.token",
+    "websocket_url": "ws://127.0.0.1:<PORT>/api/ws"
+  },
+  "health_status": 200,
+  "health_body": {
+    "accepting_work": true,
+    "implementation": "hermes-rust",
+    "state": "ready",
+    "status": "ok",
+    "version": "0.3.0"
+  }
+}

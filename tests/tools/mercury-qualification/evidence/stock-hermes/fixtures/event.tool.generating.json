@@ -1,0 +1,9 @@
+{
+  "event": "tool.generating",
+  "payload": {
+    "name": "memory"
+  },
+  "payload_shape": {
+    "name": "string"
+  }
+}

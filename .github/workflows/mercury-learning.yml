@@ -1,0 +1,110 @@
+name: Mercury memory and skills on real owners
+
+# Runs Quirky's memory and skill controls against real Mercury owners of the combined unsigned
+# build, fetched and checked by digest against its pin and run by the real runtime manager, with a
+# deterministic loopback model. The build is a protocol test input only: no secret or live provider
+# is used, nothing is signed, and the product never installs it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'src/main/mercury-learning/**'
+      - 'src/shared/mercury-learning.ts'
+      - 'src/main/mercury/mercury-native-connection.ts'
+      - 'src/main/mercury/mercury-owner-offers.ts'
+      - 'src/main/mercury/mercury-session-chat.ts'
+      - 'src/main/mercury/__fixtures__/fake-mercury-model.ts'
+      - 'src/main/mercury/__fixtures__/mercury-real-gateway-inputs.ts'
+      - 'src/main/mercury-tools/__fixtures__/real-gateway-owner.ts'
+      - 'tests/tools/mercury-real-owner/combined-unsigned-gateway.json'
+      - 'tests/tools/mercury-real-owner/fetch-qualified-gateway.sh'
+      - '.github/workflows/mercury-learning.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mercury-learning-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  real-owner:
+    name: memory and skills against the ${{ matrix.generation }} owner
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    strategy:
+      matrix:
+        include:
+          - generation: combined
+            pin: combined-unsigned-gateway.json
+    runs-on: macos-15
+    # a rebuild from source, once the fork no longer retains the artifact, takes most of this
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+
+      - name: Fetch the pinned gateway and check its digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ matrix.pin }}
+        run: |
+          evidence="$RUNNER_TEMP/mercury-learning-evidence"
+          mkdir -p "$evidence"
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$PIN"
+          {
+            echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")"
+            echo "MERCURY_REAL_GATEWAY_PIN=$PIN"
+          } >> "$GITHUB_ENV"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$evidence/digests.json"
+
+      - name: Run the memory and skill suites on Node
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/mercury-learning-evidence/results.json" \
+            src/main/mercury-learning/mercury-learning-real-gateway.test.ts \
+            src/main/mercury-learning/mercury-learning-services.test.ts
+
+      - name: Require every real-owner case to have run and passed
+        if: always()
+        run: |
+          node -e '
+            const report = require(process.argv[1])
+            const file = report.testResults.find((entry) => entry.name.endsWith("mercury-learning-real-gateway.test.ts"))
+            const cases = file ? file.assertionResults : []
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/mercury-learning-evidence/results.json"
+
+      - name: Record the tested build
+        if: always()
+        env:
+          PIN: ${{ matrix.pin }}
+        run: |
+          node -e '
+            const fs = require("node:fs")
+            const pin = require(`./tests/tools/mercury-real-owner/${process.env.PIN}`)
+            const { generation, repository, forkSha, binary } = pin
+            fs.writeFileSync(process.argv[1], JSON.stringify({ generation, repository, forkSha, binarySha256: binary.sha256, quirkySha: process.env.GITHUB_SHA }, null, 2))
+          ' "$RUNNER_TEMP/mercury-learning-evidence/tested-build.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-learning-evidence-${{ matrix.generation }}
+          path: ${{ runner.temp }}/mercury-learning-evidence
+          retention-days: 90
+          if-no-files-found: warn

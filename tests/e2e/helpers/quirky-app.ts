@@ -71,6 +71,9 @@ type QuirkyTestFixtures = {
   // PATH/token environment. Keep this fixture-owned so tests never mutate the
   // developer's shell or already-running Quirky instance.
   launchEnv: NodeJS.ProcessEnv
+  // Why: upgrade specs run an earlier packaged Quirky on the profile first, with the same
+  // isolated environment, so the build under test opens a real earlier profile.
+  prepareUserData: (profile: { userDataDir: string; env: NodeJS.ProcessEnv }) => Promise<void>
 }
 
 type QuirkyWorkerFixtures = {
@@ -184,6 +187,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
       quirkyAppExtraEnv,
       profileSetup,
       quirkyAppExtraArgs,
+      prepareUserData,
       registerPostElectronShutdownCleanup
     },
     provideFixture,
@@ -223,6 +227,10 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
     // Why: QUIRKY_E2E_SLOWMO_MS adds a pause between every Playwright action so a
     // developer running with QUIRKY_E2E_FORCE_HEADFUL=1 can actually watch what
     // the test does. Defaults to 0 (no slowdown) for normal runs.
+    await prepareUserData({ userDataDir, env: homeIsolation.env })
+    // Why: the signed lane drives the packaged Quirky.app, so its asar, resources and bundled
+    // runtime install are what run, not the out/ tree.
+    const packagedExecutable = process.env.QUIRKY_E2E_PACKAGED_EXECUTABLE
     const slowMo = QUIRKY_E2E_SLOWMO_MS
     // Why: QUIRKY_E2E_RECORD_VIDEO=1 captures a webm of the renderer so a
     // developer can replay the run later — Electron's Playwright trace viewer
@@ -236,13 +244,22 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
     }
     const packaged = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
     const app = await electron.launch({
-      ...(packaged ? { executablePath: packaged } : {}),
-      args: [
-        ...quirkyAppExtraArgs,
-        ...(packaged
-          ? getElectronIsolatedKeychainArgs()
-          : getQuirkyElectronLaunchArgs(mainPath, headful))
-      ],
+      ...(packagedExecutable
+        ? {
+            executablePath: packagedExecutable,
+            args: [
+              ...quirkyAppExtraArgs,
+              ...getElectronIsolatedKeychainArgs(),
+              '-ApplePersistenceIgnoreState',
+              'YES'
+            ]
+          }
+        : packaged
+          ? {
+              executablePath: packaged,
+              args: [...quirkyAppExtraArgs, ...getElectronIsolatedKeychainArgs()]
+            }
+          : { args: [...quirkyAppExtraArgs, ...getQuirkyElectronLaunchArgs(mainPath, headful)] }),
       ...(slowMo > 0 ? { slowMo } : {}),
       ...(recordVideoDir ? { recordVideo: { dir: recordVideoDir } } : {}),
       // Why: keep NODE_ENV=development so window.__store is exposed and
@@ -256,10 +273,12 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
       // window (e.g. pointer-capture drag tests).
       env: {
         ...homeIsolation.env,
-        NODE_ENV: 'development',
+        ...(packagedExecutable ? {} : { NODE_ENV: 'development' }),
         ...(headful ? { QUIRKY_E2E_HEADFUL: '1' } : { QUIRKY_E2E_HEADLESS: '1' })
       }
     })
+    // kept from launch: a test may kill the app, after which Playwright drops its own handle
+    const appProcess = app.process()
     forwardElectronProcessLogs(app, testInfo)
     try {
       const resolvedHome = await retryTransientMainEvaluate(() =>
@@ -267,14 +286,20 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
       )
       assertElectronResolvedIsolatedHome(resolvedHome, homeIsolation)
     } catch (error) {
-      await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+      await closeElectronAppForE2E(app, {
+        cleanupDaemonsForUserDataDir: userDataDir,
+        process: appProcess
+      })
       await removeUserDataDirAfterShutdown(userDataDir)
       throw error
     }
     await provideFixture(app)
     // Why: the Playwright close promise can settle before all Electron and PTY
     // descendants are gone in CI; worker teardown then hangs on open handles.
-    await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+    await closeElectronAppForE2E(app, {
+      cleanupDaemonsForUserDataDir: userDataDir,
+      process: appProcess
+    })
     await removeUserDataDirAfterShutdown(userDataDir)
   },
 
@@ -290,6 +315,14 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
   quirkyAppExtraEnv: [{}, { option: true }],
   profileSetup: [null, { option: true }],
   quirkyAppExtraArgs: [[], { option: true }],
+  // a function-valued option is a fixture body, so it provides the no-op instead of being it
+  prepareUserData: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
+    async ({}, provideFixture) => {
+      await provideFixture(async () => {})
+    },
+    { option: true }
+  ],
 
   // Test-scoped: grab the first BrowserWindow, add the test repo, and wait
   // until the session is fully ready with a worktree active.

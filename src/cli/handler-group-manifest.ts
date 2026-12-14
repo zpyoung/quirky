@@ -153,46 +153,6 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./fork-workstreams/pipeline-handlers.js')).PIPELINE_HANDLERS
   },
   {
-    name: 'issue',
-    keys: [
-      'issue list',
-      'issue show',
-      'issue create',
-      'issue update',
-      'issue comment',
-      'issue relate',
-      'issue next',
-      'issue triage',
-      'issue decision list',
-      'issue decision show',
-      'issue decision create',
-      'issue decision update'
-    ],
-    load: async () => (await import('./handlers/issue.js')).ISSUE_HANDLERS
-  },
-  {
-    name: 'issue-workflow',
-    keys: [
-      'issue workflow list',
-      'issue workflow show',
-      'issue workflow create',
-      'issue workflow edit',
-      'issue workflow enable',
-      'issue workflow disable',
-      'issue workflow archive',
-      'issue workflow restore',
-      'issue workflow order',
-      'issue workflow test',
-      'issue workflow run',
-      'issue workflow runs',
-      'issue workflow approve',
-      'issue workflow dismiss',
-      'issue workflow retry',
-      'issue workflow cancel'
-    ],
-    load: async () => (await import('./handlers/issue-workflow.js')).ISSUE_WORKFLOW_HANDLERS
-  },
-  {
     name: 'ledger',
     keys: [
       'ledger file',

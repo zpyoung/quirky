@@ -155,6 +155,22 @@ const NODE_RUNTIME_INCLUDE = [
   // Bun's built-in ws client ignores maxPayload; the product opener only runs on Node.
   'src/shared/remote-runtime-request-websocket.test.ts',
   'src/shared/remote-runtime-subscription-connect-bound.test.ts',
+  // Real Mercury owner processes over Unix sockets and the patched 'ws' client, as Electron main runs.
+  'src/main/mercury/mercury-owner-process.test.ts',
+  'src/main/mercury/mercury-owner-control.test.ts',
+  'src/main/mercury/mercury-owner-real-gateway.test.ts',
+  'src/main/mercury/mercury-runtime-verification.test.ts',
+  'src/main/mercury/mercury-session-client.test.ts',
+  'src/main/mercury/mercury-session-real-gateway.test.ts',
+  // The proposal store reaches node:sqlite through its own module, which the scan skips.
+  'src/main/mercury-tools/mercury-mcp-bridge.test.ts',
+  'src/main/mercury-tools/mercury-tool-catalog.test.ts',
+  'src/main/mercury-tools/mercury-tools-real-gateway.test.ts',
+  'src/main/mercury-tools/mercury-paired-approval.test.ts',
+  'src/main/mercury-tools/mercury-paired-transport.test.ts',
+  'src/main/mercury-tools/mercury-tools-capability.test.ts',
+  'src/main/mercury-tools/mercury-tool-binder.test.ts',
+  'src/main/mercury/mercury-signed-release.test.ts',
   'src/main/codex/codex-shared-server-probe.test.ts',
   'src/main/opencode/opencode-launch-model-context-supervision.test.ts',
   'src/main/hermes/hermes-config-remote-adapter.test.ts',

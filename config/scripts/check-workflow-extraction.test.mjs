@@ -47,6 +47,18 @@ it('refuses to ship the plugin alongside the native store even if the old module
   expect((await check()).stderr).toContain(store)
 })
 
+it('blocks the old CLI in source and built output while the native store still exists', async () => {
+  const { check, write } = await repository({
+    'src/main/issues/issue-store.ts': '',
+    'src/cli/help.ts': 'quirky issue workflow approve'
+  })
+  expect((await check()).stderr).toContain('src/cli/help.ts')
+  write('src/cli/help.ts', 'quirky linear issue')
+  expect((await check()).code).toBe(0)
+  write('out/cli/index.js', 'quirky issue next --claim')
+  expect((await check('--built')).stderr).toContain('out/cli/index.js')
+})
+
 it('checks host and mobile RPCs even when the plugin and its catalog entry are gone', async () => {
   const { check } = await repository({
     'src/main/runtime.ts': "dispatch('issues.workflows.runs.retry')",

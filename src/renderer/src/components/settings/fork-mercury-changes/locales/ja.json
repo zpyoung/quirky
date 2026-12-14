@@ -1,0 +1,35 @@
+{
+  "components": {
+    "mercury-changes": {
+      "status": {
+        "applied": "適用済み",
+        "pending": "あなたの回答待ち",
+        "applying": "適用中",
+        "stale": "提案後に変更されました",
+        "refused": "Quirky が拒否",
+        "failed": "失敗",
+        "partial": "一部適用",
+        "rejected": "却下",
+        "expired": "期限切れ",
+        "skipped": "スキップ済み"
+      },
+      "resource": {
+        "bot": "ボット {{id}}",
+        "pipeline": "パイプライン {{id}}",
+        "automation": "オートメーション",
+        "settings": "設定",
+        "assignment": "ボットの割り当て"
+      },
+      "hideChange": "変更を隠す",
+      "showChange": "変更を表示",
+      "retry": "再試行",
+      "restore": "復元",
+      "proposedByBot": "ボットが提案",
+      "proposedByAvatar": "アバターが提案",
+      "kept": "そのまま維持: {{list}}",
+      "title": "Mercury の変更",
+      "hint": "Mercury が提案した内容とその結果です。正確な変更を承認するまで何も変わりません。再試行や復元の際も改めて確認します。",
+      "empty": "まだ提案はありません。"
+    }
+  }
+}

@@ -98,6 +98,23 @@ describe('AvatarRuntime', () => {
     ).toThrow(/only the avatar runs/)
   })
 
+  it('owns the chat a resume is opening before it becomes current, and never the one it replaced', async () => {
+    const rig = setup({ saved: savedState({}) })
+    rig.launcher.sessionHealth.mockReturnValue('crashed')
+    const duringResume: { opening: boolean; alreadyCurrent: boolean }[] = []
+    rig.launcher.resume.mockImplementationOnce(async ({ sessionId }) => {
+      // a Mercury chat binds its tools here, while it opens
+      duringResume.push({
+        opening: rig.runtime.isLiveSession(sessionId),
+        alreadyCurrent: rig.runtime.currentSessionId() === sessionId
+      })
+    })
+    await rig.runtime.start()
+    expect(duringResume).toEqual([{ opening: true, alreadyCurrent: false }])
+    expect(rig.runtime.isLiveSession('avatar-1')).toBe(true)
+    expect(rig.runtime.isLiveSession('avatar-recorded')).toBe(false)
+  })
+
   it('starts fresh with the restart seed when the crashed session cannot be resumed', async () => {
     const rig = setup({ saved: savedState({}) })
     rig.launcher.sessionHealth.mockReturnValue('crashed')

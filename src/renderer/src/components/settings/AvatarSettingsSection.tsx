@@ -15,6 +15,13 @@ import { setAvatarEnabled, useAvatarState } from '../avatar/use-avatar-state'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { getAvatarSettingsSearchEntries } from './avatar-settings-nav-section'
+import { MercuryMigrationSetting } from './MercuryMigrationSetting'
+import { MercuryRuntimeSetting } from './MercuryRuntimeSetting'
+import { MercuryChangesSetting } from './MercuryChangesSetting'
+import { MercuryProfileControls } from './MercuryProfileControls'
+import { MercurySpendControls } from './MercurySpendControls'
+import { useSettingsHostScope } from './settings-host-scope-context'
+import { useMercuryProfiles } from '@/runtime/use-mercury-profiles'
 
 /** Claude is the only engine that runs the avatar with its one in-process tool. */
 const AVATAR_ENGINES = ['claude'] as const
@@ -24,6 +31,8 @@ export function AvatarSettingsSection(): React.JSX.Element {
   const enabled = useAppStore((s) => s.settings?.avatar?.enabled === true)
   const engine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? 'claude')
   const { available } = useAvatarState()
+  const { scope } = useSettingsHostScope()
+  const profiles = useMercuryProfiles(scope.target, scope.available)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const toggle = (next: boolean): void => {
@@ -71,31 +80,48 @@ export function AvatarSettingsSection(): React.JSX.Element {
               onCheckedChange={toggle}
             />
           </div>
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex flex-col gap-0.5">
-              <Label htmlFor="avatar-engine">
-                {translate('components.avatar.settings.engine', 'Engine')}
-              </Label>
-              <span className="text-xs text-muted-foreground">
-                {translate(
-                  'components.avatar.settings.engineHint',
-                  'Claude is the only engine that can run the avatar.'
-                )}
-              </span>
+          {profiles.supported === true ? (
+            <MercuryProfileControls
+              target={{ role: 'avatar' }}
+              host={scope.target}
+              profiles={profiles}
+              subject={translate('components.avatar.settings.subject', 'the avatar')}
+            />
+          ) : (
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex flex-col gap-0.5">
+                <Label htmlFor="avatar-engine">
+                  {translate('components.avatar.settings.engine', 'Engine')}
+                </Label>
+                <span className="text-xs text-muted-foreground">
+                  {translate(
+                    'components.avatar.settings.engineHint',
+                    'Claude is the only engine that can run the avatar.'
+                  )}
+                </span>
+              </div>
+              <Select value={engine} disabled>
+                <SelectTrigger id="avatar-engine" size="sm" className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {AVATAR_ENGINES.map((id) => (
+                    <SelectItem key={id} value={id}>
+                      {structuredAgentLabel(id)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <Select value={engine} disabled>
-              <SelectTrigger id="avatar-engine" size="sm" className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {AVATAR_ENGINES.map((id) => (
-                  <SelectItem key={id} value={id}>
-                    {structuredAgentLabel(id)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          )}
+          <MercuryRuntimeSetting stage={profiles.migration?.stage ?? 'preview'} />
+          {profiles.supported === true ? (
+            <>
+              <MercuryMigrationSetting host={scope.target} profiles={profiles} />
+              <MercurySpendControls host={scope.target} target={null} profileKey={null} />
+            </>
+          ) : null}
+          <MercuryChangesSetting />
           {error ? (
             <p role="alert" className="text-xs text-destructive">
               {error}

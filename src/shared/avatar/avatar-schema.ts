@@ -73,6 +73,14 @@ export const avatarSessionStateSchema: z.ZodType<AvatarSessionState, unknown> = 
   pendingWakes: z.record(z.string(), z.string()).catch({}),
   // a session seeded before the field existed is sent the current rules on its next turn
   rulesRevision: z.string().nullable().catch(null),
+  // state written before Mercury existed remembers no other engine's chat
+  engineSessions: z
+    .record(
+      z.string(),
+      z.looseObject({ sessionId: z.string(), providerSessionId: z.string().nullable() })
+    )
+    .optional()
+    .catch(undefined),
   updatedAt: z.number()
 })
 
