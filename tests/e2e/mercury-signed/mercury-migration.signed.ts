@@ -200,7 +200,7 @@ async function expectNewBotWithoutConsent(page: Page): Promise<void> {
     credential: { present: false }
   })
   expect(profile.readiness).not.toMatchObject({ state: 'ready' })
-  await call(page, 'bots.delete', { botId })
+  expect(await call(page, 'bots.delete', { botId })).toMatchObject({ ok: true })
 }
 
 /** The newest run in a migration report. */

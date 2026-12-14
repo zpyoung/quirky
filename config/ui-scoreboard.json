@@ -156,24 +156,22 @@
     },
     {
       "id": "mercury-migration-settings",
-      "sourceSha": "6507d66ec38d675e91d71191a59a591dae52ffef",
-      "runId": 49239100696,
+      "sourceSha": "87e42faccc147a160d9336b10668cba47ad1e0b3",
+      "runId": 49251194017,
       "specs": [
         "tests/e2e/mercury-migration-settings.spec.ts",
         "tests/e2e/mercury-profile-settings.spec.ts",
         "tests/e2e/mercury-runtime-settings.spec.ts",
-        "tests/e2e/mercury-learning-settings.spec.ts"
+        "tests/e2e/mercury-learning-settings.spec.ts",
+        "tests/e2e/mercury-spend-settings.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     },
     {
-      "id": "mercury-spend-and-phone-learning",
+      "id": "mercury-phone-learning",
       "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
       "runId": 49144674132,
-      "specs": [
-        "tests/e2e/mercury-spend-settings.spec.ts",
-        "tests/e2e/mercury-learning-phone.spec.ts"
-      ],
+      "specs": ["tests/e2e/mercury-learning-phone.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {

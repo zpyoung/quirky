@@ -43,11 +43,9 @@ export async function requireMercuryChoice(page: Page): Promise<void> {
     .object({ stage: z.enum(['preview', 'default']) })
     .parse(await call(page, 'mercuryMigration.status', {}))
   expect(reported.stage, 'the host reports the stage this build approved').toBe(stage)
-  if (stage === 'default') {
-    await expect(row).not.toContainText('(preview)')
-  } else {
-    await expect(row).toContainText('Mercury runtime (preview)')
-  }
+  await (stage === 'default'
+    ? expect(row).not.toContainText('(preview)')
+    : expect(row).toContainText('Mercury runtime (preview)'))
   const preview = page.getByRole('switch', { name: 'Try Mercury (preview)' })
   if (stage === 'preview') {
     await expect(preview).toHaveCount(1)

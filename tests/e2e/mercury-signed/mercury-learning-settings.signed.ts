@@ -52,11 +52,9 @@ test.describe('Mercury memory and skills settings', () => {
     await expect(profile).toBeVisible({ timeout: 15_000 })
     const engine = quirkyPage.locator('#avatar-engine')
     // a new install starts on Mercury only once Mercury is the approved default
-    if (pinnedStage() === 'default') {
-      await expect(engine).toContainText('Mercury')
-    } else {
-      await expect(profile.getByTestId('mercury-learning')).toHaveCount(0)
-    }
+    await (pinnedStage() === 'default'
+      ? expect(engine).toContainText('Mercury')
+      : expect(profile.getByTestId('mercury-learning')).toHaveCount(0))
 
     await requireMercuryChoice(quirkyPage)
     const chooseMercury = () =>
