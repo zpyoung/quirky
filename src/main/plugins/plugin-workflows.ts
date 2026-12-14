@@ -50,7 +50,8 @@ export class PluginWorkflows {
     private readonly ensure?: PluginWorkerController['ensure'],
     subscribe?: SubscribeToPullRequests,
     private readonly inspectRepository?: InspectRepository,
-    private readonly dispatchProjectAlert?: DispatchProjectAlert
+    private readonly dispatchProjectAlert?: DispatchProjectAlert,
+    private readonly botItems?: PluginServiceOptions['botItems']
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
@@ -265,6 +266,12 @@ export class PluginWorkflows {
       const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
       switch (method) {
+        case 'botItems.list':
+        case 'botItems.execute':
+          if (!this.botItems) {
+            throw new Error('unsupported_contract')
+          }
+          return this.botItems(active.plugin, method, input, this.catalog, call, check)
         case 'projectAlerts.send':
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
         case 'repositoryReviews.inspect':
@@ -455,6 +462,7 @@ export function bindWorkflows(
     ensure,
     options.subscribeToPullRequests,
     options.inspectRepository,
-    options.dispatchProjectAlert
+    options.dispatchProjectAlert,
+    options.botItems
   )
 }

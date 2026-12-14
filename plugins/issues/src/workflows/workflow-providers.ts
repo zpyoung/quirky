@@ -1,3 +1,4 @@
+import { botLauncher } from './workflow-bots'
 import { workflowAttention } from './workflow-alerts'
 import { workflowRepository } from './workflow-repository'
 import type { Context, Lease } from '@quirky/plugin-sdk'
@@ -73,7 +74,7 @@ const pipelines = 'quirky.pipelines'
 
 export async function workflowProviders(
   store: IssueStore,
-  context: Pick<Context, 'requests' | 'repositoryReviews'> & {
+  context: Pick<Context, 'requests' | 'repositoryReviews' | 'botItems'> & {
     jobs: Pick<Context['jobs'], 'verify'>
   },
   projectKey: string,
@@ -98,13 +99,14 @@ export async function workflowProviders(
     }
     return response.result
   }
-  const [library, plan] = await Promise.all([
+  const [library, plan, bots] = await Promise.all([
     send(pipelines, 'workflows.catalog', {})
       .then((data) => z.strictObject({ items: z.array(pipeline) }).parse(data).items)
       .catch(() => null),
     send(provider, 'workflows.catalog', {})
       .then((data) => planning.parse(data))
-      .catch(() => null)
+      .catch(() => null),
+    context.botItems.list({ projectKey }).catch(() => [])
   ])
   const repos = projectIdentityFor(projectKey, catalog)?.sourceRepoIds ?? []
   const repo = (id: string) =>
@@ -114,8 +116,8 @@ export async function workflowProviders(
     pipelines: library ?? [],
     repoIds: repos,
     workstreams: plan?.workstreams ?? [],
-    bots: [],
-    botsAvailable: false
+    bots,
+    botsAvailable: bots.length > 0
   }
   const launcher = (pluginKey: string): StartWorkLauncher => {
     const isPipeline = pluginKey === pipelines
@@ -179,13 +181,13 @@ export async function workflowProviders(
     worktreeRun: library ? launcher(pipelines) : null,
     newWorkstream: plan ? launcher(provider) : null,
     feedWorkstream: plan ? launcher(provider) : null,
-    handToBot: null,
+    handToBot: bots.length ? botLauncher(context.botItems, bots, projectKey, lease, check) : null,
     planning: {
       repoLabel: async (id) => repo(id)?.label ?? null,
       baseRefFor: async ({ repoId }) => repo(repoId)?.baseRef ?? null,
       defaultOrchestrator: () => ({ agent: plan?.agent ?? null, model: plan?.model ?? null }),
       workstream: async (id) => plan?.workstreams.find((item) => item.id === id) ?? null,
-      bot: async () => null,
+      bot: async (id) => bots.find((bot) => bot.id === id) ?? null,
       branchPrefix: () => plan?.branchPrefix ?? 'quirky'
     },
     pipelines: {
