@@ -315,7 +315,7 @@ it.each(['new_workstream', 'feed_workstream'] as const)(
     expect(launches[0]).toMatchObject({
       brief: issue.title,
       tracker: { namespace: 'quirky.issues', id: issue.id, projectKey: QUIRKY_KEY },
-      origin: { stepKey: run.id + '/fix', attempt: 1 },
+      origin: { stepKey: `${run.id}/fix`, attempt: 1 },
       operationId: expect.stringMatching(/^[a-f0-9]{64}$/)
     })
     expect(resumes).toHaveLength(2)
