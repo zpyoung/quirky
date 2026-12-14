@@ -1,0 +1,12 @@
+{
+  "method": "session.interrupt",
+  "params": {
+    "session_id": "0c18e2f5"
+  },
+  "result_shape": {
+    "status": "string"
+  },
+  "result": {
+    "status": "interrupted"
+  }
+}

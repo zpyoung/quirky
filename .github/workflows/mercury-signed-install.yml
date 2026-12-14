@@ -1,0 +1,80 @@
+name: Mercury signed install
+
+# Installs the signed release this checkout pins from its public fork release assets through the
+# product installer, then launches, refuses tampering, reopens a store on it and measures it against
+# the M01 scale baseline, on macOS arm64.
+# Unprivileged: read-only contents, no secrets, no environment. Every case must run and pass, so a
+# checkout that pins nothing fails here by name.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'src/main/mercury/mercury-qualified-release.ts'
+      - 'src/main/mercury/mercury-signed-release.test.ts'
+      - 'src/main/mercury/__fixtures__/mercury-signed-install.ts'
+      - 'src/main/mercury/__fixtures__/mercury-scale-baseline.ts'
+      - '.github/workflows/mercury-signed-install.yml'
+  push:
+    branches: [avatar-bots-mercury]
+    paths:
+      - 'src/main/mercury/mercury-qualified-release.ts'
+      - 'src/main/mercury/mercury-signed-release.test.ts'
+      - 'src/main/mercury/__fixtures__/mercury-signed-install.ts'
+      - 'src/main/mercury/__fixtures__/mercury-scale-baseline.ts'
+      - '.github/workflows/mercury-signed-install.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mercury-signed-install-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  signed-install:
+    name: the pinned signed release installs, launches and rolls back on macOS arm64
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: git log -1 --format='tested=%H'
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+      - name: Install and exercise the signed release
+        env:
+          MERCURY_SIGNED_LANE: '1'
+          MERCURY_SIGNED_EVIDENCE: ${{ runner.temp }}/mercury-signed-evidence
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/mercury-signed-results.json" \
+            src/main/mercury/mercury-signed-release.test.ts
+      - name: Require every signed case to have run and passed
+        if: always()
+        run: |
+          node -e '
+            const report = require(process.argv[1])
+            const cases = report.testResults.flatMap((file) => file.assertionResults)
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`signed cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/mercury-signed-results.json"
+      - name: Summarize the evidence
+        if: always()
+        run: |
+          for file in "$RUNNER_TEMP"/mercury-signed-evidence/*.json; do
+            [ -f "$file" ] || continue
+            { echo "### $(basename "$file")"; echo '```json'; cat "$file"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-signed-install-evidence
+          path: ${{ runner.temp }}/mercury-signed-evidence
+          retention-days: 90
+          if-no-files-found: warn

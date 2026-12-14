@@ -33,6 +33,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { AgentLaunchSurface } from '../../shared/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 
 // The receipt is part of the launch contract, so it is declared with the rest of it; re-exported
 // here because this module is where the decision that fills it lives.
@@ -82,8 +83,12 @@ export type AgentLaunchModePlacement = {
   callerRendersStructured?: boolean
 }
 
+/** The structured agents a user or worker may launch. Only Quirky starts the Mercury supervisor,
+ *  for the Avatar and Bots, so a generic launch of it is refused here before anything is created. */
 export const REGISTERED_STRUCTURED_AGENTS: readonly string[] =
-  STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent)
+  STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent).filter(
+    (agent) => agent !== MERCURY_SUPERVISOR_AGENT
+  )
 
 const DOWNGRADE_DETAIL: Record<AgentLaunchRefusalReason, string> = {
   remote_execution_host: 'this launch runs on a remote execution host',

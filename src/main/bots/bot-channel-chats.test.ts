@@ -82,6 +82,7 @@ beforeEach(async () => {
   log = []
   slack = undefined
   let session = 0
+  const launched = new Set<string>()
   runtime = new BotRuntime({
     store,
     now: () => now,
@@ -92,13 +93,19 @@ beforeEach(async () => {
         folderPath: path
       }),
       mintSessionId: () => `session-${++session}`,
-      launch: async ({ prompt }) => {
+      launch: async ({ prompt, sessionId }) => {
         if (refuseLaunch) {
           throw new Error('Claude is unavailable')
         }
+        launched.add(sessionId)
         prompts.push(prompt)
         return { tabId: null }
       },
+      // the host keeps no record of a chat whose launch threw, which proves nothing was sent
+      receipt: async (id) =>
+        launched.has(id)
+          ? { state: 'accepted', receipt: { kind: 'host', clientMessageId: null } }
+          : { state: 'absent' },
       send: async (id, text) => {
         if (Number(id.split('-')[1]) > prompts.length) {
           return false
@@ -878,10 +885,21 @@ describe('channel bot chats', () => {
       text: 'second request'
     })
     refuseLaunch = true
-    await expect(runtime.flushSome(bot.id, 2)).rejects.toThrow('Claude is unavailable')
-    expect(runtime.queuedCount(bot.id)).toBe(2)
-    refuseLaunch = false
     expect(await runtime.flushSome(bot.id, 2)).toBe(2)
+    expect(runtime.queuedCount(bot.id)).toBe(2)
+    expect(runtime.deliveries.list(bot.id).map(({ state, attempts }) => [state, attempts])).toEqual(
+      [
+        ['retry', 1],
+        ['retry', 1]
+      ]
+    )
+    expect(store.usage(bot.id).wakes).toBe(0)
+    refuseLaunch = false
+    // each waits its own backoff before the next attempt
+    expect(await runtime.flushSome(bot.id, 2)).toBe(0)
+    now += 60_000
+    expect(await runtime.flushSome(bot.id, 2)).toBe(2)
+    expect(store.usage(bot.id).wakes).toBe(2)
     expect(prompts[0]).toContain('release branches are cut on Thursdays')
     expect(prompts[1]).toContain('second request')
   })

@@ -31,6 +31,23 @@ export class LoadedCohortMigrationOperations {
     }
   }
 
+  /** Records once whether this profile is a new install; a profile saved before stays 'existing'. */
+  captureMercuryInstallCohort(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
+    const existing = state.settings?.mercuryInstallCohort
+    if (existing === 'fresh' || existing === 'existing') {
+      return state
+    }
+    // persisted now, so a fresh install never reads as 'existing' once its file lands, nor the reverse
+    this.runtime.loadNeedsSave = true
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        mercuryInstallCohort: fileExistedOnLoad ? 'existing' : 'fresh'
+      }
+    }
+  }
+
   /**
    * Carries a profile that had Chat UI on into a chat-first default, once. Reads the raw saved
    * profile because the retired key is stripped from the loaded settings.

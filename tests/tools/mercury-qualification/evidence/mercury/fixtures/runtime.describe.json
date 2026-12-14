@@ -1,0 +1,54 @@
+{
+  "method": "runtime.describe",
+  "params": {},
+  "result_shape": {
+    "authority_epoch": "number",
+    "capabilities": [
+      "string"
+    ],
+    "hosted_room_execution": "boolean",
+    "instance_id": "string",
+    "profile_id": "string",
+    "session_create": {
+      "parameters": [
+        "string"
+      ],
+      "sources": [
+        "string"
+      ]
+    },
+    "skin": {}
+  },
+  "result": {
+    "authority_epoch": 1,
+    "capabilities": [
+      "session-authority-v1",
+      "rust-engine-subset-v1",
+      "event-replay-v1",
+      "session-recovery-v1"
+    ],
+    "hosted_room_execution": false,
+    "instance_id": "<hex-1>",
+    "profile_id": "<DISPOSABLE_ROOT>/profiles/avatar",
+    "session_create": {
+      "parameters": [
+        "request_id",
+        "source",
+        "cwd",
+        "model",
+        "provider",
+        "title",
+        "cols"
+      ],
+      "sources": [
+        "cli",
+        "tui",
+        "gui",
+        "acp",
+        "tool",
+        "oneshot"
+      ]
+    },
+    "skin": {}
+  }
+}

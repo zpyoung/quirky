@@ -39,7 +39,14 @@ export type GateBotPort = {
   /** Whether the bot started this target, so steering it needs no hold. */
   ownsTarget(botId: string, target: AvatarTarget): boolean
   touchTarget(botId: string, target: AvatarTarget): void
-  recordWorker?(sessionId: string, hostId: string, params: unknown, result: unknown): void
+  /** `launchProof` is the secret a paired host bound the launch to, null when it bound none. */
+  recordWorker?(
+    sessionId: string,
+    hostId: string,
+    params: unknown,
+    result: unknown,
+    launchProof: string | null
+  ): void
   prepareGmailSend?(role: BotSessionRole & { sessionId: string }, id: string): BotGmailSendPlan
   /** The PR and owning-session verbs; absent on a host without them, which refuses those verbs. */
   prs?: GateBotPRPort

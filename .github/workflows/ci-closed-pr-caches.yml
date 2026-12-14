@@ -48,7 +48,18 @@ jobs:
               ['ci-cache-warmup-platforms', 'ci-cache-warmup-platforms.yml'],
               ['pi-owner-runtime', 'pi-owner-runtime.yml'],
               ['skill-roundtrip-pull_request', 'skill-update-roundtrip.yml'],
-              ['ci-cache-warmup', 'ci-cache-warmup.yml']
+              ['ci-cache-warmup', 'ci-cache-warmup.yml'],
+              ['mercury-qualification', 'mercury-qualification.yml'],
+              ['mercury-runtime-release', 'mercury-runtime-release.yml'],
+              ['mercury-real-owner', 'mercury-real-owner.yml'],
+              ['mercury-real-owner-rebuild', 'mercury-real-owner-rebuild.yml'],
+              ['mercury-sessions', 'mercury-sessions.yml'],
+              ['mercury-profiles', 'mercury-profiles.yml'],
+              ['mercury-tools', 'mercury-tools.yml'],
+              ['mercury-learning', 'mercury-learning.yml'],
+              ['mobile-native-render-check', 'mobile-native-render-check.yml'],
+              ['mercury-signed-install', 'mercury-signed-install.yml'],
+              ['mercury-signed-gate-rehearsal', 'mercury-signed-gate-rehearsal.yml']
             ]
             // A schedule runs trusted default-branch code; never read PR code or artifacts.
             const repo = context.repo

@@ -278,7 +278,10 @@ export class LoadedStateParsingOperations {
 
     const migrated = {
       ...this.cohorts.migrateChatProviderDefaults(
-        this.cohorts.migrateTabSwitchKeybindings(result, fileExistedOnLoad),
+        this.cohorts.captureMercuryInstallCohort(
+          this.cohorts.migrateTabSwitchKeybindings(result, fileExistedOnLoad),
+          fileExistedOnLoad
+        ),
         parsed
       ),
       nativeChatUpgradeTipAudience:

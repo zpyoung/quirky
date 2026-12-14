@@ -211,6 +211,8 @@ export type AgentLaunchResult = {
   /** Absent when no window placed the tab: an older host, no requested placement, or a host with no
    *  window owning the layout. */
   placement?: AgentLaunchPlacementReceipt
+  /** The launch's `workerOrigin`, echoed once this host recorded it for the worker's claim. */
+  workerOrigin?: { proofHash: string }
 }
 
 export type AgentLaunchMode = 'structured' | 'terminal'
