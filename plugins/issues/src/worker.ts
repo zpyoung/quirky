@@ -1,3 +1,4 @@
+import { runWorkCommand } from './work-intents'
 import { installExchange, readExchange } from './issue-exchange'
 import { proposeChange, review } from './issue-approvals'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
@@ -48,6 +49,7 @@ const actions: Record<string, Action> = {
 
 let disposed = false
 
+const starts = ['start.plan', 'start.approve', 'pipeline.list']
 const reads = ['lookup', 'search', 'changes']
 const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
 const reviews = ['approval.list', 'approval.decide']
@@ -94,6 +96,9 @@ async function invoke(context: Context, id: string, input: unknown) {
         : proposeChange(store, key, caller.subject, caller.authority, method, input)
       return { ok: true, value }
     }
+    if (starts.includes(id)) {
+      return { ok: true, value: await runWorkCommand(store, context, catalog, approved, id, input) }
+    }
     if (reviews.includes(id)) {
       return { ok: true, value: await review(store, context, approved, catalog, id, input) }
     }
@@ -121,6 +126,7 @@ export default definePlugin({
     for (const id of [
       ...Object.keys(actions),
       ...reviews,
+      ...starts,
       ...[...reads, ...requests].map((name) => `export.${name}`)
     ]) {
       registry.command(id, (context, input) => invoke(context, id, input))

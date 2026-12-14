@@ -22,11 +22,17 @@ export function referenceOf({ uid, id, revision, projectKey }: IssueRecord) {
 
 // Install after publication so historical activity can never enter the change stream.
 export function installExchange(db: DatabaseSync) {
-  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='requests'").get()) {
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='work_intents'").get()) {
     return
   }
   transaction(db, () => {
     db.exec(`
+ CREATE TABLE IF NOT EXISTS work_intents (
+  project_key TEXT NOT NULL, operation TEXT NOT NULL, subject TEXT NOT NULL, payload TEXT NOT NULL,
+  expires_at INTEGER NOT NULL, digest TEXT NOT NULL UNIQUE, reservation TEXT, reference TEXT,
+  status TEXT NOT NULL CHECK(status IN ('pending','uncertain','applied','refused')),
+  PRIMARY KEY(project_key,operation)
+ ) STRICT;
  CREATE TABLE IF NOT EXISTS requests (
   project_key TEXT NOT NULL, consumer TEXT NOT NULL, operation TEXT NOT NULL,
   authority TEXT NOT NULL, action TEXT NOT NULL, digest TEXT NOT NULL UNIQUE,

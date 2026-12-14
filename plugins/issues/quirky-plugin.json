@@ -26,6 +26,9 @@
     },
     {
       "kind": "requests:verify"
+    },
+    {
+      "kind": "requests:send"
     }
   ],
   "contributes": {
@@ -129,6 +132,18 @@
       {
         "id": "approval.decide",
         "title": "Approve or refuse an action"
+      },
+      {
+        "id": "start.plan",
+        "title": "Plan issue work"
+      },
+      {
+        "id": "start.approve",
+        "title": "Approve or reconcile a work start"
+      },
+      {
+        "id": "pipeline.list",
+        "title": "Choose a pipeline"
       }
     ],
     "provides": [
@@ -241,6 +256,33 @@
           "quirky.automations",
           "quirky.tracker"
         ]
+      }
+    ],
+    "requests": [
+      {
+        "pluginKey": "quirky.workstreams",
+        "version": 1,
+        "name": "work.create"
+      },
+      {
+        "pluginKey": "quirky.workstreams",
+        "version": 1,
+        "name": "operations.get"
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 1,
+        "name": "definitions.list"
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 1,
+        "name": "runs.start"
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "version": 1,
+        "name": "operations.get"
       }
     ]
   }

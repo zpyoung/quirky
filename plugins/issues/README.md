@@ -67,3 +67,38 @@ export QUIRKY_PLUGIN_PROJECT_SCOPES='{"quirky.issues":["project:p1","folder:f1"]
 
 The worker accepts authenticated desktop and local CLI invocations. Actor and grant
 information comes from the host. It cannot be overridden by command parameters.
+
+## Worker requests
+
+The declared v1 exports accept one approved project from the host. Responses use
+`{ok:true,value}` or `{ok:false,code,message,details}`. An issue reference has
+`uid`, display `id`, `projectKey` and `revision`.
+
+| Request   | Input                                                                                  |
+| --------- | -------------------------------------------------------------------------------------- |
+| `lookup`  | `{uid}` or `{id}`                                                                      |
+| `search`  | Optional `text`, numeric `cursor` and `limit` up to 50                                 |
+| `changes` | Optional numeric `cursor` and `limit` up to 50. Start at zero for post-import changes. |
+| `propose` | `operationId` and `draft` with title, description and optional kind                    |
+| `outcome` | `operationId` from the same caller and project                                         |
+| `link`    | `operationId`, `uid`, `revision` and opaque `reference`                                |
+| `reserve` | `operationId`, `uid` and `revision`                                                    |
+| `commit`  | New `operationId`, `uid`, `revision`, returned `reservationId` and `reference`         |
+| `release` | New `operationId`, `uid`, `revision` and returned `reservationId`                      |
+
+Mutations wait for owner review for ten minutes. Review the original operation in
+`approval.list`, then supply its project and digest to `approval.decide`. The approval
+and the mutation commit together. Resubmit a changed payload under a new operation ID.
+
+### Work providers
+
+The `start.plan` command binds a UID, edit revision, project, workspace, provider,
+operation ID and optional Pipeline definition ID, revision and digest. The desktop owner
+submits the returned digest and project key to `start.approve`. The plugin reserves work
+and saves the intent before calling `work.create@1` or `runs.start@1`. The provider must
+deduplicate by caller, project and operation ID and return a durable receipt with
+`status: "committed"`, the operation ID and an opaque reference, or a final refusal.
+After an ambiguous failure, repeat the same approval to query `operations.get@1`.
+A missing receipt keeps the reservation. Never start again under a different operation ID
+while the provider outcome remains uncertain. The packaged test uses fixture providers
+pending the integration checks in #1058 and #1059.
