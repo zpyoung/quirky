@@ -94,6 +94,15 @@ the placeholder uses the CLI's stamped version.
   and commit. Use the host's invocation only. Tool input cannot supply an identity.
   Calls without a verified agent have no source. The host refuses to share a verified
   source outside its project or after a session or grant change.
+- `botItems@1` with `botItems:send`, authenticated jobs and project access lets a
+  worker send work to specific bots. The owner lists allowed IDs per plugin and
+  project in `QUIRKY_PLUGIN_BOT_SCOPES`, for example
+  `{"lab.notebook":{"folder:notes":["bot-scout"]}}`. No IDs are allowed by default.
+  `ctx.botItems.list({projectKey})` returns their IDs and names. A job calls
+  `ctx.botItems.execute` with its lease and project key. Use `send` with a stable
+  key and attempt 1. After interruption, `find` by key, then `resume` by item ID
+  if delivery is incomplete. Read `status` by item ID. Advance the attempt only
+  after the prior item closes. Only this plugin’s items in that project are visible.
 - A background job with `projectAlerts@1`, `projectAlerts:send`, project access and
   authenticated invocation can call `ctx.projectAlerts.send({lease, projectKey,
   operationId, to, title, body})`. Choose `desktop`, `mobile` or both in `to`.

@@ -1,3 +1,4 @@
+import { scopedBotItems } from './plugin-bot-items'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
@@ -50,7 +51,8 @@ export class PluginWorkflows {
     private readonly ensure?: PluginWorkerController['ensure'],
     subscribe?: SubscribeToPullRequests,
     private readonly inspectRepository?: InspectRepository,
-    private readonly dispatchProjectAlert?: DispatchProjectAlert
+    private readonly dispatchProjectAlert?: DispatchProjectAlert,
+    private readonly botRuntime?: PluginServiceOptions['botRuntime']
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
@@ -265,6 +267,17 @@ export class PluginWorkflows {
       const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
       switch (method) {
+        case 'botItems.list':
+        case 'botItems.execute':
+          return scopedBotItems(
+            active.plugin,
+            method,
+            input,
+            this.botRuntime,
+            this.catalog,
+            call,
+            check
+          )
         case 'projectAlerts.send':
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
         case 'repositoryReviews.inspect':
@@ -455,6 +468,7 @@ export function bindWorkflows(
     ensure,
     options.subscribeToPullRequests,
     options.inspectRepository,
-    options.dispatchProjectAlert
+    options.dispatchProjectAlert,
+    options.botRuntime
   )
 }

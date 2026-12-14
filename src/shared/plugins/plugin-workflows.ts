@@ -103,7 +103,40 @@ export const projectAlert = z.strictObject({
   title: z.string().trim().min(1).max(160),
   body: z.string().max(1024)
 })
+const botId = z.string().min(1).max(256)
+export const botProject = z.strictObject({ projectKey: projectScope })
+const botJob = botProject.extend({ lease })
+export const botAction = z.discriminatedUnion('action', [
+  botJob.extend({ action: z.literal('find'), key: workflowKey }),
+  botJob.extend({ action: z.literal('status'), itemId: botId }),
+  botJob.extend({ action: z.literal('resume'), itemId: botId }),
+  botJob.extend({
+    action: z.literal('send'),
+    key: workflowKey,
+    attempt: version,
+    botId,
+    title: z.string().min(1).max(512),
+    text: z.string().min(1).max(65536),
+    lineage: z.strictObject({ runId: botId, stepId: botId, depth: revision })
+  })
+])
+const botItem = z.strictObject({
+  itemId: botId,
+  botId,
+  number: version,
+  attempt: version,
+  delivered: z.boolean(),
+  status: z.enum(['working', 'done', 'canceled', 'capped'])
+})
 export const workflowMethods = [
+  method(
+    'botItems.list',
+    'botItems:send',
+    false,
+    botProject,
+    z.array(z.strictObject({ id: botId, name: z.string().max(512) })).max(100)
+  ),
+  method('botItems.execute', 'botItems:send', true, botAction, botItem.nullable()),
   method(
     'projectAlerts.send',
     'projectAlerts:send',
@@ -215,6 +248,8 @@ export const workflowMethods = [
   )
 ]
 export const workflowCapabilities = {
+  'botItems:send':
+    'Send work to explicitly authorized bots, start bot chats and check the status of items created by this plugin',
   'projectAlerts:send':
     'Display project notifications on this desktop and paired devices with access to the project',
   'toolSource:read':

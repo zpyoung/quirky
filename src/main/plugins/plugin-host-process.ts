@@ -1,4 +1,4 @@
-import { projectAlert } from '../../shared/plugins/plugin-workflows'
+import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -251,14 +251,15 @@ export async function startPluginWorker(
             message.invocationId === undefined
               ? undefined
               : pendingCommands.get(message.invocationId)
-          if (message.method === 'projectAlerts.send') {
-            const alert = projectAlert.safeParse(message.params)
+          if (message.method === 'projectAlerts.send' || message.method === 'botItems.execute') {
+            const schema = message.method === 'botItems.execute' ? botAction : projectAlert
+            const jobRequest = schema.safeParse(message.params)
             const caller = invocation?.caller
             if (
-              !alert.success ||
+              !jobRequest.success ||
               caller?.kind !== 'job' ||
-              caller.subject !== alert.data.lease.jobId ||
-              !caller.projectKeys.includes(alert.data.projectKey)
+              caller.subject !== jobRequest.data.lease.jobId ||
+              !caller.projectKeys.includes(jobRequest.data.projectKey)
             ) {
               sendToChild({
                 type: 'hostResult',
@@ -275,6 +276,7 @@ export async function startPluginWorker(
             options.prepare &&
             (((message.method === 'requests.send' ||
               message.method === 'availability.check' ||
+              message.method === 'botItems.list' ||
               message.method === 'repositoryReviews.inspect') &&
               (!invocation?.caller ||
                 invocation.caller.kind === 'plugin' ||
@@ -289,6 +291,7 @@ export async function startPluginWorker(
                   'storage.get',
                   'storage.keys',
                   'availability.check',
+                  'botItems.list',
                   'repositoryReviews.inspect',
                   'projects.catalog',
                   'profile.directory',

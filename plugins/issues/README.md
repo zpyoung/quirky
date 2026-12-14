@@ -156,6 +156,18 @@ A missing receipt keeps the reservation. Never start again under a different ope
 while the provider outcome remains uncertain. The packaged test uses fixture providers
 pending the integration checks in #1058 and #1059.
 
+### Handing work to a bot
+
+To allow a rule with `action: hand_to_bot`, approve the plugin’s bot permission and
+list the allowed bot IDs on the owner. For example, to allow one bot for one folder,
+set `QUIRKY_PLUGIN_BOT_SCOPES='{"quirky.issues":{"folder:f1":["bot-scout"]}}'`.
+The folder also needs the usual project grant. Work sent to the bot includes the
+issue ID, title and description. Only grant access to bots you trust with this content.
+
+An approved attempt creates one bot item. A paused bot queues the item. If the
+response is lost, the job finds that same item and resumes delivery when needed.
+Hosts without bots or a matching grant can still run unrelated rules.
+
 ## Host automation controls
 
 Workflow steps can notify the desktop, authorized paired clients or both. The

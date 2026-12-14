@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto'
+import { scopedBotItems } from '../plugins/plugin-bot-items'
+import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import type { IssueRecord } from '../../shared/issues/issue-types'
 import type { PinnedPlan, WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
@@ -310,4 +313,104 @@ describe('the bot launcher the engine drives', () => {
     expect(result).toMatchObject({ status: 'refused', code: 'bot_unavailable' })
     expect(runtime.findItemsByExternalKey(origin.stepKey)).toEqual([])
   })
+})
+
+it('keeps notebook jobs scoped and recovers an interrupted delivery without starting another chat', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const pluginKey = 'lab.notebook'
+  const projectKey = 'folder:notes'
+  const other = 'folder:other'
+  const plugin = {
+    pluginKey,
+    rootDir: '/notebook',
+    isDev: false,
+    contentHash: null,
+    consentFingerprint: '',
+    projectScopes: [projectKey, other],
+    manifest: pluginManifestSchema.parse({
+      manifestVersion: 1,
+      pluginApi: 2,
+      publisher: 'lab',
+      id: 'notebook',
+      name: 'Notebook',
+      version: '1.0.0',
+      engines: { quirky: '>=2.0.0' },
+      main: 'worker.mjs',
+      requires: { commands: 1, projects: 1, invocation: 1, botItems: 1, jobs: 1 },
+      capabilities: [{ kind: 'projects:read' }, { kind: 'jobs:own' }, { kind: 'botItems:send' }],
+      contributes: {
+        commands: [{ id: 'check', title: 'Check notes' }],
+        jobs: [{ id: 'review', command: 'check', version: 1 }]
+      }
+    })
+  }
+  const catalog = async () => ({
+    repos: [],
+    projects: [],
+    groups: [],
+    worktrees: [],
+    folders: ['notes', 'other'].map((id) => ({ id, name: id, projectGroupId: null }))
+  })
+  const lease = { jobId: randomUUID(), token: randomUUID() }
+  const verify = vi.fn(async (method: string, input: unknown) => {
+    expect(method).toBe('jobs.verify')
+    expect(input).toEqual({ lease })
+  })
+  const invoke = (method: 'botItems.list' | 'botItems.execute', input: unknown) =>
+    scopedBotItems(
+      plugin,
+      method,
+      input,
+      () => runtime,
+      catalog,
+      verify,
+      () => {}
+    )
+  const send = {
+    action: 'send',
+    botId: bot.id,
+    key: 'review',
+    attempt: 1,
+    lineage,
+    title: 'Weekly notes',
+    text: 'Check this note'
+  }
+  const job = (payload: object) => invoke('botItems.execute', { lease, projectKey, ...payload })
+  vi.stubEnv('QUIRKY_PLUGIN_BOT_SCOPES', '{}')
+  expect(await invoke('botItems.list', { projectKey })).toEqual([])
+  await expect(job(send)).rejects.toThrow('scope_denied')
+  store.saveBot({ ...bot, id: 'bot-private', name: 'Private' })
+  vi.stubEnv(
+    'QUIRKY_PLUGIN_BOT_SCOPES',
+    JSON.stringify({ [pluginKey]: { [projectKey]: [bot.id], [other]: [bot.id] } })
+  )
+  expect(await invoke('botItems.list', { projectKey })).toEqual([{ id: bot.id, name: bot.name }])
+  await expect(job({ ...send, botId: 'bot-private' })).rejects.toThrow('scope_denied')
+  verify.mockRejectedValueOnce(new Error('stale_lease'))
+  await expect(job(send)).rejects.toThrow('stale_lease')
+  expect(launched).toHaveLength(0)
+  launchCrash = 'after'
+  await expect(job(send)).rejects.toThrow('after the launch')
+  launchCrash = null
+  const find = { action: 'find', key: send.key }
+  expect(await job({ ...find, projectKey: other })).toBeNull()
+  const found = await job(find)
+  if (!found || Array.isArray(found)) {
+    throw new Error('Missing notebook delivery')
+  }
+  expect(found.delivered).toBe(false)
+  const resume = { action: 'resume', itemId: found.itemId }
+  await expect(job({ ...resume, projectKey: other })).rejects.toThrow('scope_denied')
+  expect(await job(resume)).toMatchObject({ delivered: true, itemId: found.itemId })
+  await expect(job({ ...send, text: 'Changed' })).rejects.toThrow('revision_conflict')
+  await expect(job({ ...send, attempt: 2 })).rejects.toThrow('revision_conflict')
+  await runtime.closeItem(found.itemId, 'done', 'Private note')
+  expect(await job(send)).toEqual({ ...found, delivered: true, status: 'done' })
+  expect(launched).toHaveLength(1)
+  vi.stubEnv('QUIRKY_PLUGIN_BOT_SCOPES', '{}')
+  await expect(job(resume)).rejects.toThrow('scope_denied')
 })
