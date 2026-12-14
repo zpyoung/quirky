@@ -273,9 +273,11 @@ export async function buildPluginList(
           kind: capability.kind,
           description:
             plugin.manifest.pluginApi === 2 && capability.kind === 'events:subscribe'
-              ? plugin.manifest.contributes.events.some((e) => e.on === 'agent.session.completed')
-                ? 'Receive completed agent session references for approved projects'
-                : 'Receive changes to pipeline runs for the approved project'
+              ? plugin.manifest.contributes.events.some((e) => e.on === 'pullRequest.observed')
+                ? 'Receive pull request updates for approved projects'
+                : plugin.manifest.contributes.events.some((e) => e.on === 'agent.session.completed')
+                  ? 'Receive completed agent session references for approved projects'
+                  : 'Receive changes to pipeline runs for the approved project'
               : PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({

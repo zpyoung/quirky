@@ -81,6 +81,17 @@ new process can overlap. Avoid shared writers during preparation. For a fixed po
 the host stops the old process before starting its replacement and attempts restoration
 on failure. Close the server when standard input ends. The supervisor handles escalation.
 
+### Pull request observations
+
+Declare `pullRequests@1`, `projects@1`, the `pullRequests:read`, `projects:read`
+and `events:subscribe` capabilities and the `pullRequest.observed` event.
+On a desktop refresh the owning host resolves the current worktree before
+fetching the description and again before delivery. The worker receives only
+the approved project key, worktree ID, description and projected pull request
+metadata. A missing or oversized description is `null`. It must not be treated as
+an empty description. Refreshes can repeat or coalesce. Handlers should be
+idempotent and avoid logging private content.
+
 ## Data and side effects
 
 The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail

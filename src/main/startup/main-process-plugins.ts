@@ -1,3 +1,6 @@
+import { addPRRefreshOutcomeObserver } from '../github/pr-refresh-coordinator'
+import { getPRBody } from '../github/pr-body'
+import { getGitHubLocalGitOptionArgs, getGitHubRepoConnectionId } from '../ipc/github-repo-routing'
 import { readProjectGrants } from '../plugins/plugin-project-scopes'
 import { dirname } from 'node:path'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
@@ -58,6 +61,30 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     workflows: pluginWorkflowPorts(runtime),
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
+    subscribeToPullRequests: (observe) =>
+      addPRRefreshOutcomeObserver((candidate, outcome) => {
+        if (outcome.kind !== 'found' || !candidate.worktreeId) {
+          return
+        }
+        const repo = store.getRepos().find((item) => item.id === candidate.repoId)
+        if (!repo) {
+          return
+        }
+        const { pr } = outcome
+        observe({
+          worktreeId: candidate.worktreeId,
+          repoId: repo.id,
+          pr,
+          fetchBody: () =>
+            getPRBody(
+              repo.path,
+              pr.number,
+              pr.prRepo ?? null,
+              getGitHubRepoConnectionId(repo),
+              ...getGitHubLocalGitOptionArgs(store, repo)
+            )
+        })
+      }),
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),

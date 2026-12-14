@@ -16,6 +16,10 @@ export function deliverPluginEvent(options: {
   isRuntimeApproved: (plugin: ValidDiscoveredPlugin) => boolean
   logWarning: (pluginKey: string) => (line: string) => void
 }): void {
+  // Project-scoped events use their authenticated delivery paths only.
+  if (options.event === 'pullRequest.observed' || options.event === 'agent.session.completed') {
+    return
+  }
   const projected = options.eventBus.projectPayload(options.event, options.payload)
   if (!projected.ok) {
     return

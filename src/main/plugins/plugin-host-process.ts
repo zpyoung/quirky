@@ -277,7 +277,13 @@ export async function startPluginWorker(
                 ].includes(message.method)) ||
               (message.method === 'panels.publish' ||
               (message.eventId !== undefined &&
-                ['records.get', 'records.commit', 'jobs.enqueue'].includes(message.method))
+                [
+                  'records.get',
+                  'records.commit',
+                  'jobs.enqueue',
+                  'projects.catalog',
+                  'profile.directory'
+                ].includes(message.method))
                 ? message.eventId === undefined || !pendingEvents.has(message.eventId)
                 : message.invocationId === undefined || !invocation))
           ) {

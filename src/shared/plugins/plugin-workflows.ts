@@ -183,6 +183,8 @@ export const workflowMethods = [
   )
 ]
 export const workflowCapabilities = {
+  'pullRequests:read':
+    'Read pull request titles, descriptions, branches and status in approved projects',
   'requests:verify': 'Verify the current grant of a plugin requesting an action',
   'requests:send':
     'Send declared requests, including changes, to approved plugins in shared projects',

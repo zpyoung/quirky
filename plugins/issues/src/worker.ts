@@ -1,3 +1,4 @@
+import { observePullRequests } from './pr-observations'
 import { panelAction, panelProjects } from './panel'
 import { inbox, notices } from './panel-inbox'
 import { runTool } from './tools'
@@ -189,6 +190,10 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
 
 export default definePlugin({
   prepare(registry) {
+    registry.on(
+      'pullRequest.observed',
+      observePullRequests(() => disposed)
+    )
     registry.command('open', () => ({ panelId: 'tracker' }))
     registry.command('panel.projects', panelProjects)
     registry.command('panel.action', (context, input) =>

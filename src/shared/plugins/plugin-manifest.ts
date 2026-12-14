@@ -79,7 +79,8 @@ export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 export const PLUGIN_WORKER_EVENT_NAMES = [
   ...PLUGIN_EVENT_NAMES,
   'pipeline.run.changed',
-  'agent.session.completed'
+  'agent.session.completed',
+  'pullRequest.observed'
 ] as const
 export type PluginEventName = (typeof PLUGIN_WORKER_EVENT_NAMES)[number]
 
@@ -98,6 +99,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['storage', 1],
   ['services', 1],
   ['projects', 1],
+  ['pullRequests', 1],
   ['profile', 1],
   ['records', 1],
   ['jobs', 1],
@@ -292,7 +294,10 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.requires ||
       has('pipelines:read') ||
       events.some(
-        (event) => event.on === 'pipeline.run.changed' || event.on === 'agent.session.completed'
+        (event) =>
+          event.on === 'pipeline.run.changed' ||
+          event.on === 'agent.session.completed' ||
+          event.on === 'pullRequest.observed'
       )
     ) {
       reject('requires pluginApi 2')
@@ -445,7 +450,9 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
         !has('events:subscribe') ||
         (event.on === 'pipeline.run.changed'
           ? !has('pipelines:read')
-          : event.on !== 'agent.session.completed' || !has('agents:read'))
+          : event.on === 'pullRequest.observed'
+            ? !has('pullRequests:read') || !has('projects:read')
+            : event.on !== 'agent.session.completed' || !has('agents:read'))
     ) ||
     agents.length ||
     vmRecipes.length ||

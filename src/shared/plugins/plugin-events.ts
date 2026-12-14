@@ -1,3 +1,4 @@
+import { projectScope } from './project-catalog'
 import { completionSchema } from './plugin-workflows'
 import { z } from 'zod'
 import type { PluginEventName } from './plugin-manifest'
@@ -48,8 +49,22 @@ export const agentStatusChangedPayloadSchema = z.object({
     .optional()
 })
 
+export const pullRequestObservation = z.strictObject({
+  projectKey: projectScope,
+  worktreeId: z.string().min(1).max(4096),
+  body: z.string().max(65536).nullable(),
+  pr: z.object({
+    number: z.number().int().positive(),
+    title: z.string().max(1024),
+    url: z.url({ protocol: /^https?$/ }).max(4096),
+    headRefName: z.string().max(1024).nullish(),
+    state: z.enum(['open', 'draft', 'closed', 'merged']),
+    checksStatus: z.enum(['pending', 'success', 'failure', 'neutral'])
+  })
+})
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS: Record<PluginEventName, z.ZodTypeAny> = {
   'agent.session.completed': completionSchema,
+  'pullRequest.observed': pullRequestObservation,
   'pipeline.run.changed': z.strictObject({
     runId: z.string().min(1).max(256),
     revision: z.string().min(1).max(64)

@@ -15,6 +15,7 @@ export type PluginServiceOptions = {
   projectId?: string
   projectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>
+  subscribeToPullRequests?: import('./plugin-pull-requests').SubscribeToPullRequests
   subscribeToRuns?: (listener: (id: string) => void) => () => void
   resolveSession?: (
     project: string,

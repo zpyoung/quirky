@@ -20,7 +20,8 @@
     "schedules": 1,
     "tools": 1,
     "panels.project": 1,
-    "ui.slots": 1
+    "ui.slots": 1,
+    "pullRequests": 1
   },
   "capabilities": [
     {
@@ -40,6 +41,12 @@
     },
     {
       "kind": "panel:invoke"
+    },
+    {
+      "kind": "pullRequests:read"
+    },
+    {
+      "kind": "events:subscribe"
     }
   ],
   "contributes": {
@@ -586,6 +593,11 @@
           "ja": "課題",
           "zh": "问题"
         }
+      }
+    ],
+    "events": [
+      {
+        "on": "pullRequest.observed"
       }
     ]
   }
