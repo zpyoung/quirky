@@ -1,15 +1,20 @@
+import { digest } from '../profile.mjs'
+import type { IssueWorkflowSettings } from './workflow-params'
 import { IssuesError } from '../issues-error'
 import type { IssueActor } from '../issue-types'
 import type { ContinuingWork, WorkflowRunDetail } from './workflow-run-types'
 import type { IssueWriteScope } from '../issue-store'
 import { readText } from '../issues-row-mapping'
 import {
+  hostMaxActive,
+  isPaused,
   META_HOST_MAX,
   META_PAUSED,
   SYSTEM_ORIGIN,
   runOrigin,
   setMeta,
   writeTx,
+  type TxEffects,
   type EngineContext
 } from './workflow-engine-context'
 import { clearHold, isTerminalRunState, recomputeRunState, runIdsHolding } from './workflow-holds'
@@ -285,35 +290,55 @@ function touchEveryProject(scope: IssueWriteScope): void {
   }
 }
 
-export function setAutomationPaused(
-  ctx: EngineContext,
-  input: { paused: boolean; onResume?: 'start' | 'dismiss' },
-  actor: IssueActor
-): void {
-  writeTx(ctx, SYSTEM_ORIGIN, (scope, fx) => {
-    setMeta(scope, META_PAUSED, input.paused ? '1' : '0')
-    touchEveryProject(scope)
-    if (input.paused) {
-      return
-    }
-    for (const runId of runIdsHolding(scope.db, 'paused')) {
-      const run = readRun(scope.db, runId)
-      if (!run) {
-        continue
-      }
-      const onlyPaused = listHolds(scope.db, runId).every((hold) => hold.reason === 'paused')
-      if (input.onResume === 'dismiss' && onlyPaused) {
-        endRun(scope, fx, runId, 'dismissed', 'automation was paused', actor)
-      } else {
-        clearHold(scope, run, 'paused', actor, 'Automation resumed')
-      }
-    }
-  })
+function versionOfSettings(ctx: EngineContext) {
+  const db = ctx.store.connection()
+  const held = runIdsHolding(db, 'paused')
+  const projects = ctx.service.approvedKeys().sort()
+  return digest(JSON.stringify([projects, hostMaxActive(db), isPaused(db), held]))
 }
 
-export function setHostMaxActive(ctx: EngineContext, hostMax: number): void {
-  writeTx(ctx, SYSTEM_ORIGIN, (scope) => {
-    setMeta(scope, META_HOST_MAX, String(hostMax))
+export function updateAutomationSettings(
+  ctx: EngineContext,
+  input: IssueWorkflowSettings,
+  actor: IssueActor
+): string {
+  if (!('expected' in input)) {
+    return versionOfSettings(ctx)
+  }
+  writeTx(ctx, SYSTEM_ORIGIN, (scope, fx) => {
+    if (versionOfSettings(ctx) !== input.expected) {
+      throw conflict(
+        'Automation settings or held runs changed. Refresh before trying again.',
+        'stale_settings'
+      )
+    }
+    if ('hostMaxActive' in input) {
+      setMeta(scope, META_HOST_MAX, String(input.hostMaxActive))
+    } else {
+      changePause(scope, fx, input, actor)
+    }
     touchEveryProject(scope)
   })
+  return versionOfSettings(ctx)
+}
+
+type Pause = { paused: boolean; onResume?: 'start' | 'dismiss' }
+
+function changePause(scope: IssueWriteScope, fx: TxEffects, input: Pause, actor: IssueActor) {
+  setMeta(scope, META_PAUSED, input.paused ? '1' : '0')
+  if (input.paused) {
+    return
+  }
+  for (const runId of runIdsHolding(scope.db, 'paused')) {
+    const run = readRun(scope.db, runId)
+    if (run?.state !== 'held') {
+      continue
+    }
+    const onlyPaused = listHolds(scope.db, runId).every((hold) => hold.reason === 'paused')
+    if (input.onResume === 'dismiss' && onlyPaused) {
+      endRun(scope, fx, runId, 'dismissed', 'automation was paused', actor)
+    } else {
+      clearHold(scope, run, 'paused', actor, 'Automation resumed')
+    }
+  }
 }

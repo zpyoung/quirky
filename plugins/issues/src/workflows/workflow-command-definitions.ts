@@ -13,7 +13,7 @@ import {
   IssueWorkflowReviewParamsSchema,
   IssueWorkflowSaveParamsSchema,
   IssueWorkflowSetEnabledParamsSchema,
-  IssueWorkflowSettingsSetParamsSchema,
+  IssueWorkflowSettingsSchema,
   IssueWorkflowTestParamsSchema,
   IssueWorkflowValidateParamsSchema
 } from './workflow-params'
@@ -316,25 +316,11 @@ export const ruleCommands = [
     }
   }),
   command({
-    name: METHOD.settingsSet,
-    params: IssueWorkflowSettingsSetParamsSchema,
-    handler: async (params, ctx) => {
+    name: METHOD.settings,
+    params: IssueWorkflowSettingsSchema,
+    handler: (params, ctx) => {
       requirePerson(ctx, 'Only you can pause automation or change how much it runs at once.')
-      const host = ctx
-      if (params.paused !== undefined) {
-        const actor = ctx.actor
-        await host.engine.setPaused(
-          {
-            paused: params.paused,
-            ...(params.onResume === undefined ? {} : { onResume: params.onResume })
-          },
-          actor
-        )
-      }
-      if (params.hostMaxActive !== undefined) {
-        await host.engine.setHostMax(params.hostMaxActive)
-      }
-      return { settings: host.engine.hostSettings() }
+      return ctx.engine.ownerSettings(params, ctx.actor)
     }
   })
 ]

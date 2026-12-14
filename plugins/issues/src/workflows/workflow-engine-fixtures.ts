@@ -287,7 +287,11 @@ export class FakeAttention implements AttentionPort {
 
 export function workflowHarness(options: { bind?: boolean; approved?: string[] } = {}) {
   let clock = START_TIME
-  const store = new IssueStore(memoryStore(), () => {})
+  const store = new IssueStore(
+    memoryStore(),
+    () => {},
+    options.approved ? new Set(options.approved) : undefined
+  )
   const service = new IssuesService({
     db: store,
     approved: () => new Set(options.approved ?? [QUIRKY_KEY]),
@@ -315,7 +319,8 @@ export function workflowHarness(options: { bind?: boolean; approved?: string[] }
   const library: PipelineLibraryEntry[] = [pipelineEntry()]
   const pipelineListeners = new Set<() => void>()
   const planning: PlanningPort = {
-    repoLabel: async (repoId) => (repoId === 'repo-quirky' ? 'quirky' : null),
+    repoLabel: async (repoId) =>
+      repoId === 'repo-quirky' ? 'quirky' : repoId === 'repo-mobile' ? 'mobile' : null,
     baseRefFor: async () => 'main',
     defaultOrchestrator: () => ({ agent: 'claude', model: 'opus' }),
     workstream: async (id) =>

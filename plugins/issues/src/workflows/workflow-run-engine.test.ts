@@ -279,6 +279,26 @@ describe('start-work gates', () => {
     expect(h.engine.hostSettings()).toMatchObject({ hostMaxActive: 1, activeOnHost: 1 })
   })
 
+  it('counts another approved project against the host cap during a single-project tick', async () => {
+    const mobile = 'project:p-mobile'
+    const projects = [QUIRKY_KEY, mobile]
+    const h = workflowHarness({ approved: projects })
+    h.saveWorkflow(auto())
+    h.saveWorkflow(auto(), { projectKey: mobile })
+    await h.engine.setHostMax(1)
+    const first = await urgentRun(h)
+    expect(first.run.state).toBe('active')
+    projects.splice(0, 1)
+    await h.fileIssue('Mobile queue', {
+      priority: 'urgent',
+      target: { workspace: 'repo-mobile::/work/mobile' }
+    })
+    await h.settle()
+    expect(h.engine.listRuns({ projectKeys: [mobile] })).toMatchObject([{ state: 'queued' }])
+    expect(h.engine.hostSettings().activeOnHost).toBe(0)
+    expect(h.launchers.worktreeRun.launched).toHaveLength(1)
+  })
+
   it('holds new matches while paused and lets the person start or dismiss them on resume', async () => {
     const h = workflowHarness()
     h.saveWorkflow(hotBugs())

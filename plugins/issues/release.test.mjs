@@ -346,6 +346,30 @@ steps:
   assert.equal(listRules.value.workflows.length, 1)
   const inspected = await invoke('workflow.get', disabled, { target, workflow: 'annotate' })
   assert.equal(inspected.value.workflow.yaml, yaml)
+  const settings = (patch = {}, from = context) => invoke('workflow.settings', from, patch)
+  await assert.rejects(settings({}, phone), /scope_denied/)
+  await assert.rejects(settings({}, agent), /scope_denied/)
+  await assert.rejects(
+    settings(
+      {},
+      {
+        ...context,
+        projects: {
+          catalog: async () => ({
+            ...(await context.projects.catalog()),
+            approved: [project, 'project:p2']
+          })
+        }
+      }
+    ),
+    /scope_denied/
+  )
+  const expected = (await settings()).value.version
+  await assert.rejects(settings({ expected, hostMaxActive: 101 }))
+  const paused = (await settings({ expected, paused: true })).value
+  assert.equal(paused.paused, true)
+  assert.equal((await settings({ expected, hostMaxActive: 2 })).code, 'conflict')
+  await assert.rejects(settings({ expected: paused.version, paused: false }))
   const item = await invoke('create', context, {
     target,
     title: 'Tab order changes after a restart',
@@ -388,6 +412,12 @@ steps:
   valid = false
   await assert.rejects(tick(), /stale_lease/)
   valid = true
+  assert.equal((await tick()).errors, 0)
+  const held = (await settings()).value
+  assert.equal(held.heldByPause, 1)
+  const resume = { paused: false, onResume: 'start' }
+  assert.equal((await settings({ ...resume, expected: paused.version })).code, 'conflict')
+  assert.equal((await settings({ ...resume, expected: held.version })).value.paused, false)
   assert.equal((await tick()).errors, 0)
   assert.equal((await tick()).errors, 0)
   const history = await invoke('workflow.runs.list', disabled, {

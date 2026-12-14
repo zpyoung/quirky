@@ -84,7 +84,9 @@ the placeholder uses the CLI's stamped version.
 - `commands@1` supports `registry.command(id, async (ctx, input) => result)`.
   Validate inputs and return bounded serializable data. List panel commands in
   `contributes.panelCommands` with `access: "read"` or `"preferences"`. Only reads
-  are available on phones.
+  and scoped project commands are available on phones. Desktop preferences may
+  use plugin storage or a private profile with authenticated invocation. Check the
+  desktop caller before changing a preference that applies to the whole profile.
   Grant `panel:invoke` and use `window.quirky.commands.invoke(id, input)` in the frame.
 - `pipelines.runs@1` requires `pipelines:read` and an approved project. Use
   `ctx.pipelines.runs.list({limit, cursor})` for up to 100 runs per page and

@@ -259,8 +259,8 @@
         "internal": true
       },
       {
-        "id": "workflow.settings.set",
-        "title": "Issue workflow · settings set",
+        "id": "workflow.settings",
+        "title": "Issue workflow settings",
         "internal": true
       },
       {
@@ -541,6 +541,10 @@
       }
     ],
     "panelCommands": [
+      {
+        "id": "workflow.settings",
+        "access": "preferences"
+      },
       {
         "id": "panel.projects",
         "access": "projects"

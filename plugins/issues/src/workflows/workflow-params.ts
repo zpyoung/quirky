@@ -16,7 +16,7 @@ export const WORKFLOW_COMMAND = {
   matches: 'workflow.matches',
   preview: 'workflow.preview',
   test: 'workflow.test',
-  settingsSet: 'workflow.settings.set',
+  settings: 'workflow.settings',
   runsList: 'workflow.runs.list',
   runsGet: 'workflow.runs.get',
   runsStart: 'workflow.runs.start',
@@ -113,17 +113,14 @@ export const IssueWorkflowTestParamsSchema = z.object({
 })
 export type IssueWorkflowTestParams = z.infer<typeof IssueWorkflowTestParamsSchema>
 
-export const IssueWorkflowSettingsSetParamsSchema = z
-  .object({
-    paused: z.boolean().optional(),
-    onResume: z.enum(['start', 'dismiss']).optional(),
-    hostMaxActive: z.number().int().min(1).max(MAX_HOST_MAX_ACTIVE).optional()
-  })
-  .refine(
-    (params) => params.paused !== false || params.onResume !== undefined,
-    'onResume is required when unpausing'
-  )
-export type IssueWorkflowSettingsSetParams = z.infer<typeof IssueWorkflowSettingsSetParamsSchema>
+const expected = z.string().regex(/^[0-9a-f]{64}$/)
+export const IssueWorkflowSettingsSchema = z.union([
+  z.strictObject({}),
+  z.strictObject({ expected, paused: z.literal(true) }),
+  z.strictObject({ expected, paused: z.literal(false), onResume: z.enum(['start', 'dismiss']) }),
+  z.strictObject({ expected, hostMaxActive: z.number().int().min(1).max(MAX_HOST_MAX_ACTIVE) })
+])
+export type IssueWorkflowSettings = z.infer<typeof IssueWorkflowSettingsSchema>
 
 export const IssueWorkflowRunsListParamsSchema = z.object({
   target: IssueTargetSchema,

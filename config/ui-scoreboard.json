@@ -108,6 +108,13 @@
       "runId": 48976141754,
       "specs": ["tests/e2e/issue-workflows-automation.spec.ts"],
       "artifacts": ["issue-workflows-screenshots"]
+    },
+    {
+      "id": "issues-provider-availability",
+      "sourceSha": "c0cf705d725ce6fbf3f2b38d64b78b6469960d10",
+      "runId": 49307360394,
+      "specs": ["tests/e2e/issues-plugin.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
