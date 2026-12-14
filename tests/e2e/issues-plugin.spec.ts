@@ -108,7 +108,14 @@ test('links the issue tracker, edits a detached project and retains an unsent co
     await palette
       .locator('[data-value="quick-action:plugin-panel:plugin:quirky.issues/tracker"]')
       .click()
-    const click = (name: string) => frame.getByRole('button', { name, exact: true }).click()
+    // Native pointer coordinates in hidden Electron can miss a sandboxed frame.
+    const click = async (name: string | RegExp) => {
+      const button = frame.getByRole('button', { name, exact: typeof name === 'string' })
+      await expect(button).toBeVisible()
+      await expect(button).toBeEnabled()
+      await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
+      await button.dispatchEvent('click')
+    }
     await expect(frame.getByText('No issues here.', { exact: false })).toBeVisible({
       timeout: 20000
     })
@@ -155,7 +162,7 @@ test('links the issue tracker, edits a detached project and retains an unsent co
       await frame.getByLabel('Related issues').fill('ARC-1')
       await click('Save decision')
       await expect(frame.getByText('Persist selection')).toBeVisible()
-      await frame.getByRole('button', { name: /^Workflows/ }).click()
+      await click(/^Workflows/)
       await click('New workflow')
       await click('Validate')
       await expect(frame.getByText('No validation problems.')).toBeVisible()
