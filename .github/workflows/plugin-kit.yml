@@ -93,13 +93,12 @@ jobs:
               cat "$kit/$pilot.json"
             )
           done
-      - name: Check independent plugin packages before distribution
+      - name: Build and test each plugin with the packed SDK in an isolated directory
         run: |
           for manifest in plugins/*/package.json; do
             project="${manifest%/package.json}"
-            if node -e "process.exit(require('./config/plugin-projects.json').includes(process.argv[1]) ? 0 : 1)" "${project#plugins/}"; then
-              continue
-            fi
+            name="${project#plugins/}"
+            bundled=$(node -p "require('./config/plugin-projects.json').includes(process.argv[1])" "$name")
             dir=$(mktemp -d)
             cp -R "$project/." "$dir"
             mkdir "$dir/sdk"
@@ -111,7 +110,14 @@ jobs:
               npm test
               if [ -f quirky-plugin.json ]; then
                 node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$dir/release.json"
-                node --test release.test.mjs
+                # Profile setup must be exercised from the release even after catalog inclusion.
+                setup=$(node -p "Boolean(require('./quirky-plugin.json').profileSetup)")
+                if [ "$bundled" = false ] || [ "$setup" = true ] || [ -f release.test.mjs ]; then
+                  node --test release.test.mjs
+                fi
+                if [ "$bundled" = true ]; then
+                  cp release.json "$RUNNER_TEMP/plugin-kit/$name.json"
+                fi
               fi
             )
           done
@@ -130,16 +136,6 @@ jobs:
       - name: Compare isolated author builds with distribution bytes
         run: |
           for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do
-            project="$RUNNER_TEMP/author-$name"
-            cp -R "plugins/$name" "$project"
-            mkdir "$project/sdk"
-            tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$project/sdk" --strip-components=1
-            (
-              cd "$project"
-              npm ci --ignore-scripts --no-audit --no-fund
-              npm test
-              node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$RUNNER_TEMP/plugin-kit/$name.json"
-            )
             node - "$name" <<'JS'
           const release=require(process.env.RUNNER_TEMP+'/plugin-kit/'+process.argv[2]+'.json')
           const bundled=require('./out/plugins/launch/bundled-plugins.json').plugins.find(p=>p.pluginKey===release.pluginKey)

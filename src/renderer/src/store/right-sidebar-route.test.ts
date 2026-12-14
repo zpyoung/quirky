@@ -9,9 +9,9 @@ describe('normalizeRightSidebarRoute', () => {
     })
   })
 
-  it('moves a persisted Ledger route to Issues', () => {
+  it('drops a retired Ledger route', () => {
     expect(normalizeRightSidebarRoute('ledger')).toEqual({
-      rightSidebarTab: 'issues',
+      rightSidebarTab: 'explorer',
       rightSidebarExplorerView: 'files'
     })
   })

@@ -171,8 +171,7 @@ function ActivePage({
       {activeView === 'heimdall' ? <HeimdallPage /> : null}
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
-      {/* Why: a persisted 'ledger' view predates Issues and opens the same page. */}
-      {activeView === 'issues' || activeView === 'ledger' ? (
+      {activeView === 'issues' ? (
         <>
           {rail ? (
             <RailPageBand>
