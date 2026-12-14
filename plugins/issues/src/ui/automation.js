@@ -1,3 +1,4 @@
+import { markDraft } from './drafts.js'
 import {
   button,
   group,
@@ -203,7 +204,7 @@ export async function rule(ctx) {
     }
   }
   const draft = form(() => {}, editor, controls)
-  draft.dataset.draft = 'rule'
+  markDraft(draft, item?.uid, item && JSON.stringify([item.liveRev, item.proposedRev]))
   body.push(draft)
   if (item) {
     if (item.problems.length) {

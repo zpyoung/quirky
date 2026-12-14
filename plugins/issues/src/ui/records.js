@@ -1,3 +1,4 @@
+import { markDraft } from './drafts.js'
 import {
   button,
   group,
@@ -141,7 +142,7 @@ export async function editIssue(ctx) {
       })
     )
   )
-  editor.dataset.draft = 'issue'
+  markDraft(editor, issue?.uid, issue?.revision)
   editor.addEventListener('input', () => warnings.replaceChildren())
   return [title(id ? `Edit ${id}` : 'New issue'), editor, warnings]
 }
@@ -154,7 +155,7 @@ export async function issueDetail(ctx) {
     field('body', 'Comment', '', { lines: 3, required: true, maxlength: 20000 }),
     group('actions', primary('Add comment'))
   )
-  comment.dataset.draft = 'comment'
+  markDraft(comment, issue.uid)
   const actions = group(
     'actions',
     button('Back to issues', () => go('Issues')),
@@ -403,7 +404,7 @@ export async function decision(ctx) {
       })
     )
   )
-  editor.dataset.draft = 'decision'
+  markDraft(editor, item?.uid, item?.revision)
   return [
     title(id || 'New decision'),
     editor,

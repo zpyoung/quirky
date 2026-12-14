@@ -214,6 +214,37 @@ export async function exerciseIssuePanel(
       .getByRole('button', { name: new RegExp(`${nextId}.*Remember`) })
       .dispatchEvent('click')
     await expect(frame.getByLabel('Comment', { exact: true })).toHaveValue('Keep this draft')
+    await click('Edit')
+    const title = frame.getByLabel('Title', { exact: true })
+    await title.fill('Keep my proposed title')
+    const concurrent = await page.evaluate(
+      ({ pluginKey, id }) =>
+        window.api.plugins.invokeCommand({
+          pluginKey,
+          commandId: 'panel.action',
+          args: {
+            projectKey: 'folder:archive',
+            name: 'update',
+            input: { id, title: 'Title saved elsewhere', priority: 'high' }
+          }
+        }),
+      { pluginKey: key, id: nextId }
+    )
+    expect(concurrent).toMatchObject({ ok: true })
+    await click('Refresh')
+    const conflict = frame.getByRole('alert').filter({ hasText: 'Review your draft' })
+    await expect(conflict).toContainText('Title saved elsewhere')
+    await expect(conflict).toContainText('Keep my proposed title')
+    await expect(frame.locator('form[data-draft]')).toHaveAttribute('inert', '')
+    await capture('issues-draft-review')
+    await click('Apply my changes')
+    await expect(title).toHaveValue('Keep my proposed title')
+    await expect(frame.getByLabel('Priority', { exact: true })).toHaveValue('high')
+    await click('Save changes')
+    await expect(frame.getByRole('heading', { name: /Keep my proposed title/ })).toBeVisible()
+    await click('Mark done')
+    await expect(frame.getByRole('button', { name: 'Mark done' })).toHaveCount(0)
+    await expect(frame.getByLabel('Comment', { exact: true })).toHaveValue('Keep this draft')
     if (archive === 'history') {
       await click('Back to issues')
       await click(/ARC-41.*Review the archive/)

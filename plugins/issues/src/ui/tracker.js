@@ -1,3 +1,4 @@
+import { bindDraft } from './drafts.js'
 import { invoke, registerView } from '@quirky/plugin-sdk/panel'
 import {
   button,
@@ -41,24 +42,6 @@ function active() {
 }
 function draftKey() {
   return JSON.stringify([state.key, state.page, state.id])
-}
-function preserve() {
-  for (const editor of view.querySelectorAll('form[data-draft]')) {
-    state.drafts[draftKey()] = Object.fromEntries(new FormData(editor))
-  }
-}
-view.addEventListener('input', preserve)
-view.addEventListener('change', preserve)
-function restoreDraft() {
-  const values = state.drafts[draftKey()]
-  if (!values) {
-    return
-  }
-  for (const control of view.querySelectorAll('form[data-draft] [name]')) {
-    if (typeof values[control.name] === 'string') {
-      control.value = values[control.name]
-    }
-  }
 }
 async function perform(work) {
   if (pending) {
@@ -117,7 +100,9 @@ function go(page, id = '') {
 function save(name, input, page, id = '') {
   return perform(async () => {
     await call(name, input)
-    delete state.drafts[draftKey()]
+    if (name === 'comment' || name === 'decision.create' || name === 'decision.update') {
+      delete state.drafts[draftKey()]
+    }
     await render(page ?? state.page, page ? id : state.id)
   })
 }
@@ -323,7 +308,7 @@ async function render(page, id = '') {
   state.page = page
   state.id = id
   view.replaceChildren(...content)
-  restoreDraft()
+  bindDraft(view, state.drafts, draftKey())
   view.querySelector('h1')?.setAttribute('tabindex', '-1')
   view.inert = false
   const target = view.querySelector('[data-autofocus]') ?? view.querySelector('h1')
