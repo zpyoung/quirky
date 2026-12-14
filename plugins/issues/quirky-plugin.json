@@ -535,6 +535,7 @@
         "name": "runs.start",
         "dependencies": [
           { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },
+          { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
           { "pluginKey": "quirky.workstreams", "name": "scope.release", "version": 1 }
         ]
       },
@@ -584,6 +585,7 @@
         "version": 1,
         "dependencies": [
           { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },
+          { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
           { "pluginKey": "quirky.workstreams", "name": "scope.release", "version": 1 }
         ]
       },
