@@ -1,4 +1,4 @@
-import { projectCatalog } from './project-catalog'
+import { projectCatalog, projectScope } from './project-catalog'
 import { z } from 'zod'
 import type { PluginCapabilityKind } from './plugin-capabilities'
 
@@ -83,7 +83,25 @@ function method(
     panel: false
   }
 }
+const documentSchema = z
+  .record(z.string(), z.json())
+  .refine(
+    (value) => new TextEncoder().encode(JSON.stringify(value)).length <= 65536,
+    'payload_too_large'
+  )
+export const requestSchema = z.strictObject({
+  pluginKey: workflowKey,
+  name: workflowKey,
+  version,
+  projectKey: projectScope,
+  input: documentSchema
+})
+export const responseSchema = z.discriminatedUnion('available', [
+  z.strictObject({ available: z.literal(false), reason: z.enum(['not_enabled', 'incompatible']) }),
+  z.strictObject({ available: z.literal(true), result: documentSchema })
+])
 export const workflowMethods = [
+  method('requests.send', 'requests:send', true, requestSchema, responseSchema),
   method('projects.catalog', 'projects:read', false, z.strictObject({}), projectCatalog),
   method(
     'profile.directory',
@@ -184,6 +202,8 @@ export const workflowMethods = [
   )
 ]
 export const workflowCapabilities = {
+  'requests:send':
+    'Send declared requests, including changes, to approved plugins in shared projects',
   'projects:read':
     'Read identities and workspace membership for explicitly granted projects and folders',
   'profile:own':

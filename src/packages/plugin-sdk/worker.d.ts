@@ -156,6 +156,18 @@ export type Context = {
     proposeChange(input: Operation & { draft: Proposal['draft'] }): Promise<Proposal>
     proposal(input: { operationId: string }): Promise<Proposal | null>
   }
+  requests: {
+    send(input: {
+      pluginKey: string
+      name: string
+      version: number
+      projectKey: string
+      input: Record<string, unknown>
+    }): Promise<
+      | { available: false; reason: 'not_enabled' | 'incompatible' }
+      | { available: true; result: Record<string, unknown> }
+    >
+  }
   plugins: {
     call(input: {
       pluginKey: string

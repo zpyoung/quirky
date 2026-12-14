@@ -119,6 +119,9 @@ export class PluginWorkerController {
       for (const route of plugin.manifest.contributes.chatWorkflows ?? []) {
         declaredCommands.add(route.handler)
       }
+      for (const route of plugin.manifest.contributes.provides ?? []) {
+        declaredCommands.add(route.handler)
+      }
       const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
       if (undeclaredCommand) {
         await this.manager.deactivate(plugin.pluginKey)

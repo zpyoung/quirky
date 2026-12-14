@@ -81,6 +81,7 @@ export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean)
 }
 
 type PendingCall = {
+  caller?: PluginInvocation
   commandId: string
   resolve: (value: unknown) => void
   reject: (error: Error) => void
@@ -252,7 +253,15 @@ export async function startPluginWorker(
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&
-            ((invocation && options.prepare.workflows?.includes(invocation.commandId)) ||
+            ((message.method === 'requests.send' &&
+              (!invocation?.caller ||
+                invocation.caller.kind === 'plugin' ||
+                !message.params ||
+                typeof message.params !== 'object' ||
+                !('projectKey' in message.params) ||
+                typeof message.params.projectKey !== 'string' ||
+                !invocation.caller.projectKeys.includes(message.params.projectKey))) ||
+              (invocation && options.prepare.workflows?.includes(invocation.commandId)) ||
               (readOnly &&
                 ![
                   'storage.get',
@@ -338,7 +347,7 @@ export async function startPluginWorker(
           pendingCommands.delete(callId)
           reject(new Error(`${tag} ${commandId} timed out after ${invokeTimeoutMs}ms`))
         }, invokeTimeoutMs)
-        pendingCommands.set(callId, { commandId, resolve, reject, timer })
+        pendingCommands.set(callId, { caller: invocation, commandId, resolve, reject, timer })
         sendToChild({
           type: 'invokeCommand',
           callId,

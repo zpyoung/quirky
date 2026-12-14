@@ -30,6 +30,7 @@ export function buildPluginWorkerSpawnSpec(
             events: plugin.manifest.contributes.events.map((e) => e.on),
             workflows: plugin.manifest.contributes.chatWorkflows?.map((w) => w.handler),
             commands: [
+              ...(plugin.manifest.contributes.provides ?? []).map((p) => p.handler),
               ...plugin.manifest.contributes.commands.map((c) => c.id),
               ...(plugin.manifest.contributes.chatWorkflows ?? []).map((w) => w.handler)
             ],
