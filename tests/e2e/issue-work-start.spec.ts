@@ -188,6 +188,8 @@ test('an owner cancels a plan and reconciles one Pipeline launch from the second
   await picker.selectOption('build-26')
   await click('Review start')
   await expect(frame.getByText(/"id": "build-26"/)).toBeVisible()
+  await expect(frame.getByText(/"brief": "Review the archive"/)).toBeVisible()
+  await expect(frame.getByText(/"id": "ARC-41"/)).toBeVisible()
   const cdp = await page.context().newCDPSession(page)
   const capture = async (name: string) => {
     const dir = test.info().outputPath('appearance-screenshots')
@@ -202,6 +204,7 @@ test('an owner cancels a plan and reconciles one Pipeline launch from the second
     await click('Approve start')
     await expect(frame.getByText(/Open Reviews to check/)).toBeVisible()
     await click('Reviews')
+    await expect(frame.getByText(/"brief": "Review the archive"/)).toBeVisible()
     await expect(frame.getByRole('button', { name: 'Cancel start' })).toHaveCount(0)
     await click('Check outcome')
     await expect(frame.getByText('Nothing needs review.')).toBeVisible()

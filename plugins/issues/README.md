@@ -167,8 +167,10 @@ revision and selected definition before approving. **Cancel start** invalidates 
 pending approval, including in Reviews. After dispatch, use **Check outcome** in
 Reviews if the reply was lost. Expand the linked run to see its provider reference.
 
-The `start.plan` command binds a UID, edit revision, project, workspace, provider,
-operation ID and optional Pipeline definition ID, revision and digest. The desktop owner
+The `start.plan` command binds the sanitized title and tracker reference shown in Reviews,
+including the display ID, UID, edit revision, project, workspace, provider, operation ID
+and optional Pipeline definition ID, revision and digest. A prefix change invalidates
+an unsubmitted review. Cancel it and review the new display ID. The desktop owner
 submits the returned digest and project key to `start.approve`. The plugin reserves work
 and saves the intent before calling `work.create@1` or `runs.start@1`. The provider must
 deduplicate by caller, project and operation ID and return a durable receipt with

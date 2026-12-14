@@ -4,7 +4,7 @@ import type { IssueStore } from './issue-store'
 import { pipelineDefinition, pipelineOutcome, pipelineToken } from './pipeline-contract'
 import { digest } from './profile.mjs'
 import { beginWork, consumeReservation, reserveIssueStart } from './issues-claim'
-import { referenceOf, revision, scopedIssue, token } from './issue-exchange'
+import { referenceOf, referenceSchema, revision, scopedIssue, token } from './issue-exchange'
 import { IssuesError } from './issues-error'
 import { upsertLink } from './issues-relations'
 import type { ProjectCatalog } from './projects'
@@ -29,6 +29,11 @@ const plan = z.discriminatedUnion('provider', [
   })
 ])
 const confirm = z.strictObject({ projectKey: base.projectKey, digest: hash })
+const snapshot = z.strictObject({
+  selection: plan,
+  brief: z.string().min(1).max(300),
+  tracker: referenceSchema.extend({ namespace: z.literal('quirky.issues') })
+})
 const intentSchema = z.object({
   payload: z.string(),
   subject: token,
@@ -53,12 +58,12 @@ const fingerprint = (subject: string, payload: string, expires: number) =>
 const actor = { kind: 'human' } as const
 
 function describe(intent: Intent) {
-  const request = plan.parse(JSON.parse(intent.payload))
   if (intent.digest !== fingerprint(intent.subject, intent.payload, intent.expires_at)) {
     throw new IssuesError('conflict', 'Damaged operation')
   }
+  const { selection, brief, tracker } = snapshot.parse(JSON.parse(intent.payload))
   return {
-    request,
+    request: { ...selection, brief, tracker },
     subject: intent.subject,
     status: intent.status,
     expiresAt: intent.expires_at,
@@ -75,7 +80,6 @@ function stage(store: IssueStore, subject: string, catalog: ProjectCatalog, inpu
   const request = plan.parse(input)
   const { projectKey, operationId } = request
   checkWorkspace(request, catalog)
-  const payload = JSON.stringify(request)
   return store.write(Date.now(), ({ db, now }) => {
     const read = () =>
       db
@@ -84,7 +88,11 @@ function stage(store: IssueStore, subject: string, catalog: ProjectCatalog, inpu
     const prior = read()
     if (prior) {
       const intent = intentSchema.parse(prior)
-      if (intent.payload !== payload || intent.subject !== subject) {
+      const saved = snapshot.parse(JSON.parse(intent.payload))
+      if (
+        intent.subject !== subject ||
+        JSON.stringify(saved.selection) !== JSON.stringify(request)
+      ) {
         throw new IssuesError('conflict', 'Operation is already bound')
       }
       return describe(intent)
@@ -93,6 +101,13 @@ function stage(store: IssueStore, subject: string, catalog: ProjectCatalog, inpu
     if (issue.revision !== request.revision) {
       throw new IssuesError('conflict', 'Issue revision changed')
     }
+    const payload = JSON.stringify(
+      snapshot.parse({
+        selection: request,
+        brief: brief(issue.title),
+        tracker: { namespace: 'quirky.issues', ...referenceOf(issue) }
+      })
+    )
     const expires = now + 10 * 60_000
     db.prepare(`INSERT INTO work_intents(project_key,operation,subject,payload,expires_at,digest,status)
     VALUES(?,?,?,?,?,?,'pending')`).run(
@@ -105,6 +120,30 @@ function stage(store: IssueStore, subject: string, catalog: ProjectCatalog, inpu
     )
     return describe(intentSchema.parse(read()))
   }).value
+}
+
+export function pendingStarts(
+  store: IssueStore,
+  projectKey: string,
+  subject: string,
+  input: unknown
+) {
+  const { after } = z
+    .strictObject({ projectKey: base.projectKey, after: revision.default(0) })
+    .parse(input)
+  const rows = store
+    .connection()
+    .prepare(`SELECT rowid AS cursor,* FROM work_intents
+    WHERE project_key=? AND subject=? AND rowid>? AND
+    (status='uncertain' OR (status='pending' AND expires_at>?)) ORDER BY rowid LIMIT 26`)
+    .all(projectKey, subject, after, Date.now())
+  return {
+    records: rows.slice(0, 25).map((row) => ({
+      ...describe(intentSchema.parse(row)),
+      cursor: revision.parse(row.cursor)
+    })),
+    more: rows.length > 25
+  }
 }
 
 export async function runWorkCommand(
@@ -214,6 +253,8 @@ export async function runWorkCommand(
     const issue = scopedIssue(db, projectKey, uid)
     if (
       issue.revision !== request.revision ||
+      issue.id !== request.tracker.id ||
+      brief(issue.title) !== request.brief ||
       !['todo', 'backlog', 'triage'].includes(issue.status)
     ) {
       throw new IssuesError('conflict', 'Issue is no longer ready to start')
@@ -227,11 +268,7 @@ export async function runWorkCommand(
       reservation.reservationId,
       approval.digest
     )
-    return {
-      dispatch: true,
-      brief: brief(issue.title),
-      tracker: { namespace: 'quirky.issues', ...referenceOf(issue) }
-    } as const
+    return { dispatch: true } as const
   }).value
   if (!prepared.dispatch && prepared.current.status !== 'uncertain') {
     return describe(prepared.current)
@@ -243,8 +280,8 @@ export async function runWorkCommand(
       ? await send(pluginKey === 'quirky.workstreams' ? 'work.create' : 'runs.start', {
           operationId,
           workspace: request.workspace,
-          brief: prepared.brief,
-          tracker: prepared.tracker,
+          brief: request.brief,
+          tracker: request.tracker,
           approval: {
             subject: caller.subject,
             digest: approval.digest,

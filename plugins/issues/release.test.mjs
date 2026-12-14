@@ -275,6 +275,7 @@ test('packed setup and worker run independently across invocations and reloads',
   const definition = { id: 'build', revision: 4, digest: '1'.repeat(64) }
   const pipelineRun = { kind: 'pipeline-run', runId: 'run:build-on', scopeId: 'scope:1' }
   const providerResults = new Map()
+  const submitted = new Map()
   const calls = []
   const providers = {
     ...context,
@@ -303,6 +304,7 @@ test('packed setup and worker run independently across invocations and reloads',
         }
         assert.equal(input.tracker.namespace, 'quirky.issues')
         assert.equal(input.workspace, 'worktree:t1')
+        submitted.set(operationId, input)
         assert.equal(providerResults.has(operationId), false)
         const reference = name === 'runs.start' ? pipelineRun : `run:${operationId}`
         providerResults.set(operationId, { status: 'committed', operationId, reference })
@@ -327,8 +329,22 @@ test('packed setup and worker run independently across invocations and reloads',
     return { projectKey: project, digest: plan.value.digest }
   }
   const plan = await planStart('work-1', approved.value.result.issue)
+  const pending = async (input = {}) => (await panel('start.pending', input, context)).value
+  const reviewed = (await pending()).records[0].request
+  assert.equal(reviewed.brief, draft.draft.title)
+  assert.equal(reviewed.tracker.id, 'QRK-3')
+  assert.equal(reviewed.tracker.projectKey, project)
+  assert.deepEqual(await planStart('work-1', approved.value.result.issue), plan)
+  await assert.rejects(panel('start.pending'), /scope_denied/)
+  const changePrefix = (prefix) => invoke('configure', context, { projectKey: project, prefix })
+  assert.equal((await changePrefix('TEAM')).ok, true)
+  assert.equal((await invoke('start.approve', providers, plan)).code, 'conflict')
+  assert.equal(calls.length, 0)
+  assert.equal((await changePrefix('QRK')).ok, true)
   const uncertain = await invoke('start.approve', providers, plan)
   assert.equal(uncertain.value.status, 'uncertain')
+  assert.equal(submitted.get('work-1').brief, reviewed.brief)
+  assert.deepEqual(submitted.get('work-1').tracker, reviewed.tracker)
   const blocked = await planStart('work-2', approved.value.result.issue)
   assert.equal((await invoke('start.approve', providers, blocked)).code, 'conflict')
   const missing = await invoke('start.approve', disabled, plan)
@@ -350,6 +366,18 @@ test('packed setup and worker run independently across invocations and reloads',
     title: 'Prepare the archived build',
     status: 'todo'
   })
+  for (let index = 0; index < 25; index++) {
+    await planStart(`queued-${index}`, task.value.issue)
+  }
+  const initial = await pending()
+  assert.equal(initial.more, true)
+  assert.equal(initial.records.length, 25)
+  const last = await pending({ after: initial.records.at(-1).cursor })
+  assert.equal(last.more, false)
+  assert.deepEqual(
+    last.records.map((row) => row.request.operationId),
+    ['queued-24']
+  )
   const absent = await planStart('build-off', task.value.issue, 'quirky.pipelines')
   assert.equal((await invoke('start.approve', disabled, absent)).value.status, 'refused')
   const refused = await planStart('build-refused', task.value.issue, 'quirky.pipelines')
