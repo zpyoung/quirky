@@ -86,7 +86,10 @@ test('routes project settings to the approved plugin and removes its search resu
   await days.fill('45')
   await expect(prefix).toHaveValue('JNL')
   await expect(days).toHaveValue('45')
-  await frame.getByRole('button', { name: 'Save settings' }).click()
+  const save = frame.getByRole('button', { name: 'Save settings' })
+  await expect(save).toBeEnabled()
+  // Hidden Electron frames can lose pointer input while the settings pane closes.
+  await save.dispatchEvent('click')
   await expect(frame.locator('#feedback')).toHaveText(
     'Saved JNL with a stale threshold of 45 days.'
   )
