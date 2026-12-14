@@ -193,6 +193,7 @@ test('reloads a development folder and installs the packed commit on a second ho
   const applicationHash = host.archive ? await digest(host.archive) : null
   const tree = page.locator('[role="option"][data-worktree-id^="pilot::"]').first()
   await tree.click({ timeout: 60000 })
+  await page.mouse.move(0, 0)
   const root = await checkout(base)
   const dev = spawnProcess({
     program: process.execPath,
