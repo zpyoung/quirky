@@ -71,6 +71,7 @@ export const StepResultSchema = z.object({
   filedIssueUid: z.string().optional(),
   error: z.string().optional(),
   reconcilingSince: z.number().optional(),
+  dispatchedAttempt: z.number().int().positive().optional(),
   review: ReviewIdentitySchema.optional(),
   branchHead: z.string().optional()
 })
