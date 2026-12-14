@@ -22,6 +22,7 @@ import { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/st
 import { TrackedTestRecoveryCapsule } from '../native-chat/agent-session-wire/structured-agent-session-host-test-recovery-capsule'
 import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
+import type { AgentSessionRecordStore } from '../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../runtime/agent-session-record-store-test-harness'
 import { mercuryOriginProfile } from './mercury-supervisor-dispatch-spend'
 import {
@@ -66,6 +67,89 @@ let recoveryCapsule: TrackedTestRecoveryCapsule
 let log: ReturnType<typeof recordingStructuredAgentSessionLogger>
 let chat: MercurySupervisorChat
 let profiles: MercurySupervisorProfiles
+let store: AgentSessionRecordStore
+let created: string
+/** Each adapter call the host made, in order, and how it ended. */
+let adapterCalls: string[]
+
+function told(error: unknown): string {
+  return error instanceof Error
+    ? `${error.name}: ${error.message}${error.cause === undefined ? '' : ` <- ${told(error.cause)}`}`
+    : String(error)
+}
+
+/** `adapter` as the host sees it, with every method call and its outcome written down. */
+function recorded<T extends object>(adapter: T): T {
+  return new Proxy(adapter, {
+    get(target, property, receiver) {
+      const value: unknown = Reflect.get(target, property, receiver)
+      if (typeof value !== 'function') {
+        return value
+      }
+      const name = String(property)
+      return (...args: unknown[]): unknown => {
+        adapterCalls.push(`${name}>`)
+        try {
+          const result: unknown = Reflect.apply(value, target, args)
+          if (result instanceof Promise) {
+            return result.then(
+              (settled: unknown) => {
+                adapterCalls.push(`${name} ok`)
+                return settled
+              },
+              (error: unknown) => {
+                adapterCalls.push(`${name} threw ${told(error)}`)
+                throw error
+              }
+            )
+          }
+          adapterCalls.push(`${name} ok`)
+          return result
+        } catch (error) {
+          adapterCalls.push(`${name} threw ${told(error)}`)
+          throw error
+        }
+      }
+    }
+  })
+}
+
+/** Where the chat's start stands: the host's child and its last end, the lease, the seed's row. */
+async function lifecycle(): Promise<Record<string, unknown>> {
+  const session = host.collaboratorsForTests().sessions.get(SESSION)
+  const ended = session?.lastEndedChild
+  const lease = store.getRecord(SESSION)?.lease
+  const submissions = (await host.journalSnapshot(SESSION)).submissions
+  return {
+    created,
+    adapterCalls,
+    child: session?.child
+      ? { phase: session.child.phase, close: session.child.close?.cause ?? null }
+      : null,
+    ended: ended
+      ? {
+          cause: ended.cause,
+          reason: ended.reason,
+          failure: ended.failure?.kind ?? null,
+          duringStartup: ended.duringStartup
+        }
+      : null,
+    lease: lease
+      ? {
+          fence: lease.runtimeFence,
+          owner: lease.ownerProcess === null ? null : lease.ownerProcess.pid,
+          claim: lease.claimStatus,
+          unreconciled: lease.unreconciled,
+          deadlineInMs: lease.leaseDeadlineAt - Date.now()
+        }
+      : null,
+    submissions: submissions.map((entry) => ({
+      dispatchState: entry.dispatchState,
+      rejection: entry.rejection?.kind ?? null
+    })),
+    warnings: hostWarnings()
+  }
+}
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-mercury-seed-route-'))
@@ -104,28 +188,32 @@ beforeEach(async () => {
   }
   origins = bindDurableDispatchOrigins(mercuryOriginProfile(profiles, AVATAR))
   log = recordingStructuredAgentSessionLogger()
-  const adapter = new MercurySupervisorAdapter({
-    agent: MERCURY_SUPERVISOR_AGENT,
-    resolveSession: (sessionId) =>
-      sessionId === SESSION ? { slot: AVATAR, title: 'Avatar', tools: 'propose' } : null,
-    profiles: () => profiles,
-    sessions: () => ({
-      client: async () => ({
-        ownerPid: process.pid,
-        chat: async () => chat,
-        recordedAdmissions: async () => []
-      })
-    }),
-    readProcessStartTime: async () => 1_700_000_000_000,
-    logger: log.logger
-  })
+  adapterCalls = []
+  const adapter = recorded(
+    new MercurySupervisorAdapter({
+      agent: MERCURY_SUPERVISOR_AGENT,
+      resolveSession: (sessionId) =>
+        sessionId === SESSION ? { slot: AVATAR, title: 'Avatar', tools: 'propose' } : null,
+      profiles: () => profiles,
+      sessions: () => ({
+        client: async () => ({
+          ownerPid: process.pid,
+          chat: async () => chat,
+          recordedAdmissions: async () => []
+        })
+      }),
+      readProcessStartTime: async () => 1_700_000_000_000,
+      logger: log.logger
+    })
+  )
+  store = await openTestAgentSessionRecordStore(root)
   recoveryCapsule = new TrackedTestRecoveryCapsule(root)
   host = new StructuredAgentSessionHost({
     agents: new StructuredAgentRegistry([
       { definition: MERCURY_SUPERVISOR_STRUCTURED_AGENT, adapter }
     ]),
     logger: log.logger,
-    store: await openTestAgentSessionRecordStore(root),
+    store,
     adapter,
     journalDatabase: openTestJournalHostDatabase(root),
     recoveryCapsule,
@@ -145,18 +233,15 @@ beforeEach(async () => {
     }
   })
   params.envelope.clientOperationId = `${Date.now()}-${'a'.repeat(32)}`
-  const created = await host.create({ callerKey: 'avatar-launch' }, params, {})
-  if (!created.ok) {
-    throw new Error(`the avatar chat was not created: ${created.refusal.code}`)
+  const result = await host.create({ callerKey: 'avatar-launch' }, params, {})
+  if (!result.ok) {
+    throw new Error(`the avatar chat was not created: ${result.refusal.code}`)
   }
+  created = JSON.stringify(Object.keys(result.value))
 })
 
 /** What the host and adapter warned of, so a failing case names the step that stopped the start. */
 function hostWarnings(): string[] {
-  const told = (error: unknown): string =>
-    error instanceof Error
-      ? `${error.name}: ${error.message}${error.cause === undefined ? '' : ` <- ${told(error.cause)}`}`
-      : String(error)
   return log.entries.map(
     (entry) =>
       `${entry.message} [${String(entry.fields.scope)}]${
@@ -178,7 +263,7 @@ it('hands your seed to the avatar profile as your turn, once', async () => {
     (error: unknown) => String(error)
   )
 
-  expect({ sent, warnings: hostWarnings() }).toEqual({ sent: 'sent', warnings: [] })
+  expect({ sent, lifecycle: await lifecycle() }).toMatchObject({ sent: 'sent' })
   expect(chat.submit).toHaveBeenCalledTimes(1)
   expect(chat.submit).toHaveBeenCalledWith(SEED, expect.objectContaining({ spend: SPEND }))
   expect(profiles.openOwnerTurn).toHaveBeenCalledTimes(1)
@@ -201,7 +286,7 @@ it('makes no billable call for a start nobody asked for without an unattended bu
   const refusal = log.entries.find(
     (entry) => entry.message === 'a Mercury chat message was not run'
   )
-  expect(refusal?.fields, hostWarnings().join('\n')).toMatchObject({
+  expect(refusal?.fields, JSON.stringify(await lifecycle(), null, 2)).toMatchObject({
     cause: 'profile-unattended-unmetered'
   })
   expect(JSON.stringify(log.entries)).not.toContain(SEED)
@@ -214,6 +299,6 @@ it('refuses a seed nobody marked, before any owner call', async () => {
   expect(chat.submit).not.toHaveBeenCalled()
   expect(
     log.entries.find((entry) => entry.message === 'a Mercury chat message was not run')?.fields,
-    hostWarnings().join('\n')
+    JSON.stringify(await lifecycle(), null, 2)
   ).toMatchObject({ cause: 'origin-unmarked' })
 })
