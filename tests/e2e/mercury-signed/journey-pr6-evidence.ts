@@ -59,7 +59,16 @@ export function checkoutPr6(pr6Dir: string): Pr6Checkout {
       env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' }
     }).trim()
   git('init', '--quiet')
-  git('fetch', '--quiet', '--no-tags', path.join(pr6Dir, 'source.git'), PR6.head)
+  // the workflow's copy is shallow; without --update-shallow git rejects the commit yet exits 0
+  git(
+    'fetch',
+    '--quiet',
+    '--no-tags',
+    '--update-shallow',
+    path.join(pr6Dir, 'source.git'),
+    PR6.head
+  )
+  expect(git('rev-parse', '--verify', 'FETCH_HEAD^{commit}'), 'PR #6 head fetched').toBe(PR6.head)
   git('checkout', '--quiet', '--detach', 'FETCH_HEAD')
   const head = git('rev-parse', 'HEAD')
   const changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')

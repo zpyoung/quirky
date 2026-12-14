@@ -24,7 +24,9 @@ session.on('Debugger.paused', ({ params }) => {
   void post('Debugger.resume')
 })
 ;(async () => {
+  parentPort.postMessage({ phase: 'connected' })
   await post('Debugger.enable')
+  parentPort.postMessage({ phase: 'enabled, ' + scripts.length + ' scripts' })
   const found = []
   for (const script of scripts.filter((entry) => entry.url.includes('/out/main/'))) {
     const { scriptSource } = await post('Debugger.getScriptSource', { scriptId: script.scriptId })
@@ -37,6 +39,7 @@ session.on('Debugger.paused', ({ params }) => {
   if (found.length !== 1) {
     throw new Error('expected one ' + workerData.token + ' in the main bundle, found ' + found.length)
   }
+  parentPort.postMessage({ phase: 'found the stop point' })
   const [{ script, source, at }] = found
   const body = source.indexOf('{', at) + 1
   const before = source.slice(0, body)
@@ -61,14 +64,30 @@ export async function armMainProcessStop(
   stop: MainProcessStopPoint
 ): Promise<void> {
   const outcome = await app.evaluate(
-    (_electron, { source, stop }) =>
+    (_electron, { source, stop, timeoutMs }) =>
       new Promise<{ armed?: boolean; error?: string }>((resolve) => {
         const { Worker } = process.getBuiltinModule('node:worker_threads')
         const worker = new Worker(source, { eval: true, workerData: stop })
-        worker.once('message', resolve)
-        worker.once('error', (error) => resolve({ error: String(error) }))
+        let phase = 'started'
+        // a worker that stalls fails the case by name instead of holding it to its timeout
+        const deadline = setTimeout(
+          () => resolve({ error: `no answer within ${timeoutMs} ms, last at: ${phase}` }),
+          timeoutMs
+        )
+        worker.on('message', (message: { armed?: boolean; error?: string; phase?: string }) => {
+          if (message.phase !== undefined) {
+            phase = message.phase
+            return
+          }
+          clearTimeout(deadline)
+          resolve(message)
+        })
+        worker.once('error', (error) => {
+          clearTimeout(deadline)
+          resolve({ error: String(error) })
+        })
       }),
-    { source: WORKER_SOURCE, stop }
+    { source: WORKER_SOURCE, stop, timeoutMs: 120_000 }
   )
   if (!outcome.armed) {
     throw new Error(`could not arm the stop point: ${outcome.error ?? 'no answer'}`)

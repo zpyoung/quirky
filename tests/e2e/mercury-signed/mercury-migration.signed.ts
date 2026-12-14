@@ -61,8 +61,11 @@ async function migrateAndRollBack(
   }
   await capture(page, testInfo, `mercury-signed-${scenario}-review`)
   await review.getByRole('button', { name: 'Move 1 to Mercury' }).click()
+  // only the avatar moves; a kept bot stays on Claude, so the move is partial
   await expect(migration.getByTestId('mercury-migration-state')).toContainText(
-    'The avatar and bots run on Mercury.',
+    keptBots.length === 0
+      ? 'The avatar and bots run on Mercury.'
+      : `1 of ${1 + keptBots.length} run on Mercury.`,
     { timeout: 60_000 }
   )
   await expect(engine).toContainText('Mercury')

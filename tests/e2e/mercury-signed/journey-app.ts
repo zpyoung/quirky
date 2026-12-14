@@ -158,16 +158,12 @@ export async function onboardRepo(page: Page, repoPath: string): Promise<string>
 }
 
 /**
- * Installs the pinned release, turns the avatar on, moves it to Mercury through the preview dialog,
- * stores the fixture key and accepts API charges, then waits for the profile to report Ready.
+ * Installs the pinned release, moves the avatar to Mercury through the preview dialog, stores the
+ * fixture key and accepts API charges until the profile reports Ready, then turns the avatar on.
+ * It is turned on last because the runner has no Claude, so it can only start on Mercury.
  */
 export async function putAvatarOnMercury(page: Page): Promise<Locator> {
   await openAvatarSettings(page)
-  const enabled = page.locator('#avatar-enabled')
-  if (!(await enabled.isChecked())) {
-    await enabled.click()
-    await expect(enabled).toBeChecked({ timeout: 15_000 })
-  }
   await requireMercuryChoice(page)
   const engine = page.locator('#avatar-engine')
   await engine.click()
@@ -179,6 +175,12 @@ export async function putAvatarOnMercury(page: Page): Promise<Locator> {
   await expect(engine).toContainText('Mercury', { timeout: 15_000 })
   const profile = page.getByTestId('mercury-profile-avatar')
   await connectProfile(profile)
+  const enabled = page.locator('#avatar-enabled')
+  if (!(await enabled.isChecked())) {
+    await expect(enabled).toBeEnabled({ timeout: 15_000 })
+    await enabled.click()
+    await expect(enabled).toBeChecked({ timeout: 30_000 })
+  }
   return profile
 }
 
