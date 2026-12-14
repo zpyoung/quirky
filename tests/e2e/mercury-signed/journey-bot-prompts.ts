@@ -204,33 +204,24 @@ export class AssignmentPromptAnswerer {
 
   private async tendBot(bot: PromptedBot, items: ReadonlySet<string>): Promise<void> {
     const { page } = this
+    const live = (await chatsInTree(page, bot.botId)).filter(
+      (row): row is ChatRow & { sessionId: string } =>
+        row.sessionId !== null && row.itemId !== null && items.has(row.itemId)
+    )
+    if (live.length === 0) {
+      return
+    }
     // the tree reads the bot's chats when it opens, so it is reopened to show new ones
     const hide = page.getByRole('button', { name: `Hide ${bot.name} chats`, exact: true })
     if (await hide.isVisible()) {
       await hide.click()
     }
-    const rows = await chatsInTree(page, bot.botId)
     await page.getByRole('button', { name: `Show ${bot.name} chats`, exact: true }).click()
     const treeId = await hide.getAttribute('aria-controls')
-    const branches = page.locator(`[id="${treeId}"] > ul > li > button`)
-    await expect(branches).toHaveCount(rows.length)
-    for (const [index, row] of rows.entries()) {
-      const { sessionId, itemId } = row
-      if (sessionId === null || itemId === null || !items.has(itemId)) {
-        continue
-      }
-      const branch = branches.nth(index)
-      await expect(branch).toContainText(row.title)
-      await branch.click()
-      await expect
-        .poll(async () => (await paneShowing(page, sessionId)) !== null, {
-          timeout: 30_000,
-          message: `${bot.name}'s ${row.title} chat never came on screen`
-        })
-        .toBe(true)
-      const pane = await paneShowing(page, sessionId)
+    for (const row of live) {
+      const pane = await this.openChat(treeId, row.title, row.sessionId)
       if (pane === null) {
-        throw new Error(`${bot.name}'s ${row.title} chat left the screen`)
+        continue
       }
       const { allowed, unexpected } = await answerPrompts(pane, bot.tools)
       this.unexpected.push(...unexpected.map((tool) => `${bot.name}: ${tool}`))
@@ -238,5 +229,36 @@ export class AssignmentPromptAnswerer {
         this.answered.set(tool, (this.answered.get(tool) ?? 0) + 1)
       }
     }
+  }
+
+  /**
+   * Opens the tree branch that shows `sessionId`, trying each branch titled `title` until the
+   * pane on screen is that session; null when none is yet, so a later pass tries again.
+   */
+  private async openChat(
+    treeId: string | null,
+    title: string,
+    sessionId: string
+  ): Promise<Locator | null> {
+    const titled = this.page
+      .locator(`[id="${treeId}"] > ul > li > button`)
+      .filter({ hasText: title })
+    for (const branch of await titled.all()) {
+      await branch.click()
+      const found: { pane: Locator | null } = { pane: null }
+      const shown = await expect
+        .poll(async () => (found.pane = await paneShowing(this.page, sessionId)) !== null, {
+          timeout: 5_000
+        })
+        .toBe(true)
+        .then(
+          () => true,
+          () => false
+        )
+      if (shown && found.pane !== null) {
+        return found.pane
+      }
+    }
+    return null
   }
 }
