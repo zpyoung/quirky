@@ -1,8 +1,30 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { runProcess } from '@quirky/process-host'
 
 // Match only the removed host contracts. Third-party issue trackers and the
 // native tracker still in use during the staged migration have separate APIs.
 const retired = String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots`
+// Forbid two owners at distribution. Once the native store is removed,
+// keep checking even in builds which remove every plugin and catalog entry.
+const projects = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
+const checkTracker =
+  projects.includes('issues') ||
+  !existsSync('src/main/issues/issue-store.ts') ||
+  process.argv.includes('--without-native-issues')
+const nativeTracker = [
+  'issues[.]db|issues:changed|issues[.]v1|issues[.]workflows[.]',
+  `["']issues[.](list|get|create|update|comment|relate|link|startWork|reserveStart|releaseStart|claim|triage|triageSeen|undo|summary)["']`,
+  `["']issues[.](decisions|settings|labels|views)[.]`,
+  'ISSUES_RPC_METHOD|ISSUE_WORKFLOWS_RPC_METHOD|ISSUES_RUNTIME_CAPABILITY',
+  '(^|[^[:alnum:]_])(IssuesService|IssueStoreSchema|IssuesPanel|SaveDecisionSheet|MobileNativeChatSaveDecisionSheet|convertLedgers|translateLedgerRequest)([^[:alnum:]_]|$)',
+  'issue_work_reservations|workflow_change_log|quirky issue (list|show|create|workflow|claim|triage)'
+].join('|')
+const nativeFiles = [
+  /^src\/(main|shared)\/issues\//,
+  /^src\/renderer\/src\/components\/issues\//,
+  /^src\/cli\/(handlers|specs)\/issue[-.]/,
+  /^src\/(preload\/api|shared\/rpc-contract|main\/runtime\/rpc\/methods|renderer\/src\/store\/slices)\/(issues|issue-workflows)[-.]/
+]
 const scope = [
   '.',
   ':(exclude)plugins/brainstorm/**',
@@ -22,10 +44,12 @@ if (process.argv.includes('--built')) {
       'brainstorm',
       '-e',
       retired,
+      ...(checkTracker ? ['-e', nativeTracker] : []),
       '--',
       'out/cli',
       'out/main',
       'out/plugins',
+      ...(checkTracker ? ['out/shared', 'out/packages'] : []),
       'out/renderer',
       'out/web',
       'out/mobile-web'
@@ -39,6 +63,9 @@ if (process.argv.includes('--built')) {
 }
 for (const args of [
   ['ls-files', '-z', '--', ...scope],
+  ...(checkTracker
+    ? [['grep', '-IlzE', '-e', nativeTracker, '--', 'src', 'mobile/src', 'resources']]
+    : []),
   ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope],
   ['grep', '-IilzE', '-e', retired, '--', 'src', 'examples/plugins'],
   // Plugin skills are discovered from the active version with its tool schemas.
@@ -57,7 +84,14 @@ for (const args of [
     throw new Error(result.stderr || 'Could not inspect tracked sources')
   }
   const names = result.stdout.split('\0').filter(Boolean)
-  const leaks = args[0] === 'grep' ? names : names.filter((path) => /brainstorm/i.test(path))
+  const leaks =
+    args[0] === 'grep'
+      ? names
+      : names.filter(
+          (path) =>
+            /brainstorm/i.test(path) ||
+            (checkTracker && nativeFiles.some((pattern) => pattern.test(path)))
+        )
   if (leaks.length) {
     throw new Error(`Native feature dependency in ${leaks.join(', ')}`)
   }

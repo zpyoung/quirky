@@ -15,6 +15,7 @@ on:
       - 'resources/**'
       - 'tests/**'
       - 'config/plugin-projects.json'
+      - 'config/scripts/check-workflow-extraction.mjs'
       - 'config/scripts/build-bundled-plugins.mjs'
   workflow_dispatch:
 permissions:
