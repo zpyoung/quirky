@@ -466,7 +466,13 @@ describe('prompt refresh after an owner change', () => {
     actor: 'quirky-host',
     role: 'avatar',
     tools: [
-      { name: 'quirky_bot_get', source: 'mcp:profile', schemaDigest: `sha256:${'a'.repeat(64)}` }
+      {
+        name: 'quirky_bot_get',
+        source: 'mcp:profile',
+        schemaDigest: `sha256:${'a'.repeat(64)}`,
+        // the fake owner's inventory offers no tools, so this grant must not be required
+        required: false
+      }
     ]
   }
   const finishing = (fake: FakeMercuryNativeGateway) => {
