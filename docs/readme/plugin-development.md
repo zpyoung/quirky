@@ -316,8 +316,28 @@ Persist an operation ID first and query the outcome before retrying a write.
 For delayed approval, store the host-supplied `authority` with the original subject, project,
 operation, payload, revision and expiry. Declare `requests:verify` and call
 `ctx.requests.verify({consumer,projectKey,name,version,authority})` before committing. Reject
-changes to either grant or code identity. A provider handler cannot forward a request to a
-third plugin. Do all external calls outside private storage transactions.
+changes to either grant or code identity. Do all external calls outside private storage transactions.
+
+A provider handler cannot send another request by default. A consumer that needs a specific
+provider dependency declares `requests.dependencies@1` in `requires` and lists the exact routes
+on the originating request. For example, a notebook can let its index append an archive entry
+during `record` with this entry in `contributes.requests`.
+
+```json
+{
+  "pluginKey": "lab.index",
+  "name": "record",
+  "version": 1,
+  "dependencies": [{ "pluginKey": "lab.archive", "name": "append", "version": 1 }]
+}
+```
+
+The index must separately declare `requests:send` and the archive request. The archive must
+list `lab.index` as a consumer. It sees the index as the caller. All three need approval for
+the same project. The host checks the live parent commands and grants before dispatch and
+again before returning a result. Only one additional hop is allowed. Read-only commands,
+cycles, calls to other projects and undeclared routes remain blocked. A changed dependency
+list changes the consent fingerprint.
 
 ### Contributing project tools
 

@@ -360,7 +360,11 @@ function startWork({ call, perform, project, render, id }, issue) {
                         await render('Detail', id)
                       } else {
                         body.replaceChildren(
-                          note(outcome.reason ?? words(outcome.status)),
+                          note(
+                            Object.hasOwn(reasons, outcome.reason)
+                              ? reasons[outcome.reason]
+                              : (outcome.reason ?? words(outcome.status))
+                          ),
                           ...(outcome.status === 'uncertain'
                             ? [note(t('Open Reviews to check for an uncertain outcome.'))]
                             : [])
