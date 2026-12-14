@@ -9,7 +9,6 @@ import { upsertLink } from './issues-relations'
 import type { ProjectCatalog } from './projects'
 import { resolveProjectKey } from './issue-project-resolution'
 
-const provider = z.enum(['quirky.workstreams', 'quirky.pipelines'])
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
 const definition = z.strictObject({ id: token, revision, digest: hash })
 const base = {
