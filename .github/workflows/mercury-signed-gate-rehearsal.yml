@@ -5,7 +5,7 @@ name: Mercury signed gate rehearsal
 # skips only the approval and push checks, writes no outputs and starts no signed lane.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'src/main/mercury/mercury-qualified-release.ts'
       - 'src/main/mercury/mercury-rollout-approval.ts'
