@@ -89,3 +89,15 @@ export async function readScopedAgentUsageSession(
     coverage
   })
 }
+
+export function dispatchScopedAgentUsage(
+  plugin: ValidDiscoveredPlugin,
+  method: 'agentUsage.changes' | 'agentUsage.session',
+  input: unknown,
+  port: AgentUsagePort | undefined,
+  check: () => void
+) {
+  return method === 'agentUsage.changes'
+    ? readScopedAgentUsageChanges(plugin, input, port, check)
+    : readScopedAgentUsageSession(plugin, input, port, check)
+}

@@ -1,11 +1,6 @@
+import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
 import {
-  readScopedAgentUsageChanges,
-  readScopedAgentUsageSession,
-  type AgentUsagePort
-} from './plugin-agent-usage'
-import {
-  readScopedExecutionState,
-  runScopedExecutionSnapshot,
+  dispatchScopedExecutionSnapshot,
   type ExecutionSnapshotsPort
 } from './plugin-execution-snapshots'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
@@ -300,16 +295,10 @@ export class PluginWorkflows {
         case 'projectAlerts.send':
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
         case 'executionSnapshots.readState':
-          return readScopedExecutionState(
-            active.plugin,
-            input,
-            this.catalog,
-            this.executionSnapshots,
-            check
-          )
         case 'executionSnapshots.run':
-          return runScopedExecutionSnapshot(
+          return dispatchScopedExecutionSnapshot(
             active.plugin,
+            method,
             input,
             this.catalog,
             this.executionSnapshots,
@@ -317,9 +306,8 @@ export class PluginWorkflows {
             active.abort.signal
           )
         case 'agentUsage.changes':
-          return readScopedAgentUsageChanges(active.plugin, input, this.agentUsage, check)
         case 'agentUsage.session':
-          return readScopedAgentUsageSession(active.plugin, input, this.agentUsage, check)
+          return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)
         case 'repositoryReviews.inspect':
           return inspectScopedRepository(plugin, input, this.catalog, this.inspectRepository, check)
         case 'projects.catalog': {
@@ -485,26 +473,29 @@ export function bindWorkflows(
   approved: (plugin: ValidDiscoveredPlugin) => boolean,
   ensure: PluginWorkerController['ensure']
 ) {
+  const isLive = (plugin: ValidDiscoveredPlugin) =>
+    find(plugin.pluginKey)?.generation === plugin.generation && approved(plugin)
+  const deliver = async (key: string, event: Completion) => {
+    const current = find(key)
+    if (!current || !approved(current)) {
+      throw new Error('stale_generation')
+    }
+    const handle = await ensure(current)
+    if (!isLive(current)) {
+      throw new Error('stale_generation')
+    }
+    await new Promise<void>((resolve, reject) =>
+      handle.deliverEvent('agent.session.completed', event, (ok) =>
+        ok ? resolve() : reject(new Error('delivery_failed'))
+      )
+    )
+  }
   return new PluginWorkflows(
     options.profileDirectory ?? options.userDataPath,
     options.workflows,
     dispatch,
-    (plugin) => find(plugin.pluginKey)?.generation === plugin.generation && approved(plugin),
-    async (key, event) => {
-      const current = find(key)
-      if (!current || !approved(current)) {
-        throw new Error('stale_generation')
-      }
-      const handle = await ensure(current)
-      if (find(key)?.generation !== current.generation || !approved(current)) {
-        throw new Error('stale_generation')
-      }
-      await new Promise<void>((resolve, reject) => {
-        handle.deliverEvent('agent.session.completed', event, (success) =>
-          success ? resolve() : reject(new Error('delivery_failed'))
-        )
-      })
-    },
+    isLive,
+    deliver,
     options.projectCatalog,
     ensure,
     options.subscribeToPullRequests,
