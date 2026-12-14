@@ -532,6 +532,37 @@ steps:
   assert.deepEqual(notices[0].lease, lease)
   assert.deepEqual(notices[0].to, ['desktop', 'mobile'])
   assert.match(notices[0].operationId, /^[0-9a-f]{64}$/)
+  const editRule = (input, from = { ...agent, requests: disabled.requests }) =>
+    tools(
+      { method: 'call', name: 'workflow_save', input: { workflow: 'annotate', ...input } },
+      from
+    )
+  const changes = { yaml: yaml.replace('both tabs', 'three tabs'), ifRevision: 1 }
+  await assert.rejects(editRule(changes, phone), /scope_denied/)
+  await assert.rejects(editRule(changes, context), /scope_denied/)
+  await assert.rejects(
+    tools({ method: 'call', name: 'workflow_review', input: {} }),
+    /scope_denied/
+  )
+  assert.equal((await editRule({ yaml })).code, 'invalid_argument')
+  assert.equal((await editRule({ ...changes, target })).code, 'invalid_argument')
+  const firstEdit = await editRule(changes)
+  assert.equal(firstEdit.value.proposedRev, 2)
+  assert.equal((await editRule(changes)).code, 'conflict')
+  const replacement = yaml.replace('both tabs', 'all tabs')
+  const secondEdit = await editRule({ yaml: replacement, ifRevision: 2 })
+  assert.equal(secondEdit.value.proposedRev, 3)
+  assert.equal(secondEdit.value.workflow.yaml, yaml)
+  assert.equal(secondEdit.value.workflow.proposed.yaml, replacement)
+  assert.equal(secondEdit.value.workflow.proposed.author.kind, 'unknown-agent')
+  const accepted = await invoke('workflow.review', disabled, {
+    target,
+    workflow: 'annotate',
+    rev: 3,
+    decision: 'accept',
+    contentHash: secondEdit.value.workflow.proposed.contentHash
+  })
+  assert.equal(accepted.value.workflow.yaml, replacement)
   const worktreeId = 'repo::/sibling'
   const source = {
     workspace: `worktree:${worktreeId}`,
