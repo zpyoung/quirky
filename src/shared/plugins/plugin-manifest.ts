@@ -26,7 +26,10 @@ import {
   pluginIdSchema,
   pluginRelativePathSchema
 } from './plugin-manifest-fields'
-import { validatePluginManifestContributions } from './plugin-manifest-contribution-validation'
+import {
+  validateApi2HostContracts,
+  validatePluginManifestContributions
+} from './plugin-manifest-contribution-validation'
 import { serviceContributionSchema } from './plugin-service-manifest'
 
 /**
@@ -385,21 +388,6 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   ) {
     reject('Project alerts and bot items require an authenticated job and project access')
   }
-  for (const [contract, cap] of [
-    ['executionSnapshots', 'executionSnapshots:run'],
-    ['agentUsage', 'agentUsage:read']
-  ] as const) {
-    if (
-      (has(cap) || manifest.requires?.[contract]) &&
-      (!has(cap) ||
-        manifest.requires?.[contract] !== 1 ||
-        !has('projects:read') ||
-        manifest.requires?.projects !== 1 ||
-        manifest.requires?.invocation !== 1)
-    ) {
-      reject(`${contract} requires ${contract}@1, projects@1, invocation@1 and grants`)
-    }
-  }
   if (manifest.profileSetup && (!has('profile:own') || manifest.main === manifest.profileSetup)) {
     reject('A separate setup entry requires private profile storage')
   }
@@ -492,32 +480,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject('Panel badges require an internal project command')
     }
   }
-  const allowed = new Set<string>()
-  for (const { id, access } of panelCommands ?? []) {
-    if (
-      (access === 'project' || access === 'projects') &&
-      (manifest.requires?.['panels.project'] !== 1 ||
-        manifest.requires.projects !== 1 ||
-        manifest.requires.invocation !== 1 ||
-        manifest.requires.commands !== 1 ||
-        !has('projects:read') ||
-        exportsList?.some((e) => e.command === id) ||
-        manifest.contributes.slots?.some((slot) => slot.command === id))
-    ) {
-      reject('Project panels require authenticated project commands')
-    }
-    if (
-      access === 'preferences' &&
-      !has('storage') &&
-      !(has('profile:own') && manifest.requires?.invocation === 1)
-    ) {
-      reject('Preferences require plugin storage')
-    }
-    if (!has('panel:invoke') || allowed.has(id) || !commands.some((c) => c.id === id)) {
-      reject(`invalid panel command: ${id}`)
-    }
-    allowed.add(id)
-  }
+  validateApi2HostContracts(manifest, has, reject)
 })
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>
