@@ -23,7 +23,7 @@ export function referenceOf({ uid, id, revision, projectKey }: IssueRecord) {
 // Install after publication so historical activity can never enter the change stream.
 export function installExchange(db: DatabaseSync) {
   if (
-    db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='workflow_alerts'").get()
+    db.prepare("SELECT 1 FROM sqlite_schema WHERE type='index' AND name='notice_history'").get()
   ) {
     return
   }
@@ -33,6 +33,9 @@ export function installExchange(db: DatabaseSync) {
    project_key TEXT NOT NULL,id TEXT NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL,created INTEGER NOT NULL,
    PRIMARY KEY(project_key,id)
  ) STRICT;
+ CREATE INDEX IF NOT EXISTS run_history ON workflow_runs(project_key,created_at);
+ CREATE INDEX IF NOT EXISTS event_history ON workflow_events(project_key,id);
+ CREATE INDEX IF NOT EXISTS notice_history ON workflow_notices(project_key,created,id);
  CREATE TABLE IF NOT EXISTS workflow_alerts (
    project_key TEXT NOT NULL, id TEXT NOT NULL, subject TEXT, due INTEGER NOT NULL,
    PRIMARY KEY(project_key,id)

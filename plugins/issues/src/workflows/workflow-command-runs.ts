@@ -46,21 +46,19 @@ export const runCommands = [
         params.issue === undefined
           ? undefined
           : findSubjectUid(db, params.issue, projectKeys, 'issue')
-      const scope = {
-        projectKeys,
-        ...(workflowUid === undefined ? {} : { workflowUid }),
-        ...(issueUid === undefined ? {} : { issueUid }),
-        ...(params.limit === undefined ? {} : { limit: params.limit })
-      }
+      const limit = params.limit ?? 200
+      const scope = { projectKeys, workflowUid, issueUid, limit: limit + 1 }
+      const runs = host.engine.listRuns({
+        ...scope,
+        states: params.states,
+        beforeRunId: params.beforeRunId
+      })
+      const recent = recentWorkflowEvents(db, { ...scope, beforeEventId: params.beforeEventId })
       return {
-        runs: host.engine.listRuns({
-          ...scope,
-          ...(params.states === undefined ? {} : { states: params.states })
-        }),
-        recent: recentWorkflowEvents(db, {
-          ...scope,
-          ...(params.beforeEventId === undefined ? {} : { beforeEventId: params.beforeEventId })
-        })
+        runs: runs.slice(0, limit),
+        recent: recent.slice(0, limit),
+        beforeRunId: runs.length > limit ? runs[limit - 1].id : null,
+        beforeEventId: recent.length > limit ? recent[limit - 1].id : null
       }
     }
   }),

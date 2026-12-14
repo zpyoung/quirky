@@ -40,10 +40,18 @@ export function inbox(db: DatabaseSync, projectKey: string, input: unknown) {
   return { items: rows.slice(0, 40), before: rows.length > 40 ? rows[39].number : null }
 }
 
-export function notices(db: DatabaseSync, key: string) {
-  return db
+export function notices(db: DatabaseSync, key: string, input: unknown) {
+  const { before } = z
+    .strictObject({ projectKey: z.literal(key), before: z.string().min(1).optional() })
+    .parse(input)
+  const rows = db
     .prepare(
-      'SELECT kind,payload,created FROM workflow_notices WHERE project_key=? ORDER BY created DESC LIMIT 30'
+      `SELECT id,kind,payload,created FROM workflow_notices
+       WHERE project_key=? AND (? IS NULL OR (created,id)<(
+         SELECT created,id FROM workflow_notices WHERE project_key=? AND id=?
+       ))
+       ORDER BY created DESC,id DESC LIMIT 31`
     )
-    .all(key)
+    .all(key, before ?? null, key, before ?? null)
+  return { items: rows.slice(0, 30), before: rows.length > 30 ? rows[29].id : null }
 }

@@ -128,6 +128,7 @@ export const IssueWorkflowRunsListParamsSchema = z.object({
   workflow: WorkflowSlug.optional(),
   issue: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(MAX_RUNS_LIMIT).optional(),
+  beforeRunId: RunId.optional(),
   beforeEventId: z.number().int().optional()
 })
 export type IssueWorkflowRunsListParams = z.infer<typeof IssueWorkflowRunsListParamsSchema>
