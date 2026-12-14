@@ -1,0 +1,263 @@
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { domainSchema, workflowSchema } from '../src/schema.mjs'
+
+const kinds = ['bug', 'task', 'test_gap', 'idea']
+const statuses = ['triage', 'backlog', 'todo', 'in_progress', 'done', 'canceled']
+const priorities = ['urgent', 'high', 'medium', 'low', 'none']
+const filters = {
+  kind: kinds,
+  status: statuses,
+  priority: priorities,
+  label: null,
+  filedBy: ['human', 'agent']
+}
+
+function validFilter(filter) {
+  if (!filter || typeof filter !== 'object' || Array.isArray(filter)) return false
+  return Object.entries(filter).every(([key, value]) => {
+    if (key === 'readyOnly') return typeof value === 'boolean'
+    if (key === 'text' || key === 'worktreeId') return typeof value === 'string'
+    return (
+      Object.hasOwn(filters, key) &&
+      Array.isArray(value) &&
+      value.every(
+        (item) => typeof item === 'string' && (!filters[key] || filters[key].includes(item))
+      )
+    )
+  })
+}
+
+function validJson(key, raw) {
+  const value = JSON.parse(raw)
+  switch (key) {
+    case 'source_repo_ids_json':
+    case 'related_issue_uids_json':
+      return Array.isArray(value) && value.every((id) => typeof id === 'string' && id.length > 0)
+    case 'filter_json':
+      return validFilter(value)
+    case 'filed_by_json':
+    case 'worked_by_json':
+    case 'actor_json':
+      return (
+        value?.kind === 'human' ||
+        value?.kind === 'unknown-agent' ||
+        (value?.kind === 'agent' &&
+          typeof value.tool === 'string' &&
+          !!value.session &&
+          typeof value.session === 'object')
+      )
+    case 'location_json':
+      return (
+        typeof value?.path === 'string' &&
+        (value.line === undefined || Number.isSafeInteger(value.line))
+      )
+    case 'work_json':
+      return ['worktree', 'pr', 'session'].includes(value?.kind)
+    default:
+      return true
+  }
+}
+
+function checkRow(table, columns, row) {
+  for (const { name, type, pk, notnull } of columns) {
+    const value = row[name]
+    if (value === null && !pk && !notnull) continue
+    if (
+      type === 'INTEGER'
+        ? !Number.isSafeInteger(value)
+        : typeof value !== 'string' || value.includes('\0')
+    )
+      throw new Error('Invalid field in ' + table)
+    if (pk && value === '') throw new Error('Empty identity')
+    if (
+      (name.endsWith('_at') || name === 'at' || name === 'wait_until') &&
+      (value < 0 || value > 8640000000000000)
+    )
+      throw new Error('Invalid timestamp')
+    if (name.endsWith('_json') && !validJson(name, value))
+      throw new Error('Invalid JSON field in ' + table)
+  }
+  if (
+    table === 'projects' &&
+    (!/^[A-Z][A-Z0-9]{1,5}$/.test(row.prefix) ||
+      row.prefix === 'BUG' ||
+      !/^(project|folder):.+/.test(row.project_key) ||
+      row.next_issue_seq < 1 ||
+      row.next_decision_seq < 1)
+  )
+    throw new Error('Invalid project')
+  if (
+    (table === 'issues' || table === 'decisions') &&
+    (row.number < 1 || row.number >= Number.MAX_SAFE_INTEGER || row.revision < 1)
+  )
+    throw new Error('Invalid subject')
+  if (
+    table === 'issues' &&
+    (!kinds.includes(row.kind) ||
+      !statuses.includes(row.status) ||
+      !priorities.includes(row.priority) ||
+      (row.cancel_reason !== null &&
+        !['wont_do', 'duplicate', 'already_fixed', 'cannot_reproduce'].includes(row.cancel_reason)))
+  )
+    throw new Error('Invalid issue')
+  if (
+    table === 'decisions' &&
+    !['proposed', 'accepted', 'rejected', 'superseded'].includes(row.status)
+  )
+    throw new Error('Invalid decision')
+  if (table === 'relations' && !['blocks', 'related', 'duplicate_of'].includes(row.kind))
+    throw new Error('Invalid relation')
+}
+
+function listTables(db) {
+  return db
+    .prepare(
+      "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    )
+    .all()
+    .map((row) => row.name)
+}
+
+function layout(db, table) {
+  return db.prepare('SELECT * FROM pragma_table_xinfo(?)').all(table)
+}
+
+export function inspectSchema(db) {
+  if (
+    db
+      .prepare(
+        "SELECT 1 FROM sqlite_schema WHERE type IN ('trigger','view') OR sql LIKE 'CREATE VIRTUAL%'"
+      )
+      .get() ||
+    db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
+  )
+    throw new Error('Unsafe or corrupt database')
+  const expected = new DatabaseSync(':memory:')
+  try {
+    expected.exec(domainSchema + workflowSchema)
+    const tables = listTables(expected)
+    if (JSON.stringify(tables) !== JSON.stringify(listTables(db)))
+      throw new Error('Unexpected source tables')
+    for (const table of tables) {
+      if (JSON.stringify(layout(expected, table)) !== JSON.stringify(layout(db, table)))
+        throw new Error('Unexpected columns in ' + table)
+    }
+    // Schema creation order places all project and subject identities before the dependent edges.
+    return expected
+      .prepare(
+        "SELECT name FROM sqlite_schema WHERE type='table' AND name <> 'sqlite_sequence' ORDER BY rowid"
+      )
+      .all()
+      .map((row) => row.name)
+  } finally {
+    expected.close()
+  }
+}
+
+const byIssue = (uid) => '(SELECT project_key FROM issues WHERE uid=t.' + uid + ')'
+const bySubject =
+  'coalesce(' +
+  byIssue('subject_uid') +
+  ', (SELECT project_key FROM decisions WHERE uid=t.subject_uid))'
+const byRun = '(SELECT project_key FROM workflow_runs WHERE id=t.run_id)'
+const partitions = {
+  meta: "''",
+  issue_labels: byIssue('issue_uid'),
+  relations: byIssue('from_uid'),
+  links: byIssue('issue_uid'),
+  activity: bySubject,
+  ledger_conversions: bySubject,
+  workflow_revisions: '(SELECT project_key FROM workflows WHERE uid=t.workflow_uid)',
+  workflow_run_holds: byRun,
+  workflow_offers: byRun,
+  issue_work_reservations: byIssue('issue_uid'),
+  workflow_steps: byRun,
+  workflow_step_attempts: byRun,
+  workflow_branch_guards: byRun,
+  workflow_time_crossings: byIssue('issue_uid'),
+  workflow_pipeline_snapshots: "''"
+}
+
+export function reconcile(db, tables, validate) {
+  const checksums = {}
+  const counts = {}
+  for (const table of tables) {
+    const columns = layout(db, table)
+    const groups = new Map()
+    const scope = partitions[table] ?? 't.project_key'
+    const query = db.prepare(
+      `SELECT ${scope} AS scope, t.rowid AS ordinal, t.* FROM ${table} t ORDER BY t.rowid`
+    )
+    counts[table] = 0
+    for (const row of query.iterate()) {
+      if (row.scope === null) throw new Error('Orphan in ' + table)
+      if (validate) checkRow(table, columns, row)
+      const key = row.scope
+      let group = groups.get(key)
+      if (!group) {
+        group = { count: 0, hash: createHash('sha256') }
+        groups.set(key, group)
+      }
+      group.hash.update(JSON.stringify(Object.values(row)) + '\n')
+      group.count++
+      counts[table]++
+    }
+    checksums[table] = Array.from(groups, ([key, group]) => [
+      key,
+      group.count,
+      group.hash.digest('hex')
+    ])
+  }
+  return { counts, checksums }
+}
+
+const brokenReferences = [
+  'SELECT 1 FROM projects JOIN project_key_aliases ON old_key=projects.project_key',
+  'SELECT 1 FROM issues JOIN decisions USING(uid)',
+  'SELECT 1 FROM aliases GROUP BY project_key,alias COLLATE NOCASE HAVING count(distinct subject_uid)>1',
+  `SELECT 1 FROM aliases a LEFT JOIN subjects s ON a.subject_uid=s.uid AND a.project_key=s.project_key
+    WHERE s.uid IS NULL OR EXISTS (SELECT 1 FROM subjects b WHERE b.project_key=a.project_key AND b.ref=a.alias COLLATE NOCASE AND b.uid<>s.uid)`,
+  'SELECT 1 FROM decisions d LEFT JOIN decisions s ON s.uid=d.superseded_by_uid AND s.project_key=d.project_key WHERE d.superseded_by_uid IS NOT NULL AND (s.uid IS NULL OR s.uid=d.uid)',
+  'SELECT 1 FROM decisions d,json_each(d.related_issue_uids_json) j LEFT JOIN issues i ON i.uid=j.value AND i.project_key=d.project_key WHERE i.uid IS NULL',
+  'SELECT 1 FROM issue_labels a JOIN issues i ON i.uid=a.issue_uid LEFT JOIN labels l USING(project_key,name_lower) WHERE l.name IS NULL',
+  'SELECT 1 FROM relations r JOIN issues i ON i.uid=r.from_uid LEFT JOIN issues j ON j.uid=r.to_uid AND j.project_key=i.project_key WHERE j.uid IS NULL OR i.uid=j.uid',
+  'SELECT 1 FROM workflows w LEFT JOIN workflow_revisions v ON v.workflow_uid=w.uid AND v.rev=w.live_rev WHERE w.live_rev IS NOT NULL AND v.rev IS NULL',
+  `SELECT 1 FROM workflow_runs r LEFT JOIN workflows w ON w.uid=r.workflow_uid AND w.project_key=r.project_key
+    LEFT JOIN workflow_revisions v ON v.workflow_uid=w.uid AND v.rev=r.workflow_rev
+    LEFT JOIN issues i ON i.uid=r.issue_uid AND i.project_key=r.project_key WHERE i.uid IS NULL OR v.rev IS NULL`,
+  'SELECT 1 FROM workflow_steps s LEFT JOIN workflow_offers o ON s.offer_id=o.id AND s.run_id=o.run_id AND s.step_id=o.step_id WHERE s.offer_id IS NOT NULL AND o.id IS NULL',
+  'SELECT 1 FROM workflow_time_crossings t JOIN issues i ON i.uid=t.issue_uid LEFT JOIN workflows w ON w.uid=t.workflow_uid AND w.project_key=i.project_key WHERE w.uid IS NULL',
+  "SELECT 1 FROM issue_work_reservations r LEFT JOIN workflow_runs w ON w.id=r.holder_ref AND w.issue_uid=r.issue_uid WHERE r.holder='workflow' AND w.id IS NULL",
+  `SELECT 1 FROM workflow_events e LEFT JOIN issues i ON i.uid=e.issue_uid AND i.project_key=e.project_key
+    LEFT JOIN workflow_runs r ON r.id=e.run_id AND r.project_key=e.project_key
+    LEFT JOIN workflows w ON w.uid=e.workflow_uid AND w.project_key=e.project_key
+    WHERE (e.issue_uid IS NOT NULL AND i.uid IS NULL) OR (e.run_id IS NOT NULL AND r.id IS NULL) OR (e.workflow_uid IS NOT NULL AND w.uid IS NULL)`,
+  `SELECT 1 FROM workflow_change_log c LEFT JOIN project_key_aliases a ON c.project_key=a.old_key
+    LEFT JOIN issues i ON i.uid=c.issue_uid AND i.project_key=coalesce(a.project_key,c.project_key) WHERE i.uid IS NULL`
+]
+
+export function checkReferences(db, tables) {
+  const revision = db.prepare("SELECT value FROM meta WHERE key='revision'").get()?.value
+  if (!/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)))
+    throw new Error('Invalid revision')
+  for (const table of tables) {
+    if (partitions[table] || table === 'workflow_change_log') continue
+    if (
+      db
+        .prepare(
+          `SELECT 1 FROM ${table} t LEFT JOIN projects p ON t.project_key=p.project_key WHERE p.project_key IS NULL LIMIT 1`
+        )
+        .get()
+    )
+      throw new Error('Unknown project in ' + table)
+  }
+  db.exec(`CREATE TEMP TABLE subjects AS
+     SELECT uid,project_key,prefix||'-'||number AS ref FROM issues JOIN projects USING(project_key)
+     UNION ALL SELECT uid,project_key,prefix||'-D'||number FROM decisions JOIN projects USING(project_key);
+    CREATE INDEX temp.subject_uid ON subjects(uid);
+    CREATE INDEX temp.subject_ref ON subjects(project_key,ref COLLATE NOCASE);`)
+  for (const query of brokenReferences) {
+    if (db.prepare(query + ' LIMIT 1').get()) throw new Error('Unresolved reference or collision')
+  }
+}
