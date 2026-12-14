@@ -3,7 +3,6 @@ import {
   type PluginCapabilityKind
 } from '../../shared/plugins/plugin-capabilities'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
-import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import {
   PLUGIN_COMMAND_EXTENSION_POINT,
   type PluginExtensionRegistry
@@ -14,6 +13,7 @@ import type { PluginContentVerifier } from './plugin-content-integrity'
 import {
   PluginWorkerManager,
   type PluginWorkerFactory,
+  type PluginWorkerManagerOptions,
   type PluginWorkerSpawnSpec
 } from './plugin-worker-manager'
 import { buildPluginWorkerSpawnSpec, pluginWorkerSpawnSpecsEqual } from './plugin-worker-spawn-spec'
@@ -30,11 +30,7 @@ export type PluginWorkerControllerOptions = {
   capabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
   isCurrentApproved: (plugin: ValidDiscoveredPlugin) => boolean
   invokeCommand: (pluginKey: string, commandId: string, args: unknown) => Promise<unknown>
-  executeHostCall: (
-    pluginKey: string,
-    method: string,
-    params: unknown
-  ) => Promise<PluginPanelActionOutcome>
+  executeHostCall: PluginWorkerManagerOptions['executeHostCall']
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onStateChanged: (pluginKey: string) => void
   onWorkerGone: (pluginKey: string) => void

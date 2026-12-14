@@ -21,6 +21,7 @@ import {
   panelContributionSchema,
   commandContributionSchema,
   requestContributions,
+  validRequestTargets,
   pluginCommandIdSchema,
   pluginIdSchema,
   pluginRelativePathSchema
@@ -245,6 +246,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
   }
   const { provides = [], requests = [] } = manifest.contributes
+  if (
+    requests.some((r) => r.dependencies) !==
+    (manifest.requires?.['requests.dependencies'] === 1)
+  ) {
+    reject('Request dependencies require requests.dependencies@1')
+  }
   if (provides.length || requests.length) {
     const handlers = provides.map((p) => p.handler)
     if (
@@ -260,7 +267,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       routes.some((r) => handlers.includes(r.handler)) ||
       new Set(provides.map((p) => JSON.stringify([p.name, p.version]))).size !== provides.length ||
       provides.some((p) => p.consumers.some((key) => !isQualifiedPluginKey(key))) ||
-      requests.some((r) => !isQualifiedPluginKey(r.pluginKey))
+      !validRequestTargets(requests, qualifiedPluginKey(manifest))
     ) {
       reject('Invalid scoped request declaration')
     }

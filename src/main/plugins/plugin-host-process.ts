@@ -1,3 +1,4 @@
+import type { RequestDependency, RequestScope } from './plugin-requests'
 import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
@@ -31,13 +32,19 @@ export type PluginWorkerLogSink = (level: 'info' | 'warn' | 'error', line: strin
  *  over the fork channel as a hostResult message. */
 export type PluginWorkerHostCallExecutor = (
   method: string,
-  params: unknown
+  params: unknown,
+  scope?: RequestScope
 ) => Promise<PluginPanelActionOutcome>
 
 export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
-  invokeCommand(commandId: string, args?: unknown, invocation?: PluginInvocation): Promise<unknown>
+  invokeCommand(
+    commandId: string,
+    args?: unknown,
+    invocation?: PluginInvocation,
+    dependency?: RequestDependency
+  ): Promise<unknown>
   deliverEvent(
     event: PluginEventName,
     payload: unknown,
@@ -82,6 +89,7 @@ export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean)
 }
 
 type PendingCall = {
+  dependency?: RequestDependency
   caller?: PluginInvocation
   commandId: string
   resolve: (value: unknown) => void
@@ -283,7 +291,8 @@ export async function startPluginWorker(
               message.method === 'agentUsage.changes' ||
               message.method === 'agentUsage.session') &&
               (!invocation?.caller ||
-                invocation.caller.kind === 'plugin' ||
+                (invocation.caller.kind === 'plugin' &&
+                  (message.method !== 'requests.send' || !invocation.dependency)) ||
                 !message.params ||
                 typeof message.params !== 'object' ||
                 !('projectKey' in message.params) ||
@@ -333,7 +342,19 @@ export async function startPluginWorker(
           lastActivityAt = Date.now()
           // Host API calls from the worker: gate + execute in main, then
           // relay the outcome. Never throws — errors become outcomes.
-          void options.executeHostCall(message.method, message.params).then((outcome) => {
+          const invocationId = message.invocationId
+          const scope =
+            message.method === 'requests.send' && invocation && invocationId !== undefined
+              ? {
+                  dependency: invocation.dependency,
+                  check: () => {
+                    if (disposed || exited || pendingCommands.get(invocationId) !== invocation) {
+                      throw new Error('stale_generation')
+                    }
+                  }
+                }
+              : undefined
+          void options.executeHostCall(message.method, message.params, scope).then((outcome) => {
             lastActivityAt = Date.now()
             sendToChild(
               outcome.ok
@@ -375,7 +396,7 @@ export async function startPluginWorker(
 
   return {
     commands,
-    invokeCommand(commandId, args, invocation) {
+    invokeCommand(commandId, args, invocation, dependency) {
       if (exited || disposed) {
         return Promise.reject(new Error(`${tag} worker is not running`))
       }
@@ -385,7 +406,14 @@ export async function startPluginWorker(
           pendingCommands.delete(callId)
           reject(new Error(`${tag} ${commandId} timed out after ${invokeTimeoutMs}ms`))
         }, invokeTimeoutMs)
-        pendingCommands.set(callId, { caller: invocation, commandId, resolve, reject, timer })
+        pendingCommands.set(callId, {
+          caller: invocation,
+          dependency,
+          commandId,
+          resolve,
+          reject,
+          timer
+        })
         sendToChild({
           type: 'invokeCommand',
           callId,
