@@ -22,7 +22,7 @@ Version 2026.1212.0 is the build stamp used for pilot testing. A stock release w
 the same stamp may lack API 2. Check `plugins.protocol` for majors, contracts, slots,
 reload and bridge limits. A missing method means API 1. A remote caller advertises
 `plugins.catalog.v2` to receive the expanded catalog. Execution and data stay on the
-selected host. Only the local desktop can decide a proposal or delete project data.
+selected host. Only the local desktop can delete project data. Providers own approval decisions.
 
 ## Entry points
 
@@ -71,9 +71,9 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `records`        | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
 | `jobs`           | `enqueue`, `checkpoint`, `cancel`             | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
 | `agents`         | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
-| `issues`         | `list`, `proposeChange`, `proposal`           | `issues:read` or `issues:propose`. Draft creation accepts a title up to 160 characters and a description up to 8,192. Drafts expire in 24 hours.    |
+| `requests`       | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
 | `plugins`        | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
-| `ui.slots`       | Workspace, status, Settings and Issue actions | Declare localized titles, built-in icons, a predicate and a command. An Issue action also needs `issues:read`.                                      |
+| `ui.slots`       | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
 | `services`       | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and

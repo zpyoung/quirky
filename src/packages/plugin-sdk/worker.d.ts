@@ -88,22 +88,6 @@ export type Session = {
   state: 'running' | 'completed' | 'unavailable'
   summary?: string
 }
-export type Proposal = {
-  actor: 'desktop-owner'
-  contract: 'issues.create@1'
-  pluginKey: string
-  projectId: string
-  codeRevision: string
-  workspace: string
-  projectKeys: string[]
-  baseRevision: number
-  expiresAt: number
-  operationId: string
-  digest: string
-  draft: { title: string; description: string }
-  status: 'pending' | 'applied' | 'refused' | 'uncertain'
-  reference: string | null
-}
 type Page<T> = { items: T[]; cursor: string | null }
 type Query = { cursor?: string; limit?: number }
 type Operation = { operationId: string; lease: Lease }
@@ -156,11 +140,6 @@ export type Context = {
     message(
       input: Operation & { projectKey?: string; session: string; prompt: string }
     ): Promise<Session>
-  }
-  issues: {
-    list(input?: { limit?: number }): Promise<{ id: string; title: string }[]>
-    proposeChange(input: Operation & { draft: Proposal['draft'] }): Promise<Proposal>
-    proposal(input: { operationId: string }): Promise<Proposal | null>
   }
   requests: {
     verify(input: {

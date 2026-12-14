@@ -29,27 +29,6 @@ export const jobSchema = z.strictObject({
   checkpoint: z.json(),
   dueAt: revision
 })
-export const issueDraft = z.strictObject({
-  title: z.string().trim().min(1).max(160),
-  description: z.string().trim().min(1).max(8192)
-})
-export const proposalSchema = z.strictObject({
-  ...idempotency,
-  digest: z.string().regex(/^[a-f0-9]{64}$/),
-  draft: issueDraft,
-  actor: z.literal('desktop-owner'),
-  contract: z.literal('issues.create@1'),
-  pluginKey: z.string().max(180),
-  projectId: z.string().min(1),
-  codeRevision: z.string().min(1),
-  workspace: z.string().min(1),
-  projectKeys: z.array(z.string()).min(1),
-  baseRevision: revision,
-  expiresAt: revision,
-  status: z.enum(['pending', 'refused', 'uncertain', 'applied']),
-  reference: workflowKey.nullable()
-})
-export type Proposal = z.infer<typeof proposalSchema>
 export type PluginJob = z.infer<typeof jobSchema>
 export const completionSchema = z.strictObject({
   eventId: workflowKey,
@@ -196,27 +175,6 @@ export const workflowMethods = [
     session
   ),
   method(
-    'issues.list',
-    'issues:read',
-    false,
-    z.strictObject({ limit }),
-    z.array(z.strictObject({ id: workflowKey, title: z.string().max(512) })).max(100)
-  ),
-  method(
-    'issues.proposeChange',
-    'issues:propose',
-    true,
-    z.strictObject({ ...idempotency, lease, draft: issueDraft }),
-    proposalSchema
-  ),
-  method(
-    'issues.proposal',
-    'issues:propose',
-    false,
-    z.strictObject(idempotency),
-    proposalSchema.nullable()
-  ),
-  method(
     'plugins.call',
     'plugins:call',
     false,
@@ -238,7 +196,5 @@ export const workflowCapabilities = {
     'Read completed sessions and inspect this plugin’s sessions in the approved project',
   'agents:launch': 'Start agent reviews in the approved project. Provider charges may apply.',
   'agents:message': 'Send instructions to agent sessions started by this plugin',
-  'issues:read': 'List issues for the approved project',
-  'issues:propose': 'Submit issue drafts for owner approval',
   'plugins:call': 'Call approved read-only exports of other plugins'
 }

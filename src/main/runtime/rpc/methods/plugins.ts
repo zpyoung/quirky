@@ -143,7 +143,7 @@ export const PLUGIN_METHODS = [
     permission: 'host-admin',
     params: PluginManageParams,
     handler: async (params) => {
-      if (params.action === 'decide' || params.action === 'purge') {
+      if (params.action === 'purge') {
         throw new Error('Owner review required in desktop Settings')
       }
       return managePlugin(requirePluginService(), params)

@@ -44,17 +44,6 @@ function sourceFor(project: string, session: string, runtime: QuirkyRuntimeServi
   }
   return record
 }
-function target(project: string, runtime: QuirkyRuntimeService) {
-  if (project.startsWith('folder:')) {
-    return { workspace: project }
-  }
-  const record = records(project, runtime)[0]
-  if (!record) {
-    throw new Error('scope_denied')
-  }
-  return { workspace: workspaceKeyForSession(record.location) }
-}
-
 export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPorts {
   const turns = createPipelineSessionPorts(runtime)
   return {
@@ -142,47 +131,6 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
         throw new Error('outcome_unknown')
       }
       return { session, state: 'running' }
-    },
-    issues: async (project, limit) => {
-      const result = await runtime
-        .requireIssuesService()
-        .list({ target: target(project, runtime), limit })
-      return result.issues.map(({ id, title }) => ({ id, title }))
-    },
-    issueTarget: async (project) => {
-      const { workspace } = target(project, runtime)
-      const { revision, projectKeys } = await runtime
-        .requireIssuesService()
-        .list({ target: { workspace }, limit: 1 })
-      if (projectKeys.length !== 1) {
-        throw new Error('scope_denied')
-      }
-      return { workspace, projectKeys, baseRevision: revision }
-    },
-    create: async (project, proposal, check) => {
-      const issueTarget = target(project, runtime)
-      check()
-      const result = await runtime
-        .requireIssuesService()
-        .create(
-          { target: issueTarget, kind: 'task', ...proposal.draft },
-          { kind: 'human' },
-          (key, revision) => {
-            check()
-            if (
-              proposal.workspace !== issueTarget.workspace ||
-              !proposal.projectKeys.includes(key) ||
-              revision !== proposal.baseRevision ||
-              proposal.expiresAt <= Date.now()
-            ) {
-              throw new Error('revision_conflict')
-            }
-          }
-        )
-      if (result.kind !== 'created') {
-        throw new Error('Review similar issues before proceeding')
-      }
-      return result.issue.id
     }
   }
 }

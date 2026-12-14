@@ -86,16 +86,12 @@ it('resumes the built Follow-ups worker across a database reopen and observes on
     const exportCall = vi.fn(async (command: string, input?: unknown, caller?: unknown) =>
       invoke(command, { ...context, invocation: caller }, input)
     )
-    const create = vi.fn(async () => {
-      throw new Error('Unexpected host creation')
-    })
     let context: Record<string, unknown>
     workflows = new PluginWorkflows(
       base,
       {
         completed: () => [event],
         start,
-        create,
         message: async () => {
           throw new Error('unexpected message')
         },
@@ -103,12 +99,6 @@ it('resumes the built Follow-ups worker across a database reopen and observes on
           session: 'review',
           state: 'completed',
           summary: 'Check the remaining task'
-        }),
-        issues: async () => [],
-        issueTarget: async () => ({
-          workspace: 'folder:test',
-          projectKeys: [project],
-          baseRevision: 7
         })
       },
       async (_, command, params) => invoke(command, context, params),
@@ -193,7 +183,6 @@ it('resumes the built Follow-ups worker across a database reopen and observes on
     await expect(old('records.list', {})).rejects.toThrow('stale_generation')
     await vi.advanceTimersByTimeAsync(16000)
     expect(propose).toHaveBeenCalledOnce()
-    expect(create).not.toHaveBeenCalled()
     status = 'applied'
     await vi.advanceTimersByTimeAsync(32000)
     expect(start).toHaveBeenCalledOnce()

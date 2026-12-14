@@ -151,11 +151,6 @@ export function createPluginWorkerRuntime(
             start: method('agents.start'),
             message: method('agents.message')
           },
-          issues: {
-            list: method('issues.list'),
-            proposeChange: method('issues.proposeChange'),
-            proposal: method('issues.proposal')
-          },
           requests: { send: method('requests.send'), verify: method('requests.verify') },
           plugins: { call: method('plugins.call') }
         }

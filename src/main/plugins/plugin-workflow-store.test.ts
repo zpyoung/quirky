@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { jobSchema, proposalSchema } from '../../shared/plugins/plugin-workflows'
+import { jobSchema } from '../../shared/plugins/plugin-workflows'
 import {
   PluginWorkflowStore,
   jobClaim,
@@ -18,7 +18,6 @@ function identity(scope = 'project-a'): WorkflowIdentity {
     scope,
     pluginKey: 'lab.example',
     projectId: scope,
-    codeRevision: 'v1',
     generation: randomUUID(),
     launchLimit: 1,
     guard,
@@ -51,7 +50,7 @@ it('rolls back all writes on revision, scope, quota and revocation failures', ()
     db.close()
   }
 })
-it('fences a late checkpoint and never dispatches an uncertain launch or Issue twice across restart', ({
+it('fences a late checkpoint and never dispatches an uncertain launch twice across restart', ({
   onTestFinished
 }) => {
   const directory = mkdtempSync(join(tmpdir(), 'plugin-job-'))
@@ -94,37 +93,6 @@ it('fences a late checkpoint and never dispatches an uncertain launch or Issue t
   expect(() => db.run(second, 'authorize', { ...operation, lease: resumed.lease })).toThrow(
     'outcome_unknown'
   )
-  const request = {
-    lease: resumed.lease,
-    operationId: 'create',
-    workspace: 'folder:test',
-    baseRevision: 7,
-    projectKeys: ['project-a'],
-    draft: { title: 'Follow up', description: 'Check the decision' }
-  }
-  const proposal = proposalSchema.parse(db.run(second, 'issues.proposeChange', request))
-  const approval = { operationId: request.operationId, digest: proposal.digest, approve: true }
-  expect(() => db.run(second, 'decide', { ...approval, digest: operationDigest('wrong') })).toThrow(
-    'revision_conflict'
-  )
-  expect(() => db.run({ ...second, codeRevision: 'v2' }, 'decide', approval)).toThrow(
-    'approval_expired'
-  )
-  expect(db.run(second, 'decide', approval)).toMatchObject({ status: 'uncertain' })
-  const other = new PluginWorkflowStore(directory)
-  try {
-    expect(() => other.run(second, 'decide', approval)).toThrow('revision_conflict')
-    expect(other.run(second, 'issues.proposeChange', request)).toMatchObject({
-      status: 'uncertain'
-    })
-    db.run(second, 'settle', { operationId: 'create', digest: proposal.digest, reference: 'QRK-7' })
-    expect(other.run(second, 'issues.proposal', { operationId: 'create' })).toMatchObject({
-      status: 'applied',
-      reference: 'QRK-7'
-    })
-  } finally {
-    other.close()
-  }
 })
 
 it('migrates records once, refuses a changed checksum and checks the whole plugin quota', () => {

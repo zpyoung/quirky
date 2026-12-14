@@ -1,5 +1,4 @@
 import { toolRequest } from '../plugins/plugin-tools'
-import type { Proposal } from '../plugins/plugin-workflows'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
 import { isPluginManifestId } from '../plugins/plugin-id-format'
@@ -90,14 +89,6 @@ export const PluginManageParams = z.discriminatedUnion('action', [
     revision: digest,
     confirm: z.literal(true)
   }),
-  z.strictObject({ action: z.literal('proposals'), ...target }),
-  z.strictObject({
-    action: z.literal('decide'),
-    ...target,
-    operationId: z.string().min(1).max(128),
-    digest: z.string().regex(/^[a-f0-9]{64}$/),
-    approve: z.boolean()
-  }),
   z.strictObject({ action: z.literal('apply'), ...target, source, hash: digest }),
   z.strictObject({
     action: z.literal('link'),
@@ -114,7 +105,6 @@ export type PluginManageResult = {
   revision?: string
   hash?: string
   commit?: string
-  proposals?: Proposal[]
   awaitingBuild?: boolean
   conflict?: boolean
 }

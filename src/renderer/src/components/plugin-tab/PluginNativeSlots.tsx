@@ -26,14 +26,12 @@ function project(workspace: string) {
 }
 type Context = {
   workspace?: string | null
-  issueId?: string
   approvedKey?: string
-  projectId?: string
   disabled?: boolean
 }
 function items(plugins: PluginHostListEntry[], location: PluginSlot['location'], context: Context) {
-  const { workspace, issueId, projectId } = context
-  const scope = workspace ? project(workspace) : projectId
+  const { workspace } = context
+  const scope = workspace ? project(workspace) : null
   return plugins
     .flatMap((plugin) => {
       if (
@@ -53,7 +51,6 @@ function items(plugins: PluginHostListEntry[], location: PluginSlot['location'],
             slot.location === location &&
             Object.hasOwn(icons, slot.icon) &&
             (slot.when === 'always' ||
-              (slot.when === 'issue' && issueId) ||
               (slot.when === 'workspace' && workspace) ||
               workspace?.startsWith(`${slot.when}:`))
         )
@@ -95,7 +92,7 @@ function NativeSlots({
         const result = await window.api.plugins.invokeCommand({
           pluginKey: plugin.pluginKey,
           commandId: slot.command,
-          args: { slot: slot.id, ...(context.issueId ? { issueId: context.issueId } : {}) }
+          args: { slot: slot.id }
         })
         const current = usePluginPanelsStore
           .getState()
@@ -177,14 +174,5 @@ export function PluginStatusSlots() {
   const host = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   return workspace && (!host || host === LOCAL_EXECUTION_HOST_ID) ? (
     <NativeSlots location="status" context={{ workspace }} />
-  ) : null
-}
-export function IssuePluginSlots({ targetKey, issueId }: { targetKey: string; issueId: string }) {
-  const state = useAppStore((s) => s.issuesTargets?.[targetKey])
-  return state && !state.environmentId ? (
-    <NativeSlots
-      location="issue"
-      context={{ issueId, workspace: state.target.workspace, projectId: state.target.project }}
-    />
   ) : null
 }

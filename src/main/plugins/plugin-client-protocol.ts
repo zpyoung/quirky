@@ -15,7 +15,7 @@ export function protocolForHost() {
   return {
     majors: [1, 2],
     contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS),
-    slots: ['workspace', 'status', 'issue', 'settings'],
+    slots: ['workspace', 'status', 'settings'],
     reload: true,
     panelBytes: PANEL_OWN_PLUGIN_MESSAGE_MAX_BYTES,
     mobileMessageChars: MOBILE_PANEL_BRIDGE_MAX_CHARS
