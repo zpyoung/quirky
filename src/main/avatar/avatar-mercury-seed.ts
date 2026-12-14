@@ -4,7 +4,7 @@ import {
   mercuryDispatchOrigins,
   type MercuryDispatchOrigin
 } from '../mercury/mercury-dispatch-origins'
-import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
+import { sendAgentTurn, structuredTurnNotTaken } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { mintAvatarOperationId } from './avatar-host-turns'
 import { AVATAR_WAKE_CALLER_KEY } from './avatar-runtime-ports'
@@ -46,10 +46,8 @@ export async function sendMercuryAvatarSeed(
       delivery: 'now'
     }
   })
-  if (
-    outcome.kind === 'refused' ||
-    (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-  ) {
-    throw new Error("The avatar's first message was not admitted.")
+  const notTaken = structuredTurnNotTaken(outcome)
+  if (notTaken !== null) {
+    throw new Error(`The avatar's first message was not admitted (${notTaken}).`)
   }
 }

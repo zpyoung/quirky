@@ -219,7 +219,19 @@ export async function closeElectronAppForE2E(
   app: ElectronApplication,
   options: { cleanupDaemonsForUserDataDir?: string } = {}
 ): Promise<void> {
-  const proc = app.process()
+  let proc: ChildProcess
+  try {
+    proc = app.process()
+  } catch (error) {
+    // playwright drops the process handle of an app a test already killed; only its daemons remain
+    if (!(error instanceof TypeError)) {
+      throw error
+    }
+    if (options.cleanupDaemonsForUserDataDir) {
+      await cleanupE2EDaemons(options.cleanupDaemonsForUserDataDir)
+    }
+    return
+  }
   const started = performance.now()
   let rootExitMs: number | null = hasExited(proc) ? 0 : null
   let pipesClosedMs: number | null = null

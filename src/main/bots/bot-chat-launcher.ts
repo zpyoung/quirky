@@ -12,7 +12,7 @@ import { mercuryAdmissionFor } from '../mercury-supervisor/mercury-supervisor-re
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import type { Store } from '../persistence'
-import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
+import { sendAgentTurn, structuredTurnNotTaken } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
@@ -88,10 +88,11 @@ export function createBotChatLauncher(
         ...(beforeRun ? { beforeRun } : {})
       }
     })
-    return (
-      outcome.kind !== 'refused' &&
-      !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-    )
+    const notTaken = structuredTurnNotTaken(outcome)
+    if (notTaken !== null) {
+      warn('a message to a bot chat was not taken', { sessionId, why: notTaken })
+    }
+    return notTaken === null
   }
   const launchClaudeBotChat = (args: {
     home: BotHome

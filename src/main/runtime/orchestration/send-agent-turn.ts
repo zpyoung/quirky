@@ -102,6 +102,18 @@ export type StructuredSessionTurnOutcome =
   | { kind: 'queued'; clientMessageId: string; queued: AgentSessionQueuedSendReceipt }
   | { kind: 'sent'; clientMessageId: string; submission: AgentJournalSubmission | undefined }
 
+/** Why a structured send wasn't taken, refused by the host or rejected by the agent; null when
+ *  it was taken or is still settling. */
+export function structuredTurnNotTaken(outcome: StructuredSessionTurnOutcome): string | null {
+  if (outcome.kind === 'refused') {
+    return `${outcome.refusal.code}: ${outcome.refusal.message}`
+  }
+  if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
+    return outcome.submission.reason ?? 'rejected without a reason'
+  }
+  return null
+}
+
 export function sendAgentTurn(
   send: StructuredSessionTurnSend
 ): Promise<StructuredSessionTurnOutcome>

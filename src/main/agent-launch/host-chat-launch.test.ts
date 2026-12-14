@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session-host-authority'
+import { evaluateAgentSessionOperation } from '../../shared/agent-session-operation-ledger'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { launchStructuredHostChat, resumeHostChat } from './host-chat-launch'
 
-const prepared = vi.hoisted(() => ({ envelopes: [] as { clientOperationId: string }[] }))
+const prepared = vi.hoisted(() => {
+  const envelopes: { clientOperationId: string }[] = []
+  return { envelopes }
+})
 
 vi.mock('../runtime/rpc/methods/structured-agent-session-create', () => ({
   structuredAgentSessionCreateIntentFingerprint: () => 'fingerprint',
@@ -17,13 +20,12 @@ vi.mock('../runtime/rpc/methods/structured-agent-session-create', () => ({
   }
 }))
 
-// SAFETY: neither launch reaches the runtime before the mocked prepare refuses.
-const runtime = {} as QuirkyRuntimeService
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: neither launch reaches the runtime before the mocked prepare refuses.
+const runtime = {} as unknown as QuirkyRuntimeService
 const workspaceKey = folderWorkspaceKey('avatar-home')
 
 describe('host chats Quirky starts on its own behalf', () => {
   it('create under an operation id the session store admits, for a new chat and a resumed one', async () => {
-    const before = Date.now()
     await expect(
       launchStructuredHostChat(runtime, {
         agent: 'mercury-supervisor',
@@ -43,8 +45,17 @@ describe('host chats Quirky starts on its own behalf', () => {
     ).rejects.toThrow('stopped after the envelope was read')
 
     expect(prepared.envelopes).toHaveLength(2)
+    // the session store's own admission rule, which refused a bare UUID before founding the chat
     for (const { clientOperationId } of prepared.envelopes) {
-      expect(parseAgentSessionOperationTimestamp(clientOperationId)).toBeGreaterThanOrEqual(before)
+      expect(
+        evaluateAgentSessionOperation({
+          rows: new Map(),
+          callerKey: 'trusted-local:runtime',
+          operationId: clientOperationId,
+          fingerprint: 'fingerprint',
+          now: Date.now()
+        })
+      ).toMatchObject({ decision: 'admit' })
     }
   })
 })
