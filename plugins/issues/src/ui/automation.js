@@ -37,6 +37,39 @@ const actions = (...children) => group('actions', ...children)
 const changes = (items) =>
   items.map((item) => article(meta(time(item.at), item.issueId, item.stepId), item.summary))
 
+async function hostControls({ call, save }) {
+  const { paused, hostMaxActive, activeOnHost, heldByPause, version } =
+    await call('workflow.settings')
+  const change = (input) => save('workflow.settings', { ...input, expected: version })
+  return article(
+    heading(paused ? 'Automation paused on this host' : 'Automation on this host'),
+    note('Applies to all approved projects. Active work continues during a pause.'),
+    meta(`${activeOnHost} active`, `${heldByPause} held by pause`),
+    paused
+      ? actions(
+          button('Resume and start held runs', () => change({ paused: false, onResume: 'start' })),
+          button('Resume and dismiss held runs', () =>
+            change({ paused: false, onResume: 'dismiss' })
+          )
+        )
+      : actions(button('Pause automation', () => change({ paused: true }))),
+    form(
+      ({ maximum }) => change({ hostMaxActive: Number(maximum) }),
+      group(
+        'actions',
+        field('maximum', 'Maximum concurrent starts', hostMaxActive, {
+          type: 'number',
+          min: 1,
+          max: 100,
+          step: 1,
+          required: true
+        }),
+        primary('Save limit')
+      )
+    )
+  )
+}
+
 export async function workflows(ctx) {
   const { call, go, save, owner } = ctx
   const { workflows: items } = await call('workflow.list')
@@ -55,6 +88,7 @@ export async function workflows(ctx) {
       title('Workflows'),
       owner ? button('New workflow', () => go('Rule')) : note('Manage rules on the owning desktop.')
     ),
+    owner && (await hostControls(ctx)),
     ...items.map((item, index) =>
       article(
         group(

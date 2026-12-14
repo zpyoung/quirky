@@ -43,6 +43,27 @@ function notebook(grants: string[]) {
   return result
 }
 
+it('allows authenticated owner preferences in a private profile without key-value storage', () => {
+  const { manifest } = notebook(['project:a'])
+  const preferences = {
+    ...manifest,
+    capabilities: [...manifest.capabilities, { kind: 'panel:invoke' }],
+    contributes: {
+      ...manifest.contributes,
+      panelCommands: [{ id: 'index', access: 'preferences' }]
+    }
+  }
+  expect(pluginManifestSchema.safeParse(preferences).success).toBe(false)
+  const owner = { ...preferences, requires: { ...preferences.requires, invocation: 1 } }
+  expect(pluginManifestSchema.safeParse(owner).success).toBe(true)
+  expect(
+    pluginManifestSchema.safeParse({
+      ...owner,
+      capabilities: owner.capabilities.filter((c) => c.kind !== 'profile:own')
+    }).success
+  ).toBe(false)
+})
+
 it('requires explicit host grants and binds consent to the canonical set', () => {
   expect(() => notebook([])).toThrow(/explicit project grants/)
   expect(() => notebook(['*'])).toThrow(/explicit project grants/)

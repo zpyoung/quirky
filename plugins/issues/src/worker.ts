@@ -87,7 +87,11 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
   }
   const identity = await context.projects.catalog()
   const approved = new Set(identity.approved.filter((key) => caller.projectKeys.includes(key)))
-  if (!approved.size) {
+  if (
+    !approved.size ||
+    (id === 'workflow.settings' &&
+      (caller.kind !== 'desktop' || identity.approved.some((key) => !approved.has(key))))
+  ) {
     throw new Error('scope_denied')
   }
   const catalog: ProjectCatalog = {
@@ -98,11 +102,15 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
   if (!generation || disposed) {
     throw new Error('stale_generation')
   }
-  const store = new IssueStore(openStore(path), () => {
-    if (disposed) {
-      throw new Error('stale_generation')
-    }
-  })
+  const store = new IssueStore(
+    openStore(path),
+    () => {
+      if (disposed) {
+        throw new Error('stale_generation')
+      }
+    },
+    caller.kind === 'desktop' ? new Set(identity.approved) : undefined
+  )
   try {
     installExchange(store.connection())
     if (method) {
