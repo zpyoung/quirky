@@ -128,10 +128,13 @@ describe('Mercury pipeline proposals', () => {
     )
 
     // the owner edits the YAML in the pipeline editor while the proposal waits
+    // whatever the starter's own description says, the owner's edit prefixes it
     const manual = REVIEW_OPTIONAL.replace(
-      'description: Brainstorm',
-      'description: Edited by hand. Brainstorm'
+      /^description: (.+)$/m,
+      'description: Edited by hand. $1'
     )
+    expect(manual).not.toBe(REVIEW_OPTIONAL)
+    expect(manual).toMatch(/^description: Edited by hand\. \S/m)
     await h.pipelines.saveYaml('delivery', manual)
     expect(
       await h.service.decide(proposal.proposalId, proposal.digest, 'approve', 'desktop')
