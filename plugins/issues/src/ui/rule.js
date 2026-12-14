@@ -68,13 +68,19 @@ export async function rule(ctx) {
     clearTimeout(timer)
     const attempt = ++check
     const yaml = area.value
-    if (commit) commit.disabled = true
+    if (commit) {
+      commit.disabled = true
+    }
     try {
       const response = await call('workflow.validate', { workflow, yaml })
-      if (attempt !== check || !area.isConnected) return
+      if (attempt !== check || !area.isConnected) {
+        return
+      }
       const invalid = response.problems.length > 0
       area.setAttribute('aria-invalid', String(invalid))
-      if (commit) commit.disabled = invalid
+      if (commit) {
+        commit.disabled = invalid
+      }
       problems.replaceChildren(
         invalid
           ? element(
@@ -98,7 +104,9 @@ export async function rule(ctx) {
     commit.disabled = true
     problems.replaceChildren()
     timer = setTimeout(() => {
-      if (area.isConnected) void validate()
+      if (area.isConnected) {
+        void validate()
+      }
     }, 350)
   }
   const body = [
@@ -144,9 +152,13 @@ export async function rule(ctx) {
     controls.append(commit)
     area.addEventListener('input', schedule)
     area.addEventListener('change', () => {
-      if (commit.disabled) schedule()
+      if (commit.disabled) {
+        schedule()
+      }
     })
-    if (creating) schedule()
+    if (creating) {
+      schedule()
+    }
   }
   if (item) {
     controls.append(button(t('Check matches'), () => inspect('workflow.matches', { workflow })))
