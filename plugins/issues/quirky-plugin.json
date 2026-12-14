@@ -25,6 +25,7 @@
     "projectAlerts": 1,
     "toolSource": 1,
     "panels.project": 1,
+    "consultExports": 1,
     "ui.slots": 1,
     "repositoryReviews": 1,
     "pullRequests": 1
@@ -59,6 +60,17 @@
     }
   ],
   "contributes": {
+    "consultExports": {
+      "command": "consult.decision",
+      "title": "Save as decision",
+      "translations": {
+        "es": "Guardar como decisión",
+        "fr": "Enregistrer comme décision",
+        "ja": "決定として保存",
+        "ko": "결정으로 저장",
+        "zh": "保存为决策"
+      }
+    },
     "exports": [
       {
         "name": "recentIssues",
@@ -78,6 +90,7 @@
       }
     ],
     "commands": [
+      { "id": "consult.decision", "title": "Save a reviewed debate", "internal": true },
       { "id": "avatar.recent", "title": "Recent issue statuses", "internal": true },
       { "id": "avatar.inspect", "title": "Issue summary", "internal": true },
       {

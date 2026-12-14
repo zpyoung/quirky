@@ -1,3 +1,4 @@
+import { PluginConsultRegistry } from './plugin-consult-registry'
 import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
 import { PluginCommandRegistry } from './plugin-command-registry'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -6,6 +7,7 @@ import { toolCatalog, toolRequest } from '../../shared/plugins/plugin-tools'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { approvedCatalog } from './plugin-project-scopes'
 import {
+  assertPluginWorkerCommand,
   invokePluginCommand,
   scopedPanelCaller,
   scopedToolCaller
@@ -348,4 +350,92 @@ it('shares only declared Avatar actions, scoped to the selected project and the 
   reloaded = true
   await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')
   expect(invoke).toHaveBeenCalledTimes(2)
+})
+
+it('only discloses reviewed Consult fields to the selected notebook generation and project', async () => {
+  const contribution = { command: 'save', title: 'Save note' }
+  const declaration = {
+    ...notebook,
+    requires: { ...notebook.requires, consultExports: 1 },
+    contributes: {
+      ...notebook.contributes,
+      consultExports: contribution,
+      commands: [...notebook.contributes.commands, { id: 'save', internal: true, title: 'Save' }]
+    }
+  }
+  expect(
+    pluginManifestSchema.safeParse({
+      ...declaration,
+      contributes: {
+        ...declaration.contributes,
+        consultExports: { ...contribution, command: 'catalog' }
+      }
+    }).success
+  ).toBe(false)
+  const current = {
+    ...plugin,
+    generation: 'generation-one',
+    manifest: pluginManifestSchema.parse(declaration)
+  }
+  expect(() => assertPluginWorkerCommand(current, 'save')).toThrow('scope_denied')
+  const catalog = {
+    projects: [{ id: 'a', displayName: 'Work', sourceRepoIds: ['repo'] }],
+    repos: [{ id: 'repo', projectGroupId: null }],
+    groups: [],
+    folders: [{ id: 'b', name: 'Archive', projectGroupId: null }],
+    worktrees: [{ id: 'tree', repoId: 'repo', projectId: null }]
+  }
+  const invokeCommand = vi.fn(async (_id: string, _args?: unknown, _caller?: PluginInvocation) => ({
+    reference: 'note-1'
+  }))
+  let reload = false
+  const registry = new PluginConsultRegistry(
+    () => [current],
+    async () => {
+      if (reload) {
+        current.generation = 'generation-two'
+      }
+      return { invokeCommand }
+    },
+    async () => catalog
+  )
+  const desktop = { kind: 'desktop' as const, subject: 'owner' }
+  const fields = { title: 'Note', summary: 'Private', context: 'Review', openPoints: 'Scope' }
+  const session = 'private-session'
+  const debate = 'private-debate'
+  vi.stubEnv(
+    'QUIRKY_PLUGIN_DEVICE_SCOPES',
+    JSON.stringify({ phone: { [plugin.pluginKey]: ['folder:b'] } })
+  )
+  expect(await registry.list(device, 'worktree:tree')).toEqual([])
+  expect(await registry.list(desktop, 'tree')).toMatchObject([{ projectKey: 'project:a' }])
+  catalog.projects.push({ id: 'second', displayName: 'Other', sourceRepoIds: ['repo'] })
+  expect(await registry.list(desktop, 'tree')).toEqual([])
+  const [target] = await registry.list(device, 'folder:b')
+  if (!target) {
+    throw new Error('Missing notebook contribution')
+  }
+  expect(await registry.save(device, 'folder:b', target, session, debate, fields)).toEqual({
+    reference: 'note-1'
+  })
+  expect(invokeCommand).toHaveBeenCalledWith(
+    'save',
+    { ...fields, version: 1, projectKey: 'folder:b' },
+    {
+      kind: 'consult',
+      projectKeys: ['folder:b'],
+      subject: expect.stringMatching(/^[a-f0-9]{64}$/)
+    }
+  )
+  await registry.save(desktop, 'folder:b', target, session, debate, fields)
+  expect(invokeCommand.mock.calls[1]?.[2]).toEqual(invokeCommand.mock.calls[0]?.[2])
+  vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+  await expect(registry.save(device, 'folder:b', target, session, debate, fields)).rejects.toThrow(
+    'scope_denied'
+  )
+  reload = true
+  await expect(registry.save(desktop, 'folder:b', target, session, debate, fields)).rejects.toThrow(
+    'scope_denied'
+  )
+  expect(invokeCommand).toHaveBeenCalledTimes(2)
 })

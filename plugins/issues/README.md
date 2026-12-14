@@ -101,6 +101,15 @@ and an opaque session reference. Filing from a Git branch also records its name 
 available head commit. New matches wait for the branch guard. Unknown callers remain
 unverified, and folder workspaces need no branch check.
 
+## Reviewed Consult debates
+
+The package declares a `consultExports@1` destination. It saves a reviewed
+debate as a proposed decision in its own project. The title, context,
+summary and open points become the title, context, decision and consequences.
+The decision, activity and retry receipt commit together. Replaying the same
+review returns the original display ID, including after a worker reload.
+This contract is staged separately from switching the Consult clients.
+
 ## Avatar reads and actions
 
 On the owning host select one project with `QUIRKY_PLUGIN_PROJECT_ID` and include

@@ -17,6 +17,7 @@ import {
 import {
   PLUGIN_V2_CONTRACTS,
   nativeSlot,
+  requestContributions,
   pluginCommandIdSchema,
   pluginIdSchema,
   pluginRelativePathSchema
@@ -152,51 +153,9 @@ const pluginManifestObject = z.object({
         )
         .max(32)
         .optional(),
-      provides: z
-        .array(
-          z.strictObject({
-            name: workflowKey,
-            version: z.number().int().positive(),
-            handler: pluginCommandIdSchema,
-            consumers: z.array(workflowKey).min(1).max(32)
-          })
-        )
-        .min(1)
-        .max(64)
-        .optional(),
-      requests: z
-        .array(
-          z.strictObject({
-            pluginKey: workflowKey,
-            name: workflowKey,
-            version: z.number().int().positive()
-          })
-        )
-        .min(1)
-        .max(64)
-        .optional(),
-      exports: z
-        .array(
-          z.strictObject({
-            name: workflowKey,
-            version: z.number().int().positive(),
-            command: pluginCommandIdSchema,
-            consumers: z.array(workflowKey).min(1).max(16),
-            input: z.enum(['empty', 'id']),
-            output: z.enum(['status-list', 'text', 'number'])
-          })
-        )
-        .max(32)
-        .optional(),
-      calls: z
-        .array(
-          z.strictObject({
-            pluginKey: workflowKey,
-            name: workflowKey,
-            version: z.number().int().positive()
-          })
-        )
-        .max(32)
+      ...requestContributions,
+      consultExports: nativeSlot
+        .pick({ title: true, translations: true, command: true })
         .optional(),
       panelCommands: z
         .array(
@@ -260,6 +219,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       jobs ||
       calls ||
       exportsList ||
+      manifest.contributes.consultExports ||
       manifest.contributes.tools ||
       manifest.contributes.avatarActions ||
       manifest.contributes.provides ||
@@ -328,7 +288,30 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject('Invalid scoped request declaration')
     }
   }
-  const { tools, avatarActions } = manifest.contributes
+  const { tools, avatarActions, consultExports } = manifest.contributes
+  if (consultExports || manifest.requires?.consultExports) {
+    const id = consultExports?.command
+    if (
+      !id ||
+      !manifest.main ||
+      manifest.requires?.projects !== 1 ||
+      manifest.requires.consultExports !== 1 ||
+      !has('projects:read') ||
+      manifest.requires.commands !== 1 ||
+      manifest.requires.invocation !== 1 ||
+      !commands.some((c) => c.id === id && c.internal && !c.action) ||
+      id === tools ||
+      panelCommands?.some((p) => p.id === id) ||
+      jobs?.some((j) => j.command === id) ||
+      exportsList?.some((e) => e.command === id) ||
+      manifest.contributes.slots?.some((slot) => slot.command === id) ||
+      keybindings.some((binding) => binding.command === id)
+    ) {
+      reject(
+        'Consult exports require a dedicated internal command and authenticated project access'
+      )
+    }
+  }
   if (
     (avatarActions || manifest.requires?.avatarActions) &&
     (!tools ||
