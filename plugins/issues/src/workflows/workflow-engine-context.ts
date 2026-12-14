@@ -41,24 +41,20 @@ export type EngineContext = {
   probedAt: Map<string, number>
 }
 
-/** Side effects that must only happen once their transaction has committed. */
+/** Notices are durable transaction writes. Only non-database effects run after commit. */
 export class TxEffects {
   private readonly pending: (() => void)[] = []
 
-  constructor(private readonly ports: () => WorkflowRuntimePorts | null) {}
+  constructor(private readonly notices?: AttentionPort) {}
 
   add(effect: () => void): void {
     this.pending.push(effect)
   }
 
-  /** Calls the attention port after commit; skipped while no ports are bound. */
   attention(call: (port: AttentionPort) => void): void {
-    this.pending.push(() => {
-      const port = this.ports()?.attention
-      if (port) {
-        call(port)
-      }
-    })
+    if (this.notices) {
+      call(this.notices)
+    }
   }
 
   flush(log: EngineContext['log']): void {
@@ -78,10 +74,12 @@ export function writeTx<T>(
   origin: WorkflowOriginInput,
   work: (scope: IssueWriteScope, fx: TxEffects) => T
 ): T {
-  const fx = new TxEffects(ctx.ports)
-  const { value } = ctx.service.writeForWorkflow(origin, (scope) => work(scope, fx))
-  fx.flush(ctx.log)
-  return value
+  const { value } = ctx.service.writeForWorkflow(origin, (scope) => {
+    const fx = new TxEffects(ctx.ports()?.attention(scope))
+    return { result: work(scope, fx), fx }
+  })
+  value.fx.flush(ctx.log)
+  return value.result
 }
 
 /** The origin for a write made on behalf of a run's step; filed issues sit one level deeper. */

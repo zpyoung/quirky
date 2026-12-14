@@ -11,6 +11,7 @@ import { writeActivity } from './issues-activity'
 import { putLinkRow } from './issues-relations'
 import { readText, requireIssue } from './issues-row-mapping'
 import { patchIssueRow, planStatusChange } from './issues-writes'
+import { workflowAttention } from './workflows/workflow-alerts'
 import { workflowNameAt } from './workflows/workflow-definitions'
 import { TxEffects, newId } from './workflows/workflow-engine-context'
 import { hasLaunched } from './workflows/workflow-holds'
@@ -91,7 +92,13 @@ function clearWayForManualStart(scope: IssueWriteScope, issue: IssueRecord): Dro
       .prepare("SELECT id FROM workflow_offers WHERE run_id = ? AND status = 'open'")
       .all(run.id)
       .map((row) => readText(row, 'id'))
-    endRun(scope, new TxEffects(() => null), run.id, 'dropped', 'you started work yourself')
+    endRun(
+      scope,
+      new TxEffects(workflowAttention(scope, issue.projectKey)),
+      run.id,
+      'dropped',
+      'you started work yourself'
+    )
     dropped.push({ runId: run.id, offerIds })
   }
   const held = reservationOf(scope.db, issue.uid, scope.now)

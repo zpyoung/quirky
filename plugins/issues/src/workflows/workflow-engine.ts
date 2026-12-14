@@ -364,13 +364,6 @@ export class IssueWorkflowEngine {
     this.pump()
   }
 
-  /** Takes the cards of offers down after something other than the engine ended their runs. */
-  noteOffersEnded(offerIds: string[]): void {
-    for (const offerId of offerIds) {
-      this.boundPorts?.attention.resolve({ kind: 'offer', offerId }, 'ended')
-    }
-  }
-
   /** What a manual run would do for each issue, for the Run on these dialog and `run` in the CLI. */
   async previewRuns(input: {
     workflowUid: string

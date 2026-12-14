@@ -107,12 +107,17 @@ export function replayChangeLog(
       failures.set(id, count)
       ctx.log(`change log row ${id} failed to replay`, error)
       if (count === MAX_REPLAY_FAILURES) {
-        ctx.ports()?.attention.notify({
-          title: 'An issue change could not be checked against workflows',
-          body: `Replay of change ${id} failed ${count} times: ${errorText(error)}`,
-          to: ['desktop'],
-          attentionKey: `change-log:${id}`
-        })
+        ctx.store.write(ctx.now(), (scope) =>
+          ctx
+            .ports()
+            ?.attention(scope)
+            .notify({
+              title: 'An issue change could not be checked against workflows',
+              body: `Replay of change ${id} failed ${count} times: ${errorText(error)}`,
+              to: ['desktop'],
+              attentionKey: `change-log:${id}`
+            })
+        )
       }
     }
   }

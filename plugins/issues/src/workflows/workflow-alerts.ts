@@ -11,9 +11,8 @@ function subjectKey(subject: AttentionSubject) {
     : JSON.stringify(['revision', subject.workflowUid, subject.rev, subject.contentHash])
 }
 
-export function workflowAttention(store: IssueStore, projectKey: string): AttentionPort {
+export function workflowAttention({ db, now }: IssueWriteScope, projectKey: string): AttentionPort {
   function record(
-    { db, now }: IssueWriteScope,
     kind: 'notify' | 'request' | 'resolve',
     body: unknown,
     subject?: AttentionSubject
@@ -41,12 +40,9 @@ export function workflowAttention(store: IssueStore, projectKey: string): Attent
     }
   }
   return {
-    request: (message) =>
-      store.write(Date.now(), (scope) => record(scope, 'request', message, message.subject)),
-    resolve: (subject, outcome) =>
-      store.write(Date.now(), (scope) => record(scope, 'resolve', { subject, outcome }, subject)),
-    stage: (scope, message) => record(scope, 'notify', message),
-    notify: (message) => store.write(Date.now(), (scope) => record(scope, 'notify', message))
+    request: (message) => record('request', message, message.subject),
+    resolve: (subject, outcome) => record('resolve', { subject, outcome }, subject),
+    notify: (message) => record('notify', message)
   }
 }
 const notification = z.object({

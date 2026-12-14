@@ -159,14 +159,14 @@ export function runNotifyStep(
       ? renderTemplate(step.text, vars)
       : `${vars.workflowName}: ${vars.issue.id}`
     completeSimpleStep(scope, fx, run, step, stepId, 'next', null)
-    ctx
-      .ports()
-      ?.attention.stage(scope, {
+    fx.attention((port) =>
+      port.notify({
         title: vars.workflowName,
         body,
         to: step.to,
         attentionKey: JSON.stringify([run.id, stepId])
       })
+    )
   })
 }
 
