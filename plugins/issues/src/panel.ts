@@ -14,11 +14,17 @@ export async function panelProjects(context: Context) {
   if (!keys.length) {
     throw new Error('scope_denied')
   }
+  const visible = new Set(keys)
+  const groups = catalog.groups
+    .map(({ id, name }) => ({
+      id,
+      name,
+      members: groupMemberKeys(id, catalog).filter((key) => visible.has(key))
+    }))
+    .filter((group) => group.members.length)
   const projects = keys.map((key) => {
     const identity = projectIdentityFor(key, catalog)
-    const groups = catalog.groups
-      .filter((g) => groupMemberKeys(g.id, catalog).includes(key))
-      .map((g) => g.name)
+    const names = groups.filter((g) => g.members.includes(key)).map((g) => g.name)
     const workspaces =
       key.startsWith('folder:') && identity
         ? [key]
@@ -30,10 +36,16 @@ export async function panelProjects(context: Context) {
               return []
             }
           })
-    return { key, name: identity?.displayName ?? key, detached: !identity, workspaces, groups }
+    return {
+      key,
+      name: identity?.displayName ?? key,
+      detached: !identity,
+      workspaces,
+      groups: names
+    }
   })
   const { path } = await context.profile.directory()
-  return { owner: caller.kind === 'desktop', ready: !!receipt(path), projects }
+  return { owner: caller.kind === 'desktop', ready: !!receipt(path), projects, groups }
 }
 
 const action = z.strictObject({

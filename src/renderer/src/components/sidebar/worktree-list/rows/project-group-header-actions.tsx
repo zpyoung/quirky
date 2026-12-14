@@ -1,5 +1,6 @@
+import { GroupPluginSlots } from '@/components/plugin-tab/PluginNativeSlots'
 import React, { useState } from 'react'
-import { CircleDot, Ellipsis, Plus, RefreshCw } from 'lucide-react'
+import { Ellipsis, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -29,7 +30,6 @@ export function ProjectGroupHeaderMenu({
   label,
   onRename,
   onDelete,
-  onOpenIssues,
   onRefresh,
   orderableGroup,
   scriptGroup
@@ -40,7 +40,6 @@ export function ProjectGroupHeaderMenu({
   label: string
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
-  onOpenIssues?: () => void
   onRefresh?: () => void
   orderableGroup?: ProjectGroup
   scriptGroup?: ProjectGroup
@@ -80,11 +79,8 @@ export function ProjectGroupHeaderMenu({
           onClick={stopRepoHeaderMenuEvent}
           onKeyDown={stopRepoHeaderMenuEvent}
         >
-          {onOpenIssues ? (
-            <DropdownMenuItem onSelect={onOpenIssues}>
-              <CircleDot className="size-3.5" />
-              {translate('auto.components.sidebar.WorktreeList.openIssues', 'Open issues')}
-            </DropdownMenuItem>
+          {scriptGroup && (!hostId || hostId === 'local') ? (
+            <GroupPluginSlots groupId={groupId} />
           ) : null}
           {onRefresh ? (
             <DropdownMenuItem onSelect={onRefresh}>
