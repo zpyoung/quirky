@@ -361,15 +361,6 @@ describe('Store', () => {
     expect(store.getUI().rightSidebarTab).toBe('checks')
   })
 
-  it('hydrates a persisted Ledger sidebar tab as the Issues tab', async () => {
-    const store = await createStore()
-    store.updateUI({ rightSidebarTab: 'ledger' })
-    store.flush()
-
-    const restoredStore = await createStore()
-    expect(restoredStore.getUI().rightSidebarTab).toBe('issues')
-  })
-
   it('preserves explicit rightSidebarExplorerView in persisted UI', async () => {
     writeDataFile({
       schemaVersion: 1,
@@ -402,13 +393,13 @@ describe('Store', () => {
     expect(store.getUI().rightSidebarExplorerView).toBe('search')
   })
 
-  it('normalizes invalid rightSidebarTab in persisted UI', async () => {
+  it.each(['bogus', 'ledger'])('discards obsolete %s sidebar tabs in persisted UI', async (tab) => {
     writeDataFile({
       schemaVersion: 1,
       repos: [],
       worktreeMeta: {},
       settings: {},
-      ui: { rightSidebarTab: 'bogus' },
+      ui: { rightSidebarTab: tab },
       githubCache: { pr: {}, issue: {} },
       workspaceSession: {}
     })

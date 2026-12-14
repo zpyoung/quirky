@@ -287,7 +287,6 @@ const LEGACY_TOOL: Partial<Record<RightSidebarTab, DockToolId>> = {
   'source-control': 'source-control',
   checks: 'checks',
   ports: 'ports',
-  ledger: 'issues',
   workstream: 'workstreams',
   issues: 'issues',
   avatar: 'avatar',

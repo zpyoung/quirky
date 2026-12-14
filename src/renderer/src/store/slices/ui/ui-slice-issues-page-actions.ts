@@ -2,7 +2,7 @@ import type { TopLevelView } from '../../../../../shared/ui-chrome-types'
 import type { UISliceSet } from './ui-slice-contract'
 import type { UISliceIssuesPage } from './ui-slice-contract-issues-page'
 
-type PageBackTarget = Exclude<TopLevelView, 'issues' | 'ledger'>
+type PageBackTarget = Exclude<TopLevelView, 'issues'>
 
 export function createUiIssuesPageActions(set: UISliceSet): UISliceIssuesPage {
   return {
@@ -12,7 +12,7 @@ export function createUiIssuesPageActions(set: UISliceSet): UISliceIssuesPage {
       set((state) => {
         const view = state.activeView
         const previousViewBeforeIssues: PageBackTarget =
-          view === 'issues' || view === 'ledger' ? state.previousViewBeforeIssues : view
+          view === 'issues' ? state.previousViewBeforeIssues : view
         return { activeView: 'issues', previousViewBeforeIssues, issuesPageData: data }
       }),
     closeIssuesPage: () =>

@@ -12,7 +12,7 @@ export function IssuesTriageBadgeRetainer(): null {
   const retainIssuesTarget = useAppStore((state) => state.retainIssuesTarget)
   const setIssuesBadgeTargetKey = useAppStore((state) => state.setIssuesBadgeTargetKey)
   const fallback = useIssuesDefaultTarget()
-  const onPage = activeView === 'issues' || activeView === 'ledger'
+  const onPage = activeView === 'issues'
   const spec = onPage && pageData.target ? pageData : fallback
   const workspace = spec?.target?.workspace
   const project = spec?.target?.project
