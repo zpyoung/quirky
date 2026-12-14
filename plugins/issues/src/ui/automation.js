@@ -1,5 +1,6 @@
 import { markDraft } from './drafts.js'
 import {
+  t,
   button,
   group,
   element,
@@ -43,29 +44,34 @@ async function hostControls({ call, save }) {
     await call('workflow.settings')
   const change = (input) => save('workflow.settings', { ...input, expected: version })
   return article(
-    heading(paused ? 'Automation paused on this host' : 'Automation on this host'),
-    note('Applies to all approved projects. Active work continues during a pause.'),
-    meta(`${activeOnHost} active`, `${heldByPause} held by pause`),
+    heading(paused ? t('Automation paused on this host') : t('Automation on this host')),
+    note(t('Applies to all approved projects. Active work continues during a pause.')),
+    meta(
+      t('{count} active', { count: activeOnHost }),
+      t('{count} held by pause', { count: heldByPause })
+    ),
     paused
       ? actions(
-          button('Resume and start held runs', () => change({ paused: false, onResume: 'start' })),
-          button('Resume and dismiss held runs', () =>
+          button(t('Resume and start held runs'), () =>
+            change({ paused: false, onResume: 'start' })
+          ),
+          button(t('Resume and dismiss held runs'), () =>
             change({ paused: false, onResume: 'dismiss' })
           )
         )
-      : actions(button('Pause automation', () => change({ paused: true }))),
+      : actions(button(t('Pause automation'), () => change({ paused: true }))),
     form(
       ({ maximum }) => change({ hostMaxActive: Number(maximum) }),
       group(
         'actions',
-        field('maximum', 'Maximum concurrent starts', hostMaxActive, {
+        field('maximum', t('Maximum concurrent starts'), hostMaxActive, {
           type: 'number',
           min: 1,
           max: 100,
           step: 1,
           required: true
         }),
-        primary('Save limit')
+        primary(t('Save limit'))
       )
     )
   )
@@ -86,8 +92,10 @@ export async function workflows(ctx) {
   return [
     group(
       'bar',
-      title('Workflows'),
-      owner ? button('New workflow', () => go('Rule')) : note('Manage rules on the owning desktop.')
+      title(t('Workflows')),
+      owner
+        ? button(t('New workflow'), () => go('Rule'))
+        : note(t('Manage rules on the owning desktop.'))
     ),
     owner && (await hostControls(ctx)),
     ...items.map((item, index) =>
@@ -96,34 +104,38 @@ export async function workflows(ctx) {
           'bar',
           button(item.name, () => go('Rule', item.slug)),
           meta(
-            item.enabled ? 'Enabled' : 'Paused',
-            `Revision ${item.liveRev ?? 'pending'}`,
-            item.proposedRev ? 'Needs review' : ''
+            item.enabled ? t('Enabled') : t('Paused'),
+            t('Revision {rev}', { rev: item.liveRev ?? t('pending') }),
+            item.proposedRev ? t('Needs review') : ''
           )
         ),
         note(item.triggerSummary),
-        meta(`${item.active} active`, `${item.matchesToday} matches today`, item.approval),
+        meta(
+          t('{count} active', { count: item.active }),
+          t('{count} matches today', { count: item.matchesToday }),
+          words(item.approval)
+        ),
         owner &&
           actions(
-            button(item.enabled ? 'Pause' : 'Enable', () =>
+            button(item.enabled ? t('Pause') : t('Enable'), () =>
               save('workflow.setEnabled', { workflow: item.slug, enabled: !item.enabled })
             ),
-            index > 0 && button('Move up', () => move(index, -1)),
-            index + 1 < items.length && button('Move down', () => move(index, 1)),
-            button('Archive', () => save('workflow.archive', { workflow: item.slug }))
+            index > 0 && button(t('Move up'), () => move(index, -1)),
+            index + 1 < items.length && button(t('Move down'), () => move(index, 1)),
+            button(t('Archive'), () => save('workflow.archive', { workflow: item.slug }))
           )
       )
     ),
-    ...(!items.length ? [empty('No active rules. Create one from YAML to get started.')] : []),
+    ...(!items.length ? [empty(t('No active rules. Create one from YAML to get started.'))] : []),
     ...(archived.length
       ? [
           details(
-            'Archived rules',
+            t('Archived rules'),
             archived.map((item) =>
               group(
                 'bar',
                 item.name,
-                button('Restore', () => save('workflow.restore', { workflow: item.slug }))
+                button(t('Restore'), () => save('workflow.restore', { workflow: item.slug }))
               )
             )
           )
@@ -137,7 +149,7 @@ export async function rule(ctx) {
   const workflow = id || undefined
   const item = id ? (await call('workflow.get', { workflow })).workflow : null
   const output = group('stack')
-  const editor = field('yaml', 'Rule YAML', item?.yaml ?? sample, {
+  const editor = field('yaml', t('Rule YAML'), item?.yaml ?? sample, {
     class: 'mono',
     lines: 16,
     required: true,
@@ -150,31 +162,31 @@ export async function rule(ctx) {
       const response = await call(method, input)
       output.replaceChildren(
         method === 'workflow.validate' && !response.problems.length
-          ? note('No validation problems.')
+          ? note(t('No validation problems.'))
           : code(response)
       )
     })
   const body = [
-    actions(button('Back to workflows', () => go('Workflows'))),
-    title(item?.name ?? 'New workflow')
+    actions(button(t('Back to workflows'), () => go('Workflows'))),
+    title(item?.name ?? t('New workflow'))
   ]
   if (owner && item?.proposed) {
     const { rev, contentHash, yaml } = item.proposed
     const review = (decision) => save('workflow.review', { workflow, rev, contentHash, decision })
     body.push(
       article(
-        heading(`Proposed revision ${rev}`),
+        heading(t('Proposed revision {rev}', { rev })),
         code(yaml),
         actions(
-          button('Accept revision', () => review('accept'), 'primary'),
-          button('Reject revision', () => review('reject'))
+          button(t('Accept revision'), () => review('accept'), 'primary'),
+          button(t('Reject revision'), () => review('reject'))
         )
       )
     )
   }
   const controls = actions(
-    button('Validate', () => inspect('workflow.validate', { workflow, yaml: area.value })),
-    button('Select YAML', () => {
+    button(t('Validate'), () => inspect('workflow.validate', { workflow, yaml: area.value })),
+    button(t('Select YAML'), () => {
       area.focus()
       area.select()
     })
@@ -182,7 +194,7 @@ export async function rule(ctx) {
   if (owner) {
     controls.append(
       button(
-        'Save rule',
+        t('Save rule'),
         () =>
           perform(async () => {
             const result = await call('workflow.save', {
@@ -198,9 +210,9 @@ export async function rule(ctx) {
     )
   }
   if (item) {
-    controls.append(button('Check matches', () => inspect('workflow.matches', { workflow })))
+    controls.append(button(t('Check matches'), () => inspect('workflow.matches', { workflow })))
     if (owner) {
-      controls.append(button('Restore file', () => save('workflow.restoreFile', { workflow })))
+      controls.append(button(t('Restore file'), () => save('workflow.restoreFile', { workflow })))
     }
   }
   const draft = form(() => {}, editor, controls)
@@ -212,9 +224,9 @@ export async function rule(ctx) {
     }
     body.push(
       details(
-        'Revision history',
+        t('Revision history'),
         (item.revisions ?? []).map(({ rev, status }) =>
-          button(`Revision ${rev} · ${status}`, () =>
+          button(`${t('Revision {rev}', { rev })} · ${words(status)}`, () =>
             perform(async () => {
               const old = await call('workflow.get', { workflow, rev })
               output.replaceChildren(code(old.workflow.yaml))
@@ -229,7 +241,7 @@ export async function rule(ctx) {
           perform(async () => {
             const issues = split(ids)
             const preview = await call('workflow.preview', { workflow, issues })
-            output.replaceChildren(heading('Run preview'), code(preview))
+            output.replaceChildren(heading(t('Run preview')), code(preview))
             const items = preview.items
               .filter((row) => row.startable)
               .map((row) => ({
@@ -240,7 +252,7 @@ export async function rule(ctx) {
             if (owner && items.length) {
               output.append(
                 button(
-                  'Start reviewed runs',
+                  t('Start reviewed runs'),
                   () =>
                     save(
                       'workflow.runs.start',
@@ -254,8 +266,11 @@ export async function rule(ctx) {
           }),
         group(
           'fields',
-          field('ids', 'Issue IDs', '', { required: true, placeholder: 'Separate with commas' }),
-          primary('Preview runs')
+          field('ids', t('Issue IDs'), '', {
+            required: true,
+            placeholder: t('Separate with commas')
+          }),
+          primary(t('Preview runs'))
         )
       )
     )
@@ -269,11 +284,11 @@ export async function runs({ call, go }) {
     call('notices')
   ])
   return [
-    title('Automation history'),
+    title(t('Automation history')),
     ...(notices.length
       ? [
           details(
-            'Notifications',
+            t('Notifications'),
             notices.map((event) =>
               article(meta(time(event.created), event.kind), code(JSON.parse(event.payload)))
             )
@@ -291,8 +306,8 @@ export async function runs({ call, go }) {
         run.stateReason && note(run.stateReason)
       )
     ),
-    ...(!data.runs.length ? [empty('No workflow runs yet.')] : []),
-    heading('Recent events'),
+    ...(!data.runs.length ? [empty(t('No workflow runs yet.'))] : []),
+    heading(t('Recent events')),
     ...changes(data.recent)
   ]
 }
@@ -303,23 +318,28 @@ export async function runDetail({ call, id, owner, save, go, open }) {
     button(label, () => save(`workflow.runs.${action}`, params))
   const body = [
     actions(
-      button('Back to history', () => go('Runs')),
+      button(t('Back to history'), () => go('Runs')),
       button(run.issueId, () => open(run.issueId))
     ),
     title(run.workflowName),
-    meta(words(run.state), run.origin, run.stateReason, `Revision ${run.workflowRev}`),
+    meta(
+      words(run.state),
+      words(run.origin),
+      run.stateReason,
+      t('Revision {rev}', { rev: run.workflowRev })
+    ),
     note(run.issueTitle)
   ]
   if (run.holds.length) {
-    body.push(heading('Holds'), code(run.holds))
+    body.push(heading(t('Holds')), code(run.holds))
   }
   if (run.offer) {
-    body.push(heading('Offer'), code(run.offer))
+    body.push(heading(t('Offer')), code(run.offer))
     if (owner && run.offer.status === 'open') {
       body.push(
         actions(
-          command('Approve', 'approve', { offerId: run.offer.id }),
-          command('Dismiss', 'dismiss', { runId: id, offerId: run.offer.id })
+          command(t('Approve'), 'approve', { offerId: run.offer.id }),
+          command(t('Dismiss'), 'dismiss', { runId: id, offerId: run.offer.id })
         )
       )
     }
@@ -327,23 +347,23 @@ export async function runDetail({ call, id, owner, save, go, open }) {
   if (owner) {
     body.push(
       actions(
-        run.state === 'failed' && command('Retry', 'retry'),
+        run.state === 'failed' && command(t('Retry'), 'retry'),
         run.state === 'waiting' &&
           run.cursorStepId &&
-          command('Continue', 'continue', { runId: id, stepId: run.cursorStepId }),
-        run.state === 'held' && command('Release now', 'release', { runId: id, mode: 'now' }),
+          command(t('Continue'), 'continue', { runId: id, stepId: run.cursorStepId }),
+        run.state === 'held' && command(t('Release now'), 'release', { runId: id, mode: 'now' }),
         run.state === 'held' &&
-          command('Release against base', 'release', { runId: id, mode: 'against-base' }),
+          command(t('Release against base'), 'release', { runId: id, mode: 'against-base' }),
         ['held', 'pending', 'active', 'waiting', 'queued'].includes(run.state) &&
-          command('Cancel run', 'cancel')
+          command(t('Cancel run'), 'cancel')
       )
     )
   }
   return [
     ...body,
-    heading('Steps'),
-    ...run.steps.map((step) => details(`${step.stepId} · ${step.state}`, code(step))),
-    heading('Events'),
+    heading(t('Steps')),
+    ...run.steps.map((step) => details(`${step.stepId} · ${words(step.state)}`, code(step))),
+    heading(t('Events')),
     ...changes(run.events)
   ]
 }
@@ -354,25 +374,31 @@ function heldWork({ go, save, open }, item) {
     heading(item.title),
     actions(
       button(item.id, () => open(item.id)),
-      category === 'run' && button('Inspect run', () => go('Run', identity))
+      category === 'run' && button(t('Inspect run'), () => go('Run', identity))
     ),
-    meta(category, identity, item.prior),
+    meta(
+      words(category),
+      identity,
+      category === 'run' && item.prior ? words(item.prior) : item.prior
+    ),
     note(
-      'Check the original work before allowing another start. Leave active or uncertain work on hold. Recording an outcome never restarts an old run.'
+      t(
+        'Check the original work before allowing another start. Leave active or uncertain work on hold. Recording an outcome never restarts an old run.'
+      )
     ),
     form(
       ({ outcome, reference }) =>
         save('recovery.resolve', { category, identity, revision, outcome, reference }),
-      field('outcome', 'Verified outcome', '', {
+      field('outcome', t('Verified outcome'), '', {
         required: true,
         choices: [
-          ['', 'Leave on hold'],
-          ['not-started', 'I verified that work never started'],
-          ['finished', 'I verified that work ended']
+          ['', t('Leave on hold')],
+          ['not-started', t('I verified that work never started')],
+          ['finished', t('I verified that work ended')]
         ]
       }),
-      field('reference', 'Result reference for finished work', '', { maxlength: 512 }),
-      primary('Record outcome and release hold')
+      field('reference', t('Result reference for finished work'), '', { maxlength: 512 }),
+      primary(t('Record outcome and release hold'))
     )
   )
 }
@@ -388,7 +414,7 @@ export async function approvalQueue(ctx) {
   function append({ records, more }) {
     held.append(...records.map((item) => heldWork(ctx, item)))
     if (more) {
-      const next = button('More held work', () =>
+      const next = button(t('More held work'), () =>
         perform(async () => {
           const page = await call('recovery.list', { after: records.at(-1).cursor })
           next.remove()
@@ -400,41 +426,47 @@ export async function approvalQueue(ctx) {
   }
   append(recovery)
   return [
-    title('Owner review'),
-    note('Check the caller, exact change and revision before approving.'),
+    title(t('Owner review')),
+    note(t('Check the caller, exact change and revision before approving.')),
     ...requests.map((entry) =>
       article(
         heading(entry.consumer),
-        meta(entry.operationId, `Revision ${entry.revision}`, `Expires ${time(entry.expiresAt)}`),
+        meta(
+          entry.operationId,
+          t('Revision {rev}', { rev: entry.revision }),
+          t('Expires {time}', { time: time(entry.expiresAt) })
+        ),
         code(entry.payload),
         actions(
           button(
-            'Approve',
+            t('Approve'),
             () => save('approval.decide', { digest: entry.digest, approve: true }),
             'primary'
           ),
-          button('Refuse', () => save('approval.decide', { digest: entry.digest, approve: false }))
+          button(t('Refuse'), () =>
+            save('approval.decide', { digest: entry.digest, approve: false })
+          )
         )
       )
     ),
     ...starts.map((item) =>
       article(
-        heading('Start work'),
-        meta(item.status, time(item.expires_at)),
+        heading(t('Start work')),
+        meta(words(item.status), time(item.expires_at)),
         code(JSON.parse(item.payload)),
         actions(
-          button(item.status === 'uncertain' ? 'Check outcome' : 'Approve start', () =>
+          button(item.status === 'uncertain' ? t('Check outcome') : t('Approve start'), () =>
             save('start.approve', { digest: item.digest })
           ),
           item.status === 'pending' &&
-            button('Cancel start', () => save('start.cancel', { digest: item.digest }))
+            button(t('Cancel start'), () => save('start.cancel', { digest: item.digest }))
         )
       )
     ),
     held,
     ...(!requests.length && !starts.length && !recovery.records.length
-      ? [empty('Nothing needs review.')]
+      ? [empty(t('Nothing needs review.'))]
       : []),
-    details('Import receipt', code(recovery.receipt))
+    details(t('Import receipt'), code(recovery.receipt))
   ]
 }

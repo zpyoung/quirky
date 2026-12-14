@@ -1,6 +1,7 @@
 import { bindDraft } from './drafts.js'
 import { invoke, registerView } from '@quirky/plugin-sdk/panel'
 import {
+  t,
   button,
   group,
   element,
@@ -29,6 +30,13 @@ const scope = document.querySelector('#scope')
 const feedback = document.querySelector('#feedback')
 const fresh = document.querySelector('#new')
 const refresh = document.querySelector('#refresh')
+for (const node of [main.querySelector('strong'), refresh, fresh, feedback]) {
+  node.textContent = t(node.textContent)
+}
+for (const node of [main, scope, nav, view]) {
+  node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
+}
+refresh.title = t(refresh.title)
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
 const state = {
   key: null,
@@ -63,15 +71,15 @@ async function perform(work) {
   scope.disabled = true
   fresh.disabled = true
   message('')
-  const timer = setTimeout(() => message('Waiting for the project host…'), 250)
+  const timer = setTimeout(() => message(t('Waiting for the project host…')), 250)
   try {
     await work()
-    if (feedback.textContent === 'Waiting for the project host…') {
+    if (feedback.textContent === t('Waiting for the project host…')) {
       message('')
     }
   } catch (error) {
     message(
-      error instanceof Error ? error.message : 'Could not reach this project. Refresh to retry.',
+      error instanceof Error ? error.message : t('Could not reach this project. Refresh to retry.'),
       true
     )
   } finally {
@@ -153,24 +161,29 @@ async function list() {
     },
     group(
       'fields',
-      field('text', 'Search', filter.text, { type: 'search', placeholder: 'Title, ID or text' }),
-      field('status', 'Status', choice(filter, 'status'), { choices: all(statuses, 'Any status') }),
-      field('kind', 'Kind', choice(filter, 'kind'), { choices: all(kinds, 'Any kind') }),
-      field('priority', 'Priority', choice(filter, 'priority'), {
-        choices: all(priorities, 'Any priority')
+      field('text', t('Search'), filter.text, {
+        type: 'search',
+        placeholder: t('Title, ID or text')
       }),
-      primary('Apply'),
-      button('Clear', () => listPage({}))
+      field('status', t('Status'), choice(filter, 'status'), {
+        choices: all(statuses, t('Any status'))
+      }),
+      field('kind', t('Kind'), choice(filter, 'kind'), { choices: all(kinds, t('Any kind')) }),
+      field('priority', t('Priority'), choice(filter, 'priority'), {
+        choices: all(priorities, t('Any priority'))
+      }),
+      primary(t('Apply')),
+      button(t('Clear'), () => listPage({}))
     ),
     details(
-      'More filters and saved views',
+      t('More filters and saved views'),
       group(
         'fields',
-        field('label', 'Labels', filter.label?.join(', ')),
-        field('filedBy', 'Filed by', choice(filter, 'filedBy'), {
-          choices: all(['agent', 'human'], 'Anyone')
+        field('label', t('Labels'), filter.label?.join(', ')),
+        field('filedBy', t('Filed by'), choice(filter, 'filedBy'), {
+          choices: all(['agent', 'human'], t('Anyone'))
         }),
-        field('ready', 'Ready only', 'yes', { type: 'checkbox', checked: filter.readyOnly })
+        field('ready', t('Ready only'), 'yes', { type: 'checkbox', checked: filter.readyOnly })
       ),
       group(
         'actions',
@@ -178,7 +191,7 @@ async function list() {
           group(
             'actions',
             button(v.name, () => listPage(v.filter)),
-            button(`Remove ${v.name}`, () => save('view.delete', { id: v.id }))
+            button(t('Remove {name}', { name: v.name }), () => save('view.delete', { id: v.id }))
           )
         )
       )
@@ -188,29 +201,29 @@ async function list() {
     ({ name }) => save('view.save', { name, filter }),
     group(
       'fields',
-      field('name', 'Save current filters as', '', { required: true, maxlength: 80 }),
-      primary('Save view')
+      field('name', t('Save current filters as'), '', { required: true, maxlength: 80 }),
+      primary(t('Save view'))
     )
   )
-  const claim = button('Claim next ready issue', () =>
+  const claim = button(t('Claim next ready issue'), () =>
     perform(async () => {
       const { issue } = await call('claim')
       if (issue) {
         await render('Detail', issue.id)
       } else {
-        message('No ready issues to claim.')
+        message(t('No ready issues to claim.'))
       }
     })
   )
   return [
     toolbar,
-    group('bar', details('Save this view', saveFilter), claim),
+    group('bar', details(t('Save this view'), saveFilter), claim),
     result.items.length
       ? group(
           'list',
           result.items.map((item) => issueRow(item, open))
         )
-      : empty('No issues here. Change filters or file a new issue.'),
+      : empty(t('No issues here. Change filters or file a new issue.')),
     pageControls(state.pages, result.before, () => go('Issues'))
   ]
 }
@@ -219,8 +232,8 @@ async function triage() {
   return [
     group(
       'bar',
-      title('Needs triage'),
-      button('Mark seen', () => save('seen', {}))
+      title(t('Needs triage')),
+      button(t('Mark seen'), () => save('seen', {}))
     ),
     data.items.length
       ? group(
@@ -229,20 +242,23 @@ async function triage() {
             issueRow(
               issue,
               open,
-              [stale ? 'Stale' : '', ...duplicateHint.map((d) => `Possible duplicate of ${d.id}`)]
+              [
+                stale ? t('Stale') : '',
+                ...duplicateHint.map((d) => t('Possible duplicate of {id}', { id: d.id }))
+              ]
                 .filter(Boolean)
                 .join(' · ')
             )
           )
         )
-      : empty('Triage is clear.'),
-    heading('Changed by agents'),
+      : empty(t('Triage is clear.')),
+    heading(t('Changed by agents')),
     data.changedByAgents.length
       ? group(
           'list',
-          data.changedByAgents.map(({ issue, activity }) => issueRow(issue, open, activity.type))
+          data.changedByAgents.map(({ issue, activity }) => issueRow(issue, open, t(activity.type)))
         )
-      : note('No unseen changes.')
+      : note(t('No unseen changes.'))
   ]
 }
 const pages = {
@@ -293,7 +309,8 @@ async function render(page, id = '') {
     ...sections
       .filter((item) => item !== 'Reviews' || session.owner)
       .map((item) => {
-        const node = button(badges[item] ? `${item} (${badges[item]})` : item, () => go(item))
+        const label = t(item)
+        const node = button(badges[item] ? `${label} (${badges[item]})` : label, () => go(item))
         if ((parent[page] ?? page) === item) {
           node.setAttribute('aria-current', 'page')
         }
@@ -324,6 +341,7 @@ async function load() {
   session = undefined
   view.replaceChildren()
   nav.replaceChildren()
+  scope.removeAttribute('title')
   scope.replaceChildren()
   session = await invoke('panel.projects', {})
   const granted = new Set(session.projects.map((project) => project.key))
@@ -339,14 +357,14 @@ async function load() {
     )
   }
   if (!state.key) {
-    scope.append(element('option', { value: '', disabled: true }, 'Select a project or folder'))
+    scope.append(element('option', { value: '', disabled: true }, t('Select a project or folder')))
   }
   for (const project of session.projects) {
     const groupName = project.groups.length ? `${project.groups.join(' / ')} / ` : ''
     const suffix = project.detached
-      ? ' (detached)'
+      ? t(' (detached)')
       : project.key.startsWith('folder:')
-        ? ' (folder)'
+        ? t(' (folder)')
         : ''
     const duplicate = session.projects.some(
       (other) => other.key !== project.key && other.name === project.name
@@ -357,24 +375,31 @@ async function load() {
     )
   }
   scope.value = state.key
+  scope.title = scope.selectedOptions[0]?.textContent ?? ''
   if (!session.ready) {
     view.replaceChildren(
-      title('Owner setup required'),
+      title(t('Owner setup required')),
       note(
         session.owner
-          ? 'Stop Quirky and all writers on the profile computer. In the Issues release folder, run node setup.mjs "$PROFILE" review with the absolute profile path. Restart Quirky after import or an explicit empty start.'
-          : 'Ask the owner to review setup on the computer holding this profile. Refresh after setup.'
+          ? t(
+              'Stop Quirky and all writers on the profile computer. In the Issues release folder, run node setup.mjs "$PROFILE" review with the absolute profile path. Restart Quirky after import or an explicit empty start.'
+            )
+          : t(
+              'Ask the owner to review setup on the computer holding this profile. Refresh after setup.'
+            )
       )
     )
     return
   }
   if (!state.key) {
     view.replaceChildren(
-      title('Choose a project or folder'),
+      title(t('Choose a project or folder')),
       note(
         lostSelection
-          ? 'Your previous selection is no longer available. Choose another project or folder above.'
-          : 'Select a project or folder above to view or file issues.'
+          ? t(
+              'Your previous selection is no longer available. Choose another project or folder above.'
+            )
+          : t('Select a project or folder above to view or file issues.')
       )
     )
     return
