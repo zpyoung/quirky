@@ -12,9 +12,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import { setup, storageDirectory } from './import/setup.mjs'
+import { setup, storageDirectory } from './src/import/setup.mjs'
 import { digest, openStore, receipt, transaction } from './src/profile.mjs'
-import { upgradePrivateCopy } from './import/backfill.mjs'
+import { upgradePrivateCopy } from './src/import/backfill.mjs'
 
 function fixture(t, version = 2) {
   const profile = mkdtempSync(join(tmpdir(), 'issues-'))
@@ -29,7 +29,7 @@ function fixture(t, version = 2) {
     }
     rmSync(profile, { recursive: true, force: true })
   })
-  db.exec(readFileSync(new URL('import/v1.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('src/import/v1.sql', import.meta.url), 'utf8'))
   db.exec(`PRAGMA user_version=1;
     UPDATE meta SET value='87' WHERE key='revision';
     INSERT INTO projects VALUES ('project:p','QRK',30,77,3,101,'["r"]'),('folder:f','FLD',90,NULL,1,1,'[]');

@@ -1,3 +1,4 @@
+import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
@@ -448,7 +449,12 @@ export class PluginService {
     await this.serviceController.setSecretAndRestart(pluginKey, name, value)
   }
 
-  async invokeCommand(pluginKey: string, commandId: string, args?: unknown): Promise<unknown> {
+  async invokeCommand(
+    pluginKey: string,
+    commandId: string,
+    args?: unknown,
+    caller?: Pick<PluginInvocation, 'kind' | 'subject'>
+  ): Promise<unknown> {
     const plugin = this.findValidPlugin(pluginKey)
     if (!plugin || !this.canStartPluginWork(plugin)) {
       throw new Error(`plugin ${pluginKey} is not enabled`)
@@ -458,7 +464,17 @@ export class PluginService {
     if (!handle.commands.includes(commandId)) {
       throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
     }
-    const result = await handle.invokeCommand(commandId, args)
+    const authenticated = plugin.manifest.requires?.invocation
+    if (authenticated && (!caller || !['desktop', 'local-cli'].includes(caller.kind))) {
+      throw new Error('scope_denied')
+    }
+    const result =
+      authenticated && caller
+        ? await handle.invokeCommand(commandId, args, {
+            ...caller,
+            projectKeys: plugin.projectScopes ?? []
+          })
+        : await handle.invokeCommand(commandId, args)
     const current = this.findValidPlugin(pluginKey)
     if (!current || current.generation !== plugin.generation || !this.canStartPluginWork(current)) {
       throw new Error('plugin generation is no longer available')

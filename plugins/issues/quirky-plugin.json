@@ -1,0 +1,123 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "quirky",
+  "id": "issues",
+  "name": "Issues",
+  "version": "1.0.0",
+  "engines": {
+    "quirky": ">=__FIRST_V2_HOST__"
+  },
+  "main": "worker.mjs",
+  "profileSetup": "setup.mjs",
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "profile": 1,
+    "invocation": 1
+  },
+  "capabilities": [
+    {
+      "kind": "projects:read"
+    },
+    {
+      "kind": "profile:own"
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "list",
+        "title": "List issues"
+      },
+      {
+        "id": "show",
+        "title": "Show issue"
+      },
+      {
+        "id": "create",
+        "title": "File issue"
+      },
+      {
+        "id": "update",
+        "title": "Edit issue"
+      },
+      {
+        "id": "comment",
+        "title": "Comment on issue"
+      },
+      {
+        "id": "relate",
+        "title": "Relate issues"
+      },
+      {
+        "id": "link",
+        "title": "Link work"
+      },
+      {
+        "id": "claim",
+        "title": "Claim next issue"
+      },
+      {
+        "id": "triage",
+        "title": "Review triage"
+      },
+      {
+        "id": "seen",
+        "title": "Mark triage seen"
+      },
+      {
+        "id": "undo",
+        "title": "Undo status change"
+      },
+      {
+        "id": "summary",
+        "title": "Show issue counts"
+      },
+      {
+        "id": "settings",
+        "title": "Show issue settings"
+      },
+      {
+        "id": "configure",
+        "title": "Change issue settings"
+      },
+      {
+        "id": "labels",
+        "title": "List labels"
+      },
+      {
+        "id": "label.set",
+        "title": "Set label color"
+      },
+      {
+        "id": "views",
+        "title": "List saved views"
+      },
+      {
+        "id": "view.save",
+        "title": "Save view"
+      },
+      {
+        "id": "view.delete",
+        "title": "Delete view"
+      },
+      {
+        "id": "decisions",
+        "title": "List decisions"
+      },
+      {
+        "id": "decision.show",
+        "title": "Show decision"
+      },
+      {
+        "id": "decision.create",
+        "title": "Record decision"
+      },
+      {
+        "id": "decision.update",
+        "title": "Update decision"
+      }
+    ]
+  }
+}

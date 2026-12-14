@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import {
   pluginWorkerParentMessageSchema,
   type PluginWorkerInit,
+  type PluginInvocation,
   type PluginWorkerChildMessage
 } from '../../shared/plugins/plugin-host-protocol'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
@@ -66,7 +67,10 @@ export function createPluginWorkerRuntime(
   const send = options.send
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const exit = options.exit ?? ((code: number) => process.exit(code))
-  const commandHandlers = new Map<string, (args: unknown, invocationId: number) => unknown>()
+  const commandHandlers = new Map<
+    string,
+    (args: unknown, invocationId: number, invocation?: PluginInvocation) => unknown
+  >()
   const eventHandlers = new Map<
     string,
     ((payload: unknown, eventId: number) => void | Promise<void>)[]
@@ -200,11 +204,12 @@ export function createPluginWorkerRuntime(
           ) {
             throw new Error(`invalid command registration: ${id}`)
           }
-          commandHandlers.set(id, (args, invocationId) =>
+          commandHandlers.set(id, (args, invocationId, invocation) =>
             handler(
               {
                 contracts,
                 ...workflowContext(invocationId),
+                invocation,
                 pipelines: {
                   runs: {
                     list: (params: unknown = {}) =>
@@ -297,7 +302,7 @@ export function createPluginWorkerRuntime(
               return
             }
             try {
-              const value = await handler(message.args, message.callId)
+              const value = await handler(message.args, message.callId, message.invocation)
               send({ type: 'commandResult', callId: message.callId, ok: true, value })
             } catch (error) {
               send({

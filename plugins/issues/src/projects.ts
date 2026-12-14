@@ -1,7 +1,7 @@
 export type ProjectCatalog = {
   projects: { id: string; displayName: string; sourceRepoIds: string[] }[]
   worktrees: { id: string; repoId: string; projectId?: string | null }[]
-  folders: { id: string; name: string; projectGroupId: string }[]
+  folders: { id: string; name: string; projectGroupId: string | null }[]
   groups: { id: string; name: string; parentGroupId: string | null }[]
   repos: { id: string; projectGroupId: string | null }[]
   detached?: string[]

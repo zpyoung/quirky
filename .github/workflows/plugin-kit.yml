@@ -101,11 +101,17 @@ jobs:
             fi
             dir=$(mktemp -d)
             cp -R "$project/." "$dir"
+            mkdir "$dir/sdk"
+            tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$dir/sdk" --strip-components=1
             (
               cd "$dir"
               npm ci --ignore-scripts --no-audit --no-fund
               npm run typecheck --if-present
               npm test
+              if [ -f quirky-plugin.json ]; then
+                node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$dir/release.json"
+                node --test release.test.mjs
+              fi
             )
           done
       - name: Compare isolated author builds with distribution bytes

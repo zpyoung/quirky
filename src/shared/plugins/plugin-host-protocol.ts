@@ -34,8 +34,16 @@ export const pluginWorkerInitSchema = z.object({
   grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS))
 })
 
+const invocation = z.strictObject({
+  kind: z.enum(['desktop', 'local-cli', 'paired-device', 'avatar', 'plugin', 'job']),
+  subject: z.string().min(1).max(512),
+  projectKeys: z.array(z.string().min(1)).max(256)
+})
+export type PluginInvocation = z.infer<typeof invocation>
+
 export const pluginWorkerInvokeCommandSchema = z.object({
   type: z.literal('invokeCommand'),
+  invocation: invocation.optional(),
   callId: z.number().int().nonnegative(),
   commandId: z.string().min(1),
   args: z.unknown().optional()

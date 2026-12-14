@@ -13,10 +13,10 @@ a paired device. The importer takes a SQLite write reservation and checks the YA
 again before publishing. It cannot prevent a stopped writer from being restarted later.
 
 ```sh
-node import.mjs "$PROFILE" status
-node import.mjs "$PROFILE" preview
-node import.mjs "$PROFILE" apply "$APPROVAL"
-node import.mjs "$PROFILE" status
+node src/setup.mjs "$PROFILE" status
+node src/setup.mjs "$PROFILE" preview
+node src/setup.mjs "$PROFILE" apply "$APPROVAL"
+node src/setup.mjs "$PROFILE" status
 ```
 
 Review the JSON from preview before using its exact `approval` value. Check table counts,
@@ -27,7 +27,7 @@ unmapped. Import grants no access. No issue text, project names or file paths ap
 in the report. An exit code of 1 indicates refusal. Check available space, permissions,
 the schema version, data integrity and that all writers are stopped.
 
-To start explicitly empty, use `node import.mjs "$PROFILE" empty`. This creates no
+To start explicitly empty, use `node src/setup.mjs "$PROFILE" empty`. This creates no
 source data. Both paths refuse to merge into an initialized store. No application,
 session, job, notification, tracker integration or Ledger conversion runs during setup.
 
@@ -39,7 +39,7 @@ working copies. It keeps a SQLite online backup plus the original YAML under
 `backup-<fingerprint>/`. Never copy a live database file by itself.
 
 - Before publication, repeat apply with the same approval. If the snapshot changed,
-  run `node import.mjs "$PROFILE" discard` to abandon only the inactive staging
+  run `node src/setup.mjs "$PROFILE" discard` to abandon only the inactive staging
   database, then repeat preview. Discard cannot remove a live store or backup.
 - After publication, status and an identical apply return the stored receipt even
   without the source. Enabled rules and unfinished work require fresh owner review.
@@ -50,3 +50,20 @@ working copies. It keeps a SQLite online backup plus the original YAML under
   fingerprint and counts before using the restored copy. There is no automatic
   rollback to native storage. After new writes, restore only a consistent backup
   of the plugin data including the receipt.
+
+## Testing a packed folder
+
+Use the CLI and matching SDK from the same build. Put the published SDK in `sdk/`,
+then run `npm ci --ignore-scripts`, `npm test` and `quirky plugin pack --json`.
+The release contains a separate `setup.mjs`. From the release folder substitute
+`node setup.mjs` for `node src/setup.mjs` above. The worker has no setup command.
+
+Grant only the intended keys on the owning host before loading the folder. Example
+for a disposable desktop profile with one project and one folder:
+
+```sh
+export QUIRKY_PLUGIN_PROJECT_SCOPES='{"quirky.issues":["project:p1","folder:f1"]}'
+```
+
+The worker accepts authenticated desktop and local CLI invocations. Actor and grant
+information comes from the host. It cannot be overridden by command parameters.

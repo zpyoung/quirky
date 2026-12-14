@@ -101,3 +101,46 @@ it('requires the complete API 2 handler set before acknowledging preparation', a
   })
   expect(exit).toHaveBeenCalledWith(1)
 })
+
+it('keeps a notebook command’s authenticated caller separate from its input', async () => {
+  const send = vi.fn()
+  type Registry = {
+    command(id: string, handler: (context: { invocation?: unknown }) => unknown): void
+  }
+  const runtime = createPluginWorkerRuntime({
+    send,
+    importModule: async () => ({
+      default: {
+        prepare: (registry: Registry) => {
+          registry.command('write', (context) => context.invocation ?? null)
+        }
+      }
+    })
+  })
+  await runtime.handleMessage({
+    type: 'init',
+    pluginId: 'lab.notebook',
+    pluginRoot: '/notebook',
+    mainEntry: 'worker.mjs',
+    grantedCapabilities: [],
+    prepare: {
+      activationId: 'b5e54848-efc5-4761-bb8a-756fa2b26003',
+      contracts: { commands: 1, invocation: 1 },
+      commands: ['write']
+    }
+  })
+  const command = {
+    type: 'invokeCommand',
+    commandId: 'write',
+    args: { invocation: { kind: 'desktop', subject: 'owner', projectKeys: ['project:b'] } }
+  }
+  const caller = { kind: 'local-cli', subject: 'cli', projectKeys: ['project:a'] }
+  await runtime.handleMessage({ ...command, callId: 1, invocation: caller })
+  await runtime.handleMessage({ ...command, callId: 2 })
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'commandResult', callId: 1, ok: true, value: caller })
+  )
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'commandResult', callId: 2, ok: true, value: null })
+  )
+})

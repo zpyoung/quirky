@@ -1,4 +1,4 @@
-import type { PluginPreparation } from '../../shared/plugins/plugin-host-protocol'
+import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -36,7 +36,7 @@ export type PluginWorkerHostCallExecutor = (
 export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
-  invokeCommand(commandId: string, args?: unknown): Promise<unknown>
+  invokeCommand(commandId: string, args?: unknown, invocation?: PluginInvocation): Promise<unknown>
   deliverEvent(
     event: PluginEventName,
     payload: unknown,
@@ -328,7 +328,7 @@ export async function startPluginWorker(
 
   return {
     commands,
-    invokeCommand(commandId, args) {
+    invokeCommand(commandId, args, invocation) {
       if (exited || disposed) {
         return Promise.reject(new Error(`${tag} worker is not running`))
       }
@@ -339,7 +339,13 @@ export async function startPluginWorker(
           reject(new Error(`${tag} ${commandId} timed out after ${invokeTimeoutMs}ms`))
         }, invokeTimeoutMs)
         pendingCommands.set(callId, { commandId, resolve, reject, timer })
-        sendToChild({ type: 'invokeCommand', callId, commandId, args })
+        sendToChild({
+          type: 'invokeCommand',
+          callId,
+          commandId,
+          args,
+          ...(invocation ? { invocation } : {})
+        })
       })
     },
     deliverEvent(event, payload, acknowledge) {
