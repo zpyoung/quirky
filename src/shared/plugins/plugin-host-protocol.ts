@@ -50,7 +50,16 @@ export const pluginToolSource = z.strictObject({
 
 const invocation = z.strictObject({
   source: pluginToolSource.optional(),
-  kind: z.enum(['desktop', 'local-cli', 'paired-device', 'avatar', 'plugin', 'job', 'consult']),
+  kind: z.enum([
+    'desktop',
+    'local-cli',
+    'paired-device',
+    'avatar',
+    'bot',
+    'plugin',
+    'job',
+    'consult'
+  ]),
   authority: z
     .string()
     .regex(/^[0-9a-f]{64}$/)

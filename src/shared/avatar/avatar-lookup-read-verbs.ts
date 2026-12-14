@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { AiVaultSearchFiltersSchema } from '../ai-vault-search-contract'
 import { SESSION_SEARCH_LIMIT_MAX } from '../ai-vault-search-limit'
-import { IssueListQuerySchema, IssueRefSchema } from '../rpc-contract/issues-params'
 import { VALID_FILTERS as JIRA_LIST_FILTERS } from '../rpc-contract/jira-params'
 import { NotificationGetMissedSinceParams } from '../rpc-contract/notifications-params'
 import { WorkerListParams } from '../rpc-contract/orchestration-worker-release-schemas-params'
@@ -102,7 +101,7 @@ const TrackerReadArgs = z.discriminatedUnion('op', [
     .strict()
 ])
 
-/** Reads outside the core set: orchestration, automations, issues, tags, notifications, sessions, settings and trackers. */
+/** Reads outside the core set: orchestration, automations, tags, notifications, sessions, settings and trackers. */
 export const AVATAR_LOOKUP_READ_VERBS = [
   rpcVerb({
     name: 'orchestration.read',
@@ -142,24 +141,6 @@ export const AVATAR_LOOKUP_READ_VERBS = [
     }),
     target: (args, hostId) =>
       args.automationId === undefined ? null : targetOf('automation', args.automationId, hostId)
-  }),
-  rpcVerb({
-    name: 'issue.list',
-    method: 'issues.list',
-    summary: 'List issues in a project, workspace or group',
-    effect: 'read',
-    keywords: ['issues', 'bugs', 'backlog', 'triage', 'open issues', 'tickets', 'next issue'],
-    args: IssueListQuerySchema.strict(),
-    toParams: (args) => args
-  }),
-  rpcVerb({
-    name: 'issue.show',
-    method: 'issues.get',
-    summary: 'Show an issue with its activity',
-    effect: 'read',
-    keywords: ['issue details', 'ticket', 'bug details', 'issue activity'],
-    args: IssueRefSchema.strict(),
-    toParams: (args) => args
   }),
   rpcVerb({
     name: 'tag.list',

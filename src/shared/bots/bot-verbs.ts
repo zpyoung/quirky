@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PluginRunActionParams } from '../rpc-contract/plugins-params'
 import { AVATAR_VERBS } from '../avatar/avatar-verbs'
 import { inHostVerb, type AvatarVerb } from '../avatar/avatar-verb-definition'
 import { NonEmpty } from '../avatar/avatar-verb-arg-schemas'
@@ -43,8 +44,6 @@ const BOT_RPC_VERB_NAMES: ReadonlySet<string> = new Set([
   'hostedReview.checks',
   'hostedReview.failures',
   'avatar.rules',
-  'issue.list',
-  'issue.show',
   'worktree.create',
   'agent.launch',
   'loops:create',
@@ -55,9 +54,7 @@ const BOT_RPC_VERB_NAMES: ReadonlySet<string> = new Set([
   'loops:steer',
   'loops:edit',
   'heimdall:command',
-  'agent.interrupt',
-  'issue.file',
-  'issue.comment'
+  'agent.interrupt'
 ])
 
 const Title = z.string().trim().min(1).max(BOT_TEXT_MAX)
@@ -78,6 +75,8 @@ const AssignmentExecutor = z.discriminatedUnion('kind', [
 
 /** Each verb's args, so the code that runs a verb parses with the same schema the gate checked. */
 export const BOT_VERB_ARGS = {
+  bot_plugin_list: z.strictObject({}),
+  bot_plugin_run: PluginRunActionParams,
   bot_item_open: z
     .object({ title: Title, status: z.enum(['planned', 'working']).optional() })
     .strict(),
@@ -221,6 +220,22 @@ export const BOT_IN_HOST_VERBS = [
     effect: 'mutate',
     authority: 'free',
     args: BOT_VERB_ARGS.bot_item_close
+  }),
+  inHostVerb({
+    name: 'bot_plugin_list',
+    tier: 'core',
+    summary: 'List the plugin actions, project keys and input schemas shared with this bot',
+    effect: 'read',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_plugin_list
+  }),
+  inHostVerb({
+    name: 'bot_plugin_run',
+    tier: 'core',
+    summary: 'Request owner approval to run an exact action and generation from bot_plugin_list',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_plugin_run
   }),
   inHostVerb({
     name: 'bot_item_list',
