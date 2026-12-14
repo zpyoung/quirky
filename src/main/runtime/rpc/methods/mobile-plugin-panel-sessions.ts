@@ -1,3 +1,4 @@
+import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import { pluginClientApi } from '../../../plugins/plugin-client-protocol'
 import { randomUUID } from 'node:crypto'
 import {
@@ -229,7 +230,13 @@ export function mobilePluginPanelMethods(
         if (!fitsBridge(call)) {
           return resultTooLarge()
         }
-        const outcome = await serviceForCall().panels.execute(session.controllerOwner, call)
+        const outcome = await serviceForCall().panels.execute(
+          session.controllerOwner,
+          call,
+          context.caller?.kind === 'paired-device'
+            ? { kind: context.caller.kind, subject: rpcCallerOperationKey(context.caller) }
+            : undefined
+        )
         return fitsBridge(outcome) ? { outcome } : resultTooLarge()
       }
     }),

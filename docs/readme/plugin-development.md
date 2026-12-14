@@ -261,3 +261,21 @@ The owner grants a paired device a subset of the plugin's projects by setting
 `QUIRKY_PLUGIN_DEVICE_SCOPES='{"device-id":{"lab.notebook":["folder:b"]}}'`
 on the owning host. Restart the host to change its environment. Missing or
 malformed grants deny access. Both the plugin grant and device grant must match.
+
+### Scoped panel commands
+
+A project panel declares `panels.project@1` alongside `commands@1`, `projects@1`
+and `invocation@1`. It needs `projects:read` and `panel:invoke`. Mark worker
+commands that have no standalone UI with `"internal": true` to keep them out
+of the palette. The manifest can grant a panel two additional access modes.
+
+- `{"id":"choose","access":"projects"}` accepts only an empty object and runs
+  with the read-only host methods. Filter the project catalog to the keys in
+  `ctx.invocation.projectKeys` before returning selector labels.
+- `{"id":"edit","access":"project"}` requires a top-level `projectKey`.
+  The host supplies exactly that key after checking plugin and device grants.
+  Validate the action and payload in the worker. Reserve owner decisions for
+  desktop invocations and keep setup out of all panel handlers.
+
+Both modes require a desktop or paired caller. The existing panel session
+token still binds the frame, owning connection, plugin and generation.

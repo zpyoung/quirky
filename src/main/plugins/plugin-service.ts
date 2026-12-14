@@ -122,8 +122,8 @@ export class PluginService {
         return plugin && this.canStartPluginWork(plugin) ? plugin : null
       },
       contentVerifier: this.contentVerifier,
-      executeHostCall: (pluginKey, method, params) =>
-        this.executeHostCall(pluginKey, method, params, { viaPanel: true }),
+      executeHostCall: (pluginKey, method, params, caller) =>
+        this.executeHostCall(pluginKey, method, params, { viaPanel: true, caller }),
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'error'),
       onPanelOpened: (pluginKey) => this.serviceController.onPanelOpened(pluginKey)
     })
@@ -377,7 +377,7 @@ export class PluginService {
     pluginKey: string,
     method: string,
     params: unknown,
-    options: { viaPanel: boolean }
+    options: { viaPanel: boolean; caller?: Pick<PluginInvocation, 'kind' | 'subject'> }
   ): Promise<PluginPanelActionOutcome> {
     const plugin = this.findValidPlugin(pluginKey)
     if (
@@ -397,32 +397,32 @@ export class PluginService {
       resolvePolicy: (boundPluginKey) => ({
         grantedCapabilities: this.getGrantedCapabilities(boundPluginKey),
         services: this.runtimeDelegate
-          ? this.bindServices(boundPluginKey, this.runtimeDelegate)
+          ? this.bindServices(boundPluginKey, this.runtimeDelegate, options.caller)
           : null,
         audit: this.audit
       })
     })
   }
 
-  private bindServices(pluginKey: string, delegate: PluginRuntimeDelegate): PluginHostServices {
+  private bindServices(
+    pluginKey: string,
+    delegate: PluginRuntimeDelegate,
+    caller?: Pick<PluginInvocation, 'kind' | 'subject'>
+  ): PluginHostServices {
     const plugin = this.findValidPlugin(pluginKey)
+    const { profileDirectory, userDataPath } = this.options
+    const root =
+      plugin?.manifest.pluginApi === 2 ? (profileDirectory ?? userDataPath) : userDataPath
     return {
       workflow: plugin ? this.workflows.bind(plugin) : undefined,
       ...bindRunHistory(this.options, plugin?.projectId),
       ...bindPluginHostServices({
         delegate,
-        pluginsDataDir: pluginStorageRoot(
-          getPluginsDataDir(
-            plugin?.manifest.pluginApi === 2
-              ? (this.options.profileDirectory ?? this.options.userDataPath)
-              : this.options.userDataPath
-          ),
-          plugin
-        ),
+        pluginsDataDir: pluginStorageRoot(getPluginsDataDir(root), plugin),
         subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),
-      invokeOwnCommand: (commandId, args) => this.invokeCommand(pluginKey, commandId, args),
+      invokeOwnCommand: (commandId, args) => this.invokeCommand(pluginKey, commandId, args, caller),
       publishToPanels: (topic, data) =>
         this.panelPush.publish({ pluginKey, kind: 'publish', topic, data }),
       openOwnPanel: (panelId) => this.openPanelInRenderer(pluginKey, panelId),

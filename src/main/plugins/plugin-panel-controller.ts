@@ -1,3 +1,4 @@
+import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { createHmac, randomBytes } from 'node:crypto'
 import type {
   PluginPanelActionOutcome,
@@ -18,13 +19,15 @@ import {
 } from './plugin-artifact-validation'
 import { PluginPanelSessions, type PluginPanelSessionBinding } from './plugin-panel-sessions'
 
+type Caller = Pick<PluginInvocation, 'kind' | 'subject'>
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   contentVerifier: Pick<PluginContentVerifier, 'verify'>
   executeHostCall: (
     pluginKey: string,
     method: string,
-    params: unknown
+    params: unknown,
+    caller?: Caller
   ) => Promise<PluginPanelActionOutcome>
   log: (pluginKey: string) => (line: string) => void
   panelAdmission?: PluginPanelCallAdmission
@@ -79,7 +82,7 @@ export class PluginPanelController {
       const manifest = this.options.resolveApprovedPlugin(pluginKey)?.manifest
       if (
         manifest?.pluginApi === 2 &&
-        !manifest.contributes.panelCommands?.some((c) => c.access === 'read')
+        !manifest.contributes.panelCommands?.some((c) => c.access !== 'preferences')
       ) {
         return null
       }
@@ -91,7 +94,11 @@ export class PluginPanelController {
     }
   }
 
-  async execute(ownerKey: string, call: unknown): Promise<PluginPanelActionOutcome> {
+  async execute(
+    ownerKey: string,
+    call: unknown,
+    caller?: Caller
+  ): Promise<PluginPanelActionOutcome> {
     const sessionToken = this.extractSessionToken(call)
     if (!sessionToken) {
       return { ok: false, code: 'invalid_request', error: 'invalid panel session' }
@@ -121,7 +128,9 @@ export class PluginPanelController {
           input &&
           typeof input === 'object' &&
           'id' in input &&
-          manifest.contributes.panelCommands?.some((c) => c.access === 'read' && c.id === input.id)
+          manifest.contributes.panelCommands?.some(
+            (c) => c.access !== 'preferences' && c.id === input.id
+          )
         )
       ) {
         return {
@@ -134,7 +143,8 @@ export class PluginPanelController {
     const result = await this.options.executeHostCall(
       binding.pluginKey,
       parsed.data.action,
-      parsed.data.params
+      parsed.data.params,
+      ...(caller ? [caller] : [])
     )
     return this.isCurrent(ownerKey, sessionToken)
       ? result

@@ -188,7 +188,10 @@ export function registerPluginHandlers(
     'plugins:panelAction',
     async (event, args: unknown): Promise<PluginPanelActionOutcome> => {
       await pluginService.whenReady('invocation')
-      return pluginService.panels.execute(rendererPanelOwner(event.sender.id), args)
+      return pluginService.panels.execute(rendererPanelOwner(event.sender.id), args, {
+        kind: 'desktop',
+        subject: 'trusted-local:desktop'
+      })
     }
   )
 

@@ -248,7 +248,7 @@ export async function buildPluginList(
           ? {
               pluginApi: plugin.manifest.pluginApi,
               mobileReadable: !!plugin.manifest.contributes.panelCommands?.some(
-                (c) => c.access === 'read'
+                (c) => c.access !== 'preferences'
               )
             }
           : {}),
