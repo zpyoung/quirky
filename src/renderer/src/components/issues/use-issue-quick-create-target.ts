@@ -24,7 +24,7 @@ export function useIssueDialogTarget(targetKey: string | null): IssueDialogTarge
   if (requested) {
     return { target: requested.target, environmentId: requested.environmentId }
   }
-  if ((activeView === 'issues' || activeView === 'ledger') && hasTarget(pageData.target)) {
+  if (activeView === 'issues' && hasTarget(pageData.target)) {
     return { target: pageData.target, environmentId: pageData.environmentId }
   }
   return fallback && hasTarget(fallback.target)

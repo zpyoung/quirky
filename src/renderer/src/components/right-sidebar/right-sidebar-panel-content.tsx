@@ -63,10 +63,7 @@ export function RightSidebarPanelContent({
           isVisible={rightSidebarOpen && effectiveTab === 'pr-checks'}
         />
       )}
-      {/* Why: a persisted 'ledger' tab predates Issues and shows the same panel. */}
-      {(effectiveTab === 'issues' || effectiveTab === 'ledger') && (
-        <IssuesPanel isVisible={rightSidebarOpen} />
-      )}
+      {effectiveTab === 'issues' && <IssuesPanel isVisible={rightSidebarOpen} />}
       {/* Plugin-contributed tabs route by key prefix; the panel itself
             handles plugins that have since been uninstalled or disabled.
             Why key: switching plugin tabs must remount the sandboxed iframe —
