@@ -17,7 +17,7 @@ export type WorkstreamLiaison = {
 }
 
 export type DecisionState = 'awaiting-liaison' | 'waiting-on-you' | 'settled'
-export type DecisionFloor = 'scope-change' | 'irreversible' | 'required-stage'
+export type DecisionFloor = 'scope-change' | 'irreversible'
 export type DecisionSettler = 'user' | 'liaison'
 export type DecisionSourceKind = 'orchestrator' | 'worker-escalation'
 export type StandingRuleAuthor = 'user' | 'liaison'

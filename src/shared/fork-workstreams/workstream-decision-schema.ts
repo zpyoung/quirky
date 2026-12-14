@@ -11,7 +11,7 @@ import type {
 
 export const LIAISON_STATE_VALUES = ['starting', 'running', 'restarting', 'stopped'] as const
 export const DECISION_STATE_VALUES = ['awaiting-liaison', 'waiting-on-you', 'settled'] as const
-export const DECISION_FLOOR_VALUES = ['scope-change', 'irreversible', 'required-stage'] as const
+export const DECISION_FLOOR_VALUES = ['scope-change', 'irreversible'] as const
 export const DECISION_SETTLER_VALUES = ['user', 'liaison'] as const
 export const DECISION_SOURCE_KIND_VALUES = ['orchestrator', 'worker-escalation'] as const
 export const STANDING_RULE_AUTHOR_VALUES = ['user', 'liaison'] as const
