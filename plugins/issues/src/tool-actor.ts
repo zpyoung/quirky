@@ -7,10 +7,10 @@ export function toolActor(caller: Invocation, catalog: ProjectCatalog): IssueAct
   if (caller.kind === 'desktop' || caller.kind === 'paired-device') {
     return { kind: 'human' }
   }
-  if (caller.kind === 'avatar') {
+  if (caller.kind === 'avatar' || caller.kind === 'bot') {
     return {
       kind: 'agent',
-      tool: 'avatar',
+      tool: caller.kind,
       model: null,
       session: { agentSessionId: caller.subject }
     }

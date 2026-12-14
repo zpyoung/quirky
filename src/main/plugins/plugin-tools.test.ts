@@ -1,3 +1,4 @@
+import { botPluginActions, installBotActionHost } from './plugin-bot-actions'
 import { authorizeSource } from './plugin-source-identity'
 import { buildPluginWorkerSpawnSpec } from './plugin-worker-spawn-spec'
 import { PluginConsultRegistry } from './plugin-consult-registry'
@@ -440,6 +441,134 @@ it('only discloses reviewed Consult fields to the selected notebook generation a
     'scope_denied'
   )
   expect(invokeCommand).toHaveBeenCalledTimes(2)
+})
+
+it('shares only reviewed bot actions and checks the live session and grants across worker activation', async () => {
+  const declaration = {
+    ...notebook,
+    requires: { ...notebook.requires, botActions: 1 },
+    contributes: { ...notebook.contributes, botActions: ['append'] }
+  }
+  expect(
+    pluginManifestSchema.safeParse({ ...declaration, requires: notebook.requires }).success
+  ).toBe(false)
+  const generation = '84966870-f316-4cc3-8cc1-38dfb17c8246'
+  const current = { ...plugin, generation, manifest: pluginManifestSchema.parse(declaration) }
+  const fingerprint = (names: string[]) => {
+    const manifest = pluginManifestSchema.parse({
+      ...declaration,
+      contributes: { ...declaration.contributes, botActions: names }
+    })
+    const result = authorizeSource({ ...current, manifest, isDev: true }, '/notebook', {
+      projectGrants: { [plugin.pluginKey]: ['folder:b'] }
+    })
+    if ('error' in result) throw new Error(result.error)
+    return result.consentFingerprint
+  }
+  expect(fingerprint(['append'])).not.toBe(fingerprint(['append', 'erase']))
+  const role = {
+    botId: 'bot-a',
+    sessionId: 'private-session',
+    chatId: 'chat',
+    origin: 'owner' as const
+  }
+  let active = true
+  const sessions = { roleOf: () => role, isRunnable: () => active }
+  const invoke = vi.fn(async (_id: string, args: unknown, _caller?: PluginInvocation) =>
+    toolRequest.parse(args).method === 'list'
+      ? {
+          skill: { name: 'notes', instructions: 'Take notes.' },
+          tools: ['append', 'erase'].map((name) => ({
+            name,
+            description: name,
+            inputSchema: { type: 'object', properties: {} }
+          }))
+        }
+      : { ok: true, value: 'added' }
+  )
+  let duringActivation = () => {}
+  const controller = {
+    ensure: async () => {
+      duringActivation()
+      return {
+        commands: ['catalog'],
+        invokeCommand: invoke,
+        deliverEvent: vi.fn(),
+        lastActivityAt: () => 0,
+        inFlightCount: () => 0,
+        dispose: async () => {},
+        kill: vi.fn(),
+        onExit: vi.fn()
+      }
+    }
+  }
+  let enabled = true
+  installBotActionHost({
+    whenReady: async () => {},
+    findValidPlugin: (key) => (key === plugin.pluginKey ? current : null),
+    activationState: () => (enabled ? 'approved' : 'disabled'),
+    invokeCommand: (key, id, input, caller, _verify, check) =>
+      invokePluginCommand(
+        controller,
+        () => (enabled ? current : null),
+        key,
+        id,
+        input,
+        caller,
+        undefined,
+        check
+      )
+  })
+  const params = {
+    pluginKey: plugin.pluginKey,
+    projectKey: request.projectKey,
+    generation,
+    name: request.name,
+    version: 1 as const,
+    input: request.input
+  }
+  const list = () => botPluginActions(sessions, role)
+  const run = () => botPluginActions(sessions, role, params)
+  try {
+    vi.stubEnv('QUIRKY_PLUGIN_BOT_SCOPES', '{"lab.notebook":{"folder:b":["bot-a"]}}')
+    vi.stubEnv('QUIRKY_BOT_PLUGIN_SCOPES', '{}')
+    expect(await list()).toEqual([])
+    await expect(run()).rejects.toThrow('scope_denied')
+    const grant = () =>
+      vi.stubEnv('QUIRKY_BOT_PLUGIN_SCOPES', '{"bot-a":{"lab.notebook":["folder:b"]}}')
+    grant()
+    expect(await list()).toEqual([
+      expect.objectContaining({ name: 'append', generation, projectKey: 'folder:b' })
+    ])
+    expect(await run()).toEqual({ ok: true, value: 'added' })
+    expect(invoke.mock.lastCall?.[2]).toEqual({
+      kind: 'bot',
+      subject: expect.stringMatching(/^[a-f0-9]{64}$/),
+      projectKeys: ['folder:b']
+    })
+    invoke.mockClear()
+    for (const patch of [{ name: 'erase' }, { projectKey: 'project:a' }, { generation: 'old' }]) {
+      await expect(botPluginActions(sessions, role, { ...params, ...patch })).rejects.toThrow(
+        'scope_denied'
+      )
+    }
+    enabled = false
+    expect(await list()).toEqual([])
+    await expect(run()).rejects.toThrow('scope_denied')
+    enabled = true
+    duringActivation = () => {
+      vi.stubEnv('QUIRKY_BOT_PLUGIN_SCOPES', '{}')
+    }
+    await expect(run()).rejects.toThrow('scope_denied')
+    grant()
+    duringActivation = () => {
+      active = false
+    }
+    await expect(run()).rejects.toThrow('scope_denied')
+    expect(invoke).not.toHaveBeenCalled()
+  } finally {
+    installBotActionHost(null)
+  }
 })
 
 it('publishes only dedicated main-panel shortcuts without adding a worker entry point', () => {

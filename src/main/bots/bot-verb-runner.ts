@@ -1,3 +1,4 @@
+import { botPluginActions } from '../plugins/plugin-bot-actions'
 import { isRunnableAutomationSchedule } from '../../shared/automation-schedule-parsing'
 import {
   BOT_MAX_OPEN_WAITS,
@@ -176,6 +177,10 @@ export class BotVerbRunner {
     }
     const { store } = this.runtime
     switch (verb) {
+      case 'bot_plugin_list':
+        return botPluginActions(this.runtime, role)
+      case 'bot_plugin_run':
+        return botPluginActions(this.runtime, role, BOT_VERB_ARGS.bot_plugin_run.parse(args))
       case 'bot_item_open': {
         const { title, status } = BOT_VERB_ARGS.bot_item_open.parse(args)
         const chat = store.getChat(role.chatId)

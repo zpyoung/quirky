@@ -71,20 +71,20 @@ describe('createAvatarToolServer', () => {
   })
 
   it('passes a verb found with verbs.find through to the gate with its own args', async () => {
-    const invoke = vi.fn(async () => ({ result: { filed: true } }))
+    const invoke = vi.fn(async () => ({ result: { renamed: true } }))
     const server = createAvatarToolServer('avatar-session', fakeGate(invoke))
-    const args = { target: { kind: 'repo', repo: 'billing' }, kind: 'bug', title: 'flaky check' }
+    const args = { worktree: 'billing', displayName: 'Fix flaky check' }
     const result = ToolCallResult.parse(
       await mcpHandler(server, 'tools/call')(
         {
           method: 'tools/call',
-          params: { name: 'quirky', arguments: { verb: 'issue.file', args } }
+          params: { name: 'quirky', arguments: { verb: 'worktree.set', args } }
         },
         {}
       )
     )
     expect(result.isError).toBeUndefined()
-    expect(invoke).toHaveBeenCalledWith('avatar-session', { verb: 'issue.file', args })
+    expect(invoke).toHaveBeenCalledWith('avatar-session', { verb: 'worktree.set', args })
   })
 
   it('routes a call to the gate with the bound session and returns its result', async () => {

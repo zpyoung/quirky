@@ -205,8 +205,6 @@ describe('the gate with bot sessions', () => {
       'repo.list',
       'worktree.list',
       'git.status',
-      'issue.list',
-      'issue.show',
       'avatar.rules',
       'loops:get',
       'hostedReview.show'
@@ -220,6 +218,42 @@ describe('the gate with bot sessions', () => {
     const owner = createGateHarness(null, { bots: botPort() })
     await owner.gate.invoke(BOT_SESSION, { verb: 'repo.list', args: {} })
     expect(owner.rpc.calls.map(({ method }) => method)).toContain('repo.list')
+  })
+
+  it('requires exact owner approval for a plugin call and refuses outsider discovery or execution', async () => {
+    const args = {
+      pluginKey: 'lab.notebook',
+      generation: '84966870-f316-4cc3-8cc1-38dfb17c8246',
+      projectKey: 'folder:b',
+      version: 1,
+      name: 'append',
+      input: { text: 'a line' }
+    }
+    const run = { verb: 'bot_plugin_run', args }
+    const list = { verb: 'bot_plugin_list', args: {} }
+    const outside = botPort({ outsider })
+    const denied = createGateHarness(null, { bots: outside })
+    for (const call of [list, run]) {
+      expect((await gateError(denied.gate.invoke(BOT_SESSION, call))).code).toBe(
+        'avatar_verb_refused'
+      )
+    }
+    expect(outside.ran).toEqual([])
+    const bots = botPort()
+    const owner = createGateHarness(null, { bots })
+    await owner.gate.invoke(BOT_SESSION, list)
+    owner.floor.outcome = 'declined'
+    expect((await gateError(owner.gate.invoke(BOT_SESSION, run))).code).toBe(
+      'avatar_floor_declined'
+    )
+    expect(owner.floor.holds[0]).toMatchObject({
+      reasons: ['approved-action'],
+      actionDetails: [run.verb, JSON.stringify(args, null, 2)]
+    })
+    expect(bots.ran).toEqual([list])
+    owner.floor.outcome = 'approved'
+    await owner.gate.invoke(BOT_SESSION, run)
+    expect(bots.ran).toEqual([list, run])
   })
 
   it('holds the exact Slack reply from an outsider even under a bot allow rule', async () => {

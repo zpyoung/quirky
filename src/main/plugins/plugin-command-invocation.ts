@@ -84,8 +84,9 @@ export function scopedToolCaller(
   }
   const request = toolRequest.parse(args)
   const { projectKey } = request
-  if (caller?.kind === 'avatar') {
-    const names = plugin.manifest.contributes.avatarActions
+  if (caller?.kind === 'avatar' || caller?.kind === 'bot') {
+    const names =
+      plugin.manifest.contributes[caller.kind === 'bot' ? 'botActions' : 'avatarActions']
     if (
       !names ||
       !plugin.projectScopes?.includes(projectKey) ||
@@ -112,8 +113,13 @@ export async function invokePluginCommand(
   commandId: string,
   args?: unknown,
   caller?: Pick<PluginInvocation, 'kind' | 'subject'>,
-  resolver?: ToolSourceResolver
+  resolver?: ToolSourceResolver,
+  checkBot?: () => void
 ) {
+  if (caller?.kind === 'bot') {
+    if (!checkBot) throw new Error('scope_denied')
+    checkBot()
+  }
   const plugin = enabled()
   if (!plugin) {
     throw new Error(`plugin ${pluginKey} is not enabled`)
@@ -159,7 +165,8 @@ export async function invokePluginCommand(
       }
     }
   }
-  if (scoped?.kind === 'avatar') {
+  if (scoped?.kind === 'avatar' || scoped?.kind === 'bot') {
+    checkBot?.()
     // Activation can overlap a reload, revoked consent or a change in project grants.
     const current = enabled()
     if (
