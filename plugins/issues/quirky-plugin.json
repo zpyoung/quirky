@@ -50,7 +50,27 @@
     }
   ],
   "contributes": {
+    "exports": [
+      {
+        "name": "recentIssues",
+        "version": 1,
+        "command": "avatar.recent",
+        "consumers": ["avatar"],
+        "input": "empty",
+        "output": "status-list"
+      },
+      {
+        "name": "issueSummary",
+        "version": 1,
+        "command": "avatar.inspect",
+        "consumers": ["avatar"],
+        "input": "id",
+        "output": "text"
+      }
+    ],
     "commands": [
+      { "id": "avatar.recent", "title": "Recent issue statuses", "internal": true },
+      { "id": "avatar.inspect", "title": "Issue summary", "internal": true },
       {
         "id": "list",
         "title": "List issues",
