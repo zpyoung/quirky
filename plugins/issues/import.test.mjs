@@ -1,3 +1,4 @@
+import { reviewSetup } from './src/import/review.mjs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import {
@@ -139,6 +140,17 @@ test('preserves workflow history and conflicting files, isolates interrupted wor
   assert.deepEqual(result.yaml, { files: 1, conflicts: 1, missing: 0 })
   assert.ok(Object.values(result.counts).every((n) => n > 0))
   const live = openStore(directory)
+  assert.deepEqual(
+    live
+      .prepare('SELECT identity FROM import_holds WHERE resolved_at IS NULL')
+      .all()
+      .map((row) => row.identity),
+    ['r']
+  )
+  live.exec('DROP TABLE import_holds')
+  const upgraded = openStore(directory)
+  assert.equal(upgraded.prepare('SELECT identity FROM import_holds').get().identity, 'r')
+  upgraded.close()
   assert.equal(live.prepare('SELECT enabled FROM workflows').get().enabled, 0)
   assert.equal(live.prepare('SELECT status FROM workflow_offers').get().status, 'review')
   assert.equal(live.prepare('SELECT state FROM workflow_runs').get().state, 'review')
@@ -317,4 +329,41 @@ test('a concurrent workflow edit or corrupted archive cannot publish a sealed st
   )
   await assert.rejects(setup(apply), /Backup mismatch/)
   assert.equal(receipt(directory), null)
+})
+
+test('owner review cancels safely, binds approval to the snapshot and never reopens a live destination', async (t) => {
+  const { profile, directory } = fixture(t)
+  const reports = []
+  const show = (report) => reports.push(report)
+  for (const answers of [[''], ['empty', ''], ['preview', 'stale']]) {
+    const result = await reviewSetup(profile, async () => answers.shift(), show)
+    assert.equal(result.cancelled, true)
+    assert.equal(receipt(directory), null)
+  }
+  let step = 0
+  const approved = await reviewSetup(
+    profile,
+    async () => (step++ === 0 ? 'preview' : reports.at(-1).fingerprint.slice(0, 12)),
+    show
+  )
+  assert.equal(approved.counts.issues, 2)
+  assert.doesNotMatch(JSON.stringify(reports), /private text/)
+  assert.deepEqual(
+    await reviewSetup(profile, () => assert.fail('must not prompt again'), show),
+    approved
+  )
+})
+test('an explicit owner decision starts a new profile empty without reading any legacy tables', async (t) => {
+  const { profile } = fixture(t)
+  const answers = ['empty', 'start empty']
+  assert.equal(
+    (
+      await reviewSetup(
+        profile,
+        async () => answers.shift(),
+        () => {}
+      )
+    ).migration,
+    'empty'
+  )
 })

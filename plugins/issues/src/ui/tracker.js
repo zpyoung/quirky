@@ -357,7 +357,9 @@ async function load() {
     view.replaceChildren(
       title('Owner setup required'),
       note(
-        'On the machine holding this profile, review the import or choose an empty start. Refresh after setup.'
+        session.owner
+          ? 'Stop Quirky and all writers on the profile computer. In the Issues release folder, run node setup.mjs "$PROFILE" review with the absolute profile path. Restart Quirky after import or an explicit empty start.'
+          : 'Ask the owner to review setup on the computer holding this profile. Refresh after setup.'
       )
     )
     return

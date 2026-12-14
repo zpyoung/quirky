@@ -43,6 +43,8 @@ const action = z.strictObject({
 })
 const ownerProject = new Set([
   'configure',
+  'recovery.list',
+  'recovery.resolve',
   'approval.list',
   'approval.decide',
   'pipeline.list',

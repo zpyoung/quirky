@@ -12,6 +12,12 @@ profile path that contains the `issues` directory. Never send a profile or appro
 a paired device. The importer takes a SQLite write reservation and checks the YAML
 again before publishing. It cannot prevent a stopped writer from being restarted later.
 
+Run `node src/setup.mjs "$PROFILE" review` in a local terminal on the desktop or
+headless host. Choose preview to check the snapshot, then type the first 12
+characters of its fingerprint to confirm. To decline import permanently, choose
+empty and confirm with `start empty`. Press Enter at either prompt to cancel.
+For a machine-readable preflight and a separate publication step, use these commands.
+
 ```sh
 node src/setup.mjs "$PROFILE" status
 node src/setup.mjs "$PROFILE" preview
@@ -32,6 +38,14 @@ source data. Both paths refuse to merge into an initialized store. No applicatio
 session, job, notification, tracker integration or Ledger conversion runs during setup.
 
 ## Recovery
+
+Open Reviews on the owning desktop to inspect the redacted receipt and held work
+for each granted project. Check each attempt against the original provider. If work
+never started, record that outcome. If work ended, supply its result reference to
+link it to the issue. Leave active or uncertain work on hold. A hold blocks claims,
+reservations and automatic launches. Resolving it cannot retry or approve a run.
+Review and enable each paused rule separately. On a headless profile, unresolved
+work stays paused until the owner opens that profile locally in the desktop app.
 
 The private destination is `<profile>/plugin-data/quirky.issues/`. Protect the whole
 directory like the original profile. The importer budgets 4 GiB by default, including

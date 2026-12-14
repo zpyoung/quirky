@@ -114,6 +114,11 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal((await panel('inbox', { text: 'stale', priority: ['high'] })).value.items.length, 0)
   assert.equal((await panel('show', { id: 'QRK-1' })).value.issue.id, 'QRK-1')
   await assert.rejects(panel('approval.list'), /scope_denied/)
+  await assert.rejects(panel('recovery.list'), /scope_denied/)
+  await assert.rejects(panel('recovery.resolve'), /scope_denied/)
+  const recovery = (await panel('recovery.list', {}, context)).value
+  assert.equal(recovery.receipt.migration, 'empty')
+  assert.deepEqual(recovery.records, [])
   await assert.rejects(panel('show', ref), /scope_denied/)
   await assert.rejects(panel('inbox', {}, agent), /scope_denied/)
   await assert.rejects(

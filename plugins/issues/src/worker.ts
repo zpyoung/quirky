@@ -1,3 +1,4 @@
+import { inspectHolds, resolveHold } from './import-holds'
 import { observePullRequests } from './pr-observations'
 import { panelAction, panelProjects } from './panel'
 import { inbox, notices } from './panel-inbox'
@@ -112,6 +113,24 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
         ? readExchange(store.connection(), key, method, input)
         : proposeChange(store, key, caller.subject, caller.authority, method, input)
       return { ok: true, value }
+    }
+    if (id === 'recovery.list' || id === 'recovery.resolve') {
+      const key = caller.projectKeys[0]
+      if (
+        !tool ||
+        caller.kind !== 'desktop' ||
+        caller.projectKeys.length !== 1 ||
+        !approved.has(key)
+      ) {
+        throw new Error('scope_denied')
+      }
+      return {
+        ok: true,
+        value:
+          id === 'recovery.list'
+            ? inspectHolds(store, key, input)
+            : resolveHold(store, key, caller.subject, input)
+      }
     }
     if (id === 'inbox' || id === 'notices' || id === 'start.pending') {
       const key = caller.projectKeys[0]

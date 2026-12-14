@@ -72,6 +72,11 @@ function claimingRunOf(
  * transaction, so a manual start and an automated launch can never both get past it.
  */
 function clearWayForManualStart(scope: IssueWriteScope, issue: IssueRecord): DroppedWorkflowRun[] {
+  if (reservationOf(scope.db, issue.uid, scope.now)?.holder === 'review') {
+    throw new IssuesError('conflict', 'Check imported work in Reviews before starting again', {
+      reason: 'import_review'
+    })
+  }
   const dropped: DroppedWorkflowRun[] = []
   const run = claimingRunOf(scope, issue.uid)
   if (run) {
@@ -164,6 +169,7 @@ export function claimNextReady(
     .prepare(
       `SELECT uid FROM issues i
        WHERE project_key = ? AND status = 'todo'
+         AND NOT EXISTS(SELECT 1 FROM import_holds h WHERE h.issue_uid=i.uid AND h.resolved_at IS NULL)
          AND NOT EXISTS (
            SELECT 1 FROM relations r JOIN issues b ON b.uid = r.from_uid
            WHERE r.kind = 'blocks' AND r.to_uid = i.uid AND b.status NOT IN ('done', 'canceled')
