@@ -1,8 +1,9 @@
-import { cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
+import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { buildPlugin } from '../../src/cli/plugin-build'
 import { prepareIssueArchive, exerciseIssuePanel } from './helpers/issues-pilot'
 import { test, expect } from './helpers/quirky-app'
 import { linkPilot, pilotVersion } from './helpers/run-history-pilot'
@@ -33,22 +34,7 @@ test('links the issue tracker, edits a detached project and retains an unsent co
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
   const frame = page.frameLocator('iframe[title="Issues"]')
   try {
-    const root = await createPlugin(base, 'issues', 'quirky')
-    await cp(project, root, {
-      recursive: true,
-      filter: (path) => !/(^|\/)(node_modules|sdk|\.quirky)$/.test(path)
-    })
-    const modules = join(root, 'node_modules')
-    await mkdir(join(modules, '@quirky'), { recursive: true })
-    await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
-    await symlink(resolve('node_modules/esbuild'), join(modules, 'esbuild'), 'dir')
-    for (const name of ['zod', 'yaml']) {
-      await cp(resolve('node_modules', name), join(modules, name), {
-        recursive: true,
-        dereference: true
-      })
-    }
-    const first = await buildPlugin(root, pilotVersion)
+    const { root, build: first } = await buildIssuePilot(base)
     await linkPilot(page, root)
     await page.evaluate(() => {
       const state = window.__store?.getState()
