@@ -92,6 +92,22 @@ jobs:
               cat "$kit/$pilot.json"
             )
           done
+      - name: Check independent plugin packages before distribution
+        run: |
+          for manifest in plugins/*/package.json; do
+            project="${manifest%/package.json}"
+            if node -e "process.exit(require('./config/plugin-projects.json').includes(process.argv[1]) ? 0 : 1)" "${project#plugins/}"; then
+              continue
+            fi
+            dir=$(mktemp -d)
+            cp -R "$project/." "$dir"
+            (
+              cd "$dir"
+              npm ci --ignore-scripts --no-audit --no-fund
+              npm run typecheck --if-present
+              npm test
+            )
+          done
       - name: Compare isolated author builds with distribution bytes
         run: |
           for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do
