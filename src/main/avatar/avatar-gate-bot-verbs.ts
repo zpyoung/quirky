@@ -47,6 +47,12 @@ export async function invokeBotInHost(
     throw svc.refuse(frame, 'avatar_verb_refused', `${frame.verb.name} is not a bot verb.`)
   }
   const args = parseLocalInHostArgs(svc, frame, rawArgs)
+  if (
+    role.origin === 'outsider' &&
+    (frame.verb.name === 'bot_plugin_list' || frame.verb.name === 'bot_plugin_run')
+  ) {
+    throw svc.refuse(frame, 'avatar_verb_refused', 'Outsider chats cannot use plugin actions.')
+  }
   if (frame.verb.name === 'bot_gmail_send') {
     return sendGmailDraft(svc, bots, frame, role, args)
   }
@@ -72,6 +78,9 @@ export async function invokeBotInHost(
         rule?.scope.kind === 'bot' &&
         rule.action?.effect === 'allow')
     const reasons: AvatarFloorReason[] = []
+    if (frame.verb.name === 'bot_plugin_run') {
+      reasons.push('approved-action')
+    }
     if (role.origin === 'outsider' && frame.verb.name === 'bot_forget') {
       throw svc.refuse(frame, 'avatar_verb_refused', 'An outsider chat cannot erase memory.')
     }

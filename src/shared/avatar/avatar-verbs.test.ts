@@ -179,15 +179,7 @@ describe('the catalog', () => {
       CATALOG.filter((verb) => verb.authority === 'free')
         .map((verb) => verb.name)
         .toSorted()
-    ).toEqual([
-      'agent.message',
-      'issue.comment',
-      'issue.file',
-      'issue.update',
-      'notification.dismiss',
-      'tag.create',
-      'worktree.set'
-    ])
+    ).toEqual(['agent.message', 'notification.dismiss', 'tag.create', 'worktree.set'])
   })
 })
 

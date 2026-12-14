@@ -81,12 +81,16 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
     (method
       ? caller.kind !== 'plugin' || caller.projectKeys.length !== 1 || !caller.authority
       : !['desktop', 'local-cli'].includes(caller.kind) &&
-        !(tool && (caller.kind === 'paired-device' || caller.kind === 'avatar'))) ||
+        !(
+          tool &&
+          (caller.kind === 'paired-device' || caller.kind === 'avatar' || caller.kind === 'bot')
+        )) ||
     !caller.projectKeys.length ||
     disposed
   ) {
     throw new Error('scope_denied')
   }
+  const reviewed = caller.kind === 'avatar' || caller.kind === 'bot'
   const identity = await context.projects.catalog()
   const approved = new Set(identity.approved.filter((key) => caller.projectKeys.includes(key)))
   if (
@@ -200,7 +204,8 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
     const result = await actions[id](service, input, actor)
     return {
       ok: true,
-      value: caller.kind === 'avatar' ? avatarActionResult(result) : (result ?? null)
+      value:
+        reviewed && id !== 'list' && id !== 'show' ? avatarActionResult(result) : (result ?? null)
     }
   } catch (error) {
     if (error instanceof IssuesError) {
@@ -208,7 +213,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
         ok: false,
         code: error.code,
         message: error.message,
-        details: caller.kind === 'avatar' ? null : (error.details ?? null)
+        details: reviewed ? null : (error.details ?? null)
       }
     }
     throw error

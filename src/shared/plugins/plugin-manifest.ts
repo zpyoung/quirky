@@ -134,6 +134,7 @@ const pluginManifestObject = z.object({
   contributes: z
     .object({
       tools: pluginCommandIdSchema.optional(),
+      botActions: z.array(toolName).min(1).max(16).optional(),
       avatarActions: z.array(toolName).min(1).max(16).optional(),
       chatWorkflows: z.array(chatContribution).min(1).max(8).optional(),
       slots: z.array(nativeSlot).max(16).optional(),
@@ -216,6 +217,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       exportsList ||
       manifest.contributes.consultExports ||
       manifest.contributes.tools ||
+      manifest.contributes.botActions ||
       manifest.contributes.avatarActions ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
@@ -283,7 +285,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject('Invalid scoped request declaration')
     }
   }
-  const { tools, avatarActions, consultExports } = manifest.contributes
+  const { tools, consultExports } = manifest.contributes
   for (const command of commands) {
     if (!command.openPanel) {
       continue
@@ -327,14 +329,17 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       )
     }
   }
-  if (
-    (avatarActions || manifest.requires?.avatarActions) &&
-    (!tools ||
-      !avatarActions ||
-      manifest.requires?.avatarActions !== 1 ||
-      new Set(avatarActions).size !== avatarActions.length)
-  ) {
-    reject('Avatar actions require a unique tool list and avatarActions@1')
+  for (const feature of ['avatarActions', 'botActions'] as const) {
+    const names = manifest.contributes[feature]
+    if (
+      (names || manifest.requires?.[feature]) &&
+      (!tools ||
+        !names ||
+        manifest.requires?.[feature] !== 1 ||
+        new Set(names).size !== names.length)
+    ) {
+      reject(`${feature} requires a unique tool list and ${feature}@1`)
+    }
   }
   if (
     tools &&

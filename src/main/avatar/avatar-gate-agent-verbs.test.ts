@@ -62,13 +62,13 @@ describe('verbs.find', () => {
   it('finds a verb outside the core set, with its args and when it holds, the same way every time', async () => {
     const harness = createGateHarness()
     const call = () =>
-      harness.gate.invoke(SESSION_ID, { verb: 'verbs.find', args: { need: 'file a bug' } })
+      harness.gate.invoke(SESSION_ID, { verb: 'verbs.find', args: { need: 'rename worktree' } })
     const first = await call()
     const second = await call()
 
     expect(first).toEqual(second)
     const { verbs } = FoundVerbs.parse(first.result)
-    expect(verbs[0]?.name).toBe('issue.file')
+    expect(verbs[0]?.name).toBe('worktree.set')
     expect(verbs[0]).toMatchObject({ tier: 'found', floor: expect.stringContaining('on its own') })
     expect(verbs[0]?.args).toMatchObject({ type: 'object' })
   })

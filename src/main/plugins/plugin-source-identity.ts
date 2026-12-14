@@ -84,6 +84,14 @@ export function authorizeSource(
         ? [plugin.manifest.contributes.provides, plugin.manifest.contributes.requests]
         : []),
       ...(plugin.manifest.contributes.tools ? [plugin.manifest.contributes.tools] : []),
+      ...(plugin.manifest.contributes.avatarActions || plugin.manifest.contributes.botActions
+        ? [
+            {
+              avatar: plugin.manifest.contributes.avatarActions,
+              bot: plugin.manifest.contributes.botActions
+            }
+          ]
+        : []),
       ...(plugin.manifest.contributes.chatWorkflows
         ? [plugin.manifest.contributes.chatWorkflows]
         : [])

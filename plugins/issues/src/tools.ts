@@ -99,7 +99,7 @@ function buildTool([id, description, schema]: (typeof definitions)[number]) {
 const tools = definitions.map(buildTool)
 const cliTools = [...tools, ...authoring.map(buildTool)]
 const avatarTools = definitions
-  .filter(([id]) => ['create', 'update', 'comment'].includes(id))
+  .filter(([id]) => ['list', 'show', 'create', 'update', 'comment'].includes(id))
   .map(([id, description, schema]) => {
     if (id === 'update') {
       return buildTool([id, description, p.IssueUpdateInputSchema.required({ ifRevision: true })])
@@ -109,6 +109,8 @@ const avatarTools = definitions
     }
     return buildTool([id, description, schema])
   })
+
+const botTools = avatarTools.filter(({ id }) => id !== 'update')
 
 const request = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('list'), projectKey: z.string() }),
@@ -126,17 +128,26 @@ export function runTool(
   run: (id: string, input: unknown) => Promise<unknown>
 ) {
   const params = request.parse(raw)
-  const avatar = caller?.kind === 'avatar' && /^[0-9a-f]{64}$/.test(caller.subject)
+  const reviewed = caller?.kind === 'avatar' || caller?.kind === 'bot'
   const cli = caller?.kind === 'local-cli'
-  const available = avatar ? avatarTools : cli ? cliTools : tools
   if (
     !caller ||
-    (!avatar && !['local-cli', 'desktop', 'paired-device'].includes(caller.kind)) ||
+    (reviewed
+      ? !/^[0-9a-f]{64}$/.test(caller.subject)
+      : !['local-cli', 'desktop', 'paired-device'].includes(caller.kind)) ||
     caller.projectKeys.length !== 1 ||
     caller.projectKeys[0] !== params.projectKey
   ) {
     throw new Error('scope_denied')
   }
+  const available =
+    caller.kind === 'bot'
+      ? botTools
+      : caller.kind === 'avatar'
+        ? avatarTools
+        : cli
+          ? cliTools
+          : tools
   if (params.method === 'list') {
     return {
       skill: { name: 'issues', instructions: cli ? instructions + ruleInstructions : instructions },

@@ -84,6 +84,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
   ['avatarActions', 1],
+  ['botActions', 1],
   ['botItems', 1],
   ['projectAlerts', 1],
   ['toolSource', 1],

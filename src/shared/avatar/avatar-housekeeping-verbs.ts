@@ -1,9 +1,4 @@
 import { z } from 'zod'
-import {
-  IssueCommentInputSchema,
-  IssueCreateInputSchema,
-  IssueUpdateInputSchema
-} from '../rpc-contract/issues-params'
 import { SettingsUpdate } from '../rpc-contract/client-settings-params'
 import { WorktreeTagCreate } from '../rpc-contract/worktree-tag-params'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
@@ -32,38 +27,8 @@ export const AvatarSettingsArgs = SettingsUpdate.removeDefault()
   })
   .strict()
 
-/** Writes that need no rule: filing and editing issues, labeling worktrees, and quiet settings. */
+/** Writes that need no rule: labeling worktrees and quiet settings. */
 export const AVATAR_HOUSEKEEPING_VERBS = [
-  rpcVerb({
-    name: 'issue.file',
-    method: 'issues.create',
-    summary: 'File an issue; similar open issues stop an agent from filing a duplicate',
-    effect: 'mutate',
-    authority: 'free',
-    keywords: ['file a bug', 'report', 'create issue', 'new issue', 'ticket', 'task', 'idea'],
-    args: IssueCreateInputSchema.strict(),
-    toParams: (args) => args
-  }),
-  rpcVerb({
-    name: 'issue.comment',
-    method: 'issues.comment',
-    summary: 'Add a comment to an issue',
-    effect: 'mutate',
-    authority: 'free',
-    keywords: ['comment on issue', 'reply to issue', 'note on issue'],
-    args: IssueCommentInputSchema.strict(),
-    toParams: (args) => args
-  }),
-  rpcVerb({
-    name: 'issue.update',
-    method: 'issues.update',
-    summary: 'Edit an issue, change its status, or cancel it with a reason',
-    effect: 'mutate',
-    authority: 'free',
-    keywords: ['close issue', 'cancel issue', 'edit issue', 'change status', 'priority', 'labels'],
-    args: IssueUpdateInputSchema.strict(),
-    toParams: (args) => args
-  }),
   rpcVerb({
     name: 'worktree.set',
     method: 'worktree.set',

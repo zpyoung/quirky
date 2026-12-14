@@ -1,3 +1,4 @@
+import { botPluginActions } from '../plugins/plugin-bot-actions'
 import { isRunnableAutomationSchedule } from '../../shared/automation-schedule-parsing'
 import {
   BOT_MAX_OPEN_WAITS,
@@ -29,6 +30,7 @@ import { createTimeOrderedId } from '../time-ordered-id'
 import type { BotAssignments } from './bot-assignment-outcomes'
 import { isBotAssignmentVerb, runBotAssignmentVerb } from './bot-assignment-verbs'
 import { isBotChannelVerb, runBotChannelVerb, type BotChannelVerbs } from './bot-channel-verbs'
+import type { BotAskPort } from './bot-asks'
 import type { BotRuntime } from './bot-runtime'
 import { deliverBotOccurrence } from './bot-delivery-occurrence'
 import { recordBotWorkerLaunch } from './bot-worker-launch'
@@ -43,18 +45,6 @@ const ASKER_BY_CHAT: Record<BotChatKind, BotAsker> = {
   'pull-request': 'pull-request',
   slack: 'owner',
   gmail: 'owner'
-}
-
-/** Raises a bot's question to the avatar's inbox, or to Needs you when the avatar is off. */
-export type BotAskPort = {
-  ask(input: {
-    bot: BotDefinition
-    item: BotItem
-    question: string
-    options: string[]
-    reason: 'cap' | 'question' | 'expired'
-  }): Promise<{ askId: string }>
-  openAsks(itemId: string): string[]
 }
 
 function refuse(message: string): AvatarGateError {
@@ -176,6 +166,10 @@ export class BotVerbRunner {
     }
     const { store } = this.runtime
     switch (verb) {
+      case 'bot_plugin_list':
+        return botPluginActions(this.runtime, role)
+      case 'bot_plugin_run':
+        return botPluginActions(this.runtime, role, BOT_VERB_ARGS.bot_plugin_run.parse(args))
       case 'bot_item_open': {
         const { title, status } = BOT_VERB_ARGS.bot_item_open.parse(args)
         const chat = store.getChat(role.chatId)
