@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "id": "check-in",
+  "publisher": "lab",
+  "version": "1.0.0",
+  "name": "Status check",
+  "main": "worker.mjs",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "requires": { "commands": 1, "chat.workflows": 1 },
+  "capabilities": [
+    { "kind": "chat:context" },
+    { "kind": "chat:render" },
+    { "kind": "chat:effects" }
+  ],
+  "contributes": {
+    "chatWorkflows": [
+      {
+        "id": "pulse",
+        "slashCommand": "check-in",
+        "title": "Check in",
+        "handler": "pulse.update",
+        "schemaVersion": 1,
+        "surfaces": ["composer", "transcript", "sidePanel"],
+        "tools": [{ "id": "note", "input": "text", "description": "Add a status note" }],
+        "preferences": [{ "id": "team", "label": "Team", "maxLength": 80 }]
+      }
+    ]
+  }
+}

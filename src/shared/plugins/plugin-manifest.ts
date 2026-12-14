@@ -1,3 +1,4 @@
+import { chatContribution, chatScopes } from './chat-workflow'
 import { workflowKey, workflowCapabilities } from './plugin-workflows'
 import { z } from 'zod'
 import { pluginCapabilitySchema } from './plugin-capabilities'
@@ -86,6 +87,7 @@ const eventContributionSchema = z.object({
 
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
+  ['chat.workflows', 1],
   ['ui.slots', 1],
   ['pipelines.runs', 1],
   ['storage', 1],
@@ -150,6 +152,7 @@ const pluginManifestObject = z.object({
   main: pluginRelativePathSchema.optional(),
   contributes: z
     .object({
+      chatWorkflows: z.array(chatContribution).min(1).max(8).optional(),
       slots: z.array(nativeSlot).max(16).optional(),
       jobs: z
         .array(
@@ -230,9 +233,13 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const reject = (message: string) => ctx.addIssue({ code: 'custom', message })
   const { jobs, exports: exportsList, calls } = manifest.contributes
   const scoped = manifest.capabilities.filter((c) => Object.hasOwn(workflowCapabilities, c.kind))
+  const routes = manifest.contributes.chatWorkflows ?? []
+  const chatGrants = Object.keys(chatScopes).filter(has)
   if (manifest.pluginApi === 1) {
     if (
       manifest.contributes.panels.some((p) => p.clientApi !== undefined) ||
+      routes.length ||
+      chatGrants.length ||
       manifest.contributes.slots ||
       scoped.length ||
       jobs ||
@@ -253,6 +260,28 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   for (const [name, major] of Object.entries(manifest.requires ?? {})) {
     if (PLUGIN_V2_CONTRACTS.get(name) !== major) {
       reject(`unsupported_contract: ${name}@${major}`)
+    }
+  }
+  if (routes.length || chatGrants.length || manifest.requires?.['chat.workflows']) {
+    if (
+      !manifest.main ||
+      !routes.length ||
+      manifest.requires?.['chat.workflows'] !== 1 ||
+      manifest.requires.commands !== 1 ||
+      chatGrants.length !== Object.keys(chatScopes).length ||
+      commands.length + routes.length > PLUGIN_COMMAND_LIMIT
+    ) {
+      reject(
+        'Chat workflows require a worker, commands@1, chat.workflows@1 and all chat permissions'
+      )
+    }
+    for (const field of ['handler', 'slashCommand', 'id'] as const) {
+      if (new Set(routes.map((r) => r[field])).size !== routes.length) {
+        reject(`Duplicate workflow ${field}`)
+      }
+    }
+    if (routes.some((r) => commands.some((c) => c.id === r.handler))) {
+      reject('A chat handler cannot be a public command')
     }
   }
   const slotIds = new Set<string>()
@@ -317,6 +346,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   if (
     manifest.capabilities.some(
       (c) =>
+        !Object.hasOwn(chatScopes, c.kind) &&
         !Object.hasOwn(workflowCapabilities, c.kind) &&
         !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage', 'service'].includes(
           c.kind

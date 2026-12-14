@@ -1,3 +1,5 @@
+import type { ChatHandler } from './chat.js'
+export type * from './chat.js'
 export type RunCost = {
   currency: string | null
   micros: string | null
@@ -168,6 +170,7 @@ export type Context = {
 }
 export type Command = (context: Context, input: unknown) => unknown
 export type Registry = {
+  workflow(id: string, handler: ChatHandler): void
   on(
     event: 'agent.session.completed',
     handler: (

@@ -116,6 +116,9 @@ export class PluginWorkerController {
           .filter((command) => command.action === undefined)
           .map((command) => command.id)
       )
+      for (const route of plugin.manifest.contributes.chatWorkflows ?? []) {
+        declaredCommands.add(route.handler)
+      }
       const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
       if (undeclaredCommand) {
         await this.manager.deactivate(plugin.pluginKey)
@@ -182,6 +185,9 @@ export class PluginWorkerController {
   ): void {
     this.options.registry.clearPlugin(plugin.pluginKey)
     for (const commandId of commands) {
+      if (spec.prepare?.workflows?.includes(commandId)) {
+        continue
+      }
       this.options.registry.register(
         PLUGIN_COMMAND_EXTENSION_POINT,
         plugin.pluginKey,

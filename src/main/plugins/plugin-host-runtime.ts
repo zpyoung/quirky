@@ -46,6 +46,16 @@ export type PluginWorkerRuntime = {
   handleMessage(raw: unknown): Promise<void>
 }
 
+function freezeSnapshot(value: unknown): unknown {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const child of Object.values(value)) {
+      freezeSnapshot(child)
+    }
+  }
+  return value
+}
+
 function toErrorMessage(error: unknown): string {
   return error instanceof Error ? (error.stack ?? error.message) : String(error)
 }
@@ -111,7 +121,7 @@ export function createPluginWorkerRuntime(
       ) {
         throw new Error('API 2 requires prepare(registry)')
       }
-      const { commands, activationId, contracts, events } = input.prepare
+      const { commands, activationId, contracts, events, workflows = [] } = input.prepare
       const workflowContext = (invocationId?: number, eventId?: number) => {
         const method =
           (name: string) =>
@@ -144,6 +154,17 @@ export function createPluginWorkerRuntime(
       }
       let registering = true
       await activate.prepare({
+        workflow(id: string, handler: (input: unknown) => unknown) {
+          if (
+            !registering ||
+            typeof handler !== 'function' ||
+            !workflows.includes(id) ||
+            commandHandlers.has(id)
+          ) {
+            throw new Error('invalid workflow registration')
+          }
+          commandHandlers.set(id, (args) => handler(freezeSnapshot(args)))
+        },
         on(event: PluginEventName, handler: (ctx: unknown, payload: unknown) => Promise<void>) {
           if (
             !registering ||
@@ -171,6 +192,7 @@ export function createPluginWorkerRuntime(
           if (
             !registering ||
             typeof handler !== 'function' ||
+            workflows.includes(id) ||
             !commands.includes(id) ||
             commandHandlers.has(id)
           ) {
