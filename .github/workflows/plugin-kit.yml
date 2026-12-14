@@ -52,7 +52,7 @@ jobs:
         run: |
           cli="$PWD/out/cli/index.js"
           kit="$RUNNER_TEMP/plugin-kit"
-          for pilot in hello run-history follow-ups check-in
+          for pilot in hello run-history follow-ups check-in snapshot-probe
           do
             project="$RUNNER_TEMP/$pilot"
             if [ "$pilot" = hello ]; then

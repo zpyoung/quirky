@@ -135,6 +135,14 @@ export function createPluginWorkerRuntime(
           projects: { catalog: method('projects.catalog') },
           botItems: { list: method('botItems.list'), execute: method('botItems.execute') },
           projectAlerts: { send: method('projectAlerts.send') },
+          executionSnapshots: {
+            readState: method('executionSnapshots.readState'),
+            run: method('executionSnapshots.run')
+          },
+          agentUsage: {
+            changes: method('agentUsage.changes'),
+            session: method('agentUsage.session')
+          },
           repositoryReviews: { inspect: method('repositoryReviews.inspect') },
           profile: { directory: method('profile.directory') },
           records: {
