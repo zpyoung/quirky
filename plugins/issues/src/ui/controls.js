@@ -50,6 +50,7 @@ export function field(name, label, value = '', attrs = {}) {
     : lines
       ? element('textarea', { name, rows: lines, ...rest }, value ?? '')
       : element('input', { name, value: value ?? '', ...rest })
+  control.setAttribute('aria-label', label)
   return element('label', {}, label, control)
 }
 export function form(save, ...content) {

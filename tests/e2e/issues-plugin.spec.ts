@@ -58,10 +58,13 @@ test.use({
 })
 
 test('links the issue tracker, edits a detached project and retains an unsent comment on reload', async ({
-  quirkyPage: page
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
 }) => {
   test.setTimeout(150000)
   const base = await mkdtemp(join(tmpdir(), 'issue-panel-'))
+  registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+  const frame = page.frameLocator('iframe[title="Issues"]')
   try {
     const root = await createPlugin(base, 'issues', 'quirky')
     await cp(project, root, {
@@ -105,12 +108,12 @@ test('links the issue tracker, edits a detached project and retains an unsent co
     await palette
       .locator('[data-value="quick-action:plugin-panel:plugin:quirky.issues/tracker"]')
       .click()
-    const frame = page.frameLocator('iframe[title="Issues"]')
     const click = (name: string) => frame.getByRole('button', { name, exact: true }).click()
     await expect(frame.getByText('No issues here.', { exact: false })).toBeVisible({
       timeout: 20000
     })
     await click('New issue')
+    await expect(frame.getByRole('heading', { name: 'New issue' })).toBeVisible()
     await frame.getByLabel('Title', { exact: true }).fill('Remember the selected file')
     await frame.getByLabel('Description').fill('Switching tabs clears the selection.')
     await click('File issue')
@@ -160,7 +163,13 @@ test('links the issue tracker, edits a detached project and retains an unsent co
     } finally {
       await cdp.detach()
     }
-  } finally {
-    await rm(base, { recursive: true, force: true })
+  } catch (error) {
+    console.log(
+      await frame
+        .locator('main')
+        .innerText({ timeout: 2000 })
+        .catch(() => 'Panel unavailable')
+    )
+    throw error
   }
 })

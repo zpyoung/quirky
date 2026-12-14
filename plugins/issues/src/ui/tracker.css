@@ -235,3 +235,7 @@ textarea.mono {
     min-height: 2.75rem;
   }
 }
+
+.quirky-panel [hidden] {
+  display: none;
+}

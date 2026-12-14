@@ -35,8 +35,7 @@ function history(ctx, items, undo) {
     'stack',
     heading('Activity'),
     items
-      .slice()
-      .reverse()
+      .toReversed()
       .map((item) =>
         element(
           'article',
