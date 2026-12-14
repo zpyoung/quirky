@@ -129,6 +129,13 @@
       "runId": 49320812354,
       "specs": ["tests/e2e/packaged-issues.spec.ts"],
       "artifacts": ["tracker-release"]
+    },
+    {
+      "id": "issues-draft-conflict",
+      "sourceSha": "401ec677f06a5e68f314b5b4a30be2c672757957",
+      "runId": 49334035497,
+      "specs": ["tests/e2e/issues-plugin.spec.ts", "tests/e2e/packaged-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
