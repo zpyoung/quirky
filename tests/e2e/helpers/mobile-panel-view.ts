@@ -56,7 +56,7 @@ export async function openMobilePanelView(
       .replace(PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER, colorScheme)
       .replace(
         PANEL_SHELL_TOKENS_PLACEHOLDER,
-        PANEL_DESIGN_TOKEN_ALLOWLIST.map((key) => key + ':' + tokens[key] + ';').join('')
+        PANEL_DESIGN_TOKEN_ALLOWLIST.map((key) => `${key}:${tokens[key]};`).join('')
       ),
     nonce,
     title
@@ -72,7 +72,7 @@ export async function openMobilePanelView(
         webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition }
       })
       await win.loadURL('about:blank')
-    }, 'mobile-panel-' + randomUUID())
+    }, `mobile-panel-${randomUUID()}`)
   ])
   try {
     await page.exposeBinding('postMobileMessage', async ({ frame }, raw: string) => {
