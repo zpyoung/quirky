@@ -148,6 +148,12 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
   }
 
+  /** The session the avatar runs now, or the one a start or resume is bringing up; never one it
+   *  replaced. Mercury binds a chat's tools while it opens, before a resume makes it current. */
+  isLiveSession(sessionId: string): boolean {
+    return sessionId === this.currentSessionId() || sessionId === this.launching
+  }
+
   /** The current session, the replacement a resume is launching, or one the avatar replaced. */
   isAvatarSession(sessionId: string): boolean {
     return (

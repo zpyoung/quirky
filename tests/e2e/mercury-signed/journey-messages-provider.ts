@@ -129,7 +129,10 @@ export class JourneyMessagesProvider {
         apiKey,
         model: typeof parsed.model === 'string' ? parsed.model : null,
         stream: parsed.stream === true,
-        scenario: lastMarker(turn.typed) ?? lastMarker(blockText(parsed.system)),
+        scenario:
+          lastMarker(turn.typed) ??
+          lastMarker(blockText(parsed.system)) ??
+          soulMarker(messages),
         typed: turn.typed,
         tools: toolNames(parsed.tools),
         toolResults: turn.toolResults,
@@ -289,6 +292,28 @@ function blockText(content: unknown): string {
     return content.map((part: Block) => (typeof part.text === 'string' ? part.text : '')).join('')
   }
   return ''
+}
+
+/**
+ * The scenario a bot's own instructions name: its chat opens with a seed whose `## SOUL.md`
+ * section holds them, and every later wake of that chat carries the seed along. Only that
+ * section is read, so a marker typed in an earlier user turn is never replayed.
+ */
+function soulMarker(messages: readonly Message[]): string | null {
+  for (const message of messages.toReversed()) {
+    if (message.role !== 'user') {
+      continue
+    }
+    const text = blockText(message.content)
+    const start = text.indexOf('\n## SOUL.md\n')
+    if (start === -1) {
+      continue
+    }
+    const body = text.slice(start + '\n## SOUL.md\n'.length)
+    const end = body.search(/\n## /)
+    return lastMarker(end === -1 ? body : body.slice(0, end))
+  }
+  return null
 }
 
 function lastMarker(text: string): string | null {

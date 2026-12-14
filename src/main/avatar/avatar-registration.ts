@@ -288,7 +288,8 @@ export function startAvatar(
   })
   bindAvatarMercurySupervision({
     switchEngineWhenIdle: (write, stopRunning) => avatar.switchEngineWhenIdle(write, stopRunning),
-    currentSessionId: () => avatar.currentSessionId()
+    currentSessionId: () => avatar.currentSessionId(),
+    isLiveSession: (sessionId) => avatar.isLiveSession(sessionId)
   })
   wake = (batch) => avatar.wake(batch)
   gate = createAvatarAuthority({

@@ -49,6 +49,7 @@ import {
 } from './journey-pr6-evidence'
 import { journeyMarker } from './journey-messages-provider'
 import { toolAnswer } from './journey-tool-result'
+import { checkpoint, turnFacts, unattendedReady } from './journey-checkpoints'
 import { call, capture } from './signed-migration-steps'
 
 const LEAD = 'Journey Lead'
@@ -207,6 +208,14 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
 
   const rootId =
     await test.step('assigns the lead the delivery of PR #6 for independent verification', async () => {
+      // every bot can take the work its assignments wake it with before any is handed out
+      await checkpoint(
+        state.provider,
+        'all four bots may take work you didn’t send',
+        async () => (await unattendedReady(page, botIds)).every(Boolean),
+        () => unattendedReady(page, botIds),
+        60_000
+      )
       const listed = await call(page, 'bots.assign', {
         botId: ids.leadId,
         requestId: 'journey-pr-6-delivery',
@@ -238,6 +247,44 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       return String(id)
     })
 
+  await test.step('the lead opens its assignment, delegates the checkout, and the child exists', async () => {
+    const lead = () => state.provider.forScenario(BOT_SCENARIOS.lead)
+    const opened = () =>
+      lead().filter((turn) => turn.typed.includes(`[Quirky: assignment ${rootId} (task)`))
+    const facts = async () => ({
+      lead: turnFacts(state.provider, BOT_SCENARIOS.lead),
+      assignments: [...(await assignmentTree(page, botIds)).values()].map((view) => ({
+        kind: view.kind,
+        state: view.state,
+        root: view.rootAssignmentId === rootId
+      }))
+    })
+    await checkpoint(
+      state.provider,
+      'the lead was woken with its assignment',
+      () => opened().length > 0,
+      facts
+    )
+    await checkpoint(
+      state.provider,
+      'the lead’s delegation was accepted',
+      () =>
+        opened().some(
+          (turn) => turn.toolResults.length > 0 && toolAnswer(turn.toolResults[0] ?? '').ok
+        ),
+      facts
+    )
+    await checkpoint(
+      state.provider,
+      'the delegated checkout exists under the lead’s assignment',
+      async () =>
+        [...(await assignmentTree(page, botIds)).values()].some(
+          (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
+        ),
+      facts
+    )
+  })
+
   const judged =
     await test.step('the implementer reports the head it read; the reviewer and Shepherd judge it', async () => {
       const found: {
@@ -245,66 +292,45 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
         review?: BotAssignmentView
         monitor?: BotAssignmentView
       } = {}
-      await state.provider
-        .unlessProblem(
-          expect
-            .poll(
-              async () => {
-                const tree = [...(await assignmentTree(page, botIds)).values()]
-                found.implement = tree.find(
-                  (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
-                )
-                const judging = (kind: string) =>
-                  tree.find(
-                    (view) => view.kind === kind && view.reviewOf === found.implement?.assignmentId
-                  )
-                found.review = judging('review')
-                found.monitor = judging('monitor')
-                const from = (judge?: BotAssignmentView) =>
-                  (found.implement?.evidence ?? []).filter(
-                    (entry) => entry.fromAssignmentId === judge?.assignmentId
-                  ).length
-                return (
-                  from(found.review) === 1 &&
-                  found.review?.state === 'done' &&
-                  from(found.monitor) === 1 &&
-                  (found.monitor?.result ?? null) !== null
-                )
-              },
-              {
-                timeout: 15 * 60_000,
-                intervals: [5_000],
-                message: 'the Mercury bots never judged the delivered head'
-              }
+      const seen = (view?: BotAssignmentView) =>
+        view && {
+          state: view.state,
+          result: view.result !== null,
+          evidence: view.evidence.map((e) => e.kind)
+        }
+      await checkpoint(
+        state.provider,
+        'the Mercury bots judged the delivered head',
+        async () => {
+          const tree = [...(await assignmentTree(page, botIds)).values()]
+          found.implement = tree.find(
+            (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
+          )
+          const judging = (kind: string) =>
+            tree.find(
+              (view) => view.kind === kind && view.reviewOf === found.implement?.assignmentId
             )
-            .toBe(true)
-        )
-        .catch((error: unknown) => {
-          // states, kinds and counts only, so a stall says where it stopped without any payload
-          const seen = (view?: BotAssignmentView) =>
-            view === undefined
-              ? null
-              : {
-                  state: view.state,
-                  result: view.result !== null,
-                  evidence: view.evidence.map((entry) => entry.kind)
-                }
-          const turns = Object.fromEntries(
-            Object.values(BOT_SCENARIOS).map((scenario) => [
-              scenario,
-              state.provider.forScenario(scenario).length
-            ])
+          found.review = judging('review')
+          found.monitor = judging('monitor')
+          const from = (judge?: BotAssignmentView) =>
+            (found.implement?.evidence ?? []).filter(
+              (entry) => entry.fromAssignmentId === judge?.assignmentId
+            ).length
+          return (
+            from(found.review) === 1 &&
+            found.review?.state === 'done' &&
+            from(found.monitor) === 1 &&
+            (found.monitor?.result ?? null) !== null
           )
-          throw new Error(
-            `${error instanceof Error ? error.message : String(error)}; last seen ${JSON.stringify({
-              implement: seen(found.implement),
-              review: seen(found.review),
-              monitor: seen(found.monitor),
-              turns
-            })}`,
-            { cause: error }
-          )
-        })
+        },
+        () => ({
+          implement: seen(found.implement),
+          review: seen(found.review),
+          monitor: seen(found.monitor),
+          turns: Object.values(BOT_SCENARIOS).map((scenario) => turnFacts(state.provider, scenario))
+        }),
+        15 * 60_000
+      )
       const { implement, review, monitor } = found
       if (implement === undefined || review === undefined || monitor === undefined) {
         throw new Error('the assignment tree lost its implementation, review or monitor')

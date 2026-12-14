@@ -29,6 +29,8 @@ type SupervisorBinding = {
   avatar: {
     switchEngineWhenIdle(write: () => void, stopRunning: boolean): Promise<boolean>
     currentSessionId(): string | null
+    /** The session it runs now or one it is bringing up, never one it replaced. */
+    isLiveSession(sessionId: string): boolean
   } | null
   bots: {
     store: BotStore
@@ -166,7 +168,7 @@ export function bindAvatarMercurySupervision(
     const slot = slotFor({ role: 'avatar' })
     if (
       !slot ||
-      sessionId !== avatar.currentSessionId() ||
+      !avatar.isLiveSession(sessionId) ||
       getMercuryProfiles()?.service.engine(slot) !== 'mercury'
     ) {
       return null

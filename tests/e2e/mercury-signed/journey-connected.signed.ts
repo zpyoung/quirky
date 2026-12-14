@@ -282,7 +282,17 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
         }
         return { text: `TOOL_RESULT ${toolResults.at(-1) ?? ''}` }
       })
-      await sayToAvatar(page, provider, 'schedule', 'Have Triage sweep issues every hour.', 2)
+      const scheduled = await sayToAvatar(
+        page,
+        provider,
+        'schedule',
+        'Have Triage sweep issues every hour.',
+        2
+      )
+      const proposed = toolAnswer(
+        scheduled.find((turn) => turn.toolResults.length >= 2)?.toolResults[1] ?? ''
+      )
+      expect(proposed.ok ? 'ok' : proposed.code, 'the schedule proposal was accepted').toBe('ok')
       const hold = await holdOnPhone(phone, summary)
       expect(hold.verified).toBe(true)
       expect(await answerOnPhone(phone, hold, true)).toMatchObject({
