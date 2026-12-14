@@ -4,7 +4,7 @@ import {
   type BotDefinition,
   type BotItem
 } from '../../shared/bots/bot-types'
-import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
+import type { BotHandoffLineage } from '../../shared/bots/bot-handoff'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotChats } from './bot-chats'
 import type { BotTrigger } from './bot-trigger-queue'
@@ -25,7 +25,7 @@ export class BotWorkflowChats extends BotChats {
     text: string
     externalKey: string
     attempt: number
-    lineage: WorkflowLineage
+    lineage: BotHandoffLineage
   }): Promise<{ item: BotItem; delivered: boolean }> {
     const bot = this.deps.store.getBot(input.botId)
     if (bot === null || bot.deletedAt !== null) {
@@ -69,7 +69,7 @@ export class BotWorkflowChats extends BotChats {
       workflow: true,
       text: `[Quirky: a workflow handed you item ${item.id} (#${item.number}).]\n${info.text}`
     }
-    if (delivery.state === 'sending' && delivery.sessionId !== null && delivery.chatId !== null) {
+    if (delivery.state === 'sending') {
       const ids = { sessionId: delivery.sessionId, chatId: delivery.chatId }
       if (await this.sessionExists(ids.sessionId)) {
         store.workflow.setDelivery(itemId, { state: 'delivered', ...ids })
