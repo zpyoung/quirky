@@ -354,6 +354,7 @@ async function render(page, id = '') {
     open,
     id,
     owner: session.owner,
+    reviewer: session.reviewer,
     project: active(),
     message,
     clear: () => {

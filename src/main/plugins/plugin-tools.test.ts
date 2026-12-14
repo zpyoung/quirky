@@ -138,6 +138,26 @@ it('limits panel selectors and actions to the current caller and hides private c
   expect(scopedPanelCaller(panel, 'choose', {}, device)?.projectKeys).toEqual(['folder:b'])
   expect(() => scopedPanelCaller(panel, 'choose', { projectKey: 'project:a' }, device)).toThrow()
   const write = { projectKey: 'folder:b', text: 'note' }
+  const phone = { ...device, clientKind: 'mobile' as const }
+  const optedIn = {
+    ...panel,
+    manifest: pluginManifestSchema.parse({
+      ...declaration,
+      requires: { ...declaration.requires, 'panels.mobile': 1 }
+    })
+  }
+  expect(scopedPanelCaller(panel, 'edit', write, phone)).not.toHaveProperty('clientKind')
+  expect(
+    scopedPanelCaller(optedIn, 'edit', { ...write, clientKind: 'mobile' }, device)
+  ).not.toHaveProperty('clientKind')
+  expect(scopedPanelCaller(optedIn, 'edit', write, phone)).toEqual({
+    ...phone,
+    projectKeys: ['folder:b']
+  })
+  expect(scopedPanelCaller(optedIn, 'choose', {}, phone)).toEqual({
+    ...phone,
+    projectKeys: ['folder:b']
+  })
   expect(scopedPanelCaller(panel, 'edit', write, device)).toEqual({
     ...device,
     projectKeys: ['folder:b']

@@ -89,6 +89,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['projectAlerts', 1],
   ['toolSource', 1],
   ['panels.project', 1],
+  ['panels.mobile', 1],
   ['panels.shortcuts', 1],
   ['panels.slots', 1],
   ['panels.menus', 1],
