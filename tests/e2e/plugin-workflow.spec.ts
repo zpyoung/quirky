@@ -28,6 +28,7 @@ import type {
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../mobile/src/transport/mobile-runtime-client-capabilities'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../src/shared/plugins/chat-workflow'
 
+import { expectInactiveTracker } from './helpers/inactive-tracker'
 import { linkWorkflow } from './helpers/workflow-delivery'
 let profileDir: string
 test.use({
@@ -61,6 +62,9 @@ for (const disabled of projects.length ? [true] : [true, false]) {
         await page.evaluate(() => window.api.settings.set({ pluginSystemEnabled: false }))
       }
       await expect.poll(catalog).toEqual([])
+      if (disabled || !configuredProjects.includes('issues')) {
+        await expectInactiveTracker(page)
+      }
       const id = await waitForActiveWorktree(page)
       await ensureTerminalVisible(page)
       await waitForActiveTerminalManager(page, 30000)
