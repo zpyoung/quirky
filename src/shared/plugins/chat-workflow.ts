@@ -24,7 +24,21 @@ const unique = <T extends { id: string }>(items: T[]) =>
   new Set(items.map((item) => item.id)).size === items.length
 export const chatContribution = z.strictObject({
   id: pluginIdSchema,
-  slashCommand: pluginIdSchema.refine((name) => !['clear', 'compact'].includes(name)),
+  slashCommand: pluginIdSchema.refine(
+    (name) =>
+      ![
+        'clear',
+        'compact',
+        'debate',
+        'model',
+        'effort',
+        'mode',
+        'switch',
+        'stop',
+        'plan',
+        'default'
+      ].includes(name)
+  ),
   title: label,
   translations,
   handler: id,
@@ -39,6 +53,7 @@ export const chatContribution = z.strictObject({
         items.includes('transcript') &&
         new Set(items).size === items.length
     ),
+  skills: z.array(label).max(8).optional(),
   tools: z.array(tool).min(1).max(24).refine(unique),
   preferences: z
     .array(
@@ -85,7 +100,13 @@ const block = z.strictObject({
   title: label.optional(),
   body: text.optional(),
   html: text.optional(),
-  artifact: z.strictObject({ id: pluginIdSchema, format: z.enum(['html', 'markdown']) }).optional(),
+  artifact: z
+    .strictObject({
+      id: pluginIdSchema,
+      format: z.enum(['html', 'markdown']),
+      pointField: id.optional()
+    })
+    .optional(),
   fields: z.array(chatField).max(16).refine(unique).optional(),
   actions: z.array(action).max(16).refine(unique).optional(),
   messages: z
@@ -114,6 +135,12 @@ export const chatView = z
     const blocks = [...view.blocks, ...(view.rail ?? [])]
     return (
       unique(blocks) &&
+      blocks.every(
+        (b) =>
+          !b.artifact?.pointField ||
+          (b.artifact.format === 'html' &&
+            b.fields?.some((f) => f.kind === 'text' && f.id === b.artifact?.pointField))
+      ) &&
       unique(blocks.flatMap((b) => b.fields ?? [])) &&
       unique(blocks.flatMap((b) => b.actions ?? []))
     )

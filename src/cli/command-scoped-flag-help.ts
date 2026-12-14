@@ -122,37 +122,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: '--id <consultId>       The consult id the started or pending line printed',
     'chunk-ms': '--chunk-ms <ms>        How long to wait for replies before printing pending'
   },
-  'brainstorm step': {
-    file: '--file <path>          Step JSON inside the chat scratch folder'
-  },
-  'brainstorm decide': {
-    file: '--file <path>          Decisions JSON array inside the chat scratch folder'
-  },
-  'brainstorm spec': {
-    file: '--file <path>          Spec markdown inside the chat scratch folder'
-  },
-  'brainstorm status': {
-    text: '--text <line>          Status line shown to the owner',
-    stage: '--stage <stage>        Current stage, such as context, design or hand-off',
-    progress: '--progress <n/m>       Progress within the stage, such as 2/3',
-    interruptible:
-      '--interruptible        Offer the owner Continue without the rest; use while research runs',
-    clear: '--clear                Remove the status line',
-    research: '--research ran|skipped Record whether the research swarms ran'
-  },
-  'brainstorm reply': {
-    thread: '--thread <id>          Comment thread id from the comment event',
-    text: '--text <text>          Reply shown in the thread',
-    resolve:
-      '--resolve addressed|not-addressed Close the thread with this outcome; omit to keep it open'
-  },
-  'brainstorm mock': {
-    file: '--file <path>          Mock HTML inside the chat scratch folder',
-    version:
-      '--version <n>          Mock version, counting up from 1; the latest version is replaced',
-    screens: '--screens <path>       Screen inventory JSON inside the chat scratch folder',
-    changed: '--changed <path>       JSON of the pin keys this version changed'
-  },
+  'plugin chat': { file: '--file <path>      Input file in the chat scratch directory' },
   'review show': { host: REVIEW_HOST_HELP },
   'review checks': { host: REVIEW_HOST_HELP },
   'review failures': {

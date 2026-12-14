@@ -27,7 +27,7 @@ const STARTERS: readonly {
     title: translate('auto.components.settings.pipelines.NewPipelineDialog.5b7f36d9c9', 'Feature'),
     description: translate(
       'auto.components.settings.pipelines.NewPipelineDialog.cb58088945',
-      'Brainstorm, tech spec, implement, simplify, review, draft PR'
+      'Discovery, tech spec, implement, simplify, review, draft PR'
     ),
     defaultName: 'Feature copy'
   },

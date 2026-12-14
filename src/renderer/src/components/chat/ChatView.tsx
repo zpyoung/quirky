@@ -24,12 +24,12 @@ import {
 } from '../fork-workstreams/workstream-activity-interleave'
 import { useChatModelLabel } from './header/use-chat-model-label'
 import {
-  BrainstormEnvContext,
-  type BrainstormEnv,
-  type BrainstormEnvInput
-} from './brainstorm/brainstorm-env'
-import { BrainstormReadOnlyChip } from './brainstorm/BrainstormReadOnlyChip'
-import { BrainstormTranscriptFooter } from './brainstorm/BrainstormTranscriptFooter'
+  WorkflowEnvContext,
+  type WorkflowEnv,
+  type WorkflowEnvInput
+} from './workflows/workflow-env'
+import { WorkflowChip } from './workflows/WorkflowControls'
+import { WorkflowTranscriptFooter } from './workflows/WorkflowControls'
 import { projectChatTurns } from './chat-turns'
 import { ChatQuestionBand } from './turn/AskRow'
 import { ChatTurnEnvContext, type ChatTurnEnv, type ConsultTurnEnv } from './turn/chat-turn-env'
@@ -62,20 +62,20 @@ export type ChatViewProps = {
   composer?: ReactNode
   planPanel?: ReactNode
   visualPanel?: ReactNode
-  /** The brainstorm this chat holds, which its cards, panel and header read. */
-  brainstorm?: BrainstormEnvInput
-  brainstormPanel?: ReactNode
+  /** The workflow this chat holds, which its cards, panel and header read. */
+  workflow?: WorkflowEnvInput
+  workflowPanel?: ReactNode
   /** Shown in place of the transcript column: the UX review or the spec review. */
   reviewView?: ReactNode
-  /** Drawn in the transcript while it has no turns, such as a new brainstorm awaiting its idea. */
+  /** Drawn in the transcript while it has no turns, such as a new workflow awaiting its idea. */
   emptyState?: ReactNode
   /** Drawn in place of the chat's own header, such as the avatar pane's. */
   header?: ReactNode
   /** Drawn between the transcript and the composer, such as the avatar's screen-context chip. */
   aboveComposer?: ReactNode
-  /** Names the chat in its header while it holds no brainstorm yet. */
+  /** Names the chat in its header while it holds no workflow yet. */
   headerTitle?: string
-  onOpenBrainstormPanel?(): void
+  onOpenWorkflowPanel?(): void
   backgroundTasks?: ReactNode
   findBar?: ReactNode
   onOpenPlan?(version: number): void
@@ -128,14 +128,14 @@ export function ChatView({
   composer,
   planPanel,
   visualPanel,
-  brainstorm,
-  brainstormPanel,
+  workflow,
+  workflowPanel,
   reviewView,
   emptyState,
   header,
   aboveComposer,
   headerTitle,
-  onOpenBrainstormPanel,
+  onOpenWorkflowPanel,
   backgroundTasks,
   findBar,
   onOpenPlan,
@@ -216,11 +216,11 @@ export function ChatView({
   )
   const modelLabel = useChatModelLabel(controller.optionSurface)
   const markdown = useChatMarkdownWiring(tabId)
-  const brainstormEnv = useMemo<BrainstormEnv | null>(
-    () => (brainstorm ? { ...brainstorm, markdown } : null),
-    [brainstorm, markdown]
+  const workflowEnv = useMemo<WorkflowEnv | null>(
+    () => (workflow ? { ...workflow, markdown } : null),
+    [workflow, markdown]
   )
-  const brainstormState = brainstorm?.state ?? null
+  const workflowState = workflow?.state ?? null
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
   const tabTitle = useTabTitle(tabId)
 
@@ -347,7 +347,7 @@ export function ChatView({
   const view = (
     <AvatarChatContext.Provider value={avatarFeed ?? null}>
       <ChatTurnEnvContext.Provider value={env}>
-        <BrainstormEnvContext.Provider value={brainstormEnv}>
+        <WorkflowEnvContext.Provider value={workflowEnv}>
           <div
             data-chat-view=""
             ref={subagents.setPane}
@@ -359,14 +359,8 @@ export function ChatView({
                 {header ?? (
                   <ChatHeader
                     title={
-                      brainstormState
-                        ? translate(
-                            'components.chat.brainstorm.headerTitle',
-                            'Brainstorm: {{title}}',
-                            {
-                              title: brainstormState.title
-                            }
-                          )
+                      workflowState
+                        ? workflowState.title
                         : (headerTitle ?? tabTitle ?? structuredAgentLabel(agent))
                     }
                     agentLabel={structuredAgentLabel(agent)}
@@ -380,19 +374,18 @@ export function ChatView({
                     sessionId={sessionId}
                     forkAvailable={hostServesV1ChatMethods}
                     onRename={
-                      tabId !== undefined && tabTitle !== undefined && brainstormState === null
+                      tabId !== undefined && tabTitle !== undefined && workflowState === null
                         ? (title) => setTabCustomTitle(tabId, title)
                         : undefined
                     }
                     onForked={onForked}
-                    {...(brainstormState
+                    {...(workflowState
                       ? {
-                          brainstormChip: (
-                            <BrainstormReadOnlyChip
-                              readOnly={brainstormState.readOnly}
-                              {...(brainstormPanel || !onOpenBrainstormPanel
+                          workflowChip: (
+                            <WorkflowChip
+                              {...(workflowPanel || !onOpenWorkflowPanel
                                 ? {}
-                                : { onOpenPanel: onOpenBrainstormPanel })}
+                                : { onOpenPanel: onOpenWorkflowPanel })}
                             />
                           )
                         }
@@ -451,7 +444,7 @@ export function ChatView({
                           )}
                           <ChatTurnList turns={turns} isWorking={controller.isWorking} />
                           {turns.length === 0 ? emptyState : null}
-                          <BrainstormTranscriptFooter />
+                          <WorkflowTranscriptFooter />
                         </div>
                       </div>
                     </div>
@@ -473,7 +466,7 @@ export function ChatView({
                   {reviewView}
                   {reviewView ? null : planPanel}
                   {reviewView ? null : visualPanel}
-                  {reviewView ? null : brainstormPanel}
+                  {reviewView ? null : workflowPanel}
                 </div>
               </div>
               {subagents.pane && (
@@ -496,7 +489,7 @@ export function ChatView({
               )}
             </ChatSubagentDetailsContext.Provider>
           </div>
-        </BrainstormEnvContext.Provider>
+        </WorkflowEnvContext.Provider>
       </ChatTurnEnvContext.Provider>
     </AvatarChatContext.Provider>
   )

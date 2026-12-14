@@ -18,10 +18,10 @@ import type {
 import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/protocol-version'
 import type { RpcContext } from '../core'
 import {
-  projectBrainstormItem,
-  projectBrainstormItemEvent,
-  projectBrainstormItemHistory
-} from './structured-agent-session-brainstorm-capability'
+  projectWorkflowItem,
+  projectWorkflowItemEvent,
+  projectWorkflowItemHistory
+} from './structured-agent-session-workflow-capability'
 
 type V1ItemReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 
@@ -100,20 +100,20 @@ function v1Event(ctx: V1ItemReader, event: AgentSessionSubscribeEvent): AgentSes
   return event
 }
 
-/** Each downgrade answers for its own kinds, so the brainstorm one is chained here, where the
+/** Each downgrade answers for its own kinds, so the workflow one is chained here, where the
  *  three boundaries already apply this one. */
 export function projectV1ItemHistory(
   ctx: V1ItemReader,
   result: AgentSessionHistoryResult
 ): AgentSessionHistoryResult {
-  return projectBrainstormItemHistory(ctx, v1History(ctx, result))
+  return projectWorkflowItemHistory(ctx, v1History(ctx, result))
 }
 
 export function projectV1ItemEvent(
   ctx: V1ItemReader,
   event: AgentSessionSubscribeEvent
 ): AgentSessionSubscribeEvent {
-  return projectBrainstormItemEvent(ctx, v1Event(ctx, event))
+  return projectWorkflowItemEvent(ctx, v1Event(ctx, event))
 }
 
 /** `agentSession.item`'s reply; null (no such item) passes through. */
@@ -122,7 +122,7 @@ export function projectV1Item(
   item: AgentJournalRenderItem | null
 ): AgentJournalRenderItem | null {
   if (item === null || !needsPlaceholder(ctx, item)) {
-    return projectBrainstormItem(ctx, item)
+    return projectWorkflowItem(ctx, item)
   }
   return placeholder(item)
 }

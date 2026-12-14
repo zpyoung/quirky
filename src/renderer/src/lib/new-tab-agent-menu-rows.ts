@@ -18,8 +18,8 @@ export type NewTabAgentMenuRow =
       engine: StructuredAgentId | null
       model?: string
       executionHostId?: ExecutionHostId
-      /** Opens the chat as a new brainstorm that starts with the first message. */
-      brainstorm?: true
+      /** Opens the chat as a new workflow that starts with the first message. */
+      workflowCommand?: string
     }
   | { kind: 'chat-unavailable'; reason: ChatUnavailableReason }
   | { kind: 'terminal'; agent: TuiAgent; executionHostId?: ExecutionHostId }
@@ -108,9 +108,7 @@ export function buildNewTabAgentMenuRows(args: {
   ]
 }
 
-/** The New brainstorm row: the Chat row's engine, when one can run a chat here. */
-export function newBrainstormMenuRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
-  return rows.flatMap((row) =>
-    row.kind === 'chat' && row.engine !== null ? [{ ...row, brainstorm: true as const }] : []
-  )
+/** The New workflow row: the Chat row's engine, when one can run a chat here. */
+export function newWorkflowMenuRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
+  return rows.flatMap((row) => (row.kind === 'chat' && row.engine !== null ? [row] : []))
 }

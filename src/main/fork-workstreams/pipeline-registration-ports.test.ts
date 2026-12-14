@@ -58,7 +58,7 @@ describe('createPipelineStageSkillLister', () => {
     const claude = join(os.home, '.claude')
     await writeSkill(join(claude, 'skills'), 'personal-skill')
     const installPath = join(claude, 'plugins', 'cache', 'market', 'quirk', '1.0.0')
-    await writeSkill(join(installPath, 'skills'), 'brainstorming')
+    await writeSkill(join(installPath, 'skills'), 'planning')
     await writeJson(join(claude, 'plugins', 'installed_plugins.json'), {
       version: 2,
       plugins: { 'quirk@market': [{ scope: 'user', installPath }] }
@@ -71,7 +71,7 @@ describe('createPipelineStageSkillLister', () => {
 
     const skills = await createPipelineStageSkillLister(store)()
 
-    expect(skills).toEqual(['personal-skill', 'quirk:brainstorming'])
+    expect(skills).toEqual(['personal-skill', 'quirk:planning'])
     const workspace = join(dirname(os.home), 'workspace')
     await mkdir(workspace, { recursive: true })
     const check = createSkillAvailabilityChecker(store)

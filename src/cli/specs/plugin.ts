@@ -24,6 +24,11 @@ function command(verb: string, summary: string, argument?: string, local = false
   }
 }
 export const PLUGIN_COMMAND_SPECS = [
+  {
+    ...command('chat', 'List or invoke a tool of this chat’s workflow', 'tool'),
+    usage: 'quirky plugin chat <tool|list> [--file <path>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'tool', 'file']
+  },
   command('create', 'Create a TypeScript plugin with a local SDK', 'name', true),
   command('pack', 'Publish an immutable plugin release tree', undefined, true),
   command('dev', 'Rebuild a linked plugin in the foreground', undefined, true),

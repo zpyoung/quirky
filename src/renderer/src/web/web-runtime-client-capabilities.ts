@@ -22,7 +22,7 @@ import {
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from '../../../shared/native-chat-shared-skills'
-import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../shared/agent-session-brainstorm/brainstorm-capability'
+import { CHAT_WORKFLOW_CAPABILITY } from '../../../shared/plugins/chat-workflow'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../shared/agent-session-mention-item'
 import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../shared/native-chat-review'
 import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../shared/consult/consult-capability'
@@ -40,7 +40,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
   AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
-  AGENT_SESSION_BRAINSTORM_CAPABILITY,
+  CHAT_WORKFLOW_CAPABILITY,
   AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,

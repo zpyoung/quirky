@@ -22,7 +22,7 @@ import type { NativeChatBlock, NativeChatRole } from './native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from './agent-session-execution-options'
 import type { AgentJournalV1ChatItem } from './agent-session-journal-v1-items'
-import type { AgentJournalBrainstormItem } from './agent-session-brainstorm/brainstorm-journal-items'
+import type { AgentJournalWorkflowItem } from './plugins/workflow-journal'
 import type { AgentJournalConsultItem } from './consult/consult-journal-items'
 import type { AgentJournalSkillUseItem } from './agent-session-skill-use-item'
 import type { AgentJournalSwitchItem } from './agent-session-switch-item'
@@ -385,7 +385,7 @@ export type AgentJournalItemBody =
   | AgentJournalStatusItem
   | AgentJournalTurnItem
   | AgentJournalV1ChatItem
-  | AgentJournalBrainstormItem
+  | AgentJournalWorkflowItem
   | AgentJournalConsultItem
   | AgentJournalSwitchItem
   | AgentJournalSkillUseItem

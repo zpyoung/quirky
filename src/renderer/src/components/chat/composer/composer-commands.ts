@@ -43,10 +43,6 @@ function catalogFields(command: AgentSessionSlashCommand): Partial<ComposerComma
   }
 }
 
-/** What `/brainstorm` starts from, and the text picking it leaves in the composer. */
-const BRAINSTORM_COMMAND = 'brainstorm'
-const BRAINSTORM_PREFIX = `/${BRAINSTORM_COMMAND} `
-
 const DEBATE_COMMAND = 'debate'
 
 function hostCommandDescription(name: AgentSessionConversationCommand): string {
@@ -69,8 +65,7 @@ export function isCatalogSkill(
 export function composerCommandsFor(source: {
   conversationCommands?: readonly AgentSessionConversationCommand[]
   sessionCommands?: readonly AgentSessionSlashCommand[]
-  /** The chat's host serves brainstorms, so `/brainstorm` is offered. */
-  brainstorm?: boolean
+  workflows?: readonly { slashCommand: string; title: string }[]
   /** The chat's host serves consults, so `/debate` is offered. */
   consult?: boolean
   /** The chat's host merges the unified skill catalog; without it the rows stay plain commands. */
@@ -81,17 +76,8 @@ export function composerCommandsFor(source: {
     kind: 'host',
     description: hostCommandDescription(name)
   }))
-  if (source.brainstorm === true) {
-    host.push({
-      name: BRAINSTORM_COMMAND,
-      kind: 'host',
-      description: translate(
-        'components.chat.composer.commandBrainstorm',
-        'Start a brainstorm in this chat'
-      ),
-      argumentHint: translate('components.chat.composer.commandBrainstormHint', '<idea>'),
-      insertText: BRAINSTORM_PREFIX
-    })
+  for (const { slashCommand: name, title: description } of source.workflows ?? []) {
+    host.push({ name, kind: 'host', description, insertText: `/${name} ` })
   }
   if (source.consult === true) {
     host.push({
@@ -118,20 +104,16 @@ export function composerCommandsFor(source: {
   return [...host, ...agent]
 }
 
-/**
- * The idea a submit starts a brainstorm from: the text after `/brainstorm `, or the whole text in
- * a new brainstorm chat that is still waiting for its idea. Null when the submit is an ordinary
- * message, including `/brainstorm ` with no idea after it.
- */
-export function brainstormIdeaFrom(text: string, awaitingIdea: boolean): string | null {
-  const body = text.startsWith(BRAINSTORM_PREFIX) ? text.slice(BRAINSTORM_PREFIX.length) : text
-  const idea = body.trim()
-  if (idea === '' || (body === text && !awaitingIdea)) {
-    return null
-  }
-  return idea
+export function workflowRequest(
+  text: string,
+  commands: readonly { slashCommand: string }[],
+  pending?: string
+) {
+  const command = commands.find((c) => text.startsWith(`/${c.slashCommand} `))?.slashCommand
+  const body = command ? text.slice(command.length + 2) : text
+  const route = command ?? pending
+  return route && body.trim() ? `/${route} ${body.trim()}` : null
 }
-
 /** The `/` commands the composer handles itself; picking one acts at once instead of being sent. */
 export type PickerCommandName = 'model' | 'effort' | 'mode'
 

@@ -33,6 +33,7 @@ const schema = z.strictObject({
   codeRevision: z.string(),
   generation: z.string(),
   fence: z.number().int(),
+  reminded: z.boolean().default(false),
   policy: chatTransition.shape.policy,
   state: z.json(),
   instructions: chatTransition.shape.instructions,
@@ -41,6 +42,15 @@ const schema = z.strictObject({
   artifacts: z.record(pluginIdSchema, artifact),
   signed: z.string().nullable(),
   priorMode: z.string().optional(),
+  provider: z.string(),
+  pending: z
+    .strictObject({
+      stepId: z.string(),
+      draft: chatValues,
+      instructions: chatTransition.shape.instructions,
+      codeRevision: z.string()
+    })
+    .optional(),
   delivered: z.string().optional(),
   effects: chatTransition.shape.effects,
   receipts: z.array(receipt).max(128)
@@ -51,12 +61,42 @@ export function digest(value: unknown) {
 }
 
 export class ChatRecords {
-  constructor(private readonly root: string) {}
+  private readonly gates = new Map<string, boolean | Promise<boolean>>()
+  constructor(private readonly root: string | (() => string)) {}
   private directory(session: string) {
-    return join(this.root, 'chat-workflows', digest(session))
+    return join(
+      typeof this.root === 'function' ? this.root() : this.root,
+      'chat-workflows',
+      digest(session)
+    )
   }
   run<T>(session: string, fn: () => Promise<T>) {
     return serializePluginMutation(this.directory(session), fn)
+  }
+  restricted(session: string): boolean | Promise<boolean> {
+    const dir = this.directory(session)
+    const known = this.gates.get(dir)
+    if (known !== undefined) {
+      return known
+    }
+    const pending = this.read(session)
+      .then((record): boolean | Promise<boolean> => {
+        const current = this.gates.get(dir)
+        if (current !== pending) {
+          return current ?? this.restricted(session)
+        }
+        const restricted = Boolean(record && record.policy !== 'finished')
+        this.gates.set(dir, restricted)
+        return restricted
+      })
+      .catch((error: unknown) => {
+        if (this.gates.get(dir) === pending) {
+          this.gates.delete(dir)
+        }
+        throw error
+      })
+    this.gates.set(dir, pending)
+    return pending
   }
   async read(session: string) {
     try {
@@ -81,7 +121,21 @@ export class ChatRecords {
     }
     await mkdir(dir, { recursive: true, mode: 0o700 })
     check()
-    await writePluginFileAtomically(join(dir, 'current.json'), data, { mode: 0o600 })
+    // Refuse writes while entering a restriction. Lift it only after a successful commit.
+    const restricted = record.policy !== 'finished'
+    if (restricted) {
+      this.gates.set(dir, true)
+    }
+    try {
+      await writePluginFileAtomically(join(dir, 'current.json'), data, {
+        mode: 0o600,
+        beforeRename: check
+      })
+      this.gates.set(dir, restricted)
+    } catch (error) {
+      this.gates.delete(dir)
+      throw error
+    }
   }
 
   async materialize(record: ChatRecord, id: string) {

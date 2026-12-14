@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
-import { isStandaloneQuirkyConsult } from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
+import { isStandaloneQuirkyConsult } from '../../shared/plugins/workflow-read-only-policy'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { claudeProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'

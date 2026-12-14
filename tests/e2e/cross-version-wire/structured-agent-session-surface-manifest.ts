@@ -145,28 +145,19 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
   'agentSession.view.update': { viewId: 'view-1', spec: VIEW_SPEC },
   'agentSession.view.patch': { viewId: 'view-1', patch: { ops: [] } },
   'agentSession.view.close': { viewId: 'view-1' },
-  'agentSession.brainstorm.step': { file: '/tmp/step.json' },
-  'agentSession.brainstorm.status': { text: 'Reading' },
-  'agentSession.brainstorm.decide': { file: '/tmp/d.json' },
-  'agentSession.brainstorm.reply': { threadId: 'thread-1', text: 'Done' },
-  'agentSession.brainstorm.mock': {
-    file: '/tmp/mock.html',
-    version: 1,
-    screensFile: '/tmp/screens.json'
+  'agentSession.workflow.act': {
+    pluginKey: 'lab.check-in',
+    workflowId: 'pulse',
+    generation: 'one',
+    expectedRevision: 0,
+    stepId: null,
+    event: { kind: 'start', text: 'Hello' }
   },
-  'agentSession.brainstorm.spec': { file: '/tmp/spec.md' },
-  'agentSession.brainstorm.start': { idea: 'CSV export' },
-  'agentSession.brainstorm.submit': {
-    stepId: '0001',
-    answer: { kind: 'approaches', pick: 'client-side' }
+  'agentSession.workflow.exit': {
+    instanceId: '11111111-1111-4111-8111-111111111111',
+    expectedRevision: 1
   },
-  'agentSession.brainstorm.draft': { stepId: '0001', draft: { note: 'x' } },
-  'agentSession.brainstorm.comment': { blockId: 'step:0001:q1', text: 'Why?' },
-  'agentSession.brainstorm.change': { decisionId: 'columns', to: 'Every field' },
-  'agentSession.brainstorm.confirmEdit': { stepId: '0002', decision: 'confirm' },
-  'agentSession.brainstorm.continue': {},
-  'agentSession.brainstorm.remind': {},
-  'agentSession.brainstorm.resume': {},
+  'agentSession.workflow.tool': { tool: 'list' },
   'agentSession.consult.start': {
     leadSessionId: SESSION,
     peers: [{ kind: 'name', name: 'neon' }],
@@ -216,9 +207,13 @@ const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
   'agentSession.readSkillFile': { sessionId: SESSION, path: 'skills/demo/SKILL.md' },
   'agentSession.turnDiff': { sessionId: SESSION, turnId: 'turn-1', path: 'src/a.ts' },
   'agentSession.view.get': { sessionId: SESSION, viewId: 'view-1' },
-  'agentSession.brainstorm.readMock': { sessionId: SESSION, version: 1 },
-  'agentSession.brainstorm.readSpec': { sessionId: SESSION },
-  'agentSession.brainstorm.readDraft': { sessionId: SESSION, stepId: '0001' },
+  'agentSession.workflow.artifact': {
+    sessionId: SESSION,
+    instanceId: '11111111-1111-4111-8111-111111111111',
+    revision: 1,
+    id: 'report'
+  },
+  'agentSession.workflow.read': { sessionId: SESSION },
   'agentSession.consult.wait': { consultId: 'consult-1' },
   'agentSession.consult.roster': { leadSessionId: SESSION }
 }

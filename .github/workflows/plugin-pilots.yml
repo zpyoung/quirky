@@ -7,6 +7,7 @@ on:
       - 'src/shared/plugins/**'
       - 'src/packages/plugin-sdk/**'
       - 'examples/plugins/**'
+      - 'plugins/**'
       - 'tests/e2e/*plugin*.spec.ts'
       - 'tests/e2e/helpers/run-history-pilot.ts'
       - '.github/workflows/plugin-pilots.yml'
@@ -22,5 +23,5 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      test_files: '["tests/e2e/plugin-demo.spec.ts","tests/e2e/headless-runtime-plugin-panel.spec.ts","tests/e2e/packaged-plugin-pilots.spec.ts","tests/e2e/packaged-plugin-swap.spec.ts","tests/e2e/plugin-follow-up-review.spec.ts"]'
+      test_files: '["tests/e2e/plugin-workflow.spec.ts","tests/e2e/plugin-demo.spec.ts","tests/e2e/headless-runtime-plugin-panel.spec.ts","tests/e2e/packaged-plugin-pilots.spec.ts","tests/e2e/packaged-plugin-swap.spec.ts","tests/e2e/plugin-follow-up-review.spec.ts"]'
       artifact_suffix: -plugins

@@ -93,7 +93,7 @@ const relayExtraResource = {
 // Why: bundled plugins are immutable install inputs and must remain ordinary
 // directories so the startup bootstrap can verify and publish exact bytes.
 const bundledPluginResources = {
-  from: 'resources/plugins/launch',
+  from: 'out/plugins/launch',
   to: 'plugins/launch'
 }
 // Why: the main bundle, packaged CLI, SSH paths, and speech worker all execute
@@ -242,6 +242,7 @@ module.exports = {
     // Why: bundled plugins ship via extraResources to resources/plugins/launch;
     // packing the source tree into app.asar would duplicate those exact bytes.
     '!resources/plugins/launch/**',
+    '!out/plugins/launch/**',
     // Why: afterPack copies the speech engine and its FFI into Resources/node_modules, where
     // koffi can dlopen it; app.asar would carry a second, unloadable copy.
     '!node_modules/transcribe-cpp{,/**/*}',

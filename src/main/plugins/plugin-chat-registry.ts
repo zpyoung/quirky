@@ -39,6 +39,15 @@ export class PluginChatRegistry {
       .sort((a, b) => a.workflow.slashCommand.localeCompare(b.workflow.slashCommand))
   }
 
+  settings(pluginKey: string, workflowId: string) {
+    const entry = this.entries().find(
+      ({ route }) => route.pluginKey === pluginKey && route.workflow.id === workflowId
+    )
+    if (!entry) {
+      throw new Error('scope_denied')
+    }
+    return this.resolve(pluginKey, workflowId, entry.plugin.projectId ?? 'global')
+  }
   resolve(pluginKey: string, workflowId: string, project: string) {
     const entry = this.entries().find(
       ({ route }) => route.pluginKey === pluginKey && route.workflow.id === workflowId
@@ -86,4 +95,18 @@ export class PluginChatRegistry {
     }
     return transition
   }
+}
+
+let installed: PluginChatRegistry | undefined
+export function installChatRegistry(registry: PluginChatRegistry | undefined) {
+  installed = registry
+}
+export function currentChatRegistry() {
+  if (!installed) {
+    throw new Error('No plugin service')
+  }
+  return installed
+}
+export function chatCatalog() {
+  return installed?.list() ?? []
 }

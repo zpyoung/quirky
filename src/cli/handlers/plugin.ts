@@ -1,3 +1,4 @@
+import { pluginChat } from './plugin-chat'
 import { resolve } from 'node:path'
 import type {
   PluginManageRequest,
@@ -146,6 +147,7 @@ function change(
 }
 
 export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
+  'plugin chat': pluginChat,
   'plugin create': async ({ cwd, flags, json }) => {
     const path = await createPlugin(
       cwd,

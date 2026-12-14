@@ -520,9 +520,9 @@ describe('mobile structured send actions', () => {
 
   describe('a skill picked from the shared catalog', () => {
     const unified: AgentSessionSlashCommand = {
-      name: 'quirk:brainstorming',
+      name: 'quirk:planning',
       kind: 'skill',
-      path: '/private/skills/brainstorming/SKILL.md',
+      path: '/private/skills/planning/SKILL.md',
       source: { kind: 'plugin', label: 'quirk' }
     }
 
@@ -535,7 +535,7 @@ describe('mobile structured send actions', () => {
       )
       await mountSession()
       await act(async () => {
-        expect(await hook!.sendWithOutcome('/quirk:brainstorming add CSV export')).toBe('accepted')
+        expect(await hook!.sendWithOutcome('/quirk:planning add CSV export')).toBe('accepted')
       })
       return fieldsOf(calls()[0]![1]).body
     }
@@ -546,8 +546,8 @@ describe('mobile structured send actions', () => {
         AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
       ])
       expect(body).toMatchObject({
-        blocks: [{ type: 'text', text: '/quirk:brainstorming add CSV export' }],
-        skills: [{ name: 'quirk:brainstorming', path: '/private/skills/brainstorming/SKILL.md' }]
+        blocks: [{ type: 'text', text: '/quirk:planning add CSV export' }],
+        skills: [{ name: 'quirk:planning', path: '/private/skills/planning/SKILL.md' }]
       })
     })
 

@@ -30,7 +30,6 @@ import type { AgentSessionJournalIdentity } from '../../shared/agent-session-jou
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import {
   NATIVE_CHAT_VISUALS_SKILL_NAME,
-  nativeChatBrainstormSkillPath,
   resetNativeChatVisualsSkillLocationForTests,
   resolveNativeChatVisualsSkillLocation
 } from './native-chat-visuals-skill-location'
@@ -179,13 +178,7 @@ describe('the bundled skill', () => {
     )
   })
 
-  it('finds the brainstorm skill beside visuals, and keeps loading visuals without it', async () => {
-    const location = await resolveNativeChatVisualsSkillLocation([RESOURCE_DIR])
-    expect(location && nativeChatBrainstormSkillPath(location)).toBe(
-      join(RESOURCE_DIR, 'skills', 'quirky-brainstorm', 'SKILL.md')
-    )
-
-    resetNativeChatVisualsSkillLocationForTests()
+  it('loads the visuals skill independently', async () => {
     const visualsOnly = tempDir()
     mkdirSync(join(visualsOnly, '.claude-plugin'), { recursive: true })
     writeFileSync(join(visualsOnly, '.claude-plugin', 'plugin.json'), '{}')
@@ -193,7 +186,6 @@ describe('the bundled skill', () => {
     writeFileSync(join(visualsOnly, 'skills', NATIVE_CHAT_VISUALS_SKILL_NAME, 'SKILL.md'), '')
     const bare = await resolveNativeChatVisualsSkillLocation([visualsOnly])
     expect(bare).not.toBeNull()
-    expect(bare && nativeChatBrainstormSkillPath(bare)).toBeNull()
   })
 
   it('ships every file in the headless server build too', () => {
@@ -203,7 +195,6 @@ describe('the bundled skill', () => {
     expect(shipped).toEqual([
       '.claude-plugin/plugin.json',
       `skills/${NATIVE_CHAT_VISUALS_SKILL_NAME}/SKILL.md`,
-      'skills/quirky-brainstorm/SKILL.md',
       'skills/quirky-consult/SKILL.md'
     ])
     for (const file of shipped) {

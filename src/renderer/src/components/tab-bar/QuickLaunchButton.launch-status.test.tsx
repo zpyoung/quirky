@@ -83,6 +83,7 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuShortcut: ({ children }: { children: ReactNode }) => <span>{children}</span>
 }))
 vi.mock('@/i18n/i18n', () => ({
+  getIntlLocale: () => 'en-US',
   translate: (_key: string, fallback: string, values?: Record<string, string>) =>
     fallback.replace('{{value0}}', values?.value0 ?? '')
 }))

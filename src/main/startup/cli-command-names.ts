@@ -9,7 +9,6 @@ export const CLI_COMMAND_NAMES = [
   'automations',
   'avatar',
   'back',
-  'brainstorm',
   'browser',
   'capture',
   'chat',

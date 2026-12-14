@@ -131,30 +131,18 @@ import {
   AttachmentUploadIdParams,
   AttachmentUploadStartParams
 } from './agent-session-attachment-params'
-import {
-  AgentSessionBrainstormChangeParams,
-  AgentSessionBrainstormCommentParams,
-  AgentSessionBrainstormConfirmEditParams,
-  AgentSessionBrainstormContinueParams,
-  AgentSessionBrainstormDecideParams,
-  AgentSessionBrainstormDraftParams,
-  AgentSessionBrainstormMockParams,
-  AgentSessionBrainstormReadDraftParams,
-  AgentSessionBrainstormReadMockParams,
-  AgentSessionBrainstormReadSpecParams,
-  AgentSessionBrainstormRemindParams,
-  AgentSessionBrainstormReplyParams,
-  AgentSessionBrainstormResumeParams,
-  AgentSessionBrainstormSpecParams,
-  AgentSessionBrainstormStartParams,
-  AgentSessionBrainstormStatusParams,
-  AgentSessionBrainstormStepParams,
-  AgentSessionBrainstormSubmitParams
-} from './agent-session-brainstorm-params'
 import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
+import {
+  WorkflowActParams,
+  WorkflowArtifactParams,
+  WorkflowExitParams,
+  WorkflowPreferencesParams,
+  WorkflowReadParams,
+  WorkflowToolParams
+} from './agent-session-workflow-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -1046,24 +1034,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentMention.send': AgentMentionSendParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
-  'agentSession.brainstorm.change': AgentSessionBrainstormChangeParams,
-  'agentSession.brainstorm.comment': AgentSessionBrainstormCommentParams,
-  'agentSession.brainstorm.confirmEdit': AgentSessionBrainstormConfirmEditParams,
-  'agentSession.brainstorm.continue': AgentSessionBrainstormContinueParams,
-  'agentSession.brainstorm.decide': AgentSessionBrainstormDecideParams,
-  'agentSession.brainstorm.draft': AgentSessionBrainstormDraftParams,
-  'agentSession.brainstorm.mock': AgentSessionBrainstormMockParams,
-  'agentSession.brainstorm.readDraft': AgentSessionBrainstormReadDraftParams,
-  'agentSession.brainstorm.readMock': AgentSessionBrainstormReadMockParams,
-  'agentSession.brainstorm.readSpec': AgentSessionBrainstormReadSpecParams,
-  'agentSession.brainstorm.remind': AgentSessionBrainstormRemindParams,
-  'agentSession.brainstorm.reply': AgentSessionBrainstormReplyParams,
-  'agentSession.brainstorm.resume': AgentSessionBrainstormResumeParams,
-  'agentSession.brainstorm.spec': AgentSessionBrainstormSpecParams,
-  'agentSession.brainstorm.start': AgentSessionBrainstormStartParams,
-  'agentSession.brainstorm.status': AgentSessionBrainstormStatusParams,
-  'agentSession.brainstorm.step': AgentSessionBrainstormStepParams,
-  'agentSession.brainstorm.submit': AgentSessionBrainstormSubmitParams,
   'agentSession.cancel': CancelParams,
   'agentSession.close': OptionsParams,
   'agentSession.commands': OptionsParams,
@@ -1132,6 +1102,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.view.open': AgentSessionViewOpenParams,
   'agentSession.view.patch': AgentSessionViewPatchParams,
   'agentSession.view.update': AgentSessionViewUpdateParams,
+  'agentSession.workflow.act': WorkflowActParams,
+  'agentSession.workflow.artifact': WorkflowArtifactParams,
+  'agentSession.workflow.exit': WorkflowExitParams,
+  'agentSession.workflow.read': WorkflowReadParams,
+  'agentSession.workflow.tool': WorkflowToolParams,
   'agentSessionAttachment.read': AttachmentReadParams,
   'agentSessionAttachment.uploadAbort': AttachmentUploadIdParams,
   'agentSessionAttachment.uploadAppend': AttachmentUploadAppendParams,
@@ -1830,6 +1805,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.restartService': PluginRestartServiceParams,
   'plugins.setEnabled': PluginSetEnabledParams,
   'plugins.setSecret': PluginSetSecretParams,
+  'plugins.workflowCatalog': null,
+  'plugins.workflowChanges': null,
+  'plugins.workflowPreferences': WorkflowPreferencesParams,
   'preflight.check': PreflightCheck,
   'preflight.detectAgents': PreflightAgentDetection,
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,

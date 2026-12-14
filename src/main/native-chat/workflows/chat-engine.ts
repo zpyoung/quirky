@@ -1,6 +1,7 @@
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { createStructuredAgentSessionId } from '../../../shared/structured-agent-session-create'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import {
   chatEvent,
   validateChatAction,
@@ -54,6 +55,19 @@ export type ChatPorts = {
   restart: (session: string) => Promise<void>
 }
 
+function reviewed(record: ChatRecord, id?: string) {
+  const visible = [...record.view.blocks, ...(record.view.rail ?? [])].flatMap((block) => {
+    const file = block.artifact
+    return file?.format === 'markdown' && record.artifacts[file.id]?.format === 'markdown'
+      ? [file.id]
+      : []
+  })
+  if (visible.length !== 1 || (id !== undefined && id !== visible[0])) {
+    return null
+  }
+  const name = visible[0]!
+  return digest([name, record.artifacts[name]])
+}
 function validateEffects(
   previous: ChatRecord | null,
   next: ChatTransition,
@@ -69,9 +83,15 @@ function validateEffects(
     throw new Error('Owner resume required')
   }
   if (
-    (event.kind === 'tool' || event.kind === 'settled') &&
-    next.effects.some((e) => e.kind !== 'store')
+    event.kind === 'settled' &&
+    next.effects.some(
+      (e) =>
+        e.kind !== 'store' && (e.kind !== 'turn' || previous?.reminded || previous?.view.stepId)
+    )
   ) {
+    throw new Error('Automatic turn limit')
+  }
+  if (event.kind === 'tool' && next.effects.some((e) => e.kind !== 'store')) {
     throw new Error('Owner request required')
   }
   if (next.policy === 'finished' && (!confirm || event.kind !== 'action')) {
@@ -84,7 +104,7 @@ function validateEffects(
     if (
       !previous ||
       !previous.signed ||
-      previous.signed !== digest(previous.artifacts) ||
+      previous.signed !== reviewed(previous, launch.artifact) ||
       confirm !== 'launch' ||
       next.policy !== 'finished' ||
       next.effects.length !== 1 ||
@@ -122,6 +142,57 @@ export class ChatEngine {
       throw new Error('scope_denied')
     }
     return { record, route: binding.route }
+  }
+
+  async reconcile(request: Omit<ChatRequest, 'event'>, authority: ChatAuthority) {
+    if (authority.actor !== 'owner') {
+      throw new Error('scope_denied')
+    }
+    return this.records.run(request.sessionId, async () => {
+      authority.verify()
+      const current = await this.read(request.sessionId)
+      if (!current) {
+        throw new Error('stale_step')
+      }
+      const { record, route } = current
+      const receipt = record.receipts.at(-1)
+      const context = await this.ports.context(request.sessionId)
+      const check = () => {
+        authority.verify()
+        this.ports.check(request.sessionId, context)
+        const active = this.ports
+          .registry()
+          .resolve(request.pluginKey, request.workflowId, context.project)
+        if (
+          route.generation !== request.generation ||
+          route.generation !== active.route.generation ||
+          active.source !== record.source ||
+          route.pluginKey !== request.pluginKey ||
+          route.workflow.id !== request.workflowId ||
+          request.fence !== context.fence ||
+          record.fence !== context.fence ||
+          record.provider !== context.provider ||
+          record.workspaceId !== context.workspaceId ||
+          context.project !== record.project
+        ) {
+          throw new Error('stale_generation')
+        }
+      }
+      check()
+      if (
+        !receipt ||
+        receipt.id !== request.operationId ||
+        request.expectedRevision !== record.revision ||
+        request.stepId !== record.view.stepId
+      ) {
+        throw new Error('stale_step')
+      }
+      if (receipt.state === 'complete') {
+        return { revision: receipt.revision }
+      }
+      record.generation = route.generation
+      return this.finish(record, check, authority)
+    })
   }
 
   async dispatch(request: ChatRequest, authority: ChatAuthority) {
@@ -171,9 +242,13 @@ export class ChatEngine {
         if (prior.state === 'complete') {
           return { revision: prior.revision, result: prior.result }
         }
-        if (stored.generation !== route.generation || stored.fence !== context.fence) {
+        if (
+          stored.schemaVersion !== route.workflow.schemaVersion ||
+          stored.fence !== context.fence
+        ) {
           throw new Error('outcome_unknown')
         }
+        stored.generation = route.generation
         return this.finish(stored, check, authority)
       }
       if (stored?.receipts.some((r) => r.state !== 'complete')) {
@@ -235,10 +310,19 @@ export class ChatEngine {
         locale,
         provider: context.provider,
         workspace: context.workspace,
-        skills: context.skills,
+        skills: context.skills.filter((skill) => route.workflow.skills?.includes(skill)),
         instructions: previous?.instructions
       })
       validateEffects(previous, next, event, action?.confirm)
+      if (
+        previous &&
+        event.kind === 'settled' &&
+        next.effects.length === 0 &&
+        previous.policy === next.policy &&
+        isDeepStrictEqual(previous.state, next.state)
+      ) {
+        return { revision: previous.revision }
+      }
       const revision = request.expectedRevision + 1
       const artifacts = { ...previous?.artifacts }
       for (const effect of next.effects) {
@@ -254,6 +338,23 @@ export class ChatEngine {
         }
       }
       const sameStep = previous?.view.stepId && previous.view.stepId === next.view.stepId
+      const restored =
+        previous?.pending && previous.pending.stepId === next.view.stepId
+          ? previous.pending
+          : undefined
+      // A provider can finish a turn on the revision that sent its instructions.
+      const pinned = sameStep || event.kind === 'tool' ? previous : restored
+      const pending =
+        event.kind === 'tool' && !sameStep && previous?.view.stepId && next.view.stepId
+          ? {
+              stepId: previous.view.stepId,
+              draft: previous.draft,
+              instructions: previous.instructions,
+              codeRevision: previous.codeRevision
+            }
+          : sameStep
+            ? previous.pending
+            : undefined
       const record: ChatRecord = {
         version: 1,
         id: previous?.id ?? randomUUID(),
@@ -264,23 +365,45 @@ export class ChatEngine {
         workflowId,
         source,
         schemaVersion: route.workflow.schemaVersion,
-        codeRevision: sameStep ? previous.codeRevision : route.revision,
+        codeRevision: pinned?.codeRevision ?? route.revision,
+        pending,
+        provider: context.provider,
         generation: route.generation,
         fence: context.fence,
-        priorMode: previous ? previous.priorMode : context.priorMode,
+        priorMode: previous?.provider === context.provider ? previous.priorMode : context.priorMode,
         revision,
+        reminded:
+          event.kind === 'settled'
+            ? Boolean(previous?.reminded || next.effects.some((e) => e.kind === 'turn'))
+            : actor === 'owner'
+              ? false
+              : (previous?.reminded ?? false),
         policy: next.policy,
         state: next.state,
-        view: next.view,
-        draft: sameStep ? previous.draft : {},
-        instructions: sameStep ? previous.instructions : next.instructions,
-        delivered: event.kind === 'resume' ? undefined : previous?.delivered,
+        view:
+          sameStep && previous.codeRevision !== route.revision
+            ? {
+                ...next.view,
+                blocks: next.view.blocks.map(
+                  (block) =>
+                    previous.view.blocks.find(
+                      (old) => old.id === block.id && old.fields?.length && !old.messages
+                    ) ?? block
+                )
+              }
+            : next.view,
+        draft: sameStep ? previous.draft : (restored?.draft ?? {}),
+        instructions: pinned?.instructions ?? next.instructions,
+        delivered:
+          event.kind === 'resume' || previous?.provider !== context.provider
+            ? undefined
+            : previous.delivered,
         signed:
-          action?.confirm === 'authorize'
-            ? digest(artifacts)
-            : previous?.signed === digest(artifacts)
-              ? previous.signed
-              : null,
+          action?.confirm === 'authorize' && previous
+            ? reviewed(previous)
+            : next.effects.some((e) => e.kind === 'store')
+              ? null
+              : (previous?.signed ?? null),
         effects: next.effects,
         artifacts,
         receipts: [
@@ -360,10 +483,10 @@ export class ChatEngine {
       check()
       await this.ports.turn(record, receipt.turnId, text)
     }
-    check()
+    // Admission may advance the lease. Acknowledge the committed intent under the same record lock.
     receipt.state = 'complete'
     record.effects = []
-    await this.records.write(record, check)
+    await this.records.write(record, () => {})
     return { revision: record.revision, result: receipt.result }
   }
 }

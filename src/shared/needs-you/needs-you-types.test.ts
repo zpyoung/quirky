@@ -74,11 +74,11 @@ describe('needsYouItemView', () => {
         answerOptions: options
       })
     )
-    const brainstormStep = needsYouItemView(item({ kind: 'chat-prompt' }))
+    const discoveryStep = needsYouItemView(item({ kind: 'chat-prompt' }))
 
     expect(approval.answerShape).toBe('allow-deny')
     expect(question.answerShape).toBe('options')
-    expect(brainstormStep.answerShape).toBe('none')
+    expect(discoveryStep.answerShape).toBe('none')
   })
 
   it('counts a blocking item only while it is with you, and starts its wait at creation', () => {

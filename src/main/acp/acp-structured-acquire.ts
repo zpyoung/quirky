@@ -37,10 +37,10 @@ import {
   type RequestPermissionResponse
 } from './generated/acp-protocol.generated'
 import {
-  brainstormReadOnlyGate,
-  brainstormReadOnlyGateInstalled
-} from '../native-chat/brainstorm/brainstorm-read-only-gate'
-import { brainstormAcpResponse } from '../native-chat/brainstorm/brainstorm-tool-mapping'
+  workflowReadOnlyGate,
+  workflowReadOnlyGateInstalled
+} from '../native-chat/workflows/workflow-read-only-gate'
+import { workflowAcpResponse } from '../native-chat/workflows/workflow-tool-mapping'
 import { isConsultPeerSession } from '../native-chat/consult-peer-session-gate'
 import {
   acpLeadConsultResponse,
@@ -159,7 +159,7 @@ export async function acquireAcpStructuredSession(input: {
       const permission = session.spec.permissionModeConfig
       const providerEnforcesPermission =
         permission !== undefined && !permission.fullAccessAnswersRequests
-      // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
+      // A peer is never asked about: its gate answers before workflow, full access or a prompt.
       if (isConsultPeerSession(sessionId)) {
         const answered = acpPeerPermissionResponse(request, launch.spec.dialect)
         if (answered.verdict === 'deny') {
@@ -171,14 +171,14 @@ export async function acquireAcpStructuredSession(input: {
         }
         return answered.response
       }
-      // A read-only brainstorm answers before full access can, which would allow every edit.
-      const gate = brainstormReadOnlyGateInstalled() ? brainstormReadOnlyGate(sessionId) : null
+      // A read-only workflow answers before full access can, which would allow every edit.
+      const gate = workflowReadOnlyGateInstalled() ? workflowReadOnlyGate(sessionId) : null
       const ask = (
         readOnly: boolean
       ): RequestPermissionResponse | Promise<RequestPermissionResponse> => {
         // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
         const claimed = spec.dialect.request?.('session/request_permission', request)
-        // A read-only brainstorm leaves what its gate cannot prove harmless to the owner.
+        // A read-only workflow leaves what its gate cannot prove harmless to the owner.
         if (launch.fullAccess && !providerEnforcesPermission && !claimed && !readOnly) {
           // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
           const allow = request.options.find((option) => option.kind === 'allow_once')
@@ -196,10 +196,10 @@ export async function acquireAcpStructuredSession(input: {
       }
       return gate
         ? gate.then((readOnly) => {
-            const answered = readOnly ? brainstormAcpResponse(readOnly, request) : null
+            const answered = readOnly ? workflowAcpResponse(readOnly, request) : null
             if (answered?.verdict === 'deny') {
-              deps.logger?.warn('a read-only brainstorm refused a tool call', {
-                scope: 'brainstorm-gate',
+              deps.logger?.warn('a read-only workflow refused a tool call', {
+                scope: 'workflow-gate',
                 sessionId,
                 tool: request.toolCall.kind ?? 'unknown'
               })

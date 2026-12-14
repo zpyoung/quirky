@@ -9,6 +9,13 @@ on:
       - 'src/packages/plugin-sdk/**'
       - 'src/cli/plugin-build.ts'
       - 'examples/plugins/**'
+      - 'plugins/**'
+      - 'src/**'
+      - 'mobile/src/**'
+      - 'resources/**'
+      - 'tests/**'
+      - 'config/plugin-projects.json'
+      - 'config/scripts/build-bundled-plugins.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +35,7 @@ jobs:
       - name: Build CLI and pack the SDK
         run: |
           pnpm run build:cli
+          node config/scripts/check-workflow-extraction.mjs
           mkdir "$RUNNER_TEMP/plugin-kit"
           npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
       - uses: actions/checkout@v6
@@ -83,6 +91,26 @@ jobs:
               tar -czf "$kit/$pilot-release.tar.gz" -C "$release" .
               cat "$kit/$pilot.json"
             )
+          done
+      - name: Compare isolated author builds with distribution bytes
+        run: |
+          for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do
+            project="$RUNNER_TEMP/author-$name"
+            cp -R "plugins/$name" "$project"
+            mkdir "$project/sdk"
+            tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$project/sdk" --strip-components=1
+            (
+              cd "$project"
+              npm ci --ignore-scripts --no-audit --no-fund
+              npm test
+              node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$RUNNER_TEMP/plugin-kit/$name.json"
+            )
+            node - "$name" <<'JS'
+          const release=require(process.env.RUNNER_TEMP+'/plugin-kit/'+process.argv[2]+'.json')
+          const bundled=require('./out/plugins/launch/bundled-plugins.json').plugins.find(p=>p.pluginKey===release.pluginKey)
+          require('node:assert/strict').equal(release.hash,bundled.contentHash)
+          console.log(release)
+          JS
           done
       - name: Interrupt the publisher and reopen the profile after each durable boundary
         run: |

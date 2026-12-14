@@ -112,9 +112,9 @@ export function featureDefinition(): PipelineDefinition {
     defaultFor: ['task'],
     stages: [
       makeStage({
-        id: 'brainstorm',
-        name: 'Brainstorm',
-        skill: 'brainstorming',
+        id: 'discovery',
+        name: 'Discovery',
+        skill: 'planning',
         interactive: true,
         gate: { kind: 'approval' },
         outputs: [{ key: 'logic', path: 'logic.md' }]
@@ -124,7 +124,7 @@ export function featureDefinition(): PipelineDefinition {
         name: 'Tech spec',
         gate: { kind: 'reviewer' },
         handoffApproval: true,
-        inputs: [{ stageId: 'brainstorm', output: 'logic' }],
+        inputs: [{ stageId: 'discovery', output: 'logic' }],
         outputs: [{ key: 'tech', path: 'tech.md' }],
         rounds: {
           mode: 'check-then-fix',

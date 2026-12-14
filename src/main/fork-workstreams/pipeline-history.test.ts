@@ -16,7 +16,7 @@ function run(runId: string) {
   return createPipelineRunRecord({
     runId,
     definition: featureDefinition(),
-    startStageId: 'brainstorm',
+    startStageId: 'discovery',
     oldRun: null,
     at,
     isSwitch: false
@@ -56,7 +56,7 @@ function fixture() {
     prUrl: null
   }
   record.pipelineRun = run('a')
-  record.pipelineRun.stages.brainstorm!.sessions = [binding('s1')]
+  record.pipelineRun.stages.discovery!.sessions = [binding('s1')]
   workstreamSchema.parse(record)
   return {
     store,
@@ -81,7 +81,7 @@ it('resolves worktree links only for the recorded member, owner host and project
   const { store, record } = setup(onTestFinished)
   const book = new WorkstreamRecordBook(store, {})
   record.anchorRepoId = 'repo'
-  const session = record.pipelineRun!.stages.brainstorm!.sessions[0]!
+  const session = record.pipelineRun!.stages.discovery!.sessions[0]!
   session.memberKey = 'worktree:repo::/linked'
   await book.insert(record)
   const resolve = (workspaceKey: `worktree:${string}`, hostId = 'local', project = 'repo') =>
@@ -109,7 +109,7 @@ it('records retries before replacement, survives archival and resumes after an i
   const snapshot = query(book).get({ runId: 'a' }).run.definition
   for (const attempt of [1, 2]) {
     await book.mutate(record.id, (draft) => {
-      const stage = draft.pipelineRun!.stages.brainstorm!
+      const stage = draft.pipelineRun!.stages.discovery!
       stage.attempts = attempt
       stage.gateResults = [
         {
@@ -182,7 +182,7 @@ it('backfills only surviving stages and preserves session high-water marks, corr
   onTestFinished
 }) => {
   const { store, root, record } = setup(onTestFinished)
-  record.pipelineRun!.stages.brainstorm!.sessions.push(binding('s2'))
+  record.pipelineRun!.stages.discovery!.sessions.push(binding('s2'))
   await store.save(record)
   const book = new WorkstreamRecordBook(store, {})
   await book.serialize(record.id, async () => {})
@@ -208,7 +208,7 @@ it('backfills only surviving stages and preserves session high-water marks, corr
     cost: { micros: '200000', quality: 'reported' }
   })
   await book.mutate(record.id, (d) => {
-    d.pipelineRun!.stages.brainstorm!.sessions.push(binding('s3'))
+    d.pipelineRun!.stages.discovery!.sessions.push(binding('s3'))
   })
   expect(
     query(new WorkstreamRecordBook(store, {})).get({ runId: 'a' }).stages[0]?.cost
