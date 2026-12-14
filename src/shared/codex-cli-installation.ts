@@ -15,15 +15,21 @@ export type CodexInstallationProblem = {
 
 export function parseCodexCliVersion(output: string | null | undefined): string | null {
   const lines = output?.split(/\r?\n/).map((line) => line.trim()) ?? []
-  const identified = lines.filter((line) => /^codex(?:-cli)?\s/i.test(line))
-  const candidates = identified.length ? identified : lines.filter(Boolean)
-  const versions = candidates.map((line) => {
-    const value = line.replace(/^codex(?:-cli)?\s+/i, '').replace(/^v/i, '')
-    return isValidAppVersion(value) ? parseCliVersion(value) : null
-  })
-  return versions.length && versions.every((version) => version !== null && version === versions[0])
-    ? versions[0]
-    : null
+  const label = /^codex(?:-cli)?\s+/i
+  const hasLabel = lines.some((line) => label.test(line))
+  let agreedVersion: string | null = null
+  for (const line of lines) {
+    if (!line || (hasLabel && !label.test(line))) {
+      continue
+    }
+    const value = line.replace(label, '').replace(/^v/i, '')
+    const version = isValidAppVersion(value) ? parseCliVersion(value) : null
+    if (version === null || (agreedVersion !== null && version !== agreedVersion)) {
+      return null
+    }
+    agreedVersion = version
+  }
+  return agreedVersion
 }
 
 export function codexCliInstallation(
