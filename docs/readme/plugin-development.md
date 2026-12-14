@@ -202,8 +202,29 @@ API versions. If you previously approved a folder by plugin key alone, review it
 in Settings → Plugins. The installed release keeps its data and approval.
 To migrate, wrap worker registration in `prepare`, use invocation contexts and declare
 the panel command list. Keep legacy instructional packs, VM recipes, language packs and
-keybindings on API 1. For durable state, explicitly declare schema compatibility before
+worker keybindings on API 1. For durable state, explicitly declare schema compatibility before
 shipping a release. Follow the [migration steps](plugin-sdk.md#migrations-and-downgrades).
+
+### Keyboard shortcuts for workspace panels
+
+On API 2, require `commands@1` and `panels.shortcuts@1`. Add a command for an existing
+main panel, then bind it in the same manifest. For example, in `contributes` use
+
+```json
+{
+  "panels": [{ "id": "notes", "title": "Notes", "entry": "notes.html", "location": "main" }],
+  "commands": [
+    { "id": "compose", "title": "Write a note", "context": "worktree", "openPanel": "notes" }
+  ],
+  "keybindings": [{ "command": "compose", "key": "Mod+Alt+N" }]
+}
+```
+
+Subscribe at panel startup with `onPanelCommand` from `@quirky/plugin-sdk/panel`.
+The handler receives the command ID when the user opens or returns to that tab.
+Keep the returned function to unsubscribe. Only the latest navigation waits for
+a loading tab, for up to 15 seconds. Use it to show a view or draft. It carries
+no approval or project access. Leave the command out of worker registration.
 
 ### Signed branch updates
 

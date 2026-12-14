@@ -91,7 +91,10 @@ export type PluginHostListEntry = {
     id: string
     title: string
     context: 'global' | 'worktree'
-    handler: { type: 'built-in'; action: string } | { type: 'worker' }
+    handler:
+      | { type: 'built-in'; action: string }
+      | { type: 'worker' }
+      | { type: 'panel'; panelId: string }
     keybindings: { key: string; when: 'global' | 'worktree' }[]
   }[]
   hasWorker: boolean

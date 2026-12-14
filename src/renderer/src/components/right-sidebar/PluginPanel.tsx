@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-manifest'
 import {
   PANEL_PING_TYPE,
+  PANEL_PUSH_TYPE,
   PLUGIN_PANEL_FRAME_NAME_PREFIX
 } from '../../../../shared/plugins/plugin-panel-bridge'
 import {
@@ -15,6 +16,7 @@ import {
   createPanelPushSender
 } from './plugin-panel-bridge-host'
 import { capturePanelView, type PanelView } from './plugin-panel-view'
+import { attachPanelNavigation } from '@/lib/plugin-panel-navigation'
 import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
 import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
@@ -32,6 +34,7 @@ import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/wor
 
 type PluginPanelProps = {
   tabKey: string
+  tabId?: string
 }
 
 export type PluginPanelClient = Pick<
@@ -65,6 +68,7 @@ function fillPanelShell(html: string, language: string): string {
 
 export function PluginPanelSurface({
   tabKey,
+  tabId,
   panel,
   client
 }: PluginPanelProps & {
@@ -73,6 +77,7 @@ export function PluginPanelSurface({
 }): React.JSX.Element {
   const setPanelHealth = usePluginPanelsStore((state) => state.setPanelHealth)
   const [entryState, setEntryState] = useState<PluginPanelEntryState>({ status: 'loading' })
+  const [documentGeneration, setDocumentGeneration] = useState<string>()
   const [sessionToken, setSessionToken] = useState<string | null>(null)
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
   // Keep the document stable while editing. Reopening the panel picks up language changes.
@@ -178,6 +183,27 @@ export function PluginPanelSurface({
   }, [client, panelDocument, pluginKey, sessionToken, watchdog])
 
   useEffect(() => {
+    const frame = iframeRef.current
+    if (
+      !tabId ||
+      !documentGeneration ||
+      !frame ||
+      !panelFrameKey ||
+      loadedFrameKey !== panelFrameKey
+    ) {
+      return
+    }
+    return attachPanelNavigation({ tabId, generation: documentGeneration }, (command) => {
+      if (frame === iframeRef.current) {
+        frame.contentWindow?.postMessage(
+          { type: PANEL_PUSH_TYPE, pushes: [{ kind: 'panel-command', command }] },
+          '*'
+        )
+      }
+    })
+  }, [tabId, documentGeneration, loadedFrameKey, panelFrameKey])
+
+  useEffect(() => {
     if (!panelFrameKey || loadedFrameKey !== panelFrameKey) {
       return
     }
@@ -234,6 +260,7 @@ export function PluginPanelSurface({
           }
           // Session rotation rebinds authority without replacing an unchanged
           // document or restarting its watchdog.
+          setDocumentGeneration(entry.generation)
           setSessionToken(entry.sessionToken)
           setPanelHealth(tabKey, 'healthy')
           if (replace) {
@@ -338,12 +365,18 @@ export function PluginPanelSurface({
   )
 }
 
-export default function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
+export default function PluginPanel({ tabKey, tabId }: PluginPanelProps): React.JSX.Element {
   const panels = usePluginPanels()
   const panel = isPluginPanelTabKey(tabKey)
     ? (panels.find((entry) => entry.tabKey === tabKey) ?? null)
     : null
   return (
-    <PluginPanelSurface key={tabKey} tabKey={tabKey} panel={panel} client={window.api?.plugins} />
+    <PluginPanelSurface
+      key={tabKey}
+      tabKey={tabKey}
+      tabId={tabId}
+      panel={panel}
+      client={window.api?.plugins}
+    />
   )
 }
