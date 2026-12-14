@@ -228,6 +228,17 @@
       "runId": 49372716754,
       "specs": ["tests/e2e/consult-issue-export.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-review-reference",
+      "sourceSha": "b4d59b87bb0344615057448331f89d93d4ff8542",
+      "runId": 49377082536,
+      "specs": [
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/paired-issues.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
