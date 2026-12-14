@@ -17,7 +17,7 @@ import {
   IssueWorkflowTestParamsSchema,
   IssueWorkflowValidateParamsSchema
 } from './workflow-params'
-import { readWorkflowBySlug, type WorkflowRow } from './workflow-definitions'
+import type { WorkflowRow } from './workflow-definitions'
 import { buildWorkflowSummary } from './workflow-detail-views'
 import type { IssueWorkflowEngine } from './workflow-engine'
 import {
@@ -161,15 +161,6 @@ export const ruleCommands = [
       const projectKey = await host.service.resolveProjectKey(params.target)
       const actor = ctx.actor
       const slug = params.workflow ?? null
-      if (slug !== null && params.ifRevision !== undefined) {
-        const existing = readWorkflowBySlug(host.engine.readConnection(), projectKey, slug)
-        if (existing && existing.liveRev !== params.ifRevision) {
-          throw new IssuesError('conflict', 'The workflow changed since you opened it', {
-            reason: 'stale_revision',
-            liveRev: existing.liveRev
-          })
-        }
-      }
       const byUser = isPersonCall(ctx)
       await host.service.getSettings(projectKey)
       return host.engine.revisions.saveWorkflow(
