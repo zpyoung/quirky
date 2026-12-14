@@ -7,7 +7,7 @@ import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-prof
 import { test, expect } from './quirky-app'
 const key = 'quirky.issues'
 const project = resolve('plugins/issues')
-type Archive = 'empty' | 'history'
+type Archive = 'empty' | 'history' | 'automation'
 export async function prepareIssueArchive(directory: string, archive: Archive = 'empty') {
   const profile = getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, directory)
   await mkdir(join(profile, 'issues'), { recursive: true })
@@ -25,6 +25,8 @@ export async function prepareIssueArchive(directory: string, archive: Archive = 
         import {readFileSync,renameSync} from 'node:fs'
         import {join} from 'node:path'
         import {setup} from './src/import/setup.mjs'
+        import {upgradePrivateCopy} from './src/import/backfill.mjs'
+        import {digest} from './src/profile.mjs'
         const profile=process.argv[1]
         const source=join(profile,'issues')
         const db=new DatabaseSync(join(source,'issues.db'))
@@ -41,14 +43,43 @@ export async function prepareIssueArchive(directory: string, archive: Archive = 
           db.prepare("INSERT INTO issues VALUES ('archive-uid','folder:archive',41,'task','Review the archive','Check the migration', 'todo',NULL,'medium',NULL,?,NULL,7,?,?,?)").run(human,now-2,now,now)
           db.prepare("INSERT INTO activity VALUES ('archive-comment','archive-uid',?,?,'comment','Recorded before import',NULL,NULL)").run(now,human)
         }
+        if(process.argv[2]==='automation'){
+          const human=JSON.stringify({kind:'human'})
+          const yaml=[
+            'id: annotate','name: Annotate a new bug','claims_issue: false','approval: ask',
+            'max_active: 1','trigger:','  type: issue','  match: { kind: [bug] }',
+            '  accept_automation_filed: false','start: annotate','steps:','  annotate:',
+            '    issue_action: { comment: "Please include reproduction steps." }','    next: end'
+          ].join('\\n')
+          const issue=db.prepare("INSERT INTO issues VALUES (?,'folder:archive',?,'bug',?,'','done',NULL,'medium',NULL,?,NULL,1,?,?,?)")
+          const now=Date.now()
+          for(let n=1;n<=26;n++){
+            issue.run('issue-'+n,n,'Imported bug '+n,human,now,now,now)
+          }
+          upgradePrivateCopy(db)
+          db.exec("INSERT INTO workflows(uid,project_key,slug,position,enabled,live_rev,created_at,updated_at) VALUES ('w','folder:archive','annotate',0,0,1,1,1)")
+          db.prepare("INSERT INTO workflow_revisions(workflow_uid,rev,status,yaml,definition_json,content_hash,source,author_json,created_at) VALUES ('w',1,'live',?,'{}',?,'editor',?,1)").run(yaml,digest(yaml),human)
+          const run=db.prepare("INSERT INTO workflow_runs(id,workflow_uid,workflow_rev,project_key,issue_uid,origin,claiming,state,started_by_json,created_at,updated_at,ended_at) VALUES (?,'w',1,'folder:archive',?,'manual',0,'done',?,?,?,?)")
+          const event=db.prepare("INSERT INTO workflow_events(id,project_key,issue_uid,run_id,workflow_uid,at,kind,actor_json,summary) VALUES (?,'folder:archive',?,?,'w',?,'matched',?,?)")
+          for(let n=1;n<=26;n++){
+            const at=now-26+n
+            run.run('run-'+n,'issue-'+n,human,at,at,at)
+            event.run(n,'issue-'+n,'run-'+n,at,human,'Archived event '+n)
+          }
+        }
         db.close()
         const {approval}=await setup({profile})
         const report=await setup({profile,approval,action:'apply'})
         renameSync(source,join(profile,'old-offline'))
         const retry=await setup({profile,approval,action:'apply'})
         assert.deepEqual(retry, JSON.parse(JSON.stringify(report)))
-        assert.equal(report.counts.issues,process.argv[2]==='history'?1:0)
-        assert.equal(report.counts.activity,report.counts.issues)
+        const automation=process.argv[2]==='automation'
+        assert.equal(report.counts.issues,automation?26:process.argv[2]==='history'?1:0)
+        assert.equal(report.counts.activity,process.argv[2]==='history'?1:0)
+        if(automation){
+          assert.equal(report.counts.workflow_runs,26)
+          assert.equal(report.counts.workflow_events,26)
+        }
         assert.equal(report.counts.decisions,process.argv[2]==='history'?40:0)
         const {counts,migration,sourceVersion,targetVersion,fingerprint}=report
         console.log(JSON.stringify({counts,migration,sourceVersion,targetVersion,fingerprint}))

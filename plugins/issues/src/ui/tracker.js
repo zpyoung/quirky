@@ -41,6 +41,11 @@ for (const node of [main, scope, nav, view]) {
 }
 refresh.title = t(refresh.title)
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
+const historyPages = (saved) => ({
+  runs: Array.isArray(saved?.runs) ? saved.runs : [],
+  events: Array.isArray(saved?.events) ? saved.events : [],
+  notices: Array.isArray(saved?.notices) ? saved.notices : []
+})
 const state = {
   key: null,
   board: false,
@@ -49,6 +54,7 @@ const state = {
   filters: {},
   pages: [],
   decisionPages: [],
+  history: historyPages(),
   drafts: {}
 }
 let session
@@ -317,7 +323,7 @@ const pages = {
   Settings: settings,
   Workflows: workflows,
   Rule: rule,
-  Runs: runs,
+  Runs: (ctx) => runs(ctx, state.history),
   Run: runDetail,
   Reviews: approvalQueue
 }
@@ -380,7 +386,8 @@ function selectProject(key) {
     id: '',
     filters: {},
     pages: [],
-    decisionPages: []
+    decisionPages: [],
+    history: historyPages()
   })
 }
 async function load() {
@@ -546,6 +553,7 @@ registerView(
         filters: value.filters,
         pages: value.pages,
         decisionPages: Array.isArray(value.decisionPages) ? value.decisionPages : [],
+        history: historyPages(value.history),
         drafts: value.drafts ?? {}
       })
       return perform(load)
