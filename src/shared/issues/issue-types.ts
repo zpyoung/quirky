@@ -192,14 +192,6 @@ export type IssueTriageResult = {
   items: IssueTriageItem[]
   changedByAgents: { activity: IssueActivity; issue: IssueRecord }[]
 }
-export type LedgerConversionSummary = {
-  at: number
-  converted: number
-  skipped: number
-  fromGroup: { issueId: string; groupName: string }[]
-  unplaced: { ledgerId: string; entryId: string | null; reason: string }[]
-  aliasCollisions: { alias: string; storedAs: string }[]
-}
 export type IssueSummary = {
   revision: number
   perProject: {
@@ -210,7 +202,6 @@ export type IssueSummary = {
     /** Open workflow approvals plus proposed revisions; absent when the host predates workflows. */
     workflowPendingCount?: number
   }[]
-  lastConversion: LedgerConversionSummary | null
 }
 export type IssuesErrorCode =
   | 'not_found'

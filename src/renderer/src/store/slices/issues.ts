@@ -23,7 +23,6 @@ import {
   issuesViewsDelete,
   issuesViewsList,
   issuesViewsSave,
-  probeIssuesHostMode,
   type IssueTarget
 } from '@/runtime/runtime-issues-client'
 import { translate } from '@/i18n/i18n'
@@ -216,7 +215,6 @@ export const createIssuesSlice: StateCreator<IssuesSlice, [], [], IssuesSlice> =
     const { target } = initial
     patchTarget(key, { loading: !initial.loaded })
     try {
-      const mode = await probeIssuesHostMode(client)
       const summaryPromise = issuesSummary(client, { target })
       const [summary, list, labels, savedViews] = full
         ? await Promise.all([
@@ -236,7 +234,6 @@ export const createIssuesSlice: StateCreator<IssuesSlice, [], [], IssuesSlice> =
         return
       }
       patchTarget(key, {
-        readOnly: mode === 'legacy-ledger',
         summary,
         loading: false,
         loaded: current.loaded || list !== null,
