@@ -24,7 +24,9 @@ function fixture(t, version = 2) {
   const path = join(source, 'issues.db')
   const db = new DatabaseSync(path)
   t.after(() => {
-    if (db.isOpen) db.close()
+    if (db.isOpen) {
+      db.close()
+    }
     rmSync(profile, { recursive: true, force: true })
   })
   db.exec(readFileSync(new URL('import/v1.sql', import.meta.url), 'utf8'))
@@ -45,7 +47,9 @@ function fixture(t, version = 2) {
     INSERT INTO decisions VALUES ('d','project:p',4,'choice','superseded','e','why','what','result','["a"]','{"kind":"human"}',3,1,7),
       ('e','project:p',5,'new','accepted',NULL,'why','what','result','[]','{"kind":"human"}',1,5,5);
     INSERT INTO saved_views VALUES ('v','project:p','Ready','{"readyOnly":true}',8);`)
-  if (version === 2) upgradePrivateCopy(db)
+  if (version === 2) {
+    upgradePrivateCopy(db)
+  }
   return { profile, source, path, db, directory }
 }
 
@@ -53,7 +57,7 @@ test('v1 WAL snapshot, backfills, sparse numbering, ordered history and restart 
   const { profile, source, path, db, directory } = fixture(t, 1)
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
     INSERT INTO activity VALUES ('third','a',6,'{"kind":"human"}','comment','private text',NULL,NULL)`)
-  const wal = readFileSync(path + '-wal')
+  const wal = readFileSync(`${path}-wal`)
   assert.ok(wal.length)
   const preview = await setup({ profile, mappedKeys: new Set(['project:p']) })
   assert.deepEqual(preview.unmapped, [digest('folder:f')])
@@ -65,16 +69,16 @@ test('v1 WAL snapshot, backfills, sparse numbering, ordered history and restart 
   assert.equal(result.checksum, preview.checksum)
   assert.equal(result.repaired, 1)
   assert.equal(JSON.stringify(result).includes('private text'), false)
-  assert.deepEqual(readFileSync(path + '-wal'), wal)
+  assert.deepEqual(readFileSync(`${path}-wal`), wal)
   assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1)
-  const backup = new DatabaseSync(join(directory, 'backup-' + result.fingerprint, 'issues.db'), {
+  const backup = new DatabaseSync(join(directory, `backup-${result.fingerprint}`, 'issues.db'), {
     readOnly: true
   })
   assert.equal(backup.prepare('SELECT count(*) n FROM activity').get().n, 3)
   assert.equal(backup.prepare('PRAGMA user_version').get().user_version, 1)
   backup.close()
   db.close()
-  renameSync(source, source + '-offline')
+  renameSync(source, `${source}-offline`)
   const live = openStore(directory)
   const issue = live.prepare("SELECT * FROM issues WHERE uid='a'").get()
   assert.deepEqual(
@@ -158,7 +162,7 @@ for (const phase of [
   'backup',
   'published'
 ]) {
-  test('interruption at ' + phase + ' can only publish once', async (t) => {
+  test(`interruption at ${phase} can only publish once`, async (t) => {
     const { profile, directory } = fixture(t)
     const { approval } = await setup({ profile })
     const apply = { profile, action: 'apply', approval }
@@ -166,7 +170,9 @@ for (const phase of [
       setup({
         ...apply,
         progress: (event) => {
-          if (event.phase === phase) throw new Error('interrupted')
+          if (event.phase === phase) {
+            throw new Error('interrupted')
+          }
         }
       }),
       /interrupted/
@@ -188,7 +194,9 @@ test('competing owners, changed source and an interrupted multi-page copy', asyn
     setup({
       ...apply,
       progress: (event) => {
-        if (event.table === 'activity' && event.after > 500) throw new Error('stop')
+        if (event.table === 'activity' && event.after > 500) {
+          throw new Error('stop')
+        }
       }
     }),
     /stop/

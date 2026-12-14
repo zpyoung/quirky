@@ -48,14 +48,18 @@ export function transaction(db, work) {
     db.exec('COMMIT')
     return result
   } finally {
-    if (db.isTransaction) db.exec('ROLLBACK')
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
   }
 }
 
 export async function withSetupLease(directory, work) {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const stat = lstatSync(directory)
-  if (!stat.isDirectory() || stat.mode & 0o077) throw new Error('Private directory required')
+  if (!stat.isDirectory() || stat.mode & 0o077) {
+    throw new Error('Private directory required')
+  }
   const lock = new DatabaseSync(join(directory, 'setup.lock'))
   try {
     lock.exec('BEGIN IMMEDIATE')
@@ -69,7 +73,9 @@ const livePath = (directory) => join(directory, 'records.db')
 
 export function openStore(directory, options = {}) {
   const path = livePath(directory)
-  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) throw new Error('Owner setup required')
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('Owner setup required')
+  }
   const db = new DatabaseSync(path, options)
   try {
     if (
@@ -86,7 +92,9 @@ export function openStore(directory, options = {}) {
 }
 
 export function receipt(directory) {
-  if (!existsSync(livePath(directory))) return null
+  if (!existsSync(livePath(directory))) {
+    return null
+  }
   const db = openStore(directory, { readOnly: true })
   try {
     return JSON.parse(db.prepare('SELECT receipt FROM setup').get().receipt)

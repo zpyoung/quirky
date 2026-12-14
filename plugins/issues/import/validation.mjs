@@ -14,10 +14,16 @@ const filters = {
 }
 
 function validFilter(filter) {
-  if (!filter || typeof filter !== 'object' || Array.isArray(filter)) return false
+  if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
+    return false
+  }
   return Object.entries(filter).every(([key, value]) => {
-    if (key === 'readyOnly') return typeof value === 'boolean'
-    if (key === 'text' || key === 'worktreeId') return typeof value === 'string'
+    if (key === 'readyOnly') {
+      return typeof value === 'boolean'
+    }
+    if (key === 'text' || key === 'worktreeId') {
+      return typeof value === 'string'
+    }
     return (
       Object.hasOwn(filters, key) &&
       Array.isArray(value) &&
@@ -62,21 +68,28 @@ function validJson(key, raw) {
 function checkRow(table, columns, row) {
   for (const { name, type, pk, notnull } of columns) {
     const value = row[name]
-    if (value === null && !pk && !notnull) continue
+    if (value === null && !pk && !notnull) {
+      continue
+    }
     if (
       type === 'INTEGER'
         ? !Number.isSafeInteger(value)
         : typeof value !== 'string' || value.includes('\0')
-    )
-      throw new Error('Invalid field in ' + table)
-    if (pk && value === '') throw new Error('Empty identity')
+    ) {
+      throw new Error(`Invalid field in ${table}`)
+    }
+    if (pk && value === '') {
+      throw new Error('Empty identity')
+    }
     if (
       (name.endsWith('_at') || name === 'at' || name === 'wait_until') &&
       (value < 0 || value > 8640000000000000)
-    )
+    ) {
       throw new Error('Invalid timestamp')
-    if (name.endsWith('_json') && !validJson(name, value))
-      throw new Error('Invalid JSON field in ' + table)
+    }
+    if (name.endsWith('_json') && !validJson(name, value)) {
+      throw new Error(`Invalid JSON field in ${table}`)
+    }
   }
   if (
     table === 'projects' &&
@@ -85,13 +98,15 @@ function checkRow(table, columns, row) {
       !/^(project|folder):.+/.test(row.project_key) ||
       row.next_issue_seq < 1 ||
       row.next_decision_seq < 1)
-  )
+  ) {
     throw new Error('Invalid project')
+  }
   if (
     (table === 'issues' || table === 'decisions') &&
     (row.number < 1 || row.number >= Number.MAX_SAFE_INTEGER || row.revision < 1)
-  )
+  ) {
     throw new Error('Invalid subject')
+  }
   if (
     table === 'issues' &&
     (!kinds.includes(row.kind) ||
@@ -99,15 +114,18 @@ function checkRow(table, columns, row) {
       !priorities.includes(row.priority) ||
       (row.cancel_reason !== null &&
         !['wont_do', 'duplicate', 'already_fixed', 'cannot_reproduce'].includes(row.cancel_reason)))
-  )
+  ) {
     throw new Error('Invalid issue')
+  }
   if (
     table === 'decisions' &&
     !['proposed', 'accepted', 'rejected', 'superseded'].includes(row.status)
-  )
+  ) {
     throw new Error('Invalid decision')
-  if (table === 'relations' && !['blocks', 'related', 'duplicate_of'].includes(row.kind))
+  }
+  if (table === 'relations' && !['blocks', 'related', 'duplicate_of'].includes(row.kind)) {
     throw new Error('Invalid relation')
+  }
 }
 
 function listTables(db) {
@@ -131,17 +149,20 @@ export function inspectSchema(db) {
       )
       .get() ||
     db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-  )
+  ) {
     throw new Error('Unsafe or corrupt database')
+  }
   const expected = new DatabaseSync(':memory:')
   try {
     expected.exec(domainSchema + workflowSchema)
     const tables = listTables(expected)
-    if (JSON.stringify(tables) !== JSON.stringify(listTables(db)))
+    if (JSON.stringify(tables) !== JSON.stringify(listTables(db))) {
       throw new Error('Unexpected source tables')
+    }
     for (const table of tables) {
-      if (JSON.stringify(layout(expected, table)) !== JSON.stringify(layout(db, table)))
-        throw new Error('Unexpected columns in ' + table)
+      if (JSON.stringify(layout(expected, table)) !== JSON.stringify(layout(db, table))) {
+        throw new Error(`Unexpected columns in ${table}`)
+      }
     }
     // Schema creation order places all project and subject identities before the dependent edges.
     return expected
@@ -155,11 +176,8 @@ export function inspectSchema(db) {
   }
 }
 
-const byIssue = (uid) => '(SELECT project_key FROM issues WHERE uid=t.' + uid + ')'
-const bySubject =
-  'coalesce(' +
-  byIssue('subject_uid') +
-  ', (SELECT project_key FROM decisions WHERE uid=t.subject_uid))'
+const byIssue = (uid) => `(SELECT project_key FROM issues WHERE uid=t.${uid})`
+const bySubject = `coalesce(${byIssue('subject_uid')}, (SELECT project_key FROM decisions WHERE uid=t.subject_uid))`
 const byRun = '(SELECT project_key FROM workflow_runs WHERE id=t.run_id)'
 const partitions = {
   meta: "''",
@@ -191,15 +209,19 @@ export function reconcile(db, tables, validate) {
     )
     counts[table] = 0
     for (const row of query.iterate()) {
-      if (row.scope === null) throw new Error('Orphan in ' + table)
-      if (validate) checkRow(table, columns, row)
+      if (row.scope === null) {
+        throw new Error(`Orphan in ${table}`)
+      }
+      if (validate) {
+        checkRow(table, columns, row)
+      }
       const key = row.scope
       let group = groups.get(key)
       if (!group) {
         group = { count: 0, hash: createHash('sha256') }
         groups.set(key, group)
       }
-      group.hash.update(JSON.stringify(Object.values(row)) + '\n')
+      group.hash.update(`${JSON.stringify(Object.values(row))}\n`)
       group.count++
       counts[table]++
     }
@@ -239,18 +261,22 @@ const brokenReferences = [
 
 export function checkReferences(db, tables) {
   const revision = db.prepare("SELECT value FROM meta WHERE key='revision'").get()?.value
-  if (!/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)))
+  if (!/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision))) {
     throw new Error('Invalid revision')
+  }
   for (const table of tables) {
-    if (partitions[table] || table === 'workflow_change_log') continue
+    if (partitions[table] || table === 'workflow_change_log') {
+      continue
+    }
     if (
       db
         .prepare(
           `SELECT 1 FROM ${table} t LEFT JOIN projects p ON t.project_key=p.project_key WHERE p.project_key IS NULL LIMIT 1`
         )
         .get()
-    )
-      throw new Error('Unknown project in ' + table)
+    ) {
+      throw new Error(`Unknown project in ${table}`)
+    }
   }
   db.exec(`CREATE TEMP TABLE subjects AS
      SELECT uid,project_key,prefix||'-'||number AS ref FROM issues JOIN projects USING(project_key)
@@ -258,6 +284,8 @@ export function checkReferences(db, tables) {
     CREATE INDEX temp.subject_uid ON subjects(uid);
     CREATE INDEX temp.subject_ref ON subjects(project_key,ref COLLATE NOCASE);`)
   for (const query of brokenReferences) {
-    if (db.prepare(query + ' LIMIT 1').get()) throw new Error('Unresolved reference or collision')
+    if (db.prepare(`${query} LIMIT 1`).get()) {
+      throw new Error('Unresolved reference or collision')
+    }
   }
 }

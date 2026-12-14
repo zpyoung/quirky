@@ -30,9 +30,13 @@ export function storageDirectory(profile) {
 }
 
 function checkStage(db, report) {
-  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='setup'").get()) return null
+  if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='setup'").get()) {
+    return null
+  }
   const row = db.prepare('SELECT receipt FROM setup').get()
-  if (!row) return null
+  if (!row) {
+    return null
+  }
   const sealed = JSON.parse(row.receipt)
   if (
     sealed.profile !== report.profile ||
@@ -40,8 +44,9 @@ function checkStage(db, report) {
     sealed.targetVersion !== version ||
     sealed.migration !== migration ||
     db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-  )
+  ) {
     throw new Error('Staged generation does not match')
+  }
   return sealed
 }
 
@@ -67,13 +72,17 @@ export async function setup({
   mappedKeys = new Set(),
   progress = () => {}
 }) {
-  if (!Number.isSafeInteger(quota) || quota <= 0) throw new Error('Invalid quota')
+  if (!Number.isSafeInteger(quota) || quota <= 0) {
+    throw new Error('Invalid quota')
+  }
   const owner = realpathSync(profile)
   const profileId = digest(owner)
   const directory = storageDirectory(owner)
   const parent = join(owner, 'plugin-data')
   mkdirSync(parent, { recursive: true, mode: 0o700 })
-  if (!lstatSync(parent).isDirectory()) throw new Error('Invalid destination')
+  if (!lstatSync(parent).isDirectory()) {
+    throw new Error('Invalid destination')
+  }
   return withSetupLease(directory, async () => {
     const current = receipt(directory)
     if (current) {
@@ -81,27 +90,35 @@ export async function setup({
         action === 'status' ||
         (action === 'apply' && current.migration === migration && current.approval === approval) ||
         (action === 'empty' && current.migration === 'empty')
-      )
+      ) {
         return current
+      }
       throw new Error('Destination already active')
     }
     const pending = join(directory, '.staging.db')
-    if (action === 'status') return { profile: profileId, staged: existsSync(pending) }
+    if (action === 'status') {
+      return { profile: profileId, staged: existsSync(pending) }
+    }
     if (action === 'discard') {
-      for (const suffix of ['', '-journal', '-wal', '-shm'])
+      for (const suffix of ['', '-journal', '-wal', '-shm']) {
         rmSync(pending + suffix, { force: true })
+      }
       return { profile: profileId, staged: false }
     }
     const scratch = mkdtempSync(join(directory, '.inspection-'))
     try {
       if (action === 'empty') {
-        if (existsSync(pending)) throw new Error('Discard staging first')
+        if (existsSync(pending)) {
+          throw new Error('Discard staging first')
+        }
         const path = join(scratch, 'empty.db')
         const result = createEmpty(path, profileId)
         publish(directory, path)
         return result
       }
-      if (!['preview', 'apply'].includes(action)) throw new Error('Unknown action')
+      if (!['preview', 'apply'].includes(action)) {
+        throw new Error('Unknown action')
+      }
       return await withSnapshot(owner, scratch, quota, async (snapshot) => {
         const report = {
           profile: profileId,
@@ -111,12 +128,14 @@ export async function setup({
           fingerprint: snapshot.id,
           approval: digest(JSON.stringify([migration, profileId, snapshot.id]))
         }
-        if (action === 'apply' && report.approval !== approval)
+        if (action === 'apply' && report.approval !== approval) {
           throw new Error('Review this snapshot before importing')
+        }
         progress({ phase: 'snapshot' })
         const path = action === 'preview' ? join(scratch, 'preview.db') : pending
-        if (existsSync(path) && (!lstatSync(path).isFile() || statSync(path).nlink !== 1))
+        if (existsSync(path) && (!lstatSync(path).isFile() || statSync(path).nlink !== 1)) {
           throw new Error('Invalid staged file')
+        }
         const db = new DatabaseSync(path)
         let result
         try {
@@ -125,16 +144,21 @@ export async function setup({
         } finally {
           db.close()
         }
-        if (statSync(path).size > quota) throw new Error('Exceeded quota')
+        if (statSync(path).size > quota) {
+          throw new Error('Exceeded quota')
+        }
         progress({ phase: 'sealed' })
         if (action === 'preview') {
           snapshot.checkSource()
           return { ...result, completedAt: null }
         }
-        const archive = join(directory, 'backup-' + snapshot.id)
-        if (!existsSync(archive)) renameSync(snapshot.root, archive)
-        if ((await fingerprint(archive, yamlFiles(archive).files)) !== snapshot.id)
+        const archive = join(directory, `backup-${snapshot.id}`)
+        if (!existsSync(archive)) {
+          renameSync(snapshot.root, archive)
+        }
+        if ((await fingerprint(archive, yamlFiles(archive).files)) !== snapshot.id) {
           throw new Error('Backup mismatch')
+        }
         progress({ phase: 'backup' })
         snapshot.checkSource()
         publish(directory, path)

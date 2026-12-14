@@ -2,8 +2,9 @@ import { setup } from './import/setup.mjs'
 const [profile, action = 'preview', approval, ...extra] = process.argv.slice(2)
 let phase = 'preflight'
 try {
-  if (!profile || extra.length || (action === 'apply' ? !approval : approval !== undefined))
+  if (!profile || extra.length || (action === 'apply' ? !approval : approval !== undefined)) {
     throw new Error('Invalid arguments')
+  }
   console.log(
     JSON.stringify(
       await setup({

@@ -22,9 +22,13 @@ function copyTable(source, target, table, progress) {
   let after = target.prepare('SELECT ordinal FROM progress WHERE name=?').get(table)?.ordinal ?? 0
   for (;;) {
     const rows = page.all(after, pageSize)
-    if (!rows.length) return
+    if (!rows.length) {
+      return
+    }
     transaction(target, () => {
-      for (const row of rows) insert.run(...Object.values(row))
+      for (const row of rows) {
+        insert.run(...Object.values(row))
+      }
       after = rows.at(-1).ordinal
       checkpoint.run(table, after)
     })
@@ -39,8 +43,10 @@ function snapshotFiles(target, snapshot) {
     LEFT JOIN workflow_revisions r ON w.uid=r.workflow_uid AND w.live_rev=r.rev
     WHERE w.archived_at IS NULL`)
     .iterate()) {
-    const path = 'workflows/' + row.project_key.replaceAll(':', '-') + '/' + row.slug + '.yaml'
-    if (known.has(path)) throw new Error('Ambiguous workflow path')
+    const path = `workflows/${row.project_key.replaceAll(':', '-')}/${row.slug}.yaml`
+    if (known.has(path)) {
+      throw new Error('Ambiguous workflow path')
+    }
     known.set(path, row.yaml === null ? null : digest(row.yaml))
   }
   const write = target.prepare('INSERT OR REPLACE INTO workflow_files VALUES (?,?,?)')
@@ -48,10 +54,14 @@ function snapshotFiles(target, snapshot) {
   let conflicts = 0
   for (const { relative, hash } of snapshot.files) {
     const mismatch = known.get(relative) !== hash
-    if (mismatch) conflicts++
+    if (mismatch) {
+      conflicts++
+    }
     known.delete(relative)
     write.run(relative, readFileSync(join(snapshot.root, relative)), Number(mismatch))
-    if (digest(read.get(relative).content) !== hash) throw new Error('Workflow file changed')
+    if (digest(read.get(relative).content) !== hash) {
+      throw new Error('Workflow file changed')
+    }
   }
   return { files: snapshot.files.length, conflicts, missing: known.size }
 }
@@ -63,12 +73,14 @@ function copySequences(source, target) {
       !['workflow_events', 'workflow_change_log'].includes(name) ||
       !Number.isSafeInteger(seq) ||
       seq < target.prepare(`SELECT coalesce(max(id),0) AS last FROM ${name}`).get().last
-    )
+    ) {
       throw new Error('Invalid sequence')
+    }
   }
   target.exec('DELETE FROM sqlite_sequence')
-  for (const { name, seq } of sequences)
+  for (const { name, seq } of sequences) {
     target.prepare('INSERT INTO sqlite_sequence VALUES (?,?)').run(name, seq)
+  }
 }
 
 export function stage(snapshot, target, report, progress, mappedKeys) {
@@ -93,11 +105,16 @@ export function stage(snapshot, target, report, progress, mappedKeys) {
     generation.profile !== report.profile ||
     generation.fingerprint !== report.fingerprint ||
     generation.target_version !== report.targetVersion
-  )
+  ) {
     throw new Error('Different staged snapshot')
-  for (const table of tables) copyTable(source, target, table, progress)
+  }
+  for (const table of tables) {
+    copyTable(source, target, table, progress)
+  }
   const actual = reconcile(target, tables, false)
-  if (!isDeepStrictEqual(expected, actual)) throw new Error('Data loss or inconsistent staging')
+  if (!isDeepStrictEqual(expected, actual)) {
+    throw new Error('Data loss or inconsistent staging')
+  }
   checkReferences(target, tables)
   const yaml = snapshotFiles(target, snapshot)
   const unmapped = target
