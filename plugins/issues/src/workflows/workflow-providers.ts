@@ -8,11 +8,12 @@ import type { IssueStore } from '../issue-store'
 import { digest } from '../profile.mjs'
 import { projectIdentityFor } from '../issue-project-resolution'
 import type { ProjectCatalog } from '../projects'
-import type { StartWorkLauncher, WorkflowRuntimePorts } from './workflow-launch-ports'
+import type { LaunchResult, StartWorkLauncher, WorkflowRuntimePorts } from './workflow-launch-ports'
 import type { WorkflowValidationContext } from './workflow-validation'
-import { pipelineResource, pipelineToken } from '../pipeline-contract'
-import { WorkstreamResourceSchema, type StepResource } from './workflow-row-schemas'
-import type { WorkflowOrigin } from './workflow-run-types'
+import { pipelineReceipt, pipelineResource, pipelineToken } from '../pipeline-contract'
+import type { StepResource } from './workflow-row-schemas'
+import { workstreamResource } from './workflow-workstreams'
+import type { WorkflowOrigin, PinnedPlan } from './workflow-run-types'
 import { pinnedDefinition } from './workflow-plan'
 
 const pipeline = z.strictObject({
@@ -68,7 +69,7 @@ function workflowResults(
   return { found, launched }
 }
 const fromPipeline = workflowResults(pipelineResource, pipelineToken, z.string().max(512))
-const fromWorkstream = workflowResults(WorkstreamResourceSchema, token, z.string())
+const fromWorkstream = workflowResults(workstreamResource, token, z.string().max(512))
 const provider = 'quirky.workstreams'
 const pipelines = 'quirky.pipelines'
 
@@ -129,8 +130,32 @@ export async function workflowProviders(
       operationId: digest(JSON.stringify([projectKey, origin.stepKey, origin.attempt]))
     })
     const wireResource = (resource: StepResource) =>
-      isPipeline ? pipelineResource.parse(resource) : resource
+      (isPipeline ? pipelineResource : workstreamResource).parse(resource)
+    const recover = async (origin: WorkflowOrigin, plan: PinnedPlan): Promise<LaunchResult> => {
+      const { operationId } = identity(origin)
+      const receipt = pipelineReceipt.parse(
+        await send(pluginKey, 'operations.get', { operationId })
+      )
+      if (receipt.operationId !== operationId) {
+        throw new Error('operation_mismatch')
+      }
+      if (receipt.status === 'committed' && receipt.reference.scopeId) {
+        return {
+          status: 'started',
+          resource: {
+            kind: 'one-off',
+            workstreamId: receipt.reference.scopeId,
+            label: (plan.pipelineName ?? receipt.reference.runId).slice(0, 300)
+          }
+        }
+      }
+      if (receipt.status === 'refused' && receipt.reason !== 'start_failed') {
+        return { status: 'refused', code: 'refused', reason: receipt.reason ?? 'refused' }
+      }
+      throw new Error('outcome_unknown')
+    }
     return {
+      ...(isPipeline ? { recover } : {}),
       async find(stepKey) {
         return found.parse(await send(pluginKey, 'workflows.find', { stepKey: keyFor(stepKey) }))
       },
@@ -138,7 +163,7 @@ export async function workflowProviders(
         if (!lease || issue.projectKey !== projectKey) {
           throw new Error('scope_denied')
         }
-        return launched.parse(
+        const reply = launched.parse(
           await send(pluginKey, 'workflows.launch', {
             plan,
             ...identity(origin),
@@ -148,6 +173,16 @@ export async function workflowProviders(
             ...(plan.pipelineId ? { definition: pinnedDefinition(db, plan) } : {})
           })
         )
+        // Pipeline writes oneoff.start before workflow.step. A failure between those
+        // receipts must not turn into a failed step and a fresh attempt.
+        if (
+          isPipeline &&
+          reply.status === 'refused' &&
+          ['launch_failed', 'start_failed'].includes(reply.reason)
+        ) {
+          throw new Error('outcome_unknown')
+        }
+        return reply
       },
       async resume(resource, plan, origin) {
         if (!lease) {

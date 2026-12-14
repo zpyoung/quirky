@@ -1,3 +1,4 @@
+import { matchesWorkstream, workstreamReference } from './workflow-workstreams'
 import { IssuesError } from '../issues-error'
 import { isIssueClosed, type IssueActor } from '../issue-types'
 import type { PinnedPlan, StepResource, WorkflowOrigin } from './workflow-run-types'
@@ -135,12 +136,13 @@ function claimForLaunch(
   }
   const worktreeId = 'worktreeId' in resource ? resource.worktreeId : null
   const pipeline = plan.action === 'worktree_run' && !('worktreeId' in resource)
+  const workstream = plan.action === 'new_workstream' || plan.action === 'feed_workstream'
   const branch = step.launchIntent?.branchName ?? null
   const worker: IssueActor = {
     kind: 'agent',
     tool: plan.orchestratorAgent ?? plan.botId ?? 'workflow',
     model: plan.orchestratorModel,
-    session: pipeline ? {} : { agentSessionId: resourceId(resource) },
+    session: pipeline || workstream ? {} : { agentSessionId: resourceId(resource) },
     ...(worktreeId ? { worktreeId } : {}),
     ...(branch ? { branch } : {})
   }
@@ -152,6 +154,12 @@ function claimForLaunch(
       kind: 'external',
       provider: 'quirky.pipelines',
       reference: JSON.stringify(reference)
+    })
+  } else if (workstream) {
+    putLinkRow(scope, issue.uid, {
+      kind: 'external',
+      provider: 'quirky.workstreams',
+      reference: workstreamReference(resource)
     })
   } else if (worktreeId) {
     putLinkRow(scope, issue.uid, {
@@ -189,7 +197,7 @@ function refuseUnlessAttempted(
   step: StepRow,
   reason: string
 ): void {
-  if (step.state === 'reconciling') {
+  if (step.state === 'reconciling' || step.result?.dispatchedAttempt === step.attempt) {
     markReconciling(ctx, run, step, reason)
     return
   }
@@ -299,10 +307,17 @@ export async function reconcileAndLaunch(
     attempt: step.attempt,
     lineage: runOrigin(db, run, stepId).lineage
   }
-  const settle = async (call: () => Promise<LaunchResult>): Promise<void> => {
+  const settle = async (
+    call: () => Promise<LaunchResult>,
+    previous?: StepResource
+  ): Promise<void> => {
     let result: LaunchResult
     try {
       result = await call()
+      if (result.status === 'started' && !matchesWorkstream(plan, result.resource, previous)) {
+        markReconciling(ctx, run, step, 'Workstream receipt does not match the approved action')
+        return
+      }
     } catch (error) {
       markReconciling(ctx, run, step, errorText(error))
       return
@@ -314,30 +329,66 @@ export async function reconcileAndLaunch(
     }
   }
   const found = await findWork(launcher, stepKey)
-  switch (found.state) {
-    case 'none':
-      if (runHasEnded(ctx, runId)) {
-        refuse(ctx, run, step, 'the run ended before its work launched')
+  if (
+    'resource' in found &&
+    (!matchesWorkstream(plan, found.resource) ||
+      (found.attempt !== step.attempt &&
+        !(found.state === 'ended' && found.attempt < step.attempt)))
+  ) {
+    markReconciling(ctx, run, step, 'Work receipt does not match the approved action and attempt')
+    return
+  }
+  if (found.state === 'none' || (found.state === 'ended' && found.attempt < step.attempt)) {
+    const { recover } = launcher
+    if (recover && step.result?.dispatchedAttempt === step.attempt) {
+      await settle(() => recover(origin, plan))
+      return
+    }
+    if (runHasEnded(ctx, runId)) {
+      refuse(ctx, run, step, 'the run ended before its work launched')
+      return
+    }
+    if (recover) {
+      // Commit before sending. A crash on either side of the call must consult the
+      // original operation, even if no step receipt exists after restart.
+      const reserved = writeTx(ctx, runOrigin(db, run, stepId), (scope) => {
+        const current = requireStep(scope.db, runId, stepId)
+        if (
+          current.attempt !== step.attempt ||
+          current.state !== step.state ||
+          current.result?.dispatchedAttempt === step.attempt ||
+          isTerminalRunState(requireRun(scope.db, runId).state)
+        ) {
+          return false
+        }
+        updateStep(scope, current, {
+          result_json: JSON.stringify({ ...current.result, dispatchedAttempt: step.attempt })
+        })
+        return true
+      })
+      if (!reserved) {
         return
       }
-      await settle(() => launcher.launch(plan, origin, issue, launchIntent))
-      return
+    }
+    await settle(() => launcher.launch(plan, origin, issue, launchIntent))
+    return
+  }
+  switch (found.state) {
     case 'incomplete':
-      await settle(() => launcher.resume(found.resource, plan, origin))
+      await settle(() => launcher.resume(found.resource, plan, origin), found.resource)
       return
     case 'live':
       acknowledge(ctx, run, step, found.resource)
       return
     case 'ended': {
       const { status, resource } = found
-      if (found.attempt < step.attempt) {
-        await settle(() => launcher.launch(plan, origin, issue, launchIntent))
-      } else if (status.state === 'running') {
+      if (status.state === 'running') {
         acknowledge(ctx, run, step, resource)
       } else {
-        writeTx(ctx, runOrigin(db, run, stepId), (scope, fx) =>
+        writeTx(ctx, runOrigin(db, run, stepId), (scope, fx) => {
+          acknowledgeLaunch(scope, runId, stepId, resource)
           recordWorkEnded(scope, fx, runId, stepId, resource, status)
-        )
+        })
       }
       return
     }
