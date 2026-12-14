@@ -13,6 +13,7 @@
   "requires": {
     "commands": 1,
     "panels.shortcuts": 1,
+    "panels.slots": 1,
     "projects": 1,
     "profile": 1,
     "invocation": 1,
@@ -622,6 +623,7 @@
       {
         "id": "issues.workspace",
         "command": "open",
+        "panel": "tracker",
         "location": "workspace",
         "when": "workspace",
         "title": "Issues",
@@ -637,6 +639,7 @@
       {
         "id": "issues.status",
         "command": "open",
+        "panel": "tracker",
         "location": "status",
         "when": "workspace",
         "title": "Issues",
@@ -652,6 +655,7 @@
       {
         "id": "issues.settings",
         "command": "open",
+        "panel": "tracker",
         "location": "settings",
         "when": "always",
         "title": "Issues",

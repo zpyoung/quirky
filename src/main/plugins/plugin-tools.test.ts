@@ -533,3 +533,40 @@ it('reviews navigation separately from project access and development panel edit
     'error'
   )
 })
+
+it('requires an authenticated project selector and the named main panel for contextual notebook slots', () => {
+  const slot = {
+    id: 'notebook.file',
+    title: 'Notes',
+    command: 'visit',
+    location: 'status',
+    when: 'workspace',
+    icon: 'list',
+    panel: 'notes'
+  }
+  const definition = {
+    ...notebook,
+    capabilities: [...notebook.capabilities, { kind: 'panel:invoke' }],
+    requires: { ...notebook.requires, 'ui.slots': 1, 'panels.slots': 1, 'panels.project': 1 },
+    contributes: {
+      ...notebook.contributes,
+      commands: [
+        ...notebook.contributes.commands,
+        { id: 'visit', title: 'Visit notebook' },
+        { id: 'choose', title: 'Choose a notebook' }
+      ],
+      panelCommands: [{ id: 'choose', access: 'projects' }],
+      panels: [{ id: 'notes', title: 'Notes', entry: 'home.html', location: 'main' }],
+      slots: [slot]
+    }
+  }
+  expect(pluginManifestSchema.safeParse(definition).success).toBe(true)
+  for (const changes of [
+    { requires: { ...definition.requires, 'panels.slots': 2 } },
+    { requires: { ...notebook.requires, 'panels.project': 1, 'ui.slots': 1 } },
+    { contributes: { ...definition.contributes, panelCommands: [] } },
+    { contributes: { ...definition.contributes, slots: [{ ...slot, panel: 'archive' }] } }
+  ]) {
+    expect(pluginManifestSchema.safeParse({ ...definition, ...changes }).success).toBe(false)
+  }
+})

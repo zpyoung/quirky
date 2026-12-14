@@ -196,7 +196,14 @@ export function PluginPanelSurface({
     return attachPanelNavigation({ tabId, generation: documentGeneration }, (command) => {
       if (frame === iframeRef.current) {
         frame.contentWindow?.postMessage(
-          { type: PANEL_PUSH_TYPE, pushes: [{ kind: 'panel-command', command }] },
+          {
+            type: PANEL_PUSH_TYPE,
+            pushes: [
+              typeof command === 'string'
+                ? { kind: 'panel-command', command }
+                : { kind: 'panel-slot', ...command }
+            ]
+          },
           '*'
         )
       }

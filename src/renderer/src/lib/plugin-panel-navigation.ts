@@ -1,10 +1,12 @@
+export type PanelSlotTarget = { slotId: string; projectKey?: string }
+type Navigation = string | PanelSlotTarget
 type Destination = { tabId: string; generation: string }
-type Receiver = { generation: string; send: (command: string) => void }
+type Receiver = { generation: string; send: (command: Navigation) => void }
 const frames = new Map<string, Receiver>()
-let pending: (Destination & { command: string; expires: number }) | undefined
+let pending: (Destination & { command: Navigation; expires: number }) | undefined
 
 // Only the most recent navigation can be waiting for a newly opened tab.
-export function navigatePluginPanel(destination: Destination, command: string): void {
+export function navigatePluginPanel(destination: Destination, command: Navigation): void {
   pending = undefined
   const frame = frames.get(destination.tabId)
   if (frame?.generation === destination.generation) {
@@ -16,7 +18,7 @@ export function navigatePluginPanel(destination: Destination, command: string): 
 
 export function attachPanelNavigation(
   { tabId, generation }: Destination,
-  send: (command: string) => void
+  send: (command: Navigation) => void
 ) {
   const frame = { generation, send }
   frames.set(tabId, frame)

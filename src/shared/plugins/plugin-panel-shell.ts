@@ -106,7 +106,7 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     '  event.stopImmediatePropagation()\n' +
     '}, true)\n' +
     'var pendingCalls = {}\n' +
-    'var pushHandlers = { "service-event": [], "service-status": [], "publish": [], "panel-command": [] }\n' +
+    'var pushHandlers = { "service-event": [], "service-status": [], "publish": [], "panel-command": [], "panel-slot": [] }\n' +
     'var panelView = null\n' +
     'var callCounter = 0\n' +
     'function call(action, params) {\n' +

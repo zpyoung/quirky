@@ -1,6 +1,6 @@
 import { issueBoard, layoutPicker } from './board.js'
 import { bindDraft } from './drafts.js'
-import { invoke, onPanelCommand, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelCommand, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import {
   t,
   button,
@@ -99,11 +99,11 @@ async function perform(work) {
       restore = undefined
       next()
     } else {
-      followShortcut()
+      followNavigation()
     }
   }
 }
-function followShortcut() {
+function followNavigation() {
   if (pending || !navigation) {
     return
   }
@@ -111,11 +111,17 @@ function followShortcut() {
     navigation = undefined
     return
   }
+  const { page, projectKey } = navigation
+  if (projectKey && state.key !== projectKey) {
+    navigation = undefined
+    selectProject(projectKey)
+    perform(load)
+    return
+  }
   if (!active()) {
     scope.focus()
     return
   }
-  const page = navigation
   navigation = undefined
   go(page)
 }
@@ -476,10 +482,20 @@ document.addEventListener('keydown', (event) => {
     }
   }
 })
+onPanelSlot(({ slotId, projectKey }) => {
+  if (slotId === 'issues.settings') {
+    navigation = { page: 'Settings' }
+  } else if (projectKey && (slotId === 'issues.workspace' || slotId === 'issues.status')) {
+    navigation = { page: 'Issues', projectKey }
+  } else {
+    return
+  }
+  followNavigation()
+})
 onPanelCommand((command) => {
   if (command === 'newIssue' || command === 'showIssues') {
-    navigation = command === 'newIssue' ? 'Edit' : 'Issues'
-    followShortcut()
+    navigation = { page: command === 'newIssue' ? 'Edit' : 'Issues' }
+    followNavigation()
   }
 })
 registerView(

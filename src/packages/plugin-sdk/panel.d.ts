@@ -1,5 +1,9 @@
 export declare function invoke(id: string, input?: unknown): Promise<unknown>
 
+export declare function onPanelSlot(
+  handler: (target: { slotId: string; projectKey?: string }) => void
+): () => void
+
 export declare function onPanelCommand(handler: (command: string) => void): () => void
 
 export declare function registerView(

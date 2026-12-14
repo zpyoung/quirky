@@ -226,6 +226,17 @@ Keep the returned function to unsubscribe. Only the latest navigation waits for
 a loading tab, for up to 15 seconds. Use it to show a view or draft. It carries
 no approval or project access. Leave the command out of worker registration.
 
+### Open a panel at the selected project
+
+For an API 2 plugin using `ui.slots@1` and `panels.project@1`, require
+`panels.slots@1` and add `"panel": "notes"` to a slot. Declare the matching
+main panel and a `projects` selector. The slot command must return
+`{ panelId: 'notes' }`. Register `onPanelSlot(({ slotId, projectKey }) => …)`
+from `@quirky/plugin-sdk/panel` at startup. Workspace and status actions supply
+the already approved project or folder key. A settings action supplies only
+the slot ID. Check the selection against the current project catalog before
+opening the view. All data operations still require their normal grants.
+
 ### Signed branch updates
 
 Start with a pinned Git install. The release branch must contain only prebuilt files. Keep the

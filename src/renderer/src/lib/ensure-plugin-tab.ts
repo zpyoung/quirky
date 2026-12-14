@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { createBrowserUuid } from './browser-uuid'
-import { navigatePluginPanel } from './plugin-panel-navigation'
+import { navigatePluginPanel, type PanelSlotTarget } from './plugin-panel-navigation'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 
 type EnsurePluginTabOptions = {
@@ -94,15 +94,43 @@ export function openPluginPanelCommand(
 }
 
 /** Surfaces a plugin panel in the location assigned by its manifest. */
-export function openPluginPanelFromHost(pluginKey: string, panelId: string): void {
+export function openPluginPanelFromHost(
+  pluginKey: string,
+  panelId: string,
+  target?: PanelSlotTarget
+): void {
   const plugin = usePluginPanelsStore
     .getState()
     .plugins.find((entry) => entry.pluginKey === pluginKey)
   const panel = plugin?.panels.find((entry) => entry.id === panelId)
-  if (!panel) {
+  if (!panel || !plugin) {
     return
   }
   const store = useAppStore.getState()
+  if (target) {
+    const slot = plugin.slots?.find((item) => item.id === target.slotId && item.panel === panelId)
+    if (
+      !slot ||
+      !plugin.generation ||
+      plugin.needsReconsent ||
+      !['idle', 'running'].includes(plugin.status) ||
+      panel.location !== 'main' ||
+      (slot.location === 'settings'
+        ? target.projectKey !== undefined
+        : !target.projectKey || !plugin.projectScopes?.includes(target.projectKey))
+    ) {
+      throw new Error('Plugin panel target unavailable')
+    }
+    if (!store.activeWorktreeId) {
+      throw new Error('Workspace required')
+    }
+    if (store.activeView === 'settings') {
+      store.closeSettingsPage()
+    }
+    const tabId = ensurePluginTab(store.activeWorktreeId, panel.tabKey)
+    navigatePluginPanel({ tabId, generation: plugin.generation }, target)
+    return
+  }
   if (panel.location === 'page') {
     useAppStore.setState({ activeView: 'plugin-page', activePluginPage: panel.tabKey })
     return
