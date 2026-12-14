@@ -31,7 +31,6 @@ export type BellDetector = {
 export function createBellDetector(): BellDetector {
   let pendingEscape = false
   let inOsc = false
-  let pendingOscEscape = false
 
   return {
     chunkContainsBell(data: string, hints: { containsOscIntroducer?: boolean } = {}): boolean {
@@ -48,61 +47,19 @@ export function createBellDetector(): BellDetector {
         const char = data[i]
 
         if (inOsc) {
-          if (char === '\x18' || char === '\x1a') {
-            // ECMA-48 escape-cancel codes — abort the in-progress OSC string
-            // so a malformed/truncated OSC does not swallow the next BEL.
+          // after ESC only a backslash terminates the string; CAN and SUB always cancel it.
+          const terminates = pendingEscape ? char === '\\' : char === '\x07'
+          if (terminates || char === '\x18' || char === '\x1a') {
             inOsc = false
-            pendingOscEscape = false
-            continue
           }
-
-          if (pendingOscEscape) {
-            pendingOscEscape = char === '\x1b'
-            if (char === '\\') {
-              inOsc = false
-              pendingOscEscape = false
-            }
-            continue
-          }
-
-          if (char === '\x07') {
-            inOsc = false
-            continue
-          }
-
-          pendingOscEscape = char === '\x1b'
-          continue
-        }
-
-        if (pendingEscape) {
-          if (char === '\x18' || char === '\x1a') {
-            // ECMA-48 escape-cancel codes also abort a pending ESC.
-            pendingEscape = false
-            continue
-          }
+        } else if (char === '\x07') {
+          // a bare ESC cannot consume a real bell.
           pendingEscape = false
-          if (char === ']') {
-            inOsc = true
-            pendingOscEscape = false
-          } else if (char === '\x1b') {
-            pendingEscape = true
-          } else if (char === '\x07') {
-            // A bare ESC is not a valid introducer for any sequence that
-            // consumes a following BEL. Treat the BEL as a real terminal
-            // bell rather than silently swallowing it with the orphan ESC.
-            return true
-          }
-          continue
-        }
-
-        if (char === '\x1b') {
-          pendingEscape = true
-          continue
-        }
-
-        if (char === '\x07') {
           return true
+        } else if (pendingEscape && char === ']') {
+          inOsc = true
         }
+        pendingEscape = char === '\x1b'
       }
 
       return false
@@ -110,7 +67,6 @@ export function createBellDetector(): BellDetector {
     reset(): void {
       pendingEscape = false
       inOsc = false
-      pendingOscEscape = false
     }
   }
 }
