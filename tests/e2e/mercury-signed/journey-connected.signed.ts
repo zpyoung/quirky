@@ -16,9 +16,11 @@ import {
   botNamed,
   changes,
   createJourneyRepo,
+  expectOnlyAvatarBriefing,
   expectOnlyFixtureCalls,
   holdOnPhone,
   journeyAppEnv,
+  learningLoaded,
   newJourneyState,
   onboardRepo,
   openBotSettings,
@@ -105,11 +107,12 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       await setSharedDayLimit(page, '5')
       const learning = profile.getByTestId('mercury-learning')
       await expect(learning).toBeVisible({ timeout: 30_000 })
+      await learningLoaded(learning)
       await switchOn(learning, 'Chats propose skills from finished work')
       await switchOn(learning, 'Chats use approved skills')
       await capture(page, testInfo, 'journey-avatar-on-mercury')
-      // nothing has been sent yet, so nothing has reached the provider
-      expect(provider.requests).toEqual([])
+      // only the briefing your switch sent when it turned the avatar on has reached the provider
+      await expectOnlyAvatarBriefing(provider)
       return profile
     })
 

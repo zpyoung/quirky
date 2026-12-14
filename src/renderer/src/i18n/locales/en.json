@@ -22361,7 +22361,7 @@
     },
     "mercury-runtime": {
       "title": "Mercury runtime (preview)",
-      "hint": "Quirky downloads and verifies the signed runtime only when you install it. Claude keeps running the avatar.",
+      "hint": "Quirky downloads and verifies the signed runtime only when you install it. Installing it doesn’t move the avatar or any bot to Mercury.",
       "version": "Version {{version}}",
       "versionRetained": "Version {{version}}, kept from before an update.",
       "host": "On {{host}}"

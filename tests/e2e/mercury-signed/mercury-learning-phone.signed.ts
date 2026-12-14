@@ -14,6 +14,7 @@ import {
   createJourneyRepo,
   expectOnlyFixtureCalls,
   journeyFixtures,
+  learningLoaded,
   newJourneyState,
   onboardRepo,
   putAvatarOnMercury,
@@ -88,6 +89,7 @@ test('a paired phone corrects a real note and restores a real skill revision on 
   await setSharedDayLimit(page, '5')
   const learning = profile.getByTestId('mercury-learning')
   await expect(learning).toBeVisible({ timeout: 30_000 })
+  await learningLoaded(learning)
   await switchOn(learning, 'Chats propose skills from finished work')
   await switchOn(learning, 'Chats use approved skills')
 

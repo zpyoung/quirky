@@ -43,7 +43,7 @@ export function MercuryRuntimeSetting(): React.JSX.Element | null {
             <span className="text-xs text-muted-foreground">
               {translate(
                 'components.mercury-runtime.hint',
-                'Quirky downloads and verifies the signed runtime only when you install it. Claude keeps running the avatar.'
+                'Quirky downloads and verifies the signed runtime only when you install it. Installing it doesn’t move the avatar or any bot to Mercury.'
               )}
             </span>
             {hostName ? (

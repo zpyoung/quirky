@@ -16,6 +16,7 @@ import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
 import {
   botNamed,
+  expectOnlyAvatarBriefing,
   expectOnlyFixtureCalls,
   journeyAppEnv,
   newJourneyState,
@@ -152,7 +153,8 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     await onboardRepo(page, checkout.path)
     await putAvatarOnMercury(page)
     await setSharedDayLimit(page, '5')
-    expect(provider.requests, 'nothing reached the provider before any bot ran').toEqual([])
+    // turning the avatar on sent its briefing as your turn; no bot has run yet
+    await expectOnlyAvatarBriefing(provider)
   })
 
   const ids =

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   MERCURY_LEARNING_CAPABILITY,
   type MercuryLearningStatus
@@ -22,12 +22,15 @@ export type MercuryLearning = {
   refresh: () => Promise<void>
 }
 
-/** One Mercury profile's memory and skills on the host `target` names, read once when `shown`
- *  and again after each change, never on a timer: reading starts the profile's owner. */
+/** One Mercury profile's memory and skills on the host `target` names, read when `shown`, again
+ *  after each change, and again whenever `eligibility` changes (the profile's key, consent,
+ *  readiness or store moved), never on a timer: reading starts the profile's owner. An answer for
+ *  another host or profile, or older than the latest read, is never shown. */
 export function useMercuryLearning(
   host: RuntimeClientTarget,
   target: MercuryProfileTarget,
-  shown: boolean
+  shown: boolean,
+  eligibility: string | null = null
 ): MercuryLearning {
   const supported = useHostCapability(host, MERCURY_LEARNING_CAPABILITY)
   const [status, setStatus] = useState<MercuryLearningStatus | null>(null)
@@ -43,24 +46,38 @@ export function useMercuryLearning(
     [botId]
   )
 
+  const latest = useRef(0)
   const refresh = useCallback(async () => {
+    const read = ++latest.current
     try {
-      setStatus(
-        await callRuntimeRpc<MercuryLearningStatus>(stableHost, 'mercuryLearning.status', {
-          target: stableTarget
-        })
+      const next = await callRuntimeRpc<MercuryLearningStatus>(
+        stableHost,
+        'mercuryLearning.status',
+        { target: stableTarget }
       )
-      setError(null)
+      if (read === latest.current) {
+        setStatus(next)
+        setError(null)
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      if (read === latest.current) {
+        setError(caught instanceof Error ? caught.message : String(caught))
+      }
     }
+  }, [stableHost, stableTarget])
+
+  // another host or profile starts from nothing, so its first read never shows the last one's
+  useEffect(() => {
+    latest.current += 1
+    setStatus(null)
+    setError(null)
   }, [stableHost, stableTarget])
 
   useEffect(() => {
     if (shown && supported === true) {
       void refresh()
     }
-  }, [refresh, shown, supported])
+  }, [refresh, shown, supported, eligibility])
 
   const call = useCallback(
     async <T>(method: string, params: object): Promise<T> => {

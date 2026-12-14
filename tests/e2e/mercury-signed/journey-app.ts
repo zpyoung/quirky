@@ -160,10 +160,14 @@ export async function onboardRepo(page: Page, repoPath: string): Promise<string>
 
 /**
  * Installs the pinned release, moves the avatar to Mercury through the preview dialog, stores the
- * fixture key and accepts API charges until the profile reports Ready, then turns the avatar on.
- * It is turned on last because the runner has no Claude, so it can only start on Mercury.
+ * fixture key and accepts API charges until the profile reports Ready, then turns the avatar on
+ * unless `run` is false. It is turned on last because the runner has no Claude, so it can only
+ * start on Mercury.
  */
-export async function putAvatarOnMercury(page: Page): Promise<Locator> {
+export async function putAvatarOnMercury(
+  page: Page,
+  { run = true }: { run?: boolean } = {}
+): Promise<Locator> {
   await openAvatarSettings(page)
   await requireMercuryChoice(page)
   const engine = page.locator('#avatar-engine')
@@ -176,6 +180,14 @@ export async function putAvatarOnMercury(page: Page): Promise<Locator> {
   await expect(engine).toContainText('Mercury', { timeout: 15_000 })
   const profile = page.getByTestId('mercury-profile-avatar')
   await connectProfile(profile)
+  if (run) {
+    await turnAvatarOn(page)
+  }
+  return profile
+}
+
+/** Your switch turns the avatar on, and the host itself is seen running its chat on Mercury. */
+export async function turnAvatarOn(page: Page): Promise<void> {
   const enabled = page.locator('#avatar-enabled')
   if (!(await enabled.isChecked())) {
     await expect(enabled).toBeEnabled({ timeout: 15_000 })
@@ -201,7 +213,33 @@ export async function putAvatarOnMercury(page: Page): Promise<Locator> {
       { timeout: 60_000, message: 'the avatar runs on Mercury' }
     )
     .toEqual({ status: 'running', engine: MERCURY_SUPERVISOR_AGENT })
-  return profile
+}
+
+/**
+ * Waits until the only call the provider has seen is the avatar's briefing, the first turn your
+ * switch sent when it turned the avatar on, answered without any tool. What the scenario causes
+ * from here is counted after it. Compares a summary only, never a request's text or key.
+ */
+export async function expectOnlyAvatarBriefing(provider: JourneyMessagesProvider): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        provider.requests.map((request) => ({
+          briefing: request.typed.startsWith(AVATAR_BRIEFING_OPENING),
+          scenario: request.scenario,
+          toolResults: request.toolResults.length
+        })),
+      { timeout: 60_000, message: 'only the avatar briefing reached the provider' }
+    )
+    .toEqual([{ briefing: true, scenario: null, toolResults: 0 }])
+}
+
+const AVATAR_BRIEFING_OPENING = "You are the user's avatar:"
+
+/** Waits until a profile's Memory and skills has its owner's answer, not the loading or down text. */
+export async function learningLoaded(learning: Locator): Promise<void> {
+  await expect(learning.getByTestId('mercury-learning-features')).toBeVisible({ timeout: 120_000 })
+  await expect(learning.getByTestId('mercury-learning-down')).toHaveCount(0)
 }
 
 /** 'on', or what Settings and the avatar itself say when it isn't: the alert you would read and
@@ -266,6 +304,22 @@ export async function switchOn(scope: Locator, name: string): Promise<void> {
 }
 
 /** The avatar's chat in its sidebar pane, opened from the status bar or its floating button. */
+/** Notices the runner's host raises over the chat, which you'd close with their own × button. */
+const HOST_NOTICES = ['Phone paired', 'macOS is blocking Quirky notifications']
+
+/** Closes each host notice showing, as you would, and waits until it is gone. */
+async function dismissHostNotices(page: Page): Promise<void> {
+  for (const title of HOST_NOTICES) {
+    const notice = page.locator('[data-sonner-toast]').filter({ hasText: title })
+    for (const shown of await notice.all()) {
+      if (await shown.isVisible().catch(() => false)) {
+        await shown.getByRole('button', { name: 'Close toast' }).click()
+      }
+    }
+    await expect(notice).toHaveCount(0, { timeout: 15_000 })
+  }
+}
+
 export async function avatarChat(page: Page): Promise<Locator> {
   const pane = page.getByTestId('avatar-pane')
   if (!(await pane.isVisible().catch(() => false))) {
@@ -295,6 +349,7 @@ export async function sayToAvatar(
 ): Promise<JourneyRequest[]> {
   const chat = await avatarChat(page)
   const before = provider.forScenario(scenario).length
+  await dismissHostNotices(page)
   await chatComposer(chat).click()
   await page.keyboard.type(`${journeyMarker(scenario)} ${text}`)
   await chatSendButton(chat).click()

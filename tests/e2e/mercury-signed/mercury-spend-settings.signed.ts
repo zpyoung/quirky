@@ -7,15 +7,62 @@ import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
 import {
   createJourneyRepo,
+  expectOnlyAvatarBriefing,
   expectOnlyFixtureCalls,
   journeyFixtures,
   newJourneyState,
   onboardRepo,
   putAvatarOnMercury,
   requireJourneyBuild,
-  sayToAvatar
+  sayToAvatar,
+  turnAvatarOn
 } from './journey-app'
-import { openAvatarSettings } from './signed-migration-steps'
+import { call, openAvatarSettings } from './signed-migration-steps'
+
+/** What the avatar's own profile has settled across its periods, in micro-dollars. */
+async function avatarSettledMicros(page: Page, profileKey: string): Promise<number> {
+  const summary = await call(page, 'mercurySpend.summary', {})
+  const profiles =
+    typeof summary === 'object' && summary !== null ? Reflect.get(summary, 'profiles') : []
+  const own = Array.isArray(profiles)
+    ? profiles.find(
+        (entry: unknown) =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          Reflect.get(entry, 'profileKey') === profileKey
+      )
+    : undefined
+  const periods = typeof own === 'object' && own !== null ? Reflect.get(own, 'periods') : []
+  return Array.isArray(periods)
+    ? Math.max(
+        0,
+        ...periods.map((period: unknown) =>
+          typeof period === 'object' && period !== null
+            ? Number(Reflect.get(period, 'settledMicros')) || 0
+            : 0
+        )
+      )
+    : 0
+}
+
+/** The avatar's Mercury profile key, as the profiles list names it. */
+async function avatarProfileKey(page: Page): Promise<string> {
+  const listed = await call(page, 'mercuryProfiles.list', {})
+  const profiles =
+    typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'profiles') : []
+  const avatar = Array.isArray(profiles)
+    ? profiles.find(
+        (entry: unknown) =>
+          typeof entry === 'object' && entry !== null && Reflect.get(entry, 'role') === 'avatar'
+      )
+    : undefined
+  const key =
+    typeof avatar === 'object' && avatar !== null ? Reflect.get(avatar, 'profileKey') : null
+  if (typeof key !== 'string') {
+    throw new Error('the avatar has no Mercury profile')
+  }
+  return key
+}
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
@@ -45,10 +92,10 @@ test.describe('Mercury spending settings', () => {
     const { provider } = state
     requireJourneyBuild()
     await onboardRepo(quirkyPage, createJourneyRepo(state).path)
-    const profile = await putAvatarOnMercury(quirkyPage)
-
-    // ready on the fixture key and consent, but no owner has connected yet, so none has named its
-    // calls: nothing may spend unattended
+    // ready on the fixture key and consent with the avatar still off, so no owner has connected
+    // yet and none has named its calls: nothing has spent and nothing may spend unattended
+    const profile = await putAvatarOnMercury(quirkyPage, { run: false })
+    expect(provider.requests).toHaveLength(0)
     const own = profile.locator('[data-testid^="mercury-spend-"]').first()
     const mode = own.getByTestId('mercury-spend-mode')
     const unattended = own.getByRole('switch', { name: 'Allow work you didn’t send' })
@@ -72,9 +119,22 @@ test.describe('Mercury spending settings', () => {
     await expect(day).toContainText('$0.00 of $10.00', { timeout: 15_000 })
     await expect(shared).toContainText('Your Anthropic bill and credit balance are separate')
 
-    // one turn you sent, through the relay to the loopback provider, connects the profile's owner;
-    // a relay profile on the signed release negotiates hard grants, so its limits now bind
+    // your switch turns the avatar on: its briefing is your first turn, through the relay to the
+    // loopback provider, and it connects the profile's owner
+    const profileKey = await avatarProfileKey(quirkyPage)
+    await turnAvatarOn(quirkyPage)
+    await expectOnlyAvatarBriefing(provider)
+    await expect
+      .poll(() => avatarSettledMicros(quirkyPage, profileKey), { timeout: 60_000 })
+      .toBeGreaterThan(0)
+    const afterBriefing = await avatarSettledMicros(quirkyPage, profileKey)
+
+    // one more turn you sent; a relay profile on the signed release negotiates hard grants, so its
+    // limits now bind, and this turn is metered to the avatar's own profile on top of the briefing
     await sayToAvatar(quirkyPage, provider, 'spend-hard', 'Say hello.', 0)
+    await expect
+      .poll(() => avatarSettledMicros(quirkyPage, profileKey), { timeout: 60_000 })
+      .toBeGreaterThan(afterBriefing)
     await openAvatarSettings(quirkyPage)
     await own.scrollIntoViewIfNeeded()
     await expect(mode).toContainText('Mercury names the work behind every call', {
