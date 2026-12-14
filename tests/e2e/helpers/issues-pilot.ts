@@ -92,7 +92,7 @@ export async function exerciseIssuePanel(
   await frame.getByLabel('Description').fill('Switching tabs clears the selection.')
   await click('File issue')
   await expect(
-    frame.getByRole('heading', { name: new RegExp(nextId + ' · Remember') })
+    frame.getByRole('heading', { name: new RegExp(`${nextId} · Remember`) })
   ).toBeVisible()
   await frame.getByLabel('Comment', { exact: true }).fill('Found the cause')
   await click('Add comment')
@@ -142,11 +142,11 @@ export async function exerciseIssuePanel(
     console.log(JSON.stringify(timing))
     await click('Back to issues')
     await expect(
-      frame.getByRole('button', { name: new RegExp(nextId + '.*Remember') })
+      frame.getByRole('button', { name: new RegExp(`${nextId}.*Remember`) })
     ).toBeVisible()
     await capture('issues-list')
     await click(/^Triage/)
-    await expect(frame.getByRole('button', { name: new RegExp(nextId + '.*Stale') })).toBeVisible()
+    await expect(frame.getByRole('button', { name: new RegExp(`${nextId}.*Stale`) })).toBeVisible()
     await capture('issues-triage')
     await click(/^Reviews/)
     await expect(frame.getByRole('heading', { name: 'Owner review' })).toBeVisible()
@@ -211,7 +211,7 @@ export async function exerciseIssuePanel(
     await expect(frame.getByText('Triage is clear.')).toBeVisible()
     await click(/^Issues/)
     await frame
-      .getByRole('button', { name: new RegExp(nextId + '.*Remember') })
+      .getByRole('button', { name: new RegExp(`${nextId}.*Remember`) })
       .dispatchEvent('click')
     await expect(frame.getByLabel('Comment', { exact: true })).toHaveValue('Keep this draft')
     if (archive === 'history') {
