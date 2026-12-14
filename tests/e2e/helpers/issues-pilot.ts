@@ -7,7 +7,8 @@ import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-prof
 import { test, expect } from './quirky-app'
 const key = 'quirky.issues'
 const project = resolve('plugins/issues')
-export async function prepareIssueArchive(directory: string) {
+type Archive = 'empty' | 'history'
+export async function prepareIssueArchive(directory: string, archive: Archive = 'empty') {
   const profile = getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, directory)
   await mkdir(join(profile, 'issues'), { recursive: true })
   const rehearsal = await runProcess({
@@ -19,6 +20,7 @@ export async function prepareIssueArchive(directory: string) {
       '--input-type=module',
       '-e',
       `
+        import assert from 'node:assert/strict'
         import {DatabaseSync} from 'node:sqlite'
         import {readFileSync,renameSync} from 'node:fs'
         import {join} from 'node:path'
@@ -28,13 +30,26 @@ export async function prepareIssueArchive(directory: string) {
         const db=new DatabaseSync(join(source,'issues.db'))
         db.exec(readFileSync('src/import/v1.sql','utf8'))
         db.exec("PRAGMA user_version=1; INSERT INTO projects(project_key,prefix) VALUES('folder:archive','ARC')")
+        if(process.argv[2]==='history'){
+          const now=Date.now()
+          const human=JSON.stringify({kind:'human'})
+          db.prepare("UPDATE meta SET value='23' WHERE key='revision'").run()
+          db.prepare("INSERT INTO issues VALUES ('archive-uid','folder:archive',41,'task','Review the archive','Check the migration', 'todo',NULL,'medium',NULL,?,NULL,7,?,?,?)").run(human,now-2,now,now)
+          db.prepare("INSERT INTO activity VALUES ('archive-comment','archive-uid',?,?,'comment','Recorded before import',NULL,NULL)").run(now,human)
+        }
         db.close()
         const {approval}=await setup({profile})
         const report=await setup({profile,approval,action:'apply'})
-        console.log(JSON.stringify({counts:report.counts,migration:report.migration}))
         renameSync(source,join(profile,'old-offline'))
+        const retry=await setup({profile,approval,action:'apply'})
+        assert.deepEqual(retry, JSON.parse(JSON.stringify(report)))
+        assert.equal(report.counts.issues,process.argv[2]==='history'?1:0)
+        assert.equal(report.counts.activity,report.counts.issues)
+        const {counts,migration,sourceVersion,targetVersion,fingerprint}=report
+        console.log(JSON.stringify({counts,migration,sourceVersion,targetVersion,fingerprint}))
       `,
-      profile
+      profile,
+      archive
     ]
   })
   if (rehearsal.code !== 0) {
@@ -46,7 +61,8 @@ export async function exerciseIssuePanel(
   page: Page,
   root: string,
   first: { hash: string },
-  rebuild: () => Promise<{ hash: string }>
+  rebuild: () => Promise<{ hash: string }>,
+  archive: Archive = 'empty'
 ) {
   const frame = page.frameLocator('iframe[title="Issues"]')
   // Native pointer coordinates in hidden Electron can miss a sandboxed frame.
@@ -57,15 +73,27 @@ export async function exerciseIssuePanel(
     await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
     await button.dispatchEvent('click')
   }
-  await expect(frame.getByText('No issues here.', { exact: false })).toBeVisible({
-    timeout: 20000
-  })
+  const nextId = archive === 'history' ? 'ARC-42' : 'ARC-1'
+  if (archive === 'history') {
+    await expect(frame.getByRole('button', { name: /ARC-41.*Review the archive/ })).toBeVisible({
+      timeout: 20000
+    })
+    await click(/ARC-41.*Review the archive/)
+    await expect(frame.getByText('Recorded before import')).toBeVisible()
+    await click('Back to issues')
+  } else {
+    await expect(frame.getByText('No issues here.', { exact: false })).toBeVisible({
+      timeout: 20000
+    })
+  }
   await click('New issue')
   await expect(frame.getByRole('heading', { name: 'New issue' })).toBeVisible()
   await frame.getByLabel('Title', { exact: true }).fill('Remember the selected file')
   await frame.getByLabel('Description').fill('Switching tabs clears the selection.')
   await click('File issue')
-  await expect(frame.getByRole('heading', { name: /ARC-1 · Remember/ })).toBeVisible()
+  await expect(
+    frame.getByRole('heading', { name: new RegExp(`${nextId} · Remember`) })
+  ).toBeVisible()
   await frame.getByLabel('Comment', { exact: true }).fill('Found the cause')
   await click('Add comment')
   await expect(frame.getByText('Found the cause')).toBeVisible()
@@ -113,10 +141,12 @@ export async function exerciseIssuePanel(
     const timing = { initial: first.hash, changed: changed.hash, reloadMs: Date.now() - started }
     console.log(JSON.stringify(timing))
     await click('Back to issues')
-    await expect(frame.getByRole('button', { name: /ARC-1.*Remember/ })).toBeVisible()
+    await expect(
+      frame.getByRole('button', { name: new RegExp(`${nextId}.*Remember`) })
+    ).toBeVisible()
     await capture('issues-list')
     await click(/^Triage/)
-    await expect(frame.getByRole('button', { name: /ARC-1.*Stale/ })).toBeVisible()
+    await expect(frame.getByRole('button', { name: new RegExp(`${nextId}.*Stale`) })).toBeVisible()
     await capture('issues-triage')
     await click(/^Reviews/)
     await expect(frame.getByRole('heading', { name: 'Owner review' })).toBeVisible()
@@ -126,7 +156,7 @@ export async function exerciseIssuePanel(
     await click('Decisions')
     await click('New decision')
     await frame.getByLabel('Title', { exact: true }).fill('Persist selection')
-    await frame.getByLabel('Related issues').fill('ARC-1')
+    await frame.getByLabel('Related issues').fill(nextId)
     await click('Save decision')
     await expect(frame.getByText('Persist selection')).toBeVisible()
     await click(/^Workflows/)
@@ -180,14 +210,22 @@ export async function exerciseIssuePanel(
     await click(/^Triage/)
     await expect(frame.getByText('Triage is clear.')).toBeVisible()
     await click(/^Issues/)
-    await frame.getByRole('button', { name: /ARC-1.*Remember/ }).dispatchEvent('click')
+    await frame
+      .getByRole('button', { name: new RegExp(`${nextId}.*Remember`) })
+      .dispatchEvent('click')
     await expect(frame.getByLabel('Comment', { exact: true })).toHaveValue('Keep this draft')
+    if (archive === 'history') {
+      await click('Back to issues')
+      await click(/ARC-41.*Review the archive/)
+      await expect(frame.getByText('Recorded before import')).toBeVisible()
+      await capture('issues-imported-history')
+    }
     await manage('unlink')
     await expect.poll(status).toBeUndefined()
     await expect(page.locator('iframe[title="Issues"]')).toHaveCount(0)
     const outcome = { rejected: broken.hash, rolledBack: first.hash, unlinked: true }
     console.log(JSON.stringify(outcome))
-    return { ...timing, ...outcome }
+    return { ...timing, ...outcome, nextId }
   } finally {
     await cdp.detach()
   }
