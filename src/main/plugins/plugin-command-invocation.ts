@@ -117,7 +117,9 @@ export async function invokePluginCommand(
   checkBot?: () => void
 ) {
   if (caller?.kind === 'bot') {
-    if (!checkBot) throw new Error('scope_denied')
+    if (!checkBot) {
+      throw new Error('scope_denied')
+    }
     checkBot()
   }
   const plugin = enabled()

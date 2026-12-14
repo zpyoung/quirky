@@ -462,7 +462,9 @@ it('shares only reviewed bot actions and checks the live session and grants acro
     const result = authorizeSource({ ...current, manifest, isDev: true }, '/notebook', {
       projectGrants: { [plugin.pluginKey]: ['folder:b'] }
     })
-    if ('error' in result) throw new Error(result.error)
+    if ('error' in result) {
+      throw new Error(result.error)
+    }
     return result.consentFingerprint
   }
   expect(fingerprint(['append'])).not.toBe(fingerprint(['append', 'erase']))
