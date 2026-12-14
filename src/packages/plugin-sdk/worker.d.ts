@@ -190,7 +190,27 @@ export type Context = {
   }
 }
 export type Command = (context: Context, input: unknown) => unknown
+export type PullRequestObservation = {
+  projectKey: string
+  worktreeId: string
+  body: string | null
+  pr: {
+    number: number
+    title: string
+    url: string
+    headRefName?: string | null
+    state: 'draft' | 'open' | 'closed' | 'merged'
+    checksStatus: 'pending' | 'success' | 'failure' | 'neutral'
+  }
+}
 export type Registry = {
+  on(
+    event: 'pullRequest.observed',
+    handler: (
+      ctx: Pick<Context, 'projects' | 'profile'>,
+      event: PullRequestObservation
+    ) => void | Promise<void>
+  ): void
   workflow(id: string, handler: ChatHandler): void
   on(
     event: 'agent.session.completed',

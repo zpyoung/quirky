@@ -1,3 +1,4 @@
+import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
 import { sendPluginRequest, verifyPluginRequest } from './plugin-requests'
 import {
@@ -33,6 +34,7 @@ type Dispatch = (
   caller?: { kind: 'job'; subject: string }
 ) => Promise<unknown>
 export class PluginWorkflows {
+  private readonly reviews: ScopedPullRequests
   private active = new Map<string, Active>()
   private db: PluginWorkflowClient
   private timer?: ReturnType<typeof setInterval>
@@ -43,8 +45,10 @@ export class PluginWorkflows {
     private approved: (plugin: ValidDiscoveredPlugin) => boolean,
     private event: (plugin: string, event: Completion) => Promise<void>,
     private readonly catalog?: () => Promise<ProjectIdentities>,
-    private readonly ensure?: PluginWorkerController['ensure']
+    private readonly ensure?: PluginWorkerController['ensure'],
+    subscribe?: SubscribeToPullRequests
   ) {
+    this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
   }
   private identity(
@@ -116,6 +120,7 @@ export class PluginWorkflows {
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
+    this.reviews.reconcile(plugins)
     for (const [key, prior] of this.active) {
       if (
         !plugins.some(
@@ -395,6 +400,7 @@ export class PluginWorkflows {
     return value
   }
   close() {
+    this.reviews.reconcile([])
     clearInterval(this.timer)
     for (const key of this.active.keys()) {
       this.revoke(key)
@@ -431,6 +437,7 @@ export function bindWorkflows(
       })
     },
     options.projectCatalog,
-    ensure
+    ensure,
+    options.subscribeToPullRequests
   )
 }

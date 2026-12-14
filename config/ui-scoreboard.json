@@ -2,6 +2,27 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "issues-plugin-reload",
+      "sourceSha": "5ef517409ad3865938604c46b5aa40ec024452fd",
+      "runId": 49299426068,
+      "specs": ["tests/e2e/issues-plugin.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "follow-ups-provider",
+      "sourceSha": "003e2214a6a4145cb7a97c61e55bc2d4f29a56c7",
+      "runId": 49298612680,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "plugin-draft-retirement",
+      "sourceSha": "56aa7171741824a3b3836c2553ab37e918bb6d03",
+      "runId": 49299133328,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-workflow-independent-delivery",
       "sourceSha": "37402396ef1c638bb8b8697c0598c67e6d872cc9",
       "runId": 49222809803,

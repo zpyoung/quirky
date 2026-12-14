@@ -1,3 +1,4 @@
+import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { projectCatalog } from '../../shared/plugins/project-catalog'
@@ -236,4 +237,93 @@ it('requires an explicit approved workspace for project-aware session actions', 
     expect(eventProject(plugin, method, 'project:b')).toBe('project:b')
   }
   expect(eventProject(plugin, 'records.get', 'folder:a')).toBe(plugin.projectId)
+})
+
+it('delivers bounded review metadata to one approved notebook and drops a revoked observation', async () => {
+  const original = notebook(['project:a'])
+  const subscription = {
+    ...original.manifest,
+    requires: { ...original.manifest.requires, pullRequests: 1 },
+    contributes: { events: [{ on: 'pullRequest.observed' }] },
+    capabilities: [...original.manifest.capabilities, { kind: 'events:subscribe' }]
+  }
+  expect(pluginManifestSchema.safeParse(subscription).success).toBe(false)
+  const manifest = pluginManifestSchema.parse({
+    ...subscription,
+    capabilities: [...subscription.capabilities, { kind: 'pullRequests:read' }]
+  })
+  const plugin = { ...original, manifest }
+  const deliverEvent = vi.fn()
+  const stop = vi.fn()
+  let receive!: Parameters<SubscribeToPullRequests>[0]
+  const subscribe = vi.fn((handle: typeof receive) => {
+    receive = handle
+    return stop
+  })
+  const catalog = {
+    projects: [
+      { id: 'a', displayName: 'A', sourceRepoIds: ['repo'] },
+      { id: 'b', displayName: 'B', sourceRepoIds: ['other'] }
+    ],
+    worktrees: [
+      { id: 'one', repoId: 'repo', projectId: null },
+      { id: 'two', repoId: 'other', projectId: 'b' }
+    ],
+    repos: [],
+    groups: [],
+    folders: []
+  }
+  const reviews = new ScopedPullRequests(
+    subscribe,
+    async () => catalog,
+    () => true,
+    async () => ({
+      commands: [],
+      invokeCommand: vi.fn(),
+      deliverEvent,
+      lastActivityAt: () => 0,
+      inFlightCount: () => 0,
+      dispose: async () => {},
+      kill: vi.fn(),
+      onExit: vi.fn()
+    })
+  )
+  reviews.reconcile([original])
+  expect(subscribe).not.toHaveBeenCalled()
+  reviews.reconcile([plugin])
+  reviews.reconcile([plugin])
+  expect(subscribe).toHaveBeenCalledOnce()
+  const pr = {
+    number: 11,
+    title: 'Notes',
+    state: 'open',
+    checksStatus: 'pending',
+    url: 'https://example.org/repo/pull/11'
+  }
+  const body = vi.fn(async () => 'content')
+  const event = {
+    pr: { ...pr, private: 'secret' },
+    worktreeId: 'one',
+    repoId: 'repo',
+    fetchBody: body
+  }
+  receive({ ...event, worktreeId: 'two', repoId: 'other' })
+  receive(event)
+  await vi.waitFor(() => expect(deliverEvent).toHaveBeenCalledOnce())
+  expect(body).toHaveBeenCalledOnce()
+  expect(deliverEvent).toHaveBeenCalledWith('pullRequest.observed', {
+    pr,
+    body: 'content',
+    projectKey: 'project:a',
+    worktreeId: 'one'
+  })
+  receive({
+    ...event,
+    fetchBody: async () => {
+      reviews.reconcile([])
+      return 'revoked'
+    }
+  })
+  await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce())
+  expect(deliverEvent).toHaveBeenCalledOnce()
 })

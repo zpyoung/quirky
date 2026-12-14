@@ -42,7 +42,7 @@ test('packed setup and worker run independently across invocations and reloads',
     ...manifest.contributes.provides.map((p) => p.handler)
   ]
   const { default: plugin } = await import(url.href)
-  const invoke = await preparePlugin(plugin, commands)
+  const invoke = await preparePlugin(plugin, commands, ['pullRequest.observed'])
   await assert.rejects(invoke('list', context, { target }), /setup required/)
   const report = JSON.parse(
     execFileSync(process.execPath, [join(path, manifest.profileSetup), profile, 'empty'], {
@@ -380,11 +380,38 @@ steps:
   plugin.dispose()
   await assert.rejects(invoke('show', context, ref), /scope_denied/)
   const { default: reloaded } = await import(`${url.href}?generation=next`)
-  const next = await preparePlugin(reloaded, commands)
+  const next = await preparePlugin(reloaded, commands, ['pullRequest.observed'])
   assert.deepEqual(await next('export.outcome', consumer, { operationId: 'commit-1' }), started)
   const detail = await next('show', context, ref)
   assert.equal(detail.value.activity.at(-1).body, 'Investigating')
   assert.equal(detail.value.issue.status, 'in_progress')
+  const observe = (key, state, body) =>
+    next.emit('pullRequest.observed', context, {
+      projectKey: key,
+      worktreeId: 't1',
+      body,
+      pr: {
+        number: 87,
+        url: 'https://example.org/tools/pull/87',
+        state,
+        title: 'Make closing work',
+        checksStatus: 'success',
+        headRefName: 'tidy'
+      }
+    })
+  await observe('project:other', 'merged', 'Fixes QRK-1')
+  assert.equal((await next('show', context, ref)).value.issue.status, 'in_progress')
+  await observe(project, 'open', 'See QRK-1')
+  const linked = await next('show', context, ref)
+  assert.ok(
+    linked.value.issue.linkedWork.some(
+      (w) => w.kind === 'pr' && w.number === 87 && w.via === 'body'
+    )
+  )
+  await observe(project, 'merged', null)
+  assert.equal((await next('show', context, ref)).value.issue.status, 'in_progress')
+  await observe(project, 'merged', 'Fixes QRK-1')
+  assert.equal((await next('show', context, ref)).value.issue.status, 'done')
   assert.equal(
     (await next('show', context, { target: { project: 'project:other' }, id: 'QRK-1' })).code,
     'not_found'

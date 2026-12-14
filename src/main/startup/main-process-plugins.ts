@@ -1,3 +1,6 @@
+import { addPRRefreshOutcomeObserver } from '../github/pr-refresh-coordinator'
+import { getPRBody } from '../github/pr-body'
+import { getGitHubLocalGitOptionArgs, getGitHubRepoConnectionId } from '../ipc/github-repo-routing'
 import { bindPluginOwner, pluginOwnerOptions } from '../plugins/plugin-owner'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
@@ -47,6 +50,30 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
   state.pluginService = new PluginService({
     ...pluginOwnerOptions(store, runtime, app.getPath('userData'), app.getVersion()),
     workflows: pluginWorkflowPorts(runtime),
+    subscribeToPullRequests: (observe) =>
+      addPRRefreshOutcomeObserver((candidate, outcome) => {
+        if (outcome.kind !== 'found' || !candidate.worktreeId) {
+          return
+        }
+        const repo = store.getRepos().find((item) => item.id === candidate.repoId)
+        if (!repo) {
+          return
+        }
+        const { pr } = outcome
+        observe({
+          worktreeId: candidate.worktreeId,
+          repoId: repo.id,
+          pr,
+          fetchBody: () =>
+            getPRBody(
+              repo.path,
+              pr.number,
+              pr.prRepo ?? null,
+              getGitHubRepoConnectionId(repo),
+              ...getGitHubLocalGitOptionArgs(store, repo)
+            )
+        })
+      }),
     resolveSession: (project, runId, sessionId) =>
       requireWorkstreamService(runtime).resolveHistorySession(project, runId, sessionId),
     pipelineHistory: (project) => requireWorkstreamService(runtime).pipelineHistory(project),
