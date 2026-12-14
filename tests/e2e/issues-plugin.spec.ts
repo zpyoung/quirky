@@ -44,10 +44,10 @@ test('links the issue tracker, edits a detached project and retains an unsent co
     await page.getByRole('tab', { name: /^Installed/ }).click()
     const row = page.locator('[data-plugin-key="quirky.issues"]')
     await row.getByRole('button', { name: 'Review & enable' }).click()
-    await page
-      .getByRole('dialog', { name: 'Review permissions' })
-      .getByRole('button', { name: 'Enable plugin' })
-      .click()
+    const review = page.getByRole('dialog', { name: 'Review access and content' })
+    await expect(review).toContainText('Show issue list')
+    await expect(review).toContainText('New issue')
+    await review.getByRole('button', { name: 'Enable plugin' }).click()
     await expect(row).toContainText('Enabled')
     await page.evaluate(() => {
       const state = window.__store?.getState()
