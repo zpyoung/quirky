@@ -14,6 +14,7 @@ import {
 import {
   answerOnPhone,
   botNamed,
+  botsListed,
   changes,
   createJourneyRepo,
   expectOnlyAvatarBriefing,
@@ -32,9 +33,11 @@ import {
   requireJourneyBuild,
   sayToAvatar,
   setSharedDayLimit,
-  switchOn
+  switchOn,
+  turnAvatarOn
 } from './journey-app'
-import { findInToolResult } from './journey-messages-provider'
+import { smallPipelineYaml } from './journey-pipeline-yaml'
+import { pipelineRead } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
 const state = newJourneyState()
@@ -73,7 +76,7 @@ const TRIAGE_PLAN = {
     {
       key: 'pipeline',
       operation: 'pipeline_create',
-      args: { id: 'triage', name: 'Triage', starter: 'bug-fix' }
+      args: { id: 'triage', name: 'Triage', rawYaml: smallPipelineYaml('triage', 'Triage') }
     }
   ]
 }
@@ -103,13 +106,15 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
 
   const avatar =
     await test.step('runs the avatar on Mercury with the fixture key and accepted API charges', async () => {
-      const profile = await putAvatarOnMercury(page)
+      const profile = await putAvatarOnMercury(page, { run: false })
       await setSharedDayLimit(page, '5')
       const learning = profile.getByTestId('mercury-learning')
       await expect(learning).toBeVisible({ timeout: 30_000 })
       await learningLoaded(learning)
+      // an opt-in applies from a chat's next bind, so it comes before the avatar's chat starts
       await switchOn(learning, 'Chats propose skills from finished work')
       await switchOn(learning, 'Chats use approved skills')
+      await turnAvatarOn(page)
       await capture(page, testInfo, 'journey-avatar-on-mercury')
       // only the briefing your switch sent when it turned the avatar on has reached the provider
       await expectOnlyAvatarBriefing(provider)
@@ -159,8 +164,7 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
         ok: true,
         result: { committed: false }
       })
-      const bots = JSON.stringify(await call(page, 'bots.list', {}))
-      expect(bots.match(/"name":"Triage"/g)).toHaveLength(1)
+      expect((await botsListed(page)).filter((bot) => bot.name === 'Triage')).toHaveLength(1)
 
       await openAvatarSettings(page)
       const section = page.getByTestId('mercury-changes-setting')
@@ -181,12 +185,11 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
           return { tool: 'quirky_pipeline_get', input: { id: 'triage' } }
         }
         if (toolResults.length === 1) {
-          const read = findInToolResult(toolResults[0] ?? '', ['rawYaml', 'revision'])
-          const rawYaml = read?.rawYaml
-          const revision = read?.revision
-          if (typeof rawYaml !== 'string' || typeof revision !== 'string') {
-            return { text: 'JOURNEY_NO_PIPELINE_READ' }
+          const read = pipelineRead(toolResults[0] ?? '', 'triage')
+          if ('journey' in read) {
+            return { text: read.journey }
           }
+          const { rawYaml, revision } = read
           return {
             tool: 'quirky_pipeline_edit_propose',
             input: {
@@ -329,19 +332,23 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
               : Number.NaN
           return at >= due.getTime() && request.at >= due.getTime()
         })
-      await expect
-        .poll(() => scheduledRuns().length, {
-          timeout: 12 * 60_000,
-          intervals: [5_000],
-          message: 'the confirmed schedule never started a triage run'
-        })
-        .toBeGreaterThan(0)
-      await expect
-        .poll(settled, {
-          timeout: 60_000,
-          message: 'the scheduled run was never metered against the bot’s profile'
-        })
-        .toBeGreaterThan(before)
+      await provider.unlessProblem(
+        expect
+          .poll(() => scheduledRuns().length, {
+            timeout: 12 * 60_000,
+            intervals: [5_000],
+            message: 'the confirmed schedule never started a triage run'
+          })
+          .toBeGreaterThan(0)
+      )
+      await provider.unlessProblem(
+        expect
+          .poll(settled, {
+            timeout: 60_000,
+            message: 'the scheduled run was never metered against the bot’s profile'
+          })
+          .toBeGreaterThan(before)
+      )
       await openBotSettings(page, 'Triage')
       await capture(page, testInfo, 'journey-scheduled-run')
     })

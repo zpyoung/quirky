@@ -12,6 +12,7 @@ import {
 } from '../../../src/shared/mercury-learning'
 import {
   createJourneyRepo,
+  expectOnlyAvatarBriefing,
   expectOnlyFixtureCalls,
   journeyFixtures,
   learningLoaded,
@@ -21,7 +22,8 @@ import {
   requireJourneyBuild,
   sayToAvatar,
   setSharedDayLimit,
-  switchOn
+  switchOn,
+  turnAvatarOn
 } from './journey-app'
 import { call, capture } from './signed-migration-steps'
 
@@ -85,13 +87,16 @@ test('a paired phone corrects a real note and restores a real skill revision on 
   requireJourneyBuild()
   await waitForSessionReady(page)
   await onboardRepo(page, createJourneyRepo(state).path)
-  const profile = await putAvatarOnMercury(page)
+  const profile = await putAvatarOnMercury(page, { run: false })
   await setSharedDayLimit(page, '5')
   const learning = profile.getByTestId('mercury-learning')
   await expect(learning).toBeVisible({ timeout: 30_000 })
   await learningLoaded(learning)
+  // an opt-in applies from a chat's next bind, so it comes before the avatar's chat starts
   await switchOn(learning, 'Chats propose skills from finished work')
   await switchOn(learning, 'Chats use approved skills')
+  await turnAvatarOn(page)
+  await expectOnlyAvatarBriefing(provider)
 
   // every record below lives in the signed owner's own store: a note you wrote, and a skill a chat
   // drafted twice and you approved twice

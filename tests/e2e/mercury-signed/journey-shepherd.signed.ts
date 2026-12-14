@@ -47,7 +47,8 @@ import {
   RESULT_SUMMARY,
   type Pr6Checkout
 } from './journey-pr6-evidence'
-import { findInToolResult, journeyMarker } from './journey-messages-provider'
+import { journeyMarker } from './journey-messages-provider'
+import { toolAnswer } from './journey-tool-result'
 import { call, capture } from './signed-migration-steps'
 
 const LEAD = 'Journey Lead'
@@ -106,11 +107,8 @@ function created(result: unknown): string {
 
 /** The `{ code, message }` of a refused host call, as the bot's tool result carried it. */
 function refusalIn(text: string): Record<string, unknown> | null {
-  const refused = findInToolResult(text, ['ok', 'error'])
-  const error = refused?.ok === false ? refused.error : null
-  return typeof error === 'object' && error !== null
-    ? Object.fromEntries(Object.entries(error))
-    : null
+  const answer = toolAnswer(text)
+  return answer.ok ? null : answer.refused
 }
 
 /**
@@ -247,37 +245,39 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
         review?: BotAssignmentView
         monitor?: BotAssignmentView
       } = {}
-      await expect
-        .poll(
-          async () => {
-            const tree = [...(await assignmentTree(page, botIds)).values()]
-            found.implement = tree.find(
-              (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
-            )
-            const judging = (kind: string) =>
-              tree.find(
-                (view) => view.kind === kind && view.reviewOf === found.implement?.assignmentId
+      await state.provider.unlessProblem(
+        expect
+          .poll(
+            async () => {
+              const tree = [...(await assignmentTree(page, botIds)).values()]
+              found.implement = tree.find(
+                (view) => view.kind === 'implement' && view.rootAssignmentId === rootId
               )
-            found.review = judging('review')
-            found.monitor = judging('monitor')
-            const from = (judge?: BotAssignmentView) =>
-              (found.implement?.evidence ?? []).filter(
-                (entry) => entry.fromAssignmentId === judge?.assignmentId
-              ).length
-            return (
-              from(found.review) === 1 &&
-              found.review?.state === 'done' &&
-              from(found.monitor) === 1 &&
-              (found.monitor?.result ?? null) !== null
-            )
-          },
-          {
-            timeout: 15 * 60_000,
-            intervals: [5_000],
-            message: 'the Mercury bots never judged the delivered head'
-          }
-        )
-        .toBe(true)
+              const judging = (kind: string) =>
+                tree.find(
+                  (view) => view.kind === kind && view.reviewOf === found.implement?.assignmentId
+                )
+              found.review = judging('review')
+              found.monitor = judging('monitor')
+              const from = (judge?: BotAssignmentView) =>
+                (found.implement?.evidence ?? []).filter(
+                  (entry) => entry.fromAssignmentId === judge?.assignmentId
+                ).length
+              return (
+                from(found.review) === 1 &&
+                found.review?.state === 'done' &&
+                from(found.monitor) === 1 &&
+                (found.monitor?.result ?? null) !== null
+              )
+            },
+            {
+              timeout: 15 * 60_000,
+              intervals: [5_000],
+              message: 'the Mercury bots never judged the delivered head'
+            }
+          )
+          .toBe(true)
+      )
       const { implement, review, monitor } = found
       if (implement === undefined || review === undefined || monitor === undefined) {
         throw new Error('the assignment tree lost its implementation, review or monitor')
@@ -383,18 +383,20 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
     })
 
   await test.step('the host records the Shepherd’s checks for exactly the delivered head', async () => {
-    await expect
-      .poll(
-        async () => {
-          const tree = await assignmentTree(page, botIds)
-          const monitor = tree.get(judged.monitor.assignmentId)
-          const implement = tree.get(judged.implement.assignmentId)
-          const checks = (implement?.evidence ?? []).filter((entry) => entry.kind === 'checks')
-          return checks.length === 1 && (verdict === 'fail' || monitor?.state === 'done')
-        },
-        { timeout: 120_000, message: 'the Shepherd never recorded the reported checks' }
-      )
-      .toBe(true)
+    await state.provider.unlessProblem(
+      expect
+        .poll(
+          async () => {
+            const tree = await assignmentTree(page, botIds)
+            const monitor = tree.get(judged.monitor.assignmentId)
+            const implement = tree.get(judged.implement.assignmentId)
+            const checks = (implement?.evidence ?? []).filter((entry) => entry.kind === 'checks')
+            return checks.length === 1 && (verdict === 'fail' || monitor?.state === 'done')
+          },
+          { timeout: 120_000, message: 'the Shepherd never recorded the reported checks' }
+        )
+        .toBe(true)
+    )
     const tree = await assignmentTree(page, botIds)
     const implement = tree.get(judged.implement.assignmentId)
     const monitor = tree.get(judged.monitor.assignmentId)

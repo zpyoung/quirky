@@ -23,7 +23,9 @@ import {
   sayToAvatar,
   setSharedDayLimit
 } from './journey-app'
-import { findInToolResult, type JourneyMessagesProvider } from './journey-messages-provider'
+import type { JourneyMessagesProvider } from './journey-messages-provider'
+import { smallPipelineYaml } from './journey-pipeline-yaml'
+import { pipelineRead } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
 const state = newJourneyState()
@@ -56,9 +58,9 @@ function scriptRename(provider: JourneyMessagesProvider, scenario: string, name:
       return { tool: 'quirky_pipeline_get', input: { id: PIPELINE } }
     }
     if (toolResults.length === 1) {
-      const read = findInToolResult(toolResults[0] ?? '', ['rawYaml', 'revision'])
-      if (typeof read?.rawYaml !== 'string' || typeof read.revision !== 'string') {
-        return { text: 'JOURNEY_NO_PIPELINE_READ' }
+      const read = pipelineRead(toolResults[0] ?? '', PIPELINE)
+      if ('journey' in read) {
+        return { text: read.journey }
       }
       return {
         tool: 'quirky_pipeline_edit_propose',
@@ -91,7 +93,7 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
       provider.scriptToolCall('create', 'quirky_pipeline_create_propose', {
         id: PIPELINE,
         name: 'Approvals',
-        starter: 'bug-fix'
+        rawYaml: smallPipelineYaml(PIPELINE, 'Approvals')
       })
       await sayToAvatar(page, provider, 'create', 'Add an approvals pipeline.', 1)
       const hold = await holdOnPhone(phone, PIPELINE)

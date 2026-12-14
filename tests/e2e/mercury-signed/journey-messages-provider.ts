@@ -48,6 +48,7 @@ export class JourneyMessagesProvider {
   readonly requests: JourneyRequest[] = []
   /** Anything the provider refused or could not script; a passing journey leaves this empty. */
   readonly problems: string[] = []
+  private readonly onProblem: (() => void)[] = []
   private readonly scripts = new Map<string, JourneyScript>()
   private server: Server | null = null
   port = 0
@@ -80,6 +81,28 @@ export class JourneyMessagesProvider {
     )
   }
 
+  /** `work`, unless the provider meets a problem first: then it fails at once, naming only the
+   *  problem, rather than when `work` gives up waiting. */
+  async unlessProblem<T>(work: Promise<T>): Promise<T> {
+    let fail = (): void => {}
+    const problem = new Promise<never>((_resolve, reject) => {
+      fail = () => reject(new Error(`the provider couldn't go on: ${this.problems.join('; ')}`))
+    })
+    if (this.problems.length > 0) {
+      fail()
+    } else {
+      this.onProblem.push(fail)
+    }
+    try {
+      return await Promise.race([work, problem])
+    } finally {
+      const at = this.onProblem.indexOf(fail)
+      if (at !== -1) {
+        this.onProblem.splice(at, 1)
+      }
+    }
+  }
+
   forScenario(scenario: string): JourneyRequest[] {
     return this.requests.filter((request) => request.scenario === scenario)
   }
@@ -95,7 +118,7 @@ export class JourneyMessagesProvider {
     request.on('data', (chunk: string) => (body += chunk))
     request.on('end', () => {
       if (request.method !== 'POST' || request.url !== '/v1/messages') {
-        this.problems.push(`unexpected ${request.method ?? '?'} ${request.url ?? '?'}`)
+        this.raise(`unexpected ${request.method ?? '?'} ${request.url ?? '?'}`)
         return error(response, 404, 'not_found_error', 'Only POST /v1/messages is served.')
       }
       const apiKey = String(request.headers['x-api-key'] ?? '')
@@ -115,11 +138,18 @@ export class JourneyMessagesProvider {
       }
       this.requests.push(entry)
       if (apiKey !== MERCURY_JOURNEY_FIXTURE_KEY) {
-        this.problems.push('a request carried a key that is not the journey fixture')
+        this.raise('a request carried a key that is not the journey fixture')
         return error(response, 401, 'authentication_error', 'invalid x-api-key')
       }
       this.reply(entry, response)
     })
+  }
+
+  private raise(problem: string): void {
+    this.problems.push(problem)
+    for (const fail of this.onProblem.splice(0)) {
+      fail()
+    }
   }
 
   private reply(entry: JourneyRequest, response: ServerResponse): void {
@@ -130,14 +160,14 @@ export class JourneyMessagesProvider {
     }
     if ('tool' in reply) {
       const offered = resolveTool(entry.tools, reply.tool)
-      if (offered === null) {
-        this.problems.push(
-          `${entry.scenario ?? 'an unscripted turn'} wanted ${reply.tool}, not offered`
-        )
-        reply = { text: `JOURNEY_TOOL_NOT_OFFERED ${reply.tool}` }
-      } else {
-        reply = { tool: offered, input: reply.input }
-      }
+      reply =
+        offered === null
+          ? { text: `JOURNEY_TOOL_NOT_OFFERED ${reply.tool}` }
+          : { tool: offered, input: reply.input }
+    }
+    // a script answers JOURNEY_<code> only when it can't go on; the code names why, never the payload
+    if ('text' in reply && reply.text.startsWith('JOURNEY_')) {
+      this.raise(`${entry.scenario ?? 'an unscripted turn'}: ${reply.text}`)
     }
     const id = `msg_journey_${this.requests.length}`
     const block =
@@ -292,53 +322,4 @@ function parseObject(
 function error(response: ServerResponse, status: number, type: string, message: string): void {
   response.writeHead(status, { 'content-type': 'application/json' })
   response.end(JSON.stringify({ type: 'error', error: { type, message } }))
-}
-
-/**
- * The first object anywhere in a tool result that has every one of `keys`, looking through JSON
- * text nested in strings, since an MCP result arrives as text that may itself wrap JSON.
- */
-export function findInToolResult(
-  text: string,
-  keys: readonly string[]
-): Record<string, unknown> | null {
-  const visit = (value: unknown, depth: number): Record<string, unknown> | null => {
-    if (depth > 6) {
-      return null
-    }
-    if (typeof value === 'string') {
-      const trimmed = value.trim()
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-        try {
-          return visit(JSON.parse(trimmed), depth + 1)
-        } catch {
-          return null
-        }
-      }
-      return null
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        const found = visit(item, depth + 1)
-        if (found !== null) {
-          return found
-        }
-      }
-      return null
-    }
-    if (typeof value === 'object' && value !== null) {
-      const record = Object.fromEntries(Object.entries(value))
-      if (keys.every((key) => key in record)) {
-        return record
-      }
-      for (const item of Object.values(record)) {
-        const found = visit(item, depth + 1)
-        if (found !== null) {
-          return found
-        }
-      }
-    }
-    return null
-  }
-  return visit(text, 0)
 }

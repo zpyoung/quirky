@@ -269,18 +269,21 @@ export async function sayToAvatar(
         for (const button of await allow.all()) {
           await button.click().catch(() => {})
         }
+        if (provider.problems.length > 0) {
+          return 'stopped'
+        }
         const sent = provider.forScenario(scenario).slice(before)
         const answered = sent.some((request) => request.toolResults.length >= tools)
-        return (
-          answered &&
+        return answered &&
           !(await chatStopButton(chat)
             .isVisible()
             .catch(() => false))
-        )
+          ? 'finished'
+          : 'running'
       },
       { timeout: 180_000, message: `the avatar never finished the ${scenario} turn` }
     )
-    .toBe(true)
+    .not.toBe('running')
   expect(provider.problems, `the provider refused or couldn't script ${scenario}`).toEqual([])
   return provider.forScenario(scenario).slice(before)
 }
@@ -319,17 +322,20 @@ export async function sayToBot(
         for (const button of await allow.all()) {
           await button.click().catch(() => {})
         }
+        if (provider.problems.length > 0) {
+          return 'stopped'
+        }
         const answered = sent().some((request) => request.toolResults.length >= tools)
-        return (
-          answered &&
+        return answered &&
           !(await chatStopButton(chat)
             .isVisible()
             .catch(() => false))
-        )
+          ? 'finished'
+          : 'running'
       },
       { timeout: 300_000, message: `${name} never finished the turn you sent` }
     )
-    .toBe(true)
+    .not.toBe('running')
   expect(provider.problems, `the provider refused or couldn't script ${scenario}`).toEqual([])
   return sent()
 }
@@ -436,19 +442,29 @@ export async function pipelineYaml(page: Page, id: string): Promise<string | nul
   return typeof raw === 'string' ? raw : null
 }
 
-/** The bot named `name`, as the bots list reports it. */
-export async function botNamed(page: Page, name: string): Promise<string> {
+/** Each bot `bots.list` names, read from the summary's own `bot`: its id and name. */
+export async function botsListed(page: Page): Promise<{ id: string; name: string }[]> {
   const listed = await call(page, 'bots.list', {})
-  const bots = typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'bots') : null
-  const match = Array.isArray(bots)
-    ? bots.find(
-        (bot: unknown) =>
-          typeof bot === 'object' && bot !== null && Reflect.get(bot, 'name') === name
-      )
-    : undefined
-  const id = typeof match === 'object' && match !== null ? Reflect.get(match, 'id') : null
-  expect(typeof id, `no bot named ${name}`).toBe('string')
-  return String(id)
+  const rows = typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'bots') : null
+  if (!Array.isArray(rows)) {
+    throw new Error('bots.list answered without a bots list')
+  }
+  return rows.map((row: unknown) => {
+    const bot = typeof row === 'object' && row !== null ? Reflect.get(row, 'bot') : null
+    const id = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'id') : null
+    const name = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'name') : null
+    if (typeof id !== 'string' || typeof name !== 'string') {
+      throw new Error('bots.list answered a row without its bot id and name')
+    }
+    return { id, name }
+  })
+}
+
+/** The one bot named `name`, as the bots list reports it. */
+export async function botNamed(page: Page, name: string): Promise<string> {
+  const named = (await botsListed(page)).filter((bot) => bot.name === name)
+  expect(named, `exactly one bot named ${name}`).toHaveLength(1)
+  return named[0].id
 }
 
 /** Opens a bot's settings from its row in the sidebar's bots section. */

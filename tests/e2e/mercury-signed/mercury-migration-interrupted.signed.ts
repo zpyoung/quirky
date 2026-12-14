@@ -88,9 +88,12 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       instructions: 'Wait for work.',
       channels: ['home']
     })
-    const bots = JSON.stringify(await call(quirkyPage, 'bots.list', {}))
-    const botId = /"id":"([^"]+)"/.exec(bots)?.[1] ?? ''
-    expect(botId).not.toBe('')
+    // bots.list answers summaries, each carrying its bot
+    const listed = z
+      .object({ bots: z.array(z.object({ bot: z.object({ id: z.string() }) })) })
+      .parse(await call(quirkyPage, 'bots.list', {}))
+    expect(listed.bots).toHaveLength(1)
+    const botId = listed.bots[0].bot.id
     for (const [target, apiKey] of [
       [{ role: 'avatar' }, KEYS.avatar],
       [{ role: 'bot', botId }, KEYS.bot]
