@@ -1,0 +1,198 @@
+// The Mercury avatar's first message takes the route every avatar start takes: the seed send, the
+// real structured host and the real Mercury supervisor adapter. Only the owner's chat and the
+// profile service are doubles, so a refusal anywhere between them shows here, not on a signed run.
+
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import { sendMercuryAvatarSeedTo } from '../avatar/avatar-mercury-seed'
+import {
+  bindDurableDispatchOrigins,
+  type DurableDispatchOrigins
+} from '../mercury/__fixtures__/durable-dispatch-origins'
+import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
+import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
+import { openTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
+import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
+import { createTestParams } from '../native-chat/agent-session-wire/structured-agent-session-create-test-fixture'
+import { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
+import { TrackedTestRecoveryCapsule } from '../native-chat/agent-session-wire/structured-agent-session-host-test-recovery-capsule'
+import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
+import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
+import { openTestAgentSessionRecordStore } from '../runtime/agent-session-record-store-test-harness'
+import { mercuryOriginProfile } from './mercury-supervisor-dispatch-spend'
+import {
+  MercurySupervisorAdapter,
+  type MercurySupervisorChat,
+  type MercurySupervisorProfiles
+} from './mercury-supervisor-adapter'
+import { MERCURY_SUPERVISOR_STRUCTURED_AGENT } from './mercury-supervisor-metadata'
+
+// the host journal is read only to map a queued card back to the id it was queued as
+vi.mock('../native-chat/agent-session-wire/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => ({
+    conversationJournal: async () => ({ submissions: () => [] })
+  })
+}))
+
+const AVATAR: MercuryProfileSlot = { quirkyProfileId: 'default', role: 'avatar' }
+const SEED = 'You are the avatar. Here is what Quirky is running now.'
+const RECORD: MercuryProfileRecord = {
+  engine: 'mercury',
+  model: 'claude-sonnet-5-5',
+  storeGeneration: 0,
+  paused: false,
+  archivedAt: null,
+  consent: null,
+  providerFault: null,
+  soulAppliedHash: null,
+  soulConflictHash: null,
+  credentialRef: '0'.repeat(32),
+  updatedAt: 1
+}
+const SPEND: MercurySubmissionSpend = {
+  authorize: () => ({ token: null }),
+  admitted: () => {},
+  close: () => {}
+}
+
+let root: string
+let origins: DurableDispatchOrigins
+let host: StructuredAgentSessionHost
+let recoveryCapsule: TrackedTestRecoveryCapsule
+let log: ReturnType<typeof recordingStructuredAgentSessionLogger>
+let chat: MercurySupervisorChat
+let profiles: MercurySupervisorProfiles
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'quirky-mercury-seed-route-'))
+  chat = {
+    subscribe: vi.fn(() => () => {}),
+    submit: vi.fn(async () => ({
+      state: 'admitted' as const,
+      submissionId: 'submission-1',
+      receipt: {
+        admissionId: 'turn-1',
+        status: 'queued' as const,
+        outcome: null,
+        executionGeneration: 1,
+        authorityEpoch: 1,
+        sequence: null,
+        resultText: null,
+        unknownExecution: false
+      }
+    })),
+    rows: vi.fn(() => []),
+    admissions: vi.fn(() => []),
+    openPrompts: vi.fn(() => []),
+    cancel: vi.fn(async () => {}),
+    flush: vi.fn(async () => {}),
+    respondToApproval: vi.fn(async () => {}),
+    answerClarification: vi.fn(async () => {})
+  }
+  profiles = {
+    readiness: vi.fn(() => ({ state: 'ready' as const })),
+    ref: vi.fn((slot: MercuryProfileSlot) => ({ executionHostId: 'host-scope', ...slot })),
+    record: vi.fn(() => RECORD),
+    openOwnerTurn: vi.fn(() => SPEND),
+    openUnattendedTurn: vi.fn(() => {
+      throw new MercuryProfileRefusedError({ state: 'trigger', reason: 'unattended-unmetered' })
+    })
+  }
+  origins = bindDurableDispatchOrigins(mercuryOriginProfile(profiles, AVATAR))
+  log = recordingStructuredAgentSessionLogger()
+  const adapter = new MercurySupervisorAdapter({
+    agent: MERCURY_SUPERVISOR_AGENT,
+    resolveSession: (sessionId) =>
+      sessionId === SESSION ? { slot: AVATAR, title: 'Avatar', tools: 'propose' } : null,
+    profiles: () => profiles,
+    sessions: () => ({
+      client: async () => ({
+        ownerPid: process.pid,
+        chat: async () => chat,
+        recordedAdmissions: async () => []
+      })
+    }),
+    readProcessStartTime: async () => 1_700_000_000_000,
+    logger: log.logger
+  })
+  recoveryCapsule = new TrackedTestRecoveryCapsule(root)
+  host = new StructuredAgentSessionHost({
+    agents: new StructuredAgentRegistry([
+      { definition: MERCURY_SUPERVISOR_STRUCTURED_AGENT, adapter }
+    ]),
+    logger: log.logger,
+    store: await openTestAgentSessionRecordStore(root),
+    adapter,
+    journalDatabase: openTestJournalHostDatabase(root),
+    recoveryCapsule,
+    claimKeyId: 'key-1',
+    mintSpawnToken: () => 'spawn-a',
+    now: () => Date.now()
+  })
+  const params = createTestParams(undefined, {
+    provider: MERCURY_SUPERVISOR_AGENT,
+    agent: MERCURY_SUPERVISOR_AGENT,
+    accountHome: { variable: 'QUIRKY_MERCURY_ROOT', path: join(root, 'mercury') },
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'avatar-home',
+      workspaceKind: 'folder'
+    }
+  })
+  params.envelope.clientOperationId = `${Date.now()}-${'a'.repeat(32)}`
+  const created = await host.create({ callerKey: 'avatar-launch' }, params, {})
+  if (!created.ok) {
+    throw new Error(`the avatar chat was not created: ${created.refusal.code}`)
+  }
+})
+
+afterEach(async () => {
+  await host.flushAllStreamedEvents()
+  await recoveryCapsule.settled()
+  origins.close()
+  await rm(root, { recursive: true, force: true })
+})
+
+it('hands your seed to the avatar profile as your turn, once', async () => {
+  await sendMercuryAvatarSeedTo(host, SESSION, SEED, { kind: 'owner' })
+
+  expect(chat.submit).toHaveBeenCalledTimes(1)
+  expect(chat.submit).toHaveBeenCalledWith(SEED, expect.objectContaining({ spend: SPEND }))
+  expect(profiles.openOwnerTurn).toHaveBeenCalledTimes(1)
+  expect(profiles.openUnattendedTurn).not.toHaveBeenCalled()
+})
+
+it('makes no billable call for a start nobody asked for without an unattended budget', async () => {
+  await expect(
+    sendMercuryAvatarSeedTo(host, SESSION, SEED, {
+      kind: 'unattended',
+      actor: 'avatar',
+      reason: 'restart',
+      assignmentId: null,
+      budgetRef: null
+    })
+  ).rejects.toThrow("The avatar's first message was not admitted (rejected:")
+
+  expect(chat.submit).not.toHaveBeenCalled()
+  // the log names the stable cause and none of the seed's words
+  const refusal = log.entries.find(
+    (entry) => entry.message === 'a Mercury chat message was not run'
+  )
+  expect(refusal?.fields).toMatchObject({ cause: 'profile-unattended-unmetered' })
+  expect(JSON.stringify(log.entries)).not.toContain(SEED)
+})
+
+it('refuses a seed nobody marked, before any owner call', async () => {
+  await expect(sendMercuryAvatarSeedTo(host, SESSION, SEED, undefined)).rejects.toThrow(
+    'not admitted'
+  )
+  expect(chat.submit).not.toHaveBeenCalled()
+  expect(
+    log.entries.find((entry) => entry.message === 'a Mercury chat message was not run')?.fields
+  ).toMatchObject({ cause: 'origin-unmarked' })
+})

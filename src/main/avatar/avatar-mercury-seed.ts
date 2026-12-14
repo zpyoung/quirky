@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import {
@@ -25,6 +26,16 @@ export async function sendMercuryAvatarSeed(
   if (!host) {
     throw new Error('The agent session host is not installed.')
   }
+  await sendMercuryAvatarSeedTo(host, sessionId, prompt, origin)
+}
+
+/** The seed's send into `host`, the route every Mercury avatar start takes. */
+export async function sendMercuryAvatarSeedTo(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  prompt: string,
+  origin: MercuryDispatchOrigin | undefined
+): Promise<void> {
   const operationId = mintAvatarOperationId(Date.now())
   const body = {
     kind: 'message' as const,

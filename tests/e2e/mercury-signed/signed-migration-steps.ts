@@ -1,9 +1,26 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { Page, TestInfo } from '@stablyai/playwright-test'
+import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import { expect } from '../helpers/quirky-app'
 
-export async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+/**
+ * Saves a screenshot of the page as `name`. With `shown`, the element the screenshot claims to
+ * show is centred and must be visible in the viewport, with animations off, before it is taken.
+ */
+export async function capture(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  shown?: Locator
+): Promise<void> {
+  if (shown) {
+    await page.addStyleTag({
+      content: '*, *::before, *::after { animation: none !important; transition: none !important; }'
+    })
+    await shown.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await expect(shown).toBeVisible()
+    await expect(shown).toBeInViewport()
+  }
   const cdp = await page.context().newCDPSession(page)
   try {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })

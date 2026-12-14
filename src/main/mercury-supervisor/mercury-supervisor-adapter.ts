@@ -49,7 +49,10 @@ import {
   mercuryPromptRequestKey,
   mercuryTimelineEvents
 } from './mercury-supervisor-timeline'
-import { openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
+import {
+  openMercuryDispatchSpend,
+  type MercuryDispatchRefusal
+} from './mercury-supervisor-dispatch-spend'
 import { mercuryRunText } from '../mercury/mercury-dispatch-origins'
 
 const AGENT_NAME = 'Mercury'
@@ -231,19 +234,41 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     return { reportedOptions: model ? { model } : {} }
   }
 
+  /** A message Mercury won't run: the chat shows `reason`, the log only the stable `cause`. */
+  private refuse(
+    sessionId: string,
+    reason: string,
+    cause: MercuryDispatchRefusal
+  ): AgentSessionDispatchOutcome {
+    this.deps.logger.warn('a Mercury chat message was not run', {
+      scope: 'mercury-supervisor',
+      sessionId,
+      cause
+    })
+    return rejected(reason)
+  }
+
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
     const live = this.live(input.sessionId)
     const text = mercuryRunText(input.body)
     if (text === null) {
-      return rejected('Mercury chats take text only.')
+      return this.refuse(input.sessionId, 'Mercury chats take text only.', 'not-text')
     }
     const profiles = this.deps.profiles()
     if (!profiles) {
-      return rejected(mercuryBlockText('runtime-unavailable'))
+      return this.refuse(
+        input.sessionId,
+        mercuryBlockText('runtime-unavailable'),
+        'runtime-unavailable'
+      )
     }
     const submissionId = mercurySubmissionIdFor(input.clientMessageId)
     if (this.heldElsewhere(live, submissionId)) {
-      return rejected('That message already went to another chat on this profile.')
+      return this.refuse(
+        input.sessionId,
+        'That message already went to another chat on this profile.',
+        'held-elsewhere'
+      )
     }
     const opened = await openMercuryDispatchSpend(
       profiles,
@@ -253,7 +278,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       input.body
     )
     if (!opened.ok) {
-      return rejected(opened.reason)
+      return this.refuse(input.sessionId, opened.reason, opened.cause)
     }
     const { spend, release } = opened
     const closeWindow = (): void => spend.close()
@@ -272,7 +297,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (outcome.state === 'rejected') {
         closeWindow()
         release()
-        return rejected(outcome.reason)
+        return this.refuse(input.sessionId, outcome.reason, 'owner-rejected')
       }
       if (outcome.state === 'unconfirmed') {
         // the owner may still run what it was sent, so its window stays open until the chat closes
@@ -297,7 +322,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     } catch (error) {
       // the mark stays taken: Mercury may have run what it was sent, so it is never sent twice
       closeWindow()
-      return rejected(error instanceof Error ? error.message : String(error))
+      return this.refuse(
+        input.sessionId,
+        error instanceof Error ? error.message : String(error),
+        'owner-failed'
+      )
     } finally {
       submitted?.()
       live.admitting -= 1

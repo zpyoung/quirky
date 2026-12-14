@@ -63,8 +63,10 @@ async function relaunch(): Promise<{ app: ElectronApplication; page: Page }> {
 async function diagnostics(page: Page): Promise<z.infer<typeof Diagnostics>> {
   const migration = page.getByTestId('mercury-migration')
   await migration.getByRole('button', { name: 'Show diagnostics' }).click()
-  const text = (await page.getByTestId('mercury-migration-diagnostics').textContent()) ?? ''
+  const report = page.getByTestId('mercury-migration-diagnostics')
+  const text = (await report.textContent()) ?? ''
   await page.keyboard.press('Escape')
+  await expect(report).toHaveCount(0)
   return Diagnostics.parse(JSON.parse(text))
 }
 
@@ -104,7 +106,12 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
     await migration.getByRole('button', { name: 'Review move…' }).click()
     const review = quirkyPage.getByRole('dialog', { name: 'Move the avatar and bots to Mercury?' })
     await expect(review.getByRole('button', { name: 'Move 2 to Mercury' })).toBeEnabled()
-    await capture(quirkyPage, testInfo, 'mercury-signed-interrupted-review')
+    await capture(
+      quirkyPage,
+      testInfo,
+      'mercury-signed-interrupted-review',
+      review.getByTestId('mercury-migration-plan')
+    )
 
     // the second profile's turn in the run starts only after the first moved and was journaled
     const { stopped } = await armMainProcessStop(
@@ -147,7 +154,7 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       await expect(reopened.getByTestId('mercury-migration-state')).toContainText(
         '1 of 2 run on Mercury.'
       )
-      await capture(page, testInfo, 'mercury-signed-interrupted-found')
+      await capture(page, testInfo, 'mercury-signed-interrupted-found', interrupted)
       const found = await diagnostics(page)
       expect(found.runs[0]).toMatchObject({
         phase: 'interrupted',
@@ -163,7 +170,12 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
       await reopened.getByRole('button', { name: 'Continue migration…' }).click()
       const resume = page.getByRole('dialog', { name: 'Move the avatar and bots to Mercury?' })
       await expect(resume.getByTestId('mercury-migration-plan')).toContainText('Already on Mercury')
-      await capture(page, testInfo, 'mercury-signed-interrupted-continue')
+      await capture(
+        page,
+        testInfo,
+        'mercury-signed-interrupted-continue',
+        resume.getByTestId('mercury-migration-plan')
+      )
       await resume.getByRole('button', { name: 'Move 1 to Mercury' }).click()
       await expect(reopened.getByTestId('mercury-migration-state')).toContainText(
         'The avatar and bots run on Mercury.',
@@ -186,10 +198,21 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
           { role: 'bot', result: 'pending' }
         ]
       })
-      await capture(page, testInfo, 'mercury-signed-interrupted-continued')
+      await capture(
+        page,
+        testInfo,
+        'mercury-signed-interrupted-continued',
+        reopened.getByTestId('mercury-migration-state')
+      )
 
       // moving back restores Claude for both, with each stop confirmed
       await rollBack(page)
+      await capture(
+        page,
+        testInfo,
+        'mercury-signed-interrupted-rolled-back',
+        reopened.getByTestId('mercury-migration-state')
+      )
       const back = await diagnostics(page)
       expect(back.runs[0]).toMatchObject({
         phase: 'done',
@@ -199,7 +222,6 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
           { role: 'bot', from: 'mercury', to: 'claude', result: 'moved', stopConfirmed: true }
         ]
       })
-      await capture(page, testInfo, 'mercury-signed-interrupted-rolled-back')
     } finally {
       await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: profile.userDataDir })
     }

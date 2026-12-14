@@ -277,6 +277,8 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
         ...(headful ? { QUIRKY_E2E_HEADFUL: '1' } : { QUIRKY_E2E_HEADLESS: '1' })
       }
     })
+    // kept from launch: a test may kill the app, after which Playwright drops its own handle
+    const appProcess = app.process()
     forwardElectronProcessLogs(app, testInfo)
     try {
       const resolvedHome = await retryTransientMainEvaluate(() =>
@@ -284,14 +286,20 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
       )
       assertElectronResolvedIsolatedHome(resolvedHome, homeIsolation)
     } catch (error) {
-      await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+      await closeElectronAppForE2E(app, {
+        cleanupDaemonsForUserDataDir: userDataDir,
+        process: appProcess
+      })
       await removeUserDataDirAfterShutdown(userDataDir)
       throw error
     }
     await provideFixture(app)
     // Why: the Playwright close promise can settle before all Electron and PTY
     // descendants are gone in CI; worker teardown then hangs on open handles.
-    await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
+    await closeElectronAppForE2E(app, {
+      cleanupDaemonsForUserDataDir: userDataDir,
+      process: appProcess
+    })
     await removeUserDataDirAfterShutdown(userDataDir)
   },
 

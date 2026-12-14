@@ -49,10 +49,16 @@ async function migrateAndRollBack(
   await expect(profile.getByTestId('mercury-profile-readiness')).toContainText('Ready', {
     timeout: 30_000
   })
-  await capture(page, testInfo, `mercury-signed-${scenario}-avatar-ready`)
+  await capture(
+    page,
+    testInfo,
+    `mercury-signed-${scenario}-avatar-ready`,
+    profile.getByTestId('mercury-profile-readiness')
+  )
 
   await rollBack(page)
-  await capture(page, testInfo, `mercury-signed-${scenario}-rolled-back`)
+  const state = migration.getByTestId('mercury-migration-state')
+  await capture(page, testInfo, `mercury-signed-${scenario}-rolled-back`, state)
 
   await migration.getByRole('button', { name: 'Review move…' }).click()
   const review = page.getByRole('dialog', { name: 'Move the avatar and bots to Mercury?' })
@@ -62,7 +68,7 @@ async function migrateAndRollBack(
   for (const { name } of keptBots) {
     await expect(plan).toContainText(name)
   }
-  await capture(page, testInfo, `mercury-signed-${scenario}-review`)
+  await capture(page, testInfo, `mercury-signed-${scenario}-review`, plan)
   await review.getByRole('button', { name: 'Move 1 to Mercury' }).click()
   // only the avatar moves; a kept bot stays on Claude, so the move is partial
   await expect(migration.getByTestId('mercury-migration-state')).toContainText(
@@ -72,7 +78,7 @@ async function migrateAndRollBack(
     { timeout: 60_000 }
   )
   await expect(engine).toContainText('Mercury')
-  await capture(page, testInfo, `mercury-signed-${scenario}-migrated`)
+  await capture(page, testInfo, `mercury-signed-${scenario}-migrated`, state)
 
   const parsed = await diagnostics(page)
   expect(parsed).toMatchObject({
@@ -101,7 +107,7 @@ async function migrateAndRollBack(
   expect(JSON.stringify(parsed)).not.toContain(FAKE_KEY)
 
   await rollBack(page)
-  await capture(page, testInfo, `mercury-signed-${scenario}-rolled-back-again`)
+  await capture(page, testInfo, `mercury-signed-${scenario}-rolled-back-again`, state)
 }
 
 /** The id of the bot named `name` anywhere in a bots listing, or null. */
@@ -138,6 +144,7 @@ async function diagnostics(page: Page): Promise<unknown> {
     (await page.getByTestId('mercury-migration-diagnostics').textContent()) ?? ''
   )
   await page.keyboard.press('Escape')
+  await expect(page.getByTestId('mercury-migration-diagnostics')).toHaveCount(0)
   return parsed
 }
 
@@ -228,7 +235,12 @@ test.describe('Mercury migration on the signed packaged app', () => {
         'The avatar and bots run on Mercury.',
         { timeout: 60_000 }
       )
-      await capture(quirkyPage, testInfo, 'mercury-signed-upgrade-bot-migrated')
+      await capture(
+        quirkyPage,
+        testInfo,
+        'mercury-signed-upgrade-bot-migrated',
+        migration.getByTestId('mercury-migration-state')
+      )
       const both = await diagnostics(quirkyPage)
       expect(latestRun(both)).toMatchObject({
         direction: 'to-mercury',
@@ -259,7 +271,12 @@ test.describe('Mercury migration on the signed packaged app', () => {
           }
         ]
       })
-      await capture(quirkyPage, testInfo, 'mercury-signed-upgrade-bot-rolled-back')
+      await capture(
+        quirkyPage,
+        testInfo,
+        'mercury-signed-upgrade-bot-rolled-back',
+        migration.getByTestId('mercury-migration-state')
+      )
       expect(botIdNamed(await call(quirkyPage, 'bots.list', {}), EARLIER_BOT.name)).toBe(kept.id)
     })
   })
