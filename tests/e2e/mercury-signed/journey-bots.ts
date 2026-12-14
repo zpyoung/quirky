@@ -6,6 +6,7 @@
 
 import type { JourneyMessagesProvider, JourneyReply } from './journey-messages-provider'
 import { CHECKS_REPORT_TITLE, PR6, REQUIRED_JOBS, RESULT_SUMMARY } from './journey-pr6-evidence'
+import { toolAnswer } from './journey-tool-result'
 
 /** The host tools the bots call, as the Mercury bridge exposes them to a bot profile. */
 export const BOT_TOOLS = {
@@ -96,6 +97,13 @@ export type ShepherdJourneyIds = {
 export const WRONG_HEAD = '0'.repeat(40)
 
 const say = (text: string): JourneyReply => ({ text })
+
+/** Stops the journey at once when a worktree read showed no head, naming only the read's code. */
+function noHead(text: string | undefined): JourneyReply {
+  const answer = toolAnswer(text ?? '')
+  return say(`JOURNEY_NO_WORKTREE_HEAD ${answer.ok ? 'no-head-or-path' : answer.code}`)
+}
+
 const callTool = (tool: string, input: unknown): JourneyReply => ({ tool, input })
 const quoted = (results: string[]): string => `TOOL_RESULT ${results.at(-1) ?? ''}`
 
@@ -175,7 +183,7 @@ function implementerTurn(ids: ShepherdJourneyIds, typed: string, results: string
     return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
   if (head === null) {
-    return say(`The host reported no head for the checkout. ${quoted(results)}`)
+    return noHead(results[1])
   }
   if (results.length === 2) {
     return callTool(BOT_TOOLS.evidence, {
@@ -239,7 +247,11 @@ function reviewerTurn(ids: ShepherdJourneyIds, typed: string, results: string[])
   if (results.length === 1) {
     return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
-  const verdict = worktreeHead(results[1]) === head ? 'pass' : 'fail'
+  const read = worktreeHead(results[1])
+  if (read === null) {
+    return noHead(results[1])
+  }
+  const verdict = read === head ? 'pass' : 'fail'
   const review = (commitSha: string) => ({
     assignmentId: subjectId,
     fromAssignmentId: assignmentId,
@@ -347,7 +359,11 @@ function shepherdWake(
   if (results.length === 1) {
     return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
-  const verdict = worktreeHead(results[1]) === head ? 'pass' : 'fail'
+  const read = worktreeHead(results[1])
+  if (read === null) {
+    return noHead(results[1])
+  }
+  const verdict = read === head ? 'pass' : 'fail'
   switch (results.length) {
     case 2:
       return callTool(BOT_TOOLS.evidence, {
@@ -404,7 +420,11 @@ function shepherdReport(
   if (results.length === 1) {
     return callTool(BOT_TOOLS.worktree, { args: { worktree: `id:${ids.checkoutWorktreeId}` } })
   }
-  if (report.head !== head || worktreeHead(results[1]) !== head) {
+  const read = worktreeHead(results[1])
+  if (read === null) {
+    return noHead(results[1])
+  }
+  if (report.head !== head || read !== head) {
     return say(`The report is for ${report.head}, not the delivered ${head}; nothing recorded.`)
   }
   const verdict = reportVerdict(report)

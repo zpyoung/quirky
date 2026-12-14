@@ -6,6 +6,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { MERCURY_JOURNEY_FIXTURE_KEY } from '../../../src/main/mercury/mercury-journey-provider'
+import { toolAnswer } from './journey-tool-result'
 
 export type JourneyRequest = {
   apiKey: string
@@ -130,9 +131,7 @@ export class JourneyMessagesProvider {
         model: typeof parsed.model === 'string' ? parsed.model : null,
         stream: parsed.stream === true,
         scenario:
-          lastMarker(turn.typed) ??
-          lastMarker(blockText(parsed.system)) ??
-          soulMarker(messages),
+          lastMarker(turn.typed) ?? lastMarker(blockText(parsed.system)) ?? soulMarker(messages),
         typed: turn.typed,
         tools: toolNames(parsed.tools),
         toolResults: turn.toolResults,
@@ -140,6 +139,11 @@ export class JourneyMessagesProvider {
         at: Date.now()
       }
       this.requests.push(entry)
+      // one tool per scripted reply: only the newest result is new, and none may be tool_failed
+      const newest = turn.toolResults.at(-1)
+      if (newest !== undefined && toolAnswer(newest).code === 'refused:tool_failed') {
+        this.raise(`${entry.scenario ?? 'an unscripted turn'}: a host tool failed outright`)
+      }
       if (apiKey !== MERCURY_JOURNEY_FIXTURE_KEY) {
         this.raise('a request carried a key that is not the journey fixture')
         return error(response, 401, 'authentication_error', 'invalid x-api-key')
