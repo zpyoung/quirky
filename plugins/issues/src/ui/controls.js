@@ -74,6 +74,27 @@ export function form(save, ...content) {
   })
   return editor
 }
+export function pageControls(previous, cursor, refresh) {
+  const controls = group('actions')
+  if (previous.length) {
+    controls.append(
+      button('Newer', () => {
+        previous.pop()
+        refresh()
+      })
+    )
+  }
+  if (cursor) {
+    controls.append(
+      button('Older', () => {
+        previous.push(cursor)
+        refresh()
+      })
+    )
+  }
+  return controls
+}
+
 export const statuses = ['triage', 'backlog', 'todo', 'in_progress', 'done', 'canceled']
 export const priorities = ['none', 'low', 'medium', 'high', 'urgent']
 export const kinds = ['bug', 'task', 'test_gap', 'idea']

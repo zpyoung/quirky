@@ -33,7 +33,11 @@ const definitions: [string, string, z.ZodObject][] = [
   ['views', 'List saved filters.', p.IssueViewListInputSchema],
   ['view.save', 'Create or revise a saved filter.', p.IssueViewSaveInputSchema],
   ['view.delete', 'Delete a saved filter.', p.IssueViewDeleteInputSchema],
-  ['decisions', 'List decisions in this project.', p.DecisionListInputSchema],
+  [
+    'decisions',
+    'Page through decision summaries. Pass the returned cursor for older records.',
+    p.DecisionListInputSchema
+  ],
   ['decision.show', 'Inspect a decision by ID.', p.DecisionGetInputSchema],
   ['decision.create', 'Record a decision and its context.', p.DecisionCreateInputSchema],
   ['decision.update', 'Revise or supersede a decision.', p.DecisionUpdateInputSchema],

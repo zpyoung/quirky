@@ -235,7 +235,11 @@ export type IssueViewSaveInput = z.infer<typeof IssueViewSaveInputSchema>
 export const IssueViewDeleteInputSchema = z.object({ id: z.string().min(1) })
 export type IssueViewDeleteInput = z.infer<typeof IssueViewDeleteInputSchema>
 
-export const DecisionListInputSchema = z.object({ target: IssueTargetSchema })
+export const DecisionListInputSchema = z.object({
+  target: IssueTargetSchema,
+  limit: z.number().int().min(1).max(100).optional(),
+  cursor: z.strictObject({ number: z.number().int().positive(), key: z.string().min(1) }).optional()
+})
 export type DecisionListInput = z.infer<typeof DecisionListInputSchema>
 
 export const DecisionGetInputSchema = z.object({

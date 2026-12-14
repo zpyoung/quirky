@@ -6,13 +6,15 @@ import { loadIssuesForProjects, readText } from './issues-row-mapping'
 export const DEFAULT_LIST_LIMIT = 500
 
 /** Uids of issues an open `blocks` relation still holds back. */
-function blockedIssueUids(db: DatabaseSync): Set<string> {
+function blockedIssueUids(db: DatabaseSync, projectKeys: string[]): Set<string> {
   const rows = db
     .prepare(
       `SELECT DISTINCT r.to_uid AS uid FROM relations r JOIN issues b ON b.uid = r.from_uid
-       WHERE r.kind = 'blocks' AND b.status NOT IN ('done', 'canceled')`
+       JOIN issues target ON target.uid = r.to_uid AND target.project_key = b.project_key
+       WHERE b.project_key IN (SELECT value FROM json_each(?))
+         AND r.kind = 'blocks' AND b.status NOT IN ('done', 'canceled')`
     )
-    .all()
+    .all(JSON.stringify(projectKeys))
   return new Set(rows.map((row) => readText(row, 'uid')))
 }
 
@@ -46,7 +48,7 @@ export function listIssues(
   query: IssueListQuery,
   projectKeys: string[]
 ): IssueRecord[] {
-  const blocked = query.readyOnly ? blockedIssueUids(db) : null
+  const blocked = query.readyOnly ? blockedIssueUids(db, projectKeys) : null
   const labelFilter = query.label?.map((label) => label.trim().toLowerCase())
   const matching = loadIssuesForProjects(db, projectKeys, query.status).filter((issue) => {
     if (query.kind && !query.kind.includes(issue.kind)) {

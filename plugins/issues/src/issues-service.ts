@@ -1,6 +1,7 @@
 import { IssuesError } from './issues-error'
 import type {
   DecisionCreateInput,
+  DecisionListInput,
   DecisionUpdateInput,
   IssueClaimInput,
   IssueCommentInput,
@@ -24,7 +25,6 @@ import type {
 import type {
   DecisionDetail,
   DecisionMutationResult,
-  DecisionRecord,
   IssueActor,
   IssueClaimResult,
   IssueCreateResult,
@@ -370,9 +370,9 @@ export class IssuesService {
     })
   }
 
-  async listDecisions(q: { target: IssueTarget }): Promise<DecisionRecord[]> {
+  async listDecisions(q: DecisionListInput) {
     const keys = await this.resolveProjectKeys(q.target)
-    return loadDecisionsForProjects(this.readDb(), keys)
+    return loadDecisionsForProjects(this.readDb(), keys, q)
   }
 
   async getDecision(ref: IssueRef): Promise<DecisionDetail> {

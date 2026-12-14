@@ -41,6 +41,8 @@ Do not take another issue until the current one is resolved or explicitly handed
 
 ## Decisions and automation
 
+Use decisions to page through summaries. Pass the returned cursor unchanged in the next call
+until it is null. Read the full record and its activity with decision_show using {"id":"QRK-D1"}.
 Record a proposal with decision_create using title, context, decision, consequences and
 relatedIssueIds. To supersede a decision, create its successor first, then call decision_update
 on the earlier ID with ifRevision, status "superseded" and supersededBy set to the new ID.

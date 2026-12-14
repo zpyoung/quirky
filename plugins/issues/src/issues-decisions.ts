@@ -4,7 +4,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { SqliteRow } from './issue-store'
 import { IssuesError } from './issues-error'
 import { formatDecisionId, formatIssueId } from './issue-ids'
-import type { DecisionCreateInput, DecisionUpdateInput } from './issues-params'
+import type { DecisionCreateInput, DecisionListInput, DecisionUpdateInput } from './issues-params'
 import {
   DECISION_STATUSES,
   type DecisionRecord,
@@ -18,100 +18,93 @@ import { takeDecisionNumber } from './issues-projects'
 import {
   parseActor,
   parseStringArray,
-  prefixesByProjectKey,
   readNumber,
   readText,
   readTextOrNull
 } from './issues-row-mapping'
 
-export const DECISION_COLUMNS = `uid, project_key, number, title, status, superseded_by_uid, context, decision,
-  consequences, related_issue_uids_json, filed_by_json, revision, created_at, updated_at`
-
 const DecisionStatusSchema = z.enum(DECISION_STATUSES)
+const summaryColumns = `d.uid, d.project_key, d.number, d.title, d.status, d.revision,
+  p.prefix, successor.number AS successor_number`
+const sources = `FROM decisions d JOIN projects p ON p.project_key = d.project_key
+  LEFT JOIN decisions successor ON successor.uid = d.superseded_by_uid
+    AND successor.project_key = d.project_key`
 
-export function hydrateDecisions(db: DatabaseSync, rows: SqliteRow[]): DecisionRecord[] {
-  if (rows.length === 0) {
-    return []
+function summary(row: SqliteRow) {
+  const prefix = readText(row, 'prefix')
+  const number = readNumber(row, 'number')
+  return {
+    uid: readText(row, 'uid'),
+    projectKey: readText(row, 'project_key'),
+    number,
+    id: formatDecisionId(prefix, number),
+    title: readText(row, 'title'),
+    status: DecisionStatusSchema.parse(readText(row, 'status')),
+    supersededBy:
+      row.successor_number === null
+        ? null
+        : formatDecisionId(prefix, readNumber(row, 'successor_number')),
+    revision: readNumber(row, 'revision')
   }
-  const prefixes = prefixesByProjectKey(db)
-  const uidList = JSON.stringify(rows.map((row) => readText(row, 'uid')))
-  const aliases = new Map<string, string[]>()
-  for (const row of db
-    .prepare(
-      'SELECT subject_uid, alias FROM aliases WHERE subject_uid IN (SELECT value FROM json_each(?)) ORDER BY rowid'
-    )
-    .all(uidList)) {
-    const uid = readText(row, 'subject_uid')
-    aliases.set(uid, [...(aliases.get(uid) ?? []), readText(row, 'alias')])
-  }
-  const issueNumbers = new Map<string, number>()
-  for (const row of db.prepare('SELECT uid, number FROM issues').all()) {
-    issueNumbers.set(readText(row, 'uid'), readNumber(row, 'number'))
-  }
-  const decisionNumbers = new Map<string, number>()
-  for (const row of db.prepare('SELECT uid, number FROM decisions').all()) {
-    decisionNumbers.set(readText(row, 'uid'), readNumber(row, 'number'))
-  }
-  return rows.map((row) => {
-    const projectKey = readText(row, 'project_key')
-    const prefix = prefixes.get(projectKey) ?? ''
-    const id = formatDecisionId(prefix, readNumber(row, 'number'))
-    const supersededUid = readTextOrNull(row, 'superseded_by_uid')
-    const supersededNumber = supersededUid ? decisionNumbers.get(supersededUid) : undefined
-    const relatedIssueIds = parseStringArray(readText(row, 'related_issue_uids_json')).flatMap(
-      (uid) => {
-        const number = issueNumbers.get(uid)
-        return number === undefined ? [] : [formatIssueId(prefix, number)]
-      }
-    )
-    return {
-      uid: readText(row, 'uid'),
-      id,
-      projectKey,
-      number: readNumber(row, 'number'),
-      title: readText(row, 'title'),
-      status: DecisionStatusSchema.parse(readText(row, 'status')),
-      supersededBy:
-        supersededNumber === undefined ? null : formatDecisionId(prefix, supersededNumber),
-      context: readText(row, 'context'),
-      decision: readText(row, 'decision'),
-      consequences: readText(row, 'consequences'),
-      relatedIssueIds,
-      filedBy: parseActor(readText(row, 'filed_by_json')),
-      aliases: (aliases.get(readText(row, 'uid')) ?? []).filter(
-        (alias) => alias.toLowerCase() !== id.toLowerCase()
-      ),
-      revision: readNumber(row, 'revision'),
-      createdAt: readNumber(row, 'created_at'),
-      updatedAt: readNumber(row, 'updated_at')
-    }
-  })
-}
-
-export function loadDecision(db: DatabaseSync, uid: string): DecisionRecord | undefined {
-  const rows = db.prepare(`SELECT ${DECISION_COLUMNS} FROM decisions WHERE uid = ?`).all(uid)
-  return hydrateDecisions(db, rows)[0]
 }
 
 export function requireDecision(db: DatabaseSync, uid: string): DecisionRecord {
-  const decision = loadDecision(db, uid)
-  if (!decision) {
+  const row = db
+    .prepare(
+      `SELECT ${summaryColumns}, d.context, d.decision, d.consequences, d.related_issue_uids_json,
+       d.filed_by_json, d.created_at, d.updated_at ${sources} WHERE d.uid = ?`
+    )
+    .get(uid)
+  if (!row) {
     throw new Error(`Decision ${uid} vanished inside its transaction`)
   }
-  return decision
+  const item = summary(row)
+  const prefix = readText(row, 'prefix')
+  const relatedIssueIds = db
+    .prepare(
+      `SELECT i.number FROM json_each(?) ref CROSS JOIN issues i ON i.uid = ref.value
+     WHERE i.project_key = ? ORDER BY ref.key`
+    )
+    .all(readText(row, 'related_issue_uids_json'), item.projectKey)
+    .map((issue) => formatIssueId(prefix, readNumber(issue, 'number')))
+  const aliases = db
+    .prepare(
+      'SELECT alias FROM aliases WHERE project_key = ? AND subject_uid = ? AND alias <> ? COLLATE NOCASE ORDER BY rowid'
+    )
+    .all(item.projectKey, uid, item.id)
+    .map((alias) => readText(alias, 'alias'))
+  return {
+    ...item,
+    context: readText(row, 'context'),
+    decision: readText(row, 'decision'),
+    consequences: readText(row, 'consequences'),
+    relatedIssueIds,
+    filedBy: parseActor(readText(row, 'filed_by_json')),
+    aliases,
+    createdAt: readNumber(row, 'created_at'),
+    updatedAt: readNumber(row, 'updated_at')
+  }
 }
 
 export function loadDecisionsForProjects(
   db: DatabaseSync,
-  projectKeys: string[]
-): DecisionRecord[] {
+  projectKeys: string[],
+  { limit = 40, cursor }: DecisionListInput
+) {
   const rows = db
     .prepare(
-      `SELECT ${DECISION_COLUMNS} FROM decisions
-       WHERE project_key IN (SELECT value FROM json_each(?)) ORDER BY project_key, number`
+      `SELECT ${summaryColumns} ${sources}
+     WHERE d.project_key IN (SELECT value FROM json_each(?))
+       ${cursor ? 'AND (d.number, d.project_key) < (?, ?)' : ''}
+     ORDER BY d.number DESC, d.project_key DESC LIMIT ?`
     )
-    .all(JSON.stringify(projectKeys))
-  return hydrateDecisions(db, rows)
+    .all(JSON.stringify(projectKeys), ...(cursor ? [cursor.number, cursor.key] : []), limit + 1)
+  const items = rows.slice(0, limit).map(summary)
+  const last = items.at(-1)
+  return {
+    items,
+    cursor: last && rows.length > limit ? { number: last.number, key: last.projectKey } : null
+  }
 }
 
 function resolveSupersededBy(

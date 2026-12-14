@@ -172,7 +172,7 @@ export function claimNextReady(
          AND NOT EXISTS(SELECT 1 FROM import_holds h WHERE h.issue_uid=i.uid AND h.resolved_at IS NULL)
          AND NOT EXISTS (
            SELECT 1 FROM relations r JOIN issues b ON b.uid = r.from_uid
-           WHERE r.kind = 'blocks' AND r.to_uid = i.uid AND b.status NOT IN ('done', 'canceled')
+           WHERE r.kind = 'blocks' AND r.to_uid = i.uid AND b.project_key = i.project_key AND b.status NOT IN ('done', 'canceled')
          )
          AND NOT EXISTS (
            SELECT 1 FROM issue_work_reservations w

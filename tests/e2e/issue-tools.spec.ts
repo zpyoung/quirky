@@ -83,6 +83,24 @@ test('the installed CLI and MCP stdio use the same tool catalog, revisions and o
           activity: expect.arrayContaining([expect.objectContaining({ body: 'Confirmed via MCP' })])
         }
       })
+      for (const title of ['Keep the link', 'Rebuild the link']) {
+        expect(await call('decision_create', { title, relatedIssueIds: [id] })).toMatchObject({
+          ok: true
+        })
+      }
+      const page = await call('decisions', { limit: 1 })
+      expect(page).toMatchObject({ ok: true, value: { items: [{ id: 'ARC-D2' }] } })
+      const { cursor } = z
+        .object({ cursor: z.object({ key: z.string(), number: z.number() }) })
+        .parse(page.value)
+      expect((await tool('decisions', { cursor })).json).toMatchObject({
+        ok: true,
+        value: { items: [{ id: 'ARC-D1' }], cursor: null }
+      })
+      expect((await tool('decision_show', { id: 'ARC-D1' })).json).toMatchObject({
+        ok: true,
+        value: { decision: { relatedIssueIds: [id] } }
+      })
       expect(await call('list', { target: { project: 'folder:private' } })).toMatchObject({
         ok: false,
         code: 'invalid_argument'
