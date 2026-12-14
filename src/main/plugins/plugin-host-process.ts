@@ -275,7 +275,11 @@ export async function startPluginWorker(
             options.prepare &&
             (((message.method === 'requests.send' ||
               message.method === 'availability.check' ||
-              message.method === 'repositoryReviews.inspect') &&
+              message.method === 'repositoryReviews.inspect' ||
+              message.method === 'executionSnapshots.readState' ||
+              message.method === 'executionSnapshots.run' ||
+              message.method === 'agentUsage.changes' ||
+              message.method === 'agentUsage.session') &&
               (!invocation?.caller ||
                 invocation.caller.kind === 'plugin' ||
                 !message.params ||
@@ -290,6 +294,9 @@ export async function startPluginWorker(
                   'storage.keys',
                   'availability.check',
                   'repositoryReviews.inspect',
+                  'executionSnapshots.readState',
+                  'agentUsage.changes',
+                  'agentUsage.session',
                   'projects.catalog',
                   'profile.directory',
                   'records.get',

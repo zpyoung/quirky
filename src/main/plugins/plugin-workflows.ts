@@ -1,3 +1,13 @@
+import {
+  readScopedAgentUsageChanges,
+  readScopedAgentUsageSession,
+  type AgentUsagePort
+} from './plugin-agent-usage'
+import {
+  readScopedExecutionState,
+  runScopedExecutionSnapshot,
+  type ExecutionSnapshotsPort
+} from './plugin-execution-snapshots'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
@@ -28,6 +38,7 @@ type Active = {
   plugin: ValidDiscoveredPlugin
   seen: Set<string>
   running: boolean
+  abort: AbortController
 }
 type Dispatch = (
   key: string,
@@ -50,7 +61,9 @@ export class PluginWorkflows {
     private readonly ensure?: PluginWorkerController['ensure'],
     subscribe?: SubscribeToPullRequests,
     private readonly inspectRepository?: InspectRepository,
-    private readonly dispatchProjectAlert?: DispatchProjectAlert
+    private readonly dispatchProjectAlert?: DispatchProjectAlert,
+    private readonly executionSnapshots?: ExecutionSnapshotsPort,
+    private readonly agentUsage?: AgentUsagePort
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
@@ -120,6 +133,7 @@ export class PluginWorkflows {
     const old = this.active.get(key)
     if (old) {
       Atomics.store(old.identity.guard, 0, 0)
+      old.abort.abort()
       this.active.delete(key)
     }
   }
@@ -158,7 +172,13 @@ export class PluginWorkflows {
         continue
       }
       const identity = this.identity(plugin, projectId, generation)
-      this.active.set(pluginKey, { identity, plugin, seen: new Set(), running: false })
+      this.active.set(pluginKey, {
+        identity,
+        plugin,
+        seen: new Set(),
+        running: false,
+        abort: new AbortController()
+      })
     }
     const scheduled = [...this.active.values()].some(
       (a) =>
@@ -267,6 +287,27 @@ export class PluginWorkflows {
       switch (method) {
         case 'projectAlerts.send':
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
+        case 'executionSnapshots.readState':
+          return readScopedExecutionState(
+            active.plugin,
+            input,
+            this.catalog,
+            this.executionSnapshots,
+            check
+          )
+        case 'executionSnapshots.run':
+          return runScopedExecutionSnapshot(
+            active.plugin,
+            input,
+            this.catalog,
+            this.executionSnapshots,
+            check,
+            active.abort.signal
+          )
+        case 'agentUsage.changes':
+          return readScopedAgentUsageChanges(active.plugin, input, this.agentUsage, check)
+        case 'agentUsage.session':
+          return readScopedAgentUsageSession(active.plugin, input, this.agentUsage, check)
         case 'repositoryReviews.inspect':
           return inspectScopedRepository(plugin, input, this.catalog, this.inspectRepository, check)
         case 'projects.catalog': {
@@ -455,6 +496,8 @@ export function bindWorkflows(
     ensure,
     options.subscribeToPullRequests,
     options.inspectRepository,
-    options.dispatchProjectAlert
+    options.dispatchProjectAlert,
+    options.executionSnapshots,
+    options.agentUsage
   )
 }

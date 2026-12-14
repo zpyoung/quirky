@@ -1,3 +1,15 @@
+import {
+  agentUsageChangesParams,
+  agentUsageChangesResult,
+  agentUsageSessionParams,
+  agentUsageSessionResult
+} from './agent-usage'
+import {
+  executionSnapshotRunParams,
+  executionSnapshotRunResult,
+  executionSnapshotStateParams,
+  executionSnapshotStateResult
+} from './execution-snapshots'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import { z } from 'zod'
@@ -115,6 +127,34 @@ export const workflowMethods = [
   method('requests.verify', 'requests:verify', false, verifyRequest, z.boolean()),
   method('requests.send', 'requests:send', true, requestSchema, responseSchema),
   method(
+    'executionSnapshots.readState',
+    'executionSnapshots:run',
+    false,
+    executionSnapshotStateParams,
+    executionSnapshotStateResult
+  ),
+  method(
+    'executionSnapshots.run',
+    'executionSnapshots:run',
+    true,
+    executionSnapshotRunParams,
+    executionSnapshotRunResult
+  ),
+  method(
+    'agentUsage.changes',
+    'agentUsage:read',
+    false,
+    agentUsageChangesParams,
+    agentUsageChangesResult
+  ),
+  method(
+    'agentUsage.session',
+    'agentUsage:read',
+    false,
+    agentUsageSessionParams,
+    agentUsageSessionResult
+  ),
+  method(
     'repositoryReviews.inspect',
     'pullRequests:read',
     false,
@@ -219,6 +259,9 @@ export const workflowCapabilities = {
     'Display project notifications on this desktop and paired devices with access to the project',
   'toolSource:read':
     'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
+  'executionSnapshots:run':
+    'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
+  'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'pullRequests:read': 'Read pull requests, branch heads and commit ancestry in approved projects',
   'requests:verify': 'Verify the current grant of a plugin requesting an action',
   'requests:send':

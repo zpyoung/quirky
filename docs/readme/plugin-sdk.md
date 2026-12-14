@@ -201,3 +201,28 @@ The result is `{ available: true }` or `{ available: false, reason }`. Reasons i
 requests. The check never starts a worker or reserves a resource. Dispatch checks
 both parties and the route again. If availability changes after a dispatch,
 keep the existing operation ID and resolve its outcome before retrying.
+
+### Isolated execution snapshots
+
+An API 2 worker can declare `executionSnapshots@1`, `projects@1` and `invocation@1`
+with `executionSnapshots:run` and `projects:read`. The host verifies the caller's
+project scope and workspace membership before and after every call.
+
+- `ctx.executionSnapshots.readState({ projectKey, workspaceId, hostId? })` reports
+  Git HEAD, branch, dirty status and active sessions, folder status, or an explicit
+  `unavailable` reason (`not_found`, `peer_offline`, `peer_unsupported`, `git_unreadable`).
+- `ctx.executionSnapshots.run({ operationId, projectKey, workspaceId, baseRef?, overlays?, command, cwdRelative?, env?, timeoutSeconds })`
+  materializes a temporary detached worktree, applies any validated overlays inside
+  the snapshot only, runs the bounded command, and removes the temporary worktree on
+  completion, timeout, cancellation or crash recovery. It never resets or edits the
+  user's active working tree or index, and reports `sourceChanged: true` if the
+  source workspace moved while the check ran.
+
+### Durable session usage
+
+Declare `agentUsage@1`, `projects@1` and `invocation@1` with `agentUsage:read` and
+`projects:read`. `ctx.agentUsage.changes({ projectKey, cursor?, limit? })` pages
+durable turn-level usage samples captured on the host even while the plugin was
+stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
+`ctx.agentUsage.session({ projectKey, sessionId })` reads all samples for a single
+session with explicit `complete`, `partial` or `unavailable` coverage.

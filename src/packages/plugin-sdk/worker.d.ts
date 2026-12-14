@@ -129,7 +129,92 @@ export type RepositoryResult =
     }
   | { state: 'head'; head: string }
   | { state: 'missing' | 'none' | 'yes' | 'no' | 'unknown' }
+export type ExecutionSnapshotOverlay = { relativePath: string; content: string }
+export type ExecutionSnapshotStateQuery = {
+  projectKey: string
+  workspaceId: string
+  hostId?: string
+}
+export type ExecutionSnapshotStateResult =
+  | {
+      state: 'git'
+      headOid: string | null
+      dirty: boolean
+      dirtyPaths: string[]
+      branch: string | null
+      activeSessions: number
+    }
+  | { state: 'folder'; activeSessions: number }
+  | {
+      state: 'unavailable'
+      reason: 'not_found' | 'peer_offline' | 'peer_unsupported' | 'git_unreadable'
+    }
+export type ExecutionSnapshotRunRequest = {
+  operationId: string
+  projectKey: string
+  workspaceId: string
+  hostId?: string
+  baseRef?: string
+  overlays?: ExecutionSnapshotOverlay[]
+  command: string
+  cwdRelative?: string
+  env?: Record<string, string>
+  timeoutSeconds?: number
+}
+export type ExecutionSnapshotRunResult =
+  | {
+      status: 'completed'
+      exitCode: number | null
+      timedOut: boolean
+      stdout: string
+      stderr: string
+      headBefore: string | null
+      headAfter: string | null
+      sourceChanged: boolean
+      durationMs: number
+    }
+  | {
+      status: 'unavailable'
+      reason:
+        | 'folder_workspace'
+        | 'not_found'
+        | 'peer_offline'
+        | 'peer_unsupported'
+        | 'git_unreadable'
+        | 'snapshot_failed'
+        | 'cancelled'
+    }
+export type AgentUsageSample = {
+  sampleId: string
+  cursor: string
+  sessionId: string
+  projectKey: string
+  workspaceId: string | null
+  agent: string | null
+  model: string | null
+  revision: number
+  capturedAt: number
+  micros: string | null
+  currency: string | null
+  quality: 'reported' | 'estimated' | 'partial' | 'unavailable'
+}
 export type Context = {
+  executionSnapshots: {
+    readState(input: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
+    run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
+  }
+  agentUsage: {
+    changes(input: {
+      projectKey: string
+      cursor?: string
+      limit?: number
+    }): Promise<{ items: AgentUsageSample[]; cursor: string | null }>
+    session(input: { projectKey: string; sessionId: string }): Promise<{
+      sessionId: string
+      samples: AgentUsageSample[]
+      coverage: 'complete' | 'partial' | 'unavailable'
+    }>
+  }
   projectAlerts: {
     send(input: {
       operationId: string

@@ -1,3 +1,8 @@
+import { agentUsageOwner } from './plugin-agent-usage'
+import {
+  executionSnapshotsOwner,
+  reconcileOwnedExecutionSnapshots
+} from './plugin-execution-snapshot-owner'
 import { repositoryInspector } from './plugin-repository-owner'
 import { dirname } from 'node:path'
 import {
@@ -18,14 +23,18 @@ export function pluginOwnerOptions(
   userDataPath: string,
   hostVersion: string
 ): PluginServiceOptions {
+  const profileDirectory = dirname(store.getDataFile())
+  void reconcileOwnedExecutionSnapshots(profileDirectory).catch(() => {})
   return {
     userDataPath,
     hostVersion,
-    profileDirectory: dirname(store.getDataFile()),
+    profileDirectory,
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
+    executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
+    agentUsage: agentUsageOwner(runtime),
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),
