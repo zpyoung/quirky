@@ -80,7 +80,7 @@ function NativeSlots({
       return
     }
     const repo = s.repos.find((item) => item.id === repoId)
-    return repo ? 'project:' + getProjectIdentityKey(repo) : undefined
+    return repo ? `project:${getProjectIdentityKey(repo)}` : undefined
   })
   const plugins = usePluginPanelsStore((state) => state.plugins)
   const { i18n } = useTranslation()
