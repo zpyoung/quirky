@@ -248,6 +248,13 @@ the already approved project or folder key. A settings action supplies only
 the slot ID. Check the selection against the current project catalog before
 opening the view. All data operations still require their normal grants.
 
+For a project or project group menu, also require `panels.menus@1`. Set
+`location` to `project` or `group` and `when` to `always`. Project actions
+send a single approved `projectKey`. Group actions send a `groupId` only
+when a local member is approved. Resolve membership in the worker from the
+current approved catalog, including descendants. A group never grants
+access to its other members. Request each member’s data separately.
+
 ### Signed branch updates
 
 Start with a pinned Git install. The release branch must contain only prebuilt files. Keep the

@@ -1,7 +1,7 @@
+import { ProjectPluginSlots } from '@/components/plugin-tab/PluginNativeSlots'
 import { useTranslation } from 'react-i18next'
 import React from 'react'
 import {
-  CircleDot,
   CircleX,
   Ellipsis,
   Eye,
@@ -65,7 +65,6 @@ function getWorktreeVisibilityMenuLabel(
 export type RepoHeaderProjectActions = {
   getWorktreeVisibilityDefaults: (repo: Repo) => WorktreeVisibilityDefaults | undefined
   onOpenRepoSettings: (projectId: string, sectionId?: string) => void
-  onOpenProjectIssues: (repo: Repo) => void
   onOpenWorktreeVisibility: (repo: Repo) => void
   onCreateGroupFromRepo: (repo: Repo) => void
   onMoveProjectToGroup: (repo: Repo, groupId: string) => void
@@ -129,10 +128,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
         onClick={stopRepoHeaderMenuEvent}
         onKeyDown={stopRepoHeaderMenuEvent}
       >
-        <DropdownMenuItem onSelect={() => actions.onOpenProjectIssues(repo)}>
-          <CircleDot className="size-3.5" />
-          {translate('auto.components.sidebar.WorktreeList.openIssues', 'Open issues')}
-        </DropdownMenuItem>
+        <ProjectPluginSlots repo={repo} />
         <DropdownMenuItem onSelect={() => actions.onOpenRepoSettings(repo.id)}>
           <SlidersHorizontal className="size-3.5" />
           {translate('auto.components.sidebar.WorktreeList.2cdffbc728', 'Project Settings')}

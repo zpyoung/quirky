@@ -257,6 +257,29 @@ test.describe('workspace selection', () => {
     await expect(scope).toHaveValue('folder:archive', { timeout: 15000 })
     await expect(scope.locator('option[value="folder:reserve"]')).toHaveCount(1)
     await expect(frame.getByRole('button', { name: /ARC-41.*Review the archive/ })).toBeVisible()
+    await page.locator('[data-project-group-header-id="root"]').hover()
+    const groupActions = page.getByRole('button', {
+      name: 'Group actions for History',
+      exact: true
+    })
+    await groupActions.click()
+    await page.getByRole('menuitem', { name: 'Issues', exact: true }).click()
+    // Leave the sidebar after closing its menu so the underlying worktree hover card stays closed.
+    await page.mouse.move(630, 20)
+    await expect(scope).toHaveValue('group:root')
+    await expect(frame.getByRole('heading', { name: 'History' })).toBeVisible()
+    await expect(frame.getByRole('heading', { name: 'Archive' })).toBeVisible()
+    await expect(frame.getByRole('heading', { name: 'folder:reserve' })).toHaveCount(0)
+    await expect(frame.getByRole('button', { name: 'New issue', exact: true })).toBeDisabled()
+    const capture = await page.context().newCDPSession(page)
+    try {
+      await captureIssuePanel(page, capture, 'issues-group')
+    } finally {
+      await capture.detach()
+    }
+    await frame.getByRole('button', { name: /ARC-41.*Review the archive/ }).click()
+    await expect(scope).toHaveValue('folder:archive')
+    await expect(frame.getByRole('heading', { name: /ARC-41/ })).toBeVisible()
     await page.evaluate(() => {
       const store = window.__store!.getState()
       store.openSettingsTarget({ pane: 'plugins', repoId: null })

@@ -6996,8 +6996,7 @@
           "failedUnnestWorkspace": "Failed to unnest workspace",
           "hostRepairRequired": "Re-pair required",
           "hostServerReplaced": "Different server: forget it, then connect",
-          "openLedger": "Open ledger",
-          "openIssues": "Open issues"
+          "openLedger": "Open ledger"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancel",
