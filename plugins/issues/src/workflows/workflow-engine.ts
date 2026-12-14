@@ -542,6 +542,7 @@ export class IssueWorkflowEngine {
     states?: WorkflowRunState[]
     workflowUid?: string
     issueUid?: string
+    beforeRunId?: string
     limit?: number
   }): WorkflowRunSummary[] {
     return listRunSummaries(this.options.store.connection(), filter)
