@@ -18,6 +18,7 @@ import {
   PLUGIN_V2_CONTRACTS,
   quirkyEngineRangeSchema,
   nativeSlot,
+  pluginDataSchema,
   panelContributionSchema,
   commandContributionSchema,
   requestContributions,
@@ -90,24 +91,7 @@ const pluginManifestObject = z.object({
   engines: z.object({ quirky: quirkyEngineRangeSchema }),
   /** Host-API major version this plugin targets. */
   pluginApi: z.union([z.literal(1), z.literal(2)]),
-  dataSchema: z
-    .strictObject({
-      min: z.number().int().positive(),
-      max: z.number().int().positive(),
-      write: z.number().int().positive(),
-      additions: z
-        .array(
-          z.strictObject({
-            version: z.number().int().min(2),
-            collection: workflowKey,
-            field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),
-            value: z.union([z.boolean(), z.number(), z.string().max(1024), z.null()])
-          })
-        )
-        .max(64)
-        .optional()
-    })
-    .optional(),
+  dataSchema: pluginDataSchema.optional(),
   requires: z.record(z.string().min(1).max(128), z.number().int().positive()).optional(),
   /** Node entry executed inside the out-of-process plugin worker. */
   main: pluginRelativePathSchema.optional(),
