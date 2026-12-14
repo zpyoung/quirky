@@ -4,7 +4,12 @@ export declare function onPanelSlot(
   handler: (target: { slotId: string; projectKey?: string; groupId?: string }) => void
 ): () => void
 
-export declare function onPanelCommand(handler: (command: string) => void): () => void
+export declare function onPanelCommand(
+  handler: (
+    command: string,
+    selection?: { projectKey: string; editor?: { path: string; line?: number } }
+  ) => void
+): () => void
 
 export declare function registerView(
   version: number,

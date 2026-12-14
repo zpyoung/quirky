@@ -96,7 +96,7 @@ export type PluginHostListEntry = {
     handler:
       | { type: 'built-in'; action: string }
       | { type: 'worker' }
-      | { type: 'panel'; panelId: string }
+      | { type: 'panel'; panelId: string; selection?: 'project' | 'editor' }
     keybindings: { key: string; when: 'global' | 'worktree' }[]
   }[]
   hasWorker: boolean

@@ -118,7 +118,13 @@ function followNavigation() {
     navigation = undefined
     return
   }
-  const { page, projectKey } = navigation
+  const { page, projectKey, editor } = navigation
+  if (page === 'Edit' && editor && session.projects.some((project) => project.key === projectKey)) {
+    // Seed a new draft once. Switching editors never overwrites unsent changes.
+    const key = JSON.stringify([projectKey, 'Edit', ''])
+    const location = [editor.path, editor.line].filter(Boolean).join(':')
+    state.drafts[key] ??= { record: '', revision: '', changes: { location } }
+  }
   if (projectKey && (state.key !== projectKey || projectKey.startsWith('group:'))) {
     navigation = undefined
     selectProject(projectKey)
@@ -542,9 +548,13 @@ onPanelSlot(({ slotId, projectKey, groupId }) => {
   }
   followNavigation()
 })
-onPanelCommand((command) => {
+onPanelCommand((command, selection) => {
   if (command === 'newIssue' || command === 'showIssues') {
-    navigation = { page: command === 'newIssue' ? 'Edit' : 'Issues' }
+    navigation = {
+      page: command === 'newIssue' ? 'Edit' : 'Issues',
+      projectKey: selection?.projectKey,
+      editor: selection?.editor
+    }
     followNavigation()
   }
 })

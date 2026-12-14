@@ -60,6 +60,7 @@ export const commandContributionSchema = z.object({
   title: z.string().min(1).max(256),
   context: z.enum(['global', 'worktree']).optional(),
   openPanel: pluginIdSchema.optional(),
+  selection: z.enum(['project', 'editor']).optional(),
   /** Built-in action aliases remain declarative and do not activate a worker. */
   internal: z.literal(true).optional(),
   action: pluginCommandIdSchema.optional()
@@ -156,6 +157,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['botItems', 1],
   ['projectAlerts', 1],
   ['toolSource', 1],
+  ['editorLocation', 1],
   ['panels.project', 1],
   ['panels.shortcuts', 1],
   ['panels.slots', 1],
@@ -211,3 +213,20 @@ export function satisfiesQuirkyEngineRange(hostVersion: string, range: string): 
   }
   return true
 }
+
+export const pluginDataSchema = z.strictObject({
+  min: z.number().int().positive(),
+  max: z.number().int().positive(),
+  write: z.number().int().positive(),
+  additions: z
+    .array(
+      z.strictObject({
+        version: z.number().int().min(2),
+        collection: workflowKey,
+        field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),
+        value: z.union([z.boolean(), z.number(), z.string().max(1024), z.null()])
+      })
+    )
+    .max(64)
+    .optional()
+})

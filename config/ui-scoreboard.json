@@ -448,6 +448,18 @@
         "tests/e2e/app-rail-six-slots.spec.ts"
       ],
       "artifacts": ["appearance-screenshots", "app-rail-screenshots"]
+    },
+    {
+      "id": "issues-editor-reference",
+      "sourceSha": "9657980e415ad8a28bd18bef624b748db7d39f48",
+      "runId": 49395682319,
+      "specs": [
+        "tests/e2e/issue-project-settings.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/plugin-panel-shortcuts.spec.ts",
+        "tests/e2e/paired-issues.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
+import { pluginCommandSelection } from './plugin-command-selection'
 import { createBrowserUuid } from './browser-uuid'
 import { hasPluginGroupMember, localProjectKey } from './plugin-project-menu'
 import { navigatePluginPanel, type PanelSlotTarget } from './plugin-panel-navigation'
@@ -90,8 +91,12 @@ export function openPluginPanelCommand(
   ) {
     throw new Error('Plugin panel command unavailable')
   }
+  const selection = pluginCommandSelection(useAppStore.getState(), plugin, handler.selection)
   const tabId = ensurePluginTab(worktreeId, panel.tabKey)
-  navigatePluginPanel({ tabId, generation: plugin.generation }, commandId)
+  navigatePluginPanel(
+    { tabId, generation: plugin.generation },
+    selection ? { command: commandId, selection } : commandId
+  )
 }
 
 /** Surfaces a plugin panel in the location assigned by its manifest. */

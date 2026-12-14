@@ -1,3 +1,4 @@
+import type { Page } from '@stablyai/playwright-test'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -41,12 +42,7 @@ test.use({
   }
 })
 
-test('routes project settings to the approved plugin and removes its search result on disable', async ({
-  quirkyPage: page,
-  registerPostElectronShutdownCleanup
-}) => {
-  test.setTimeout(120000)
-  registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+async function activate(page: Page) {
   await page
     .locator('[role="option"][data-worktree-id^="demo-project::"]')
     .first()
@@ -62,6 +58,15 @@ test('routes project settings to the approved plugin and removes its search resu
       decision: 'approve'
     })
   }, pluginKey)
+}
+
+test('routes project settings to the approved plugin and removes its search result on disable', async ({
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(120000)
+  registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+  await activate(page)
   const open = async () => {
     await page.evaluate((id) => {
       const store = window.__store!.getState()
@@ -117,4 +122,64 @@ test('routes project settings to the approved plugin and removes its search resu
     pluginKey
   )
   await expect(entry).toHaveCount(0)
+})
+
+test('opens a project draft with the current editor location and protects existing changes', async ({
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(120000)
+  registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+  await activate(page)
+  await expect(page.locator('button[title="Issues · Issues"]')).toBeVisible({ timeout: 15000 })
+  const compose = (relativePath: string, line: number) =>
+    page.evaluate(
+      ({ filePath, relativePath, line, mac }) => {
+        const state = window.__store!.getState()
+        const worktreeId = state.activeWorktreeId
+        if (!worktreeId) {
+          throw new Error('Expected the seeded project')
+        }
+        state.openFile({ filePath, relativePath, worktreeId, language: 'plaintext', mode: 'edit' })
+        const current = window.__store!.getState()
+        if (!current.activeFileId || current.activeTabType !== 'editor') {
+          throw new Error('Editor could not open')
+        }
+        current.setEditorCursorLine(current.activeFileId, line)
+        return !document.body.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'n',
+            code: 'KeyN',
+            ctrlKey: !mac,
+            metaKey: mac,
+            altKey: true,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+      },
+      { filePath: join(repo, relativePath), relativePath, line, mac: process.platform === 'darwin' }
+    )
+  expect(await compose('README.md', 3)).toBe(true)
+  const frame = page.frameLocator('iframe[title="Issues"]')
+  const title = frame.getByLabel('Title', { exact: true })
+  const location = frame.getByLabel('Location', { exact: true })
+  await expect(frame.getByLabel('Project or folder', { exact: true })).toHaveValue(
+    `project:repo:${repoId}`,
+    { timeout: 15000 }
+  )
+  await expect(location).toHaveValue('README.md:3')
+  await title.fill('Explain this paragraph')
+  await location.fill('README.md:2')
+  await frame.getByRole('button', { name: 'Issues', exact: true }).dispatchEvent('click')
+  await expect(title).toHaveCount(0)
+  expect(await compose('CLAUDE.md', 1)).toBe(true)
+  await expect(title).toHaveValue('Explain this paragraph')
+  await expect(location).toHaveValue('README.md:2')
+  const capture = await page.context().newCDPSession(page)
+  try {
+    await captureIssuePanel(page, capture, 'issues-editor-reference')
+  } finally {
+    await capture.detach()
+  }
 })

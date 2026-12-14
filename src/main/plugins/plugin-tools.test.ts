@@ -585,6 +585,24 @@ it('publishes only dedicated main-panel shortcuts without adding a worker entry 
       keybindings: [{ command: 'compose', key: 'Mod+Alt+N' }]
     }
   }
+  const contextual = {
+    ...definition,
+    requires: { ...definition.requires, editorLocation: 1 },
+    capabilities: [...definition.capabilities, { kind: 'editorLocation:read' }],
+    contributes: {
+      ...definition.contributes,
+      commands: [...notebook.contributes.commands, { ...shortcut, selection: 'editor' }]
+    }
+  }
+  expect(pluginManifestSchema.safeParse(contextual).success).toBe(true)
+  for (const overrides of [
+    { capabilities: definition.capabilities },
+    { requires: definition.requires },
+    { contributes: definition.contributes },
+    { capabilities: [{ kind: 'editorLocation:read' }] }
+  ]) {
+    expect(pluginManifestSchema.safeParse({ ...contextual, ...overrides }).success).toBe(false)
+  }
   const notes = { ...plugin, manifest: pluginManifestSchema.parse(definition) }
   const registry = new PluginCommandRegistry()
   registry.reconcile([notes], () => true)

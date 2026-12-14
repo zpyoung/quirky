@@ -253,6 +253,8 @@ export const workflowCapabilities = {
     'Send work to explicitly authorized bots, start bot chats and check the status of items created by this plugin',
   'projectAlerts:send':
     'Display project notifications on this desktop and paired devices with access to the project',
+  'editorLocation:read':
+    'Receive the active file’s relative path and line when you run an editor command in an approved local project',
   'toolSource:read':
     'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
   'pullRequests:read': 'Read pull requests, branch heads and commit ancestry in approved projects',
