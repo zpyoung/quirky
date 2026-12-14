@@ -1,11 +1,17 @@
 import { useSyncExternalStore } from 'react'
 import { BOTS_CAPABILITY } from '../../../src/shared/bots/bot-capability'
 import { MERCURY_CHANGES_CAPABILITY } from '../../../src/shared/mercury-changes'
+import {
+  MERCURY_LEARNING_CAPABILITY,
+  MERCURY_LEARNING_PHONE_CAPABILITY
+} from '../../../src/shared/mercury-learning'
 import { MERCURY_PROFILES_CAPABILITY } from '../../../src/shared/mercury-profiles'
 
 let botHosts: ReadonlySet<string> = new Set()
 let mercuryHosts: ReadonlySet<string> = new Set()
 let changeHosts: ReadonlySet<string> = new Set()
+let learningHosts: ReadonlySet<string> = new Set()
+let phoneLearningHosts: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void): () => void {
@@ -34,12 +40,30 @@ export function recordBotsCapability(hostId: string, capabilities: readonly stri
   const bots = withHost(botHosts, hostId, capabilities.includes(BOTS_CAPABILITY))
   const mercury = withHost(mercuryHosts, hostId, capabilities.includes(MERCURY_PROFILES_CAPABILITY))
   const changes = withHost(changeHosts, hostId, capabilities.includes(MERCURY_CHANGES_CAPABILITY))
-  if (bots === botHosts && mercury === mercuryHosts && changes === changeHosts) {
+  const learning = withHost(
+    learningHosts,
+    hostId,
+    capabilities.includes(MERCURY_LEARNING_CAPABILITY)
+  )
+  const phoneLearning = withHost(
+    phoneLearningHosts,
+    hostId,
+    capabilities.includes(MERCURY_LEARNING_PHONE_CAPABILITY)
+  )
+  if (
+    bots === botHosts &&
+    mercury === mercuryHosts &&
+    changes === changeHosts &&
+    learning === learningHosts &&
+    phoneLearning === phoneLearningHosts
+  ) {
     return
   }
   botHosts = bots
   mercuryHosts = mercury
   changeHosts = changes
+  learningHosts = learning
+  phoneLearningHosts = phoneLearning
   for (const listener of listeners) {
     listener()
   }
@@ -53,6 +77,17 @@ export function useMercuryProfilesHost(hostId: string): boolean {
 /** Whether a host keeps the Mercury proposal history; an older host never does. */
 export function useMercuryChangesHost(hostId: string): boolean {
   return useSyncExternalStore(subscribe, () => changeHosts).has(hostId)
+}
+
+/** Whether a host serves its Mercury profiles' memory and skills; an older host never does. */
+export function useMercuryLearningHost(hostId: string): boolean {
+  return useSyncExternalStore(subscribe, () => learningHosts).has(hostId)
+}
+
+/** Whether a host lets this phone correct notes and restore or share skills; an older host
+ *  never does. */
+export function useMercuryLearningPhoneHost(hostId: string): boolean {
+  return useSyncExternalStore(subscribe, () => phoneLearningHosts).has(hostId)
 }
 
 export function useBotsHostId(pairedHostIds: readonly string[]): string | null {

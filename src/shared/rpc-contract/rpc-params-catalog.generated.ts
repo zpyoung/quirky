@@ -90,6 +90,21 @@ import {
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
 import {
+  MercuryLearningSetOptInParams,
+  MercuryLearningSetRecallParams,
+  MercuryLearningTargetParams,
+  MercuryNoteAddParams,
+  MercuryNoteCorrectParams,
+  MercuryNoteForgetParams,
+  MercuryNotesListParams,
+  MercurySkillDecideParams,
+  MercurySkillEditParams,
+  MercurySkillHistoryParams,
+  MercurySkillRestoreParams,
+  MercurySkillReviewParams,
+  MercurySkillShareParams
+} from '../mercury-learning'
+import {
   MercuryProfilesConsentParams,
   MercuryProfilesListParams,
   MercuryProfilesResetParams,
@@ -1708,6 +1723,21 @@ export const RPC_PARAMS_BY_METHOD = {
   'mercuryChanges.list': MercuryChangesListParams,
   'mercuryChanges.restore': MercuryChangesProposalParams,
   'mercuryChanges.retry': MercuryChangesProposalParams,
+  'mercuryLearning.noteAdd': MercuryNoteAddParams,
+  'mercuryLearning.noteCorrect': MercuryNoteCorrectParams,
+  'mercuryLearning.noteForget': MercuryNoteForgetParams,
+  'mercuryLearning.notesExport': MercuryLearningTargetParams,
+  'mercuryLearning.notesList': MercuryNotesListParams,
+  'mercuryLearning.setOptIn': MercuryLearningSetOptInParams,
+  'mercuryLearning.setRecall': MercuryLearningSetRecallParams,
+  'mercuryLearning.skillDecide': MercurySkillDecideParams,
+  'mercuryLearning.skillEdit': MercurySkillEditParams,
+  'mercuryLearning.skillHistory': MercurySkillHistoryParams,
+  'mercuryLearning.skillRestore': MercurySkillRestoreParams,
+  'mercuryLearning.skillReview': MercurySkillReviewParams,
+  'mercuryLearning.skillReviews': MercuryLearningTargetParams,
+  'mercuryLearning.skillShare': MercurySkillShareParams,
+  'mercuryLearning.status': MercuryLearningTargetParams,
   'mercuryProfiles.clearCredential': MercuryProfilesTargetParams,
   'mercuryProfiles.list': MercuryProfilesListParams,
   'mercuryProfiles.migrationPreview': MercuryProfilesTargetParams,

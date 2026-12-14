@@ -51,6 +51,13 @@
         "tests/e2e/headless-paired-agent-worker-claims.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-learning-settings",
+      "sourceSha": "2d70f8219df3ec69af7987b104201a75e24e478e",
+      "runId": 49134143533,
+      "specs": ["tests/e2e/mercury-learning-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

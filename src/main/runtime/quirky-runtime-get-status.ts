@@ -82,6 +82,7 @@ import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
 import { mercuryProfilesCapabilities } from '../mercury/mercury-profiles-host'
 import { mercuryChangesCapabilities } from '../mercury-tools/mercury-changes-capability'
+import { mercuryLearningCapabilities } from '../mercury-learning/mercury-learning-capability'
 import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
 
 type RuntimeStatusHost = {
@@ -200,6 +201,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     capabilities.push(...botsCapabilities())
     capabilities.push(...mercuryProfilesCapabilities())
     capabilities.push(...mercuryChangesCapabilities())
+    capabilities.push(...mercuryLearningCapabilities())
     // Why not a static capability: dev trees and `quirky serve` installs may carry no
     // out/mobile-web, and advertising a bundle this install cannot produce would promise a
     // download that only ever answers mobile_web_bundle_unavailable.

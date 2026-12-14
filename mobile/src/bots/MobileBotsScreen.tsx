@@ -27,6 +27,7 @@ import { MobileBotReopen } from './MobileBotReopen'
 import { MobileBotDeliveries } from './MobileBotDeliveries'
 import { MobileBotAssignments } from './MobileBotAssignments'
 import { MobileMercuryChanges } from './MobileMercuryChanges'
+import { MobileMercuryLearning } from './MobileMercuryLearning'
 import { MobileMercuryProfile } from './MobileMercuryProfile'
 
 const REFRESH_MS = 15_000
@@ -310,6 +311,7 @@ function BotDetail({
         nextWakeAt={value.nextWakeAt}
       />
       <MobileBotAssignments client={client} connected={connected} botId={botId} />
+      <MobileMercuryLearning hostId={hostId} client={client} connected={connected} botId={botId} />
       {error || chatError ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {chatError ?? error}

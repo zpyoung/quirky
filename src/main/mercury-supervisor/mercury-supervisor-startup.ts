@@ -11,6 +11,7 @@ import type { AvatarMercuryPort } from '../avatar/avatar-runtime-ports'
 import { mercuryReleaseInstalled } from '../mercury/mercury-managed-runtime'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { getMercuryProfiles, installMercuryProfiles } from '../mercury/mercury-profiles-host'
+import { bindMercuryLearningGrants } from '../mercury-learning/mercury-learning-grant'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import type { MercuryToolScope } from '../mercury-tools/mercury-tool-contract'
 import { bindMercurySupervisorSessions } from './mercury-supervisor-sessions'
@@ -48,6 +49,7 @@ export function startMercurySupervision(
   profileStorageDirectory: string,
   bots: NonNullable<SupervisorBinding['bots']> & { soul: BotSoul }
 ): void {
+  bindMercuryLearningGrants(getProfileUserDataPath())
   installMercuryProfiles(getProfileUserDataPath(), profileStorageDirectory, {
     installed: () => mercuryReleaseInstalled(getProfileUserDataPath()),
     confirmedSoul: (botId) => {

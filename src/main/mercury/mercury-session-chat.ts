@@ -49,6 +49,7 @@ export {
   type MercuryChatAvailability,
   type MercurySubmitOutcome
 } from './mercury-chat-contract'
+import { mercuryProjectFor } from '../mercury-learning/mercury-project-binding'
 
 const MAX_ATTACH_BACKLOG = 4096
 const CURSOR_FLUSH_MS = 250
@@ -346,12 +347,16 @@ export class MercuryChat {
     if (this.record.sessionId) {
       return this.record.sessionId
     }
+    const projectId = this.record.cwd
+      ? await mercuryProjectFor(live.connection, this.record.cwd)
+      : null
     // the stable request id makes a create whose answer was lost return the same session
     const created = await live.connection.request('session.create', {
       request_id: this.record.createRequestId,
       source: 'gui',
       title: this.record.title,
-      ...(this.record.cwd ? { cwd: this.record.cwd } : {})
+      ...(this.record.cwd ? { cwd: this.record.cwd } : {}),
+      ...(projectId ? { project_id: projectId } : {})
     })
     const sessionId = typeof created.session_id === 'string' ? created.session_id : null
     if (!sessionId) {

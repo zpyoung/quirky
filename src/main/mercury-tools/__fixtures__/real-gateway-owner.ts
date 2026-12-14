@@ -53,7 +53,19 @@ export type RealOwnerHarness = {
   service(binder?: MercuryChatBinder): MercurySessionService
   /** Seeds a profile that never reaches past loopback, before its owner first starts. */
   prepare(ref: MercuryProfileRef, files?: Record<string, string>): Promise<string>
+  /** A lease on the profile's owner, started if it isn't running. */
+  acquire(ref: MercuryProfileRef): Promise<MercuryOwnerLease>
+  /** Stops every owner and session as quitting does; the next acquire starts fresh owners on the
+   *  same profile stores. */
+  restart(): Promise<void>
   close(): Promise<void>
+}
+
+/** How a harness reaches its owners: what starts one, what restarts them all, what stops them. */
+type OwnerControl = {
+  acquire(ref: MercuryProfileRef): Promise<MercuryOwnerLease>
+  restart(): Promise<void>
+  stop(): Promise<void>
 }
 
 type Release = { root: string; folder: string; manifest: MercuryManifest; apiKey: string }
@@ -74,12 +86,13 @@ async function stage(binary: string, pin: MercuryGatewayBuildPin): Promise<Relea
   return { root, folder, manifest, apiKey }
 }
 
-function withModel(model: FakeMercuryModel, apiKey: string) {
+function withModel(model: FakeMercuryModel, apiKey: string, ownerEnv: Record<string, string>) {
   return (spec: PipedProcessSpec) =>
     spawnProcess({
       ...spec,
       env: {
         ...spec.env,
+        ...ownerEnv,
         HERMES_RUST_BASE_URL: model.baseUrl,
         HERMES_RUST_MODEL: 'mq-fixture',
         HERMES_RUST_API_KEY: apiKey
@@ -88,7 +101,11 @@ function withModel(model: FakeMercuryModel, apiKey: string) {
 }
 
 /** A manager over `release` as its one installed build, behind a digest-only launch check. */
-function managerFor(release: Release, model: FakeMercuryModel) {
+function managerFor(
+  release: Release,
+  model: FakeMercuryModel,
+  ownerEnv: Record<string, string> = {}
+) {
   let launchChecks = 0
   const manager = new MercuryRuntimeManager({
     mercuryRoot: join(release.root, 'mercury'),
@@ -108,7 +125,7 @@ function managerFor(release: Release, model: FakeMercuryModel) {
       }
     },
     startOwner: (launch) =>
-      MercuryOwnerProcess.start({ ...launch, spawn: withModel(model, release.apiKey) }),
+      MercuryOwnerProcess.start({ ...launch, spawn: withModel(model, release.apiKey, ownerEnv) }),
     drainGraceMs: 3_000
   })
   return { manager, launchChecks: () => launchChecks }
@@ -117,12 +134,16 @@ function managerFor(release: Release, model: FakeMercuryModel) {
 function harness(
   release: Release,
   model: FakeMercuryModel,
-  acquire: (ref: MercuryProfileRef) => Promise<MercuryOwnerLease>,
-  stopOwners: () => Promise<void>
+  owners: OwnerControl
 ): RealOwnerHarness {
   const mercuryRoot = join(release.root, 'mercury')
   const services: MercurySessionService[] = []
   const runtimes: MercuryRuntimeFeatures[] = []
+  const acquire = async (ref: MercuryProfileRef): Promise<MercuryOwnerLease> => {
+    const lease = await owners.acquire(ref)
+    runtimes.push(lease.runtime)
+    return lease
+  }
   return {
     root: release.root,
     workspace: join(release.root, 'workspace'),
@@ -131,11 +152,7 @@ function harness(
     service: (binder) => {
       const service = new MercurySessionService({
         mercuryRoot,
-        acquire: async (ref) => {
-          const lease = await acquire(ref)
-          runtimes.push(lease.runtime)
-          return lease
-        },
+        acquire,
         ...(binder ? { binder } : {})
       })
       services.push(service)
@@ -157,19 +174,25 @@ function harness(
       }
       return paths.dataDir
     },
+    acquire,
+    restart: async () => {
+      await Promise.all(services.splice(0).map((service) => service.shutdown()))
+      await owners.restart()
+    },
     close: async () => {
       model.releaseHung()
       await Promise.all(services.map((service) => service.shutdown()))
-      await stopOwners()
+      await owners.stop()
       await rm(release.root, { recursive: true, force: true })
     }
   }
 }
 
-/** Starts owners of the build CI pins through the real manager. */
+/** Starts owners of the build CI pins through the real manager, with `ownerEnv` added to each. */
 export async function startRealOwner(
   binary: string,
-  model: FakeMercuryModel
+  model: FakeMercuryModel,
+  ownerEnv: Record<string, string> = {}
 ): Promise<RealOwnerHarness> {
   const release = await stage(binary, PIN)
   if (
@@ -178,13 +201,15 @@ export async function startRealOwner(
   ) {
     throw new Error(`the ${PIN.generation} build leaves capabilities on, so no manager runs it`)
   }
-  const { manager } = managerFor(release, model)
-  return harness(
-    release,
-    model,
-    (ref) => manager.acquire(ref),
-    () => manager.shutdown()
-  )
+  let { manager } = managerFor(release, model, ownerEnv)
+  return harness(release, model, {
+    acquire: (ref) => manager.acquire(ref),
+    restart: async () => {
+      await manager.shutdown()
+      manager = managerFor(release, model, ownerEnv).manager
+    },
+    stop: () => manager.shutdown()
+  })
 }
 
 /** What the manager does with an older build: refuse it, or the lease it wrongly handed out. */
@@ -234,7 +259,7 @@ export async function startDirectOwner(
       homeDir: paths.homeDir,
       tmpDir: paths.tmpDir,
       startupTimeoutMs: 60_000,
-      spawn: withModel(model, release.apiKey)
+      spawn: withModel(model, release.apiKey, {})
     })
   }
   const acquire = async (ref: MercuryProfileRef): Promise<MercuryOwnerLease> => {
@@ -258,10 +283,12 @@ export async function startDirectOwner(
       () => {}
     )
   }
-  return harness(release, model, acquire, async () => {
+  const stop = async (): Promise<void> => {
     const started = await Promise.allSettled(owners.values())
+    owners.clear()
     await Promise.all(
       started.map((owner) => (owner.status === 'fulfilled' ? owner.value.terminate() : null))
     )
-  })
+  }
+  return harness(release, model, { acquire, restart: stop, stop })
 }

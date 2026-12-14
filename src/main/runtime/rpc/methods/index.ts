@@ -95,6 +95,7 @@ import { BOT_ASSIGNMENT_METHODS } from './bots-assignments'
 import { AGENT_WORKER_METHODS } from './agent-worker-control'
 import { MERCURY_CHANGE_METHODS } from './mercury-changes'
 import { MERCURY_PROFILE_METHODS } from './mercury-profiles'
+import { MERCURY_LEARNING_METHODS } from './mercury-learning'
 import { NEEDS_YOU_METHODS } from './needs-you'
 import { PUBLIC_EVENT_METHODS } from './public-events'
 import { UI_ACTION_METHODS } from './ui-actions'
@@ -132,6 +133,7 @@ const RPC_METHOD_GROUPS = [
   AGENT_WORKER_METHODS,
   MERCURY_PROFILE_METHODS,
   MERCURY_CHANGE_METHODS,
+  MERCURY_LEARNING_METHODS,
   NEEDS_YOU_METHODS,
   AUTOMATION_METHODS,
   REPO_METHODS,

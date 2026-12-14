@@ -53,7 +53,9 @@ jobs:
               ['mercury-signed-install', 'mercury-signed-install.yml'],
               ['mercury-sessions', 'mercury-sessions.yml'],
               ['mercury-profiles', 'mercury-profiles.yml'],
-              ['mercury-tools', 'mercury-tools.yml']
+              ['mercury-tools', 'mercury-tools.yml'],
+              ['mercury-learning', 'mercury-learning.yml'],
+              ['mobile-native-render-check', 'mobile-native-render-check.yml']
             ]
             // A schedule runs trusted default-branch code; never read PR code or artifacts.
             const repo = context.repo

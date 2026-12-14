@@ -19,6 +19,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { MercuryLearningControls } from './MercuryLearningControls'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { mercuryProfileFor, type MercuryProfiles } from '@/runtime/use-mercury-profiles'
@@ -156,6 +157,9 @@ export function MercuryProfileControls({
           askReset={askReset}
           askSoul={askSoul}
         />
+      ) : null}
+      {onMercury ? (
+        <MercuryLearningControls target={target} host={host} profiles={profiles} />
       ) : null}
       {error ? (
         <p role="alert" className="text-xs text-destructive">

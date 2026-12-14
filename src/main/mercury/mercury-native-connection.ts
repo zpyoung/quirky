@@ -10,6 +10,11 @@ import {
 } from '../../shared/mercury-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { isRecord } from './mercury-owner-control'
+import {
+  NO_MERCURY_OWNER_OFFERS,
+  readMercuryOwnerOffers,
+  type MercuryOwnerOffers
+} from './mercury-owner-offers'
 import type { MercuryRuntimeFeatures } from './mercury-runtime-capabilities'
 
 const WIRE_PROTOCOL = 'hermes-gateway-v1'
@@ -133,6 +138,7 @@ export class MercuryNativeConnection {
   private readonly closeListeners = new Set<(reason: string) => void>()
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private closedReason: string | null = null
+  private offered: MercuryOwnerOffers = NO_MERCURY_OWNER_OFFERS
 
   private constructor(
     private readonly socket: WebSocket,
@@ -142,6 +148,11 @@ export class MercuryNativeConnection {
 
   get closed(): boolean {
     return this.closedReason !== null
+  }
+
+  /** What the owner said it offers when it qualified, so optional contracts are asked, not assumed. */
+  get offers(): MercuryOwnerOffers {
+    return this.offered
   }
 
   /** Opens and qualifies a connection to the owner behind `lease`; it is closed again on any
@@ -322,6 +333,7 @@ export class MercuryNativeConnection {
         `This Mercury owner does not offer ${missingMethod} to Quirky.`
       )
     }
+    this.offered = readMercuryOwnerOffers(this.owner.runtime, described, discovered)
   }
 
   private listen(backlog: string[]): void {
