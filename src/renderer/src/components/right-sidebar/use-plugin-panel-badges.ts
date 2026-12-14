@@ -29,7 +29,11 @@ export function usePluginPanelBadges(
 ) {
   const { i18n } = useTranslation()
   const language = i18n.language?.split('-')[0]
+  const hasBadges = panels.some((panel) => panel.badge)
   const projectKey = useAppStore((state) => {
+    if (!hasBadges) {
+      return
+    }
     const host = state.activeWorkspaceExecutionHostId
     if (host && host !== LOCAL_EXECUTION_HOST_ID) {
       return
