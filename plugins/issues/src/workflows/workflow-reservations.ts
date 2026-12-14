@@ -66,7 +66,7 @@ export function releaseWorkflowReservation(scope: IssueWriteScope, runId: string
 export function deleteExpiredReservations(scope: IssueWriteScope): number {
   const result = scope.db
     .prepare(
-      "DELETE FROM issue_work_reservations WHERE holder = 'manual' AND expires_at IS NOT NULL AND expires_at <= ?"
+      "DELETE FROM issue_work_reservations WHERE issue_uid IN (SELECT uid FROM issues WHERE project_permitted(project_key)) AND holder = 'manual' AND expires_at IS NOT NULL AND expires_at <= ?"
     )
     .run(scope.now)
   return Number(result.changes)

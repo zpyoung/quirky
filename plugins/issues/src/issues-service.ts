@@ -105,7 +105,9 @@ export class IssuesService {
   private openError: IssuesError | null = null
   private identityFingerprint: string | null = null
 
-  constructor(private readonly options: IssuesServiceOptions) {}
+  constructor(private readonly options: IssuesServiceOptions) {
+    options.db.setProjectGrants(options.approved)
+  }
 
   onChange(listener: (change: IssuesChange) => void): () => void {
     this.listeners.add(listener)

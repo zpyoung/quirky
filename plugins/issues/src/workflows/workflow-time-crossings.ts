@@ -49,7 +49,7 @@ export function detectTimeCrossings(scope: IssueWriteScope, deps: DetectionDeps)
   const projectKeys = scope.db
     .prepare(
       `SELECT DISTINCT project_key FROM workflows
-       WHERE enabled = 1 AND archived_at IS NULL AND live_rev IS NOT NULL`
+       WHERE project_permitted(project_key) AND enabled = 1 AND archived_at IS NULL AND live_rev IS NOT NULL`
     )
     .all()
     .map((row) => readText(row, 'project_key'))

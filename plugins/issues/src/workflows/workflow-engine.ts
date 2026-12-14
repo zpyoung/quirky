@@ -64,6 +64,7 @@ const FOLDER_KEY_PREFIX = 'folder:'
 
 export type IssueWorkflowEngineOptions = {
   store: IssueStore
+  interactiveOnly?: boolean
   service: IssuesService
   now?: () => number
   log?: (message: string, error?: unknown) => void
@@ -90,7 +91,7 @@ function mergeWaitsOn(ctx: EngineContext, subject: BranchRef): WaitRef[] {
   const rows = db
     .prepare(
       `SELECT s.run_id, s.step_id FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state = 'waiting' AND s.kind = 'wait' AND r.state IN ('waiting', 'pending')
+       WHERE project_permitted(r.project_key) AND s.state = 'waiting' AND s.kind = 'wait' AND r.state IN ('waiting', 'pending')
        ORDER BY s.entered_at, s.rowid`
     )
     .all()
@@ -169,17 +170,19 @@ export class IssueWorkflowEngine {
       ctx: this.ctx,
       validationContext: (key) => this.validationContextProvider(key)
     })
-    this.unsubscribe = options.service.onChange(() => {
-      if (!this.replaying) {
-        this.replaying = true
-        try {
-          replayChangeLog(this.ctx, this.deps, this.tickState.replayFailures)
-        } finally {
-          this.replaying = false
-        }
-      }
-      this.pump()
-    })
+    this.unsubscribe = options.interactiveOnly
+      ? () => {}
+      : options.service.onChange(() => {
+          if (!this.replaying) {
+            this.replaying = true
+            try {
+              replayChangeLog(this.ctx, this.deps, this.tickState.replayFailures)
+            } finally {
+              this.replaying = false
+            }
+          }
+          this.pump()
+        })
   }
 
   private replaying = false
@@ -216,6 +219,9 @@ export class IssueWorkflowEngine {
 
   /** Schedules one pass; safe to call from anywhere, any number of times. */
   pump(): void {
+    if (this.options.interactiveOnly) {
+      return
+    }
     this.dirty = true
     if (!this.draining) {
       this.draining = this.drain()
@@ -538,12 +544,12 @@ export class IssueWorkflowEngine {
     const active = db
       .prepare(
         `SELECT COUNT(*) AS total FROM workflow_steps
-         WHERE state IN (SELECT value FROM json_each(?)) AND kind IN (SELECT value FROM json_each(?))`
+         WHERE run_id IN (SELECT id FROM workflow_runs WHERE project_permitted(project_key)) AND state IN (SELECT value FROM json_each(?)) AND kind IN (SELECT value FROM json_each(?))`
       )
       .get(JSON.stringify(SLOT_STEP_STATES), JSON.stringify(SLOT_STEP_KINDS))
     const held = db
       .prepare(
-        "SELECT COUNT(DISTINCT run_id) AS total FROM workflow_run_holds WHERE reason = 'paused'"
+        "SELECT COUNT(DISTINCT run_id) AS total FROM workflow_run_holds WHERE run_id IN (SELECT id FROM workflow_runs WHERE project_permitted(project_key)) AND reason = 'paused'"
       )
       .get()
     const paused = db.prepare('SELECT value FROM meta WHERE key = ?').get(META_PAUSED)

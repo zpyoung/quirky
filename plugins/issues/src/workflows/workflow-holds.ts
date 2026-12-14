@@ -176,7 +176,9 @@ export function unlaunchedRuns(db: DatabaseSync, workflowUid: string): RunRow[] 
 
 export function runIdsHolding(db: DatabaseSync, reason: WorkflowHoldReason): string[] {
   return db
-    .prepare('SELECT run_id FROM workflow_run_holds WHERE reason = ? ORDER BY created_at, rowid')
+    .prepare(
+      'SELECT run_id FROM workflow_run_holds WHERE run_id IN (SELECT id FROM workflow_runs WHERE project_permitted(project_key)) AND reason = ? ORDER BY created_at, rowid'
+    )
     .all(reason)
     .map((row) => readText(row, 'run_id'))
 }

@@ -97,7 +97,7 @@ export class PluginService {
     this.options = options
     this.workflows = bindWorkflows(
       options,
-      (key, id, args) => this.invokeCommand(key, id, args),
+      (key, id, args, caller) => this.invokeCommand(key, id, args, caller),
       (key) => this.findValidPlugin(key),
       (plugin) => this.canStartPluginWork(plugin),
       (plugin) => this.workerController.ensure(plugin)

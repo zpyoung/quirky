@@ -188,7 +188,11 @@ export class PluginWorkerController {
   ): void {
     this.options.registry.clearPlugin(plugin.pluginKey)
     for (const commandId of commands) {
-      if (spec.prepare?.workflows?.includes(commandId)) {
+      if (
+        spec.prepare?.workflows?.includes(commandId) ||
+        plugin.manifest.contributes.provides?.some((p) => p.handler === commandId) ||
+        plugin.manifest.contributes.jobs?.some((j) => j.command === commandId)
+      ) {
         continue
       }
       this.options.registry.register(

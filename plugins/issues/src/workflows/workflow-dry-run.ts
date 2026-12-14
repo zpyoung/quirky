@@ -121,7 +121,7 @@ function slotCount(
   const row = db
     .prepare(
       `SELECT COUNT(*) AS total FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state IN (SELECT value FROM json_each(?)) AND s.kind IN (SELECT value FROM json_each(?))
+       WHERE project_permitted(r.project_key) AND s.state IN (SELECT value FROM json_each(?)) AND s.kind IN (SELECT value FROM json_each(?))
          AND (? IS NULL OR r.workflow_uid = ?)
          AND (? IS NULL OR (s.kind = 'worktree_run' AND json_extract(s.plan_json, '$.workspaceKey') = ?))`
     )
@@ -143,7 +143,7 @@ function queuedAhead(db: DatabaseSync, workflowUid: string | null): number {
   const row = db
     .prepare(
       `SELECT COUNT(*) AS queued FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state = 'queued' AND r.workflow_uid = ? AND r.state IN ('queued', 'held')`
+       WHERE project_permitted(r.project_key) AND s.state = 'queued' AND r.workflow_uid = ? AND r.state IN ('queued', 'held')`
     )
     .get(workflowUid)
   return row ? readNumber(row, 'queued') : 0

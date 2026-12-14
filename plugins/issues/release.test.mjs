@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
@@ -258,6 +259,88 @@ test('packed setup and worker run independently across invocations and reloads',
   } finally {
     Date.now = now
   }
+  const yaml = `id: annotate
+name: Annotate a new bug
+claims_issue: false
+approval: ask
+max_active: 1
+trigger:
+  type: issue
+  match: { kind: [bug] }
+  accept_automation_filed: false
+start: annotate
+steps:
+  annotate:
+    issue_action: { comment: "Remember to check both tabs" }
+    next: end
+`
+  const saved = await invoke('workflow.save', disabled, { target, workflow: 'annotate', yaml })
+  assert.equal(saved.ok, true, JSON.stringify(saved))
+  const enabled = await invoke('workflow.setEnabled', disabled, {
+    target,
+    workflow: 'annotate',
+    enabled: true
+  })
+  assert.equal(enabled.ok, true, JSON.stringify(enabled))
+  const listRules = await invoke('workflow.list', disabled, { target })
+  assert.equal(listRules.value.workflows.length, 1)
+  const inspected = await invoke('workflow.get', disabled, { target, workflow: 'annotate' })
+  assert.equal(inspected.value.workflow.yaml, yaml)
+  const item = await invoke('create', context, {
+    target,
+    title: 'Tab order changes after a restart',
+    kind: 'bug'
+  })
+  const jobId = randomUUID()
+  const lease = { jobId, token: randomUUID() }
+  let checkpoint = null
+  let valid = true
+  const jobContext = {
+    ...disabled,
+    invocation: { kind: 'job', subject: jobId, projectKeys: [project] },
+    jobs: {
+      verify: async ({ lease: proof }) => {
+        assert.deepEqual(proof, lease)
+        if (!valid) {
+          throw new Error('stale_lease')
+        }
+        return { expiresAt: Date.now() + 60000 }
+      },
+      checkpoint: async (input) => {
+        assert.deepEqual(input.lease, lease)
+        checkpoint = input.checkpoint
+        assert.equal(input.status, 'queued')
+      }
+    }
+  }
+  const tick = () =>
+    invoke('automation.tick', jobContext, {
+      job: { handler: 'automation', version: 1, jobId, checkpoint },
+      lease
+    })
+  await assert.rejects(
+    invoke('automation.tick', context, {
+      job: { handler: 'automation', version: 1, jobId, checkpoint },
+      lease
+    }),
+    /scope_denied/
+  )
+  valid = false
+  await assert.rejects(tick(), /stale_lease/)
+  valid = true
+  assert.equal((await tick()).errors, 0)
+  assert.equal((await tick()).errors, 0)
+  const history = await invoke('workflow.runs.list', disabled, {
+    target,
+    issue: item.value.issue.id
+  })
+  assert.equal(history.value.runs.length, 1)
+  assert.equal(history.value.runs[0].state, 'done')
+  const after = await invoke('show', context, { target, id: item.value.issue.id })
+  assert.equal(
+    after.value.activity.filter((a) => a.body === 'Remember to check both tabs').length,
+    1
+  )
   plugin.dispose()
   await assert.rejects(invoke('show', context, ref), /scope_denied/)
   const { default: reloaded } = await import(`${url.href}?generation=next`)

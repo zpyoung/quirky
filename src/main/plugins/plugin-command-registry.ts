@@ -134,17 +134,19 @@ function registrationsForManifest(
       bindingsByCommand.set(commandId, [binding])
     }
   }
-  return manifest.contributes.commands.map((command) => ({
-    pluginKey,
-    id: command.id,
-    title: command.title,
-    context: command.context ?? 'global',
-    handler:
-      command.action === undefined
-        ? { type: 'worker' as const }
-        : { type: 'built-in' as const, action: command.action as PluginCommandAliasActionId },
-    keybindings: keybindingsForCommand(command, bindingsByCommand.get(command.id) ?? [])
-  }))
+  return manifest.contributes.commands
+    .filter((command) => !manifest.contributes.jobs?.some((job) => job.command === command.id))
+    .map((command) => ({
+      pluginKey,
+      id: command.id,
+      title: command.title,
+      context: command.context ?? 'global',
+      handler:
+        command.action === undefined
+          ? { type: 'worker' as const }
+          : { type: 'built-in' as const, action: command.action as PluginCommandAliasActionId },
+      keybindings: keybindingsForCommand(command, bindingsByCommand.get(command.id) ?? [])
+    }))
 }
 
 function keybindingsForCommand(
