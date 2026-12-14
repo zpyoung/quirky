@@ -1,3 +1,4 @@
+import { buildPluginWorkerSpawnSpec } from './plugin-worker-spawn-spec'
 import { PluginConsultRegistry } from './plugin-consult-registry'
 import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
 import { PluginCommandRegistry } from './plugin-command-registry'
@@ -438,4 +439,53 @@ it('only discloses reviewed Consult fields to the selected notebook generation a
     'scope_denied'
   )
   expect(invokeCommand).toHaveBeenCalledTimes(2)
+})
+
+it('publishes only dedicated main-panel shortcuts without adding a worker entry point', () => {
+  const shortcut = { id: 'compose', title: 'Write a note', context: 'worktree', openPanel: 'notes' }
+  const definition = {
+    ...notebook,
+    requires: { ...notebook.requires, 'panels.shortcuts': 1 },
+    contributes: {
+      ...notebook.contributes,
+      panels: [{ id: 'notes', title: 'Notes', entry: 'notes.html', location: 'main' }],
+      commands: [...notebook.contributes.commands, shortcut],
+      keybindings: [{ command: 'compose', key: 'Mod+Alt+N' }]
+    }
+  }
+  const notes = { ...plugin, manifest: pluginManifestSchema.parse(definition) }
+  const registry = new PluginCommandRegistry()
+  registry.reconcile([notes], () => true)
+  expect(registry.list().find((c) => c.id === 'compose')).toMatchObject({
+    handler: { type: 'panel', panelId: 'notes' },
+    keybindings: [{ key: 'Mod+Alt+N', when: 'worktree' }]
+  })
+  expect(buildPluginWorkerSpawnSpec(notes, []).prepare?.commands).toEqual(['catalog', 'purge'])
+  expect(() => assertPluginWorkerCommand(notes, 'compose')).toThrow('scope_denied')
+  registry.reconcile([notes], () => false)
+  expect(registry.list()).toEqual([])
+  for (const changes of [
+    { requires: notebook.requires },
+    { pluginApi: 1 },
+    { contributes: { ...definition.contributes, panels: [] } },
+    {
+      contributes: {
+        ...definition.contributes,
+        keybindings: [{ command: 'purge', key: 'Mod+Alt+N' }]
+      }
+    },
+    ...[
+      { internal: true },
+      { context: 'global' },
+      { action: 'view.tasks' },
+      { openPanel: 'other' }
+    ].map((change) => ({
+      contributes: {
+        ...definition.contributes,
+        commands: [...notebook.contributes.commands, { ...shortcut, ...change }]
+      }
+    }))
+  ]) {
+    expect(pluginManifestSchema.safeParse({ ...definition, ...changes }).success).toBe(false)
+  }
 })

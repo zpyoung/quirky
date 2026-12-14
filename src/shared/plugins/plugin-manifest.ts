@@ -66,6 +66,7 @@ const commandContributionSchema = z.object({
   id: pluginCommandIdSchema,
   title: z.string().min(1).max(256),
   context: z.enum(['global', 'worktree']).optional(),
+  openPanel: pluginIdSchema.optional(),
   /** Built-in action aliases remain declarative and do not activate a worker. */
   internal: z.literal(true).optional(),
   action: pluginCommandIdSchema.optional()
@@ -210,7 +211,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const chatGrants = Object.keys(chatScopes).filter(has)
   if (manifest.pluginApi === 1) {
     if (
-      commands.some((c) => c.internal) ||
+      commands.some((c) => c.internal || c.openPanel) ||
       manifest.contributes.panels.some((p) => p.clientApi !== undefined) ||
       routes.length ||
       chatGrants.length ||
@@ -289,6 +290,26 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
   }
   const { tools, avatarActions, consultExports } = manifest.contributes
+  for (const command of commands) {
+    if (!command.openPanel) {
+      continue
+    }
+    const panel = manifest.contributes.panels.find((p) => p.id === command.openPanel)
+    if (
+      manifest.requires?.['panels.shortcuts'] !== 1 ||
+      manifest.requires.commands !== 1 ||
+      command.context !== 'worktree' ||
+      command.internal ||
+      command.id === tools ||
+      panel?.location !== 'main' ||
+      panelCommands?.some((c) => c.id === command.id) ||
+      jobs?.some((j) => j.command === command.id) ||
+      exportsList?.some((e) => e.command === command.id) ||
+      manifest.contributes.slots?.some((s) => s.command === command.id)
+    ) {
+      reject('Panel shortcuts require a dedicated workspace command and a main panel')
+    }
+  }
   if (consultExports || manifest.requires?.consultExports) {
     const id = consultExports?.command
     if (
@@ -436,7 +457,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     ) ||
     agents.length ||
     vmRecipes.length ||
-    keybindings.length ||
+    keybindings.some((binding) => !commands.some((c) => c.id === binding.command && c.openPanel)) ||
     languagePacks.length ||
     commands.some((c) => c.action)
   ) {

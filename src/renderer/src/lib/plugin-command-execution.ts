@@ -5,6 +5,11 @@ export async function executePluginCommand(
   command: ActivePluginCommand,
   source: AppCommandSource
 ): Promise<void> {
+  if (command.handler.type === 'panel') {
+    const { openPluginPanelCommand } = await import('./ensure-plugin-tab')
+    openPluginPanelCommand(command.pluginKey, command.handler.panelId, command.id)
+    return
+  }
   if (command.handler.type === 'built-in') {
     if (!dispatchAppCommand(command.handler.action, source)) {
       throw new Error('built-in action is unavailable in the current context')

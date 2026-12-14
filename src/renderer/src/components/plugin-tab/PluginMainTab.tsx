@@ -10,6 +10,7 @@ import PluginPanel from '../right-sidebar/PluginPanel'
 
 type PluginMainTabProps = {
   tabKey: string
+  tabId: string
 }
 
 type PluginHostService = NonNullable<PluginHostListEntry['services']>[number]
@@ -217,7 +218,7 @@ function PluginTabPlaceholder({
 }
 
 /** Workspace-tab host for a plugin panel: Quirky-owned service status and placeholders around the sandboxed frame. */
-export function PluginMainTab({ tabKey }: PluginMainTabProps): React.JSX.Element {
+export function PluginMainTab({ tabKey, tabId }: PluginMainTabProps): React.JSX.Element {
   const plugins = usePluginPanelsStore((state) => state.plugins)
   const fetchStatus = usePluginPanelsStore((state) => state.fetchStatus)
   const [enabling, setEnabling] = useState(false)
@@ -294,7 +295,7 @@ export function PluginMainTab({ tabKey }: PluginMainTabProps): React.JSX.Element
         />
       ) : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PluginPanel tabKey={tabKey} />
+        <PluginPanel tabKey={tabKey} tabId={tabId} />
       </div>
     </div>
   )
