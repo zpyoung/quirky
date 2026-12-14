@@ -6609,10 +6609,7 @@
           "0ccba862b8": "Open GitHub tasks",
           "fee535205b": "Tasks",
           "d599269755": "Hide from sidebar",
-          "ledger": "Ledger",
-          "skills": "Skills",
-          "issues": "Issues",
-          "issuesTriageCount": "{{count}} issues to triage"
+          "skills": "Skills"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Clear",
@@ -14847,9 +14844,7 @@
             "fc3095d2ed": "explorer",
             "aiVaultSessionHistory": "Agents",
             "folderWorkspaces": "Attached worktrees",
-            "parentPrChecks": "PR Checks",
-            "ledger": "Ledger",
-            "issues": "Issues"
+            "parentPrChecks": "PR Checks"
           },
           "right": {
             "panel": {
@@ -15446,8 +15441,7 @@
             "loadFailed": "The plugin panel could not be loaded."
           },
           "activityBar": {
-            "error": "Error",
-            "badgeCount": "{{count}} to triage"
+            "error": "Error"
           },
           "AiVaultSessionLimitMenu": {
             "historyDepth": "History depth: {{value0}}",
@@ -24029,20 +24023,6 @@
     "actor": {
       "you": "you",
       "agent": "Agent"
-    },
-    "panel": {
-      "scope": "Issue scope",
-      "thisWorktree": "This worktree",
-      "project": "Project",
-      "newIssue": "New issue",
-      "openPage": "Open in the Issues page",
-      "noWorkspace": "Open a workspace to see its issues.",
-      "emptyWorktree": "Nothing filed or worked on in this worktree.",
-      "emptyProject": "No open issues in this project.",
-      "showProject": "Show the whole project",
-      "triage": "Triage · {{count}}",
-      "hereCount": "Filed or worked here · {{count}}",
-      "openCount": "Open · {{count}}"
     },
     "errors": {
       "unavailable": "Issues unavailable",

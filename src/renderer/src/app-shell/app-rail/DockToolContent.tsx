@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { navigatePluginPanel } from '@/lib/plugin-panel-navigation'
 import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import { useAppStore } from '@/store'
 import Sidebar from '@/components/Sidebar'
@@ -15,7 +17,6 @@ const LoopsPanel = lazyWithRetry(() => import('@/fork-loops/LoopsPanel'))
 
 const SIDEBAR_PANEL: Partial<Record<DockToolId, ActiveRightSidebarTab>> = {
   'needs-you': 'needs-you',
-  issues: 'issues',
   workstreams: 'workstream',
   avatar: 'avatar',
   files: 'explorer',
@@ -33,6 +34,7 @@ const SIDEBAR_PANEL: Partial<Record<DockToolId, ActiveRightSidebarTab>> = {
 type DockToolContentProps = {
   id: DockToolId
   visible: boolean
+  target?: { generation: string; projectKey: string; slotId: string }
   scrollOffsetRef: RefObject<number>
   scrollAnchorRef: RefObject<VirtualizedScrollAnchor | null>
 }
@@ -40,10 +42,17 @@ type DockToolContentProps = {
 export function DockToolContent({
   id,
   visible,
+  target,
   scrollOffsetRef,
   scrollAnchorRef
 }: DockToolContentProps) {
   const worktreeId = useAppStore((state) => state.activeWorktreeId)
+  const { generation, projectKey, slotId } = target ?? {}
+  useEffect(() => {
+    if (visible && generation && projectKey && slotId && isPluginPanelTabKey(id)) {
+      navigatePluginPanel({ tabId: `dock:${id}`, generation }, { slotId, projectKey })
+    }
+  }, [id, visible, generation, projectKey, slotId])
   if (id === 'worktrees') {
     return (
       <Sidebar

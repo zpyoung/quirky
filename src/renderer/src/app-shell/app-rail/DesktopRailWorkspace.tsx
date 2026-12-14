@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store'
 import { useActiveRepo } from '@/store/selectors'
-import { useIssuesTriageBadge } from '@/components/issues/use-issues-triage-badge'
+import { usePluginPanelBadges } from '@/components/right-sidebar/use-plugin-panel-badges'
+import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-tab-key'
+import { navigatePluginPanel } from '@/lib/plugin-panel-navigation'
 import { useNeedsYouAvailable } from '@/components/needs-you/needs-you-activity-item'
 import { useNeedsYouCount } from '@/components/needs-you/use-needs-you-view'
 import { SidebarSettingsHelpMenu } from '@/components/sidebar/SidebarSettingsHelpMenu'
-import { usePluginPanels } from '@/store/plugin-panels'
+import { usePluginPanels, usePluginPanelsStore } from '@/store/plugin-panels'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panel-activity-items'
 import {
   getPortsPanelOwnerKey,
@@ -56,7 +58,17 @@ export function DesktopRailWorkspace({
   const panels = usePluginPanels()
   const needsYouCount = useNeedsYouCount()
   const needsYouAvailable = useNeedsYouAvailable()
-  const issuesCount = useIssuesTriageBadge()
+  const installed = usePluginPanelsStore((s) => s.plugins)
+  const dockPanels = useMemo(
+    () =>
+      pluginEnabled
+        ? panels.filter(
+            (panel) => panel.dock || (panel.location !== 'main' && panel.location !== 'page')
+          )
+        : [],
+    [pluginEnabled, panels]
+  )
+  const badges = usePluginPanelBadges(dockPanels, installed)
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor | null>(null)
   const pageOpen = activeView !== 'terminal'
@@ -73,26 +85,24 @@ export function DesktopRailWorkspace({
       .map((item) => {
         if (item.id === 'needs-you') {
           item.badge = needsYouCount
-        } else if (item.id === 'issues') {
-          item.badge = issuesCount
         }
         return item
       })
-    if (pluginEnabled) {
-      for (const panel of panels) {
-        if (panel.location !== 'main' && panel.location !== 'page') {
-          builtin.push({
-            id: panel.tabKey,
-            label: panel.title,
-            icon: resolvePluginPanelIcon(panel.icon)
-          })
-        }
-      }
+    for (const panel of dockPanels) {
+      const badge = badges?.[panel.tabKey]
+      builtin.push({
+        id: panel.tabKey,
+        label: panel.title,
+        icon: resolvePluginPanelIcon(panel.icon),
+        canOpenAsPage: panel.dock,
+        badge: badge?.badgeCount,
+        badgeLabel: badge?.badgeLabel
+      })
     }
     return builtin
     // Labels use translate(), so the language invalidates the resolved strings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i18n.language, issuesCount, needsYouAvailable, needsYouCount, panels, pluginEnabled])
+  }, [i18n.language, badges, needsYouAvailable, needsYouCount, dockPanels])
   const pages = getBuiltinRailPages()
   if (pluginEnabled) {
     for (const panel of panels) {
@@ -136,8 +146,15 @@ export function DesktopRailWorkspace({
       onSelectRailPage={openDesktopRailPage}
       onOpenToolPage={(id) => {
         const state = useAppStore.getState()
-        if (id === 'issues') {
-          state.openIssuesPage()
+        if (isPluginPanelTabKey(id)) {
+          const target = badges?.[id]?.open
+          if (target) {
+            navigatePluginPanel(
+              { tabId: `page:${id}`, generation: target.generation },
+              { slotId: target.slotId, projectKey: target.projectKey }
+            )
+          }
+          openDesktopRailPage(id)
         } else if (id === 'heimdall') {
           state.openHeimdallPage()
         }
@@ -147,6 +164,7 @@ export function DesktopRailWorkspace({
         <DockToolContent
           id={id}
           visible={visible}
+          target={badges?.[id]?.open}
           scrollOffsetRef={scrollOffsetRef}
           scrollAnchorRef={scrollAnchorRef}
         />

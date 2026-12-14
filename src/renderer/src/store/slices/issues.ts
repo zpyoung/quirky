@@ -72,9 +72,6 @@ export type IssueQuickCreateRequest = IssuesRequest & { location?: string }
 
 export type IssuesSlice = {
   issuesTargets: Record<string, IssuesTargetState>
-  /** The target whose triage count the nav and right-sidebar badges show. */
-  issuesBadgeTargetKey: string | null
-  setIssuesBadgeTargetKey: (key: string | null) => void
   issueQuickCreateRequest: IssueQuickCreateRequest | null
   issueStartWorkRequest: (IssuesRequest & { issueId: string }) | null
   requestIssueQuickCreate: (targetKey?: string, location?: string) => void
@@ -356,8 +353,6 @@ export const createIssuesSlice: StateCreator<IssuesSlice, [], [], IssuesSlice> =
 
   return {
     issuesTargets: {},
-    issuesBadgeTargetKey: null,
-    setIssuesBadgeTargetKey: (key) => set({ issuesBadgeTargetKey: key }),
     issueQuickCreateRequest: null,
     issueStartWorkRequest: null,
     requestIssueQuickCreate: (targetKey, location) =>

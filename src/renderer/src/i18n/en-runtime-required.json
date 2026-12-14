@@ -1115,8 +1115,7 @@
             "9f83375839": "checks",
             "b37ff4a89a": "ports",
             "ef182dcb12": "search",
-            "fc3095d2ed": "explorer",
-            "ledger": "Ledger"
+            "fc3095d2ed": "explorer"
           },
           "pull": {
             "policy": {
@@ -2365,8 +2364,7 @@
           "scopedTo": "{{value0}} visible"
         },
         "SidebarNav": {
-          "9c95e1ce91": "Agents",
-          "ledger": "Ledger"
+          "9c95e1ce91": "Agents"
         },
         "SidebarSettingsHelpMenu": {
           "d396773ef0": "checking"

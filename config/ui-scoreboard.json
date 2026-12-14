@@ -433,6 +433,21 @@
         "tests/e2e/settings-display-name-ime.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-rail",
+      "sourceSha": "f24f5f937bccf575ee96298ad02304466bb020f7",
+      "runId": 49396277585,
+      "specs": [
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/plugin-panel-shortcuts.spec.ts",
+        "tests/e2e/retired-ledger-navigation.spec.ts",
+        "tests/e2e/issue-project-settings.spec.ts",
+        "tests/e2e/app-rail-six-slots.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots", "app-rail-screenshots"]
     }
   ]
 }
