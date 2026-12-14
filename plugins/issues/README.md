@@ -135,6 +135,12 @@ and the mutation commit together. Resubmit a changed payload under a new operati
 
 ### Work providers
 
+Open **Start work** on an issue in an attached project. **More pipelines** keeps
+the current selection while loading another page. Review the project, workspace,
+revision and selected definition before approving. **Cancel start** invalidates a
+pending approval, including in Reviews. After dispatch, use **Check outcome** in
+Reviews if the reply was lost. Expand the linked run to see its provider reference.
+
 The `start.plan` command binds a UID, edit revision, project, workspace, provider,
 operation ID and optional Pipeline definition ID, revision and digest. The desktop owner
 submits the returned digest and project key to `start.approve`. The plugin reserves work

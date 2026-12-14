@@ -196,6 +196,18 @@
         "tests/e2e/plugin-follow-up-review.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-start-reconciliation",
+      "sourceSha": "81551ecd1572922a24135867a9e0fdaca9626c62",
+      "runId": 49360576228,
+      "specs": [
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/packaged-issues.spec.ts",
+        "tests/e2e/paired-issues.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
