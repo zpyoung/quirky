@@ -226,9 +226,13 @@ it('packs Run History with only the public SDK and queries quirky.pipelines v1 e
     const { preparePlugin } = await import(pathToFileURL(join(root, 'sdk', 'test.js')).href)
     const plugin = await import(pathToFileURL(join(result.path, 'worker.mjs')).href)
     const invoke = await preparePlugin(plugin.default, [
+      'history.projects',
       'history.list',
       'history.get',
       'history.changes',
+      'panel.list',
+      'panel.get',
+      'panel.changes',
       'history.filter',
       'history.save'
     ])
