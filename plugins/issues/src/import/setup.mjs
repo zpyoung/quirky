@@ -56,6 +56,27 @@ function checkStage(db, report) {
   return sealed
 }
 
+function verifyPublication(path, report, result, quota) {
+  const file = lstatSync(path)
+  if (!file.isFile() || file.nlink !== 1 || file.size > quota) {
+    throw new Error('Invalid staged file')
+  }
+  const db = new DatabaseSync(path, { readOnly: true })
+  try {
+    db.exec('PRAGMA trusted_schema=OFF; BEGIN')
+    // Publication links just the main file. Never accept a seal that depends on
+    // another writer's WAL or a generation changed while we verified the backup.
+    if (
+      db.prepare('PRAGMA journal_mode').get().journal_mode !== 'delete' ||
+      checkStage(db, report)?.seal !== result.seal
+    ) {
+      throw new Error('Staged generation does not match')
+    }
+  } finally {
+    db.close()
+  }
+}
+
 function createEmpty(path, profile) {
   const db = new DatabaseSync(path)
   try {
@@ -162,10 +183,11 @@ export async function setup({
         if (!existsSync(archive)) {
           renameSync(snapshot.root, archive)
         }
+        progress({ phase: 'backup' })
         if ((await fingerprint(archive, yamlFiles(archive).files)) !== snapshot.id) {
           throw new Error('Backup mismatch')
         }
-        progress({ phase: 'backup' })
+        verifyPublication(path, report, result, quota)
         snapshot.checkSource()
         publish(directory, path)
         progress({ phase: 'published' })

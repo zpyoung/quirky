@@ -34,8 +34,76 @@ function validFilter(filter) {
   })
 }
 
+// Setup also runs in an unpacked profile without the worker or its dependencies.
+// Validate all fields that the reader needs even if the external target is offline.
+function record(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function optionalText(value, keys) {
+  return keys.every((key) => value[key] === undefined || typeof value[key] === 'string')
+}
+
+function validSession(value) {
+  return (
+    record(value) &&
+    optionalText(value, ['terminalHandle', 'paneKey', 'agentSessionId', 'worktreeId'])
+  )
+}
+
+function validActor(value) {
+  if (value?.kind === 'human') {
+    return true
+  }
+  if (!record(value) || !optionalText(value, ['worktreeId', 'branch', 'commit'])) {
+    return false
+  }
+  return (
+    value.kind === 'unknown-agent' ||
+    (value.kind === 'agent' &&
+      typeof value.tool === 'string' &&
+      (value.model === null || typeof value.model === 'string') &&
+      validSession(value.session))
+  )
+}
+
+function validWork(value) {
+  switch (value?.kind) {
+    case 'worktree':
+      return (
+        typeof value.worktreeId === 'string' &&
+        value.worktreeId.length > 0 &&
+        typeof value.name === 'string' &&
+        optionalText(value, ['branch'])
+      )
+    case 'session':
+      return validSession(value.session) && typeof value.label === 'string'
+    case 'pr':
+      return (
+        value.provider === 'github' &&
+        Number.isSafeInteger(value.number) &&
+        value.number > 0 &&
+        typeof value.url === 'string' &&
+        value.url.length > 0 &&
+        typeof value.title === 'string' &&
+        ['open', 'closed', 'merged', 'draft'].includes(value.state) &&
+        (value.checks === undefined ||
+          ['success', 'failure', 'pending', 'none'].includes(value.checks)) &&
+        ['started', 'branch', 'title', 'body'].includes(value.via)
+      )
+    default:
+      return false
+  }
+}
+
 function validJson(key, raw) {
-  const value = JSON.parse(raw)
+  let value
+  try {
+    value = JSON.parse(raw)
+  } catch {
+    // Built-in parse diagnostics can include a fragment of private source text.
+    return false
+  }
   switch (key) {
     case 'source_repo_ids_json':
     case 'related_issue_uids_json':
@@ -45,21 +113,21 @@ function validJson(key, raw) {
     case 'filed_by_json':
     case 'worked_by_json':
     case 'actor_json':
-      return (
-        value?.kind === 'human' ||
-        value?.kind === 'unknown-agent' ||
-        (value?.kind === 'agent' &&
-          typeof value.tool === 'string' &&
-          !!value.session &&
-          typeof value.session === 'object')
-      )
+    case 'author_json':
+    case 'started_by_json':
+    case 'approved_by_json':
+      return validActor(value)
+    case 'from_json':
+    case 'to_json':
+    case 'data_json':
+      return record(value)
     case 'location_json':
       return (
         typeof value?.path === 'string' &&
         (value.line === undefined || Number.isSafeInteger(value.line))
       )
     case 'work_json':
-      return ['worktree', 'pr', 'session'].includes(value?.kind)
+      return validWork(value)
     default:
       return true
   }
@@ -122,6 +190,12 @@ function checkRow(table, columns, row) {
     !['proposed', 'accepted', 'rejected', 'superseded'].includes(row.status)
   ) {
     throw new Error('Invalid decision')
+  }
+  if (
+    table === 'labels' &&
+    !['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple'].includes(row.color)
+  ) {
+    throw new Error('Invalid label color')
   }
   if (table === 'relations' && !['blocks', 'related', 'duplicate_of'].includes(row.kind)) {
     throw new Error('Invalid relation')
