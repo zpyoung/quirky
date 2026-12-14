@@ -11,7 +11,9 @@ import '../panels/panels.css'
 
 type Block = ChatView['blocks'][number]
 function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
-  const { artifact } = useRequiredWorkflowEnv()
+  const { artifact, update } = useRequiredWorkflowEnv()
+  const [pointing, toggle] = useState(false)
+  const [wide, expand] = useState(false)
   const [body, set] = useState<string>()
   useEffect(() => {
     let live = true
@@ -36,7 +38,43 @@ function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
   return file.format === 'markdown' ? (
     <WorkflowMarkdown text={body} />
   ) : (
-    <HtmlFrame html={body} title={file.id} height={520} interactive />
+    <div
+      className={cn(
+        'grid gap-2',
+        wide && 'absolute inset-0 z-10 overflow-auto scrollbar-sleek bg-background p-4'
+      )}
+    >
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" aria-pressed={wide} onClick={() => expand(!wide)}>
+          {wide ? 'Close enlarged preview' : 'Enlarge preview'}
+        </Button>
+        {file.pointField && (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-pressed={pointing}
+            onClick={() => toggle(!pointing)}
+          >
+            {pointing ? 'Cancel selection' : 'Pick position'}
+          </Button>
+        )}
+      </div>
+      <HtmlFrame
+        html={body}
+        title={file.id}
+        height={wide ? 800 : 520}
+        interactive
+        onPoint={
+          pointing && file.pointField
+            ? ({ xPct, yPct }) => {
+                update(file.pointField!, `${xPct},${yPct}`)
+                toggle(false)
+                expand(false)
+              }
+            : undefined
+        }
+      />
+    </div>
   )
 }
 
@@ -187,7 +225,8 @@ export function WorkflowChip({ onOpenPanel }: { onOpenPanel?: () => void }) {
   }
   return (
     <Button size="sm" variant="ghost" onClick={onOpenPanel}>
-      {env.state?.title}
+      {env.state?.progress?.find((p) => p.state === 'current')?.label ?? env.state?.title} ·
+      Read-only
     </Button>
   )
 }
@@ -204,6 +243,10 @@ export function WorkflowTranscriptFooter() {
     >
       {snapshot.suspended ? (
         <p role="status">Workflow unavailable</p>
+      ) : snapshot.pendingOperation ? (
+        <Button onClick={env.reconcile} disabled={env.busy}>
+          Check pending action
+        </Button>
       ) : snapshot.paused ? (
         <Button onClick={env.resume} disabled={env.busy}>
           Resume

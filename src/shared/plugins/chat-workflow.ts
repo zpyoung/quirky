@@ -100,7 +100,13 @@ const block = z.strictObject({
   title: label.optional(),
   body: text.optional(),
   html: text.optional(),
-  artifact: z.strictObject({ id: pluginIdSchema, format: z.enum(['html', 'markdown']) }).optional(),
+  artifact: z
+    .strictObject({
+      id: pluginIdSchema,
+      format: z.enum(['html', 'markdown']),
+      pointField: id.optional()
+    })
+    .optional(),
   fields: z.array(chatField).max(16).refine(unique).optional(),
   actions: z.array(action).max(16).refine(unique).optional(),
   messages: z
@@ -129,6 +135,12 @@ export const chatView = z
     const blocks = [...view.blocks, ...(view.rail ?? [])]
     return (
       unique(blocks) &&
+      blocks.every(
+        (b) =>
+          !b.artifact?.pointField ||
+          (b.artifact.format === 'html' &&
+            b.fields?.some((f) => f.kind === 'text' && f.id === b.artifact?.pointField))
+      ) &&
       unique(blocks.flatMap((b) => b.fields ?? [])) &&
       unique(blocks.flatMap((b) => b.actions ?? []))
     )

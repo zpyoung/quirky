@@ -40,12 +40,30 @@ function answer(
     if (!text || text.length > 4096) {
       throw new Error('Enter a comment up to 4096 characters')
     }
+    let block = target
+    if (verb === 'comment' && target === 'mock') {
+      const item = state.inventory?.screens.find((s) => s.id === values.screen)
+      const point = String(values.position || '50,50')
+      if (!/^(?:100|[0-9]{1,2}),(?:100|[0-9]{1,2})$/.test(point)) {
+        throw new Error('Select a position in the preview')
+      }
+      const screenState = values.variant || item?.states[0] || 'default'
+      const pin = values.element || 'page'
+      if (
+        item &&
+        (!item.states.some((v) => v === screenState) ||
+          (pin !== 'page' && !item.elements.some((e) => e.pin === pin)))
+      ) {
+        throw new Error('Choose a state and pin from this screen')
+      }
+      block = `mock:v${state.mock}/${item?.id ?? 'start'}/${screenState}/${pin}/x${point.replace(',', '-y')}`
+    }
     const thread =
       verb === 'comment'
         ? {
             id: `thread-${key}`,
             step: state.open!.key,
-            block: target,
+            block,
             resolved: false,
             messages: []
           }
@@ -85,7 +103,45 @@ function answer(
           ]
         })
       )
-      result = { kind: s.kind, answers, comment }
+      for (const q of s.questions) {
+        const pick = values[`q.${q.id}`]
+        const selected = Array.isArray(pick) ? pick : [pick]
+        const value = [
+          ...(q.type === 'text'
+            ? selected
+            : q.options.filter((o) => selected.includes(o.id)).map((o) => o.label)),
+          values[`other.${q.id}`]
+        ]
+          .filter(Boolean)
+          .join(', ')
+          .trim()
+        const prior = state.decisions.find((d) => d.id === q.id)
+        if (prior && prior.status !== 'open') {
+          if (prior.value !== value) {
+            throw new Error('Use a new question ID or request a decision change')
+          }
+          continue
+        }
+        const choice = {
+          id: q.id,
+          area: s.title,
+          label: q.header || q.prompt,
+          value: value || 'Unanswered',
+          status: value ? ('confirmed' as const) : ('open' as const),
+          stage: s.stage
+        }
+        if (prior) {
+          Object.assign(prior, choice)
+        } else {
+          state.decisions.push(choice)
+        }
+      }
+      result = {
+        kind: s.kind,
+        answers,
+        comment,
+        decisions: state.decisions.filter((d) => s.questions.some((q) => q.id === d.id))
+      }
       break
     }
     case 'approaches':
@@ -95,6 +151,7 @@ function answer(
     case 'design-section':
       result = {
         kind: s.kind,
+        ...(s.kind === 'mock-review' ? { visited: values.visited ?? [] } : {}),
         verdict:
           action === 'skip' ? 'skip' : action === 'approve' ? 'looks-right' : 'needs-changes',
         comment
@@ -111,6 +168,12 @@ function answer(
           throw new Error('Decision changed')
         }
         changed.value = s.to
+        changed.status = 'confirmed'
+        for (const past of state.history) {
+          if (s.invalidates.some((i) => i.step_id === past.id)) {
+            past.redo = true
+          }
+        }
         for (const item of state.decisions) {
           if (s.invalidates.some((i) => i.label === item.label)) {
             item.status = 'open'
@@ -161,6 +224,7 @@ export function transition(input: ChatInput): ChatTransition {
   const key = `step-${input.revision + 1}`
   switch (event.kind) {
     case 'start':
+      state.guidance = input.preferences.instructions ?? ''
       effects.push(
         turn(state, 'brainstorm-start', {
           idea: state.idea,
@@ -189,6 +253,7 @@ export function transition(input: ChatInput): ChatTransition {
         turn(state, 'brainstorm-resume', {
           snapshot: {
             idea: state.idea,
+            instructions: state.guidance,
             stage: state.stage,
             decisions: state.decisions,
             openStepId: state.open?.key,

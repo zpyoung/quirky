@@ -19,7 +19,7 @@ export type ChatBlock = {
   title?: string
   body?: string
   html?: string
-  artifact?: { id: string; format: 'html' | 'markdown' }
+  artifact?: { id: string; format: 'html' | 'markdown'; pointField?: string }
   fields?: ChatField[]
   actions?: {
     id: string

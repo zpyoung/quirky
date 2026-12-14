@@ -1806,6 +1806,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.setEnabled': PluginSetEnabledParams,
   'plugins.setSecret': PluginSetSecretParams,
   'plugins.workflowCatalog': null,
+  'plugins.workflowChanges': null,
   'plugins.workflowPreferences': WorkflowPreferencesParams,
   'preflight.check': PreflightCheck,
   'preflight.detectAgents': PreflightAgentDetection,

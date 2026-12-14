@@ -171,6 +171,32 @@ export const PLUGIN_METHODS = [
       )
     }
   }),
+  defineStreamingMethod({
+    name: 'plugins.workflowChanges',
+    permission: 'workspace',
+    params: null,
+    handler: async (_, ctx, emit) => {
+      verifyWorkflowOwner(ctx)
+      const service = requirePluginService()
+      await service.whenReady()
+      if (!ctx.signal || ctx.signal.aborted) {
+        return
+      }
+      const signal = ctx.signal
+      await new Promise<void>((resolve) => {
+        const stop = service.onChanged(() => emit({ type: 'changed' }))
+        signal.addEventListener(
+          'abort',
+          () => {
+            stop()
+            resolve()
+          },
+          { once: true }
+        )
+        emit({ type: 'ready' })
+      })
+    }
+  }),
   defineMethod({
     name: 'plugins.workflowCatalog',
     permission: 'workspace',

@@ -62,6 +62,7 @@ const view = {
   blocks: [
     {
       id: 'update',
+      artifact: { id: 'report', format: 'markdown' },
       fields: [{ id: 'update', kind: 'text', label: 'Status', required: true }],
       actions: [
         { id: 'send', label: 'Send', submit: true },
@@ -223,4 +224,98 @@ it('requires explicit review, rejects agent answers and reconciles an uncertain 
   )
   await reopen().dispatch(confirmed, { ...owner, launch, reconcile: () => true })
   expect(launch).toHaveBeenCalledOnce()
+})
+
+it('restores a draft displaced by a tool confirmation and reissues instructions after an agent switch', async () => {
+  const { engine, transition, turn, ports, reopen } = await setup()
+  await engine.dispatch(start, owner)
+  await engine.dispatch(
+    { ...answer, event: { kind: 'draft', values: { update: 'working' } } },
+    owner
+  )
+  const interrupt = output([])
+  interrupt.view.stepId = 'verify'
+  transition.mockResolvedValueOnce(interrupt)
+  await engine.dispatch(
+    { ...answer, operationId: 'confirm', event: { kind: 'tool', id: 'note', input: 'confirm?' } },
+    { actor: 'agent', verify: () => {} }
+  )
+  const back = output([])
+  transition.mockResolvedValueOnce(back)
+  await reopen().dispatch({ ...answer, expectedRevision: 2, stepId: 'verify' }, owner)
+  expect((await engine.read(start.sessionId))?.record.draft).toEqual({ update: 'working' })
+  const old = await ports.context(start.sessionId)
+  ports.context = async () => ({ ...old, provider: 'claude', priorMode: 'plan', fence: 2 })
+  transition.mockResolvedValueOnce(
+    output([{ kind: 'restart' }, { kind: 'turn', text: 'Resume status.' }])
+  )
+  await reopen().dispatch(
+    {
+      ...answer,
+      expectedRevision: 3,
+      operationId: 'continue',
+      event: { kind: 'resume' },
+      fence: 2
+    },
+    owner
+  )
+  expect(turn.mock.calls.at(-1)?.[2]).toContain('Summarize the update.')
+  expect((await engine.read(start.sessionId))?.record.priorMode).toBe('plan')
+})
+
+it('rejects project changes and incompatible schemas without touching the pending session', async () => {
+  const { ports, engine, route, turn } = await setup()
+  await engine.dispatch(start, owner)
+  const before = await engine.records.read(start.sessionId)
+  const original = ports.context
+  ports.context = async (id) => ({ ...(await original(id)), project: 'unrelated' })
+  await expect(engine.dispatch(answer, owner)).rejects.toThrow('scope_denied')
+  ports.context = original
+  route.workflow = { ...route.workflow, schemaVersion: 2 }
+  await expect(engine.dispatch(answer, owner)).rejects.toThrow('scope_denied')
+  expect(await engine.records.read(start.sessionId)).toEqual(before)
+  expect(turn).toHaveBeenCalledOnce()
+})
+
+it('acknowledges an admitted turn even if starting the provider moved the lease', async () => {
+  const { engine, ports, turn, transition } = await setup()
+  const original = await ports.context(start.sessionId)
+  let fence = 1
+  ports.context = async () => ({ ...original, fence })
+  ports.check = (_id, binding) => {
+    if (binding.fence !== fence) {
+      throw new Error('stale_session')
+    }
+  }
+  turn.mockImplementationOnce(async () => {
+    fence++
+  })
+  await engine.dispatch(start, owner)
+  expect((await engine.records.read(start.sessionId))?.receipts.at(-1)?.state).toBe('complete')
+  transition.mockResolvedValueOnce(output([]))
+  await engine.dispatch(
+    {
+      ...answer,
+      operationId: 'note',
+      fence,
+      event: { kind: 'tool', id: 'note', input: 'available' }
+    },
+    { actor: 'agent', verify: () => {} }
+  )
+  expect(turn).toHaveBeenCalledOnce()
+})
+
+it('allows owner recovery of only the current committed operation', async () => {
+  const { engine, turn, transition, reopen } = await setup()
+  turn.mockRejectedValueOnce(new Error('no reply'))
+  await expect(engine.dispatch(start, owner)).rejects.toThrow('no reply')
+  const recovery = { ...start, expectedRevision: 1, stepId: 'status' }
+  await expect(
+    reopen().reconcile({ ...recovery, operationId: 'unrelated' }, owner)
+  ).rejects.toThrow('stale_step')
+  await reopen().reconcile(recovery, owner)
+  await reopen().reconcile(recovery, owner)
+  expect(transition).toHaveBeenCalledOnce()
+  expect(turn).toHaveBeenCalledTimes(2)
+  expect(turn.mock.calls[0]![1]).toBe(turn.mock.calls[1]![1])
 })

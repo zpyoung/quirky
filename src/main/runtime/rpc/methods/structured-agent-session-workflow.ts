@@ -9,6 +9,7 @@ import {
   WorkflowArtifactParams,
   type WorkflowSnapshot
 } from '../../../../shared/rpc-contract/agent-session-workflow-params'
+import type { ChatAuthority } from '../../../native-chat/workflows/chat-engine'
 import { scratch } from '../../../native-chat/workflows/chat-host'
 import { readWorkflowScratchText } from '../../../native-chat/workflows/workflow-scratch'
 import {
@@ -85,7 +86,7 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       verifyWorkflowOwner(ctx)
       const { engine } = host.workflows
-      const record = await engine.records.read(sessionId)
+      const record = await engine.records.run(sessionId, () => engine.records.read(sessionId))
       if (!record) {
         return null
       }
@@ -109,7 +110,8 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
           route: current.route,
           view: record.view,
           draft: record.draft,
-          paused: record.policy === 'paused'
+          paused: record.policy === 'paused',
+          pendingOperation: record.receipts.find((r) => r.state !== 'complete')?.id
         }
       } catch {
         return { ...base, suspended: true }
@@ -188,29 +190,26 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
       }
       verify()
       const { engine } = host.workflows
-      return engine.dispatch(
-        {
-          ...fields,
-          sessionId,
-          operationId: envelope.clientOperationId,
-          fence: envelope.expectedRuntimeFence!
+      const authority: ChatAuthority = {
+        actor: 'owner',
+        verify,
+        async launch(request) {
+          const session = host.deps.store.getRecord(sessionId)!
+          const result = await agentLaunchFor(ctx)({
+            agent: session.provider,
+            target: { kind: 'create-worktree', workspaceId: session.location.workspaceId },
+            prompt: request.prompt,
+            sessionId: request.sessionId
+          })
+          return result.sessionId
         },
-        {
-          actor: 'owner',
-          verify,
-          async launch(request) {
-            const session = host.deps.store.getRecord(sessionId)!
-            const result = await agentLaunchFor(ctx)({
-              agent: session.provider,
-              target: { kind: 'create-worktree', workspaceId: session.location.workspaceId },
-              prompt: request.prompt,
-              sessionId: request.sessionId
-            })
-            return result.sessionId
-          },
-          reconcile: (id) => host.sessionAgent(id) !== null
-        }
-      )
+        reconcile: (id) => host.sessionAgent(id) !== null
+      }
+      const { event, ...rest } = fields
+      const request = { ...rest, sessionId, fence: envelope.expectedRuntimeFence! }
+      return event.kind === 'reconcile'
+        ? engine.reconcile({ ...request, operationId: event.operationId }, authority)
+        : engine.dispatch({ ...request, event, operationId: envelope.clientOperationId }, authority)
     }
   }),
   defineMethod({

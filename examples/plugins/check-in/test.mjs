@@ -25,6 +25,22 @@ test('a workflow only receives declared events through its private transition', 
   })
   assert.equal(done.view.stepId, null)
   assert.equal(done.effects.length, 1)
+  const action = (id) =>
+    run.transition('pulse.update', {
+      ...input,
+      state: done.state,
+      event: { kind: 'action', id, values: {} }
+    })
+  assert.equal((await action('pause')).policy, 'paused')
+  assert.equal(
+    (await run.transition('pulse.update', { ...input, event: { kind: 'resume' } })).effects[0].kind,
+    'restart'
+  )
+  const review = await action('review')
+  assert.equal(review.view.blocks[0].artifact.pointField, 'point')
+  assert.equal(review.effects[0].content, 'Up to date')
+  assert.equal((await action('accept')).view.blocks[1].actions[0].confirm, 'launch')
+  assert.equal((await action('prepare')).effects[0].artifact, 'report')
   await assert.rejects(run('pulse.update', {}, input), /Unknown command/)
   await assert.rejects(preparePlugin(plugin, ['pulse.update']), /Invalid workflow registration/)
 })

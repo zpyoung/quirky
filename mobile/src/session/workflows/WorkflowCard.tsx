@@ -36,17 +36,34 @@ export function useMobileWorkflow(
     let live = true
     set(null)
     catalog([])
-    if (client) {
+    if (!client) {
+      return
+    }
+    let latest = 0
+    const refresh = () => {
+      const request = ++latest
       void callAgentSession<WorkflowRoute[]>(client, 'plugins.workflowCatalog', {})
         .then((rows) => {
-          if (live && Array.isArray(rows)) {
+          if (live && request === latest && Array.isArray(rows)) {
             catalog(rows)
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          if (live && request === latest) {
+            catalog([])
+          }
+        })
     }
+    refresh()
+    const stop = client.subscribe('plugins.workflowChanges', {}, () => {
+      if (live) {
+        refresh()
+        reload((n) => n + 1)
+      }
+    })
     return () => {
       live = false
+      stop()
     }
   }, [client, sessionId])
   useEffect(() => {
@@ -178,6 +195,11 @@ export function useMobileWorkflow(
         void dispatch(current.route, { kind: 'action', id, values }, confirmed)
       }
     },
+    reconcile: () => {
+      if (current?.pendingOperation) {
+        void dispatch(current.route, { kind: 'reconcile', operationId: current.pendingOperation })
+      }
+    },
     resume: () => {
       if (current) {
         void dispatch(current.route, { kind: 'resume' })
@@ -191,9 +213,11 @@ type Model = ReturnType<typeof useMobileWorkflow>
 type Block = ChatView['blocks'][number]
 function Artifact({
   file,
+  update,
   load
 }: {
   file: NonNullable<Block['artifact']>
+  update: Model['update']
   load: Model['artifact']
 }) {
   const [content, set] = useState('')
@@ -220,7 +244,11 @@ function Artifact({
   return file.format === 'markdown' ? (
     <WorkflowMarkdown text={content} />
   ) : (
-    <WorkflowPreview title={file.id} html={content} />
+    <WorkflowPreview
+      title={file.id}
+      html={content}
+      onPoint={file.pointField ? (value) => update(file.pointField!, value) : undefined}
+    />
   )
 }
 function CardBlock({ model, block: b }: { model: Model; block: Block }) {
@@ -242,7 +270,7 @@ function CardBlock({ model, block: b }: { model: Model; block: Block }) {
         <>
           {b.body ? <WorkflowMarkdown text={b.body} /> : null}
           {b.html ? <WorkflowPreview html={b.html} title={b.title ?? b.id} /> : null}
-          {b.artifact ? <Artifact file={b.artifact} load={model.artifact} /> : null}
+          {b.artifact ? <Artifact update={update} file={b.artifact} load={model.artifact} /> : null}
           {b.messages?.map((m) => (
             <View key={m.id}>
               <Text style={styles.eyebrow}>{m.author}</Text>
@@ -342,6 +370,8 @@ export function WorkflowCard({ model }: { model: Model }) {
     <View style={styles.section}>
       {snapshot.suspended ? (
         <Text style={styles.muted}>Workflow unavailable</Text>
+      ) : snapshot.pendingOperation ? (
+        <WorkflowButton disabled={busy} onPress={model.reconcile} label="Check pending action" />
       ) : snapshot.paused ? (
         <WorkflowButton disabled={busy} onPress={model.resume} label="Resume" />
       ) : (

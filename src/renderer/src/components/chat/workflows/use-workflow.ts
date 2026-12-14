@@ -1,4 +1,5 @@
 import { useEffect, useCallback, useState, useRef, useMemo } from 'react'
+import { subscribeRuntimeRpc } from '@/runtime/runtime-rpc-subscribe'
 import { toast } from 'sonner'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
@@ -40,10 +41,45 @@ export function useWorkflowCatalog(target: RuntimeClientTarget) {
         })
     }
     refresh()
-    const stop = window.api?.plugins?.onChanged?.(refresh)
+    const host: RuntimeClientTarget = JSON.parse(key)
+    let stop: (() => void) | undefined
+    let live = true
+    if (host.kind === 'local') {
+      stop = window.api?.plugins?.onChanged?.(refresh)
+    } else {
+      const clear = () => {
+        if (live) {
+          counter++
+          set(undefined)
+        }
+      }
+      void subscribeRuntimeRpc(
+        host,
+        'plugins.workflowChanges',
+        {},
+        {
+          onEvent: () => {
+            if (live) {
+              refresh()
+            }
+          },
+          onError: clear,
+          onClose: clear
+        }
+      )
+        .then((stream) => {
+          if (live) {
+            stop = stream.unsubscribe
+          } else {
+            stream.unsubscribe()
+          }
+        })
+        .catch(clear)
+    }
     window.addEventListener('focus', refresh)
     return () => {
       counter++
+      live = false
       stop?.()
       window.removeEventListener('focus', refresh)
     }
@@ -149,7 +185,11 @@ export function useWorkflow({
       }
     }
   }
-  function dispatch(route: WorkflowRoute, event: ChatEvent, confirmed = false) {
+  function dispatch(
+    route: WorkflowRoute,
+    event: ChatEvent | { kind: 'reconcile'; operationId: string },
+    confirmed = false
+  ) {
     const starting = event.kind === 'start'
     return send(
       'act',
@@ -196,6 +236,11 @@ export function useWorkflow({
         return
       }
       void dispatch(snapshot.route, { kind: 'action', id, values }, confirmed)
+    },
+    reconcile: () => {
+      if (snapshot && !snapshot.suspended && snapshot.pendingOperation) {
+        void dispatch(snapshot.route, { kind: 'reconcile', operationId: snapshot.pendingOperation })
+      }
     },
     resume: () => {
       if (snapshot && !snapshot.suspended) {

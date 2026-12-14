@@ -66,29 +66,30 @@ for (const provider of ['claude', 'codex', 'opencode']) {
     assert.equal(resume.state.threads[0].messages.length, 2)
     const answered = await action('submit', { 'q.scope': 'all' })
     assert.equal(answered.effects.length, 1)
+    assert.equal(answered.state.decisions[0].status, 'confirmed')
     assert.match(answered.effects[0].text, /all/)
     await assert.rejects(action('submit'), /No open/)
     const d = {
-      id: 'scope',
+      id: 'mode',
       value: 'All',
       status: 'assumed',
       label: 'Columns',
       stage: 'questions',
       area: 'Export'
     }
-    await tool('decide', [d, { ...d, id: 'quota', label: 'Quota' }])
+    await tool('decide', [...answered.state.decisions, d, { ...d, id: 'quota', label: 'Quota' }])
     await assert.rejects(tool('decide', []), /edit-card/)
-    await action('edit.scope', { 'to.scope': 'Visible' })
+    await action('edit.mode', { 'to.mode': 'Visible' })
     await step('edit-card', {
-      decision_id: 'scope',
+      decision_id: 'mode',
       from: 'All',
       to: 'Visible',
       invalidates: [{ label: 'Quota' }],
       origin: 'rail'
     })
     const edit = await action('confirm')
-    assert.equal(edit.state.decisions[0].value, 'Visible')
-    assert.equal(edit.state.decisions[1].status, 'open')
+    assert.equal(edit.state.decisions[1].value, 'Visible')
+    assert.equal(edit.state.decisions[2].status, 'open')
   })
 }
 
@@ -151,4 +152,55 @@ test('offline non-UI design, failed posts, bounded reminder, pause and finish', 
   await action('sign')
   await step('done', { message_md: 'Finished' })
   assert.equal((await action('finish')).policy, 'finished')
+})
+
+test('chat edit cancellation restores an unanswered batch and its open decisions', async () => {
+  const { step, action } = await create()
+  await step('questions', {
+    questions: [question, { type: 'text', prompt: 'Name?', id: 'filename' }]
+  })
+  const result = await action('submit', { 'q.scope': 'all' })
+  assert.deepEqual(
+    result.state.decisions.map((d) => d.status),
+    ['confirmed', 'open']
+  )
+  const pending = await step('questions', { questions: [{ ...question, id: 'next' }] })
+  await step('edit-card', {
+    decision_id: 'scope',
+    from: 'All',
+    to: 'Visible',
+    origin: 'chat',
+    invalidates: []
+  })
+  const cancel = await action('cancel')
+  assert.deepEqual(cancel.state.open, pending.state.open)
+  assert.deepEqual(cancel.state.decisions, result.state.decisions)
+})
+
+test('review points identify a version, screen, state and component after resume', async () => {
+  const { step, action, tool, send } = await create()
+  const screen = {
+    id: 'list',
+    title: 'Saved',
+    purpose: 'Show files',
+    states: ['default', 'empty'],
+    elements: [{ pin: 'save', label: 'Save', component: null }]
+  }
+  await assert.rejects(
+    tool('inventory', { ui_layer: true, screens: [screen, screen] }),
+    /Duplicate/
+  )
+  await tool('inventory', { ui_layer: true, screens: [screen] })
+  await tool('mock', '<button data-pin="save">Save</button>')
+  const review = await step('mock-review', { version: 1 })
+  assert.match(review.view.blocks.find((b) => b.id === 'overview').body, /Component gaps/)
+  await action('comment.mock', {
+    screen: 'list',
+    variant: 'empty',
+    element: 'save',
+    position: '4,29',
+    'note.mock': 'Move up'
+  })
+  const resumed = await send({ kind: 'resume' })
+  assert.equal(resumed.state.threads[0].block, 'mock:v1/list/empty/save/x4-y29')
 })

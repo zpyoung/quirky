@@ -67,7 +67,7 @@ step as it is, and record nothing as an answer.
 
 | \`kind\`                | \`payload\`                                                    | What to do                                                                                           |
 | --------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| \`brainstorm-start\`    | \`{idea, instructions, directive}\`                            | Begin at [Start](#start).                                                                            |
+| \`brainstorm-start\`    | \`{idea, instructions}\`                            | Begin at [Start](#start).                                                                            |
 | \`submit\`              | \`{answer}\` for \`stepId\`, shaped by [Answers](#answers)       | Record it, refresh \`decide\`, post the next step.                                                     |
 | \`comment\`             | \`{blockId, threadId, text}\`                                  | \`reply\` in that thread, before anything else.                                                        |
 | \`edit-request\`        | \`{decisionId, to?, note?}\`                                   | Post an \`edit-card\` with \`origin: "rail"\`.                                                           |
@@ -263,7 +263,7 @@ only if something depends on it.
 
 ## Decisions
 
-After each answered step, replace the decisions list with \`decide\`. The file is the full JSON array:
+Question answers are automatically recorded using the question ID. Keep these IDs and values. Use fresh IDs for new questions. After each answered step, replace the decisions list with \`decide\`. The file is the full JSON array:
 
 \`\`\`json
 [
@@ -285,7 +285,7 @@ After each answered step, replace the decisions list with \`decide\`. The file i
 
 On \`brainstorm-start\`, work in this order:
 
-1. **Explore context.** Set \`status --stage context\`, then read the project: files, docs, recent
+1. **Explore context.** Set \`status with {"stage":"context"}\`, then read the project: files, docs, recent
    commits. If the request spans several independent subsystems, say so now and brainstorm the first
    sub-project only; each gets its own spec.
 2. **Classify the domain**, then dispatch Phase A research ([Research](#research)).
@@ -317,7 +317,7 @@ Skip the swarm for truly trivial work, or when you already researched this domai
 \`the status tool with {"research":"skipped"}\`.** Then note "(offline mode - validation pending)" in the
 spec's Industry Insights. Only an attempted dispatch that failed outright counts as offline; a tool
 under another name does not. When some agents fail, continue with what returned and note which phase
-lacks coverage. When research ran, call \`status --research ran\`.
+lacks coverage. When research ran, call \`status with {"research":"ran"}\`.
 
 From each result keep **Key Findings** (bullets that change a decision) and **Sources** (URLs). Every
 finding that implies a decision becomes a candidate question: it must pass the altitude test below,
@@ -463,7 +463,7 @@ the scratch folder:
 - Ids match \`[a-z0-9-]{1,40}\`, the first screen is the entry screen, and pin keys are unique per screen
   and match \`[a-z0-9][a-z0-9._-]{0,79}\`.
 
-**2. Write the mock**: one self-contained HTML file, under 2 MiB, showing every inventory screen in
+**2. Write the mock**: one self-contained HTML file, under 512 KiB, showing every inventory screen in
 every state, built to be reviewed and never shipped. Quirky adds the review UI around it, so the file
 holds product screens only: no toolbar, verdict buttons or pin UI.
 
@@ -481,17 +481,17 @@ holds product screens only: no toolbar, verdict buttons or pin UI.
 - Key interactions work: dialogs open and close, tabs switch, forms accept input and show a canned
   result. No network calls, no real data, no storage beyond the page.
 
-**3. Register each version before showing it.** Versions count up from 1; registering the latest
-again replaces it; skipping a number is an error. \`--changed\` takes \`{"changed": ["pin-key", ...]}\`,
+**3. Register each version before showing it.** Versions count up from 1. Each mock upload creates a version. \`changed in the inventory\` takes \`{"changed": ["pin-key", ...]}\`,
 the pins you changed since the previous version, and is omitted for v1.
 
 \`\`\`
+quirky plugin chat inventory --file $QUIRKY_CHAT_SCRATCH_DIR/screens.json
 quirky plugin chat mock --file $QUIRKY_CHAT_SCRATCH_DIR/mock-v1.html
 quirky plugin chat mock --file $QUIRKY_CHAT_SCRATCH_DIR/mock-v2.html
 \`\`\`
 
 A refusal prints \`{"error", "field"}\`: fix the named input and register again. While building, keep
-\`status\` current (\`Building mock: 3 of 5 screens\`, \`--stage ux-review --progress 3/5\`). Then post the
+\`status\` current (\`Building mock: 3 of 5 screens\`, \`{"stage":"ux-review","progress":"3/5"}\`). Then post the
 \`mock-review\` step for that version.
 
 **4. Review loop** (no round cap; the owner can leave with Skip review at any time):
@@ -500,10 +500,10 @@ A refusal prints \`{"error", "field"}\`: fix the named input and register again.
   \`mock:v<N>/<screen>/<state>/<pin-key>/x<pct>-y<pct>\`. \`reply\` in its thread when you can, and always
   before you act on the verdict.
 - On **needs-changes**, the submit carries an overall comment and \`visited\`. Reply in every open pin's
-  thread with exactly one outcome: changed (say what, \`--resolve addressed\`); declined (give the
-  reason, \`--resolve not-addressed\`); or open question (say it is carried into design, leave the thread
+  thread with exactly one outcome: changed (say what, \`{"resolve":"addressed"}\`); declined (give the
+  reason, \`{"resolve":"not-addressed"}\`); or open question (say it is carried into design, leave the thread
   unresolved).
-- Write the next version, register it with \`--changed\`, and post a new \`mock-review\` step.
+- Write the next version, register it with \`changed in the inventory\`, and post a new \`mock-review\` step.
 - **Sign-off rule: never move past the review while any pin lacks a reply.** On **looks-right** with an
   unanswered pin, reply first and carry it into design as an open question.
 
@@ -544,7 +544,7 @@ Write the spec only after every design section is approved.
    \`[tech-spec]\` items, or "None - discussion stayed within scope"), **Status** (one line, such as
    "Draft"), and **Amendments** under \`## Status & amendments\` for any later change to a locked decision.
 3. When a mock was signed off, add a **Screens** section: link the session folder's
-   \`mocks/vN.html\` and \`mocks/vN.screens.json\`, list each screen and state, and give one acceptance
+   \`mock-N\` and \`its screen inventory\`, list each screen and state, and give one acceptance
    item per screen and state ("Saved exports, empty state: matches mock"). Every inventory gap becomes
    an open question. When review was skipped, write "UX review: skipped" under Decisions Locked and no
    Screens section.
@@ -562,7 +562,7 @@ Write the spec only after every design section is approved.
    in your chat reply.
 
 The owner's per-section comments arrive as \`comment\` events with \`blockId\` \`spec:<sectionId>\`: \`reply\`
-in the thread, and \`--resolve addressed\` when a revision covers it. On **changes**, revise, rerun
+in the thread, and \`{"resolve":"addressed"}\` when a revision covers it. On **changes**, revise, rerun
 \`quirky plugin chat spec\`, and post a new \`spec-review\` step with \`changed\`. **sign-off** is the review
 gate's approval; if it also asks for a tech spec, put \`Tech spec: requested\` in the Status line, rerun
 \`spec\`, and proceed to hand-off.

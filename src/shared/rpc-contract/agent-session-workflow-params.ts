@@ -19,7 +19,10 @@ export const WorkflowActParams = z.object({
   envelope: MutationEnvelope,
   expectedRevision: z.number().int().nonnegative(),
   stepId: z.string().nullable(),
-  event: chatEvent,
+  event: z.union([
+    chatEvent,
+    z.strictObject({ kind: z.literal('reconcile'), operationId: z.string().min(1).max(256) })
+  ]),
   confirmed: z.boolean().optional()
 })
 export const WorkflowExitParams = z.object({
@@ -50,5 +53,12 @@ export type WorkflowRoute = {
 }
 export type WorkflowSnapshot = { instanceId: string; revision: number; active: boolean } & (
   | { suspended: true }
-  | { suspended: false; route: WorkflowRoute; view: ChatView; draft: ChatValues; paused: boolean }
+  | {
+      suspended: false
+      route: WorkflowRoute
+      view: ChatView
+      draft: ChatValues
+      paused: boolean
+      pendingOperation?: string
+    }
 )

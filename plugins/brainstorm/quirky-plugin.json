@@ -51,6 +51,11 @@
             "description": "Reply to a thread"
           },
           {
+            "id": "inventory",
+            "input": "json",
+            "description": "Register preview screens, states and pin targets"
+          },
+          {
             "id": "mock",
             "input": "html",
             "description": "Register the next interactive preview"

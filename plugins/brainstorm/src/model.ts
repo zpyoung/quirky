@@ -24,6 +24,30 @@ const progress = z.strictObject({
   research: z.enum(['ran', 'skipped']).optional(),
   clear: z.boolean().optional()
 })
+const screen = z.strictObject({
+  id,
+  title: text.max(256),
+  purpose: text,
+  states: z.array(id).min(1).max(32),
+  skipped_states: z.array(z.strictObject({ state: id, reason: text })).default([]),
+  elements: z.array(z.strictObject({ pin: id, label: text, component: text.nullable() })).max(32)
+})
+const inventory = z
+  .strictObject({
+    ui_layer: z.literal(true),
+    screens: z.array(screen).min(1).max(24),
+    changed: z.array(id).default([])
+  })
+  .refine(
+    (value) =>
+      new Set(value.screens.map((s) => s.id)).size === value.screens.length &&
+      value.screens.every(
+        (s) =>
+          new Set(s.states).size === s.states.length &&
+          new Set(s.elements.map((e) => e.pin)).size === s.elements.length
+      ),
+    'Duplicate screen, state or pin'
+  )
 const pending = z.object({ key: id, step: BrainstormStep })
 export const snapshot = z.object({
   v: z.literal(1),
@@ -32,13 +56,15 @@ export const snapshot = z.object({
   decisions: z.array(decision).default([]),
   open: pending.optional(),
   interrupted: pending.optional(),
-  history: z.array(z.object({ id, text: z.string(), title: z.string() })).default([]),
+  history: z
+    .array(z.object({ id, redo: z.boolean().optional(), text: z.string(), title: z.string() }))
+    .default([]),
   threads: z
     .array(
       z.object({
         id,
         step: id,
-        block: id,
+        block: text,
         resolved: z.boolean(),
         messages: z.array(z.object({ id, author: text, text }))
       })
@@ -46,6 +72,7 @@ export const snapshot = z.object({
     .default([]),
   status: progress.default({}),
   research: z.enum(['ran', 'skipped']).optional(),
+  inventory: inventory.optional(),
   mock: z.number().default(0),
   spec: z.boolean().default(false),
   signed: z.boolean().default(false),
@@ -53,7 +80,8 @@ export const snapshot = z.object({
   paused: z.boolean().default(false),
   stalls: z.number().default(0),
   warning: z.boolean().default(false),
-  edit: id.optional()
+  edit: id.optional(),
+  guidance: z.string().default('')
 })
 export type State = z.infer<typeof snapshot>
 export function post(
@@ -108,6 +136,13 @@ export function post(
       thread.resolved = reply.resolve === 'addressed'
       return { threadId: thread.id }
     }
+    case 'inventory': {
+      if (state.open || state.signed) {
+        throw new Error('Finish the current review first')
+      }
+      state.inventory = inventory.parse(input)
+      return { screens: state.inventory.screens.length }
+    }
     case 'spec':
     case 'mock': {
       if (state.open || state.signed) {
@@ -141,6 +176,9 @@ export function post(
       ) {
         throw new Error('Unknown or stale decision')
       }
+      if (s.kind === 'edit-card' && s.origin === 'rail' && state.edit !== s.decision_id) {
+        throw new Error('No matching edit request')
+      }
       if (s.kind === 'mock-review' && s.version !== state.mock) {
         throw new Error('Upload the current mock first')
       }
@@ -149,6 +187,9 @@ export function post(
       }
       if ((s.kind === 'hand-off' || s.kind === 'done') && !state.signed) {
         throw new Error('Sign-off required')
+      }
+      if (s.kind === 'edit-card') {
+        state.edit = s.decision_id
       }
       state.open = { step: s, key }
       state.stage = s.stage

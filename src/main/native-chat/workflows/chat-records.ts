@@ -42,6 +42,15 @@ const schema = z.strictObject({
   artifacts: z.record(pluginIdSchema, artifact),
   signed: z.string().nullable(),
   priorMode: z.string().optional(),
+  provider: z.string(),
+  pending: z
+    .strictObject({
+      stepId: z.string(),
+      draft: chatValues,
+      instructions: chatTransition.shape.instructions,
+      codeRevision: z.string()
+    })
+    .optional(),
   delivered: z.string().optional(),
   effects: chatTransition.shape.effects,
   receipts: z.array(receipt).max(128)

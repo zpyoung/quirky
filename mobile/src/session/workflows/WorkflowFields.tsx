@@ -17,24 +17,50 @@ export function WorkflowMarkdown({ text }: { text: string }): React.JSX.Element 
 /** Agent HTML, which draws only in the chat's sealed visual frame and never in the page. */
 export function WorkflowPreview({
   html,
-  title
+  title,
+  onPoint
 }: {
   html: string
   title: string
+  onPoint?: (value: string) => void
 }): React.JSX.Element | null {
   useMobileColorScheme()
   const [failed, setFailed] = useState(false)
+  const [picking, toggle] = useState(false)
+  const [size, measure] = useState({ width: 1, height: 1 })
   if (failed) {
     return null
   }
   return (
-    <View style={styles.preview}>
-      <MobileNativeChatVisualFrame
-        html={html}
-        title={title}
-        mode="inline"
-        onFailed={() => setFailed(true)}
-      />
+    <View>
+      {onPoint ? (
+        <WorkflowButton
+          label={picking ? 'Cancel selection' : 'Pick position'}
+          disabled={false}
+          onPress={() => toggle(!picking)}
+        />
+      ) : null}
+      <View style={styles.preview} onLayout={(e) => measure(e.nativeEvent.layout)}>
+        <MobileNativeChatVisualFrame
+          html={html}
+          title={title}
+          mode="inline"
+          onFailed={() => setFailed(true)}
+        />
+        {picking && onPoint ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Select a position on this preview"
+            style={StyleSheet.absoluteFill}
+            onPress={({ nativeEvent: { locationX, locationY } }) => {
+              onPoint(
+                `${Math.round((locationX * 100) / size.width)},${Math.round((locationY * 100) / size.height)}`
+              )
+              toggle(false)
+            }}
+          />
+        ) : null}
+      </View>
     </View>
   )
 }
