@@ -216,6 +216,36 @@ describe('the review rule', () => {
     )
   })
 
+  it('keeps rejected text out of subsequent edits and enable requests', () => {
+    const h = workflowHarness({ bind: false })
+    const uid = h.saveWorkflow(hotBugs())
+    const proposal = save(h, hotBugs({ maxActive: 5 }), { byUser: false }).workflow.proposed
+    h.engine.revisions.reviewRevision(
+      { workflowUid: uid, rev: 2, contentHash: proposal?.contentHash ?? '', decision: 'reject' },
+      desktop()
+    )
+    const edit = (ifRevision: number) =>
+      save(h, hotBugs({ maxActive: 3 }), { byUser: false, ifRevision })
+    expect(thrownBy(() => edit(2))).toMatchObject({ details: { reason: 'stale_revision' } })
+    expect(edit(1)).toMatchObject({ status: 'proposed', proposedRev: 3 })
+    const next = h.engine.revisions.detail(uid).proposed
+    h.engine.revisions.reviewRevision(
+      { workflowUid: uid, rev: 3, contentHash: next?.contentHash ?? '', decision: 'reject' },
+      desktop()
+    )
+    h.engine.revisions.setEnabled({ workflowUid: uid, enabled: false, byUser: true }, HUMAN)
+    const result = h.engine.revisions.setEnabled(
+      { workflowUid: uid, enabled: true, byUser: false },
+      AGENT
+    )
+    expect(result.workflow.proposed).toMatchObject({
+      rev: 4,
+      yaml: result.workflow.yaml,
+      proposesEnable: true
+    })
+    expect(revisionStatuses(h, uid)).toEqual(['live', 'rejected', 'rejected', 'proposed'])
+  })
+
   it('refuses a stale ifRevision and a file with problems, writing nothing', () => {
     const h = workflowHarness({ bind: false })
     const uid = h.saveWorkflow(hotBugs())

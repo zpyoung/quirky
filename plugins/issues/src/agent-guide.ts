@@ -53,3 +53,18 @@ The owner reviews changes, approvals and external starts on the owning desktop.
 
 On denied access or a disconnected host, stop and report which operation could not finish.
 After a release change, rediscover this catalog before sending another request.`
+
+export const ruleInstructions = `
+
+## Edit automation rules
+
+Use workflow_save with yaml and ifRevision 0 to create a disabled rule. For edits, read
+workflow_get first. Include workflow (the slug) and use proposedRev when a proposal is
+open, otherwise liveRev. Inspect proposed.yaml before replacing a pending change.
+On conflict, reread and reconcile the changes. Never resubmit with a guessed revision.
+
+Changes to enabled rules and requests to enable a rule need desktop owner review.
+Use workflow_set_enabled to request enablement or disable immediately.
+{"workflow":"annotate","enabled":true}
+Use workflow_reorder with workflows in priority order. Use workflow_archive to stop
+new matches, and workflow_restore to return a rule to the list disabled.`
