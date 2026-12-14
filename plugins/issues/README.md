@@ -108,7 +108,9 @@ debate as a proposed decision in its own project. The title, context,
 summary and open points become the title, context, decision and consequences.
 The decision, activity and retry receipt commit together. Replaying the same
 review returns the original display ID, including after a worker reload.
-This contract is staged separately from switching the Consult clients.
+In a finished debate, choose **Save as decision** and confirm the plugin and
+project shown above the review. A phone also needs an explicit device grant.
+Without an approved destination the debate stays readable and has no export action.
 
 ## Avatar reads and actions
 

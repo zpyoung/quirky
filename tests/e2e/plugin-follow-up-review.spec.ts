@@ -1,13 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { runProcess } from '@quirky/process-host'
-import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
-import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { RuntimeClient } from '../../src/cli/runtime/client'
-import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { prepareEmptyTracker } from './helpers/issue-plugin-build'
 import { buildPlugin } from '../../src/cli/plugin-build'
 import { createStructuredAgentSessionOperationId } from '../../src/shared/structured-agent-session-mutation'
 import {
@@ -25,23 +22,6 @@ const provider = 'quirky.issues'
 const projectKey = 'project:repo:demo-project'
 const source = resolve('plugins/issues')
 test.skip(!existsSync(join(source, 'quirky-plugin.json')), 'Optional provider package is absent')
-async function prepareProvider(base: string, directory: string) {
-  const { root, build } = await buildIssuePilot(base)
-  const profile = getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, directory)
-  await mkdir(profile, { recursive: true })
-  const setup = await runProcess({
-    program: process.execPath,
-    cwd: root,
-    args: [join(build.path, 'setup.mjs'), profile, 'empty'],
-    env: process.env,
-    timeoutMs: 30000
-  })
-  if (setup.code !== 0) {
-    throw new Error(setup.stderr)
-  }
-  return root
-}
-
 let root: string
 let repo: string
 let userData: string
@@ -81,7 +61,7 @@ test.use({
       profile.settings = {
         ...profile.settings,
         pluginSystemEnabled: true,
-        devPluginPaths: [root, await prepareProvider(base, directory)]
+        devPluginPaths: [root, await prepareEmptyTracker(base, directory)]
       }
       await writeFile(file, JSON.stringify(profile))
     }

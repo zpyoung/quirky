@@ -191,17 +191,6 @@ export const AgentSessionConsultDebateExportParams =
   })
 export type AgentSessionConsultDebateExportResult = { reference: string }
 
-export const AgentSessionConsultDebateSaveDecisionParams = z.object({
-  envelope: MutationEnvelope,
-  leadSessionId: SessionId,
-  debateId: DebateId,
-  title: z.string().min(1).max(MAX_PEER_FIELD_LENGTH),
-  context: z.string().max(MAX_TEXT_LENGTH),
-  decision: z.string().max(MAX_TEXT_LENGTH),
-  consequences: z.string().max(MAX_TEXT_LENGTH)
-})
-export type AgentSessionConsultDebateSaveDecisionResult = { decisionId: string }
-
 export const AgentSessionConsultRosterParams = z.object({ leadSessionId: SessionId })
 export type ConsultRosterPeer = ResolvedPeer & { unavailableReason: string | null }
 export type AgentSessionConsultRosterResult = { peers: ConsultRosterPeer[] }

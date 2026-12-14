@@ -445,18 +445,10 @@ export class DebateRunner {
   }
 
   private async finish(debate: ActiveDebate, summaryItemId: string | null): Promise<void> {
-    const lead = this.engine.ports.store.getRecord(debate.leadSessionId)
-    const reason = lead
-      ? await this.engine.ports.decisions
-          .unavailableReason(lead.location.workspaceId)
-          .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
-      : 'The chat no longer exists.'
+    // Destinations depend on each viewer's live grants, so discovery stays out of the journal.
     await this.writeRound(debate, 'finished', {
       summaryItemId,
-      decision:
-        reason === null
-          ? { state: 'available', decisionId: null, reason: null }
-          : { state: 'unavailable', decisionId: null, reason }
+      decision: { state: 'available', decisionId: null, reason: null }
     })
     await this.clear(debate)
   }

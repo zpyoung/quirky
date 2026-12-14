@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { translate } from '@/i18n/i18n'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
+import { destinationTitle } from '../../../../../shared/consult/consult-debate-export-draft'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import type { RenderItemOf } from '../chat-turns'
-import { SaveDecisionSheet } from '../consult/SaveDecisionSheet'
-import type { DebateControlAction } from '../consult/use-consult'
+import { DebateExportSheet } from '../consult/DebateExportSheet'
+import type { DebateControlAction, DebateDestination } from '../consult/use-consult'
 import { useChatTurnEnv, type ConsultTurnEnv } from './chat-turn-env'
 
 type DebateRoundItem = RenderItemOf<'debate-round'>
@@ -80,62 +82,79 @@ function DebateControls({
   )
 }
 
-function SaveDecision({
+function DebateExports({
   item,
   consult
 }: {
   item: DebateRoundItem
   consult: ConsultTurnEnv
 }): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<DebateDestination | null>(null)
+  const [destinations, setDestinations] = useState<DebateDestination[]>([])
   const { decision, debateId } = item.body
+  const { actions } = consult
+  const plugins = usePluginPanelsStore((state) => state.plugins)
+  useEffect(() => {
+    if (decision.state === 'saved') {
+      return
+    }
+    let generation = 0
+    const refresh = () => {
+      const current = ++generation
+      void actions.destinations().then((entries) => {
+        if (current === generation) {
+          setDestinations(entries)
+        }
+      })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      generation++
+      window.removeEventListener('focus', refresh)
+    }
+  }, [actions, plugins, decision.state, debateId])
   if (decision.state === 'saved') {
     return (
       <p className="text-center text-xs text-chat-foreground-faint" data-decision-saved>
-        {translate('components.chat.consult.decisionSaved', 'Saved as decision {{id}}', {
+        {translate('components.chat.consult.exportSaved', 'Saved as {{id}}', {
           id: decision.decisionId ?? ''
         })}
       </p>
     )
   }
-  const unavailable = decision.state === 'unavailable'
   return (
     <div className="flex flex-col items-center gap-1">
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        disabled={unavailable}
-        onClick={() => setOpen(true)}
-      >
-        {translate('components.chat.consult.saveAsDecision', 'Save as decision')}
-      </Button>
-      {unavailable ? (
-        <p className="text-xs text-chat-foreground-faint">
-          {decision.reason ??
-            translate(
-              'components.chat.consult.decisionUnavailable',
-              'This workspace has no Quirky project to file a decision in.'
-            )}
-        </p>
-      ) : null}
-      {open ? (
-        <SaveDecisionSheet
-          open={open}
-          onOpenChange={setOpen}
-          initial={consult.decisionDraftFor(item.body)}
-          onSave={async (draft) => (await consult.actions.saveDecision(debateId, draft)) !== null}
+      {destinations.map((entry) => (
+        <Button
+          type="button"
+          key={entry.pluginKey}
+          variant="outline"
+          size="xs"
+          title={entry.pluginKey}
+          onClick={() => setSelected(entry)}
+        >
+          {destinationTitle(entry, getIntlLocale())}
+          {destinations.length > 1 ? ` · ${entry.pluginKey}` : null}
+        </Button>
+      ))}
+      {selected ? (
+        <DebateExportSheet
+          open
+          destination={selected}
+          onOpenChange={(open) => {
+            if (!open) {
+              setSelected(null)
+            }
+          }}
+          initial={consult.exportDraftFor(item.body)}
+          onSave={async (draft) => (await actions.exportDebate(debateId, selected, draft)) !== null}
         />
       ) : null}
     </div>
   )
 }
 
-/**
- * The marker a debate round starts under: who debates whom, which round of how many, and on the
- * newest round the controls that act on the debate (Wrap up, Stop, +1 round while it runs; Save as
- * decision once it finished).
- */
 export function DebateRoundRow({
   item,
   latest
@@ -176,7 +195,7 @@ export function DebateRoundRow({
       </div>
       {latest && consult && live ? <DebateControls item={item} consult={consult} /> : null}
       {latest && consult && state === 'finished' ? (
-        <SaveDecision item={item} consult={consult} />
+        <DebateExports key={item.body.debateId} item={item} consult={consult} />
       ) : null}
     </div>
   )

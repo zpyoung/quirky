@@ -36,7 +36,7 @@ vi.mock('../components/BottomDrawer', () => ({
 
 import { MobileNativeChatDebateControls } from './MobileNativeChatDebateControls'
 import { MobileNativeChatDebateRoundRow } from './MobileNativeChatDebateRoundRow'
-import { MobileNativeChatSaveDecisionSheet } from './MobileNativeChatSaveDecisionSheet'
+import { MobileNativeChatDebateExportSheet } from './MobileNativeChatDebateExportSheet'
 import { MobileNativeChatOpenPointRow } from './MobileNativeChatOpenPointRow'
 import { MobileNativeChatPeerCardRow } from './MobileNativeChatPeerCardRow'
 import { MobileNativeChatPeerSessionBanner } from './MobileNativeChatPeerSessionBanner'
@@ -118,6 +118,13 @@ const message: NativeChatMessage = {
   blocks: [{ type: 'text', text: 'fable replied: not safe' }]
 }
 
+const destination = {
+  pluginKey: 'lab.notebook',
+  projectKey: 'project:a',
+  generation: 'v1',
+  title: 'Save note'
+}
+
 function setup() {
   const accepted = async () => ({ status: 'accepted' as const })
   const actions: MobileConsultActions = {
@@ -130,13 +137,14 @@ function setup() {
     resolve: vi.fn(accepted),
     continueToLead: vi.fn(accepted),
     debateControl: vi.fn(accepted),
-    saveDecision: vi.fn(accepted)
+    destinations: async () => [destination],
+    exportDebate: vi.fn(accepted)
   }
   const consult: MobileNativeChatConsult = {
     actions,
     leadLabel: 'Claude Code',
     openPeerSession: vi.fn(),
-    openSaveDecision: vi.fn(),
+    openDebateExport: vi.fn(),
     reportError: vi.fn()
   }
   const openActions = vi.fn()
@@ -446,8 +454,8 @@ describe('Save as decision (SC-27)', () => {
       consult,
       openActions
     )
-    await press(root, 'Save as decision')
-    expect(consult.openSaveDecision).toHaveBeenCalledWith(round)
+    await press(root, 'Save note')
+    expect(consult.openDebateExport).toHaveBeenCalledWith(round, destination)
     act(() => renderer?.unmount())
 
     const earlier = await mount(
@@ -458,22 +466,18 @@ describe('Save as decision (SC-27)', () => {
     expect(labels(earlier)).toEqual([])
   })
 
-  it('is disabled with the reason where the workspace has no project', async () => {
+  it('has no action without an approved destination, even on previously available rounds', async () => {
     const { consult, openActions } = setup()
+    consult.actions.destinations = async () => []
     const root = await mount(
       createElement(MobileNativeChatDebateRoundRow, {
-        item: debateRound('finished', { state: 'unavailable', decisionId: null, reason: null }),
+        item: debateRound('finished'),
         latest: true
       }),
       consult,
       openActions
     )
-    const button = root.find(
-      (node) =>
-        hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Save as decision'
-    )
-    expect(button.props.disabled).toBe(true)
-    expect(texts(root)).toContain('This workspace has no Quirky project to file a decision in.')
+    expect(labels(root)).toEqual([])
   })
 
   it('shows the saved id instead of the button, so it is never filed twice', async () => {
@@ -487,7 +491,7 @@ describe('Save as decision (SC-27)', () => {
       openActions
     )
     expect(labels(root)).toEqual([])
-    expect(texts(root)).toContain('Saved as decision D-7')
+    expect(texts(root)).toContain('Saved as D-7')
   })
 
   it('files the prefilled draft as the owner edited it', async () => {
@@ -498,7 +502,8 @@ describe('Save as decision (SC-27)', () => {
       blocks: [{ type: 'text' as const, text: 'Use a per-worktree cache.' }]
     })
     const root = await mount(
-      createElement(MobileNativeChatSaveDecisionSheet, {
+      createElement(MobileNativeChatDebateExportSheet, {
+        destination,
         round: debateRound('finished'),
         items: [summary, openPoint()],
         leadLabel: 'Claude Code',
@@ -511,20 +516,20 @@ describe('Save as decision (SC-27)', () => {
     )
     const field = (name: string) =>
       root.find((node) => hostType(node) === 'TextInput' && node.props.testID === name)
-    expect(field('save-decision-context').props.value).toBe('Claude Code and neon debated: caches')
-    expect(field('save-decision-consequences').props.value).toBe(
+    expect(field('debate-export-context').props.value).toBe('Claude Code and neon debated: caches')
+    expect(field('debate-export-openPoints').props.value).toBe(
       'Still open:\n- the renew holds the lock throughout'
     )
     await act(async () => {
-      field('save-decision-title').props.onChangeText('  per-worktree caches ')
+      field('debate-export-title').props.onChangeText('  per-worktree caches ')
     })
-    await press(root, 'Save decision')
+    await press(root, 'Save note')
 
-    expect(actions.saveDecision).toHaveBeenCalledWith('d1', {
+    expect(actions.exportDebate).toHaveBeenCalledWith('d1', destination, {
       title: 'per-worktree caches',
       context: 'Claude Code and neon debated: caches',
-      decision: 'Use a per-worktree cache.',
-      consequences: 'Still open:\n- the renew holds the lock throughout'
+      summary: 'Use a per-worktree cache.',
+      openPoints: 'Still open:\n- the renew holds the lock throughout'
     })
     expect(consult.reportError).not.toHaveBeenCalled()
   })
@@ -532,7 +537,8 @@ describe('Save as decision (SC-27)', () => {
   it('keeps an empty title from being filed', async () => {
     const { actions, consult, openActions } = setup()
     const root = await mount(
-      createElement(MobileNativeChatSaveDecisionSheet, {
+      createElement(MobileNativeChatDebateExportSheet, {
+        destination,
         round: debateRound('finished'),
         items: [],
         leadLabel: 'Claude Code',
@@ -544,13 +550,13 @@ describe('Save as decision (SC-27)', () => {
       openActions
     )
     const title = root.find(
-      (node) => hostType(node) === 'TextInput' && node.props.testID === 'save-decision-title'
+      (node) => hostType(node) === 'TextInput' && node.props.testID === 'debate-export-title'
     )
     await act(async () => {
       title.props.onChangeText('   ')
     })
     const save = root.find(
-      (node) => hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Save decision'
+      (node) => hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Save note'
     )
     expect(save.props.disabled).toBe(true)
   })

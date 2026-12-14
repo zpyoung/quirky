@@ -56,17 +56,6 @@ export const CONSULT_METHODS = [
       openPoints: 'q'
     }
   },
-  {
-    method: 'agentSession.consult.debate.saveDecision',
-    params: {
-      ...lead,
-      debateId: 'debate-1',
-      title: 'Keep the lock',
-      context: 'c',
-      decision: 'd',
-      consequences: 'q'
-    }
-  },
   { method: 'agentSession.consult.roster', params: { leadSessionId: SESSION } }
 ] as const
 

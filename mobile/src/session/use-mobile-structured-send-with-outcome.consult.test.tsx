@@ -45,7 +45,8 @@ function consultActions(): MobileConsultActions {
     resolve: vi.fn(accepted),
     continueToLead: vi.fn(accepted),
     debateControl: vi.fn(accepted),
-    saveDecision: vi.fn(accepted)
+    destinations: async () => [],
+    exportDebate: vi.fn(accepted)
   }
 }
 

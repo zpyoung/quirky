@@ -6,7 +6,9 @@ import type {
   AgentSessionConsultOwnerSendParams,
   AgentSessionConsultContinueToLeadResult,
   AgentSessionConsultDebateControlResult,
-  AgentSessionConsultDebateSaveDecisionResult,
+  AgentSessionConsultDebateDestinationsResult,
+  AgentSessionConsultDebateExportResult,
+  DebateDestination,
   AgentSessionConsultDebateStartResult,
   AgentSessionConsultMarkOpenResult,
   AgentSessionConsultOwnerSendResult,
@@ -16,6 +18,11 @@ import type {
   AgentSessionConsultStopPeerResult
 } from '../../../../../shared/rpc-contract/consult-params'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import {
+  debateExportPayload,
+  type DebateExportDraft
+} from '../../../../../shared/consult/consult-debate-export-draft'
+import { callStructuredAgentSessionOwnerMethod } from '@/components/native-chat/structured-agent-session-owner-call'
 import { callConsult } from './consult-call'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 
@@ -27,12 +34,7 @@ export type OwnerSendImages = NonNullable<
 
 export type DebateControlAction = 'wrap-up' | 'stop' | 'add-round'
 export type OpenPointResolution = 'sided-lead' | 'sided-peer' | 'dismissed'
-export type DebateDecisionDraft = {
-  title: string
-  context: string
-  decision: string
-  consequences: string
-}
+export type { DebateExportDraft, DebateDestination }
 
 /** What the owner can do to a chat's consults and debates. Each write reports whether the host
  *  took it; a refusal has already been shown as a toast. */
@@ -46,7 +48,12 @@ export type ConsultActions = {
   resolve(openPointId: string, resolution: OpenPointResolution): Promise<boolean>
   continueToLead(consultId: string): Promise<boolean>
   debateControl(debateId: string, action: DebateControlAction): Promise<boolean>
-  saveDecision(debateId: string, draft: DebateDecisionDraft): Promise<string | null>
+  destinations(): Promise<DebateDestination[]>
+  exportDebate(
+    debateId: string,
+    destination: DebateDestination,
+    draft: DebateExportDraft
+  ): Promise<string | null>
 }
 
 export type ConsultController = {
@@ -114,14 +121,25 @@ export function useConsult(args: {
         took<AgentSessionConsultContinueToLeadResult>('continueToLead', { consultId }),
       debateControl: (debateId, action) =>
         took<AgentSessionConsultDebateControlResult>('debate.control', { debateId, action }),
-      saveDecision: async (debateId, draft) =>
-        (
-          await call<AgentSessionConsultDebateSaveDecisionResult>('debate.saveDecision', {
-            debateId,
-            ...draft
+      destinations: async () => {
+        const result =
+          await callStructuredAgentSessionOwnerMethod<AgentSessionConsultDebateDestinationsResult>({
+            target,
+            sessionId,
+            fence,
+            method: `${METHOD}.debate.destinations`,
+            fields: { leadSessionId }
           })
-        )?.decisionId ?? null
+        return result.kind === 'done' ? result.value.destinations : []
+      },
+      exportDebate: async (debateId, destination, draft) =>
+        (
+          await call<AgentSessionConsultDebateExportResult>(
+            'debate.export',
+            debateExportPayload(debateId, destination, draft)
+          )
+        )?.reference ?? null
     }
-  }, [leadSessionId, sessionId, target])
+  }, [fence, leadSessionId, sessionId, target])
   return useMemo(() => ({ served, actions }), [actions, served])
 }

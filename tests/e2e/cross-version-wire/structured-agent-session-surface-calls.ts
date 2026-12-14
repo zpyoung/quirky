@@ -299,8 +299,7 @@ export const STRUCTURED_CALLS: {
     'debate.start',
     'debate.control',
     'debate.destinations',
-    'debate.export',
-    'debate.saveDecision'
+    'debate.export'
   ].map((name) => ({
     method: `agentSession.consult.${name}`,
     hostMethod: null,

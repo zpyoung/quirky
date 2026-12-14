@@ -70,8 +70,8 @@ vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
 }))
 vi.mock('./MobileChatAttachmentSheet', () => ({ MobileChatAttachmentSheet: 'AttachmentSheet' }))
-vi.mock('./MobileNativeChatSaveDecisionSheet', () => ({
-  MobileNativeChatSaveDecisionSheet: 'SaveDecisionSheet'
+vi.mock('./MobileNativeChatDebateExportSheet', () => ({
+  MobileNativeChatDebateExportSheet: 'DebateExportSheet'
 }))
 vi.mock('./MobileNativeChatLiveLine', () => ({ MobileNativeChatLiveLine: 'LiveStatus' }))
 vi.mock('./MobileNativeChatComposer', () => ({ MobileNativeChatComposer: 'Composer' }))

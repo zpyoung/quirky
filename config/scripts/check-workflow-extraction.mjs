@@ -5,6 +5,7 @@ import { runProcess } from '@quirky/process-host'
 // native tracker still in use during the staged migration have separate APIs.
 const retired = [
   String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots`,
+  'consult[.]debate[.]saveDecision|SaveDecisionSheet',
   '(^|[^[:alnum:]_])ISSUE_(WORKFLOW_)?(COMMAND_SPECS|HANDLERS)($|[^[:alnum:]_])',
   'quirky issue (list|show|create|update|comment|relate|next|claim|triage|decision|workflow)'
 ].join('|')
@@ -20,7 +21,7 @@ const nativeTracker = [
   `["']issues[.](list|get|create|update|comment|relate|link|startWork|reserveStart|releaseStart|claim|triage|triageSeen|undo|summary)["']`,
   `["']issues[.](decisions|settings|labels|views)[.]`,
   'ISSUES_RPC_METHOD|ISSUE_WORKFLOWS_RPC_METHOD|ISSUES_RUNTIME_CAPABILITY',
-  '(^|[^[:alnum:]_])(IssuesService|IssueStoreSchema|IssuesPanel|SaveDecisionSheet|MobileNativeChatSaveDecisionSheet|convertLedgers|translateLedgerRequest)([^[:alnum:]_]|$)',
+  '(^|[^[:alnum:]_])(IssuesService|IssueStoreSchema|IssuesPanel|convertLedgers|translateLedgerRequest)([^[:alnum:]_]|$)',
   'issue_work_reservations|workflow_change_log'
 ].join('|')
 const nativeFiles = [
@@ -70,7 +71,7 @@ for (const args of [
     ? [['grep', '-IlzE', '-e', nativeTracker, '--', 'src', 'mobile/src', 'resources']]
     : []),
   ['grep', '-Iilz', '-e', 'brainstorm', '--', ...scope],
-  ['grep', '-IilzE', '-e', retired, '--', 'src', 'examples/plugins'],
+  ['grep', '-IilzE', '-e', retired, '--', 'src', 'mobile/src', 'examples/plugins'],
   // Plugin skills are discovered from the active version with its tool schemas.
   ['grep', '-Ilz', '-e', 'quirky-issues', '--', 'src/cli', 'skills', 'skill-guides', 'skill-stubs'],
   // References to an optional provider belong in plugin manifests and fixtures.

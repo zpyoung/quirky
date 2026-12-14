@@ -63,7 +63,6 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.consult.debate.control',
   'agentSession.consult.debate.destinations',
   'agentSession.consult.debate.export',
-  'agentSession.consult.debate.saveDecision',
   'agentSession.consult.roster',
   // No-ops on a current host; kept until MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION passes the
   // mobile builds that still call them.

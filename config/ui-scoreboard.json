@@ -328,6 +328,13 @@
         "tests/e2e/plugin-follow-up-review.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "consult-owner-exports",
+      "sourceSha": "4597fcf3cfed468cb69569ed79083d0612e3c4d8",
+      "runId": 49372716754,
+      "specs": ["tests/e2e/consult-issue-export.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

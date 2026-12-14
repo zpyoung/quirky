@@ -1,3 +1,4 @@
+import type { DebateDestination } from '../../../src/shared/rpc-contract/consult-params'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import {
@@ -37,7 +38,7 @@ import {
   useMobileNativeChatReplyReveals
 } from './mobile-native-chat-reply-reveals'
 import { MobileNativeChatRowOverlaysHost } from './MobileNativeChatRowOverlaysHost'
-import { MobileNativeChatSaveDecisionSheet } from './MobileNativeChatSaveDecisionSheet'
+import { MobileNativeChatDebateExportSheet } from './MobileNativeChatDebateExportSheet'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
 import {
@@ -391,7 +392,8 @@ export function MobileNativeChatOverlay({
   )
   const consultActions = controller.nativeChatConsult?.actions ?? null
   // held with its chat, so switching chats never shows another chat's debate in the sheet
-  const [savingDecision, setSavingDecision] = useState<{
+  const [exportReview, setExportReview] = useState<{
+    destination: DebateDestination
     round: ConsultItemOf<'debate-round'>
     surfaceId: string
   } | null>(null)
@@ -402,7 +404,8 @@ export function MobileNativeChatOverlay({
             actions: consultActions,
             leadLabel: tuiAgentDisplayName(agent) ?? (agent === '' ? 'the lead' : agent),
             openPeerSession: onOpenPeerSession ?? null,
-            openSaveDecision: (round) => setSavingDecision({ round, surfaceId: sendSurfaceId }),
+            openDebateExport: (round, destination) =>
+              setExportReview({ round, destination, surfaceId: sendSurfaceId }),
             reportError: onConsultError ?? (() => {})
           }
         : null,
@@ -541,14 +544,15 @@ export function MobileNativeChatOverlay({
           </MobileNativeChatVisualContext.Provider>
         </MobileNativeChatSubagentDetailsContext.Provider>
       </View>
-      {consult && savingDecision?.surfaceId === sendSurfaceId ? (
-        <MobileNativeChatSaveDecisionSheet
-          round={savingDecision.round}
+      {consult && exportReview?.surfaceId === sendSurfaceId ? (
+        <MobileNativeChatDebateExportSheet
+          round={exportReview.round}
+          destination={exportReview.destination}
           items={controller.nativeChatTurnJournal?.items ?? []}
           leadLabel={consult.leadLabel}
           actions={consult.actions}
           reportError={consult.reportError}
-          onClose={() => setSavingDecision(null)}
+          onClose={() => setExportReview(null)}
         />
       ) : null}
     </MobileNativeChatRowOverlaysHost>
