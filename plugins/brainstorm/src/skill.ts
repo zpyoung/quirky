@@ -8,7 +8,7 @@ design. This file and the \`quirky plugin chat\` CLI are all you need.
 
 1. Write a step as JSON into \`$QUIRKY_CHAT_SCRATCH_DIR\` with your file-writing tool (get the path with
    \`echo "$QUIRKY_CHAT_SCRATCH_DIR"\`).
-2. Run \`quirky plugin chat step --file <path>\`. It prints \`{"stepId": "0004"}\`, or \`{"error", "field"}\`
+2. Run \`quirky plugin chat step --file <path>\`. It returns a step ID or reports an error
    when the step is invalid: fix the named field and post again. Nothing reaches the owner until it
    validates.
 3. **End your turn.** Nothing polls and nothing times out; a step can wait days.
@@ -48,6 +48,7 @@ Use quirky plugin chat TOOL --file PATH in the bound chat. Always use a scratch 
 - status takes JSON {text?, stage?, progress?, interruptible?, research?: "ran"|"skipped", clear?}.
 - decide takes the full JSON decisions array.
 - reply takes JSON {threadId, text, resolve?: "addressed"|"not-addressed"}.
+- inventory takes the screen inventory JSON below.
 - mock takes raw HTML and returns the new version number. Use it in mock-review.
 - spec takes raw Markdown. Review exactly this artifact with the owner.
 Never attempt to locate host storage. Read only the supplied snapshot.
@@ -57,8 +58,8 @@ Never attempt to locate host storage. Read only the supplied snapshot.
 Each owner action reaches you as one user turn:
 
 \`\`\`
-<brainstorm-event kind="submit" brainstorm="3f2c...">
-{"kind":"submit","stepId":"0004","payload":{"answer":{"kind":"questions","answers":{"cols":{"selected":["visible"]}}}}}
+<brainstorm-event kind="submit">
+{"kind":"submit","stepId":"step-4","payload":{"answer":{"kind":"questions","answers":{"cols":{"selected":["visible"]}}}}}
 </brainstorm-event>
 \`\`\`
 
@@ -74,10 +75,8 @@ step as it is, and record nothing as an answer.
 | \`edit-decision\`       | \`{decision: "confirm"\\|"cancel"}\` for the edit-card \`stepId\` | See [Edits](#edits).                                                                                 |
 | \`continue\`            | \`{}\`                                                         | Stop outstanding researchers, go on with what returned, and mark those options "(research pending)". |
 | \`brainstorm-reminder\` | \`{}\`                                                         | You ended a turn with no open step. Post the next step now.                                          |
-| \`brainstorm-resume\`   | \`{snapshot: {stage, decisions, openStepId?, specPath?}}\`     | You are a fresh session. See [Resume](#resume).                                                      |
-| \`brainstorm-handoff\`  | \`{where, process, specPath}\`                                 | See [Hand-off](#hand-off).                                                                           |
+| \`brainstorm-resume\`   | \`{snapshot: {stage, decisions, openStepId?, step?, threads, idea, instructions}}\`     | You are a fresh session. See [Resume](#resume).                                                      |
 
-The JSON escapes \`<\` as \`<\`; parse it normally.
 
 ## Steps
 
@@ -255,10 +254,9 @@ approaches    {kind, pick: <approachId>, comment?}
 mock-review   {kind, verdict: "looks-right"|"needs-changes"|"skip", comment?, visited: [screenId]}
 design-section {kind, verdict: "looks-right"|"needs-changes", comment?}
 spec-review   {kind, verdict: "sign-off"|"changes", comment?}
-hand-off      {kind, where: "worktree"|"here", process: "sdd"|"executing-plans"|"from-spec"}
 \`\`\`
 
-Every choice question has an Other box (\`other\`). A skipped question is logged as open and re-asked
+A choice question can include an Other box (\`other\`). A skipped question is logged as open and re-asked
 only if something depends on it.
 
 ## Decisions
@@ -315,8 +313,7 @@ Skip the swarm for truly trivial work, or when you already researched this domai
 
 **If you cannot dispatch subagents or search the web, run without research and call
 \`the status tool with {"research":"skipped"}\`.** Then note "(offline mode - validation pending)" in the
-spec's Industry Insights. Only an attempted dispatch that failed outright counts as offline; a tool
-under another name does not. When some agents fail, continue with what returned and note which phase
+spec's Industry Insights. Missing tools and failed dispatches both count as offline. When some agents fail, continue with what returned and note which phase
 lacks coverage. When research ran, call \`status with {"research":"ran"}\`.
 
 From each result keep **Key Findings** (bullets that change a decision) and **Sources** (URLs). Every
@@ -543,8 +540,8 @@ Write the spec only after every design section is approved.
    source URLs, or "(offline mode - validation pending)"), **Deferred Ideas** (the guard's list, with
    \`[tech-spec]\` items, or "None - discussion stayed within scope"), **Status** (one line, such as
    "Draft"), and **Amendments** under \`## Status & amendments\` for any later change to a locked decision.
-3. When a mock was signed off, add a **Screens** section: link the session folder's
-   \`mock-N\` and \`its screen inventory\`, list each screen and state, and give one acceptance
+3. When a mock was signed off, add a **Screens** section: cite the reviewed mock version
+   \`mock-N\` and summarize its screen inventory, list each screen and state, and give one acceptance
    item per screen and state ("Saved exports, empty state: matches mock"). Every inventory gap becomes
    an open question. When review was skipped, write "UX review: skipped" under Decisions Locked and no
    Screens section.
@@ -561,11 +558,11 @@ Write the spec only after every design section is approved.
 6. Post a \`spec-review\` step with one entry per spec section. List every open \`[ASK]\` with its scenario
    in your chat reply.
 
-The owner's per-section comments arrive as \`comment\` events with \`blockId\` \`spec:<sectionId>\`: \`reply\`
+The owner's per-section comments arrive as \`comment\` events with \`blockId\` \`section-<sectionId>\`: \`reply\`
 in the thread, and \`{"resolve":"addressed"}\` when a revision covers it. On **changes**, revise, rerun
 \`quirky plugin chat spec\`, and post a new \`spec-review\` step with \`changed\`. **sign-off** is the review
-gate's approval; if it also asks for a tech spec, put \`Tech spec: requested\` in the Status line, rerun
-\`spec\`, and proceed to hand-off.
+gate's approval. Ask for any tech spec requirement before approval. A changed document needs
+a new review and sign-off. After approval proceed to hand-off.
 
 ## Edits
 

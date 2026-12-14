@@ -24,19 +24,20 @@ const progress = z.strictObject({
   research: z.enum(['ran', 'skipped']).optional(),
   clear: z.boolean().optional()
 })
+const pin = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,79}$/)
 const screen = z.strictObject({
   id,
   title: text.max(256),
   purpose: text,
   states: z.array(id).min(1).max(32),
   skipped_states: z.array(z.strictObject({ state: id, reason: text })).default([]),
-  elements: z.array(z.strictObject({ pin: id, label: text, component: text.nullable() })).max(32)
+  elements: z.array(z.strictObject({ pin, label: text, component: text.nullable() })).max(32)
 })
 const inventory = z
   .strictObject({
-    ui_layer: z.literal(true),
+    ui_layer: z.boolean(),
     screens: z.array(screen).min(1).max(24),
-    changed: z.array(id).default([])
+    changed: z.array(pin).max(128).default([])
   })
   .refine(
     (value) =>

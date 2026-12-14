@@ -6,7 +6,7 @@
   "scripts": {
     "build": "quirky plugin pack",
     "dev": "quirky plugin dev",
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs brainstorm-steps.test.ts"
   },
   "devDependencies": {
     "@quirky/plugin-sdk": "file:./sdk",

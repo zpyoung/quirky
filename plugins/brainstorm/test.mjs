@@ -204,3 +204,30 @@ test('review points identify a version, screen, state and component after resume
   const resumed = await send({ kind: 'resume' })
   assert.equal(resumed.state.threads[0].block, 'mock:v1/list/empty/save/x4-y29')
 })
+
+test('a pending step survives ordinary messages, a provider failure and a resume without a UI library', async () => {
+  const { step, action, tool, send } = await create()
+  const screen = {
+    id: 'editor',
+    title: 'Edit',
+    purpose: 'Edit a note',
+    states: ['default'],
+    elements: [{ pin: 'note.save_1', label: 'Save', component: null }]
+  }
+  await tool('inventory', { ui_layer: false, screens: [screen], changed: ['note.save_1'] })
+  await tool('mock', '<button>Save</button>')
+  const open = await step('mock-review', { version: 1 })
+  assert.doesNotMatch(open.view.blocks.find((b) => b.id === 'overview').body, /Component gaps/)
+  for (const outcome of ['success', 'success', 'failed']) {
+    const settled = await send({ kind: 'settled', outcome, changed: false })
+    assert.equal(settled.policy, outcome === 'failed' ? 'paused' : 'restricted')
+    assert.deepEqual(settled.state.open, open.state.open)
+    assert.deepEqual(settled.effects, [])
+  }
+  const resumed = await send({ kind: 'resume' })
+  assert.deepEqual(resumed.state.open, open.state.open)
+  assert.match(resumed.effects.at(-1).text, /Use small batches/)
+  const done = await action('skip')
+  assert.equal(done.view.stepId, null)
+  assert.ok(done.view.blocks.find((b) => b.id === open.view.stepId).collapsed)
+})

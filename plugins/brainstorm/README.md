@@ -10,13 +10,27 @@ For a private development build use your own publisher and an unreserved ID in q
 
 ## Behavior coverage
 
-| Scenarios           | Coverage                                                                                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SC-1 and SC-2       | The workflow manifest supplies launch routes. Client launch tests exercise draft creation, failure, and admission. Native storage and folder naming are retired. |
-| SC-3 through SC-8   | test.mjs covers pending state, threaded comments, decisions and confirmations across serialized transitions. Ordinary chat never sends an answer event.          |
-| SC-9 through SC-11  | Both destination tests exercise mock revisions, section review, sign-off and available implementation processes.                                                 |
-| SC-12 through SC-14 | Resume and invalid-step cases in test.mjs and brainstorm-steps.test.ts cover saved state, stalled turns and size limits.                                         |
-| SC-15               | Generic Claude Code and opencode gate tests cover denied writes. Codex reports changes.                                                                          |
-| SC-16 through SC-18 | The provider cases cover skipped research and guidance. Phone and desktop share the action descriptors and the host's concurrent-owner tests.                    |
+The plugin suite in `test.mjs` runs with the packaged SDK. Each event starts with a JSON round-trip of the previous state. The paired suite in `tests/e2e/plugin-workflow.spec.ts` drives the matching CLI through a Claude Code fixture. The fixture supplies scripted provider output. It does not use a paid account or a physical phone.
+
+| Scenario                        | Fresh-session evidence                                                                                                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SC-1 · Composer                 | The paired suite starts the workflow in an ordinary chat from the manifest slash command. Native folder naming and old session discovery are retired.                              |
+| SC-2 · New chat                 | `use-workflow-launch-start.test.ts` covers drafts, running and starting chats, failed launch, and retry. The provider cases use Claude Code, Codex and opencode inputs.            |
+| SC-3 · Answer                   | The paired suite races two owners. The pending-step test in the plugin verifies the collapsed answer.                                                                              |
+| SC-4 · Waiting                  | The pending-step test sends repeated completions without an answer. No timeout is stored.                                                                                          |
+| SC-5 · Ordinary conversation    | Only owner actions settle a step. Ordinary successful turns in the pending-step test leave it open.                                                                                |
+| SC-6 · Threads                  | Provider cases post and resolve comments. The review-points test checks version, screen, state, component and coordinates after resume.                                            |
+| SC-7 · Rail changes             | Provider cases forbid silent edits and check dependent decisions after confirmation.                                                                                               |
+| SC-8 · Chat changes             | The chat-edit test cancels an interruption and restores the previous open batch.                                                                                                   |
+| SC-9 · Mock review              | Both destination cases revise HTML. The paired suite reads the preview through the artifact API. The pending-step case covers a project without a component library.               |
+| SC-10 · Sign-off                | The review cases revise the spec and reject premature hand-off. The paired suite tries signing without confirmation first.                                                         |
+| SC-11 · Destination and process | Review cases cover a plain folder and Git worktree, skill filtering and both destinations. The paired suite starts implementation here.                                            |
+| SC-12 · Pause                   | The pending-step case fails a provider turn and resumes. To change providers, use the existing chat agent selector while paused, then Resume.                                      |
+| SC-13 · Reopen                  | `chat-engine.test.ts` reopens the record, keeps a displaced draft and checks instruction delivery after changing providers. The frozen installation test restarts the paired host. |
+| SC-14 · Invalid or missing step | The offline case exercises invalid and oversized steps and the one-reminder limit. `brainstorm-steps.test.ts` covers the step grammar.                                         |
+| SC-15 · Read-only               | `workflow-read-only-policy.test.ts` and `workflow-tool-mapping.test.ts` exercise provider restrictions. Codex reports changes.                                                     |
+| SC-16 · No research             | Each provider case checks the offline indicator after the agent reports missing research.                                                                                          |
+| SC-17 · Phone                   | `fixture.json` drives paired answers, including decision changes, sealed previews, spec approval and implementation. The offline case takes the alternative Done path.             |
+| SC-18 · Instructions            | The start fixture checks standing guidance. The paired suite counts actual instruction copies at the provider and repeats the check across replacement.                            |
 
 The plugin has no background worker loop. A bound agent discovers its scoped tools with `quirky plugin chat list`. It can post a step from the session scratch directory. Only a human owner can authorize the approved artifact and launch work.

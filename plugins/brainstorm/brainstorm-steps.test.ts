@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+/// <reference types="node" />
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
 import {
   BRAINSTORM_STEP_KINDS,
   validateBrainstormStep,
   type BrainstormStepKind
-} from './src/brainstorm-steps'
+} from './src/brainstorm-steps.ts'
 
 const common = { v: 1, stage: 'questions', title: 'Step' }
 const option = (id: string) => ({ id, label: `Option ${id}` })
@@ -93,16 +95,19 @@ const VALID: Record<BrainstormStepKind, Record<string, unknown>> = {
 }
 
 describe('validateBrainstormStep', () => {
-  it.each(BRAINSTORM_STEP_KINDS)('accepts a valid %s step', (kind) => {
-    const result = validateBrainstormStep(VALID[kind])
-    expect(result).toMatchObject({ ok: true, step: { kind } })
-  })
+  for (const kind of BRAINSTORM_STEP_KINDS) {
+    it(`accepts a valid ${kind} step`, () => {
+      const result = validateBrainstormStep(VALID[kind])
+      assert.partialDeepStrictEqual(result, { ok: true, step: { kind } })
+    })
+  }
 
   it('fills the optional lists an approach leaves out', () => {
     const result = validateBrainstormStep(VALID.approaches)
-    expect(
-      result.ok && result.step.kind === 'approaches' && result.step.approaches[1]
-    ).toMatchObject({ pros: [], cons: [], sources: [] })
+    assert.partialDeepStrictEqual(
+      result.ok && result.step.kind === 'approaches' && result.step.approaches[1],
+      { pros: [], cons: [], sources: [] }
+    )
   })
 
   const REJECTED: [string, unknown, string][] = [
@@ -205,14 +210,16 @@ describe('validateBrainstormStep', () => {
     ]
   ]
 
-  it.each(REJECTED)('rejects %s', (_name, raw, field) => {
-    const result = validateBrainstormStep(raw)
-    expect(result.ok).toBe(false)
-    if (!result.ok) {
-      expect(result.field).toBe(field)
-      expect(result.error.startsWith(`${field || 'step'}:`)).toBe(true)
-    }
-  })
+  for (const [name, raw, field] of REJECTED) {
+    it(`rejects ${name}`, () => {
+      const result = validateBrainstormStep(raw)
+      assert.equal(result.ok, false)
+      if (!result.ok) {
+        assert.equal(result.field, field)
+        assert.equal(result.error.startsWith(`${field || 'step'}:`), true)
+      }
+    })
+  }
 
   describe('size limits', () => {
     it('accepts a preview_html at exactly 64 KiB and rejects one byte more', () => {
@@ -220,9 +227,12 @@ describe('validateBrainstormStep', () => {
         questionsStep({
           options: [{ id: 'a', label: 'A', preview_html: 'x'.repeat(size) }, option('b')]
         })
-      expect(validateBrainstormStep(withPreview(64 * 1024)).ok).toBe(true)
+      assert.equal(validateBrainstormStep(withPreview(64 * 1024)).ok, true)
       const over = validateBrainstormStep(withPreview(64 * 1024 + 1))
-      expect(over).toMatchObject({ ok: false, field: 'questions[0].options[0].preview_html' })
+      assert.partialDeepStrictEqual(over, {
+        ok: false,
+        field: 'questions[0].options[0].preview_html'
+      })
     })
 
     it('counts preview_html in bytes, not characters', () => {
@@ -231,7 +241,10 @@ describe('validateBrainstormStep', () => {
           options: [{ id: 'a', label: 'A', preview_html: 'é'.repeat(40 * 1024) }, option('b')]
         })
       )
-      expect(result).toMatchObject({ ok: false, field: 'questions[0].options[0].preview_html' })
+      assert.partialDeepStrictEqual(result, {
+        ok: false,
+        field: 'questions[0].options[0].preview_html'
+      })
     })
 
     it('rejects a step over 512 KiB even when no single field is over its limit', () => {
@@ -246,7 +259,7 @@ describe('validateBrainstormStep', () => {
         kind: 'questions',
         questions: ['q1', 'q2', 'q3'].map(heavy)
       })
-      expect(result).toMatchObject({ ok: false, field: '' })
+      assert.partialDeepStrictEqual(result, { ok: false, field: '' })
     })
   })
 })

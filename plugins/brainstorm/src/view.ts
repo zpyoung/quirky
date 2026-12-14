@@ -93,9 +93,11 @@ function cards({ open, mock, inventory, threads }: State, input: ChatInput): Cha
     case 'mock-review': {
       const screens = inventory?.screens ?? []
       const pins = threads.filter((t) => t.block.startsWith(`mock:v${mock}/`)).length
-      const gaps = screens.flatMap((s) =>
-        s.elements.filter((e) => !e.component).map((e) => `- ${s.title} · ${e.label}`)
-      )
+      const gaps = inventory?.ui_layer
+        ? screens.flatMap((s) =>
+            s.elements.filter((e) => !e.component).map((e) => `- ${s.title} · ${e.label}`)
+          )
+        : []
       return [
         {
           id: 'overview',
