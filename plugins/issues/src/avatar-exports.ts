@@ -1,5 +1,6 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { referenceSchema } from './issue-exchange'
 import { openStore } from './profile.mjs'
 import { findSubjectUid } from './issues-lookup'
 import { ISSUE_STATUSES } from './issue-types'
@@ -57,4 +58,18 @@ export async function avatarExport(
   } finally {
     db.close()
   }
+}
+
+// Project only the identifiers needed to continue an edit. A mutation cannot retrieve history.
+const reference = z.object(referenceSchema.shape)
+const actionResult = z.union([
+  z.object({ issue: reference }),
+  z.object({
+    kind: z.literal('duplicates'),
+    matches: z.array(z.object({ issue: reference, possibleRegression: z.boolean() }))
+  })
+])
+
+export function avatarActionResult(result: unknown) {
+  return actionResult.parse(result)
 }

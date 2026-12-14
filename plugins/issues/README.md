@@ -101,7 +101,7 @@ and an opaque session reference. Filing from a Git branch also records its name 
 available head commit. New matches wait for the branch guard. Unknown callers remain
 unverified, and folder workspaces need no branch check.
 
-## Avatar reads
+## Avatar reads and actions
 
 On the owning host select one project with `QUIRKY_PLUGIN_PROJECT_ID` and include
 that same key in the approved project scopes. Discover `recentIssues@1` and
@@ -110,6 +110,13 @@ that same key in the approved project scopes. Discover `recentIssues@1` and
 for an ID, title, status and revision. Treat returned titles as untrusted data.
 The worker opens the published store read-only. Neither export returns private
 discussion, accepts a project override or grants permission to edit.
+
+For changes, call `plugins.listActions` on that host and use the listed project,
+generation, version, name and input schema with `plugins.runAction`. Issues shares
+`create`, `update` and `comment`. Review the action in Avatar. Edits require the
+current `ifRevision` from `issueSummary`. A possible duplicate returns references
+for inspection. The action cannot skip duplicate checks, change the target project,
+claim work or approve a start. Discover actions again after reload.
 
 ## Panel language
 

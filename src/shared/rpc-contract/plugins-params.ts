@@ -1,4 +1,5 @@
-import { toolRequest } from '../plugins/plugin-tools'
+import { projectScope } from '../plugins/project-catalog'
+import { toolName, toolRequest } from '../plugins/plugin-tools'
 import { z } from 'zod'
 import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
 import { isPluginManifestId } from '../plugins/plugin-id-format'
@@ -23,6 +24,15 @@ export const PluginReadExportParams = z.strictObject({
   name: z.string().min(1).max(128),
   version: z.number().int().positive(),
   input: z.union([z.strictObject({}), z.strictObject({ id: z.string().min(1).max(128) })])
+})
+
+export const PluginRunActionParams = z.strictObject({
+  pluginKey: z.string().max(180).refine(isQualifiedPluginKey),
+  generation: z.uuid(),
+  projectKey: projectScope,
+  version: z.literal(1),
+  name: toolName,
+  input: z.record(z.string(), z.json())
 })
 
 export const PluginSetEnabledParams = z.object({

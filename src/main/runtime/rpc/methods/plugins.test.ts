@@ -27,6 +27,20 @@ function context(connectionId?: string): RpcContext {
 
 afterEach(() => setPluginServiceForRpc(null))
 
+it('rejects paired clients on Avatar action routes before starting a plugin', async () => {
+  for (const name of ['plugins.listActions', 'plugins.runAction']) {
+    await expect(
+      method(name).handler(
+        {},
+        {
+          ...context(),
+          caller: { kind: 'paired-device', deviceId: 'phone' }
+        }
+      )
+    ).rejects.toThrow('scope_denied')
+  }
+})
+
 it('renegotiates safe panels on reconnect without exposing host-only catalog fields', () => {
   const row = {
     pluginApi: 2,
