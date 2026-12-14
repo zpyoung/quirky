@@ -177,9 +177,13 @@ export class ChatEngine {
         if (prior.state === 'complete') {
           return { revision: prior.revision, result: prior.result }
         }
-        if (stored.generation !== route.generation || stored.fence !== context.fence) {
+        if (
+          stored.schemaVersion !== route.workflow.schemaVersion ||
+          stored.fence !== context.fence
+        ) {
           throw new Error('outcome_unknown')
         }
+        stored.generation = route.generation
         return this.finish(stored, check, authority)
       }
       if (stored?.receipts.some((r) => r.state !== 'complete')) {
@@ -245,6 +249,15 @@ export class ChatEngine {
         instructions: previous?.instructions
       })
       validateEffects(previous, next, event, action?.confirm)
+      if (
+        previous &&
+        event.kind === 'settled' &&
+        next.effects.length === 0 &&
+        previous.policy === next.policy &&
+        digest(previous.state) === digest(next.state)
+      ) {
+        return { revision: previous.revision }
+      }
       const revision = request.expectedRevision + 1
       const artifacts = { ...previous?.artifacts }
       for (const effect of next.effects) {
@@ -283,7 +296,18 @@ export class ChatEngine {
               : (previous?.reminded ?? false),
         policy: next.policy,
         state: next.state,
-        view: next.view,
+        view:
+          sameStep && previous.codeRevision !== route.revision
+            ? {
+                ...next.view,
+                blocks: next.view.blocks.map(
+                  (block) =>
+                    previous.view.blocks.find(
+                      (old) => old.id === block.id && old.fields?.length && !old.messages
+                    ) ?? block
+                )
+              }
+            : next.view,
         draft: sameStep ? previous.draft : {},
         instructions: sameStep ? previous.instructions : next.instructions,
         delivered: event.kind === 'resume' ? undefined : previous?.delivered,

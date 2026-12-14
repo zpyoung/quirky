@@ -1,0 +1,121 @@
+name: Chat workflow release proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/chat-workflow-proof.yml'
+      - 'tests/e2e/plugin-workflow.spec.ts'
+      - 'tests/e2e/helpers/workflow-delivery.ts'
+      - 'config/plugin-projects.json'
+  push:
+    branches: [main]
+    paths: ['config/plugin-projects.json']
+  workflow_dispatch:
+    inputs:
+      frozen_run:
+        description: Reuse the packaged host from this main run
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: workflow-release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  packaged:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+          cache-electron-package: 'true'
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Freeze a private package and its matching author kit
+        if: ${{ !inputs.frozen_run }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_EXPOSE_STORE: 'true'
+        run: |
+          pnpm run build:release
+          node config/scripts/pinned-node-downloads.mjs darwin-arm64
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac dir --arm64 --publish never -c.mac.identity=- \
+            -c.directories.output="$RUNNER_TEMP/package"
+          mkdir -p "$RUNNER_TEMP/frozen"
+          git rev-parse HEAD > "$RUNNER_TEMP/frozen/source"
+          cp -R plugins "$RUNNER_TEMP/frozen/original"
+          tar -cf "$RUNNER_TEMP/frozen/host.tar" out/cli out/main out/packages out/plugins -C "$RUNNER_TEMP/package/mac-arm64" Quirky.app
+          (cd "$RUNNER_TEMP/frozen" && shasum -a 256 host.tar | tee host.sha256)
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.frozen_run }}
+        with:
+          name: frozen-chat-host
+          path: ${{ runner.temp }}/frozen
+          retention-days: 14
+      - uses: actions/download-artifact@v8
+        if: inputs.frozen_run
+        with:
+          name: frozen-chat-host
+          path: ${{ runner.temp }}/frozen
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.frozen_run }}
+      - name: Exercise a packaged provider session
+        env:
+          QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/Quirky.app/Contents/MacOS/Quirky
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          SKIP_BUILD: '1'
+          FROZEN_RUN: ${{ inputs.frozen_run }}
+        run: |
+          (cd "$RUNNER_TEMP/frozen" && shasum -a 256 -c host.sha256 && cat source)
+          tar -xf "$RUNNER_TEMP/frozen/host.tar" out
+          tar -xf "$RUNNER_TEMP/frozen/host.tar" -C "$RUNNER_TEMP" Quirky.app
+          test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
+          pnpm run test:e2e tests/e2e/plugin-workflow.spec.ts --workers=1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: packaged-chat-proof
+          path: |
+            **/appearance-screenshots/*
+            ${{ runner.temp }}/frozen/host.sha256
+            ${{ runner.temp }}/frozen/source
+  removal:
+    if: ${{ !inputs.frozen_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Remove projects and catalog entries before compiling
+        env:
+          VITE_EXPOSE_STORE: 'true'
+        run: |
+          mv plugins "$RUNNER_TEMP/omitted"
+          echo '[]' > config/plugin-projects.json
+          node config/scripts/check-workflow-extraction.mjs
+          pnpm run build:electron-vite:parallel --mode e2e
+          pnpm run build:cli
+          pnpm run build:web-from-renderer
+          node out/cli/index.js --help
+          echo "NODE_VERSION=$(node -p process.versions.node)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Check ordinary sessions, Ask, unrelated plugins and global disable
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y openbox xvfb xdotool
+          xvfb-run -a bash .github/scripts/e2e-with-window-manager.sh env SKIP_BUILD=1 pnpm run test:e2e \
+            tests/e2e/plugin-workflow.spec.ts tests/e2e/structured-chat-tabs-open-close.spec.ts \
+            tests/e2e/ask-card.spec.ts tests/e2e/plugin-demo.spec.ts --workers=1

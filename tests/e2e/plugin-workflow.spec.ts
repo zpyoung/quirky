@@ -25,9 +25,12 @@ import type {
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../mobile/src/transport/mobile-runtime-client-capabilities'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../src/shared/plugins/chat-workflow'
 
+import { linkWorkflow } from './helpers/workflow-delivery'
+let profileDir: string
 test.use({
   profileSetup: {
     prepare: async (dir) => {
+      profileDir = dir
       const path = join(dir, 'quirky-data.json')
       const profile = JSON.parse(await readFile(path, 'utf8'))
       profile.settings.pluginSystemEnabled = true
@@ -37,20 +40,50 @@ test.use({
 })
 
 const projects: string[] = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
+test('global disable removes workflow routes and leaves ordinary chat available', async ({
+  quirkyPage: page
+}) => {
+  await waitForSessionReady(page)
+  const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+  try {
+    const catalog = () => phone.call<WorkflowRoute[]>('plugins.workflowCatalog', {})
+    if (!projects.length) {
+      expect(await catalog()).toEqual([])
+    }
+    await page.evaluate(() => window.api.settings.set({ pluginSystemEnabled: false }))
+    await expect.poll(catalog).toEqual([])
+    const id = await waitForActiveWorktree(page)
+    expect(
+      await phone.request(
+        'agentSession.create',
+        structuredAgentSessionCreateParams({
+          sessionId: createStructuredAgentSessionId('claude', randomUUID),
+          worktree: `id:${id}`,
+          agent: 'claude',
+          randomUuid: randomUUID
+        })
+      )
+    ).toMatchObject({ ok: true, result: { ok: true } })
+  } finally {
+    phone.dispose()
+  }
+})
 for (const name of projects) {
   const root = join('plugins', name)
   const spec = JSON.parse(readFileSync(join(root, 'fixture.json'), 'utf8'))
   const manifest = JSON.parse(readFileSync(join(root, 'quirky-plugin.json'), 'utf8'))
-  const key = `${manifest.publisher}.${manifest.id}`
+  const bundledKey = `${manifest.publisher}.${manifest.id}`
   test(`a bundled workflow in a provider session accepts one paired answer · ${name}`, async ({
     quirkyPage: page,
     claudeStub,
     testRepoPath
   }, info) => {
     test.skip(!SUPPORTED, 'Provider fixture needs a POSIX shell')
-    test.setTimeout(150000)
+    test.setTimeout(300000)
     await waitForSessionReady(page)
     const worktreeId = await waitForActiveWorktree(page)
+    const delivery = process.env.FROZEN_RUN ? await linkWorkflow(name, profileDir, page) : null
+    const key = delivery?.key ?? bundledKey
     const legacy = join(testRepoPath, spec.legacy)
     await mkdir(dirname(legacy), { recursive: true })
     await writeFile(legacy, 'untouched')
@@ -93,8 +126,16 @@ for (const name of projects) {
       }, key)
       const catalog = () => phone.call<WorkflowRoute[]>('plugins.workflowCatalog', {})
       await expect.poll(async () => (await catalog()).map((r) => r.pluginKey)).toContain(key)
-      expect((await old.request('plugins.workflowCatalog', {})).ok).toBe(false)
-      const route = (await catalog()).find((r) => r.pluginKey === key)!
+      const legacySocket = await old.openSocket()
+      legacySocket.send('old-catalog', 'plugins.workflowCatalog', {})
+      await expect
+        .poll(() => legacySocket.frames.find((f) => f.id === 'old-catalog'))
+        .toMatchObject({
+          ok: false,
+          error: { message: expect.stringContaining('Update your client') }
+        })
+      legacySocket.close()
+      let route = (await catalog()).find((r) => r.pluginKey === key)!
       const created = await phone.request(
         'agentSession.create',
         structuredAgentSessionCreateParams({
@@ -165,6 +206,17 @@ for (const name of projects) {
       }
       expect(await act('draft', spec.draft)).toMatchObject({ ok: true })
       expect(await read()).toMatchObject({ draft: spec.draft })
+      if (delivery) {
+        await delivery.swap()
+        const pinned = await read()
+        expect(pinned).toMatchObject({
+          instanceId: snapshot.instanceId,
+          view: snapshot.view,
+          draft: spec.draft
+        })
+        expect(await act('action', spec.values)).toMatchObject({ ok: false })
+        route = (await catalog()).find((r) => r.pluginKey === key)!
+      }
       expect(await act('action', spec.values)).toMatchObject({ ok: true })
       expect(await act('action', spec.values)).toMatchObject({ ok: false })
       await expect
@@ -173,16 +225,32 @@ for (const name of projects) {
       const turns = await readFile(`${claudeStub.launchLog}.turns`, 'utf8')
       expect(turns.split(spec.instruction).length - 1).toBe(1)
       await page.screenshot({ path: join(dir, `${name}-answered.png`) })
-      await page.evaluate(
-        (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
-        key
-      )
+      if (delivery) {
+        await expect.poll(read).toMatchObject({
+          instanceId: snapshot.instanceId,
+          view: {
+            blocks: expect.arrayContaining([
+              expect.objectContaining({ id: spec.nextFirst, layout: spec.nextLayout })
+            ])
+          }
+        })
+        await expect(chat.getByText(spec.nextLabel, { exact: true }).first()).toBeVisible()
+        expect(turns.split(spec.nextInstruction).length - 1).toBe(1)
+        await page.screenshot({ path: join(dir, `${name}-replacement.png`) })
+        await delivery.recover(sessionId, dir)
+      } else {
+        await page.evaluate(
+          (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
+          key
+        )
+      }
       await expect.poll(read).toMatchObject({ suspended: true })
       expect((await catalog()).some((r) => r.pluginKey === key)).toBe(false)
       expect(await readFile(legacy, 'utf8')).toBe('untouched')
     } finally {
       phone.dispose()
       old.dispose()
+      await delivery?.close()
     }
   })
 }

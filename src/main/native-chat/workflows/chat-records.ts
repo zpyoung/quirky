@@ -86,7 +86,10 @@ export class ChatRecords {
     }
     await mkdir(dir, { recursive: true, mode: 0o700 })
     check()
-    await writePluginFileAtomically(join(dir, 'current.json'), data, { mode: 0o600 })
+    await writePluginFileAtomically(join(dir, 'current.json'), data, {
+      mode: 0o600,
+      beforeRename: check
+    })
   }
 
   async materialize(record: ChatRecord, id: string) {

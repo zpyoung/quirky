@@ -7,8 +7,7 @@ type WaitingIdea = { idea: string; settle: (started: boolean) => void }
  * host session to hold a workflow, and a chat whose launch failed has none either, so the start
  * creates or relaunches it, as a send would, and the idea waits until the chat has a runtime
  * fence; the returned promise settles then, so the composer keeps the idea until the workflow is
- * running and drops nothing if the launch fails. A chat still starting takes no start, as it takes
- * no send.
+ * running and drops nothing if the launch fails. An existing launch shares the same wait.
  */
 export function useWorkflowLaunchStart(args: {
   fence: number | null
@@ -53,15 +52,15 @@ export function useWorkflowLaunchStart(args: {
       if (waiting.current) {
         return false
       }
-      if (draft || failed) {
-        if (!openChat()) {
+      if (draft || failed || starting) {
+        if ((draft || failed) && !openChat()) {
           return false
         }
         return new Promise<boolean>((settle) => {
           waiting.current = { idea, settle }
         })
       }
-      return starting ? false : start(idea)
+      return start(idea)
     },
     [draft, failed, openChat, start, starting]
   )

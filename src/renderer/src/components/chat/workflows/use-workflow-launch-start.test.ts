@@ -71,6 +71,15 @@ describe('useWorkflowLaunchStart', () => {
     expect(start).toHaveBeenCalledWith('a tiny todo app')
   })
 
+  it('waits for the existing launch without submitting twice', async () => {
+    const { result, rerender, openChat, start } = renderLaunchStart({ ...draftChat, draft: false })
+    const pending = result.current('existing')
+    await expect(result.current('second')).resolves.toBe(false)
+    expect(openChat).not.toHaveBeenCalled()
+    rerender({ fence: 3, starting: false, draft: false, failed: false })
+    await expect(pending).resolves.toBe(true)
+    expect(start).toHaveBeenCalledExactlyOnceWith('existing')
+  })
   it('starts at once in a chat that already runs', async () => {
     const { result, openChat, start } = renderLaunchStart({
       fence: 2,

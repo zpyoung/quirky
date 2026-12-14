@@ -25,8 +25,16 @@ for (const name of projects) {
     }
     await cp(join(root, 'out/packages/plugin-sdk'), join(project, 'sdk'), { recursive: true })
     const install = await runProcess({
-      program: process.platform === 'win32' ? 'npm.cmd' : 'npm',
-      args: ['ci', '--ignore-scripts', '--no-audit', '--no-fund'],
+      program: process.platform === 'win32' ? process.execPath : 'npm',
+      args: [
+        ...(process.platform === 'win32'
+          ? [join(process.execPath, '..', 'node_modules', 'npm', 'bin', 'npm-cli.js')]
+          : []),
+        'ci',
+        '--ignore-scripts',
+        '--no-audit',
+        '--no-fund'
+      ],
       cwd: project,
       stdio: 'inherit',
       timeoutMs: 120000

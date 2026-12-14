@@ -173,13 +173,14 @@ it('rechecks revocation and the session fence inside the commit queue', async ()
 })
 
 it('reuses the queued turn receipt across a lost acknowledgement and rejects changed payloads', async () => {
-  const { engine, reopen, turn, transition } = await setup()
+  const { engine, reopen, turn, transition, route } = await setup()
   turn.mockRejectedValueOnce(new Error('lost'))
   await expect(engine.dispatch(start, owner)).rejects.toThrow('lost')
   await expect(
     reopen().dispatch({ ...start, event: { kind: 'start', text: 'Other' } }, owner)
   ).rejects.toThrow('operation_conflict')
-  await reopen().dispatch(start, owner)
+  route.generation = 'replacement'
+  await reopen().dispatch({ ...start, generation: route.generation }, owner)
   expect(turn.mock.calls[0]!.slice(1)).toEqual(turn.mock.calls[1]!.slice(1))
   expect(transition).toHaveBeenCalledOnce()
 })

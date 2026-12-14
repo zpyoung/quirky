@@ -144,7 +144,6 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
     handler: async ({ envelope, expectedRevision, instanceId }, ctx) => {
       const { sessionId } = envelope
       const host = await requireInstalledStructuredHost(ctx, sessionId)
-      const { records, ports } = host.workflows.engine
       const check = () => {
         verifyWorkflowOwner(ctx)
         const session = host.deps.store.getRecord(sessionId)
@@ -154,6 +153,7 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
         refuseStaleOwnerFence(session, envelope)
       }
       check()
+      const { records, ports } = host.workflows.engine
       return records.run(sessionId, async () => {
         const record = await records.read(sessionId)
         if (!record || record.revision !== expectedRevision || record.id !== instanceId) {
