@@ -258,8 +258,7 @@ export class StructuredAgentSessionHost {
     subscribeWorkflowTurnSettlements(this.clientDelivery, this.workflows, deps.logger)
   }
 
-  /** Puts the chat's permission mode where a workflow needs it. A child launched in another
-   *  mode is put to rest so the chat's next turn starts in this one. */
+  // Send admission replaces a child in the wrong mode after checking the owner's fence.
   private async setWorkflowPermissionMode(sessionId: string, mode: string): Promise<void> {
     const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
     const result = await this.setOption(
@@ -280,12 +279,6 @@ export class StructuredAgentSessionHost {
     )
     if (!result.ok) {
       throw new Error(`The chat permission mode could not be set: ${result.refusal.message}`)
-    }
-    const child = this.sessions.get(sessionId)?.child
-    if (child && child.permissionMode !== mode && !(await this.isWorking(sessionId))) {
-      await this.serialize(sessionId, () =>
-        this.lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
-      )
     }
   }
 

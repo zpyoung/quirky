@@ -399,6 +399,15 @@ for (const name of projects) {
           }
         }
         await expect.poll(read).toMatchObject({ active: false })
+        await expect
+          .poll(
+            async () => {
+              const delivered = await readFile(`${claudeStub.launchLog}.turns`, 'utf8')
+              return delivered.split(spec.implementation).length - 1
+            },
+            { timeout: 30000 }
+          )
+          .toBe(1)
         expect(
           (await calls())
             .trim()
