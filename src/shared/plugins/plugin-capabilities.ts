@@ -23,6 +23,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'botItems:send',
   'projectAlerts:send',
   'toolSource:read',
+  'executionSnapshots:run',
+  'agentUsage:read',
   'profile:own',
   'records:own',
   'jobs:own',
