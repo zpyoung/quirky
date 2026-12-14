@@ -1,3 +1,6 @@
+import { runProcess } from '@quirky/process-host'
+import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
+import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
 import { cp, mkdir, symlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
@@ -22,4 +25,21 @@ export async function buildIssuePilot(base: string) {
   }
   const build = await buildPlugin(root, pilotVersion)
   return { root, build }
+}
+
+export async function prepareEmptyTracker(base: string, directory: string) {
+  const { root, build } = await buildIssuePilot(base)
+  const profile = getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, directory)
+  await mkdir(profile, { recursive: true })
+  const setup = await runProcess({
+    program: process.execPath,
+    cwd: root,
+    args: [join(build.path, 'setup.mjs'), profile, 'empty'],
+    env: process.env,
+    timeoutMs: 30000
+  })
+  if (setup.code !== 0) {
+    throw new Error(setup.stderr)
+  }
+  return root
 }

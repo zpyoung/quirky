@@ -12,12 +12,13 @@ import {
   SheetTitle
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { translate } from '@/i18n/i18n'
-import type { DebateDecisionDraft } from './use-consult'
+import { destinationTitle } from '../../../../../shared/consult/consult-debate-decision-draft'
+import { getIntlLocale, translate } from '@/i18n/i18n'
+import type { DebateDecisionDraft, DebateDestination } from './use-consult'
 
 type Field = keyof DebateDecisionDraft
 
-const MULTILINE_FIELDS: readonly Exclude<Field, 'title'>[] = ['context', 'decision', 'consequences']
+const MULTILINE_FIELDS: readonly Exclude<Field, 'title'>[] = ['context', 'summary', 'openPoints']
 
 function fieldLabel(field: Field): string {
   switch (field) {
@@ -25,23 +26,21 @@ function fieldLabel(field: Field): string {
       return translate('components.chat.consult.decisionTitle', 'Title')
     case 'context':
       return translate('components.chat.consult.decisionContext', 'Context')
-    case 'decision':
-      return translate('components.chat.consult.decisionDecision', 'Decision')
-    case 'consequences':
-      return translate('components.chat.consult.decisionConsequences', 'Consequences')
+    case 'summary':
+      return translate('components.chat.consult.exportSummary', 'Summary')
+    case 'openPoints':
+      return translate('components.chat.consult.exportOpenPoints', 'Open points')
   }
 }
 
-/**
- * Confirms a finished debate as a Quirky decision record: the fields arrive prefilled from the
- * debate's topic, summary and open points, and the owner edits them before filing.
- */
 export function SaveDecisionSheet({
   open,
+  destination,
   onOpenChange,
   initial,
   onSave
 }: {
+  destination: DebateDestination
   open: boolean
   onOpenChange: (open: boolean) => void
   initial: DebateDecisionDraft
@@ -71,14 +70,9 @@ export function SaveDecisionSheet({
       <SheetContent className="w-[min(560px,calc(100vw-1rem))] sm:max-w-[560px]">
         <div className="border-b border-border">
           <SheetHeader className="mr-12">
-            <SheetTitle>
-              {translate('components.chat.consult.saveDecisionTitle', 'Save as decision')}
-            </SheetTitle>
-            <SheetDescription>
-              {translate(
-                'components.chat.consult.saveDecisionDescription',
-                'Files a decision record in this workspace’s project.'
-              )}
+            <SheetTitle>{destinationTitle(destination, getIntlLocale())}</SheetTitle>
+            <SheetDescription className="break-words">
+              {destination.pluginKey} · {destination.projectKey}
             </SheetDescription>
           </SheetHeader>
         </div>
@@ -88,6 +82,7 @@ export function SaveDecisionSheet({
             <Input
               id="save-decision-title"
               value={draft.title}
+              maxLength={300}
               disabled={saving}
               onChange={(event) => set('title', event.target.value)}
             />
@@ -98,7 +93,8 @@ export function SaveDecisionSheet({
               <Textarea
                 id={`save-decision-${field}`}
                 value={draft[field]}
-                rows={field === 'decision' ? 6 : 4}
+                maxLength={20000}
+                rows={field === 'summary' ? 6 : 4}
                 disabled={saving}
                 onChange={(event) => set(field, event.target.value)}
               />
@@ -117,7 +113,7 @@ export function SaveDecisionSheet({
             onClick={() => void submit()}
           >
             {saving ? <Loader2 className="animate-spin" aria-hidden /> : null}
-            {translate('components.chat.consult.saveDecision', 'Save decision')}
+            {destinationTitle(destination, getIntlLocale())}
           </Button>
         </footer>
       </SheetContent>

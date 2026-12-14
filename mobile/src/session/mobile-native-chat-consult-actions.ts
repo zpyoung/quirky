@@ -2,11 +2,16 @@ import type {
   AgentSessionModelCatalogResult,
   AgentSessionModelOption
 } from '../../../src/shared/agent-session-wire'
-import type { DebateDecisionDraft } from '../../../src/shared/consult/consult-debate-decision-draft'
+import {
+  debateExportPayload,
+  type DebateDecisionDraft
+} from '../../../src/shared/consult/consult-debate-decision-draft'
 import type { PeerRefOrName } from '../../../src/shared/consult/consult-saved-peer'
 import {
   CONSULT_REFUSAL_REASONS,
   type AgentSessionConsultRosterResult,
+  type DebateDestination,
+  type AgentSessionConsultDebateDestinationsResult,
   type ConsultRosterPeer
 } from '../../../src/shared/rpc-contract/consult-params'
 import { structuredAgentSessionPayloadFingerprint } from '../../../src/shared/structured-agent-session-mutation'
@@ -46,7 +51,12 @@ export type MobileConsultActions = {
   resolve: (openPointId: string, resolution: OpenPointResolution) => Promise<MobileConsultOutcome>
   continueToLead: (consultId: string) => Promise<MobileConsultOutcome>
   debateControl: (debateId: string, action: DebateControlAction) => Promise<MobileConsultOutcome>
-  saveDecision: (debateId: string, draft: DebateDecisionDraft) => Promise<MobileConsultOutcome>
+  destinations: () => Promise<DebateDestination[]>
+  exportDebate: (
+    debateId: string,
+    destination: DebateDestination,
+    draft: DebateDecisionDraft
+  ) => Promise<MobileConsultOutcome>
 }
 
 const NOT_STARTED = 'This chat is still starting. Try again once it has opened.'
@@ -101,6 +111,23 @@ export function createMobileConsultActions(source: {
   fence: () => number | null
 }): MobileConsultActions {
   const { client, sessionId, leadSessionId } = source
+  const send = async <T>(name: string, fields: Record<string, unknown>, fence: number) => {
+    const method = `${METHOD}.${name}`
+    const withLead = { leadSessionId, ...fields }
+    return callAgentSession<T>(client, method, {
+      envelope: {
+        sessionId,
+        clientOperationId: structuredSessionOperationId(),
+        expectedRuntimeFence: fence,
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method,
+          sessionId,
+          fields: withLead
+        })
+      },
+      ...withLead
+    })
+  }
   const call = async (
     name: string,
     fields: Record<string, unknown>
@@ -109,22 +136,8 @@ export function createMobileConsultActions(source: {
     if (fence === null) {
       return { status: 'refused', message: NOT_STARTED }
     }
-    const method = `${METHOD}.${name}`
-    const withLead = { leadSessionId, ...fields }
     try {
-      await callAgentSession<unknown>(client, method, {
-        envelope: {
-          sessionId,
-          clientOperationId: structuredSessionOperationId(),
-          expectedRuntimeFence: fence,
-          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-            method,
-            sessionId,
-            fields: withLead
-          })
-        },
-        ...withLead
-      })
+      await send(name, fields, fence)
       return { status: 'accepted' }
     } catch (error) {
       return outcomeOfError(error)
@@ -143,7 +156,21 @@ export function createMobileConsultActions(source: {
     resolve: (openPointId, resolution) => call('resolve', { openPointId, resolution }),
     continueToLead: (consultId) => call('continueToLead', { consultId }),
     debateControl: (debateId, action) => call('debate.control', { debateId, action }),
-    saveDecision: (debateId, draft) => call('debate.saveDecision', { debateId, ...draft })
+    destinations: async () => {
+      const fence = source.fence()
+      if (fence === null) {
+        return []
+      }
+      try {
+        return (
+          await send<AgentSessionConsultDebateDestinationsResult>('debate.destinations', {}, fence)
+        ).destinations
+      } catch {
+        return []
+      }
+    },
+    exportDebate: (debateId, destination, draft) =>
+      call('debate.export', debateExportPayload(debateId, destination, draft))
   }
 }
 

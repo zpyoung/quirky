@@ -60,17 +60,17 @@ describe('debateDecisionDraft', () => {
     expect(debateDecisionDraft(round(' caches? '), items, 'Claude Code', words)).toEqual({
       title: 'caches?',
       context: 'Claude Code and neon debated: caches?',
-      decision: 'Use a per-worktree cache.\n\nEvict on branch switch.',
-      consequences: 'Still open:\n- eviction cost'
+      summary: 'Use a per-worktree cache.\n\nEvict on branch switch.',
+      openPoints: 'Still open:\n- eviction cost'
     })
   })
 
-  it('caps a long topic title and leaves consequences empty with nothing open', () => {
+  it('caps a long topic title and leaves open points empty with nothing open', () => {
     const draft = debateDecisionDraft(round('x'.repeat(200)), [], 'Codex', words)
 
     expect(draft.title).toHaveLength(120)
     expect(draft.title.endsWith('…')).toBe(true)
-    expect(draft.decision).toBe('')
-    expect(draft.consequences).toBe('')
+    expect(draft.summary).toBe('')
+    expect(draft.openPoints).toBe('')
   })
 })

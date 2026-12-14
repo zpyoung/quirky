@@ -1,3 +1,4 @@
+import type { DebateDestination } from '../../../src/shared/rpc-contract/consult-params'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import {
@@ -392,6 +393,7 @@ export function MobileNativeChatOverlay({
   const consultActions = controller.nativeChatConsult?.actions ?? null
   // held with its chat, so switching chats never shows another chat's debate in the sheet
   const [savingDecision, setSavingDecision] = useState<{
+    destination: DebateDestination
     round: ConsultItemOf<'debate-round'>
     surfaceId: string
   } | null>(null)
@@ -402,7 +404,8 @@ export function MobileNativeChatOverlay({
             actions: consultActions,
             leadLabel: tuiAgentDisplayName(agent) ?? (agent === '' ? 'the lead' : agent),
             openPeerSession: onOpenPeerSession ?? null,
-            openSaveDecision: (round) => setSavingDecision({ round, surfaceId: sendSurfaceId }),
+            openSaveDecision: (round, destination) =>
+              setSavingDecision({ round, destination, surfaceId: sendSurfaceId }),
             reportError: onConsultError ?? (() => {})
           }
         : null,
@@ -544,6 +547,7 @@ export function MobileNativeChatOverlay({
       {consult && savingDecision?.surfaceId === sendSurfaceId ? (
         <MobileNativeChatSaveDecisionSheet
           round={savingDecision.round}
+          destination={savingDecision.destination}
           items={controller.nativeChatTurnJournal?.items ?? []}
           leadLabel={consult.leadLabel}
           actions={consult.actions}

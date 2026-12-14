@@ -1,4 +1,6 @@
-import { useContext } from 'react'
+import type { DebateDestination } from '../../../src/shared/rpc-contract/consult-params'
+import { destinationTitle } from '../../../src/shared/consult/consult-debate-decision-draft'
+import { useContext, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -7,8 +9,6 @@ import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-con
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { scaledType } from './mobile-native-chat-message-styles'
 import { ConsultRowButton } from './MobileNativeChatConsultRowButton'
-
-const NO_PROJECT = 'This workspace has no Quirky project to file a decision in.'
 
 type DebateRoundItem = ConsultItemOf<'debate-round'>
 
@@ -29,7 +29,7 @@ function stateWords(state: DebateRoundItem['body']['state']): string | null {
 
 /**
  * The marker a debate round starts under: who debates whom and which round of how many, and on a
- * finished debate's newest round, Save as decision. Its running controls sit above the composer,
+ * finished debate's newest round, export actions. Its running controls sit above the composer,
  * not on the marker.
  */
 export function MobileNativeChatDebateRoundRow({
@@ -38,13 +38,30 @@ export function MobileNativeChatDebateRoundRow({
   fontScale = 1
 }: {
   item: DebateRoundItem
-  /** The debate's newest round, which carries Save as decision once it finished. */
+  /** The debate's newest round, which carries export actions once it finished. */
   latest?: boolean
   fontScale?: number
 }): React.JSX.Element {
   useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { peerName, round, rounds, state, topic, decision } = item.body
+  const [entries, setEntries] = useState<DebateDestination[]>([])
+  const actions = consult?.actions
+  const eligible = latest && state === 'finished' && decision.state !== 'saved'
+  useEffect(() => {
+    if (!actions || !eligible) {
+      return
+    }
+    let current = true
+    void actions.destinations().then((destinations) => {
+      if (current) {
+        setEntries(destinations)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [actions, eligible, item.body.debateId])
   const suffix = stateWords(state)
   const label = `Debate: ${consult?.leadLabel ?? 'the lead'} vs ${peerName} · Round ${round} of ${rounds}${suffix === null ? '' : ` · ${suffix}`}`
   return (
@@ -58,21 +75,21 @@ export function MobileNativeChatDebateRoundRow({
       </View>
       {state === 'finished' && decision.state === 'saved' && decision.decisionId !== null ? (
         <Text style={[styles.note, scaledType(typography.metaSize, fontScale)]}>
-          {`Saved as decision ${decision.decisionId}`}
+          {`Saved as ${decision.decisionId}`}
         </Text>
       ) : null}
-      {latest && consult && state === 'finished' && decision.state !== 'saved' ? (
+      {eligible && consult && entries.length > 0 ? (
         <View style={styles.save}>
-          <ConsultRowButton
-            label="Save as decision"
-            disabled={decision.state === 'unavailable'}
-            onPress={() => consult.openSaveDecision(item)}
-          />
-          {decision.state === 'unavailable' ? (
-            <Text style={[styles.note, scaledType(typography.metaSize, fontScale)]}>
-              {decision.reason ?? NO_PROJECT}
-            </Text>
-          ) : null}
+          {entries.map((entry) => {
+            const title = destinationTitle(entry, Intl.DateTimeFormat().resolvedOptions().locale)
+            return (
+              <ConsultRowButton
+                key={entry.pluginKey}
+                label={entries.length > 1 ? `${title} · ${entry.pluginKey}` : title}
+                onPress={() => consult.openSaveDecision(item, entry)}
+              />
+            )
+          })}
         </View>
       ) : null}
     </View>

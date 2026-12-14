@@ -1,8 +1,10 @@
+import type { DebateDestination } from '../../../src/shared/rpc-contract/consult-params'
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import {
   debateDecisionDraft,
+  destinationTitle,
   type DebateDecisionDraft,
   type DebateDecisionDraftWords
 } from '../../../src/shared/consult/consult-debate-decision-draft'
@@ -21,16 +23,12 @@ const DRAFT_WORDS: DebateDecisionDraftWords = {
 const FIELDS: readonly { field: keyof DebateDecisionDraft; label: string; lines: number }[] = [
   { field: 'title', label: 'Title', lines: 1 },
   { field: 'context', label: 'Context', lines: 4 },
-  { field: 'decision', label: 'Decision', lines: 6 },
-  { field: 'consequences', label: 'Consequences', lines: 4 }
+  { field: 'summary', label: 'Summary', lines: 6 },
+  { field: 'openPoints', label: 'Open points', lines: 4 }
 ]
 
-/**
- * Confirms a finished debate as a Quirky decision record: the fields arrive prefilled from the
- * debate's topic, summary and open points, and the owner edits them before filing. Mounted only
- * while open.
- */
 export function MobileNativeChatSaveDecisionSheet({
+  destination,
   round,
   items,
   leadLabel,
@@ -38,6 +36,7 @@ export function MobileNativeChatSaveDecisionSheet({
   reportError,
   onClose
 }: {
+  destination: DebateDestination
   round: ConsultItemOf<'debate-round'>
   /** The chat's journal as the sheet opens, which the prefill reads once. */
   items: readonly AgentJournalRenderItem[]
@@ -52,17 +51,20 @@ export function MobileNativeChatSaveDecisionSheet({
   )
   const [saving, setSaving] = useState(false)
   const [visible, setVisible] = useState(true)
+  const label = destinationTitle(destination, Intl.DateTimeFormat().resolvedOptions().locale)
   const title = draft.title.trim()
   const save = (): void => {
     setSaving(true)
-    void actions.saveDecision(round.body.debateId, { ...draft, title }).then((outcome) => {
-      setSaving(false)
-      if (outcome.status === 'accepted') {
-        setVisible(false)
-      } else {
-        reportError(outcome.message)
-      }
-    })
+    void actions
+      .exportDebate(round.body.debateId, destination, { ...draft, title })
+      .then((outcome) => {
+        setSaving(false)
+        if (outcome.status === 'accepted') {
+          setVisible(false)
+        } else {
+          reportError(outcome.message)
+        }
+      })
   }
   return (
     <BottomDrawer
@@ -71,8 +73,10 @@ export function MobileNativeChatSaveDecisionSheet({
       onAfterClose={onClose}
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Save as decision</Text>
-        <Text style={styles.subtitle}>Files a decision record in this workspace’s project.</Text>
+        <Text style={styles.title}>{label}</Text>
+        <Text style={styles.subtitle}>
+          {destination.pluginKey} · {destination.projectKey}
+        </Text>
       </View>
       <View style={styles.form}>
         {FIELDS.map(({ field, label, lines }) => (
@@ -83,6 +87,7 @@ export function MobileNativeChatSaveDecisionSheet({
               accessibilityLabel={label}
               style={[styles.input, lines > 1 && { minHeight: 22 * lines }]}
               value={draft[field]}
+              maxLength={field === 'title' ? 300 : 20000}
               editable={!saving}
               multiline={lines > 1}
               textAlignVertical="top"
@@ -93,7 +98,7 @@ export function MobileNativeChatSaveDecisionSheet({
         ))}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Save decision"
+          accessibilityLabel={label}
           accessibilityState={{ disabled: saving || title === '' }}
           disabled={saving || title === ''}
           onPress={save}
@@ -102,7 +107,7 @@ export function MobileNativeChatSaveDecisionSheet({
           {saving ? (
             <ActivityIndicator size="small" color={colors.onAccent} />
           ) : (
-            <Text style={styles.saveText}>Save decision</Text>
+            <Text style={styles.saveText}>{label}</Text>
           )}
         </Pressable>
       </View>
