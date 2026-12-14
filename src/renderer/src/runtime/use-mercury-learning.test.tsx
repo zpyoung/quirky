@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { MercuryProfileTarget } from '../../../shared/mercury-profiles'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
-import { useMercuryLearning } from './use-mercury-learning'
+import { useMercuryLearning, type MercuryLearning } from './use-mercury-learning'
 
 const mock = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('./runtime-rpc-client', () => ({ callRuntimeRpc: mock.call }))
@@ -62,9 +62,8 @@ it('shows only the profile you switched to when a change made on the last one se
     const bot = JSON.stringify(params.target) === JSON.stringify({ role: 'bot', botId: 'b' })
     return Promise.resolve({ profileKey: bot ? 'bot-b' : 'avatar', answer: bot ? 'B' : 'A' })
   })
-  const { result, rerender } = renderHook(
-    ({ target }: { target: MercuryProfileTarget }) =>
-      useMercuryLearning(LOCAL, target, true, 'ready', 0),
+  const { result, rerender } = renderHook<MercuryLearning, { target: MercuryProfileTarget }>(
+    ({ target }) => useMercuryLearning(LOCAL, target, true, 'ready', 0),
     { initialProps: { target: AVATAR } }
   )
   await waitFor(() => expect(result.current.status).toMatchObject({ answer: 'A' }))
@@ -84,4 +83,34 @@ it('shows only the profile you switched to when a change made on the last one se
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(reads()).toBe(readsBefore)
   expect(result.current.status).toMatchObject({ answer: 'B' })
+})
+
+it('keeps the newest read of a profile you come back to, whatever an older read of it says', async () => {
+  mock.call.mockReset()
+  const firstA = Promise.withResolvers<object>()
+  let avatarReads = 0
+  mock.call.mockImplementation((_host: unknown, _method: string, params: { target?: unknown }) => {
+    if (JSON.stringify(params.target) === JSON.stringify({ role: 'bot', botId: 'b' })) {
+      return Promise.resolve({ profileKey: 'bot-b', answer: 'B' })
+    }
+    avatarReads += 1
+    return avatarReads === 1
+      ? firstA.promise
+      : Promise.resolve({ profileKey: 'avatar', answer: 'A again' })
+  })
+  const { result, rerender } = renderHook<MercuryLearning, { target: MercuryProfileTarget }>(
+    ({ target }) => useMercuryLearning(LOCAL, target, true, 'ready', 0),
+    { initialProps: { target: AVATAR } }
+  )
+  // A's first read is still out when you go to B and back to A
+  rerender({ target: { role: 'bot', botId: 'b' } })
+  await waitFor(() => expect(result.current.status).toMatchObject({ answer: 'B' }))
+  rerender({ target: AVATAR })
+  await waitFor(() => expect(result.current.status).toMatchObject({ answer: 'A again' }))
+
+  // the old A read answers last, numbered like the new A's first read, and is still not shown
+  firstA.resolve({ profileKey: 'avatar', answer: 'A before' })
+  await firstA.promise
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(result.current.status).toMatchObject({ answer: 'A again' })
 })

@@ -60,12 +60,13 @@ export function useMercuryLearning(
   }, [identity])
 
   const refresh = useCallback(async () => {
-    if (current.current.identity !== identity) {
+    // each switch makes a new object, so a read begun before A→B→A never counts as the new A's
+    const mine = current.current
+    if (mine.identity !== identity) {
       return
     }
-    const read = ++current.current.read
-    const latest = (): boolean =>
-      current.current.identity === identity && current.current.read === read
+    const read = ++mine.read
+    const latest = (): boolean => current.current === mine && mine.read === read
     try {
       const next = await callRuntimeRpc<MercuryLearningStatus>(
         stableHost,
