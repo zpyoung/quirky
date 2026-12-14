@@ -8,17 +8,15 @@ export const pipelineDefinition = z.strictObject({
   digest: z.string().regex(/^[a-f0-9]{64}$/)
 })
 
-export const pipelineOutcome = z.discriminatedUnion('status', [
+export const pipelineReceipt = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('committed'),
     operationId: pipelineToken,
-    reference: z
-      .strictObject({
-        kind: z.literal('pipeline-run'),
-        runId: pipelineToken,
-        scopeId: pipelineToken.optional()
-      })
-      .transform((reference) => JSON.stringify(reference))
+    reference: z.strictObject({
+      kind: z.literal('pipeline-run'),
+      runId: pipelineToken,
+      scopeId: pipelineToken.optional()
+    })
   }),
   z.strictObject({
     status: z.literal('refused'),
@@ -27,6 +25,12 @@ export const pipelineOutcome = z.discriminatedUnion('status', [
   }),
   z.strictObject({ status: z.enum(['pending', 'missing']), operationId: pipelineToken })
 ])
+
+export const pipelineOutcome = pipelineReceipt.transform((receipt) =>
+  receipt.status === 'committed'
+    ? { ...receipt, reference: JSON.stringify(receipt.reference) }
+    : receipt
+)
 
 const label = z.string().max(300)
 export const pipelineResource = z.discriminatedUnion('kind', [
