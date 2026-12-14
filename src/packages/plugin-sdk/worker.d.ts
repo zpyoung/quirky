@@ -138,7 +138,32 @@ export type RepositoryResult =
     }
   | { state: 'head'; head: string }
   | { state: 'missing' | 'none' | 'yes' | 'no' | 'unknown' }
+export type BotItemStatus = {
+  itemId: string
+  botId: string
+  number: number
+  attempt: number
+  delivered: boolean
+  status: 'working' | 'canceled' | 'done' | 'capped'
+}
+export type BotItemAction = { projectKey: string; lease: Lease } & (
+  | { action: 'find'; key: string }
+  | { action: 'status' | 'resume'; itemId: string }
+  | {
+      action: 'send'
+      key: string
+      attempt: number
+      botId: string
+      title: string
+      text: string
+      lineage: { runId: string; stepId: string; depth: number }
+    }
+)
 export type Context = {
+  botItems: {
+    list(input: { projectKey: string }): Promise<{ id: string; name: string }[]>
+    execute(input: BotItemAction): Promise<BotItemStatus | null>
+  }
   projectAlerts: {
     send(input: {
       operationId: string

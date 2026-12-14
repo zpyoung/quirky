@@ -20,6 +20,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'chat:effects',
   'projects:read',
   'pullRequests:read',
+  'botItems:send',
   'projectAlerts:send',
   'toolSource:read',
   'profile:own',

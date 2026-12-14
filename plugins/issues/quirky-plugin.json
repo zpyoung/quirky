@@ -21,6 +21,7 @@
     "schedules": 1,
     "tools": 1,
     "avatarActions": 1,
+    "botItems": 1,
     "projectAlerts": 1,
     "toolSource": 1,
     "panels.project": 1,
@@ -30,6 +31,7 @@
     "pullRequests": 1
   },
   "capabilities": [
+    { "kind": "botItems:send" },
     { "kind": "projectAlerts:send" },
     { "kind": "toolSource:read" },
     {

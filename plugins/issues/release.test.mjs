@@ -17,6 +17,7 @@ test('packed setup and worker run independently across invocations and reloads',
   const project = 'project:p1'
   const target = { project }
   const context = {
+    botItems: { list: async () => [] },
     projects: {
       catalog: async () => ({
         approved: [project],
@@ -412,6 +413,12 @@ steps:
 `
   const validation = await invoke('workflow.validate', disabled, { target, yaml })
   assert.deepEqual(validation.value.problems, [])
+  const handoff = `${yaml.slice(0, yaml.indexOf('    issue_action:'))}    action: hand_to_bot
+    bot: scout
+    done: end
+`
+  const unavailable = await invoke('workflow.validate', disabled, { target, yaml: handoff })
+  assert.ok(unavailable.value.problems.some((problem) => problem.code === 'bots_unavailable'))
   const createRule = () => invoke('workflow.save', disabled, { target, yaml, ifRevision: 0 })
   const saved = await createRule()
   assert.equal((await createRule()).code, 'conflict')
