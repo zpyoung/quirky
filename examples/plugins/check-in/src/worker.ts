@@ -11,9 +11,13 @@ export function update({ event, preferences, state }: ChatInput): ChatTransition
   return {
     version: 1,
     state: note,
-    policy: done ? 'finished' : 'restricted',
+    policy: 'restricted',
     instructions: { version: 'v1', text: 'Use note to share a concise status update.' },
-    effects: done ? [{ kind: 'turn', text: 'Status received.' }] : [],
+    effects: done
+      ? [{ kind: 'turn', text: JSON.stringify(event.values) }]
+      : event.kind === 'start'
+        ? [{ kind: 'turn', text: 'Request a status update.' }]
+        : [],
     view: {
       version: 1,
       title,
