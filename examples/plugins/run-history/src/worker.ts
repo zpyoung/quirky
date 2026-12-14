@@ -23,6 +23,10 @@ function projectKey(ctx: Context, input: unknown): string {
 
 export default definePlugin({
   prepare(registry) {
+    registry.command('history.projects', async (ctx) => {
+      const catalog = await ctx.projects.catalog()
+      return { projects: catalog.projects }
+    })
     registry.command('history.filter', async (ctx) => {
       const [filter, view] = await Promise.all([ctx.storage.get('status'), ctx.storage.get('view')])
       return { ...filter, view: view.value }

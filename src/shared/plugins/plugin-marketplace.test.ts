@@ -126,6 +126,7 @@ describe('pluginMarketplaceSchema', () => {
 describe('marketplace provenance contracts', () => {
   it.each([
     ['zpyoung.quirky-skills', true, true],
+    ['quirky.first-party', true, true],
     ['zpyoung.skills', true, false],
     ['community.quirky-skills', true, false],
     ['community.skills', false, false],

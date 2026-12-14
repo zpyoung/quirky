@@ -336,7 +336,12 @@ test.describe('API 2 development project', () => {
       await page.evaluate(() => window.__store?.getState().closeSettingsPage())
       const invoke = () =>
         page.evaluate(
-          (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.list' }),
+          (pluginKey) =>
+            window.api.plugins.invokeCommand({
+              pluginKey,
+              commandId: 'history.list',
+              args: { projectKey: 'project:repo:demo-project' }
+            }),
           key
         )
       await expect(invoke()).resolves.toMatchObject({ runs: [], cursor: null })

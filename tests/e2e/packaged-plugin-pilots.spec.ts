@@ -58,8 +58,13 @@ async function approve(host: HeadlessPairedRuntimeHost, pluginKey = key) {
   })
 }
 const invoke = async (host: HeadlessPairedRuntimeHost) =>
-  (await host.client.call('plugins.invokeCommand', { pluginKey: key, commandId: 'history.list' }))
-    .result
+  (
+    await host.client.call('plugins.invokeCommand', {
+      pluginKey: key,
+      commandId: 'history.list',
+      args: { projectKey: 'project:repo:demo-project' }
+    })
+  ).result
 async function binaryHash(executablePath: string) {
   return createHash('sha256')
     .update(await readFile(executablePath))

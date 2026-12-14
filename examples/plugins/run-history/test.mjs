@@ -5,6 +5,7 @@ import plugin from './src/worker.ts'
 
 test('queries quirky.pipelines v1 exports with scoped project grants', async () => {
   const invoke = await preparePlugin(plugin, [
+    'history.projects',
     'history.list',
     'history.get',
     'history.changes',

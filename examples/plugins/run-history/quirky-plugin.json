@@ -13,6 +13,7 @@
     "projects": 1,
     "invocation": 1,
     "requests": 1,
+    "panels.project": 1,
     "storage": 1
   },
   "capabilities": [
@@ -32,6 +33,7 @@
       }
     ],
     "commands": [
+      { "id": "history.projects", "title": "List approved projects" },
       { "id": "history.save", "title": "Save run history preferences" },
       { "id": "history.filter", "title": "Run history view preferences" },
       { "id": "history.list", "title": "List pipeline runs" },
@@ -39,11 +41,12 @@
       { "id": "history.changes", "title": "Read pipeline run changes" }
     ],
     "panelCommands": [
+      { "id": "history.projects", "access": "projects" },
       { "id": "history.save", "access": "preferences" },
       { "id": "history.filter", "access": "read" },
-      { "id": "history.list", "access": "read" },
-      { "id": "history.get", "access": "read" },
-      { "id": "history.changes", "access": "read" }
+      { "id": "history.list", "access": "project" },
+      { "id": "history.get", "access": "project" },
+      { "id": "history.changes", "access": "project" }
     ],
     "requests": [
       { "pluginKey": "quirky.pipelines", "name": "runs.list", "version": 1 },
