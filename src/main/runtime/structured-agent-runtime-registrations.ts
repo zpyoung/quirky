@@ -16,6 +16,7 @@ import { createAcpAgentConnection } from '../acp/acp-agent-connection'
 import { acpStructuredLaunchPart } from '../acp/acp-structured-launch-resolution'
 import { AcpStructuredSessionAdapter } from '../acp/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../pi/rpc-runtime-registration'
+import { MERCURY_SUPERVISOR_RUNTIME_REGISTRATION } from '../mercury-supervisor/mercury-supervisor-registration'
 import {
   claudeLaunchEnvOverlay,
   claudeListingDeps
@@ -168,6 +169,8 @@ function registrationWithAdapter(
   switch (entry.kind) {
     case 'pi':
       return PI_RPC_RUNTIME_REGISTRATION
+    case 'mercury':
+      return MERCURY_SUPERVISOR_RUNTIME_REGISTRATION
     case 'codex':
       return Object.assign(entry.metadata, { createAdapter: createCodexAdapter })
     case 'claude':

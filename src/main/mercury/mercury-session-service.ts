@@ -48,6 +48,17 @@ export class MercurySessionService {
     }
   }
 
+  /** Fences one profile's client for good before its store changes: its chats stop sending and
+   *  saving, its holds go, and a later `client` for the same key starts from the record again. */
+  async close(ref: MercuryProfileRef, reason: string): Promise<void> {
+    const key = mercuryProfileKey(ref)
+    await this.changing.get(key)?.catch(() => null)
+    const existing = this.clients.get(key)
+    this.clients.delete(key)
+    this.stores.delete(key)
+    await existing?.fence(reason)
+  }
+
   /** Saves every cursor and detaches; it cancels nothing, so admitted work settles on the owner. */
   shutdown(): Promise<void> {
     this.closing ??= Promise.all(

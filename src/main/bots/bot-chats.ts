@@ -29,13 +29,20 @@ import {
 } from './bot-review-chat-admission'
 import type { BotStore } from './bot-store'
 import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
+import {
+  botChatAgent,
+  mercuryAdmitsTrigger,
+  mercuryBlocksToolFree,
+  type BotChatAgent,
+  type BotMercuryPort
+} from './bot-mercury-admission'
 
 export const PAUSE_ALL_KEY = 'pause-all'
 
 /** How bot chats are made and reached; startup wires it to the host chat launch and turn send. */
 export type BotChatLauncher = {
   ensureHome(bot: BotDefinition): Promise<BotHome>
-  mintSessionId(): string
+  mintSessionId(agent?: BotChatAgent): string
   launch(args: {
     home: BotHome
     sessionId: string
@@ -43,6 +50,7 @@ export type BotChatLauncher = {
     model: string | null
     title: string
     beforePrompt?: () => void
+    agent?: BotChatAgent
   }): Promise<{ tabId: string | null }>
   /** A host turn into a running or idle chat, queued behind its current turn. */
   send(sessionId: string, text: string, beforeRun?: () => void): Promise<boolean>
@@ -86,6 +94,8 @@ export type BotRuntimeDeps = {
   removeBotChannels?(botId: string): Promise<void>
   /** Told when a bot is created or deleted, so cached home ids and the boundary refresh. */
   onBotsChanged?: () => void
+  /** Each bot's Mercury profile; absent, every bot runs on Claude as before. */
+  mercury?: BotMercuryPort
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
@@ -241,6 +251,9 @@ export class BotChats {
       }
       return null
     }
+    if (!mercuryAdmitsTrigger(this.deps.mercury, trigger)) {
+      return null
+    }
     const { channel } = trigger
     const chatId =
       trigger.chatId ??
@@ -366,7 +379,8 @@ export class BotChats {
     }
     const files = this.homeFiles(bot.id, home.folderPath)
     const at = this.now()
-    const sessionId = this.deps.launcher.mintSessionId()
+    const agent = botChatAgent(this.deps.mercury, bot.id)
+    const sessionId = this.deps.launcher.mintSessionId(agent)
     const chat: BotChat = {
       id: existing?.id ?? createTimeOrderedId('bchat_', at),
       botId: bot.id,
@@ -400,9 +414,10 @@ export class BotChats {
         home,
         sessionId,
         prompt,
-        model: bot.model,
+        model: agent === 'claude' ? bot.model : null,
         title: `${bot.name} · ${chat.title}`,
-        ...(fence ? { beforePrompt: fence.beforeRun } : {})
+        ...(fence ? { beforePrompt: fence.beforeRun } : {}),
+        agent
       })
       if (fence?.isCurrent() === false) {
         return null
@@ -522,6 +537,11 @@ export class BotChats {
   /** Clears an item's cap and counters, so it may run again. */
   resumeItem(itemId: string): BotItem | null {
     return resumeBotItem(this.deps.store, itemId, () => this.now())
+  }
+
+  /** Why the bot's tool-free tidy-up can't run now, or null when it can. */
+  toolFreeBlocked(botId: string): string | null {
+    return mercuryBlocksToolFree(this.deps.mercury, botId)
   }
 
   /**

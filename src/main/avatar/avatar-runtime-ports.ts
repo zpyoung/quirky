@@ -1,4 +1,9 @@
 import type { AvatarSessionState, AvatarSettings } from '../../shared/avatar/avatar-types'
+import type {
+  MERCURY_SUPERVISOR_AGENT,
+  MercuryEngine,
+  MercuryProfileBlock
+} from '../../shared/mercury-profiles'
 import type { AvatarVisibleRule } from '../../shared/avatar/avatar-visible-rules'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import type { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
@@ -34,16 +39,20 @@ export type AvatarSessionHost = StructuredAgentTurnHost &
     | 'readOptions'
   > & { deps: { store: Parameters<typeof structuredAgentSessionConversationFence>[0] } }
 
+/** The structured agent the avatar's chat runs on: Claude, or its Mercury profile's agent. */
+export type AvatarChatAgent = 'claude' | typeof MERCURY_SUPERVISOR_AGENT
+
 /** How the avatar's chat is made and found; startup wires it to `executeAgentLaunch` and the record store. */
 export type AvatarLauncher = {
   ensureHome(): Promise<AvatarHome>
-  mintSessionId(): string
+  mintSessionId(agent: AvatarChatAgent): string
   /** A new chat in the home with `prompt` as its first message. */
   launch(args: {
     home: AvatarHome
     sessionId: string
     prompt: string
     model: string | null
+    agent: AvatarChatAgent
   }): Promise<{ tabId: string | null }>
   /** A new chat in the home continuing a dead session's provider conversation. */
   resume(args: {
@@ -51,6 +60,7 @@ export type AvatarLauncher = {
     sessionId: string
     providerSessionId: string
     model: string | null
+    agent: AvatarChatAgent
   }): Promise<void>
   providerConversationOf(sessionId: string): string | null
   /** `crashed`: it died on its own, not by a host close or a Quirky quit. */
@@ -58,6 +68,16 @@ export type AvatarLauncher = {
   onDeath(listener: (sessionId: string) => void): Promise<() => void>
   /** The id a client opens the home folder workspace by. */
   worktreeIdOf(homeWorkspaceKey: string): Promise<string>
+}
+
+/**
+ * The avatar's Mercury profile on this host. While its engine is Mercury the avatar runs only turns
+ * you start: no wakes, steers or refreshes, and no restart on its own, until spending is metered.
+ */
+export type AvatarMercuryPort = {
+  engine(): MercuryEngine
+  /** Why the profile can't take a turn now; null while it can. */
+  blocked(): MercuryProfileBlock | null
 }
 
 /** Presence on every host: while present, holds keep items for the avatar; absent, they deliver directly. */
@@ -83,6 +103,7 @@ export type AvatarRuntimeDeps = {
   launcher: AvatarLauncher
   gate: AvatarRuntimeGate
   presence?: AvatarPresencePort
+  mercury?: AvatarMercuryPort
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => () => void
   logger?: AvatarRuntimeLogger

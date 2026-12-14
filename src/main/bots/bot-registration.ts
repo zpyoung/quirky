@@ -1,31 +1,21 @@
-import { randomUUID } from 'node:crypto'
 import { app, powerMonitor, shell } from 'electron'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
-import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queued-submission'
-import { agentSessionLeaseIsReleased } from '../../shared/agent-session-lease-adjudication'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { isBotHomeFolderPath } from '../../shared/avatar/avatar-home-paths'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
-import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
-import { launchHostChat } from '../agent-launch/host-chat-launch'
 import { createAvatarAuthority, avatarHoldFor } from '../avatar/avatar-authority'
 import { approveBotWorker } from '../avatar/avatar-bot-worker-approval'
 import { offerToAvatar } from '../avatar/avatar-offer'
 import type { AvatarGate } from '../avatar/avatar-gate'
 import { currentBotSession, runAsBotSession } from '../avatar/avatar-gate-bots'
 import { botToolProfile, toolFreeProfile } from '../avatar/avatar-engine-launch'
-import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
 import { createAvatarRpcPort } from '../avatar/avatar-rpc-dispatch'
 import type { AvatarRpcPort } from '../avatar/avatar-rpc-port'
 import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
-import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import type { Store } from '../persistence'
-import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
 import { bindAvatarBotVerbs } from './bot-avatar-verbs-binding'
@@ -33,8 +23,9 @@ import { setHostsBots } from './bot-capability'
 import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
 import { botOrphanInput } from './bot-orphan'
-import { botHomePath, botSoulPath, ensureBotHome, type BotSoulMarker } from './bot-home'
-import { BotRuntime, type BotAvatarPort, type BotChatLauncher } from './bot-runtime'
+import { botHomePath, botSoulPath, type BotSoulMarker } from './bot-home'
+import { createBotChatLauncher, installedHost } from './bot-chat-launcher'
+import { BotRuntime, type BotAvatarPort } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
 import { BotSoul } from './bot-soul'
 import { migrateTemplateBots } from './bot-template-migration'
@@ -52,47 +43,17 @@ import { BotReviewChannel } from './channels/review-channel'
 import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
+import {
+  botMercuryPort,
+  startMercurySupervision
+} from '../mercury-supervisor/mercury-supervisor-startup'
 
-const BOT_WAKE_CALLER_KEY = 'bot-wake'
 const BOT_RUNTIME_CALLER_KEY = 'bot-runtime'
 // the structured host and Claude auth are wired after startup, as the avatar waits too
 const BOTS_STARTUP_DELAY_MS = 12_000
 
 function warn(message: string, fields?: Record<string, unknown>): void {
   console.warn(`[bots] ${message}`, fields ?? {})
-}
-
-async function installedHost(runtime: QuirkyRuntimeService) {
-  await runtime.ensureStructuredAgentSessionHost()
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    throw new Error('The agent session host is not installed.')
-  }
-  return host
-}
-
-function textOfMessage(body: unknown): string | null {
-  if (typeof body !== 'object' || body === null) {
-    return null
-  }
-  if (Reflect.get(body, 'kind') !== 'message' || Reflect.get(body, 'role') !== 'assistant') {
-    return null
-  }
-  const blocks = Reflect.get(body, 'blocks')
-  if (!Array.isArray(blocks)) {
-    return null
-  }
-  const text = blocks
-    .flatMap((block: unknown) =>
-      typeof block === 'object' &&
-      block !== null &&
-      Reflect.get(block, 'type') === 'text' &&
-      typeof Reflect.get(block, 'text') === 'string'
-        ? [String(Reflect.get(block, 'text'))]
-        : []
-    )
-    .join('\n')
-  return text.length > 0 ? text : null
 }
 
 const SOUL_MARKER_PREFIX = 'soul-written-hash:'
@@ -105,103 +66,6 @@ function botSoulMarker(botStore: BotStore): BotSoulMarker {
       return typeof value === 'string' ? value : null
     },
     set: (botId, hash) => botStore.setSetting(`${SOUL_MARKER_PREFIX}${botId}`, hash)
-  }
-}
-
-function createBotChatLauncher(
-  runtime: QuirkyRuntimeService,
-  store: Store,
-  soulMarker: BotSoulMarker
-): BotChatLauncher {
-  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun) => {
-    const host = await installedHost(runtime)
-    const outcome = await sendAgentTurn({
-      kind: 'structured-session',
-      host,
-      sessionId,
-      callerKey: BOT_WAKE_CALLER_KEY,
-      turn: {
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-        operationId: mintAvatarOperationId(Date.now()),
-        expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
-        delivery: beforeRun ? 'now' : 'queue',
-        ...(beforeRun ? { beforeRun } : {})
-      }
-    })
-    return (
-      outcome.kind !== 'refused' &&
-      !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-    )
-  }
-  return {
-    ensureHome: (bot) =>
-      ensureBotHome(runtime, store.getProfileStorageDirectory(), bot, soulMarker),
-    mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
-    launch: async ({ home, sessionId, prompt, model, title, beforePrompt }) => {
-      const launched = await launchHostChat(runtime, {
-        agent: 'claude',
-        workspaceKey: home.workspaceKey,
-        // The review seed must pass the same durable admission check as any review wake.
-        prompt: beforePrompt ? '' : prompt,
-        sessionId,
-        sessionOptions: {
-          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
-          ...(model ? { model } : {})
-        },
-        role: 'bot'
-      })
-      if (beforePrompt && !(await send(sessionId, prompt, beforePrompt))) {
-        throw new Error('The review prompt was not admitted.')
-      }
-      try {
-        await getStructuredAgentSessionHost()?.deps.store.setConversationName(sessionId, title)
-      } catch (error) {
-        warn('could not name a bot chat', { sessionId, error: String(error) })
-      }
-      return launched
-    },
-    send,
-    close: async (sessionId) => {
-      await (await installedHost(runtime)).close(sessionId, 'evict')
-    },
-    retireIdle: async (sessionId, retire) => {
-      const host = await installedHost(runtime)
-      const record = host.deps.store.getRecord(sessionId)
-      if (record !== null && !agentSessionLeaseIsReleased(record.lease)) {
-        return
-      }
-      const journal = record === null ? null : await host.conversationJournal(sessionId)
-      let refused = false
-      try {
-        await host.close(sessionId, 'evict', () => {
-          const current = host.deps.store.getRecord(sessionId)
-          const work = host.currentWork(sessionId)
-          refused =
-            (current !== null &&
-              (record === null || !agentSessionLeaseIsReleased(current.lease))) ||
-            work?.working() === true ||
-            work?.hasActionablePrompt() === true ||
-            journal?.submissions().some(isQueuedAgentJournalSubmission) === true ||
-            !retire()
-          return !refused
-        })
-      } catch (error) {
-        if (!refused) {
-          throw error
-        }
-      }
-    },
-    lastReply: async (sessionId) => {
-      const host = await installedHost(runtime)
-      const { page } = await host.history({ sessionId, direction: 'tail', limit: 40 }, 'own-agent')
-      for (const item of page.items.toReversed()) {
-        const text = textOfMessage(item.body)
-        if (text !== null) {
-          return text
-        }
-      }
-      return null
-    }
   }
 }
 
@@ -307,9 +171,11 @@ export function startBots(
   // recomputed only when a bot is created or deleted, so the RPC boundary stays cheap
   let homeIds: string[] | null = null
   const vault = new BotChannelVault(botStore)
+  const launcher = createBotChatLauncher(runtime, store, soulMarker)
   const botRuntime: BotRuntime = new BotRuntime({
     store: botStore,
-    launcher: createBotChatLauncher(runtime, store, soulMarker),
+    launcher,
+    mercury: botMercuryPort(),
     avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
     onBotsChanged: () => {
       homeIds = null
@@ -362,6 +228,12 @@ export function startBots(
     update: (botId, patch, record) => botRuntime.update(botId, patch, record),
     homePath: (botId) => botHomePath(store.getProfileStorageDirectory(), botId),
     marker: soulMarker,
+    log: (botId, body) => botRuntime.logUpdate(botId, body)
+  })
+  startMercurySupervision(store.getProfileStorageDirectory(), {
+    store: botStore,
+    soul,
+    closeChat: (sessionId) => launcher.close(sessionId),
     log: (botId, body) => botRuntime.logUpdate(botId, body)
   })
   const prs = createBotPRServices(runtime, store, botRuntime, warn)

@@ -7,6 +7,11 @@ import { BotGmailSettings } from './BotGmailSettings'
 import { BotReviewSettings } from './BotReviewSettings'
 import { BotSlackSettings } from './BotSlackSettings'
 import { BotSoulChange } from './BotSoulChange'
+import { MercuryProfileControls } from '../settings/MercuryProfileControls'
+import { useMercuryProfiles } from '@/runtime/use-mercury-profiles'
+
+// bots run on this computer, so their profiles are read here
+const LOCAL_HOST = { kind: 'local' } as const
 import {
   clearBotSchedule,
   confirmBotSchedule,
@@ -42,6 +47,7 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [tidyResult, setTidyResult] = useState<string | null>(null)
+  const mercury = useMercuryProfiles(LOCAL_HOST, true)
 
   async function confirmDelete(): Promise<void> {
     setDeleting(true)
@@ -59,12 +65,21 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
   return (
     <div className="flex flex-col gap-4 px-2 text-xs" data-testid="bot-settings">
       <Group title={translate('components.avatar.bots.agent', 'Agent and tools')}>
-        <p>
-          {translate(
-            'components.avatar.bots.agentLine',
-            'Claude · one tool: Quirky, with the bot role. No shell, files or web; workers do that.'
-          )}
-        </p>
+        {mercury.supported === true ? (
+          <MercuryProfileControls
+            target={{ role: 'bot', botId: bot.id }}
+            host={LOCAL_HOST}
+            profiles={mercury}
+            subject={bot.name}
+          />
+        ) : (
+          <p>
+            {translate(
+              'components.avatar.bots.agentLine',
+              'Claude · one tool: Quirky, with the bot role. No shell, files or web; workers do that.'
+            )}
+          </p>
+        )}
       </Group>
       <Group title={translate('components.avatar.bots.channels', 'Channels')}>
         <BotChannelsSettings bot={bot} />
@@ -170,7 +185,7 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
             {translate('components.avatar.bots.tidyNow', 'Tidy up now')}
           </Button>
           <span className="text-muted-foreground">
-            {tidyResult ?? detail.tidyUp?.lastResult ?? ''}
+            {tidyResultText(tidyResult ?? detail.tidyUp?.lastResult ?? '')}
           </span>
         </div>
       </Group>
@@ -238,4 +253,13 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
       </Group>
     </div>
   )
+}
+
+function tidyResultText(result: string): string {
+  return result === 'mercury-unmetered'
+    ? translate(
+        'components.avatar.bots.tidyMercuryBlocked',
+        "Tidy-up waits: a Mercury bot's would be billed with no spending limit, and it never runs on Claude instead."
+      )
+    : result
 }

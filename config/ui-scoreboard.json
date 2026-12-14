@@ -17,6 +17,16 @@
       "runId": 49193302073,
       "specs": ["tests/e2e/mercury-runtime-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "mercury-profile-settings",
+      "sourceSha": "e8d01b80d5f3b1b978f033c26e910d32287aca0a",
+      "runId": 49073923227,
+      "specs": [
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-runtime-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

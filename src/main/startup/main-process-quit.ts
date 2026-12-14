@@ -37,6 +37,7 @@ import { mainProcessState as state } from './main-process-state'
 import { isDevParentShutdownRequested } from './configure-process'
 import { getCanonicalUserDataPath } from '../persistence'
 import { shutdownMercury } from '../mercury/mercury-session-service'
+import { shutdownMercuryProfiles } from '../mercury/mercury-profiles-host'
 
 // Why: will-quit fires twice — first pass preventDefaults and runs teardown; second pass exits.
 let daemonDisconnectDone = false
@@ -293,7 +294,7 @@ function installWillQuitHandler(): void {
       { name: 'codex-backfill-recovery', promise: codexBackfillRecoveryShutdown },
       { name: 'structured-agent-session', promise: structuredAgentSessionShutdown },
       // drains owned Mercury processes so admitted turns settle and persist before exit
-      { name: 'mercury-owners', promise: shutdownMercury() },
+      { name: 'mercury-owners', promise: shutdownMercury().then(shutdownMercuryProfiles) },
       { name: 'usage-cache', promise: usageCacheFlush },
       { name: 'notification-dismissals', promise: notificationDismissalClose },
       { name: 'stats', promise: statsFlush },

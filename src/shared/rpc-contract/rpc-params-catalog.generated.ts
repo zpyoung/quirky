@@ -88,6 +88,18 @@ import {
   workstreamUpdateSettingsParams
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
+import {
+  MercuryProfilesConsentParams,
+  MercuryProfilesListParams,
+  MercuryProfilesResetParams,
+  MercuryProfilesSetArchivedParams,
+  MercuryProfilesSetCredentialParams,
+  MercuryProfilesSetEngineParams,
+  MercuryProfilesSetModelParams,
+  MercuryProfilesSetPausedParams,
+  MercuryProfilesSoulResolveParams,
+  MercuryProfilesTargetParams
+} from '../mercury-profiles'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
@@ -1679,6 +1691,19 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
   'mcpServers.setWorkspaces': McpServerSetWorkspaces,
   'mcpServers.update': McpServerUpdate,
+  'mercuryProfiles.clearCredential': MercuryProfilesTargetParams,
+  'mercuryProfiles.list': MercuryProfilesListParams,
+  'mercuryProfiles.migrationPreview': MercuryProfilesTargetParams,
+  'mercuryProfiles.reset': MercuryProfilesResetParams,
+  'mercuryProfiles.resetPreview': MercuryProfilesTargetParams,
+  'mercuryProfiles.setArchived': MercuryProfilesSetArchivedParams,
+  'mercuryProfiles.setConsent': MercuryProfilesConsentParams,
+  'mercuryProfiles.setCredential': MercuryProfilesSetCredentialParams,
+  'mercuryProfiles.setEngine': MercuryProfilesSetEngineParams,
+  'mercuryProfiles.setModel': MercuryProfilesSetModelParams,
+  'mercuryProfiles.setPaused': MercuryProfilesSetPausedParams,
+  'mercuryProfiles.soulResolve': MercuryProfilesSoulResolveParams,
+  'mercuryProfiles.soulReview': MercuryProfilesTargetParams,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,

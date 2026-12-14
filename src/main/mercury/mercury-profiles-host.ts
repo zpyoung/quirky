@@ -1,0 +1,114 @@
+// The host's Mercury profiles: one registry, one sealed credential store, one loopback relay and
+// one spend gate, rooted beside the profile stores and bound into the host's Mercury supervisor.
+
+import { basename, join } from 'node:path'
+import {
+  MERCURY_PROFILES_CAPABILITY,
+  type MercuryRuntimeAvailability
+} from '../../shared/mercury-profiles'
+import { MERCURY_QUALIFIED_RELEASE } from './mercury-qualified-release'
+import {
+  bindMercuryProfileHooks,
+  currentMercuryHost,
+  getMercuryRuntimeManager
+} from './mercury-managed-runtime'
+import { MercuryMessagesRelay } from './mercury-messages-relay'
+import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
+import { countUnsettledAdmissions } from './mercury-session-store'
+import { MercuryProfileRegistry } from './mercury-profile-registry'
+import { MercuryProfileService, type MercuryProfileServiceDeps } from './mercury-profile-service'
+import { MercuryProviderCredentials } from './mercury-provider-credentials'
+import { mercuryIncompatibility } from './mercury-runtime-release'
+import { getMercurySessionService } from './mercury-session-service'
+import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import { mercuryIncompatibilityText } from '../../shared/mercury-runtime'
+
+export type MercuryProfilesHostDeps = Pick<
+  MercuryProfileServiceDeps,
+  'confirmedSoul' | 'offerSoul' | 'conversationCount'
+> & {
+  /** Whether an installed release is ready to start owners here. */
+  installed: () => boolean
+}
+
+type MercuryProfilesHost = {
+  service: MercuryProfileService
+  relay: MercuryMessagesRelay
+  quirkyProfileId: string
+}
+
+let host: MercuryProfilesHost | null = null
+
+/** What a Settings row and launch eligibility say about the runtime itself. */
+export function mercuryRuntimeAvailability(installed: boolean): MercuryRuntimeAvailability {
+  const incompatible = mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, currentMercuryHost())
+  if (incompatible) {
+    return { available: false, reason: mercuryIncompatibilityText(incompatible) }
+  }
+  return installed
+    ? { available: true }
+    : { available: false, reason: 'Install Mercury in Settings before choosing it.' }
+}
+
+/** The Quirky profile id a profile storage folder belongs to. */
+export function quirkyProfileIdOf(profileStorageDirectory: string): string {
+  return basename(profileStorageDirectory)
+}
+
+/** Builds the host's profiles once, for the Quirky profile whose storage folder is given. */
+export function installMercuryProfiles(
+  dataDirectory: string,
+  profileStorageDirectory: string,
+  deps: MercuryProfilesHostDeps
+): MercuryProfilesHost {
+  if (host) {
+    return host
+  }
+  const mercuryRoot = join(dataDirectory, 'mercury')
+  const registry = new MercuryProfileRegistry(mercuryRoot)
+  const credentials = new MercuryProviderCredentials(mercuryRoot)
+  const spend = new OwnerTurnSpendGate()
+  let service: MercuryProfileService | null = null
+  const relay = new MercuryMessagesRelay({
+    openCredential: (credentialRef) => credentials.open(credentialRef),
+    spend,
+    onProviderFault: (profileKey, fault) => service?.onProviderFault(profileKey, fault)
+  })
+  const manager = getMercuryRuntimeManager(dataDirectory)
+  service = new MercuryProfileService({
+    registry,
+    credentials,
+    relay,
+    spend,
+    runtime: () => mercuryRuntimeAvailability(deps.installed()),
+    retireOwner: (ref) => manager.retire(ref),
+    closeSessions: (ref) => getMercurySessionService(dataDirectory).close(ref, 'profile-stopped'),
+    unsettledWork: (ref) =>
+      countUnsettledAdmissions(mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)).root),
+    dataPaths: (ref) => mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)),
+    confirmedSoul: deps.confirmedSoul,
+    offerSoul: deps.offerSoul,
+    conversationCount: deps.conversationCount
+  })
+  const bound = service
+  bindMercuryProfileHooks({
+    providerRoute: (ref) => bound.providerRoute(ref),
+    prepareProfile: (ref, paths) => bound.prepareProfile(ref, paths)
+  })
+  host = { service, relay, quirkyProfileId: quirkyProfileIdOf(profileStorageDirectory) }
+  return host
+}
+
+export function getMercuryProfiles(): MercuryProfilesHost | null {
+  return host
+}
+
+/** `mercury-profiles.v1` on the host that runs Avatar and Bots on its own Mercury profiles. */
+export function mercuryProfilesCapabilities(): (typeof MERCURY_PROFILES_CAPABILITY)[] {
+  return host ? [MERCURY_PROFILES_CAPABILITY] : []
+}
+
+/** Quit: every route closes after the owners drained, so nothing is relayed past shutdown. */
+export async function shutdownMercuryProfiles(): Promise<void> {
+  await host?.relay.close()
+}

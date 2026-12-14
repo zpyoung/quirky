@@ -56,7 +56,7 @@ beforeEach(() => {
       ensureHome: async () => {
         throw new Error('A paused bot should not open a workspace')
       },
-      mintSessionId: randomUUID,
+      mintSessionId: () => randomUUID(),
       launch: async () => {
         throw new Error('A paused bot should not start a session')
       },

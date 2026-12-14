@@ -1,0 +1,170 @@
+// How bot chats start, take host turns and read back replies: Claude chats through the terminal
+// launch path, Mercury chats through the structured create, both in the bot's home.
+
+import { randomUUID } from 'node:crypto'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
+import { agentSessionLeaseIsReleased } from '../../shared/agent-session-lease-adjudication'
+import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queued-submission'
+import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
+import { launchHostChat, launchStructuredHostChat } from '../agent-launch/host-chat-launch'
+import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
+import type { Store } from '../persistence'
+import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
+import type { BotChatLauncher } from './bot-runtime'
+
+const BOT_WAKE_CALLER_KEY = 'bot-wake'
+
+function warn(message: string, fields?: Record<string, unknown>): void {
+  console.warn(`[bots] ${message}`, fields ?? {})
+}
+
+export async function installedHost(runtime: QuirkyRuntimeService) {
+  await runtime.ensureStructuredAgentSessionHost()
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    throw new Error('The agent session host is not installed.')
+  }
+  return host
+}
+
+function textOfMessage(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) {
+    return null
+  }
+  if (Reflect.get(body, 'kind') !== 'message' || Reflect.get(body, 'role') !== 'assistant') {
+    return null
+  }
+  const blocks = Reflect.get(body, 'blocks')
+  if (!Array.isArray(blocks)) {
+    return null
+  }
+  const text = blocks
+    .flatMap((block: unknown) =>
+      typeof block === 'object' &&
+      block !== null &&
+      Reflect.get(block, 'type') === 'text' &&
+      typeof Reflect.get(block, 'text') === 'string'
+        ? [String(Reflect.get(block, 'text'))]
+        : []
+    )
+    .join('\n')
+  return text.length > 0 ? text : null
+}
+
+export function createBotChatLauncher(
+  runtime: QuirkyRuntimeService,
+  store: Store,
+  soulMarker: BotSoulMarker
+): BotChatLauncher {
+  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun) => {
+    const host = await installedHost(runtime)
+    const outcome = await sendAgentTurn({
+      kind: 'structured-session',
+      host,
+      sessionId,
+      callerKey: BOT_WAKE_CALLER_KEY,
+      turn: {
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        operationId: mintAvatarOperationId(Date.now()),
+        expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
+        delivery: beforeRun ? 'now' : 'queue',
+        ...(beforeRun ? { beforeRun } : {})
+      }
+    })
+    return (
+      outcome.kind !== 'refused' &&
+      !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
+    )
+  }
+  const launchClaudeBotChat = (args: {
+    home: BotHome
+    sessionId: string
+    prompt: string
+    model: string | null
+    beforePrompt: (() => void) | undefined
+  }) =>
+    launchHostChat(runtime, {
+      agent: 'claude',
+      workspaceKey: args.home.workspaceKey,
+      // The review seed must pass the same durable admission check as any review wake.
+      prompt: args.beforePrompt ? '' : args.prompt,
+      sessionId: args.sessionId,
+      sessionOptions: {
+        [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
+        ...(args.model ? { model: args.model } : {})
+      },
+      role: 'bot'
+    })
+  return {
+    ensureHome: (bot) =>
+      ensureBotHome(runtime, store.getProfileStorageDirectory(), bot, soulMarker),
+    mintSessionId: (agent = 'claude') => createStructuredAgentSessionId(agent, randomUUID),
+    launch: async ({ home, sessionId, prompt, model, title, beforePrompt, agent = 'claude' }) => {
+      const launched =
+        agent === 'claude'
+          ? await launchClaudeBotChat({ home, sessionId, prompt, model, beforePrompt })
+          : await launchStructuredHostChat(runtime, {
+              agent,
+              workspaceKey: home.workspaceKey,
+              sessionId,
+              // a review seed is admitted through its fence below, never as the first message
+              prompt: beforePrompt ? '' : prompt
+            })
+      if (beforePrompt && !(await send(sessionId, prompt, beforePrompt))) {
+        throw new Error('The review prompt was not admitted.')
+      }
+      try {
+        await getStructuredAgentSessionHost()?.deps.store.setConversationName(sessionId, title)
+      } catch (error) {
+        warn('could not name a bot chat', { sessionId, error: String(error) })
+      }
+      return launched
+    },
+    send,
+    close: async (sessionId) => {
+      await (await installedHost(runtime)).close(sessionId, 'evict')
+    },
+    retireIdle: async (sessionId, retire) => {
+      const host = await installedHost(runtime)
+      const record = host.deps.store.getRecord(sessionId)
+      if (record !== null && !agentSessionLeaseIsReleased(record.lease)) {
+        return
+      }
+      const journal = record === null ? null : await host.conversationJournal(sessionId)
+      let refused = false
+      try {
+        await host.close(sessionId, 'evict', () => {
+          const current = host.deps.store.getRecord(sessionId)
+          const work = host.currentWork(sessionId)
+          refused =
+            (current !== null &&
+              (record === null || !agentSessionLeaseIsReleased(current.lease))) ||
+            work?.working() === true ||
+            work?.hasActionablePrompt() === true ||
+            journal?.submissions().some(isQueuedAgentJournalSubmission) === true ||
+            !retire()
+          return !refused
+        })
+      } catch (error) {
+        if (!refused) {
+          throw error
+        }
+      }
+    },
+    lastReply: async (sessionId) => {
+      const host = await installedHost(runtime)
+      const { page } = await host.history({ sessionId, direction: 'tail', limit: 40 }, 'own-agent')
+      for (const item of page.items.toReversed()) {
+        const text = textOfMessage(item.body)
+        if (text !== null) {
+          return text
+        }
+      }
+      return null
+    }
+  }
+}

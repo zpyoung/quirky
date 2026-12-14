@@ -15,15 +15,25 @@ const KEPT_BACKUPS = 2
 const BACKUP_RECORD = '.quirky-backup.json'
 
 /** One Mercury profile: the Avatar, or one Bot by its immutable id, of one Quirky profile on one
- *  execution host. */
+ *  execution host. `storeGeneration` counts confirmed resets: each one names a fresh, empty store,
+ *  and an absent or zero generation names the store the profile started with. */
 export type MercuryProfileRef =
-  | { executionHostId: string; quirkyProfileId: string; role: 'avatar' }
-  | { executionHostId: string; quirkyProfileId: string; role: 'bot'; botId: string }
+  | { executionHostId: string; quirkyProfileId: string; role: 'avatar'; storeGeneration?: number }
+  | {
+      executionHostId: string
+      quirkyProfileId: string
+      role: 'bot'
+      botId: string
+      storeGeneration?: number
+    }
 
 export function isValidMercuryProfileRef(ref: MercuryProfileRef): boolean {
+  const generation = ref.storeGeneration ?? 0
   return (
     SCOPE_ID.test(ref.executionHostId) &&
     SCOPE_ID.test(ref.quirkyProfileId) &&
+    Number.isSafeInteger(generation) &&
+    generation >= 0 &&
     (ref.role === 'avatar' || (ref.role === 'bot' && SCOPE_ID.test(ref.botId)))
   )
 }
@@ -38,7 +48,9 @@ export function mercuryProfileKey(ref: MercuryProfileRef): string {
     ref.executionHostId,
     ref.quirkyProfileId,
     ref.role,
-    ref.role === 'bot' ? ref.botId : ''
+    ref.role === 'bot' ? ref.botId : '',
+    // the first store keeps the key it had before resets existed
+    ...(ref.storeGeneration ? [`generation-${ref.storeGeneration}`] : [])
   ]
   return createHash('sha256').update(JSON.stringify(scope)).digest('hex').slice(0, 24)
 }
@@ -111,15 +123,30 @@ export async function prepareMercuryProfile(paths: MercuryProfilePaths): Promise
   if (typeof current !== 'object' || current === null || Array.isArray(current)) {
     throw new Error("Mercury's profile settings are not valid JSON; Quirky won't start it.")
   }
-  // auto-update fetches a remote catalog and runs git fetch for plugins by default
-  if ('plugin_auto_update' in current && current.plugin_auto_update === false) {
+  const seeded: Record<string, unknown> = { ...current }
+  if (
+    Object.entries(MANAGED_PROFILE_SETTINGS).every(([key, value]) => sameJson(seeded[key], value))
+  ) {
     return
   }
   const temporary = `${settingsPath}.${randomUUID()}`
-  await writeFile(temporary, JSON.stringify({ ...current, plugin_auto_update: false }, null, 2), {
+  await writeFile(temporary, JSON.stringify({ ...seeded, ...MANAGED_PROFILE_SETTINGS }, null, 2), {
     mode: 0o600
   })
   await rename(temporary, settingsPath)
+}
+
+/** What a managed profile always runs with, whatever an earlier start or the model wrote. */
+const MANAGED_PROFILE_SETTINGS: Readonly<Record<string, unknown>> = {
+  // auto-update fetches a remote catalog and runs git fetch for plugins by default
+  plugin_auto_update: false,
+  // a failed call must surface as that profile's provider state, never move to another provider
+  fallback_providers: [],
+  delegation_fallback_providers: []
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 export type MercuryActivation =

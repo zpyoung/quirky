@@ -20,9 +20,8 @@ import {
 } from './avatar-engine-launch'
 import { avatarContextPercent, readAvatarTail } from './avatar-host-turns'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from './avatar-launch-binding'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 import {
-  AVATAR_MAX_RESTARTS,
-  AVATAR_RESTART_WINDOW_MS,
   AVATAR_RUNTIME_CALLER_KEY,
   AVATAR_USAGE_RECHECK_MS,
   type AvatarRuntimeDeps,
@@ -32,7 +31,14 @@ import {
   unrefTimer
 } from './avatar-runtime-ports'
 import { AvatarHostTurnQueue } from './avatar-host-turn-queue'
+import {
+  avatarChatAgent,
+  avatarSessionEngine,
+  planAvatarStart,
+  withEngineSession
+} from './avatar-engine-plan'
 import { AvatarSessionBriefing } from './avatar-session-briefing'
+import { AvatarRelaunch } from './avatar-session-relaunch'
 import { AvatarTurnTracker } from './avatar-turn-tracker'
 import { newestSequence, usageLimitAfter } from './avatar-turn-reading'
 
@@ -59,6 +65,10 @@ export class AvatarRuntime implements AvatarSessionPort {
   private attachedHost: AvatarSessionHost | null = null
   private detachHost: (() => void) | null = null
   private stopDeathWatch: (() => void) | null = null
+  /** Set while you turn the avatar on or switch its engine: the only start a Mercury avatar takes. */
+  private ownerStart = false
+
+  private readonly relaunch: AvatarRelaunch
 
   constructor(private readonly deps: AvatarRuntimeDeps) {
     const loaded = deps.stateFile.load()
@@ -96,6 +106,26 @@ export class AvatarRuntime implements AvatarSessionPort {
       log: (kind, body) => this.log(kind, body),
       warn: (message, fields) => this.warn(message, fields),
       now: () => this.now()
+    })
+    this.relaunch = new AvatarRelaunch({
+      deps,
+      state: () => this.current,
+      update: (patch) => this.update(patch),
+      retire: (sessionId) => this.retired.add(sessionId),
+      setLaunching: (sessionId) => (this.launching = sessionId),
+      resetTurns: (expectSeed) => {
+        this.turns.reset()
+        if (expectSeed) {
+          this.turns.expectLaunchSeed()
+        }
+        this.usageSeen = 0
+      },
+      seed: (mode) => this.briefing.seed(mode),
+      markUp: (how) => this.markUp(how),
+      goDown: (reason) => this.goDown(reason),
+      warn: (message, fields) => this.warn(message, fields),
+      now: () => this.now(),
+      ownerStart: () => this.ownerStart
     })
   }
 
@@ -140,7 +170,29 @@ export class AvatarRuntime implements AvatarSessionPort {
   /** Your switch: saves the setting, then starts or stops the session to match. */
   async setEnabled(enabled: boolean): Promise<void> {
     this.deps.setEnabledSetting(enabled)
-    await this.reconcile()
+    await this.asOwner(() => this.reconcile())
+  }
+
+  /** You chose another engine: this chat stays readable as that engine's last one. */
+  async switchEngine(): Promise<void> {
+    await this.serialized(async () => {
+      const { sessionId, engine, status } = this.current
+      if (sessionId && engine && status !== 'down') {
+        this.rememberEngineSession(engine, sessionId)
+        await this.closeSession(sessionId)
+      }
+      this.update({ status: 'down', downReason: 'disabled' })
+    })
+    await this.asOwner(() => this.reconcile())
+  }
+
+  private async asOwner(run: () => Promise<void>): Promise<void> {
+    this.ownerStart = true
+    try {
+      await run()
+    } finally {
+      this.ownerStart = false
+    }
   }
 
   /** Brings the session in line with the setting; also run when settings change elsewhere. */
@@ -154,7 +206,7 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /** Clears the chat's context and seeds it again from Quirky's state, at the next turn boundary. */
   async refresh(reason: AvatarRefreshReason): Promise<void> {
-    if (reason === 'engine-fallback' || reason === 'engine-return') {
+    if (reason === 'engine-fallback' || reason === 'engine-return' || this.onMercury()) {
       return
     }
     this.hostTurns.oweRefresh(reason)
@@ -175,7 +227,8 @@ export class AvatarRuntime implements AvatarSessionPort {
    * only the items still held then. False when the avatar is down and nothing was queued.
    */
   wake(batch: InboxBatch): boolean {
-    if (this.current.status === 'down') {
+    // a wake is a turn nobody sent, so a Mercury avatar never takes one before spending is metered
+    if (this.current.status === 'down' || this.onMercury()) {
       return false
     }
     this.turns.rememberBatch(batch)
@@ -195,7 +248,12 @@ export class AvatarRuntime implements AvatarSessionPort {
    */
   async steerUserActions(userActions: InboxBatch['userActions']): Promise<boolean> {
     const sessionId = this.current.sessionId
-    if (!sessionId || this.current.status !== 'running' || this.turns.current() === null) {
+    if (
+      !sessionId ||
+      this.current.status !== 'running' ||
+      this.turns.current() === null ||
+      this.onMercury()
+    ) {
       return false
     }
     return this.hostTurns.steerUserActions(await this.host(), sessionId, userActions)
@@ -324,33 +382,62 @@ export class AvatarRuntime implements AvatarSessionPort {
       await this.goDown('disabled')
       return this.state()
     }
-    if (!engineEligible(settings.engine.agent)) {
-      await this.goDown('no-eligible-engine')
+    const agent = avatarChatAgent(this.deps.mercury)
+    const plan = planAvatarStart({
+      state: this.current,
+      agent,
+      attached: this.attachedHost !== null,
+      claudeEligible: engineEligible(settings.engine.agent),
+      mercuryBlock: agent === 'claude' ? null : (this.deps.mercury?.blocked() ?? null),
+      health: (id) => this.deps.launcher.sessionHealth(id),
+      ownerStart: this.ownerStart
+    })
+    if (plan.kind === 'keep') {
       return this.state()
     }
-    const { status, sessionId } = this.current
-    if (this.attachedHost && status !== 'down' && sessionId) {
+    if (plan.kind === 'down') {
+      await this.goDown('no-eligible-engine')
       return this.state()
     }
     this.stopDeathWatch ??= await this.deps.launcher.onDeath((died) => this.onDeath(died))
     const host = await this.host()
-    const health = sessionId ? this.deps.launcher.sessionHealth(sessionId) : 'missing'
-    if (sessionId && health === 'alive') {
+    const { sessionId } = this.current
+    const engine = avatarSessionEngine(this.current)
+    if (sessionId && engine !== agent) {
+      this.rememberEngineSession(engine, sessionId)
+    }
+    if (plan.kind === 'attach') {
       const home = await this.deps.launcher.ensureHome()
-      this.usageSeen = newestSequence(await readAvatarTail(host, sessionId))
-      this.update({ homeWorkspaceKey: home.workspaceKey, engine: 'claude' })
+      this.usageSeen = newestSequence(await readAvatarTail(host, plan.sessionId))
+      this.update({ homeWorkspaceKey: home.workspaceKey, engine: agent })
       this.markUp('resumed')
-    } else if (sessionId && health === 'crashed') {
-      await this.restart(sessionId, 'crashed')
-    } else {
-      await this.launchFresh('fresh')
+    } else if (plan.kind === 'restart') {
+      await this.relaunch.restart(plan.sessionId, 'crashed')
+    } else if (
+      plan.kind !== 'resume' ||
+      !(await this.relaunch.resume(plan.sessionId, plan.providerSessionId))
+    ) {
+      await this.relaunch.launchFresh('fresh')
     }
     return this.state()
   }
 
+  private onMercury(): boolean {
+    return this.current.engine === MERCURY_SUPERVISOR_AGENT
+  }
+
+  private rememberEngineSession(engine: string, sessionId: string): void {
+    this.retired.add(sessionId)
+    const conversation = this.deps.launcher.providerConversationOf(sessionId)
+    this.update({
+      engineSessions: withEngineSession(this.current, engine, sessionId, conversation)
+    })
+  }
+
   private markUp(how: string): void {
     this.update({ status: 'running', downReason: null })
-    this.deps.presence?.setPresent(true)
+    // a Mercury avatar takes no wakes, so held items go straight to you instead of waiting on it
+    this.deps.presence?.setPresent(!this.onMercury())
     this.log('up', { sessionId: this.current.sessionId, how })
   }
 
@@ -380,101 +467,6 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
   }
 
-  private async launchFresh(mode: 'fresh' | 'restart'): Promise<void> {
-    const home = await this.deps.launcher.ensureHome()
-    const previous = this.current.sessionId
-    if (previous) {
-      this.retired.add(previous)
-    }
-    const sessionId = this.deps.launcher.mintSessionId()
-    this.update({
-      status: 'starting',
-      downReason: null,
-      sessionId,
-      providerSessionId: null,
-      tabId: null,
-      homeWorkspaceKey: home.workspaceKey,
-      engine: 'claude',
-      turnOriginsByTurnId: {},
-      pendingWakes: {}
-    })
-    this.turns.reset()
-    this.turns.expectLaunchSeed()
-    this.usageSeen = 0
-    try {
-      const { tabId } = await this.deps.launcher.launch({
-        home,
-        sessionId,
-        prompt: await this.briefing.seed(mode),
-        model: this.deps.settings().engine.model
-      })
-      this.update({ tabId })
-    } catch (error) {
-      this.warn('the avatar could not start', { sessionId, error: errorText(error) })
-      await this.crashed(sessionId, 'launch-failed')
-    }
-  }
-
-  /** A launch error, a failed probe or a death: within the budget it restarts, past it the avatar goes down. */
-  private async crashed(sessionId: string, reason: string): Promise<void> {
-    if (sessionId !== this.current.sessionId || this.current.status === 'down') {
-      return
-    }
-    await this.restart(sessionId, reason)
-  }
-
-  private async restart(sessionId: string, reason: string): Promise<void> {
-    const now = this.now()
-    const recent = this.current.restarts.filter((at) => now - at < AVATAR_RESTART_WINDOW_MS)
-    if (recent.length >= AVATAR_MAX_RESTARTS) {
-      this.update({ restarts: recent })
-      await this.goDown('restart-budget')
-      return
-    }
-    this.update({ restarts: [...recent, now] })
-    // a session the probe rejected or that never started is replaced, never continued
-    const providerSessionId =
-      reason === 'died' || reason === 'crashed'
-        ? this.deps.launcher.providerConversationOf(sessionId)
-        : null
-    if (providerSessionId && (await this.resume(sessionId, providerSessionId))) {
-      return
-    }
-    await this.launchFresh('restart')
-  }
-
-  private async resume(sessionId: string, providerSessionId: string): Promise<boolean> {
-    const home = await this.deps.launcher.ensureHome()
-    const next = this.deps.launcher.mintSessionId()
-    this.launching = next
-    try {
-      await this.deps.launcher.resume({
-        home,
-        sessionId: next,
-        providerSessionId,
-        model: this.deps.settings().engine.model
-      })
-    } catch (error) {
-      this.warn('the avatar could not resume', { sessionId, error: errorText(error) })
-      return false
-    } finally {
-      this.launching = null
-    }
-    this.retired.add(sessionId)
-    this.update({
-      sessionId: next,
-      providerSessionId,
-      tabId: null,
-      homeWorkspaceKey: home.workspaceKey,
-      turnOriginsByTurnId: {},
-      pendingWakes: {}
-    })
-    this.turns.reset()
-    this.usageSeen = 0
-    this.markUp('resumed')
-    return true
-  }
-
   private onDeath(sessionId: string): void {
     if (
       sessionId !== this.current.sessionId ||
@@ -483,7 +475,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     ) {
       return
     }
-    void this.serialized(() => this.crashed(sessionId, 'died')).catch((error: unknown) =>
+    void this.serialized(() => this.relaunch.crashed(sessionId, 'died')).catch((error: unknown) =>
       this.warn('the avatar could not be restarted', { sessionId, error: errorText(error) })
     )
   }
@@ -503,7 +495,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     this.log('engine-rejected', { sessionId, extra: verdict.extra, missing: verdict.missing })
     void this.serialized(async () => {
       await this.closeSession(sessionId)
-      await this.crashed(sessionId, 'engine-rejected')
+      await this.relaunch.crashed(sessionId, 'engine-rejected')
     }).catch((error: unknown) =>
       this.warn('the rejected avatar could not be replaced', { error: errorText(error) })
     )
@@ -528,7 +520,11 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /** After each turn: usage exhaustion first, then a refresh owed or due, then one queued host turn. */
   private async atBoundary(sessionId: string): Promise<void> {
-    if (sessionId !== this.current.sessionId || this.current.status !== 'running') {
+    if (
+      sessionId !== this.current.sessionId ||
+      this.current.status !== 'running' ||
+      this.onMercury()
+    ) {
       return
     }
     const host = await this.host()

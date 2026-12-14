@@ -22493,6 +22493,55 @@
       "version": "Version {{version}}",
       "versionRetained": "Version {{version}}, kept from before an update.",
       "host": "On {{host}}"
+    },
+    "mercury-profile": {
+      "engine": "Engine",
+      "engineHint": "Claude keeps its sign-in and history. Mercury runs on its own profile and API key.",
+      "mercury": "Mercury (preview)",
+      "ready": "Ready",
+      "blocked": "Not running",
+      "model": "Model",
+      "key": "Anthropic API key",
+      "keyStored": "A key is stored in the Keychain for this profile only (fingerprint {{fingerprint}}).",
+      "keyMissing": "Stored in the Keychain for this profile only. Mercury never sees it.",
+      "replaceKey": "Replace",
+      "saveKey": "Save",
+      "removeKey": "Remove",
+      "consent": "Allow API charges",
+      "consentHint": "Mercury calls the Anthropic API with this key. Anthropic bills those calls to your API account, separately from any Claude plan, and Quirky can’t see your balance. Until spending limits exist, only turns you send yourself run.",
+      "paused": "Pause this profile",
+      "reviewSoul": "Review SOUL.md",
+      "archive": "Archive",
+      "unarchive": "Restore",
+      "reset": "Reset…",
+      "migrationTitle": "Run {{subject}} on Mercury?",
+      "migrationBody": "{{count}} Claude conversations stay readable here and are never copied. Mercury starts on a fresh store with the confirmed definition and SOUL.md. No API key, private memory or tool access is imported.",
+      "cancel": "Cancel",
+      "switch": "Switch to Mercury",
+      "resetTitle": "Reset {{subject}}’s Mercury store?",
+      "resetBody": "Mercury starts again on an empty store. The current store stays on disk. Its API key, memory and tool grants aren’t carried over.",
+      "resetConfirm": "Reset store",
+      "soulTitle": "Mercury’s SOUL.md changed",
+      "soulBody": "The bot runs again once you choose. Keeping the confirmed text discards Mercury’s copy; reviewing it sends Mercury’s version to the bot’s SOUL.md review, and the bot keeps the confirmed text until you apply it there.",
+      "soulReview": "Review Mercury’s edit",
+      "soulKeep": "Keep confirmed text",
+      "resetUnreadable": "Quirky couldn’t read this profile’s open turns, so it won’t reset the store.",
+      "resetUnsettled": "{{count}} turns haven’t settled. Resolve them in the chat first; a reset never drops or resends them."
+    },
+    "avatar": {
+      "settings": {
+        "title": "Avatar",
+        "description": "One always-on agent chat into everything running in Quirky.",
+        "enabled": "Run the avatar",
+        "enabledHint": "While it is off, workstreams, loops and agents reach you directly.",
+        "unavailable": "This host doesn't run the avatar.",
+        "subject": "the avatar",
+        "engine": "Engine",
+        "engineHint": "Claude is the only engine that can run the avatar."
+      },
+      "bots": {
+        "tidyMercuryBlocked": "Tidy-up waits: a Mercury bot's would be billed with no spending limit, and it never runs on Claude instead."
+      }
     }
   },
   "dashboardPopout": {

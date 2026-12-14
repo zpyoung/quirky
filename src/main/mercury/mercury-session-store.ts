@@ -216,6 +216,16 @@ export class MercurySessionStore {
   }
 }
 
+/** Admissions in the profile store at `root` that haven't settled; throws when it can't be read. */
+export async function countUnsettledAdmissions(root: string): Promise<number> {
+  const sessions = await new MercurySessionStore(root).sessions()
+  return sessions.reduce(
+    (total, [, session]) =>
+      total + session.admissions.filter((admission) => admission.state !== 'terminal').length,
+    0
+  )
+}
+
 export function trimAdmissions(session: MercuryStoredSession): void {
   const terminal = session.admissions.filter((admission) => admission.state === 'terminal')
   const drop = new Set(terminal.slice(0, Math.max(0, terminal.length - KEPT_TERMINAL_ADMISSIONS)))
