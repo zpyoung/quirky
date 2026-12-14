@@ -101,6 +101,30 @@ and an opaque session reference. Filing from a Git branch also records its name 
 available head commit. New matches wait for the branch guard. Unknown callers remain
 unverified, and folder workspaces need no branch check.
 
+## Upgrading and recovering a linked build
+
+1. Record the current revision and the redacted setup receipt. With the host stopped,
+   back up the complete plugin profile, including its database and workflow files.
+   Keep a copy of the matching release. An upgrade should reuse the existing receipt.
+2. For a disposable development profile, follow the [plugin development guide](../../docs/readme/plugin-development.md).
+   Run `quirky plugin link .` from the standalone project and then `quirky plugin dev`.
+   Review the requested grants on the owning host. Check a known issue and its
+   activity before editing the plugin.
+3. If a revision fails, check that the last working revision is active. Use
+   `quirky plugin rollback quirky.issues` to return to the previous build and pause
+   following new builds. Verify the issue, activity and unsent draft before resuming.
+   Use `quirky plugin unlink quirky.issues` to remove the development override.
+4. For an independent installation, pack a clean checkout, record the content hash
+   and commit the packed release to the distribution repository. Install that exact
+   Git commit on the destination host. Compare the preview hash to the recorded hash
+   and review grants there. Keep project approvals separate on each host.
+
+Rolling back plugin code does not undo data changes. If the prior build cannot read
+the current storage schema, keep the host stopped and recover the matching plugin
+backup as described under [Recovery](#recovery). Never reimport a legacy
+profile over live writes. See the [recorded macOS rehearsal](../../docs/readme/issues-extraction.md#packaged-macos-rehearsal)
+for example hashes, timings and screenshots.
+
 ## Reviewed Consult debates
 
 The package declares a `consultExports@1` destination. It saves a reviewed

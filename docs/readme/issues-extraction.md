@@ -52,6 +52,51 @@ live in `src/main/plugins/`. Electron specs are in `tests/e2e/`.
   rejected stale or invalid edits and lost tracker access after disablement. The generic
   plugin protocol remained reachable in recovery mode. This checks plugin access only.
 
+## Packaged macOS rehearsal
+
+[Packaged startup](https://github.com/zpyoung/quirky/actions/runs/49387304775) and
+[14 hidden Electron tests](https://github.com/zpyoung/quirky/actions/runs/49387405640)
+used integration revision [`67faf98214de`](https://github.com/zpyoung/quirky/commit/67faf98214de8392818cbf442d122d347f6a4273).
+This was a pre-cutover build. The macOS job ran `packaged-issues.spec.ts` against
+version `2026.1214.0`. The [report and screenshots](https://github.com/zpyoung/quirky/actions/runs/49387304775/artifacts/16808337103)
+include the receipt, imported history, changed triage, retained draft, stale edit review
+and workflow editor.
+
+| Artifact                                         | SHA-256 or Git revision                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------ |
+| macOS executable                                 | `8eda8a41366edf93879b2fcf47c5108d9a4f45e2f62f9c8a9c7f1c73aeaa2e3b` |
+| Application archive                              | `f2ab2e728f66393de88ce82a0df6d1b80e28e1d270116a0f57c20b944cf90808` |
+| Source snapshot                                  | `45379af3c2e4fdc223f8efa2c01a27d4d13fa1d0b898194d681b902c05da654c` |
+| Linked, restored and independently packed plugin | `076042207772e5c72793e503a5239808f19fd4f32b916663c4c441c6eb36a696` |
+| Changed tracker                                  | `8a1efdbb4d2a4db19ceff900459cb7e9679cbd56281453d1986c9b646762ad97` |
+| Rejected build                                   | `6163e894bfe7bf66bc7c851a35297291e10db0b24800085f233ad35842e5a8bf` |
+| Packed Git fixture on the second host            | `012431f214b84e464f79fc9bf472c01600c86bb6`                         |
+
+The v1 fixture had three metadata rows, one project, one issue, one activity
+entry and 40 decisions. All other table counts were zero. The test moved the old
+directory away and compared the retry receipt. It kept ARC-41 at revision 7 with
+its original comment. The next issue was ARC-42. Changing the stale cutoff and
+refresh button took 1,631 ms from editing the files to observing the new button and
+the retained comment draft. The broken build left the changed tracker running.
+Rollback restored the original triage result. Unlink removed the frame. The
+executable and application archive hashes were unchanged throughout.
+
+An independent checkout packed to the same hash. A second host installed it from a
+disposable Git repository pinned to the fixture commit above, rejected a different
+folder, created ARC-42 and read both issues after restart. That pin identifies test
+data. Use a reviewed release commit for an installation.
+
+The [companion screenshots](https://github.com/zpyoung/quirky/actions/runs/49387405640/artifacts/16807952102)
+cover these additional paths.
+
+| Path                   | What the test checks                                                                                                  | Spec in `tests/e2e/`                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Editing and navigation | Board moves, cancellation reason, stale edits, translated labels, shortcuts and draft retention                       | `issues-board.spec.ts`, `issues-plugin.spec.ts`, `plugin-panel-shortcuts.spec.ts`             |
+| Provider boundaries    | Reviewed Consult export, a Follow-ups proposal, cancellation and an uncertain Pipeline start using a fixture provider | `consult-issue-export.spec.ts`, `plugin-follow-up-review.spec.ts`, `issue-work-start.spec.ts` |
+| Paired clients         | Encrypted calls, owner-only actions, reconnect and revocation. The phone uses the WebView test harness.               | `paired-issues.spec.ts`                                                                       |
+| Agent and CLI          | Shared CLI and MCP catalog, scoped edits and rejection of retired CLI aliases                                         | `issue-tools.spec.ts`                                                                         |
+| Retired navigation     | Obsolete Ledger selections and the file explorer with plugins disabled                                                | `retired-ledger-navigation.spec.ts`                                                           |
+
 ## Cutover conditions
 
 Before turning off the last native consumers, exercise Issues with the releases from
@@ -61,7 +106,7 @@ cannot establish this property for the shipping plugins.
 
 Check remaining Avatar, bot, tracker and notification entry points against the
 live product. Verify workflow settings, localized text and shortcuts. Then remove the
-native readers, writers, startup conversion, permission paths, commands and UI together.
+remaining native readers, writers, permission paths, commands and UI together.
 Preserve independent third-party trackers and unrelated Ledger behavior. Compare the
 built catalogs and rendered navigation with the package present, removed from the source
 tree and distribution list, and with the plugin system disabled. In the last two cases
