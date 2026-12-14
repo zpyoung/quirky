@@ -50,9 +50,25 @@ function release(manifest: Record<string, unknown> = {}) {
 }
 
 describe('Mercury qualified release', () => {
-  it('ships unpinned until a signed release qualifies, so nothing is available', () => {
-    expect(MERCURY_QUALIFIED_RELEASE).toBeNull()
-    expect(mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, HOST)).toBe('not-pinned')
+  it('pins the signed 0.3.0 fork release, offered only on Apple silicon', () => {
+    expect(MERCURY_QUALIFIED_RELEASE?.tag).toBe('quirky-mercury-0.3.0-5c61908b4130')
+    expect(MERCURY_QUALIFIED_RELEASE?.manifest).toMatchObject({
+      version: '0.3.0',
+      fork: { sha: '5c61908b4130405909786b1bfe79191d37ebf374' },
+      archive: {
+        sha256: '42cc58c7fcfd6b5d42c1bda0fa965c37d91b052ad976009aeecaef2ee25d1adb',
+        size: 24803518
+      },
+      binary: {
+        sha256: '4b57952ca2197a5b33b5ebf729be53c2947c3c58a0952b4e0c0dad61338b023d',
+        teamId: '89BDXMGPG6'
+      }
+    })
+    expect(mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, HOST)).toBeNull()
+    expect(mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, { ...HOST, platform: 'linux' })).toBe(
+      'unsupported-platform'
+    )
+    expect(mercuryIncompatibility(null, HOST)).toBe('not-pinned')
   })
 
   it('refuses a manifest whose binary record disagrees with its file list or fork', () => {

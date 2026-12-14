@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import type { MercuryManifest } from '../mercury-runtime-release'
 
+export { BASELINE } from './mercury-scale-baseline'
+
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url))
 const PIN_FOLDER = join(REPO, 'tests/tools/mercury-real-owner')
 const BUILD_PIN = z.object({
@@ -45,24 +47,6 @@ const BUILD_RECORD = z.object({
   wireContract: z.object({ name: z.string(), version: z.string() }),
   unsupportedCapabilities: z.array(z.string())
 })
-export const BASELINE = z
-  .object({
-    modes: z.object({
-      lazy_per_profile_owners: z.object({
-        cold_start_ms_median: z.number(),
-        rss_mib_per_process: z.array(z.number()).min(1),
-        idle: z.object({ cpu_percent_of_one_core: z.number(), process_count_max: z.number() })
-      })
-    })
-  })
-  .parse(
-    JSON.parse(
-      readFileSync(
-        join(REPO, 'tests/tools/mercury-qualification/evidence/scale/results.json'),
-        'utf8'
-      )
-    )
-  ).modes.lazy_per_profile_owners
 
 export async function buildRecord(binary: string): Promise<z.infer<typeof BUILD_RECORD>> {
   return BUILD_RECORD.parse(

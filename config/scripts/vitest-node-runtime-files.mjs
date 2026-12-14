@@ -170,6 +170,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/mercury-tools/mercury-paired-transport.test.ts',
   'src/main/mercury-tools/mercury-tools-capability.test.ts',
   'src/main/mercury-tools/mercury-tool-binder.test.ts',
+  'src/main/mercury/mercury-signed-release.test.ts',
   'src/main/codex/codex-shared-server-probe.test.ts',
   'src/main/opencode/opencode-launch-model-context-supervision.test.ts',
   'src/main/hermes/hermes-config-remote-adapter.test.ts',
