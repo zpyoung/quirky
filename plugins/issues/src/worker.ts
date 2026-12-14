@@ -2,6 +2,7 @@ import { inspectHolds, resolveHold } from './import-holds'
 import { observePullRequests } from './pr-observations'
 import { panelAction, panelProjects } from './panel'
 import { inbox, notices } from './panel-inbox'
+import { avatarExport } from './avatar-exports'
 import { runTool } from './tools'
 import { automationJob } from './workflows/workflow-job'
 import { workflowProviders } from './workflows/workflow-providers'
@@ -213,6 +214,11 @@ export default definePlugin({
       'pullRequest.observed',
       observePullRequests(() => disposed)
     )
+    for (const method of ['recent', 'inspect'] as const) {
+      registry.command(`avatar.${method}`, (context, input) =>
+        avatarExport(context, method, input, () => disposed)
+      )
+    }
     registry.command('open', () => ({ panelId: 'tracker' }))
     registry.command('panel.projects', panelProjects)
     registry.command('panel.action', (context, input) =>
