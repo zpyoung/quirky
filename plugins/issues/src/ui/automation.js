@@ -38,7 +38,9 @@ steps:
 const article = (...children) => element('article', {}, ...children)
 const actions = (...children) => group('actions', ...children)
 const changes = (items) =>
-  items.map((item) => article(meta(time(item.at), item.issueId, item.stepId), item.summary))
+  items.map((item) =>
+    article(meta(time(item.at), item.issueId, item.stepId), element('div', {}, item.summary))
+  )
 
 async function hostControls({ call, save }) {
   const { paused, hostMaxActive, activeOnHost, heldByPause, version } =
