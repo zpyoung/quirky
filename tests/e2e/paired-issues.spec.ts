@@ -204,7 +204,7 @@ steps:
         await expect(panel.getByText(/Keep selected file/)).toHaveCount(0)
         await capture(page, 'issues-project-selection.png')
         await scope.selectOption(projectKey)
-        await click('Workflows')
+        await click('Workflows (1)')
         await click('Flag new bugs')
         await expect(panel.getByRole('button', { name: 'Save rule' })).toHaveCount(0)
         const warning = panel.getByText('Accepting this revision also enables the rule.')
