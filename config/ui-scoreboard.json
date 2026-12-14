@@ -358,6 +358,17 @@
         "tests/e2e/packaged-issues.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-status-board",
+      "sourceSha": "9a1f951518fe4c5bcc22733ca8c4ffdf0edd4326",
+      "runId": 49381503406,
+      "specs": [
+        "tests/e2e/issues-board.spec.ts",
+        "tests/e2e/issues-plugin.spec.ts",
+        "tests/e2e/paired-issues.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

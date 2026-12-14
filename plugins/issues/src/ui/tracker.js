@@ -1,3 +1,4 @@
+import { issueBoard, layoutPicker } from './board.js'
 import { bindDraft } from './drafts.js'
 import { invoke, onPanelCommand, registerView } from '@quirky/plugin-sdk/panel'
 import {
@@ -15,6 +16,7 @@ import {
   issueRow,
   pageControls,
   statuses,
+  words,
   priorities,
   kinds,
   details,
@@ -40,6 +42,7 @@ refresh.title = t(refresh.title)
 const sections = ['Issues', 'Triage', 'Decisions', 'Workflows', 'Runs', 'Reviews', 'Settings']
 const state = {
   key: null,
+  board: false,
   page: 'Issues',
   id: '',
   filters: {},
@@ -234,15 +237,32 @@ async function list() {
       }
     })
   )
+  const layout = layoutPicker(state.board, (board) => {
+    state.board = board
+    go('Issues')
+  })
+  const move = (issue, status, cancelReason) =>
+    perform(async () => {
+      await call('update', { id: issue.id, ifRevision: issue.revision, status, cancelReason })
+      await render('Issues', '')
+      message(t('Moved {id} to {status}.', { id: issue.id, status: words(status) }))
+      const moved = [...view.querySelectorAll('[data-issue]')].find(
+        (title) => title.dataset.issue === issue.uid
+      )
+      const target = moved ?? view.querySelector('[aria-pressed="true"]')
+      target?.focus()
+    })
   return [
     toolbar,
-    group('bar', details(t('Save this view'), saveFilter), claim),
-    result.items.length
-      ? group(
-          'list',
-          result.items.map((item) => issueRow(item, open))
-        )
-      : empty(t('No issues here. Change filters or file a new issue.')),
+    group('bar', layout, details(t('Save this view'), saveFilter), claim),
+    state.board
+      ? issueBoard(result.items, open, move)
+      : result.items.length
+        ? group(
+            'list',
+            result.items.map((item) => issueRow(item, open))
+          )
+        : empty(t('No issues here. Change filters or file a new issue.')),
     pageControls(state.pages, result.before, () => go('Issues'))
   ]
 }
@@ -472,6 +492,7 @@ registerView(
       }
       Object.assign(state, {
         key: value.key,
+        board: value.board === true,
         page: value.page,
         id: value.id,
         filters: value.filters,

@@ -249,3 +249,72 @@ textarea.mono {
 .quirky-panel [hidden] {
   display: none;
 }
+
+.quirky-panel .layout-picker button[aria-pressed='true'] {
+  color: var(--primary);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.issue-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+.issue-board section {
+  min-width: 0;
+  min-height: 6rem;
+  background: var(--muted);
+  padding: 0.5rem;
+  border-radius: var(--radius);
+}
+.issue-board section.drop-target {
+  outline: 2px solid var(--primary);
+}
+.issue-board h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0.25rem;
+}
+.issue-board h2::first-letter {
+  text-transform: uppercase;
+}
+.issue-board article {
+  background: var(--background);
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.issue-board article.moving {
+  opacity: 0.65;
+}
+.quirky-panel button.board-title {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  justify-items: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: transparent;
+  gap: 0.25rem;
+  border: none;
+  padding: 0.25rem;
+  margin-bottom: 0.375rem;
+}
+.issue-board .actions select {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+.issue-board form {
+  margin-top: 0.75rem;
+}
+.drag-grip {
+  font-size: 1.25rem;
+  padding: 0.375rem 0.5rem;
+  touch-action: none;
+  cursor: grab;
+  color: var(--muted-foreground);
+  user-select: none;
+}
