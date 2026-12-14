@@ -119,6 +119,7 @@ export async function invokePluginCommand(
   const panel = scopedPanelCaller(plugin, commandId, args, caller)
   const scoped: PluginInvocation | undefined =
     panel ?? scopedToolCaller(plugin, commandId, args, caller)
+  const { generation, consentFingerprint } = plugin
   const handle = await controller.ensure(plugin)
   if (!handle.commands.includes(commandId)) {
     throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
@@ -144,9 +145,9 @@ export async function invokePluginCommand(
       const current = enabled()
       if (
         !current ||
-        current.generation !== plugin.generation ||
+        current.generation !== generation ||
         !current.projectScopes?.includes(request.projectKey) ||
-        current.consentFingerprint !== plugin.consentFingerprint
+        current.consentFingerprint !== consentFingerprint
       ) {
         throw new Error('scope_denied')
       }
@@ -160,9 +161,9 @@ export async function invokePluginCommand(
     const current = enabled()
     if (
       !current ||
-      !plugin.generation ||
-      current.generation !== plugin.generation ||
-      current.consentFingerprint !== plugin.consentFingerprint ||
+      !generation ||
+      current.generation !== generation ||
+      current.consentFingerprint !== consentFingerprint ||
       !scopedToolCaller(current, commandId, args, caller)
     ) {
       throw new Error('scope_denied')
@@ -180,7 +181,7 @@ export async function invokePluginCommand(
         )
       : await handle.invokeCommand(commandId, args)
   const current = enabled()
-  if (!current || current.generation !== plugin.generation) {
+  if (!current || current.generation !== generation) {
     throw new Error('plugin generation is no longer available')
   }
   if (panel) {

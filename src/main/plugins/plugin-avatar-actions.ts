@@ -4,6 +4,9 @@ import { toolCatalog } from '../../shared/plugins/plugin-tools'
 import type { PluginRunActionParams } from '../../shared/rpc-contract/plugins-params'
 import type { PluginService } from './plugin-service'
 
+type AvatarAction = Omit<z.infer<typeof PluginRunActionParams>, 'input'> &
+  z.infer<typeof toolCatalog>['tools'][number]
+
 type Host = Pick<
   PluginService,
   'whenReady' | 'getDiscovered' | 'findValidPlugin' | 'activationState' | 'invokeCommand'
@@ -23,7 +26,7 @@ export async function listAvatarActions(host: Host, sessionId: string) {
   if (!projectKey) {
     return []
   }
-  const actions = []
+  const actions: AvatarAction[] = []
   for (const plugin of host.getDiscovered()) {
     if (
       'error' in plugin ||

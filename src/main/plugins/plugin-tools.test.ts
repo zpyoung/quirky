@@ -281,9 +281,13 @@ it('shares only declared Avatar actions, scoped to the selected project and the 
       : { ok: true, value: 'added' }
   )
   let revoked = false
+  let reloaded = false
   let enabled = true
   const controller = {
     ensure: async () => {
+      if (reloaded) {
+        current.generation = 'new-worker'
+      }
       if (revoked) {
         current.projectScopes = ['project:a']
       }
@@ -338,6 +342,10 @@ it('shares only declared Avatar actions, scoped to the selected project and the 
   await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')
   enabled = true
   revoked = true
+  await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')
+  revoked = false
+  current.projectScopes = ['folder:b']
+  reloaded = true
   await expect(runAvatarAction(host, 'private-session', params)).rejects.toThrow('scope_denied')
   expect(invoke).toHaveBeenCalledTimes(2)
 })
