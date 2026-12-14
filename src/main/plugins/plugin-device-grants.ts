@@ -22,7 +22,9 @@ export function alertAudience(pluginKey: string, projectKey: string, check: () =
       .map(([device]) => device)
   )
   return (device: string) => {
-    if (!recipients.has(device)) return false
+    if (!recipients.has(device)) {
+      return false
+    }
     try {
       check()
       return deviceGrants(device, pluginKey).includes(projectKey)

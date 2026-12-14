@@ -32,7 +32,9 @@ export async function sendProjectAlert(
     }
   }
   permitted()
-  if (!dispatch) throw new Error('unsupported_contract')
+  if (!dispatch) {
+    throw new Error('unsupported_contract')
+  }
   const request = {
     kind: 'projectAlerts.send',
     operationId,
@@ -41,7 +43,9 @@ export async function sendProjectAlert(
   }
   const prior = await call('authorize', request)
   permitted()
-  if (prior) return prior
+  if (prior) {
+    return prior
+  }
   const result = await dispatch({
     pluginId: plugin.pluginKey,
     title,
