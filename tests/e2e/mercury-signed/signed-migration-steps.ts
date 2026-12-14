@@ -18,9 +18,12 @@ export async function capture(
     await page.addStyleTag({
       content: '*, *::before, *::after { animation: none !important; transition: none !important; }'
     })
-    await shown.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await expect(shown).toBeVisible()
-    await expect(shown).toBeInViewport()
+    // a panel above can still be loading and push the section away, so centre it until it holds
+    await expect(async () => {
+      await shown.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      await expect(shown).toBeInViewport({ timeout: 1_000 })
+    }).toPass({ timeout: 30_000 })
   }
   const cdp = await page.context().newCDPSession(page)
   try {

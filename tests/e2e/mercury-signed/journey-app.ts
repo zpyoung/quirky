@@ -460,8 +460,14 @@ export async function botNamed(page: Page, name: string): Promise<string> {
   return named[0].id
 }
 
-/** Opens a bot's settings from its row in the sidebar's bots section. */
+/** Opens a bot's settings from its row in the sidebar's bots section, leaving full-page
+ *  Settings through its own Back to app control first, as you would. */
 export async function openBotSettings(page: Page, name: string): Promise<Locator> {
+  const back = page.getByRole('button', { name: 'Back to app' })
+  if (await back.isVisible()) {
+    await back.click()
+    await expect(back).toHaveCount(0)
+  }
   await expect(page.getByTestId('bots-section')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('bot-row').filter({ hasText: name }).click()
   await page.getByRole('button', { name: 'Bot settings' }).click()

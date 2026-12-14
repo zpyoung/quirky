@@ -24,6 +24,7 @@ import {
   setSharedDayLimit
 } from './journey-app'
 import type { JourneyMessagesProvider } from './journey-messages-provider'
+import { turnAvatarOff, turnAvatarOn } from './journey-avatar'
 import { chooseMercuryEngine } from './signed-mercury-choice'
 import { pipelineRead } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
@@ -134,6 +135,8 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
       const before = await pipelineYaml(page, PIPELINE)
 
       await openAvatarSettings(page)
+      // leaving Mercury with the avatar on would start it on Claude, which this lane never calls
+      await turnAvatarOff(page)
       const engine = page.locator('#avatar-engine')
       await engine.click()
       await page.getByRole('option', { name: 'Claude' }).click()
@@ -147,6 +150,7 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
       await expect(
         page.getByTestId('mercury-profile-avatar').getByTestId('mercury-profile-readiness')
       ).toContainText('Ready', { timeout: 180_000 })
+      await turnAvatarOn(page)
     })
 
     await test.step('two answers at once apply one change, and a resend after a restart applies none', async () => {

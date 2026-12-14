@@ -35,6 +35,33 @@ export async function turnAvatarOn(page: Page): Promise<void> {
     .toEqual({ status: 'running', engine: MERCURY_SUPERVISOR_AGENT })
 }
 
+/** Your switch turns the avatar off, and the host itself reports it down, so no engine runs it. */
+export async function turnAvatarOff(page: Page): Promise<void> {
+  const enabled = page.locator('#avatar-enabled')
+  if (await enabled.isChecked()) {
+    await enabled.click()
+    await expect
+      .poll(() => avatarSwitchState(page, enabled), {
+        timeout: 30_000,
+        message: 'turning the avatar off'
+      })
+      .toBe('off')
+  }
+  await expect
+    .poll(
+      async () => {
+        const state = await call(page, 'avatar.state', {})
+        const session =
+          typeof state === 'object' && state !== null ? Reflect.get(state, 'session') : null
+        return typeof session === 'object' && session !== null
+          ? Reflect.get(session, 'status')
+          : null
+      },
+      { timeout: 60_000, message: 'the avatar is down' }
+    )
+    .toBe('down')
+}
+
 /**
  * Waits until the only call the provider has seen is the avatar's briefing, the first turn your
  * switch sent when it turned the avatar on, answered without any tool. What the scenario causes
