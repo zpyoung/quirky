@@ -37,7 +37,7 @@ export async function exercisePipelinesPanel(
   await expect(frame.getByRole('button', { name: /Feature \(r1\)/ })).toBeVisible({
     timeout: 30000
   })
-  await expect(frame.getByRole('button', { name: /Bug Fix \(r1\)/ })).toBeVisible()
+  await expect(frame.getByRole('button', { name: /Bug fix \(r1\)/i })).toBeVisible()
 
   const cdp = await page.context().newCDPSession(page)
   const capture = async (name: string) => {
