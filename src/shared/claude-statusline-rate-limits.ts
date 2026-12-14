@@ -36,22 +36,16 @@ function parseWindow(value: unknown): ClaudeStatusLineWindow | null {
   const raw = value as { used_percentage?: unknown; utilization?: unknown; resets_at?: unknown }
   const usedPercentage = finiteNumber(raw.used_percentage)
   // Why: mirror mapClaudeUsageWindow's OAuth-shape tolerance (utilization, 0-100) so a statusline field rename degrades instead of silently darkening the feed.
-  const utilization = usedPercentage === undefined ? finiteNumber(raw.utilization) : undefined
-  if (usedPercentage === undefined && utilization === undefined) {
+  const usage = usedPercentage ?? finiteNumber(raw.utilization)
+  if (usage === undefined) {
     return null
   }
   // Why: resets_at is epoch seconds today, but pass a string/ISO value through so schema drift degrades to a parseable timestamp (see parseClaudeUsageResetTimestamp) instead of silently dropping it.
-  const resetsAt =
-    typeof raw.resets_at === 'number' && Number.isFinite(raw.resets_at)
-      ? raw.resets_at
-      : typeof raw.resets_at === 'string' && raw.resets_at.trim()
-        ? raw.resets_at
-        : undefined
-  return {
-    ...(usedPercentage !== undefined ? { used_percentage: usedPercentage } : {}),
-    ...(utilization !== undefined ? { utilization } : {}),
-    resets_at: resetsAt
-  }
+  const reset = raw.resets_at
+  const resetsAt = typeof reset === 'string' && reset.trim() ? reset : finiteNumber(reset)
+  return usedPercentage === undefined
+    ? { utilization: usage, resets_at: resetsAt }
+    : { used_percentage: usedPercentage, resets_at: resetsAt }
 }
 
 /**
