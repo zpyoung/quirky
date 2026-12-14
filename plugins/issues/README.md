@@ -188,7 +188,8 @@ deduplicate by caller, project and operation ID and return a durable receipt wit
 Pipelines v1 returns a `pipeline-run` reference with a run ID and optional scope ID.
 Issues retains both in the external link. Workflow launches use a project-scoped step
 key that stays the same across retries, and a separate operation ID for each attempt.
-After an ambiguous failure, repeat the same approval to query `operations.get@1`.
+If Pipeline returns `start_failed`, the provider may have created a run before the error.
+Use **Check outcome** or repeat the same approval to query `operations.get@1`.
 A missing receipt keeps the reservation. Never start again under a different operation ID
 while the provider outcome remains uncertain. The packaged test uses fixture providers
 pending the integration checks in #1058 and #1059.
