@@ -313,4 +313,7 @@ export async function checksRecorded(
     },
     120_000
   )
+  // read, worktree, the refused wrong head, the checks, a fresh read, and on a pass the completion
+  const expected = ['ok', 'ok', 'refused:avatar_verb_refused', 'ok', 'ok', 'ok']
+  expect(codes()).toEqual(expected.slice(0, judged.verdict === 'pass' ? 6 : 5))
 }

@@ -446,8 +446,12 @@ function shepherdReport(
     case 5: {
       const revision = revisionIn(results[4], assignmentId)
       // failed checks block the monitor by design; it stays open for you rather than finishing
-      if (verdict === 'fail' || revision === null) {
+      if (verdict === 'fail') {
         return say(`Checks ${verdict} at ${head}. ${quoted(results)}`)
+      }
+      if (revision === null) {
+        const listed = toolAnswer(results[4] ?? '')
+        return say(`JOURNEY_NO_MONITOR_REVISION ${listed.ok ? 'no-revision' : listed.code}`)
       }
       return callTool(BOT_TOOLS.complete, { assignmentId, revision })
     }
