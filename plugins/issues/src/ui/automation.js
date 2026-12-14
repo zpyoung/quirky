@@ -153,7 +153,7 @@ export async function rule(ctx) {
             const result = await call('workflow.save', {
               workflow,
               yaml: area.value,
-              ifRevision: item?.liveRev ?? undefined
+              ifRevision: item ? (item.proposedRev ?? item.liveRev ?? undefined) : 0
             })
             clear()
             await ctx.render('Rule', result.workflow.slug)

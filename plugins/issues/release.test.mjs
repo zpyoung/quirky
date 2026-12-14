@@ -306,7 +306,11 @@ steps:
     issue_action: { comment: "Remember to check both tabs" }
     next: end
 `
-  const saved = await invoke('workflow.save', disabled, { target, workflow: 'annotate', yaml })
+  const validation = await invoke('workflow.validate', disabled, { target, yaml })
+  assert.deepEqual(validation.value.problems, [])
+  const createRule = () => invoke('workflow.save', disabled, { target, yaml, ifRevision: 0 })
+  const saved = await createRule()
+  assert.equal((await createRule()).code, 'conflict')
   assert.equal(saved.ok, true, JSON.stringify(saved))
   const enabled = await invoke('workflow.setEnabled', disabled, {
     target,

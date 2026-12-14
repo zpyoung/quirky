@@ -166,6 +166,8 @@ test('links the issue tracker, edits a detached project and retains an unsent co
       await click('New workflow')
       await click('Validate')
       await expect(frame.getByText('No validation problems.')).toBeVisible()
+      await click('Save rule')
+      await expect(frame.getByRole('heading', { name: 'Annotate a new bug' })).toBeVisible()
       await capture('issues-rule')
     } finally {
       await cdp.detach()
