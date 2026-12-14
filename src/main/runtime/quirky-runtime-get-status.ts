@@ -24,6 +24,7 @@ import type { RuntimeCapability } from '../../shared/protocol-version'
 import { isRemoteServerUpdaterConfigured } from './remote-server-updater'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../shared/remote-server-update'
 import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../shared/account-runtime-capabilities'
+import { mercuryToolsCapabilities } from '../mercury-tools/mercury-tools-capability'
 import {
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
@@ -192,6 +193,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
       capabilities.push(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
     }
     capabilities.push(...darkSwitchRuntimeCapabilities())
+    capabilities.push(...mercuryToolsCapabilities())
     // Why not static: only a desktop host runs the avatar; `quirky serve` and paired hosts never do.
     capabilities.push(...avatarRuntimeCapabilities())
     capabilities.push(...botsCapabilities())
