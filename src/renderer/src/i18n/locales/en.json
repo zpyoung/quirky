@@ -24024,20 +24024,6 @@
       "you": "you",
       "agent": "Agent"
     },
-    "panel": {
-      "scope": "Issue scope",
-      "thisWorktree": "This worktree",
-      "project": "Project",
-      "newIssue": "New issue",
-      "openPage": "Open in the Issues page",
-      "noWorkspace": "Open a workspace to see its issues.",
-      "emptyWorktree": "Nothing filed or worked on in this worktree.",
-      "emptyProject": "No open issues in this project.",
-      "showProject": "Show the whole project",
-      "triage": "Triage · {{count}}",
-      "hereCount": "Filed or worked here · {{count}}",
-      "openCount": "Open · {{count}}"
-    },
     "errors": {
       "unavailable": "Issues unavailable",
       "viewClosed": "Issues view closed",
