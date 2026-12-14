@@ -89,7 +89,7 @@ function buildTool([id, description, schema]: (typeof definitions)[number]) {
     target,
     projectKey,
     info: {
-      name: id.replaceAll('.', '_').replace(/[A-Z]/g, (letter) => '_' + letter.toLowerCase()),
+      name: id.replaceAll('.', '_').replace(/[A-Z]/g, '_$&').toLowerCase(),
       description,
       inputSchema: { ...json, properties: json.properties ?? {} }
     }
