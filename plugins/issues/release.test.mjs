@@ -372,8 +372,8 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.deepEqual(JSON.parse(startedPipeline.value.reference), pipelineRun)
   assert.deepEqual(await invoke('start.approve', providers, live), startedPipeline)
   assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(4).fill('operations.get')])
-  const linked = await invoke('show', context, { target, id: task.value.issue.id })
-  assert.deepEqual(linked.value.issue.linkedWork, [
+  const linkedPipeline = await invoke('show', context, { target, id: task.value.issue.id })
+  assert.deepEqual(linkedPipeline.value.issue.linkedWork, [
     { kind: 'external', provider: 'quirky.pipelines', reference: startedPipeline.value.reference }
   ])
   const expired = await send('propose', { ...draft, operationId: 'file-expired' })
