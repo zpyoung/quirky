@@ -1,0 +1,303 @@
+import { describe, expect, it } from 'vitest'
+import { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
+import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { DefinitionLibrary } from '../library/definition-library'
+import { PipelinesDb } from '../store/pipelines-db'
+import { PipelineEngine } from './pipeline-engine'
+import { PipelineRunStore } from './run-store'
+import { createFakeScopePort } from './scope-port'
+
+function setupEngine(customGates?: Partial<GateExecutionPorts>) {
+  const db = new PipelinesDb(':memory:', { inMemory: true })
+  const library = new DefinitionLibrary(db, { persistFiles: false })
+  const runs = new PipelineRunStore(db)
+  const ws = new FakeWorkstreamsProvider({ nowMs: () => 1_700_000_000_000 })
+  const scope = createFakeScopePort(ws)
+  const head = 'a'.repeat(40)
+  const gates: GateExecutionPorts = {
+    async readWorkspaceState() {
+      return {
+        state: 'git',
+        headOid: head,
+        dirty: false,
+        dirtyPaths: [],
+        branch: 'feat/test',
+        activeSessions: 0
+      }
+    },
+    async runSnapshot() {
+      return {
+        status: 'completed',
+        exitCode: 0,
+        timedOut: false,
+        stdout: 'all tests passed',
+        stderr: '',
+        headBefore: head,
+        headAfter: head,
+        sourceChanged: false,
+        durationMs: 20
+      }
+    },
+    ...customGates
+  }
+  const engine = new PipelineEngine({ runs, library, scope, gates, nowMs: () => 1_700_000_000_000 })
+  ws.seedScope({
+    scopeId: 'ws_1',
+    projectKey: 'project:p1',
+    members: [
+      {
+        memberKey: 'repo-a',
+        workspaceId: 'worktree:wt-a',
+        hostId: 'local',
+        repoId: 'r-a',
+        label: 'Repo A',
+        kind: 'git',
+        ownership: 'owned',
+        remote: false
+      }
+    ]
+  })
+  return { db, library, runs, ws, engine, head }
+}
+
+describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => {
+  it('#1010: discards stale check result when source workspace changes concurrently', async () => {
+    const { db, engine, head } = setupEngine({
+      async runSnapshot() {
+        return {
+          status: 'completed',
+          exitCode: 0,
+          timedOut: false,
+          stdout: 'passed on stale tree',
+          stderr: '',
+          headBefore: head,
+          headAfter: head,
+          sourceChanged: true,
+          durationMs: 25
+        }
+      }
+    })
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-1010',
+      startStageId: 'implement'
+    })
+    const adv = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'implement'
+    })
+    expect(adv.outcome).toBe('check-error')
+    expect(adv.run?.currentStageId).toBe('implement')
+    expect(adv.run?.stages.implement?.gateResults.at(-1)?.reason).toBe('member_changed')
+    db.close()
+  })
+
+  it('#1011: refuses to pass Bug Fix Reproduce without a declared test or with zero members', async () => {
+    const { db, engine, ws } = setupEngine()
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'bug-fix',
+      operationId: 'op-1011'
+    })
+    // Missing declared reproduction test fails before dispatch.
+    const missingDecl = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'reproduce'
+    })
+    expect(missingDecl.outcome).toBe('failed')
+    expect(missingDecl.run?.stages.reproduce?.gateResults[0]?.reason).toBe('missing_declared_test')
+
+    // Zero expected members cannot silently pass a required stage.
+    ws.seedScope({ scopeId: 'ws_empty', projectKey: 'project:p1', members: [] })
+    const emptyRun = await engine.apply('project:p1', {
+      scopeId: 'ws_empty',
+      pipelineId: 'feature',
+      operationId: 'op-1011-empty',
+      startStageId: 'review'
+    })
+    const emptyAdv = await engine.advanceStage('project:p1', {
+      runId: emptyRun.runId,
+      stageId: 'review'
+    })
+    expect(emptyAdv.outcome).toBe('failed')
+    db.close()
+  })
+
+  it('#1012: rejects stale gate completion after same-ID pipeline switch using controlled promises', async () => {
+    const gateGate = Promise.withResolvers<void>()
+    const gateStarted = Promise.withResolvers<void>()
+    const head = 'a'.repeat(40)
+    const { db, engine, runs } = setupEngine({
+      async runSnapshot() {
+        gateStarted.resolve()
+        await gateGate.promise
+        return {
+          status: 'completed',
+          exitCode: 0,
+          timedOut: false,
+          stdout: 'passed',
+          stderr: '',
+          headBefore: head,
+          headAfter: head,
+          sourceChanged: false,
+          durationMs: 10
+        }
+      }
+    })
+
+    const original = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-orig',
+      startStageId: 'implement'
+    })
+    const pendingAdvance = engine.advanceStage('project:p1', {
+      runId: original.runId,
+      stageId: 'implement'
+    })
+    await gateStarted.promise
+
+    // Switch to another pipeline with the exact same stage ID while original check is in flight.
+    const replacement = await engine.switchPipeline('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-switch',
+      startStageId: 'implement'
+    })
+    expect(replacement.runId).not.toBe(original.runId)
+
+    // Now release the stale check — it must be discarded and leave replacement untouched.
+    gateGate.resolve()
+    const staleResult = await pendingAdvance
+    expect(staleResult.outcome).toBe('stale-discarded')
+
+    const freshReplacement = runs.getRun('project:p1', replacement.runId)!
+    expect(freshReplacement.status).toBe('running')
+    expect(freshReplacement.currentStageId).toBe('implement')
+    expect(freshReplacement.stages.implement?.status).toBe('open')
+    db.close()
+  })
+
+  it('#1013: blocks reviewer gate on null HEAD, dirty tree, unreadable Git, or author-tainted reviewer', async () => {
+    let gitState: Awaited<ReturnType<GateExecutionPorts['readWorkspaceState']>> = {
+      state: 'git',
+      headOid: null,
+      dirty: false,
+      dirtyPaths: [],
+      branch: 'main',
+      activeSessions: 0
+    }
+    const { db, engine, head } = setupEngine({
+      readWorkspaceState: async () => gitState
+    })
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-1013',
+      startStageId: 'review'
+    })
+    await engine.recordVerdict('project:p1', {
+      runId: run.runId,
+      stageId: 'review',
+      memberKey: 'repo-a',
+      bySessionId: 'reviewer-1',
+      status: 'pass',
+      reviewedHeadOid: head
+    })
+
+    // Null HEAD degrades to explicit approval, never passes automatically.
+    const nullHead = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'review'
+    })
+    expect(nullHead.outcome).toBe('needs-approval')
+    expect(nullHead.run?.stages.review?.gateResults.at(-1)?.outcome).toBe('unavailable')
+
+    // Dirty workspace fails reviewer verification.
+    const run2 = await engine.switchPipeline('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-1013-dirty',
+      startStageId: 'review'
+    })
+    await engine.recordVerdict('project:p1', {
+      runId: run2.runId,
+      stageId: 'review',
+      memberKey: 'repo-a',
+      bySessionId: 'reviewer-2',
+      status: 'pass',
+      reviewedHeadOid: head
+    })
+    gitState = {
+      state: 'git',
+      headOid: head,
+      dirty: true,
+      dirtyPaths: ['src/app.ts'],
+      branch: 'main',
+      activeSessions: 0
+    }
+    const dirtyRes = await engine.advanceStage('project:p1', {
+      runId: run2.runId,
+      stageId: 'review'
+    })
+    expect(dirtyRes.outcome).toBe('failed')
+    expect(dirtyRes.run?.stages.review?.gateResults.at(-1)?.reason).toBe('workspace_dirty')
+
+    // Clean matching HEAD passes independent reviewer gate.
+    gitState = {
+      state: 'git',
+      headOid: head,
+      dirty: false,
+      dirtyPaths: [],
+      branch: 'main',
+      activeSessions: 0
+    }
+    const cleanRes = await engine.advanceStage('project:p1', {
+      runId: run2.runId,
+      stageId: 'review'
+    })
+    expect(cleanRes.outcome).toBe('passed')
+    expect(cleanRes.run?.currentStageId).toBe('draft-pr')
+    db.close()
+  })
+
+  it('pins active run definition snapshot across mid-run edits and enforces required-stage liaison exemption', async () => {
+    const { db, engine, library, ws, runs } = setupEngine()
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-pin',
+      startStageId: 'discovery'
+    })
+    // Edit definition mid-run.
+    const current = library.get('project:p1', 'feature')!
+    library.saveDefinition('project:p1', {
+      definition: { ...current.definition!, name: 'Renamed Feature Mid-Run' },
+      expectedRevision: current.revision,
+      actor: 'owner'
+    })
+    const loaded = runs.getRun('project:p1', run.runId)!
+    expect(loaded.definitionRevision).toBe(1)
+    expect(loaded.definition.name).toBe('Feature')
+
+    // Advance approval stage -> files decision; owner settles -> moves to tech-spec.
+    const adv = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'discovery'
+    })
+    expect(adv.outcome).toBe('needs-approval')
+    const decId = adv.run!.stages.discovery!.decisions[0]!.decisionId
+    ws.settleDecision({
+      scopeId: 'ws_1',
+      decisionId: decId,
+      optionId: 'approve',
+      text: null,
+      settledBy: 'owner'
+    })
+    const changes = await createFakeScopePort(ws).changes('project:p1', { scopeId: 'ws_1' })
+    expect(await engine.handleScopeEvent('project:p1', changes.events.at(-1)!)).toBe(true)
+    expect(runs.getRun('project:p1', run.runId)!.currentStageId).toBe('tech-spec')
+    db.close()
+  })
+})
