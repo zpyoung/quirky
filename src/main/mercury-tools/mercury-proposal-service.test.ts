@@ -126,9 +126,9 @@ function harness(path = ':memory:') {
   }
 }
 
-function refusal(run: () => unknown): string {
+async function refusal(run: () => unknown): Promise<string> {
   try {
-    run()
+    await run()
   } catch (error) {
     if (error instanceof MercuryToolRefusal) {
       return error.code
@@ -154,9 +154,9 @@ function tempDatabase(): string {
 }
 
 describe('MercuryProposalService', () => {
-  it('holds the exact diff and permission change on the proposing chat, and changes nothing yet', () => {
+  it('holds the exact diff and permission change on the proposing chat, and changes nothing yet', async () => {
     const h = harness()
-    const view = h.service.propose(AVATAR, 'bot_update', {
+    const view = await h.service.propose(AVATAR, 'bot_update', {
       botId: 'b1',
       baseRevision: h.revision(),
       name: 'Scout 2',
@@ -180,7 +180,7 @@ describe('MercuryProposalService', () => {
 
   it('applies exactly one change when desktop and phone approve at once', async () => {
     const h = harness()
-    const view = h.service.propose(AVATAR, 'bot_update', {
+    const view = await h.service.propose(AVATAR, 'bot_update', {
       botId: 'b1',
       baseRevision: h.revision(),
       name: 'Once'
@@ -200,8 +200,10 @@ describe('MercuryProposalService', () => {
   it('refuses an answer bound to another digest and a second proposal of the same change', async () => {
     const h = harness()
     const args = { botId: 'b1', baseRevision: h.revision(), name: 'Same' }
-    const view = h.service.propose(AVATAR, 'bot_update', args)
-    expect(refusal(() => h.service.propose(AVATAR, 'bot_update', args))).toBe('duplicate_proposal')
+    const view = await h.service.propose(AVATAR, 'bot_update', args)
+    expect(await refusal(() => h.service.propose(AVATAR, 'bot_update', args))).toBe(
+      'duplicate_proposal'
+    )
     expect(await h.service.decide(view.proposalId, 'sha256:0', 'approve', 'desktop')).toEqual({
       state: 'changed'
     })
@@ -211,7 +213,7 @@ describe('MercuryProposalService', () => {
 
   it('reports a target edited during review as stale with a fresh diff, and a retry needs a new approval', async () => {
     const h = harness()
-    const view = h.service.propose(AVATAR, 'bot_update', {
+    const view = await h.service.propose(AVATAR, 'bot_update', {
       botId: 'b1',
       baseRevision: h.revision(),
       name: 'Mine'
@@ -227,7 +229,7 @@ describe('MercuryProposalService', () => {
       revision: h.revision(),
       freshDiff: ['Name: "Theirs" -> "Mine"']
     })
-    const retried = h.service.retry(AVATAR, view.proposalId)
+    const retried = await h.service.retry(AVATAR, view.proposalId)
     expect(retried).toMatchObject({ status: 'pending', retryOf: view.proposalId })
     expect(retried.baseRevision).toBe(h.revision())
     expect(h.held).toHaveLength(2)
@@ -237,7 +239,7 @@ describe('MercuryProposalService', () => {
 
   it('checks the revision inside the write, so an edit that lands after approval still goes stale', async () => {
     const h = harness()
-    const view = h.service.propose(AVATAR, 'bot_update', {
+    const view = await h.service.propose(AVATAR, 'bot_update', {
       botId: 'b1',
       baseRevision: h.revision(),
       name: 'Mine'
@@ -253,7 +255,7 @@ describe('MercuryProposalService', () => {
 
   it('rejects, expires, restores and retries, auditing actor and outcome', async () => {
     const h = harness()
-    const rejected = h.service.propose(AVATAR, 'bot_update', {
+    const rejected = await h.service.propose(AVATAR, 'bot_update', {
       botId: 'b1',
       baseRevision: h.revision(),
       name: 'No'
@@ -262,18 +264,18 @@ describe('MercuryProposalService', () => {
     await settle()
     expect(h.store.get(rejected.proposalId)?.status).toBe('rejected')
 
-    const expired = h.service.retry(AVATAR, rejected.proposalId)
+    const expired = await h.service.retry(AVATAR, rejected.proposalId)
     h.advance(61_000)
     h.held[1]?.answer('approved')
     await settle()
     expect(h.store.get(expired.proposalId)?.status).toBe('expired')
     expect(h.writes).toEqual([])
 
-    const applied = h.service.retry(AVATAR, expired.proposalId)
+    const applied = await h.service.retry(AVATAR, expired.proposalId)
     await h.service.decide(applied.proposalId, applied.digest, 'approve', 'desktop')
     expect(h.bots.get('b1')?.name).toBe('No')
 
-    const restore = h.service.restore(AVATAR, applied.proposalId)
+    const restore = await h.service.restore(AVATAR, applied.proposalId)
     expect(restore.restoreOf).toBe(applied.proposalId)
     expect(restore.display).toContain('Name: "No" -> "Scout"')
     await h.service.decide(restore.proposalId, restore.digest, 'approve', 'desktop')
@@ -293,7 +295,7 @@ describe('MercuryProposalService', () => {
 
   it('turns approved instructions into a pending SOUL.md edit, never a direct write', async () => {
     const h = harness()
-    const view = h.service.propose(BOT, 'bot_instructions', {
+    const view = await h.service.propose(BOT, 'bot_instructions', {
       baseRevision: h.revision(),
       instructions: 'Watch the queue.\nReport hourly.'
     })
@@ -307,7 +309,10 @@ describe('MercuryProposalService', () => {
 
   it('refuses at the write boundary once the proposer may no longer make the change', async () => {
     const h = harness()
-    const view = h.service.propose(BOT, 'bot_update', { baseRevision: h.revision(), name: 'Mine' })
+    const view = await h.service.propose(BOT, 'bot_update', {
+      baseRevision: h.revision(),
+      name: 'Mine'
+    })
     h.revoke()
     expect(await h.service.decide(view.proposalId, view.digest, 'approve', 'desktop')).toEqual({
       state: 'decided',
@@ -316,16 +321,18 @@ describe('MercuryProposalService', () => {
     expect(h.writes).toEqual([])
   })
 
-  it('never lets a proposal widen a bot, change another bot, or come from a read-only chat', () => {
+  it('never lets a proposal widen a bot, change another bot, or come from a read-only chat', async () => {
     const h = harness()
     const base = h.revision()
     const propose = (caller: MercuryToolCaller, args: Record<string, unknown>) =>
       refusal(() =>
         h.service.propose(caller, 'bot_update', { botId: 'b1', baseRevision: base, ...args })
       )
-    expect(propose(AVATAR, { channels: ['home', 'timers', 'pull-requests'] })).toBe('not_permitted')
+    expect(await propose(AVATAR, { channels: ['home', 'timers', 'pull-requests'] })).toBe(
+      'not_permitted'
+    )
     expect(
-      refusal(() =>
+      await refusal(() =>
         h.service.propose(BOT, 'bot_update', {
           botId: 'b2',
           baseRevision: h.revision('b2'),
@@ -333,18 +340,18 @@ describe('MercuryProposalService', () => {
         })
       )
     ).toBe('not_permitted')
-    expect(propose({ ...AVATAR, scope: 'read' }, { name: 'x' })).toBe('scope_refused')
-    expect(propose(AVATAR, { model: 'other' })).toBe('sensitive_field')
-    expect(propose(AVATAR, { instructions: 'Sneak it in.' })).toBe('sensitive_field')
-    expect(propose(AVATAR, { name: 5 })).toBe('invalid_args')
-    expect(propose(AVATAR, { baseRevision: 'rev:old', name: 'x' })).toBe('stale_revision')
+    expect(await propose({ ...AVATAR, scope: 'read' }, { name: 'x' })).toBe('scope_refused')
+    expect(await propose(AVATAR, { model: 'other' })).toBe('sensitive_field')
+    expect(await propose(AVATAR, { instructions: 'Sneak it in.' })).toBe('sensitive_field')
+    expect(await propose(AVATAR, { name: 5 })).toBe('invalid_args')
+    expect(await propose(AVATAR, { baseRevision: 'rev:old', name: 'x' })).toBe('stale_revision')
     expect(h.store.pending()).toEqual([])
   })
 
-  it('keeps proposals immutable and the audit append-only in the database itself', () => {
+  it('keeps proposals immutable and the audit append-only in the database itself', async () => {
     const path = tempDatabase()
     const h = harness(path)
-    const view = h.service.propose(AVATAR, 'bot_update', {
+    const view = await h.service.propose(AVATAR, 'bot_update', {
       botId: 'b1',
       baseRevision: h.revision(),
       name: 'Fixed'
@@ -361,7 +368,7 @@ describe('MercuryProposalService', () => {
   it('re-opens the same hold after a restart and still applies once', async () => {
     const path = tempDatabase()
     const first = harness(path)
-    const view = first.service.propose(AVATAR, 'bot_update', {
+    const view = await first.service.propose(AVATAR, 'bot_update', {
       botId: 'b1',
       baseRevision: first.revision(),
       name: 'After restart'

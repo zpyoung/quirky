@@ -16,6 +16,7 @@ import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { getAvatarSettingsSearchEntries } from './avatar-settings-nav-section'
 import { MercuryRuntimeSetting } from './MercuryRuntimeSetting'
+import { MercuryChangesSetting } from './MercuryChangesSetting'
 import { MercuryProfileControls } from './MercuryProfileControls'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { useMercuryProfiles } from '@/runtime/use-mercury-profiles'
@@ -112,6 +113,7 @@ export function AvatarSettingsSection(): React.JSX.Element {
             </div>
           )}
           <MercuryRuntimeSetting />
+          <MercuryChangesSetting />
           {error ? (
             <p role="alert" className="text-xs text-destructive">
               {error}

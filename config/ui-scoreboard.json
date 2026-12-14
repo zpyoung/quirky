@@ -19,6 +19,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "mercury-changes-settings",
+      "sourceSha": "095e707875d4e647b60908ba4909875f8c6007f8",
+      "runId": 49087206115,
+      "specs": ["tests/e2e/mercury-changes-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-profile-settings",
       "sourceSha": "e8d01b80d5f3b1b978f033c26e910d32287aca0a",
       "runId": 49073923227,

@@ -159,7 +159,7 @@ describe('a Mercury proposal answered from a paired client', () => {
 
   it('applies once on your phone, refuses every other caller, and ignores a resend after reconnecting', async () => {
     const service = serviceOn(h)
-    const proposal = propose(service)
+    const proposal = await propose(service)
     const askId = await heldCard(h, proposal.proposalId)
 
     for (const [name, transport] of [
@@ -188,7 +188,7 @@ describe('a Mercury proposal answered from a paired client', () => {
 
   it('applies exactly one change when the desktop and the phone approve at once', async () => {
     const service = serviceOn(h)
-    const proposal = propose(service)
+    const proposal = await propose(service)
     const askId = await heldCard(h, proposal.proposalId)
 
     const replies = await Promise.all([answer(h, askId, PHONE), answer(h, askId, DESKTOP_UI)])
@@ -204,7 +204,7 @@ describe('a Mercury proposal answered from a paired client', () => {
 
   it('keeps the same card open across a restart, so the phone approves it once after reconnecting', async () => {
     const before = serviceOn(h)
-    const proposal = propose(before)
+    const proposal = await propose(before)
     const askId = await heldCard(h, proposal.proposalId)
     before.close()
 

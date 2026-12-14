@@ -2,7 +2,8 @@ import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import {
   BOT_OPEN_ITEM_STATUSES,
   type BotDefinition,
-  type BotItem
+  type BotItem,
+  type BotSchedule
 } from '../../shared/bots/bot-types'
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
@@ -312,6 +313,35 @@ export class BotRuntime extends BotChats {
     return next
   }
 
+  /**
+   * Sets a schedule that waits for your confirmation; nothing fires until you confirm it. `guard`
+   * sees the stored bot between this read and the save, and a throw from it writes nothing.
+   */
+  proposeSchedule(
+    botId: string,
+    schedule: Pick<BotSchedule, 'rrule' | 'timezone' | 'summary'> | null,
+    record: Record<string, unknown> = {},
+    guard?: (bot: BotDefinition) => void
+  ): BotDefinition | null {
+    const bot = this.deps.store.getBot(botId)
+    if (bot === null || bot.deletedAt !== null) {
+      return null
+    }
+    guard?.(bot)
+    const next: BotDefinition = {
+      ...bot,
+      schedule: schedule === null ? null : { ...schedule, confirmedAt: null, nextRunAt: null },
+      updatedAt: this.now()
+    }
+    this.deps.store.saveBot(next)
+    this.deps.avatar.logUpdate(botId, {
+      event: schedule === null ? 'schedule-cleared' : 'schedule-proposed',
+      ...(schedule === null ? {} : { rrule: schedule.rrule, summary: schedule.summary }),
+      ...record
+    })
+    return next
+  }
+
   clearSchedule(botId: string): BotDefinition | null {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
@@ -324,8 +354,12 @@ export class BotRuntime extends BotChats {
 
   // definition lifecycle
 
-  /** Creates a bot you confirmed and starts its Home chat, which opens on the first screen. */
+  /**
+   * Creates a bot you confirmed and starts its Home chat, which opens on the first screen. A
+   * reviewed proposal passes the id it showed you, so a resumed apply finds the same bot.
+   */
   async create(input: {
+    id?: string
     name: string
     instructions: string
     channels: BotDefinition['channels']
@@ -335,7 +369,7 @@ export class BotRuntime extends BotChats {
   }): Promise<BotDefinition> {
     const at = this.now()
     const bot: BotDefinition = {
-      id: createTimeOrderedId('bot_', at),
+      id: input.id ?? createTimeOrderedId('bot_', at),
       name: input.name,
       instructions: input.instructions,
       channels: input.channels,
