@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import type { IssueRecord } from '../../shared/issues/issue-types'
-import type { PinnedPlan, WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
+import type { BotHandoffLineage } from '../../shared/bots/bot-handoff'
+import type { PinnedPlan } from '../../shared/issues/workflows/workflow-run-types'
 import { BotDatabase } from './bot-database'
 import { BotRuntime } from './bot-runtime'
 import { BotStore } from './bot-store'
@@ -26,7 +27,7 @@ const bot: BotDefinition = {
   updatedAt: 1,
   deletedAt: null
 }
-const lineage: WorkflowLineage = { runId: 'wfr_1', stepId: 'hand', depth: 1 }
+const lineage: BotHandoffLineage = { runId: 'wfr_1', stepId: 'hand', depth: 1 }
 const request = {
   botId: bot.id,
   title: 'QRK-1 Flaky login',
@@ -205,6 +206,30 @@ describe('items a workflow hands to a bot', () => {
     for (const { item } of [pending, before, after]) {
       expect(delivery(item.id)?.state).toBe('delivered')
     }
+  })
+
+  it.each([
+    ['unknown state', "UPDATE bot_items SET delivery_state='unrecognized' WHERE id=?"],
+    ['missing session', 'UPDATE bot_items SET delivery_session_id=NULL WHERE id=?'],
+    ['missing chat', 'UPDATE bot_items SET delivery_chat_id=NULL WHERE id=?'],
+    ['reset state with launch IDs', "UPDATE bot_items SET delivery_state='pending' WHERE id=?"],
+    ['missing attempt', 'UPDATE bot_items SET workflow_attempt=NULL WHERE id=?'],
+    ['unreadable lineage', "UPDATE bot_items SET workflow_lineage_json='{}' WHERE id=?"]
+  ])('does not start a second chat when recovery finds %s', async (_, sql) => {
+    const { item } = store.workflow.open(request)
+    launchCrash = 'after'
+    await expect(runtime.deliverWorkflowItem(item.id)).rejects.toThrow('after the launch')
+    launchCrash = null
+    database.connection().prepare(sql).run(item.id)
+    expect(store.workflow.info(item.id)).toBeNull()
+    await expect(runtime.deliverWorkflowItem(item.id)).rejects.toThrow('cannot be delivered')
+    await expect(runtime.openItemForWorkflow(request)).rejects.toThrow(
+      'Cannot verify prior bot delivery'
+    )
+    expect(await createBotWorkflowLauncher(runtime).find(request.externalKey)).toMatchObject({
+      state: 'unknown'
+    })
+    expect(launched).toHaveLength(1)
   })
 
   it('queues for a paused bot and the drain delivers it once', async () => {
@@ -410,6 +435,10 @@ it('keeps notebook jobs scoped and recovers an interrupted delivery without star
   await expect(job({ ...send, attempt: 2 })).rejects.toThrow('revision_conflict')
   await runtime.closeItem(found.itemId, 'done', 'Private note')
   expect(await job(send)).toEqual({ ...found, delivered: true, status: 'done' })
+  expect(launched).toHaveLength(1)
+  database.connection().prepare("UPDATE bot_items SET item_json='{}' WHERE id=?").run(found.itemId)
+  await expect(job(find)).rejects.toThrow('Cannot verify prior bot delivery')
+  await expect(job(send)).rejects.toThrow('Cannot verify prior bot delivery')
   expect(launched).toHaveLength(1)
   vi.stubEnv('QUIRKY_PLUGIN_BOT_SCOPES', '{}')
   await expect(job(resume)).rejects.toThrow('scope_denied')

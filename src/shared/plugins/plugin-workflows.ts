@@ -1,3 +1,4 @@
+import { botHandoffLineage } from '../bots/bot-handoff'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import { z } from 'zod'
@@ -117,7 +118,7 @@ export const botAction = z.discriminatedUnion('action', [
     botId,
     title: z.string().min(1).max(512),
     text: z.string().min(1).max(65536),
-    lineage: z.strictObject({ runId: botId, stepId: botId, depth: revision })
+    lineage: botHandoffLineage
   })
 ])
 const botItem = z.strictObject({
