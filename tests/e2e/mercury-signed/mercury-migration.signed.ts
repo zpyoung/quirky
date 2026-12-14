@@ -1,16 +1,19 @@
 // Signed-qualification lane only: the mercury-signed-qualification project in
 // tests/playwright.config.ts, run by .github/workflows/mercury-signed-qualification.yml.
 import { _electron, type Page, type TestInfo } from '@stablyai/playwright-test'
+import { z } from 'zod'
 import { expect, test } from '../helpers/quirky-app'
 import { closeElectronAppForE2E } from '../helpers/electron-process-shutdown'
 import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args'
 import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_QUALIFIED_RELEASE } from '../../../src/main/mercury/mercury-qualified-release'
+import { MERCURY_API_CONSENT_REVISION } from '../../../src/shared/mercury-profiles'
 import { requireMercuryChoice } from './signed-mercury-choice'
 import { call, capture, openAvatarSettings, rollBack } from './signed-migration-steps'
 
 // shaped like a key so the profile is ready; no turn is sent, so nothing reaches Anthropic
 const FAKE_KEY = 'sk-ant-api03-signed-qualification-000000000000'
+const FAKE_BOT_KEY = 'sk-ant-api03-signed-qualification-bot-0000000000'
 const EARLIER_BOT = {
   name: 'Earlier bot',
   instructions: 'Made by the earlier release.',
@@ -23,7 +26,7 @@ async function migrateAndRollBack(
   page: Page,
   testInfo: TestInfo,
   scenario: string,
-  keptBots: string[] = []
+  keptBots: { id: string; name: string }[] = []
 ) {
   await openAvatarSettings(page)
   await requireMercuryChoice(page)
@@ -56,7 +59,7 @@ async function migrateAndRollBack(
   const plan = review.getByTestId('mercury-migration-plan')
   await expect(plan).toContainText('Ready to move')
   // a bot the earlier release created is in the plan, still on Claude until it has its own key
-  for (const name of keptBots) {
+  for (const { name } of keptBots) {
     await expect(plan).toContainText(name)
   }
   await capture(page, testInfo, `mercury-signed-${scenario}-review`)
@@ -71,9 +74,7 @@ async function migrateAndRollBack(
   await expect(engine).toContainText('Mercury')
   await capture(page, testInfo, `mercury-signed-${scenario}-migrated`)
 
-  await migration.getByRole('button', { name: 'Show diagnostics' }).click()
-  const report = page.getByTestId('mercury-migration-diagnostics')
-  const parsed: unknown = JSON.parse((await report.textContent()) ?? '')
+  const parsed = await diagnostics(page)
   expect(parsed).toMatchObject({
     runtime: {
       pinnedTag: MERCURY_QUALIFIED_RELEASE?.tag,
@@ -83,11 +84,61 @@ async function migrateAndRollBack(
     rollout: { approvalTag: MERCURY_QUALIFIED_RELEASE?.tag, decision: 'migrated' },
     blockers: []
   })
+  // each kept bot is in the run, refused for want of its own key, and stays on Claude
+  expect(latestRun(parsed)).toMatchObject({
+    direction: 'to-mercury',
+    slots: [
+      { role: 'avatar', from: 'claude', to: 'mercury', result: 'moved' },
+      ...keptBots.map(({ id }) => ({
+        role: 'bot',
+        botId: id,
+        from: 'claude',
+        result: 'blocked',
+        block: 'credential-missing'
+      }))
+    ]
+  })
   expect(JSON.stringify(parsed)).not.toContain(FAKE_KEY)
-  await page.keyboard.press('Escape')
 
   await rollBack(page)
   await capture(page, testInfo, `mercury-signed-${scenario}-rolled-back-again`)
+}
+
+/** The id of the bot named `name` anywhere in a bots listing, or null. */
+function botIdNamed(listing: unknown, name: string): string | null {
+  if (Array.isArray(listing)) {
+    for (const entry of listing) {
+      const found = botIdNamed(entry, name)
+      if (found !== null) {
+        return found
+      }
+    }
+    return null
+  }
+  if (typeof listing !== 'object' || listing === null) {
+    return null
+  }
+  const id = Reflect.get(listing, 'id')
+  if (Reflect.get(listing, 'name') === name && typeof id === 'string') {
+    return id
+  }
+  return botIdNamed(Object.values(listing), name)
+}
+
+/** The newest run in a migration report. */
+function latestRun(report: unknown): unknown {
+  return z.object({ runs: z.array(z.unknown()).min(1) }).parse(report).runs[0]
+}
+
+/** The migration report as Settings shows it. */
+async function diagnostics(page: Page): Promise<unknown> {
+  const migration = page.getByTestId('mercury-migration')
+  await migration.getByRole('button', { name: 'Show diagnostics' }).click()
+  const parsed: unknown = JSON.parse(
+    (await page.getByTestId('mercury-migration-diagnostics').textContent()) ?? ''
+  )
+  await page.keyboard.press('Escape')
+  return parsed
 }
 
 test.describe('Mercury migration on the signed packaged app', () => {
@@ -150,13 +201,66 @@ test.describe('Mercury migration on the signed packaged app', () => {
       await waitForSessionReady(quirkyPage)
     })
 
-    test('opens the earlier profile on Claude, then migrates the avatar and moves it back', async ({
+    test('opens the earlier profile on Claude, migrates the avatar alone, then moves its keyed bot too and back', async ({
       quirkyPage
     }, testInfo) => {
       test.setTimeout(600_000)
-      const listed = JSON.stringify(await call(quirkyPage, 'bots.list', {}))
-      expect(listed).toContain(EARLIER_BOT.name)
-      await migrateAndRollBack(quirkyPage, testInfo, 'upgrade', [EARLIER_BOT.name])
+      const id = botIdNamed(await call(quirkyPage, 'bots.list', {}), EARLIER_BOT.name)
+      expect(id, "the earlier release's bot keeps its identity").not.toBeNull()
+      const kept = { id: id ?? '', name: EARLIER_BOT.name }
+      await migrateAndRollBack(quirkyPage, testInfo, 'upgrade', [kept])
+
+      // given its own key and consent, the earlier bot moves with the avatar and back again
+      const target = { role: 'bot', botId: kept.id }
+      await call(quirkyPage, 'mercuryProfiles.setCredential', { target, apiKey: FAKE_BOT_KEY })
+      await call(quirkyPage, 'mercuryProfiles.setConsent', {
+        target,
+        revision: MERCURY_API_CONSENT_REVISION,
+        accepted: true
+      })
+      const migration = quirkyPage.getByTestId('mercury-migration')
+      await migration.getByRole('button', { name: 'Review move…' }).click()
+      const review = quirkyPage.getByRole('dialog', {
+        name: 'Move the avatar and bots to Mercury?'
+      })
+      await review.getByRole('button', { name: 'Move 2 to Mercury' }).click()
+      await expect(migration.getByTestId('mercury-migration-state')).toContainText(
+        'The avatar and bots run on Mercury.',
+        { timeout: 60_000 }
+      )
+      await capture(quirkyPage, testInfo, 'mercury-signed-upgrade-bot-migrated')
+      const both = await diagnostics(quirkyPage)
+      expect(latestRun(both)).toMatchObject({
+        direction: 'to-mercury',
+        slots: [
+          { role: 'avatar', result: 'moved' },
+          { role: 'bot', botId: kept.id, from: 'claude', to: 'mercury', result: 'moved' }
+        ]
+      })
+      expect(JSON.stringify(both)).not.toContain(FAKE_BOT_KEY)
+      await rollBack(quirkyPage)
+      expect(latestRun(await diagnostics(quirkyPage))).toMatchObject({
+        direction: 'to-claude',
+        slots: [
+          {
+            role: 'avatar',
+            from: 'mercury',
+            to: 'claude',
+            result: 'moved',
+            stopConfirmed: true
+          },
+          {
+            role: 'bot',
+            botId: kept.id,
+            from: 'mercury',
+            to: 'claude',
+            result: 'moved',
+            stopConfirmed: true
+          }
+        ]
+      })
+      await capture(quirkyPage, testInfo, 'mercury-signed-upgrade-bot-rolled-back')
+      expect(botIdNamed(await call(quirkyPage, 'bots.list', {}), EARLIER_BOT.name)).toBe(kept.id)
     })
   })
 })

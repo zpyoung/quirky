@@ -68,8 +68,7 @@ export function checkoutPr6(pr6Dir: string): Pr6Checkout {
     path.join(pr6Dir, 'source.git'),
     PR6.head
   )
-  expect(git('rev-parse', '--verify', 'FETCH_HEAD^{commit}'), 'PR #6 head fetched').toBe(PR6.head)
-  git('checkout', '--quiet', '--detach', 'FETCH_HEAD')
+  git('checkout', '--quiet', '--detach', `${PR6.head}^{commit}`)
   const head = git('rev-parse', 'HEAD')
   const changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')
     .split('\n')

@@ -107,11 +107,21 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
     await capture(quirkyPage, testInfo, 'mercury-signed-interrupted-review')
 
     // the second profile's turn in the run starts only after the first moved and was journaled
-    await armMainProcessStop(electronApp, { token: 'async migrateSlot(', hit: 2 })
+    const { stopped } = await armMainProcessStop(
+      electronApp,
+      { token: 'async migrateSlot(', hit: 2 },
+      180_000
+    )
     const exited = new Promise<void>((resolve) =>
       electronApp.process().once('exit', () => resolve())
     )
     await review.getByRole('button', { name: 'Move 2 to Mercury' }).click()
+    const at = await stopped
+    expect(at).toMatchObject({
+      functionName: expect.stringMatching(/migrateSlot$/),
+      hit: 2,
+      argument: { role: 'bot', botId }
+    })
     await exited
 
     const { app, page } = await relaunch()
