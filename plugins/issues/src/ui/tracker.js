@@ -1,5 +1,5 @@
 import { bindDraft } from './drafts.js'
-import { invoke, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelCommand, registerView } from '@quirky/plugin-sdk/panel'
 import {
   t,
   button,
@@ -50,6 +50,7 @@ const state = {
 let session
 let pending = false
 let restore
+let navigation
 function message(text, error = false) {
   feedback.setAttribute('role', error ? 'alert' : 'status')
   feedback.textContent = text
@@ -94,8 +95,26 @@ async function perform(work) {
       const next = restore
       restore = undefined
       next()
+    } else {
+      followShortcut()
     }
   }
+}
+function followShortcut() {
+  if (pending || !navigation) {
+    return
+  }
+  if (!session?.ready) {
+    navigation = undefined
+    return
+  }
+  if (!active()) {
+    scope.focus()
+    return
+  }
+  const page = navigation
+  navigation = undefined
+  go(page)
 }
 async function call(name, input = {}) {
   const result =
@@ -435,6 +454,12 @@ document.addEventListener('keydown', (event) => {
       event.preventDefault()
       document.querySelector('input[type=search]')?.focus()
     }
+  }
+})
+onPanelCommand((command) => {
+  if (command === 'newIssue' || command === 'showIssues') {
+    navigation = command === 'newIssue' ? 'Edit' : 'Issues'
+    followShortcut()
   }
 })
 registerView(

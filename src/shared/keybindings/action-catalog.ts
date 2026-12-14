@@ -83,8 +83,6 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   ),
   'view.tasks': rpc('Open the Tasks page.'),
   'view.plugins': rpc('Open Settings at Plugins.'),
-  'view.ledger': rpc('Open the Issues page.'),
-  'issues.create': rpc('Open the new issue dialog.'),
 
   'sidebar.left.toggle': rpc('Toggle the left sidebar.'),
   'sidebar.right.toggle': rpc('Toggle the right sidebar.'),

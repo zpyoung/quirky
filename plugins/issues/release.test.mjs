@@ -39,7 +39,7 @@ test('packed setup and worker run independently across invocations and reloads',
   }
   const url = pathToFileURL(join(path, manifest.main))
   const commands = [
-    ...manifest.contributes.commands.map((c) => c.id),
+    ...manifest.contributes.commands.filter((command) => !command.openPanel).map((c) => c.id),
     ...manifest.contributes.provides.map((p) => p.handler)
   ]
   const { default: plugin } = await import(url.href)

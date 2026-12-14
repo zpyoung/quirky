@@ -193,22 +193,6 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Shift+X'])
   },
   {
-    id: 'view.ledger',
-    title: 'Open Issues',
-    group: 'Global',
-    scope: 'global',
-    searchKeywords: ['shortcut', 'issues', 'ledger', 'triage', 'bugs', 'tasks'],
-    defaultBindings: platformBindings(['Mod+Shift+Y'])
-  },
-  {
-    id: 'issues.create',
-    title: 'New Issue',
-    group: 'Global',
-    scope: 'global',
-    searchKeywords: ['shortcut', 'issues', 'new', 'create', 'file', 'bug'],
-    defaultBindings: platformBindings(['Mod+Alt+N'])
-  },
-  {
     id: 'sidebar.left.toggle',
     title: 'Toggle Sidebar',
     group: 'Global',

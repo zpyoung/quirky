@@ -40,8 +40,6 @@ export type KeybindingActionId =
   | 'voice.dictation'
   | 'view.tasks'
   | 'view.plugins'
-  | 'view.ledger'
-  | 'issues.create'
   | 'dashboard.toggle'
   | 'sidebar.left.toggle'
   | 'sidebar.right.toggle'

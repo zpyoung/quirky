@@ -241,3 +241,12 @@ from `workflow_get`. Read the proposed YAML before replacing it. Edits to enable
 and requests to enable them via `workflow_set_enabled` wait for owner review on desktop.
 Disabling takes effect immediately. Use `workflow_reorder` to move rules to the front,
 `workflow_archive` to stop new matches and `workflow_restore` to restore a disabled rule.
+
+## Workspace shortcuts
+
+After enabling the tracker, use **Ctrl+Shift+Y** for the list or **Ctrl+Alt+N**
+for a new draft from the workspace. On macOS use **Command** instead of **Ctrl**.
+Change these bindings under Plugins in keyboard shortcut settings. When the
+workspace has several approved projects, choose a project or folder before
+filing. Returning to the form restores your unsent draft. In the panel, press
+**n** outside a form to draft an issue and **/** to focus the list search.
