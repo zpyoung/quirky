@@ -118,7 +118,13 @@ export function MercuryLearningControls({
         profile.readiness.state === 'blocked' ? profile.readiness.reason : null
       ])
     : null
-  const learning = useMercuryLearning(host, target, true, eligibility)
+  const learning = useMercuryLearning(
+    host,
+    target,
+    true,
+    eligibility,
+    profile?.storeGeneration ?? null
+  )
   const bots = useBotsStore((s) => s.list)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

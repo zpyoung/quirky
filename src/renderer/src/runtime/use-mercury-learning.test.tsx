@@ -51,3 +51,37 @@ it('never shows an answer older than the latest read', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(result.current.status).toMatchObject({ answer: 'newer' })
 })
+
+it('shows only the profile you switched to when a change made on the last one settles after it', async () => {
+  mock.call.mockReset()
+  const change = Promise.withResolvers<object>()
+  mock.call.mockImplementation((_host: unknown, method: string, params: { target?: unknown }) => {
+    if (method !== 'mercuryLearning.status') {
+      return change.promise
+    }
+    const bot = JSON.stringify(params.target) === JSON.stringify({ role: 'bot', botId: 'b' })
+    return Promise.resolve({ profileKey: bot ? 'bot-b' : 'avatar', answer: bot ? 'B' : 'A' })
+  })
+  const { result, rerender } = renderHook(
+    ({ target }: { target: MercuryProfileTarget }) =>
+      useMercuryLearning(LOCAL, target, true, 'ready', 0),
+    { initialProps: { target: AVATAR } }
+  )
+  await waitFor(() => expect(result.current.status).toMatchObject({ answer: 'A' }))
+
+  // a change on A is still pending when you switch to B
+  const pending = result.current.call('mercuryLearning.setOptIn', { target: AVATAR })
+  rerender({ target: { role: 'bot', botId: 'b' } })
+  expect(result.current.status).toBeNull()
+  await waitFor(() => expect(result.current.status).toMatchObject({ answer: 'B' }))
+  const reads = () =>
+    mock.call.mock.calls.filter(([, method]) => method === 'mercuryLearning.status').length
+  const readsBefore = reads()
+
+  // A's change settles: it starts no read for A and nothing of A's reaches B
+  change.resolve({ ok: true })
+  await pending
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(reads()).toBe(readsBefore)
+  expect(result.current.status).toMatchObject({ answer: 'B' })
+})
