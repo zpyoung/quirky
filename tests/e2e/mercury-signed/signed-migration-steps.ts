@@ -83,3 +83,47 @@ export async function call(page: Page, method: string, params: object): Promise<
     { method, params }
   )
 }
+
+/**
+ * A fresh install's first launch, as you meet it: the app's own onboarding, left by Escape and
+ * Skip on its confirmation. Nothing is written into the profile before the app starts, so the app
+ * itself decides the install is new.
+ */
+export async function skipFreshOnboarding(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { name: /Pick your default agent/i })).toBeVisible({
+    timeout: 30_000
+  })
+  await page.keyboard.press('Escape')
+  const confirm = page.getByRole('dialog', { name: /Skip onboarding\?/i })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: /^Skip$/ }).click()
+  await expect(page.locator('[data-onboarding-overlay]')).toHaveCount(0)
+  await expect
+    .poll(() =>
+      page.evaluate(async () => Reflect.get(Object(await window.api.onboarding.get()), 'outcome'))
+    )
+    .toBe('dismissed')
+}
+
+/**
+ * Closes with Escape, as you would, the feature tip a later launch of a fresh install may open once
+ * its saved UI is ready; the first launch suppresses tips while onboarding shows.
+ */
+export async function closeLaunchFeatureTip(page: Page): Promise<void> {
+  await page.waitForFunction(() => window.__store?.getState().persistedUIReady === true, null, {
+    timeout: 30_000
+  })
+  const tipOpen = () =>
+    page.evaluate(() => window.__store?.getState().activeModal === 'feature-tips')
+  const opened = await expect
+    .poll(tipOpen, { timeout: 3_000 })
+    .toBe(true)
+    .then(
+      () => true,
+      () => false
+    )
+  if (opened) {
+    await page.keyboard.press('Escape')
+    await expect.poll(tipOpen).toBe(false)
+  }
+}

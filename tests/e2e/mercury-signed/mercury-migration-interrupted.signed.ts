@@ -10,7 +10,14 @@ import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_API_CONSENT_REVISION } from '../../../src/shared/mercury-profiles'
 import { armMainProcessStop } from './main-process-stop-point'
 import { pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
-import { call, capture, openAvatarSettings, rollBack } from './signed-migration-steps'
+import {
+  call,
+  capture,
+  closeLaunchFeatureTip,
+  openAvatarSettings,
+  rollBack,
+  skipFreshOnboarding
+} from './signed-migration-steps'
 
 // shaped like keys so both profiles are ready; no turn is sent, so nothing reaches Anthropic
 const KEYS = {
@@ -31,6 +38,9 @@ const Diagnostics = z.looseObject({
 const profile: { userDataDir: string; env: NodeJS.ProcessEnv } = { userDataDir: '', env: {} }
 
 test.use({
+  // a new install, so the app's own first launch decides it is one
+  dismissOnboarding: false,
+  seedTestRepo: false,
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
   prepareUserData: async ({}, provideFixture) => {
     await provideFixture(async (prepared) => {
@@ -74,6 +84,7 @@ async function diagnostics(page: Page): Promise<z.infer<typeof Diagnostics>> {
 test.describe('an interrupted Mercury migration on the signed packaged app', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
+    await skipFreshOnboarding(quirkyPage)
   })
 
   test('is found interrupted after a kill mid-run, continues each profile once, and moves back', async ({
@@ -158,6 +169,7 @@ test.describe('an interrupted Mercury migration on the signed packaged app', () 
 
     const { app, page } = await relaunch()
     try {
+      await closeLaunchFeatureTip(page)
       await openAvatarSettings(page)
       const reopened = page.getByTestId('mercury-migration')
       const interrupted = reopened.getByRole('status')

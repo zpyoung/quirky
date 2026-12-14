@@ -9,7 +9,13 @@ import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_QUALIFIED_RELEASE } from '../../../src/main/mercury/mercury-qualified-release'
 import { MERCURY_API_CONSENT_REVISION } from '../../../src/shared/mercury-profiles'
 import { chooseMercuryEngine, pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
-import { call, capture, openAvatarSettings, rollBack } from './signed-migration-steps'
+import {
+  call,
+  capture,
+  openAvatarSettings,
+  rollBack,
+  skipFreshOnboarding
+} from './signed-migration-steps'
 
 // shaped like a key so the profile is ready; no turn is sent, so nothing reaches Anthropic
 const FAKE_KEY = 'sk-ant-api03-signed-qualification-000000000000'
@@ -222,8 +228,11 @@ async function diagnostics(page: Page): Promise<unknown> {
 
 test.describe('Mercury migration on the signed packaged app', () => {
   test.describe('a clean profile', () => {
+    // a new install, so the app's own first launch decides it is one
+    test.use({ dismissOnboarding: false, seedTestRepo: false })
     test.beforeEach(async ({ quirkyPage }) => {
       await waitForSessionReady(quirkyPage)
+      await skipFreshOnboarding(quirkyPage)
     })
 
     test('installs the signed release, migrates the avatar and moves it back', async ({

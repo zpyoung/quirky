@@ -12,6 +12,7 @@ import {
   requireJourneyBuild
 } from './journey-app'
 import { chooseMercuryEngine, pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
+import { skipFreshOnboarding } from './signed-migration-steps'
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
@@ -27,11 +28,13 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 }
 
 const state = newJourneyState()
-test.use(journeyFixtures(state))
+// a new install, so the app's own first launch decides it is one
+test.use({ ...journeyFixtures(state), dismissOnboarding: false, seedTestRepo: false })
 
 test.describe('Mercury memory and skills settings', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
+    await skipFreshOnboarding(quirkyPage)
   })
 
   test('asks the signed owner once the profile has a key and consent, offering notes and keeping unmetered work off', async ({
