@@ -1,0 +1,195 @@
+import {
+  BOT_OPEN_ITEM_STATUSES,
+  type BotDefinition,
+  type BotItem
+} from '../../shared/bots/bot-types'
+import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
+import { createTimeOrderedId } from '../time-ordered-id'
+import { BotChats } from './bot-chats'
+import type { BotDeliverOutcome, BotDeliveryAttempt } from './bot-delivery-attempt'
+import { botChatAgent } from './bot-mercury-admission'
+import type { BotTrigger } from './bot-trigger-queue'
+
+const ALREADY_DELIVERED = 'workflow-delivered'
+
+/** The bot chats plus the delivery of items a workflow hands to a bot. */
+export class BotWorkflowChats extends BotChats {
+  findItemsByExternalKey(externalKey: string): BotItem[] {
+    return this.deps.store.workflow.findByExternalKey(externalKey)
+  }
+
+  /**
+   * Hands a workflow step's work to a bot as a new item and delivers it, or returns the open item
+   * the same step key already made. The bot's pause and queue apply as to any trigger.
+   */
+  async openItemForWorkflow(input: {
+    botId: string
+    title: string
+    text: string
+    externalKey: string
+    attempt: number
+    lineage: WorkflowLineage
+  }): Promise<{ item: BotItem; delivered: boolean }> {
+    const bot = this.deps.store.getBot(input.botId)
+    if (bot === null || bot.deletedAt !== null) {
+      throw new Error('This bot is not available.')
+    }
+    const { item } = this.deps.store.workflow.open(input)
+    const outcome = await this.deliverWorkflowItem(item.id)
+    return { item: this.deps.store.getItem(item.id) ?? item, delivered: outcome === 'delivered' }
+  }
+
+  /**
+   * Delivers a workflow item's prompt in exactly one new chat. Each stage is recorded before and
+   * after its effect, so a call after a crash either proves the launch happened or knows it did
+   * not. It never sends into an existing session. A bot that can't take it now, or whose turns
+   * are metered, gets it as a durable delivery. Throws when it cannot tell, or when admission
+   * refuses it.
+   */
+  deliverWorkflowItem(itemId: string): Promise<'delivered' | 'queued'> {
+    const botId = this.deps.store.getItem(itemId)?.botId ?? `item:${itemId}`
+    return this.serialized(botId, async () => {
+      const outcome = await this.deliverWorkflowNow(itemId, undefined)
+      switch (outcome.kind) {
+        case 'delivered':
+          outcome.charge()
+          return 'delivered'
+        case 'dropped':
+          return outcome.reason === ALREADY_DELIVERED ? 'delivered' : 'queued'
+        case 'deferred':
+          return 'queued'
+        case 'refused':
+          throw new Error(outcome.reason)
+      }
+    })
+  }
+
+  protected override deliverQueued(
+    trigger: BotTrigger,
+    attempt: BotDeliveryAttempt
+  ): Promise<BotDeliverOutcome> {
+    if (trigger.workflow !== true || trigger.itemId === undefined) {
+      return super.deliverQueued(trigger, attempt)
+    }
+    return this.deliverWorkflowNow(trigger.itemId, attempt)
+  }
+
+  /** One workflow delivery; `attempt` is the drain's, already admitted and metered. */
+  private async deliverWorkflowNow(
+    itemId: string,
+    attempt: BotDeliveryAttempt | undefined
+  ): Promise<BotDeliverOutcome> {
+    const { store } = this.deps
+    const item = store.getItem(itemId)
+    const info = store.workflow.info(itemId)
+    const bot = item === null ? null : store.getBot(item.botId)
+    if (item === null || info === null || bot === null || bot.deletedAt !== null) {
+      if (attempt !== undefined) {
+        return { kind: 'dropped', reason: 'workflow-item-gone' }
+      }
+      throw new Error('This workflow item cannot be delivered.')
+    }
+    const { delivery } = info
+    if (delivery.state === 'delivered') {
+      return { kind: 'dropped', reason: ALREADY_DELIVERED }
+    }
+    if (!BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
+      return { kind: 'dropped', reason: 'item-closed' }
+    }
+    const trigger: BotTrigger = {
+      botId: bot.id,
+      kind: 'avatar',
+      title: item.title,
+      askedBy: 'avatar',
+      itemId: item.id,
+      workflow: true,
+      text: `[Quirky: a workflow handed you item ${item.id} (#${item.number}).]\n${info.text}`
+    }
+    if (delivery.state === 'sending' && delivery.sessionId !== null && delivery.chatId !== null) {
+      const ids = { sessionId: delivery.sessionId, chatId: delivery.chatId }
+      if (await this.sessionExists(ids.sessionId)) {
+        store.workflow.setDelivery(itemId, { state: 'delivered', ...ids })
+        return { kind: 'dropped', reason: ALREADY_DELIVERED }
+      }
+      return this.launchWorkflowChat(bot, trigger, ids, attempt)
+    }
+    if (attempt === undefined) {
+      if (!this.isRunnable(bot.id) || this.meteringRequired(trigger)) {
+        await this.queueWorkflowItem(trigger, itemId)
+        return { kind: 'deferred' }
+      }
+      const admitted = this.admits(trigger, true)
+      if (!admitted.ok) {
+        return { kind: 'refused', reason: admitted.reason }
+      }
+    } else if (!this.isRunnable(bot.id)) {
+      return { kind: 'deferred' }
+    }
+    const ids = {
+      sessionId: this.deps.launcher.mintSessionId(botChatAgent(this.deps.mercury, bot.id)),
+      chatId: createTimeOrderedId('bchat_', this.now())
+    }
+    store.workflow.setDelivery(itemId, { state: 'sending', ...ids })
+    return this.launchWorkflowChat(bot, trigger, ids, attempt)
+  }
+
+  /** Keeps the item as one durable delivery, keyed by the item so a repeat finds it waiting. */
+  private async queueWorkflowItem(trigger: BotTrigger, itemId: string): Promise<void> {
+    const { store } = this.deps
+    const info = store.workflow.info(itemId)
+    if (info === null || info.delivery.state === 'queued') {
+      return
+    }
+    const { delivery } = info
+    const result = this.deliveries.intake(
+      {
+        botId: trigger.botId,
+        occurrenceKey: `workflow:${itemId}`,
+        source: 'deferred',
+        trigger
+      },
+      () => {
+        store.workflow.setDelivery(itemId, { ...delivery, state: 'queued' })
+        return true
+      }
+    )
+    if (result === 'full') {
+      await this.queueOverflowed(trigger)
+    } else if (result === 'admitted') {
+      this.deliveryQueued()
+    }
+  }
+
+  private async launchWorkflowChat(
+    bot: BotDefinition,
+    trigger: BotTrigger,
+    ids: { sessionId: string; chatId: string },
+    attempt: BotDeliveryAttempt | undefined
+  ): Promise<BotDeliverOutcome> {
+    const started = await this.startChat(bot, trigger, null, undefined, attempt, undefined, ids)
+    if (started === null) {
+      return { kind: 'dropped', reason: 'superseded' }
+    }
+    if (trigger.itemId !== undefined) {
+      this.deps.store.workflow.setDelivery(trigger.itemId, { state: 'delivered', ...ids })
+    }
+    return {
+      kind: 'delivered',
+      chat: started,
+      sessionId: ids.sessionId,
+      clientMessageId:
+        botChatAgent(this.deps.mercury, bot.id) === 'claude'
+          ? null
+          : (attempt?.operationId ?? null),
+      charge: () => this.chargeWake(bot.id, null)
+    }
+  }
+
+  private async sessionExists(sessionId: string): Promise<boolean> {
+    const probe = this.deps.launcher.sessionExists
+    if (probe === undefined) {
+      throw new Error('This host cannot tell whether a bot chat was launched.')
+    }
+    return probe.call(this.deps.launcher, sessionId)
+  }
+}

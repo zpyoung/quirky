@@ -1,0 +1,7 @@
+export declare function invoke(id: string, input?: unknown): Promise<unknown>
+
+export declare function registerView(
+  version: number,
+  capture: () => unknown,
+  restore: (value: unknown) => void | Promise<void>
+): void

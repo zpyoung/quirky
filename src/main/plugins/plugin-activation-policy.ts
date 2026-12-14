@@ -21,6 +21,11 @@ export function isPluginApproved(
 ): boolean {
   return (
     enabled &&
-    getPluginActivationState(plugin.pluginKey, plugin.consentFingerprint, lists) === 'approved'
+    !lists.disabledPlugins.includes(plugin.pluginKey) &&
+    getPluginActivationState(
+      plugin.grantKey ?? plugin.pluginKey,
+      plugin.consentFingerprint,
+      lists
+    ) === 'approved'
   )
 }

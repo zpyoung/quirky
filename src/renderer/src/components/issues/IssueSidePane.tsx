@@ -3,6 +3,7 @@ import { Maximize2, Minimize2, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
+import { IssuePluginSlots } from '../plugin-tab/PluginNativeSlots'
 import type { IssueDetail, IssueLabel, IssueRecord } from '../../../../shared/issues/issue-types'
 import type { IssueFieldPatch, IssueUpdateOutcome, IssuesConflict } from '@/store/slices/issues'
 import { issueActorLabel } from './issue-display'
@@ -10,6 +11,7 @@ import { IssueActivityFeed } from './IssueActivityFeed'
 import { IssueConflictPicker } from './IssueConflictPicker'
 import { IssueEditableText } from './IssueEditableText'
 import { IssuePropertiesRail } from './IssuePropertiesRail'
+import { IssueWorkflowBanner } from './workflows/IssueWorkflowBanner'
 
 type IssueSidePaneProps = {
   targetKey: string
@@ -69,6 +71,7 @@ export function IssueSidePane({
     >
       <header className="flex items-center gap-1 border-b border-border px-3 py-1.5">
         <span className="font-mono text-xs text-muted-foreground">{issue.id}</span>
+        <IssuePluginSlots targetKey={targetKey} issueId={issue.id} />
         <div className="ml-auto flex items-center gap-1">
           <Button
             variant="ghost"
@@ -92,6 +95,7 @@ export function IssueSidePane({
           </Button>
         </div>
       </header>
+      <IssueWorkflowBanner targetKey={targetKey} issue={issue} />
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-sleek">
           <IssueEditableText
@@ -134,6 +138,7 @@ export function IssueSidePane({
           />
         </div>
         <IssuePropertiesRail
+          targetKey={targetKey}
           issue={issue}
           labelCatalog={labelCatalog}
           readOnly={readOnly}

@@ -249,7 +249,15 @@ export class BotChats {
 
   /** One durable attempt, already admitted; the caller records its receipt and charge. */
   deliverAttempt(trigger: BotTrigger, attempt: BotDeliveryAttempt): Promise<BotDeliverOutcome> {
-    return this.serialized(trigger.botId, () => this.deliverNow(trigger, attempt))
+    return this.serialized(trigger.botId, () => this.deliverQueued(trigger, attempt))
+  }
+
+  /** What the drain does with a waiting delivery; the runtime routes workflow items elsewhere. */
+  protected deliverQueued(
+    trigger: BotTrigger,
+    attempt: BotDeliveryAttempt
+  ): Promise<BotDeliverOutcome> {
+    return this.deliverNow(trigger, attempt)
   }
 
   /** Main's admission for a trigger; `notify` false keeps a repeated refusal out of the log. */
@@ -261,7 +269,7 @@ export class BotChats {
     return botTriggerNeedsMetering(this.deps.mercury, trigger)
   }
 
-  private chargeWake(botId: string, rewakeItemId: string | null): void {
+  protected chargeWake(botId: string, rewakeItemId: string | null): void {
     chargeBotWake(this.deps.store, botId, rewakeItemId, () => this.now())
   }
 
@@ -301,7 +309,7 @@ export class BotChats {
     }
   }
 
-  private async deliverNow(
+  protected async deliverNow(
     trigger: BotTrigger,
     attempt?: BotDeliveryAttempt
   ): Promise<BotDeliverOutcome> {
@@ -433,13 +441,15 @@ export class BotChats {
     }
   }
 
-  private async startChat(
+  /** `ids` are minted and stored by the caller before the launch, so a crash can be told from a launch. */
+  protected async startChat(
     bot: BotDefinition,
     trigger: BotTrigger,
     existing: BotChat | null,
     fence: ReviewWakeFence | undefined,
     attempt: BotDeliveryAttempt | undefined,
-    origin: MercuryDispatchOrigin = botDispatchOrigin(trigger)
+    origin: MercuryDispatchOrigin = botDispatchOrigin(trigger),
+    ids?: { sessionId: string; chatId: string }
   ): Promise<BotChat | null> {
     const home = await this.deps.launcher.ensureHome(bot)
     const review = fence !== undefined
@@ -447,7 +457,7 @@ export class BotChats {
       return null
     }
     const agent = botChatAgent(this.deps.mercury, bot.id)
-    const sessionId = this.deps.launcher.mintSessionId(agent)
+    const sessionId = ids?.sessionId ?? this.deps.launcher.mintSessionId(agent)
     const { chat, prompt } = await newBotChatSeed({
       files: this.homeFiles(bot.id, home.folderPath),
       openItems: () => this.deps.store.listOpenItems(bot.id),
@@ -456,6 +466,7 @@ export class BotChats {
       existing,
       review,
       sessionId,
+      ...(ids ? { chatId: ids.chatId } : {}),
       at: this.now()
     })
     const seedId = agent === 'claude' ? null : (attempt?.operationId ?? null)

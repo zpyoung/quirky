@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto'
 import type {
   PluginPanelActionOutcome,
   PluginPanelEntry
@@ -32,11 +33,16 @@ type PluginPanelControllerOptions = {
 }
 
 type LoadedPluginPanel = {
-  entry: { html: string }
+  entry: Omit<PluginPanelEntry, 'sessionToken'>
   binding: PluginPanelSessionBinding
 }
 
 export class PluginPanelController {
+  private readonly checks = new Map<
+    string,
+    (key: string, id: string, html: string, signal: AbortSignal) => Promise<void>
+  >()
+  private readonly viewKey = randomBytes(32)
   private readonly sessions = new PluginPanelSessions()
   private readonly boundOwnerSignals = new WeakSet<AbortSignal>()
   private readonly panelAdmission: PluginPanelCallAdmission
@@ -53,11 +59,30 @@ export class PluginPanelController {
     ownerKey: string,
     pluginKey: string,
     panelId: string,
-    location?: 'main'
+    location?: 'main',
+    clientApi: 1 | 2 = 2
   ): Promise<PluginPanelEntry | null> {
     const loaded = await this.load(pluginKey, panelId, location)
+    if (clientApi === 1) {
+      const manifest = this.options.resolveApprovedPlugin(pluginKey)?.manifest
+      if (
+        manifest?.pluginApi === 2 &&
+        !manifest.contributes.panels.some((p) => p.id === panelId && p.clientApi === 1)
+      ) {
+        return null
+      }
+    }
     if (!loaded) {
       return null
+    }
+    if (location === 'main') {
+      const manifest = this.options.resolveApprovedPlugin(pluginKey)?.manifest
+      if (
+        manifest?.pluginApi === 2 &&
+        !manifest.contributes.panelCommands?.some((c) => c.access === 'read')
+      ) {
+        return null
+      }
     }
     this.options.onPanelOpened?.(pluginKey)
     return {
@@ -86,7 +111,34 @@ export class PluginPanelController {
     if (!this.bindingIsCurrent(binding)) {
       return { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
     }
-    return this.options.executeHostCall(binding.pluginKey, parsed.data.action, parsed.data.params)
+    if (ownerKey.startsWith('mobile-panel:')) {
+      const manifest = this.options.resolveApprovedPlugin(binding.pluginKey)?.manifest
+      const input = parsed.data.params
+      if (
+        manifest?.pluginApi === 2 &&
+        !(
+          parsed.data.action === 'commands.invoke' &&
+          input &&
+          typeof input === 'object' &&
+          'id' in input &&
+          manifest.contributes.panelCommands?.some((c) => c.access === 'read' && c.id === input.id)
+        )
+      ) {
+        return {
+          ok: false,
+          code: 'capability_denied',
+          error: 'This command requires a desktop client.'
+        }
+      }
+    }
+    const result = await this.options.executeHostCall(
+      binding.pluginKey,
+      parsed.data.action,
+      parsed.data.params
+    )
+    return this.isCurrent(ownerKey, sessionToken)
+      ? result
+      : { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
   }
 
   isCurrent(ownerKey: string, sessionToken: string): boolean {
@@ -98,13 +150,50 @@ export class PluginPanelController {
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
     return (
       !!plugin &&
+      plugin.projectId === binding.projectId &&
+      plugin.generation === binding.generation &&
       plugin.rootDir === binding.rootDir &&
       JSON.stringify(plugin.manifest) === binding.manifestRevision &&
       plugin.manifest.contributes.panels.some((panel) => panel.id === binding.panelId)
     )
   }
 
+  bindPreflight(
+    ownerKey: string,
+    check: (key: string, id: string, html: string, signal: AbortSignal) => Promise<void>
+  ) {
+    this.checks.set(ownerKey, check)
+  }
+  async preflight(
+    plugin: ValidDiscoveredPlugin,
+    previous: ValidDiscoveredPlugin,
+    signal: AbortSignal
+  ) {
+    for (const { id, entry } of plugin.manifest.contributes.panels) {
+      const hash = plugin.panelRevisions?.get(id)
+      if (hash && hash === previous.panelRevisions?.get(id)) {
+        continue
+      }
+      for (const [owner, check] of this.checks) {
+        if (!this.sessions.forOwner(owner, plugin.pluginKey, id)) {
+          continue
+        }
+        signal.throwIfAborted()
+        const html = await readContainedPluginArtifactText(
+          plugin.rootDir,
+          entry,
+          PLUGIN_PANEL_ENTRY_MAX_BYTES
+        )
+        await check(plugin.pluginKey, id, buildPluginPanelShellHtml(html), signal)
+      }
+    }
+  }
+  reconcile() {
+    this.sessions.retain((binding) => this.bindingIsCurrent(binding))
+  }
+
   revokeOwner(ownerKey: string): void {
+    this.checks.delete(ownerKey)
     this.sessions.revokeOwner(ownerKey)
   }
 
@@ -121,6 +210,7 @@ export class PluginPanelController {
   }
 
   revokeAll(): void {
+    this.checks.clear()
     this.sessions.clear()
     this.panelAdmission.clear()
   }
@@ -167,11 +257,28 @@ export class PluginPanelController {
       if (current !== plugin || current.rootDir !== plugin.rootDir) {
         return null
       }
+      const viewScope =
+        plugin.manifest.pluginApi === 2
+          ? createHmac('sha256', this.viewKey)
+              .update(
+                JSON.stringify([
+                  pluginKey,
+                  panelId,
+                  plugin.projectId,
+                  plugin.grantKey,
+                  plugin.dataNamespace,
+                  plugin.consentFingerprint
+                ])
+              )
+              .digest('hex')
+          : undefined
       return {
-        entry: { html },
+        entry: viewScope ? { html, viewScope } : { html },
         binding: {
           pluginKey,
           panelId,
+          projectId: plugin.projectId,
+          generation: plugin.generation,
           rootDir: plugin.rootDir,
           manifestRevision: JSON.stringify(plugin.manifest)
         }

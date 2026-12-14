@@ -73,6 +73,24 @@ export async function createWorkstreamFolder(args: {
   }
 }
 
+/** Chooses a folder name and path the way `createWorkstreamFolder` would, without making the folder. */
+export async function planWorkstreamFolder(args: {
+  workspaceDir: string
+  slug: string
+  takenSlugs: ReadonlySet<string>
+}): Promise<{ slug: string; folderPath: string }> {
+  const root = workstreamsRootForWorkspaceDir(args.workspaceDir)
+  await mkdir(root, { recursive: true })
+  const taken = new Set([...args.takenSlugs, ...(await existingFolderNames(root))])
+  const slug = uniqueWorkstreamSlug(args.slug, taken)
+  return { slug, folderPath: join(root, slug) }
+}
+
+/** Makes a folder chosen earlier, accepting one a crashed attempt already made. */
+export async function ensureWorkstreamFolder(folderPath: string): Promise<void> {
+  await mkdir(folderPath, { recursive: true })
+}
+
 function briefText(args: {
   name: string
   tracker: TrackerRef | null

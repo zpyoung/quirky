@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   pluginWorkerParentMessageSchema,
+  type PluginWorkerInit,
   type PluginWorkerChildMessage
 } from '../../shared/plugins/plugin-host-protocol'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
@@ -55,8 +56,11 @@ export function createPluginWorkerRuntime(
   const send = options.send
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const exit = options.exit ?? ((code: number) => process.exit(code))
-  const commandHandlers = new Map<string, (args: unknown) => unknown>()
-  const eventHandlers = new Map<string, ((payload: unknown) => void | Promise<void>)[]>()
+  const commandHandlers = new Map<string, (args: unknown, invocationId: number) => unknown>()
+  const eventHandlers = new Map<
+    string,
+    ((payload: unknown, eventId: number) => void | Promise<void>)[]
+  >()
   const pendingHostCalls = new Map<
     number,
     { resolve: (value: unknown) => void; reject: (error: PluginHostCallError) => void }
@@ -66,11 +70,27 @@ export function createPluginWorkerRuntime(
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
 
-  async function handleInit(input: {
-    pluginRoot: string
-    mainEntry: string
-    grantedCapabilities: string[]
-  }): Promise<void> {
+  function callHost(
+    method: string,
+    params: unknown,
+    invocationId?: number,
+    eventId?: number
+  ): Promise<unknown> {
+    const callId = nextHostCallId++
+    return new Promise<unknown>((resolve, reject) => {
+      pendingHostCalls.set(callId, { resolve, reject })
+      send({
+        type: 'hostCall',
+        callId,
+        method,
+        params,
+        ...(eventId === undefined ? {} : { eventId }),
+        ...(invocationId === undefined ? {} : { invocationId })
+      })
+    })
+  }
+
+  async function handleInit(input: PluginWorkerInit): Promise<void> {
     if (initialized) {
       send({ type: 'log', level: 'warn', message: 'ignoring duplicate init message' })
       return
@@ -82,6 +102,117 @@ export function createPluginWorkerRuntime(
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     const module = (await importModule(entryUrl)) as { default?: unknown; deactivate?: unknown }
     const activate = module?.default
+    if (input.prepare) {
+      if (
+        !activate ||
+        typeof activate !== 'object' ||
+        !('prepare' in activate) ||
+        typeof activate.prepare !== 'function'
+      ) {
+        throw new Error('API 2 requires prepare(registry)')
+      }
+      const { commands, activationId, contracts, events } = input.prepare
+      const workflowContext = (invocationId?: number, eventId?: number) => {
+        const method =
+          (name: string) =>
+          (params: unknown = {}) =>
+            callHost(name, params, invocationId, eventId)
+        return {
+          records: {
+            get: method('records.get'),
+            list: method('records.list'),
+            commit: method('records.commit')
+          },
+          jobs: {
+            enqueue: method('jobs.enqueue'),
+            checkpoint: method('jobs.checkpoint'),
+            cancel: method('jobs.cancel')
+          },
+          agents: {
+            completed: method('agents.completed'),
+            inspect: method('agents.inspect'),
+            start: method('agents.start'),
+            message: method('agents.message')
+          },
+          issues: {
+            list: method('issues.list'),
+            proposeChange: method('issues.proposeChange'),
+            proposal: method('issues.proposal')
+          },
+          plugins: { call: method('plugins.call') }
+        }
+      }
+      let registering = true
+      await activate.prepare({
+        on(event: PluginEventName, handler: (ctx: unknown, payload: unknown) => Promise<void>) {
+          if (
+            !registering ||
+            !events.includes(event) ||
+            typeof handler !== 'function' ||
+            eventHandlers.has(event)
+          ) {
+            throw new Error('invalid event registration')
+          }
+          eventHandlers.set(event, [
+            (payload, eventId) =>
+              handler(
+                {
+                  ...workflowContext(undefined, eventId),
+                  panels: {
+                    publish: (topic: string, data: unknown) =>
+                      callHost('panels.publish', { topic, data }, undefined, eventId)
+                  }
+                },
+                payload
+              )
+          ])
+        },
+        command(id: string, handler: (context: unknown, input: unknown) => unknown) {
+          if (
+            !registering ||
+            typeof handler !== 'function' ||
+            !commands.includes(id) ||
+            commandHandlers.has(id)
+          ) {
+            throw new Error(`invalid command registration: ${id}`)
+          }
+          commandHandlers.set(id, (args, invocationId) =>
+            handler(
+              {
+                contracts,
+                ...workflowContext(invocationId),
+                pipelines: {
+                  runs: {
+                    list: (params: unknown = {}) =>
+                      callHost('pipelines.runs.list', params, invocationId),
+                    get: (params: unknown) => callHost('pipelines.runs.get', params, invocationId)
+                  }
+                },
+                storage: {
+                  set: (key: string, value: unknown) =>
+                    callHost('storage.set', { key, value }, invocationId),
+                  get: (key: string) => callHost('storage.get', { key }, invocationId),
+                  keys: () => callHost('storage.keys', {}, invocationId)
+                }
+              },
+              args
+            )
+          )
+        }
+      })
+      registering = false
+      if (eventHandlers.size !== events.length) {
+        throw new Error('missing declared event handler')
+      }
+      if (commandHandlers.size !== commands.length) {
+        throw new Error('missing declared command handler')
+      }
+      if ('dispose' in activate && typeof activate.dispose === 'function') {
+        deactivate = activate.dispose.bind(activate)
+      }
+      send({ type: 'ready', activationId, events, commands: [...commandHandlers.keys()] })
+      return
+    }
     if (typeof activate !== 'function') {
       throw new Error(`plugin entry ${input.mainEntry} has no default-exported activate function`)
     }
@@ -104,11 +235,7 @@ export function createPluginWorkerRuntime(
       },
       host: {
         call(method, params) {
-          const callId = nextHostCallId++
-          return new Promise<unknown>((resolve, reject) => {
-            pendingHostCalls.set(callId, { resolve, reject })
-            send({ type: 'hostCall', callId, method, params })
-          })
+          return callHost(method, params)
         }
       },
       grantedCapabilities: input.grantedCapabilities,
@@ -146,7 +273,7 @@ export function createPluginWorkerRuntime(
               return
             }
             try {
-              const value = await handler(message.args)
+              const value = await handler(message.args, message.callId)
               send({ type: 'commandResult', callId: message.callId, ok: true, value })
             } catch (error) {
               send({
@@ -160,14 +287,20 @@ export function createPluginWorkerRuntime(
           }
           case 'deliverEvent': {
             const handlers = eventHandlers.get(message.event) ?? []
+            let failed = handlers.length === 0
             for (const handler of handlers) {
               try {
-                await handler(message.payload)
+                await handler(message.payload, message.eventId)
               } catch (error) {
+                failed = true
                 send({ type: 'log', level: 'error', message: toErrorMessage(error) })
               }
             }
-            send({ type: 'eventAck', eventId: message.eventId })
+            send({
+              type: 'eventAck',
+              eventId: message.eventId,
+              ...(failed ? { failed: true } : {})
+            })
             return
           }
           case 'hostResult': {

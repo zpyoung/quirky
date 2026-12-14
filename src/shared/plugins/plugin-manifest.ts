@@ -1,3 +1,4 @@
+import { workflowKey, workflowCapabilities } from './plugin-workflows'
 import { z } from 'zod'
 import { pluginCapabilitySchema } from './plugin-capabilities'
 import {
@@ -51,6 +52,7 @@ const panelContributionSchema = z.object({
   /** HTML entry rendered inside a sandboxed panel frame. */
   entry: pluginRelativePathSchema,
   /** Where the panel renders; an absent value means `sidebar`. */
+  clientApi: z.literal(1).optional(),
   location: z.enum(['sidebar', 'main', 'page']).optional()
 })
 
@@ -71,13 +73,43 @@ export const PLUGIN_EVENT_NAMES = [
 ] as const
 export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
-export type PluginEventName = (typeof PLUGIN_EVENT_NAMES)[number]
+export const PLUGIN_WORKER_EVENT_NAMES = [
+  ...PLUGIN_EVENT_NAMES,
+  'pipeline.run.changed',
+  'agent.session.completed'
+] as const
+export type PluginEventName = (typeof PLUGIN_WORKER_EVENT_NAMES)[number]
 
 const eventContributionSchema = z.object({
-  on: z.enum(PLUGIN_EVENT_NAMES)
+  on: z.enum(PLUGIN_WORKER_EVENT_NAMES)
 })
 
-const pluginManifestV1Object = z.object({
+export const PLUGIN_V2_CONTRACTS = new Map([
+  ['commands', 1],
+  ['ui.slots', 1],
+  ['pipelines.runs', 1],
+  ['storage', 1],
+  ['services', 1],
+  ['records', 1],
+  ['jobs', 1],
+  ['agents', 1],
+  ['issues', 1],
+  ['plugins', 1]
+])
+
+const slotTitle = z.string().trim().min(1).max(64)
+const nativeSlot = z.strictObject({
+  id: pluginCommandIdSchema,
+  location: z.enum(['workspace', 'issue', 'status', 'settings']),
+  icon: z.enum(['history', 'list', 'check', 'settings', 'clock']),
+  when: z.enum(['always', 'workspace', 'folder', 'worktree', 'issue']),
+  title: slotTitle,
+  translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
+  command: pluginCommandIdSchema
+})
+export type PluginSlot = z.infer<typeof nativeSlot>
+
+const pluginManifestObject = z.object({
   manifestVersion: z.literal(1),
   id: pluginIdSchema,
   /** Publisher slug; canonical identity is `<publisher>.<id>` — bare-id
@@ -94,11 +126,70 @@ const pluginManifestV1Object = z.object({
   /** Minimum host version gate; the host refuses to load below it. */
   engines: z.object({ quirky: quirkyEngineRangeSchema }),
   /** Host-API major version this plugin targets. */
-  pluginApi: z.literal(1),
+  pluginApi: z.union([z.literal(1), z.literal(2)]),
+  dataSchema: z
+    .strictObject({
+      min: z.number().int().positive(),
+      max: z.number().int().positive(),
+      write: z.number().int().positive(),
+      additions: z
+        .array(
+          z.strictObject({
+            version: z.number().int().min(2),
+            collection: workflowKey,
+            field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),
+            value: z.union([z.boolean(), z.number(), z.string().max(1024), z.null()])
+          })
+        )
+        .max(64)
+        .optional()
+    })
+    .optional(),
+  requires: z.record(z.string().min(1).max(128), z.number().int().positive()).optional(),
   /** Node entry executed inside the out-of-process plugin worker. */
   main: pluginRelativePathSchema.optional(),
   contributes: z
     .object({
+      slots: z.array(nativeSlot).max(16).optional(),
+      jobs: z
+        .array(
+          z.strictObject({
+            id: workflowKey,
+            version: z.number().int().positive(),
+            command: pluginCommandIdSchema
+          })
+        )
+        .max(32)
+        .optional(),
+      exports: z
+        .array(
+          z.strictObject({
+            name: workflowKey,
+            version: z.number().int().positive(),
+            command: pluginCommandIdSchema,
+            consumers: z.array(workflowKey).min(1).max(16),
+            input: z.enum(['empty', 'id']),
+            output: z.enum(['status-list', 'text', 'number'])
+          })
+        )
+        .max(32)
+        .optional(),
+      calls: z
+        .array(
+          z.strictObject({
+            pluginKey: workflowKey,
+            name: workflowKey,
+            version: z.number().int().positive()
+          })
+        )
+        .max(32)
+        .optional(),
+      panelCommands: z
+        .array(
+          z.strictObject({ id: pluginCommandIdSchema, access: z.enum(['read', 'preferences']) })
+        )
+        .max(PLUGIN_COMMAND_LIMIT)
+        .optional(),
       panels: z.array(panelContributionSchema).max(PLUGIN_PANEL_LIMIT).default([]),
       services: z.array(serviceContributionSchema).max(PLUGIN_SERVICE_LIMIT).optional(),
       commands: z.array(commandContributionSchema).max(PLUGIN_COMMAND_LIMIT).default([]),
@@ -123,9 +214,143 @@ const pluginManifestV1Object = z.object({
   capabilities: z.array(pluginCapabilitySchema).max(32).default([])
 })
 
-export const pluginManifestSchema = pluginManifestV1Object.superRefine(
-  validatePluginManifestContributions
-)
+export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, ctx) => {
+  validatePluginManifestContributions(manifest, ctx)
+  const {
+    panelCommands,
+    commands,
+    services,
+    events,
+    agents,
+    vmRecipes,
+    keybindings,
+    languagePacks
+  } = manifest.contributes
+  const has = (kind: string) => manifest.capabilities.some((c) => c.kind === kind)
+  const reject = (message: string) => ctx.addIssue({ code: 'custom', message })
+  const { jobs, exports: exportsList, calls } = manifest.contributes
+  const scoped = manifest.capabilities.filter((c) => Object.hasOwn(workflowCapabilities, c.kind))
+  if (manifest.pluginApi === 1) {
+    if (
+      manifest.contributes.panels.some((p) => p.clientApi !== undefined) ||
+      manifest.contributes.slots ||
+      scoped.length ||
+      jobs ||
+      calls ||
+      exportsList ||
+      manifest.dataSchema ||
+      panelCommands ||
+      manifest.requires ||
+      has('pipelines:read') ||
+      events.some(
+        (event) => event.on === 'pipeline.run.changed' || event.on === 'agent.session.completed'
+      )
+    ) {
+      reject('requires pluginApi 2')
+    }
+    return
+  }
+  for (const [name, major] of Object.entries(manifest.requires ?? {})) {
+    if (PLUGIN_V2_CONTRACTS.get(name) !== major) {
+      reject(`unsupported_contract: ${name}@${major}`)
+    }
+  }
+  const slotIds = new Set<string>()
+  for (const s of manifest.contributes.slots ?? []) {
+    if (
+      slotIds.has(s.id) ||
+      manifest.requires?.['ui.slots'] !== 1 ||
+      manifest.requires.commands !== 1 ||
+      !commands.some((c) => c.id === s.command) ||
+      jobs?.some((j) => j.command === s.command) ||
+      (s.location === 'issue' && (!has('issues:read') || s.when !== 'issue')) ||
+      (s.location !== 'issue' && s.when === 'issue') ||
+      (s.location === 'settings' && s.when !== 'always')
+    ) {
+      reject(`Invalid slot or conflicting slot ID: ${s.id}`)
+    }
+    slotIds.add(s.id)
+  }
+  for (const cap of scoped) {
+    if (manifest.requires?.[cap.kind.split(':')[0]!] !== 1) {
+      reject(`Missing required workflow contract for ${cap.kind}`)
+    }
+  }
+  const schema = manifest.dataSchema
+  if (schema && (schema.min > schema.write || schema.max < schema.write)) {
+    reject('Invalid schema range')
+  }
+  if (
+    schema?.additions?.some((a) => a.version > schema.write) ||
+    (schema?.additions?.length && !has('records:own'))
+  ) {
+    reject('Invalid additive migration')
+  }
+  if (calls?.length && !has('plugins:call')) {
+    reject('Plugin calls require permission')
+  }
+  for (const job of jobs ?? []) {
+    if (
+      !has('jobs:own') ||
+      !commands.some((c) => c.id === job.command) ||
+      panelCommands?.some((c) => c.id === job.command) ||
+      jobs?.filter((j) => j.id === job.id).length !== 1
+    ) {
+      reject('Invalid job handler')
+    }
+  }
+  for (const item of exportsList ?? []) {
+    if (
+      !commands.some((c) => c.id === item.command) ||
+      jobs?.some((j) => j.command === item.command) ||
+      exportsList?.filter((e) => e.name === item.name).length !== 1
+    ) {
+      reject('Invalid export')
+    }
+  }
+  if (has('storage') && manifest.requires?.storage !== 1) {
+    reject('storage requires storage@1')
+  }
+  if (has('pipelines:read') && manifest.requires?.['pipelines.runs'] !== 1) {
+    reject('pipelines:read requires pipelines.runs@1')
+  }
+  if (
+    manifest.capabilities.some(
+      (c) =>
+        !Object.hasOwn(workflowCapabilities, c.kind) &&
+        !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage', 'service'].includes(
+          c.kind
+        )
+    ) ||
+    (has('service') && manifest.requires?.services !== 1) ||
+    services?.some((s) => !s.port || !s.health || (s.prepareSafe && s.port !== 'auto')) ||
+    events.length > 2 ||
+    events.some(
+      (event) =>
+        !has('events:subscribe') ||
+        (event.on === 'pipeline.run.changed'
+          ? !has('pipelines:read')
+          : event.on !== 'agent.session.completed' || !has('agents:read'))
+    ) ||
+    agents.length ||
+    vmRecipes.length ||
+    keybindings.length ||
+    languagePacks.length ||
+    commands.some((c) => c.action)
+  ) {
+    reject('unsupported API 2 contribution or capability')
+  }
+  const allowed = new Set<string>()
+  for (const { id, access } of panelCommands ?? []) {
+    if (access === 'preferences' && !has('storage')) {
+      reject('Preferences require plugin storage')
+    }
+    if (!has('panel:invoke') || allowed.has(id) || !commands.some((c) => c.id === id)) {
+      reject(`invalid panel command: ${id}`)
+    }
+    allowed.add(id)
+  }
+})
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>
 export type PluginPanelContribution = z.infer<typeof panelContributionSchema>

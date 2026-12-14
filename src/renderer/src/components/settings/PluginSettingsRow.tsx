@@ -1,3 +1,7 @@
+import { PluginSettingsSlots } from '../plugin-tab/PluginNativeSlots'
+import { PluginDataPurge } from './PluginDataPurge'
+import { PluginProposalReview } from './PluginProposalReview'
+import { toast } from 'sonner'
 import {
   AlertTriangle,
   BadgeCheck,
@@ -140,6 +144,27 @@ export function PluginSettingsRow({
   onRollbackRequest,
   onRemoveRequest
 }: PluginSettingsRowProps): React.JSX.Element {
+  const manage = async (
+    action: 'pause' | 'resume' | 'reload' | 'rollback' | 'unlink' | 'update' | 'untrack'
+  ) => {
+    try {
+      const result = await window.api.plugins.manage?.({
+        action,
+        pluginKey: plugin.pluginKey,
+        expectedGeneration: plugin.generation ?? null
+      })
+      if (!result || result.conflict) {
+        throw new Error('stale selection')
+      }
+    } catch {
+      toast.error(
+        translate(
+          'auto.components.settings.PluginSettingsRow.reloadFailed',
+          'Could not change the development build. Refresh the list and try again.'
+        )
+      )
+    }
+  }
   const status = statusPresentation(plugin)
   const services = useLiveServices(plugin)
   const runningSince = useRunningSince(services)
@@ -218,6 +243,20 @@ export function PluginSettingsRow({
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {plugin.publisher ? `${plugin.publisher} · ` : null}v{plugin.version}
           </p>
+          {(plugin.isDev || plugin.pluginApi === 2) && plugin.revision ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {translate(
+                'auto.components.settings.PluginSettingsRow.revision',
+                'Revision {{revision}}',
+                { revision: plugin.revision.slice(0, 12) }
+              )}
+            </p>
+          ) : null}
+          {plugin.reloadError ? (
+            <p role="alert" className="mt-1 text-xs text-destructive">
+              {plugin.failedRevision?.slice(0, 12)} {plugin.reloadError}
+            </p>
+          ) : null}
           <p className="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-muted-foreground">
             {plugin.description ??
               translate(
@@ -225,6 +264,19 @@ export function PluginSettingsRow({
                 'No description provided.'
               )}
           </p>
+          <PluginSettingsSlots plugin={plugin} />
+          {plugin.pluginApi === 2 && plugin.status === 'disabled' ? (
+            <PluginDataPurge plugin={plugin} />
+          ) : null}
+          {plugin.generation &&
+          plugin.capabilities.some((c) => c.kind === 'issues:propose') &&
+          (plugin.status === 'running' || plugin.status === 'idle') ? (
+            <PluginProposalReview
+              key={plugin.generation}
+              pluginKey={plugin.pluginKey}
+              generation={plugin.generation}
+            />
+          ) : null}
           {showServices ? (
             <ServiceEnvSection pluginKey={plugin.pluginKey} services={services} />
           ) : null}
@@ -272,6 +324,43 @@ export function PluginSettingsRow({
                   ? translate('auto.components.settings.PluginSettingsRow.hideLogs', 'Hide logs')
                   : translate('auto.components.settings.PluginSettingsRow.viewLogs', 'View logs')}
               </DropdownMenuItem>
+              {plugin.isDev && plugin.paused !== undefined && plugin.generation ? (
+                <>
+                  <DropdownMenuItem onSelect={() => void manage('reload')}>
+                    <RefreshCw />
+                    {translate('auto.components.settings.PluginSettingsRow.reload', 'Reload')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => void manage(plugin.paused ? 'resume' : 'pause')}
+                  >
+                    {plugin.paused
+                      ? translate(
+                          'auto.components.settings.PluginSettingsRow.resume',
+                          'Resume watching'
+                        )
+                      : translate(
+                          'auto.components.settings.PluginSettingsRow.pause',
+                          'Pause watching'
+                        )}
+                  </DropdownMenuItem>
+                  {plugin.previousRevision ? (
+                    <DropdownMenuItem onSelect={() => void manage('rollback')}>
+                      <RotateCcw />
+                      {translate(
+                        'auto.components.settings.PluginSettingsRow.rollbackBuild',
+                        'Roll back to {{revision}} and pause',
+                        { revision: plugin.previousRevision.slice(0, 12) }
+                      )}
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem onSelect={() => void manage('unlink')}>
+                    {translate(
+                      'auto.components.settings.PluginSettingsRow.unlink',
+                      'Unlink folder'
+                    )}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
               {showServices
                 ? services.map((service) => (
                     <DropdownMenuItem
@@ -292,6 +381,33 @@ export function PluginSettingsRow({
                     </DropdownMenuItem>
                   ))
                 : null}
+              {plugin.pluginApi === 2 &&
+              !plugin.isDev &&
+              !plugin.bundled &&
+              plugin.source?.kind !== 'marketplace' &&
+              plugin.generation ? (
+                <DropdownMenuItem onSelect={() => void manage('rollback')}>
+                  <RotateCcw />
+                  {translate('auto.components.settings.PluginSettingsRow.rollback', 'Roll back')}
+                </DropdownMenuItem>
+              ) : null}
+              {plugin.tracking && plugin.generation ? (
+                <>
+                  <DropdownMenuItem onSelect={() => void manage('update')}>
+                    <RefreshCw />
+                    {translate(
+                      'auto.components.settings.PluginInstallDialog.update',
+                      'Update signed release'
+                    )}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void manage('untrack')}>
+                    {translate(
+                      'auto.components.settings.PluginInstallDialog.untrack',
+                      'Stop tracking'
+                    )}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
               {plugin.source?.kind === 'marketplace' ? (
                 <DropdownMenuItem onSelect={() => onRollbackRequest(plugin.pluginKey)}>
                   <RotateCcw />

@@ -1,5 +1,8 @@
+import { dirname } from 'node:path'
+import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
+import { requireWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstream-rpc-caller'
 import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
 import { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
@@ -50,11 +53,21 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
   state.pluginService = new PluginService({
     userDataPath: app.getPath('userData'),
     hostVersion: app.getVersion(),
-    // Feature flag: with the setting off, discovery returns nothing and no
-    // plugin code path runs at all.
-    isPluginSystemEnabled: () => state.store?.getSettings().pluginSystemEnabled === true,
+    profileDirectory: dirname(store.getDataFile()),
+    workflows: pluginWorkflowPorts(runtime),
+    projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
+    resolveSession: (project, runId, sessionId) =>
+      requireWorkstreamService(runtime).resolveHistorySession(project, runId, sessionId),
+    pipelineHistory: (project) => requireWorkstreamService(runtime).pipelineHistory(project),
+    currentRuns: (projectId) => requireWorkstreamService(runtime).currentPipelineRuns(projectId),
+    subscribeToRuns: (listener) => requireWorkstreamService(runtime).onChanged(listener),
+    isPluginSystemEnabled: () =>
+      process.env.QUIRKY_PLUGIN_RECOVERY !== '1' &&
+      state.store?.getSettings().pluginSystemEnabled === true,
     getDisabledPlugins: () => normalizePluginIdList(state.store?.getSettings().disabledPlugins),
     getPluginConsents: () => normalizePluginConsents(state.store?.getSettings().pluginConsents),
+    setDevPluginPaths: (devPluginPaths) =>
+      store.updateSettings({ devPluginPaths }, { notifyListeners: true }),
     getDevPluginPaths: () => normalizePluginIdList(state.store?.getSettings().devPluginPaths),
     getKeybindings: () => state.keybindings?.getOverrides() ?? {},
     hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),

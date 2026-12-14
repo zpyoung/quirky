@@ -17,11 +17,13 @@ export async function newBotChatSeed(input: {
   existing: BotChat | null
   review: boolean
   sessionId: string
+  /** The id the caller already recorded for a new chat. */
+  chatId?: string
   at: number
 }): Promise<{ chat: BotChat; prompt: string }> {
   const { files, bot, trigger, existing, review, sessionId, at } = input
   const chat: BotChat = {
-    id: existing?.id ?? createTimeOrderedId('bchat_', at),
+    id: existing?.id ?? input.chatId ?? createTimeOrderedId('bchat_', at),
     botId: bot.id,
     kind: existing?.kind ?? trigger.kind,
     title: existing?.title ?? trigger.title,

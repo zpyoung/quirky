@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #d6d6d0;
+  --text: #1c1c1a;
+  --muted: #62625c;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --accent-soft: #e4ebfb;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d6;
+  --danger: #b3261e;
+  --ok: #1f7a3d;
+  --change: #c2410c;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --surface-2: #2a2a27;
+    --border: #3d3d38;
+    --text: #ececE8;
+    --muted: #a5a59d;
+    --accent: #7ba0ff;
+    --accent-text: #0d1424;
+    --accent-soft: #232c45;
+    --warn: #f0c36a;
+    --warn-soft: #3a2f14;
+    --danger: #ff8a80;
+    --ok: #6fd08c;
+    --change: #fb923c;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+[hidden] { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  display: inline-block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); position: relative; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.status { color: var(--muted); font-size: 13px; margin-left: auto; min-height: 1.4em; }
+.status.error { color: var(--danger); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.rail {
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 10px 10px 16px;
+}
+.rail h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 4px 6px; }
+.rail h2:first-child { margin-top: 2px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.screen-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.screen-item.current { background: var(--accent-soft); }
+.screen-item > button.go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.screen-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--muted); align-self: center; }
+.dot.visited { background: var(--ok); border-color: var(--ok); }
+.count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.mark { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); padding-right: 6px; cursor: pointer; }
+.note { color: var(--muted); font-size: 12px; margin: 2px 8px 4px; }
+.skipped li { margin: 2px 8px; font-size: 12px; color: var(--muted); }
+.pin-row { border: 1px solid var(--border); border-radius: 8px; margin: 0 2px 6px; background: var(--surface); }
+.pin-row.selected { border-color: var(--accent); }
+.pin-row > button.head { width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; display: block; }
+.pin-row .meta { color: var(--muted); font-size: 12px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--surface-2); border: 1px solid var(--border); margin-left: 4px; white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.ok { color: var(--ok); }
+.thread { padding: 0 8px 8px; }
+.msg { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.agent { background: var(--accent-soft); }
+.msg .who { display: block; font-size: 11px; color: var(--muted); }
+.msg.last-reply { outline: 2px solid var(--ok); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 12px; background: var(--surface-2); }
+.frame-box { position: relative; width: 100%; max-width: 100%; height: 100%; min-height: 360px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--border), 0 1px 4px rgba(0,0,0,0.12); }
+.frame-box.mobile { width: 390px; }
+.frame-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.box { position: absolute; pointer-events: none; border-radius: 2px; }
+.box.hover { outline: 2px solid var(--accent); outline-offset: 0; background: rgba(47, 95, 208, 0.08); }
+.box.changed { outline: 2px dashed var(--change); outline-offset: 1px; }
+.box .tag { position: absolute; left: 0; top: -20px; background: var(--accent); color: var(--accent-text); font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.box.changed .tag { background: var(--change); color: #fff; }
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  width: 26px; height: 26px; padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent); color: var(--accent-text); border: 2px solid #fff;
+  font-weight: 700; font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.pin:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.pin.resolved { background: var(--ok); color: #fff; }
+.pin.selected { outline: 3px solid var(--text); }
+.pop {
+  position: absolute;
+  pointer-events: auto;
+  width: min(300px, calc(100% - 16px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px;
+  z-index: 5;
+}
+.pop h3 { margin: 0 0 6px; font-size: 13px; }
+.pop textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pop .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; align-items: center; }
+.pop .err { color: var(--danger); font-size: 12px; margin-right: auto; }
+
+.verdict { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.verdict .spacer { flex: 1; }
+.verdict .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.verdict .panel textarea { width: 100%; min-height: 64px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.verdict .panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.verdict .err { color: var(--danger); }
+.verdict .info { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .stage { padding: 6px; }
+  .frame-box.mobile { width: 390px; max-width: 100%; }
+  .status { margin-left: 0; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" hidden></div>
+  <header class="bar" id="toolbar">
+    <span class="chip" id="version-chip"></span>
+    <label id="version-wrap" hidden>Version <select id="version-picker" aria-label="Mock version"></select></label>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-interact" aria-pressed="true">Interact</button>
+      <button type="button" id="mode-comment" aria-pressed="false">Comment</button>
+    </div>
+    <div class="seg" role="group" aria-label="Viewport">
+      <button type="button" id="vp-desktop" aria-pressed="true">Desktop</button>
+      <button type="button" id="vp-mobile" aria-pressed="false">Mobile 390px</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-changes"> Show changes</label>
+    <div class="seg" role="group" aria-label="State" id="state-switch" hidden></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </header>
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+    <main class="stage">
+      <div class="frame-box" id="frame-box">
+        <iframe id="mock-frame" title="Mock under review"></iframe>
+        <div class="overlay" id="overlay">
+          <div id="layer-changes"></div>
+          <div id="layer-hover"></div>
+          <div id="layer-pins"></div>
+          <div id="layer-pop"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <footer class="verdict" id="verdict" hidden></footer>
+</div>
+<script id="quirk-mock-boot" type="application/json">{"mode":"offline","version":4,"latest":4,"versions":[4],"revision":"e981d376959ba672","screens":{"ui_layer":true,"screens":[{"id":"automation","title":"Automation view","purpose":"See every rule and every match (pending, held, queued, active, recent), approve or dismiss, and pause all issue automation.","states":["default","empty","paused"],"skipped_states":[{"state":"loading","reason":"served from the local issue store like the other Issues views, which show no loading state"}],"elements":[{"pin":"sidebar-entry","label":"Automation entry in the Issues sidebar","component":"IssuesViewsSidebar ViewRow"},{"pin":"global-pause","label":"Pause issue automation","component":"Switch"},{"pin":"global-max","label":"Global max active runs","component":"Input"},{"pin":"tabs","label":"Rules / Pending / Held / Queued / Active / Recent tabs","component":"Tabs"},{"pin":"rule-row","label":"Rule row (order, toggle, summary, approval, cap)","component":null},{"pin":"rule-order","label":"Drag handle to reorder rules","component":null},{"pin":"new-rule","label":"New rule","component":"Button"},{"pin":"pending-row","label":"Pending approval row with Approve / Dismiss","component":"IssueRow"},{"pin":"held-row","label":"Held match row (waiting on branch / paused)","component":"IssueRow"},{"pin":"recent-row","label":"Recent outcome row (done, failed, dropped) with reason","component":"IssueRow"},{"pin":"starter-templates","label":"Starter templates in empty state","component":null}]},{"id":"rule-editor","title":"Workflow editor","purpose":"Build a workflow as a canvas of trigger, condition, action, wait, issue-action and notify nodes, or edit the same file as YAML.","states":["visual","action-selected","test","yaml","invalid","also-runs-blocked"],"elements":[{"pin":"rule-name","label":"Workflow name","component":"Input"},{"pin":"editor-tabs","label":"Visual / YAML tabs","component":"Tabs"},{"pin":"also-runs","label":"Also runs (doesn't claim the issue)","component":"Switch"},{"pin":"canvas","label":"Workflow canvas","component":"PipelineCanvas"},{"pin":"trigger-node","label":"Trigger node","component":"PipelineCanvasStageNode"},{"pin":"condition-node","label":"Condition node","component":"PipelineCanvasStageNode"},{"pin":"action-node","label":"Start-work action node","component":"PipelineCanvasStageNode"},{"pin":"wait-node","label":"Wait node with timeout","component":"PipelineCanvasStageNode"},{"pin":"issue-op-node","label":"Issue action node","component":"PipelineCanvasStageNode"},{"pin":"notify-node","label":"Notify node","component":"PipelineCanvasStageNode"},{"pin":"failure-path","label":"On-failure path","component":null},{"pin":"node-palette","label":"Add-node palette","component":null},{"pin":"node-popover","label":"Node inspector","component":"StageEditorPopover"},{"pin":"criteria","label":"Trigger criteria chips","component":"IssuesFilterChip"},{"pin":"location-glob","label":"Location glob","component":"Input"},{"pin":"add-criterion","label":"Add criterion","component":"DropdownMenu"},{"pin":"accept-automation","label":"Accept issues filed by automation","component":"Switch"},{"pin":"match-preview","label":"Matches today + Run on these","component":null},{"pin":"action-picker","label":"Action type","component":"ToggleGroup"},{"pin":"pipeline","label":"Pipeline","component":"Select"},{"pin":"repo-base","label":"Repo and base","component":"Select"},{"pin":"orchestrator","label":"Orchestrator","component":"Select"},{"pin":"approval","label":"Ask first / Start automatically","component":"ToggleGroup"},{"pin":"cap","label":"Max active","component":"Input"},{"pin":"yaml-editor","label":"YAML editor","component":"PipelineYamlEditor"},{"pin":"file-invalid","label":"Invalid file notice with last-valid fallback","component":null},{"pin":"save","label":"Save","component":"Button"},{"pin":"test-workflow","label":"Test workflow (dry run)","component":"Button"},{"pin":"canvas-controls","label":"Zoom and Fit","component":"PipelineCanvas controls"},{"pin":"branch-guard","label":"Built-in unmerged-branch guard on the trigger","component":null},{"pin":"out-yes","label":"Labeled condition output","component":null},{"pin":"out-failed","label":"Failed output","component":null},{"pin":"out-timeout","label":"Timed out output","component":null},{"pin":"insert-node","label":"+ insert node on an edge","component":null},{"pin":"approval-override","label":"Per-action approval override","component":"Select"},{"pin":"test-panel","label":"Dry-run explanation panel","component":null},{"pin":"test-issue","label":"Issue to test against","component":"Select"},{"pin":"also-runs-error","label":"Also-runs workflows can't start work","component":null}]},{"id":"run-on-these","title":"Run on existing matches","purpose":"Explicit backfill: choose which of today's matching issues to start, seeing how many start now versus queue.","states":["default"],"skipped_states":[{"state":"empty","reason":"the action is disabled when nothing matches"}],"elements":[{"pin":"issue-checklist","label":"Matching issues with checkboxes","component":"Checkbox"},{"pin":"cap-summary","label":"Now vs queued summary","component":null},{"pin":"confirm","label":"Start runs","component":"Button"},{"pin":"approval-scope","label":"Exactly what is approved","component":null}]},{"id":"run-detail","title":"Workflow run","purpose":"Follow one workflow run for one issue step by step: what happened, what it waits on, and how to retry or cancel.","states":["waiting","timeline","failed"],"elements":[{"pin":"run-timeline","label":"Step timeline","component":null},{"pin":"wait-step","label":"Current wait with timeout and Skip wait","component":null},{"pin":"retry-step","label":"Retry from this step","component":"Button"},{"pin":"cancel-run","label":"Cancel run","component":"Button"},{"pin":"run-view-tabs","label":"Canvas / Timeline","component":"Tabs"},{"pin":"run-canvas","label":"Run on its pinned canvas","component":"PipelineCanvas"},{"pin":"run-node-detail","label":"Node inputs, outputs, attempts","component":null},{"pin":"skip-wait","label":"Continue without waiting (manual override)","component":"Button"}]},{"id":"issue-banner","title":"Issue automation banner","purpose":"On the issue itself, show what a rule is doing with it and offer the one action that fits.","states":["pending","held-branch","abandoned","queued","active","failed","dropped"],"elements":[{"pin":"banner","label":"Automation banner in the issue side pane","component":null},{"pin":"approve","label":"Approve","component":"Button"},{"pin":"dismiss","label":"Dismiss","component":"Button"},{"pin":"release","label":"Release now","component":"Button"},{"pin":"retry","label":"Retry","component":"Button"},{"pin":"run-link","label":"Open run / workstream / bot item","component":"Button"},{"pin":"activity","label":"Activity entry naming the rule","component":"IssueActivityFeed"},{"pin":"also-running","label":"Collapsible list of also-runs runs","component":"Collapsible"}]},{"id":"mobile-approvals","title":"Mobile: Needs you","purpose":"Approve or dismiss pending rule matches from the paired phone.","states":["default","empty"],"elements":[{"pin":"approval-card","label":"Pending approval card","component":null},{"pin":"m-approve","label":"Approve","component":null},{"pin":"m-dismiss","label":"Dismiss","component":"ConfirmModal"}]}]},"changed":["condition-node","out-yes","out-timeout","yaml-editor","test-panel","run-node-detail","skip-wait","approval-scope","also-running"],"mock_html":"\u003c!doctype html>\n\u003chtml lang=\"en\">\n\u003chead>\n\u003cmeta charset=\"utf-8\">\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\u003ctitle>Issue workflows mock v4\u003c/title>\n\u003cstyle>\n  :root { --bg:#fafafa; --panel:#fff; --line:#e4e4e7; --mute:#71717a; --ink:#18181b; --acc:#14808a; --acc-soft:#ecfafa; --warn:#b45309; --warn-soft:#fffbeb; --bad:#b91c1c; --bad-soft:#fef2f2; --ok:#15803d; --ok-soft:#f0fdf4; }\n  * { box-sizing:border-box; }\n  body { margin:0; font:13px/1.45 -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; color:var(--ink); background:var(--bg); }\n  a { color:var(--acc); text-decoration:none; }\n  .nav { display:flex; gap:12px; flex-wrap:wrap; padding:8px 12px; border-bottom:1px solid var(--line); background:#f4f4f5; font-size:12px; }\n  .nav a.cur { font-weight:600; color:var(--ink); }\n  [data-screen] { display:none; }\n  [data-screen].on { display:block; }\n  .app { display:flex; min-height:560px; }\n  .side { width:200px; border-right:1px solid var(--line); padding:10px 8px; background:var(--panel); flex-shrink:0; }\n  .side .row { display:flex; justify-content:space-between; padding:5px 8px; border-radius:6px; color:var(--ink); }\n  .side .row.cur { background:#f4f4f5; font-weight:600; }\n  .side .row .n { color:var(--mute); }\n  .side .h { color:var(--mute); font-size:11px; text-transform:uppercase; letter-spacing:.04em; padding:10px 8px 4px; }\n  .main { flex:1; padding:14px 18px; min-width:0; }\n  .head { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:12px; }\n  .head h1 { font-size:16px; margin:0; flex:1; }\n  .sw { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }\n  .sw i { width:28px; height:16px; border-radius:9px; background:#d4d4d8; position:relative; }\n  .sw i:after { content:\"\"; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; }\n  .sw.on i { background:var(--acc); } .sw.on i:after { left:14px; }\n  .sw.warn.on i { background:var(--warn); }\n  input, select { font:inherit; border:1px solid var(--line); border-radius:6px; padding:4px 8px; background:#fff; }\n  input.small { width:52px; }\n  .tabs { display:flex; gap:2px; border-bottom:1px solid var(--line); margin-bottom:10px; flex-wrap:wrap; }\n  .tabs button { border:0; background:none; padding:6px 10px; font:inherit; color:var(--mute); cursor:pointer; border-bottom:2px solid transparent; }\n  .tabs button.cur { color:var(--ink); border-bottom-color:var(--ink); font-weight:600; }\n  .tabs .c { background:#f4f4f5; border-radius:8px; padding:0 6px; margin-left:4px; font-size:11px; }\n  .pane { display:none; } .pane.cur { display:block; }\n  .list { border:1px solid var(--line); border-radius:8px; background:var(--panel); }\n  .item { display:flex; align-items:center; gap:10px; padding:9px 12px; border-top:1px solid var(--line); flex-wrap:wrap; }\n  .item:first-child { border-top:0; }\n  .grow { flex:1; min-width:180px; }\n  .id { color:var(--mute); font-variant-numeric:tabular-nums; }\n  .sub { color:var(--mute); font-size:12px; }\n  .badge { display:inline-block; font-size:11px; padding:1px 7px; border-radius:9px; background:#f4f4f5; color:#3f3f46; white-space:nowrap; }\n  .badge.acc { background:var(--acc-soft); color:var(--acc); }\n  .badge.warn { background:var(--warn-soft); color:var(--warn); }\n  .badge.bad { background:var(--bad-soft); color:var(--bad); }\n  .badge.ok { background:var(--ok-soft); color:var(--ok); }\n  .btn { font:inherit; border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 10px; cursor:pointer; color:var(--ink); }\n  .btn.pri { background:var(--ink); color:#fff; border-color:var(--ink); }\n  .btn.ghost { border-color:transparent; color:var(--mute); }\n  .grip { color:#a1a1aa; cursor:grab; user-select:none; }\n  .empty { text-align:center; padding:40px 20px; color:var(--mute); border:1px dashed var(--line); border-radius:8px; background:var(--panel); }\n  .empty b { display:block; color:var(--ink); font-size:14px; margin-bottom:4px; }\n  .notice { padding:8px 12px; border-radius:8px; margin-bottom:10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }\n  .notice.warn { background:var(--warn-soft); color:var(--warn); border:1px solid #fde68a; }\n  .dialog { max-width:640px; margin:18px auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.08); }\n  .dialog .dh { padding:14px 18px; border-bottom:1px solid var(--line); font-weight:600; font-size:14px; }\n  .dialog .db { padding:14px 18px; display:grid; gap:14px; }\n  .dialog .df { padding:12px 18px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:8px; align-items:center; }\n  .field > label { display:block; font-weight:600; margin-bottom:5px; }\n  .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }\n  .chip { border:1px solid var(--line); border-radius:14px; padding:2px 4px 2px 10px; background:#fff; display:inline-flex; gap:4px; align-items:center; }\n  .chip .x { color:#a1a1aa; padding:0 4px; cursor:pointer; }\n  .seg { display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; flex-wrap:wrap; }\n  .seg button { border:0; background:#fff; padding:5px 10px; font:inherit; cursor:pointer; border-left:1px solid var(--line); }\n  .seg button:first-child { border-left:0; }\n  .seg button.cur { background:var(--ink); color:#fff; }\n  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }\n  .preview { border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:#f9fafb; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }\n  .err { color:var(--bad); font-size:12px; margin-top:4px; }\n  .input-err { border-color:var(--bad); }\n  .issue { max-width:560px; margin:18px auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }\n  .issue h2 { margin:2px 0 10px; font-size:16px; }\n  .banner { border-radius:8px; padding:10px 12px; display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap; margin-bottom:12px; border:1px solid; }\n  .banner .t { flex:1; min-width:200px; }\n  .banner.acc { background:var(--acc-soft); border-color:#bfdbfe; }\n  .banner.warn { background:var(--warn-soft); border-color:#fde68a; }\n  .banner.bad { background:var(--bad-soft); border-color:#fecaca; }\n  .banner.mute { background:#f4f4f5; border-color:var(--line); }\n  .banner.ok { background:var(--ok-soft); border-color:#bbf7d0; }\n  .props { display:grid; grid-template-columns:90px 1fr; gap:4px 10px; color:var(--mute); margin-bottom:12px; }\n  .props span:nth-child(even) { color:var(--ink); }\n  .act { border-top:1px solid var(--line); padding-top:10px; font-size:12px; color:var(--mute); display:grid; gap:4px; }\n  .phone { width:360px; max-width:100%; margin:18px auto; border:1px solid var(--line); border-radius:28px; background:#fff; padding:16px 14px 24px; min-height:560px; }\n  .phone h1 { font-size:20px; margin:8px 4px 12px; }\n  .card { border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:10px; }\n  .card .acts { display:flex; gap:8px; margin-top:10px; }\n  .card .acts .btn { flex:1; padding:8px; }\n  .na { display:none; position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:8px 14px; border-radius:8px; font-size:12px; }\n  .na.show { display:block; }\n\n  .wfe { background:var(--panel); min-height:520px; }\n  .wfe-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 14px; border-bottom:1px solid var(--line); }\n  .wfe-body { display:flex; min-height:470px; }\n  .canvas { position:relative; flex:1; overflow:auto; background-color:#fafafa; background-image:radial-gradient(#e4e4e7 1px, transparent 1px); background-size:16px 16px; min-height:470px; min-width:0; }\n  .edges { position:absolute; left:0; top:0; pointer-events:none; }\n  .edges path { stroke:#a1a1aa; stroke-width:1.5; fill:none; }\n  .edges path.fail { stroke:#f87171; stroke-dasharray:4 3; }\n  .edges path.timeout { stroke:#f59e0b; stroke-dasharray:4 3; }\n  .node { position:absolute; width:140px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 9px; box-shadow:0 1px 2px rgba(0,0,0,.05); cursor:pointer; }\n  .node small { display:block; color:var(--mute); font-size:10px; text-transform:uppercase; letter-spacing:.03em; }\n  .node b { display:block; font-size:12px; } .node span { display:block; font-size:11px; color:var(--mute); }\n  .node.sel { box-shadow:0 0 0 2px var(--acc); }\n  .palette { position:absolute; left:10px; bottom:10px; display:flex; gap:6px; flex-wrap:wrap; max-width:520px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:11px; }\n  .palette span { border:1px dashed var(--line); border-radius:6px; padding:1px 6px; cursor:grab; }\n  .inspector { width:280px; border-left:1px solid var(--line); padding:12px 14px; display:grid; gap:10px; align-content:start; background:#fff; flex-shrink:0; }\n  .yaml { margin:0; padding:14px 18px; font:12px/1.55 ui-monospace, Menlo, monospace; background:#fff; white-space:pre-wrap; }\n  .timeline { display:grid; gap:0; border-left:2px solid var(--line); margin-left:6px; }\n  .tl { position:relative; padding:7px 0 7px 16px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }\n  .tl:before { content:\"\"; position:absolute; left:-7px; top:12px; width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid #d4d4d8; }\n  .tl.ok:before { background:var(--ok); border-color:var(--ok); } .tl.bad:before { background:var(--bad); border-color:var(--bad); }\n  .tl.cur:before { background:var(--warn); border-color:var(--warn); } .tl.todo { color:var(--mute); }\n  @media (max-width: 600px) { .wfe-body { flex-direction:column; } .inspector { width:auto; border-left:0; border-top:1px solid var(--line); } }\n\n  .node .ic { display:inline-block; width:14px; text-transform:none; }\n  .outs { display:flex; gap:4px; margin-top:4px; } .outs em { font-style:normal; font-size:10px; border:1px solid var(--line); border-radius:8px; padding:0 6px; color:var(--ink); }\n  .outs em.n { color:var(--mute); } .outs em.f { color:var(--bad); border-color:#fecaca; } .outs em.t { color:var(--warn); border-color:#fde68a; }\n  .guard { margin-top:4px; font-size:10px !important; color:var(--ink) !important; background:#f4f4f5; border-radius:6px; padding:1px 5px; }\n  .end { position:absolute; font-size:10px; color:var(--mute); border:1px solid var(--line); border-radius:10px; padding:1px 8px; background:#fff; }\n  .plus { position:absolute; width:22px; height:22px; border-radius:50%; border:1px dashed var(--acc); background:#fff; color:var(--acc); cursor:pointer; font-size:14px; line-height:18px; padding:0; }\n  .zoom { position:absolute; right:10px; top:10px; display:flex; gap:4px; z-index:2; }\n  .edges path.no { stroke:#a1a1aa; stroke-dasharray:2 3; } .edges path.hot, .edges path.done { stroke:var(--acc); stroke-width:2.5; }\n  .canvas.dim .node:not(.on) { opacity:.35; } .node.on { box-shadow:0 0 0 2px var(--acc); }\n  .node.bad { box-shadow:0 0 0 2px var(--bad); }\n  .node.st-done small { color:var(--ok); } .node.st-active { box-shadow:0 0 0 2px var(--warn); } .node.st-fail { box-shadow:0 0 0 2px var(--bad); } .node.st-fail small { color:var(--bad); }\n  .node.st-todo { opacity:.6; } .node.st-skip { opacity:.3; border-style:dashed; }\n  .explain { margin:0; padding-left:1.2em; display:grid; gap:6px; font-size:12px; }\n  .templates { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; margin-top:14px; text-align:left; }\n  .templates a { border:1px solid var(--line); border-radius:8px; padding:10px; background:#fff; color:var(--ink); }\n  .also { margin:-4px 0 12px; font-size:12px; } .also summary { cursor:pointer; color:var(--mute); }\n  @media (max-width: 600px) { .side { display:none; } .grid2 { grid-template-columns:1fr; } .main { padding:10px; } }\n\u003c/style>\n\u003c/head>\n\u003cbody>\n\u003cnav class=\"nav\">\n  \u003ca href=\"#/automation\">Automation view\u003c/a>\n  \u003ca href=\"#/rule-editor\">Workflow editor\u003c/a>\n  \u003ca href=\"#/run-detail\">Workflow run\u003c/a>\n  \u003ca href=\"#/run-on-these\">Run on existing matches\u003c/a>\n  \u003ca href=\"#/issue-banner\">Issue banner\u003c/a>\n  \u003ca href=\"#/mobile-approvals\">Mobile: Needs you\u003c/a>\n\u003c/nav>\n\n\u003c!-- ===== Automation view ===== -->\n\u003csection data-screen=\"automation\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"app\">\n      \u003caside class=\"side\">\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Triage\u003c/span>\u003cspan class=\"n\">3\u003c/span>\u003c/a>\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Active\u003c/span>\u003cspan class=\"n\">14\u003c/span>\u003c/a>\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Backlog\u003c/span>\u003cspan class=\"n\">37\u003c/span>\u003c/a>\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Agents working\u003c/span>\u003cspan class=\"n\">5\u003c/span>\u003c/a>\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>All issues\u003c/span>\u003c/a>\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Decisions\u003c/span>\u003c/a>\n        \u003ca class=\"row cur\" data-pin=\"sidebar-entry\" href=\"#/automation\">\u003cspan>Automation\u003c/span>\u003cspan class=\"badge acc\">2\u003c/span>\u003c/a>\n        \u003cdiv class=\"h\">Saved views\u003c/div>\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Main-process bugs\u003c/span>\u003cspan class=\"n\">6\u003c/span>\u003c/a>\n      \u003c/aside>\n      \u003cmain class=\"main\">\n        \u003cdiv class=\"head\">\n          \u003ch1>Automation \u003cspan class=\"sub\">· QRK\u003c/span>\u003c/h1>\n          \u003cspan class=\"sw\" data-pin=\"global-pause\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>Pause issue automation\u003c/span>\n          \u003cspan data-pin=\"global-max\">Max active runs, all projects \u003cinput class=\"small\" value=\"4\"> \u003cspan class=\"sub\">3 active\u003c/span>\u003c/span>\n        \u003c/div>\n        \u003cdiv class=\"tabs\" data-pin=\"tabs\" data-tabs>\n          \u003cbutton class=\"cur\" data-tab=\"workflows\">Workflows\u003cspan class=\"c\">3\u003c/span>\u003c/button>\n          \u003cbutton data-tab=\"pending\">Pending\u003cspan class=\"c\">2\u003c/span>\u003c/button>\n          \u003cbutton data-tab=\"held\">Held\u003cspan class=\"c\">2\u003c/span>\u003c/button>\n          \u003cbutton data-tab=\"queued\">Queued\u003cspan class=\"c\">1\u003c/span>\u003c/button>\n          \u003cbutton data-tab=\"active\">Active\u003cspan class=\"c\">3\u003c/span>\u003c/button>\n          \u003cbutton data-tab=\"recent\">Recent\u003c/button>\n        \u003c/div>\n\n        \u003cdiv class=\"pane cur\" data-pane=\"workflows\">\n          \u003cdiv class=\"head\" style=\"margin-bottom:8px\">\u003cspan class=\"sub grow\">Workflows run top to bottom. The first matching workflow claims the issue; ones marked \"also runs\" run alongside.\u003c/span>\u003ca class=\"btn pri\" data-pin=\"new-rule\" href=\"#/rule-editor\">New workflow\u003c/a>\u003c/div>\n          \u003cdiv class=\"list\">\n            \u003cdiv class=\"item\" data-pin=\"rule-row\">\n              \u003cspan class=\"grip\" data-pin=\"rule-order\" title=\"Drag to reorder\">⋮⋮\u003c/span>\n              \u003cspan class=\"sw on\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>\u003c/span>\n              \u003cdiv class=\"grow\">\u003ca href=\"#/rule-editor\">\u003cb>Hot bugs → bug-fix → test follow-up\u003c/b>\u003c/a>\u003cdiv class=\"sub\">bug · high or urgent · src/main/** → Worktree run (bug-fix) → wait for PR merge → file test_gap · 6 nodes\u003c/div>\u003c/div>\n              \u003cspan class=\"badge\">Starts automatically\u003c/span>\u003cspan class=\"badge\">2 of 2 active\u003c/span>\n            \u003c/div>\n            \u003cdiv class=\"item\">\n              \u003cspan class=\"grip\">⋮⋮\u003c/span>\n              \u003cspan class=\"sw on\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>\u003c/span>\n              \u003cdiv class=\"grow\">\u003ca href=\"#/rule-editor\">\u003cb>Test gaps → Test gaps workstream\u003c/b>\u003c/a>\u003cdiv class=\"sub\">test_gap · status todo → Feed workstream \"Test gaps\"\u003c/div>\u003c/div>\n              \u003cspan class=\"badge acc\">Asks first\u003c/span>\u003cspan class=\"badge\">no cap\u003c/span>\n            \u003c/div>\n            \u003cdiv class=\"item\">\n              \u003cspan class=\"grip\">⋮⋮\u003c/span>\n              \u003cspan class=\"sw on\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>\u003c/span>\n              \u003cdiv class=\"grow\">\u003ca href=\"#/rule-editor\">\u003cb>Stale ideas → Scout bot\u003c/b>\u003c/a>\u003cdiv class=\"sub\">idea · untouched for 14 days → Hand to bot \"Scout\"\u003c/div>\u003c/div>\n              \u003cspan class=\"badge acc\">Asks first\u003c/span>\u003cspan class=\"badge\">1 of 3 active\u003c/span>\n            \u003c/div>\n            \u003cdiv class=\"item\">\n              \u003cspan class=\"grip\">⋮⋮\u003c/span>\n              \u003cspan class=\"sw\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>\u003c/span>\n              \u003cdiv class=\"grow\">\u003cb style=\"color:var(--mute)\">Tasks → feature\u003c/b>\u003cdiv class=\"sub\">task · label auto → New workstream, default pipeline for kind\u003c/div>\u003c/div>\n              \u003cspan class=\"badge bad\">Paused after 3 failures\u003c/span>\n            \u003c/div>\n          \u003c/div>\n        \u003c/div>\n\n        \u003cdiv class=\"pane\" data-pane=\"pending\">\n          \u003cdiv class=\"list\">\n            \u003cdiv class=\"item\" data-pin=\"pending-row\">\n              \u003cdiv class=\"grow\">\u003ca href=\"#/issue-banner\">\u003cspan class=\"id\">QRK-214\u003c/span> Terminal dock loses focus after split\u003c/a> \u003cdiv class=\"sub\">\u003ca href=\"#/run-detail\">Workflow \"Test gaps\"\u003c/a> · matched 12 min ago · \u003cb>Feed workstream \"Test gaps\"\u003c/b> (3 workers max)\u003c/div>\u003c/div>\n              \u003cbutton class=\"btn pri\">Approve\u003c/button>\u003cbutton class=\"btn\">Dismiss\u003c/button>\n            \u003c/div>\n            \u003cdiv class=\"item\">\n              \u003cdiv class=\"grow\">\u003ca href=\"#/issue-banner\">\u003cspan class=\"id\">QRK-198\u003c/span> Explore a quick-switch palette for workstreams\u003c/a> \u003cdiv class=\"sub\">\u003ca href=\"#/run-detail\">Workflow \"Stale ideas\"\u003c/a> · untouched 15 days · \u003cb>Hand to bot Scout\u003c/b> · Sonnet\u003c/div>\u003c/div>\n              \u003cbutton class=\"btn pri\">Approve\u003c/button>\u003cbutton class=\"btn\">Dismiss\u003c/button>\n            \u003c/div>\n          \u003c/div>\n        \u003c/div>\n\n        \u003cdiv class=\"pane\" data-pane=\"held\">\n          \u003cdiv class=\"list\">\n            \u003cdiv class=\"item\" data-pin=\"held-row\">\n              \u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-221\u003c/span> Composer drops IME text on remount \u003cdiv class=\"sub\">Workflow \"Hot bugs → bug-fix\" · waiting for branch \u003cb>zpyoung/composer-ime\u003c/b> to merge (PR #951 open)\u003c/div>\u003c/div>\n              \u003cspan class=\"badge warn\">Waiting on merge\u003c/span>\u003cbutton class=\"btn\">Release now\u003c/button>\u003cbutton class=\"btn ghost\">Dismiss\u003c/button>\n            \u003c/div>\n            \u003cdiv class=\"item\">\n              \u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-207\u003c/span> Stale lock file after crash in quirkyd \u003cdiv class=\"sub\">Workflow \"Hot bugs → bug-fix\" · branch \u003cb>zpyoung/quirkyd-locks\u003c/b> was closed without merging\u003c/div>\u003c/div>\n              \u003cspan class=\"badge bad\">Branch abandoned\u003c/span>\u003cbutton class=\"btn\">Run against base\u003c/button>\u003cbutton class=\"btn ghost\">Dismiss\u003c/button>\n            \u003c/div>\n          \u003c/div>\n        \u003c/div>\n\n        \u003cdiv class=\"pane\" data-pane=\"queued\">\n          \u003cdiv class=\"list\">\n            \u003cdiv class=\"item\">\n              \u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-226\u003c/span> Worktree create races setup hook \u003cdiv class=\"sub\">Workflow \"Hot bugs → bug-fix\" · 1st in line · workflow cap 2 of 2 in use\u003c/div>\u003c/div>\n              \u003cspan class=\"badge\">Queued\u003c/span>\u003cbutton class=\"btn ghost\">Remove\u003c/button>\n            \u003c/div>\n          \u003c/div>\n        \u003c/div>\n\n        \u003cdiv class=\"pane\" data-pane=\"active\">\n          \u003cdiv class=\"list\">\n            \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-219\u003c/span> Folder workspace rename loses issues \u003cdiv class=\"sub\">Hot bugs → bug-fix · stage \u003cb>fix\u003c/b> (round 2 of 3) · 41 min\u003c/div>\u003c/div>\u003ca class=\"btn\" href=\"#/run-detail\">Open run\u003c/a>\u003c/div>\n            \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-220\u003c/span> PR linker misses squash merges \u003cdiv class=\"sub\">Hot bugs → bug-fix · stage \u003cb>review\u003c/b> · needs a decision\u003c/div>\u003c/div>\u003cspan class=\"badge warn\">Needs you\u003c/span>\u003ca class=\"btn\" href=\"#/issue-banner\">Open run\u003c/a>\u003c/div>\n            \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-201\u003c/span> Idea: brain chat summarises the day \u003cdiv class=\"sub\">Stale ideas → Scout bot · bot item 12 · working\u003c/div>\u003c/div>\u003ca class=\"btn\" href=\"#/issue-banner\">Open item\u003c/a>\u003c/div>\n          \u003c/div>\n        \u003c/div>\n\n        \u003cdiv class=\"pane\" data-pane=\"recent\">\n          \u003cdiv class=\"list\">\n            \u003cdiv class=\"item\" data-pin=\"recent-row\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-188\u003c/span> Ask wait drops answers over 100 KB \u003cdiv class=\"sub\">Hot bugs → bug-fix · draft PR #948 opened · 2 h ago\u003c/div>\u003c/div>\u003cspan class=\"badge ok\">Done\u003c/span>\u003c/div>\n            \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003ca href=\"#/run-detail\">\u003cspan class=\"id\">QRK-215\u003c/span> Settings search ignores aliases\u003c/a> \u003cdiv class=\"sub\">Tasks → feature · worktree create failed: repo \"quirky-docs\" not available on this host · 3 h ago\u003c/div>\u003c/div>\u003cspan class=\"badge bad\">Failed\u003c/span>\u003ca class=\"btn\" href=\"#/issue-banner\">Retry\u003c/a>\u003c/div>\n            \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-209\u003c/span> Board drag flickers on Safari \u003cdiv class=\"sub\">Hot bugs → bug-fix · dropped at launch: issue was canceled while queued · 5 h ago\u003c/div>\u003c/div>\u003cspan class=\"badge\">Dropped\u003c/span>\u003c/div>\n            \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-230\u003c/span> Missing test for PR merge closing issues \u003cdiv class=\"sub\">Filed inside an automated run, so workflows don't apply · 6 h ago\u003c/div>\u003c/div>\u003cspan class=\"badge\">Skipped\u003c/span>\u003c/div>\n          \u003c/div>\n        \u003c/div>\n      \u003c/main>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"empty\">\n    \u003cdiv class=\"app\">\n      \u003caside class=\"side\">\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Triage\u003c/span>\u003cspan class=\"n\">3\u003c/span>\u003c/a>\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>All issues\u003c/span>\u003c/a>\n        \u003ca class=\"row cur\" href=\"#/automation\">\u003cspan>Automation\u003c/span>\u003c/a>\n      \u003c/aside>\n      \u003cmain class=\"main\">\n        \u003cdiv class=\"head\">\u003ch1>Automation \u003cspan class=\"sub\">· QRK\u003c/span>\u003c/h1>\u003c/div>\n        \u003cdiv class=\"empty\">\n          \u003cb>No workflows yet\u003c/b>\n          A workflow runs when an issue starts matching its trigger. It can start work when an issue starts matching it: a worktree run, a workstream, add a todo to a workstream, hand off to a bot, then wait, comment, file follow-ups and notify you. Start-work steps ask you first unless you change them.\n          \u003cdiv class=\"templates\" data-pin=\"starter-templates\">\u003ca href=\"#/rule-editor\">\u003cb>Fix a bug\u003c/b>\u003cdiv class=\"sub\">bug + high priority → bug-fix pipeline in a worktree\u003c/div>\u003c/a>\u003ca href=\"#/rule-editor\">\u003cb>Route to a workstream\u003c/b>\u003cdiv class=\"sub\">test_gap → todo in a workstream you pick\u003c/div>\u003c/a>\u003ca href=\"#/rule-editor\">\u003cb>Follow up after merge\u003c/b>\u003cdiv class=\"sub\">wait for the PR to merge → file a test_gap\u003c/div>\u003c/a>\u003c/div>\u003cdiv style=\"margin-top:12px\">\u003ca class=\"btn\" href=\"#/rule-editor\">Start from scratch\u003c/a>\u003c/div>\n        \u003c/div>\n      \u003c/main>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"paused\">\n    \u003cdiv class=\"app\">\n      \u003caside class=\"side\">\n        \u003ca class=\"row\" href=\"#/issue-banner\">\u003cspan>Triage\u003c/span>\u003cspan class=\"n\">3\u003c/span>\u003c/a>\n        \u003ca class=\"row cur\" href=\"#/automation\">\u003cspan>Automation\u003c/span>\u003cspan class=\"badge warn\">Paused\u003c/span>\u003c/a>\n      \u003c/aside>\n      \u003cmain class=\"main\">\n        \u003cdiv class=\"head\">\n          \u003ch1>Automation \u003cspan class=\"sub\">· QRK\u003c/span>\u003c/h1>\n          \u003cspan class=\"sw warn on\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>Pause issue automation\u003c/span>\n        \u003c/div>\n        \u003cdiv class=\"notice warn\">Issue automation is paused. 3 runs already active keep going. 4 new matches are held until you resume. \u003cspan class=\"grow\">\u003c/span>\u003cbutton class=\"btn\">Resume and start held matches\u003c/button>\u003cbutton class=\"btn\">Resume and dismiss them\u003c/button>\u003c/div>\n        \u003cdiv class=\"tabs\">\u003cbutton>Workflows\u003cspan class=\"c\">3\u003c/span>\u003c/button>\u003cbutton class=\"cur\">Held\u003cspan class=\"c\">4\u003c/span>\u003c/button>\u003cbutton>Active\u003cspan class=\"c\">3\u003c/span>\u003c/button>\u003c/div>\n        \u003cdiv class=\"list\">\n          \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-231\u003c/span> Avatar chat loses scroll on resize \u003cdiv class=\"sub\">Hot bugs → bug-fix · held: automation paused\u003c/div>\u003c/div>\u003cspan class=\"badge warn\">Paused\u003c/span>\u003c/div>\n          \u003cdiv class=\"item\">\u003cdiv class=\"grow\">\u003cspan class=\"id\">QRK-232\u003c/span> Mobile pairing QR expires too fast \u003cdiv class=\"sub\">Hot bugs → bug-fix · held: automation paused\u003c/div>\u003c/div>\u003cspan class=\"badge warn\">Paused\u003c/span>\u003c/div>\n        \u003c/div>\n      \u003c/main>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===== Workflow editor ===== -->\n\u003csection data-screen=\"rule-editor\">\n  \u003cdiv data-state=\"visual\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\n        \u003cinput data-pin=\"rule-name\" value=\"Hot bugs → fix → test follow-up\" style=\"width:260px;font-weight:600\">\n        \u003cspan class=\"badge\">rev 4 · workflows/QRK/hot-bugs.yaml\u003c/span>\n        \u003cspan class=\"grow\">\u003c/span>\n        \u003cdiv class=\"tabs\" style=\"margin:0;border:0\" data-pin=\"editor-tabs\">\u003cbutton class=\"cur\">Visual\u003c/button>\u003cbutton title=\"See the yaml state\">YAML\u003c/button>\u003c/div>\n        \u003cspan class=\"sw\" data-pin=\"also-runs\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>Also runs\u003c/span>\n        \u003ca class=\"btn\" data-pin=\"test-workflow\" href=\"#/rule-editor\" onclick=\"return false\" title=\"See the test state\">Test workflow…\u003c/a>\n        \u003ca class=\"btn\" href=\"#/automation\">Cancel\u003c/a>\u003ca class=\"btn pri\" data-pin=\"save\" href=\"#/automation\">Save\u003c/a>\n      \u003c/div>\n      \u003cdiv class=\"wfe-body\">\n        \u003cdiv class=\"canvas\" data-pin=\"canvas\">\n          \u003cdiv class=\"zoom\" data-pin=\"canvas-controls\">\u003cbutton class=\"btn\">−\u003c/button>\u003cbutton class=\"btn\">+\u003c/button>\u003cbutton class=\"btn\">Fit\u003c/button>\u003c/div>\n          \u003csvg class=\"edges\" viewBox=\"0 0 820 470\" width=\"820\" height=\"470\">\n            \u003cpath d=\"M160 82 H200\"/>\n            \u003cpath d=\"M340 70 H390\"/>\u003cpath d=\"M340 100 V200 H390\" class=\"no\"/>\n            \u003cpath d=\"M530 70 H580\"/>\u003cpath d=\"M530 100 V300 H390 V330\" class=\"fail\"/>\n            \u003cpath d=\"M720 70 H760 V150 H720\"/>\n            \u003cpath d=\"M650 178 V230\"/>\u003cpath d=\"M720 180 H790 V390 H720\" class=\"timeout\"/>\n            \u003cpath d=\"M650 278 V300\"/>\n            \u003cpath d=\"M460 358 V390\"/>\n          \u003c/svg>\n          \u003cdiv class=\"node sel\" style=\"left:10px;top:44px\" data-pin=\"trigger-node\">\u003csmall>\u003cspan class=\"ic\">⚡\u003c/span>Trigger\u003c/small>\u003cb>Issue starts matching\u003c/b>\u003cspan>bug · high or urgent · src/main/**\u003c/span>\u003cspan class=\"guard\" data-pin=\"branch-guard\">🔒 Waits for unmerged branches\u003c/span>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:200px;top:52px\" data-pin=\"condition-node\">\u003csmall>\u003cspan class=\"ic\">◇\u003c/span>Condition\u003c/small>\u003cb>Labelled needs-design?\u003c/b>\u003cdiv class=\"outs\">\u003cem class=\"n\" data-pin=\"out-yes\">No\u003c/em>\u003cem>Yes\u003c/em>\u003c/div>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:390px;top:44px\" data-pin=\"action-node\">\u003csmall>\u003cspan class=\"ic\">▶\u003c/span>Worktree run\u003c/small>\u003cb>bug-fix · quirky/main\u003c/b>\u003cspan>workflow default: ask first\u003c/span>\u003cdiv class=\"outs\">\u003cem>Done\u003c/em>\u003cem class=\"f\" data-pin=\"out-failed\">Failed\u003c/em>\u003c/div>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:580px;top:44px\">\u003csmall>\u003cspan class=\"ic\">✎\u003c/span>Issue action\u003c/small>\u003cb>Comment\u003c/b>\u003cspan>\"Draft PR {{run.pr}} is up\"\u003c/span>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:580px;top:130px\" data-pin=\"wait-node\">\u003csmall>\u003cspan class=\"ic\">⏳\u003c/span>Wait · 14 d\u003c/small>\u003cb>PR merges\u003c/b>\u003cdiv class=\"outs\">\u003cem>Merged\u003c/em>\u003cem class=\"t\" data-pin=\"out-timeout\">Not met\u003c/em>\u003c/div>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:580px;top:230px\" data-pin=\"issue-op-node\">\u003csmall>\u003cspan class=\"ic\">✎\u003c/span>Issue action\u003c/small>\u003cb>File test_gap\u003c/b>\u003cspan>\"Regression test for {{issue.id}}\"\u003c/span>\u003c/div>\n          \u003cdiv class=\"end\" style=\"left:625px;top:300px\">End\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:390px;top:180px\">\u003csmall>\u003cspan class=\"ic\">✎\u003c/span>Issue action\u003c/small>\u003cb>Comment\u003c/b>\u003cspan>\"Needs design before auto-fix\"\u003c/span>\u003c/div>\n          \u003cdiv class=\"end\" style=\"left:530px;top:190px\">End\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:390px;top:330px\" data-pin=\"failure-path\">\u003csmall>\u003cspan class=\"ic\">✎\u003c/span>On failure\u003c/small>\u003cb>Comment reason\u003c/b>\u003cspan>{{step.error}}\u003c/span>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:390px;top:390px\" data-pin=\"notify-node\">\u003csmall>\u003cspan class=\"ic\">🔔\u003c/span>Notify\u003c/small>\u003cb>Tell me\u003c/b>\u003cspan>desktop + mobile\u003c/span>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:580px;top:370px\">\u003csmall>\u003cspan class=\"ic\">🔔\u003c/span>Notify\u003c/small>\u003cb>PR never merged\u003c/b>\u003cspan>desktop\u003c/span>\u003c/div>\n          \u003cbutton class=\"plus\" style=\"left:680px;top:300px\" data-pin=\"insert-node\" title=\"Insert a node here\">+\u003c/button>\n          \u003cdiv class=\"palette\" data-pin=\"node-palette\">\u003cb>Drag in\u003c/b>\u003cspan>◇ Condition\u003c/span>\u003cspan>▶ Worktree run\u003c/span>\u003cspan>▶ New workstream\u003c/span>\u003cspan>▶ Feed workstream\u003c/span>\u003cspan>▶ Hand to bot\u003c/span>\u003cspan>⏳ Wait\u003c/span>\u003cspan>✎ Issue action\u003c/span>\u003cspan>🔔 Notify\u003c/span>\u003c/div>\n        \u003c/div>\n        \u003caside class=\"inspector\" data-pin=\"node-popover\">\n          \u003cdiv class=\"sub\">⚡ Trigger\u003c/div>\n          \u003cb>Issue starts matching\u003c/b>\n          \u003cdiv class=\"field\">\u003clabel>Project\u003c/label>\u003cspan>QRK (quirky)\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Criteria\u003c/label>\n            \u003cdiv class=\"chips\" data-pin=\"criteria\">\n              \u003cspan class=\"chip\">Kind is \u003cb>bug\u003c/b>\u003cspan class=\"x\">×\u003c/span>\u003c/span>\n              \u003cspan class=\"chip\">Priority is \u003cb>high or urgent\u003c/b>\u003cspan class=\"x\">×\u003c/span>\u003c/span>\n              \u003cspan class=\"chip\" data-pin=\"location-glob\">Location \u003cb>src/main/**\u003c/b>\u003cspan class=\"x\">×\u003c/span>\u003c/span>\n              \u003cselect data-pin=\"add-criterion\">\u003coption>+ Add\u003c/option>\u003coption>Status\u003c/option>\u003coption>Labels\u003c/option>\u003coption>Filed by\u003c/option>\u003coption>Untouched for N days\u003c/option>\u003coption>In status for N days\u003c/option>\u003c/select>\n            \u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Built-in guard\u003c/label>\u003cspan class=\"sub\">Issues an agent filed from an unmerged branch wait until that branch merges. Always on.\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Issues filed by automation\u003c/label>\u003cspan class=\"sw\" data-pin=\"accept-automation\" onclick=\"this.classList.toggle('on')\">\u003ci>\u003c/i>Accept (chain depth ≤ 3)\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Start work\u003c/label>\u003cdiv class=\"seg\" data-pin=\"approval\">\u003cbutton class=\"cur\">Ask first\u003c/button>\u003cbutton>Start automatically\u003c/button>\u003c/div>\u003cspan class=\"sub\">Workflow default. A start-work step can override it.\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Max active work\u003c/label>\u003cinput class=\"small\" data-pin=\"cap\" value=\"2\"> \u003cspan class=\"sub\">waits don't count · global max 4\u003c/span>\u003c/div>\n          \u003cdiv class=\"preview\" data-pin=\"match-preview\">\u003cspan class=\"grow\">\u003cb>4 issues match today.\u003c/b> They won't start unless you ask.\u003c/span>\u003ca class=\"btn\" href=\"#/run-on-these\">Run on these…\u003c/a>\u003c/div>\n        \u003c/aside>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"action-selected\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\u003cinput value=\"Hot bugs → fix → test follow-up\" style=\"width:260px;font-weight:600\">\u003cspan class=\"grow\">\u003c/span>\u003ca class=\"btn\" href=\"#/automation\">Cancel\u003c/a>\u003ca class=\"btn pri\" href=\"#/automation\">Save\u003c/a>\u003c/div>\n      \u003cdiv class=\"wfe-body\">\n        \u003cdiv class=\"canvas\">\u003cdiv class=\"node sel\" style=\"left:30px;top:40px\">\u003csmall>\u003cspan class=\"ic\">▶\u003c/span>Worktree run\u003c/small>\u003cb>bug-fix · quirky/main\u003c/b>\u003cdiv class=\"outs\">\u003cem>Done\u003c/em>\u003cem class=\"f\">Failed\u003c/em>\u003c/div>\u003c/div>\u003cdiv class=\"sub\" style=\"position:absolute;left:30px;top:130px\">The rest of the canvas is as in the Visual state\u003c/div>\u003c/div>\n        \u003caside class=\"inspector\">\n          \u003cdiv class=\"sub\">▶ Start work\u003c/div>\u003cb>Worktree run\u003c/b>\n          \u003cdiv class=\"seg\" data-pin=\"action-picker\">\u003cbutton class=\"cur\">Worktree run\u003c/button>\u003cbutton>New workstream\u003c/button>\u003cbutton>Feed workstream\u003c/button>\u003cbutton>Hand to bot\u003c/button>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Pipeline\u003c/label>\u003cselect data-pin=\"pipeline\">\u003coption>bug-fix\u003c/option>\u003coption>feature\u003c/option>\u003coption>Default for the issue's kind\u003c/option>\u003c/select>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Repo and base\u003c/label>\u003cselect data-pin=\"repo-base\">\u003coption>quirky · main\u003c/option>\u003c/select>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Orchestrator\u003c/label>\u003cselect data-pin=\"orchestrator\">\u003coption>Project default (Claude · Opus)\u003c/option>\u003c/select>\u003cdiv class=\"sub\">Stage agents come from the pipeline's cast.\u003c/div>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Approval\u003c/label>\u003cselect data-pin=\"approval-override\">\u003coption>Use workflow default (ask first)\u003c/option>\u003coption>Start automatically\u003c/option>\u003coption>Ask first\u003c/option>\u003c/select>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Outputs\u003c/label>\u003cspan class=\"sub\">\u003cb>Done\u003c/b> when the run ends with its pipeline's last stage passed. \u003cb>Failed\u003c/b> when it can't start or ends failed.\u003c/span>\u003c/div>\n        \u003c/aside>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"test\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\u003cinput value=\"Hot bugs → fix → test follow-up\" style=\"width:260px;font-weight:600\">\u003cspan class=\"badge acc\">Test mode · nothing is started\u003c/span>\u003cspan class=\"grow\">\u003c/span>\u003ca class=\"btn\" href=\"#/rule-editor\">Exit test\u003c/a>\u003c/div>\n      \u003cdiv class=\"wfe-body\">\n        \u003cdiv class=\"canvas dim\">\n          \u003csvg class=\"edges\" viewBox=\"0 0 820 470\" width=\"820\" height=\"470\">\u003cpath d=\"M160 82 H200\" class=\"hot\"/>\u003cpath d=\"M340 70 H390\" class=\"hot\"/>\u003cpath d=\"M530 70 H580\" class=\"hot\"/>\u003cpath d=\"M720 70 H760 V150 H720\" class=\"hot\"/>\u003cpath d=\"M650 178 V230\" class=\"hot\"/>\u003cpath d=\"M650 278 V300\" class=\"hot\"/>\u003cpath d=\"M340 100 V200 H390\" class=\"no\"/>\u003cpath d=\"M530 100 V300 H390 V330\" class=\"fail\"/>\u003c/svg>\n          \u003cdiv class=\"node on\" style=\"left:10px;top:44px\">\u003csmall>\u003cspan class=\"ic\">⚡\u003c/span>Trigger\u003c/small>\u003cb>Matches\u003c/b>\u003cspan>bug ✓ · urgent ✓ · src/main/quirkyd/locks.ts ✓ · no needs-design label\u003c/span>\u003c/div>\n          \u003cdiv class=\"node on\" style=\"left:200px;top:52px\">\u003csmall>\u003cspan class=\"ic\">◇\u003c/span>Condition\u003c/small>\u003cb>Labelled needs-design? → No\u003c/b>\u003c/div>\n          \u003cdiv class=\"node on\" style=\"left:390px;top:44px\">\u003csmall>\u003cspan class=\"ic\">▶\u003c/span>Worktree run\u003c/small>\u003cb>Would ask first\u003c/b>\u003cspan>assumes Done\u003c/span>\u003c/div>\n          \u003cdiv class=\"node on\" style=\"left:580px;top:44px\">\u003csmall>\u003cspan class=\"ic\">✎\u003c/span>Comment\u003c/small>\u003cb>Would post\u003c/b>\u003c/div>\n          \u003cdiv class=\"node on\" style=\"left:580px;top:130px\">\u003csmall>\u003cspan class=\"ic\">⏳\u003c/span>Wait\u003c/small>\u003cb>assumes Merged\u003c/b>\u003c/div>\n          \u003cdiv class=\"node on\" style=\"left:580px;top:230px\">\u003csmall>\u003cspan class=\"ic\">✎\u003c/span>File test_gap\u003c/small>\u003cb>Would file\u003c/b>\u003cspan>\"Regression test for QRK-229\"\u003c/span>\u003c/div>\n          \u003cdiv class=\"end\" style=\"left:625px;top:300px\">End\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:390px;top:180px\">\u003csmall>Comment\u003c/small>\u003cb>not taken\u003c/b>\u003c/div>\n          \u003cdiv class=\"node\" style=\"left:390px;top:330px\">\u003csmall>On failure\u003c/small>\u003cb>not taken\u003c/b>\u003c/div>\n        \u003c/div>\n        \u003caside class=\"inspector\" data-pin=\"test-panel\">\n          \u003cdiv class=\"field\">\u003clabel>Test against\u003c/label>\u003cselect data-pin=\"test-issue\">\u003coption>QRK-229 quirkyd leaks a watcher per reconnect\u003c/option>\u003coption>QRK-221 Composer drops IME text on remount\u003c/option>\u003c/select>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Assume outcomes\u003c/label>\u003cspan class=\"sub\">Worktree run: \u003cselect>\u003coption>Done\u003c/option>\u003coption>Failed\u003c/option>\u003c/select> · Wait: \u003cselect>\u003coption>Merged\u003c/option>\u003coption>Not met\u003c/option>\u003c/select>\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>What would happen\u003c/label>\n            \u003col class=\"explain\">\n              \u003cli>\u003cb>This workflow wins.\u003c/b> It's first of 3 that match. \"Notify on urgent\" also runs alongside.\u003c/li>\n              \u003cli>The guard passes: the issue was filed on main.\u003c/li>\n              \u003cli>It asks first (workflow default). The card would read: \u003ci>Worktree run · bug-fix · quirky/main · Claude Opus orchestrator\u003c/i>.\u003c/li>\n              \u003cli>Cap: 2 of 2 active, so it would queue 1st in line.\u003c/li>\n              \u003cli>After Done, it comments, waits up to 14 days for the merge, then files a test_gap.\u003c/li>\n            \u003c/ol>\n          \u003c/div>\n        \u003c/aside>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"yaml\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\u003cinput value=\"Hot bugs → fix → test follow-up\" style=\"width:260px;font-weight:600\">\u003cspan class=\"badge\">rev 4 · workflows/QRK/hot-bugs.yaml\u003c/span>\u003cspan class=\"grow\">\u003c/span>\u003cdiv class=\"tabs\" style=\"margin:0;border:0\">\u003cbutton>Visual\u003c/button>\u003cbutton class=\"cur\">YAML\u003c/button>\u003c/div>\u003ca class=\"btn pri\" href=\"#/automation\">Save\u003c/a>\u003c/div>\n\u003cpre class=\"yaml\" data-pin=\"yaml-editor\">id: hot-bugs\nname: Hot bugs → fix → test follow-up\nclaims_issue: true\napproval: ask            # default for start-work steps\nmax_active: 2            # active work only; waits don't count\ntrigger:\n  type: issue\n  match: { kind: [bug], priority: [high, urgent], location: \"src/main/**\" }\n  accept_automation_filed: false\nstart: needs-design\nsteps:\n  needs-design:\n    condition: { labels_any: [needs-design] }\n    yes: ask-for-design\n    no: fix\n  ask-for-design:\n    issue_action: { comment: \"Needs design before auto-fix\" }\n    next: end\n  fix:\n    action: worktree_run       # Done/Failed fire when the pipeline ends\n    pipeline: bug-fix\n    repo: quirky\n    done: announce-pr\n    failed: comment-failure\n  announce-pr:\n    issue_action: { comment: \"Draft PR {{run.pr}} is up\" }\n    next: wait-merge\n  wait-merge:\n    wait: { for: pr_merged, timeout: 14d }\n    met: file-follow-up\n    not_met: tell-me-timeout   # timed out, PR closed unmerged, or no PR\n  file-follow-up:\n    issue_action: { file: { kind: test_gap, title: \"Regression test for {{issue.id}}\" } }\n    next: end\n  comment-failure:\n    issue_action: { comment: \"Automated fix failed: {{step.error}}\" }\n    next: tell-me\n  tell-me:\n    notify: { to: [desktop, mobile] }\n    next: end\n  tell-me-timeout:\n    notify: { to: [desktop], text: \"PR for {{issue.id}} never merged\" }\n    next: end\u003c/pre>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"invalid\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\u003cinput value=\"Hot bugs → fix → test follow-up\" style=\"width:260px;font-weight:600\">\u003cspan class=\"grow\">\u003c/span>\u003cdiv class=\"tabs\" style=\"margin:0;border:0\">\u003cbutton>Visual\u003c/button>\u003cbutton class=\"cur\">YAML\u003c/button>\u003c/div>\u003cbutton class=\"btn pri\" disabled style=\"opacity:.5\">Save\u003c/button>\u003c/div>\n      \u003cdiv class=\"notice warn\" data-pin=\"file-invalid\" style=\"margin:10px\">hot-bugs.yaml was edited outside Quirky and has 2 problems. Rev 4 keeps running until it's fixed. \u003cspan class=\"grow\">\u003c/span>\u003cbutton class=\"btn\">Show diff\u003c/button>\u003cbutton class=\"btn\">Restore rev 4\u003c/button>\u003c/div>\n\u003cpre class=\"yaml\">  fix:\n    action: worktree-run   \u003cspan style=\"color:var(--bad)\">← unknown action; did you mean worktree_run?\u003c/span>\n    done: announce-pr\n    failed: comment-faliure   \u003cspan style=\"color:var(--bad)\">← no step named comment-faliure\u003c/span>\u003c/pre>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"also-runs-blocked\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\u003cinput value=\"Notify on urgent\" style=\"width:260px;font-weight:600\">\u003cspan class=\"grow\">\u003c/span>\u003cspan class=\"sw on\">\u003ci>\u003c/i>Also runs\u003c/span>\u003cbutton class=\"btn pri\" disabled style=\"opacity:.5\">Save\u003c/button>\u003c/div>\n      \u003cdiv class=\"notice warn\" style=\"margin:10px\" data-pin=\"also-runs-error\">\"Also runs\" workflows can't start work, because another workflow may already have claimed the issue. Remove \"Worktree run\", or turn off Also runs. \u003cspan class=\"grow\">\u003c/span>\u003c/div>\n      \u003cdiv class=\"canvas\" style=\"min-height:200px\">\u003cdiv class=\"node\" style=\"left:20px;top:30px\">\u003csmall>\u003cspan class=\"ic\">⚡\u003c/span>Trigger\u003c/small>\u003cb>priority urgent\u003c/b>\u003c/div>\u003cdiv class=\"node\" style=\"left:200px;top:30px\">\u003csmall>\u003cspan class=\"ic\">🔔\u003c/span>Notify\u003c/small>\u003cb>Tell me\u003c/b>\u003c/div>\u003cdiv class=\"node bad\" style=\"left:380px;top:30px\">\u003csmall>\u003cspan class=\"ic\">▶\u003c/span>Worktree run\u003c/small>\u003cb>not allowed here\u003c/b>\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===== Workflow run ===== -->\n\u003csection data-screen=\"run-detail\">\n  \u003cdiv data-state=\"waiting\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\u003cb>QRK-219 · Hot bugs → fix → test follow-up\u003c/b>\u003cspan class=\"badge\">rev 3, pinned at start\u003c/span>\u003cspan class=\"grow\">\u003c/span>\u003cdiv class=\"tabs\" style=\"margin:0;border:0\" data-pin=\"run-view-tabs\">\u003cbutton class=\"cur\">Canvas\u003c/button>\u003cbutton title=\"See the timeline state\">Timeline\u003c/button>\u003c/div>\u003ca class=\"btn ghost\" href=\"#/issue-banner\">Open issue\u003c/a>\u003cbutton class=\"btn\" data-pin=\"cancel-run\">Cancel run\u003c/button>\u003c/div>\n      \u003cdiv class=\"wfe-body\">\n        \u003cdiv class=\"canvas\" data-pin=\"run-canvas\">\n          \u003csvg class=\"edges\" viewBox=\"0 0 820 470\" width=\"820\" height=\"470\">\u003cpath d=\"M160 82 H200\" class=\"done\"/>\u003cpath d=\"M340 70 H390\" class=\"done\"/>\u003cpath d=\"M530 70 H580\" class=\"done\"/>\u003cpath d=\"M720 70 H760 V150 H720\" class=\"done\"/>\u003cpath d=\"M650 178 V230\"/>\u003cpath d=\"M340 100 V200 H390\" class=\"no\"/>\u003cpath d=\"M530 100 V300 H390 V330\" class=\"fail\"/>\u003c/svg>\n          \u003cdiv class=\"node st-done\" style=\"left:10px;top:44px\">\u003csmall>✓ Trigger\u003c/small>\u003cb>Matched 2 d ago\u003c/b>\u003cspan>priority raised to high\u003c/span>\u003c/div>\n          \u003cdiv class=\"node st-done\" style=\"left:200px;top:52px\">\u003csmall>✓ Condition\u003c/small>\u003cb>No needs-design label\u003c/b>\u003c/div>\n          \u003cdiv class=\"node st-done\" style=\"left:390px;top:44px\">\u003csmall>✓ Worktree run\u003c/small>\u003cb>Done · PR #960\u003c/b>\u003cspan>approved by you on mobile\u003c/span>\u003c/div>\n          \u003cdiv class=\"node st-done\" style=\"left:580px;top:44px\">\u003csmall>✓ Comment\u003c/small>\u003cb>Posted\u003c/b>\u003c/div>\n          \u003cdiv class=\"node st-active sel\" style=\"left:580px;top:130px\" data-pin=\"wait-step\">\u003csmall>⏳ Waiting\u003c/small>\u003cb>PR #960 merges\u003c/b>\u003cspan>12 d 20 h left\u003c/span>\u003c/div>\n          \u003cdiv class=\"node st-todo\" style=\"left:580px;top:230px\">\u003csmall>File test_gap\u003c/small>\u003cb>not reached\u003c/b>\u003c/div>\n          \u003cdiv class=\"node st-skip\" style=\"left:390px;top:180px\">\u003csmall>Comment\u003c/small>\u003cb>not taken\u003c/b>\u003c/div>\n          \u003cdiv class=\"node st-skip\" style=\"left:390px;top:330px\">\u003csmall>On failure\u003c/small>\u003cb>not taken\u003c/b>\u003c/div>\n        \u003c/div>\n        \u003caside class=\"inspector\" data-pin=\"run-node-detail\">\n          \u003cdiv class=\"sub\">⏳ Wait\u003c/div>\u003cb>PR #960 merges\u003c/b>\n          \u003cdiv class=\"field\">\u003clabel>Started\u003c/label>\u003cspan>1 d 4 h ago, after \"Comment\" posted\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Input\u003c/label>\u003cspan class=\"sub\">run.pr = #960 (zpyoung/qrk-219-folder-rename)\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Not met\u003c/label>\u003cspan>if it times out in 12 d 20 h, or the PR closes unmerged → \"PR never merged\"\u003c/span>\u003c/div>\n          \u003cdiv class=\"field\">\u003clabel>Counts against cap\u003c/label>\u003cspan class=\"sub\">No. Waiting isn't active work.\u003c/span>\u003c/div>\n          \u003cbutton class=\"btn\" data-pin=\"skip-wait\">Continue without waiting…\u003c/button>\u003cspan class=\"sub\">Recorded as a manual override by you, not as a merge.\u003c/span>\n        \u003c/aside>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"timeline\">\n    \u003cdiv class=\"issue\" style=\"max-width:620px\">\n      \u003cspan class=\"id\">QRK-219 · workflow run · rev 3\u003c/span>\n      \u003ch2>Hot bugs → fix → test follow-up\u003c/h2>\n      \u003cdiv class=\"timeline\" data-pin=\"run-timeline\">\n        \u003cdiv class=\"tl ok\">\u003cb>Trigger\u003c/b> matched 2 d ago: priority raised to high\u003cspan class=\"sub\">by you\u003c/span>\u003c/div>\n        \u003cdiv class=\"tl ok\">\u003cb>Has a location?\u003c/b> Yes\u003c/div>\n        \u003cdiv class=\"tl ok\">\u003cb>Worktree run\u003c/b> approved by you on mobile · bug-fix finished · draft PR #960\u003c/div>\n        \u003cdiv class=\"tl ok\">\u003cb>Comment\u003c/b> posted\u003c/div>\n        \u003cdiv class=\"tl cur\">\u003cb>Waiting: PR #960 merges\u003c/b> 1 d 4 h so far · times out in 12 d 20 h\u003c/div>\n        \u003cdiv class=\"tl todo\">\u003cb>File test_gap\u003c/b> not reached\u003c/div>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"failed\">\n    \u003cdiv class=\"wfe\">\n      \u003cdiv class=\"wfe-head\">\u003cb>QRK-215 · Tasks → feature\u003c/b>\u003cspan class=\"badge\">rev 1\u003c/span>\u003cspan class=\"grow\">\u003c/span>\u003ca class=\"btn ghost\" href=\"#/issue-banner\">Open issue\u003c/a>\u003c/div>\n      \u003cdiv class=\"notice warn\" style=\"margin:10px\">This workflow paused itself after 3 failed runs in a row. \u003cspan class=\"grow\">\u003c/span>\u003ca class=\"btn\" href=\"#/rule-editor\">Open workflow\u003c/a>\u003c/div>\n      \u003cdiv class=\"wfe-body\">\n        \u003cdiv class=\"canvas\" style=\"min-height:260px\">\n          \u003csvg class=\"edges\" viewBox=\"0 0 820 260\" width=\"820\" height=\"260\">\u003cpath d=\"M160 62 H200\" class=\"done\"/>\u003cpath d=\"M270 90 V150\" class=\"fail\"/>\u003cpath d=\"M340 178 H390\" class=\"done\"/>\u003c/svg>\n          \u003cdiv class=\"node st-done\" style=\"left:10px;top:30px\">\u003csmall>✓ Trigger\u003c/small>\u003cb>Matched 3 h ago\u003c/b>\u003c/div>\n          \u003cdiv class=\"node st-fail sel\" style=\"left:200px;top:30px\">\u003csmall>✕ New workstream\u003c/small>\u003cb>Failed (attempt 1 of 1)\u003c/b>\u003cspan>repo \"quirky-docs\" not on this host\u003c/span>\u003c/div>\n          \u003cdiv class=\"node st-done\" style=\"left:200px;top:150px\">\u003csmall>✓ On failure\u003c/small>\u003cb>Comment posted\u003c/b>\u003c/div>\n          \u003cdiv class=\"node st-done\" style=\"left:390px;top:150px\">\u003csmall>✓ Notify\u003c/small>\u003cb>Sent\u003c/b>\u003c/div>\n        \u003c/div>\n        \u003caside class=\"inspector\">\u003cdiv class=\"sub\">✕ New workstream\u003c/div>\u003cb>Failed\u003c/b>\u003cdiv class=\"field\">\u003clabel>Error\u003c/label>\u003cspan class=\"sub\">Repo \"quirky-docs\" isn't available on this host.\u003c/span>\u003c/div>\u003cdiv class=\"field\">\u003clabel>Attempts\u003c/label>\u003cspan class=\"sub\">1 · step id ws-create:QRK-215:r1. A retry reuses it, so it can't create a second workstream.\u003c/span>\u003c/div>\u003cbutton class=\"btn\" data-pin=\"retry-step\">Retry from this step\u003c/button>\u003c/aside>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===== Run on existing matches ===== -->\n\u003csection data-screen=\"run-on-these\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"dialog\">\n      \u003cdiv class=\"dh\">Run \"Hot bugs → bug-fix\" on existing matches\u003c/div>\n      \u003cdiv class=\"db\">\n        \u003cdiv class=\"list\" data-pin=\"issue-checklist\">\n          \u003clabel class=\"item\">\u003cinput type=\"checkbox\" checked>\u003cspan class=\"grow\">\u003cspan class=\"id\">QRK-233\u003c/span> Split pane ignores min width\u003c/span>\u003cspan class=\"badge\">high\u003c/span>\u003c/label>\n          \u003clabel class=\"item\">\u003cinput type=\"checkbox\" checked>\u003cspan class=\"grow\">\u003cspan class=\"id\">QRK-229\u003c/span> quirkyd leaks a watcher per reconnect\u003c/span>\u003cspan class=\"badge\">urgent\u003c/span>\u003c/label>\n          \u003clabel class=\"item\">\u003cinput type=\"checkbox\" checked>\u003cspan class=\"grow\">\u003cspan class=\"id\">QRK-227\u003c/span> Restore drops the last terminal tab\u003c/span>\u003cspan class=\"badge\">high\u003c/span>\u003c/label>\n          \u003clabel class=\"item\">\u003cinput type=\"checkbox\">\u003cspan class=\"grow\">\u003cspan class=\"id\">QRK-221\u003c/span> Composer drops IME text on remount \u003cdiv class=\"sub\">from unmerged branch zpyoung/composer-ime, so it will be held\u003c/div>\u003c/span>\u003cspan class=\"badge\">high\u003c/span>\u003c/label>\n        \u003c/div>\n        \u003cdiv class=\"preview\" data-pin=\"approval-scope\">\u003cspan class=\"grow\">For each selected issue you approve \u003cb>Worktree run · bug-fix · quirky/main · Claude Opus orchestrator\u003c/b>. Later start-work steps follow their own approval setting.\u003c/span>\u003c/div>\n        \u003cdiv class=\"preview\" data-pin=\"cap-summary\">\u003cspan class=\"grow\">3 selected. \u003cb>0 start now, 3 wait in line\u003c/b>: the workflow's 2 slots are in use, 3 of 4 global slots are in use.\u003c/span>\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"df\">\u003ca class=\"btn\" href=\"#/rule-editor\">Back\u003c/a>\u003ca class=\"btn pri\" data-pin=\"confirm\" href=\"#/automation\">Start 3 runs\u003c/a>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===== Issue banner ===== -->\n\u003csection data-screen=\"issue-banner\">\n  \u003cdiv data-state=\"pending\">\n    \u003cdiv class=\"issue\">\n      \u003cspan class=\"id\">QRK-214 · test_gap · todo\u003c/span>\n      \u003ch2>Terminal dock loses focus after split\u003c/h2>\n      \u003cdiv class=\"banner acc\" data-pin=\"banner\">\u003cdiv class=\"t\">\u003cb>Workflow \"Test gaps\" wants to add this as a todo in workstream \"Test gaps\".\u003c/b>\u003cdiv class=\"sub\">Matched 12 min ago, when the status moved to todo.\u003c/div>\u003c/div>\u003cbutton class=\"btn pri\" data-pin=\"approve\">Approve\u003c/button>\u003cbutton class=\"btn\" data-pin=\"dismiss\">Dismiss\u003c/button>\u003c/div>\n      \u003cdiv class=\"props\">\u003cspan>Priority\u003c/span>\u003cspan>medium\u003c/span>\u003cspan>Location\u003c/span>\u003cspan>src/renderer/src/components/terminal-dock.tsx:88\u003c/span>\u003cspan>Filed by\u003c/span>\u003cspan>you\u003c/span>\u003c/div>\n      \u003cdiv class=\"act\" data-pin=\"activity\">\u003cdiv>12 min ago · workflow \"Test gaps → Test gaps workstream\" matched and is waiting for approval\u003c/div>\u003cdiv>1 h ago · you moved status backlog → todo\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"held-branch\">\n    \u003cdiv class=\"issue\">\n      \u003cspan class=\"id\">QRK-221 · bug · todo\u003c/span>\n      \u003ch2>Composer drops IME text on remount\u003c/h2>\n      \u003cdiv class=\"banner warn\">\u003cdiv class=\"t\">\u003cb>Waiting for branch zpyoung/composer-ime to merge.\u003c/b>\u003cdiv class=\"sub\">An agent filed this from that branch, so the code it describes isn't on main yet. Workflow \"Hot bugs → bug-fix\" starts it once PR #951 merges.\u003c/div>\u003c/div>\u003cbutton class=\"btn\" data-pin=\"release\">Release now\u003c/button>\u003cbutton class=\"btn ghost\">Dismiss\u003c/button>\u003c/div>\n      \u003cdiv class=\"props\">\u003cspan>Priority\u003c/span>\u003cspan>high\u003c/span>\u003cspan>Filed by\u003c/span>\u003cspan>Claude · worktree composer-ime\u003c/span>\u003c/div>\n      \u003cdiv class=\"act\">\u003cdiv>30 min ago · workflow \"Hot bugs → bug-fix\" matched; held until zpyoung/composer-ime merges\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"abandoned\">\n    \u003cdiv class=\"issue\">\n      \u003cspan class=\"id\">QRK-207 · bug · todo\u003c/span>\n      \u003ch2>Stale lock file after crash in quirkyd\u003c/h2>\n      \u003cdiv class=\"banner bad\">\u003cdiv class=\"t\">\u003cb>The branch this was filed from was closed without merging.\u003c/b>\u003cdiv class=\"sub\">zpyoung/quirkyd-locks: PR #940 closed. The issue may not apply to main.\u003c/div>\u003c/div>\u003cbutton class=\"btn\">Run against main\u003c/button>\u003cbutton class=\"btn ghost\">Dismiss\u003c/button>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"queued\">\n    \u003cdiv class=\"issue\">\n      \u003cspan class=\"id\">QRK-226 · bug · todo\u003c/span>\n      \u003ch2>Worktree create races setup hook\u003c/h2>\n      \u003cdiv class=\"banner mute\">\u003cdiv class=\"t\">\u003cb>Queued: 1st in line for \"Hot bugs → bug-fix\".\u003c/b>\u003cdiv class=\"sub\">The workflow's 2 runs are busy. It starts when one finishes, if it still matches.\u003c/div>\u003c/div>\u003cbutton class=\"btn ghost\">Remove from queue\u003c/button>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"active\">\n    \u003cdiv class=\"issue\">\n      \u003cspan class=\"id\">QRK-219 · bug · in progress\u003c/span>\n      \u003ch2>Folder workspace rename loses issues\u003c/h2>\n      \u003cdiv class=\"banner ok\">\u003cdiv class=\"t\">\u003cb>Workflow \"Hot bugs\" · step 3 of 6: bug-fix is running (fix, round 2 of 3).\u003c/b>\u003cdiv class=\"sub\">Started 41 min ago in worktree qrk-219-folder-rename. Next: wait for the PR to merge, then file a test_gap.\u003c/div>\u003c/div>\u003ca class=\"btn\" data-pin=\"run-link\" href=\"#/run-detail\">Open workflow run\u003c/a>\u003c/div>\n      \u003cdetails class=\"also\" data-pin=\"also-running\">\u003csummary>Also running on this issue: 1\u003c/summary>\u003cdiv class=\"sub\">\"Notify on urgent\" · waiting for the run to finish\u003c/div>\u003c/details>\n      \u003cdiv class=\"props\">\u003cspan>Worked by\u003c/span>\u003cspan>Claude · qrk-219-folder-rename\u003c/span>\u003cspan>Links\u003c/span>\u003cspan>worktree · session\u003c/span>\u003c/div>\n      \u003cdiv class=\"act\">\u003cdiv>41 min ago · workflow \"Hot bugs → bug-fix\" started bug-fix; status todo → in progress\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"failed\">\n    \u003cdiv class=\"issue\">\n      \u003cspan class=\"id\">QRK-215 · task · todo\u003c/span>\n      \u003ch2>Settings search ignores aliases\u003c/h2>\n      \u003cdiv class=\"banner bad\">\u003cdiv class=\"t\">\u003cb>Couldn't start: repo \"quirky-docs\" isn't available on this host.\u003c/b>\u003cdiv class=\"sub\">Workflow \"Tasks → feature\", 3 h ago. The workflow paused itself after 3 failures in a row.\u003c/div>\u003c/div>\u003cbutton class=\"btn\" data-pin=\"retry\">Retry\u003c/button>\u003ca class=\"btn ghost\" href=\"#/rule-editor\">Edit workflow\u003c/a>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"dropped\">\n    \u003cdiv class=\"issue\">\n      \u003cspan class=\"id\">QRK-209 · bug · canceled\u003c/span>\n      \u003ch2>Board drag flickers on Safari\u003c/h2>\n      \u003cdiv class=\"banner mute\">\u003cdiv class=\"t\">\u003cb>Not started: the issue was canceled while it was queued.\u003c/b>\u003cdiv class=\"sub\">Workflow \"Hot bugs → bug-fix\" re-checked before launching. Workflows fire once per issue; start it by hand if you still want it.\u003c/div>\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===== Mobile approvals ===== -->\n\u003csection data-screen=\"mobile-approvals\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"phone\">\n      \u003ch1>Needs you\u003c/h1>\n      \u003cdiv class=\"sub\" style=\"margin:0 4px 8px\">Workflow approvals · 2\u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"approval-card\">\n        \u003cdiv class=\"sub\">QRK-214 · Test gaps → Test gaps workstream\u003c/div>\n        \u003cb>Terminal dock loses focus after split\u003c/b>\n        \u003cdiv class=\"sub\">Feed workstream \"Test gaps\" · its orchestrator picks it up\u003c/div>\n        \u003cdiv class=\"acts\">\u003cbutton class=\"btn pri\" data-pin=\"m-approve\">Approve\u003c/button>\u003cbutton class=\"btn\" data-pin=\"m-dismiss\">Dismiss\u003c/button>\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"card\">\n        \u003cdiv class=\"sub\">QRK-198 · Stale ideas → Scout bot\u003c/div>\n        \u003cb>Explore a quick-switch palette for workstreams\u003c/b>\n        \u003cdiv class=\"sub\">Hand to bot Scout · Sonnet\u003c/div>\n        \u003cdiv class=\"acts\">\u003cbutton class=\"btn pri\">Approve\u003c/button>\u003cbutton class=\"btn\">Dismiss\u003c/button>\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"sub\" style=\"margin:14px 4px 8px\">Agent asks · 1\u003c/div>\n      \u003cdiv class=\"card\">\u003cdiv class=\"sub\">qrk-220 · review stage\u003c/div>\u003cb>Accept the reviewer's two blocking findings?\u003c/b>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"empty\">\n    \u003cdiv class=\"phone\">\n      \u003ch1>Needs you\u003c/h1>\n      \u003cdiv class=\"empty\" style=\"border:0\">Nothing needs you right now.\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003cdiv class=\"na\" id=\"na\">Not in this mock\u003c/div>\n\u003cscript>\n  function route() {\n    var id = (location.hash.replace(/^#\\//, '') || 'automation').split('/')[0];\n    var el = document.querySelector('[data-screen=\"' + id + '\"]');\n    if (!el) { var na = document.getElementById('na'); na.classList.add('show'); setTimeout(function(){ na.classList.remove('show'); }, 1600); id = 'automation'; el = document.querySelector('[data-screen=\"automation\"]'); }\n    document.querySelectorAll('[data-screen]').forEach(function(s){ s.classList.toggle('on', s === el); });\n    document.querySelectorAll('.nav a').forEach(function(a){ a.classList.toggle('cur', a.getAttribute('href') === '#/' + id); });\n  }\n  window.addEventListener('hashchange', route); route();\n  document.querySelectorAll('[data-tabs]').forEach(function(tabs){\n    var root = tabs.parentElement;\n    tabs.querySelectorAll('button').forEach(function(b){\n      b.addEventListener('click', function(){\n        tabs.querySelectorAll('button').forEach(function(x){ x.classList.toggle('cur', x === b); });\n        root.querySelectorAll('[data-pane]').forEach(function(p){ p.classList.toggle('cur', p.getAttribute('data-pane') === b.getAttribute('data-tab')); });\n      });\n    });\n  });\n  document.querySelectorAll('.seg').forEach(function(seg){\n    seg.querySelectorAll('button').forEach(function(b){ b.addEventListener('click', function(){ seg.querySelectorAll('button').forEach(function(x){ x.classList.toggle('cur', x === b); }); }); });\n  });\n  document.querySelectorAll('[data-screen] .btn:not(a)').forEach(function(b){\n    if (/Approve|Dismiss|Release|Retry|Run against|Remove|Resume/.test(b.textContent)) b.addEventListener('click', function(){ var na = document.getElementById('na'); na.textContent = b.textContent.trim() + ': done (canned)'; na.classList.add('show'); setTimeout(function(){ na.classList.remove('show'); na.textContent = 'Not in this mock'; }, 1400); });\n  });\n\u003c/script>\n\u003c/body>\n\u003c/html>\n"}</script>
+<script>/**
+ * Pure logic for the mock review harness. Loaded two ways: inlined as a classic script in
+ * mock-harness.html (exposes `QuirkMockCore`) and `require`d by app/scripts/check-harness.ts.
+ * No DOM access, no network, so every rule here is testable from Node.
+ */
+(function (root) {
+  'use strict'
+
+  var PIN_ID = /^mock:v([1-9][0-9]{0,3})\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/([a-z0-9][a-z0-9._-]{0,79})\/x([0-9]{1,3})-y([0-9]{1,3})$/
+
+  function clampPct(n) {
+    var v = Math.round(Number(n))
+    if (!isFinite(v)) return 0
+    return Math.max(0, Math.min(100, v))
+  }
+
+  /** Parses a pin block id into its parts, or returns null for anything that is not exactly a pin id. */
+  function parsePinId(id) {
+    if (typeof id !== 'string') return null
+    var m = PIN_ID.exec(id)
+    if (!m) return null
+    var x = Number(m[5])
+    var y = Number(m[6])
+    if (x > 100 || y > 100) return null
+    return { version: Number(m[1]), screen: m[2], state: m[3], pin: m[4], x: x, y: y }
+  }
+
+  /** Builds a pin block id; offsets are rounded and clamped to 0-100, anything else invalid throws. */
+  function formatPinId(p) {
+    var id = 'mock:v' + p.version + '/' + p.screen + '/' + p.state + '/' + p.pin + '/x' + clampPct(p.x) + '-y' + clampPct(p.y)
+    if (!parsePinId(id)) throw new Error('invalid pin id parts: ' + id)
+    return id
+  }
+
+  /**
+   * Decides how a pin is shown while `viewed` is on screen.
+   *   draw        its own version: drawn at the element plus offset
+   *   reanchored  older version and the element key still exists: drawn there with a "from vN" badge
+   *   orphaned    older version and the key is gone: listed, never drawn on another element
+   *   hidden      newer than the version viewed (or than the latest)
+   * `keys` is the set (or array) of data-pin keys present in the pin's screen and state in the viewed version.
+   */
+  function placePin(pin, viewed, latest, keys) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var present = keys instanceof Set ? keys.has(pin.pin) : Array.isArray(keys) && keys.indexOf(pin.pin) !== -1
+    return present ? 'reanchored' : 'orphaned'
+  }
+
+  /**
+   * Placement of a pin from the viewed version's own screen inventory. A pin of an older version whose
+   * screen or state the viewed version no longer lists is orphaned. When the screen and state exist,
+   * `keysFor(screen, state)` returns the data-pin keys rendered there (array or Set), or null when that
+   * screen is not rendered right now, which leaves the pin `unknown`: neither orphaned nor drawn.
+   */
+  function classifyPin(pin, viewed, latest, doc, keysFor) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var screen = screenList(doc).filter(function (s) { return s.id === pin.screen })[0]
+    if (!screen || !Array.isArray(screen.states) || screen.states.indexOf(pin.state) === -1) return 'orphaned'
+    var keys = keysFor(pin.screen, pin.state)
+    if (keys === null || keys === undefined) return 'unknown'
+    return placePin(pin, viewed, latest, keys)
+  }
+
+  /**
+   * The data-pin keys a pin's screen and state offers for classification, as a Set, or null for "cannot
+   * tell yet". `keys` is the array of keys found in the viewed document, or null when no element for the
+   * screen exists there. A missing screen element is only evidence of absence once the viewed document
+   * has loaded and the pin's screen is the one on show; before that, or for another screen, it is unknown.
+   */
+  function viewedKeys(loaded, currentScreen, screenId, keys) {
+    if (keys !== null && keys !== undefined) return new Set(keys)
+    return loaded && currentScreen === screenId ? new Set() : null
+  }
+
+  /**
+   * The elements of a screen that carry data-pin for `state`: the screen element itself (when it has a
+   * data-pin) followed by its descendants. `descendants` is every `[data-pin]` node inside `scr`.
+   */
+  function pinNodes(scr, state, descendants) {
+    var all = [scr].concat(Array.prototype.slice.call(descendants))
+    return all.filter(function (p) {
+      if (p.getAttribute('data-pin') === null) return false
+      var st = p.closest('[data-state]')
+      if (!st || st === scr || !scr.contains(st)) return true
+      return !state || st.getAttribute('data-state') === state
+    })
+  }
+
+  function screenList(doc) {
+    if (Array.isArray(doc)) return doc
+    return doc && Array.isArray(doc.screens) ? doc.screens : []
+  }
+
+  function isKnownScreen(doc, id) {
+    return screenList(doc).some(function (s) { return s.id === id })
+  }
+
+  /** Inventory screen ids not yet visited, in inventory order. */
+  function unvisitedScreens(doc, visited) {
+    var seen = visited instanceof Set ? visited : new Set(visited || [])
+    return screenList(doc)
+      .map(function (s) { return s.id })
+      .filter(function (id) { return !seen.has(id) })
+  }
+
+  /** Elements with no repo component while the repo has a UI layer. */
+  function deriveGaps(doc) {
+    if (!doc || doc.ui_layer !== true) return []
+    var gaps = []
+    screenList(doc).forEach(function (s) {
+      ;(s.elements || []).forEach(function (e) {
+        if (e.component === null) gaps.push({ screen: s.id, pin: e.pin, label: e.label })
+      })
+    })
+    return gaps
+  }
+
+  /** Screen id named by `#/<id>`; an empty hash is the first screen, an unknown id is returned as is. */
+  function currentScreenId(hash, doc) {
+    var h = String(hash || '').replace(/^#/, '').replace(/^\//, '')
+    var id = h.split(/[/?]/)[0]
+    try {
+      id = decodeURIComponent(id)
+    } catch (e) {
+      // keep the raw text
+    }
+    if (id) return id
+    var screens = screenList(doc)
+    return screens.length ? screens[0].id : null
+  }
+
+  var RAW_TEXT = { script: 1, style: 1, textarea: 1, title: 1, xmp: 1, iframe: 1, noembed: 1, noframes: 1, noscript: 1 }
+
+  /**
+   * Inserts <base href="about:srcdoc"> as the first child of the mock's real <head>. Comments, raw-text
+   * elements (script, style, ...) and quoted attribute values are skipped, so `<head>` text inside them is
+   * never mistaken for the head. With no head before the body, one is created right after <html>, else
+   * after the doctype, else at the start.
+   */
+  function withBase(html) {
+    var base = '<base href="about:srcdoc">'
+    var len = html.length
+    var i = 0
+    var doctypeEnd = 0
+    var htmlEnd = -1
+    var sawTag = false
+    while (i < len) {
+      var lt = html.indexOf('<', i)
+      if (lt === -1) break
+      var next = html.charAt(lt + 1)
+      if (html.substr(lt, 4) === '<!--') {
+        var close = html.indexOf('-->', lt + 2)
+        i = close === -1 ? len : close + 3
+        continue
+      }
+      if (next === '!' || next === '?' || next === '/') {
+        var gt = html.indexOf('>', lt + 2)
+        if (next === '!' && !sawTag && gt !== -1 && /^<!doctype/i.test(html.substr(lt, 9))) doctypeEnd = gt + 1
+        i = gt === -1 ? len : gt + 1
+        continue
+      }
+      if (!/[a-zA-Z]/.test(next)) {
+        i = lt + 1
+        continue
+      }
+      var j = lt + 1
+      while (j < len && !/[\s/>]/.test(html.charAt(j))) j += 1
+      var name = html.slice(lt + 1, j).toLowerCase()
+      while (j < len && html.charAt(j) !== '>') {
+        if (html.charAt(j) === '=') {
+          j += 1
+          while (j < len && /\s/.test(html.charAt(j))) j += 1
+          var q = html.charAt(j)
+          if (q === '"' || q === "'") {
+            var endQuote = html.indexOf(q, j + 1)
+            j = endQuote === -1 ? len : endQuote + 1
+          }
+          continue
+        }
+        j += 1
+      }
+      var tagEnd = j < len ? j + 1 : len
+      sawTag = true
+      if (name === 'head') return html.slice(0, tagEnd) + base + html.slice(tagEnd)
+      if (name === 'body' || name === 'frameset') break
+      if (name === 'html' && htmlEnd === -1) htmlEnd = tagEnd
+      i = tagEnd
+      if (RAW_TEXT[name] === 1) {
+        var closer = new RegExp('</' + name + '(?=[\\s/>])', 'ig')
+        closer.lastIndex = tagEnd
+        var found = closer.exec(html)
+        i = found ? found.index : len
+      }
+    }
+    var pos = htmlEnd !== -1 ? htmlEnd : doctypeEnd
+    return html.slice(0, pos) + '<head>' + base + '</head>' + html.slice(pos)
+  }
+
+  /**
+   * Whether the version registered under `boot.version` was replaced after this page was served. Only
+   * app mode compares, and only when both sides carry a revision.
+   */
+  function isStale(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.mocks || !snap.mocks.revisions) return false
+    var current = snap.mocks.revisions[String(boot.version)]
+    return typeof boot.revision === 'string' && typeof current === 'string' && current !== boot.revision
+  }
+
+  /** Whether comment mode and the verdict bar are allowed for this boot and snapshot. */
+  function canReview(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.step) return false
+    if (isStale(boot, snap)) return false
+    if (snap.step_state !== 'open') return false
+    if (snap.step.kind !== 'mock-review' || snap.step.version !== boot.version) return false
+    return !!snap.mocks && snap.mocks.latest === boot.version
+  }
+
+  /** Integer percentage offset of a point inside a box, clamped to 0-100. */
+  function offsetPct(rect, clientX, clientY) {
+    if (!rect.width || !rect.height) return { x: 0, y: 0 }
+    return {
+      x: clampPct(((clientX - rect.left) / rect.width) * 100),
+      y: clampPct(((clientY - rect.top) / rect.height) * 100),
+    }
+  }
+
+  function lastAgentMessage(thread) {
+    var msgs = (thread && thread.messages) || []
+    for (var i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].from === 'agent') return msgs[i]
+    return null
+  }
+
+  var api = {
+    parsePinId: parsePinId,
+    formatPinId: formatPinId,
+    placePin: placePin,
+    classifyPin: classifyPin,
+    viewedKeys: viewedKeys,
+    pinNodes: pinNodes,
+    isStale: isStale,
+    isKnownScreen: isKnownScreen,
+    unvisitedScreens: unvisitedScreens,
+    deriveGaps: deriveGaps,
+    currentScreenId: currentScreenId,
+    withBase: withBase,
+    canReview: canReview,
+    offsetPct: offsetPct,
+    lastAgentMessage: lastAgentMessage,
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.QuirkMockCore = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)
+</script>
+<script>
+(function () {
+  'use strict'
+  var Core = window.QuirkMockCore
+  var bootNode = document.querySelector('script[type="application/json"]')
+  var boot = null
+  try { boot = JSON.parse(bootNode.textContent) } catch (e) { boot = null }
+  var $ = function (id) { return document.getElementById(id) }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]
+      if (v === null || v === undefined || v === false) return
+      if (k === 'class') n.className = v
+      else if (k === 'text') n.textContent = v
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v)
+      else n.setAttribute(k, v === true ? '' : v)
+    })
+    ;(kids || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return n
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild) }
+
+  if (!boot || !boot.screens) {
+    document.body.insertBefore(el('p', { text: 'This page needs a mock to review. It was opened without one.', style: 'padding:16px' }), document.body.firstChild)
+    return
+  }
+
+  var appMode = boot.mode === 'app' && !!boot.token
+  var screens = boot.screens.screens || []
+  var uiLayer = boot.screens.ui_layer === true
+  var changed = new Set(boot.changed || [])
+  var gaps = Core.deriveGaps(boot.screens)
+  var frame = $('mock-frame')
+  var frameBox = $('frame-box')
+
+  var S = {
+    mode: 'interact',
+    viewport: 'desktop',
+    showChanges: false,
+    screenId: Core.currentScreenId('', boot.screens),
+    states: {},
+    visited: new Set(),
+    marks: new Set(),
+    snap: null,
+    paused: false,
+    openThread: null,
+    note: null,
+    panel: null,
+    changesText: '',
+    submitting: false,
+    verdictError: '',
+    notice: '',
+    noticeError: false,
+  }
+  var inner = null
+  var hoverEl = null
+  var dotPos = {}
+  var noticeTimer = null
+  var frameTick = 0
+
+  var visitedKey = 'quirk-mock-visited-v' + boot.version
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(visitedKey) || '[]')
+    if (Array.isArray(saved)) saved.forEach(function (id) { S.visited.add(id) })
+  } catch (e) { /* storage can be unavailable; visited then lives for this page only */ }
+  function saveVisited() {
+    try { sessionStorage.setItem(visitedKey, JSON.stringify(Array.from(S.visited))) } catch (e) { /* see above */ }
+  }
+
+  // ---- derived values -------------------------------------------------------
+  function screenById(id) {
+    for (var i = 0; i < screens.length; i += 1) if (screens[i].id === id) return screens[i]
+    return null
+  }
+  function currentState() {
+    var s = screenById(S.screenId)
+    if (!s || !s.states || !s.states.length) return null
+    return S.states[s.id] || s.states[0]
+  }
+  function latestVersion() {
+    return S.snap && S.snap.mocks && S.snap.mocks.latest ? S.snap.mocks.latest : boot.latest
+  }
+  function versionList() {
+    var v = S.snap && S.snap.mocks && S.snap.mocks.versions ? S.snap.mocks.versions : boot.versions
+    return v && v.length ? v : [boot.version]
+  }
+  function canReview() { return Core.canReview(boot, S.snap) }
+  function staleVersion() { return Core.isStale(boot, S.snap) }
+  function readOnlyVersion() { return appMode && S.snap !== null && boot.version !== latestVersion() }
+
+  // ---- inner document lookups (attribute compares avoid selector escaping) ----
+  function findAttr(nodes, attr, value) {
+    for (var i = 0; i < nodes.length; i += 1) if (nodes[i].getAttribute(attr) === value) return nodes[i]
+    return null
+  }
+  function screenEl(id) {
+    return inner ? findAttr(inner.doc.querySelectorAll('[data-screen]'), 'data-screen', id) : null
+  }
+  function stateEls(scr) {
+    return Array.prototype.filter.call(scr.querySelectorAll('[data-state]'), function (e) { return e.closest('[data-screen]') === scr })
+  }
+  /** Elements keyed with data-pin in a screen and state, or null when the screen is not in the DOM. */
+  function pinEls(screenId, state) {
+    var scr = screenEl(screenId)
+    if (!scr) return null
+    var states = stateEls(scr)
+    if (states.length && state && !findAttr(states, 'data-state', state)) return []
+    return Core.pinNodes(scr, state, scr.querySelectorAll('[data-pin]'))
+  }
+  function visibleBox(node) {
+    var r = node.getBoundingClientRect()
+    return r.width > 0 || r.height > 0 ? r : null
+  }
+  function inventoryLabel(key) {
+    var s = screenById(S.screenId)
+    var elements = (s && s.elements) || []
+    for (var i = 0; i < elements.length; i += 1) {
+      if (elements[i].pin !== key) continue
+      if (uiLayer) return elements[i].component === null ? 'gap' : elements[i].component
+      return elements[i].label
+    }
+    return ''
+  }
+
+  // ---- pins -----------------------------------------------------------------
+  /** Every thread that is a pin, with its placement relative to the version on screen. */
+  function pinThreads() {
+    var out = []
+    var threads = (S.snap && S.snap.threads) || []
+    var n = 0
+    threads.forEach(function (t) {
+      var pin = Core.parsePinId(t.block_id)
+      if (!pin) return
+      n += 1
+      var placement = Core.classifyPin(pin, boot.version, latestVersion(), boot.screens, function (screenId, state) {
+        var els = pinEls(screenId, state)
+        return Core.viewedKeys(!!inner, S.screenId, screenId, els === null ? null : els.map(function (e) { return e.getAttribute('data-pin') }))
+      })
+      out.push({ n: n, thread: t, pin: pin, placement: placement })
+    })
+    return out.filter(function (p) { return p.placement !== 'hidden' })
+  }
+
+  function renderOverlay() {
+    var changesLayer = $('layer-changes')
+    var pinsLayer = $('layer-pins')
+    clear(changesLayer)
+    clear(pinsLayer)
+    dotPos = {}
+    if (!inner) return
+    if (S.showChanges) {
+      Array.prototype.forEach.call(inner.doc.querySelectorAll('[data-pin]'), function (node) {
+        if (!changed.has(node.getAttribute('data-pin'))) return
+        var r = visibleBox(node)
+        if (!r) return
+        changesLayer.appendChild(el('div', { class: 'box changed', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [el('span', { class: 'tag', text: 'changed' })]))
+      })
+    }
+    if (appMode) {
+      var state = currentState()
+      pinThreads().forEach(function (p) {
+        if (p.placement !== 'draw' && p.placement !== 'reanchored') return
+        if (p.pin.screen !== S.screenId || (state && p.pin.state !== state)) return
+        var els = pinEls(p.pin.screen, p.pin.state) || []
+        var target = null
+        for (var i = 0; i < els.length; i += 1) {
+          if (els[i].getAttribute('data-pin') === p.pin.pin && visibleBox(els[i])) { target = els[i]; break }
+        }
+        if (!target) return
+        var r = target.getBoundingClientRect()
+        var left = r.left + (p.pin.x / 100) * r.width
+        var top = r.top + (p.pin.y / 100) * r.height
+        dotPos[p.thread.id] = { left: left, top: top }
+        var cls = 'pin' + (p.thread.resolution ? ' resolved' : '') + (S.openThread === p.thread.id ? ' selected' : '')
+        pinsLayer.appendChild(el('button', {
+          type: 'button',
+          class: cls,
+          style: 'left:' + left + 'px;top:' + top + 'px',
+          'aria-label': 'Pin ' + p.n + (p.thread.resolution ? ' (resolved)' : ''),
+          onclick: function (ev) { ev.stopPropagation(); selectThread(p.thread.id, false) },
+          text: String(p.n),
+        }))
+      })
+    }
+    renderThreadPop()
+  }
+
+  function messageNode(m, isLastReply) {
+    return el('div', { class: 'msg ' + (m.from === 'agent' ? 'agent' : 'user') + (isLastReply ? ' last-reply' : '') }, [
+      el('span', { class: 'who', text: m.from === 'agent' ? 'Agent' : 'You' }),
+      el('span', { text: String(m.text) }),
+    ])
+  }
+  function threadBody(p) {
+    var reply = Core.lastAgentMessage(p.thread)
+    var wrap = el('div', { class: 'thread' })
+    if (p.thread.resolution) {
+      wrap.appendChild(el('div', { class: 'meta', text: 'Resolved' + (typeof p.thread.resolution === 'string' ? ': ' + p.thread.resolution : '') }))
+      if (reply) wrap.appendChild(messageNode(reply, true))
+      var rest = p.thread.messages.filter(function (m) { return m !== reply })
+      rest.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    } else {
+      p.thread.messages.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    }
+    return wrap
+  }
+
+  function renderThreadPop() {
+    var layer = $('layer-pop')
+    layer.querySelectorAll('.pop.thread-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    if (!S.openThread || !dotPos[S.openThread]) return
+    var p = pinThreads().filter(function (x) { return x.thread.id === S.openThread })[0]
+    if (!p) return
+    var at = dotPos[S.openThread]
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(at.left, boxW - 308))
+    var pop = el('div', { class: 'pop thread-pop', style: 'left:' + left + 'px;top:' + (at.top + 16) + 'px' }, [
+      el('h3', { text: 'Pin ' + p.n + ' on ' + p.pin.pin }),
+      el('div', { class: 'meta', text: p.placement === 'reanchored' ? 'Placed in v' + p.pin.version + ', shown on the same element here' : 'v' + p.pin.version }),
+      threadBody(p),
+      el('div', { class: 'row' }, [el('button', { type: 'button', text: 'Close', onclick: function () { S.openThread = null; renderOverlay(); renderRail() } })]),
+    ])
+    layer.appendChild(pop)
+  }
+
+  var noteShown = null
+  var noteUi = null
+  var NOTE_CLOSED_REASON = 'This review is no longer open for comments. Your text is kept so you can copy it.'
+
+  function syncNoteGate() {
+    if (!noteUi) return
+    var open = canReview()
+    noteUi.send.disabled = !open || noteUi.busy
+    if (!open) noteUi.err.textContent = NOTE_CLOSED_REASON
+    else if (noteUi.err.textContent === NOTE_CLOSED_REASON) noteUi.err.textContent = ''
+  }
+
+  function renderNote() {
+    var layer = $('layer-pop')
+    if (S.note && S.note === noteShown && layer.querySelector('.pop.note-pop')) { syncNoteGate(); return }
+    noteUi = null
+    layer.querySelectorAll('.pop.note-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    noteShown = S.note
+    if (!S.note) return
+    var note = S.note
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(note.x, boxW - 308))
+    var area = el('textarea', { 'aria-label': 'Comment', placeholder: 'What should change here?' })
+    var err = el('span', { class: 'err' })
+    var send = el('button', { type: 'button', class: 'primary', text: 'Send' })
+    var cancel = el('button', { type: 'button', text: 'Cancel', onclick: function () { S.note = null; renderNote() } })
+    var ui = { send: send, err: err, busy: false }
+    send.addEventListener('click', function () {
+      if (!canReview()) { syncNoteGate(); return }
+      var text = area.value.trim()
+      if (!text) { err.textContent = 'Write a comment first.'; return }
+      ui.busy = true
+      send.disabled = true
+      cancel.disabled = true
+      err.textContent = ''
+      postEvent('comment', { block_id: note.blockId, text: text }, {}).then(function (result) {
+        ui.busy = false
+        if (result === 'ok') {
+          S.note = null
+          renderNote()
+          setNotice('Comment sent.', false)
+          pollNow()
+        } else {
+          cancel.disabled = false
+          err.textContent = 'Could not send. Try again.'
+          syncNoteGate()
+        }
+      })
+    })
+    var pop = el('div', { class: 'pop note-pop', style: 'left:' + left + 'px;top:' + (note.y + 10) + 'px', role: 'dialog', 'aria-label': 'New comment' }, [
+      el('h3', { text: 'Comment on ' + note.label }),
+      area,
+      el('div', { class: 'row' }, [err, cancel, send]),
+    ])
+    layer.appendChild(pop)
+    noteUi = ui
+    syncNoteGate()
+    area.focus()
+  }
+
+  function selectThread(id, navigate) {
+    S.openThread = S.openThread === id && !navigate ? null : id
+    var p = pinThreads().filter(function (x) { return x.thread.id === id })[0]
+    if (navigate && p && inner && p.placement !== 'orphaned') {
+      var s = screenById(p.pin.screen)
+      if (s && s.states.indexOf(p.pin.state) !== -1) S.states[s.id] = p.pin.state
+      if (p.pin.screen !== S.screenId) {
+        goToScreen(p.pin.screen)
+        S.openThread = id
+      }
+    }
+    renderAll()
+  }
+
+  // ---- hover and click in the mock -----------------------------------------
+  function commentAllowed() { return S.mode === 'comment' && canReview() }
+
+  function onInnerMove(ev) {
+    if (!commentAllowed()) return clearHover()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (node === hoverEl) return
+    hoverEl = node
+    paintHover()
+  }
+  function clearHover() {
+    if (!hoverEl) return
+    hoverEl = null
+    paintHover()
+  }
+  function paintHover() {
+    var layer = $('layer-hover')
+    clear(layer)
+    if (!hoverEl || !hoverEl.isConnected) return
+    var r = visibleBox(hoverEl)
+    if (!r) return
+    var label = inventoryLabel(hoverEl.getAttribute('data-pin'))
+    layer.appendChild(el('div', { class: 'box hover', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [label ? el('span', { class: 'tag', text: label }) : null]))
+  }
+  function onInnerClick(ev) {
+    if (!commentAllowed()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (!node) {
+      setNotice('This element has no pin key, so it cannot take a comment. Hover to see which elements can.', true)
+      return
+    }
+    var state = currentState()
+    if (!screenById(S.screenId) || !state) {
+      setNotice('Open a screen from the rail first. Comments need a screen and state from the inventory.', true)
+      return
+    }
+    var r = node.getBoundingClientRect()
+    var off = Core.offsetPct(r, ev.clientX, ev.clientY)
+    var blockId
+    try {
+      blockId = Core.formatPinId({ version: boot.version, screen: S.screenId, state: state, pin: node.getAttribute('data-pin'), x: off.x, y: off.y })
+    } catch (e) {
+      setNotice('This element\'s pin key is not valid, so it cannot take a comment.', true)
+      return
+    }
+    S.openThread = null
+    S.note = { blockId: blockId, x: ev.clientX, y: ev.clientY, label: inventoryLabel(node.getAttribute('data-pin')) || node.getAttribute('data-pin') }
+    renderOverlay()
+    renderNote()
+  }
+
+  // ---- inner frame wiring ---------------------------------------------------
+  function applyStates() {
+    var scr = screenEl(S.screenId)
+    if (!scr) return
+    var cur = currentState()
+    stateEls(scr).forEach(function (node) {
+      var hide = node.getAttribute('data-state') !== cur
+      if (node.hidden !== hide) node.hidden = hide
+    })
+  }
+  function refreshFrame() {
+    frameTick = 0
+    if (!inner) return
+    applyStates()
+    renderOverlay()
+    paintHover()
+    renderRail()
+  }
+  function scheduleRefresh() {
+    if (frameTick) return
+    frameTick = requestAnimationFrame(refreshFrame)
+  }
+  function onInnerHash() {
+    if (!inner) return
+    var nextId = Core.currentScreenId(inner.win.location.hash, boot.screens)
+    var moved = nextId !== S.screenId
+    S.screenId = nextId
+    if (Core.isKnownScreen(boot.screens, S.screenId) && !S.visited.has(S.screenId)) {
+      S.visited.add(S.screenId)
+      saveVisited()
+    }
+    if (moved) {
+      S.note = null
+      S.openThread = null
+    }
+    hoverEl = null
+    renderAll()
+  }
+  function goToScreen(id) {
+    if (!inner) return
+    inner.win.location.hash = '#/' + id
+    onInnerHash()
+  }
+  function attach() {
+    var win = frame.contentWindow
+    var doc = null
+    try { doc = frame.contentDocument } catch (e) { doc = null }
+    if (!doc || !doc.documentElement) {
+      inner = null
+      setNotice('The mock document could not be read, so review tools are unavailable.', true)
+      return
+    }
+    inner = { win: win, doc: doc }
+    var style = doc.createElement('style')
+    style.textContent = '[hidden]{display:none !important}'
+    ;(doc.head || doc.documentElement).appendChild(style)
+    win.addEventListener('hashchange', onInnerHash)
+    win.addEventListener('resize', scheduleRefresh)
+    doc.addEventListener('scroll', scheduleRefresh, true)
+    doc.addEventListener('click', onInnerClick, true)
+    doc.addEventListener('mousemove', onInnerMove, true)
+    doc.documentElement.addEventListener('mouseleave', clearHover)
+    if (win.MutationObserver && doc.body) new win.MutationObserver(scheduleRefresh).observe(doc.body, { childList: true, subtree: true })
+    onInnerHash()
+  }
+
+  // ---- rail -----------------------------------------------------------------
+  function pinCountFor(list, id) {
+    return list.filter(function (p) { return p.pin.screen === id }).length
+  }
+  function renderRail() {
+    var rail = $('rail')
+    var list = appMode ? pinThreads() : []
+    var reviewing = canReview()
+    clear(rail)
+    rail.appendChild(el('h2', { text: 'Screens' }))
+    var ul = el('ul')
+    screens.forEach(function (s) {
+      var seen = S.visited.has(s.id)
+      var count = pinCountFor(list, s.id)
+      var item = el('li', { class: 'screen-item' + (s.id === S.screenId ? ' current' : '') }, [
+        el('button', { type: 'button', class: 'go', 'aria-current': s.id === S.screenId ? 'page' : null, onclick: function () { goToScreen(s.id) } }, [
+          el('span', { class: 'dot' + (seen ? ' visited' : ''), title: seen ? 'Visited' : 'Not visited' }),
+          el('span', { class: 'title', text: s.title }),
+          el('span', { class: 'count', text: (seen ? 'visited' : 'not visited') + (appMode ? ', ' + count + (count === 1 ? ' pin' : ' pins') : '') }),
+        ]),
+      ])
+      if (reviewing) {
+        var box = el('input', { type: 'checkbox', 'aria-label': 'Mark ' + s.title + ' as reviewed' })
+        box.checked = S.marks.has(s.id)
+        box.addEventListener('change', function () { if (box.checked) S.marks.add(s.id); else S.marks.delete(s.id) })
+        item.appendChild(el('label', { class: 'mark', title: 'Mark this screen as reviewed' }, [box, 'ok']))
+      }
+      ul.appendChild(item)
+    })
+    rail.appendChild(ul)
+
+    var cur = screenById(S.screenId)
+    if (!cur && S.screenId) {
+      rail.appendChild(el('p', { class: 'note' }, [el('span', { class: 'chip warn', text: 'Screen "' + S.screenId + '" is not in the inventory' })]))
+    }
+    if (cur && cur.skipped_states && cur.skipped_states.length) {
+      rail.appendChild(el('h2', { text: 'Skipped states here' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, cur.skipped_states.map(function (k) { return el('li', { text: k.state + ': ' + k.reason }) })))
+    }
+    var gapsHere = gaps.filter(function (g) { return g.screen === S.screenId })
+    if (gapsHere.length) {
+      rail.appendChild(el('h2', { text: 'Gaps on this screen' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, gapsHere.map(function (g) { return el('li', { text: g.label + ': no matching component' }) })))
+    }
+
+    if (appMode && list.length) {
+      var orphaned = list.filter(function (p) { return p.placement === 'orphaned' })
+      var placed = list.filter(function (p) { return p.placement !== 'orphaned' })
+      if (placed.length) {
+        rail.appendChild(el('h2', { text: 'Pins' }))
+        placed.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+      if (orphaned.length) {
+        rail.appendChild(el('h2', { text: 'Orphaned pins' }))
+        orphaned.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+    }
+  }
+  function pinRow(p) {
+    var open = S.openThread === p.thread.id
+    var first = p.thread.messages[0]
+    var badges = []
+    if (p.thread.resolution) badges.push(el('span', { class: 'badge ok', text: 'resolved' }))
+    if (p.placement === 'reanchored') badges.push(el('span', { class: 'badge', text: 'from v' + p.pin.version }))
+    if (p.placement === 'orphaned') badges.push(el('span', { class: 'badge warn', text: 'element removed in v' + boot.version }))
+    var screen = screenById(p.pin.screen)
+    var head = el('button', { type: 'button', class: 'head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { selectThread(p.thread.id, true) } }, [
+      el('strong', { text: 'Pin ' + p.n }),
+      ' ',
+      el('span', { class: 'meta', text: (screen ? screen.title : p.pin.screen) + ' / ' + p.pin.state + ' / ' + p.pin.pin }),
+      ...badges,
+      el('div', { text: first ? String(first.text).slice(0, 90) : '' }),
+    ])
+    var row = el('div', { class: 'pin-row' + (open ? ' selected' : '') }, [head])
+    var reply = p.thread.resolution ? Core.lastAgentMessage(p.thread) : null
+    if (open) row.appendChild(threadBody(p))
+    else if (reply) row.appendChild(el('div', { class: 'thread' }, [messageNode(reply, true)]))
+    return row
+  }
+
+  // ---- toolbar, banner, verdict bar ----------------------------------------
+  function setNotice(text, isError) {
+    S.notice = text
+    S.noticeError = !!isError
+    clearTimeout(noticeTimer)
+    renderStatus()
+    if (text) noticeTimer = setTimeout(function () { S.notice = ''; renderStatus() }, 6000)
+  }
+  function renderStatus() {
+    var node = $('status')
+    var text = S.paused ? 'Lost contact with the companion, retrying' : S.notice
+    node.textContent = text
+    node.className = 'status' + (S.paused || S.noticeError ? ' error' : '')
+  }
+  function pressed(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false') }
+
+  function renderToolbar() {
+    $('version-chip').textContent = 'Mock v' + boot.version + (!appMode || boot.version === latestVersion() ? '' : ' (not latest)')
+    var wrap = $('version-wrap')
+    var picker = $('version-picker')
+    if (appMode) {
+      wrap.hidden = false
+      clear(picker)
+      var latest = latestVersion()
+      versionList().forEach(function (v) {
+        var o = el('option', { value: String(v), text: 'v' + v + (v === latest ? ' (latest)' : '') })
+        if (v === boot.version) o.selected = true
+        picker.appendChild(o)
+      })
+    }
+    var reviewing = canReview()
+    if (!reviewing && S.mode === 'comment') { S.mode = 'interact'; clearHover() }
+    pressed('mode-interact', S.mode === 'interact')
+    pressed('mode-comment', S.mode === 'comment')
+    var cm = $('mode-comment')
+    cm.hidden = !appMode
+    cm.disabled = !reviewing
+    cm.title = reviewing ? 'Click an element to pin a comment' : (readOnlyVersion() ? 'Only the latest version takes comments' : 'Comments are open while a review is waiting on you')
+    pressed('vp-desktop', S.viewport === 'desktop')
+    pressed('vp-mobile', S.viewport === 'mobile')
+    frameBox.className = 'frame-box' + (S.viewport === 'mobile' ? ' mobile' : '')
+    var sw = $('state-switch')
+    clear(sw)
+    var s = screenById(S.screenId)
+    if (s && s.states && s.states.length > 1) {
+      sw.hidden = false
+      s.states.forEach(function (st) {
+        sw.appendChild(el('button', { type: 'button', 'aria-pressed': currentState() === st ? 'true' : 'false', onclick: function () { S.states[s.id] = st; S.note = null; renderAll() }, text: st }))
+      })
+    } else sw.hidden = true
+    renderStatus()
+  }
+
+  function renderBanner() {
+    var b = $('banner')
+    clear(b)
+    if (!appMode) {
+      b.hidden = false
+      b.appendChild(el('span', { text: 'Mock v' + boot.version + ' · not the product' }))
+    } else if (staleVersion()) {
+      b.hidden = false
+      b.appendChild(el('span', { role: 'alert', text: 'This version was updated \u2014 reload to review it' }))
+      b.appendChild(el('button', { type: 'button', text: 'Reload', onclick: function () { window.location.reload() } }))
+    } else if (readOnlyVersion()) {
+      b.hidden = false
+      var latest = latestVersion()
+      b.appendChild(el('span', { text: 'v' + boot.version + ' is read-only. New comments go on v' + latest + '.' }))
+      b.appendChild(el('button', { type: 'button', text: 'Go to v' + latest, onclick: function () { goToVersion(latest) } }))
+    } else b.hidden = true
+  }
+  function goToVersion(v) {
+    window.location.href = '/_quirk/mock/' + encodeURIComponent(String(v)) + '?t=' + encodeURIComponent(boot.token)
+  }
+
+  var verdictSig = ''
+  function renderVerdict() {
+    var bar = $('verdict')
+    if (!appMode) { bar.hidden = true; return }
+    var reviewing = canReview()
+    var unvisited = Core.unvisitedScreens(boot.screens, S.visited)
+    var sig = JSON.stringify([reviewing, S.panel, S.submitting, S.verdictError, unvisited])
+    if (sig === verdictSig) return
+    verdictSig = sig
+    var typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'
+      ? { start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
+      : null
+    clear(bar)
+    if (!reviewing) {
+      bar.hidden = true
+      return
+    }
+    bar.hidden = false
+    bar.appendChild(el('strong', { text: 'Your verdict' }))
+    var busy = S.submitting
+    bar.appendChild(el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Looks right', onclick: onLooksRight }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Needs changes', onclick: function () { S.panel = 'changes'; S.verdictError = ''; renderVerdict() } }))
+    bar.appendChild(el('span', { class: 'spacer' }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Skip review', onclick: function () { submitVerdict('skip', null) } }))
+    if (S.verdictError) bar.appendChild(el('span', { class: 'err', role: 'alert', text: S.verdictError }))
+    if (S.panel === 'confirm') {
+      var names = unvisited.map(function (id) { var s = screenById(id); return s ? s.title : id })
+      bar.appendChild(el('div', { class: 'panel' }, [
+        el('div', { text: 'You have not opened ' + names.join(', ') + '. Sign off anyway?' }),
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Confirm: looks right', onclick: function () { submitVerdict('looks-right', null) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Keep reviewing', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+    if (S.panel === 'changes') {
+      var area = el('textarea', { 'aria-label': 'Overall comment (optional)', placeholder: 'Overall comment (optional)' })
+      area.value = S.changesText
+      area.addEventListener('input', function () { S.changesText = area.value })
+      if (typing) {
+        queueMicrotask(function () {
+          area.focus()
+          area.setSelectionRange(typing.start, typing.end)
+        })
+      }
+      bar.appendChild(el('div', { class: 'panel' }, [
+        area,
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Send: needs changes', onclick: function () { submitVerdict('needs-changes', S.changesText.trim()) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Cancel', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+  }
+  function onLooksRight() {
+    S.verdictError = ''
+    if (Core.unvisitedScreens(boot.screens, S.visited).length) { S.panel = 'confirm'; renderVerdict() } else submitVerdict('looks-right', null)
+  }
+  function submitVerdict(verdict, comment) {
+    if (S.submitting || !canReview()) return
+    var ids = screens.map(function (s) { return s.id })
+    var payload = {
+      verdict: verdict,
+      visited: ids.filter(function (id) { return S.visited.has(id) }),
+      marks: ids.filter(function (id) { return S.marks.has(id) }),
+    }
+    if (comment) payload.comment = comment
+    S.submitting = true
+    S.verdictError = ''
+    renderVerdict()
+    var step = S.snap.step
+    postEvent('submit', payload, { nonce: step.nonce, step: step.id }).then(function (result) {
+      S.submitting = false
+      if (result === 'ok') {
+        S.panel = null
+        setNotice('Verdict sent.', false)
+      } else if (result === 'superseded') {
+        S.panel = null
+        S.verdictError = 'That review was replaced by a newer one. Refreshing.'
+      } else S.verdictError = 'Could not send the verdict. Try again.'
+      renderVerdict()
+      pollNow()
+    })
+  }
+
+  function renderAll() {
+    renderToolbar()
+    renderBanner()
+    applyStates()
+    renderRail()
+    renderOverlay()
+    renderNote()
+    paintHover()
+    renderVerdict()
+  }
+
+  // ---- companion transport (same-origin app endpoints only) ------------------
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  }
+  /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
+  function postEvent(type, payload, scope) {
+    var body = { client_id: uuid(), type: type, payload: payload }
+    if (scope.nonce) body.nonce = scope.nonce
+    if (scope.step) body.step = scope.step
+    var text = JSON.stringify(body)
+    function attempt(n) {
+      return fetch('/_quirk/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Quirk-Token': boot.token },
+        body: text,
+      }).then(function (r) {
+        if (r.status === 409) return 'superseded'
+        return r.ok ? 'ok' : 'error'
+      }, function () {
+        if (n >= 3) return 'error'
+        return new Promise(function (resolve) { setTimeout(resolve, 200 * (n + 1)) }).then(function () { return attempt(n + 1) })
+      })
+    }
+    return attempt(0)
+  }
+
+  var rev = ''
+  var failures = 0
+  var inflight = false
+  var pollTimer = null
+  function pollDelay() {
+    return failures < 3 ? 1000 : Math.min(5000, 1000 * Math.pow(2, failures - 2))
+  }
+  function poll() {
+    if (inflight) return
+    inflight = true
+    fetch('/_quirk/app/snapshot?rev=' + encodeURIComponent(rev), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 200) {
+          return r.json().then(function (snap) {
+            rev = String(snap.rev)
+            S.snap = snap
+            renderAll()
+          })
+        }
+        if (r.status !== 204) throw new Error('snapshot ' + r.status)
+        return null
+      })
+      .then(function () {
+        var recovered = failures > 0
+        failures = 0
+        if (S.paused || recovered) { S.paused = false; renderStatus() }
+      })
+      .catch(function () {
+        failures += 1
+        if (failures >= 3 && !S.paused) { S.paused = true; renderStatus() }
+      })
+      .then(function () {
+        inflight = false
+        clearTimeout(pollTimer)
+        pollTimer = setTimeout(poll, pollDelay())
+      })
+  }
+  function pollNow() {
+    if (!appMode) return
+    clearTimeout(pollTimer)
+    poll()
+  }
+
+  // ---- controls ------------------------------------------------------------
+  $('mode-interact').addEventListener('click', function () { S.mode = 'interact'; clearHover(); renderToolbar() })
+  $('mode-comment').addEventListener('click', function () { if (canReview()) { S.mode = 'comment'; renderToolbar() } })
+  $('vp-desktop').addEventListener('click', function () { S.viewport = 'desktop'; renderToolbar(); scheduleRefresh() })
+  $('vp-mobile').addEventListener('click', function () { S.viewport = 'mobile'; renderToolbar(); scheduleRefresh() })
+  $('show-changes').addEventListener('change', function (ev) {
+    S.showChanges = ev.target.checked
+    if (S.showChanges && !changed.size) setNotice('Nothing was recorded as changed in this version.', false)
+    renderOverlay()
+  })
+  $('version-picker').addEventListener('change', function (ev) {
+    var v = Number(ev.target.value)
+    if (v !== boot.version) goToVersion(v)
+  })
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && (S.note || S.openThread)) { S.note = null; S.openThread = null; renderNote(); renderOverlay(); renderRail() }
+  })
+  window.addEventListener('resize', scheduleRefresh)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pollNow() })
+
+  frame.addEventListener('load', attach)
+  frame.srcdoc = Core.withBase(String(boot.mock_html || ''))
+  renderAll()
+  if (appMode) poll()
+})()
+</script>
+</body>
+</html>

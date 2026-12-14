@@ -18,6 +18,7 @@ import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
 import { botReceiptFromEvidence } from './bot-delivery-receipts'
 import { BotLaunchNotStartedError } from './bot-delivery-attempt'
+import { textOfMessage } from './bot-message-text'
 import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
@@ -33,30 +34,6 @@ export async function installedHost(runtime: QuirkyRuntimeService) {
     throw new Error('The agent session host is not installed.')
   }
   return host
-}
-
-function textOfMessage(body: unknown): string | null {
-  if (typeof body !== 'object' || body === null) {
-    return null
-  }
-  if (Reflect.get(body, 'kind') !== 'message' || Reflect.get(body, 'role') !== 'assistant') {
-    return null
-  }
-  const blocks = Reflect.get(body, 'blocks')
-  if (!Array.isArray(blocks)) {
-    return null
-  }
-  const text = blocks
-    .flatMap((block: unknown) =>
-      typeof block === 'object' &&
-      block !== null &&
-      Reflect.get(block, 'type') === 'text' &&
-      typeof Reflect.get(block, 'text') === 'string'
-        ? [String(Reflect.get(block, 'text'))]
-        : []
-    )
-    .join('\n')
-  return text.length > 0 ? text : null
 }
 
 /** Whether a bot chat has a viewer, a live or queued turn, or a prompt waiting on you: the same
@@ -230,6 +207,8 @@ export function createBotChatLauncher(
         }
       }
     },
+    sessionExists: async (sessionId) =>
+      Boolean((await installedHost(runtime)).deps.store.getRecord(sessionId)),
     lastReply: async (sessionId) => {
       const host = await installedHost(runtime)
       const { page } = await host.history({ sessionId, direction: 'tail', limit: 40 }, 'own-agent')

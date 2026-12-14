@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { PLUGIN_V2_CONTRACTS } from '../../shared/plugins/plugin-manifest'
 import type { PluginCapabilityKind } from '../../shared/plugins/plugin-capabilities'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerSpawnSpec } from './plugin-worker-startup'
@@ -13,9 +15,29 @@ export function buildPluginWorkerSpawnSpec(
     pluginKey: plugin.pluginKey,
     rootDir: plugin.rootDir,
     mainEntry: plugin.manifest.main,
+    ...(plugin.manifest.pluginApi === 2
+      ? {
+          prepare: {
+            readOnly: [
+              ...new Set([
+                ...(plugin.manifest.contributes.panelCommands ?? [])
+                  .filter((c) => c.access === 'read')
+                  .map((c) => c.id),
+                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command)
+              ])
+            ],
+            activationId: plugin.generation ?? randomUUID(),
+            events: plugin.manifest.contributes.events.map((e) => e.on),
+            commands: plugin.manifest.contributes.commands.map((c) => c.id),
+            contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS)
+          }
+        }
+      : {}),
     // Dev plugins keep one root across manifest edits; include the parsed
     // manifest so hot reload cannot reuse a worker with stale contributions.
     manifestRevision: JSON.stringify(plugin.manifest),
+    runtimeRevision: plugin.runtimeRevision,
+    ...(plugin.marker && plugin.grantKey ? { bundleScope: plugin.consentFingerprint } : {}),
     grantedCapabilities
   }
 }
@@ -28,6 +50,7 @@ export function pluginWorkerSpawnSpecsEqual(
     left.pluginKey !== right.pluginKey ||
     left.rootDir !== right.rootDir ||
     left.mainEntry !== right.mainEntry ||
+    left.runtimeRevision !== right.runtimeRevision ||
     left.manifestRevision !== right.manifestRevision
   ) {
     return false

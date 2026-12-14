@@ -430,6 +430,15 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Upload issue workflows screenshots
+        if: always() && contains(inputs.test_files, 'tests/e2e/issue-workflows-automation.spec.ts')
+        uses: actions/upload-artifact@v7
+        with:
+          name: issue-workflows-screenshots${{ inputs.artifact_suffix }}
+          path: test-results/**/issue-workflows-screenshots/*.png
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Upload appearance screenshots
         if: always()
         uses: actions/upload-artifact@v7

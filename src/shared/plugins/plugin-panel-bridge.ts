@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { isPluginPanelAction } from './plugin-host-api'
-import { panelSessionTokenSchema } from './plugin-panel-session-wire'
+import {
+  type PANEL_ACTION_RESULT_TYPE,
+  panelSessionTokenSchema,
+  panelRequestEnvelope,
+  PANEL_PONG_TYPE,
+  PANEL_ACTION_REQUEST_TYPE
+} from './plugin-panel-session-wire'
 
 /**
  * postMessage protocol between a sandboxed plugin panel iframe and the host
@@ -13,12 +19,14 @@ import { panelSessionTokenSchema } from './plugin-panel-session-wire'
  * bridge is a transport, not a second contract.
  */
 
-export const PANEL_ACTION_REQUEST_TYPE = 'quirky-panel-action'
-export const PANEL_ACTION_RESULT_TYPE = 'quirky-panel-action-result'
-export const PANEL_PING_TYPE = 'quirky-panel-ping'
-export const PANEL_PONG_TYPE = 'quirky-panel-pong'
-export const PANEL_PUSH_TYPE = 'quirky-panel-push'
-export const PANEL_OPEN_LINK_TYPE = 'quirky-panel-open-link'
+export {
+  PANEL_PONG_TYPE,
+  PANEL_ACTION_REQUEST_TYPE,
+  PANEL_ACTION_RESULT_TYPE,
+  PANEL_PING_TYPE,
+  PANEL_PUSH_TYPE,
+  PANEL_OPEN_LINK_TYPE
+} from './plugin-panel-session-wire'
 export const PLUGIN_PANEL_FRAME_NAME_PREFIX = 'quirky-plugin-panel:'
 
 /** Per-plugin bridge budgets, enforced host-side. */
@@ -40,14 +48,12 @@ export const PANEL_CONTROL_MESSAGE_MAX_BYTES = 1024
 export const PANEL_WATCHDOG_PING_INTERVAL_MS = 10_000
 export const PANEL_WATCHDOG_PONG_TIMEOUT_MS = 5_000
 
-export const panelActionRequestSchema = z.object({
-  type: z.literal(PANEL_ACTION_REQUEST_TYPE),
-  /** Plugin-chosen correlation id echoed back on the result message. */
-  requestId: z.string().min(1).max(128),
-  action: z.string().min(1).refine(isPluginPanelAction, 'not a panel-callable action'),
-  params: z.unknown().optional()
+export const panelActionRequestSchema = panelRequestEnvelope.extend({
+  action: panelRequestEnvelope.shape.action.refine(
+    isPluginPanelAction,
+    'not a panel-callable action'
+  )
 })
-
 export type PluginPanelActionRequest = z.infer<typeof panelActionRequestSchema>
 
 export const panelPongSchema = z.object({
@@ -100,6 +106,7 @@ export const panelActionCallSchema = z
 export type PluginPanelActionCall = z.infer<typeof panelActionCallSchema>
 
 export type PluginPanelEntry = {
+  viewScope?: string
   html: string
   sessionToken: string
 }

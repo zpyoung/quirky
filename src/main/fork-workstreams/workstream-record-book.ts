@@ -1,9 +1,15 @@
+import { join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { ActivityKind, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { workstreamError } from './workstream-escalation-port'
 import { appendWorkstreamLog } from './workstream-folder'
+import { PROVISIONING_DIRECTORY, ProvisioningJournal } from './workstream-provisioning-journal'
 import type { WorkstreamStore } from './workstream-store'
+import type { WorkstreamPorts } from './workstream-service-ports'
 
+import { PipelineHistoryStore, type ReadPipelineUsage } from './pipeline-history-store'
+import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import { queueHistory, historyDigest, historyProject } from './pipeline-history-delta'
 const ACTIVITY_CAP = 500
 
 export function holdsWorkspace(
@@ -27,34 +33,194 @@ export function holdsWorkspace(
 export class WorkstreamRecordBook {
   readonly hostId: string
   readonly now: () => Date
+  /** The identities workflow-origin creates chose before their first effect. */
+  readonly journal: ProvisioningJournal
   private readonly records = new Map<string, Workstream>()
   private readonly tails = new Map<string, Promise<unknown>>()
   private readonly listeners = new Set<(id: string) => void>()
 
+  private readonly history: PipelineHistoryStore
+  private readonly readUsage?: ReadPipelineUsage
+  private readonly usageVersions = new Map<string, number>()
+  private readonly capturing = new Set<string>()
+  private readonly dirty = new Set<string>()
   constructor(
     private readonly store: WorkstreamStore,
-    options: { hostId?: string; now?: () => Date }
+    options: { readPipelineUsage?: ReadPipelineUsage; hostId?: string; now?: () => Date }
   ) {
     this.hostId = options.hostId ?? LOCAL_EXECUTION_HOST_ID
+    this.history = new PipelineHistoryStore(store.directory, this.hostId)
+    this.readUsage = options.readPipelineUsage
     this.now = options.now ?? (() => new Date())
+    this.journal = new ProvisioningJournal(join(store.directory, PROVISIONING_DIRECTORY))
     for (const record of store.loadAll()) {
       this.records.set(record.id, record)
+      if (
+        record.ownerHostId === this.hostId &&
+        historyProject(record) &&
+        (record.pipelineHistory || record.pipelineRun)
+      ) {
+        void this.serialize(record.id, async () => {
+          const draft = structuredClone(record)
+          if (!draft.pipelineHistory || draft.pipelineHistory.overflow) {
+            queueHistory(record, draft, true)
+            await this.store.save(draft)
+            this.records.set(draft.id, draft)
+          }
+          await this.acknowledge(draft)
+          this.captureUsage(draft)
+          this.publish(draft.id)
+        }).catch(() => console.warn('[workstreams] Could not recover pipeline history', record.id))
+      }
     }
   }
 
   /** Adds a new record, persisting it first. */
   async insert(record: Workstream): Promise<void> {
-    await this.store.save(record)
-    this.records.set(record.id, record)
+    const draft = structuredClone(record)
+    if (draft.ownerHostId === this.hostId) {
+      queueHistory(undefined, draft)
+    }
+    await this.persist(draft)
     this.publish(record.id)
   }
 
   /** Deletes a record from disk and the in-memory map. */
   async remove(id: string): Promise<void> {
+    const record = this.records.get(id)
+    if (record) {
+      this.requireHistoryDrain(record)
+    }
     await this.store.delete(id)
     if (this.records.delete(id)) {
       this.publish(id)
     }
+  }
+
+  requireHistoryDrain(record: Workstream) {
+    if (!this.history.drain(record)) {
+      throw new Error('Pipeline history is unavailable. Retry after storage recovers.')
+    }
+  }
+
+  async resolveHistorySession(
+    ports: Pick<WorkstreamPorts, 'sessionWorkspace'>,
+    project: string,
+    runId: string,
+    sessionId: string
+  ) {
+    const run = this.pipelineHistory(project).runs.find((row) => row.runId === runId)
+    const session = run?.stages
+      .flatMap((stage) => stage.sessions)
+      .find((s) => s.sessionId === sessionId)
+    if (!run || !session) {
+      return null
+    }
+    const location = await ports.sessionWorkspace(sessionId)
+    const stream = this.requireOwned(run.workstreamId)
+    if (!location || location.hostId !== this.hostId || historyProject(stream) !== project) {
+      return null
+    }
+    const { workspaceKey, hostId } = location
+    const member = session.memberId === historyDigest([hostId, workspaceKey])
+    const home = stream.home.hostId === hostId && stream.home.workspaceKey === workspaceKey
+    if (
+      !home &&
+      !member &&
+      !(stream.oneOff?.hostId === hostId && stream.oneOff.workspaceKey === workspaceKey)
+    ) {
+      return null
+    }
+    const target = { agent: session.agent, sessionId }
+    if (workspaceKey.startsWith('folder:')) {
+      return home || workspaceKey === project
+        ? { ...target, folderId: workspaceKey.slice('folder:'.length) }
+        : null
+    }
+    const worktreeId = workspaceKey.slice('worktree:'.length)
+    return workspaceKey.startsWith('worktree:') && getRepoIdFromWorktreeId(worktreeId) === project
+      ? { ...target, worktreeId }
+      : null
+  }
+
+  pipelineHistory(project: string) {
+    const page = this.history.read(project)
+    page.degraded ||= this.all().some(
+      (r) =>
+        r.ownerHostId === this.hostId &&
+        historyProject(r) === project &&
+        (!!r.pipelineHistory?.pending.length || r.pipelineHistory?.overflow === true)
+    )
+    return page
+  }
+
+  private captureUsage(record: Workstream) {
+    const read = this.readUsage
+    const project = historyProject(record)
+    const { id } = record
+    if (!read || !project || !record.pipelineHistory) {
+      return
+    }
+    if (this.capturing.has(id)) {
+      this.dirty.add(id)
+      return
+    }
+    this.capturing.add(id)
+    void this.history
+      .capture(project, id, read)
+      .then((changed) => {
+        if (changed) {
+          this.usageVersions.set(id, (this.usageVersions.get(id) ?? 0) + 1)
+          this.publish(id)
+        }
+      })
+      .catch(() => console.warn('[workstreams] Usage unavailable', id))
+      .finally(() => {
+        this.capturing.delete(id)
+        if (this.dirty.delete(id)) {
+          this.captureUsage(record)
+        }
+      })
+  }
+
+  private async acknowledge(record: Workstream) {
+    if (!record.pipelineHistory?.pending.length || !this.history.drain(record)) {
+      return
+    }
+    const ack = { ...record, pipelineHistory: { ...record.pipelineHistory, pending: [] } }
+    try {
+      await this.store.save(ack)
+      this.records.set(record.id, ack)
+    } catch {
+      console.warn('[workstreams] Pipeline history acknowledgment deferred', record.id)
+    }
+  }
+
+  private async persist(record: Workstream) {
+    await this.store.save(record)
+    this.records.set(record.id, record)
+    if (record.pipelineHistory?.pending.length) {
+      await this.acknowledge(record)
+      this.captureUsage(record)
+    }
+  }
+
+  currentPipelineRuns(projectId: string) {
+    return this.all().flatMap((record) =>
+      record.ownerHostId === this.hostId &&
+      historyProject(record) === projectId &&
+      record.archivedAt === null &&
+      record.pipelineRun
+        ? [
+            {
+              workstreamId: record.id,
+              run: record.pipelineRun,
+              sequence:
+                (record.pipelineHistory?.sequence ?? 0) + (this.usageVersions.get(record.id) ?? 0)
+            }
+          ]
+        : []
+    )
   }
 
   all(): Workstream[] {
@@ -130,6 +296,15 @@ export class WorkstreamRecordBook {
     )
   }
 
+  findByAgentSession(agentSessionId: string): Workstream | undefined {
+    return (
+      this.findByOrchestratorSession(agentSessionId) ??
+      this.all().find(
+        (record) => record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
+      )
+    )
+  }
+
   findOtherHolder(
     target: { hostId: string; workspaceKey: string },
     exceptId: string
@@ -179,16 +354,30 @@ export class WorkstreamRecordBook {
 
   /** Applies `change` to a copy, persists it, then swaps it in; a throw leaves the record as it was. */
   async commit(id: string, change: (draft: Workstream) => void): Promise<Workstream> {
-    const draft = structuredClone(this.require(id))
+    const original = this.require(id)
+    if (original.pipelineHistory?.pending.length) {
+      await this.acknowledge(original)
+    }
+    const previous = this.require(id)
+    const draft = structuredClone(previous)
     change(draft)
     if (draft.activity.length > ACTIVITY_CAP) {
       draft.activity = draft.activity.slice(-ACTIVITY_CAP)
     }
     draft.updatedAt = this.now().toISOString()
-    await this.store.save(draft)
-    this.records.set(id, draft)
+    if (previous.ownerHostId === this.hostId) {
+      if (
+        previous.pipelineRun &&
+        (previous.pipelineRun.id !== draft.pipelineRun?.id ||
+          (!previous.archivedAt && draft.archivedAt))
+      ) {
+        this.requireHistoryDrain(previous)
+      }
+      queueHistory(previous, draft)
+    }
+    await this.persist(draft)
     this.publish(id)
-    return structuredClone(draft)
+    return structuredClone(this.require(id))
   }
 
   private publish(id: string): void {

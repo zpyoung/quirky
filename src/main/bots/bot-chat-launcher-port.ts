@@ -42,4 +42,6 @@ export type BotChatLauncher = {
   retireIdle(sessionId: string, retire: () => boolean): Promise<void>
   /** The text of the chat's newest assistant message, or null. */
   lastReply(sessionId: string): Promise<string | null>
+  /** Whether a chat was ever launched under this session id; throws when that cannot be told. */
+  sessionExists?(sessionId: string): Promise<boolean>
 }

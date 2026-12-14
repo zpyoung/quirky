@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BOT_DATABASE_SCHEMA_VERSION, BOTS_DIRECTORY, BotDatabase } from './bot-database'
+import { historicalBotDatabase, RELEASED_V7 } from './bot-database-history.test-fixture'
 import { BotDeliveryStore } from './bot-delivery-store'
 import { BotStore } from './bot-store'
 
@@ -27,30 +28,22 @@ afterEach(async () => {
 
 /** A bots.db as the previous build left it: schema 7 with legacy queue arrays in settings. */
 function legacyDatabase(directory: string): void {
-  const database = new BotDatabase(directory)
-  const db = database.connection()
-  db.exec(
-    `DROP INDEX bot_deliveries_lane; DROP INDEX bot_deliveries_due; DROP TABLE bot_deliveries;
-     DROP TABLE bot_assignment_wakes; DROP TABLE bot_assignment_workers;
-     DROP TABLE bot_assignment_evidence; DROP TABLE bot_assignment_results;
-     DROP TABLE bot_assignments;`
-  )
-  const set = db.prepare('INSERT INTO bot_settings (key, value_json) VALUES (?, ?)')
-  set.run(
-    'queue:bot-a',
-    JSON.stringify([
-      trigger('first', { chatId: 'chat-1' }),
-      trigger('second', { chatId: 'chat-1' }),
-      trigger('second', { chatId: 'chat-1' }),
-      'not a trigger',
-      { botId: 'bot-b', kind: 'timer', title: 'x', text: 'wrong bot', askedBy: 'timer' },
-      trigger('home', { kind: 'home', askedBy: 'owner' })
-    ])
-  )
-  set.run('queue:bot-b', '{"not":"an array"}')
-  set.run('pause-all', 'false')
-  db.pragma('user_version = 7')
-  database.close()
+  historicalBotDatabase(directory, RELEASED_V7, 7, (db) => {
+    const set = db.prepare('INSERT INTO bot_settings (key, value_json) VALUES (?, ?)')
+    set.run(
+      'queue:bot-a',
+      JSON.stringify([
+        trigger('first', { chatId: 'chat-1' }),
+        trigger('second', { chatId: 'chat-1' }),
+        trigger('second', { chatId: 'chat-1' }),
+        'not a trigger',
+        { botId: 'bot-b', kind: 'timer', title: 'x', text: 'wrong bot', askedBy: 'timer' },
+        trigger('home', { kind: 'home', askedBy: 'owner' })
+      ])
+    )
+    set.run('queue:bot-b', '{"not":"an array"}')
+    set.run('pause-all', 'false')
+  })
 }
 
 function summary(database: BotDatabase) {

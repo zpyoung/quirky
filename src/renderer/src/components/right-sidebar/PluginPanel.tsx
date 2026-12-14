@@ -13,6 +13,7 @@ import {
   createPanelBridgeMessageHandler,
   createPanelPushSender
 } from './plugin-panel-bridge-host'
+import { capturePanelView, type PanelView } from './plugin-panel-view'
 import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
 import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
@@ -22,6 +23,11 @@ import type { PluginsApi } from '../../../../preload/api/plugin-host-api'
 import { translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
 
+import { runSessionResult } from '../../../../shared/plugins/plugin-host-api'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../shared/execution-host'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
+
 type PluginPanelProps = {
   tabKey: string
 }
@@ -29,7 +35,7 @@ type PluginPanelProps = {
 export type PluginPanelClient = Pick<
   PluginsApi,
   'readPanelEntry' | 'panelAction' | 'onChanged' | 'onPanelPush' | 'openLink'
->
+> & { executionHostId?: ExecutionHostId }
 
 type PluginPanelEntryState =
   | { status: 'loading' }
@@ -68,6 +74,8 @@ export function PluginPanelSurface({
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const pendingView = useRef<PanelView | null>(null)
+  const lastSession = useRef<string | null>(null)
   const themeRevision = usePluginPanelThemeRevision()
 
   const pluginKey = panel?.pluginKey ?? null
@@ -101,7 +109,43 @@ export function PluginPanelSurface({
     const handler = createPanelBridgeMessageHandler({
       sessionToken,
       getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
-      callPanelAction: client?.panelAction ?? callPanelActionViaPreload,
+      callPanelAction: async (call) => {
+        const sessionLink = call.action === 'pipelines.runs.session'
+        if (
+          sessionLink &&
+          (!navigator.userActivation.isActive || document.activeElement !== iframeRef.current)
+        ) {
+          return { ok: false, code: 'unavailable', error: 'Choose a session first' }
+        }
+        const response = await (client?.panelAction ?? callPanelActionViaPreload)(call)
+        if (!response.ok || !sessionLink) {
+          return response
+        }
+        const target = runSessionResult.parse(response.value)
+        const [{ openStructuredAgentSessionProvisionalTab }, { activateWorkspaceKey }] =
+          await Promise.all([
+            import('@/lib/structured-agent-session-launch-surface'),
+            import('../fork-workstreams/workstream-context-docs')
+          ])
+        if (!active || !isTuiAgent(target.agent)) {
+          return { ok: false, code: 'unavailable', error: 'Session unavailable' }
+        }
+        const executionHostId = client?.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+        const workspace =
+          'folderId' in target
+            ? folderWorkspaceKey(target.folderId)
+            : worktreeWorkspaceKey(target.worktreeId)
+        if (!activateWorkspaceKey(workspace, executionHostId)) {
+          return { ok: false, code: 'unavailable', error: 'Session unavailable' }
+        }
+        openStructuredAgentSessionProvisionalTab({
+          worktreeId: 'worktreeId' in target ? target.worktreeId : workspace,
+          executionHostId,
+          sessionId: target.sessionId,
+          agent: target.agent
+        })
+        return { ok: true, value: { opened: true } }
+      },
       openLink: client?.openLink,
       isActive: () => active,
       onPong: (pingId) => watchdog.handlePong(pingId)
@@ -111,6 +155,10 @@ export function PluginPanelSurface({
       getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
       isActive: () => active
     })
+    if (pluginKey && lastSession.current && lastSession.current !== sessionToken) {
+      pushSender.push({ pluginKey, kind: 'publish', topic: 'quirky.resync', data: null })
+    }
+    lastSession.current = sessionToken
     const unsubscribePush = client?.onPanelPush?.((push) => {
       if (push.pluginKey === pluginKey) {
         pushSender.push(push)
@@ -140,6 +188,8 @@ export function PluginPanelSurface({
     }
     let cancelled = false
     let currentHtml: string | null = null
+    let scope: string | undefined
+    pendingView.current = null
     let documentRevision = 0
     setLoadedFrameKey(null)
     setEntryState({ status: 'loading' })
@@ -154,7 +204,7 @@ export function PluginPanelSurface({
       const generation = ++loadGeneration
       client
         .readPanelEntry({ pluginKey, panelId })
-        .then((entry) => {
+        .then(async (entry) => {
           if (cancelled || generation !== loadGeneration) {
             return
           }
@@ -165,11 +215,24 @@ export function PluginPanelSurface({
             setEntryState({ status: 'error' })
             return
           }
+          const replace = entry.html !== currentHtml || entry.viewScope !== scope
+          const frame = iframeRef.current?.contentWindow
+          if (replace) {
+            const view =
+              frame && currentHtml && scope && entry.viewScope === scope
+                ? await capturePanelView(frame)
+                : null
+            if (cancelled || generation !== loadGeneration) {
+              return
+            }
+            pendingView.current = view
+          }
           // Session rotation rebinds authority without replacing an unchanged
           // document or restarting its watchdog.
           setSessionToken(entry.sessionToken)
           setPanelHealth(tabKey, 'healthy')
-          if (entry.html !== currentHtml) {
+          if (replace) {
+            scope = entry.viewScope
             currentHtml = entry.html
             documentRevision += 1
             setPanelHealth(tabKey, 'healthy')
@@ -250,7 +313,20 @@ export function PluginPanelSurface({
       sandbox="allow-scripts"
       name={`${PLUGIN_PANEL_FRAME_NAME_PREFIX}${tabKey}`}
       srcDoc={panelDocument ?? ''}
-      onLoad={() => setLoadedFrameKey(panelFrameKey)}
+      onLoad={(event) => {
+        if (event.currentTarget !== iframeRef.current) {
+          return
+        }
+        const view = pendingView.current
+        pendingView.current = null
+        if (view) {
+          event.currentTarget.contentWindow?.postMessage(
+            { type: 'quirky.view.restore', ...view },
+            '*'
+          )
+        }
+        setLoadedFrameKey(panelFrameKey)
+      }}
       title={panel.title}
       className="h-full w-full flex-1 border-0 bg-background"
     />

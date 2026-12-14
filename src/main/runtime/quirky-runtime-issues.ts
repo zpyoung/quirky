@@ -12,6 +12,7 @@ import { ledgerDirectoryForStore } from '../ledger/ledger-service'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
 import { IssueStore } from '../issues/issue-store'
 import { IssuesService } from '../issues/issues-service'
+import { IssueWorkflowEngine } from '../issues/workflows/workflow-engine'
 import { isTranslatedLedgerOperation, translateLedgerRequest } from '../issues/ledger-translation'
 import { PullRequestIssueLinker, type ObservedPullRequest } from '../issues/pr-issue-linking'
 
@@ -25,6 +26,7 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
   private readonly issuesService: IssuesService | null = null
   private readonly issuesInitializationError: IssuesError | null = null
   private readonly issuePullRequestLinker: PullRequestIssueLinker | null = null
+  private readonly issueWorkflowEngine: IssueWorkflowEngine | null = null
   private issuesMaintenanceQueued = false
   private issuesConversionPending = false
   private issuesCatalogAnnounced = false
@@ -38,10 +40,11 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
       return
     }
     try {
+      const issueStore = new IssueStore({
+        profileDirectory: () => store.getProfileStorageDirectory?.() ?? dirname(dataFile)
+      })
       const service = new IssuesService({
-        db: new IssueStore({
-          profileDirectory: () => store.getProfileStorageDirectory?.() ?? dirname(dataFile)
-        }),
+        db: issueStore,
         catalog: () => this.listIssuesCatalog(),
         ledgerDirectory: ledgerDirectoryForStore(dataFile, basename(dirname(dataFile)))
       })
@@ -52,6 +55,7 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
       })
       this.issuesService = service
       this.issuePullRequestLinker = new PullRequestIssueLinker(service)
+      this.issueWorkflowEngine = new IssueWorkflowEngine({ store: issueStore, service })
     } catch (error) {
       console.error('[issues] initialization failed', error)
       this.issuesInitializationError = new IssuesError(
@@ -138,9 +142,32 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
     }
   }
 
+  /**
+   * The workflow engine core, built with the issues service so no issue write is ever missed;
+   * null when issues are unavailable. Its launchers are bound later, at startup.
+   */
+  getIssueWorkflowEngine(): IssueWorkflowEngine | null {
+    return this.issueWorkflowEngine
+  }
+
   /** Links a polled pull request to the issues it names and closes them on merge. */
   async observeIssuePullRequest(input: ObservedPullRequest): Promise<void> {
+    this.forwardPullRequestToWorkflows(input)
     await this.issuePullRequestLinker?.observe(input)
+  }
+
+  private forwardPullRequestToWorkflows({ worktreeId, pr }: ObservedPullRequest): void {
+    const separator = worktreeId.indexOf('::')
+    if (!this.issueWorkflowEngine || !pr.headRefName || separator <= 0) {
+      return
+    }
+    this.issueWorkflowEngine.notePullRequest({
+      repoId: worktreeId.slice(0, separator),
+      branch: pr.headRefName,
+      number: pr.number,
+      state: pr.state,
+      headSha: pr.headSha ?? null
+    })
   }
 
   private issuesProfileId(): string {

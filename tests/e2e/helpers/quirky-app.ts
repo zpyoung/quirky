@@ -65,6 +65,7 @@ type QuirkyTestFixtures = {
   // Why: spec-scoped Chromium switches (e.g. --enable-precise-memory-info for
   // memory benchmarks). Prepended before the main entry so Electron forwards
   // them to Chromium without affecting other specs' launches.
+  profileSetup: { prepare: (directory: string) => Promise<void> } | null
   quirkyAppExtraArgs: string[]
   // Why: a few IPC repro specs need to launch the Electron app with a scoped
   // PATH/token environment. Keep this fixture-owned so tests never mutate the
@@ -184,6 +185,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
       dismissOnboarding,
       launchEnv,
       quirkyAppExtraEnv,
+      profileSetup,
       quirkyAppExtraArgs,
       prepareUserData,
       registerPostElectronShutdownCleanup
@@ -208,6 +210,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
         `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
       )
     }
+    await profileSetup?.prepare(userDataDir)
     const headful = shouldLaunchHeadful(testInfo)
     // Why: strip ELECTRON_RUN_AS_NODE before spawning. Some host shells (e.g.
     // Quirky's own agent runtime) set it so Electron behaves as a plain Node
@@ -239,6 +242,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
     if (recordVideoDir) {
       mkdirSync(recordVideoDir, { recursive: true })
     }
+    const packaged = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
     const app = await electron.launch({
       ...(packagedExecutable
         ? {
@@ -250,7 +254,12 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
               'YES'
             ]
           }
-        : { args: [...quirkyAppExtraArgs, ...getQuirkyElectronLaunchArgs(mainPath, headful)] }),
+        : packaged
+          ? {
+              executablePath: packaged,
+              args: [...quirkyAppExtraArgs, ...getElectronIsolatedKeychainArgs()]
+            }
+          : { args: [...quirkyAppExtraArgs, ...getQuirkyElectronLaunchArgs(mainPath, headful)] }),
       ...(slowMo > 0 ? { slowMo } : {}),
       ...(recordVideoDir ? { recordVideo: { dir: recordVideoDir } } : {}),
       // Why: keep NODE_ENV=development so window.__store is exposed and
@@ -296,6 +305,7 @@ export const test = base.extend<QuirkyTestFixtures, QuirkyWorkerFixtures>({
   minimumSeededWorktreeCount: [2, { option: true }],
   launchEnv: [{}, { option: true }],
   quirkyAppExtraEnv: [{}, { option: true }],
+  profileSetup: [null, { option: true }],
   quirkyAppExtraArgs: [[], { option: true }],
   // a function-valued option is a fixture body, so it provides the no-op instead of being it
   prepareUserData: [

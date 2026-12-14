@@ -5,6 +5,8 @@ export type PluginPanelSessionBinding = {
   panelId: string
   rootDir: string
   manifestRevision: string
+  projectId?: string
+  generation?: string
 }
 
 type PluginPanelSession = PluginPanelSessionBinding & {
@@ -19,6 +21,8 @@ function bindingKey(ownerKey: string, binding: PluginPanelSessionBinding): strin
     binding.pluginKey,
     binding.panelId,
     binding.rootDir,
+    binding.projectId,
+    binding.generation,
     binding.manifestRevision
   ])
 }
@@ -60,7 +64,23 @@ export class PluginPanelSessions {
       pluginKey: session.pluginKey,
       panelId: session.panelId,
       rootDir: session.rootDir,
+      projectId: session.projectId,
+      generation: session.generation,
       manifestRevision: session.manifestRevision
+    }
+  }
+
+  forOwner(ownerKey: string, key: string, id: string) {
+    return [...this.sessions.values()].some(
+      (s) => s.ownerKey === ownerKey && s.pluginKey === key && s.panelId === id
+    )
+  }
+
+  retain(current: (binding: PluginPanelSessionBinding) => boolean) {
+    for (const [token, session] of this.sessions) {
+      if (!current(session)) {
+        this.delete(token, session)
+      }
     }
   }
 

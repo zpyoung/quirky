@@ -9,6 +9,7 @@ import { MOBILE_PLUGIN_PANELS_CAPABILITY } from './mobile-runtime-capabilities'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from './ssh-target-management'
 
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const
+export const PLUGIN_CATALOG_V2_CAPABILITY = 'plugins.catalog.v2' as const
 export const PLUGIN_RUNTIME_PANELS_CAPABILITY = 'plugins.runtime-panels.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
 export const MANAGED_SERVER_RUNTIME_CAPABILITY = 'managedServer.v1' as const
@@ -24,6 +25,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   'runtime.environments.v1',
   REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY,
   PLUGIN_RUNTIME_PANELS_CAPABILITY,
+  PLUGIN_CATALOG_V2_CAPABILITY,
   MOBILE_PLUGIN_PANELS_CAPABILITY,
   RUNTIME_AUTOMATIC_WORK_RUNTIME_CAPABILITY,
   REMOTE_SERVER_UPDATE_CAPABILITY,

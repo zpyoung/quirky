@@ -1,7 +1,48 @@
+import { workflowMethods } from '../../shared/plugins/plugin-workflows'
 import { z } from 'zod'
-import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
+import { commandsInvokeParams } from '../../shared/plugins/plugin-host-api'
+import { isQualifiedPluginKey, type PluginManifest } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { executePluginHostCall, type ExecutePluginHostCallInput } from './plugin-host-methods'
+
+export function allowsPluginV2Call(
+  manifest: PluginManifest,
+  method: string,
+  params: unknown,
+  viaPanel: boolean
+): boolean {
+  if (viaPanel) {
+    if (method === 'service.fetch') {
+      return manifest.requires?.services === 1
+    }
+    if (method === 'pipelines.runs.session') {
+      return manifest.requires?.['pipelines.runs'] === 1
+    }
+    const invocation = commandsInvokeParams.safeParse(params)
+    return (
+      method === 'commands.invoke' &&
+      invocation.success &&
+      !!manifest.contributes.panelCommands?.some((c) => c.id === invocation.data.id)
+    )
+  }
+  const workflow = workflowMethods.find((spec) => spec.name === method)
+  if (workflow) {
+    return manifest.requires?.[method.split('.')[0]!] === 1
+  }
+  switch (method) {
+    case 'storage.set':
+    case 'storage.get':
+    case 'storage.keys':
+      return manifest.requires?.storage === 1
+    case 'pipelines.runs.list':
+    case 'pipelines.runs.get':
+      return manifest.requires?.['pipelines.runs'] === 1
+    case 'panels.publish':
+      return manifest.contributes.events.length > 0
+    default:
+      return false
+  }
+}
 
 const pluginHostCallRequestSchema = z
   .object({

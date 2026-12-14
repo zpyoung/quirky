@@ -166,6 +166,74 @@ QUIRKY issue decision update QRK-D3 --status superseded --json
 Only `--title` is required. A decision that replaces another is marked `superseded` and points to
 its replacement.
 
+## Issue Workflows
+
+A workflow is a per-project rule file: when an issue matches its trigger, Quirky starts a run
+that can ask for approval, launch work, wait, comment, and notify. Workflows are tried in list
+order, and the first one that claims an issue takes it. `<workflow>` below is the slug.
+
+```text
+QUIRKY issue workflow list --json
+QUIRKY issue workflow show hot-bugs --yaml
+QUIRKY issue workflow show hot-bugs --rev 2 --json
+QUIRKY issue workflow create --template fix-a-bug --name "Hot bugs" --json
+QUIRKY issue workflow create --file hot-bugs.yaml --json
+QUIRKY issue workflow edit hot-bugs --max-active 2 --if-revision 3 --json
+QUIRKY issue workflow edit hot-bugs --file hot-bugs.yaml --json
+QUIRKY issue workflow enable hot-bugs --json
+QUIRKY issue workflow disable hot-bugs --json
+QUIRKY issue workflow order hot-bugs notify-on-urgent --json
+QUIRKY issue workflow archive hot-bugs --json
+QUIRKY issue workflow restore hot-bugs --json
+```
+
+Starters are `fix-a-bug`, `route-to-a-workstream`, and `follow-up-after-merge`. `create` always
+makes the workflow disabled, and refuses a file whose `id` names a workflow that exists (use
+`edit`). `--file -` reads stdin. `edit` with `--name`, `--max-active`, `--approval <ask|auto>`, or
+`--also-runs <true|false>` patches the text and keeps its comments; those flags and `--file` do not
+combine.
+
+**You are an agent, so you cannot turn a workflow on.** `enable`, and `edit` of an enabled
+workflow, save a proposal and exit 0 with "Saved as rev N. It waits for review in Quirky and does
+not run yet." A person accepts it in the app or on the phone. Do not wait for it or try to work
+around it. `disable`, `archive`, `restore`, `order`, and edits to a disabled workflow take effect
+at once. `--if-revision <n>` is the live revision from `show`; exit 5 means it moved.
+
+### Test Before You Propose
+
+```text
+QUIRKY issue workflow test hot-bugs --issue QRK-42 --json
+QUIRKY issue workflow test hot-bugs --issue QRK-42 --assume fix=failed --file hot-bugs.yaml
+```
+
+`test` starts nothing. It shows which workflow wins, the path the run would take, the approval
+text, the cap, and any hold. `--file` tests an unsaved draft; unassumed steps end done.
+
+### Runs
+
+```text
+QUIRKY issue workflow runs --state held,active --json
+QUIRKY issue workflow runs --workflow hot-bugs --issue QRK-42 --limit 20 --json
+QUIRKY issue workflow run hot-bugs --issue QRK-42 --json
+QUIRKY issue workflow run hot-bugs --matches --json
+QUIRKY issue workflow approve wfr_1 --json
+QUIRKY issue workflow approve wfr_1 --offer wfo_7 --json
+QUIRKY issue workflow dismiss wfr_1 --json
+QUIRKY issue workflow retry wfr_1 --step fix --json
+QUIRKY issue workflow cancel wfr_1 --json
+```
+
+- `run` previews first and starts only what it was shown: the revision, step, and plan hash go
+  back with each issue, so an edit in between refuses the start (exit 5). `--issue` works for an
+  issue that does not match the trigger. `--matches` runs on every open matching issue except
+  those held on an unmerged branch. Issues that cannot start are named on stderr with exit 5; the
+  others still start.
+- `approve` prints the offer it approves. With `--offer` it approves exactly that offer, and exits
+  5 with `offer_superseded` if the plan changed since you looked. Re-read the run before retrying.
+- `cancel` lists the work the run leaves running; stopping that work is a separate action.
+- A validation failure exits 2 with each problem as `<line>:<column> <message>` on stderr. A host
+  without workflows exits 6 ("Update Quirky on this host to use issue workflows").
+
 ## The Old Ledger
 
 `quirky ledger ...` commands still work against hosts that have Issues, so existing skills and
@@ -178,7 +246,8 @@ issues and keep their old ids as aliases.
   an ambiguous target. Fix the arguments.
 - **3**, `not_found`: the issue, decision, or project does not exist. `list` first rather than
   guessing an id.
-- **5**, `conflict`: a duplicate filing (matches printed) or a stale `--if-revision`.
+- **5**, `conflict`: a duplicate filing (matches printed), a stale `--if-revision`, or a workflow
+  run that is stale, superseded, or already claimed.
 - **6**, `unavailable`: the host is too old for Issues ("This host runs an older Quirky without
   Issues; update it, or use `quirky ledger`"), or its Issues store is read-only after a newer
   schema. Report it and stop; retrying will not help.

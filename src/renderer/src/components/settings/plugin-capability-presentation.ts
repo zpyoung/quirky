@@ -1,6 +1,78 @@
 import { translate } from '@/i18n/i18n'
 
-export function pluginCapabilityDescription(kind: string, fallback: string): string {
+export function pluginCapabilityDescription(
+  kind: string,
+  fallback: string,
+  pluginApi?: number,
+  pipelineEvents = false
+): string {
+  if (pluginApi === 2) {
+    switch (kind) {
+      case 'pipelines:read':
+        return translate(
+          'auto.components.settings.PluginConsentDialog.capability.pipelineRead',
+          'Read pipeline history, stage diagnostics and costs for the approved project'
+        )
+      case 'records:own':
+        return translate(
+          'auto.components.settings.PluginWorkflows.records',
+          'Read and write private project records'
+        )
+      case 'jobs:own':
+        return translate(
+          'auto.components.settings.PluginWorkflows.jobs',
+          'Schedule background work on this host'
+        )
+      case 'agents:read':
+        return translate(
+          'auto.components.settings.PluginWorkflows.sessions',
+          'Read completed sessions and receive completion events for this project'
+        )
+      case 'agents:launch':
+        return translate(
+          'auto.components.settings.PluginWorkflows.launch',
+          'Start agent reviews in this project. Provider charges may apply.'
+        )
+      case 'agents:message':
+        return translate(
+          'auto.components.settings.PluginWorkflows.message',
+          'Send instructions to agents started by this plugin'
+        )
+      case 'issues:read':
+        return translate('auto.components.settings.PluginWorkflows.issues', 'List project issues')
+      case 'issues:propose':
+        return translate(
+          'auto.components.settings.PluginWorkflows.propose',
+          'Submit issue drafts for owner approval'
+        )
+      case 'plugins:call':
+        return translate(
+          'auto.components.settings.PluginWorkflows.calls',
+          'Call approved read-only exports of other plugins'
+        )
+      case 'events:subscribe':
+        if (pipelineEvents) {
+          return translate(
+            'auto.components.settings.PluginConsentDialog.capability.pipelineEvents',
+            'Receive changes to pipeline runs for the approved project'
+          )
+        }
+        return translate(
+          'auto.components.settings.PluginWorkflows.events',
+          'Receive events declared for this project'
+        )
+      case 'panel:invoke':
+        return translate(
+          'auto.components.settings.PluginConsentDialog.capability.panelRead',
+          'Let panels call declared commands and receive updates'
+        )
+      case 'storage':
+        return translate(
+          'auto.components.settings.PluginConsentDialog.capability.storageRead',
+          'Read and save data in the plugin’s own storage folder'
+        )
+    }
+  }
   switch (kind) {
     case 'workspace:read':
       return translate(

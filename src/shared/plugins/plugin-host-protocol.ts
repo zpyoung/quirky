@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { PLUGIN_COMMAND_LIMIT, PLUGIN_EVENT_NAMES, pluginCommandIdSchema } from './plugin-manifest'
+import {
+  PLUGIN_COMMAND_LIMIT,
+  PLUGIN_WORKER_EVENT_NAMES,
+  pluginCommandIdSchema
+} from './plugin-manifest'
 import { PLUGIN_CAPABILITY_KINDS } from './plugin-capabilities'
 
 /**
@@ -8,8 +12,18 @@ import { PLUGIN_CAPABILITY_KINDS } from './plugin-capabilities'
  * the child runs third-party code — nothing it sends is trusted structurally.
  */
 
+const preparation = z.strictObject({
+  activationId: z.string().uuid(),
+  readOnly: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT).optional(),
+  events: z.array(z.enum(PLUGIN_WORKER_EVENT_NAMES)).max(2).default([]),
+  contracts: z.record(z.string(), z.number().int().positive()),
+  commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
+})
+export type PluginPreparation = z.infer<typeof preparation>
+
 export const pluginWorkerInitSchema = z.object({
   type: z.literal('init'),
+  prepare: preparation.optional(),
   /** Qualified `<publisher>.<id>` key. */
   pluginId: z.string().min(1),
   pluginRoot: z.string().min(1),
@@ -29,7 +43,7 @@ export const pluginWorkerInvokeCommandSchema = z.object({
 export const pluginWorkerDeliverEventSchema = z.object({
   type: z.literal('deliverEvent'),
   eventId: z.number().int().nonnegative(),
-  event: z.enum(PLUGIN_EVENT_NAMES),
+  event: z.enum(PLUGIN_WORKER_EVENT_NAMES),
   payload: z.unknown()
 })
 
@@ -54,6 +68,8 @@ export const pluginWorkerParentMessageSchema = z.discriminatedUnion('type', [
 
 export const pluginWorkerReadySchema = z.object({
   type: z.literal('ready'),
+  events: z.array(z.enum(PLUGIN_WORKER_EVENT_NAMES)).max(2).optional(),
+  activationId: z.string().uuid().optional(),
   /** Command ids the worker registered handlers for (⊆ manifest commands). */
   commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
 })
@@ -70,12 +86,15 @@ export const pluginWorkerCommandResultSchema = z.object({
 
 export const pluginWorkerEventAckSchema = z.object({
   type: z.literal('eventAck'),
+  failed: z.boolean().optional(),
   eventId: z.number().int().nonnegative()
 })
 
 /** Worker→host API call (the plugin SDK's transport for host methods). */
 export const pluginWorkerHostCallSchema = z.object({
   type: z.literal('hostCall'),
+  eventId: z.number().int().nonnegative().optional(),
+  invocationId: z.number().int().nonnegative().optional(),
   callId: z.number().int().nonnegative(),
   method: z.string().min(1),
   params: z.unknown().optional()

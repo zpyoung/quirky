@@ -2,6 +2,48 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-history",
+      "sourceSha": "f622466292f43995d51718d77d0e36edb6694664",
+      "runId": 49118782161,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/packaged-plugin-pilots.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
+      "id": "plugin-release-preview",
+      "sourceSha": "853c138b2329cea98a4212a52a64d4d765295428",
+      "runId": 49115422569,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
+      "id": "plugin-data-purge",
+      "sourceSha": "67b1ba4f2a275599880cc9634ed3b4b1047b4d17",
+      "runId": 49113357239,
+      "specs": ["tests/e2e/plugin-demo.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
+      "id": "plugin-follow-ups",
+      "sourceSha": "b7f822390000dc262eaa0cd5fe256a50523d19ef",
+      "runId": 49111231401,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/headless-runtime-plugin-panel.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
+      "id": "plugin-run-history",
+      "sourceSha": "939d82aaf4a996faacd7bf0fd2e2691b9f4c3634",
+      "runId": 49109588277,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/headless-runtime-plugin-panel.spec.ts"],
+      "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
+      "id": "plugin-development",
+      "sourceSha": "e01de03d72cf708d29d87416fe60155548fd3949",
+      "runId": 49065040291,
+      "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/headless-runtime-plugin-panel.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "desktop-appearance",
       "sourceSha": "6658003f090116e013dc1fce5101b3a3a6e28038",
       "runId": 48488595270,
@@ -97,6 +139,13 @@
         "tests/e2e/mercury-learning-phone.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issue-workflows-automation",
+      "sourceSha": "6be99ce400ff6268648f97a547d21222e82da1e5",
+      "runId": 48976141754,
+      "specs": ["tests/e2e/issue-workflows-automation.spec.ts"],
+      "artifacts": ["issue-workflows-screenshots"]
     }
   ]
 }

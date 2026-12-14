@@ -195,3 +195,26 @@ describe('panel location and service contributions', () => {
     expect(ok({ events: { path: 'events' } })).toBe(false)
   })
 })
+
+it('negotiates API 2 contracts and limits panel reads to declared commands', () => {
+  const v2 = manifest({
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires: { 'pipelines.runs': 1 },
+    capabilities: [{ kind: 'pipelines:read' }, { kind: 'panel:invoke' }],
+    contributes: {
+      commands: [{ id: 'history.list', title: 'History' }],
+      panelCommands: [{ id: 'history.list', access: 'read' }]
+    }
+  })
+  expect(parsePluginManifest(v2)).toMatchObject({ ok: true })
+  for (const overrides of [
+    { pluginApi: 1 },
+    { pluginApi: 3 },
+    { requires: { 'pipelines.runs': 2 } },
+    { requires: { unknown: 1 } },
+    { contributes: { panelCommands: [{ id: 'unknown', access: 'read' }] } }
+  ]) {
+    expect(parsePluginManifest({ ...v2, ...overrides })).toMatchObject({ ok: false })
+  }
+})

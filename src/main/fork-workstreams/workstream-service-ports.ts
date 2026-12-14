@@ -1,3 +1,4 @@
+import type { ReadPipelineUsage } from './pipeline-history-store'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type {
   LiaisonEnvelope,
@@ -56,6 +57,12 @@ export type WorkstreamPorts = {
     coordinatorSessionId: string
     workstreamId?: string
   }): string
+  /** The Run already made for this workstream id, or null, so a recovered create reuses it. */
+  findRunByWorkstreamId?(workstreamId: string): string | null
+  /** The folder workspace already made for this path, or null, so a recovered create reuses it. */
+  findFolderWorkspaceByPath?(folderPath: string): Promise<{ id: string } | null>
+  /** Whether the session was launched and is still open; throws when that cannot be told. */
+  isSessionLive?(sessionId: string): Promise<boolean>
   /** Launches the orchestrator, or with `role: 'liaison'` the liaison, as a chat in the home folder. */
   launchOrchestrator(args: {
     agent: string
@@ -93,6 +100,7 @@ export type WorkstreamPorts = {
 }
 
 export type WorkstreamServiceOptions = {
+  readPipelineUsage?: ReadPipelineUsage
   store: WorkstreamStore
   ports: WorkstreamPorts
   hostId?: string

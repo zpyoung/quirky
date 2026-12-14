@@ -4,6 +4,8 @@ import { PluginPanelSessions } from './plugin-panel-sessions'
 const binding = {
   pluginKey: 'quirky-samples.demo',
   panelId: 'dashboard',
+  projectId: 'demo-project',
+  generation: 'first',
   rootDir: '/plugins/quirky-samples.demo/hash-one',
   manifestRevision: 'manifest-v1'
 }
@@ -21,6 +23,22 @@ describe('PluginPanelSessions', () => {
     expect(sessions.issue('renderer:1', { ...binding, manifestRevision: 'manifest-v2' })).not.toBe(
       token
     )
+  })
+
+  it('retires superseded generations without evicting an idle peer', () => {
+    const sessions = new PluginPanelSessions()
+    const peer = sessions.issue('renderer:2', { ...binding, pluginKey: 'lab.peer' })
+    let active = sessions.issue('renderer:1', binding)
+    for (let i = 0; i < 1030; i++) {
+      const generation = String(i)
+      sessions.retain(
+        (item) => item.pluginKey !== binding.pluginKey || item.generation === generation
+      )
+      expect(sessions.resolve('renderer:1', active)).toBeNull()
+      active = sessions.issue('renderer:1', { ...binding, generation })
+    }
+    expect(sessions.resolve('renderer:2', peer)?.pluginKey).toBe('lab.peer')
+    expect(sessions.issue('renderer:1', { ...binding, generation: '1029' })).toBe(active)
   })
 
   it('revokes every session owned by a disconnected transport', () => {

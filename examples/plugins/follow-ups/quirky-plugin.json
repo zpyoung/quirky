@@ -1,0 +1,149 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "lab",
+  "id": "follow-ups",
+  "name": "Follow-ups",
+  "description": "Review completed work and draft a task for your approval.",
+  "version": "0.1.0",
+  "engines": {
+    "quirky": ">=__FIRST_V2_HOST__"
+  },
+  "main": "worker.mjs",
+  "requires": {
+    "commands": 1,
+    "records": 1,
+    "jobs": 1,
+    "agents": 1,
+    "issues": 1,
+    "ui.slots": 1
+  },
+  "dataSchema": {
+    "min": 1,
+    "max": 1,
+    "write": 1
+  },
+  "capabilities": [
+    {
+      "kind": "records:own"
+    },
+    {
+      "kind": "jobs:own"
+    },
+    {
+      "kind": "agents:read"
+    },
+    {
+      "kind": "agents:launch"
+    },
+    {
+      "kind": "issues:propose"
+    },
+    {
+      "kind": "events:subscribe"
+    },
+    {
+      "kind": "panel:invoke"
+    }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "queue",
+        "title": "Follow-ups",
+        "location": "main",
+        "clientApi": 1,
+        "entry": "queue.html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "queue.list",
+        "title": "List reminders"
+      },
+      {
+        "id": "review.step",
+        "title": "Continue scheduled review"
+      },
+      {
+        "id": "queue.open",
+        "title": "Open follow-ups"
+      }
+    ],
+    "panelCommands": [
+      {
+        "id": "queue.list",
+        "access": "read"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.session.completed"
+      }
+    ],
+    "jobs": [
+      {
+        "id": "review",
+        "version": 1,
+        "command": "review.step"
+      }
+    ],
+    "exports": [
+      {
+        "name": "reminders",
+        "version": 1,
+        "command": "queue.list",
+        "consumers": ["avatar"],
+        "input": "empty",
+        "output": "status-list"
+      }
+    ],
+    "slots": [
+      {
+        "id": "queue.workspace",
+        "location": "workspace",
+        "icon": "clock",
+        "title": "Follow-ups",
+        "translations": {
+          "es": "Seguimientos",
+          "fr": "Suivis",
+          "ja": "フォローアップ",
+          "ko": "후속 작업",
+          "zh": "跟进"
+        },
+        "command": "queue.open",
+        "when": "workspace"
+      },
+      {
+        "id": "queue.status",
+        "location": "status",
+        "icon": "clock",
+        "title": "Follow-ups",
+        "translations": {
+          "es": "Seguimientos",
+          "fr": "Suivis",
+          "ja": "フォローアップ",
+          "ko": "후속 작업",
+          "zh": "跟进"
+        },
+        "command": "queue.open",
+        "when": "workspace"
+      },
+      {
+        "id": "queue.settings",
+        "location": "settings",
+        "icon": "clock",
+        "title": "Follow-ups",
+        "translations": {
+          "es": "Seguimientos",
+          "fr": "Suivis",
+          "ja": "フォローアップ",
+          "ko": "후속 작업",
+          "zh": "跟进"
+        },
+        "command": "queue.open",
+        "when": "always"
+      }
+    ]
+  }
+}
