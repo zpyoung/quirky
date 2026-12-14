@@ -138,6 +138,31 @@ export async function runWorkCommand(
   if (caller.kind !== 'desktop') {
     throw new Error('scope_denied')
   }
+  if (method === 'start.options') {
+    const check = async (pluginKey: string, names: string[]) => {
+      try {
+        for (const name of names) {
+          const response = await context.availability.check({
+            pluginKey,
+            name,
+            version: 1,
+            projectKey
+          })
+          if (!response.available) {
+            return response.reason
+          }
+        }
+        return null
+      } catch {
+        return 'unavailable'
+      }
+    }
+    const [workstreams, pipelines] = await Promise.all([
+      check('quirky.workstreams', ['work.create', 'operations.get']),
+      check('quirky.pipelines', ['definitions.list', 'runs.start', 'operations.get'])
+    ])
+    return { workstreams, pipelines }
+  }
   if (method === 'start.plan') {
     return stage(store, caller.subject, catalog, input)
   }

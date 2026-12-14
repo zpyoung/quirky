@@ -43,11 +43,15 @@ export async function automationJob(context: Context, input: unknown, disposed: 
   let errors = 0
   if (canRun && key) {
     const approved = new Set([key])
-    const store = new IssueStore(openStore(path), () => {
-      if (disposed() || !generation || Date.now() >= expiresAt) {
-        throw new Error('stale_lease')
-      }
-    })
+    const store = new IssueStore(
+      openStore(path),
+      () => {
+        if (disposed() || !generation || Date.now() >= expiresAt) {
+          throw new Error('stale_lease')
+        }
+      },
+      new Set(keys)
+    )
     try {
       installExchange(store.connection())
       const service = new IssuesService({

@@ -62,7 +62,7 @@ function slotCount(
   const row = db
     .prepare(
       `SELECT COUNT(*) AS total FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE project_permitted(r.project_key) AND s.state IN (SELECT value FROM json_each(?)) AND s.kind IN (SELECT value FROM json_each(?))
+       WHERE counts_toward_capacity(r.project_key) AND s.state IN (SELECT value FROM json_each(?)) AND s.kind IN (SELECT value FROM json_each(?))
          AND (? IS NULL OR r.workflow_uid = ?)
          AND (? IS NULL OR (s.kind = 'worktree_run' AND json_extract(s.plan_json, '$.workspaceKey') = ?))`
     )

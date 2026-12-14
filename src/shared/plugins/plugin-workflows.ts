@@ -83,11 +83,17 @@ export const requestSchema = z.strictObject({
   projectKey: projectScope,
   input: documentSchema
 })
+export const availabilityQuery = requestSchema.omit({ input: true })
+export const availabilityResult = z.discriminatedUnion('available', [
+  z.strictObject({ available: z.literal(true) }),
+  z.strictObject({ available: z.literal(false), reason: z.enum(['not_enabled', 'incompatible']) })
+])
 export const responseSchema = z.discriminatedUnion('available', [
   z.strictObject({ available: z.literal(false), reason: z.enum(['not_enabled', 'incompatible']) }),
   z.strictObject({ available: z.literal(true), result: documentSchema })
 ])
 export const workflowMethods = [
+  method('availability.check', 'requests:send', false, availabilityQuery, availabilityResult),
   method('requests.verify', 'requests:verify', false, verifyRequest, z.boolean()),
   method('requests.send', 'requests:send', true, requestSchema, responseSchema),
   method(

@@ -1,5 +1,10 @@
 import { operationDigest } from './plugin-workflow-store'
-import { verifyRequest, requestSchema, responseSchema } from '../../shared/plugins/plugin-workflows'
+import {
+  availabilityQuery,
+  verifyRequest,
+  requestSchema,
+  responseSchema
+} from '../../shared/plugins/plugin-workflows'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerController } from './plugin-worker-controller'
 
@@ -47,16 +52,14 @@ export function verifyPluginRequest(
   )
 }
 
-export async function sendPluginRequest(
+function routeFor(
   caller: ValidDiscoveredPlugin,
-  request: unknown,
+  query: unknown,
   find: (key: string) => ValidDiscoveredPlugin | undefined,
-  approved: (plugin: ValidDiscoveredPlugin) => boolean,
-  ensure?: PluginWorkerController['ensure']
+  approved: (plugin: ValidDiscoveredPlugin) => boolean
 ) {
-  const { pluginKey, projectKey, name, version, input } = requestSchema.parse(request)
+  const { pluginKey, projectKey, name, version } = availabilityQuery.parse(query)
   if (
-    !ensure ||
     !approved(caller) ||
     caller.pluginKey === pluginKey ||
     !caller.projectScopes?.includes(projectKey) ||
@@ -68,13 +71,13 @@ export async function sendPluginRequest(
   }
   const provider = find(pluginKey)
   if (!provider || !approved(provider)) {
-    return { available: false, reason: 'not_enabled' }
+    return { available: false, reason: 'not_enabled' } as const
   }
   const route = provider.manifest.contributes.provides?.find(
     (p) => p.name === name && p.version === version
   )
   if (!route) {
-    return { available: false, reason: 'incompatible' }
+    return { available: false, reason: 'incompatible' } as const
   }
   if (
     !route.consumers.includes(caller.pluginKey) ||
@@ -82,6 +85,34 @@ export async function sendPluginRequest(
   ) {
     throw new Error('scope_denied')
   }
+
+  return { available: true, route, provider } as const
+}
+
+// Route discovery never activates a provider or exposes its manifest. Dispatch
+// checks the same live declaration and grants again, even just after a lookup.
+export function checkAvailability(...args: Parameters<typeof routeFor>) {
+  const result = routeFor(...args)
+  return result.available ? { available: true } : result
+}
+
+export async function sendPluginRequest(
+  caller: ValidDiscoveredPlugin,
+  request: unknown,
+  find: (key: string) => ValidDiscoveredPlugin | undefined,
+  approved: (plugin: ValidDiscoveredPlugin) => boolean,
+  ensure?: PluginWorkerController['ensure']
+) {
+  const { pluginKey, projectKey, name, version, input } = requestSchema.parse(request)
+
+  if (!ensure) {
+    throw new Error('scope_denied')
+  }
+  const resultRoute = routeFor(caller, { pluginKey, projectKey, name, version }, find, approved)
+  if (!resultRoute.available) {
+    return resultRoute
+  }
+  const { provider, route } = resultRoute
   const check = () => {
     for (const plugin of [caller, provider]) {
       const current = find(plugin.pluginKey)

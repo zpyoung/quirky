@@ -107,6 +107,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['schedules', 1],
   ['agents', 1],
   ['requests', 1],
+  ['availability', 1],
   ['plugins', 1]
 ])
 
@@ -477,7 +478,11 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     ) {
       reject('Project panels require authenticated project commands')
     }
-    if (access === 'preferences' && !has('storage')) {
+    if (
+      access === 'preferences' &&
+      !has('storage') &&
+      !(has('profile:own') && manifest.requires?.invocation === 1)
+    ) {
       reject('Preferences require plugin storage')
     }
     if (!has('panel:invoke') || allowed.has(id) || !commands.some((c) => c.id === id)) {

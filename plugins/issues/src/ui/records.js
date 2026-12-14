@@ -234,8 +234,12 @@ export async function issueDetail(ctx) {
     issue.description ? prose(issue.description) : note('No description.'),
     links
   ]
-  if (ctx.owner && project.workspaces.length) {
-    content.push(startWork(ctx, issue))
+  if (ctx.owner && ['todo', 'backlog', 'triage'].includes(issue.status)) {
+    content.push(
+      project.workspaces.length
+        ? startWork(ctx, issue)
+        : note('Start work requires an attached workspace.')
+    )
   }
   return [...content, comment, history(ctx, activity, true)]
 }
@@ -244,11 +248,32 @@ function startWork({ call, perform, project, render, id }, issue) {
   const body = group('stack')
   const show = () =>
     perform(async () => {
-      const available = await call('pipeline.list')
+      const { workstreams, pipelines } = await call('start.options')
+      const reasons = {
+        not_enabled: 'Enable the provider on this host.',
+        incompatible: 'Install a compatible provider.',
+        unavailable: 'Check project access and connection.'
+      }
+      const available = pipelines
+        ? { available: false, reason: pipelines }
+        : await call('pipeline.list').catch(() => ({ available: false, reason: 'unavailable' }))
       const options = [
-        ['', 'New workstream'],
+        ...(workstreams ? [] : [['', 'New workstream']]),
         ...(available.items ?? []).map((item) => [item.id, item.title])
       ]
+      const notices = []
+      if (workstreams) {
+        notices.push(note(`Workstreams unavailable. ${reasons[workstreams]}`))
+      }
+      if (available.available === false) {
+        notices.push(note(`Pipelines unavailable. ${reasons[available.reason]}`))
+      } else if (!available.items.length) {
+        notices.push(note('No pipelines are defined for this project.'))
+      }
+      if (!options.length) {
+        body.replaceChildren(...notices)
+        return
+      }
       const plan = form(
         ({ workspace, provider }) =>
           perform(async () => {
@@ -299,14 +324,11 @@ function startWork({ call, perform, project, render, id }, issue) {
         group(
           'fields',
           field('workspace', 'Workspace', project.workspaces[0], { choices: project.workspaces }),
-          field('provider', 'Start with', '', { choices: options }),
+          field('provider', 'Start with', options[0][0], { choices: options }),
           primary('Review start')
         )
       )
-      body.replaceChildren(plan)
-      if (available.available === false) {
-        body.append(note(`Pipeline selection unavailable · ${available.reason}`))
-      }
+      body.replaceChildren(plan, ...notices)
     })
   return group('stack', group('actions', button('Start work…', show)), body)
 }

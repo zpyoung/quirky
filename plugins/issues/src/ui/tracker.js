@@ -98,11 +98,14 @@ async function perform(work) {
   }
 }
 async function call(name, input = {}) {
-  const result = await invoke('panel.action', {
-    projectKey: state.key,
-    name,
-    input: JSON.parse(JSON.stringify(input))
-  })
+  const result =
+    name === 'workflow.settings'
+      ? await invoke(name, input)
+      : await invoke('panel.action', {
+          projectKey: state.key,
+          name,
+          input: JSON.parse(JSON.stringify(input))
+        })
   if (!result.ok) {
     throw new Error(result.message)
   }

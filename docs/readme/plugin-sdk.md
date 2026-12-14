@@ -190,3 +190,14 @@ For `kind: 'review'`, pass a branch and a full `headCommit` or null. Supply
 `known: { provider, repo, number }` when tracking an existing review, so that
 branch reuse cannot silently switch the result to a different pull request.
 A worker must leave dependent operations pending if the answer is uncertain.
+
+### Checking a declared provider
+
+With `availability@1`, `requests@1` and the `requests:send` permission, a worker
+can check a declared route before showing an action. For example, a notebook can
+check `ctx.availability.check({ pluginKey: 'lab.index', name: 'record', version: 1, projectKey })`.
+The result is `{ available: true }` or `{ available: false, reason }`. Reasons include
+`not_enabled` and `incompatible`. The host rejects ungranted scopes and undeclared
+requests. The check never starts a worker or reserves a resource. Dispatch checks
+both parties and the route again. If availability changes after a dispatch,
+keep the existing operation ID and resolve its outcome before retrying.

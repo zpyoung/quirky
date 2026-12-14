@@ -139,8 +139,13 @@ export class IssueStore {
 
   constructor(
     private readonly db: DatabaseSync,
-    private readonly checkFence: () => void
+    private readonly checkFence: () => void,
+    capacityProjects?: ReadonlySet<string>
   ) {
+    // Count shared capacity without granting the scheduler access to other projects' runs.
+    db.function('counts_toward_capacity', (key) =>
+      typeof key === 'string' && (capacityProjects ?? this.grants()).has(key) ? 1 : 0
+    )
     db.function('project_permitted', (key) =>
       typeof key === 'string' && this.grants().has(key) ? 1 : 0
     )

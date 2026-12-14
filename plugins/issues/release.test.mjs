@@ -169,6 +169,25 @@ test('packed setup and worker run independently across invocations and reloads',
     invoke('panel.action', phone, { name: 'inbox', projectKey: 'folder:f', input: {} }),
     /scope_denied/
   )
+  await assert.rejects(panel('start.options'), /scope_denied/)
+  for (const off of ['quirky.workstreams', 'quirky.pipelines', 'both', 'neither']) {
+    const ownerWithProviders = {
+      ...context,
+      availability: {
+        check: async ({ pluginKey, projectKey }) => {
+          assert.equal(projectKey, project)
+          return off === pluginKey || off === 'both'
+            ? { available: false, reason: 'not_enabled' }
+            : { available: true }
+        }
+      }
+    }
+    assert.deepEqual((await panel('start.options', {}, ownerWithProviders)).value, {
+      workstreams: ['quirky.workstreams', 'both'].includes(off) ? 'not_enabled' : null,
+      pipelines: ['quirky.pipelines', 'both'].includes(off) ? 'not_enabled' : null
+    })
+    assert.equal((await panel('show', { id: 'QRK-1' }, ownerWithProviders)).value.issue.id, 'QRK-1')
+  }
   const authority = 'a'.repeat(64)
   const consumer = {
     ...context,
@@ -371,6 +390,30 @@ steps:
   assert.equal(listRules.value.workflows.length, 1)
   const inspected = await invoke('workflow.get', disabled, { target, workflow: 'annotate' })
   assert.equal(inspected.value.workflow.yaml, yaml)
+  const settings = (patch = {}, from = context) => invoke('workflow.settings', from, patch)
+  await assert.rejects(settings({}, phone), /scope_denied/)
+  await assert.rejects(settings({}, agent), /scope_denied/)
+  await assert.rejects(
+    settings(
+      {},
+      {
+        ...context,
+        projects: {
+          catalog: async () => ({
+            ...(await context.projects.catalog()),
+            approved: [project, 'project:p2']
+          })
+        }
+      }
+    ),
+    /scope_denied/
+  )
+  const expected = (await settings()).value.version
+  await assert.rejects(settings({ expected, hostMaxActive: 101 }))
+  const paused = (await settings({ expected, paused: true })).value
+  assert.equal(paused.paused, true)
+  assert.equal((await settings({ expected, hostMaxActive: 2 })).code, 'conflict')
+  await assert.rejects(settings({ expected: paused.version, paused: false }))
   const item = await invoke('create', context, {
     target,
     title: 'Tab order changes after a restart',
@@ -413,6 +456,12 @@ steps:
   valid = false
   await assert.rejects(tick(), /stale_lease/)
   valid = true
+  assert.equal((await tick()).errors, 0)
+  const waiting = (await settings()).value
+  assert.equal(waiting.heldByPause, 1)
+  const resume = { paused: false, onResume: 'start' }
+  assert.equal((await settings({ ...resume, expected: paused.version })).code, 'conflict')
+  assert.equal((await settings({ ...resume, expected: waiting.version })).value.paused, false)
   assert.equal((await tick()).errors, 0)
   assert.equal((await tick()).errors, 0)
   const history = await invoke('workflow.runs.list', disabled, {

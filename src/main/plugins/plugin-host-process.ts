@@ -254,6 +254,7 @@ export async function startPluginWorker(
           if (
             options.prepare &&
             (((message.method === 'requests.send' ||
+              message.method === 'availability.check' ||
               message.method === 'repositoryReviews.inspect') &&
               (!invocation?.caller ||
                 invocation.caller.kind === 'plugin' ||
@@ -267,6 +268,7 @@ export async function startPluginWorker(
                 ![
                   'storage.get',
                   'storage.keys',
+                  'availability.check',
                   'repositoryReviews.inspect',
                   'projects.catalog',
                   'profile.directory',

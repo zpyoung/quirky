@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { IssueWorkflowSettings } from './workflow-params'
 import { IssuesError } from '../issues-error'
 import type { IssueActor } from '../issue-types'
 import type {
@@ -40,8 +41,7 @@ import {
   dismissRun,
   releaseRun,
   retryRun,
-  setAutomationPaused,
-  setHostMaxActive
+  updateAutomationSettings
 } from './workflow-run-commands'
 import {
   SLOT_STEP_KINDS,
@@ -450,17 +450,26 @@ export class IssueWorkflowEngine {
     return result
   }
 
-  async setPaused(
-    input: { paused: boolean; onResume?: 'start' | 'dismiss' },
-    actor: IssueActor
-  ): Promise<void> {
-    setAutomationPaused(this.ctx, input, actor)
-    this.pump()
+  ownerSettings(input: IssueWorkflowSettings, actor: IssueActor) {
+    const version = updateAutomationSettings(this.ctx, input, actor)
+    if ('expected' in input) {
+      this.pump()
+    }
+    return { ...this.hostSettings(), version }
   }
 
-  async setHostMax(hostMax: number): Promise<void> {
-    setHostMaxActive(this.ctx, hostMax)
-    this.pump()
+  async setPaused(
+    input: { paused: true } | { paused: false; onResume: 'start' | 'dismiss' },
+    actor: IssueActor
+  ): Promise<void> {
+    const expected = this.ownerSettings({ read: true }, actor).version
+    this.ownerSettings({ expected, ...input }, actor)
+  }
+
+  async setHostMax(hostMaxActive: number): Promise<void> {
+    const actor = { kind: 'human' } as const
+    const expected = this.ownerSettings({ read: true }, actor).version
+    this.ownerSettings({ expected, hostMaxActive }, actor)
   }
 
   /**
@@ -549,7 +558,7 @@ export class IssueWorkflowEngine {
       .get(JSON.stringify(SLOT_STEP_STATES), JSON.stringify(SLOT_STEP_KINDS))
     const held = db
       .prepare(
-        "SELECT COUNT(DISTINCT run_id) AS total FROM workflow_run_holds WHERE run_id IN (SELECT id FROM workflow_runs WHERE project_permitted(project_key)) AND reason = 'paused'"
+        "SELECT COUNT(DISTINCT run_id) AS total FROM workflow_run_holds WHERE run_id IN (SELECT id FROM workflow_runs WHERE project_permitted(project_key) AND state='held') AND reason = 'paused'"
       )
       .get()
     const paused = db.prepare('SELECT value FROM meta WHERE key = ?').get(META_PAUSED)

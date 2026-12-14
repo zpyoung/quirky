@@ -190,6 +190,14 @@ test('resumes an agent review after hot reload and accepts a single owner decisi
       commandId,
       args
     })
+  // The tracker has no peer work providers installed. Discovery must never
+  // launch either provider, and local draft review must remain available.
+  expect(
+    await invoke('panel.action', { projectKey, name: 'start.options', input: {} })
+  ).toMatchObject({
+    ok: true,
+    value: { workstreams: 'not_enabled', pipelines: 'not_enabled' }
+  })
   const proposals = z
     .object({
       ok: z.literal(true),

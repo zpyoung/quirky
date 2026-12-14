@@ -48,6 +48,7 @@ const ownerProject = new Set([
   'approval.list',
   'approval.decide',
   'pipeline.list',
+  'start.options',
   'start.plan',
   'start.approve',
   'start.pending'

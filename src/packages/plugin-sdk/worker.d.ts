@@ -156,6 +156,14 @@ export type Context = {
       input: Operation & { projectKey?: string; session: string; prompt: string }
     ): Promise<Session>
   }
+  availability: {
+    check(input: {
+      pluginKey: string
+      projectKey: string
+      name: string
+      version: number
+    }): Promise<{ available: true } | { available: false; reason: 'not_enabled' | 'incompatible' }>
+  }
   requests: {
     verify(input: {
       consumer: string

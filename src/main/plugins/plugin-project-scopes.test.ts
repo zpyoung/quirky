@@ -43,6 +43,27 @@ function notebook(grants: string[]) {
   return result
 }
 
+it('allows authenticated owner preferences in a private profile without key-value storage', () => {
+  const { manifest } = notebook(['project:a'])
+  const preferences = {
+    ...manifest,
+    capabilities: [...manifest.capabilities, { kind: 'panel:invoke' }],
+    contributes: {
+      ...manifest.contributes,
+      panelCommands: [{ id: 'index', access: 'preferences' }]
+    }
+  }
+  expect(pluginManifestSchema.safeParse(preferences).success).toBe(false)
+  const owner = { ...preferences, requires: { ...preferences.requires, invocation: 1 } }
+  expect(pluginManifestSchema.safeParse(owner).success).toBe(true)
+  expect(
+    pluginManifestSchema.safeParse({
+      ...owner,
+      capabilities: owner.capabilities.filter((c) => c.kind !== 'profile:own')
+    }).success
+  ).toBe(false)
+})
+
 it('requires explicit host grants and binds consent to the canonical set', () => {
   expect(() => notebook([])).toThrow(/explicit project grants/)
   expect(() => notebook(['*'])).toThrow(/explicit project grants/)
@@ -122,7 +143,7 @@ it('limits private versioned notebook requests to the intersection and rechecks 
     projectKey: 'folder:f'
   }
   const base = notebookPlugin.manifest
-  const requires = { ...base.requires, requests: 1, invocation: 1 }
+  const requires = { ...base.requires, requests: 1, invocation: 1, availability: 1 }
   const caller = {
     ...notebookPlugin,
     manifest: pluginManifestSchema.parse({
@@ -178,8 +199,11 @@ it('limits private versioned notebook requests to the intersection and rechecks 
     })
   )
   try {
+    const available = (projectKey = 'folder:f') =>
+      host.bind(caller)('availability.check', { ...request, projectKey })
     const send = (params: unknown) => host.bind(caller)('requests.send', params)
     host.reconcile([caller])
+    await expect(available()).resolves.toEqual({ available: false, reason: 'not_enabled' })
     await expect(send(envelope)).resolves.toEqual({ available: false, reason: 'not_enabled' })
     host.reconcile([
       caller,
@@ -191,9 +215,12 @@ it('limits private versioned notebook requests to the intersection and rechecks 
         })
       }
     ])
+    await expect(available()).resolves.toEqual({ available: false, reason: 'incompatible' })
     await expect(send(envelope)).resolves.toEqual({ available: false, reason: 'incompatible' })
     host.reconcile([caller, provider])
+    await expect(available()).resolves.toEqual({ available: true })
     for (const projectKey of ['project:a', 'project:b']) {
+      await expect(available(projectKey)).rejects.toThrow('scope_denied')
       await expect(send({ ...envelope, projectKey })).rejects.toThrow('scope_denied')
     }
     await expect(send({ ...envelope, name: 'other' })).rejects.toThrow('scope_denied')
