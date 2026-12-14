@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Page } from '@stablyai/playwright-test'
 import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
 import { pilotVersion } from './helpers/run-history-pilot'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
