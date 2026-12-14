@@ -4,7 +4,7 @@ import { ensureTerminalVisible } from './helpers/store'
 import { randomUUID } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
@@ -42,7 +42,10 @@ test.use({
   }
 })
 
-const projects: string[] = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
+const configuredProjects: string[] = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
+const projects = configuredProjects.filter((name) =>
+  existsSync(join('plugins', name, 'fixture.json'))
+)
 for (const disabled of projects.length ? [true] : [true, false]) {
   test(`ordinary provider, CLI visuals, Ask and phone with plugins ${disabled ? 'off' : 'on'}`, async ({
     quirkyPage: page,

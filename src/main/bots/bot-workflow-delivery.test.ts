@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
-import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
+import type { BotHandoffLineage } from '../../shared/bots/bot-handoff'
 import { BotDatabase } from './bot-database'
 import { BotLaunchNotStartedError, type BotReceiptLookup } from './bot-delivery-attempt'
 import type { BotMercuryPort } from './bot-mercury-admission'
@@ -24,7 +24,7 @@ const bot: BotDefinition = {
   updatedAt: 1,
   deletedAt: null
 }
-const lineage: WorkflowLineage = { runId: 'wfr_1', stepId: 'hand', depth: 1 }
+const lineage: BotHandoffLineage = { runId: 'wfr_1', stepId: 'hand', depth: 1 }
 const request = {
   botId: bot.id,
   title: 'QRK-1 Flaky login',

@@ -51,8 +51,11 @@ export function createBotWorkflowLauncher(bots: BotRuntime): StartWorkLauncher {
       try {
         const [item] = bots.findItemsByExternalKey(stepKey)
         const info = item ? bots.store.workflow.info(item.id) : null
-        if (!item || !info) {
+        if (!item) {
           return { state: 'none' }
+        }
+        if (!info) {
+          return { state: 'unknown', reason: 'Cannot verify prior bot delivery.' }
         }
         const resource = resourceOf(item)
         if (!BOT_OPEN_ITEM_STATUSES.includes(item.status)) {

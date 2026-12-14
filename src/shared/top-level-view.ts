@@ -15,7 +15,6 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   plugins: true,
   'plugin-page': true,
   heimdall: true,
-  ledger: true,
   'workstreams-archive': true,
   'workstream-dashboard': true,
   'avatar-rules': true,

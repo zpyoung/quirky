@@ -41,8 +41,8 @@ describe('normalizeRightSidebarTab', () => {
     expect(normalizeRightSidebarTab('ask')).toBe('needs-you')
   })
 
-  it('moves a persisted ledger tab to issues', () => {
-    expect(normalizeRightSidebarTab('ledger')).toBe('issues')
+  it('discards a retired Ledger selection', () => {
+    expect(normalizeRightSidebarTab('ledger')).toBe('explorer')
   })
 
   it('preserves well-formed plugin panel tabs', () => {
