@@ -209,6 +209,12 @@ submits the returned digest and project key to `start.approve`. The plugin reser
 and saves the intent before calling `work.create@1` or `runs.start@1`. The provider must
 deduplicate by caller, project and operation ID and return a durable receipt with
 `status: "committed"`, the operation ID and an opaque reference, or a final refusal.
+For `runs.start` and `workflows.launch`, the tracker declares `requests.dependencies@1`
+for the Pipeline provider to acquire a Workstream scope, report the launch and
+release it on completion or rollback. These calls require `scope.acquire@1`,
+`scope.report@1` and `scope.release@1` in the same project.
+The provider owns the scope lease. Listing definitions requires neither operation.
+
 Pipelines v1 returns a `pipeline-run` reference with a run ID and optional scope ID.
 Issues retains both in the external link. Workflow launches use a project-scoped step
 key that stays the same across retries, and a separate operation ID for each attempt.

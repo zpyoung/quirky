@@ -1,3 +1,4 @@
+import { isQualifiedPluginKey } from './plugin-tab-key'
 import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
@@ -33,6 +34,37 @@ export const pluginCommandIdSchema = z
   .regex(/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/, 'must be a portable command id')
 
 const slotTitle = z.string().trim().min(1).max(64)
+const badgeTitle = slotTitle.refine((value) => value.includes('{count}'))
+const panelBadge = z.strictObject({
+  command: pluginCommandIdSchema,
+  label: badgeTitle,
+  slot: pluginCommandIdSchema.optional(),
+  translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), badgeTitle).optional()
+})
+export const panelContributionSchema = z.object({
+  id: pluginIdSchema,
+  title: z.string().min(1).max(256),
+  /** Lucide icon name rendered in application chrome. */
+  icon: z.string().min(1).max(64).optional(),
+  /** HTML entry rendered inside a sandboxed panel frame. */
+  entry: pluginRelativePathSchema,
+  /** Where the panel renders; an absent value means `sidebar`. */
+  clientApi: z.literal(1).optional(),
+  badge: panelBadge.optional(),
+  dock: z.literal(true).optional(),
+  location: z.enum(['sidebar', 'main', 'page']).optional()
+})
+
+export const commandContributionSchema = z.object({
+  id: pluginCommandIdSchema,
+  title: z.string().min(1).max(256),
+  context: z.enum(['global', 'worktree']).optional(),
+  openPanel: pluginIdSchema.optional(),
+  /** Built-in action aliases remain declarative and do not activate a worker. */
+  internal: z.literal(true).optional(),
+  action: pluginCommandIdSchema.optional()
+})
+
 export const nativeSlot = z.strictObject({
   id: pluginCommandIdSchema,
   location: z.enum(['workspace', 'status', 'settings', 'project', 'group', 'projectSettings']),
@@ -63,7 +95,15 @@ export const requestContributions = {
     .min(1)
     .max(64)
     .optional(),
-  requests: z.array(remoteCommand).min(1).max(64).optional(),
+  requests: z
+    .array(
+      remoteCommand.extend({
+        dependencies: z.array(remoteCommand).min(1).max(8).optional()
+      })
+    )
+    .min(1)
+    .max(64)
+    .optional(),
   exports: z
     .array(
       z.strictObject({
@@ -80,6 +120,34 @@ export const requestContributions = {
   calls: z.array(remoteCommand).max(32).optional()
 }
 
+type RequestTarget = z.infer<typeof remoteCommand>
+function uniqueTargets(targets: RequestTarget[]) {
+  return (
+    new Set(targets.map((r) => JSON.stringify([r.pluginKey, r.name, r.version]))).size ===
+    targets.length
+  )
+}
+
+export function validRequestTargets(
+  requests: NonNullable<z.infer<typeof requestContributions.requests>>,
+  owner: string
+) {
+  return (
+    uniqueTargets(requests) &&
+    requests.every(
+      ({ pluginKey, dependencies = [] }) =>
+        isQualifiedPluginKey(pluginKey) &&
+        uniqueTargets(dependencies) &&
+        dependencies.every(
+          (target) =>
+            isQualifiedPluginKey(target.pluginKey) &&
+            target.pluginKey !== pluginKey &&
+            target.pluginKey !== owner
+        )
+    )
+  )
+}
+
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
@@ -93,6 +161,8 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['panels.slots', 1],
   ['panels.menus', 1],
   ['panels.settings', 1],
+  ['panels.badges', 1],
+  ['panels.dock', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],
@@ -109,6 +179,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['schedules', 1],
   ['agents', 1],
   ['requests', 1],
+  ['requests.dependencies', 1],
   ['availability', 1],
   ['plugins', 1]
 ])

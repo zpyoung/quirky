@@ -201,28 +201,17 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('[data-dock-slot="right-top"]')).toHaveCount(0)
     await tool(page, 'avatar').click()
     await tool(page, 'needs-you').click()
-    await tool(page, 'issues').click()
+    await tool(page, 'heimdall').click()
     await expect(page.locator('[data-dock-slot="left-bottom"]')).toHaveAttribute(
       'data-dock-tool',
-      'issues'
+      'heimdall'
     )
     await expect(tool(page, 'needs-you')).toHaveAttribute('aria-pressed', 'false')
     await page
-      .locator('[data-dock-tool="issues"]')
+      .locator('[data-dock-tool="heimdall"]')
       .getByRole('button', { name: 'Open as page' })
       .click()
     await expect(page.locator('[data-dock-page]')).toBeVisible()
-    const issues = page.locator('[data-dock-page]')
-    await expect(issues.getByText('No issues yet', { exact: true })).toBeVisible()
-    await capture(page, testInfo, 'issues-page')
-    await issues.getByRole('button', { name: 'New issue', exact: true }).last().click()
-    const createIssue = page.getByRole('dialog', { name: 'New issue' })
-    await createIssue.getByRole('textbox', { name: 'Issue title' }).fill('Improve workspace notes')
-    await createIssue.getByRole('button', { name: 'Create', exact: true }).click()
-    await expect(createIssue).not.toBeVisible()
-    await issues.getByRole('button', { name: 'All issues', exact: true }).click()
-    await expect(issues.locator('[data-issue-id]')).toContainText('Improve workspace notes')
-    await capture(page, testInfo, 'issues-populated')
     await page.locator('[data-rail-window-bar]').getByRole('button', { name: 'Go back' }).click()
     await expect(page.locator('[data-dock-slot="left-bottom"]')).toBeVisible()
 
@@ -369,7 +358,7 @@ for (const theme of ['dark', 'light'] as const) {
     await railPage(page, 'artifacts').click()
 
     const transfer = await page.evaluateHandle(() => new DataTransfer())
-    await tool(page, 'issues').dispatchEvent('dragstart', { dataTransfer: transfer })
+    await tool(page, 'heimdall').dispatchEvent('dragstart', { dataTransfer: transfer })
     await expect(page.locator('[data-rail-drop-target]')).toHaveCount(6)
     await capture(page, testInfo, 'workspace-dragging')
     await page
@@ -377,18 +366,18 @@ for (const theme of ['dark', 'light'] as const) {
       .dispatchEvent('drop', { dataTransfer: transfer })
     await transfer.dispose()
     await expect(
-      page.locator('[data-rail-group="right-top"]').locator('[data-rail-tool="issues"]')
+      page.locator('[data-rail-group="right-top"]').locator('[data-rail-tool="heimdall"]')
     ).toBeVisible()
-    await tool(page, 'issues').click({ button: 'right' })
+    await tool(page, 'heimdall').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Hide from stripe' }).click()
-    await expect(tool(page, 'issues')).toHaveCount(0)
+    await expect(tool(page, 'heimdall')).toHaveCount(0)
     await more(page).click()
-    await page.getByRole('menuitemcheckbox', { name: 'Issues', exact: true }).click()
-    await expect(tool(page, 'issues')).toBeVisible()
+    await page.getByRole('menuitemcheckbox', { name: 'Heimdall', exact: true }).click()
+    await expect(tool(page, 'heimdall')).toBeVisible()
 
     await page.setViewportSize({ width: 1280, height: 450 })
     await expect(page.locator('[data-rail-folded-dot]')).toBeVisible()
-    await expect(tool(page, 'issues')).toBeVisible()
+    await expect(tool(page, 'heimdall')).toBeVisible()
     await more(page).click()
     await expect(page.getByText('Folded (window too short)', { exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Mobile', exact: true })).toBeVisible()

@@ -33,8 +33,7 @@ export type PluginWorkerManagerOptions = {
   workerFactory?: PluginWorkerFactory
   executeHostCall: (
     pluginKey: string,
-    method: string,
-    params: unknown
+    ...args: Parameters<PluginWorkerHostCallExecutor>
   ) => ReturnType<PluginWorkerHostCallExecutor>
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onWorkerStateChange: (pluginKey: string) => void
@@ -164,11 +163,11 @@ export class PluginWorkerManager {
       slots: this.slots,
       entryPath: this.options.entryPath,
       factory: this.options.workerFactory,
-      executeHostCall: async (method, params) => {
+      executeHostCall: async (...args) => {
         if (!published || this.workers.get(key) !== worker) {
           return { ok: false, code: 'unavailable', error: 'inactive worker' }
         }
-        return this.options.executeHostCall(key, method, params)
+        return this.options.executeHostCall(key, ...args)
       },
       log: this.options.log(key),
       assertActive: () => signal.throwIfAborted(),
@@ -256,7 +255,7 @@ export class PluginWorkerManager {
             slots: this.slots,
             entryPath: this.options.entryPath,
             factory: this.options.workerFactory,
-            executeHostCall: async (method, params) => {
+            executeHostCall: async (...args) => {
               if (
                 (starting && spec.prepare) ||
                 this.isCancelled(spec.pluginKey, generation, signal) ||
@@ -268,7 +267,7 @@ export class PluginWorkerManager {
                   error: 'worker generation is no longer available'
                 }
               }
-              return this.options.executeHostCall(spec.pluginKey, method, params)
+              return this.options.executeHostCall(spec.pluginKey, ...args)
             },
             log,
             assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),

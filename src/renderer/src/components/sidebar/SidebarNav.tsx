@@ -1,5 +1,5 @@
 import React from 'react'
-import { BookOpen, CalendarClock, CircleDot, EyeOff, Search, Smartphone } from 'lucide-react'
+import { BookOpen, CalendarClock, EyeOff, Search, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/utils'
@@ -16,7 +16,6 @@ import { translate } from '@/i18n/i18n'
 import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { HeimdallSidebarNavEntry } from '@/fork-heimdall/HeimdallSidebarNavEntry'
-import { useIssuesTriageBadge } from '@/components/issues/use-issues-triage-badge'
 
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
@@ -52,8 +51,6 @@ const SidebarNav = React.memo(function SidebarNav() {
   const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
   const openMobilePage = useAppStore((s) => s.openMobilePage)
   const openSkillsPage = useAppStore((s) => s.openSkillsPage)
-  const openIssuesPage = useAppStore((s) => s.openIssuesPage)
-  const issuesTriageCount = useIssuesTriageBadge()
   const openModal = useAppStore((s) => s.openModal)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const activeView = useAppStore((s) => s.activeView)
@@ -64,7 +61,6 @@ const SidebarNav = React.memo(function SidebarNav() {
   const automationsActive = activeView === 'automations'
   const mobileActive = activeView === 'mobile'
   const skillsActive = activeView === 'skills'
-  const issuesActive = activeView === 'issues'
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(showMobileButton)
   const hideAutomationsButton = React.useCallback(() => {
     void updateSettings({ showAutomationsButton: false })
@@ -112,37 +108,6 @@ const SidebarNav = React.memo(function SidebarNav() {
       </button>
       <SetupGuideSidebarEntry />
       <SidebarTaskNavButton />
-      <button
-        type="button"
-        onClick={() => openIssuesPage()}
-        aria-current={issuesActive ? 'page' : undefined}
-        className={cn(
-          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
-          issuesActive
-            ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
-            : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8'
-        )}
-      >
-        <CircleDot
-          className={cn('size-4 shrink-0', !issuesActive && 'text-worktree-sidebar-foreground/30')}
-          strokeWidth={issuesActive ? 2.25 : 1.75}
-        />
-        <span className="flex-1">
-          {translate('auto.components.sidebar.SidebarNav.issues', 'Issues')}
-        </span>
-        {issuesTriageCount > 0 ? (
-          <span
-            className="shrink-0 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground"
-            aria-label={translate(
-              'auto.components.sidebar.SidebarNav.issuesTriageCount',
-              '{{count}} issues to triage',
-              { count: issuesTriageCount }
-            )}
-          >
-            {issuesTriageCount}
-          </span>
-        ) : null}
-      </button>
       {showSkillsButton ? (
         <ContextMenu>
           <ContextMenuTrigger asChild>

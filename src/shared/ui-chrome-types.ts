@@ -106,7 +106,6 @@ export type RightSidebarTab =
   | 'checks'
   | 'ports'
   | 'workstream'
-  | 'issues'
   | 'avatar'
   | 'needs-you'
   | 'bots'

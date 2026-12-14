@@ -6,9 +6,9 @@ import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
 import { pilotVersion } from './run-history-pilot'
 
-export async function buildIssuePilot(base: string) {
-  const source = resolve('plugins/issues')
-  const root = await createPlugin(base, 'issues', 'quirky')
+export async function buildIssuePilot(base: string, name: 'issues' | 'pipelines' = 'issues') {
+  const source = resolve('plugins', name)
+  const root = await createPlugin(base, name, 'quirky')
   await cp(source, root, {
     recursive: true,
     filter: (path) => !/(^|\/)(node_modules|sdk|\.quirky)$/.test(path)

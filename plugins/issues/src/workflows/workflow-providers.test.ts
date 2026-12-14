@@ -4,115 +4,177 @@ import { fixtureCatalog, QUIRKY_KEY } from '../issues-fixtures'
 import { hotBugs, pipelineEntry, workflowHarness } from './workflow-engine-fixtures'
 import { workflowProviders } from './workflow-providers'
 
-it('recovers an interrupted Pipeline attempt by step key and polls its opaque resource', async () => {
-  const h = workflowHarness({ bind: false })
-  installExchange(h.store.connection())
-  const { id, valid, definition } = pipelineEntry()
-  const resource = { kind: 'one-off', workstreamId: 'ws:1', label: 'Fix the crash' }
-  const lookups: unknown[] = []
-  const launches: Record<string, unknown>[] = []
-  const resumes: Record<string, unknown>[] = []
-  const polls: unknown[] = []
-  let done = false
-  const { ports, validation } = await workflowProviders(
-    h.store,
-    {
-      botItems: { list: async () => [], execute: async () => null },
-      jobs: { verify: async () => ({ expiresAt: h.now() + 60000 }) },
-      repositoryReviews: { inspect: async () => ({ state: 'unknown' }) },
-      requests: {
-        verify: async () => false,
-        async send({ pluginKey, name, input, version, projectKey }) {
-          expect(projectKey).toBe(QUIRKY_KEY)
-          expect(version).toBe(1)
-          expect(h.store.connection().isTransaction).toBe(false)
-          if (pluginKey === 'quirky.workstreams' && name === 'workflows.catalog') {
-            return {
-              available: true,
-              result: {
-                workstreams: [],
-                repos: [{ id: 'repo-quirky', label: 'quirky', baseRef: 'main' }],
-                agent: 'claude',
-                model: null,
-                branchPrefix: 'quirky'
+it.each(['incomplete', 'operation', 'ended'] as const)(
+  'recovers a Pipeline attempt via %s without another launch',
+  async (path) => {
+    const h = workflowHarness({ bind: false })
+    installExchange(h.store.connection())
+    const { id, valid, definition } = pipelineEntry()
+    const resource = { kind: 'one-off', workstreamId: 'ws:1', label: 'Fix the crash' }
+    const lookups: unknown[] = []
+    const launches: Record<string, unknown>[] = []
+    const resumes: Record<string, unknown>[] = []
+    const polls: unknown[] = []
+    const operations: unknown[] = []
+    let operationResult: Record<string, unknown> = { status: 'missing' }
+    let done = false
+    const { ports, validation } = await workflowProviders(
+      h.store,
+      {
+        botItems: { list: async () => [], execute: async () => null },
+        jobs: { verify: async () => ({ expiresAt: h.now() + 60000 }) },
+        repositoryReviews: { inspect: async () => ({ state: 'unknown' }) },
+        requests: {
+          verify: async () => false,
+          async send({ pluginKey, name, input, version, projectKey }) {
+            expect(projectKey).toBe(QUIRKY_KEY)
+            expect(version).toBe(1)
+            expect(h.store.connection().isTransaction).toBe(false)
+            if (pluginKey === 'quirky.workstreams' && name === 'workflows.catalog') {
+              return {
+                available: true,
+                result: {
+                  workstreams: [],
+                  repos: [{ id: 'repo-quirky', label: 'quirky', baseRef: 'main' }],
+                  agent: 'claude',
+                  model: null,
+                  branchPrefix: 'quirky'
+                }
               }
             }
-          }
-          expect(pluginKey).toBe('quirky.pipelines')
-          switch (name) {
-            case 'workflows.catalog':
-              return { available: true, result: { items: [{ id, valid, definition }] } }
-            case 'workflows.find':
-              lookups.push(input.stepKey)
-              return {
-                available: true,
-                result: launches.length
-                  ? { state: 'incomplete', resource, attempt: 1 }
-                  : { state: 'none' }
-              }
-            case 'workflows.launch':
-              launches.push(input)
-              throw new Error('reply lost after allocation')
-            case 'workflows.resume':
-              resumes.push(input)
-              return { available: true, result: { status: 'started', resource } }
-            case 'workflows.status':
-              polls.push(input)
-              return {
-                available: true,
-                result: done
-                  ? { state: 'done', prUrl: null }
-                  : { state: 'running', attention: null }
-              }
-            default:
-              throw new Error(name)
+            expect(pluginKey).toBe('quirky.pipelines')
+            switch (name) {
+              case 'workflows.catalog':
+                return { available: true, result: { items: [{ id, valid, definition }] } }
+              case 'workflows.find':
+                lookups.push(input.stepKey)
+                return {
+                  available: true,
+                  result:
+                    !launches.length || path === 'operation'
+                      ? { state: 'none' }
+                      : path === 'ended'
+                        ? {
+                            state: 'ended',
+                            resource,
+                            attempt: 1,
+                            status: { state: 'done', prUrl: null }
+                          }
+                        : { state: 'incomplete', resource, attempt: 1 }
+                }
+              case 'workflows.launch':
+                launches.push(input)
+                if (path === 'operation') {
+                  return {
+                    available: true,
+                    result: {
+                      status: 'refused',
+                      code: 'provider_unavailable',
+                      reason: 'launch_failed'
+                    }
+                  }
+                }
+                throw new Error('reply lost after allocation')
+              case 'operations.get':
+                operations.push(input.operationId)
+                return {
+                  available: true,
+                  result: { operationId: input.operationId, ...operationResult }
+                }
+              case 'workflows.resume':
+                resumes.push(input)
+                return { available: true, result: { status: 'started', resource } }
+              case 'workflows.status':
+                polls.push(input)
+                return {
+                  available: true,
+                  result: done
+                    ? { state: 'done', prUrl: null }
+                    : { state: 'running', attention: null }
+                }
+              default:
+                throw new Error(name)
+            }
           }
         }
+      },
+      QUIRKY_KEY,
+      fixtureCatalog(),
+      { jobId: 'workflow', token: 'lease' }
+    )
+    h.engine.bindPorts(ports)
+    h.engine.setValidationContext(() => validation)
+    h.saveWorkflow(hotBugs())
+    const issue = await h.fileIssue('Crashes while saving', { priority: 'urgent' })
+    await h.settle()
+    const run = h.onlyRun()
+    await h.approve(run.id)
+    expect(h.detail(run.id).steps[0].state).toBe('reconciling')
+    if (path === 'operation') {
+      const reference = { kind: 'pipeline-run', runId: 'run-4', scopeId: resource.workstreamId }
+      // Simulate an exit before the launch handler could record its catch.
+      h.store
+        .connection()
+        .prepare("UPDATE workflow_steps SET state='launching' WHERE run_id=?")
+        .run(run.id)
+      for (const receipt of [
+        { status: 'missing' },
+        { status: 'pending' },
+        { status: 'committed', reference, operationId: 'wrong' },
+        { status: 'committed', reference: { kind: 'pipeline-run', runId: 'run-4' } },
+        { status: 'refused', reason: 'start_failed' }
+      ]) {
+        operationResult = receipt
+        await h.engine.tick()
+        expect(h.detail(run.id).steps[0].state).toBe('reconciling')
+        expect(h.engine.hostSettings().activeOnHost).toBe(1)
+        expect((await h.service.get({ id: issue.id })).issue.linkedWork).toEqual([])
       }
-    },
-    QUIRKY_KEY,
-    fixtureCatalog(),
-    { jobId: 'workflow', token: 'lease' }
-  )
-  h.engine.bindPorts(ports)
-  h.engine.setValidationContext(() => validation)
-  h.saveWorkflow(hotBugs())
-  const issue = await h.fileIssue('Crashes while saving', { priority: 'urgent' })
-  await h.settle()
-  const run = h.onlyRun()
-  await h.approve(run.id)
-  expect(h.detail(run.id).steps[0].state).toBe('reconciling')
-  await h.engine.tick()
-  expect(h.detail(run.id).state).toBe('active')
-  expect(lookups[0]).toMatch(/^[a-f0-9]{64}$/)
-  expect(lookups).toEqual([lookups[0], lookups[0]])
-  expect(launches).toHaveLength(1)
-  expect(launches[0]).toMatchObject({
-    operationId: expect.stringMatching(/^[a-f0-9]{64}$/),
-    origin: { stepKey: lookups[0], attempt: 1, lineage: { runId: run.id, stepId: 'fix' } },
-    definition
-  })
-  expect(resumes).toHaveLength(1)
-  expect(resumes[0]).toMatchObject({
-    operationId: launches[0].operationId,
-    origin: launches[0].origin,
-    resource
-  })
-  const claimed = (await h.service.get({ id: issue.id })).issue
-  expect(claimed.workedBy).toMatchObject({ kind: 'agent', session: {} })
-  expect(claimed.linkedWork).toEqual([
-    {
-      kind: 'external',
-      provider: 'quirky.pipelines',
-      reference: JSON.stringify({ kind: resource.kind, workstreamId: resource.workstreamId })
+      operationResult = { status: 'committed', reference }
     }
-  ])
-  done = true
-  h.engine.noteWorkChanged()
-  await h.settle()
-  expect(polls.at(-1)).toEqual({ resource })
-  expect(h.detail(run.id).state).toBe('done')
-})
+    await h.engine.tick()
+    expect(h.detail(run.id).state).toBe(path === 'ended' ? 'done' : 'active')
+    expect(lookups[0]).toMatch(/^[a-f0-9]{64}$/)
+    expect(lookups).toEqual(Array(path === 'operation' ? 7 : 2).fill(lookups[0]))
+    expect(operations).toEqual(Array(path === 'operation' ? 6 : 0).fill(launches[0].operationId))
+    expect(launches).toHaveLength(1)
+    expect(launches[0]).toMatchObject({
+      operationId: expect.stringMatching(/^[a-f0-9]{64}$/),
+      origin: { stepKey: lookups[0], attempt: 1, lineage: { runId: run.id, stepId: 'fix' } },
+      definition
+    })
+    if (path === 'incomplete') {
+      expect(resumes).toHaveLength(1)
+      expect(resumes[0]).toMatchObject({
+        operationId: launches[0].operationId,
+        origin: launches[0].origin,
+        resource
+      })
+    } else {
+      expect(resumes).toHaveLength(0)
+    }
+    const claimed = (await h.service.get({ id: issue.id })).issue
+    expect(claimed.workedBy).toMatchObject({ kind: 'agent', session: {} })
+    expect(claimed.linkedWork).toEqual([
+      {
+        kind: 'external',
+        provider: 'quirky.pipelines',
+        reference: JSON.stringify({ kind: resource.kind, workstreamId: resource.workstreamId })
+      }
+    ])
+    done = true
+    h.engine.noteWorkChanged()
+    await h.settle()
+    if (path === 'ended') {
+      expect(polls).toHaveLength(0)
+    } else {
+      expect(polls.at(-1)).toMatchObject({
+        resource: { kind: 'one-off', workstreamId: resource.workstreamId }
+      })
+    }
+    expect(h.detail(run.id).state).toBe('done')
+  }
+)
 
 it('hands an approved bug to one bot outside the transaction, then reconciles interrupted delivery', async () => {
   const h = workflowHarness({ bind: false })

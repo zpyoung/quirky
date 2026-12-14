@@ -741,3 +741,52 @@ it('requires an authenticated project selector and the named main panel for cont
     expect(pluginManifestSchema.safeParse({ ...definition, ...changes }).success).toBe(false)
   }
 })
+
+it('keeps automatic notebook badges private and bound to one project', () => {
+  const panel = { id: 'pages', title: 'Pages', entry: 'pages.html', location: 'main', dock: true }
+  const declaration = {
+    ...notebook,
+    requires: { ...notebook.requires, 'panels.project': 1, 'panels.badges': 1, 'panels.dock': 1 },
+    capabilities: [...notebook.capabilities, { kind: 'panel:invoke' }],
+    contributes: {
+      ...notebook.contributes,
+      commands: [
+        ...notebook.contributes.commands,
+        { id: 'count', title: 'Unread', internal: true }
+      ],
+      panelCommands: [{ id: 'count', access: 'project' }],
+      panels: [{ ...panel, badge: { command: 'count', label: '{count} unread' } }]
+    }
+  }
+  const manifest = pluginManifestSchema.parse(declaration)
+  const owner = { kind: 'desktop' as const, subject: 'owner' }
+  expect(
+    scopedPanelCaller({ ...plugin, manifest }, 'count', { projectKey: 'folder:b' }, owner)
+      ?.projectKeys
+  ).toEqual(['folder:b'])
+  expect(() =>
+    scopedPanelCaller({ ...plugin, manifest }, 'count', { projectKey: 'folder:x' }, owner)
+  ).toThrow('scope_denied')
+  expect(
+    pluginManifestSchema.safeParse({
+      ...declaration,
+      requires: { ...notebook.requires, 'panels.project': 1 }
+    }).success
+  ).toBe(false)
+  for (const override of [
+    { panels: [{ ...panel, location: 'sidebar' }] },
+    { panelCommands: [{ id: 'count', access: 'projects' }] },
+    { commands: [...notebook.contributes.commands, { id: 'count', title: 'Unread' }] },
+    { panels: [{ ...panel, badge: { command: 'count', label: 'Unread' } }] },
+    {
+      panels: [{ ...panel, badge: { command: 'count', label: '{count} unread', slot: 'missing' } }]
+    }
+  ]) {
+    expect(
+      pluginManifestSchema.safeParse({
+        ...declaration,
+        contributes: { ...declaration.contributes, ...override }
+      }).success
+    ).toBe(false)
+  }
+})

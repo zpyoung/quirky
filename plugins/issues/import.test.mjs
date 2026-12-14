@@ -367,3 +367,117 @@ test('an explicit owner decision starts a new profile empty without reading any 
     'empty'
   )
 })
+
+test('preflight rejects unreadable work, activity, actors and labels without including their content', async (t) => {
+  for (const [table, field, bad] of [
+    ['links', 'work_json', { kind: 'worktree', name: 'private title' }],
+    ['links', 'work_json', { kind: 'pr', number: 7, title: 'private title' }],
+    [
+      'links',
+      'work_json',
+      { kind: 'session', session: { agentSessionId: 12 }, label: 'private title' }
+    ],
+    ['activity', 'from_json', ['private title']],
+    ['activity', 'actor_json', { kind: 'agent', tool: 'private title', model: null, session: [] }],
+    ['issues', 'filed_by_json', { kind: 'agent', tool: 'private title', session: {} }],
+    ['decisions', 'filed_by_json', { kind: 'unknown-agent', branch: 123 }]
+  ]) {
+    const { profile, db, directory } = fixture(t)
+    db.prepare(`UPDATE ${table} SET ${field}=?`).run(JSON.stringify(bad))
+    await assert.rejects(setup({ profile }), { message: `Invalid JSON field in ${table}` })
+    assert.equal(receipt(directory), null)
+  }
+  const { profile, db, directory } = fixture(t)
+  db.exec("UPDATE labels SET color='unknown'")
+  await assert.rejects(setup({ profile }), /Invalid label color/)
+  db.exec("UPDATE labels SET color='gray'; UPDATE links SET work_json='private title'")
+  await assert.rejects(setup({ profile }), { message: 'Invalid JSON field in links' })
+  assert.equal(receipt(directory), null)
+})
+
+test('valid historical PR and session links do not require a reachable target', async (t) => {
+  const { profile, source, db, directory } = fixture(t)
+  const links = [
+    {
+      kind: 'pr',
+      provider: 'github',
+      number: 7,
+      title: 'Deleted project',
+      url: 'https://example.invalid/removed/7',
+      state: 'closed',
+      checks: 'none',
+      via: 'branch'
+    },
+    { kind: 'session', session: { agentSessionId: 'former-agent' }, label: 'Previous work' }
+  ]
+  const insert = db.prepare("INSERT INTO links VALUES ('b',?,?)")
+  for (const link of links) {
+    insert.run(link.kind, JSON.stringify(link))
+  }
+  db.close()
+  const { approval } = await setup({ profile })
+  const imported = await setup({ profile, action: 'apply', approval })
+  assert.equal(imported.counts.links, 3)
+  renameSync(source, join(profile, 'offline'))
+  const live = openStore(directory)
+  try {
+    assert.deepEqual(
+      live
+        .prepare("SELECT work_json FROM links WHERE issue_uid='b' ORDER BY link_key")
+        .all()
+        .map((row) => JSON.parse(row.work_json)),
+      links
+    )
+    assert.equal(live.prepare('SELECT count(*) n FROM workflow_runs').get().n, 0)
+  } finally {
+    live.close()
+  }
+})
+
+test('a change during backup verification cannot publish an unreadable generation', async (t) => {
+  const { profile, directory } = fixture(t)
+  const { approval } = await setup({ profile })
+  const apply = { profile, action: 'apply', approval }
+  await assert.rejects(
+    setup({
+      ...apply,
+      progress({ phase }) {
+        if (phase === 'backup') {
+          const db = new DatabaseSync(join(directory, '.staging.db'))
+          db.exec("UPDATE activity SET body='unexpected change'")
+          db.close()
+        }
+      }
+    }),
+    /Staged generation does not match/
+  )
+  assert.equal(receipt(directory), null)
+  await setup({ profile, action: 'discard' })
+  assert.equal((await setup(apply)).counts.issues, 2)
+})
+
+test(
+  'a replaced source file no longer belongs to the quiesced writer',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { profile, db, directory, path } = fixture(t)
+    db.close()
+    const { approval } = await setup({ profile })
+    await assert.rejects(
+      setup({
+        profile,
+        action: 'apply',
+        approval,
+        progress({ phase }) {
+          if (phase === 'backup') {
+            renameSync(path, join(profile, 'original.db'))
+            writeFileSync(path, 'replacement')
+          }
+        }
+      }),
+      /Source database replaced/
+    )
+    assert.equal(receipt(directory), null)
+    assert.equal(readFileSync(path, 'utf8'), 'replacement')
+  }
+)

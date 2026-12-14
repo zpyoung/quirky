@@ -294,8 +294,12 @@ export async function exerciseIssuePanel(
   }
 }
 
-export async function captureIssuePanel(page: Page, cdp: CDPSession, name: string) {
-  const frame = page.frameLocator('iframe[title="Issues"]')
+export async function captureIssuePanel(
+  page: Page,
+  cdp: CDPSession,
+  name: string,
+  frame = page.frameLocator('iframe[title="Issues"]')
+) {
   // A hidden window can still display the previous compositor frame after the DOM settles.
   await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
   await frame.locator('main').evaluate(async () => {
