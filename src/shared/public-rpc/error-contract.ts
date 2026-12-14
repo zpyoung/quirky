@@ -34,46 +34,61 @@ function isStableErrorCode(code: string): code is StableErrorCode {
   return Object.hasOwn(EXIT_CODE, code)
 }
 
-const LEGACY_CODE_TO_STABLE: Readonly<Record<string, { code: StableErrorCode; reason?: string }>> =
-  {
-    invalid_argument: { code: 'invalid_argument' },
-    selector_not_found: { code: 'not_found' },
-    repo_not_found: { code: 'not_found' },
-    run_not_found: { code: 'not_found' },
-    task_not_found: { code: 'not_found' },
-    terminal_not_found: { code: 'not_found' },
-    tab_not_found: { code: 'not_found' },
-    method_not_found: { code: 'unavailable', reason: 'capability_missing' },
-    capability_unsupported: { code: 'unavailable', reason: 'capability_missing' },
-    method_not_supported: { code: 'unavailable', reason: 'capability_missing' },
-    runtime_unavailable: { code: 'unavailable' },
-    no_active_terminal: { code: 'unavailable' },
-    renderer_unavailable: { code: 'unavailable' },
-    timeout: { code: 'timeout' },
-    runtime_timeout: { code: 'timeout' },
-    unauthorized: { code: 'unauthorized' },
-    forbidden: { code: 'unauthorized' },
-    runtime_access_denied: { code: 'unauthorized' },
-    confirmation_required: { code: 'needs_confirmation' },
-    selector_ambiguous: { code: 'conflict' },
-    terminal_handle_stale: { code: 'conflict' },
-    stale_delivery: { code: 'conflict' },
-    conflict: { code: 'conflict' },
-    [MENTION.handleInvalid]: { code: 'invalid_argument' },
-    [MENTION.handleReserved]: { code: 'invalid_argument' },
-    [MENTION.self]: { code: 'invalid_argument' },
-    [MENTION.textEmpty]: { code: 'invalid_argument' },
-    [MENTION.senderUnknown]: { code: 'invalid_argument' },
-    [MENTION.handleUnknown]: { code: 'not_found' },
-    [MENTION.replyUnknown]: { code: 'not_found' },
-    [MENTION.handleTaken]: { code: 'conflict' },
-    [MENTION.targetUnreachable]: { code: 'unavailable' },
-    [MENTION.targetUnsupported]: { code: 'unavailable' },
-    [MENTION.undelivered]: { code: 'unavailable' },
-    // not conflict: its generic next step says retry, and these refusals tell the agent to stop and ask the user
-    [MENTION.loopGuard]: { code: 'unauthorized' },
-    [MENTION.rateLimited]: { code: 'unauthorized' }
+type ErrorAlias = { code: StableErrorCode; reason?: string }
+const aliases = new Map<string, ErrorAlias>()
+
+function registerAliases(code: StableErrorCode, names: readonly string[], reason?: string): void {
+  const alias = { code, reason }
+  for (const name of names) {
+    aliases.set(name, alias)
   }
+}
+
+registerAliases('invalid_argument', [
+  MENTION.handleInvalid,
+  MENTION.handleReserved,
+  MENTION.self,
+  MENTION.textEmpty,
+  MENTION.senderUnknown
+])
+registerAliases('not_found', [
+  'selector_not_found',
+  'repo_not_found',
+  'run_not_found',
+  'task_not_found',
+  'terminal_not_found',
+  'tab_not_found',
+  MENTION.handleUnknown,
+  MENTION.replyUnknown
+])
+registerAliases('unavailable', [
+  'runtime_unavailable',
+  'no_active_terminal',
+  'renderer_unavailable',
+  MENTION.targetUnreachable,
+  MENTION.targetUnsupported,
+  MENTION.undelivered
+])
+registerAliases(
+  'unavailable',
+  ['method_not_found', 'capability_unsupported', 'method_not_supported'],
+  'capability_missing'
+)
+registerAliases('timeout', ['runtime_timeout'])
+registerAliases('unauthorized', [
+  'forbidden',
+  'runtime_access_denied',
+  // not conflict: its generic next step says retry, and these refusals tell the agent to stop and ask the user
+  MENTION.loopGuard,
+  MENTION.rateLimited
+])
+registerAliases('needs_confirmation', ['confirmation_required'])
+registerAliases('conflict', [
+  'selector_ambiguous',
+  'terminal_handle_stale',
+  'stale_delivery',
+  MENTION.handleTaken
+])
 
 /**
  * Maps any code the runtime or CLI emits to a stable code and a reason. Stable codes map to
@@ -81,9 +96,7 @@ const LEGACY_CODE_TO_STABLE: Readonly<Record<string, { code: StableErrorCode; re
  * as the reason so nothing is lost.
  */
 export function normalizeErrorCode(code: string): { code: StableErrorCode; reason: string } {
-  const legacy = Object.hasOwn(LEGACY_CODE_TO_STABLE, code)
-    ? LEGACY_CODE_TO_STABLE[code]
-    : undefined
+  const legacy = aliases.get(code)
   if (legacy) {
     return { code: legacy.code, reason: legacy.reason ?? code }
   }
