@@ -15,6 +15,7 @@ import type { BotAssignmentView } from '../../../src/shared/bots/bot-assignment-
 import { expect, test } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
 import {
+  allowBotUnattended,
   botNamed,
   expectOnlyAvatarBriefing,
   expectOnlyFixtureCalls,
@@ -201,6 +202,15 @@ test('Mercury bots deliver fork PR #6 at its pinned head, and an independent Mer
       }
       shared.ids = { ...shared.ids, implementerBotId, reviewerBotId, shepherdBotId }
       await call(page, 'bots.setAllPaused', { paused: false })
+      // each runs on Mercury now; no assignment exists yet, so a turn you send is all it sees
+      for (const [name, scenario] of [
+        [LEAD, BOT_SCENARIOS.lead],
+        [IMPLEMENTER, BOT_SCENARIOS.implementer],
+        [REVIEWER, BOT_SCENARIOS.reviewer],
+        [SHEPHERD_TEMPLATE.name, BOT_SCENARIOS.shepherd]
+      ] as const) {
+        await allowBotUnattended(page, provider, name, scenario)
+      }
       return { leadId, implementerBotId, reviewerBotId, shepherdBotId }
     })
   const botIds = [ids.leadId, ids.implementerBotId, ids.reviewerBotId, ids.shepherdBotId]

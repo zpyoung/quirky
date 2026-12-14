@@ -40,12 +40,7 @@ export async function turnAvatarOff(page: Page): Promise<void> {
   const enabled = page.locator('#avatar-enabled')
   if (await enabled.isChecked()) {
     await enabled.click()
-    await expect
-      .poll(() => avatarSwitchState(page, enabled), {
-        timeout: 30_000,
-        message: 'turning the avatar off'
-      })
-      .toBe('off')
+    await expect(enabled, 'turning the avatar off').not.toBeChecked({ timeout: 30_000 })
   }
   await expect
     .poll(

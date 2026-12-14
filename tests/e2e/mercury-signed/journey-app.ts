@@ -477,8 +477,9 @@ export async function openBotSettings(page: Page, name: string): Promise<Locator
 }
 
 /**
- * Moves a bot to Mercury through its settings' preview dialog, connects its profile with the
- * fixture key and accepted API charges, and lets it run work you didn't send, as you would.
+ * Moves a bot to Mercury through its settings, as you would, and connects its profile with the
+ * fixture key and accepted API charges. It can't take work you didn't send until
+ * allowBotUnattended.
  */
 export async function putBotOnMercury(page: Page, name: string): Promise<Locator> {
   const settings = await openBotSettings(page, name)
@@ -489,8 +490,28 @@ export async function putBotOnMercury(page: Page, name: string): Promise<Locator
     `Run ${name} on Mercury?`
   )
   await connectProfile(profile)
-  await switchOn(profile, 'Allow work you didn’t send')
   return profile
+}
+
+/**
+ * Lets a running bot on Mercury take work you didn't send. Quirky allows that only once it has
+ * seen this owner name the work behind its calls, so you first send the bot one turn, then turn
+ * the switch on as soon as its settings offer it.
+ */
+export async function allowBotUnattended(
+  page: Page,
+  provider: JourneyMessagesProvider,
+  name: string,
+  scenario: string
+): Promise<void> {
+  await sayToBot(page, provider, name, scenario, 'Hello, are you there?', 0)
+  const profile = (await openBotSettings(page, name)).getByTestId('mercury-profile-bot')
+  const unattended = profile.getByRole('switch', { name: 'Allow work you didn’t send' })
+  await unattended.scrollIntoViewIfNeeded()
+  await expect(unattended, 'its owner named the calls of the turn you sent').toBeEnabled({
+    timeout: 60_000
+  })
+  await switchOn(profile, 'Allow work you didn’t send')
 }
 
 /** Quits the packaged app and opens it again on the same profile, as reopening it would. */
