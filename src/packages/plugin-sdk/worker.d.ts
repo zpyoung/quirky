@@ -135,6 +135,7 @@ export type Context = {
     }): Promise<{ revisions: number[] }>
   }
   jobs: {
+    verify(input: { lease: Lease }): Promise<{ expiresAt: number }>
     enqueue(
       input: Pick<Job, 'handler' | 'version' | 'checkpoint' | 'dueAt'> & { operationId: string }
     ): Promise<Job>

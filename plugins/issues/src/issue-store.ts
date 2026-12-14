@@ -131,10 +131,19 @@ function logChanges(scope: IssueWriteScope, changes: IssueChange[]): void {
 }
 
 export class IssueStore {
+  private grants: () => ReadonlySet<string> = () => new Set()
+
+  setProjectGrants(grants: () => ReadonlySet<string>) {
+    this.grants = grants
+  }
+
   constructor(
     private readonly db: DatabaseSync,
     private readonly checkFence: () => void
   ) {
+    db.function('project_permitted', (key) =>
+      typeof key === 'string' && this.grants().has(key) ? 1 : 0
+    )
     db.exec('PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF')
   }
 

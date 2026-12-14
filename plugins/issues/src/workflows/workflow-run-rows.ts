@@ -222,7 +222,7 @@ export function listStepsInStates(
   return db
     .prepare(
       `SELECT * FROM workflow_steps
-       WHERE state IN (SELECT value FROM json_each(?)) ORDER BY entered_at, rowid`
+       WHERE run_id IN (SELECT id FROM workflow_runs WHERE project_permitted(project_key)) AND state IN (SELECT value FROM json_each(?)) ORDER BY entered_at, rowid`
     )
     .all(JSON.stringify(states))
     .map(stepFromRow)
@@ -232,7 +232,7 @@ export function listRunsInStates(db: DatabaseSync, states: WorkflowRunState[]): 
   return db
     .prepare(
       `SELECT * FROM workflow_runs
-       WHERE state IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid`
+       WHERE project_permitted(project_key) AND state IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid`
     )
     .all(JSON.stringify(states))
     .map(runFromRow)

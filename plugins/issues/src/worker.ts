@@ -1,3 +1,11 @@
+import { automationJob } from './workflows/workflow-job'
+import { workflowProviders } from './workflows/workflow-providers'
+import { IssueTargetSchema } from './issues-params'
+import { z } from 'zod'
+import { join } from 'node:path'
+import { ruleCommands } from './workflows/workflow-command-definitions'
+import { runCommands } from './workflows/workflow-command-runs'
+import { IssueWorkflowEngine } from './workflows/workflow-engine'
 import { runWorkCommand } from './work-intents'
 import { installExchange, readExchange } from './issue-exchange'
 import { proposeChange, review } from './issue-approvals'
@@ -10,6 +18,7 @@ import * as params from './issues-params'
 import { openStore } from './profile.mjs'
 import type { ProjectCatalog } from './projects'
 
+const workflowCommands = [...ruleCommands, ...runCommands]
 type Action = (service: IssuesService, input: unknown, actor: IssueActor) => Promise<unknown>
 const actions: Record<string, Action> = {
   list: (service, input) => service.list(params.IssueListQuerySchema.parse(input)),
@@ -54,6 +63,9 @@ const reads = ['lookup', 'search', 'changes']
 const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
 const reviews = ['approval.list', 'approval.decide']
 async function invoke(context: Context, id: string, input: unknown) {
+  if (id === 'automation.tick') {
+    return automationJob(context, input, () => disposed)
+  }
   const method = id.startsWith('export.') ? id.slice('export.'.length) : null
   const caller = context.invocation
   if (
@@ -109,6 +121,31 @@ async function invoke(context: Context, id: string, input: unknown) {
     })
     const actor: IssueActor =
       caller.kind === 'desktop' ? { kind: 'human' } : { kind: 'unknown-agent' }
+    const workflow = workflowCommands.find((command) => command.id === id)
+    if (workflow) {
+      const { target } = z.object({ target: IssueTargetSchema.optional() }).parse(input)
+      const key = target && !target.group ? await service.resolveProjectKey(target) : undefined
+      const provider = key ? await workflowProviders(store, context, key, catalog) : undefined
+      const engine = new IssueWorkflowEngine({
+        store,
+        service,
+        interactiveOnly: true,
+        log: () => {},
+        ...(provider ? { validationContext: () => provider.validation } : {})
+      })
+      if (provider) {
+        engine.bindPorts(provider.ports)
+      }
+      const files = engine.createFileStore(() => join(path, 'workflows'))
+      try {
+        const value = await workflow.run({ engine, service, caller, actor }, input)
+        return { ok: true, value: value ?? null }
+      } finally {
+        await files.whenIdle()
+        await engine.settle()
+        engine.dispose()
+      }
+    }
     const result = await actions[id](service, input, actor)
     return { ok: true, value: result ?? null }
   } catch (error) {
@@ -124,7 +161,9 @@ async function invoke(context: Context, id: string, input: unknown) {
 export default definePlugin({
   prepare(registry) {
     for (const id of [
+      'automation.tick',
       ...Object.keys(actions),
+      ...workflowCommands.map((command) => command.id),
       ...reviews,
       ...starts,
       ...[...reads, ...requests].map((name) => `export.${name}`)

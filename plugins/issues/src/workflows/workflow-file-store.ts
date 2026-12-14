@@ -211,13 +211,15 @@ export class WorkflowFileStore {
 
   private async knownProjectKeys(): Promise<string[]> {
     const onDisk = await projectKeysOnDisk(this.root(), (m, e) => this.ctx.log(m, e))
-    return [...new Set([...this.projectKeys(), ...onDisk])]
+    return [...new Set([...this.projectKeys(), ...onDisk])].filter((key) =>
+      this.ctx.service.approvedKeys().includes(key)
+    )
   }
 
   private projectKeys(): string[] {
     return this.ctx.store
       .connection()
-      .prepare('SELECT DISTINCT project_key FROM workflows')
+      .prepare('SELECT DISTINCT project_key FROM workflows WHERE project_permitted(project_key)')
       .all()
       .map((row) => readText(row, 'project_key'))
   }

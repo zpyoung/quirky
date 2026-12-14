@@ -294,6 +294,11 @@ export class PluginWorkflowStore {
         }
         return null
       }
+      case 'jobs.verify': {
+        const jobId = this.requireLease(identity, args.lease)
+        const row = db.prepare('SELECT expires FROM jobs WHERE scope=? AND id=?').get(scope, jobId)
+        return { expiresAt: z.number().parse(row?.expires) }
+      }
       case 'jobs.checkpoint': {
         const jobId = this.requireLease(identity, args.lease)
         const status = z.enum(['queued', 'done', 'paused']).parse(args.status)

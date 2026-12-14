@@ -146,6 +146,13 @@ export const workflowMethods = [
     }),
     jobSchema
   ),
+  method(
+    'jobs.verify',
+    'jobs:own',
+    false,
+    z.strictObject({ lease }),
+    z.strictObject({ expiresAt: revision })
+  ),
   method('jobs.checkpoint', 'jobs:own', true, checkpoint, jobSchema),
   method('jobs.cancel', 'jobs:own', true, z.strictObject({ jobId: z.uuid() }), jobSchema),
   method(

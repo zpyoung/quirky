@@ -345,7 +345,7 @@ export async function reconcileSteps(
     .connection()
     .prepare(
       `SELECT run_id, step_id FROM workflow_steps
-       WHERE state IN (SELECT value FROM json_each(?)) ORDER BY entered_at, rowid`
+       WHERE run_id IN (SELECT id FROM workflow_runs WHERE project_permitted(project_key)) AND state IN (SELECT value FROM json_each(?)) ORDER BY entered_at, rowid`
     )
     .all(JSON.stringify(states))
   let handled = 0

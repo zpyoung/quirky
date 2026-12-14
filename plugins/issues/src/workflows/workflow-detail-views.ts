@@ -148,7 +148,7 @@ function activeCount(db: DatabaseSync, workflowUid: string): number {
   const row = db
     .prepare(
       `SELECT COUNT(*) AS total FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE r.workflow_uid = ? AND s.state IN (SELECT value FROM json_each(?))
+       WHERE project_permitted(r.project_key) AND r.workflow_uid = ? AND s.state IN (SELECT value FROM json_each(?))
          AND s.kind IN (SELECT value FROM json_each(?))`
     )
     .get(workflowUid, JSON.stringify(SLOT_STEP_STATES), JSON.stringify(SLOT_STEP_KINDS))

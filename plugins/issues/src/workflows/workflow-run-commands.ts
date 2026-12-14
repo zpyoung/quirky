@@ -278,7 +278,9 @@ export function cancelRun(
  * starts the runs held for the pause or dismisses them.
  */
 function touchEveryProject(scope: IssueWriteScope): void {
-  for (const row of scope.db.prepare('SELECT DISTINCT project_key FROM workflows').all()) {
+  for (const row of scope.db
+    .prepare('SELECT DISTINCT project_key FROM workflows WHERE project_permitted(project_key)')
+    .all()) {
     scope.touch(readText(row, 'project_key'))
   }
 }

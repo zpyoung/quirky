@@ -34,7 +34,12 @@ type Active = {
   seen: Set<string>
   running: boolean
 }
-type Dispatch = (key: string, command: string, input: unknown) => Promise<unknown>
+type Dispatch = (
+  key: string,
+  command: string,
+  input: unknown,
+  caller?: { kind: 'job'; subject: string }
+) => Promise<unknown>
 export class PluginWorkflows {
   private active = new Map<string, Active>()
   private db: PluginWorkflowClient
@@ -221,6 +226,19 @@ export class PluginWorkflows {
     if (!identity.handlers.length) {
       return
     }
+    for (const job of plugin.manifest.contributes.jobs ?? []) {
+      const operationId = `activate:${operationDigest([job.id, job.version])}`
+      if (job.onActivation && !seen.has(operationId)) {
+        await this.db.call(identity, 'jobs.enqueue', {
+          operationId,
+          handler: job.id,
+          version: job.version,
+          checkpoint: null,
+          dueAt: 0
+        })
+        seen.add(operationId)
+      }
+    }
     const next = jobClaim.parse(await this.db.call(identity, 'claim', {}))
     if (!next) {
       return
@@ -232,7 +250,7 @@ export class PluginWorkflows {
     if (!handler) {
       return
     }
-    await this.invoke(key, handler.command, next)
+    await this.invoke(key, handler.command, next, { kind: 'job', subject: next.job.jobId })
   }
   bind(plugin: ValidDiscoveredPlugin) {
     const { pluginKey, generation } = plugin

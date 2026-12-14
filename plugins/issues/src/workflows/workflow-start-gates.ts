@@ -62,7 +62,7 @@ function slotCount(
   const row = db
     .prepare(
       `SELECT COUNT(*) AS total FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state IN (SELECT value FROM json_each(?)) AND s.kind IN (SELECT value FROM json_each(?))
+       WHERE project_permitted(r.project_key) AND s.state IN (SELECT value FROM json_each(?)) AND s.kind IN (SELECT value FROM json_each(?))
          AND (? IS NULL OR r.workflow_uid = ?)
          AND (? IS NULL OR (s.kind = 'worktree_run' AND json_extract(s.plan_json, '$.workspaceKey') = ?))`
     )
@@ -369,7 +369,7 @@ export function drainQueue(ctx: EngineContext): number {
   const rows = db
     .prepare(
       `SELECT s.run_id, s.step_id FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state = 'queued' AND r.state = 'queued' ORDER BY s.queued_at, s.rowid`
+       WHERE project_permitted(r.project_key) AND s.state = 'queued' AND r.state = 'queued' ORDER BY s.queued_at, s.rowid`
     )
     .all()
   const deps = gateDeps(ctx)
@@ -402,7 +402,7 @@ export async function reresolveOffers(ctx: EngineContext): Promise<void> {
   const rows = db
     .prepare(
       `SELECT s.run_id, s.step_id FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state = 'approval' AND r.state IN ('pending', 'held')`
+       WHERE project_permitted(r.project_key) AND s.state = 'approval' AND r.state IN ('pending', 'held')`
     )
     .all()
   for (const row of rows) {
@@ -447,7 +447,7 @@ export function queuePosition(db: DatabaseSync, run: RunRow): number | null {
   const row = db
     .prepare(
       `SELECT COUNT(*) AS ahead FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state = 'queued' AND r.workflow_uid = ? AND r.state IN ('queued', 'held')
+       WHERE project_permitted(r.project_key) AND s.state = 'queued' AND r.workflow_uid = ? AND r.state IN ('queued', 'held')
          AND (s.queued_at < ? OR (s.queued_at = ? AND s.rowid < (SELECT rowid FROM workflow_steps WHERE run_id = ? AND step_id = ?)))`
     )
     .get(run.workflowUid, step.queuedAt, step.queuedAt, run.id, step.stepId)

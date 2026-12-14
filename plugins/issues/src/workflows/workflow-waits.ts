@@ -258,7 +258,7 @@ export async function evaluateWaits(
     .connection()
     .prepare(
       `SELECT s.run_id, s.step_id FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
-       WHERE s.state = 'waiting' AND s.kind = 'wait' AND r.state IN ('waiting', 'pending')
+       WHERE project_permitted(r.project_key) AND s.state = 'waiting' AND s.kind = 'wait' AND r.state IN ('waiting', 'pending')
        ORDER BY s.entered_at, s.rowid`
     )
     .all()

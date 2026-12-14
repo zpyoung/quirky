@@ -201,7 +201,7 @@ function heldGuardRows(db: DatabaseSync): GuardRow[] {
       `SELECT g.* FROM workflow_branch_guards g
        JOIN workflow_run_holds h ON h.run_id = g.run_id AND h.reason = 'branch'
        JOIN workflow_runs r ON r.id = g.run_id
-       WHERE r.state = 'held' ORDER BY r.created_at, r.rowid`
+       WHERE project_permitted(r.project_key) AND r.state = 'held' ORDER BY r.created_at, r.rowid`
     )
     .all()
     .map(guardFromRow)

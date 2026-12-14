@@ -39,7 +39,11 @@ export async function invokePluginCommand(
     throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
   }
   const authenticated = plugin.manifest.requires?.invocation
-  if (authenticated && (!caller || !['desktop', 'local-cli'].includes(caller.kind))) {
+  const job = plugin.manifest.contributes.jobs?.some((item) => item.command === commandId)
+  if (
+    authenticated &&
+    (!caller || (job ? caller.kind !== 'job' : !['desktop', 'local-cli'].includes(caller.kind)))
+  ) {
     throw new Error('scope_denied')
   }
   const result =

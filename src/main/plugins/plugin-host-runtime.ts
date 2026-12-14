@@ -141,6 +141,7 @@ export function createPluginWorkerRuntime(
           },
           jobs: {
             enqueue: method('jobs.enqueue'),
+            verify: method('jobs.verify'),
             checkpoint: method('jobs.checkpoint'),
             cancel: method('jobs.cancel')
           },

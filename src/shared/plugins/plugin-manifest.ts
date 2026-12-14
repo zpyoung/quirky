@@ -98,6 +98,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['profile', 1],
   ['records', 1],
   ['jobs', 1],
+  ['schedules', 1],
   ['agents', 1],
   ['issues', 1],
   ['requests', 1],
@@ -164,6 +165,7 @@ const pluginManifestObject = z.object({
         .array(
           z.strictObject({
             id: workflowKey,
+            onActivation: z.literal(true).optional(),
             version: z.number().int().positive(),
             command: pluginCommandIdSchema
           })
@@ -377,6 +379,10 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   for (const job of jobs ?? []) {
     if (
       !has('jobs:own') ||
+      (job.onActivation &&
+        (manifest.requires?.schedules !== 1 ||
+          manifest.requires.invocation !== 1 ||
+          !has('projects:read'))) ||
       !commands.some((c) => c.id === job.command) ||
       panelCommands?.some((c) => c.id === job.command) ||
       jobs?.filter((j) => j.id === job.id).length !== 1

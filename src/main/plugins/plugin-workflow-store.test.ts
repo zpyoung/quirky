@@ -72,6 +72,9 @@ it('fences a late checkpoint and never dispatches an uncertain launch or Issue t
   expect(db.run(first, 'jobs.enqueue', input)).toEqual(created)
   expect(() => db.run(first, 'jobs.enqueue', { ...input, dueAt: 2 })).toThrow('revision_conflict')
   const initial = jobClaim.parse(db.run(first, 'claim', {}))!
+  expect(db.run(first, 'jobs.verify', { lease: initial.lease })).toEqual({
+    expiresAt: expect.any(Number)
+  })
   const operation = {
     operationId: 'review',
     digest: operationDigest('review'),
@@ -83,6 +86,7 @@ it('fences a late checkpoint and never dispatches an uncertain launch or Issue t
   const second = identity()
   const resumed = jobClaim.parse(db.run(second, 'claim', {}))!
   expect(resumed.job.jobId).toBe(created.jobId)
+  expect(() => db.run(second, 'jobs.verify', { lease: initial.lease })).toThrow('stale_lease')
   expect(resumed.lease.token).not.toBe(initial.lease.token)
   expect(() =>
     db.run(first, 'jobs.checkpoint', { lease: initial.lease, checkpoint: {}, status: 'done' })

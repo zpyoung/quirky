@@ -15,7 +15,9 @@
     "projects": 1,
     "profile": 1,
     "invocation": 1,
-    "requests": 1
+    "requests": 1,
+    "jobs": 1,
+    "schedules": 1
   },
   "capabilities": [
     {
@@ -29,6 +31,9 @@
     },
     {
       "kind": "requests:send"
+    },
+    {
+      "kind": "jobs:own"
     }
   ],
   "contributes": {
@@ -144,6 +149,102 @@
       {
         "id": "pipeline.list",
         "title": "Choose a pipeline"
+      },
+      {
+        "id": "workflow.list",
+        "title": "Issue workflow · list"
+      },
+      {
+        "id": "workflow.get",
+        "title": "Issue workflow · get"
+      },
+      {
+        "id": "workflow.validate",
+        "title": "Issue workflow · validate"
+      },
+      {
+        "id": "workflow.save",
+        "title": "Issue workflow · save"
+      },
+      {
+        "id": "workflow.setEnabled",
+        "title": "Issue workflow · set enabled"
+      },
+      {
+        "id": "workflow.reorder",
+        "title": "Issue workflow · reorder"
+      },
+      {
+        "id": "workflow.review",
+        "title": "Issue workflow · review"
+      },
+      {
+        "id": "workflow.archive",
+        "title": "Issue workflow · archive"
+      },
+      {
+        "id": "workflow.restore",
+        "title": "Issue workflow · restore"
+      },
+      {
+        "id": "workflow.restoreFile",
+        "title": "Issue workflow · restore file"
+      },
+      {
+        "id": "workflow.matches",
+        "title": "Issue workflow · matches"
+      },
+      {
+        "id": "workflow.preview",
+        "title": "Issue workflow · preview"
+      },
+      {
+        "id": "workflow.test",
+        "title": "Issue workflow · test"
+      },
+      {
+        "id": "workflow.settings.set",
+        "title": "Issue workflow · settings set"
+      },
+      {
+        "id": "workflow.runs.list",
+        "title": "Issue workflow · runs list"
+      },
+      {
+        "id": "workflow.runs.get",
+        "title": "Issue workflow · runs get"
+      },
+      {
+        "id": "workflow.runs.start",
+        "title": "Issue workflow · runs start"
+      },
+      {
+        "id": "workflow.runs.approve",
+        "title": "Issue workflow · runs approve"
+      },
+      {
+        "id": "workflow.runs.dismiss",
+        "title": "Issue workflow · runs dismiss"
+      },
+      {
+        "id": "workflow.runs.release",
+        "title": "Issue workflow · runs release"
+      },
+      {
+        "id": "workflow.runs.continue",
+        "title": "Issue workflow · runs continue"
+      },
+      {
+        "id": "workflow.runs.retry",
+        "title": "Issue workflow · runs retry"
+      },
+      {
+        "id": "workflow.runs.cancel",
+        "title": "Issue workflow · runs cancel"
+      },
+      {
+        "id": "automation.tick",
+        "title": "Process issue changes and workflow timers"
       }
     ],
     "provides": [
@@ -283,6 +384,64 @@
         "pluginKey": "quirky.pipelines",
         "version": 1,
         "name": "operations.get"
+      },
+      {
+        "pluginKey": "quirky.workstreams",
+        "name": "workflows.catalog",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.workstreams",
+        "name": "workflows.find",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.workstreams",
+        "name": "workflows.launch",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.workstreams",
+        "name": "workflows.resume",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.workstreams",
+        "name": "workflows.status",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "workflows.catalog",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "workflows.find",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "workflows.launch",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "workflows.resume",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "workflows.status",
+        "version": 1
+      }
+    ],
+    "jobs": [
+      {
+        "id": "automation",
+        "command": "automation.tick",
+        "version": 1,
+        "onActivation": true
       }
     ]
   }
