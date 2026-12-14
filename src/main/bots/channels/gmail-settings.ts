@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { BotGmailBindingSchema, type BotGmailBinding } from '../../../shared/bots/bot-gmail-config'
 import type { AvatarStores } from '../../avatar/avatar-stores'
 import type { BotStore } from '../bot-store'
-import { BotTriggerQueue } from '../bot-trigger-queue'
+import { BotDeliveryStore } from '../bot-delivery-store'
 import { gmailId } from './gmail-api'
 
 const BINDING_PREFIX = 'gmail-binding:'
@@ -90,9 +90,9 @@ export function purgeGmailSettings(store: BotStore, scope: PurgeScope): void {
           bindingIds.add(channel.bindingId)
         }
       }
-      for (const { channel } of new BotTriggerQueue(store).list(scope.botId)) {
-        if (channel?.kind === 'gmail') {
-          bindingIds.add(channel.bindingId)
+      for (const { trigger } of new BotDeliveryStore(store.database).list(scope.botId)) {
+        if (trigger?.channel?.kind === 'gmail') {
+          bindingIds.add(trigger.channel.bindingId)
         }
       }
     }

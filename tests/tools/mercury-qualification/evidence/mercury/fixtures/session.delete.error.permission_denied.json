@@ -1,0 +1,13 @@
+{
+  "method": "session.delete",
+  "params": {
+    "session_id": "session-create-<hex-6>"
+  },
+  "error": {
+    "code": 4403,
+    "data": {
+      "reason": "permission_denied"
+    },
+    "message": "This needs the private profile client"
+  }
+}

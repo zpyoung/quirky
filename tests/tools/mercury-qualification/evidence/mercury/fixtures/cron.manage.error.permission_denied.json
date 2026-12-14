@@ -1,0 +1,16 @@
+{
+  "method": "cron.manage",
+  "params": {
+    "action": "create",
+    "name": "mq-unauth",
+    "prompt": "x",
+    "schedule": "in 1m"
+  },
+  "error": {
+    "code": 4403,
+    "data": {
+      "reason": "permission_denied"
+    },
+    "message": "This needs the private profile client"
+  }
+}

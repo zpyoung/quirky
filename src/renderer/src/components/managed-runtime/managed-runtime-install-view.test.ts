@@ -197,6 +197,24 @@ describe('managedRuntimeInstallView', () => {
     })
   })
 
+  it("says why a runtime is unavailable and offers Repair for a host's latched failure", () => {
+    expect(
+      shown({ available: false, version: null, unavailableReason: 'Mercury needs a newer Quirky.' })
+    ).toEqual(['Mercury needs a newer Quirky.', null, null, null])
+    const faulted = viewOf({
+      installedVersion: '1.3.0',
+      installedCurrent: true,
+      source: 'managed',
+      fault: 'Fake stopped unexpectedly several times.'
+    })
+    expect(faulted).toMatchObject({
+      status: 'Installed',
+      action: { kind: 'install', label: 'Repair' },
+      error: 'Fake stopped unexpectedly several times.',
+      prominent: true
+    })
+  })
+
   it('never reads a failed status read as not installed', () => {
     const view = managedRuntimeInstallView({ kind: 'readFailed' }, 'Fake')
     expect(view.action).toBeNull()

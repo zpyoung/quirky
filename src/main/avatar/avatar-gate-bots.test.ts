@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { avatarTargetKey, type AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { BotItem, BotSessionRole } from '../../shared/bots/bot-types'
@@ -7,7 +8,7 @@ import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.app
 import { AvatarGateError } from './avatar-gate'
 import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
-import { BILLING_WORKTREE, createGateHarness } from './avatar-gate.test-fixture'
+import { BILLING_WORKTREE, REMOTE_HOST, createGateHarness } from './avatar-gate.test-fixture'
 
 const BOT_SESSION = 'bot-session'
 
@@ -481,5 +482,64 @@ describe('the gate with bot sessions', () => {
       args: { loopId: 'loop-billing', text: 'go' }
     })
     expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([['out-of-scope']])
+  })
+
+  it('binds a launch on a paired host to its own proof, kept only once that host echoes it', async () => {
+    const recorded: (string | null)[] = []
+    const ports: GateBotPort = {
+      ...botPort(),
+      recordWorker: (_sessionId, _hostId, _params, _result, launchProof) => {
+        recorded.push(launchProof)
+      }
+    }
+    const harness = createGateHarness(null, { bots: ports })
+    let echoes = true
+    const origin = (params: unknown): unknown =>
+      typeof params === 'object' && params !== null && 'workerOrigin' in params
+        ? params.workerOrigin
+        : undefined
+    harness.rpc.on(REMOTE_HOST, 'agent.launch', (params) => ({
+      worktreeId: BILLING_WORKTREE,
+      outcome: { kind: 'terminal', paneKey: 'tab-1:pane-1', handle: 'term_remote' },
+      // an older host strips the field it doesn't know and echoes nothing
+      ...(echoes ? { workerOrigin: origin(params) } : {})
+    }))
+    const launch = () =>
+      harness.gate.invoke(BOT_SESSION, {
+        verb: 'agent.launch',
+        args: { worktree: BILLING_WORKTREE, agent: 'claude', prompt: 'fix the lint failure' },
+        host: REMOTE_HOST
+      })
+    await launch()
+    echoes = false
+    await launch()
+
+    const hashes = harness.rpc.calls
+      .filter((call) => call.hostId === REMOTE_HOST && call.method === 'agent.launch')
+      .map((call) => {
+        const sent = origin(call.params)
+        return typeof sent === 'object' && sent !== null && 'proofHash' in sent
+          ? String(sent.proofHash)
+          : null
+      })
+    expect(hashes).toHaveLength(2)
+    expect(new Set(hashes).size).toBe(2)
+    const [kept, unbound] = recorded
+    expect(
+      createHash('sha256')
+        .update(kept ?? '', 'utf8')
+        .digest('hex')
+    ).toBe(hashes[0])
+    expect(unbound).toBeNull()
+  })
+
+  it('sends no launch binding to this host, which knows the bot session itself', async () => {
+    const harness = createGateHarness(null, { bots: botPort() })
+    await harness.gate.invoke(BOT_SESSION, {
+      verb: 'agent.launch',
+      args: { worktree: BILLING_WORKTREE, agent: 'claude', prompt: 'fix the lint failure' }
+    })
+    const local = harness.rpc.calls.find((call) => call.method === 'agent.launch')
+    expect(local?.params).not.toHaveProperty('workerOrigin')
   })
 })

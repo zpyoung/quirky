@@ -14,6 +14,7 @@ import { isWorkspaceKey } from '../../shared/workspace-scope'
 import {
   hostChatWorkspaceSelector,
   launchHostChat,
+  launchStructuredHostChat,
   resumeHostChat
 } from '../agent-launch/host-chat-launch'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -26,8 +27,18 @@ import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-age
 import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
 import { setWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
 import { avatarBotVerbs } from '../bots/bot-avatar-verbs-binding'
+import {
+  avatarMercuryPort,
+  bindAvatarMercurySupervision
+} from '../mercury-supervisor/mercury-supervisor-startup'
+import {
+  bindMercuryAvatarTools,
+  bindMercuryProposalHolds
+} from '../mercury-tools/mercury-tool-host'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
+import { bindAvatarEnabledSetting } from './avatar-enabled-setting'
+import { holdForYou } from './avatar-floor-hold'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
 import {
@@ -38,6 +49,7 @@ import {
 } from './avatar-home'
 import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
+import { sendMercuryAvatarSeed } from './avatar-mercury-seed'
 import { createAvatarLiaisonMessenger } from './avatar-liaison-message'
 import { createWorkstreamAvatarRuleSource } from './avatar-liaison-rules'
 import { bindAvatarLaunch } from './avatar-launch-binding'
@@ -52,6 +64,11 @@ import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import { createAvatarSessionStateFile } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
 import { AvatarUserActions, bindAvatarUserActions } from './avatar-user-actions'
+import {
+  bindMercuryAutomationTools,
+  bindMercurySettingsTools
+} from '../mercury-tools/mercury-editing-resources'
+import { SettingsUpdate } from '../../shared/rpc-contract/client-settings-params'
 
 // the structured host and Claude auth are wired after this runs, as the workstream supervisor waits too
 const AVATAR_STARTUP_DELAY_MS = 10_000
@@ -97,8 +114,20 @@ async function nameAvatarChat(sessionId: string): Promise<void> {
 function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): AvatarLauncher {
   return {
     ensureHome: () => ensureAvatarHome(runtime, store.getProfileStorageDirectory()),
-    mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
-    launch: async ({ home, sessionId, prompt, model }) => {
+    mintSessionId: (agent) => createStructuredAgentSessionId(agent, randomUUID),
+    launch: async ({ home, sessionId, prompt, model, agent, origin }) => {
+      if (agent !== 'claude') {
+        // the seed goes out below under an id Quirky marked with who it is from
+        const started = await launchStructuredHostChat(runtime, {
+          agent,
+          workspaceKey: home.workspaceKey,
+          sessionId,
+          prompt: ''
+        })
+        await nameAvatarChat(sessionId)
+        await sendMercuryAvatarSeed(runtime, sessionId, prompt, origin)
+        return started
+      }
       const launched = await launchHostChat(runtime, {
         agent: 'claude',
         workspaceKey: home.workspaceKey,
@@ -113,9 +142,9 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
       await nameAvatarChat(sessionId)
       return launched
     },
-    resume: async ({ home, sessionId, providerSessionId, model }) => {
+    resume: async ({ home, sessionId, providerSessionId, model, agent }) => {
       await resumeHostChat(runtime, {
-        agent: 'claude',
+        agent,
         workspaceKey: home.workspaceKey,
         sessionId,
         providerSessionId,
@@ -235,10 +264,14 @@ export function startAvatar(
     release: createAvatarPresenceRelease(runtime, userDataPath, getAvatarHold),
     avatarHostId: () => runtime.getRuntimeId()
   })
+  let writeEnabled: ((enabled: boolean) => void) | null = null
   const avatar = new AvatarRuntime({
     settings: () => avatarSettings(store),
     setEnabledSetting: (enabled) => {
-      store.updateSettings({ avatar: { ...avatarSettings(store), enabled } })
+      if (!writeEnabled) {
+        throw new Error('The avatar setting is not ready yet.')
+      }
+      writeEnabled(enabled)
     },
     isDesktopHost: true,
     stores,
@@ -250,7 +283,13 @@ export function startAvatar(
       invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
       endTurn: (turnId) => gate?.endTurn(turnId)
     },
-    presence
+    presence,
+    mercury: avatarMercuryPort()
+  })
+  bindAvatarMercurySupervision({
+    switchEngineWhenIdle: (write, stopRunning) => avatar.switchEngineWhenIdle(write, stopRunning),
+    currentSessionId: () => avatar.currentSessionId(),
+    isLiveSession: (sessionId) => avatar.isLiveSession(sessionId)
   })
   wake = (batch) => avatar.wake(batch)
   gate = createAvatarAuthority({
@@ -267,6 +306,22 @@ export function startAvatar(
       avatarSessionId: () => avatar.currentSessionId()
     })
   }).gate
+  bindMercuryAvatarTools({ invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call) })
+  bindMercurySettingsTools({
+    get: () => Object.fromEntries(Object.entries(runtime.getClientSettings())),
+    update: (patch) => runtime.updateClientSettings(SettingsUpdate.parse(patch))
+  })
+  bindMercuryAutomationTools({
+    list: () => runtime.listAutomationsForScope({}).automations,
+    create: (input) => runtime.createAutomation(input),
+    update: (id, updates) => runtime.updateAutomation(id, updates),
+    remove: async (id) => {
+      await runtime.deleteAutomation(id)
+    }
+  })
+  bindMercuryProposalHolds((input, signal) =>
+    holdForYou(runtime.getAskServices().registry, input, signal)
+  )
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({
     stores,
@@ -301,16 +356,16 @@ export function startAvatar(
       listProjects: () => runtime.listProjects()
     })
   )
-  store.onSettingsChanged((updates) => {
-    if (updates.avatar !== undefined) {
-      collection.apply(avatarSettings(store).enabled)
+  writeEnabled = bindAvatarEnabledSetting(store, {
+    applied: (enabled) => collection.apply(enabled),
+    reconcile: () => {
       void avatar
         .reconcile()
         .catch((error: unknown) =>
           console.warn('[avatar] could not apply the avatar setting', error)
         )
     }
-  })
+  }).write
   onStructuredAgentSessionHostInstalled(() => avatar.hostInstalled())
   app.once('will-quit', () => {
     setAvatarSessionIdProvider(null)

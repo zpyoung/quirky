@@ -1,0 +1,166 @@
+name: Mobile native render check
+
+# Paints real parts of the phone app natively on an Android emulator and keeps the screenshots.
+# Each APK is built in its job only, with the app's entry pointed at render-check/<scene>.entry.tsx,
+# so no store build carries it. It uses the debug keystore, no secrets, and is never distributed.
+# A pull request paints mercury-learning, plus mercury-migration once both of its scene files exist.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'mobile/src/bots/**'
+      - 'mobile/render-check/**'
+      - 'mobile/scripts/native-render-check.mjs'
+      - '.github/workflows/mobile-native-render-check.yml'
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: The render-check scene to paint
+        required: false
+        type: string
+        default: mercury-learning
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-native-render-check-${{ github.event.pull_request.number || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scenes:
+    name: Choose the scenes to paint
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scenes: ${{ steps.pick.outputs.scenes }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: mobile/render-check
+      - id: pick
+        env:
+          REQUESTED: ${{ inputs.scene }}
+        run: |
+          has() { test -f "mobile/render-check/$1.entry.tsx" && test -f "mobile/render-check/$1.steps.json"; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            scenes=("${REQUESTED:-mercury-learning}")
+          else
+            scenes=(mercury-learning)
+            if has mercury-migration; then scenes+=(mercury-migration); fi
+          fi
+          for scene in "${scenes[@]}"; do
+            [[ "$scene" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::scene names are lowercase words and dashes"; exit 1; }
+            has "$scene" || { echo "::error::render-check/$scene needs both its entry and its steps"; exit 1; }
+          done
+          echo "scenes=$(printf '%s\n' "${scenes[@]}" | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android render of ${{ matrix.scene }}
+    needs: scenes
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: ${{ fromJSON(needs.scenes.outputs.scenes) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      SCENE: ${{ matrix.scene }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Report tested source
+        run: git log -1 --format='tested=%H'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      # what Gradle downloaded for the same locked inputs, so a throttled Maven Central is asked less
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-render-gradle-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/package.json', 'mobile/app.json', 'mobile/app.config.js') }}
+      # CI only: Maven Central artifacts come from Google's official mirror of it first, over HTTPS,
+      # with every repository the build declares left in place behind it. Throttling (HTTP 429) of
+      # repo.maven.apache.org, including the plugin portal's redirects there, stopped this build.
+      - name: Prefer the Google-hosted Maven Central mirror for this build
+        run: |
+          cat > "$RUNNER_TEMP/maven-central-mirror.gradle" <<'GRADLE'
+          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def preferMirror = { RepositoryHandler repositories ->
+            if (repositories.findByName('GoogleMavenCentralMirror') == null) {
+              def mirror = repositories.maven {
+                name = 'GoogleMavenCentralMirror'
+                url = mirrorUrl
+              }
+              repositories.remove(mirror)
+              repositories.addFirst(mirror)
+            }
+          }
+          // runs for the root build and each included build, so settings plugins resolve through it
+          beforeSettings { settings ->
+            preferMirror(settings.pluginManagement.repositories)
+            preferMirror(settings.buildscript.repositories)
+            preferMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+            preferMirror(buildscript.repositories)
+            preferMirror(repositories)
+          }
+          GRADLE
+          echo "GRADLE_INIT=$RUNNER_TEMP/maven-central-mirror.gradle" >> "$GITHUB_ENV"
+      - name: Install Expo dependencies and create the Android project
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec expo prebuild --platform android --no-install
+      - name: Point this build's entry at the render-check scene
+        run: |
+          test -f "render-check/$SCENE.entry.tsx"
+          test -f "render-check/$SCENE.steps.json"
+          node -e '
+            const fs = require("node:fs")
+            const manifest = JSON.parse(fs.readFileSync("package.json", "utf8"))
+            manifest.main = `render-check/${process.env.SCENE}.entry.tsx`
+            fs.writeFileSync("package.json", JSON.stringify(manifest, null, 2) + "\n")
+          '
+          grep -F "\"main\": \"render-check/$SCENE.entry.tsx\"" package.json
+      - name: Build the release APK with the scene bundled
+        working-directory: mobile/android
+        env:
+          NODE_ENV: production
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --init-script "$GRADLE_INIT"
+      - name: Enable KVM on the Actions runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: mobile
+          script: node scripts/native-render-check.mjs "$SCENE" android/app/build/outputs/apk/release/app-release.apk native-render-check
+      - name: Upload the screenshots and accessibility trees
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-render-${{ env.SCENE }}
+          path: mobile/native-render-check/
+          retention-days: 14
+          if-no-files-found: warn

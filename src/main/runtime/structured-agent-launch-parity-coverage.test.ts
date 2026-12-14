@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
+import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 
 const SNAPSHOT = new URL(
   './__snapshots__/structured-agent-launch-parity.test.ts.snap',
@@ -17,8 +18,9 @@ it('snapshots the launch of every registered native-chat agent, and of no other'
       ([, agent]) => agent
     )
   )
+  // the Mercury supervisor launches no CLI; its owner is the runtime manager's, tested on the gateway
   const registered = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
     ({ definition }) => definition.agent
-  )
+  ).filter((agent) => agent !== MERCURY_SUPERVISOR_AGENT)
   expect([...snapshotted].sort()).toEqual([...registered].sort())
 })
