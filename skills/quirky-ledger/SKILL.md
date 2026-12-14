@@ -1,9 +1,7 @@
 ---
 name: quirky-ledger
 description: >-
-  The ledger is now Issues: for new work use the `quirky-issues` skill and
-  `quirky issue ...`. This guide covers the older `quirky ledger ...` commands,
-  which still work against hosts with Issues: file a bug, deferred item, test
+  Use Quirky's ledger CLI to file a bug, deferred item, test
   gap, proposal, or decision with `quirky ledger file --type`, list and show
   entries, edit or change state under `--if-revision`, triage with `quirky
   ledger review --json`, and import legacy BUGS.md, DEFERRED.md,
@@ -16,9 +14,6 @@ description: >-
 # Quirky Ledger
 
 This discovery stub loads the version-matched guide from the Quirky executable used for this session.
-
-The ledger is now Issues. For new work, load the `quirky-issues` skill and use `quirky issue ...`;
-the `quirky ledger ...` commands still work.
 
 Engage Quirky's ledger CLI (`quirky ledger ...`) whenever an engineering observation needs to
 outlive the current worktree: file a bug, deferred item, test gap, proposal, or decision;

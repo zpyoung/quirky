@@ -92,6 +92,16 @@ test('packed setup and worker run independently across invocations and reloads',
     invoke(manifest.contributes.tools, from, { projectKey: project, ...request })
   const catalog = await tools({ method: 'list' })
   assert.equal(catalog.skill.name, 'issues')
+  for (const { name } of catalog.tools) {
+    if (name.startsWith('workflow_')) {
+      assert.ok(catalog.skill.instructions.includes(name), name)
+    }
+  }
+  for (const example of catalog.skill.instructions
+    .split('\n')
+    .filter((line) => line.startsWith('{'))) {
+    assert.doesNotThrow(() => JSON.parse(example))
+  }
   assert.ok(catalog.tools.some((tool) => tool.name === 'workflow_runs_list'))
   assert.ok(!catalog.tools.some((tool) => tool.name.includes('approve')))
   const create = catalog.tools.find((tool) => tool.name === 'create')
