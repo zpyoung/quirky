@@ -9,6 +9,7 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
 import { AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION } from '../../../shared/agent-session-journal-types'
+import { workflowItem } from '../../../shared/plugins/workflow-journal'
 import { AgentJournalItemBodySchema } from '../../../shared/agent-session-journal-schemas'
 import { KNOWN_MUTATION_KINDS, KNOWN_ROW_KINDS } from './journal-row-schema'
 
@@ -50,6 +51,10 @@ function collectClosedSets(
   into: { closed: ClosedSets; catchAll: string[] }
 ): void {
   const join = (key: string) => (path ? `${path}.${key}` : key)
+  // Only the plugin interprets these recursive JSON values. The envelope is still checked.
+  if (schema === workflowItem.shape.payload && schema instanceof z.ZodLazy) {
+    return
+  }
   if (schema instanceof z.ZodLiteral || schema instanceof z.ZodEnum) {
     const kept = (into.closed[path] ??= [])
     const values = schema instanceof z.ZodLiteral ? [...schema.values] : schema.options
@@ -123,6 +128,8 @@ const SNAPSHOT = {
     'body.mode': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.previous': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.placement': ['inline', 'pane'],
+    // The workflow item is new on the open body.kind path, so existing rows stay at v3.
+    'body.version': [1],
     'body.state': ['answered', 'failed', 'open', 'passed', 'running', 'superseded'],
     'body.permission.from': ['accept-edits', 'ask', 'auto', 'full-access'],
     'body.permission.to': ['accept-edits', 'ask', 'auto', 'full-access'],
