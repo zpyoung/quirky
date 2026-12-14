@@ -1,5 +1,12 @@
 import type { ChatHandler } from './chat.js'
+import type {
+  ExecutionLeasesContext,
+  OwnerApprovalsContext,
+  SessionsContext,
+  WorkspacesContext
+} from './host-contracts.js'
 export type * from './chat.js'
+export type * from './host-contracts.js'
 export type RunCost = {
   currency: string | null
   micros: string | null
@@ -231,6 +238,10 @@ export type AgentUsageSample = {
   quality: 'reported' | 'estimated' | 'partial' | 'unavailable'
 }
 export type Context = {
+  workspaces: WorkspacesContext
+  sessions: SessionsContext
+  executionLeases: ExecutionLeasesContext
+  ownerApprovals: OwnerApprovalsContext
   botItems: {
     list(input: { projectKey: string }): Promise<{ id: string; name: string }[]>
     execute(input: BotItemAction): Promise<BotItemStatus | null>

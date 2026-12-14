@@ -1,0 +1,200 @@
+export type WorkspaceInspectResult = {
+  exists: boolean
+  kind: 'git' | 'folder' | 'missing'
+  reachable: boolean
+  branch: string | null
+  headOid: string | null
+  dirty: boolean | null
+  dirtyPaths: string[]
+  unpushedCommits: number | null
+  merged: boolean | null
+  activeSessions: number
+}
+
+export type ExecutionLeaseSnapshot = {
+  leaseId: string
+  projectKey: string
+  active: boolean
+  allowedWorkspaceIds: string[]
+  maxConcurrentWorkers: number
+  activeWorkers: number
+  allowExpansion: boolean
+  expiresAt: number
+}
+
+export type OwnerApprovalResolution = {
+  cursor: string
+  approvalId: string
+  correlationId: string
+  projectKey: string
+  state: 'answered' | 'withdrawn' | 'expired'
+  optionId: string | null
+  text: string | null
+  actor: string | null
+  resolvedAt: number
+}
+
+export type WorkspacesContext = {
+  createWorktree(input: {
+    operationId: string
+    projectKey: string
+    repoId: string
+    branch: string
+    baseRef?: string
+    hostId?: string
+  }): Promise<
+    | { status: 'created'; workspaceId: string; hostId: string; branch: string; path: string }
+    | { status: 'refused'; code: string; reason: string }
+  >
+  removeWorktree(input: {
+    operationId: string
+    projectKey: string
+    workspaceId: string
+    hostId?: string
+    expectedHeadOid?: string
+  }): Promise<{ status: 'removed' } | { status: 'refused'; code: string; reason: string }>
+  createFolder(input: {
+    operationId: string
+    projectKey: string
+    name: string
+    seedFiles?: { relativePath: string; content: string }[]
+  }): Promise<
+    | {
+        status: 'created'
+        workspaceId: string
+        hostId: string
+        path: string
+        createdFiles: string[]
+      }
+    | { status: 'refused'; code: string; reason: string }
+  >
+  deleteFolder(input: {
+    operationId: string
+    projectKey: string
+    workspaceId: string
+  }): Promise<{ status: 'deleted' } | { status: 'refused'; code: string; reason: string }>
+  inspect(input: {
+    projectKey: string
+    workspaceId: string
+    hostId?: string
+  }): Promise<WorkspaceInspectResult>
+  readFile(input: {
+    projectKey: string
+    workspaceId: string
+    relativePath: string
+  }): Promise<{ found: true; content: string; sha256: string } | { found: false }>
+  writeFile(input: {
+    operationId: string
+    projectKey: string
+    workspaceId: string
+    relativePath: string
+    content: string
+    expectedSha256?: string | null
+  }): Promise<
+    { status: 'written'; sha256: string } | { status: 'conflict'; currentSha256: string | null }
+  >
+  copyFile(input: {
+    operationId: string
+    projectKey: string
+    fromWorkspaceId: string
+    fromRelativePath: string
+    toWorkspaceId: string
+    toRelativePath: string
+  }): Promise<
+    | { status: 'copied'; bytes: number; sha256: string }
+    | { status: 'refused'; code: string; reason: string }
+  >
+}
+
+export type SessionsContext = {
+  launch(input: {
+    operationId: string
+    projectKey: string
+    workspaceId: string
+    hostId?: string
+    agent: string
+    model?: string | null
+    effort?: string | null
+    title?: string
+    systemPrompt?: string
+    prompt?: string
+    continueSessionId?: string | null
+    interactive?: boolean
+    leaseId?: string
+  }): Promise<
+    | {
+        status: 'started'
+        sessionId: string
+        surface: 'chat' | 'terminal'
+        agent: string
+        model: string | null
+        startedAt: string
+      }
+    | { status: 'refused'; code: string; reason: string }
+  >
+  stop(input: {
+    operationId: string
+    projectKey: string
+    sessionId: string
+  }): Promise<{ status: 'stopped' | 'not_found' }>
+  inspect(input: { projectKey: string; sessionId: string }): Promise<{
+    found: boolean
+    state: 'active' | 'idle' | 'waiting' | 'ended' | 'missing'
+    workspaceId: string | null
+    hostId: string | null
+    waitingReason: string | null
+  }>
+  setTitle(input: { projectKey: string; sessionId: string; title: string }): Promise<{ ok: true }>
+}
+
+export type ExecutionLeasesContext = {
+  acquire(input: {
+    operationId: string
+    projectKey: string
+    leaseId: string
+    allowedWorkspaceIds: string[]
+    maxConcurrentWorkers: number
+    ttlMs: number
+    allowExpansion: boolean
+  }): Promise<
+    | { status: 'acquired'; lease: ExecutionLeaseSnapshot }
+    | { status: 'refused'; code: string; reason: string }
+  >
+  update(input: {
+    projectKey: string
+    leaseId: string
+    allowedWorkspaceIds: string[]
+    maxConcurrentWorkers: number
+    ttlMs: number
+  }): Promise<
+    | { status: 'updated'; lease: ExecutionLeaseSnapshot }
+    | { status: 'refused'; code: string; reason: string }
+  >
+  release(input: { projectKey: string; leaseId: string }): Promise<{ released: boolean }>
+  status(input: {
+    projectKey: string
+    leaseId: string
+  }): Promise<{ lease: ExecutionLeaseSnapshot | null }>
+}
+
+export type OwnerApprovalsContext = {
+  submit(input: {
+    operationId: string
+    projectKey: string
+    correlationId: string
+    question: string
+    options?: { id: string; label: string; description?: string }[]
+    floor?: 'scope-change' | 'irreversible'
+    batchWindowMs?: number
+  }): Promise<{
+    status: 'pending' | 'already_submitted'
+    approvalId: string
+    correlationId: string
+  }>
+  withdraw(input: { projectKey: string; correlationId: string }): Promise<{ withdrawn: boolean }>
+  changes(input: {
+    projectKey: string
+    cursor?: string
+    limit?: number
+  }): Promise<{ items: OwnerApprovalResolution[]; cursor: string | null }>
+}

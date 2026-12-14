@@ -42,6 +42,13 @@ export function bindWorkflows(
     options.dispatchProjectAlert,
     options.botItems,
     options.executionSnapshots,
-    options.agentUsage
+    options.agentUsage,
+    {
+      workspaces: options.workspaces,
+      sessions: options.sessions,
+      executionLeases: options.executionLeases,
+      ownerApprovals: options.ownerApprovals,
+      ownerApprovalsPort: options.ownerApprovalsPort
+    }
   )
 }

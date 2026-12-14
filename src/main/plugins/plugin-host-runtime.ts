@@ -143,6 +143,33 @@ export function createPluginWorkerRuntime(
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
           },
+          workspaces: {
+            createWorktree: method('workspaces.createWorktree'),
+            removeWorktree: method('workspaces.removeWorktree'),
+            createFolder: method('workspaces.createFolder'),
+            deleteFolder: method('workspaces.deleteFolder'),
+            inspect: method('workspaces.inspect'),
+            readFile: method('workspaces.readFile'),
+            writeFile: method('workspaces.writeFile'),
+            copyFile: method('workspaces.copyFile')
+          },
+          sessions: {
+            launch: method('sessions.launch'),
+            stop: method('sessions.stop'),
+            inspect: method('sessions.inspect'),
+            setTitle: method('sessions.setTitle')
+          },
+          executionLeases: {
+            acquire: method('executionLeases.acquire'),
+            update: method('executionLeases.update'),
+            release: method('executionLeases.release'),
+            status: method('executionLeases.status')
+          },
+          ownerApprovals: {
+            submit: method('ownerApprovals.submit'),
+            withdraw: method('ownerApprovals.withdraw'),
+            changes: method('ownerApprovals.changes')
+          },
           repositoryReviews: { inspect: method('repositoryReviews.inspect') },
           profile: { directory: method('profile.directory') },
           records: {
