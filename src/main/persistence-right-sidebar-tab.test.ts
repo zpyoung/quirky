@@ -29,8 +29,8 @@ describe('normalizeRightSidebarTab', () => {
     expect(normalizeRightSidebarTab('pr-checks')).toBe('pr-checks')
   })
 
-  it('preserves the issues tab across restarts', () => {
-    expect(normalizeRightSidebarTab('issues')).toBe('issues')
+  it('discards a retired native issue tab across restarts', () => {
+    expect(normalizeRightSidebarTab('issues')).toBe('explorer')
   })
 
   it('preserves the needs-you tab across restarts', () => {
