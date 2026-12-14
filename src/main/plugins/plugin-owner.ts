@@ -1,4 +1,4 @@
-import { repositoryInspector } from './plugin-repository-reviews'
+import { repositoryInspector } from './plugin-repository-owner'
 import { dirname } from 'node:path'
 import {
   normalizePluginConsents,
