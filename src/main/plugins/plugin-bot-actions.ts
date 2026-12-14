@@ -50,7 +50,9 @@ export async function botPluginActions(sessions: Sessions, role: Session, action
   }
   checkSession()
   if (!host) {
-    if (!action) return []
+    if (!action) {
+      return []
+    }
     throw new Error('scope_denied')
   }
   await host.whenReady('invocation')
@@ -112,7 +114,9 @@ export async function botPluginActions(sessions: Sessions, role: Session, action
         for (const tool of toolCatalog.parse(result).tools) {
           if (botActions.includes(tool.name)) {
             entries.push({ pluginKey, projectKey, generation, version: 1, ...tool })
-            if (entries.length === 128) return entries
+            if (entries.length === 128) {
+              return entries
+            }
           }
         }
       } catch {

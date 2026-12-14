@@ -11,7 +11,6 @@ import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import type { BotRuntime } from './bot-runtime'
 import { deliverBotOccurrence } from './bot-delivery-occurrence'
-import type { BotAskPort } from './bot-verb-runner'
 
 export const BOT_ASK_REQUEST_ID_PREFIX = 'bot-ask:'
 const ASK_KEY_PREFIX = 'ask:'
@@ -19,6 +18,18 @@ const ITEM_ASKS_KEY_PREFIX = 'item-asks:'
 const QUESTION_ID = 'answer'
 
 type AskReason = 'cap' | 'question' | 'expired'
+/** Raises a bot's question to the avatar's inbox, or to Needs you when the avatar is off. */
+export type BotAskPort = {
+  ask(input: {
+    bot: BotDefinition
+    item: BotItem
+    question: string
+    options: string[]
+    reason: AskReason
+  }): Promise<{ askId: string }>
+  openAsks(itemId: string): string[]
+}
+
 type PendingAsk = { botId: string; itemId: string; reason: AskReason }
 
 export type BotAskRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'onAskChanged' | 'cancel'>
