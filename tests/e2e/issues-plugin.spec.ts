@@ -129,3 +129,65 @@ test('uses the desktop language while keeping issue content and edit routes inta
   await click('Nueva decisión')
   await expect(frame.getByLabel('Consecuencias')).toBeVisible()
 })
+
+test('routes the workspace shortcuts to the enabled tracker and preserves an unsent draft', async ({
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(120000)
+  const base = await mkdtemp(join(tmpdir(), 'issue-keys-'))
+  registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+  await linkPilot(page, (await buildIssuePilot(base)).root)
+  const press = (key: 'y' | 'n') =>
+    page.evaluate(
+      ({ key, mac }) =>
+        !document.body.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key,
+            code: key === 'y' ? 'KeyY' : 'KeyN',
+            ctrlKey: !mac,
+            metaKey: mac,
+            altKey: key === 'n',
+            shiftKey: key === 'y',
+            bubbles: true,
+            cancelable: true
+          })
+        ),
+      { key, mac: process.platform === 'darwin' }
+    )
+  expect(await press('y')).toBe(false)
+  expect(await press('n')).toBe(false)
+  await page.evaluate(async (pluginKey) => {
+    const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+    if (!plugin?.consentFingerprint) {
+      throw new Error('Missing tracker fixture')
+    }
+    await window.api.plugins.consent({
+      pluginKey,
+      reviewedFingerprint: plugin.consentFingerprint,
+      decision: 'approve'
+    })
+  }, key)
+  const frame = page.frameLocator('iframe[title="Issues"]')
+  await expect.poll(() => press('n')).toBe(true)
+  const title = frame.getByLabel('Title', { exact: true })
+  await expect(title).toBeEditable({ timeout: 20000 })
+  await title.fill('Keep this draft when I return to the list')
+  expect(await press('y')).toBe(true)
+  await expect(frame.getByText('No issues here.', { exact: false })).toBeVisible()
+  expect(await press('n')).toBe(true)
+  await expect(title).toHaveValue('Keep this draft when I return to the list')
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    await captureIssuePanel(page, cdp, 'issues-shortcut-draft')
+  } finally {
+    await cdp.detach()
+  }
+  await page.evaluate(
+    (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
+    key
+  )
+  await expect(page.locator('iframe[title="Issues"]')).toHaveCount(0)
+  expect(await press('y')).toBe(false)
+  expect(await press('n')).toBe(false)
+})

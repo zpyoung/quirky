@@ -318,13 +318,13 @@ describe('ui.listActions', () => {
   })
 
   it('keeps only available actions when asked', async () => {
-    const win = makeWindow((request) => ({ claimed: request.actionId === 'view.ledger' }))
+    const win = makeWindow((request) => ({ claimed: request.actionId === 'view.tasks' }))
 
     const result = (await call('ui.listActions', { available: true }, makeRuntime(win))) as {
       actions: { id: string }[]
     }
 
-    expect(result.actions.map((action) => action.id)).toEqual(['view.ledger'])
+    expect(result.actions.map((action) => action.id)).toEqual(['view.tasks'])
   })
 })
 

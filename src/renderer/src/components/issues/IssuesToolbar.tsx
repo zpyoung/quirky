@@ -1,7 +1,5 @@
 import { LayoutList, Columns3, Plus } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
@@ -43,7 +41,6 @@ export function IssuesToolbar({
   onViewModeChange,
   onNewIssue
 }: IssuesToolbarProps): React.JSX.Element {
-  const newIssueCombo = useShortcutKeyComboDetails('issues.create').at(0)
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
       <h1 className="mr-2 text-sm font-semibold">{title}</h1>
@@ -117,13 +114,6 @@ export function IssuesToolbar({
         <Button size="sm" disabled={readOnly} onClick={onNewIssue}>
           <Plus />
           {translate('issues.toolbar.newIssue', 'New issue')}
-          {newIssueCombo ? (
-            <ShortcutKeyCombo
-              keys={newIssueCombo.keys}
-              keyCapClassName="min-w-4 border-primary-foreground/30 bg-primary-foreground/15 px-1 py-px text-2xs text-primary-foreground"
-              separatorClassName="text-2xs text-primary-foreground"
-            />
-          ) : null}
         </Button>
       </div>
     </div>

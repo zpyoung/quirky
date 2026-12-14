@@ -12,6 +12,7 @@
   "profileSetup": "setup.mjs",
   "requires": {
     "commands": 1,
+    "panels.shortcuts": 1,
     "projects": 1,
     "profile": 1,
     "invocation": 1,
@@ -375,8 +376,25 @@
       },
       {
         "id": "open",
-        "title": "Open Issues"
+        "title": "Open Issues",
+        "internal": true
+      },
+      {
+        "id": "showIssues",
+        "title": "Show issue list",
+        "context": "worktree",
+        "openPanel": "tracker"
+      },
+      {
+        "id": "newIssue",
+        "title": "New issue",
+        "context": "worktree",
+        "openPanel": "tracker"
       }
+    ],
+    "keybindings": [
+      { "command": "showIssues", "key": "Mod+Shift+Y" },
+      { "command": "newIssue", "key": "Mod+Alt+N" }
     ],
     "provides": [
       {
