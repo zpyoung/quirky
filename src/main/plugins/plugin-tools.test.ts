@@ -561,6 +561,22 @@ it('requires an authenticated project selector and the named main panel for cont
     }
   }
   expect(pluginManifestSchema.safeParse(definition).success).toBe(true)
+  for (const location of ['project', 'group']) {
+    const menu = { ...slot, location, when: 'always' }
+    const contributes = { ...definition.contributes, slots: [menu] }
+    expect(pluginManifestSchema.safeParse({ ...definition, contributes }).success).toBe(false)
+    const requires = { ...definition.requires, 'panels.menus': 1 }
+    expect(pluginManifestSchema.safeParse({ ...definition, requires, contributes }).success).toBe(
+      true
+    )
+    expect(
+      pluginManifestSchema.safeParse({
+        ...definition,
+        requires,
+        contributes: { ...contributes, slots: [{ ...menu, panel: undefined }] }
+      }).success
+    ).toBe(false)
+  }
   for (const changes of [
     { requires: { ...definition.requires, 'panels.slots': 2 } },
     { requires: { ...notebook.requires, 'panels.project': 1, 'ui.slots': 1 } },

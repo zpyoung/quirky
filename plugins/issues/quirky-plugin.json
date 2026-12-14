@@ -14,6 +14,7 @@
     "commands": 1,
     "panels.shortcuts": 1,
     "panels.slots": 1,
+    "panels.menus": 1,
     "projects": 1,
     "profile": 1,
     "invocation": 1,
@@ -657,6 +658,38 @@
         "command": "open",
         "panel": "tracker",
         "location": "settings",
+        "when": "always",
+        "title": "Issues",
+        "icon": "list",
+        "translations": {
+          "es": "Incidencias",
+          "fr": "Tickets",
+          "ko": "이슈",
+          "ja": "課題",
+          "zh": "问题"
+        }
+      },
+      {
+        "id": "issues.project",
+        "command": "open",
+        "panel": "tracker",
+        "location": "project",
+        "when": "always",
+        "title": "Issues",
+        "icon": "list",
+        "translations": {
+          "es": "Incidencias",
+          "fr": "Tickets",
+          "ko": "이슈",
+          "ja": "課題",
+          "zh": "问题"
+        }
+      },
+      {
+        "id": "issues.group",
+        "command": "open",
+        "panel": "tracker",
+        "location": "group",
         "when": "always",
         "title": "Issues",
         "icon": "list",

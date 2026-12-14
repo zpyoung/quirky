@@ -35,7 +35,7 @@ export const pluginCommandIdSchema = z
 const slotTitle = z.string().trim().min(1).max(64)
 export const nativeSlot = z.strictObject({
   id: pluginCommandIdSchema,
-  location: z.enum(['workspace', 'status', 'settings']),
+  location: z.enum(['workspace', 'status', 'settings', 'project', 'group']),
   icon: z.enum(['history', 'list', 'check', 'settings', 'clock']),
   when: z.enum(['always', 'workspace', 'folder', 'worktree']),
   title: slotTitle,
@@ -89,6 +89,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['panels.project', 1],
   ['panels.shortcuts', 1],
   ['panels.slots', 1],
+  ['panels.menus', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],

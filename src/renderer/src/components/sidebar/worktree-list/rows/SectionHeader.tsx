@@ -77,7 +77,6 @@ export type SectionHeaderRowContext = {
   projectActions: RepoHeaderProjectActions
   onRenameProjectGroup: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
   onDeleteProjectGroup: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
-  onOpenGroupIssues: (group: ProjectGroup) => void
   onCreateFolderWorkspace: (projectGroup: ProjectGroup) => void
   onWorkspaceStatusDragOver: (event: React.DragEvent, status: WorkspaceStatus) => void
   onWorkspaceStatusDragLeave: (event: React.DragEvent) => void
@@ -421,11 +420,6 @@ export function renderWorktreeSectionHeaderRow(args: {
                     : undefined
                 }
                 onDelete={ctx.onDeleteProjectGroup}
-                onOpenIssues={
-                  projectGroupForHeader
-                    ? () => ctx.onOpenGroupIssues(projectGroupForHeader)
-                    : undefined
-                }
                 onRefresh={
                   projectGroupForHeader?.createdFrom === 'folder-scan' &&
                   (projectGroupHostIdForHeader === 'local' ||

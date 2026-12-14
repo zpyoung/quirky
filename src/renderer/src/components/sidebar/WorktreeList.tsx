@@ -17,7 +17,6 @@ import {
   getRepoExecutionHostId,
   getSettingsFocusedExecutionHostId
 } from '../../../../shared/execution-host'
-import { groupIssuesPageData, projectIssuesPageData } from '../issues/issues-targets'
 import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace-scope'
 import { getPinnedWorktreeDisplayPolicy } from '../../../../shared/sidebar-list/row-types'
 import { selectWorktreeListReviewCacheInputs } from './worktree-list/listing/review-cache-inputs'
@@ -98,7 +97,6 @@ const WorktreeList = React.memo(function WorktreeList({
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
   const openModal = useAppStore((s) => s.openModal)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openIssuesPage = useAppStore((s) => s.openIssuesPage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const activeView = useAppStore((s) => s.activeView)
   const activeModal = useAppStore((s) => s.activeModal)
@@ -224,14 +222,6 @@ const WorktreeList = React.memo(function WorktreeList({
       openSettingsPage()
     },
     [openSettingsPage, openSettingsTarget]
-  )
-  const handleOpenProjectIssues = useCallback(
-    (repo: Repo) => openIssuesPage(projectIssuesPageData(repo)),
-    [openIssuesPage]
-  )
-  const handleOpenGroupIssues = useCallback(
-    (group: ProjectGroup) => openIssuesPage(groupIssuesPageData(group)),
-    [openIssuesPage]
   )
   const handleOpenWorktreeVisibility = useCallback(
     (repo: Repo) => {
@@ -380,8 +370,6 @@ const WorktreeList = React.memo(function WorktreeList({
         collapsedGroups={effectiveCollapsedGroups}
         handleCreateForRepo={handleCreateForRepo}
         handleOpenRepoSettings={handleOpenRepoSettings}
-        handleOpenProjectIssues={handleOpenProjectIssues}
-        handleOpenGroupIssues={handleOpenGroupIssues}
         handleOpenWorktreeVisibility={handleOpenWorktreeVisibility}
         handleShowImportedWorktrees={externalWorktreeCards.handleShowImportedWorktrees}
         handleKeepImportedWorktreesHidden={externalWorktreeCards.handleKeepImportedWorktreesHidden}
