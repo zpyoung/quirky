@@ -15,5 +15,6 @@ export const STRUCTURED_AGENT_IDS: readonly string[] = [
   'copilot',
   'kimi',
   'cursor',
-  'hermes'
+  'hermes',
+  'mercury-supervisor'
 ]

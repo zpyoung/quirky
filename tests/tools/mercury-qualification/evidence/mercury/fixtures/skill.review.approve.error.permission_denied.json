@@ -1,0 +1,14 @@
+{
+  "method": "skill.review.approve",
+  "params": {
+    "proposal_id": "mq-nonexistent",
+    "expected_revision": 1
+  },
+  "error": {
+    "code": 4403,
+    "data": {
+      "reason": "permission_denied"
+    },
+    "message": "This needs the private profile client"
+  }
+}

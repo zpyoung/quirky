@@ -10,7 +10,7 @@ export abstract class QuirkyRuntimeWithStopExactTerminalsForWorktree extends Qui
   async stopExactTerminalsForWorktree(
     worktreeSelector: string,
     expectedPtyIds: readonly string[],
-    opts: { keepHistory?: boolean; targetOnly?: boolean } = {}
+    opts: { keepHistory?: boolean; targetOnly?: boolean; expectedIncarnationId?: string } = {}
   ): Promise<{
     stopped: number
     stoppedPtyIds: string[]
@@ -46,6 +46,15 @@ export abstract class QuirkyRuntimeWithStopExactTerminalsForWorktree extends Qui
 
     if (!this.ptyController?.stopAndWait) {
       throw new Error('terminal_exact_stop_unavailable')
+    }
+    if (
+      opts.expectedIncarnationId !== undefined &&
+      [...expected].some(
+        (ptyId) => this.ptysById.get(ptyId)?.incarnationId !== opts.expectedIncarnationId
+      )
+    ) {
+      // a respawn behind the same PTY id is another process; it is never stopped in its place
+      throw new Error('terminal_stop_incarnation_mismatch')
     }
 
     const stoppedPtyIds: string[] = []
@@ -100,6 +109,43 @@ export abstract class QuirkyRuntimeWithStopExactTerminalsForWorktree extends Qui
         ? { remainingLivePtyIds: [...remainingLivePtyIds].sort() }
         : {})
     }
+  }
+
+  /**
+   * What the PTY controller's own inventory proves about one PTY execution: running, ended,
+   * replaced by a respawn under the same id, or not provable now (inventory unavailable, or
+   * running but disconnected). Only an inventory read can say a PTY ended.
+   */
+  /** The execution a PTY id runs now, for pinning a worker's identity; null when none is known. */
+  currentPtyIncarnation(ptyId: string): string | null {
+    return this.ptysById.get(ptyId)?.incarnationId ?? null
+  }
+
+  async proveWorkerPty(
+    ptyId: string,
+    incarnationId: string
+  ): Promise<'live' | 'exited' | 'replaced' | 'unverifiable'> {
+    const before = this.ptysById.get(ptyId)
+    if (before !== undefined && before.incarnationId !== incarnationId) {
+      return 'replaced'
+    }
+    const live = await this.refreshPtyWorktreeRecordsFromController([
+      ...(await this.getResolvedWorktreeMap()).values()
+    ])
+    if (live === null) {
+      return 'unverifiable'
+    }
+    if (!live.has(ptyId)) {
+      return 'exited'
+    }
+    const current = this.ptysById.get(ptyId)
+    if (current === undefined) {
+      return 'unverifiable'
+    }
+    if (current.incarnationId !== incarnationId) {
+      return 'replaced'
+    }
+    return current.connected ? 'live' : 'unverifiable'
   }
 
   /** With `hostFence`, only that host's copy: a same-id twin's PTYs are another host's. */

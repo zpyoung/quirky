@@ -61,10 +61,7 @@ function specForPathPrefix(
 }
 
 function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
-  return (
-    !spec?.valueFlags?.includes(flag) &&
-    (BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true)
-  )
+  return BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true
 }
 
 export function parseArgs(

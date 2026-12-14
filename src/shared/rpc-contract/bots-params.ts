@@ -20,6 +20,13 @@ import {
   type BotWait
 } from '../bots/bot-types'
 import type { BotWorker } from '../bots/bot-worker'
+import type { BotDeliveryView } from '../bots/bot-delivery-types'
+import {
+  BOT_ASSIGNMENT_ACCEPTANCE_MAX,
+  BOT_ASSIGNMENT_KINDS,
+  BOT_ASSIGNMENT_TITLE_MAX,
+  type BotAssignmentView
+} from '../bots/bot-assignment-types'
 
 const NonEmpty = z.string().trim().min(1)
 const Empty = z.object({}).strict()
@@ -62,6 +69,10 @@ export type BotsGetResult = {
   reviewRepositories?: BotReviewRepository[]
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
+  /** The bot's deliveries still open, and stopped ones that need you. Absent from older hosts. */
+  deliveries?: BotDeliveryView[]
+  /** The soonest Quirky will next wake the bot, or null when nothing is set. Absent from older hosts. */
+  nextWakeAt?: number | null
   homeChatId: string | null
   /** An edit to SOUL.md on disk that waits for your Apply or Discard. Absent from older hosts. */
   soulPending?: BotSoulPending | null
@@ -158,6 +169,41 @@ export const BotsSlackDisconnectParams = z
   .strict()
 export const BotsSoulSettleParams = BotId.extend({ hash: z.string().regex(/^[0-9a-f]{64}$/) })
 export const BotsTidyNowParams = BotId
+export const BotsDeliveryParams = BotId.extend({
+  deliveryId: z.string().min(1).max(128),
+  action: z.enum(['retry', 'discard', 'confirm'])
+})
 export const BotsHomeChatParams = BotId
+/** A bot's assignment trees, or every tree touching one workstream; name exactly one. */
+export const BotsAssignmentsParams = z
+  .object({ botId: NonEmpty.optional(), workstreamId: NonEmpty.optional() })
+  .strict()
+export type BotsAssignmentsResult = { assignments: BotAssignmentView[] }
+/**
+ * You hand a bot an assignment, top-level or under one already open, within that one's terms;
+ * `requestId` makes a resend open nothing new.
+ */
+export const BotsAssignParams = z
+  .object({
+    botId: NonEmpty,
+    requestId: z.string().trim().min(8).max(128),
+    parentAssignmentId: z.string().trim().min(1).max(64).nullable().optional(),
+    title: z.string().trim().min(1).max(BOT_ASSIGNMENT_TITLE_MAX),
+    kind: z.enum(BOT_ASSIGNMENT_KINDS).optional(),
+    acceptance: z.array(z.string().trim().min(1).max(500)).max(BOT_ASSIGNMENT_ACCEPTANCE_MAX),
+    workstreamId: NonEmpty.nullable().optional(),
+    permittedActions: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    deadlineAt: z.number().int().positive().nullable().optional(),
+    budgetRef: z.string().trim().min(1).max(200).nullable().optional()
+  })
+  .strict()
+export type BotsAssignResult = { assignment: BotAssignmentView }
+export const BotsAssignmentActionParams = z
+  .object({
+    assignmentId: z.string().trim().min(1).max(64),
+    action: z.enum(['cancel', 'retry']),
+    reason: z.string().trim().min(1).max(500).optional()
+  })
+  .strict()
 export type BotsHomeChatResult = { sessionId: string; tabId: string | null; worktreeId: string }
 export type BotsOkResult = { ok: boolean; result?: string }

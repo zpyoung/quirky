@@ -134,7 +134,10 @@ export const PAIRED_DESKTOP_METHODS = [
   'avatar.state',
   'avatar.thread',
   // Bots run on the Mac; the phone lists them, reads a bot's items and chats, and answers there.
+  'bots.assignmentAction',
+  'bots.assignments',
   'bots.create',
+  'bots.delivery',
   'bots.get',
   'bots.homeChat',
   'bots.item',
@@ -143,6 +146,31 @@ export const PAIRED_DESKTOP_METHODS = [
   'bots.memoryReview',
   'bots.setAllPaused',
   'bots.setPaused',
+  // A Bot's or the Avatar's Mercury profile: the phone reads readiness and pauses or resumes it.
+  'mercuryProfiles.list',
+  'mercuryProfiles.setPaused',
+  // The phone reads the migration and may decline it or move everything back; moving is desktop-only.
+  'mercuryMigration.decline',
+  'mercuryMigration.rollback',
+  'mercuryMigration.status',
+  // what Mercury has reserved and settled against your limits; limits change only on the computer
+  'mercurySpend.summary',
+  // What Mercury proposed and what became of it; a retry or restore opens a new held proposal.
+  'mercuryChanges.list',
+  'mercuryChanges.retry',
+  'mercuryChanges.restore',
+  // A Mercury bot's notes and skills: the phone corrects or forgets a note, decides a review, and
+  // restores or shares a skill as a new review. Export, opt-ins and edits stay on the computer.
+  'mercuryLearning.status',
+  'mercuryLearning.notesList',
+  'mercuryLearning.noteCorrect',
+  'mercuryLearning.noteForget',
+  'mercuryLearning.skillReviews',
+  'mercuryLearning.skillReview',
+  'mercuryLearning.skillDecide',
+  'mercuryLearning.skillHistory',
+  'mercuryLearning.skillRestore',
+  'mercuryLearning.skillShare',
   // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.
   'needsYou.answer',
   'needsYou.cancel',

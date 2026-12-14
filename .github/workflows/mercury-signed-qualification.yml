@@ -1,0 +1,226 @@
+name: Mercury signed qualification
+run-name: Mercury signed qualification ${{ github.ref_name }} (${{ github.event_name }})
+
+# The cases only a build pinned to a signed, owner-approved Mercury release can pass, on macOS arm64:
+# the packaged Quirky app installing that release through Settings on a clean profile and on one an
+# earlier release used, per-profile spending, memory and skills, migration and rollback, and the
+# real-owner profile suite on the installed release. It runs on a fast-forward push to the #1035
+# branch that changes only the rollout approval, or by dispatch once on the default branch. No pull
+# request runs it; it uses no secrets, and the automatic read-only token reaches only the steps that
+# read public GitHub metadata, never the app. The gate parses the pin and approval, checks
+# the published fork release, and fixes the tested commit. Fixes push without touching the
+# approval and run nothing here; each re-run is its own approval-only push, naming the owner's
+# authorization for it in `decision`.
+on:
+  push:
+    branches: [mercury/1007-migration]
+    paths:
+      - src/main/mercury/mercury-rollout-approval.ts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mercury-signed-qualification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: require a parsed, published signed pin and its approval
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+      tag: ${{ steps.pin.outputs.tag }}
+      version: ${{ steps.pin.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: head
+        run: echo "sha=$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ -n "$BEFORE" ]; then
+            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts "$BRANCH" "$BEFORE" "$AFTER"
+          else
+            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.mts
+          fi
+
+  desktop:
+    name: packaged Quirky on the signed release, clean and upgraded (macOS arm64)
+    needs: gate
+    runs-on: macos-15
+    # the connected journey alone waits up to 12 minutes for a confirmed schedule
+    timeout-minutes: 180
+    env:
+      # hidden background Electron: no window shows or takes focus on the runner
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - name: Report tested source
+        env:
+          TAG: ${{ needs.gate.outputs.tag }}
+        run: git log -1 --format="tested=%H release=$TAG"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+          cache-electron-package: 'true'
+      - uses: ./.github/actions/install-mobile-dependencies
+      # an e2e package, not a release: this commit, ad-hoc signed, never distributed, with the store
+      # exposed so specs can drive it and the journey's loopback Messages provider compiled in. The
+      # normal package smoke (macos-packaged-startup.yml) stays separate and switch-free.
+      - name: Build the packaged e2e app
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          QUIRKY_MAIN_KEEP_NAMES: '1'
+          VITE_EXPOSE_STORE: 'true'
+          QUIRKY_MERCURY_JOURNEY_PROVIDER: main
+          # lets beforePack accept that one switch's marker; it refuses for any release identity
+          QUIRKY_E2E_PACKAGE: mercury-signed-qualification
+        run: |
+          pnpm run build:release
+          node config/scripts/pinned-node-downloads.mjs darwin-arm64
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac dir --arm64 --publish never -c.mac.identity=- \
+            -c.directories.output="$RUNNER_TEMP/quirky-signed-qualification"
+          app="$RUNNER_TEMP/quirky-signed-qualification/mac-arm64/Quirky.app/Contents/MacOS/Quirky"
+          test -x "$app"
+          echo "QUIRKY_E2E_PACKAGED_EXECUTABLE=$app" >> "$GITHUB_ENV"
+      # the release before this build, pinned by digest and notarized, to upgrade a profile from
+      - name: Fetch the earlier Quirky release
+        env:
+          PREVIOUS: 2026.1212.0
+          PREVIOUS_SHA256: 69dc5a4b7c753d19c84fe06bf05b57c16c6cb2b29f24122c5fab782ea9cef85e
+          TEAM_ID: 89BDXMGPG6
+        run: |
+          current="$(node -p 'require("./package.json").version')"
+          node -e '
+            const [previous, current] = process.argv.slice(1).map((v) => v.split(".").map(Number))
+            const older = previous.findIndex((part, i) => part !== current[i])
+            if (older === -1 || previous[older] > current[older]) {
+              console.error(`::error::the pinned earlier release ${process.argv[1]} is not older than ${process.argv[2]}`)
+              process.exit(1)
+            }
+          ' "$PREVIOUS" "$current"
+          dir="$RUNNER_TEMP/quirky-previous"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/quirky.zip" \
+            "https://github.com/zpyoung/quirky/releases/download/v$PREVIOUS/Quirky-$PREVIOUS-arm64-mac.zip"
+          echo "$PREVIOUS_SHA256  $dir/quirky.zip" | shasum -a 256 -c -
+          ditto -x -k "$dir/quirky.zip" "$dir"
+          app="$dir/Quirky.app"
+          codesign --verify --deep --strict "$app"
+          signature="$(codesign -dv --verbose=2 "$app" 2>&1)"
+          grep -qx "TeamIdentifier=$TEAM_ID" <<<"$signature"
+          grep -qx "Identifier=com.zpyoung.quirky" <<<"$signature"
+          echo "upgrading from $PREVIOUS (team $TEAM_ID)"
+          echo "QUIRKY_E2E_PREVIOUS_PACKAGED_EXECUTABLE=$app/Contents/MacOS/Quirky" >> "$GITHUB_ENV"
+      # read-only public evidence for the journey's Shepherd step: fork PR #6 at its exact head,
+      # stripped to names, states, conclusions and Actions URLs, plus that commit's objects. Only
+      # this step holds the automatic read-only token, for public metadata; nothing is written
+      # upstream, nothing fetched is executed, and the app never sees the token.
+      - name: Fetch fork PR 6 evidence for the journey
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR6_HEAD: 1401959bc662d71c19935b879efb5516a327f434
+        run: |
+          dir="$RUNNER_TEMP/journey-pr6"
+          raw="$RUNNER_TEMP/journey-pr6-raw"
+          mkdir -p "$dir" "$raw"
+          api=repos/zpyoung/mercury-hermes-rust-rewrite
+          gh api "$api/pulls/6" > "$raw/pull.json"
+          gh api "$api/pulls/6/files?per_page=100" > "$raw/files.json"
+          gh api "$api/commits/$PR6_HEAD/check-runs?per_page=100" > "$raw/check-runs.json"
+          node -e '
+            const fs = require("fs")
+            const [raw, dir, head] = process.argv.slice(1)
+            const read = (name) => JSON.parse(fs.readFileSync(`${raw}/${name}`, "utf8"))
+            const write = (name, value) => fs.writeFileSync(`${dir}/${name}`, JSON.stringify(value, null, 2))
+            const actions = (url) => (/^https:\/\/github\.com\/zpyoung\/mercury-hermes-rust-rewrite\/(actions\/runs\/\d+(\/job\/\d+)?|runs\/\d+)$/.test(url) ? url : null)
+            const pull = read("pull.json")
+            if (pull.head.sha !== head) throw new Error(`PR 6 head moved to ${pull.head.sha}`)
+            write("pull.json", { number: pull.number, state: pull.state, head: { sha: pull.head.sha }, base: { sha: pull.base.sha } })
+            write("files.json", read("files.json").map((file) => ({ filename: file.filename, status: file.status })))
+            const runs = read("check-runs.json").check_runs
+            if (runs.some((run) => run.head_sha !== head)) throw new Error("a check run belongs to another commit")
+            write("check-runs.json", { check_runs: runs.map((run) => ({ name: run.name, status: run.status, conclusion: run.conclusion, head_sha: run.head_sha, html_url: actions(run.html_url) })) })
+          ' "$raw" "$dir" "$PR6_HEAD"
+          rm -rf "$raw"
+          git init --bare --quiet "$dir/source.git"
+          git -C "$dir/source.git" fetch --quiet --depth=2 --no-tags \
+            https://github.com/zpyoung/mercury-hermes-rust-rewrite.git "$PR6_HEAD"
+          git -C "$dir/source.git" update-ref refs/heads/pr-6 "$PR6_HEAD"
+          echo "QUIRKY_JOURNEY_PR6_DIR=$dir" >> "$GITHUB_ENV"
+      # each case installs the pinned release through Settings > Avatar, the app's own download
+      # and signature check, and waits for exactly that version before it chooses Mercury
+      - name: Run the signed-qualification project
+        run: |
+          env SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1 pnpm exec playwright test \
+            --config tests/playwright.config.ts --project=mercury-signed-qualification --workers=1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-signed-qualification-desktop
+          path: test-results/
+          retention-days: 30
+          if-no-files-found: warn
+
+  real-owner:
+    name: isolated profiles and key rotation on the signed release (macOS arm64)
+    needs: gate
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+      # the suite installs the pinned release through the product installer itself and fails,
+      # never skips, if it can't; there is no pin file, artifact or rebuild here
+      - name: Run the real-owner profile suite on the signed release
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          MERCURY_SIGNED_LANE: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence"
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/evidence/results.json" \
+            src/main/mercury/mercury-profiles-real-gateway.test.ts
+      - name: Require every real-owner case to have run and passed
+        if: always()
+        run: |
+          node -e '
+            const report = require(process.argv[1])
+            const cases = report.testResults.flatMap((file) => file.assertionResults)
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/evidence/results.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-signed-qualification-real-owner
+          path: ${{ runner.temp }}/evidence
+          retention-days: 90
+          if-no-files-found: warn

@@ -1,0 +1,87 @@
+name: Mercury sessions on a real owner
+
+# Runs Quirky's Mercury session client against a real owner with a deterministic loopback model.
+# The owner is the combined unsigned build with all nine refusals, which the real-owner harness
+# fetches and checks by digest. It is a protocol test input only: no secret is used, nothing is
+# signed, and the product never installs or launches it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'src/main/mercury/**'
+      - 'src/shared/mercury-runtime.ts'
+      - 'src/main/startup/main-process-quit.ts'
+      - 'src/main/quirkyd/quirkyd-entry.ts'
+      - 'tests/tools/mercury-real-owner/**'
+      - '.github/workflows/mercury-sessions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mercury-sessions-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  real-owner:
+    name: session client against the qualified gateway
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    # a rebuild from source, once the fork no longer retains the artifact, takes most of this
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+
+      - name: Fetch the pinned qualified gateway and check its digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: combined-unsigned-gateway.json
+        run: |
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$PIN"
+          echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
+          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/mercury-sessions"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/mercury-sessions/digests.json"
+
+      - name: Run the Mercury session suites on Node
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/mercury-sessions/results.json" \
+            src/main/mercury/mercury-session-real-gateway.test.ts \
+            src/main/mercury/mercury-session-client.test.ts \
+            src/main/mercury/mercury-chat-projection.test.ts \
+            src/main/mercury/mercury-execution-policy.test.ts
+
+      - name: Require every real-owner case to have run and passed
+        if: always()
+        run: |
+          node -e '
+            const report = require(process.argv[1])
+            const file = report.testResults.find((entry) => entry.name.endsWith("mercury-session-real-gateway.test.ts"))
+            const cases = file ? file.assertionResults : []
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/mercury-sessions/results.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-sessions-evidence
+          path: ${{ runner.temp }}/mercury-sessions
+          retention-days: 90
+          if-no-files-found: warn
