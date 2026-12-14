@@ -50,6 +50,7 @@ jobs:
               ['mercury-runtime-release', 'mercury-runtime-release.yml'],
               ['mercury-real-owner', 'mercury-real-owner.yml'],
               ['mercury-real-owner-rebuild', 'mercury-real-owner-rebuild.yml'],
+              ['mercury-signed-install', 'mercury-signed-install.yml'],
               ['mercury-sessions', 'mercury-sessions.yml']
             ]
             // A schedule runs trusted default-branch code; never read PR code or artifacts.
