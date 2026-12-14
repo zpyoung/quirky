@@ -156,8 +156,8 @@
     },
     {
       "id": "mercury-migration-settings",
-      "sourceSha": "87e42faccc147a160d9336b10668cba47ad1e0b3",
-      "runId": 49251194017,
+      "sourceSha": "097290ecc42c1135039f94954992324ef60dcf11",
+      "runId": 49346517143,
       "specs": [
         "tests/e2e/mercury-migration-settings.spec.ts",
         "tests/e2e/mercury-profile-settings.spec.ts",
