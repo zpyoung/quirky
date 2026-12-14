@@ -1,3 +1,4 @@
+import { issueAutomation } from './issue-automation.js'
 import { markDraft } from './drafts.js'
 import {
   t,
@@ -238,6 +239,8 @@ export async function issueDetail(ctx) {
       )
     )
   )
+  const { region, refresh } = issueAutomation(ctx)
+  ctx.onShown = refresh
   const content = [
     actions,
     title(`${id} · ${issue.title}`),
@@ -252,6 +255,7 @@ export async function issueDetail(ctx) {
       time(issue.createdAt),
       t('Revision {rev}', { rev: issue.revision })
     ),
+    region,
     issue.description ? prose(issue.description) : note(t('No description.')),
     links
   ]
