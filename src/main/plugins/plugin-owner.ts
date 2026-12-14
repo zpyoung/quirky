@@ -1,6 +1,5 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
-import { agentUsageOwner } from './plugin-agent-usage'
 import {
   executionSnapshotsOwner,
   reconcileOwnedExecutionSnapshots
@@ -46,7 +45,6 @@ export function pluginOwnerOptions(
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
     executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
-    agentUsage: agentUsageOwner(runtime),
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),
