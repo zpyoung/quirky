@@ -142,7 +142,7 @@ test('an owner cancels a plan and reconciles one Pipeline launch from the second
       for (const pluginKey of keys) {
         const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
         if (!plugin?.consentFingerprint) {
-          throw new Error('Missing ' + pluginKey + ' fixture')
+          throw new Error(`Missing ${pluginKey} fixture`)
         }
         await window.api.plugins.consent({
           pluginKey,
@@ -194,7 +194,7 @@ test('an owner cancels a plan and reconciles one Pipeline launch from the second
     await mkdir(dir, { recursive: true })
     await cdp.send('Page.captureScreenshot', { format: 'png' })
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    await writeFile(join(dir, name + '.png'), Buffer.from(data, 'base64'))
+    await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'))
   }
   try {
     await frame.getByRole('button', { name: 'Approve start' }).scrollIntoViewIfNeeded()
