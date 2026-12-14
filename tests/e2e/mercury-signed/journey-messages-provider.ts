@@ -141,7 +141,8 @@ export class JourneyMessagesProvider {
       this.requests.push(entry)
       // one tool per scripted reply: only the newest result is new, and none may be tool_failed
       const newest = turn.toolResults.at(-1)
-      if (newest !== undefined && toolAnswer(newest).code === 'refused:tool_failed') {
+      const answer = newest === undefined ? null : toolAnswer(newest)
+      if (answer !== null && !answer.ok && answer.code === 'refused:tool_failed') {
         this.raise(`${entry.scenario ?? 'an unscripted turn'}: a host tool failed outright`)
       }
       if (apiKey !== MERCURY_JOURNEY_FIXTURE_KEY) {
