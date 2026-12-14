@@ -106,7 +106,7 @@ it('rejects undeclared, ambiguous and unversioned tool routes', () => {
   ).toBe(false)
 })
 
-it('limits panel selectors and actions to the current caller and hides private commands', () => {
+it('limits panel selectors and actions to the current caller and hides private commands', async () => {
   const declaration = {
     ...notebook,
     requires: { ...notebook.requires, 'panels.project': 1 },
@@ -169,7 +169,29 @@ it('limits panel selectors and actions to the current caller and hides private c
   expect(() =>
     scopedPanelCaller(panel, 'edit', write, { kind: 'local-cli', subject: 'agent' })
   ).toThrow('scope_denied')
+  const invokeCommand = vi.fn()
+  const activating = invokePluginCommand(
+    {
+      ensure: async () => ({
+        commands: ['edit'],
+        invokeCommand,
+        deliverEvent: vi.fn(),
+        lastActivityAt: () => 0,
+        inFlightCount: () => 0,
+        dispose: async () => {},
+        kill: vi.fn(),
+        onExit: vi.fn()
+      })
+    },
+    () => optedIn,
+    optedIn.pluginKey,
+    'edit',
+    write,
+    phone
+  )
   vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+  await expect(activating).rejects.toThrow('scope_denied')
+  expect(invokeCommand).not.toHaveBeenCalled()
   expect(() => scopedPanelCaller(panel, 'edit', write, device)).toThrow('scope_denied')
   expect(
     scopedPanelCaller(panel, 'choose', {}, { kind: 'desktop', subject: 'owner' })?.projectKeys

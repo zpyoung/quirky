@@ -267,13 +267,17 @@ request. Use `decision_show` with the display ID to read the text, references an
 
 The last command serves MCP over standard input and output. Tool inputs omit the
 project selector. The host binds the selected project and caller for each request.
-Approving a draft, starting external work and reviewing rules require owner review.
+Use the owning desktop to approve a draft or a manual work start. A phone paired with
+the mobile scope and granted this project can review proposed workflow revisions and
+open offers. Check the proposed YAML, including whether acceptance enables the rule.
+Accepting a work offer approves its displayed plan. Refresh if the proposal has changed.
+Runtime pairings, CLI calls and agents cannot make those decisions.
 
 Use `workflow_validate` to check YAML. With the local CLI or MCP, pass that YAML to
 `workflow_save` with `ifRevision: 0` to create a disabled rule. To revise it, pass
 `workflow` and the current `proposedRev` or, when there is no proposal, `liveRev`
 from `workflow_get`. Read the proposed YAML before replacing it. Edits to enabled rules
-and requests to enable them via `workflow_set_enabled` wait for owner review on desktop.
+and requests to enable them via `workflow_set_enabled` wait for review on the desktop or an authorized phone.
 Disabling takes effect immediately. Use `workflow_reorder` to move rules to the front,
 `workflow_archive` to stop new matches and `workflow_restore` to restore a disabled rule.
 
