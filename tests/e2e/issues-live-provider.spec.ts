@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Page } from '@stablyai/playwright-test'
 import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
 import { pilotVersion } from './helpers/run-history-pilot'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
@@ -33,12 +33,14 @@ async function buildScopeFixture(base: string) {
       capabilities: [{ kind: 'projects:read' }],
       contributes: {
         commands: [{ id: 'inspect', title: 'Inspect fixture' }],
-        provides: ['scope.acquire', 'scope.report', 'scope.release'].map((name) => ({
-          name,
-          version: 1,
-          handler: name,
-          consumers: [pipelines]
-        }))
+        provides: ['scope.acquire', 'scope.report', 'scope.release', 'workflows.catalog'].map(
+          (name) => ({
+            name,
+            version: 1,
+            handler: name,
+            consumers: [name === 'workflows.catalog' ? tracker : pipelines]
+          })
+        )
       }
     })
   )
@@ -57,11 +59,15 @@ async function buildScopeFixture(base: string) {
     }
     export default definePlugin({
       prepare(registry) {
+        registry.command('workflows.catalog',(ctx)=>{
+          if(ctx.invocation.subject!=='quirky.issues'||ctx.invocation.projectKeys[0]!==projectKey) throw Error('scope')
+          return {workstreams:[],repos:[],agent:'claude',model:null,branchPrefix:'lab'}
+        })
         registry.command('inspect', () => ({acquired,reports,released}))
         registry.command('scope.acquire', (ctx,input) => {
           verify(ctx)
           if (++acquired !== 1 || input.mode !== 'restricted-one-off' ||
-            input.workspaceId !== projectKey || input.goal !== 'Review the archive') throw Error('unexpected scope')
+            input.workspaceId !== projectKey || !['Review the archive','Verify workflow link'].includes(input.goal)) throw Error('unexpected scope')
           return {
             status:'acquired', operationId:input.operationId,
             lease:{...scope,leaseId:'lease',token:'test-token',expiresAt:Date.now()+60000},
@@ -158,7 +164,7 @@ test.use({
   }
 })
 
-async function reviewPipeline(page: Page, withScope: boolean) {
+async function openTracker(page: Page, withScope: boolean) {
   test.setTimeout(150000)
   await page.evaluate(
     async (keys) => {
@@ -200,6 +206,11 @@ async function reviewPipeline(page: Page, withScope: boolean) {
     await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
     await button.dispatchEvent('click')
   }
+  return { frame, click }
+}
+
+async function reviewPipeline(page: Page, withScope: boolean) {
+  const { frame, click } = await openTracker(page, withScope)
   const open = /ARC-41.*Review the archive/
   await click(open)
   await click('Start work…')
@@ -278,6 +289,78 @@ test('links a persisted Pipeline run with one acquisition and one milestone from
   try {
     await receipt.scrollIntoViewIfNeeded()
     await captureIssuePanel(page, cdp, 'issues-real-run-link')
+  } finally {
+    await cdp.detach()
+  }
+})
+
+test('runs a reviewed automation step through the Pipeline worker and records its one-off scope', async ({
+  quirkyPage: page
+}) => {
+  const { frame, click } = await openTracker(page, true)
+  await expect(frame.getByRole('button', { name: /ARC-41.*Review the archive/ })).toBeVisible({
+    timeout: 15000
+  })
+  const workflow = 'archive-check'
+  const yaml = `id: archive-check
+name: Archive check
+claims_issue: true
+approval: ask
+max_active: 1
+trigger:
+  type: issue
+  match: { kind: [bug] }
+  accept_automation_filed: false
+start: verify
+steps:
+  verify:
+    action: worktree_run
+    pipeline: triage-review
+    done: end
+    failed: end
+`
+  const command = (name: string, input: Record<string, unknown>) =>
+    page.evaluate(
+      (args) =>
+        window.api.plugins.invokeCommand({
+          pluginKey: 'quirky.issues',
+          commandId: 'panel.action',
+          args
+        }),
+      { name, input, projectKey: 'folder:archive' }
+    )
+  const change = async (name: string, input: Record<string, unknown>) => {
+    const result = await command(name, input)
+    expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
+  }
+  await change('workflow.save', { workflow, yaml, ifRevision: 0 })
+  await change('workflow.setEnabled', { workflow, enabled: true })
+  await change('create', { title: 'Verify workflow link', kind: 'bug', status: 'todo' })
+  const history = () => command('workflow.runs.list', { issue: 'ARC-42' })
+  await expect
+    .poll(history, { timeout: 55000, intervals: [1000, 2000] })
+    .toMatchObject({ ok: true, value: { runs: [{ state: 'pending' }] } })
+  await click('Runs')
+  await click('Archive check · ARC-42')
+  await expect(frame.getByText(/"pipelineId": "triage-review"/).first()).toBeVisible()
+  await click('Approve')
+  await expect
+    .poll(history, { timeout: 45000, intervals: [1000, 2000] })
+    .toMatchObject({ ok: true, value: { runs: [{ state: 'active' }] } })
+  await click('ARC-42')
+  await frame.getByText('Relationships and linked work').dispatchEvent('click')
+  const reference = frame.getByText(/quirky.pipelines.*archive-scope/)
+  await expect(reference).toBeVisible()
+  await expect(frame.getByRole('button', { name: 'Unlink' })).toHaveCount(1)
+  const result = await page.evaluate(
+    (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'inspect' }),
+    scopes
+  )
+  expect(result).toEqual({ acquired: 1, reports: 1, released: 0 })
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    await reference.scrollIntoViewIfNeeded()
+    await captureIssuePanel(page, cdp, 'issues-pipeline-automation')
   } finally {
     await cdp.detach()
   }
