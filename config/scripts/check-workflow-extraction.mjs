@@ -3,7 +3,12 @@ import { runProcess } from '@quirky/process-host'
 
 // Match only the removed host contracts. Third-party issue trackers and the
 // native tracker still in use during the staged migration have separate APIs.
-const retired = String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots|consult[.]debate[.]saveDecision|SaveDecisionSheet`
+const retired = [
+  String.raw`issues:(read|propose)|issues[.](create@1|proposeChange|proposal)|ctx[.]issues|PluginProposalReview|IssuePluginSlots`,
+  'consult[.]debate[.]saveDecision|SaveDecisionSheet',
+  '(^|[^[:alnum:]_])ISSUE_(WORKFLOW_)?(COMMAND_SPECS|HANDLERS)($|[^[:alnum:]_])',
+  'quirky issue (list|show|create|update|comment|relate|next|claim|triage|decision|workflow)'
+].join('|')
 // Forbid two owners at distribution. Once the native store is removed,
 // keep checking even in builds which remove every plugin and catalog entry.
 const projects = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
@@ -17,12 +22,11 @@ const nativeTracker = [
   `["']issues[.](decisions|settings|labels|views)[.]`,
   'ISSUES_RPC_METHOD|ISSUE_WORKFLOWS_RPC_METHOD|ISSUES_RUNTIME_CAPABILITY',
   '(^|[^[:alnum:]_])(IssuesService|IssueStoreSchema|IssuesPanel|convertLedgers|translateLedgerRequest)([^[:alnum:]_]|$)',
-  'issue_work_reservations|workflow_change_log|quirky issue (list|show|create|workflow|claim|triage)'
+  'issue_work_reservations|workflow_change_log'
 ].join('|')
 const nativeFiles = [
   /^src\/(main|shared)\/issues\//,
   /^src\/renderer\/src\/components\/issues\//,
-  /^src\/cli\/(handlers|specs)\/issue[-.]/,
   /^src\/(preload\/api|shared\/rpc-contract|main\/runtime\/rpc\/methods|renderer\/src\/store\/slices)\/(issues|issue-workflows)[-.]/
 ]
 const scope = [
@@ -90,6 +94,7 @@ for (const args of [
       : names.filter(
           (path) =>
             /brainstorm/i.test(path) ||
+            /^src\/cli\/((handlers|specs)\/issue[-.]|issue-flag-help[.])/.test(path) ||
             (checkTracker && nativeFiles.some((pattern) => pattern.test(path)))
         )
   if (leaks.length) {

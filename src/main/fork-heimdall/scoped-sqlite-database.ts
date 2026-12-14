@@ -21,6 +21,9 @@ export type ScopedSqliteDatabaseOptions = {
   schemaVersion: number
   /** Ordered migration SQL, one entry per schema version (index 0 applies when locked version < 1). */
   migrations: readonly string[]
+  /** Inside the upgrade's transaction, repairs a file another build numbered differently and returns
+   *  the ladder version its contents now match. */
+  reconcile?: (database: Database.Database, storedVersion: number) => number
   busyTimeoutMs: number
   missingDirectoryMessage: string
   readOnlyMessage: string
@@ -165,8 +168,9 @@ export class ScopedSqliteDatabase {
         database.exec('ROLLBACK')
         return 'future-schema'
       }
+      const ladderVersion = this.options.reconcile?.(database, lockedVersion) ?? lockedVersion
       for (let index = 0; index < migrations.length; index += 1) {
-        if (lockedVersion < index + 1) {
+        if (ladderVersion < index + 1) {
           database.exec(migrations[index])
         }
       }

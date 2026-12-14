@@ -59,6 +59,15 @@ export default defineConfig({
       metadata: {
         quirkyHeadful: true
       }
+    },
+    {
+      // Why: only a build that pins a signed, approved Mercury release can pass these, so they sit
+      // outside every *.spec.ts lane and run from mercury-signed-qualification.yml alone.
+      name: 'mercury-signed-qualification',
+      testMatch: 'mercury-signed/**/*.signed.ts',
+      metadata: {
+        quirkyHeadful: false
+      }
     }
   ]
 })

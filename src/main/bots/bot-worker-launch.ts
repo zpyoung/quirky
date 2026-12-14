@@ -3,7 +3,19 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
+import type { BotWorker } from '../../shared/bots/bot-worker'
 import type { BotRuntime } from './bot-runtime'
+
+/**
+ * Links a launched worker to the assignment its item carries, by the identity it launched with
+ * and, on a paired host, the proof that host bound the launch to.
+ */
+export type BotWorkerLinks = {
+  linkWorker(
+    worker: BotWorker,
+    launch: { launchHandle: string | null; launcherSessionId: string; launchProof: string | null }
+  ): void
+}
 
 const launchResult = z.object({
   worktreeId: z.string().min(1),
@@ -11,20 +23,26 @@ const launchResult = z.object({
     z.object({
       kind: z.literal('structured'),
       sessionId: z.string().min(1),
+      handle: z.string().min(1).optional(),
       tabId: z.string().min(1).optional()
     }),
-    z.object({ kind: z.literal('terminal'), paneKey: z.string().min(1) })
+    z.object({
+      kind: z.literal('terminal'),
+      paneKey: z.string().min(1),
+      handle: z.string().min(1).optional()
+    })
   ])
 })
 const launchArgs = z.object({ agent: z.string().min(1) })
 
 export function recordBotWorkerLaunch(
-  runtime: Pick<BotRuntime, 'store' | 'roleOf'>,
+  runtime: Pick<BotRuntime, 'store' | 'roleOf' | 'assignments'>,
   sessionId: string,
   hostId: string,
   params: unknown,
   result: unknown,
-  now: number
+  now: number,
+  launchProof: string | null = null
 ): void {
   const role = runtime.roleOf(sessionId)
   if (role === null) {
@@ -45,7 +63,7 @@ export function recordBotWorkerLaunch(
           outcome.tabId ?? structuredAgentSessionTabId(outcome.sessionId),
           outcome.sessionId
         )
-  store.saveWorker({
+  const worker: BotWorker = {
     paneKey,
     sessionId: outcome.kind === 'structured' ? outcome.sessionId : null,
     botId: role.botId,
@@ -56,5 +74,11 @@ export function recordBotWorkerLaunch(
     agent: args.data.agent,
     origin: role.origin,
     createdAt: now
+  }
+  store.saveWorker(worker)
+  runtime.assignments?.linkWorker(worker, {
+    launchHandle: outcome.handle ?? null,
+    launcherSessionId: sessionId,
+    launchProof
   })
 }

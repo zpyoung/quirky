@@ -75,6 +75,7 @@ import { heimdallObjectiveCatalogs } from '@/fork-heimdall-objective/localizatio
 import { loopsCatalogs } from '@/fork-loops/localization-catalog'
 import { workstreamsCatalogs } from '../components/fork-workstreams/localization-catalog'
 import { avatarCatalogs } from '../components/avatar/localization-catalog'
+import { mercuryChangesCatalogs } from '../components/settings/fork-mercury-changes/localization-catalog'
 import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
 import { appRailCatalogs } from '../app-shell/app-rail/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
@@ -130,6 +131,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.en,
     ...workstreamsCatalogs.en,
     avatarCatalogs.en,
+    mercuryChangesCatalogs.en,
     needsYouCatalogs.en,
     appRailCatalogs.en,
     askQuestionToolEN,
@@ -157,6 +159,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.es,
     ...workstreamsCatalogs.es,
     avatarCatalogs.es,
+    mercuryChangesCatalogs.es,
     needsYouCatalogs.es,
     appRailCatalogs.es,
     askQuestionToolES,
@@ -170,6 +173,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.fr,
     ...workstreamsCatalogs.fr,
     avatarCatalogs.fr,
+    mercuryChangesCatalogs.fr,
     needsYouCatalogs.fr,
     appRailCatalogs.fr
   ],
@@ -193,6 +197,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.ja,
     ...workstreamsCatalogs.ja,
     avatarCatalogs.ja,
+    mercuryChangesCatalogs.ja,
     needsYouCatalogs.ja,
     appRailCatalogs.ja,
     askQuestionToolJA,
@@ -220,6 +225,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.ko,
     ...workstreamsCatalogs.ko,
     avatarCatalogs.ko,
+    mercuryChangesCatalogs.ko,
     needsYouCatalogs.ko,
     appRailCatalogs.ko,
     askQuestionToolKO,
@@ -247,6 +253,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.zh,
     ...workstreamsCatalogs.zh,
     avatarCatalogs.zh,
+    mercuryChangesCatalogs.zh,
     needsYouCatalogs.zh,
     appRailCatalogs.zh,
     askQuestionToolZH,

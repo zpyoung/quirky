@@ -1,0 +1,15 @@
+{
+  "method": "prompt.submit",
+  "params": {
+    "session_id": "session-create-<hex-6>",
+    "submission_id": "lifecycle-hello",
+    "text": "<different>"
+  },
+  "error": {
+    "code": 4001,
+    "data": {
+      "reason": "admission_conflict"
+    },
+    "message": "Submission identity was reused with a different payload"
+  }
+}

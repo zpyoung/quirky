@@ -1,0 +1,29 @@
+// What stopping a profile reports when a step of it fails: every step still runs, and the error
+// names the ones that didn't complete instead of claiming the profile stopped.
+
+/** A step of stopping a profile that didn't complete. */
+export type MercuryStopStep = 'pause' | 'sessions' | 'routes' | 'owner' | 'spend-record'
+
+const STOP_STEP_TEXT: Record<MercuryStopStep, string> = {
+  pause: 'mark it paused',
+  sessions: 'close its chats',
+  routes: 'end its provider routes',
+  owner: 'confirm its Mercury owner stopped',
+  'spend-record': 'write the pause to the spending record'
+}
+
+/** Stopping a profile ran every step it could, but these failed; nothing was retried. */
+export class MercuryStopIncompleteError extends Error {
+  constructor(
+    readonly failed: { step: MercuryStopStep; error: unknown }[],
+    readonly ownerStopped: boolean
+  ) {
+    const steps = failed.map(({ step }) => STOP_STEP_TEXT[step]).join(', ')
+    const detail = failed
+      .map(({ error }) => (error instanceof Error ? error.message : String(error)))
+      .join('; ')
+    super(
+      `${ownerStopped ? 'Mercury stopped this profile' : 'Mercury could not confirm this profile stopped'}, but could not ${steps}: ${detail}`
+    )
+  }
+}

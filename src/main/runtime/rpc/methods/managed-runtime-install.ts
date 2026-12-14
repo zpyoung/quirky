@@ -38,6 +38,14 @@ import {
   type ManagedAgentCliId
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { defineMethod, defineStreamingMethod } from '../core'
+import { MERCURY_RUNTIME_AGENT } from '../../../../shared/mercury-runtime'
+import {
+  createMercuryManagedRuntime,
+  currentMercuryHost,
+  getMercuryRuntimeManager,
+  mercuryUnavailableNote
+} from '../../../mercury/mercury-managed-runtime'
+import { MERCURY_QUALIFIED_RELEASE } from '../../../mercury/mercury-qualified-release'
 import { bindStructuredAgentSessionStream } from './structured-agent-session-status-stream'
 
 const installations = new Map<string, ManagedRuntimeInstallation>()
@@ -47,9 +55,12 @@ function installationFor(agent: string, runtime: QuirkyRuntimeService): ManagedR
   if (existing) {
     return existing
   }
-  const installation = isManagedAgentCli(agent)
-    ? agentCliInstallation(agent, runtime)
-    : acpInstallation(agent, runtime)
+  const installation =
+    agent === MERCURY_RUNTIME_AGENT
+      ? mercuryInstallation()
+      : isManagedAgentCli(agent)
+        ? agentCliInstallation(agent, runtime)
+        : acpInstallation(agent, runtime)
   installations.set(agent, installation)
   return installation
 }
@@ -112,6 +123,43 @@ function acpInstallation(agent: string, runtime: QuirkyRuntimeService): ManagedR
   })
 }
 
+/** Mercury never runs a copy found outside Quirky's releases, and starts only when acquired. */
+function mercuryInstallation(): ManagedRuntimeInstallation {
+  const dataDirectory = getProfileUserDataPath()
+  const release = MERCURY_QUALIFIED_RELEASE
+  const host = currentMercuryHost()
+  const manager = getMercuryRuntimeManager(dataDirectory)
+  let shownFolder: string | null | undefined
+  const installation: ManagedRuntimeInstallation = new ManagedRuntimeInstallation(
+    MERCURY_RUNTIME_AGENT,
+    createMercuryManagedRuntime(release, host),
+    {
+      dataDirectory,
+      findExternal: async () => null,
+      onRelease: (folder) => {
+        if (shownFolder !== undefined && folder !== shownFolder) {
+          void manager.activateInstalledRelease().catch((error: unknown) => {
+            console.warn('[mercury] owners not moved to the installed release:', error)
+          })
+        }
+        shownFolder = folder
+      },
+      onSettled: (operation) => {
+        if (operation.kind === 'install' && operation.phase === 'succeeded') {
+          manager.clearFaults()
+        }
+      },
+      readNotes: () => {
+        const { fault } = manager.describe()
+        return { ...mercuryUnavailableNote(release, host), ...(fault ? { fault } : {}) }
+      },
+      fence: (work) => manager.withOwnersStopped('removed', work)
+    }
+  )
+  manager.subscribe(() => installation.noteChanged())
+  return installation
+}
+
 /** These chats run the user's own install when the host has one, so Quirky's copy is the fallback. */
 function agentCliInstallation(
   agent: ManagedAgentCliId,
@@ -144,6 +192,7 @@ function agentCliInstallation(
  *  every launch, not only when a client asks. */
 export function reclaimManagedRuntimeReleasesAtLaunch(runtime: QuirkyRuntimeService): void {
   const agents = [
+    MERCURY_RUNTIME_AGENT,
     ...ACP_LAUNCH_SPECS.filter((spec) => spec.managedRuntime).map((spec) => spec.agent),
     ...MANAGED_AGENT_CLI_IDS
   ]

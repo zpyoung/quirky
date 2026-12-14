@@ -1,0 +1,64 @@
+{
+  "method": "cron.manage",
+  "params": {
+    "action": "create",
+    "name": "mq-wake",
+    "prompt": "[[mq:wake]] Wake up.",
+    "schedule": "in 1m",
+    "deliver": "local"
+  },
+  "result_shape": {
+    "count": "number",
+    "gateway_running": "boolean",
+    "job_id": "string",
+    "jobs": [
+      {
+        "deliver": "string",
+        "enabled": "boolean",
+        "job_id": "string",
+        "last_error": "null",
+        "last_run_at": "null",
+        "last_status": "null",
+        "model": "null",
+        "name": "string",
+        "next_run_at": "string",
+        "paused_at": "null",
+        "prompt_preview": "string",
+        "provider": "null",
+        "repeat": "number",
+        "schedule": "string",
+        "script": "string",
+        "state": "string",
+        "workdir": "null"
+      }
+    ],
+    "success": "boolean"
+  },
+  "result": {
+    "count": 1,
+    "gateway_running": true,
+    "job_id": "<hex-16>",
+    "jobs": [
+      {
+        "deliver": "local",
+        "enabled": true,
+        "job_id": "<hex-16>",
+        "last_error": null,
+        "last_run_at": null,
+        "last_status": null,
+        "model": null,
+        "name": "mq-wake",
+        "next_run_at": "<TIME>",
+        "paused_at": null,
+        "prompt_preview": "[[mq:wake]] Wake up.",
+        "provider": null,
+        "repeat": 1,
+        "schedule": "<TIME>",
+        "script": "",
+        "state": "scheduled",
+        "workdir": null
+      }
+    ],
+    "success": true
+  }
+}

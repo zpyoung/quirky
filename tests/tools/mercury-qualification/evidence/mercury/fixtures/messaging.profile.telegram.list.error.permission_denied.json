@@ -1,0 +1,11 @@
+{
+  "method": "messaging.profile.telegram.list",
+  "params": {},
+  "error": {
+    "code": 4403,
+    "data": {
+      "reason": "permission_denied"
+    },
+    "message": "Messaging operations require the private profile client"
+  }
+}

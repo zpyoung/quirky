@@ -1,0 +1,63 @@
+[
+  {
+    "expect": [
+      "Move to Mercury",
+      "Mercury is ready to review. Move to it from Quirky on your computer.",
+      "Mercury preview: joined on this host.",
+      "Avatar",
+      "Ready to move",
+      "Planner",
+      "Add an Anthropic API key for this profile.",
+      "Helper",
+      "This profile reached a spending limit you set. It runs again when that period resets or you raise the limit.",
+      "Mercury runs only turns you send yourself until spending limits are available.",
+      "Keep Claude"
+    ],
+    "absent": ["Review move…", "Continue migration…", "Try Mercury (preview)"],
+    "capture": "mercury-migration-phone-preview-review"
+  },
+  {
+    "tap": "Keep Claude",
+    "expect": ["You chose to keep Claude."],
+    "absent": [
+      "Keep Claude",
+      "Mercury is ready to review. Move to it from Quirky on your computer."
+    ],
+    "capture": "mercury-migration-phone-declined"
+  },
+  {
+    "expect": [
+      "The last migration stopped partway. Continue it or move back to Claude.",
+      "Continue it from Quirky on your computer, or move back.",
+      "Last run 7f3a9c21: 1 moved, 0 busy.",
+      "On Mercury",
+      "Move back to Claude"
+    ],
+    "expectScrolls": 3,
+    "capture": "mercury-migration-phone-interrupted"
+  },
+  {
+    "tap": "Move back to Claude",
+    "scrolls": 3,
+    "expect": [
+      "1 profile leaves Mercury. Claude picks up with its own history. Mercury stores and any unsettled turn stay on the Mac.",
+      "Confirm move back",
+      "Cancel"
+    ],
+    "absent": ["Move back to Claude"],
+    "expectScrolls": 2,
+    "capture": "mercury-migration-phone-rollback-confirm"
+  },
+  {
+    "tap": "Confirm move back",
+    "scrolls": 2,
+    "expect": [
+      "You moved back to Claude. Mercury stores stay on the Mac.",
+      "Last run c2d4e6f8: 1 moved, 0 busy.",
+      "2 unsettled Mercury calls still hold $0.08 against your limits."
+    ],
+    "absent": ["Move back to Claude", "Confirm move back"],
+    "expectScrolls": 2,
+    "capture": "mercury-migration-phone-rolled-back"
+  }
+]

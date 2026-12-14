@@ -9,7 +9,9 @@ const DARK_BUILD_SWITCHES = [
   // src/shared/layout-owner-switch.ts
   { variable: 'QUIRKY_LAYOUT_OWNER', off: 'window' },
   // src/shared/sidebar-inputs-switch.ts
-  { variable: 'QUIRKY_SIDEBAR_INPUTS', off: 'window' }
+  { variable: 'QUIRKY_SIDEBAR_INPUTS', off: 'window' },
+  // src/main/mercury/mercury-journey-provider.ts
+  { variable: 'QUIRKY_MERCURY_JOURNEY_PROVIDER', off: 'fixed' }
 ]
 
 function markerFileName(darkSwitch) {
@@ -62,14 +64,47 @@ function assertUnmarked(outputDirs, switches) {
   }
 }
 
+// The switches an e2e package may carry, by lane: a never-published package that CI builds for
+// one lane's specs. Nothing else may be packaged dark, and a release can name no lane.
+const E2E_PACKAGE_LANES = {
+  'mercury-signed-qualification': ['QUIRKY_MERCURY_JOURNEY_PROVIDER']
+}
+
+/** The switches QUIRKY_E2E_PACKAGE lets this package carry; throws for anything but a lane's e2e build. */
+function e2ePackageAllowance(env = process.env) {
+  const lane = env.QUIRKY_E2E_PACKAGE
+  if (lane === undefined || lane === '') {
+    return []
+  }
+  const allowed = Object.hasOwn(E2E_PACKAGE_LANES, lane) ? E2E_PACKAGE_LANES[lane] : undefined
+  if (allowed === undefined) {
+    throw new Error(`QUIRKY_E2E_PACKAGE=${lane} names no e2e package lane.`)
+  }
+  if (env.VITE_EXPOSE_STORE !== 'true') {
+    throw new Error(
+      `QUIRKY_E2E_PACKAGE=${lane} packages only an e2e build (VITE_EXPOSE_STORE=true).`
+    )
+  }
+  if (
+    env.QUIRKY_MAC_RELEASE === '1' ||
+    env.QUIRKY_BUILD_IDENTITY === 'stable' ||
+    env.QUIRKY_BUILD_IDENTITY === 'rc'
+  ) {
+    throw new Error(`QUIRKY_E2E_PACKAGE=${lane} can't package a release.`)
+  }
+  return allowed
+}
+
 function assertNotDarkBuild(outputDirs, env = process.env) {
-  const [asked] = turnedOn(env)
+  const allowed = e2ePackageAllowance(env)
+  const refused = DARK_BUILD_SWITCHES.filter((darkSwitch) => !allowed.includes(darkSwitch.variable))
+  const asked = turnedOn(env).find((darkSwitch) => refused.includes(darkSwitch))
   if (asked) {
     throw new Error(
       `${asked.variable}=main is for dark test builds; unset it to package a release.`
     )
   }
-  assertUnmarked(outputDirs, DARK_BUILD_SWITCHES)
+  assertUnmarked(outputDirs, refused)
 }
 
 /** For a build that may itself be dark: refuses only outputs marked by a switch this build has off. */
@@ -84,6 +119,7 @@ function assertNoDarkOutputOfOffSwitches(outputDirs, env = process.env) {
 module.exports = {
   assertNoDarkOutputOfOffSwitches,
   assertNotDarkBuild,
+  e2ePackageAllowance,
   darkBuildDefines,
   darkBuildMarkerFileNames,
   darkBuildMarkers,

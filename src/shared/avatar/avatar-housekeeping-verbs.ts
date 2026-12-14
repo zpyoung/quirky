@@ -14,7 +14,7 @@ import { rpcVerb, targetOf } from './avatar-verb-definition'
 const LinkedNumber = z.number().int().positive().nullable().optional()
 
 // display preferences plus the default agent; settings.set always holds for you, so none of these change silently
-const AvatarSettingsArgs = SettingsUpdate.removeDefault()
+export const AvatarSettingsArgs = SettingsUpdate.removeDefault()
   .pick({
     machineName: true,
     compactWorktreeCards: true,

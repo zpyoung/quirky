@@ -210,6 +210,8 @@ export type AvatarSessionState = {
   pendingWakes: Record<string, string>
   /** Fingerprint of the rules the session was last shown, by its seed or a rules update; absent from older hosts. */
   rulesRevision?: string | null
+  /** The last chat each engine ran, so switching back resumes that engine's own conversation. */
+  engineSessions?: Record<string, { sessionId: string; providerSessionId: string | null }>
   updatedAt: number
 }
 
