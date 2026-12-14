@@ -362,6 +362,15 @@ async function startQuirkydRuntime(
   })
 
   const bindHost = resolveQuirkydBindHost(options.bind)
+  const { startQuirkydPlugins } = await import('./quirkyd-plugins')
+  registerCleanup(
+    startQuirkydPlugins(
+      profileStore,
+      runtime,
+      runtimeUserDataPath,
+      getAppEnvironment().getVersion()
+    )
+  )
   const rpc = new QuirkyRuntimeRpcServer({
     runtime,
     userDataPath: runtimeUserDataPath,

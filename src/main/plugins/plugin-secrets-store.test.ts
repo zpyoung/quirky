@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storageMocks = vi.hoisted(() => ({
   available: true,
+  describeProtectionGap: vi.fn((): string | null => null),
   encryptString: vi.fn((value: string) => Buffer.from(`encrypted:${value}`, 'utf8')),
   decryptString: vi.fn((value: Buffer) => {
     const text = value.toString('utf8')
@@ -15,12 +16,14 @@ const storageMocks = vi.hoisted(() => ({
   })
 }))
 
-vi.mock('electron', () => ({
-  safeStorage: {
+vi.mock('../../shared/secret-store', () => ({
+  hasSecretStore: () => true,
+  getSecretStore: () => ({
+    describeProtectionGap: storageMocks.describeProtectionGap,
     isEncryptionAvailable: () => storageMocks.available,
     encryptString: storageMocks.encryptString,
     decryptString: storageMocks.decryptString
-  }
+  })
 }))
 
 import { PluginSecretsStore } from './plugin-secrets-store'
@@ -35,6 +38,7 @@ async function tempRoot(): Promise<string> {
 
 beforeEach(() => {
   storageMocks.available = true
+  storageMocks.describeProtectionGap.mockReturnValue(null)
   storageMocks.encryptString.mockImplementation((value) =>
     Buffer.from(`encrypted:${value}`, 'utf8')
   )
@@ -90,6 +94,13 @@ describe('PluginSecretsStore', () => {
     await expect(readFile(join(root, 'acme.demo', 'secrets.json.enc'))).rejects.toMatchObject({
       code: 'ENOENT'
     })
+  })
+
+  it('rejects writes when the host only offers weak protection', async () => {
+    const store = new PluginSecretsStore(await tempRoot(), 'acme.demo')
+    storageMocks.describeProtectionGap.mockReturnValue('weak backend')
+    expect(store.set('token', 'plaintext')).toMatchObject({ ok: false })
+    expect(store.keys()).toEqual({ ok: true, value: [] })
   })
 
   it('reports corrupt or wrong-key ciphertext without returning bytes', async () => {

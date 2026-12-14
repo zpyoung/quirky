@@ -20,6 +20,7 @@ import {
   withSetupLease
 } from '../profile.mjs'
 import { fingerprint, withSnapshot, yamlFiles } from './snapshot.mjs'
+import { sealedChecksum } from './validation.mjs'
 import { stage } from './stage.mjs'
 
 const migration = 'native-to-plugin-v1'
@@ -33,13 +34,18 @@ function checkStage(db, report) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='setup'").get()) {
     return null
   }
-  const row = db.prepare('SELECT receipt FROM setup').get()
+  const row = db.prepare('SELECT receipt FROM setup WHERE singleton=1').get()
   if (!row) {
     return null
   }
   const sealed = JSON.parse(row.receipt)
+  const { seal, ...metadata } = sealed
   if (
     sealed.profile !== report.profile ||
+    sealed.approval !== report.approval ||
+    sealed.sourceVersion !== report.sourceVersion ||
+    db.prepare('PRAGMA user_version').get().user_version !== version ||
+    seal !== sealedChecksum(db, metadata) ||
     sealed.fingerprint !== report.fingerprint ||
     sealed.targetVersion !== version ||
     sealed.migration !== migration ||

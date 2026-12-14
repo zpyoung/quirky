@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { guardedSafeStorage as safeStorage } from '../host/safe-storage-availability'
+import { getSecretStore, hasSecretStore } from '../../shared/secret-store'
 import { isUnreadableError, writeSecureFile } from '../../shared/secure-file'
 import {
   PLUGIN_STORAGE_KEY_LIMIT,
@@ -80,7 +80,8 @@ export class PluginSecretsStore {
     if (typeof ciphertext !== 'string') {
       return { ok: true, value: null }
     }
-    if (!safeStorage.isEncryptionAvailable()) {
+    const safeStorage = hasSecretStore() ? getSecretStore() : null
+    if (!safeStorage?.isEncryptionAvailable()) {
       return { ok: false, error: 'OS-backed encryption is unavailable' }
     }
     try {
@@ -100,7 +101,8 @@ export class PluginSecretsStore {
   }
 
   set(key: string, value: string): PluginSecretsResult<true> {
-    if (!safeStorage.isEncryptionAvailable()) {
+    const safeStorage = hasSecretStore() ? getSecretStore() : null
+    if (!safeStorage?.isEncryptionAvailable() || safeStorage.describeProtectionGap() !== null) {
       return { ok: false, error: 'OS-backed encryption is unavailable; secret not stored' }
     }
     const file = this.read()

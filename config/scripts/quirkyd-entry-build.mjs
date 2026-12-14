@@ -16,6 +16,8 @@ const QUIRKYD_COMPAT_BUILD_TARGET = 'node18'
 export const QUIRKYD_ENTRY_POINT = 'src/main/quirkyd/main.ts'
 export const QUIRKYD_LAUNCHER_ENTRY_POINT = 'src/main/quirkyd/launcher.ts'
 export const QUIRKYD_CHILD_ENTRY_POINTS = {
+  pluginHost: 'src/main/plugins/plugin-host-entry.ts',
+  pluginWorkflow: 'src/main/plugins/plugin-workflow-entry.ts',
   watcher: 'src/main/ipc/parcel-watcher-process-entry.ts',
   daemon: 'src/main/daemon/daemon-entry.ts',
   writer: 'src/main/persistence/profile-state/profile-state-writer-worker-entry.ts',
