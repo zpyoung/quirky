@@ -125,6 +125,25 @@ test('packed setup and worker run independently across invocations and reloads',
     invoke('panel.action', phone, { name: 'inbox', projectKey: 'folder:f', input: {} }),
     /scope_denied/
   )
+  await assert.rejects(panel('start.options'), /scope_denied/)
+  for (const off of ['quirky.workstreams', 'quirky.pipelines', 'both', 'neither']) {
+    const ownerWithProviders = {
+      ...context,
+      availability: {
+        check: async ({ pluginKey, projectKey }) => {
+          assert.equal(projectKey, project)
+          return off === pluginKey || off === 'both'
+            ? { available: false, reason: 'not_enabled' }
+            : { available: true }
+        }
+      }
+    }
+    assert.deepEqual((await panel('start.options', {}, ownerWithProviders)).value, {
+      workstreams: ['quirky.workstreams', 'both'].includes(off) ? 'not_enabled' : null,
+      pipelines: ['quirky.pipelines', 'both'].includes(off) ? 'not_enabled' : null
+    })
+    assert.equal((await panel('show', { id: 'QRK-1' }, ownerWithProviders)).value.issue.id, 'QRK-1')
+  }
   const authority = 'a'.repeat(64)
   const consumer = {
     ...context,

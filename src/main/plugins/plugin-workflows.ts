@@ -1,7 +1,7 @@
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
-import { sendPluginRequest, verifyPluginRequest } from './plugin-requests'
+import { checkAvailability, sendPluginRequest, verifyPluginRequest } from './plugin-requests'
 import {
   approvedCatalog,
   eventProject,
@@ -286,6 +286,13 @@ export class PluginWorkflows {
             generation: active.identity.generation
           }
         }
+        case 'availability.check':
+          return checkAvailability(
+            active.plugin,
+            args,
+            (key) => this.active.get(key)?.plugin,
+            this.approved
+          )
         case 'requests.verify':
           return verifyPluginRequest(
             active.plugin,

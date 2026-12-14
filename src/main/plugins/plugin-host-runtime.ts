@@ -152,6 +152,7 @@ export function createPluginWorkerRuntime(
             start: method('agents.start'),
             message: method('agents.message')
           },
+          availability: { check: method('availability.check') },
           requests: { send: method('requests.send'), verify: method('requests.verify') },
           plugins: { call: method('plugins.call') }
         }

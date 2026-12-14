@@ -16,6 +16,7 @@
     "profile": 1,
     "invocation": 1,
     "requests": 1,
+    "availability": 1,
     "jobs": 1,
     "schedules": 1,
     "tools": 1,

@@ -107,6 +107,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['schedules', 1],
   ['agents', 1],
   ['requests', 1],
+  ['availability', 1],
   ['plugins', 1]
 ])
 

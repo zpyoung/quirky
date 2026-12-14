@@ -155,7 +155,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
           id === 'inbox' ? inbox(store.connection(), key, input) : notices(store.connection(), key)
       }
     }
-    if (starts.includes(id)) {
+    if (starts.includes(id) || (tool && id === 'start.options')) {
       return { ok: true, value: await runWorkCommand(store, context, catalog, approved, id, input) }
     }
     if (reviews.includes(id)) {
