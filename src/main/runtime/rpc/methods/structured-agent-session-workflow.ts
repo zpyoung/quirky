@@ -11,7 +11,10 @@ import {
 } from '../../../../shared/rpc-contract/agent-session-workflow-params'
 import { scratch } from '../../../native-chat/workflows/chat-host'
 import { readWorkflowScratchText } from '../../../native-chat/workflows/workflow-scratch'
-import { hasUserTransportProvenance } from '../user-transport-provenance'
+import {
+  hasRuntimePairedProvenance,
+  hasUserTransportProvenance
+} from '../user-transport-provenance'
 import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { defineMethod, type RpcContext } from '../core'
@@ -61,7 +64,11 @@ function agentLaunchFor(ctx: RpcContext): WorkflowLaunch {
 }
 
 export function verifyWorkflowOwner(ctx: RpcContext) {
-  if (!hasUserTransportProvenance(ctx.caller, ctx.clientKind)) {
+  if (
+    ctx.orchestrationCaller ||
+    (!hasUserTransportProvenance(ctx.caller, ctx.clientKind) &&
+      !hasRuntimePairedProvenance(ctx.caller, ctx.clientKind))
+  ) {
     throw new LedgerError('unauthorized', 'Only the owner can do this')
   }
   if (ctx.clientKind !== undefined && !ctx.clientCapabilities?.includes(CHAT_WORKFLOW_CAPABILITY)) {

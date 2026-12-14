@@ -144,6 +144,28 @@ function startTurn(frame) {
     return
   }
   const prompt = JSON.stringify(frame.message ?? '')
+  const scenario = join(dirname(launchLog), 'workflow.json')
+  if (fs.existsSync(scenario)) {
+    fs.appendFileSync(`${launchLog}.turns`, `${prompt}\n`)
+    const { tool, input, cli } = JSON.parse(fs.readFileSync(scenario, 'utf8'))
+    if (prompt.includes('<!-- quirky-workflow -->')) {
+      const file = join(process.env.QUIRKY_CHAT_SCRATCH_DIR, 'sample-step.json')
+      fs.writeFileSync(file, JSON.stringify(input))
+      const result = require('@quirky/process-host').runProcessSync({
+        program: process.execPath,
+        args: [cli, 'plugin', 'chat', tool, '--file', file, '--json'],
+        cwd: process.cwd(),
+        env: process.env,
+        timeoutMs: 30000
+      })
+      fs.appendFileSync(
+        `${launchLog}.calls`,
+        `${JSON.stringify({ code: result.code, stdout: result.stdout, stderr: result.stderr })}\n`
+      )
+      finishTurn(result.code === 0 ? 'Posted a card.' : 'Tool refused.')
+      return
+    }
+  }
   turnTimer = setTimeout(
     () => {
       turnTimer = null

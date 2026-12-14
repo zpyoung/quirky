@@ -1,0 +1,188 @@
+import { randomUUID } from 'node:crypto'
+import { dirname, join, resolve } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { expect } from './helpers/quirky-app'
+import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { chatComposer, chatView } from './helpers/native-chat-view'
+import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+import { pairMobileClient } from './helpers/paired-mobile-client'
+import { SUPPORTED, test } from './helpers/structured-claude-stub'
+import {
+  createStructuredAgentSessionId,
+  structuredAgentSessionCreateParams
+} from '../../src/shared/structured-agent-session-create'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../src/shared/structured-agent-session-mutation'
+import type { AgentSessionHistoryResult } from '../../src/shared/agent-session-wire'
+import type {
+  WorkflowSnapshot,
+  WorkflowRoute
+} from '../../src/shared/rpc-contract/agent-session-workflow-params'
+import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../mobile/src/transport/mobile-runtime-client-capabilities'
+import { CHAT_WORKFLOW_CAPABILITY } from '../../src/shared/plugins/chat-workflow'
+
+test.use({
+  profileSetup: {
+    prepare: async (dir) => {
+      const path = join(dir, 'quirky-data.json')
+      const profile = JSON.parse(await readFile(path, 'utf8'))
+      profile.settings.pluginSystemEnabled = true
+      await writeFile(path, JSON.stringify(profile))
+    }
+  }
+})
+
+const projects: string[] = JSON.parse(readFileSync('config/plugin-projects.json', 'utf8'))
+for (const name of projects) {
+  const root = join('plugins', name)
+  const spec = JSON.parse(readFileSync(join(root, 'fixture.json'), 'utf8'))
+  const manifest = JSON.parse(readFileSync(join(root, 'quirky-plugin.json'), 'utf8'))
+  const key = `${manifest.publisher}.${manifest.id}`
+  test(`a bundled workflow in a provider session accepts one paired answer · ${name}`, async ({
+    quirkyPage: page,
+    claudeStub,
+    testRepoPath
+  }, info) => {
+    test.skip(!SUPPORTED, 'Provider fixture needs a POSIX shell')
+    test.setTimeout(150000)
+    await waitForSessionReady(page)
+    const worktreeId = await waitForActiveWorktree(page)
+    const legacy = join(testRepoPath, spec.legacy)
+    await mkdir(dirname(legacy), { recursive: true })
+    await writeFile(legacy, 'untouched')
+    await writeFile(
+      join(dirname(claudeStub.launchLog), 'workflow.json'),
+      JSON.stringify({ ...spec, cli: resolve('out/cli/index.js') })
+    )
+    await page.evaluate(
+      (command) =>
+        window.__store?.getState().updateSettings({ agentCmdOverrides: { claude: command } }),
+      buildFakeAgentCommandOverride(claudeStub.command)
+    )
+    const offer = await createDesktopMobilePairingOffer(page)
+    const phone = pairMobileClient(offer)
+    const old = pairMobileClient(
+      offer,
+      MOBILE_RUNTIME_CLIENT_CAPABILITIES.filter((c) => c !== CHAT_WORKFLOW_CAPABILITY)
+    )
+    const sessionId = createStructuredAgentSessionId('claude', randomUUID)
+    try {
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              async (key) =>
+                (await window.api.plugins.list()).find((p) => p.pluginKey === key)
+                  ?.consentFingerprint,
+              key
+            ),
+          { timeout: 30000 }
+        )
+        .toBeTruthy()
+      await page.evaluate(async (pluginKey) => {
+        const row = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+        await window.api.plugins.consent({
+          pluginKey,
+          reviewedFingerprint: row!.consentFingerprint!,
+          decision: 'approve'
+        })
+      }, key)
+      const catalog = () => phone.call<WorkflowRoute[]>('plugins.workflowCatalog', {})
+      await expect.poll(async () => (await catalog()).map((r) => r.pluginKey)).toContain(key)
+      expect((await old.request('plugins.workflowCatalog', {})).ok).toBe(false)
+      const route = (await catalog()).find((r) => r.pluginKey === key)!
+      const created = await phone.request(
+        'agentSession.create',
+        structuredAgentSessionCreateParams({
+          sessionId,
+          worktree: `id:${worktreeId}`,
+          agent: 'claude',
+          randomUuid: randomUUID
+        })
+      )
+      expect(created).toMatchObject({ ok: true, result: { ok: true } })
+      const readTab = () =>
+        page.evaluate(
+          ({ sessionId, worktreeId }) =>
+            window.__store
+              ?.getState()
+              .unifiedTabsByWorktree[worktreeId]?.find((t) => t.entityId === sessionId)?.id,
+          { sessionId, worktreeId }
+        )
+      await expect.poll(readTab, { timeout: 30000 }).toBeTruthy()
+      await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTab()}"]`).click()
+      const chat = chatView(page)
+      const composer = chatComposer(chat).first()
+      await composer.click()
+      await page.keyboard.type(`/${route.workflow.slashCommand} Export a table`)
+      await page.keyboard.press('Enter')
+      const read = () =>
+        phone.call<WorkflowSnapshot | null>('agentSession.workflow.read', { sessionId })
+      const calls = () => readFile(`${claudeStub.launchLog}.calls`, 'utf8').catch(() => '')
+      await expect.poll(calls, { timeout: 45000 }).toContain('"code":0')
+      await expect(chat.getByText(spec.answer, { exact: true })).toBeVisible({ timeout: 20000 })
+      await expect(chat.getByText('Posted a card.').first()).toBeVisible()
+      const dir = info.outputPath('appearance-screenshots')
+      await mkdir(dir, { recursive: true })
+      await page.screenshot({ path: join(dir, `${name}-card.png`) })
+      const snapshot = await read()
+      if (!snapshot || snapshot.suspended) {
+        throw new Error('Missing workflow snapshot')
+      }
+      const history = await phone.call<AgentSessionHistoryResult>('agentSession.history', {
+        sessionId,
+        direction: 'tail',
+        limit: 50
+      })
+      const fence = history.page.fence
+      const method = 'agentSession.workflow.act'
+      const act = (kind: string, values: unknown) => {
+        const fields = {
+          pluginKey: key,
+          generation: route.generation,
+          workflowId: route.workflow.id,
+          stepId: snapshot.view.stepId,
+          expectedRevision: snapshot.revision,
+          event: kind === 'draft' ? { kind, values } : { kind, id: spec.action, values }
+        }
+        return phone.request(method, {
+          ...fields,
+          envelope: {
+            sessionId,
+            clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+            expectedRuntimeFence: fence,
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              sessionId,
+              method,
+              fields
+            })
+          }
+        })
+      }
+      expect(await act('draft', spec.draft)).toMatchObject({ ok: true })
+      expect(await read()).toMatchObject({ draft: spec.draft })
+      expect(await act('action', spec.values)).toMatchObject({ ok: true })
+      expect(await act('action', spec.values)).toMatchObject({ ok: false })
+      await expect
+        .poll(async () => (await calls()).trim().split('\n').length, { timeout: 30000 })
+        .toBe(2)
+      const turns = await readFile(`${claudeStub.launchLog}.turns`, 'utf8')
+      expect(turns.split(spec.instruction).length - 1).toBe(1)
+      await page.screenshot({ path: join(dir, `${name}-answered.png`) })
+      await page.evaluate(
+        (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
+        key
+      )
+      await expect.poll(read).toMatchObject({ suspended: true })
+      expect((await catalog()).some((r) => r.pluginKey === key)).toBe(false)
+      expect(await readFile(legacy, 'utf8')).toBe('untouched')
+    } finally {
+      phone.dispose()
+      old.dispose()
+    }
+  })
+}

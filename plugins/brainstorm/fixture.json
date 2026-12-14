@@ -1,0 +1,38 @@
+{
+  "instruction": "Quirky brainstorm",
+  "tool": "step",
+  "input": {
+    "v": 1,
+    "kind": "questions",
+    "stage": "questions",
+    "title": "Choose export columns",
+    "questions": [
+      {
+        "id": "scope",
+        "type": "single",
+        "prompt": "Which columns?",
+        "recommended": "all",
+        "options": [
+          {
+            "id": "visible",
+            "label": "Visible only"
+          },
+          {
+            "id": "all",
+            "label": "All columns"
+          }
+        ]
+      }
+    ]
+  },
+  "action": "submit",
+  "values": {
+    "q.scope": "visible"
+  },
+  "draft": {
+    "q.scope": "all"
+  },
+  "answer": "Visible only",
+  "submitLabel": "Continue",
+  "legacy": ".quirky/brainstorms/old/state.json"
+}
