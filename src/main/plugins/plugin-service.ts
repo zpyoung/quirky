@@ -38,7 +38,7 @@ import {
   snapshotPluginConsentLists
 } from './plugin-activation-policy'
 import { PluginContentPackRegistry } from './plugin-content-pack-registry'
-import type { PluginServiceOptions } from './plugin-service-options'
+import type { PluginServiceOptions, PluginHostCallOrigin } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { invokePluginCommand } from './plugin-command-invocation'
@@ -141,8 +141,8 @@ export class PluginService {
         )
       },
       invokeCommand: (pluginKey, commandId, args) => this.invokeCommand(pluginKey, commandId, args),
-      executeHostCall: (pluginKey, method, params) =>
-        this.executeHostCall(pluginKey, method, params, { viaPanel: false }),
+      executeHostCall: (pluginKey, method, params, scope) =>
+        this.executeHostCall(pluginKey, method, params, { viaPanel: false, scope }),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: (key) => {
         const plugin = this.findValidPlugin(key)
@@ -378,7 +378,7 @@ export class PluginService {
     pluginKey: string,
     method: string,
     params: unknown,
-    options: { viaPanel: boolean; caller?: PluginCaller }
+    options: PluginHostCallOrigin
   ): Promise<PluginPanelActionOutcome> {
     const plugin = this.findValidPlugin(pluginKey)
     if (
@@ -398,7 +398,7 @@ export class PluginService {
       resolvePolicy: (boundPluginKey) => ({
         grantedCapabilities: this.getGrantedCapabilities(boundPluginKey),
         services: this.runtimeDelegate
-          ? this.bindServices(boundPluginKey, this.runtimeDelegate, options.caller)
+          ? this.bindServices(boundPluginKey, this.runtimeDelegate, options)
           : null,
         audit: this.audit
       })
@@ -408,14 +408,14 @@ export class PluginService {
   private bindServices(
     pluginKey: string,
     delegate: PluginRuntimeDelegate,
-    caller?: PluginCaller
+    { caller, scope }: PluginHostCallOrigin
   ): PluginHostServices {
     const plugin = this.findValidPlugin(pluginKey)
     const { profileDirectory, userDataPath } = this.options
     const root =
       plugin?.manifest.pluginApi === 2 ? (profileDirectory ?? userDataPath) : userDataPath
     return {
-      workflow: plugin ? this.workflows.bind(plugin) : undefined,
+      workflow: plugin ? this.workflows.bind(plugin, scope) : undefined,
       ...bindRunHistory(this.options, plugin?.projectId),
       ...bindPluginHostServices({
         delegate,

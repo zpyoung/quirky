@@ -20,6 +20,7 @@
     "profile": 1,
     "invocation": 1,
     "requests": 1,
+    "requests.dependencies": 1,
     "availability": 1,
     "jobs": 1,
     "schedules": 1,
@@ -532,7 +533,12 @@
       {
         "pluginKey": "quirky.pipelines",
         "version": 1,
-        "name": "runs.start"
+        "name": "runs.start",
+        "dependencies": [
+          { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },
+          { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
+          { "pluginKey": "quirky.workstreams", "name": "scope.release", "version": 1 }
+        ]
       },
       {
         "pluginKey": "quirky.pipelines",
@@ -577,7 +583,12 @@
       {
         "pluginKey": "quirky.pipelines",
         "name": "workflows.launch",
-        "version": 1
+        "version": 1,
+        "dependencies": [
+          { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },
+          { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
+          { "pluginKey": "quirky.workstreams", "name": "scope.release", "version": 1 }
+        ]
       },
       {
         "pluginKey": "quirky.pipelines",

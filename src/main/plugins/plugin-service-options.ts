@@ -1,3 +1,5 @@
+import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
+import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
@@ -10,6 +12,12 @@ import type { CurrentRun } from './plugin-pipeline-runs'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import type { PluginLinkHostHooks } from './plugin-host-service-bindings'
 import type { KeybindingOverrides } from '../../shared/keybindings'
+
+export type PluginHostCallOrigin = {
+  viaPanel: boolean
+  caller?: PluginCaller
+  scope?: RequestScope
+}
 
 export type PluginServiceOptions = {
   userDataPath: string

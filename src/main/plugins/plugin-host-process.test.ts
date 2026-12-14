@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const processMocks = vi.hoisted(() => ({ fork: vi.fn() }))
 vi.mock('node:child_process', () => ({ fork: processMocks.fork }))
 
-import { startPluginWorker } from './plugin-host-process'
+import {
+  startPluginWorker,
+  type PluginWorkerHostCallExecutor,
+  type StartPluginWorkerOptions
+} from './plugin-host-process'
 
 class FakeChild extends EventEmitter {
   connected = true
@@ -15,7 +19,12 @@ class FakeChild extends EventEmitter {
   kill = vi.fn()
 }
 
-function start(child: FakeChild, options: { eventTimeoutMs?: number } = {}) {
+function start(
+  child: FakeChild,
+  options: Partial<
+    Pick<StartPluginWorkerOptions, 'eventTimeoutMs' | 'prepare' | 'executeHostCall'>
+  > = {}
+) {
   processMocks.fork.mockReturnValue(child)
   return startPluginWorker({
     pluginId: 'quirky-samples.demo',
@@ -63,6 +72,66 @@ describe('startPluginWorker', () => {
 
     expect(onExit).toHaveBeenCalledOnce()
     expect(onExit).toHaveBeenCalledWith(23)
+  })
+
+  it('keeps a dependency grant private to one live provider invocation', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['record', 'inspect']
+    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
+      ok: true,
+      value: null
+    }))
+    const pending = start(child, {
+      prepare: {
+        activationId,
+        commands,
+        events: [],
+        contracts: { requests: 1 },
+        readOnly: ['inspect']
+      },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands })
+    const worker = await pending
+    const projectKey = 'folder:notes'
+    const caller = { kind: 'plugin' as const, subject: 'lab.notes', projectKeys: [projectKey] }
+    const guard = vi.fn()
+    const granted = worker.invokeCommand('record', {}, caller, guard)
+    expect(child.send).toHaveBeenLastCalledWith({
+      type: 'invokeCommand',
+      callId: 0,
+      commandId: 'record',
+      args: {},
+      invocation: caller
+    })
+    const plain = worker.invokeCommand('record', {}, caller)
+    const readOnly = worker.invokeCommand('inspect', {}, caller, guard)
+    const send = (invocationId: number, method = 'requests.send', project = projectKey) =>
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 10,
+        invocationId,
+        method,
+        params: { projectKey: project, dependency: true }
+      })
+    send(0, 'requests.send', 'folder:other')
+    send(0, 'repositoryReviews.inspect')
+    send(1)
+    send(2)
+    expect(executeHostCall).not.toHaveBeenCalled()
+    send(0)
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    const scope = executeHostCall.mock.calls[0]![2]!
+    expect(scope.dependency).toBe(guard)
+    expect(scope.check).not.toThrow()
+    for (const callId of [0, 1, 2]) {
+      child.emit('message', { type: 'commandResult', callId, ok: true, value: {} })
+    }
+    await Promise.all([granted, plain, readOnly])
+    expect(scope.check).toThrow('stale_generation')
+    send(0)
+    expect(executeHostCall).toHaveBeenCalledOnce()
   })
 
   it('kills a live worker that disconnects its IPC channel', async () => {
