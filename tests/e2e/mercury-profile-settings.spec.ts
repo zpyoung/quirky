@@ -41,7 +41,8 @@ test.describe('Mercury profile settings', () => {
     await expect(engine).toContainText('Claude')
     await expect(profile).toContainText('Join the Mercury preview on this host to move to Mercury.')
 
-    // joining the preview opens the choice only once a release is pinned and approved; CI has none
+    // joining the preview opens the choice only for a pinned, approved release this host can run;
+    // the Linux runner can't run the pin and nothing approves it
     const preview = quirkyPage.getByRole('switch', { name: 'Try Mercury (preview)' })
     await preview.click()
     await expect(preview).toBeChecked({ timeout: 15_000 })
