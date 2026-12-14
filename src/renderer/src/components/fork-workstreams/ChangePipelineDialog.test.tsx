@@ -91,7 +91,7 @@ const FEATURE_DEF: PipelineDefinition = {
   description: '',
   defaultFor: ['task'],
   stages: [
-    makeStage('brainstorm', 'Brainstorm'),
+    makeStage('discovery', 'Discovery'),
     makeStage('tech-spec', 'Tech spec'),
     makeStage('implement', 'Implement'),
     makeStage('review', 'Review')
@@ -239,7 +239,7 @@ describe('ChangePipelineDialog', () => {
     await selectStartStage('Implement')
 
     const note = document.body.querySelector('[data-testid="change-pipeline-switch-note"]')!
-    expect(note.textContent).toContain('Brainstorm, Tech spec will show as skipped by you.')
+    expect(note.textContent).toContain('Discovery, Tech spec will show as skipped by you.')
     expect(
       document.body.querySelector('[data-testid="change-pipeline-running-warning"]')
     ).toBeNull()
@@ -350,7 +350,7 @@ describe('ChangePipelineDialog', () => {
     expect(mocks.runMutation).toHaveBeenCalledWith('ws-1', 'pipelineSwitch', {
       id: 'ws-1',
       pipelineId: 'feature',
-      startStageId: 'brainstorm'
+      startStageId: 'discovery'
     })
   })
 })

@@ -1,0 +1,267 @@
+import type { AgentLaunchResult } from '../../../../shared/agent-launch-intent'
+import { LedgerError } from '../../../../shared/ledger'
+import { CHAT_WORKFLOW_CAPABILITY } from '../../../../shared/plugins/chat-workflow'
+import {
+  WorkflowActParams,
+  WorkflowReadParams,
+  WorkflowExitParams,
+  WorkflowToolParams,
+  WorkflowArtifactParams,
+  type WorkflowSnapshot
+} from '../../../../shared/rpc-contract/agent-session-workflow-params'
+import type { ChatAuthority } from '../../../native-chat/workflows/chat-engine'
+import { scratch } from '../../../native-chat/workflows/chat-host'
+import { readWorkflowScratchText } from '../../../native-chat/workflows/workflow-scratch'
+import {
+  hasRuntimePairedProvenance,
+  hasUserTransportProvenance
+} from '../user-transport-provenance'
+import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { defineMethod, type RpcContext } from '../core'
+import { refuseStaleOwnerFence } from './structured-agent-session-owner-fence'
+import { requireInstalledStructuredHost } from './structured-agent-session-gate'
+
+type WorkflowLaunch = (input: {
+  agent: string
+  target: { kind: 'existing' | 'create-worktree'; workspaceId: string }
+  prompt: string
+  sessionId: string
+  sessionOptions?: Record<string, string>
+}) => Promise<{ sessionId: string; worktreeId: string }>
+function agentLaunchFor(ctx: RpcContext): WorkflowLaunch {
+  return async (request) => {
+    // loaded on use: the launch graph is large and only a hand-off or a resume needs it
+    const { AGENT_LAUNCH_METHODS } = await import('./agent-launch')
+    const launchMethod = AGENT_LAUNCH_METHODS.find(
+      (
+        method
+      ): method is Extract<(typeof AGENT_LAUNCH_METHODS)[number], { name: 'agent.launch' }> =>
+        method.name === 'agent.launch'
+    )
+    if (!launchMethod) {
+      throw new Error('agent.launch is not registered')
+    }
+    const params = AgentLaunch.parse({
+      agent: request.agent,
+      target:
+        request.target.kind === 'existing'
+          ? { kind: 'existing', worktree: `id:${request.target.workspaceId}` }
+          : {
+              kind: 'create-worktree',
+              create: { repo: `id:${getRepoIdFromWorktreeId(request.target.workspaceId)}` }
+            },
+      prompt: { text: request.prompt, delivery: 'submit' },
+      surface: 'chat',
+      ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+      ...(request.sessionOptions ? { sessionOptions: request.sessionOptions } : {})
+    })
+    const launched: AgentLaunchResult = await launchMethod.handler(params, ctx)
+    if (launched.outcome.kind !== 'structured') {
+      throw new Error('The agent started as a terminal, not as a chat.')
+    }
+    return { sessionId: launched.outcome.sessionId, worktreeId: launched.worktreeId }
+  }
+}
+
+export function verifyWorkflowOwner(ctx: RpcContext) {
+  if (
+    ctx.orchestrationCaller ||
+    (!hasUserTransportProvenance(ctx.caller, ctx.clientKind) &&
+      !hasRuntimePairedProvenance(ctx.caller, ctx.clientKind))
+  ) {
+    throw new LedgerError('unauthorized', 'Only the owner can do this')
+  }
+  if (ctx.clientKind !== undefined && !ctx.clientCapabilities?.includes(CHAT_WORKFLOW_CAPABILITY)) {
+    throw new LedgerError('unsupported', 'Update your client to access chat workflows')
+  }
+}
+
+export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
+  defineMethod({
+    name: 'agentSession.workflow.read',
+    permission: 'workspace',
+    params: WorkflowReadParams,
+    handler: async ({ sessionId }, ctx): Promise<WorkflowSnapshot | null> => {
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      verifyWorkflowOwner(ctx)
+      const { engine } = host.workflows
+      const record = await engine.records.run(sessionId, () => engine.records.read(sessionId))
+      if (!record) {
+        return null
+      }
+      const base = {
+        instanceId: record.id,
+        revision: record.revision,
+        active: record.policy !== 'finished'
+      }
+      try {
+        const current = await engine.read(sessionId)
+        if (
+          !current ||
+          current.record.id !== record.id ||
+          current.record.revision !== record.revision
+        ) {
+          throw new Error('stale_step')
+        }
+        return {
+          ...base,
+          suspended: false,
+          route: current.route,
+          view: record.view,
+          draft: record.draft,
+          paused: record.policy === 'paused',
+          pendingOperation: record.receipts.find((r) => r.state !== 'complete')?.id
+        }
+      } catch {
+        return { ...base, suspended: true }
+      }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.workflow.artifact',
+    permission: 'workspace',
+    params: WorkflowArtifactParams,
+    handler: async ({ sessionId, id, revision, instanceId }, ctx) => {
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      verifyWorkflowOwner(ctx)
+      const current = await host.workflows.engine.read(sessionId)
+      if (
+        !current ||
+        current.record.revision !== revision ||
+        current.record.id !== instanceId ||
+        ![...current.record.view.blocks, ...(current.record.view.rail ?? [])].some(
+          (b) => b.artifact?.id === id
+        )
+      ) {
+        throw new LedgerError('unavailable', 'No such workflow artifact')
+      }
+      return current.record.artifacts[id]
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.workflow.exit',
+    permission: 'workspace',
+    params: WorkflowExitParams,
+    handler: async ({ envelope, expectedRevision, instanceId }, ctx) => {
+      const { sessionId } = envelope
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const check = () => {
+        verifyWorkflowOwner(ctx)
+        const session = host.deps.store.getRecord(sessionId)
+        if (!session) {
+          throw new LedgerError('unavailable', 'Unknown chat')
+        }
+        refuseStaleOwnerFence(session, envelope)
+      }
+      check()
+      const { records, ports } = host.workflows.engine
+      return records.run(sessionId, async () => {
+        const record = await records.read(sessionId)
+        if (!record || record.revision !== expectedRevision || record.id !== instanceId) {
+          throw new Error('stale_step')
+        }
+        record.policy = 'finished'
+        record.revision++
+        record.fence = envelope.expectedRuntimeFence!
+        record.effects = []
+        record.receipts = record.receipts.filter((r) => r.state === 'complete')
+        await ports.serialize(sessionId, () => records.write(record, check))
+        await ports.policy(record)
+        await ports.publish(record)
+        return { revision: record.revision }
+      })
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.workflow.act',
+    permission: 'workspace',
+    params: WorkflowActParams,
+    handler: async ({ envelope, ...fields }, ctx) => {
+      const { sessionId } = envelope
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const verify = () => {
+        verifyWorkflowOwner(ctx)
+        const session = host.deps.store.getRecord(sessionId)
+        if (!session) {
+          throw new LedgerError('unavailable', 'Unknown chat')
+        }
+        refuseStaleOwnerFence(session, envelope)
+      }
+      verify()
+      const { engine } = host.workflows
+      const authority: ChatAuthority = {
+        actor: 'owner',
+        verify,
+        async launch(request) {
+          const session = host.deps.store.getRecord(sessionId)!
+          const result = await agentLaunchFor(ctx)({
+            agent: session.provider,
+            target: { kind: 'create-worktree', workspaceId: session.location.workspaceId },
+            prompt: request.prompt,
+            sessionId: request.sessionId
+          })
+          return result.sessionId
+        },
+        reconcile: (id) => host.sessionAgent(id) !== null
+      }
+      const { event, ...rest } = fields
+      const request = { ...rest, sessionId, fence: envelope.expectedRuntimeFence! }
+      return event.kind === 'reconcile'
+        ? engine.reconcile({ ...request, operationId: event.operationId }, authority)
+        : engine.dispatch({ ...request, event, operationId: envelope.clientOperationId }, authority)
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.workflow.tool',
+    permission: 'workspace',
+    params: WorkflowToolParams,
+    handler: async ({ envelope, tool, file }, ctx) => {
+      const { sessionId } = envelope
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const verify = () => {
+        if (ctx.orchestrationCaller?.sessionId !== sessionId || !host.sessionAgent(sessionId)) {
+          throw new LedgerError(
+            'session-refused',
+            'quirky plugin chat acts only on the chat it runs in'
+          )
+        }
+      }
+      verify()
+      const { engine } = host.workflows
+      const current = await engine.read(sessionId)
+      if (!current || current.record.policy !== 'restricted') {
+        throw new LedgerError('unavailable', 'No active workflow')
+      }
+      const { route, record } = current
+      if (tool === 'list') {
+        return { tools: route.workflow.tools }
+      }
+      const descriptor = route.workflow.tools.find((t) => t.id === tool)
+      if (!descriptor || Boolean(file) !== (descriptor.input !== 'none')) {
+        throw new LedgerError(
+          'invalid_argument',
+          'Check the tool and its input with quirky plugin chat list'
+        )
+      }
+      const fence = host.deps.store.getRecord(sessionId)!.lease.runtimeFence
+      const data = file ? await readWorkflowScratchText(scratch(sessionId), file, 524288) : null
+      const input = descriptor.input === 'json' ? JSON.parse(data!) : data
+      const result = await engine.dispatch(
+        {
+          operationId: envelope.clientOperationId,
+          sessionId,
+          fence,
+          pluginKey: route.pluginKey,
+          workflowId: record.workflowId,
+          generation: route.generation,
+          stepId: record.view.stepId,
+          expectedRevision: record.revision,
+          event: { kind: 'tool', id: tool, input }
+        },
+        { actor: 'agent', verify }
+      )
+      return result.result ?? { ok: true }
+    }
+  })
+]

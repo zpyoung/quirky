@@ -12,7 +12,7 @@ import { rename, rm, writeFile } from 'node:fs/promises'
 
 const WINDOWS_RENAME_RETRY_DELAYS_MS = [50, 100, 150, 200, 250]
 
-export type PluginAtomicWriteOptions = { mode?: number }
+export type PluginAtomicWriteOptions = { mode?: number; beforeRename?: () => void }
 
 export async function writePluginFileAtomically(
   target: string,
@@ -23,7 +23,7 @@ export async function writePluginFileAtomically(
   const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`
   try {
     await writeFile(temporary, contents, { encoding: 'utf8', mode: options?.mode })
-    await renamePluginFileWithWindowsRetry(temporary, target)
+    await renamePluginFileWithWindowsRetry(temporary, target, options?.beforeRename)
   } finally {
     await rm(temporary, { force: true }).catch(() => undefined)
   }
@@ -31,10 +31,12 @@ export async function writePluginFileAtomically(
 
 export async function renamePluginFileWithWindowsRetry(
   source: string,
-  target: string
+  target: string,
+  beforeRename?: () => void
 ): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {
+      beforeRename?.()
       await rename(source, target)
       return
     } catch (error) {

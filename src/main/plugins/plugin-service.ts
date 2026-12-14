@@ -1,3 +1,4 @@
+import { PluginChatRegistry } from './plugin-chat-registry'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
 import { pluginStorageRoot } from './plugin-storage-store'
@@ -6,10 +7,7 @@ import {
   capabilityKinds,
   type PluginCapabilityKind
 } from '../../shared/plugins/plugin-capabilities'
-import {
-  getPluginActivationState,
-  type PluginConsentLists
-} from '../../shared/plugins/plugin-consent-state'
+import type { PluginConsentLists } from '../../shared/plugins/plugin-consent-state'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { createPluginExtensionRegistry } from '../../shared/plugins/plugin-extension-registry'
 import {
@@ -35,7 +33,11 @@ import { resolveLoginShellEnvironment } from '../startup/login-shell-environment
 import { PluginServiceHousekeeping } from './plugin-service-housekeeping'
 import { collectApprovedWorkerSpecs } from './plugin-worker-reconciliation'
 import type { PluginRunState } from './plugin-supervisor'
-import { isPluginApproved, snapshotPluginConsentLists } from './plugin-activation-policy'
+import {
+  pluginActivationState,
+  isPluginApproved,
+  snapshotPluginConsentLists
+} from './plugin-activation-policy'
 import { PluginContentPackRegistry } from './plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
@@ -54,6 +56,10 @@ export type { PluginLogLine } from './plugin-log-buffer'
 export type { PluginServiceOptions } from './plugin-service-options'
 
 export class PluginService {
+  readonly chat = new PluginChatRegistry(
+    () => this.approvedPlugins(),
+    (plugin) => this.workerController.ensure(plugin)
+  )
   readonly workflows: PluginWorkflows
   readonly options: PluginServiceOptions
   readonly development: PluginDevelopmentState
@@ -326,22 +332,11 @@ export class PluginService {
     return this.installed.findValid(pluginKey)
   }
 
-  activationState(plugin: ValidDiscoveredPlugin): ReturnType<typeof getPluginActivationState> {
-    // The feature flag is an authority boundary, not only a discovery hint:
-    // callers fail closed immediately even before async reconciliation ends.
-    if (this.disposed || !this.options.isPluginSystemEnabled()) {
-      return 'disabled'
-    }
-    if (this.options.getDisabledPlugins().includes(plugin.pluginKey)) {
-      return 'disabled'
-    }
-    return getPluginActivationState(
-      plugin.grantKey ?? plugin.pluginKey,
-      plugin.consentFingerprint,
-      {
-        pluginConsents: this.options.getPluginConsents(),
-        disabledPlugins: this.options.getDisabledPlugins()
-      }
+  activationState(plugin: ValidDiscoveredPlugin) {
+    return pluginActivationState(
+      !this.disposed && this.options.isPluginSystemEnabled(),
+      plugin,
+      snapshotPluginConsentLists(this.options)
     )
   }
 

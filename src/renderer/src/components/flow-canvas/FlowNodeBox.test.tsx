@@ -17,7 +17,7 @@ function renderBox(props: Partial<React.ComponentProps<typeof FlowNodeBox>> = {}
         kind="work"
         accentColor="var(--primary)"
         topLabel="CLAUDE"
-        bottomLabel="Brainstorm"
+        bottomLabel="Discovery"
         ariaLabel="work node"
         onSelect={vi.fn()}
         {...props}

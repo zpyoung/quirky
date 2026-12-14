@@ -332,7 +332,7 @@
         "prompt": "Prompt",
         "promptPlaceholder": "Instructions appended after the skill, or used alone.",
         "interactive": "Interactive",
-        "interactiveDescription": "You work directly in the session (such as Brainstorm).",
+        "interactiveDescription": "You work directly in the session (such as Discovery).",
         "cast": "Cast",
         "castDescription": "Agent, model and effort, or a rule with ordered fallbacks.",
         "continueSession": "Continue previous session",
@@ -417,7 +417,7 @@
       "starter": {
         "feature": {
           "title": "Feature",
-          "description": "Brainstorm → Spec → Implement → Simplify → Review → Draft PR"
+          "description": "Discovery → Spec → Implement → Simplify → Review → Draft PR"
         },
         "bug-fix": {
           "title": "Bug fix",

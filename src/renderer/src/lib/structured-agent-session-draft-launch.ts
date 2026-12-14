@@ -58,7 +58,7 @@ export function sendStructuredDraftFirstMessage(args: {
 
 /**
  * Creates a draft chat with no first message, for a caller that acts on the chat once it exists,
- * such as a brainstorm start. False when the chat is not an unsent draft.
+ * such as a workflow start. False when the chat is not an unsent draft.
  */
 export function releaseStructuredDraftLaunch(worktreeId: string, sessionId: string): boolean {
   if (!restoreStructuredDraftLaunch(worktreeId, sessionId)) {

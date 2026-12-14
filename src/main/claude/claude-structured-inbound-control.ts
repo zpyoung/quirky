@@ -1,16 +1,16 @@
 import type { CanUseTool, OnUserDialog, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { bridgeClaudeAsk } from '../fork-ask-question-tool/native-bridge/claude-native-ask-bridge'
 import {
-  BRAINSTORM_READ_ONLY_DENY_REASON,
-  brainstormToolDecision,
+  WORKFLOW_READ_ONLY_DENY_REASON,
+  workflowToolDecision,
   isStandaloneQuirkyConsult,
   peerToolDecision
-} from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
-import { brainstormReadOnlyGateNow } from '../native-chat/brainstorm/brainstorm-read-only-gate'
+} from '../../shared/plugins/workflow-read-only-policy'
+import { workflowReadOnlyGateNow } from '../native-chat/workflows/workflow-read-only-gate'
 import {
-  brainstormInputFromClaudeTool,
+  workflowInputFromClaudeTool,
   peerInputFromClaudeTool
-} from '../native-chat/brainstorm/brainstorm-tool-mapping'
+} from '../native-chat/workflows/workflow-tool-mapping'
 import {
   CONSULT_PEER_QUESTION_REPLY,
   CONSULT_PEER_READ_ONLY_REASON,
@@ -44,15 +44,17 @@ function denySafeResult(toolUseId: string | undefined): PermissionResult {
 }
 
 /**
- * While the chat's brainstorm is read-only the gate decides first: it refuses an edit outside the
- * scratch folder, lets `quirky brainstorm` and plain reads through, and leaves the rest to `inner`.
- * A chat with no read-only brainstorm reaches `inner` in the same tick, as if ungated.
+ * While the chat's workflow is read-only the gate decides first: it refuses an edit outside the
+ * scratch folder, lets `quirky plugin chat` and plain reads through, and leaves the rest to `inner`.
+ * A chat with no read-only workflow reaches `inner` in the same tick, as if ungated.
  */
-function gateBrainstormReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
+function gateWorkflowReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
   // read at acquisition so the first permission request finds the answer cached
-  void brainstormReadOnlyGateNow(sessionId)
+  void Promise.resolve(workflowReadOnlyGateNow(sessionId)).catch(() => {
+    // A request retries a failed prefetch before it can reach the permission handler.
+  })
   return (toolName, input, options) => {
-    const pending = brainstormReadOnlyGateNow(sessionId)
+    const pending = workflowReadOnlyGateNow(sessionId)
     if (pending === null) {
       return inner(toolName, input, options)
     }
@@ -60,16 +62,16 @@ function gateBrainstormReadOnly(sessionId: string, inner: CanUseTool): CanUseToo
       if (!gate) {
         return inner(toolName, input, options)
       }
-      const verdict = brainstormToolDecision(brainstormInputFromClaudeTool(gate, toolName, input))
+      const verdict = workflowToolDecision(workflowInputFromClaudeTool(gate, toolName, input))
       if (verdict === 'deny') {
-        createStructuredAgentSessionLogger().warn('a read-only brainstorm refused a tool call', {
-          scope: 'brainstorm-gate',
+        createStructuredAgentSessionLogger().warn('a read-only workflow refused a tool call', {
+          scope: 'workflow-gate',
           sessionId,
           toolName
         })
         return {
           behavior: 'deny',
-          message: BRAINSTORM_READ_ONLY_DENY_REASON,
+          message: WORKFLOW_READ_ONLY_DENY_REASON,
           toolUseID: options.toolUseID
         } satisfies PermissionResult
       }
@@ -234,7 +236,7 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
       deps.sessionId,
       gatePeerReadOnly(
         deps.sessionId,
-        gateBrainstormReadOnly(
+        gateWorkflowReadOnly(
           deps.sessionId,
           approveLeadConsult(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool))
         )

@@ -1,8 +1,21 @@
-export async function preparePlugin(plugin, commands, events = []) {
+export async function preparePlugin(plugin, commands, events = [], workflows = []) {
+  const transitions = new Map()
   const handlers = new Map()
   const listeners = new Map()
   let open = true
   await plugin.prepare({
+    workflow(id, handler) {
+      if (
+        !open ||
+        !workflows.includes(id) ||
+        transitions.has(id) ||
+        commands.includes(id) ||
+        typeof handler !== 'function'
+      ) {
+        throw new Error('Invalid workflow registration')
+      }
+      transitions.set(id, handler)
+    },
     on(name, handler) {
       if (!open || !events.includes(name) || listeners.has(name) || typeof handler !== 'function') {
         throw new Error('Invalid event registration')
@@ -17,6 +30,9 @@ export async function preparePlugin(plugin, commands, events = []) {
     }
   })
   open = false
+  if (transitions.size !== workflows.length) {
+    throw new Error('Missing workflow handler')
+  }
   if (handlers.size !== commands.length) {
     throw new Error('Missing command handler')
   }
@@ -29,6 +45,13 @@ export async function preparePlugin(plugin, commands, events = []) {
       throw new Error(`Unknown command ${id}`)
     }
     return handler(context, input)
+  }
+  invoke.transition = async (id, input) => {
+    const handler = transitions.get(id)
+    if (!handler) {
+      throw new Error('Unknown workflow')
+    }
+    return handler(structuredClone(input))
   }
   invoke.emit = async (event, context, payload) => {
     const listener = listeners.get(event)

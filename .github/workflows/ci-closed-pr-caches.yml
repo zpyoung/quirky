@@ -37,6 +37,7 @@ jobs:
               ['macos-packaged-startup', 'macos-packaged-startup.yml'],
               ['plugin-pilots', 'plugin-pilots.yml'],
               ['plugin-kit', 'plugin-kit.yml'],
+              ['workflow-release', 'chat-workflow-proof.yml'],
               ['preflight-comparison', 'preflight-benchmark.yml'],
               ['zcode-transcript-contract', 'zcode-transcript-contract.yml'],
               ['docs-pr', 'docs.yml'],

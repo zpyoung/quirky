@@ -122,3 +122,42 @@ It receives IDs and statuses only.
 5. Use a plugin-specific offline converter on a copy for destructive schema changes.
    Quirky refuses incompatible hot rollback. Restore the full backup with its original
    binary to recover. Start with `QUIRKY_PLUGIN_RECOVERY=1` if activation is unsafe.
+
+## Chat workflows v1
+
+See [check-in](../../examples/plugins/check-in/src/worker.ts) for a standalone API 2 project and
+[the type declarations](../../src/packages/plugin-sdk/chat.d.ts) for inputs, views and effects.
+Declare `commands: 1` and `"chat.workflows": 1` in `requires`, request `chat:context`,
+`chat:render` and `chat:effects`, then register each private handler exactly once with
+`registry.workflow` during preparation. A handler gets a frozen input and returns JSON.
+Never perform I/O in a transition. A trusted worker runs with the user's OS privileges.
+
+The host publishes approved routes through `plugins.workflowCatalog` and invalidates
+them through `plugins.workflowChanges`. Remote clients must negotiate
+`plugins.chat.workflows.v1`. A duplicate slash command disables both claims.
+The composer starts a workflow on the session's own host, workspace and project.
+A paired phone can answer cards using the owner transport, including explicit confirmations.
+This gives no permission to approve a plugin, change its grants or answer through a panel.
+
+Each transition returns version 1, the complete next state, a view, a policy, instructions
+and up to six effects. Controls have stable IDs unique within a view. Set `layout` to
+`columns`, `stack` or `compact`. Pair an HTML artifact's optional `pointField` with a text
+field in the same block to receive a picked percentage pair such as `25,80`. Static inline
+HTML and interactive artifact previews run in the host's sealed frames. The host persists
+drafts separately. Owner actions include the values keyed by field ID.
+
+The agent can enumerate its tools with `quirky plugin chat list`. Invoke a declared tool
+with `quirky plugin chat TOOL --file PATH` from the owning provider session, using a file
+in `$QUIRKY_CHAT_SCRATCH_DIR`. Omit the file for input kind `none`. A tool can store
+artifacts and update the view. It cannot answer a card or launch work. A completed turn
+without an open step can request one reminder. An owner resume can request a restart.
+For hand-off, display the Markdown artifact, request an `authorize` confirmation, then
+request a separate `launch` confirmation. A launch identifies the approved artifact by ID.
+Only Git workspaces support a new worktree.
+
+Keep a pending step ID and schema stable across compatible builds. The host preserves
+its fields, draft and instruction snapshot and validates the response against those
+controls. The replacement worker must understand the pending state. Use a new schema
+version for incompatible data. The host suspends access until a compatible version
+returns or the owner exits. Retries of the same operation keep the same operation ID
+even across generations. An uncertain worktree launch requires reconciliation.

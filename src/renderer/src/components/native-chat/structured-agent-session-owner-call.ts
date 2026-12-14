@@ -13,7 +13,7 @@ export type StructuredAgentSessionOwnerCallOutcome<T> =
  * One owner call to a method whose host answers with its value directly, not with the
  * `AgentSessionMutationResult` envelope `agentSession.send` and its kin use. The call is fenced and
  * idempotent like any structured-session write, and its reply is kept even when the call itself
- * moved the fence, as a brainstorm start does when it changes the chat's permission mode.
+ * moved the fence, as a workflow start does when it changes the chat's permission mode.
  */
 export async function callStructuredAgentSessionOwnerMethod<T>(input: {
   target: RuntimeClientTarget

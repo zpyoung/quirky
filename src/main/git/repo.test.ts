@@ -718,21 +718,21 @@ describe('searchBaseRefs (widened glob)', () => {
   it('finds a remote branch when the query is the local branch name with slashes', async () => {
     const sha = getHeadSha(tmpDir)
     git(tmpDir, ['remote', 'add', 'origin', 'https://example.invalid/repo.git'])
-    createRemoteRef(tmpDir, 'origin/plan/unified-brainstorm-plan-docs', sha)
+    createRemoteRef(tmpDir, 'origin/plan/unified-discovery-plan-docs', sha)
 
-    const results = await searchBaseRefs(tmpDir, 'plan/unified-brainstorm-plan-docs')
+    const results = await searchBaseRefs(tmpDir, 'plan/unified-discovery-plan-docs')
 
-    expect(results).toContain('origin/plan/unified-brainstorm-plan-docs')
+    expect(results).toContain('origin/plan/unified-discovery-plan-docs')
   })
 
   it('finds a remote branch by local branch name when the remote name has slashes', async () => {
     const sha = getHeadSha(tmpDir)
     git(tmpDir, ['remote', 'add', 'foo/bar', 'https://example.invalid/repo.git'])
-    createRemoteRef(tmpDir, 'foo/bar/plan/unified-brainstorm-plan-docs', sha)
+    createRemoteRef(tmpDir, 'foo/bar/plan/unified-discovery-plan-docs', sha)
 
-    const results = await searchBaseRefs(tmpDir, 'plan/unified-brainstorm-plan-docs')
+    const results = await searchBaseRefs(tmpDir, 'plan/unified-discovery-plan-docs')
 
-    expect(results).toContain('foo/bar/plan/unified-brainstorm-plan-docs')
+    expect(results).toContain('foo/bar/plan/unified-discovery-plan-docs')
   })
 
   it('does not match slash queries inside unrelated nested branch paths', async () => {
@@ -790,11 +790,11 @@ describe('searchBaseRefs (widened glob)', () => {
   })
 
   it('finds a local slashed branch when the query repeats the full branch name', async () => {
-    git(tmpDir, ['branch', 'plan/unified-brainstorm-plan-docs'])
+    git(tmpDir, ['branch', 'plan/unified-discovery-plan-docs'])
 
-    const results = await searchBaseRefs(tmpDir, 'plan/unified-brainstorm-plan-docs')
+    const results = await searchBaseRefs(tmpDir, 'plan/unified-discovery-plan-docs')
 
-    expect(results).toContain('refs/heads/plan/unified-brainstorm-plan-docs')
+    expect(results).toContain('refs/heads/plan/unified-discovery-plan-docs')
   })
 })
 

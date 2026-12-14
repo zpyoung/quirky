@@ -1,0 +1,16 @@
+{
+  "name": "quirky-brainstorm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "quirky plugin pack",
+    "dev": "quirky plugin dev",
+    "test": "node --test test.mjs brainstorm-steps.test.ts"
+  },
+  "devDependencies": {
+    "@quirky/plugin-sdk": "file:./sdk",
+    "esbuild": "0.28.2",
+    "zod": "4.6.7"
+  }
+}

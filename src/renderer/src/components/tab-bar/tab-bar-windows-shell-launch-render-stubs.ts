@@ -106,7 +106,7 @@ export function stubQuickLaunchButton(): Record<string, unknown> {
     ProjectedAgentMenuItems: function ProjectedAgentMenuItems() {
       return null
     },
-    NewBrainstormMenuItems: () => null,
+    NewWorkflowMenuItems: () => null,
     useTabAgentMenuLaunch: () => () => undefined
   }
 }

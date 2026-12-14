@@ -1,8 +1,12 @@
+import { WorkflowPreferencesParams } from '../../../../shared/rpc-contract/agent-session-workflow-params'
+import { workflowPreferences } from '../../../native-chat/workflows/chat-host'
+import { verifyWorkflowOwner } from './structured-agent-session-workflow'
 import {
   pluginClientApi,
   protocolForHost,
   peerCatalog
 } from '../../../plugins/plugin-client-protocol'
+import { installChatRegistry } from '../../../plugins/plugin-chat-registry'
 import { managePlugin } from '../../../plugins/plugin-management'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-bridge'
@@ -49,6 +53,7 @@ export function setPluginServiceForRpc(
     applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
   }
 ): void {
+  installChatRegistry(service?.chat)
   pluginServiceForRpc = service
   pluginConsentForRpc = writes?.applyConsent ?? null
   pluginEnablementForRpc = writes?.applyEnablement ?? null
@@ -164,6 +169,65 @@ export const PLUGIN_METHODS = [
         params.version,
         params.input
       )
+    }
+  }),
+  defineStreamingMethod({
+    name: 'plugins.workflowChanges',
+    permission: 'workspace',
+    params: null,
+    handler: async (_, ctx, emit) => {
+      verifyWorkflowOwner(ctx)
+      const service = requirePluginService()
+      await service.whenReady()
+      if (!ctx.signal || ctx.signal.aborted) {
+        return
+      }
+      const signal = ctx.signal
+      await new Promise<void>((resolve) => {
+        const stop = service.onChanged(() => emit({ type: 'changed' }))
+        signal.addEventListener(
+          'abort',
+          () => {
+            stop()
+            resolve()
+          },
+          { once: true }
+        )
+        emit({ type: 'ready' })
+      })
+    }
+  }),
+  defineMethod({
+    name: 'plugins.workflowCatalog',
+    permission: 'workspace',
+    params: null,
+    handler: async (_, ctx) => {
+      verifyWorkflowOwner(ctx)
+      const service = requirePluginService()
+      await service.whenReady()
+      return service.chat.list()
+    }
+  }),
+  defineMethod({
+    name: 'plugins.workflowPreferences',
+    permission: 'workspace',
+    params: WorkflowPreferencesParams,
+    handler: async (params, ctx) => {
+      verifyWorkflowOwner(ctx)
+      const { pluginKey, workflowId, generation, values } = params
+      const binding = requirePluginService().chat.settings(pluginKey, workflowId)
+      if (binding.route.generation !== generation) {
+        throw new Error('stale_generation')
+      }
+      if (values) {
+        for (const [id, value] of Object.entries(values)) {
+          const pref = binding.route.workflow.preferences?.find((p) => p.id === id)
+          if (!pref || value.length > pref.maxLength) {
+            throw new Error('Invalid preference')
+          }
+        }
+      }
+      return workflowPreferences(pluginKey, workflowId, binding.source, values)
     }
   }),
   defineMethod({

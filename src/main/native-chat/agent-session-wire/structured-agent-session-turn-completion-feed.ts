@@ -30,7 +30,7 @@ import type { StructuredAgentSessionLatestRequest } from '../../../shared/struct
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-feed'
 
-/** Every approval, question and brainstorm step a session has waiting on the user, as its journal holds them. */
+/** Every approval, question and workflow step a session has waiting on the user, as its journal holds them. */
 export type StructuredPromptSnapshot = {
   scope: AgentSessionExecutionLocation
   sessionId: string

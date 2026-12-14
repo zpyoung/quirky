@@ -18,7 +18,7 @@ import type { WorkstreamsBridge } from '../../../../../shared/fork-workstreams/w
 
 const mocks = vi.hoisted(() => {
   const discoverSkills = vi.fn(async () => ({
-    skills: [{ name: 'systematic-debugging' }, { name: 'brainstorming' }]
+    skills: [{ name: 'systematic-debugging' }, { name: 'planning' }]
   }))
   const hoisted: {
     bridge: Partial<WorkstreamsBridge> | null
@@ -211,8 +211,8 @@ describe('PipelinesSettingsSection', () => {
   it.each([
     {
       host: 'lists plugin-qualified names from the pipeline host',
-      stageSkills: async () => ({ skills: ['quirk:brainstorming'] }),
-      expected: 'quirk:brainstorming'
+      stageSkills: async () => ({ skills: ['quirk:planning'] }),
+      expected: 'quirk:planning'
     },
     {
       host: 'falls back to skill discovery on a host without pipeline.stageSkills',

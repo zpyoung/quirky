@@ -393,32 +393,30 @@ describe('projectChatTurns', () => {
     expect(turn?.blocks[0]?.type === 'prose' && turn.blocks[0].text).toBe('parent text')
   })
 
-  it('draws one block per brainstorm step, at its newest revision where it first appeared', () => {
+  it('draws one block per workflow step, at its newest revision where it first appeared', () => {
     const step = {
-      kind: 'brainstorm-step' as const,
-      brainstormId: '11111111-1111-4111-8111-111111111111',
-      stepId: '0001',
-      step: {
-        v: 1 as const,
-        kind: 'done' as const,
-        stage: 'hand-off' as const,
-        title: 'Done',
-        message_md: 'ok'
-      },
-      state: 'open' as const
+      kind: 'plugin-workflow' as const,
+      sessionId: 's1',
+      instanceId: 'i1',
+      pluginKey: 'lab.check-in',
+      workflowId: 'pulse',
+      provider: 'codex',
+      version: 1 as const,
+      revision: 1,
+      payload: null
     }
     const turns = projectChatTurns(
       [
         user('u1'),
         row('step-1', step),
         reply('a1', 'Posted a step.'),
-        row('step-1', { ...step, state: 'answered' }, { revision: 2 })
+        row('step-1', { ...step, revision: 2 }, { revision: 2 })
       ],
       options
     )
-    expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['brainstorm-step', 'prose'])
+    expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['plugin-workflow', 'prose'])
     const first = turns[0]?.blocks[0]
-    expect(first?.type === 'brainstorm-step' ? first.item.body.state : null).toBe('answered')
+    expect(first?.type === 'plugin-workflow' ? first.item.body.revision : null).toBe(2)
   })
 })
 

@@ -437,7 +437,7 @@ describe('PipelineMonitor', () => {
 
     // 2. Interactive stage pauses timers
     const hInt = createMonitorHarness({
-      stage: makeStage({ id: 'brainstorm', name: 'Brainstorm', interactive: true })
+      stage: makeStage({ id: 'discovery', name: 'Discovery', interactive: true })
     })
     await hInt.monitor.tick()
     await hInt.advance(65 * MINUTE)

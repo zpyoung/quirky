@@ -187,7 +187,7 @@ describe('avatar input boundary', () => {
       'agentSession.sleepWorkspace',
       'agentSession.ensure',
       'agentSession.create',
-      'agentSession.brainstorm.submit',
+      'agentSession.workflow.act',
       'agentSession.view.open'
     ]) {
       expect(named.has(method)).toBe(true)

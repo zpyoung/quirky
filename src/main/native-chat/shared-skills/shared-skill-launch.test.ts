@@ -149,8 +149,8 @@ describe('preparing a chat engine start for shared skills', () => {
     const h = await harness()
     const quirkyRoot = join(h.home, 'app', 'skills')
     const visuals = await skill(quirkyRoot, 'quirky-chat-visuals')
-    const brainstorm = await skill(quirkyRoot, 'quirky-brainstorm')
-    h.unshared.push(join(brainstorm, 'SKILL.md'))
+    const discovery = await skill(quirkyRoot, 'quirky-discovery')
+    h.unshared.push(join(discovery, 'SKILL.md'))
 
     const launch = await h.prepare({ quirkySkillsRoot: quirkyRoot })
 
@@ -171,8 +171,8 @@ describe('preparing a chat engine start for shared skills', () => {
     const h = await harness('claude')
     const quirkyRoot = join(h.home, 'app', 'skills')
     await skill(quirkyRoot, 'quirky-chat-visuals')
-    const brainstorm = await skill(quirkyRoot, 'quirky-brainstorm')
-    h.unshared.push(join(brainstorm, 'SKILL.md'))
+    const discovery = await skill(quirkyRoot, 'quirky-discovery')
+    h.unshared.push(join(discovery, 'SKILL.md'))
     const notADirectory = join(h.state, 'a-file')
     await writeFile(notADirectory, 'x')
     vi.spyOn(console, 'warn').mockImplementation(() => {})

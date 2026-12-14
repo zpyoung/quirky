@@ -358,6 +358,7 @@ const SHARED_PACKAGE_PREFIXES = [
   'resources/build/',
   'resources/onboarding/',
   'resources/plugins/',
+  'plugins/',
   'resources/skills/',
   ...NATIVE_RUNTIME_PREFIXES
 ]

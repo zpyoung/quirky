@@ -4,8 +4,8 @@
 import {
   isStandaloneQuirkyConsult,
   peerToolDecision
-} from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
-import { peerInputFromAcpToolCall } from '../native-chat/brainstorm/brainstorm-tool-mapping'
+} from '../../shared/plugins/workflow-read-only-policy'
+import { peerInputFromAcpToolCall } from '../native-chat/workflows/workflow-tool-mapping'
 import { CONSULT_PEER_QUESTION_REPLY } from '../native-chat/consult-peer-session-gate'
 import type { AcpDialect } from './acp-dialects/acp-dialect'
 import type {

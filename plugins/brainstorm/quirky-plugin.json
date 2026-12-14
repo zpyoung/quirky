@@ -1,0 +1,98 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "id": "quirky-brainstorm",
+  "publisher": "zpyoung",
+  "version": "1.0.0",
+  "name": "Brainstorm",
+  "main": "worker.mjs",
+  "engines": {
+    "quirky": ">=__FIRST_V2_HOST__"
+  },
+  "requires": {
+    "commands": 1,
+    "chat.workflows": 1
+  },
+  "capabilities": [
+    {
+      "kind": "chat:context"
+    },
+    {
+      "kind": "chat:render"
+    },
+    {
+      "kind": "chat:effects"
+    }
+  ],
+  "contributes": {
+    "chatWorkflows": [
+      {
+        "id": "brainstorm",
+        "title": "New brainstorm",
+        "slashCommand": "brainstorm",
+        "handler": "brainstorm.transition",
+        "schemaVersion": 1,
+        "surfaces": ["composer", "transcript", "sidePanel"],
+        "skills": ["quirk:subagent-driven-development", "quirk:executing-plans"],
+        "tools": [
+          {
+            "id": "step",
+            "input": "json",
+            "description": "Post a review card"
+          },
+          {
+            "id": "status",
+            "input": "json",
+            "description": "Set progress or record research"
+          },
+          {
+            "id": "reply",
+            "input": "json",
+            "description": "Reply to a thread"
+          },
+          {
+            "id": "inventory",
+            "input": "json",
+            "description": "Register preview screens, states and pin targets"
+          },
+          {
+            "id": "mock",
+            "input": "html",
+            "description": "Register the next interactive preview"
+          },
+          {
+            "id": "decide",
+            "input": "json",
+            "description": "Update decisions"
+          },
+          {
+            "id": "spec",
+            "input": "markdown",
+            "description": "Save a design spec"
+          }
+        ],
+        "preferences": [
+          {
+            "id": "instructions",
+            "label": "Brainstorm instructions",
+            "maxLength": 8192,
+            "translations": {
+              "es": "Instrucciones para la lluvia de ideas",
+              "fr": "Consignes de réflexion",
+              "ko": "브레인스토밍 지침",
+              "ja": "ブレインストーミングの指示",
+              "zh": "头脑风暴指令"
+            }
+          }
+        ],
+        "translations": {
+          "es": "Nueva lluvia de ideas",
+          "fr": "Nouvelle séance de réflexion",
+          "ko": "새 브레인스토밍",
+          "ja": "新しいブレインストーミング",
+          "zh": "新建头脑风暴"
+        }
+      }
+    ]
+  }
+}

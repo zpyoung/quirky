@@ -57,11 +57,10 @@ import {
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
 import {
-  BRAINSTORM_CALLER_KEY,
-  createHostBrainstorms,
-  subscribeBrainstormTurnSettlements
-} from '../brainstorm/brainstorm-host-wiring'
-import type { BrainstormAgentLaunch } from '../brainstorm/brainstorm-host-types'
+  WORKFLOW_CALLER_KEY,
+  createHostWorkflows,
+  subscribeWorkflowTurnSettlements
+} from '../workflows/chat-host'
 import {
   UNAVAILABLE_CONSULT_SERVICE,
   type ConsultService
@@ -72,7 +71,7 @@ import {
   type ConsultSessionLifecycle
 } from '../consult/consult-session-lifecycle-hooks'
 import type { StructuredAgentSessionStatusSubscriber } from './structured-agent-session-status-feed-deps'
-import { installBrainstormReadOnlyGateSource } from '../brainstorm/brainstorm-read-only-gate'
+import { installWorkflowReadOnlyGateSource } from '../workflows/workflow-read-only-gate'
 import { installConsultPeerSource } from '../consult-peer-session-gate'
 import {
   createStructuredAgentSessionOperationId,
@@ -95,32 +94,26 @@ export class StructuredAgentSessionHost {
   private readonly turnObserver = createHostTurnObserver(() => this.deps)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
   private readonly visuals = createHostVisuals(() => this.deps)
-  /** The brainstorms attached to chats here; see `brainstorm-host-model`. */
-  readonly brainstorms = createHostBrainstorms({
+  readonly workflows = createHostWorkflows({
     deps: () => this.deps,
     turnHost: this,
     journal: async (sessionId) => (await this.lifetime.conversation(sessionId)).journal,
-    heldJournal: (sessionId) => this.sessions.get(sessionId)?.journal,
-    setPermissionMode: (sessionId, mode) => this.setBrainstormPermissionMode(sessionId, mode),
+    serialize: (sessionId, task) => this.serialize(sessionId, task),
+    setPermissionMode: (sessionId, mode) => this.setWorkflowPermissionMode(sessionId, mode),
     restartAgent: async (sessionId) => {
-      await this.restartResume.continueAfterRestart([sessionId], BRAINSTORM_CALLER_KEY)
-    },
-    agentLaunch: (request) => this.brainstormAgentLaunch(request)
+      await this.restartResume.continueAfterRestart([sessionId], WORKFLOW_CALLER_KEY)
+    }
   })
   /** The consults and debates of chats here; what `agentSession.consult.*` calls. */
   consults: ConsultService = UNAVAILABLE_CONSULT_SERVICE
   /** What a rewind and an owner's close tell consults; null until installed. */
   consultLifecycle: ConsultSessionLifecycle | null = null
-  /** Set by the brainstorm RPC methods per request: only they hold the context `agent.launch` needs. */
-  brainstormAgentLaunch: BrainstormAgentLaunch = () =>
-    Promise.reject(new Error('A brainstorm can launch an agent only from an RPC request.'))
   private readonly sessions = new StructuredAgentSessionConversations({
     deliver: (sessionId, journal) => {
       this.subscribers.publish(sessionId, journal)
       this.conversationDelivery.afterCommit(sessionId, journal)
       this.turnObserver.observe(sessionId, journal)
       this.planObserver.observe(sessionId, journal)
-      this.brainstorms.observeCommit(sessionId, journal)
     },
     deliverSettleEdge: (id, journal) => this.conversationDelivery.afterSettleEdge(id, journal),
     logger: sessionLogger.deferredStructuredAgentSessionLogger(() => this.deps.logger),
@@ -260,17 +253,16 @@ export class StructuredAgentSessionHost {
     })
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
-    installBrainstormReadOnlyGateSource((sessionId) => this.brainstorms.readOnlyGate(sessionId))
+    installWorkflowReadOnlyGateSource((sessionId) => this.workflows.readOnlyGate(sessionId))
     installConsultPeerSource((sessionId) => deps.store.getRecord(sessionId)?.peerOf)
-    subscribeBrainstormTurnSettlements(this.clientDelivery, this.brainstorms, deps.logger)
+    subscribeWorkflowTurnSettlements(this.clientDelivery, this.workflows, deps.logger)
   }
 
-  /** Puts the chat's permission mode where a brainstorm needs it. A child launched in another
-   *  mode is put to rest so the chat's next turn starts in this one. */
-  private async setBrainstormPermissionMode(sessionId: string, mode: string): Promise<void> {
+  // Send admission replaces a child in the wrong mode after checking the owner's fence.
+  private async setWorkflowPermissionMode(sessionId: string, mode: string): Promise<void> {
     const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
     const result = await this.setOption(
-      { callerKey: BRAINSTORM_CALLER_KEY },
+      { callerKey: WORKFLOW_CALLER_KEY },
       {
         envelope: {
           sessionId,
@@ -287,12 +279,6 @@ export class StructuredAgentSessionHost {
     )
     if (!result.ok) {
       throw new Error(`The chat permission mode could not be set: ${result.refusal.message}`)
-    }
-    const child = this.sessions.get(sessionId)?.child
-    if (child && child.permissionMode !== mode && !(await this.isWorking(sessionId))) {
-      await this.serialize(sessionId, () =>
-        this.lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
-      )
     }
   }
 

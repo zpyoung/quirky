@@ -308,7 +308,7 @@ describe('resolveCastFromCandidates', () => {
       cast: { primary: { kind: 'agent', agent: 'claude' }, fallbacks: [] },
       override: null,
       role: 'work',
-      stageSkill: 'brainstorming',
+      stageSkill: 'planning',
       allowPromptOnly: false,
       isRemoteMember: false,
       authorFamilies: [],
@@ -318,13 +318,13 @@ describe('resolveCastFromCandidates', () => {
         forAgent: () => ({ canLoad: false })
       }
     })
-    expect(missing).toEqual({ ok: false, kind: 'missing-skill', skill: 'brainstorming' })
+    expect(missing).toEqual({ ok: false, kind: 'missing-skill', skill: 'planning' })
 
     const promptOnly = resolveCastFromCandidates({
       cast: { primary: { kind: 'agent', agent: 'claude' }, fallbacks: [] },
       override: null,
       role: 'work',
-      stageSkill: 'brainstorming',
+      stageSkill: 'planning',
       allowPromptOnly: true,
       isRemoteMember: false,
       authorFamilies: [],
@@ -343,7 +343,7 @@ describe('resolveCastFromCandidates', () => {
       },
       override: null,
       role: 'work',
-      stageSkill: 'brainstorming',
+      stageSkill: 'planning',
       allowPromptOnly: false,
       isRemoteMember: false,
       authorFamilies: [],
