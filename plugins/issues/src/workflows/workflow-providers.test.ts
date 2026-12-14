@@ -17,6 +17,7 @@ it('recovers an interrupted Pipeline attempt by step key and polls its opaque re
   const { ports, validation } = await workflowProviders(
     h.store,
     {
+      botItems: { list: async () => [], execute: async () => null },
       jobs: { verify: async () => ({ expiresAt: h.now() + 60000 }) },
       repositoryReviews: { inspect: async () => ({ state: 'unknown' }) },
       requests: {
@@ -111,4 +112,82 @@ it('recovers an interrupted Pipeline attempt by step key and polls its opaque re
   await h.settle()
   expect(polls.at(-1)).toEqual({ resource })
   expect(h.detail(run.id).state).toBe('done')
+})
+
+it('hands an approved bug to one bot outside the transaction, then reconciles interrupted delivery', async () => {
+  const h = workflowHarness({ bind: false })
+  installExchange(h.store.connection())
+  const lease = { jobId: 'workflow', token: 'lease' }
+  const item = { botId: 'scout', itemId: 'item-1', number: 1, attempt: 1, delivered: false }
+  let sent = false
+  let done = false
+  let key = ''
+  let launches = 0
+  const { ports, validation } = await workflowProviders(
+    h.store,
+    {
+      jobs: { verify: async () => ({ expiresAt: h.now() + 60000 }) },
+      repositoryReviews: { inspect: async () => ({ state: 'unknown' }) },
+      requests: {
+        verify: async () => false,
+        send: async () => ({ available: false, reason: 'not_enabled' })
+      },
+      botItems: {
+        list: async () => [{ id: 'scout', name: 'Scout' }],
+        async execute(input) {
+          expect(h.store.connection().isTransaction).toBe(false)
+          expect(input.projectKey).toBe(QUIRKY_KEY)
+          expect(input.lease).toEqual(lease)
+          switch (input.action) {
+            case 'find':
+              if (!sent) {
+                key = input.key
+                return null
+              }
+              expect(input.key).toBe(key)
+              break
+            case 'send':
+              launches++
+              expect(input.key).toBe(key)
+              expect(input.text).toContain('Login failed')
+              expect(input.lineage.stepId).toBe('handoff')
+              sent = true
+              throw new Error('lost acknowledgement')
+            case 'resume':
+              expect(input.itemId).toBe(item.itemId)
+              item.delivered = true
+              break
+            case 'status':
+              expect(input.itemId).toBe(item.itemId)
+          }
+          return { ...item, status: done ? 'done' : 'working' }
+        }
+      }
+    },
+    QUIRKY_KEY,
+    fixtureCatalog(),
+    lease
+  )
+  h.engine.bindPorts(ports)
+  h.engine.setValidationContext(() => validation)
+  h.saveWorkflow(
+    hotBugs({
+      start: 'handoff',
+      steps: { handoff: { type: 'action', action: 'hand_to_bot', bot: 'scout', done: 'end' } }
+    })
+  )
+  await h.fileIssue('Login failed', { priority: 'urgent' })
+  await h.settle()
+  const run = h.onlyRun()
+  expect(launches).toBe(0)
+  await h.approve(run.id)
+  expect(h.detail(run.id).steps[0].state).toBe('reconciling')
+  await h.engine.tick()
+  expect(h.detail(run.id).state).toBe('active')
+  expect(item.delivered).toBe(true)
+  done = true
+  h.engine.noteWorkChanged()
+  await h.settle()
+  expect(h.detail(run.id).state).toBe('done')
+  expect(launches).toBe(1)
 })
