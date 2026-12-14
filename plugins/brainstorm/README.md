@@ -2,6 +2,10 @@
 
 Breaking upgrade for API 2. Finish or export any important native work before updating. Native sessions cannot resume. The plugin leaves old files alone and starts with empty preferences. After approval in Settings → Plugins, use New brainstorm or type `/brainstorm <idea>`. Set standing instructions in Chat settings.
 
+## Version 1.1
+
+New batches put choices first and free text last. Options appear in two columns on desktop and phone. Use **Send answers** to submit the batch. A card already open during an update keeps its order, draft, and **Continue** action. The provider receives the revised instructions on the next turn after that answer.
+
 ## Building
 
 Use Node 24 and the CLI from the same Quirky release. Extract the published SDK package into sdk/ with its package.json at the top level. Use `npm ci --ignore-scripts`, `npm test` and `quirky plugin pack --json`. The directory printed in the result is the release root. Only the official distribution or a trusted Git source from the publisher may install this identity.
