@@ -7,6 +7,7 @@ import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run
 import { BotDatabase } from './bot-database'
 import { BotLaunchNotStartedError, type BotReceiptLookup } from './bot-delivery-attempt'
 import type { BotMercuryPort } from './bot-mercury-admission'
+import type { MercuryProfileBlock } from '../../shared/mercury-profiles'
 import { BotRuntime, type BotRuntimeDeps } from './bot-runtime'
 import { BotStore } from './bot-store'
 
@@ -40,6 +41,11 @@ let clock: number
 let launched: string[]
 let launchFails: boolean
 let receipts: BotReceiptLookup['state']
+let launches: { sessionId: string; operationId: string | null }[]
+let sent: { sessionId: string; operationId: string | null }[]
+/** A Mercury owner's own record of the prompts it admitted, or null for a Claude host. `silent`
+ *  owners can't be asked; `record` owners answer from what they admitted. */
+let owner: { admitted: Set<string>; answer: 'silent' | 'record' } | null
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'quirky-bot-workflow-delivery-'))
@@ -50,6 +56,9 @@ beforeEach(async () => {
   launched = []
   launchFails = false
   receipts = 'accepted'
+  launches = []
+  sent = []
+  owner = null
 })
 
 afterEach(async () => {
@@ -69,22 +78,38 @@ function startRuntime(extra: Partial<BotRuntimeDeps> = {}): BotRuntime {
         folderPath: home
       }),
       mintSessionId: () => `session-${++session}`,
-      launch: async ({ sessionId }) => {
+      launch: async ({ sessionId, operationId }) => {
         if (launchFails) {
           throw new BotLaunchNotStartedError(new Error('the host refused the launch'))
         }
         launched.push(sessionId)
+        launches.push({ sessionId, operationId: operationId ?? null })
         return { tabId: null }
       },
-      send: async () => true,
+      send: async (sessionId, _text, _beforeRun, operationId) => {
+        sent.push({ sessionId, operationId: operationId ?? null })
+        if (operationId !== undefined) {
+          owner?.admitted.add(operationId)
+        }
+        return true
+      },
       close: async () => {},
       retireIdle: async () => {},
       lastReply: async () => null,
       sessionExists: async (sessionId) => launched.includes(sessionId),
-      receipt: async (_sessionId, clientMessageId) =>
-        receipts === 'accepted'
-          ? { state: 'accepted', receipt: { kind: 'host', clientMessageId } }
-          : { state: receipts }
+      receipt: async (_sessionId, clientMessageId) => {
+        const state =
+          owner === null
+            ? receipts
+            : clientMessageId !== null && owner.admitted.has(clientMessageId)
+              ? 'accepted'
+              : owner.answer === 'silent'
+                ? 'unknown'
+                : 'absent'
+        return state === 'accepted'
+          ? { state, receipt: { kind: 'host', clientMessageId } }
+          : { state }
+      }
     },
     avatar: {
       logUpdate: () => {},
@@ -189,5 +214,122 @@ describe('workflow items on the durable delivery drain', () => {
     expect(delivery(itemId)).toMatchObject({ state: 'delivered', sessionId: 'session-1' })
     expect(wakes()).toBe(1)
     expect(after.deliveries.list(bot.id, ['unknown', 'ready', 'retry'])).toEqual([])
+  })
+})
+
+describe('a Mercury workflow item whose first prompt is unproven', () => {
+  let blocked: MercuryProfileBlock | null
+
+  beforeEach(() => {
+    blocked = null
+  })
+
+  /** A Mercury bot's runtime whose budget always holds; admission alone can refuse. */
+  function mercuryRuntime(): BotRuntime {
+    return startRuntime({
+      mercury: {
+        engine: () => 'mercury',
+        blocked: () => blocked,
+        unattendedReady: () => true,
+        refused: () => {}
+      },
+      deliveryBudget: { reserve: () => ({ ok: true }), commit: () => {}, release: () => {} }
+    })
+  }
+
+  /** Launched by the drain, then the owner couldn't say whether it admitted the first prompt. */
+  async function launchedUnproven(): Promise<{ itemId: string; firstPrompt: string }> {
+    owner = { admitted: new Set(), answer: 'silent' }
+    const runtime = mercuryRuntime()
+    const { item, delivered } = await runtime.openItemForWorkflow(request)
+    expect(delivered).toBe(false)
+    await runtime.flushSome(bot.id, 5)
+    expect(launched).toEqual(['session-1'])
+    expect(delivery(item.id)?.state).toBe('sending')
+    expect(wakes()).toBe(0)
+    expect(runtime.deliveries.list(bot.id, ['unknown'])).toHaveLength(1)
+    const firstPrompt = launches[0]?.operationId ?? ''
+    expect(firstPrompt).not.toBe('')
+    return { itemId: item.id, firstPrompt }
+  }
+
+  /** The owner now answers that it never admitted the first prompt, so the row may go again. */
+  async function provenUnsent(): Promise<BotRuntime> {
+    if (owner) {
+      owner.answer = 'record'
+    }
+    const runtime = mercuryRuntime()
+    await runtime.drain.recover()
+    expect(runtime.deliveries.list(bot.id, ['retry'])).toHaveLength(1)
+    clock += 24 * 60 * 60_000
+    return runtime
+  }
+
+  it('stays held across restarts while the receipt is missing, then counts once when it arrives', async () => {
+    const { itemId, firstPrompt } = await launchedUnproven()
+
+    const restarted = mercuryRuntime()
+    await restarted.drain.recover()
+    await restarted.flushSome(bot.id, 5)
+    expect(delivery(itemId)?.state).toBe('sending')
+    expect(restarted.deliveries.list(bot.id, ['unknown'])).toHaveLength(1)
+    expect(wakes()).toBe(0)
+
+    owner?.admitted.add(firstPrompt)
+    const later = mercuryRuntime()
+    await later.drain.recover()
+    await later.flushSome(bot.id, 5)
+
+    expect(delivery(itemId)).toMatchObject({ state: 'delivered', sessionId: 'session-1' })
+    expect(wakes()).toBe(1)
+    expect(launched).toEqual(['session-1'])
+    expect(sent).toEqual([])
+  })
+
+  it('sends the first prompt again into the same chat under its own identity once it is proven unsent', async () => {
+    const { itemId, firstPrompt } = await launchedUnproven()
+    const runtime = await provenUnsent()
+
+    await runtime.flushSome(bot.id, 5)
+    await runtime.flushSome(bot.id, 5)
+
+    expect(launched).toEqual(['session-1'])
+    expect(sent).toEqual([{ sessionId: 'session-1', operationId: firstPrompt }])
+    expect(delivery(itemId)).toMatchObject({ state: 'delivered', sessionId: 'session-1' })
+    expect(wakes()).toBe(1)
+  })
+
+  it('holds the item when its chat no longer matches the session the first prompt went to', async () => {
+    const { itemId } = await launchedUnproven()
+    const runtime = await provenUnsent()
+    const chatId = delivery(itemId)?.chatId ?? ''
+    launched.push('session-x')
+    store.workflow.setDelivery(itemId, { state: 'sending', sessionId: 'session-x', chatId })
+
+    await runtime.flushSome(bot.id, 5)
+
+    expect(sent).toEqual([])
+    expect(launched).toEqual(['session-1', 'session-x'])
+    expect(delivery(itemId)?.state).toBe('sending')
+    expect(runtime.deliveries.list(bot.id).map((row) => row.reason)).toEqual([
+      'refused:workflow-launch-unproven'
+    ])
+    expect(wakes()).toBe(0)
+  })
+
+  it('sends nothing again for a profile whose key was revoked, even once the prompt is proven unsent', async () => {
+    const { itemId } = await launchedUnproven()
+    blocked = 'credential-rejected'
+    const runtime = await provenUnsent()
+
+    await runtime.flushSome(bot.id, 5)
+
+    expect(sent).toEqual([])
+    expect(launched).toEqual(['session-1'])
+    expect(delivery(itemId)?.state).toBe('sending')
+    expect(runtime.deliveries.list(bot.id).map((row) => row.reason)).toEqual([
+      'refused:credential-rejected'
+    ])
+    expect(wakes()).toBe(0)
   })
 })

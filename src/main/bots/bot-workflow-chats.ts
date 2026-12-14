@@ -1,14 +1,20 @@
 import {
   BOT_OPEN_ITEM_STATUSES,
+  type BotChat,
   type BotDefinition,
   type BotItem
 } from '../../shared/bots/bot-types'
 import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotChats, errorText } from './bot-chats'
-import type { BotDeliverOutcome, BotDeliveryAttempt } from './bot-delivery-attempt'
+import {
+  BotLaunchNotStartedError,
+  type BotDeliverOutcome,
+  type BotDeliveryAttempt
+} from './bot-delivery-attempt'
+import { newBotChatSeed } from './bot-chat-seed'
 import type { BotDeliveryRow } from './bot-delivery-rows'
-import { botChatAgent } from './bot-mercury-admission'
+import { botChatAgent, botDispatchOrigin } from './bot-mercury-admission'
 import type { BotTrigger } from './bot-trigger-queue'
 
 const ALREADY_DELIVERED = 'workflow-delivered'
@@ -137,9 +143,8 @@ export class BotWorkflowChats extends BotChats {
     if (delivery.state === 'sending' && delivery.sessionId !== null && delivery.chatId !== null) {
       const ids = { sessionId: delivery.sessionId, chatId: delivery.chatId }
       if (await this.sessionExists(ids.sessionId)) {
-        if (metered) {
-          // a Mercury chat's record proves its launch, not that its first prompt was admitted
-          return { kind: 'refused', reason: 'workflow-launch-unproven' }
+        if (metered && attempt !== undefined) {
+          return this.reconcileWorkflowLaunch(bot, trigger, ids, attempt)
         }
         store.workflow.setDelivery(itemId, { state: 'delivered', ...ids })
         return { kind: 'dropped', reason: ALREADY_DELIVERED }
@@ -200,16 +205,26 @@ export class BotWorkflowChats extends BotChats {
     if (started === null) {
       return { kind: 'dropped', reason: 'superseded' }
     }
+    const clientMessageId =
+      botChatAgent(this.deps.mercury, bot.id) === 'claude' ? null : (attempt?.operationId ?? null)
+    return this.workflowDelivered(bot, trigger, ids, started, clientMessageId)
+  }
+
+  /** The outcome the drain settles by receipt; its charge runs once, when the receipt is accepted,
+   *  and only then has the item reached the bot. */
+  private workflowDelivered(
+    bot: BotDefinition,
+    trigger: BotTrigger,
+    ids: { sessionId: string; chatId: string },
+    chat: BotChat,
+    clientMessageId: string | null
+  ): BotDeliverOutcome {
     const { itemId } = trigger
     return {
       kind: 'delivered',
-      chat: started,
+      chat,
       sessionId: ids.sessionId,
-      clientMessageId:
-        botChatAgent(this.deps.mercury, bot.id) === 'claude'
-          ? null
-          : (attempt?.operationId ?? null),
-      // runs once, when the receipt is accepted: only then has the item reached the bot
+      clientMessageId,
       charge: () => {
         if (itemId !== undefined) {
           this.deps.store.workflow.setDelivery(itemId, { state: 'delivered', ...ids })
@@ -217,6 +232,71 @@ export class BotWorkflowChats extends BotChats {
         this.chargeWake(bot.id, null)
       }
     }
+  }
+
+  /**
+   * A Mercury chat an earlier attempt launched. Its record proves the launch, not that its first
+   * prompt was admitted, so only the receipt for that prompt's own identity settles it. Nothing is
+   * sent again unless that receipt proves the owner never admitted it, and then only under the same
+   * identity, by this attempt, which admission and the budget let through again. Anything Quirky
+   * can't prove stays held, visible and reconciled by receipt later.
+   */
+  private async reconcileWorkflowLaunch(
+    bot: BotDefinition,
+    trigger: BotTrigger,
+    ids: { sessionId: string; chatId: string },
+    attempt: BotDeliveryAttempt
+  ): Promise<BotDeliverOutcome> {
+    const held: BotDeliverOutcome = { kind: 'refused', reason: 'workflow-launch-unproven' }
+    const prior = attempt.prior
+    const chat = this.store.getChat(ids.chatId)
+    if (
+      chat === null ||
+      chat.sessionId !== ids.sessionId ||
+      prior?.sessionId !== ids.sessionId ||
+      prior.receiver !== 'mercury' ||
+      prior.clientMessageId === null
+    ) {
+      return held
+    }
+    const identity = prior.clientMessageId
+    const pending = this.receipt(ids.sessionId, identity, 'mercury')
+    if (pending === null) {
+      return held
+    }
+    const proof = await pending.then(
+      (lookup) => lookup.state,
+      () => 'unknown' as const
+    )
+    if (!attempt.dispatching(ids.sessionId, identity, 'mercury')) {
+      return { kind: 'dropped', reason: 'superseded' }
+    }
+    if (proof === 'absent') {
+      const home = await this.deps.launcher.ensureHome(bot)
+      const { prompt } = await newBotChatSeed({
+        files: this.homeFiles(bot.id, home.folderPath),
+        openItems: () => this.deps.store.listOpenItems(bot.id),
+        bot,
+        trigger,
+        existing: chat,
+        review: false,
+        sessionId: ids.sessionId,
+        chatId: ids.chatId,
+        at: this.now()
+      })
+      const sent = await this.deps.launcher.send(
+        ids.sessionId,
+        prompt,
+        undefined,
+        identity,
+        botDispatchOrigin(trigger)
+      )
+      if (!sent) {
+        throw new BotLaunchNotStartedError(new Error('the chat refused the first prompt again'))
+      }
+    }
+    // accepted or unknown: the drain asks the same receipt and accepts it once or keeps it held
+    return this.workflowDelivered(bot, trigger, ids, chat, identity)
   }
 
   /** A workflow item whose lost acknowledgement a late receipt proved is delivered after all. */

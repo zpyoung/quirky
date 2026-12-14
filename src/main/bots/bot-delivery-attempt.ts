@@ -12,6 +12,12 @@ export type BotDeliveryAttempt = {
     clientMessageId: string | null,
     receiver: 'claude' | 'mercury'
   ): boolean
+  /** What an earlier attempt of the same delivery recorded it may have reached, or null. */
+  prior?: {
+    sessionId: string
+    clientMessageId: string | null
+    receiver: 'claude' | 'mercury' | null
+  } | null
 }
 
 /** How one delivery went. Only `delivered` reached the agent; its wake is charged on acceptance. */
