@@ -341,6 +341,7 @@ async function load() {
   session = undefined
   view.replaceChildren()
   nav.replaceChildren()
+  scope.removeAttribute('title')
   scope.replaceChildren()
   session = await invoke('panel.projects', {})
   const granted = new Set(session.projects.map((project) => project.key))
@@ -374,6 +375,7 @@ async function load() {
     )
   }
   scope.value = state.key
+  scope.title = scope.selectedOptions[0]?.textContent ?? ''
   if (!session.ready) {
     view.replaceChildren(
       title(t('Owner setup required')),

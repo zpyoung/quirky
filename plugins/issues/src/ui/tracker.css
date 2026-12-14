@@ -209,10 +209,7 @@ textarea.mono {
   min-height: 18rem;
   white-space: pre;
 }
-@media (max-width: 34rem) {
-  main.quirky-panel {
-    padding: 0.75rem;
-  }
+@media (max-width: 42rem) {
   header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -222,6 +219,11 @@ textarea.mono {
   }
   #scope {
     min-width: 0;
+  }
+}
+@media (max-width: 34rem) {
+  main.quirky-panel {
+    padding: 0.75rem;
   }
   nav {
     flex-wrap: nowrap;
