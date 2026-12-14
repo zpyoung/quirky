@@ -13,8 +13,8 @@
     },
     {
       "id": "mercury-runtime-settings",
-      "sourceSha": "87cc177b6cd4583ad73cd7510a3245012e5883d9",
-      "runId": 49048443532,
+      "sourceSha": "7f034d3688d34a2d455b3c6f5a7677360ad8f902",
+      "runId": 49193302073,
       "specs": ["tests/e2e/mercury-runtime-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },

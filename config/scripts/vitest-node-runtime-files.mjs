@@ -160,6 +160,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/mercury/mercury-owner-control.test.ts',
   'src/main/mercury/mercury-owner-real-gateway.test.ts',
   'src/main/mercury/mercury-runtime-verification.test.ts',
+  'src/main/mercury/mercury-signed-release.test.ts',
   'src/main/mercury/mercury-session-client.test.ts',
   'src/main/mercury/mercury-session-real-gateway.test.ts',
   'src/main/codex/codex-shared-server-probe.test.ts',
