@@ -8,6 +8,7 @@ import {
 } from '../../shared/mercury-connections'
 import {
   MERCURY_API_CONSENT_REVISION,
+  MERCURY_MODEL_VALUES,
   type MercuryProfileBlock
 } from '../../shared/mercury-profiles'
 import type { MercuryProfileRecord, MercuryProfileSlot } from './mercury-profile-registry'
@@ -21,6 +22,7 @@ function sameDestination(left: MercuryDestination, right: MercuryDestination): b
   return (
     left.provider === right.provider &&
     left.endpoint === right.endpoint &&
+    left.group === right.group &&
     left.accountId === right.accountId
   )
 }
@@ -31,7 +33,7 @@ function active(record: MercuryProfileRecord): MercuryConnection {
       provider: 'anthropic',
       model: record.model,
       protocol: 'messages',
-      billing: { kind: 'token' }
+      billing: { kind: 'token', rates: MERCURY_PRICE_BOOK.models[record.model] }
     }
   )
 }
@@ -47,12 +49,11 @@ export class MercuryAvatarConnections {
   ) {}
 
   private saved(record: MercuryProfileRecord) {
-    if (record.saved) {
-      return record.saved
+    const saved = record.saved ?? []
+    if (record.active || !this.deps.credentials.summary(record.credentialRef)) {
+      return saved
     }
-    return this.deps.credentials.summary(record.credentialRef)
-      ? [{ connection: active(record), credentialRef: record.credentialRef }]
-      : []
+    return [...saved, { connection: active(record), credentialRef: record.credentialRef }]
   }
 
   settings(slot: MercuryProfileSlot, local: boolean): MercuryConnectionSettings {
@@ -173,7 +174,7 @@ export class MercuryAvatarConnections {
     if (catalogRouted || provider === 'openrouter' || provider === 'nous') {
       const catalog = await this.accounts.models(connection, key)
       const offered = catalog.find((item) => item.id === model && item.group === connection.group)
-      if (catalogRouted && (!offered || offered.protocol !== connection.protocol)) {
+      if (catalogRouted && offered && offered.protocol !== connection.protocol) {
         throw new Error('Refresh the provider’s models and choose a supported route.')
       }
       rates = offered?.rates
@@ -181,11 +182,9 @@ export class MercuryAvatarConnections {
     if (billing.kind === 'flat') {
       return connection
     }
+    rates ??= billing.rates
     if (!rates && this.spending.limitApplies(slot, 'token')) {
-      if (!billing.rates) {
-        throw new Error('Enter rates for this model before using a spending limit.')
-      }
-      rates = billing.rates
+      throw new Error('Enter rates for this model before using a spending limit.')
     }
     return { ...connection, billing: rates ? { kind: 'token', rates } : { kind: 'token' } }
   }
@@ -222,6 +221,11 @@ export class MercuryAvatarConnections {
     const record = this.requireCurrent(slot, input.revision)
     const key = this.key(record, input.connection, input.apiKey)
     const connection = await this.resolve(slot, input, key)
+    const legacy =
+      connection.provider === 'anthropic'
+        ? MERCURY_MODEL_VALUES.find((model) => model === connection.model)
+        : undefined
+    let replaced: string | undefined
     await this.replace(slot, input.revision, apply, (current) => {
       const saved = this.saved(current)
       const old = saved.find((item) => sameDestination(item.connection, connection))
@@ -233,8 +237,12 @@ export class MercuryAvatarConnections {
       try {
         this.deps.registry.update(slot, () => ({
           credentialRef,
-          active: connection,
-          saved: [...saved.filter((item) => item !== old), { connection, credentialRef }],
+          model: legacy ?? current.model,
+          active: legacy ? undefined : connection,
+          saved: [
+            ...saved.filter((item) => item !== old),
+            ...(legacy ? [] : [{ connection, credentialRef }])
+          ],
           providerFault: null,
           consent: {
             acceptedAt: this.deps.now?.() ?? Date.now(),
@@ -248,9 +256,12 @@ export class MercuryAvatarConnections {
         throw error
       }
       if (old && old.credentialRef !== credentialRef) {
-        this.deps.credentials.remove(old.credentialRef)
+        replaced = old.credentialRef
       }
     })
+    if (replaced) {
+      this.deps.credentials.remove(replaced)
+    }
   }
 
   async disconnect(
@@ -270,15 +281,15 @@ export class MercuryAvatarConnections {
       this.requireCurrent(slot, revision)
       this.deps.registry.update(slot, () => ({
         saved: saved.filter((item) => item !== entry),
-        ...(selected ? { active: active(current), consent: null, providerFault: null } : {})
+        ...(selected ? { active: current.active, consent: null, providerFault: null } : {})
       }))
-      this.deps.credentials.remove(entry.credentialRef)
     }
     if (selected) {
       await this.replace(slot, revision, apply, forget)
     } else {
       forget()
     }
+    this.deps.credentials.remove(entry.credentialRef)
     if (destination.accountId) {
       await this.accounts.disconnect(destination.provider, destination.accountId)
     }

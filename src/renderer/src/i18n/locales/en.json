@@ -22422,7 +22422,7 @@
       "hardFlat": "Mercury names the work behind every call.",
       "unmetered": "Quirky hasn’t seen this Mercury name the work behind its calls, so none of them may spend on your key yet. A Mercury that can’t name them never runs a turn here.",
       "estimate": "Quirky’s estimate from Anthropic list prices ({{version}}). Your Anthropic bill and credit balance are separate, and Claude plan usage isn’t counted here.",
-      "estimateProvider": "Quirky’s estimate from model rates ({{version}}). Your provider bill and credit balance are separate.",
+      "estimateProvider": "Limits apply to estimates from known token rates. Earlier calls without rates remain unknown and do not count toward a new limit.",
       "flatBilling": "No per-token pricing. Spending limits don’t apply to this connection; saved limits are kept for token-billed connections. Provider quotas may still apply.",
       "noLimit": "{{projected}}, no limit",
       "noLimitWithUnknown": "{{projected}} + unknown, no limit",

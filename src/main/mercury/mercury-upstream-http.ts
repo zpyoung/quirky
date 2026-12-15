@@ -113,30 +113,29 @@ export async function fetchBoundedText(
         redirect: 'manual',
         signal: controller.signal
       })
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location')
+        await cancelUnreadResponseBody(response)
+        if (
+          !options.followHttpsSuffix ||
+          hop >= MAX_REDIRECTS ||
+          !location ||
+          ![301, 302, 303, 307, 308].includes(response.status)
+        ) {
+          throw new Error('Provider answered with an unexpected redirect.')
+        }
+        const next = new URL(location, currentUrl)
+        assertTrustedHttpsOrigin(next.toString(), options.followHttpsSuffix, true)
+        currentUrl = next.toString()
+        continue
+      }
+
+      const text = await readBoundedBodyText(response, maxBytes)
+      return { status: response.status, headers: response.headers, text }
     } finally {
       clearTimeout(timer)
       options.signal?.removeEventListener('abort', onAbort)
     }
-
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get('location')
-      await cancelUnreadResponseBody(response)
-      if (
-        !options.followHttpsSuffix ||
-        hop >= MAX_REDIRECTS ||
-        !location ||
-        ![301, 302, 303, 307, 308].includes(response.status)
-      ) {
-        throw new Error('Provider answered with an unexpected redirect.')
-      }
-      const next = new URL(location, currentUrl)
-      assertTrustedHttpsOrigin(next.toString(), options.followHttpsSuffix, true)
-      currentUrl = next.toString()
-      continue
-    }
-
-    const text = await readBoundedBodyText(response, maxBytes)
-    return { status: response.status, headers: response.headers, text }
   }
   throw new Error('Provider answered with too many redirects.')
 }

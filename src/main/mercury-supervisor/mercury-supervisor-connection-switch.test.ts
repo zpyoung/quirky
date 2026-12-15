@@ -1,39 +1,65 @@
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
+import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
+import { isAgentSessionQuirkyStopCause } from '../../shared/agent-session-quirky-stop'
 import type { AvatarSessionState, AvatarSettings } from '../../shared/avatar/avatar-types'
-import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import {
+  MERCURY_SUPERVISOR_AGENT,
+  type MercuryProfileReadiness
+} from '../../shared/mercury-profiles'
+import {
+  createStructuredAgentSessionId,
+  isStructuredAgentSessionIdFor
+} from '../../shared/structured-agent-session-create'
+import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
+import { structuredAgentSessionTabId } from '../../shared/structured-agent-session-projection'
 import { structuredAgentSessionMessageSendMutation } from '../../shared/structured-agent-session-send-mutation'
 import { AvatarDatabase } from '../avatar/avatar-database'
+import { sendMercuryAvatarSeedTo } from '../avatar/avatar-mercury-seed'
 import { AvatarRuntime } from '../avatar/avatar-runtime'
 import { createAvatarSessionStateFile } from '../avatar/avatar-session-state-file'
 import { createAvatarStores } from '../avatar/avatar-stores'
-import { sendMercuryAvatarSeedTo } from '../avatar/avatar-mercury-seed'
-import {
-  bindDurableDispatchOrigins,
-  type DurableDispatchOrigins
-} from '../mercury/__fixtures__/durable-dispatch-origins'
+import type { MercuryChatViewer } from '../mercury/mercury-chat-contract'
 import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { MercurySupervisorBusyError } from '../mercury/mercury-migration-coordinator'
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
+import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
+import { MercurySpendLedger } from '../mercury/mercury-spend-ledger'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
-import { openTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
+import {
+  closeTestJournalHostDatabase,
+  openTestJournalHostDatabase
+} from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
 import { createTestParams } from '../native-chat/agent-session-wire/structured-agent-session-create-test-fixture'
 import { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
-import { hostTestOperationId } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { TrackedTestRecoveryCapsule } from '../native-chat/agent-session-wire/structured-agent-session-host-test-recovery-capsule'
-import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
+import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
+import {
+  recordingStructuredAgentSessionLogger,
+  type RecordedStructuredAgentSessionLog
+} from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { AgentSessionRecordStore } from '../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../runtime/agent-session-record-store-test-harness'
-import { MercurySupervisorAdapter, type MercurySupervisorChat } from './mercury-supervisor-adapter'
+import {
+  MercurySupervisorAdapter,
+  type MercurySupervisorChat,
+  type MercurySupervisorProfiles
+} from './mercury-supervisor-adapter'
 import { mercuryOriginProfile } from './mercury-supervisor-dispatch-spend'
 import { MERCURY_SUPERVISOR_STRUCTURED_AGENT } from './mercury-supervisor-metadata'
-import { resolveMercurySupervisorSession } from './mercury-supervisor-sessions'
 import {
+  bindMercurySupervisorSessions,
+  resolveMercurySupervisorSession
+} from './mercury-supervisor-sessions'
+import {
+  avatarMercuryPort,
   bindAvatarMercurySupervision,
   switchAvatarMercuryConnection
 } from './mercury-supervisor-startup'
@@ -59,9 +85,11 @@ const SPEND: MercurySubmissionSpend = {
   close: () => {}
 }
 const CALLER = { callerKey: 'desktop-ui' }
+const RUNTIME_CALLER = { callerKey: 'trusted-local:runtime' }
 
 const profilesHostState = vi.hoisted(() => ({
   engine: 'mercury' as 'claude' | 'mercury',
+  readiness: { state: 'ready' } as MercuryProfileReadiness,
   unattended: false
 }))
 
@@ -70,7 +98,7 @@ vi.mock('../mercury/mercury-profiles-host', () => ({
     quirkyProfileId: 'default',
     service: {
       engine: () => profilesHostState.engine,
-      readiness: () => ({ state: 'ready' as const }),
+      readiness: () => profilesHostState.readiness,
       spending: { unattendedReady: () => profilesHostState.unattended }
     }
   }),
@@ -78,21 +106,64 @@ vi.mock('../mercury/mercury-profiles-host', () => ({
 }))
 
 let root: string
-let origins: DurableDispatchOrigins
+let spendLedger: MercurySpendLedger | null = null
 let host: StructuredAgentSessionHost
 let store: AgentSessionRecordStore
 let recoveryCapsule: TrackedTestRecoveryCapsule
 let chat: MercurySupervisorChat
 let activeModel: string | null
 let settings: AvatarSettings
-let sessionCounter: number
-let subscribedListeners: ((updates: never) => void)[]
+let spawnCounter: number
+let subscribedListeners: MercuryChatViewer[]
 let runtime: AvatarRuntime
-let avatarDb: AvatarDatabase
+let avatarDb: AvatarDatabase | null = null
 let submittedTexts: { sessionId: string; text: string; model: string | null }[]
+let avatarWarnings: { message: string; fields: Record<string, unknown> }[]
+let hostWarnings: {
+  logger: StructuredAgentSessionLogger
+  entries: RecordedStructuredAgentSessionLog[]
+}
 
 function opId(): string {
-  return hostTestOperationId()
+  return createStructuredAgentSessionOperationId(randomUUID, Date.now())
+}
+
+function diagnostics(extra?: Record<string, unknown>): string {
+  return JSON.stringify(
+    {
+      ...extra,
+      avatarState: runtime.state(),
+      avatarWarnings,
+      hostWarnings: hostWarnings.entries.map((entry) => ({
+        message: entry.message,
+        fields: entry.fields
+      }))
+    },
+    null,
+    2
+  )
+}
+
+function requireCurrentSessionId(): string {
+  const sessionId = runtime.currentSessionId()
+  expect(sessionId, diagnostics()).not.toBeNull()
+  if (sessionId === null) {
+    throw new Error(`Expected live Avatar session id, got null.\n${diagnostics()}`)
+  }
+  expect(
+    isStructuredAgentSessionIdFor(MERCURY_SUPERVISOR_AGENT, sessionId),
+    diagnostics({ sessionId })
+  ).toBe(true)
+  return sessionId
+}
+
+function requireRecordFence(sessionId: string): number {
+  const record = store.getRecord(sessionId)
+  expect(record, diagnostics({ sessionId })).not.toBeNull()
+  if (!record) {
+    throw new Error(`Expected session record for ${sessionId}.\n${diagnostics()}`)
+  }
+  return record.lease.runtimeFence
 }
 
 async function queuedCards(sessionId: string) {
@@ -102,19 +173,41 @@ async function queuedCards(sessionId: string) {
 
 function makeChat(gatewaySessionId: string): MercurySupervisorChat {
   subscribedListeners = []
+  const admissions: MercuryStoredAdmission[] = []
   return {
     sessionId: gatewaySessionId,
-    subscribe: vi.fn((listener) => {
-      subscribedListeners.push(listener as never)
-      return () => {}
+    subscribe: vi.fn((listener: MercuryChatViewer) => {
+      subscribedListeners.push(listener)
+      return () => {
+        const index = subscribedListeners.indexOf(listener)
+        if (index !== -1) {
+          subscribedListeners.splice(index, 1)
+        }
+      }
     }),
-    submit: vi.fn(async (text: string) => {
+    submit: vi.fn(async (text: string, options?: { submissionId?: string }) => {
       submittedTexts.push({ sessionId: gatewaySessionId, text, model: activeModel })
+      const submissionId = options?.submissionId ?? `sub-${submittedTexts.length}`
+      const admissionId = `turn-${submittedTexts.length}`
+      admissions.push({
+        submissionId,
+        textDigest: createHash('sha256').update(text).digest('hex'),
+        admissionId,
+        state: 'queued',
+        outcome: null,
+        authorityEpoch: 1,
+        executionGeneration: 1,
+        cursor: null,
+        sentOn: null,
+        unconfirmed: false,
+        cancelRequested: false,
+        updatedAt: Date.now()
+      })
       return {
         state: 'admitted' as const,
-        submissionId: `sub-${submittedTexts.length}`,
+        submissionId,
         receipt: {
-          admissionId: `turn-${submittedTexts.length}`,
+          admissionId,
           status: 'queued' as const,
           outcome: null,
           executionGeneration: 1,
@@ -126,33 +219,43 @@ function makeChat(gatewaySessionId: string): MercurySupervisorChat {
       }
     }),
     rows: vi.fn(() => []),
-    admissions: vi.fn(() => []),
+    admissions: vi.fn(() => structuredClone(admissions)),
     openPrompts: vi.fn(() => []),
-    cancel: vi.fn(async () => {}),
+    cancel: vi.fn(async (submissionId: string) => {
+      const admission = admissions.find((entry) => entry.submissionId === submissionId)
+      if (admission) {
+        admission.cancelRequested = true
+        admission.state = 'terminal'
+        admission.outcome = 'cancelled'
+      }
+    }),
     flush: vi.fn(async () => {}),
     respondToApproval: vi.fn(async () => {}),
     answerClarification: vi.fn(async () => {})
   }
 }
 
-async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionState } = {}) {
+async function bootHarness(
+  options: { enabled?: boolean; saved?: AvatarSessionState; activeModel?: string | null } = {}
+) {
   profilesHostState.engine = 'mercury'
+  profilesHostState.readiness = { state: 'ready' }
   profilesHostState.unattended = false
-  activeModel = null
+  activeModel = options.activeModel ?? null
   settings = {
     enabled: options.enabled ?? true,
     engine: { agent: 'claude', model: null },
     fallback: null
   }
-  const log = recordingStructuredAgentSessionLogger()
-  const profiles = {
-    readiness: vi.fn(() => ({ state: 'ready' as const })),
+  hostWarnings = recordingStructuredAgentSessionLogger()
+  avatarWarnings = []
+  const profiles: MercurySupervisorProfiles = {
+    readiness: vi.fn(() => profilesHostState.readiness),
     ref: vi.fn((slot: MercuryProfileSlot) => ({ executionHostId: 'host-scope', ...slot })),
-    record: vi.fn(() =>
+    record: vi.fn((): MercuryProfileRecord =>
       activeModel === null
         ? BASE_RECORD
-        : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests active connection override before cross-slice MercuryProfileRecord union join.
-          ({
+        : {
             ...BASE_RECORD,
             active: {
               provider: 'openai',
@@ -160,14 +263,24 @@ async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionSt
               protocol: 'chat',
               billing: { kind: 'token' }
             }
-          } as never)
+          }
     ),
     openOwnerTurn: vi.fn(() => SPEND),
-    openUnattendedTurn: vi.fn(() => SPEND)
+    openUnattendedTurn: vi.fn(() => {
+      if (!profilesHostState.unattended) {
+        throw new MercuryProfileRefusedError({ state: 'trigger', reason: 'unattended-unmetered' })
+      }
+      return SPEND
+    })
   }
-  if (!origins) {
-    origins = bindDurableDispatchOrigins(mercuryOriginProfile(profiles, AVATAR_SLOT))
-  }
+  spendLedger = new MercurySpendLedger({ directory: join(root, 'spend') })
+  spendLedger.heartbeat()
+  const ledger = spendLedger
+  mercuryDispatchOrigins.bind({
+    store: () => ledger.origins,
+    profileOf: () => mercuryOriginProfile(profiles, AVATAR_SLOT)
+  })
+
   const adapter = new MercurySupervisorAdapter({
     agent: MERCURY_SUPERVISOR_AGENT,
     resolveSession: resolveMercurySupervisorSession,
@@ -180,7 +293,7 @@ async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionSt
       })
     }),
     readProcessStartTime: async () => 1_700_000_000_000,
-    logger: log.logger
+    logger: hostWarnings.logger
   })
   store = await openTestAgentSessionRecordStore(root)
   recoveryCapsule = new TrackedTestRecoveryCapsule(root)
@@ -188,13 +301,14 @@ async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionSt
     agents: new StructuredAgentRegistry([
       { definition: MERCURY_SUPERVISOR_STRUCTURED_AGENT, adapter }
     ]),
-    logger: log.logger,
+    logger: hostWarnings.logger,
     store,
     adapter,
     journalDatabase: openTestJournalHostDatabase(root),
     recoveryCapsule,
     claimKeyId: 'key-1',
-    mintSpawnToken: () => `spawn-${++sessionCounter}`,
+    mintSpawnToken: () => `spawn-${++spawnCounter}`,
+    probeOwner: async () => ({ outcome: 'pid-absent' }),
     now: () => Date.now()
   })
   setStructuredAgentSessionHost(host)
@@ -203,7 +317,7 @@ async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionSt
   if (options.saved) {
     stateFile.save(options.saved)
   }
-  avatarDb ??= new AvatarDatabase(':memory:')
+  avatarDb = new AvatarDatabase(root)
   const stores = createAvatarStores(avatarDb)
   runtime = new AvatarRuntime({
     settings: () => settings,
@@ -221,9 +335,17 @@ async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionSt
         workspaceKey: 'folder:avatar-home',
         folderPath: root
       }),
-      mintSessionId: () => `avatar-mercury-${++sessionCounter}`,
+      mintSessionId: (agent) => createStructuredAgentSessionId(agent, randomUUID),
       launch: async ({ sessionId, prompt, origin }) => {
+        const tabId = structuredAgentSessionTabId(sessionId)
         const params = createTestParams(undefined, {
+          envelope: {
+            sessionId,
+            clientOperationId: opId(),
+            expectedRuntimeFence: null,
+            payloadFingerprint: ''
+          },
+          surfaceTabId: tabId,
           provider: MERCURY_SUPERVISOR_AGENT,
           agent: MERCURY_SUPERVISOR_AGENT,
           accountHome: { variable: 'QUIRKY_MERCURY_ROOT', path: join(root, 'mercury') },
@@ -234,29 +356,40 @@ async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionSt
             workspaceKind: 'folder'
           }
         })
-        params.envelope.sessionId = sessionId
-        params.envelope.clientOperationId = opId()
-        const created = await host.create(CALLER, params, {})
+        const created = await host.create(RUNTIME_CALLER, params, {})
         if (!created.ok) {
-          throw new Error(created.refusal.message)
+          throw new Error(`${created.refusal.code}: ${created.refusal.message}`)
         }
         await sendMercuryAvatarSeedTo(host, sessionId, prompt, origin)
-        return { tabId: `tab-${sessionId}` }
+        return { tabId: created.value.tabId ?? tabId }
       },
       resume: async () => {},
-      providerConversationOf: (sessionId) =>
-        store.getRecord(sessionId)?.providerHandleChain.at(-1)?.handle.nativeId ?? null,
-      sessionHealth: (sessionId) => (store.getRecord(sessionId) ? 'alive' : 'missing'),
+      providerConversationOf: (sessionId) => {
+        const record = store.getRecord(sessionId)
+        const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+        return head?.handle.nativeId ?? null
+      },
+      sessionHealth: (sessionId) => {
+        const record = store.getRecord(sessionId)
+        if (!record) {
+          return 'missing'
+        }
+        const evidence = record.lease.deathEvidence
+        return evidence &&
+          !evidence.hostClosed &&
+          !isAgentSessionQuirkyStopCause(evidence.runtimeEnd)
+          ? 'crashed'
+          : 'alive'
+      },
       onDeath: async () => () => {},
       worktreeIdOf: async () => 'folder:avatar-home'
     },
     gate: { invoke: async () => ({ result: null }), endTurn: () => {} },
-    mercury: {
-      engine: () => profilesHostState.engine,
-      blocked: () => null,
-      unattendedReady: () => profilesHostState.unattended
-    },
-    logger: { info: () => {}, warn: () => {} }
+    mercury: avatarMercuryPort(),
+    logger: {
+      info: () => {},
+      warn: (message, fields) => avatarWarnings.push({ message, fields })
+    }
   })
   bindAvatarMercurySupervision({
     switchEngineWhenIdle: (write, stopRunning) => runtime.switchEngineWhenIdle(write, stopRunning),
@@ -267,18 +400,49 @@ async function bootHarness(options: { enabled?: boolean; saved?: AvatarSessionSt
   })
 }
 
+async function teardownHarness(): Promise<void> {
+  runtime.dispose()
+  await host.flushAllStreamedEvents()
+  await recoveryCapsule.settled()
+  setStructuredAgentSessionHost(null)
+  bindMercurySupervisorSessions('avatar', null)
+  closeTestJournalHostDatabase(root)
+  avatarDb?.close()
+  avatarDb = null
+  mercuryDispatchOrigins.bind(null)
+  spendLedger?.release()
+  spendLedger = null
+}
+
 async function waitIdle(sessionId: string): Promise<void> {
   await vi.waitFor(async () => {
-    expect(await host.isWorking(sessionId)).toBe(false)
+    expect(await host.isWorking(sessionId), diagnostics({ sessionId })).toBe(false)
   })
 }
 
 function completeCurrentTurn(admissionId: string): void {
   for (const listener of subscribedListeners) {
-    listener([
-      { kind: 'turn-ended', admissionId, state: 'completed', outcome: 'complete' }
-    ] as never)
+    listener([{ kind: 'turn-ended', admissionId, state: 'completed', outcome: 'success' }])
   }
+}
+
+async function cancelActiveTurn(sessionId: string): Promise<void> {
+  const cancelResult = await host.cancel(CALLER, {
+    envelope: {
+      sessionId,
+      clientOperationId: opId(),
+      expectedRuntimeFence: requireRecordFence(sessionId),
+      payloadFingerprint: computeAgentSessionPayloadFingerprint({
+        method: 'agentSession.cancel',
+        sessionId,
+        fields: {}
+      })
+    }
+  })
+  expect(cancelResult, diagnostics({ sessionId, cancelResult })).toMatchObject({
+    ok: true,
+    value: { cancelled: true }
+  })
 }
 
 async function queueOwnerMessage(
@@ -292,16 +456,15 @@ async function queueOwnerMessage(
     blocks: [{ type: 'text' as const, text }]
   }
   mercuryDispatchOrigins.mark({ sessionId, messageId: operationId, body }, { kind: 'owner' })
-  const fence = store.getRecord(sessionId)?.lease.runtimeFence ?? 0
   const mutation = structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: operationId,
-    expectedRuntimeFence: fence,
+    expectedRuntimeFence: requireRecordFence(sessionId),
     body,
     delivery: 'queue-if-active'
   })
   const result = await host.send(CALLER, { ...mutation, userSend: true })
-  expect(result).toMatchObject({
+  expect(result, diagnostics({ sessionId, operationId, result })).toMatchObject({
     ok: true,
     value: { queued: { messageId: operationId, state: 'waiting' } }
   })
@@ -310,29 +473,23 @@ async function queueOwnerMessage(
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-mercury-switch-'))
-  sessionCounter = 0
+  spawnCounter = 0
   submittedTexts = []
   chat = makeChat(GATEWAY_SESSION)
   await bootHarness()
 })
 
 afterEach(async () => {
-  runtime.dispose()
-  await host.flushAllStreamedEvents()
-  await recoveryCapsule.settled()
-  setStructuredAgentSessionHost(null)
-  origins.close()
+  await teardownHarness()
   await rm(root, { recursive: true, force: true })
 })
 
 describe('switchAvatarMercuryConnection', () => {
   it('refuses while busy without calling write or mutating the session, and starts fresh by default with old chat readable', async () => {
     await runtime.reconcile(true)
-    const firstSession = runtime.currentSessionId()!
-    expect(firstSession).toBe('avatar-mercury-1')
-    expect(submittedTexts).toHaveLength(1)
+    const firstSession = requireCurrentSessionId()
+    expect(submittedTexts, diagnostics({ firstSession })).toHaveLength(1)
 
-    // Turn 1 is still active on the fake gateway; queue a second owner message behind it.
     const queuedId = await queueOwnerMessage(firstSession, 'Follow-up after switch')
     const write = vi.fn(async () => {})
 
@@ -340,23 +497,10 @@ describe('switchAvatarMercuryConnection', () => {
       MercurySupervisorBusyError
     )
     expect(write).not.toHaveBeenCalled()
-    expect(runtime.currentSessionId()).toBe(firstSession)
+    expect(runtime.currentSessionId(), diagnostics()).toBe(firstSession)
 
-    // Finish turn 1, then trigger queue pause? Wait — once turn 1 completes, queued drain runs unless stopped;
-    // stop the turn so the queued message waits in the journal while the chat is idle.
-    const pauseOp = opId()
-    await host.cancel(CALLER, {
-      envelope: {
-        sessionId: firstSession,
-        clientOperationId: pauseOp,
-        expectedRuntimeFence: store.getRecord(firstSession)!.lease.runtimeFence,
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.cancel',
-          sessionId: firstSession,
-          fields: {}
-        })
-      }
-    })
+    // Stopping the active turn pauses the queue so the queued card stays waiting while idle.
+    await cancelActiveTurn(firstSession)
     completeCurrentTurn('turn-1')
     await waitIdle(firstSession)
 
@@ -367,7 +511,6 @@ describe('switchAvatarMercuryConnection', () => {
     })
     expect(write).toHaveBeenCalledTimes(1)
 
-    // Old chat is retired (cannot start Mercury) yet still readable with its held returned card.
     expect(resolveMercurySupervisorSession(firstSession)).toBeNull()
     expect(await queuedCards(firstSession)).toEqual([
       expect.objectContaining({
@@ -377,29 +520,17 @@ describe('switchAvatarMercuryConnection', () => {
       })
     ])
 
-    // New fresh chat launched on the new connection.
-    const nextSession = runtime.currentSessionId()!
+    const nextSession = requireCurrentSessionId()
     expect(nextSession).not.toBe(firstSession)
     expect(submittedTexts.at(-1)).toMatchObject({ sessionId: 'gateway-session-2', model: 'gpt-5' })
   })
 
   it('holds unsent owner messages as returned cards across restart and resumes natively with the new model when shareHistory is true', async () => {
     await runtime.reconcile(true)
-    const sessionId = runtime.currentSessionId()!
+    const sessionId = requireCurrentSessionId()
     const queuedId = await queueOwnerMessage(sessionId, 'Check stage deploys')
 
-    await host.cancel(CALLER, {
-      envelope: {
-        sessionId,
-        clientOperationId: opId(),
-        expectedRuntimeFence: store.getRecord(sessionId)!.lease.runtimeFence,
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.cancel',
-          sessionId,
-          fields: {}
-        })
-      }
-    })
+    await cancelActiveTurn(sessionId)
     completeCurrentTurn('turn-1')
     await waitIdle(sessionId)
 
@@ -408,13 +539,12 @@ describe('switchAvatarMercuryConnection', () => {
         throw new Error('owner retire failed')
       })
     ).rejects.toThrow('owner retire failed')
-    expect(runtime.currentSessionId()).toBe(sessionId)
+    expect(runtime.currentSessionId(), diagnostics()).toBe(sessionId)
     expect(await queuedCards(sessionId)).toMatchObject([{ messageId: queuedId, state: 'returned' }])
 
-    // Now switch with shareHistory = true and a new connection model.
     activeModel = 'gpt-5'
     await switchAvatarMercuryConnection(true, async () => {})
-    expect(runtime.currentSessionId()).toBe(sessionId)
+    expect(runtime.currentSessionId(), diagnostics()).toBe(sessionId)
     expect(await queuedCards(sessionId)).toMatchObject([
       {
         messageId: queuedId,
@@ -423,23 +553,16 @@ describe('switchAvatarMercuryConnection', () => {
       }
     ])
 
-    // Simulate a full host restart: close host & runtime, reopen from disk.
-    runtime.dispose()
-    await host.flushAllStreamedEvents()
-    await recoveryCapsule.settled()
-    setStructuredAgentSessionHost(null)
-
-    await bootHarness()
-    activeModel = 'gpt-5'
+    await teardownHarness()
+    await bootHarness({ activeModel: 'gpt-5' })
     await runtime.start()
-    expect(runtime.currentSessionId()).toBe(sessionId)
+    expect(requireCurrentSessionId()).toBe(sessionId)
 
-    // Calling queuedMessagesResume must NOT send the returned card.
     const resumeResult = await host.queuedMessagesResume(CALLER, {
       envelope: {
         sessionId,
         clientOperationId: opId(),
-        expectedRuntimeFence: store.getRecord(sessionId)!.lease.runtimeFence,
+        expectedRuntimeFence: requireRecordFence(sessionId),
         payloadFingerprint: computeAgentSessionPayloadFingerprint({
           method: 'agentSession.queuedMessagesResume',
           sessionId,
@@ -447,17 +570,15 @@ describe('switchAvatarMercuryConnection', () => {
         })
       }
     })
-    expect(resumeResult).toMatchObject({ ok: true })
+    expect(resumeResult, diagnostics({ sessionId, resumeResult })).toMatchObject({ ok: true })
     expect(submittedTexts).toHaveLength(1)
     expect(await queuedCards(sessionId)).toMatchObject([{ messageId: queuedId, state: 'returned' }])
 
-    // Explicit owner review via queuedMessageSend claims the owner origin and resumes natively with the new model.
-    const sendOp = opId()
     const sendResult = await host.queuedMessageSend(CALLER, {
       envelope: {
         sessionId,
-        clientOperationId: sendOp,
-        expectedRuntimeFence: store.getRecord(sessionId)!.lease.runtimeFence,
+        clientOperationId: opId(),
+        expectedRuntimeFence: requireRecordFence(sessionId),
         payloadFingerprint: computeAgentSessionPayloadFingerprint({
           method: 'agentSession.queuedMessageSend',
           sessionId,
@@ -466,8 +587,8 @@ describe('switchAvatarMercuryConnection', () => {
       },
       messageId: queuedId
     })
-    expect(sendResult).toMatchObject({ ok: true })
-    await vi.waitFor(() => expect(submittedTexts).toHaveLength(2))
+    expect(sendResult, diagnostics({ sessionId, sendResult })).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(submittedTexts, diagnostics({ sessionId })).toHaveLength(2))
     expect(submittedTexts[1]).toEqual({
       sessionId: GATEWAY_SESSION,
       text: 'Check stage deploys',
@@ -486,28 +607,18 @@ describe('switchAvatarMercuryConnection', () => {
 
   it('handles an idle disabled Avatar cleanly across restart and subsequent enable', async () => {
     await runtime.reconcile(true)
-    const firstSession = runtime.currentSessionId()!
+    const firstSession = requireCurrentSessionId()
     const queuedId = await queueOwnerMessage(firstSession, 'Held while disabled')
-    await host.cancel(CALLER, {
-      envelope: {
-        sessionId: firstSession,
-        clientOperationId: opId(),
-        expectedRuntimeFence: store.getRecord(firstSession)!.lease.runtimeFence,
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.cancel',
-          sessionId: firstSession,
-          fields: {}
-        })
-      }
-    })
+
+    await cancelActiveTurn(firstSession)
     completeCurrentTurn('turn-1')
     await waitIdle(firstSession)
 
     await runtime.setEnabled(false)
-    expect(runtime.currentSessionId()).toBeNull()
+    expect(runtime.currentSessionId(), diagnostics()).toBeNull()
 
     await switchAvatarMercuryConnection(false, async () => {})
-    expect(runtime.state()).toMatchObject({
+    expect(runtime.state(), diagnostics()).toMatchObject({
       status: 'down',
       downReason: 'disabled',
       sessionId: null
@@ -516,11 +627,21 @@ describe('switchAvatarMercuryConnection', () => {
       { messageId: queuedId, state: 'returned' }
     ])
 
-    // Re-enabling starts fresh on the new connection.
+    await teardownHarness()
+    await bootHarness({ enabled: false, activeModel: 'gpt-5' })
+    await runtime.start()
+    expect(runtime.state(), diagnostics()).toMatchObject({
+      status: 'down',
+      downReason: 'disabled',
+      sessionId: null
+    })
+    expect(await queuedCards(firstSession)).toMatchObject([
+      { messageId: queuedId, state: 'returned' }
+    ])
+
     chat = makeChat('gateway-session-fresh')
-    activeModel = 'gpt-5'
     await runtime.setEnabled(true)
-    const freshSession = runtime.currentSessionId()!
+    const freshSession = requireCurrentSessionId()
     expect(freshSession).not.toBe(firstSession)
     expect(submittedTexts.at(-1)).toMatchObject({
       sessionId: 'gateway-session-fresh',

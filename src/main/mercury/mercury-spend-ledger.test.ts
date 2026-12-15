@@ -477,6 +477,7 @@ describe('MercurySpendLedger', () => {
     db.exec(MERCURY_SPEND_SCHEMA_V3)
     const oldToken = 'a'.repeat(43)
     const oldHash = hashGrant(oldToken)
+    db.exec("INSERT INTO spend_holders (holder, heartbeat_ms) VALUES ('old-holder', 500)")
     db.prepare(
       'INSERT INTO spend_limits (scope, profile_key, period, currency, provider, amount_micros, updated_ms) ' +
         "VALUES ('profile', 'profile-a', 'day', 'USD', 'anthropic', ?, 500)"

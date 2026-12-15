@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MercuryConnection } from '../../shared/mercury-connections'
 import {
   assertTrustedHttpsOrigin,
@@ -315,6 +315,34 @@ describe('mercury-upstream endpoint and header construction', () => {
 })
 
 describe('mercury-upstream HTTP bounds and redaction', () => {
+  it('keeps the network deadline active after headers arrive', async () => {
+    vi.useFakeTimers()
+    try {
+      const pending = fetchBoundedText(
+        async (_url, init) => {
+          const signal = init?.signal
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                signal?.addEventListener('abort', () => controller.error(signal.reason), {
+                  once: true
+                })
+              }
+            })
+          )
+        },
+        'https://api.example.test/v1/models',
+        {},
+        { timeoutMs: 100 }
+      )
+      const result = expect(pending).rejects.toThrow('Request timed out')
+      await vi.advanceTimersByTimeAsync(100)
+      await result
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('follows redirects only within the allowed HTTPS suffix and blocks off-origin redirects', async () => {
     const seen: string[] = []
     const res = await fetchBoundedText(

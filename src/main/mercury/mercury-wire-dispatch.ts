@@ -235,6 +235,7 @@ export async function resolveRouteUpstream(params: {
   const onClose = (): void => {
     if (!response.writableFinished) {
       closedByClient = true
+      onUnbilled()
     }
   }
   response.once('close', onClose)

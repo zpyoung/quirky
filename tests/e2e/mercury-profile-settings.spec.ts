@@ -487,6 +487,9 @@ test.describe('Mercury profile settings', () => {
       await expect(dialog).toBeVisible()
       await expect(dialog).toContainText('Use OpenRouter · moonshotai/kimi-k2?')
       await expect(dialog).toContainText('Queued messages stay on hold until you review them.')
+      await dialog.evaluate(async (node) => {
+        await Promise.all(node.getAnimations().map((animation) => animation.finished))
+      })
       await capture(quirkyPage, testInfo, 'mercury-provider-review')
       const confirmBtn = dialog.getByRole('button', { name: 'Confirm connection' })
       await expect(confirmBtn).toBeDisabled()

@@ -187,6 +187,11 @@ describe('Avatar connections', () => {
       apply
     )
     expect(restarted.service.status(avatar).credential.present).toBe(true)
+    const rolledBack = await harness({ root: h.root })
+    expect(rolledBack.service.readiness(avatar)).toEqual({ state: 'ready' })
+    const legacyRoute = await rolledBack.service.providerRoute(rolledBack.service.ref(avatar))
+    expect(legacyRoute.model).toBe(first.active.model)
+    expect(legacyRoute.native).toBe(false)
   })
 
   it('runs an authorized local call past a zero shared limit but never forwards the old key or grant', async () => {
@@ -256,6 +261,56 @@ describe('Avatar connections', () => {
     expect(() => h.service.requireEligible(avatar, 'unattended')).toThrow(
       MercuryProfileRefusedError
     )
+  })
+
+  it('keeps separate proxy group keys when an exact model is absent from discovery', async () => {
+    const h = await harness({ native: true })
+    const server = await fakeUpstream((_, response) => {
+      response.setHeader('content-type', 'application/json')
+      response.end(JSON.stringify({ data: [{ id: 'other-model' }] }))
+    })
+    const connection: MercuryConnection = {
+      ...local,
+      provider: 'cliproxyapi',
+      endpoint: `${server.url.origin}/v1`,
+      group: 'first'
+    }
+    await h.service.connections.connect(
+      avatar,
+      { connection, revision: 0, consent: true, shareHistory: false, apiKey: 'first-secret' },
+      apply
+    )
+    const second = { ...connection, group: 'second' }
+    await h.service.connections.connect(
+      avatar,
+      {
+        connection: second,
+        revision: h.service.connections.settings(avatar, true).revision,
+        consent: true,
+        shareHistory: false
+      },
+      apply
+    )
+    const saved = h.service.connections.settings(avatar, true).saved
+    expect(saved.map((item) => item.group)).toEqual(['first', 'second'])
+    expect(server.seen[0].headers.authorization).toBe('Bearer first-secret')
+    expect(server.seen[1].headers.authorization).toBeUndefined()
+  })
+
+  it('keeps an explicitly supplied rate even when a limit is only added later', async () => {
+    const h = await harness({ native: true })
+    const connection: MercuryConnection = {
+      ...local,
+      billing: { kind: 'token', rates: { input: 1, output: 2, cacheRead: 1, cacheWrite: 1 } }
+    }
+    await h.service.connections.connect(
+      avatar,
+      { connection, revision: 0, consent: true, shareHistory: false },
+      apply
+    )
+    h.service.spending.setLimit(null, 'day', 10_000_000, null)
+    expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
+    expect(h.service.connections.settings(avatar, true).active.billing).toEqual(connection.billing)
   })
 
   it('allows unknown rates without a limit and holds the next turn once a cap applies', async () => {

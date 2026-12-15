@@ -2,13 +2,24 @@
 // Qwen CLI, and Hermes CLI auth files without mutating or leaking external logins.
 
 import { readFileSync, readdirSync } from 'node:fs'
-import { asRecord } from './mercury-provider-wire'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import {
+  MAX_AUTH_FILE_BYTES,
+  DIGEST_RE,
+  type HostBindingEntry,
+  normalizeClaim,
+  writeHostBindings,
+  readHostBindings,
+  readCodexHomeToken,
+  grokSessionIdentityDigest,
+  extractQwenIdentity,
+  parseHermesExpiresAt,
+  hermesProviderIdentity
+} from './mercury-host-identity'
 import type { MercuryAccount, MercuryProvider } from '../../shared/mercury-connections'
 import { getCodexAccountHomes } from '../codex/codex-account-home-discovery'
 import { getSystemCodexHomePath } from '../codex/codex-home-paths'
-import { readCodexAuthIdentity } from '../codex-accounts/codex-auth-identity'
 import { assertOwnedHostCodexManagedHomePath } from '../codex-accounts/host-codex-managed-home-ownership'
 import {
   isGrokAccessTokenFresh,
@@ -17,6 +28,7 @@ import {
 } from '../rate-limits/grok-auth'
 import { qwenHomeConfigDir } from '../qwen-code/qwen-config-dir'
 import { resolveQwenCliToken } from './mercury-oauth-refresh'
+import { asRecord } from './mercury-provider-wire'
 import {
   NOUS_PORTAL_ORIGIN,
   assertTrustedNousInferenceUrl,
@@ -25,12 +37,10 @@ import {
 } from './mercury-upstream'
 
 const CODEX_MANAGED_PREFIX = 'codex-managed:'
-const CODEX_CLI_ACCOUNT_ID = 'codex-cli:default'
-const GROK_CLI_ACCOUNT_ID = 'grok-cli:default'
-const QWEN_CLI_ACCOUNT_ID = 'qwen-cli:default'
+const CODEX_CLI_PREFIX = 'codex-cli:'
+const GROK_CLI_PREFIX = 'grok-cli:'
+const QWEN_CLI_PREFIX = 'qwen-cli:'
 const HERMES_CLI_PREFIX = 'hermes-cli:'
-const MAX_AUTH_FILE_BYTES = 1024 * 1024
-
 export type HostAccountCredential = {
   accessToken: string
   inferenceBaseUrl?: string
@@ -127,79 +137,15 @@ function hermesAuthFilePath(ctx: HostSourcesContext): string | null {
   return join(home, 'auth.json')
 }
 
-function readCodexHomeToken(authPath: string): {
-  accessToken: string
-  accountId: string | null
-  labelSuffix: string | null
-  exp: number | null
-} | null {
-  let raw: string
-  try {
-    raw = readFileSync(authPath, 'utf8')
-  } catch {
-    return null
-  }
-  let parsed: Record<string, unknown> | null
-  try {
-    parsed = asRecord(JSON.parse(raw))
-  } catch {
-    return null
-  }
-  if (!parsed) {
-    return null
-  }
-  const apiKey = parsed.OPENAI_API_KEY
-  if (typeof apiKey === 'string' && apiKey.trim() !== '') {
-    return null
-  }
-  const tokens = asRecord(parsed.tokens)
-  const accessToken =
-    typeof tokens?.access_token === 'string' && tokens.access_token.trim()
-      ? tokens.access_token.trim()
-      : null
-  if (!accessToken) {
-    return null
-  }
-  const identity = readCodexAuthIdentity(raw)
-  const tokenAccountId =
-    typeof tokens?.account_id === 'string' && tokens.account_id.trim()
-      ? tokens.account_id.trim()
-      : null
-  const label = identity?.email
-    ? identity.workspaceLabel
-      ? `${identity.email} (${identity.workspaceLabel})`
-      : identity.email
-    : null
-  const rawExp = tokens?.expires_at
-  const exp =
-    typeof rawExp === 'number' && Number.isFinite(rawExp)
-      ? rawExp > 1_000_000_000_000
-        ? Math.floor(rawExp / 1000)
-        : rawExp
-      : jwtExpiryUnix(accessToken)
-  return {
-    accessToken,
-    accountId: identity?.providerAccountId ?? tokenAccountId,
-    labelSuffix: label,
-    exp
-  }
-}
-
-function parseHermesExpiresAt(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value > 1_000_000_000_000 ? Math.floor(value / 1000) : value
-  }
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Date.parse(value)
-    return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null
-  }
-  return null
-}
-
 function readHermesProviderState(
   provider: MercuryProvider,
   ctx: HostSourcesContext
-): { accessToken: string; inferenceBaseUrl?: string } | null {
+): {
+  accessToken: string
+  inferenceBaseUrl?: string
+  codexAccountId?: string | null
+  identityDigest: string
+} | null {
   const path = hermesAuthFilePath(ctx)
   if (!path) {
     return null
@@ -236,19 +182,17 @@ function readHermesProviderState(
     if (exp === null || exp <= nowSec + 60) {
       return null
     }
-    const accessToken =
-      typeof state.access_token === 'string' && state.access_token.trim()
-        ? state.access_token.trim()
-        : null
-    return accessToken ? { accessToken, inferenceBaseUrl } : null
+    const accessToken = normalizeClaim(state.access_token)
+    if (!accessToken) {
+      return null
+    }
+    const { digest } = hermesProviderIdentity(provider, state, state, accessToken, inferenceBaseUrl)
+    return { accessToken, inferenceBaseUrl, identityDigest: digest }
   }
 
   const nestedTokens = asRecord(state.tokens)
   const tokenRecord = nestedTokens ?? state
-  const accessToken =
-    typeof tokenRecord.access_token === 'string' && tokenRecord.access_token.trim()
-      ? tokenRecord.access_token.trim()
-      : null
+  const accessToken = normalizeClaim(tokenRecord.access_token)
   if (!accessToken) {
     return null
   }
@@ -256,7 +200,17 @@ function readHermesProviderState(
   if (exp !== null && exp <= nowSec + 120) {
     return null
   }
-  return { accessToken }
+  const { digest, codexAccountId } = hermesProviderIdentity(
+    provider,
+    state,
+    tokenRecord,
+    accessToken
+  )
+  return {
+    accessToken,
+    ...(codexAccountId !== undefined ? { codexAccountId } : {}),
+    identityDigest: digest
+  }
 }
 
 export function discoverHostAccounts(
@@ -275,7 +229,7 @@ export function discoverHostAccounts(
         continue
       }
       accounts.push({
-        id: `${CODEX_MANAGED_PREFIX}${dirId}`,
+        id: `${CODEX_MANAGED_PREFIX}${dirId}:${info.identityDigest}`,
         label: info.labelSuffix ?? 'Codex account'
       })
     }
@@ -284,7 +238,7 @@ export function discoverHostAccounts(
       const info = readCodexHomeToken(join(systemHome, 'auth.json'))
       if (info) {
         accounts.push({
-          id: CODEX_CLI_ACCOUNT_ID,
+          id: `${CODEX_CLI_PREFIX}${info.identityDigest}`,
           label: info.labelSuffix ? `${info.labelSuffix} (Codex CLI)` : 'Codex CLI'
         })
       }
@@ -292,16 +246,24 @@ export function discoverHostAccounts(
   } else if (provider === 'qwen-oauth') {
     const qwenPath = qwenCredentialsFilePath(ctx)
     const creds = qwenPath ? readJsonFileSafe(qwenPath) : null
-    const hasAccess = typeof creds?.access_token === 'string' && creds.access_token.trim() !== ''
-    const hasRefresh = typeof creds?.refresh_token === 'string' && creds.refresh_token.trim() !== ''
-    if (hasAccess || hasRefresh) {
-      accounts.push({ id: QWEN_CLI_ACCOUNT_ID, label: 'Qwen CLI' })
+    const identity = creds ? extractQwenIdentity(creds) : null
+    if (identity) {
+      let accountId = `${QWEN_CLI_PREFIX}${identity.digest}`
+      if (identity.mode === 'refresh') {
+        const existing = readHostBindings(ctx.root).bindings.find(
+          (item) => item.provider === 'qwen-oauth' && item.currentDigest === identity.digest
+        )
+        if (existing) {
+          accountId = existing.accountId
+        }
+      }
+      accounts.push({ id: accountId, label: 'Qwen CLI' })
     }
   } else if (provider === 'xai-oauth') {
     const grokResult = ctx.readGrokAuth ? ctx.readGrokAuth() : readGrokAuthSession()
     if (grokResult.status === 'ok') {
       accounts.push({
-        id: GROK_CLI_ACCOUNT_ID,
+        id: `${GROK_CLI_PREFIX}${grokSessionIdentityDigest(grokResult.session)}`,
         label: grokResult.session.email ? `${grokResult.session.email} (Grok CLI)` : 'Grok CLI'
       })
     }
@@ -314,9 +276,10 @@ export function discoverHostAccounts(
     provider === 'qwen-oauth' ||
     provider === 'xai-oauth'
   ) {
-    if (readHermesProviderState(provider, ctx)) {
+    const hermesState = readHermesProviderState(provider, ctx)
+    if (hermesState) {
       accounts.push({
-        id: `${HERMES_CLI_PREFIX}${provider}`,
+        id: `${HERMES_CLI_PREFIX}${provider}:${hermesState.identityDigest}`,
         label: 'Hermes CLI'
       })
     }
@@ -324,23 +287,75 @@ export function discoverHostAccounts(
   return accounts
 }
 
+export function disconnectHostAccountBinding(
+  provider: MercuryProvider,
+  accountId: string,
+  ctx: HostSourcesContext
+): void {
+  if (provider !== 'qwen-oauth' || !accountId.startsWith(QWEN_CLI_PREFIX)) {
+    return
+  }
+  const file = readHostBindings(ctx.root)
+  const remaining = file.bindings.filter(
+    (entry) => !(entry.provider === 'qwen-oauth' && entry.accountId === accountId)
+  )
+  if (remaining.length !== file.bindings.length) {
+    writeHostBindings(ctx.root, { version: 1, bindings: remaining })
+  }
+}
+
 export async function resolveHostAccountCredential(
   provider: MercuryProvider,
   accountId: string,
   ctx: HostSourcesContext
 ): Promise<HostAccountCredential | null> {
-  if (accountId === `${HERMES_CLI_PREFIX}${provider}`) {
+  const hermesLegacyId = `${HERMES_CLI_PREFIX}${provider}`
+  const hermesPrefix = `${hermesLegacyId}:`
+  if (accountId === hermesLegacyId || accountId.startsWith(hermesPrefix)) {
+    if (accountId === hermesLegacyId) {
+      throw new Error(
+        'The Hermes CLI sign-in binding is invalid or outdated. Reconnect in settings.'
+      )
+    }
+    const expectedDigest = accountId.slice(hermesPrefix.length)
+    if (!DIGEST_RE.test(expectedDigest)) {
+      throw new Error(
+        'The Hermes CLI sign-in binding is invalid or outdated. Reconnect in settings.'
+      )
+    }
     const state = readHermesProviderState(provider, ctx)
     if (!state) {
       throw new Error('The Hermes CLI sign-in has expired or is missing.')
     }
-    return state
+    if (state.identityDigest !== expectedDigest) {
+      throw new Error(
+        'The Hermes CLI sign-in changed to a different account. Reconnect in settings.'
+      )
+    }
+    return {
+      accessToken: state.accessToken,
+      ...(state.inferenceBaseUrl ? { inferenceBaseUrl: state.inferenceBaseUrl } : {}),
+      ...(state.codexAccountId !== undefined ? { codexAccountId: state.codexAccountId } : {})
+    }
   }
 
   if (provider === 'openai-codex') {
     const nowSec = Math.floor(ctx.nowMs() / 1000)
     if (accountId.startsWith(CODEX_MANAGED_PREFIX)) {
-      const targetId = accountId.slice(CODEX_MANAGED_PREFIX.length)
+      const suffix = accountId.slice(CODEX_MANAGED_PREFIX.length)
+      const sep = suffix.lastIndexOf(':')
+      if (sep <= 0) {
+        throw new Error(
+          'This Codex account binding is invalid or outdated. Reconnect the account in settings.'
+        )
+      }
+      const targetId = suffix.slice(0, sep)
+      const expectedDigest = suffix.slice(sep + 1)
+      if (!DIGEST_RE.test(expectedDigest)) {
+        throw new Error(
+          'This Codex account binding is invalid or outdated. Reconnect the account in settings.'
+        )
+      }
       const home = codexManagedHomeList(ctx).find(
         (candidate) => basename(dirname(candidate)) === targetId
       )
@@ -348,16 +363,26 @@ export async function resolveHostAccountCredential(
       if (!info) {
         throw new Error('This Codex account is no longer signed in.')
       }
+      if (info.identityDigest !== expectedDigest) {
+        throw new Error('This Codex account sign-in changed. Reconnect the account in settings.')
+      }
       if (info.exp !== null && info.exp <= nowSec + 60) {
         throw new Error('This Codex account sign-in expired. Renew it in Codex or sign in again.')
       }
       return { accessToken: info.accessToken, codexAccountId: info.accountId }
     }
-    if (accountId === CODEX_CLI_ACCOUNT_ID) {
+    if (accountId.startsWith(CODEX_CLI_PREFIX)) {
+      const expectedDigest = accountId.slice(CODEX_CLI_PREFIX.length)
+      if (!DIGEST_RE.test(expectedDigest)) {
+        throw new Error('Codex CLI sign-in binding is invalid or outdated. Reconnect in settings.')
+      }
       const systemHome = systemCodexHomePath(ctx)
       const info = systemHome ? readCodexHomeToken(join(systemHome, 'auth.json')) : null
       if (!info) {
         throw new Error('Codex CLI is not signed in.')
+      }
+      if (info.identityDigest !== expectedDigest) {
+        throw new Error('Codex CLI sign-in changed to a different account. Reconnect in settings.')
       }
       if (info.exp !== null && info.exp <= nowSec + 60) {
         throw new Error('Codex CLI sign-in expired. Run `codex login` or sign in here.')
@@ -366,7 +391,11 @@ export async function resolveHostAccountCredential(
     }
   }
 
-  if (provider === 'xai-oauth' && accountId === GROK_CLI_ACCOUNT_ID) {
+  if (provider === 'xai-oauth' && accountId.startsWith(GROK_CLI_PREFIX)) {
+    const expectedDigest = accountId.slice(GROK_CLI_PREFIX.length)
+    if (!DIGEST_RE.test(expectedDigest)) {
+      throw new Error('Grok CLI sign-in binding is invalid or outdated. Reconnect in settings.')
+    }
     const grokResult = ctx.readGrokAuth ? ctx.readGrokAuth() : readGrokAuthSession()
     if (grokResult.status === 'missing') {
       throw new Error('Not signed in to Grok CLI.')
@@ -374,15 +403,71 @@ export async function resolveHostAccountCredential(
     if (grokResult.status === 'error') {
       throw new Error(grokResult.error)
     }
+    if (grokSessionIdentityDigest(grokResult.session) !== expectedDigest) {
+      throw new Error('Grok CLI sign-in changed to a different account. Reconnect in settings.')
+    }
     if (!isGrokAccessTokenFresh(grokResult.session)) {
       throw new Error('Grok CLI sign-in expired. Run `grok` or sign in with xAI here.')
     }
     return { accessToken: grokResult.session.accessToken }
   }
 
-  if (provider === 'qwen-oauth' && accountId === QWEN_CLI_ACCOUNT_ID) {
+  if (provider === 'qwen-oauth' && accountId.startsWith(QWEN_CLI_PREFIX)) {
+    const expectedDigest = accountId.slice(QWEN_CLI_PREFIX.length)
+    if (!DIGEST_RE.test(expectedDigest)) {
+      throw new Error('Qwen CLI sign-in binding is invalid or outdated. Reconnect in settings.')
+    }
     return {
-      accessToken: await resolveQwenCliToken(qwenCredentialsFilePath(ctx), ctx.fetch, ctx.nowMs)
+      accessToken: await resolveQwenCliToken(qwenCredentialsFilePath(ctx), ctx.fetch, ctx.nowMs, {
+        verifyCreds: (creds) => {
+          const identity = extractQwenIdentity(creds)
+          if (!identity) {
+            throw new Error('Sign in with the Qwen CLI first (run `qwen` in the terminal).')
+          }
+          const binding = readHostBindings(ctx.root).bindings.find(
+            (entry) => entry.provider === 'qwen-oauth' && entry.accountId === accountId
+          )
+          if (binding) {
+            if (identity.mode !== 'refresh' || identity.digest !== binding.currentDigest) {
+              throw new Error(
+                'Qwen CLI sign-in changed to a different account. Reconnect in settings.'
+              )
+            }
+            return
+          }
+          if (identity.digest !== expectedDigest) {
+            throw new Error(
+              'Qwen CLI sign-in changed to a different account. Reconnect in settings.'
+            )
+          }
+        },
+        onRefreshed: (previousCreds, updatedCreds) => {
+          const prevId = extractQwenIdentity(previousCreds)
+          const nextId = extractQwenIdentity(updatedCreds)
+          if (
+            prevId?.mode === 'refresh' &&
+            nextId?.mode === 'refresh' &&
+            prevId.digest !== nextId.digest
+          ) {
+            const file = readHostBindings(ctx.root)
+            const entry: HostBindingEntry = {
+              provider: 'qwen-oauth',
+              accountId,
+              currentDigest: nextId.digest,
+              updatedAt: ctx.nowMs()
+            }
+            writeHostBindings(ctx.root, {
+              version: 1,
+              bindings: [
+                ...file.bindings.filter(
+                  (item) => !(item.provider === 'qwen-oauth' && item.accountId === accountId)
+                ),
+                entry
+              ]
+            })
+          }
+        }
+      })
     }
   }
 

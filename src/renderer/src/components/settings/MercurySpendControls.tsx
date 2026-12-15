@@ -155,7 +155,7 @@ export function MercurySpendControls({
               'No per-token pricing. Spending limits don’t apply to this connection; saved limits are kept for token-billed connections. Provider quotas may still apply.'
             )}
           </p>
-        ) : profile?.billing?.kind === 'token' && (isUnknownCost || !profile.billing.rates) ? (
+        ) : profile?.billing?.kind === 'token' && !profile.billing.rates ? (
           <p className="text-xs text-muted-foreground" data-testid="mercury-spend-unknown">
             {missingRatesLimited
               ? translate(
@@ -167,12 +167,12 @@ export function MercurySpendControls({
                   'Cost unknown. Rates are needed only when a spending limit applies.'
                 )}
           </p>
-        ) : profile?.billing?.kind === 'token' ? (
+        ) : profile?.billing?.kind === 'token' ||
+          (!profile && spend.summary.provider === 'mixed') ? (
           <p className="text-xs text-muted-foreground">
             {translate(
               'components.mercury-spend.estimateProvider',
-              'Quirky’s estimate from model rates ({{version}}). Your provider bill and credit balance are separate.',
-              { version: spend.summary.priceVersion }
+              'Limits apply to estimates from known token rates. Earlier calls without rates remain unknown and do not count toward a new limit.'
             )}
           </p>
         ) : (
@@ -192,7 +192,10 @@ export function MercurySpendControls({
               key={totals.period}
               scopeId={scopeId}
               totals={totals}
-              unknownCost={isUnknownCost}
+              unknownCost={
+                totals.unknownCost === true ||
+                (isUnknownCost && profile?.billing?.kind === 'token' && !profile.billing.rates)
+              }
               busy={busy}
               onLimit={(to) => ask({ period: totals.period, from: totals.limitMicros, to })}
             />

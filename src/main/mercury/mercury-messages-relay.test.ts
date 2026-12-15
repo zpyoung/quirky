@@ -553,6 +553,7 @@ describe('MercuryMessagesRelay', () => {
 
     await started
     outgoing.destroy()
+    await vi.waitFor(() => expect(spend.settles).toBe(1))
     releaseAuth({
       url: new URL(`${upstream.url.origin}/v1/chat/completions`),
       headers: { authorization: 'Bearer sk-should-never-be-sent-0000' }
@@ -566,7 +567,7 @@ describe('MercuryMessagesRelay', () => {
   it('redacts custom authorization tokens and classifies OpenAI quota/auth faults', async () => {
     const customSecret = 'custom-provider-token-99887766'
     const upstream = await fakeUpstream((_seen, response) => {
-      response.writeHead(429, { 'content-type': 'application/json' })
+      response.writeHead(429, { 'content-type': 'application/json', 'retry-after': '30' })
       response.end(
         JSON.stringify({
           error: {
@@ -610,9 +611,9 @@ describe('MercuryMessagesRelay', () => {
     expect(reply.status).toBe(429)
     expect(reply.body).not.toContain(customSecret)
     expect(JSON.parse(reply.body)).toEqual({
-      error: { type: 'insufficient_quota', message: 'Quota exceeded for Bearer [redacted]' }
+      error: { type: 'insufficient_quota', message: 'Quota exceeded for [redacted]' }
     })
-    expect(faults).toEqual([{ kind: 'credit-exhausted', at: 5_000, retryAt: null }])
+    expect(faults).toEqual([{ kind: 'credit-exhausted', at: 5_000, retryAt: 35_000 }])
     expect(heldMicros(spend)).toBe(0)
     await relay.close()
   })

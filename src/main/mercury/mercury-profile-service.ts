@@ -157,11 +157,8 @@ export class MercuryProfileService {
       return blocked('consent-required')
     }
     const fault = record.providerFault
-    if (fault?.kind === 'credential-rejected' || fault?.kind === 'credit-exhausted') {
-      return blocked(fault.kind)
-    }
-    if (fault?.kind === 'rate-limited' && (fault.retryAt ?? 0) > this.now()) {
-      return blocked('rate-limited', fault.retryAt)
+    if (fault && (fault.retryAt === null || fault.retryAt > this.now())) {
+      return blocked(fault.kind, fault.retryAt)
     }
     if (record.soulConflictHash !== null) {
       return blocked('soul-conflict')
@@ -485,7 +482,15 @@ export class MercuryProfileService {
       return
     }
     const current = this.deps.registry.get(slot).providerFault
-    if (fault === null && current?.kind !== 'rate-limited') {
+    if (
+      fault === null &&
+      current?.kind !== 'rate-limited' &&
+      !(
+        current?.kind === 'credit-exhausted' &&
+        current.retryAt !== null &&
+        current.retryAt <= this.now()
+      )
+    ) {
       return
     }
     if (JSON.stringify(current) !== JSON.stringify(fault)) {

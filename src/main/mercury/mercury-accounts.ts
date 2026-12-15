@@ -15,6 +15,7 @@ import type { GrokAuthReadResult } from '../rate-limits/grok-auth'
 import { MercuryCatalogCache, discoverCatalogModels } from './mercury-catalog'
 import { MercuryOAuthManager } from './mercury-oauth'
 import {
+  disconnectHostAccountBinding,
   discoverHostAccounts,
   resolveHostAccountCredential,
   type HostAccountCredential,
@@ -159,6 +160,7 @@ export class MercuryAccounts {
 
   async disconnect(provider: MercuryProvider, accountId: string): Promise<void> {
     this.oauth.disconnect(provider, accountId)
+    disconnectHostAccountBinding(provider, accountId, this.hostContext)
   }
 
   private async resolveAccountCredential(

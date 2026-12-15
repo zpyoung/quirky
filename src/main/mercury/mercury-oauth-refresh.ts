@@ -255,10 +255,19 @@ export async function refreshDeviceToken(
   }
 }
 
+export type ResolveQwenCliOptions = {
+  verifyCreds?: (creds: Record<string, unknown>) => void
+  onRefreshed?: (
+    previousCreds: Record<string, unknown>,
+    updatedCreds: Record<string, unknown>
+  ) => void
+}
+
 export async function resolveQwenCliToken(
   path: string | null,
   fetchFn: MercuryFetch,
-  nowMs: () => number
+  nowMs: () => number,
+  options?: ResolveQwenCliOptions
 ): Promise<string> {
   if (!path) {
     throw new Error('Sign in with the Qwen CLI first (run `qwen` in the terminal).')
@@ -276,6 +285,7 @@ export async function resolveQwenCliToken(
     if (!creds) {
       throw new Error('Sign in with the Qwen CLI first (run `qwen` in the terminal).')
     }
+    options?.verifyCreds?.(creds)
     const nowSec = Math.floor(nowMs() / 1000)
     const expiryMs =
       typeof creds.expiry_date === 'number' && Number.isFinite(creds.expiry_date)
@@ -327,6 +337,7 @@ export async function resolveQwenCliToken(
     if (!existsSync(path)) {
       throw new Error('Qwen credentials were removed while refreshing.')
     }
+    readCurrent()
     const expiresIn =
       typeof parsed?.expires_in === 'number' && Number.isFinite(parsed.expires_in)
         ? parsed.expires_in
@@ -344,6 +355,7 @@ export async function resolveQwenCliToken(
     const temporary = `${path}.${randomUUID()}`
     writeFileSync(temporary, JSON.stringify(updated, null, 2), { mode: 0o600 })
     renameSync(temporary, path)
+    options?.onRefreshed?.(latest.creds, updated)
     return newAccess
   })
 }

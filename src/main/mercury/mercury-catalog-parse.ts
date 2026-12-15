@@ -127,7 +127,7 @@ function parseFiniteNonNegative(value: unknown): number | null {
     typeof value === 'number'
       ? value
       : typeof value === 'string' && value.trim() !== ''
-        ? Number.parseFloat(value)
+        ? Number(value)
         : Number.NaN
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
 }
@@ -152,11 +152,13 @@ export function extractModelRates(
   if (directRates) {
     const input = parseFiniteNonNegative(directRates.input)
     const output = parseFiniteNonNegative(directRates.output)
-    const cacheRead = parseFiniteNonNegative(directRates.cacheRead) ?? 0
-    const cacheWrite = parseFiniteNonNegative(directRates.cacheWrite) ?? 0
+    const cacheRead = parseFiniteNonNegative(directRates.cacheRead) ?? input
+    const cacheWrite = parseFiniteNonNegative(directRates.cacheWrite) ?? input
     if (
       input !== null &&
       output !== null &&
+      cacheRead !== null &&
+      cacheWrite !== null &&
       validRate(input) &&
       validRate(output) &&
       validRate(cacheRead) &&
@@ -172,8 +174,10 @@ export function extractModelRates(
     if (prompt !== null && completion !== null) {
       const input = roundPerMillion(prompt)
       const output = roundPerMillion(completion)
-      const cacheRead = roundPerMillion(parseFiniteNonNegative(pricing.input_cache_read) ?? 0)
-      const cacheWrite = roundPerMillion(parseFiniteNonNegative(pricing.input_cache_write) ?? 0)
+      const cacheRead = roundPerMillion(parseFiniteNonNegative(pricing.input_cache_read) ?? prompt)
+      const cacheWrite = roundPerMillion(
+        parseFiniteNonNegative(pricing.input_cache_write) ?? prompt
+      )
       if (validRate(input) && validRate(output) && validRate(cacheRead) && validRate(cacheWrite)) {
         return { input, output, cacheRead, cacheWrite }
       }
@@ -226,7 +230,7 @@ export function parseCatalogEntries(
       (typeof entry.name === 'string' && entry.name) ||
       ''
     const id = rawId.trim()
-    if (!id || id.length > 1024 || seenIds.has(id)) {
+    if (!id || id.length > 512 || seenIds.has(id)) {
       continue
     }
     const visibility = typeof entry.visibility === 'string' ? entry.visibility.toLowerCase() : ''
@@ -237,7 +241,6 @@ export function parseCatalogEntries(
     if (modelType && modelType !== 'chat') {
       continue
     }
-    seenIds.add(id)
 
     const endpoints = Array.isArray(entry.supported_endpoints)
       ? entry.supported_endpoints.filter((item): item is string => typeof item === 'string')
@@ -256,6 +259,7 @@ export function parseCatalogEntries(
       }
     }
 
+    seenIds.add(id)
     let protocol: MercuryProtocol
     if (provider === 'opencode_go' || provider === 'commandcode' || provider === 'custom') {
       protocol = mapRawApiToProtocol(rawRecommended) ?? defaultProtocol

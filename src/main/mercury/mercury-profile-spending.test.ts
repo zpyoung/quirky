@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -38,8 +38,10 @@ function makeSpending(
     directory: options.directory ?? ':memory:',
     now: () => 1_000
   })
-  ledger.heartbeat()
-  opened.push(ledger)
+  if (!options.directory) {
+    ledger.heartbeat()
+    opened.push(ledger)
+  }
   const launches = new Map<string, string | null>([
     [keyOf(AVATAR), 'launch-avatar'],
     [keyOf(BOT), 'launch-bot']
@@ -180,7 +182,7 @@ describe('MercuryProfileSpending', () => {
     expect(spending.unattendedReady(AVATAR)).toBe(false)
     spending.noteOwnerMode(keyOf(AVATAR), true)
     expect(spending.unattendedReady(AVATAR)).toBe(false)
-    spending.setControls(AVATAR, 0, { unattended: true })
+    spending.setControls(AVATAR, ledger.controls(keyOf(AVATAR)).revision, { unattended: true })
     expect(spending.unattendedReady(AVATAR)).toBe(true)
 
     // grants are still required on a live route even for flat
@@ -322,7 +324,7 @@ describe('MercuryProfileSpending', () => {
     ])
     const { ledger, spending } = makeSpending({ connections })
     spending.noteOwnerMode(keyOf(AVATAR), true)
-    spending.setControls(AVATAR, 0, { unattended: true })
+    spending.setControls(AVATAR, ledger.controls(keyOf(AVATAR)).revision, { unattended: true })
 
     // token billing with zero rates still requires a limit for unattended work
     expect(spending.unattendedReady(AVATAR)).toBe(false)
@@ -367,17 +369,21 @@ describe('MercuryProfileSpending', () => {
         }
       ]
     ])
-    const { spending } = makeSpending({ directory, connections })
-    expect(spending.limitApplies(AVATAR)).toBe(false)
-    expect(spending.block(AVATAR)).toEqual({ reason: 'spend-record-unavailable' })
-    expect(spending.unattendedReady(AVATAR)).toBe(false)
+    try {
+      const { spending } = makeSpending({ directory, connections })
+      expect(spending.limitApplies(AVATAR)).toBe(false)
+      expect(spending.block(AVATAR)).toEqual({ reason: 'spend-record-unavailable' })
+      expect(spending.unattendedReady(AVATAR)).toBe(false)
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 
   it('preserves legacy behavior when no connection resolver is supplied', () => {
-    const { spending } = makeSpending()
+    const { ledger, spending } = makeSpending()
     expect(spending.limitApplies(AVATAR)).toBe(false)
     spending.noteOwnerMode(keyOf(AVATAR), true)
-    spending.setControls(AVATAR, 0, { unattended: true })
+    spending.setControls(AVATAR, ledger.controls(keyOf(AVATAR)).revision, { unattended: true })
     expect(spending.unattendedReady(AVATAR)).toBe(false)
     expect(spending.summary([AVATAR]).profiles[0].billing).toBeUndefined()
     expect(spending.summary([AVATAR]).profiles[0].unknownCost).toBeUndefined()

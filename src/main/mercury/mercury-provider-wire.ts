@@ -119,7 +119,7 @@ function readErrorInfo(body: Buffer | null): ErrorInfo {
   return { type: '', code: '', message: '' }
 }
 
-function parseRetryAfterMs(retryAfter: string | string[] | undefined, now: number): number {
+function parseRetryAfterMs(retryAfter: string | string[] | undefined, now: number): number | null {
   const raw = typeof retryAfter === 'string' ? retryAfter.trim() : ''
   if (raw !== '') {
     const seconds = Number(raw)
@@ -131,7 +131,7 @@ function parseRetryAfterMs(retryAfter: string | string[] | undefined, now: numbe
       return Math.max(now, dateMs)
     }
   }
-  return now + 60_000
+  return null
 }
 
 /** A provider answer that changes what the profile may do next; null for any other failure. */
@@ -164,7 +164,7 @@ export function classifyProviderFault(
       error.message
     )
   ) {
-    return { kind: 'credit-exhausted', at: now, retryAt: null }
+    return { kind: 'credit-exhausted', at: now, retryAt: parseRetryAfterMs(retryAfter, now) }
   }
   if (
     status === 429 ||
@@ -177,7 +177,7 @@ export function classifyProviderFault(
     return {
       kind: 'rate-limited',
       at: now,
-      retryAt: parseRetryAfterMs(retryAfter, now)
+      retryAt: parseRetryAfterMs(retryAfter, now) ?? now + 60_000
     }
   }
   return null

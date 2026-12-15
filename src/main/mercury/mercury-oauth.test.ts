@@ -186,6 +186,8 @@ describe('MercuryOAuthManager device flows and isolated storage', () => {
   })
 
   it('validates Nous scope/origin and xAI OIDC discovery, and handles cancelLogin cleanly', async () => {
+    let waitForCancellation = false
+    const polling = Promise.withResolvers<void>()
     const root = await tempRoot()
     const clock = 1_700_000_000_000
     const creds = new MercuryProviderCredentials(
@@ -242,8 +244,9 @@ describe('MercuryOAuthManager device flows and isolated storage', () => {
         if (signal?.aborted) {
           throw new Error('Sign-in cancelled.')
         }
-        const { promise, reject } = Promise.withResolvers<void>()
-        if (ms > 0 && signal) {
+        if (waitForCancellation && ms > 0 && signal) {
+          const { promise, reject } = Promise.withResolvers<void>()
+          polling.resolve()
           signal.addEventListener('abort', () => reject(new Error('Sign-in cancelled.')), {
             once: true
           })
@@ -258,8 +261,9 @@ describe('MercuryOAuthManager device flows and isolated storage', () => {
     expect(resolvedNous?.inferenceBaseUrl).toBe('https://welcome-api.nousresearch.com/v1')
 
     const xaiLogin = await oauth.beginLogin('xai-oauth')
+    waitForCancellation = true
     const finishPromise = oauth.finishLogin(xaiLogin.id)
-    await Promise.resolve()
+    await polling.promise
     oauth.cancelLogin(xaiLogin.id)
     await expect(finishPromise).rejects.toThrow(/cancelled/i)
 

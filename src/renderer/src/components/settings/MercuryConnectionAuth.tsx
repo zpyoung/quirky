@@ -417,7 +417,7 @@ export function MercuryConnectionAuth({
               ) : null}
             </div>
             <p className="text-xs text-muted-foreground">
-              {authNote ??
+              {(isActive ? null : authNote) ??
                 translate(
                   'components.mercury-connection.accountHint',
                   'Only the selected account will be used. Disconnecting removes Avatar’s saved link.'
