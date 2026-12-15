@@ -1,0 +1,323 @@
+import { randomUUID } from 'node:crypto'
+import type { Context } from '@quirky/plugin-sdk'
+import { z } from 'zod'
+import { LIAISON_ROUTING_POLICY } from './domain/workstream-decisions'
+import type { WorkstreamServices } from './worker-tools'
+
+const readInputSchema = z.object({
+  projectKey: z.string().min(1),
+  view: z.enum(['overview', 'detail', 'doc']).default('overview'),
+  workstreamId: z.string().optional(),
+  query: z.string().optional(),
+  includeArchived: z.boolean().optional(),
+  docPath: z.string().optional()
+})
+
+const actionInputSchema = z.object({
+  projectKey: z.string().min(1),
+  action: z.enum([
+    'workstream.create',
+    'member.attach',
+    'member.detach',
+    'todo.add',
+    'todo.update',
+    'todo.reorder',
+    'doc.write',
+    'liaison.toggle',
+    'rule.add',
+    'rule.remove',
+    'decision.request',
+    'decision.answer',
+    'decision.reopen',
+    'summary.set',
+    'summary.markSeen',
+    'close.preview',
+    'close.commit',
+    'workstream.reopen'
+  ]),
+  payload: z.record(z.string(), z.unknown()).default({})
+})
+
+const PAIRED_SCOPED_ACTIONS = new Set([
+  'todo.add',
+  'todo.update',
+  'decision.answer',
+  'summary.markSeen',
+  'liaison.toggle'
+])
+
+export async function handlePanelRead(
+  context: Context,
+  rawInput: unknown,
+  services: WorkstreamServices,
+  requireProject: (context: Context, projectKey: string) => Promise<void>
+): Promise<unknown> {
+  const input = readInputSchema.parse(rawInput)
+  await requireProject(context, input.projectKey)
+  if (input.view === 'doc' && input.workstreamId && input.docPath) {
+    return services.coordination.readDoc({
+      projectKey: input.projectKey,
+      workstreamId: input.workstreamId,
+      relativePath: input.docPath
+    })
+  }
+  if (input.view === 'detail' && input.workstreamId) {
+    const ws = services.db.getWorkstream(input.projectKey, input.workstreamId)
+    return { workstream: ws, liaisonPolicy: LIAISON_ROUTING_POLICY }
+  }
+  const active = services.db.listWorkstreams(input.projectKey, {
+    includeArchived: false,
+    query: input.query
+  })
+  const archived = input.includeArchived
+    ? services.db
+        .listWorkstreams(input.projectKey, { includeArchived: true, query: input.query })
+        .filter((ws) => ws.status === 'archived')
+    : []
+  let pipelinesAvailable = false
+  if (context.availability) {
+    const check = await context.availability
+      .check({
+        pluginKey: 'quirky.pipelines',
+        projectKey: input.projectKey,
+        name: 'definitions.list',
+        version: 1
+      })
+      .catch(() => ({ available: false as const }))
+    pipelinesAvailable = check.available
+  }
+  return {
+    active,
+    archived,
+    pipelinesAvailable,
+    liaisonPolicy: LIAISON_ROUTING_POLICY
+  }
+}
+
+export async function handlePanelAction(
+  context: Context,
+  rawInput: unknown,
+  services: WorkstreamServices,
+  requireProject: (context: Context, projectKey: string) => Promise<void>
+): Promise<unknown> {
+  const input = actionInputSchema.parse(rawInput)
+  const caller = context.invocation
+  if (
+    !caller ||
+    (caller.kind !== 'desktop' &&
+      !(caller.kind === 'paired-device' && PAIRED_SCOPED_ACTIONS.has(input.action)))
+  ) {
+    throw new Error('scope_denied')
+  }
+  await requireProject(context, input.projectKey)
+  const p = input.payload
+  const actor = caller.kind === 'paired-device' ? 'phone' : caller.subject || 'owner'
+
+  switch (input.action) {
+    case 'workstream.create': {
+      const parsed = z
+        .object({
+          name: z.string().min(1),
+          goal: z.string().optional(),
+          workerCap: z.number().int().min(1).max(32).optional(),
+          liaisonEnabled: z.boolean().optional(),
+          operationId: z.string().optional()
+        })
+        .parse(p)
+      return services.lifecycle.create({
+        operationId: parsed.operationId ?? `ui_${randomUUID().slice(0, 10)}`,
+        projectKey: input.projectKey,
+        name: parsed.name,
+        goal: parsed.goal,
+        workerCap: parsed.workerCap,
+        liaisonEnabled: parsed.liaisonEnabled
+      })
+    }
+    case 'member.attach': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          expectedRevision: z.number().int().positive(),
+          workspaceId: z.string().min(1),
+          hostId: z.string().default('local'),
+          label: z.string().min(1),
+          isFolder: z.boolean().default(false)
+        })
+        .parse(p)
+      return services.lifecycle.attachMember({ projectKey: input.projectKey, ...parsed })
+    }
+    case 'member.detach': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          expectedRevision: z.number().int().positive(),
+          memberKey: z.string().min(1)
+        })
+        .parse(p)
+      return services.lifecycle.detachMember({ projectKey: input.projectKey, ...parsed })
+    }
+    case 'todo.add':
+      return services.coordination.addTodo({
+        projectKey: input.projectKey,
+        workstreamId: z.string().min(1).parse(p.workstreamId),
+        text: z.string().min(1).parse(p.text),
+        actor
+      })
+    case 'todo.update': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          todoId: z.string().min(1),
+          text: z.string().optional(),
+          state: z.enum(['open', 'in-progress', 'done']).optional()
+        })
+        .parse(p)
+      return services.coordination.updateTodo({ projectKey: input.projectKey, ...parsed })
+    }
+    case 'todo.reorder': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          expectedRevision: z.number().int().positive(),
+          orderedTodoIds: z.array(z.string())
+        })
+        .parse(p)
+      return services.coordination.reorderTodos({ projectKey: input.projectKey, ...parsed })
+    }
+    case 'doc.write': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          relativePath: z.string().min(1),
+          content: z.string(),
+          expectedSha256: z.string().nullable().optional()
+        })
+        .parse(p)
+      return services.coordination.writeDoc({
+        operationId: `doc_${randomUUID().slice(0, 10)}`,
+        projectKey: input.projectKey,
+        ...parsed
+      })
+    }
+    case 'liaison.toggle': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          enabled: z.boolean()
+        })
+        .parse(p)
+      return services.coordination.setLiaisonEnabled({
+        operationId: `liaison_${randomUUID().slice(0, 10)}`,
+        projectKey: input.projectKey,
+        ...parsed
+      })
+    }
+    case 'rule.add':
+      return services.decisions.addRule({
+        projectKey: input.projectKey,
+        workstreamId: z.string().min(1).parse(p.workstreamId),
+        text: z.string().min(1).parse(p.text),
+        actor
+      })
+    case 'rule.remove':
+      return services.decisions.removeRule({
+        projectKey: input.projectKey,
+        workstreamId: z.string().min(1).parse(p.workstreamId),
+        ruleId: z.string().min(1).parse(p.ruleId)
+      })
+    case 'decision.request': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          question: z.string().min(1),
+          floor: z.enum(['scope-change', 'irreversible']).nullable().optional(),
+          options: z
+            .array(
+              z.object({ id: z.string(), label: z.string(), description: z.string().optional() })
+            )
+            .optional()
+        })
+        .parse(p)
+      return services.decisions.requestDecision({
+        operationId: `dec_${randomUUID().slice(0, 10)}`,
+        projectKey: input.projectKey,
+        workstreamId: parsed.workstreamId,
+        question: parsed.question,
+        floor: parsed.floor ?? null,
+        options: parsed.options,
+        requestedBy: actor
+      })
+    }
+    case 'decision.answer': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          decisionId: z.string().min(1),
+          optionId: z.string().nullable().optional(),
+          text: z.string().nullable().optional()
+        })
+        .parse(p)
+      return services.decisions.settleDecision({
+        projectKey: input.projectKey,
+        workstreamId: parsed.workstreamId,
+        decisionId: parsed.decisionId,
+        optionId: parsed.optionId,
+        text: parsed.text,
+        actor,
+        role: 'owner'
+      })
+    }
+    case 'decision.reopen':
+      return services.decisions.reopenDecision({
+        projectKey: input.projectKey,
+        workstreamId: z.string().min(1).parse(p.workstreamId),
+        decisionId: z.string().min(1).parse(p.decisionId)
+      })
+    case 'summary.set': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          stand: z.string().min(1),
+          next: z.string().min(1),
+          risks: z.string().nullable().optional(),
+          reason: z.string().default('owner_update')
+        })
+        .parse(p)
+      return services.coordination.setSummary({
+        projectKey: input.projectKey,
+        ...parsed,
+        actor
+      })
+    }
+    case 'summary.markSeen':
+      return services.coordination.markSummarySeen({
+        projectKey: input.projectKey,
+        workstreamId: z.string().min(1).parse(p.workstreamId),
+        version: typeof p.version === 'number' ? p.version : undefined
+      })
+    case 'close.preview':
+      return services.closer.preview({
+        projectKey: input.projectKey,
+        workstreamId: z.string().min(1).parse(p.workstreamId)
+      })
+    case 'close.commit': {
+      const parsed = z
+        .object({
+          workstreamId: z.string().min(1),
+          previewId: z.string().min(1),
+          removeMemberKeys: z.array(z.string()).default([])
+        })
+        .parse(p)
+      return services.closer.commit({
+        operationId: `close_${randomUUID().slice(0, 10)}`,
+        projectKey: input.projectKey,
+        ...parsed
+      })
+    }
+    case 'workstream.reopen':
+      return services.lifecycle.reopen({
+        projectKey: input.projectKey,
+        workstreamId: z.string().min(1).parse(p.workstreamId)
+      })
+  }
+}

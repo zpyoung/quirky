@@ -1,0 +1,368 @@
+import { randomUUID } from 'node:crypto'
+import type { Context } from '@quirky/plugin-sdk'
+import {
+  scopeChangesParams,
+  scopeChangesResult,
+  scopeGetParams,
+  scopeGetResult,
+  scopeReportParams,
+  scopeReportResult,
+  scopeRequestDecisionParams,
+  scopeRequestDecisionResult,
+  scopeStartWorkerParams,
+  scopeStartWorkerResult,
+  type ScopeAcquireResult,
+  type ScopeChangesResult,
+  type ScopeGetResult,
+  type ScopeReleaseResult,
+  type ScopeReportResult,
+  type ScopeRequestDecisionResult,
+  type ScopeStartWorkerResult
+} from '../contracts/scope-v1'
+import type { WorkstreamCoordination } from '../domain/workstream-coordination'
+import type { WorkstreamDecisions } from '../domain/workstream-decisions'
+import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
+import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
+import type { WorkstreamsDb } from '../store/workstreams-db'
+import { acquireScopeLease, releaseScopeLease } from './scope-lease-ops'
+
+export type ScopeProviderPorts = {
+  sessions?: Context['sessions']
+  executionLeases?: Context['executionLeases']
+}
+
+/** Implements all 7 frozen quirky.workstreams scope v1 provider handlers for Pipelines and generic consumers. */
+export class WorkstreamsScopeProvider {
+  constructor(
+    private readonly db: WorkstreamsDb,
+    private readonly lifecycle: WorkstreamLifecycle,
+    private readonly coordination: WorkstreamCoordination,
+    private readonly decisions: WorkstreamDecisions,
+    private readonly ports: ScopeProviderPorts,
+    private readonly nowMs: () => number = () => Date.now()
+  ) {}
+
+  private validateLease(
+    projectKey: string,
+    leaseId: string,
+    token: string,
+    scopeId: string,
+    expectedEpoch?: number,
+    expectedMembershipRevision?: number
+  ):
+    | { ok: true; lease: ScopeLeaseRecord; ws: WorkstreamRecord }
+    | {
+        ok: false
+        code:
+          | 'not_found'
+          | 'scope_inactive'
+          | 'epoch_mismatch'
+          | 'membership_mismatch'
+          | 'scope_denied'
+        reason: string
+      } {
+    const now = this.nowMs()
+    const lease = this.db.getLease(leaseId)
+    if (
+      !lease ||
+      lease.token !== token ||
+      lease.scopeId !== scopeId ||
+      lease.projectKey !== projectKey
+    ) {
+      return { ok: false, code: 'scope_denied', reason: 'Invalid or mismatched scope lease token.' }
+    }
+    if (lease.releasedAt !== null || lease.expiresAt <= now) {
+      return {
+        ok: false,
+        code: 'scope_inactive',
+        reason: 'Scope lease has been released or expired.'
+      }
+    }
+    const ws = this.db.getWorkstream(projectKey, scopeId)
+    if (!ws) {
+      return { ok: false, code: 'not_found', reason: 'Scope not found.' }
+    }
+    if (ws.status !== 'active') {
+      return { ok: false, code: 'scope_inactive', reason: `Scope is ${ws.status}.` }
+    }
+    if (expectedEpoch !== undefined && ws.lifecycleEpoch !== expectedEpoch) {
+      return { ok: false, code: 'epoch_mismatch', reason: 'Stale lifecycle epoch.' }
+    }
+    if (lease.lifecycleEpoch !== ws.lifecycleEpoch) {
+      return { ok: false, code: 'epoch_mismatch', reason: 'Lease belongs to an earlier epoch.' }
+    }
+    if (
+      expectedMembershipRevision !== undefined &&
+      ws.membershipRevision !== expectedMembershipRevision
+    ) {
+      return { ok: false, code: 'membership_mismatch', reason: 'Stale membership revision.' }
+    }
+    return { ok: true, lease, ws }
+  }
+
+  get(projectKey: string, rawInput: unknown): ScopeGetResult {
+    const params = scopeGetParams.parse(rawInput)
+    const ws = this.db.getWorkstream(projectKey, params.scopeId)
+    if (!ws) {
+      return scopeGetResult.parse({ found: false, reason: 'not_found' })
+    }
+    return scopeGetResult.parse({ found: true, snapshot: this.lifecycle.toScopeSnapshot(ws) })
+  }
+
+  changes(projectKey: string, rawInput: unknown): ScopeChangesResult {
+    const params = scopeChangesParams.parse(rawInput)
+    const page = this.db.listScopeEvents(projectKey, params)
+    return scopeChangesResult.parse(page)
+  }
+
+  acquire(
+    projectKey: string,
+    consumerPluginKey: string,
+    rawInput: unknown
+  ): Promise<ScopeAcquireResult> {
+    return acquireScopeLease(
+      this.db,
+      this.lifecycle,
+      this.ports.executionLeases,
+      this.nowMs,
+      projectKey,
+      consumerPluginKey,
+      rawInput
+    )
+  }
+
+  release(projectKey: string, rawInput: unknown): Promise<ScopeReleaseResult> {
+    return releaseScopeLease(this.db, this.ports.executionLeases, this.nowMs, projectKey, rawInput)
+  }
+
+  async startWorker(projectKey: string, rawInput: unknown): Promise<ScopeStartWorkerResult> {
+    const params = scopeStartWorkerParams.parse(rawInput)
+    const prior = this.db.getReceipt(projectKey, `scope.startWorker:${params.operationId}`)
+    if (prior) {
+      return scopeStartWorkerResult.parse(prior.result)
+    }
+    const check = this.validateLease(
+      projectKey,
+      params.leaseId,
+      params.token,
+      params.scopeId,
+      params.expectedEpoch,
+      params.expectedMembershipRevision
+    )
+    if (!check.ok) {
+      return scopeStartWorkerResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: check.code,
+        reason: check.reason
+      })
+    }
+    const { ws } = check
+    const member = ws.members.find((m) => m.memberKey === params.memberKey)
+    if (!member) {
+      return scopeStartWorkerResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: ws.restricted ? 'restricted_scope_violation' : 'not_found',
+        reason: `Member ${params.memberKey} is not in scope ${ws.id}.`
+      })
+    }
+    const activeWorkers = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).length
+    if (activeWorkers >= ws.workerCap) {
+      return scopeStartWorkerResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'worker_limit_reached',
+        reason: `Worker limit (${ws.workerCap}) reached for scope ${ws.id}.`
+      })
+    }
+
+    const now = this.nowMs()
+    let sessionId = `wsess_${randomUUID().replace(/-/g, '').slice(0, 12)}`
+    let surface: 'chat' | 'terminal' = params.interactive ? 'terminal' : 'chat'
+    let startedAt = new Date(now).toISOString()
+    let model = params.model ?? null
+
+    if (this.ports.sessions) {
+      const launched = await this.ports.sessions.launch({
+        operationId: `scope-worker:${params.operationId}`,
+        projectKey,
+        workspaceId: member.workspaceId,
+        hostId: params.hostId,
+        agent: params.agent,
+        model: params.model,
+        effort: params.effort,
+        prompt: params.prompt,
+        continueSessionId: params.continueSessionId,
+        interactive: params.interactive,
+        leaseId: params.leaseId
+      })
+      if (launched.status !== 'started') {
+        const code =
+          launched.code === 'worker_cap_reached'
+            ? 'worker_limit_reached'
+            : launched.code === 'peer_offline'
+              ? 'peer_unreachable'
+              : 'scope_denied'
+        return scopeStartWorkerResult.parse({
+          status: 'refused',
+          operationId: params.operationId,
+          code,
+          reason: launched.reason
+        })
+      }
+      sessionId = launched.sessionId
+      surface = launched.surface
+      startedAt = launched.startedAt
+      model = launched.model
+    }
+
+    const prevRev = ws.revision
+    ws.sessions.push({
+      sessionId,
+      role: 'worker',
+      memberKey: member.memberKey,
+      hostId: params.hostId,
+      agent: params.agent,
+      model,
+      startedAt,
+      stoppedAt: null
+    })
+    ws.revision += 1
+    ws.updatedAt = now
+    this.db.updateWorkstreamCas(ws, prevRev)
+
+    const result: ScopeStartWorkerResult = scopeStartWorkerResult.parse({
+      status: 'started',
+      operationId: params.operationId,
+      sessionId,
+      surface,
+      agent: params.agent,
+      model,
+      startedAt
+    })
+    this.db.saveReceipt(
+      projectKey,
+      `scope.startWorker:${params.operationId}`,
+      'scope.startWorker',
+      result,
+      now
+    )
+    return result
+  }
+
+  report(projectKey: string, rawInput: unknown): ScopeReportResult {
+    const params = scopeReportParams.parse(rawInput)
+    const prior = this.db.getReceipt(projectKey, `scope.report:${params.operationId}`)
+    if (prior) {
+      return scopeReportResult.parse(prior.result)
+    }
+    const check = this.validateLease(
+      projectKey,
+      params.leaseId,
+      params.token,
+      params.scopeId,
+      params.expectedEpoch
+    )
+    if (!check.ok) {
+      return scopeReportResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: check.code,
+        reason: check.reason
+      })
+    }
+    const recorded = this.coordination.recordActivity({
+      projectKey,
+      workstreamId: params.scopeId,
+      kind: 'report',
+      actor: check.lease.consumerPluginKey,
+      summary: params.summary,
+      payload: {
+        kind: params.kind,
+        subject: params.subject ?? null,
+        mirrorToLiaison: params.mirrorToLiaison,
+        ...params.payload
+      }
+    })
+    if (!recorded.ok) {
+      return scopeReportResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'not_found',
+        reason: recorded.reason
+      })
+    }
+    const result: ScopeReportResult = scopeReportResult.parse({
+      status: 'recorded',
+      operationId: params.operationId,
+      receiptId: recorded.activityId
+    })
+    this.db.saveReceipt(
+      projectKey,
+      `scope.report:${params.operationId}`,
+      'scope.report',
+      result,
+      this.nowMs()
+    )
+    return result
+  }
+
+  async requestDecision(
+    projectKey: string,
+    rawInput: unknown
+  ): Promise<ScopeRequestDecisionResult> {
+    const params = scopeRequestDecisionParams.parse(rawInput)
+    const prior = this.db.getReceipt(projectKey, `scope.requestDecision:${params.operationId}`)
+    if (prior) {
+      return scopeRequestDecisionResult.parse(prior.result)
+    }
+    const check = this.validateLease(
+      projectKey,
+      params.leaseId,
+      params.token,
+      params.scopeId,
+      params.expectedEpoch
+    )
+    if (!check.ok) {
+      return scopeRequestDecisionResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: check.code,
+        reason: check.reason
+      })
+    }
+    const filed = await this.decisions.requestDecision({
+      operationId: `scope-dec:${params.operationId}`,
+      projectKey,
+      workstreamId: params.scopeId,
+      expectedEpoch: params.expectedEpoch,
+      question: `${params.title}\n\n${params.body}`.slice(0, 2000),
+      options: params.options,
+      floor: params.floor === 'required-stage' ? 'irreversible' : null,
+      correlationId: params.correlationId,
+      requestedBy: check.lease.consumerPluginKey
+    })
+    if (!filed.ok) {
+      return scopeRequestDecisionResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: filed.code === 'epoch_mismatch' ? 'epoch_mismatch' : 'scope_inactive',
+        reason: filed.reason
+      })
+    }
+    const result: ScopeRequestDecisionResult = scopeRequestDecisionResult.parse({
+      status: 'filed',
+      operationId: params.operationId,
+      decisionId: filed.decision.id
+    })
+    this.db.saveReceipt(
+      projectKey,
+      `scope.requestDecision:${params.operationId}`,
+      'scope.requestDecision',
+      result,
+      this.nowMs()
+    )
+    return result
+  }
+}

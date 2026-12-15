@@ -1,0 +1,75 @@
+.ws-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: inherit;
+}
+.ws-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  padding-bottom: 8px;
+}
+.ws-tabs {
+  display: flex;
+  gap: 4px;
+}
+.ws-tabs button[aria-selected='true'] {
+  font-weight: 600;
+  border-bottom: 2px solid currentColor;
+}
+.ws-status {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.78;
+}
+.ws-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 12px;
+}
+.ws-card {
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ws-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ws-list button {
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.ws-input,
+.ws-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+@media (max-width: 640px) {
+  .ws-grid {
+    grid-template-columns: 1fr;
+  }
+}

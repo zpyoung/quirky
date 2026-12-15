@@ -1,0 +1,263 @@
+export const WORKSTREAMS_SCHEMA_VERSION = 1 as const
+
+export type WorkstreamStatus = 'active' | 'stopped' | 'closing' | 'archived'
+export type MemberKind = 'home' | 'owned' | 'attached'
+export type TodoState = 'open' | 'in-progress' | 'done'
+export type DecisionState = 'awaiting-liaison' | 'waiting-on-you' | 'settled'
+export type DecisionFloor = 'scope-change' | 'irreversible'
+
+export type TrackerLink = {
+  namespace: string
+  projectKey: string
+  uid: string
+  id: string
+  revision: number
+}
+
+export type WorkstreamMember = {
+  memberKey: string
+  kind: MemberKind
+  workspaceId: string
+  hostId: string
+  repoId: string | null
+  branch: string | null
+  label: string
+  isFolder: boolean
+  attachedAt: number
+  createdByOpId: string | null
+}
+
+export type WorkstreamTodo = {
+  id: string
+  text: string
+  state: TodoState
+  ownerSessionId: string | null
+  position: number
+  createdAt: number
+  updatedAt: number
+}
+
+export type WorkstreamActivity = {
+  id: string
+  kind: 'milestone' | 'log' | 'report' | 'directive' | 'decision' | 'lifecycle' | 'attachment'
+  actor: string
+  summary: string
+  payload: Record<string, unknown> | null
+  createdAt: number
+}
+
+export type WorkstreamDecisionOption = {
+  id: string
+  label: string
+  description?: string
+}
+
+export type WorkstreamDecision = {
+  id: string
+  state: DecisionState
+  question: string
+  options: WorkstreamDecisionOption[]
+  floor: DecisionFloor | null
+  todoId: string | null
+  correlationId: string | null
+  requestedBy: string
+  requestedAt: number
+  answerOptionId: string | null
+  answerText: string | null
+  answeredBy: string | null
+  answeredAt: number | null
+  precedentId: string | null
+  approvalId: string | null
+  reopenCount: number
+}
+
+export type WorkstreamRule = {
+  id: string
+  text: string
+  fromDecisionId: string | null
+  createdBy: string
+  createdAt: number
+}
+
+export type WorkstreamSummary = {
+  version: number
+  stand: string
+  next: string
+  risks: string | null
+  reason: string
+  updatedBy: string
+  updatedAt: number
+  seenVersion: number
+}
+
+export type WorkstreamSessionRecord = {
+  sessionId: string
+  role: 'orchestrator' | 'liaison' | 'worker'
+  memberKey: string | null
+  hostId: string
+  agent: string
+  model: string | null
+  startedAt: string
+  stoppedAt: string | null
+}
+
+export type WorkstreamRecord = {
+  id: string
+  slug: string
+  projectKey: string
+  ownerHostId: string
+  name: string
+  goal: string
+  status: WorkstreamStatus
+  restricted: boolean
+  lifecycleEpoch: number
+  revision: number
+  membershipRevision: number
+  homeWorkspaceId: string | null
+  homePath: string | null
+  orchestratorAgent: string
+  orchestratorModel: string | null
+  orchestratorSessionId: string | null
+  orchestratorRestartCount: number
+  liaisonEnabled: boolean
+  liaisonAgent: string
+  liaisonModel: string | null
+  liaisonSessionId: string | null
+  branchPrefix: string
+  workerCap: number
+  tracker: TrackerLink | null
+  stopReason: string | null
+  createdResources: { kind: 'folder' | 'worktree'; workspaceId: string; hostId: string }[]
+  members: WorkstreamMember[]
+  todos: WorkstreamTodo[]
+  activity: WorkstreamActivity[]
+  decisions: WorkstreamDecision[]
+  rules: WorkstreamRule[]
+  summary: WorkstreamSummary | null
+  sessions: WorkstreamSessionRecord[]
+  createdAt: number
+  updatedAt: number
+  archivedAt: number | null
+}
+
+export type ScopeLeaseRecord = {
+  leaseId: string
+  token: string
+  scopeId: string
+  projectKey: string
+  consumerPluginKey: string
+  operationId: string
+  restricted: boolean
+  lifecycleEpoch: number
+  acquiredAt: number
+  expiresAt: number
+  releasedAt: number | null
+}
+
+export type ClosePreviewMemberAssessment = {
+  memberKey: string
+  workspaceId: string
+  hostId: string
+  kind: MemberKind
+  label: string
+  exists: boolean
+  reachable: boolean
+  dirty: boolean | null
+  unpushedCommits: number | null
+  merged: boolean | null
+  activeSessions: number
+  headOid: string | null
+  canRemove: boolean
+  preselectedRemove: boolean
+  safetyReason: string
+}
+
+export type ClosePreviewRecord = {
+  previewId: string
+  workstreamId: string
+  projectKey: string
+  revision: number
+  membershipRevision: number
+  lifecycleEpoch: number
+  memberDigest: string
+  members: ClosePreviewMemberAssessment[]
+  createdAt: number
+  expiresAt: number
+}
+
+export function slugifyWorkstreamName(name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+  return base || 'workstream'
+}
+
+export function allocateMemberBranch(
+  branchPrefix: string,
+  slug: string,
+  existingBranches: ReadonlySet<string>
+): string {
+  const cleanPrefix = branchPrefix.replace(/^\/+|\/+$/g, '') || 'ws'
+  const candidate = `${cleanPrefix}/${slug}`
+  if (!existingBranches.has(candidate)) {
+    return candidate
+  }
+  for (let suffix = 2; suffix < 1000; suffix += 1) {
+    const next = `${candidate}-${suffix}`
+    if (!existingBranches.has(next)) {
+      return next
+    }
+  }
+  return `${candidate}-${Date.now()}`
+}
+
+export function buildSeedDocuments(input: {
+  name: string
+  goal: string
+  tracker: TrackerLink | null
+}): { relativePath: string; content: string }[] {
+  const trackerLine = input.tracker
+    ? `\nTracker: ${input.tracker.namespace} ${input.tracker.id}\n`
+    : ''
+  return [
+    {
+      relativePath: 'brief.md',
+      content: `# ${input.name}\n\n${input.goal || 'Goal pending.'}\n${trackerLine}`
+    },
+    {
+      relativePath: 'plan.md',
+      content: `# Plan\n\n- [ ] Break down milestones and member worktrees\n`
+    },
+    {
+      relativePath: 'log.md',
+      content: `# Decision & Activity Log\n\n- Workstream initialized.\n`
+    }
+  ]
+}
+
+export function buildOrchestratorPreamble(ws: WorkstreamRecord): string {
+  const memberLines = ws.members
+    .map((m) => `- ${m.memberKey} (${m.kind}, host=${m.hostId}, branch=${m.branch ?? 'none'})`)
+    .join('\n')
+  return [
+    `You are the Orchestrator for Workstream "${ws.name}" (${ws.id}, epoch ${ws.lifecycleEpoch}).`,
+    `Goal: ${ws.goal || '(none)'}`,
+    `Worker cap: ${ws.workerCap}. Liaison: ${ws.liaisonEnabled ? 'enabled' : 'disabled'}.`,
+    `Members:\n${memberLines || '- (home only)'}`,
+    `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`
+  ].join('\n\n')
+}
+
+export function buildLiaisonPreamble(ws: WorkstreamRecord): string {
+  const rulesText = ws.rules.length
+    ? ws.rules.map((r) => `- [${r.id}] ${r.text}`).join('\n')
+    : '- No standing rules yet.'
+  return [
+    `You are the Liaison for Workstream "${ws.name}" (${ws.id}, epoch ${ws.lifecycleEpoch}).`,
+    `Your role is strategic oversight, answering routine orchestrator decisions against standing rules, passing irreversible or scope-change decisions to the owner, and maintaining the 3-part summary.`,
+    `Standing rules:\n${rulesText}`,
+    `Never launch workers directly; issue directives to the orchestrator instead.`
+  ].join('\n\n')
+}
