@@ -1,6 +1,7 @@
 // Shared wire helpers across Anthropic Messages, OpenAI Chat Completions, and OpenAI Responses:
 // request parsing shapes, provider fault classification, error redaction, and SSE/JSON metering.
 
+import type { IncomingHttpHeaders } from 'node:http'
 import { Transform } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import type { MercuryProtocol } from '../../shared/mercury-connections'
@@ -119,11 +120,12 @@ function readErrorInfo(body: Buffer | null): ErrorInfo {
   return { type: '', code: '', message: '' }
 }
 
-function parseRetryAfterMs(retryAfter: string | string[] | undefined, now: number): number | null {
+function retryTime(headers: IncomingHttpHeaders, now: number): number | null {
+  const retryAfter = headers['retry-after']
   const raw = typeof retryAfter === 'string' ? retryAfter.trim() : ''
   if (raw !== '') {
     const seconds = Number(raw)
-    if (Number.isFinite(seconds) && seconds >= 0) {
+    if (Number.isFinite(seconds) && seconds >= 0 && seconds * 1000 + now < 8.64e15) {
       return now + seconds * 1000
     }
     const dateMs = Date.parse(raw)
@@ -131,14 +133,32 @@ function parseRetryAfterMs(retryAfter: string | string[] | undefined, now: numbe
       return Math.max(now, dateMs)
     }
   }
-  return null
+  const milliseconds = Number(headers['retry-after-ms'])
+  if (milliseconds >= 0 && milliseconds + now < 8.64e15) {
+    return now + milliseconds
+  }
+  let reset: number | null = null
+  for (const key of ['x-ratelimit-reset-requests', 'x-ratelimit-reset-tokens']) {
+    const value = headers[key]
+    if (!value || typeof value !== 'string') {
+      continue
+    }
+    const duration =
+      /^(?:(\d{1,5})h)?(?:(\d{1,6})m)?(?:(\d{1,8}(?:\.\d+)?)s)?(?:(\d{1,9})ms)?$/.exec(value)
+    if (duration) {
+      const [, hours = '0', minutes = '0', seconds = '0', ms = '0'] = duration
+      const delay = (+hours * 3600 + +minutes * 60 + +seconds) * 1000 + +ms
+      reset = Math.max(reset ?? now, now + Math.ceil(delay))
+    }
+  }
+  return reset
 }
 
 /** A provider answer that changes what the profile may do next; null for any other failure. */
 export function classifyProviderFault(
   status: number,
   body: Buffer | null,
-  retryAfter: string | string[] | undefined,
+  headers: IncomingHttpHeaders,
   now: number
 ): MercuryProviderFault | null {
   const error = readErrorInfo(body)
@@ -164,7 +184,7 @@ export function classifyProviderFault(
       error.message
     )
   ) {
-    return { kind: 'credit-exhausted', at: now, retryAt: parseRetryAfterMs(retryAfter, now) }
+    return { kind: 'credit-exhausted', at: now, retryAt: retryTime(headers, now) }
   }
   if (
     status === 429 ||
@@ -177,7 +197,7 @@ export function classifyProviderFault(
     return {
       kind: 'rate-limited',
       at: now,
-      retryAt: parseRetryAfterMs(retryAfter, now) ?? now + 60_000
+      retryAt: retryTime(headers, now) ?? now + 60_000
     }
   }
   return null

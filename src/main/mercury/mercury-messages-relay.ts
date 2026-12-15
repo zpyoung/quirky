@@ -485,7 +485,7 @@ export class MercuryMessagesRelay {
           if (!route.revoked) {
             this.deps.onProviderFault(
               route.profileKey,
-              classifyProviderFault(status, error, answer.headers['retry-after'], this.now())
+              classifyProviderFault(status, error, answer.headers, this.now())
             )
           }
           unbilled(usage)

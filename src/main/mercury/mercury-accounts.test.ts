@@ -373,7 +373,7 @@ describe('MercuryAccounts host reuse, discovery, and authorization', () => {
       {
         id: 'hermes-4',
         protocol: 'chat',
-        rates: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }
+        rates: { input: 1, output: 2, cacheRead: 1, cacheWrite: 1 }
       }
     ])
 

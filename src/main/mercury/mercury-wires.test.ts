@@ -9,7 +9,7 @@ import {
 } from './mercury-messages-wire'
 import { parseResponsesBody, responsesUsageMeter } from './mercury-responses-wire'
 import { MERCURY_MAX_OUTPUT_TOKENS, type MercuryObservedUsage } from './mercury-spend-gate'
-import { formatSanitizedProviderError } from './mercury-provider-wire'
+import { classifyProviderFault, formatSanitizedProviderError } from './mercury-provider-wire'
 
 function emptyUsage(): MercuryObservedUsage {
   return {
@@ -335,7 +335,18 @@ describe('fault classification and secret redaction', () => {
         '30',
         10_000
       )
-    ).toEqual({ kind: 'credit-exhausted', at: 10_000, retryAt: null })
+    ).toEqual({ kind: 'credit-exhausted', at: 10_000, retryAt: 40_000 })
+    expect(
+      classifyProviderFault(
+        429,
+        Buffer.from('{"error":{"code":"quota_exceeded"}}'),
+        {
+          'x-ratelimit-reset-requests': '1m5s',
+          'x-ratelimit-reset-tokens': '2m300ms'
+        },
+        10_000
+      )
+    ).toEqual({ kind: 'credit-exhausted', at: 10_000, retryAt: 130_300 })
 
     expect(
       providerFault(

@@ -28,6 +28,7 @@ import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { MercurySupervisorBusyError } from '../mercury/mercury-migration-coordinator'
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
+import { turnRow } from '../mercury/mercury-chat-rows'
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { MercurySpendLedger } from '../mercury/mercury-spend-ledger'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
@@ -193,7 +194,7 @@ function makeChat(gatewaySessionId: string): MercurySupervisorChat {
         submissionId,
         textDigest: createHash('sha256').update(text).digest('hex'),
         admissionId,
-        state: 'queued',
+        state: 'started',
         outcome: null,
         authorityEpoch: 1,
         executionGeneration: 1,
@@ -203,12 +204,15 @@ function makeChat(gatewaySessionId: string): MercurySupervisorChat {
         cancelRequested: false,
         updatedAt: Date.now()
       })
+      for (const listener of subscribedListeners) {
+        listener([{ kind: 'item', item: turnRow(admissionId, 'running', { now: Date.now() }) }])
+      }
       return {
         state: 'admitted' as const,
         submissionId,
         receipt: {
           admissionId,
-          status: 'queued' as const,
+          status: 'started' as const,
           outcome: null,
           executionGeneration: 1,
           authorityEpoch: 1,
@@ -422,7 +426,7 @@ async function waitIdle(sessionId: string): Promise<void> {
 
 function completeCurrentTurn(admissionId: string): void {
   for (const listener of subscribedListeners) {
-    listener([{ kind: 'turn-ended', admissionId, state: 'completed', outcome: 'success' }])
+    listener([{ kind: 'turn-ended', admissionId, state: 'interrupted', outcome: 'cancellation' }])
   }
 }
 
@@ -450,6 +454,9 @@ async function queueOwnerMessage(
   text: string,
   operationId = opId()
 ): Promise<string> {
+  await vi.waitFor(async () => {
+    expect(await host.isWorking(sessionId), diagnostics({ sessionId })).toBe(true)
+  })
   const body = {
     kind: 'message' as const,
     role: 'user' as const,

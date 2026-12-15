@@ -118,7 +118,12 @@ export function providerFault(
   retryAfter: string | string[] | undefined,
   now: number
 ): MercuryProviderFault | null {
-  return classifyProviderFault(status, body, retryAfter, now)
+  return classifyProviderFault(
+    status,
+    body,
+    { 'retry-after': typeof retryAfter === 'string' ? retryAfter : undefined },
+    now
+  )
 }
 
 /**
