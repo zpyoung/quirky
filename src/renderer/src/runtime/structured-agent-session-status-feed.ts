@@ -25,6 +25,8 @@ export type StructuredAgentSessionStatusFeedOwner = {
   getSessionSleepState: (sessionId: string) => number | null | undefined
   getNamingActive: (sessionId: string) => boolean | null
   getSessionObservation: (sessionId: string) => 'live' | 'unverifiable'
+  /** True once the connected stream has delivered its full status snapshot, so absence from it is meaningful. */
+  hasStatusSnapshot: () => boolean
   subscribe: (listener: () => void) => () => void
 }
 
@@ -48,6 +50,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   const listeners = new Set<() => void>()
   const activations = new Set<symbol>()
   let sleepResolved = false
+  let statusSnapshotDelivered = false
   let generation = 0
   let handle: { unsubscribe: () => void } | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -66,6 +69,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     if (event.type === 'snapshot') {
       // Naming metadata precedes the full status snapshot and says nothing about Sleep.
       sleepResolved ||= event.namingActiveSessionIds === undefined
+      statusSnapshotDelivered ||= event.namingActiveSessionIds === undefined
       reconnectAttempt = 0
       if (event.namingActiveSessionIds !== undefined) {
         namingActiveSessionIds = new Set(event.namingActiveSessionIds)
@@ -127,6 +131,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }
     generation += 1
     namingActiveSessionIds = null
+    statusSnapshotDelivered = false
     confirmedSessions.clear()
     revokeSnapshotOwnership()
     emit()
@@ -212,6 +217,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     // Teardown only runs once nothing is activated, so re-confirmation is the next
     // subscribe's job and there is no mounted reader left to notify.
     namingActiveSessionIds = null
+    statusSnapshotDelivered = false
     confirmedSessions.clear()
   }
 
@@ -237,6 +243,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     getNamingActive: (sessionId) => namingActiveSessionIds?.has(sessionId) ?? null,
     getSessionObservation: (sessionId) =>
       confirmedSessions.has(sessionId) ? 'live' : 'unverifiable',
+    hasStatusSnapshot: () => statusSnapshotDelivered,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
