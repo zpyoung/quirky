@@ -15,6 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { ChatPluginSettingsRow } from './ChatPluginSettingsRow'
 import { PluginConsentDialog } from './PluginConsentDialog'
 import { PluginInstallDialog } from './PluginInstallDialog'
 import { PluginRemoveDialog } from './PluginRemoveDialog'
@@ -377,6 +378,9 @@ export function PluginsSettingsSection({
   )
   const content = (
     <>
+      <div className="mb-4">
+        <ChatPluginSettingsRow settings={settings} updateSettings={updateSettings} />
+      </div>
       {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
       <PluginInstallDialog
         open={installOpen}
