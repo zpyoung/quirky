@@ -15,8 +15,8 @@
 | ---------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | [#1137](https://github.com/zpyoung/quirky/pull/1137) | `feature/workstreams-sdk-1059`          | Generic API 2 SDK & host contracts: `workspaces@1`, `sessions@1`, `executionLeases@1`, `ownerApprovals@1`, plus unrelated `examples/plugins/workspace-scope-probe`       | Merged to `main` |
 | [#1139](https://github.com/zpyoung/quirky/pull/1139) | `feature/workstreams-plugin-core-1059`  | Standalone `plugins/workstreams/` API 2 plugin (SQLite store, lifecycle, coordination, decisions, two-phase close/archive/reopen, 14 v1 providers, 6-locale UI, CLI/MCP) | Merged to `main` |
-| [#1140](https://github.com/zpyoung/quirky/pull/1140) | `feature/workstreams-cutover-1059`      | Bundling in `config/plugin-projects.json`, native Workstreams deletion across main/runtime/shared/CLI/preload/renderer/mobile (458 files, -52k LoC), extraction guard     | Pending CI       |
-| Pending                                              | `feature/workstreams-frozen-proof-1059` | Frozen packaged macOS live-dev proof (`packaged-workstreams.spec.ts`), pinned-Git second-host install, 3-plugin verification, UI scoreboard, and evidence record          | Pending CI       |
+| [#1140](https://github.com/zpyoung/quirky/pull/1140) | `feature/workstreams-cutover-1059`      | Bundling in `config/plugin-projects.json`, native Workstreams deletion across main/runtime/shared/CLI/preload/renderer/mobile (458 files, -52k LoC), extraction guard     | Merged to `main` ([PR checks](https://github.com/zpyoung/quirky/actions/runs/49440040590), [removal](https://github.com/zpyoung/quirky/actions/runs/49440040424), [packaged-startup](https://github.com/zpyoung/quirky/actions/runs/49440040466)) |
+| [#1141](https://github.com/zpyoung/quirky/pull/1141) | `feature/workstreams-frozen-proof-1059` | Frozen packaged macOS live-dev proof (`packaged-workstreams.spec.ts`), pinned-Git second-host install, 3-plugin verification, UI scoreboard, and evidence record          | CI green ([macos-packaged-startup](https://github.com/zpyoung/quirky/actions/runs/49444910104), [kit](https://github.com/zpyoung/quirky/actions/runs/49444909998))                                                                                  |
 
 ## Scenario & Test Inventory
 
@@ -32,4 +32,19 @@
 
 ## Packaged macOS Proof & Timings
 
-_Populated from the passing `macos-packaged-startup` run on PR 4 (`workstreams-release` artifact)._
+Recorded from passing `macos-packaged-startup` run [`49444910104`](https://github.com/zpyoung/quirky/actions/runs/49444910104) (`macos-15`, arm64, Quirky `2026.1214.1`, source SHA `6612513c7a2c1dd326e06255fa2f64c5c3fa3b0c`, artifact `workstreams-release`).
+
+| Metric                                                                            | Value                                                                                                         |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Packaged host binary SHA-256 (before = after)                                     | `71b254a446e8bd413b0a9c5934e1a17e9b9b900ec30423fb52098950484315b1`                                            |
+| Packaged host app archive SHA-256 (before = after)                                | `e86ee9cf86b524e21cc6edef96502900243509c4878a044aefe703bb441e8817`                                            |
+| Initial bundled/dev revision hash                                                 | `2ae7ca21c3124d484a7c9a37bc4867c599df0e7cb1d4d6b39667933c3833ddc9`                                            |
+| Live-edited dashboard UI + liaison policy revision hash (`releaseHash`)           | `70679af87a2b3c6e4bda2626cc2c1067bbe71d3cff465c62e0e18070c00fb45e`                                            |
+| Live reload latency (`reloadMs`)                                                  | `594 ms`                                                                                                      |
+| Unsent task draft + active workstream state preserved across hot reload           | `true`                                                                                                        |
+| Liaison routing policy updated live (`LIAISON_ROUTING_POLICY`)                    | `true`                                                                                                        |
+| Syntax error rejected (ready marker & active rev unchanged)                       | `true`                                                                                                        |
+| Runtime prepare failure rejected (`failedRevision`)                               | `94d0e56d4f550b5d7ccb71eb68be36793fdd83a328a5a6c922d643279a74751a`                                            |
+| Rollback → Resume → Unlink verified (no duplicate jobs)                           | `2ae7ca21...` → `70679af8...` → unlinked (`true`)                                                             |
+| Pinned Git release commit installed on second host (and persisted across restart) | `4c88fbfa7ddd486d62ff6c16bb57c0fe8b672f1a`                                                                    |
+| Screenshots (`workstreams-release` artifact)                                      | `workstreams-dashboard.png`, `workstreams-decisions.png`, `workstreams-archive.png`, `workstreams-reloaded.png` |

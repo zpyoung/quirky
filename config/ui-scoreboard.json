@@ -483,6 +483,13 @@
       "runId": 49398075892,
       "specs": ["tests/e2e/packaged-pipelines.spec.ts"],
       "artifacts": ["pipelines-release"]
+    },
+    {
+      "id": "workstreams-packaged-delivery",
+      "sourceSha": "6612513c7a2c1dd326e06255fa2f64c5c3fa3b0c",
+      "runId": 49444910104,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["workstreams-release"]
     }
   ]
 }
