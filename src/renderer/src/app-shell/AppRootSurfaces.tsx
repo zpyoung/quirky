@@ -27,6 +27,7 @@ import type { FloatingWorkspacePanelState } from './use-floating-workspace-panel
 import type { OnboardingGate } from './use-onboarding-and-feature-tips'
 import { useImportOfferStatus } from '../components/import-from-orca/import-from-orca-offer-state'
 import { AgentCliUpdateChecks } from './AgentCliUpdateChecks'
+import { useChatUnavailableDialogState } from '../components/chat-plugin/chat-unavailable-dialog-store'
 
 const QuickOpen = lazy(() => import('../components/QuickOpen'))
 const WorkspaceCleanupDialog = lazy(
@@ -42,6 +43,11 @@ const AddRepoDialog = lazy(() => import('../components/sidebar/AddRepoDialog'))
 const NonGitFolderDialog = lazy(() => import('../components/sidebar/NonGitFolderDialog'))
 const AddProjectFromFolderDialog = lazy(
   () => import('../components/sidebar/AddProjectFromFolderDialog')
+)
+const ChatUnavailableDialog = lazy(() =>
+  import('../components/chat-plugin/ChatUnavailableDialog').then((module) => ({
+    default: module.ChatUnavailableDialog
+  }))
 )
 const DiagramViewerModal = lazy(() => import('../components/editor/DiagramViewerModal'))
 const ProjectAddedDialog = lazy(() => import('../components/sidebar/ProjectAddedDialog'))
@@ -151,6 +157,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const updateStatus = useAppStore((s) => s.updateStatus)
   const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
+  const chatUnavailableOpen = useChatUnavailableDialogState() !== null
 
   const shouldMountUpdateCard = shouldMountUpdateCardForStatus(updateStatus)
   const shouldMountDictationController = voiceEnabled || dictationState !== 'idle'
@@ -236,6 +243,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>
             <NodeDistMirrorDialog />
+          </ModalBoundary>
+        ) : null}
+        {/* Root-hosted: any New Chat entry point can raise it, from a tab bar, a shortcut or the floating panel. */}
+        {chatUnavailableOpen ? (
+          <ModalBoundary boundaryId="modal.chat-unavailable" resetKey>
+            <ChatUnavailableDialog />
           </ModalBoundary>
         ) : null}
         {/* Why: chat rows are virtualized, so the viewer must outlive the message that opened it. */}

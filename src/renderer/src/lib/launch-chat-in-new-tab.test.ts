@@ -212,6 +212,31 @@ describe('launchChatInNewTab', () => {
     }
   )
 
+  it('refuses with chat-disabled before reading the host or any other refusal', async () => {
+    mocks.settings = { chatPluginEnabled: false }
+    mocks.isWebClient = true
+    mocks.support.mockReturnValue({ supported: false, blocker: 'remote-execution-host' })
+    const focusIntent = { request: vi.fn(), cancel: vi.fn() }
+
+    await expect(launchChatInNewTab({ worktreeId: 'wt-1', focusIntent })).resolves.toEqual({
+      kind: 'refused',
+      reason: 'chat-disabled'
+    })
+    expect(mocks.loadDetected).not.toHaveBeenCalled()
+    expect(mocks.runnableEngines).not.toHaveBeenCalled()
+    expect(mocks.support).not.toHaveBeenCalled()
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(focusIntent.cancel).toHaveBeenCalledOnce()
+  })
+
+  it('opens a chat when the Chat setting is absent or on', async () => {
+    mocks.settings = { chatPluginEnabled: true }
+
+    await expect(launchChatInNewTab({ worktreeId: 'wt-1' })).resolves.toMatchObject({
+      kind: 'opened'
+    })
+  })
+
   it('refuses in the browser client', async () => {
     mocks.isWebClient = true
 
