@@ -13,6 +13,10 @@ import type {
 } from './structured-agent-session-send-runtime'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
+  structuredAgentSessionBodyText,
+  unconfirmedSendFor
+} from './structured-agent-session-unconfirmed-sends'
+import {
   getStructuredAgentSessionContinuation,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
@@ -52,9 +56,14 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'onAdmitted'
 > & { steer?: true; onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void }
 
-/** Takes the chat's one send slot, drawn as sending; null while another send of the chat is out. */
+/**
+ * Takes the chat's one send slot, drawn as sending; null while another send of the chat is out.
+ * `resendUnconfirmed` lets the message that was handed back unconfirmed go out again under its own
+ * id, for a host that answers a resent id from its record.
+ */
 export function takeStructuredAgentSessionSendSlot(
-  input: StructuredAgentSessionSendInput
+  input: StructuredAgentSessionSendInput,
+  options: { resendUnconfirmed?: boolean } = {}
 ): StructuredAgentSessionPendingSend | null {
   if (structuredAgentSessionSendOut(input.sessionId)) {
     return null
@@ -67,11 +76,20 @@ export function takeStructuredAgentSessionSendSlot(
     return null
   }
   const attachments = input.attachments ?? []
+  const body = structuredAgentSessionSendBody(input.text, attachments, input.skills)
+  // Only the same message may reuse the id: another text under it is a conflict at the host.
+  const unconfirmed = options.resendUnconfirmed ? unconfirmedSendFor(input.sessionId) : null
+  const resent =
+    unconfirmed && unconfirmed.text === structuredAgentSessionBodyText(body)
+      ? unconfirmed.clientMessageId
+      : undefined
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId:
-      replay?.clientMessageId ?? createStructuredAgentSessionOperationId(createBrowserUuid),
+      replay?.clientMessageId ??
+      resent ??
+      createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
-    body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
+    body,
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),
