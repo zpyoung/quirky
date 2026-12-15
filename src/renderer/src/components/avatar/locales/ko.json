@@ -26,11 +26,12 @@
             "settledItem": "항목을 처리했습니다",
             "startedAgent": "에이전트를 시작했습니다",
             "startedLoop": "루프를 시작했습니다",
-            "startedWorkstream": "워크스트림을 시작했습니다",
             "steeredLoop": "루프에 방향을 지시했습니다",
             "stoppedLoop": "루프를 중지했습니다"
           }
         },
+        "actionFailed": "전송되지 않음",
+        "answerPlaceholder": "다른 답변 입력",
         "approve": "승인",
         "askGone": "그 질문은 더 이상 답변을 기다리지 않습니다.",
         "batch": {
@@ -100,6 +101,7 @@
           "shown": "아바타에게 표시",
           "suggests": "아바타가 규칙을 제안합니다"
         },
+        "send": "전송",
         "scope": {
           "change": "범위 변경",
           "chip": "범위: {{scope}}",
@@ -137,9 +139,7 @@
           "settings": "설정",
           "skills": "스킬",
           "space": "스페이스",
-          "tasks": "작업",
-          "workstreamDashboard": "워크스트림 대시보드",
-          "workstreamsArchive": "보관된 워크스트림"
+          "tasks": "작업"
         }
       },
       "coverage": {
@@ -162,10 +162,8 @@
         "nothingWaiting": "기다리는 항목 없음",
         "projects_one": "프로젝트 {{count}}개",
         "projects_other": "프로젝트 {{count}}개",
-        "status": "현재: {{projects}}, {{workstreams}}, {{waiting}}.",
-        "waiting": "{{count}}개가 기다리는 중",
-        "workstreams_one": "실행 중인 워크스트림 {{count}}개",
-        "workstreams_other": "실행 중인 워크스트림 {{count}}개"
+        "statusSummary": "현재: {{projects}}, {{waiting}}.",
+        "waiting": "{{count}}개가 기다리는 중"
       },
       "floor": {
         "badge": "항상 나에게 옵니다 · {{reason}}",
@@ -225,7 +223,6 @@
         "scopeRepo": "저장소: {{name}}",
         "scopeWorkstream": "워크스트림: {{name}}",
         "shown": "아바타에게 표시",
-        "shownWithLiaison": "아바타와 연락 담당에게 표시",
         "suggested": "{{day}}에 제안됨",
         "title": "규칙",
         "youSaid": "{{day}}에 직접 지정",

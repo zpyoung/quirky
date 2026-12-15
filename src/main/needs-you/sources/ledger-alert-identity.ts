@@ -2,7 +2,6 @@ import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
 import type { NotificationDispatchRequest } from '../../../shared/notification-settings-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
-import { getWorkstreamDecisions } from '../../fork-workstreams/workstream-decisions'
 import { permissionItemForPane } from './permission'
 import { readHostLedger, type NeedsYouLedgerReader } from './ledger-port'
 
@@ -15,13 +14,8 @@ function identityOf(item: NeedsYouItem): LedgerAlertIdentity {
   return { holdKey: item.holdKey, itemId: item.id }
 }
 
-function decisionHoldKeysForAsk(askId: string): string[] {
-  try {
-    const owner = getWorkstreamDecisions().asks.ownerOf(askId)
-    return owner ? [holdKeyOf({ kind: 'workstream-decision', ...owner })] : []
-  } catch {
-    return []
-  }
+function decisionHoldKeysForAsk(_askId: string): string[] {
+  return []
 }
 
 /** Hold keys an ask's own alert can be about: the ask itself, its approval, or the decision or escalation it carries. */

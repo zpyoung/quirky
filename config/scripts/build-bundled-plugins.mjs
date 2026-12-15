@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { cp, readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -22,6 +23,9 @@ for (const name of projects) {
   try {
     for (const path of ['src', 'package.json', 'package-lock.json', 'quirky-plugin.json']) {
       await cp(join(root, 'plugins', name, path), join(project, path), { recursive: true })
+    }
+    if (existsSync(join(root, 'plugins', name, 'tsconfig.json'))) {
+      await cp(join(root, 'plugins', name, 'tsconfig.json'), join(project, 'tsconfig.json'))
     }
     await cp(join(root, 'out/packages/plugin-sdk'), join(project, 'sdk'), { recursive: true })
     const install = await runProcess({

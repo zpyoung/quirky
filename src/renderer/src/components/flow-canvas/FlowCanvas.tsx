@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { FLOW_CANVAS_ARROW_MARKER_ID } from './flow-canvas-geometry'
 
@@ -108,7 +107,7 @@ export function FlowCanvas({
           type="button"
           variant="outline"
           size="xs"
-          aria-label={translate('settings.pipelines.canvas.zoomIn', 'Zoom in')}
+          aria-label="Zoom in"
           onClick={() => setTransform((c) => ({ ...c, k: Math.min(2, c.k * 1.2) }))}
         >
           +
@@ -117,13 +116,13 @@ export function FlowCanvas({
           type="button"
           variant="outline"
           size="xs"
-          aria-label={translate('settings.pipelines.canvas.zoomOut', 'Zoom out')}
+          aria-label="Zoom out"
           onClick={() => setTransform((c) => ({ ...c, k: Math.max(0.35, c.k / 1.2) }))}
         >
           −
         </Button>
         <Button type="button" variant="outline" size="xs" onClick={fitToView}>
-          {translate('settings.pipelines.canvas.fit', 'Fit')}
+          Fit
         </Button>
         {readOnly ? null : toolbar}
       </div>

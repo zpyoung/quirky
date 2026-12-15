@@ -109,8 +109,6 @@ function useResourceOpener(local: boolean): ((resource: MercuryChangeResource) =
   return (resource) => {
     if (resource.kind === 'bot') {
       openBot(resource.id)
-    } else if (resource.kind === 'pipeline') {
-      openSettingsTarget({ pane: 'pipelines', repoId: null })
     } else if (resource.kind === 'automation') {
       openSettingsTarget({ pane: 'automations', repoId: null })
     } else if (resource.kind === 'settings') {
@@ -119,7 +117,7 @@ function useResourceOpener(local: boolean): ((resource: MercuryChangeResource) =
   }
 }
 
-const OPENABLE = new Set(['bot', 'pipeline', 'automation', 'settings'])
+const OPENABLE = new Set(['bot', 'automation', 'settings'])
 
 function ChangeLines({ lines }: { lines: string[] }): React.JSX.Element {
   return (

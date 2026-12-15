@@ -12,7 +12,6 @@ import { getWorkspaceStatusWarning } from '../../../../shared/workspace-status-w
 import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { createWorktreeWithStartupAgent } from '../../../agent-launch/startup-agent-worktree-create'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { registerOrchestratorCreatedWorktree } from './fork-workstreams/worktree-create-workstream-membership'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from './paired-caller-host-id'
 import { resolveRuntimeNavigationTarget } from '../../../../shared/runtime-navigation'
@@ -144,18 +143,11 @@ export const WORKTREE_METHODS = [
             )
           )
           finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
-          const workstreamMembership = await registerOrchestratorCreatedWorktree({
-            context,
-            params,
-            repo,
-            worktree: result.worktree
-          })
           // Why stamped here: the create's change notification has bumped the generation, so this
           // names the catalog that contains the new worktree.
           const stamped = {
             ...result,
-            catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-            ...(workstreamMembership ? { workstreamMembership } : {})
+            catalogVersion: getLocalWorktreeCatalogVersion(repo.id)
           }
           // Why: agent callers need a stable dispatch target without traversing
           // terminal-list layout duplicates after creating the worktree.

@@ -15,8 +15,6 @@ export type MobileScreenVisit = {
 
 const PAGE_LABELS: Readonly<Record<string, string>> = {
   session: 'Session',
-  workstream: 'Workstream',
-  'workstream-docs': 'Workstream docs',
   files: 'Files',
   review: 'Changes',
   pr: 'Pull request',

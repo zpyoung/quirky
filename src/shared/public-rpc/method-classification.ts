@@ -88,7 +88,6 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
 
   'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),
-  'workstream.closeCommit': legacyDestructive('workstream', 'workspace-delete'),
   'worktree.forceDeleteBranch': legacyDestructive('worktree', 'workspace-delete'),
   'repo.rm': legacyDestructive('repo', 'workspace-delete'),
 
@@ -188,7 +187,6 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'speech.': legacy('speech'),
   'terminal.': legacy('terminal'),
   'terminalDaemon.': legacy('terminal-daemon'),
-  'workstream.': legacy('workstream'),
   'workspaceCleanup.': legacy('workspace'),
   'worktree.': legacy('worktree'),
   'worktreeTag.': legacy('worktree'),
@@ -215,8 +213,8 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'mobileWeb.': internal('phone web bundle delivery'),
   'nativeChat.': internal(CHAT_STREAM),
   'pairing.': internal('device pairing'),
-  'pipeline.': internal('workstream pipeline definitions and host-to-host gate checks'),
   'plugins.': internal('plugin panel host'),
+
   'quirkyd.': internal('quirkyd migration and census'),
   'runtime.clientCapabilities.': internal('client capability negotiation'),
   'runtime.clientEvents.': internal('desktop and mobile client event stream'),

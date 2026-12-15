@@ -1515,6 +1515,7 @@
           "heartbeatKeywordInterval": "interval",
           "heartbeatKeywordStalled": "stalled",
           "heartbeatTitle": "Worker heartbeats",
+          "runRetentionDescription": "Deletes a finished Run, with its messages and worker records, a day after its last activity, so the orchestration database stays small. Runs a workstream owns and Runs an open terminal still uses are kept. Turn this off to keep every Run.",
           "runRetentionKeywordCleanup": "cleanup",
           "runRetentionKeywordDatabase": "database",
           "runRetentionKeywordHistory": "history"
@@ -1522,6 +1523,12 @@
         "OrchestrationSkillAgentCoverage": {
           "fullCoverage_one": "All 1 detected agent has the skill.",
           "fullCoverage_other": "All {{value0}} detected agents have the skill."
+        },
+        "PluginConsentDialog": {
+          "capability": {
+            "pipelineEvents": "Receive changes to pipeline runs for the approved project",
+            "pipelineRead": "Read pipeline history, stage diagnostics and costs for the approved project"
+          }
         },
         "PrivacyPane": {
           "afec8b03be": "ci"
@@ -2411,7 +2418,13 @@
         },
         "WorktreeContextMenu": {
           "76865d827f": "Move to group",
-          "d35dfeae58": "Remove from group"
+          "d35dfeae58": "Remove from group",
+          "openCurrentRun": "Open current run",
+          "pipelineRuns": "Pipeline runs…",
+          "runPipeline": "Run pipeline…",
+          "runPipelineActive": "{{pipeline}} pipeline is running here ({{stage}}, {{index}} of {{count}})",
+          "runPipelineActiveNoStage": "{{pipeline}} pipeline is running here",
+          "runPipelineHostTooOld": "Update Quirky on {{host}} to run pipelines there"
         },
         "WorktreeIssueLinkField": {
           "0a7a2c6efd": "Not a GitHub issue number or issue URL.",
@@ -3156,6 +3169,21 @@
           }
         }
       },
+      "settings": {
+        "navigation": {
+          "workflow": {
+            "sections": {
+              "162c795139": "rounds",
+              "4092961eeb": "pipeline",
+              "7bb09b9bb4": "gate",
+              "963b47946e": "stages",
+              "9f062e0563": "yaml",
+              "e4cec444d8": "cast",
+              "e6a345b6ad": "limits"
+            }
+          }
+        }
+      },
       "useComposerState": {
         "dropPartiallyAttached_one": "{{failureCount}} of {{count}} item could not be attached.",
         "dropPartiallyAttached_other": "{{failureCount}} of {{count}} items could not be attached."
@@ -3307,10 +3335,22 @@
         "workspaceFilter": "Filter by workspace"
       }
     },
+    "avatar": {
+      "settings": {
+        "enabledHint": "While it is off, workstreams, loops and agents reach you directly."
+      }
+    },
     "chat": {
       "composer": {
         "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
         "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:"
+      },
+      "subagents": {
+        "attentionCount": "{{count}} need you",
+        "attentionOne": "1 needs you",
+        "oneWorker": "1 worker",
+        "workerCount": "{{count}} workers",
+        "workerWaiting": "Needs you"
       },
       "turn": {
         "attachedImages": "Attached images",

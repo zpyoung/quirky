@@ -27,7 +27,10 @@ import {
   pluginIdSchema,
   pluginRelativePathSchema
 } from './plugin-manifest-fields'
-import { validatePluginManifestContributions } from './plugin-manifest-contribution-validation'
+import {
+  validateApi2HostContracts,
+  validatePluginManifestContributions
+} from './plugin-manifest-contribution-validation'
 import { serviceContributionSchema } from './plugin-service-manifest'
 
 /**
@@ -59,7 +62,6 @@ export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
 export const PLUGIN_WORKER_EVENT_NAMES = [
   ...PLUGIN_EVENT_NAMES,
-  'pipeline.run.changed',
   'agent.session.completed',
   'pullRequest.observed'
 ] as const
@@ -190,12 +192,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.dataSchema ||
       panelCommands ||
       manifest.requires ||
-      has('pipelines:read') ||
       events.some(
-        (event) =>
-          event.on === 'pipeline.run.changed' ||
-          event.on === 'agent.session.completed' ||
-          event.on === 'pullRequest.observed'
+        (event) => event.on === 'agent.session.completed' || event.on === 'pullRequest.observed'
       )
     ) {
       reject('requires pluginApi 2')
@@ -360,7 +358,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.requires.commands !== 1 ||
       !commands.some((c) => c.id === s.command) ||
       jobs?.some((j) => j.command === s.command) ||
-      (s.location === 'settings' && s.when !== 'always')
+      (s.location === 'settings' && s.when !== 'always') ||
+      (s.location === 'workspace-badge' && s.when === 'always')
     ) {
       reject(`Invalid slot or conflicting slot ID: ${s.id}`)
     }
@@ -419,17 +418,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   if (has('storage') && manifest.requires?.storage !== 1) {
     reject('storage requires storage@1')
   }
-  if (has('pipelines:read') && manifest.requires?.['pipelines.runs'] !== 1) {
-    reject('pipelines:read requires pipelines.runs@1')
-  }
   if (
     manifest.capabilities.some(
       (c) =>
         !Object.hasOwn(chatScopes, c.kind) &&
         !Object.hasOwn(workflowCapabilities, c.kind) &&
-        !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage', 'service'].includes(
-          c.kind
-        )
+        !['events:subscribe', 'panel:invoke', 'storage', 'service'].includes(c.kind)
     ) ||
     (has('service') && manifest.requires?.services !== 1) ||
     services?.some((s) => !s.port || !s.health || (s.prepareSafe && s.port !== 'auto')) ||
@@ -437,11 +431,9 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     events.some(
       (event) =>
         !has('events:subscribe') ||
-        (event.on === 'pipeline.run.changed'
-          ? !has('pipelines:read')
-          : event.on === 'pullRequest.observed'
-            ? !has('pullRequests:read') || !has('projects:read')
-            : event.on !== 'agent.session.completed' || !has('agents:read'))
+        (event.on === 'pullRequest.observed'
+          ? !has('pullRequests:read') || !has('projects:read')
+          : event.on !== 'agent.session.completed' || !has('agents:read'))
     ) ||
     agents.length ||
     vmRecipes.length ||
@@ -469,32 +461,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject('Panel badges require an internal project command')
     }
   }
-  const allowed = new Set<string>()
-  for (const { id, access } of panelCommands ?? []) {
-    if (
-      (access === 'project' || access === 'projects') &&
-      (manifest.requires?.['panels.project'] !== 1 ||
-        manifest.requires.projects !== 1 ||
-        manifest.requires.invocation !== 1 ||
-        manifest.requires.commands !== 1 ||
-        !has('projects:read') ||
-        exportsList?.some((e) => e.command === id) ||
-        manifest.contributes.slots?.some((slot) => slot.command === id))
-    ) {
-      reject('Project panels require authenticated project commands')
-    }
-    if (
-      access === 'preferences' &&
-      !has('storage') &&
-      !(has('profile:own') && manifest.requires?.invocation === 1)
-    ) {
-      reject('Preferences require plugin storage')
-    }
-    if (!has('panel:invoke') || allowed.has(id) || !commands.some((c) => c.id === id)) {
-      reject(`invalid panel command: ${id}`)
-    }
-    allowed.add(id)
-  }
+  validateApi2HostContracts(manifest, has, reject)
 })
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>

@@ -51,15 +51,6 @@ const AiVaultSessionHistoryDialog = lazy(
 )
 const DeleteWorktreeDialog = lazy(() => import('../components/sidebar/DeleteWorktreeDialog'))
 const QuirkyYamlTrustDialog = lazy(() => import('../components/sidebar/QuirkyYamlTrustDialog'))
-const NewWorkstreamDialog = lazy(() => import('../components/fork-workstreams/NewWorkstreamDialog'))
-const CloseWorkstreamDialog = lazy(
-  () => import('../components/fork-workstreams/CloseWorkstreamDialog')
-)
-const ChangePipelineDialog = lazy(
-  () => import('../components/fork-workstreams/ChangePipelineDialog')
-)
-const RunPipelineDialog = lazy(() => import('../components/fork-workstreams/RunPipelineDialog'))
-const PipelineRunsDialog = lazy(() => import('../components/fork-workstreams/PipelineRunsDialog'))
 const PreservedBranchBatchReviewModal = lazy(
   () => import('../components/sidebar/PreservedBranchBatchReviewModal')
 )
@@ -334,31 +325,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {activeModal === 'delete-worktree' ? (
           <ModalBoundary boundaryId="modal.delete-worktree" resetKey>
             <DeleteWorktreeDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'new-workstream' ? (
-          <ModalBoundary boundaryId="modal.new-workstream" resetKey>
-            <NewWorkstreamDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'close-workstream' ? (
-          <ModalBoundary boundaryId="modal.close-workstream" resetKey>
-            <CloseWorkstreamDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'change-pipeline' ? (
-          <ModalBoundary boundaryId="modal.change-pipeline" resetKey>
-            <ChangePipelineDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'run-pipeline' ? (
-          <ModalBoundary boundaryId="modal.run-pipeline" resetKey>
-            <RunPipelineDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'pipeline-runs' ? (
-          <ModalBoundary boundaryId="modal.pipeline-runs" resetKey>
-            <PipelineRunsDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'preserved-branch-review' ? (

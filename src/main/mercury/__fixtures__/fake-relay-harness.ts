@@ -15,7 +15,13 @@ import { MercuryMessagesRelay, type MercuryRouteGrant } from '../mercury-message
 import { LedgerSpendGate } from '../mercury-spend-gate'
 import { MercurySpendLedger } from '../mercury-spend-ledger'
 
-export type Seen = { headers: IncomingMessage['headers']; body: string; closed: Promise<void> }
+export type Seen = {
+  method: string | undefined
+  url: string | undefined
+  headers: IncomingMessage['headers']
+  body: string
+  closed: Promise<void>
+}
 
 export type Upstream = {
   server: Server
@@ -43,6 +49,8 @@ export async function fakeUpstream(answer: Upstream['answer']): Promise<Upstream
     const chunks: Buffer[] = []
     let closed!: () => void
     const entry: Seen = {
+      method: incoming.method,
+      url: incoming.url,
       headers: incoming.headers,
       body: '',
       closed: new Promise((resolve) => (closed = resolve))
@@ -146,17 +154,24 @@ export function post(
   body: unknown,
   options: {
     method?: string
+    auth?: 'x-api-key' | 'bearer' | 'none'
     headers?: Record<string, string>
     onResponse?: (incoming: IncomingMessage) => void
   } = {}
 ): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const text = typeof body === 'string' ? body : JSON.stringify(body)
+    const authHeader: Record<string, string> =
+      options.auth === 'bearer'
+        ? { authorization: `Bearer ${token}` }
+        : options.auth === 'none'
+          ? {}
+          : { 'x-api-key': token }
     const outgoing = request(
       url,
       {
         method: options.method ?? 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': token, ...options.headers }
+        headers: { 'content-type': 'application/json', ...authHeader, ...options.headers }
       },
       (incoming) => {
         options.onResponse?.(incoming)
@@ -194,6 +209,43 @@ export const sse = [
   '',
   'event: message_delta',
   'data: {"type":"message_delta","usage":{"output_tokens":7}}',
+  '',
+  ''
+].join('\n')
+
+export const chatRequest = (model = 'claude-sonnet-5-5', stream = true) => ({
+  model,
+  messages: [{ role: 'user', content: 'hello' }],
+  stream
+})
+
+export const responsesRequest = (model = 'claude-sonnet-5-5', stream = true) => ({
+  model,
+  instructions: 'be brief',
+  input: [{ role: 'user', content: [{ type: 'input_text', text: 'hello' }] }],
+  store: false,
+  stream
+})
+
+export const chatSse = [
+  'data: {"id":"chatcmpl-1","choices":[{"delta":{"content":"hi"}}],"usage":null}',
+  '',
+  'data: {"id":"chatcmpl-1","choices":[],"usage":{"prompt_tokens":100,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":40}}}',
+  '',
+  'data: [DONE]',
+  '',
+  ''
+].join('\n')
+
+export const responsesSse = [
+  'event: response.created',
+  'data: {"type":"response.created","response":{"id":"resp_1","status":"in_progress","usage":null}}',
+  '',
+  'event: response.output_text.delta',
+  'data: {"type":"response.output_text.delta","delta":"hi"}',
+  '',
+  'event: response.completed',
+  'data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":40},"output_tokens":10}}}',
   '',
   ''
 ].join('\n')

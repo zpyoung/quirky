@@ -48,18 +48,15 @@ const RUNTIME_PAIRED: RpcDispatchStreamingOptions = {
   clientKind: 'runtime'
 }
 
-const DECISION: InboxItemInput = {
-  kind: 'workstream-decision',
-  source: { kind: 'workstream-decision', id: 'dec_1', workstreamId: 'ws_1' },
+const ESCALATION: InboxItemInput = {
+  kind: 'heimdall-escalation',
+  source: { kind: 'watcher', id: 'watcher_1' },
   originalText: 'Deploy now or wait?',
   floor: null,
   blocked: true,
   informational: false,
-  holdKey: 'wsdec:ws_1:dec_1',
-  directNotice: {
-    channel: 'workstream-decision',
-    request: { workstreamId: 'ws_1', decisionId: 'dec_1' }
-  },
+  holdKey: 'heimdall:watcher_1:esc_1',
+  directNotice: { channel: 'native', request: null },
   answerOptions: [
     { id: 'wait', label: 'Wait for migration' },
     { id: 'deploy', label: 'Deploy now' }
@@ -134,6 +131,9 @@ function needsYouHost() {
       const call = { hostId, method, params }
       calls.push(call)
       await onRun(call)
+      if (method === 'heimdall:detail') {
+        return { watcher: { ownerFence: { generation: 1 } }, ledger: { entries: [] } }
+      }
       return {}
     }
   })
@@ -225,13 +225,17 @@ describe('needsYou.* methods', () => {
 
   it('records who answered and where, then sends the source the answer (SC-1)', async () => {
     const { ledger, calls, call, idOf, whenRun } = needsYouHost()
-    ledger.record(DECISION)
+    ledger.record(ESCALATION)
     // the source resolves the item as soon as it receives the answer
-    whenRun(() => ledger.resolve(DECISION.holdKey, { by: 'source', at: Date.now() }))
+    whenRun((called) => {
+      if (called.method === 'heimdall:command') {
+        ledger.resolve(ESCALATION.holdKey, { by: 'source', at: Date.now() })
+      }
+    })
 
     const response = await call(
       'needsYou.answer',
-      { itemId: idOf(DECISION.holdKey), optionId: 'wait', surface: 'phone' },
+      { itemId: idOf(ESCALATION.holdKey), optionId: 'wait', surface: 'phone' },
       PAIRED_PHONE
     )
 
@@ -247,8 +251,17 @@ describe('needsYou.* methods', () => {
     expect(calls).toEqual([
       {
         hostId: 'local',
-        method: 'workstream.decisionAnswer',
-        params: { id: 'ws_1', decisionId: 'dec_1', optionId: 'wait' }
+        method: 'heimdall:detail',
+        params: { connectionId: null, pairingRevision: null, watcherId: 'watcher_1' }
+      },
+      {
+        hostId: 'local',
+        method: 'heimdall:command',
+        params: {
+          target: { connectionId: null, pairingRevision: null, watcherId: 'watcher_1' },
+          expectedOwner: { generation: 1 },
+          command: { kind: 'answer-escalation', escalationId: 'esc_1', body: 'wait' }
+        }
       }
     ])
     expect(ledger.snapshot()).toEqual([])
@@ -256,8 +269,8 @@ describe('needsYou.* methods', () => {
 
   it('refuses a late answer and says who answered first, delivering nothing twice (SC-12)', async () => {
     const { ledger, calls, call, idOf } = needsYouHost()
-    ledger.record(DECISION)
-    const itemId = idOf(DECISION.holdKey)
+    ledger.record(ESCALATION)
+    const itemId = idOf(ESCALATION.holdKey)
     await call('needsYou.answer', { itemId, optionId: 'wait', surface: 'phone' }, PAIRED_PHONE)
 
     const late = await call(
@@ -276,13 +289,13 @@ describe('needsYou.* methods', () => {
         }
       }
     })
-    expect(calls).toHaveLength(1)
+    expect(calls).toHaveLength(2)
   })
 
   it('leaves the item open and answerable when its action fails', async () => {
     const { ledger, call, idOf, whenRun } = needsYouHost()
-    ledger.record(DECISION)
-    const itemId = idOf(DECISION.holdKey)
+    ledger.record(ESCALATION)
+    const itemId = idOf(ESCALATION.holdKey)
     whenRun(() => {
       throw new AvatarRpcCallError('host_unreachable', 'down', { unreachable: true })
     })
@@ -306,7 +319,7 @@ describe('needsYou.* methods', () => {
   it('refuses to answer a permission item, which is answered in its terminal, and a local script', async () => {
     const { ledger, calls, call, idOf } = needsYouHost()
     ledger.record(PERMISSION)
-    ledger.record(DECISION)
+    ledger.record(ESCALATION)
 
     const permission = await call(
       'needsYou.answer',
@@ -315,7 +328,7 @@ describe('needsYou.* methods', () => {
     )
     const script = await call(
       'needsYou.answer',
-      { itemId: idOf(DECISION.holdKey), optionId: 'wait', surface: 'desktop' },
+      { itemId: idOf(ESCALATION.holdKey), optionId: 'wait', surface: 'desktop' },
       LOCAL_CLI
     )
 
@@ -330,7 +343,7 @@ describe('needsYou.* methods', () => {
   it('cancels at the source and records it as withdrawn by you, for the kinds that can be', async () => {
     const { ledger, calls, call, idOf } = needsYouHost()
     ledger.record(LOOP_PAUSED)
-    ledger.record(DECISION)
+    ledger.record(ESCALATION)
 
     const stopped = await call(
       'needsYou.cancel',
@@ -339,7 +352,7 @@ describe('needsYou.* methods', () => {
     )
     const decision = await call(
       'needsYou.cancel',
-      { itemId: idOf(DECISION.holdKey), surface: 'desktop' },
+      { itemId: idOf(ESCALATION.holdKey), surface: 'desktop' },
       DESKTOP_UI
     )
 

@@ -93,7 +93,6 @@ export const HOST_OPERATION_OWNERSHIP = {
   updater: 'host',
   workspaceCleanup: 'host',
   workspacePorts: 'host',
-  workstream: 'host',
   worktree: 'host',
   worktreeTag: 'host'
 } as const satisfies Record<string, HostOperationOwnership>

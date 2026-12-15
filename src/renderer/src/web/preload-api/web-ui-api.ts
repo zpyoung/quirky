@@ -289,7 +289,6 @@ export function createWebUiApi(): NonNullable<Partial<PreloadApi>['ui']> {
     onSetPaneTitle: () => noopUnsubscribe,
     onFocusTerminal: () => noopUnsubscribe,
     onFocusEditorTab: () => noopUnsubscribe,
-    onOpenWorkstreamDashboard: () => noopUnsubscribe,
     onCloseSessionTab: () => noopUnsubscribe,
     onSessionTabCloseRequest: () => noopUnsubscribe,
     respondSessionTabClose: () => {},

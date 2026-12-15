@@ -22,6 +22,13 @@ import {
   type MercuryResetPreview,
   type MercurySoulReview
 } from '../../../../shared/mercury-profiles'
+import {
+  MercuryAccountsParams,
+  MercuryConnectParams,
+  MercuryDisconnectParams,
+  MercuryLoginParams,
+  MercuryModelsParams
+} from '../../../../shared/mercury-connections'
 import { mercuryReleaseInstalled } from '../../../mercury/mercury-managed-runtime'
 import type { MercuryProfileSlot } from '../../../mercury/mercury-profile-registry'
 import {
@@ -31,6 +38,7 @@ import {
 import type { MercuryProfileService } from '../../../mercury/mercury-profile-service'
 import {
   mercurySlotFor,
+  switchAvatarMercuryConnection,
   switchSupervisorEngine
 } from '../../../mercury-supervisor/mercury-supervisor-startup'
 import { getProfileUserDataPath } from '../../../quirky-profiles/profile-storage-paths'
@@ -111,8 +119,34 @@ function listResult(
   return {
     runtime: mercuryRuntimeAvailability(mercuryReleaseInstalled(getProfileUserDataPath())),
     consentRevision: MERCURY_API_CONSENT_REVISION,
-    profiles: mercuryProfileSlots(context).map((slot) => service.status(slot))
+    profiles: mercuryProfileSlots(context).map((slot) => {
+      const profile = service.status(slot)
+      if (slot.role === 'avatar') {
+        profile.connection = service.connections.settings(slot, isLocalOwner(context))
+      }
+      return profile
+    })
   }
+}
+
+function isLocalOwner(context: RpcContext): boolean {
+  return context.caller?.kind === 'desktop' && context.clientKind === undefined
+}
+
+function localAvatar(context: RpcContext) {
+  assertBotOwner(context)
+  if (!isLocalOwner(context)) {
+    throw new PublicRpcError(
+      'unauthorized',
+      'caller_not_allowed',
+      [],
+      undefined,
+      'Manage Avatar connections on the computer running Avatar.'
+    )
+  }
+  const service = requireProfiles()
+  const slot = requireSlot(context, { role: 'avatar' })
+  return { service, slot, connections: service.connections }
 }
 
 export const MERCURY_PROFILE_METHODS = [
@@ -123,6 +157,71 @@ export const MERCURY_PROFILE_METHODS = [
     handler: (_params, context): MercuryProfilesListResult => {
       assertBotReader(context)
       return listResult(context, requireProfiles())
+    }
+  }),
+  defineMethod({
+    name: 'mercuryProfiles.accounts',
+    permission: 'workspace',
+    params: MercuryAccountsParams,
+    handler: ({ provider }, context) =>
+      refusedAs(() => localAvatar(context).connections.accounts.accounts(provider))
+  }),
+  defineMethod({
+    name: 'mercuryProfiles.beginLogin',
+    permission: 'workspace',
+    params: MercuryAccountsParams,
+    handler: ({ provider }, context) =>
+      refusedAs(() => localAvatar(context).connections.accounts.beginLogin(provider))
+  }),
+  defineMethod({
+    name: 'mercuryProfiles.finishLogin',
+    permission: 'workspace',
+    params: MercuryLoginParams,
+    handler: ({ id }, context) =>
+      refusedAs(() => localAvatar(context).connections.accounts.finishLogin(id))
+  }),
+  defineMethod({
+    name: 'mercuryProfiles.cancelLogin',
+    permission: 'workspace',
+    params: MercuryLoginParams,
+    handler: ({ id }, context) =>
+      refusedAs(() => localAvatar(context).connections.accounts.cancelLogin(id))
+  }),
+  defineMethod({
+    name: 'mercuryProfiles.models',
+    permission: 'workspace',
+    params: MercuryModelsParams,
+    handler: ({ destination, apiKey }, context) => {
+      const { slot, connections } = localAvatar(context)
+      return refusedAs(() => connections.models(slot, destination, apiKey))
+    }
+  }),
+  defineMethod({
+    name: 'mercuryProfiles.connect',
+    permission: 'workspace',
+    params: MercuryConnectParams,
+    handler: (params, context) => {
+      const { service, slot, connections } = localAvatar(context)
+      return refusedAs(async () => {
+        await connections.connect(slot, params, (write) =>
+          switchAvatarMercuryConnection(params.shareHistory, write)
+        )
+        return service.status(slot)
+      })
+    }
+  }),
+  defineMethod({
+    name: 'mercuryProfiles.disconnect',
+    permission: 'workspace',
+    params: MercuryDisconnectParams,
+    handler: ({ destination, revision }, context) => {
+      const { service, slot, connections } = localAvatar(context)
+      return refusedAs(async () => {
+        await connections.disconnect(slot, destination, revision, (write) =>
+          switchAvatarMercuryConnection(false, write)
+        )
+        return service.status(slot)
+      })
     }
   }),
   defineMethod({

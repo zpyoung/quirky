@@ -9,7 +9,6 @@ export type QuirkyPushPayload = {
   readonly notificationEpoch?: string
   readonly paneKey?: string
   readonly worktreeId?: string
-  readonly workstreamId?: string
   readonly executionHost?: string
   readonly needsYouItemId?: string
 }
@@ -42,7 +41,6 @@ export function readQuirkyPushPayload(data: unknown): QuirkyPushPayload | null {
     notificationEpoch: readString(record.notificationEpoch),
     paneKey: readString(record.paneKey),
     worktreeId: readString(record.worktreeId),
-    workstreamId: readString(record.workstreamId),
     executionHost: readString(record.executionHost),
     needsYouItemId: readString(record.needsYouItemId)
   }

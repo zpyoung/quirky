@@ -432,32 +432,6 @@ describe('a bot merging a PR', () => {
     expect(findBotVerb('hostedReview.merge')).toBeUndefined()
   })
 
-  it("keeps a workstream's refuse over a repo allow, as the worktree's own merge does", async () => {
-    const world = newWorld()
-    const harness = createGateHarness(null, { bots: botPort(world) })
-    mergePreview(harness)
-    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.list', () => ({
-      workstreams: [{ id: 'ws-billing' }]
-    }))
-    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.get', () => ({
-      workstream: { id: 'ws-billing', members: [{ workspaceKey: `worktree:${BILLING_WORKTREE}` }] }
-    }))
-    allowMerge(harness, { kind: 'repo', id: 'repo-billing' })
-    harness.stores.rules.add(
-      {
-        text: 'never merge in billing workstream',
-        kind: 'action',
-        action: { verb: 'hostedReview.merge', effect: 'refuse' },
-        scope: { kind: 'workstream', id: 'ws-billing' }
-      },
-      'user'
-    )
-    expect((await gateError(merge(harness))).code).toBe('avatar_rule_refused')
-    expect(harness.rpc.calls.some(({ method }) => method === 'hostedReview.mergePinned')).toBe(
-      false
-    )
-  })
-
   it("applies a project's refuse and its addIrreversible to a PR with no worktree, via its repo", async () => {
     const world = newWorld({ worktrees: [] })
     const harness = createGateHarness(null, { bots: botPort(world) })

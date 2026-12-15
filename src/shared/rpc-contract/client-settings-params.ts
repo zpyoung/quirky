@@ -13,7 +13,6 @@ import { WorktreeVisibilityDefaultsUpdate } from './worktree-visibility-defaults
 import { WorkspaceCleanupRulesParam } from './workspace-cleanup-policy-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-chat-permission-mode'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
-import { tierCandidateInputSchema } from '../fork-workstreams/workstream-pipeline-schema'
 import { HostOwnedSettingsUpdateFields } from '../host-owned-settings'
 import { DEBATE_ROUNDS_MAX, DEBATE_ROUNDS_MIN } from '../consult/consult-limits'
 
@@ -149,13 +148,6 @@ export const SettingsUpdate = z
       })
       .strict()
       .nullable()
-      .optional(),
-    pipelineTierOverrides: z
-      .object({
-        cheap: z.array(tierCandidateInputSchema).optional(),
-        strong: z.array(tierCandidateInputSchema).optional()
-      })
-      .strict()
       .optional()
   })
   .strict()

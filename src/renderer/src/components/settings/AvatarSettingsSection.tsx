@@ -65,7 +65,7 @@ export function AvatarSettingsSection(): React.JSX.Element {
                 {available
                   ? translate(
                       'components.avatar.settings.enabledHint',
-                      'While it is off, workstreams, loops and agents reach you directly.'
+                      'While it is off, loops and agents reach you directly.'
                     )
                   : translate(
                       'components.avatar.settings.unavailable',

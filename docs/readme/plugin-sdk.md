@@ -216,3 +216,45 @@ The result is `{ available: true }` or `{ available: false, reason }`. Reasons i
 requests. The check never starts a worker or reserves a resource. Dispatch checks
 both parties and the route again. If availability changes after a dispatch,
 keep the existing operation ID and resolve its outcome before retrying.
+
+### Isolated execution snapshots
+
+An API 2 worker can declare `executionSnapshots@1`, `projects@1` and `invocation@1`
+with `executionSnapshots:run` and `projects:read`. The host verifies the caller's
+project scope and workspace membership before and after every call.
+
+- `ctx.executionSnapshots.readState({ projectKey, workspaceId, hostId? })` reports
+  Git HEAD, branch, dirty status and active sessions, folder status, or an explicit
+  `unavailable` reason (`not_found`, `peer_offline`, `peer_unsupported`, `git_unreadable`).
+- `ctx.executionSnapshots.run({ operationId, projectKey, workspaceId, baseRef?, overlays?, command, cwdRelative?, env?, timeoutSeconds })`
+  materializes a temporary detached worktree, applies any validated overlays inside
+  the snapshot only, runs the bounded command, and removes the temporary worktree on
+  completion, timeout, cancellation or crash recovery. It never resets or edits the
+  user's active working tree or index, and reports `sourceChanged: true` if the
+  source workspace moved while the check ran.
+
+### Durable session usage
+
+Declare `agentUsage@1`, `projects@1` and `invocation@1` with `agentUsage:read` and
+`projects:read`. `ctx.agentUsage.changes({ projectKey, cursor?, limit? })` pages
+durable turn-level usage samples captured on the host even while the plugin was
+stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
+`ctx.agentUsage.session({ projectKey, sessionId })` reads all samples for a single
+session with explicit `complete`, `partial` or `unavailable` coverage.
+
+### Generic workspaces, sessions, execution leases and owner approvals
+
+An API 2 worker can also declare the following project-scoped contracts alongside
+`projects@1` and `invocation@1`:
+
+- `workspaces@1` (`workspaces:manage`): create/remove managed worktrees, create/delete
+  plugin-owned folders with seed files, inspect workspace Git/session status, and
+  read/write/copy relative files confined within approved workspaces.
+- `sessions@1` (`sessions:manage`): idempotently launch, inspect, title, and stop agent
+  sessions in approved workspaces, optionally bound to an active execution lease.
+- `executionLeases@1` (`executionLeases:own`): acquire, update, inspect, and release
+  host-enforced workspace boundary and worker-limit leases. The host enforces
+  exclusivity, non-expansion, worker caps, TTL expiry, and generation fencing even if
+  the plugin worker crashes or reloads.
+- `ownerApprovals@1` (`ownerApprovals:request`): idempotently submit, withdraw, and
+  consume resumable cursor resolutions for owner decisions across desktop and mobile.

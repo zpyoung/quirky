@@ -148,7 +148,6 @@ export function pushNotificationRouteData(
     hostId,
     ...(payload.paneKey ? { paneKey: payload.paneKey } : {}),
     ...(payload.worktreeId ? { worktreeId: payload.worktreeId } : {}),
-    ...(payload.workstreamId ? { workstreamId: payload.workstreamId } : {}),
     ...(payload.executionHost ? { executionHost: payload.executionHost } : {}),
     ...(payload.needsYouItemId ? { needsYouItemId: payload.needsYouItemId } : {})
   }

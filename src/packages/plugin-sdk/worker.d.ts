@@ -1,64 +1,12 @@
 import type { ChatHandler } from './chat.js'
+import type {
+  ExecutionLeasesContext,
+  OwnerApprovalsContext,
+  SessionsContext,
+  WorkspacesContext
+} from './host-contracts.js'
 export type * from './chat.js'
-export type RunCost = {
-  currency: string | null
-  micros: string | null
-  quality: 'reported' | 'estimated' | 'partial' | 'unavailable'
-}
-export type RunSummary = {
-  definition?: { kind: 'snapshot' | 'revision'; id: string }
-  revision?: number
-  finishedAt?: string | null
-  archivedAt?: string | null
-  coverage?: 'complete' | 'partial'
-  cost?: RunCost
-  runId: string
-  workstreamId: string
-  status: 'running' | 'completed' | 'stopped'
-  startedAt: string
-  updatedAt: string
-}
-export type Stage = {
-  cost?: RunCost
-  openedAt?: string | null
-  finishedAt?: string | null
-  sessions?: {
-    attempt: number | null
-    sessionId: string
-    memberId: string | null
-    role: 'work' | 'fix' | 'check'
-    round: number | null
-    agent: string
-    model: string | null
-    startedAt: string
-    endedAt: string | null
-    outcome: string
-    cost: RunCost
-  }[]
-  checks?: {
-    memberId: string
-    outcome: string
-    attempt: number
-    round: number
-    at: string
-    diagnostic: string
-  }[]
-  decisions?: {
-    id: string
-    state: string
-    kind: string
-    by: string | null
-    at: string
-    round: number | null
-    optionId: string | null
-  }[]
-  stageId: string
-  status: string
-  attempts: number
-  round: number
-  gates: string[]
-  moreGates: boolean
-}
+export type * from './host-contracts.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -161,10 +109,99 @@ export type BotItemAction = { projectKey: string; lease: Lease } & (
       lineage: { runId: string; stepId: string; depth: number }
     }
 )
+export type ExecutionSnapshotOverlay = { relativePath: string; content: string }
+export type ExecutionSnapshotStateQuery = {
+  projectKey: string
+  workspaceId: string
+  hostId?: string
+}
+export type ExecutionSnapshotStateResult =
+  | {
+      state: 'git'
+      headOid: string | null
+      dirty: boolean
+      dirtyPaths: string[]
+      branch: string | null
+      activeSessions: number
+    }
+  | { state: 'folder'; activeSessions: number }
+  | {
+      state: 'unavailable'
+      reason: 'not_found' | 'peer_offline' | 'peer_unsupported' | 'git_unreadable'
+    }
+export type ExecutionSnapshotRunRequest = {
+  operationId: string
+  projectKey: string
+  workspaceId: string
+  hostId?: string
+  baseRef?: string
+  overlays?: ExecutionSnapshotOverlay[]
+  command: string
+  cwdRelative?: string
+  env?: Record<string, string>
+  timeoutSeconds?: number
+}
+export type ExecutionSnapshotRunResult =
+  | {
+      status: 'completed'
+      exitCode: number | null
+      timedOut: boolean
+      stdout: string
+      stderr: string
+      headBefore: string | null
+      headAfter: string | null
+      sourceChanged: boolean
+      durationMs: number
+    }
+  | {
+      status: 'unavailable'
+      reason:
+        | 'folder_workspace'
+        | 'not_found'
+        | 'peer_offline'
+        | 'peer_unsupported'
+        | 'git_unreadable'
+        | 'snapshot_failed'
+        | 'cancelled'
+    }
+export type AgentUsageSample = {
+  sampleId: string
+  cursor: string
+  sessionId: string
+  projectKey: string
+  workspaceId: string | null
+  agent: string | null
+  model: string | null
+  revision: number
+  capturedAt: number
+  micros: string | null
+  currency: string | null
+  quality: 'reported' | 'estimated' | 'partial' | 'unavailable'
+}
 export type Context = {
+  workspaces: WorkspacesContext
+  sessions: SessionsContext
+  executionLeases: ExecutionLeasesContext
+  ownerApprovals: OwnerApprovalsContext
   botItems: {
     list(input: { projectKey: string }): Promise<{ id: string; name: string }[]>
     execute(input: BotItemAction): Promise<BotItemStatus | null>
+  }
+  executionSnapshots: {
+    readState(input: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
+    run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
+  }
+  agentUsage: {
+    changes(input: {
+      projectKey: string
+      cursor?: string
+      limit?: number
+    }): Promise<{ items: AgentUsageSample[]; cursor: string | null }>
+    session(input: { projectKey: string; sessionId: string }): Promise<{
+      sessionId: string
+      samples: AgentUsageSample[]
+      coverage: 'complete' | 'partial' | 'unavailable'
+    }>
   }
   projectAlerts: {
     send(input: {
@@ -248,19 +285,6 @@ export type Context = {
   }
 
   contracts: Readonly<Record<string, number>>
-  pipelines: {
-    runs: {
-      list(input?: { status?: RunSummary['status']; limit?: number; cursor?: string }): Promise<{
-        runs: RunSummary[]
-        cursor: string | null
-        coverage: 'current' | 'history' | 'degraded'
-      }>
-      get(input: {
-        runId: string
-        cursor?: string
-      }): Promise<{ run: RunSummary; stages: Stage[]; cursor: string | null }>
-    }
-  }
   storage: {
     set(key: string, value: unknown): Promise<{ ok: true }>
     get(key: string): Promise<{ value: unknown }>
@@ -299,13 +323,6 @@ export type Registry = {
         panels: { publish(topic: string, data: unknown): Promise<{ delivered: number }> }
       },
       event: Completion
-    ) => void | Promise<void>
-  ): void
-  on(
-    event: 'pipeline.run.changed',
-    handler: (
-      ctx: { panels: { publish(topic: string, data: unknown): Promise<{ delivered: number }> } },
-      event: { runId: string; revision: string }
     ) => void | Promise<void>
   ): void
   command(id: string, handler: Command): void

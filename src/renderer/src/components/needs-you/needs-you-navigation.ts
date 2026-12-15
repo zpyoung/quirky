@@ -36,18 +36,10 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
   const { item } = entry
   const store = useAppStore.getState()
   const worktreeId = item.origin?.worktreeId ?? item.source.worktreeId ?? null
-  const workstreamId = item.origin?.workstreamId ?? item.source.workstreamId ?? null
   const local = !isRemoteEntry(entry)
   switch (item.kind) {
     case 'workstream-decision':
     case 'workstream-escalation':
-      if (local && workstreamId !== null) {
-        store.openWorkstreamDashboard(workstreamId)
-        if (item.kind === 'workstream-decision') {
-          store.openDecisionDetail(workstreamId, item.source.id)
-        }
-        return true
-      }
       break
     case 'heimdall-approval':
     case 'heimdall-escalation':

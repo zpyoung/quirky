@@ -73,7 +73,6 @@ import { heimdallCatalogs } from '@/fork-heimdall/localization-catalog'
 import { hostedReviewSitterCatalogs } from '@/fork-hosted-review-sitter/localization-catalog'
 import { heimdallObjectiveCatalogs } from '@/fork-heimdall-objective/localization-catalog'
 import { loopsCatalogs } from '@/fork-loops/localization-catalog'
-import { workstreamsCatalogs } from '../components/fork-workstreams/localization-catalog'
 import { avatarCatalogs } from '../components/avatar/localization-catalog'
 import { mercuryChangesCatalogs } from '../components/settings/fork-mercury-changes/localization-catalog'
 import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
@@ -129,7 +128,6 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     hostedReviewSitterCatalogs.en,
     heimdallObjectiveCatalogs.en,
     loopsCatalogs.en,
-    ...workstreamsCatalogs.en,
     avatarCatalogs.en,
     mercuryChangesCatalogs.en,
     needsYouCatalogs.en,
@@ -157,7 +155,6 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     hostedReviewSitterCatalogs.es,
     heimdallObjectiveCatalogs.es,
     loopsCatalogs.es,
-    ...workstreamsCatalogs.es,
     avatarCatalogs.es,
     mercuryChangesCatalogs.es,
     needsYouCatalogs.es,
@@ -171,7 +168,6 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallCatalogs.fr,
     heimdallObjectiveCatalogs.fr,
     loopsCatalogs.fr,
-    ...workstreamsCatalogs.fr,
     avatarCatalogs.fr,
     mercuryChangesCatalogs.fr,
     needsYouCatalogs.fr,
@@ -195,7 +191,6 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     hostedReviewSitterCatalogs.ja,
     heimdallObjectiveCatalogs.ja,
     loopsCatalogs.ja,
-    ...workstreamsCatalogs.ja,
     avatarCatalogs.ja,
     mercuryChangesCatalogs.ja,
     needsYouCatalogs.ja,
@@ -223,7 +218,6 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     hostedReviewSitterCatalogs.ko,
     heimdallObjectiveCatalogs.ko,
     loopsCatalogs.ko,
-    ...workstreamsCatalogs.ko,
     avatarCatalogs.ko,
     mercuryChangesCatalogs.ko,
     needsYouCatalogs.ko,
@@ -251,7 +245,6 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     hostedReviewSitterCatalogs.zh,
     heimdallObjectiveCatalogs.zh,
     loopsCatalogs.zh,
-    ...workstreamsCatalogs.zh,
     avatarCatalogs.zh,
     mercuryChangesCatalogs.zh,
     needsYouCatalogs.zh,

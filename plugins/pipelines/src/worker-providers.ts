@@ -1,0 +1,437 @@
+import type { Context, Registry } from '@quirky/plugin-sdk'
+import { z } from 'zod'
+import {
+  definitionsListParams,
+  operationsGetParams,
+  runsChangesParams,
+  runsGetParams,
+  runsListParams,
+  runsStartParams,
+  workflowsFindParams,
+  workflowsStatusParams
+} from './contracts/pipelines-exports-v1'
+import { PipelineEngine } from './engine/pipeline-engine'
+import type { PipelineRunStore } from './engine/run-store'
+import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
+import type { GateExecutionPorts } from './gates/gate-evaluator'
+import type { RunHistoryStore } from './history/run-history'
+import type { DefinitionLibrary } from './library/definition-library'
+import { OneOffCoordinator } from './one-off/one-off-coordinator'
+import type { PipelinesDb } from './store/pipelines-db'
+
+export type OpenedPluginContext = {
+  db: PipelinesDb
+  library: DefinitionLibrary
+  history: RunHistoryStore
+  runs: PipelineRunStore
+  approved: Set<string>
+}
+
+export function buildExecutionPorts(context: Context): GateExecutionPorts {
+  return {
+    readWorkspaceState: (q) => context.executionSnapshots.readState(q),
+    runSnapshot: (req) => context.executionSnapshots.run(req),
+    inspectRepository: context.repositoryReviews
+      ? (q) => context.repositoryReviews.inspect(q)
+      : undefined
+  }
+}
+
+export function buildRuntimeCoordinators(context: Context, opened: OpenedPluginContext) {
+  const scope = createRequestScopePort(context)
+  const gates = buildExecutionPorts(context)
+  const engine = new PipelineEngine({
+    runs: opened.runs,
+    library: opened.library,
+    scope,
+    gates
+  })
+  const oneOff = new OneOffCoordinator({
+    runs: opened.runs,
+    library: opened.library,
+    engine,
+    scope,
+    gates
+  })
+  return { scope, gates, engine, oneOff }
+}
+
+export function registerProviderCommands(
+  registry: Registry,
+  deps: {
+    openContextDb: (context: Context) => Promise<OpenedPluginContext>
+    requireProject: (approved: Set<string>, projectKey: string) => string
+    syncProjectUsage: (
+      context: Context,
+      history: RunHistoryStore,
+      projectKey: string
+    ) => Promise<void>
+  }
+): void {
+  const singleProject = (context: Context, approved: Set<string>): string => {
+    const caller = context.invocation
+    if (!caller || caller.kind !== 'plugin' || caller.projectKeys.length !== 1) {
+      throw new Error('scope_denied')
+    }
+    return deps.requireProject(approved, caller.projectKeys[0]!)
+  }
+
+  registry.command('provide.definitions.list', async (context, rawInput) => {
+    const { cursor, limit } = definitionsListParams.parse(rawInput ?? {})
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const all = opened.library
+        .list(projectKey)
+        .filter((d) => d.valid && d.definition)
+        .map((d) => ({ id: d.id, revision: d.revision, digest: d.digest, title: d.name }))
+      const offset = cursor ? all.findIndex((i) => i.id === cursor) + 1 : 0
+      const items = all.slice(offset, offset + limit)
+      return {
+        items,
+        cursor: offset + items.length < all.length ? (items.at(-1)?.id ?? null) : null
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.definitions.get', async (context, rawInput) => {
+    const { id } = z.strictObject({ id: z.string().min(1) }).parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      return { definition: opened.library.get(singleProject(context, opened.approved), id) }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.definitions.revisions', async (context, rawInput) => {
+    const { id } = z.strictObject({ id: z.string().min(1) }).parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      return {
+        revisions: opened.library.listRevisions(singleProject(context, opened.approved), id)
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.definitions.proposeEdit', async (context, rawInput) => {
+    const { id, rawYaml, expectedRevision } = z
+      .strictObject({
+        id: z.string().min(1),
+        rawYaml: z.string().min(1),
+        expectedRevision: z.number().int().positive()
+      })
+      .parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const current = opened.library.get(projectKey, id)
+      if (!current) {
+        return { ok: false, code: 'not_found' }
+      }
+      if (current.revision !== expectedRevision) {
+        return { ok: false, code: 'revision_conflict', currentRevision: current.revision }
+      }
+      const validated = opened.library.validateImportYaml(id, rawYaml)
+      return {
+        ok: validated.definition !== null && validated.issues.length === 0,
+        issues: validated.issues,
+        currentRevision: current.revision
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.workflows.catalog', async (context) => {
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      return {
+        items: opened.library.list(projectKey).map((d) => ({
+          id: d.id,
+          valid: d.valid,
+          definition: d.definition
+        }))
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.runs.list', async (context, rawInput) => {
+    const query = runsListParams.parse(rawInput ?? {})
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      await deps.syncProjectUsage(context, opened.history, projectKey)
+      return opened.history.listRuns(projectKey, query)
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.runs.get', async (context, rawInput) => {
+    const { runId } = runsGetParams.parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      await deps.syncProjectUsage(context, opened.history, projectKey)
+      const detail = opened.history.getRunDetail(projectKey, runId)
+      if (!detail) {
+        throw new Error('not_found')
+      }
+      return detail
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.runs.changes', async (context, rawInput) => {
+    const query = runsChangesParams.parse(rawInput ?? {})
+    const opened = await deps.openContextDb(context)
+    try {
+      return opened.history.listRunChanges(singleProject(context, opened.approved), query)
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.operations.get', async (context, rawInput) => {
+    const { operationId } = operationsGetParams.parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const receipt = opened.runs.getReceipt<Record<string, unknown>>(
+        projectKey,
+        operationId,
+        'oneoff.start'
+      )
+      if (!receipt?.result) {
+        return { status: 'missing', operationId }
+      }
+      if (receipt.result.status === 'started' && typeof receipt.result.runId === 'string') {
+        const run = opened.runs.getRun(projectKey, receipt.result.runId)
+        return {
+          status: 'committed',
+          operationId,
+          reference: { kind: 'pipeline-run', runId: receipt.result.runId, scopeId: run?.scopeId }
+        }
+      }
+      return {
+        status: 'refused',
+        operationId,
+        reason: typeof receipt.result.reason === 'string' ? receipt.result.reason : undefined
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.runs.start', async (context, rawInput) => {
+    const req = runsStartParams.parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      if (req.approval.expiresAt <= Date.now()) {
+        return { status: 'refused', operationId: req.operationId, reason: 'approval_expired' }
+      }
+      const pipelineId = req.definition?.id ?? 'feature'
+      if (req.definition) {
+        const current = opened.library.get(projectKey, req.definition.id)
+        if (!current || current.digest !== req.definition.digest) {
+          return { status: 'refused', operationId: req.operationId, reason: 'definition_mismatch' }
+        }
+      }
+      const { oneOff } = buildRuntimeCoordinators(context, opened)
+      const started = await oneOff.start(projectKey, {
+        operationId: req.operationId,
+        workspaceId: req.workspace,
+        workspaceLabel: req.workspace,
+        pipelineId,
+        goal: req.brief,
+        startedBy: 'plugin',
+        trackerRef: req.tracker
+      })
+      if (started.status !== 'started') {
+        return { status: 'refused', operationId: req.operationId, reason: started.reason }
+      }
+      return {
+        status: 'committed',
+        operationId: req.operationId,
+        reference: {
+          kind: 'pipeline-run',
+          runId: started.run.runId,
+          scopeId: started.run.scopeId
+        }
+      }
+    } catch (error) {
+      return {
+        status: 'refused',
+        operationId: req.operationId,
+        reason: error instanceof ProviderUnavailableError ? error.reason : 'start_failed'
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.runs.preflight', async (context, rawInput) => {
+    const { workspaceId, hostId } = z
+      .strictObject({ workspaceId: z.string().min(1), hostId: z.string().optional() })
+      .parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const { oneOff } = buildRuntimeCoordinators(context, opened)
+      return await oneOff.preflight(projectKey, { workspaceId, hostId })
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.runs.stop', async (context, rawInput) => {
+    const { runId } = z.strictObject({ runId: z.string().min(1) }).parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const { oneOff } = buildRuntimeCoordinators(context, opened)
+      const stopped = await oneOff.stop(projectKey, runId)
+      return { stopped: stopped?.status === 'stopped' }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.workflows.find', async (context, rawInput) => {
+    const { stepKey } = workflowsFindParams.parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const receipt = opened.runs.getReceipt<{ runId: string; attempt: number }>(
+        projectKey,
+        stepKey,
+        'workflow.step'
+      )
+      if (!receipt?.result) {
+        return { state: 'none' }
+      }
+      const run = opened.runs.getRun(projectKey, receipt.result.runId)
+      if (!run) {
+        return { state: 'none' }
+      }
+      const resource = {
+        kind: 'one-off' as const,
+        workstreamId: run.scopeId,
+        label: run.pipelineName
+      }
+      if (run.status === 'running') {
+        return { state: 'live', resource, attempt: receipt.result.attempt }
+      }
+      return {
+        state: 'ended',
+        resource,
+        attempt: receipt.result.attempt,
+        status:
+          run.status === 'completed'
+            ? { state: 'done', prUrl: run.oneOff?.prUrl ?? null }
+            : { state: 'failed', reason: run.oneOff?.outcome ?? 'stopped' }
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.workflows.launch', async (context, rawInput) => {
+    const req = z
+      .object({
+        operationId: z.string().min(1),
+        brief: z.string().min(1),
+        tracker: z.record(z.string(), z.unknown()),
+        origin: z.object({ stepKey: z.string().min(1), attempt: z.number().int().positive() }),
+        plan: z.object({
+          pipelineId: z.string().optional(),
+          workspaceId: z.string().optional()
+        })
+      })
+      .parse(rawInput)
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const { oneOff } = buildRuntimeCoordinators(context, opened)
+      const started = await oneOff.start(projectKey, {
+        operationId: req.operationId,
+        workspaceId: req.plan.workspaceId ?? projectKey,
+        workspaceLabel: req.plan.workspaceId ?? projectKey,
+        pipelineId: req.plan.pipelineId ?? 'feature',
+        goal: req.brief,
+        startedBy: 'plugin',
+        trackerRef: req.tracker
+      })
+      if (started.status !== 'started') {
+        return { status: 'refused', code: started.code, reason: started.reason }
+      }
+      opened.runs.saveReceipt(
+        projectKey,
+        req.origin.stepKey,
+        'workflow.step',
+        'committed',
+        req.origin,
+        { runId: started.run.runId, attempt: req.origin.attempt },
+        Date.now()
+      )
+      return {
+        status: 'started',
+        resource: {
+          kind: 'one-off',
+          workstreamId: started.run.scopeId,
+          label: started.run.pipelineName
+        }
+      }
+    } catch (error) {
+      return {
+        status: 'refused',
+        code: 'provider_unavailable',
+        reason: error instanceof ProviderUnavailableError ? error.reason : 'launch_failed'
+      }
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.workflows.resume', async (_ctx, rawInput) => {
+    const { resource } = z
+      .object({ resource: workflowsStatusParams.shape.resource })
+      .parse(rawInput)
+    return { status: 'started', resource }
+  })
+
+  registry.command('provide.workflows.status', async (context, rawInput) => {
+    const { resource } = workflowsStatusParams.parse(rawInput)
+    if (resource.kind !== 'one-off' && resource.kind !== 'workstream') {
+      return { state: 'gone' }
+    }
+    const opened = await deps.openContextDb(context)
+    try {
+      const projectKey = singleProject(context, opened.approved)
+      const runs = opened.history.listRuns(projectKey, { scopeId: resource.workstreamId, limit: 1 })
+      const latest = runs.runs[0]
+      if (!latest) {
+        return { state: 'gone' }
+      }
+      if (latest.status === 'running') {
+        return { state: 'running', attention: null }
+      }
+      if (latest.status === 'completed') {
+        return { state: 'done', prUrl: null }
+      }
+      return { state: 'failed', reason: 'stopped' }
+    } finally {
+      opened.db.close()
+    }
+  })
+}

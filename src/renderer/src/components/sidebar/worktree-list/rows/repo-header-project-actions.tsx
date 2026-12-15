@@ -28,7 +28,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
-import { useSelectableProjectGroups } from '@/fork-workstreams/use-selectable-project-groups'
 import { setProjectHidden } from '../../HiddenProjectsSection'
 import { getRepositoryIconSectionId } from '@/components/settings/repository-settings-targets'
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
@@ -77,7 +76,7 @@ export type RepoHeaderProjectActions = {
 export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
   repo,
   label,
-  projectGroups: allProjectGroups,
+  projectGroups,
   actions
 }: {
   repo: Repo
@@ -87,7 +86,6 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
 }): React.JSX.Element {
   // Memoized: subscribe so a language change still repaints its labels.
   useTranslation()
-  const projectGroups = useSelectableProjectGroups(allProjectGroups)
   return (
     <DropdownMenu modal={false}>
       <Tooltip>

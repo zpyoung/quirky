@@ -41,14 +41,6 @@ const OPENED_UNDER_NEVER_PREFIXES = new Set([
 const NEVER_METHODS = new Set(['ask.answer', 'heimdall:approve'])
 // avatar.log and avatar.rules are the avatar.* methods the avatar may read; the rest are your verbs
 const AVATAR_METHODS_OPEN_TO_THE_AVATAR = new Set(['avatar.log', 'avatar.rules'])
-// workstream methods that are yours: they need user transport or refuse the workstream's agents
-const USER_ONLY_METHODS = new Set([
-  'workstream.setLiaisonEnabled',
-  'workstream.decisionSettle',
-  'workstream.decisionAnswer',
-  'workstream.decisionReopen',
-  'workstream.escalationAnswer'
-])
 
 // scope and target carry open enums that JSON schema can't express; the tool converts them leniently
 const LENIENT_JSON_SCHEMA_VERBS = new Set(['avatar_rule_add', 'avatar_directive'])
@@ -75,7 +67,7 @@ describe('AVATAR_VERBS', () => {
     }
   })
 
-  it('maps no verb to a streaming, user-only or never-listed method', () => {
+  it('maps no verb to a streaming or never-listed method', () => {
     const streaming = new Set<string>(
       ALL_RPC_METHODS.filter((method) => 'stream' in method && method.stream === true).map(
         (method) => method.name
@@ -84,7 +76,6 @@ describe('AVATAR_VERBS', () => {
     const offLimits = ROUTED_METHODS.filter(
       (method) =>
         streaming.has(method) ||
-        USER_ONLY_METHODS.has(method) ||
         NEVER_METHODS.has(method) ||
         (!OPENED_UNDER_NEVER_PREFIXES.has(method) &&
           NEVER_PREFIXES.some((prefix) => method.startsWith(prefix))) ||
@@ -124,8 +115,6 @@ describe('the catalog', () => {
       'status.get',
       'worktree.list',
       'worktree.show',
-      'workstream.list',
-      'workstream.get',
       'ask.snapshot',
       'agent.list',
       'agent.read',
@@ -154,16 +143,6 @@ describe('the catalog', () => {
     )) {
       expect(() => z.toJSONSchema(verb.args), verb.name).not.toThrow()
     }
-  })
-
-  it('never routes workstream.decision to a method that settles or answers', () => {
-    const decision = findAvatarVerb('workstream.decision')
-
-    expect(decision?.binding === 'rpc' ? decision.methods : []).toEqual([
-      'workstream.decisionRequest',
-      'workstream.decisionPass',
-      'workstream.escalate'
-    ])
   })
 
   it('marks removal verbs and heimdall:command destructive and no other verb', () => {

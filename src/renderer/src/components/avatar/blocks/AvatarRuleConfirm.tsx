@@ -1,7 +1,7 @@
 import { BookCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { AvatarRule } from '../../../../../shared/avatar/avatar-types'
-import { DecisionActionError } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
+import { DecisionActionError } from './AvatarDecisionControls'
 import { avatarRuleFields, type AvatarRuleFields } from '../avatar-rule-rows'
 import { AvatarRuleCoverage } from './AvatarRuleCoverage'
 import { AvatarRuleKindTag, AvatarRuleScopeChip } from './AvatarRuleScopeChip'

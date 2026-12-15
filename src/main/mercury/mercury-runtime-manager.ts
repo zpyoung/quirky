@@ -8,6 +8,7 @@ import { withFileTransactionLock } from '../file-transaction-lock'
 import {
   Lease,
   MercuryRuntimeUnavailableError,
+  profileInUse,
   type MercuryOwnerHandle,
   type MercuryOwnerLease,
   type MercuryRetirementReason,
@@ -38,6 +39,7 @@ import {
   type MercuryReleaseSource
 } from './mercury-release-choice'
 import type { MercuryManifest } from './mercury-runtime-release'
+import { MERCURY_NATIVE_PROVIDERS } from '../../shared/mercury-connections'
 
 export {
   MercuryRuntimeUnavailableError,
@@ -68,7 +70,7 @@ export type MercuryRuntimeManagerDeps = MercuryReleaseSource & {
   now?: () => number
 }
 
-export type MercuryOwnerRoute = MercuryOwnerProvider & { revoke: () => void }
+export type MercuryOwnerRoute = MercuryOwnerProvider & { revoke: () => void; native?: boolean }
 
 type Entry = {
   key: string
@@ -339,6 +341,9 @@ export class MercuryRuntimeManager {
       await this.requireProfileFree(entry)
       const route = (await this.deps.providerRoute?.(entry.ref)) ?? null
       try {
+        if (route?.native && !release.manifest.features?.includes(MERCURY_NATIVE_PROVIDERS)) {
+          throw new Error('This Mercury release cannot use the selected provider.')
+        }
         const handle = await (this.deps.startOwner ?? MercuryOwnerProcess.start)({
           binary: join(release.folder, release.manifest.binary.path),
           dataDir: entry.paths.dataDir,
@@ -349,6 +354,16 @@ export class MercuryRuntimeManager {
             ? { provider: { baseUrl: route.baseUrl, token: route.token, model: route.model } }
             : {})
         })
+        if (
+          route?.native &&
+          (!handle.identity.runtime.capabilities.includes(MERCURY_NATIVE_PROVIDERS) ||
+            handle.identity.runtime.spendBudget?.mode !== 'hard')
+        ) {
+          await handle.terminate()
+          throw new Error(
+            'Mercury did not confirm native provider support and request authorization.'
+          )
+        }
         return await this.adopt(entry, release, handle, route)
       } catch (error) {
         route?.revoke()
@@ -540,13 +555,6 @@ export class MercuryRuntimeManager {
       listener()
     }
   }
-}
-
-function profileInUse(): MercuryRuntimeUnavailableError {
-  return new MercuryRuntimeUnavailableError(
-    'profile-in-use',
-    'Another Mercury process is using this profile, such as one from another Quirky. Quit it or wait for it to stop, then try again.'
-  )
 }
 
 function isLockHeld(error: unknown): boolean {

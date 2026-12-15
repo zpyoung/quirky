@@ -190,3 +190,10 @@ export class Lease implements MercuryOwnerLease {
     this.holdIds.clear()
   }
 }
+
+export function profileInUse(): MercuryRuntimeUnavailableError {
+  return new MercuryRuntimeUnavailableError(
+    'profile-in-use',
+    'Another Mercury process is using this profile, such as one from another Quirky. Quit it or wait for it to stop, then try again.'
+  )
+}

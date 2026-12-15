@@ -20,15 +20,6 @@ const AUTOMATION_METHODS: ReadonlySet<string> = new Set([
   'automation.runNow',
   'automation.delete'
 ])
-const WORKSTREAM_READS: ReadonlySet<string> = new Set([
-  'workstream.get',
-  'workstream.list',
-  'workstream.log',
-  'workstream.readDoc',
-  'workstream.decisionList',
-  'workstream.closePreview',
-  'workstream.create'
-])
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -63,9 +54,6 @@ function refsOf(method: string, params: Record<string, unknown>): TargetRef[] {
   if (method === 'heimdall:command') {
     return ref('watcher', text(record(params.target)?.watcherId))
   }
-  if (method.startsWith('workstream.') && !WORKSTREAM_READS.has(method)) {
-    return ref('workstream', text(params.id) ?? text(params.workstreamId))
-  }
   return []
 }
 
@@ -91,7 +79,6 @@ export function endsAvatarTarget(method: string, params: unknown): boolean {
     case 'loops:stop':
     case 'worktree.rm':
     case 'automation.delete':
-    case 'workstream.closeCommit':
       return true
     case 'heimdall:command':
       return record(record(params)?.command)?.kind === 'delete'

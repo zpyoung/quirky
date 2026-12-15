@@ -38,7 +38,10 @@ export type AvatarSessionHost = StructuredAgentTurnHost &
     | 'isWorking'
     | 'close'
     | 'readOptions'
-  > & { deps: { store: Parameters<typeof structuredAgentSessionConversationFence>[0] } }
+  > & {
+    conversationJournal?: StructuredAgentSessionHost['conversationJournal']
+    deps: { store: Parameters<typeof structuredAgentSessionConversationFence>[0] }
+  }
 
 /** The structured agent the avatar's chat runs on: Claude, or its Mercury profile's agent. */
 export type AvatarChatAgent = 'claude' | typeof MERCURY_SUPERVISOR_AGENT

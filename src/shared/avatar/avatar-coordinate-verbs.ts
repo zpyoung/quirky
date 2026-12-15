@@ -1,18 +1,5 @@
 import { z } from 'zod'
 import {
-  workstreamDecisionPassParams,
-  workstreamDecisionRequestParams,
-  workstreamDirectiveParams,
-  workstreamEscalateParams,
-  workstreamLogParams,
-  workstreamMilestoneParams,
-  workstreamReportParams,
-  workstreamSummarySetParams,
-  workstreamTodoAddParams,
-  workstreamTodoReorderParams,
-  workstreamTodoUpdateParams
-} from '../fork-workstreams/workstream-rpc-contract'
-import {
   AvatarWatcherOwnerFenceArgs,
   NonEmpty,
   localWatcherTarget,
@@ -20,45 +7,9 @@ import {
 } from './avatar-verb-arg-schemas'
 import { rpcVerb, targetOf } from './avatar-verb-definition'
 
-// the avatar names the workstream it acts on; only a workstream's own agents may omit it
-const WorkstreamId = { id: NonEmpty } as const
-
 function withOp<const O extends string>(op: O) {
   return { op: z.literal(op) } as const
 }
-
-const WORKSTREAM_UPDATE_METHODS = {
-  'todo-add': 'workstream.todoAdd',
-  'todo-update': 'workstream.todoUpdate',
-  'todo-reorder': 'workstream.todoReorder',
-  milestone: 'workstream.milestone',
-  summary: 'workstream.summarySet',
-  directive: 'workstream.directive',
-  report: 'workstream.report'
-} as const
-
-const WorkstreamUpdateArgs = z.discriminatedUnion('op', [
-  workstreamTodoAddParams.extend({ ...WorkstreamId, ...withOp('todo-add') }).strict(),
-  workstreamTodoUpdateParams.extend({ ...WorkstreamId, ...withOp('todo-update') }).strict(),
-  workstreamTodoReorderParams.extend({ ...WorkstreamId, ...withOp('todo-reorder') }).strict(),
-  workstreamMilestoneParams.extend({ ...WorkstreamId, ...withOp('milestone') }).strict(),
-  workstreamSummarySetParams.extend({ ...WorkstreamId, ...withOp('summary') }).strict(),
-  workstreamDirectiveParams.extend({ ...WorkstreamId, ...withOp('directive') }).strict(),
-  workstreamReportParams.extend({ ...WorkstreamId, ...withOp('report') }).strict()
-])
-
-// settle, answer and the escalation answer stay with the liaison and you, so no op reaches them
-const WORKSTREAM_DECISION_METHODS = {
-  request: 'workstream.decisionRequest',
-  pass: 'workstream.decisionPass',
-  escalate: 'workstream.escalate'
-} as const
-
-const WorkstreamDecisionArgs = z.discriminatedUnion('op', [
-  workstreamDecisionRequestParams.extend({ ...WorkstreamId, ...withOp('request') }).strict(),
-  workstreamDecisionPassParams.extend({ ...WorkstreamId, ...withOp('pass') }).strict(),
-  workstreamEscalateParams.extend({ workstreamId: NonEmpty, ...withOp('escalate') }).strict()
-])
 
 const ORCHESTRATION_RUN_METHODS = {
   'task-create': 'orchestration.taskCreate',
@@ -162,10 +113,6 @@ function workerStartTarget(args: OrchestrationRunArgs, hostId: string) {
   return args.repo === undefined ? null : targetOf('repo', args.repo, hostId, args.repo)
 }
 
-function workstreamTarget(args: { id: string }, hostId: string) {
-  return targetOf('workstream', args.id, hostId)
-}
-
 function startsWorkerOrDispatch(_params: object, method: string): boolean {
   return (
     method === ORCHESTRATION_RUN_METHODS['worker-start'] ||
@@ -178,48 +125,8 @@ function isWorkerStop(params: object): boolean {
   return 'dispatch' in params && !('task' in params)
 }
 
-/** Verbs that run a workstream, an orchestration run, a watcher or an automation. */
+/** Verbs that run an orchestration run, a watcher or an automation. */
 export const AVATAR_COORDINATE_VERBS = [
-  rpcVerb({
-    name: 'workstream.update',
-    summary: 'Change a workstream: todos, milestones, summary, directive or report',
-    effect: 'mutate',
-    keywords: [
-      'todo',
-      'task list',
-      'milestone',
-      'summary',
-      'directive',
-      'report progress',
-      'reorder todos',
-      'update workstream'
-    ],
-    args: WorkstreamUpdateArgs,
-    methods: routedMethods(WORKSTREAM_UPDATE_METHODS),
-    routes: ({ op, ...params }) => ({ method: WORKSTREAM_UPDATE_METHODS[op], params }),
-    target: workstreamTarget
-  }),
-  rpcVerb({
-    name: 'workstream.decision',
-    summary: 'Request, pass or escalate a decision of a workstream',
-    effect: 'mutate',
-    keywords: ['decision', 'ask for a decision', 'pass decision', 'escalate', 'worker escalation'],
-    args: WorkstreamDecisionArgs,
-    methods: routedMethods(WORKSTREAM_DECISION_METHODS),
-    routes: ({ op, ...params }) => ({ method: WORKSTREAM_DECISION_METHODS[op], params }),
-    target: (args, hostId) =>
-      targetOf('workstream', args.op === 'escalate' ? args.workstreamId : args.id, hostId)
-  }),
-  rpcVerb({
-    name: 'workstream.log',
-    method: 'workstream.log',
-    summary: "Record an entry in a workstream's log",
-    effect: 'mutate',
-    keywords: ['log', 'note', 'record', 'journal', 'workstream log'],
-    args: workstreamLogParams.extend(WorkstreamId).strict(),
-    toParams: (args) => ({ id: args.id, text: args.text }),
-    target: workstreamTarget
-  }),
   rpcVerb({
     name: 'orchestration.run',
     summary:

@@ -13,44 +13,8 @@ import { suggestCreatureNameForPaths } from '../../../../../../shared/worktree-n
 import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
-import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
-import { worktreeWorkspaceKey } from '../../../../../../shared/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-topology'
 import type { WorkerCreationSource } from './worker-creation-source'
-
-/** Whether a created worktree joined its workstream; `registered: false` names why it did not. */
-export type WorkstreamMembershipReceipt =
-  | { workstreamId: string; registered: true }
-  | { workstreamId: string; registered: false; reason: string }
-
-/** Records a worktree this start created as owned by the workstream; a failure never fails the start. */
-export async function registerWorkstreamOwnedWorktree(args: {
-  workstreamId: string
-  hostId: string
-  worktreeId: string
-  branch: string | null
-}): Promise<WorkstreamMembershipReceipt> {
-  try {
-    await getWorkstreamWorkerHooks().registerOwnedMember(args.workstreamId, {
-      hostId: args.hostId,
-      workspaceKey: worktreeWorkspaceKey(args.worktreeId),
-      branch: args.branch
-    })
-    return { workstreamId: args.workstreamId, registered: true }
-  } catch (error) {
-    console.warn(
-      '[orchestration] workstream member not registered',
-      args.workstreamId,
-      args.worktreeId,
-      error
-    )
-    return {
-      workstreamId: args.workstreamId,
-      registered: false,
-      reason: error instanceof Error ? error.message : String(error)
-    }
-  }
-}
 
 /** No --name gets the creature name a nameless UI create gets, so first-work rename can replace it. */
 export async function resolveWorkerWorktreeName(
@@ -86,29 +50,6 @@ export async function resolveWorkerWorktreeName(
   return { name: generated, nameWasGenerated: true }
 }
 
-/**
- * The base a workflow approved for this dispatch's workstream in the repo the worker is created in,
- * or undefined when the dispatch's run belongs to no workstream or the workstream approved none.
- */
-export async function resolveWorkstreamWorkerBase(args: {
-  runtime: Pick<QuirkyRuntimeService, 'showRepo'>
-  db: OrchestrationDb
-  dispatchId: string
-  repoSelector: string
-}): Promise<string | undefined> {
-  const hooks = getWorkstreamWorkerHooks()
-  if (!hooks.workerBaseFor) {
-    return undefined
-  }
-  const runId = args.db.getDispatchContextById(args.dispatchId)?.run_id
-  const workstream = runId ? hooks.workstreamForRun(runId) : null
-  if (!workstream) {
-    return undefined
-  }
-  const repo = await args.runtime.showRepo(args.repoSelector)
-  return hooks.workerBaseFor(workstream.workstreamId, repo.id) ?? undefined
-}
-
 export async function createWorkerWorktree(args: {
   runtime: QuirkyRuntimeService
   db: OrchestrationDb
@@ -122,10 +63,6 @@ export async function createWorkerWorktree(args: {
     setup?: 'run' | 'skip' | 'inherit'
     from: string
   }
-  /** Names the new worktree's branch; absent leaves the host to derive it from `params.name`. */
-  branch?: string
-  /** A base the workstream approved; it wins over `params.baseBranch`. */
-  workerBase?: string
   agent: TuiAgent
   /** False for a structured worker: the session is created for the worktree afterwards, so the
    *  worktree must not be created agent-first. Setup and default tabs still run; what is skipped
@@ -148,8 +85,7 @@ export async function createWorkerWorktree(args: {
   const created = await runtime.createManagedWorktree({
     repoSelector: source.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, source.repoSelector, params.name)),
-    baseBranch: args.workerBase ?? params.baseBranch,
-    ...(args.branch ? { branchNameOverride: args.branch } : {}),
+    baseBranch: params.baseBranch,
     displayName: params.displayName,
     ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
     comment: params.comment,

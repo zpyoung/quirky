@@ -7,10 +7,14 @@ import {
   type InboxItemKind
 } from '../../shared/avatar/avatar-types'
 import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import type {
-  Decision,
-  DecisionFloor
-} from '../../shared/fork-workstreams/workstream-decision-types'
+type DecisionFloor = 'scope-change' | 'irreversible'
+type Decision = {
+  id: string
+  floor: DecisionFloor | null
+  source: { kind: string; workerSessionId: string | null; requestId: string | null }
+  options?: { id: string; label: string; description?: string }[]
+  presented?: { options?: { id: string; label: string; description?: string }[] } | null
+}
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 import { describeItemOrigin } from '../needs-you/sources/item-origin'
 

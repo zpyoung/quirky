@@ -1,0 +1,48 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "id": "snapshot-probe",
+  "publisher": "lab",
+  "version": "1.0.0",
+  "name": "Snapshot probe",
+  "main": "worker.mjs",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "invocation": 1,
+    "executionSnapshots": 1,
+    "agentUsage": 1,
+    "ui.slots": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "executionSnapshots:run" },
+    { "kind": "agentUsage:read" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "probe.inspect", "title": "Inspect workspace snapshot", "internal": true },
+      { "id": "probe.run", "title": "Run isolated probe", "internal": true },
+      { "id": "probe.usage", "title": "Summarize session usage", "internal": true }
+    ],
+    "slots": [
+      {
+        "id": "workspace-probe",
+        "location": "workspace",
+        "icon": "shield",
+        "when": "worktree",
+        "title": "Run snapshot probe",
+        "command": "probe.inspect"
+      },
+      {
+        "id": "workspace-status-badge",
+        "location": "workspace-badge",
+        "icon": "layers",
+        "when": "workspace",
+        "title": "Probe",
+        "command": "probe.inspect"
+      }
+    ]
+  }
+}

@@ -102,26 +102,6 @@ const START_WORK_VERBS = [
     prompts: (params) => [params.prompt.text]
   }),
   rpcVerb({
-    name: 'workstream.create',
-    tier: 'core',
-    method: 'workstream.create',
-    summary: 'Start a workstream with an orchestrator agent',
-    effect: 'mutate',
-    startsWork: true,
-    args: z
-      .object({
-        name: NonEmpty.optional(),
-        orchestratorAgent: AgentIdArg,
-        orchestratorModel: NonEmpty.optional()
-      })
-      .strict(),
-    toParams: (args) => ({
-      name: args.name,
-      orchestratorAgent: args.orchestratorAgent,
-      orchestratorModel: args.orchestratorModel
-    })
-  }),
-  rpcVerb({
     name: 'loops:create',
     tier: 'core',
     method: 'loops:create',
@@ -336,13 +316,6 @@ const STEER_VERBS = [
 const COMPOUND_COMMAND = /;|&&|\|\||\||\$\(|`|<|>|\n|\r/
 
 const IN_HOST_VERBS = [
-  inHostVerb({
-    name: 'liaison_message',
-    tier: 'core',
-    summary: "Send a message to a workstream's running liaison",
-    effect: 'mutate',
-    args: z.object({ workstreamId: NonEmpty, text: PromptArg }).strict()
-  }),
   inHostVerb({
     name: 'avatar_settle',
     tier: 'core',

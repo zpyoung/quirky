@@ -1,0 +1,218 @@
+import type { Context } from '@quirky/plugin-sdk'
+import { z } from 'zod'
+import { runsListParams } from './contracts/pipelines-exports-v1'
+import type { RunHistoryStore } from './history/run-history'
+import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
+
+export const PIPELINE_TOOL_DEFINITIONS = [
+  {
+    name: 'definitions_list',
+    description: 'List pipeline definitions in the approved project.',
+    inputSchema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'definitions_get',
+    description: 'Get a pipeline definition and validation diagnostics.',
+    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
+  },
+  {
+    name: 'definitions_revisions',
+    description: 'List immutable revisions of a pipeline definition.',
+    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
+  },
+  {
+    name: 'definitions_create',
+    description: 'Create a pipeline definition from a starter template.',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
+        name: { type: 'string' },
+        starter: { type: 'string', enum: ['feature', 'bug-fix', 'blank'] }
+      }
+    }
+  },
+  {
+    name: 'runs_list',
+    description: 'List pipeline runs and cost summaries.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['running', 'completed', 'stopped'] },
+        oneOffOnly: { type: 'boolean' }
+      }
+    }
+  },
+  {
+    name: 'runs_get',
+    description: 'Inspect stage timing, gate checks, decisions and cost breakdown of a run.',
+    inputSchema: {
+      type: 'object',
+      required: ['runId'],
+      properties: { runId: { type: 'string' } }
+    }
+  },
+  {
+    name: 'one_off_preflight',
+    description: 'Check workspace state, dirty files, live agents, and eligible pipelines.',
+    inputSchema: {
+      type: 'object',
+      required: ['workspaceId'],
+      properties: { workspaceId: { type: 'string' }, hostId: { type: 'string' } }
+    }
+  },
+  {
+    name: 'one_off_start',
+    description: 'Start a one-off pipeline run on an approved workspace.',
+    inputSchema: {
+      type: 'object',
+      required: ['operationId', 'workspaceId', 'pipelineId', 'goal'],
+      properties: {
+        operationId: { type: 'string' },
+        workspaceId: { type: 'string' },
+        pipelineId: { type: 'string' },
+        goal: { type: 'string' }
+      }
+    }
+  },
+  {
+    name: 'stage_advance',
+    description: 'Request verification and advancement of the current pipeline stage.',
+    inputSchema: {
+      type: 'object',
+      required: ['runId', 'stageId'],
+      properties: {
+        runId: { type: 'string' },
+        stageId: { type: 'string' },
+        handoffNote: { type: 'string' }
+      }
+    }
+  },
+  {
+    name: 'runs_stop',
+    description: 'Stop an active pipeline or one-off run.',
+    inputSchema: {
+      type: 'object',
+      required: ['runId'],
+      properties: { runId: { type: 'string' } }
+    }
+  }
+]
+
+export async function dispatchPipelineTools(
+  context: Context,
+  rawInput: unknown,
+  deps: {
+    openContextDb: (context: Context) => Promise<OpenedPluginContext>
+    requireProject: (approved: Set<string>, projectKey: string) => string
+    syncProjectUsage: (
+      context: Context,
+      history: RunHistoryStore,
+      projectKey: string
+    ) => Promise<void>
+  }
+) {
+  const req = z
+    .strictObject({
+      method: z.enum(['list', 'call']),
+      projectKey: z.string().min(1),
+      name: z.string().optional(),
+      input: z.unknown().optional()
+    })
+    .parse(rawInput)
+  if (req.method === 'list') {
+    return {
+      skill: {
+        name: 'quirky-pipelines',
+        instructions:
+          'Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs.'
+      },
+      tools: PIPELINE_TOOL_DEFINITIONS
+    }
+  }
+  const opened = await deps.openContextDb(context)
+  const { db, library, history, approved } = opened
+  try {
+    const projectKey = deps.requireProject(approved, req.projectKey)
+    const args = (req.input ?? {}) as Record<string, unknown>
+    switch (req.name) {
+      case 'definitions_list':
+        return { ok: true, value: library.list(projectKey) }
+      case 'definitions_get':
+        return { ok: true, value: library.get(projectKey, z.string().parse(args.id)) }
+      case 'definitions_revisions':
+        return { ok: true, value: library.listRevisions(projectKey, z.string().parse(args.id)) }
+      case 'definitions_create': {
+        const input = z
+          .object({
+            id: z.string().min(1),
+            name: z.string().optional(),
+            starter: z.enum(['feature', 'bug-fix', 'blank']).optional()
+          })
+          .parse(args)
+        return {
+          ok: true,
+          value: library.create(projectKey, {
+            id: input.id,
+            name: input.name,
+            starter: input.starter ?? 'blank',
+            actor: context.invocation?.subject ?? 'tool'
+          })
+        }
+      }
+      case 'runs_list':
+        await deps.syncProjectUsage(context, history, projectKey)
+        return { ok: true, value: history.listRuns(projectKey, runsListParams.parse(args)) }
+      case 'runs_get':
+        await deps.syncProjectUsage(context, history, projectKey)
+        return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
+      case 'one_off_preflight': {
+        const { oneOff } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await oneOff.preflight(projectKey, {
+            workspaceId: z.string().parse(args.workspaceId),
+            hostId: z.string().optional().parse(args.hostId)
+          })
+        }
+      }
+      case 'one_off_start': {
+        const { oneOff } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await oneOff.start(projectKey, {
+            operationId: z.string().parse(args.operationId),
+            workspaceId: z.string().parse(args.workspaceId),
+            workspaceLabel: z.string().parse(args.workspaceId),
+            pipelineId: z.string().parse(args.pipelineId),
+            goal: z.string().parse(args.goal),
+            startedBy: 'agent'
+          })
+        }
+      }
+      case 'stage_advance': {
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await engine.advanceStage(projectKey, {
+            runId: z.string().parse(args.runId),
+            stageId: z.string().parse(args.stageId),
+            handoffNote: z.string().optional().parse(args.handoffNote)
+          })
+        }
+      }
+      case 'runs_stop': {
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await engine.stopRun(projectKey, z.string().parse(args.runId), 'stopped')
+        }
+      }
+      default:
+        return { ok: false, code: 'unknown_tool', message: `Unknown tool: ${String(req.name)}` }
+    }
+  } finally {
+    db.close()
+  }
+}

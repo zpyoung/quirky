@@ -4,6 +4,7 @@
 // can never both spend the last of a limit.
 
 import { randomBytes, randomUUID } from 'node:crypto'
+import type { MercuryBilling, MercuryProvider } from '../../shared/mercury-connections'
 import {
   MERCURY_SPEND_PERIOD_VALUES,
   type MercurySpendControls,
@@ -18,13 +19,14 @@ import { MercuryDispatchOriginStore } from './mercury-dispatch-origin-store'
 import type { MercuryObservedUsage } from './mercury-spend-gate'
 import {
   MERCURY_PRICE_BOOK,
-  mercuryModelPrice,
-  mercuryUsageMicros,
+  resolveMercuryGrantPrice,
   type MercuryPriceBook
 } from './mercury-spend-prices'
 import {
+  hasGrantCap,
   readGrant,
   reserveMercuryAttempt,
+  settleMercuryAttempt,
   type MercuryReservationContext
 } from './mercury-spend-reservation'
 import {
@@ -33,6 +35,7 @@ import {
   MERCURY_SPEND_SCHEMA_V1,
   MERCURY_SPEND_SCHEMA_V2,
   MERCURY_SPEND_SCHEMA_V3,
+  MERCURY_SPEND_SCHEMA_V4,
   MERCURY_SPEND_SCHEMA_VERSION,
   hashGrant,
   limitKey,
@@ -92,7 +95,12 @@ export class MercurySpendLedger {
       subdirectory: 'spend',
       filename: 'spend.db',
       schemaVersion: MERCURY_SPEND_SCHEMA_VERSION,
-      migrations: [MERCURY_SPEND_SCHEMA_V1, MERCURY_SPEND_SCHEMA_V2, MERCURY_SPEND_SCHEMA_V3],
+      migrations: [
+        MERCURY_SPEND_SCHEMA_V1,
+        MERCURY_SPEND_SCHEMA_V2,
+        MERCURY_SPEND_SCHEMA_V3,
+        MERCURY_SPEND_SCHEMA_V4
+      ],
       busyTimeoutMs: BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Mercury has no data folder for its spending record.',
       readOnlyMessage: "Mercury's spending record is newer than this Quirky; no call is sent."
@@ -280,6 +288,15 @@ export class MercurySpendLedger {
     )
   }
 
+  /** Whether a token-billed connection has known rates (explicit or Anthropic list price). */
+  hasKnownPrice(
+    provider: MercuryProvider | undefined,
+    model: string,
+    billing: MercuryBilling | undefined
+  ): boolean {
+    return resolveMercuryGrantPrice(this.current, provider, model, billing).price !== null
+  }
+
   /**
    * Mints the one grant an admission's calls may spend under. The token goes to the owner with the
    * submission and nowhere else; the record keeps only its hash.
@@ -290,14 +307,31 @@ export class MercurySpendLedger {
       if (controls.paused) {
         return { refused: 'paused' }
       }
-      if (request.trigger === 'unattended' && !this.hasEnforcedLimit(request.profileKey)) {
-        return { refused: 'no-limit' }
-      }
-      if (mercuryModelPrice(this.current, request.model) === null) {
-        return { refused: 'price-unavailable' }
-      }
       if (request.parentGrantHash !== null && !readGrant(this.sql(), request.parentGrantHash)) {
         return { refused: 'parent-missing' }
+      }
+      const resolved = resolveMercuryGrantPrice(
+        this.current,
+        request.provider,
+        request.model,
+        request.billing
+      )
+      const isFlat = resolved.billingKind === 'flat'
+      const capMicros = isFlat ? null : (request.capMicros ?? controls.turnLimitMicros)
+      if (!isFlat) {
+        if (request.trigger === 'unattended' && !this.hasEnforcedLimit(request.profileKey)) {
+          return { refused: 'no-limit' }
+        }
+        if (resolved.price === null) {
+          const limitApplies =
+            resolved.requiresPriceAlways ||
+            this.hasEnforcedLimit(request.profileKey) ||
+            capMicros !== null ||
+            (request.parentGrantHash !== null && hasGrantCap(this.sql(), request.parentGrantHash))
+          if (limitApplies) {
+            return { refused: 'price-unavailable' }
+          }
+        }
       }
       const token = randomBytes(32).toString('base64url')
       const grantHash = hashGrant(token)
@@ -305,7 +339,8 @@ export class MercurySpendLedger {
         .prepare(
           'INSERT INTO spend_grants (grant_hash, profile_key, launch_id, holder, actor, role, trigger, ' +
             'session_id, submission_id, admission_id, assignment_id, parent_grant_hash, cap_micros, model, ' +
-            "price_version, state, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'open', ?) " +
+            'price_version, provider, billing_kind, rates_json, state, created_ms) ' +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?) " +
             // a send that never reached an admission or a call may be granted again, so a resend
             // of the same submission works; once either happened, its one allowance stands
             'ON CONFLICT (profile_key, session_id, submission_id) DO UPDATE SET ' +
@@ -313,7 +348,9 @@ export class MercurySpendLedger {
             'actor = excluded.actor, role = excluded.role, trigger = excluded.trigger, ' +
             'assignment_id = excluded.assignment_id, parent_grant_hash = excluded.parent_grant_hash, ' +
             'cap_micros = excluded.cap_micros, model = excluded.model, ' +
-            "price_version = excluded.price_version, state = 'open', created_ms = excluded.created_ms, " +
+            'price_version = excluded.price_version, provider = excluded.provider, ' +
+            'billing_kind = excluded.billing_kind, rates_json = excluded.rates_json, ' +
+            "state = 'open', created_ms = excluded.created_ms, " +
             'closed_ms = NULL WHERE spend_grants.admission_id IS NULL AND NOT EXISTS ' +
             '(SELECT 1 FROM spend_attempts WHERE spend_attempts.grant_hash = spend_grants.grant_hash) ' +
             'AND NOT EXISTS (SELECT 1 FROM spend_grants AS child ' +
@@ -331,9 +368,12 @@ export class MercurySpendLedger {
           request.submissionId,
           request.assignmentId,
           request.parentGrantHash,
-          request.capMicros ?? controls.turnLimitMicros,
+          capMicros,
           request.model,
           this.current.version,
+          resolved.provider,
+          resolved.billingKind,
+          resolved.ratesJson,
           this.now()
         )
       if (Number(result.changes) === 0) {
@@ -395,38 +435,7 @@ export class MercurySpendLedger {
    */
   settle(attemptId: string, usage: MercuryObservedUsage | null): void {
     this.write(() => {
-      const row = this.sql()
-        .prepare(
-          'SELECT price_version, model FROM spend_attempts WHERE attempt_id = ? AND holder = ? ' +
-            "AND state IN ('reserved', 'uncertain')"
-        )
-        .get(attemptId, this.holder)
-      if (!row) {
-        return
-      }
-      const book = this.book(String(row.price_version))
-      const price = book ? mercuryModelPrice(book, String(row.model)) : null
-      const amount = price && usage ? mercuryUsageMicros(price, usage) : null
-      if (amount === null || usage === null) {
-        this.sql()
-          .prepare("UPDATE spend_attempts SET state = 'uncertain' WHERE attempt_id = ?")
-          .run(attemptId)
-        return
-      }
-      this.sql()
-        .prepare(
-          "UPDATE spend_attempts SET state = 'settled', settled_micros = ?, input_tokens = ?, " +
-            'output_tokens = ?, cache_read_tokens = ?, cache_write_tokens = ?, settled_ms = ? WHERE attempt_id = ?'
-        )
-        .run(
-          amount,
-          usage.inputTokens,
-          usage.outputTokens,
-          usage.cacheReadTokens,
-          usage.cacheWriteTokens,
-          this.now(),
-          attemptId
-        )
+      settleMercuryAttempt(this.sql(), this.context, attemptId, usage)
     })
   }
 
@@ -441,10 +450,12 @@ export class MercurySpendLedger {
           `SELECT COALESCE(SUM(${MERCURY_SPEND_CHARGE}), 0) AS projected, ` +
             "COALESCE(SUM(CASE state WHEN 'settled' THEN settled_micros ELSE 0 END), 0) AS settled, " +
             "COALESCE(SUM(CASE state WHEN 'uncertain' THEN reserved_micros ELSE 0 END), 0) AS uncertain, " +
-            "COALESCE(SUM(CASE state WHEN 'uncertain' THEN 1 ELSE 0 END), 0) AS uncertain_calls " +
+            "COALESCE(SUM(CASE state WHEN 'uncertain' THEN 1 ELSE 0 END), 0) AS uncertain_calls, " +
+            "COALESCE(SUM(CASE WHEN cost_kind = 'unknown' THEN 1 ELSE 0 END), 0) AS unknown_calls " +
             `FROM spend_attempts WHERE created_ms >= ? AND created_ms < ?${filter}`
         )
         .get(...(profileKey === null ? [start, end] : [start, end, profileKey]))
+      const unknownCalls = Number(row?.unknown_calls ?? 0)
       return {
         period,
         windowStart: start,
@@ -456,7 +467,8 @@ export class MercurySpendLedger {
         settledMicros: Number(row?.settled ?? 0),
         projectedMicros: Number(row?.projected ?? 0),
         uncertainMicros: Number(row?.uncertain ?? 0),
-        uncertainCalls: Number(row?.uncertain_calls ?? 0)
+        uncertainCalls: Number(row?.uncertain_calls ?? 0),
+        ...(unknownCalls > 0 ? { unknownCost: true, unknownCalls } : {})
       }
     })
   }
@@ -472,15 +484,19 @@ export class MercurySpendLedger {
       .prepare(
         `SELECT COALESCE(SUM(CASE WHEN ${running} THEN 1 ELSE 0 END), 0) AS in_flight, ` +
           `COALESCE(SUM(CASE WHEN ${running} THEN 0 ELSE 1 END), 0) AS uncertain, ` +
-          'COALESCE(SUM(a.reserved_micros), 0) AS held FROM spend_attempts a ' +
+          'COALESCE(SUM(a.reserved_micros), 0) AS held, ' +
+          "COALESCE(SUM(CASE WHEN a.cost_kind = 'unknown' THEN 1 ELSE 0 END), 0) AS unknown_calls " +
+          'FROM spend_attempts a ' +
           'LEFT JOIN spend_holders h ON h.holder = a.holder AND h.heartbeat_ms >= ? ' +
           "WHERE a.profile_key = ? AND a.state IN ('reserved', 'uncertain')"
       )
       .get(this.now() - MERCURY_SPEND_HOLDER_STALE_MS, profileKey)
+    const unknownCalls = Number(row?.unknown_calls ?? 0)
     return {
       inFlightCalls: Number(row?.in_flight ?? 0),
       uncertainCalls: Number(row?.uncertain ?? 0),
-      heldMicros: Number(row?.held ?? 0)
+      heldMicros: Number(row?.held ?? 0),
+      ...(unknownCalls > 0 ? { unknownCost: true } : {})
     }
   }
 

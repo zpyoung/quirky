@@ -1,6 +1,12 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
+import {
+  executionSnapshotsOwner,
+  reconcileOwnedExecutionSnapshots
+} from './plugin-execution-snapshot-owner'
 import { repositoryInspector } from './plugin-repository-owner'
+import { sessionsOwner } from './plugin-sessions-owner'
+import { workspacesOwner } from './plugin-workspaces-owner'
 import { dirname } from 'node:path'
 import {
   normalizePluginConsents,
@@ -20,10 +26,12 @@ export function pluginOwnerOptions(
   userDataPath: string,
   hostVersion: string
 ): PluginServiceOptions {
+  const profileDirectory = dirname(store.getDataFile())
+  void reconcileOwnedExecutionSnapshots(profileDirectory).catch(() => {})
   return {
     userDataPath,
     hostVersion,
-    profileDirectory: dirname(store.getDataFile()),
+    profileDirectory,
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
     projectGrants: readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES),
     botItems: (plugin, method, input, catalog, call, check) =>
@@ -38,6 +46,9 @@ export function pluginOwnerOptions(
       ),
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
+    executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
+    workspaces: workspacesOwner(store, runtime, profileDirectory),
+    sessions: sessionsOwner(),
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),

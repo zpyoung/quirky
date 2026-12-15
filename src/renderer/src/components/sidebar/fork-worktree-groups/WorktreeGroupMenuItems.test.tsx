@@ -93,20 +93,4 @@ describe('WorktreeGroupMenuItems', () => {
     expect(markup).not.toContain('New group from project')
     expect(markup).not.toContain('Add worktree to group')
   })
-
-  it('never offers the hidden workstream home group as a destination', () => {
-    const before = mocks.state.projectGroups
-    mocks.state.projectGroups = [
-      { id: 'group-1', name: 'Existing group' },
-      { id: 'group-ws', name: 'Workstreams', parentPath: '/home/me/workstreams' }
-    ]
-    try {
-      const markup = renderMenu(worktree())
-
-      expect(markup).toContain('Existing group')
-      expect(markup).not.toContain('Workstreams')
-    } finally {
-      mocks.state.projectGroups = before
-    }
-  })
 })

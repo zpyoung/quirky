@@ -253,13 +253,6 @@ export class AvatarGate implements AvatarGateServices {
       turn: frame.turn,
       agentReads: this.agentReadTargets(frame.turn)
     })
-    if (verb.name === 'liaison_message') {
-      this.deps.stores.log.append({
-        kind: 'action',
-        target: frame.target,
-        body: { verb: verb.name, method: null, host: frame.hostId }
-      })
-    }
     return { result }
   }
 

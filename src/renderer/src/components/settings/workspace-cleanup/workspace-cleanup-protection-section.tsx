@@ -27,7 +27,7 @@ export function WorkspaceCleanupProtectionSection({
           )}
           description={translate(
             'components.settings.workspaceCleanup.protection.alwaysKeptList',
-            'Pinned workspaces, running agents or terminals, open workstreams, avatar holds, open pull requests, unsaved editor changes, uncommitted changes, unpushed commits.'
+            'Pinned workspaces, running agents or terminals, avatar holds, open pull requests, unsaved editor changes, uncommitted changes, unpushed commits.'
           )}
           control={null}
         />

@@ -95,10 +95,6 @@ function viewLabel(view: string): string {
       return translate('components.avatar.context.view.mobile', 'Quirky Mobile')
     case 'heimdall':
       return translate('components.avatar.context.view.heimdall', 'Heimdall')
-    case 'workstreams-archive':
-      return translate('components.avatar.context.view.workstreamsArchive', 'Archived workstreams')
-    case 'workstream-dashboard':
-      return translate('components.avatar.context.view.workstreamDashboard', 'Workstream dashboard')
     case 'avatar-rules':
       return translate('components.avatar.context.view.avatarRules', 'Avatar rules')
     case 'issues':

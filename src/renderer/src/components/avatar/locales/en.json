@@ -26,11 +26,12 @@
             "settledItem": "Settled an item",
             "startedAgent": "Started an agent",
             "startedLoop": "Started a loop",
-            "startedWorkstream": "Started a workstream",
             "steeredLoop": "Steered loop",
             "stoppedLoop": "Stopped loop"
           }
         },
+        "actionFailed": "Not sent",
+        "answerPlaceholder": "Or type a different answer",
         "approve": "Approve",
         "askGone": "That question is no longer waiting.",
         "batch": {
@@ -100,6 +101,7 @@
           "shown": "Shown to the avatar",
           "suggests": "Avatar suggests a rule"
         },
+        "send": "Send",
         "scope": {
           "change": "Change scope",
           "chip": "Scope: {{scope}}",
@@ -137,9 +139,7 @@
           "settings": "Settings",
           "skills": "Skills",
           "space": "Space",
-          "tasks": "Tasks",
-          "workstreamDashboard": "Workstream dashboard",
-          "workstreamsArchive": "Archived workstreams"
+          "tasks": "Tasks"
         }
       },
       "coverage": {
@@ -148,24 +148,22 @@
         "nothing": "Can’t settle anything: it covers no kinds of item. Ask the avatar to suggest it again for the items you want it to handle."
       },
       "down": {
-        "crashed": "The avatar isn't running, so workstreams, loops and agents are reaching you directly.",
-        "disabled": "The avatar is off, so workstreams, loops and agents reach you directly.",
+        "crashed": "The avatar isn't running, so loops and agents are reaching you directly.",
+        "disabled": "The avatar is off, so loops and agents reach you directly.",
         "noEngine": "The avatar's engine can't run it. Choose Claude in Settings.",
         "openSettings": "Open settings",
         "restart": "Restart",
-        "restartBudget": "The avatar stopped after restarting too often, so workstreams, loops and agents reach you directly.",
+        "restartBudget": "The avatar stopped after restarting too often, so loops and agents reach you directly.",
         "turnOn": "Turn on",
-        "usage": "The avatar ran out of usage, so workstreams, loops and agents reach you directly until it resets."
+        "usage": "The avatar ran out of usage, so loops and agents reach you directly until it resets."
       },
       "empty": {
         "greeting": "Hi. I'm your way into everything running in Quirky. Tell me what you want done and I'll start it, and I'll bring you anything that needs a decision.",
         "nothingWaiting": "nothing waiting on you",
         "projects_one": "{{count}} project",
         "projects_other": "{{count}} projects",
-        "status": "Right now: {{projects}}, {{workstreams}}, {{waiting}}.",
-        "waiting": "{{count}} waiting on you",
-        "workstreams_one": "{{count}} workstream running",
-        "workstreams_other": "{{count}} workstreams running"
+        "statusSummary": "Right now: {{projects}}, {{waiting}}.",
+        "waiting": "{{count}} waiting on you"
       },
       "floor": {
         "badge": "Always comes to you · {{reason}}",
@@ -210,7 +208,7 @@
         "conditionOther": "only when {{condition}}",
         "conditionStoppedOrchestrations": "only stopped orchestrations",
         "confirm": "Confirm",
-        "description": "What the avatar and your workstream liaisons follow. Say \"forget that rule\" in chat or remove one here.",
+        "description": "What the avatar follows. Say \"forget that rule\" in chat or remove one here.",
         "empty": "No rules yet. Tell the avatar \"from now on…\" or \"always ask before…\" and it shows up here.",
         "enforced": "Enforced by Quirky",
         "floorBody": "Destructive actions and Quirky's approval categories · anything outside the work you gave it · changes to a goal's scope or acceptance · anything irreversible",
@@ -226,7 +224,6 @@
         "scopeRepo": "repo: {{name}}",
         "scopeWorkstream": "workstream: {{name}}",
         "shown": "Shown to the avatar",
-        "shownWithLiaison": "Shown to the avatar and liaison",
         "suggested": "Suggested {{day}}",
         "title": "Rules",
         "youSaid": "You said this {{day}}",
@@ -235,7 +232,7 @@
       "settings": {
         "description": "One always-on agent chat into everything running in Quirky.",
         "enabled": "Run the avatar",
-        "enabledHint": "While it is off, workstreams, loops and agents reach you directly.",
+        "enabledHint": "While it is off, loops and agents reach you directly.",
         "engine": "Engine",
         "engineHint": "Claude is the only engine that can run the avatar.",
         "keywordAssistant": "assistant",

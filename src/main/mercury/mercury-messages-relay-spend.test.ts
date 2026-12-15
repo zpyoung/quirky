@@ -12,12 +12,16 @@ import {
   KEYS,
   REF_A,
   REF_B,
+  chatRequest,
+  chatSse,
   fakeUpstream,
   grant,
   messages,
   newGate,
   post,
   relayFor,
+  responsesRequest,
+  responsesSse,
   type Upstream
 } from './__fixtures__/fake-relay-harness'
 
@@ -357,5 +361,121 @@ describe('MercuryMessagesRelay spending', () => {
       expect(kept).not.toContain(secret)
     }
     await relay.close()
+  })
+
+  it('settles OpenAI chat and responses JSON and SSE streams with cached token normalization', async () => {
+    const upstream = await fakeUpstream((seen, response) => {
+      if (seen.url?.includes('/chat/completions')) {
+        const body = JSON.parse(seen.body) as { stream?: boolean }
+        if (body.stream) {
+          response.writeHead(200, { 'content-type': 'text/event-stream' })
+          response.end(chatSse)
+        } else {
+          response.writeHead(200, { 'content-type': 'application/json' })
+          response.end(
+            JSON.stringify({
+              usage: {
+                prompt_tokens: 100,
+                completion_tokens: 10,
+                prompt_tokens_details: { cached_tokens: 40 }
+              }
+            })
+          )
+        }
+        return
+      }
+      const body = JSON.parse(seen.body) as { stream?: boolean }
+      if (body.stream) {
+        response.writeHead(200, { 'content-type': 'text/event-stream' })
+        response.end(responsesSse)
+      } else {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(
+          JSON.stringify({
+            usage: {
+              input_tokens: 100,
+              input_tokens_details: { cached_tokens: 40 },
+              output_tokens: 10
+            }
+          })
+        )
+      }
+    })
+    const { relay, spend } = relayFor(upstream)
+    const chatRoute = await relay.issue({
+      ...grant('profile-a', REF_A),
+      connection: {
+        provider: 'openai',
+        model: 'claude-sonnet-5-5',
+        protocol: 'chat',
+        billing: { kind: 'token' }
+      },
+      authorizeUpstream: async () => ({
+        url: new URL(`${upstream.url.origin}/v1/chat/completions`),
+        headers: { authorization: 'Bearer sk-openai-test-123456' }
+      })
+    })
+    const respRoute = await relay.issue({
+      ...grant('profile-b', REF_B),
+      connection: {
+        provider: 'openai',
+        model: 'claude-sonnet-5-5',
+        protocol: 'responses',
+        billing: { kind: 'token' }
+      },
+      authorizeUpstream: async () => ({
+        url: new URL(`${upstream.url.origin}/v1/responses`),
+        headers: { authorization: 'Bearer sk-openai-test-123456' }
+      })
+    })
+    const chatToken = grantFor(spend.ledger, chatRoute.launchId).token
+    const respToken = grantFor(spend.ledger, respRoute.launchId, { profileKey: 'profile-b' }).token
+
+    // 60 uncached * SONNET.input + 40 cached * SONNET.cacheRead + 10 * SONNET.output
+    const expectedPerCall =
+      60 * SONNET.input + Math.ceil(40 * SONNET.cacheRead) + 10 * SONNET.output
+
+    expect(
+      (
+        await post(chatRoute.baseUrl, chatRoute.token, chatRequest('claude-sonnet-5-5', false), {
+          auth: 'bearer',
+          headers: attributed(chatToken)
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await post(chatRoute.baseUrl, chatRoute.token, chatRequest('claude-sonnet-5-5', true), {
+          auth: 'bearer',
+          headers: attributed(chatToken)
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await post(
+          respRoute.baseUrl,
+          respRoute.token,
+          responsesRequest('claude-sonnet-5-5', false),
+          { auth: 'bearer', headers: attributed(respToken) }
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await post(
+          respRoute.baseUrl,
+          respRoute.token,
+          responsesRequest('claude-sonnet-5-5', true),
+          {
+            auth: 'bearer',
+            headers: attributed(respToken)
+          }
+        )
+      ).status
+    ).toBe(200)
+
+    expect(spend.ledger.totals('profile-a')[0].settledMicros).toBe(expectedPerCall * 2)
+    expect(spend.ledger.totals('profile-b')[0].settledMicros).toBe(expectedPerCall * 2)
   })
 })

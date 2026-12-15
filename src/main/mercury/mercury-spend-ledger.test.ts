@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import SyncDatabase from '../sqlite/sync-database'
 import {
   MERCURY_SPEND_HOLDER_STALE_MS,
   MercurySpendLedger,
@@ -15,6 +16,12 @@ import {
   mercuryCallBoundMicros,
   type MercuryPriceBook
 } from './mercury-spend-prices'
+import {
+  MERCURY_SPEND_SCHEMA_V1,
+  MERCURY_SPEND_SCHEMA_V2,
+  MERCURY_SPEND_SCHEMA_V3,
+  hashGrant
+} from './mercury-spend-schema'
 
 const SHAPE = { requestBytes: 1_000, maxOutputTokens: 1_000, imageBlocks: 0 }
 const SONNET_BOUND = mercuryCallBoundMicros(MERCURY_PRICE_BOOK.models['claude-sonnet-5-5'], SHAPE)
@@ -320,6 +327,202 @@ describe('MercurySpendLedger', () => {
     const monthEnd = mercurySpendWindow('month', clock.now).end
     expect(ledger.exhaustedUntil('profile-a')).toBe(monthEnd)
     expect(ledger.exhaustedUntil('profile-b')).toBe(monthEnd)
+  })
+
+  it('skips dollar limits and bounds for flat grants while preserving pause and attribution', () => {
+    const ledger = ledgerAt({ now: 1_000 })
+    ledger.setLimit({ scope: 'shared' }, 'day', 0, null)
+    ledger.setLimit({ scope: 'profile', profileKey: 'profile-a' }, 'day', 0, null)
+    ledger.setControls('profile-a', 0, { turnLimitMicros: 1 })
+
+    const token = mint(ledger, {
+      provider: 'openai-codex',
+      model: 'gpt-5-codex',
+      trigger: 'unattended',
+      capMicros: 1,
+      billing: { kind: 'flat' }
+    })
+    const reserved = ledger.reserve(attempt(token, { model: 'gpt-5-codex', shape: null }))
+    expect(reserved).toEqual({ ok: true, attemptId: expect.any(String), reservedMicros: 0 })
+    if (reserved.ok) {
+      ledger.settle(reserved.attemptId, USAGE)
+    }
+    const [day] = ledger.totals('profile-a')
+    expect([day.settledMicros, day.projectedMicros, day.uncertainCalls]).toEqual([0, 0, 0])
+    expect(day.unknownCost).toBeUndefined()
+
+    // flat still enforces attribution and pause
+    expect(ledger.reserve(attempt(token, { model: 'other-model' }))).toEqual({
+      ok: false,
+      reason: 'attribution-mismatch'
+    })
+    ledger.setControls('profile-a', ledger.controls('profile-a').revision, { paused: true })
+    expect(ledger.reserve(attempt(token, { model: 'gpt-5-codex' }))).toEqual({
+      ok: false,
+      reason: 'paused'
+    })
+  })
+
+  it('enforces unknown token rates only when a limit applies and catches changed limits between grant and call', () => {
+    const ledger = ledgerAt({ now: 1_000 })
+
+    // non-Anthropic provider naming a Claude model without rates must not borrow Anthropic list prices
+    const noLimitGrant = mint(ledger, {
+      provider: 'openrouter',
+      model: 'claude-sonnet-5-5',
+      billing: { kind: 'token' }
+    })
+    const unknownInFlight = ledger.reserve(attempt(noLimitGrant, { model: 'claude-sonnet-5-5' }))
+    expect(unknownInFlight).toEqual({ ok: true, attemptId: expect.any(String), reservedMicros: 0 })
+    expect(ledger.unresolved('profile-a')).toEqual({
+      inFlightCalls: 1,
+      uncertainCalls: 0,
+      heldMicros: 0,
+      unknownCost: true
+    })
+    if (unknownInFlight.ok) {
+      ledger.settle(unknownInFlight.attemptId, USAGE)
+    }
+    expect(ledger.totals('profile-a')[0]).toMatchObject({
+      settledMicros: 0,
+      projectedMicros: 0,
+      unknownCost: true,
+      unknownCalls: 1
+    })
+    expect(ledger.totals(null)[0]).toMatchObject({
+      unknownCost: true,
+      unknownCalls: 1
+    })
+
+    // adding a per-turn limit between grant and call blocks the next attempt under that grant
+    const controlsRev = ledger.controls('profile-a').revision
+    ledger.setControls('profile-a', controlsRev, { turnLimitMicros: 500_000 })
+    expect(ledger.reserve(attempt(noLimitGrant, { model: 'claude-sonnet-5-5' }))).toEqual({
+      ok: false,
+      reason: 'price-unavailable'
+    })
+    expect(
+      ledger.mintGrant({
+        ...grantRequest(),
+        provider: 'openrouter',
+        model: 'claude-sonnet-5-5',
+        billing: { kind: 'token' }
+      })
+    ).toEqual({ refused: 'price-unavailable' })
+
+    // parent grant cap also requires rates on a child grant
+    ledger.setControls('profile-a', controlsRev + 1, { turnLimitMicros: null })
+    const parent = mint(ledger, {
+      provider: 'openai',
+      model: 'gpt-5',
+      capMicros: 500_000,
+      billing: { kind: 'token', rates: { input: 2, output: 10, cacheRead: 0.5, cacheWrite: 2 } }
+    })
+    const parentRow = ledger.reserve(attempt(parent, { model: 'gpt-5' }))
+    expect(parentRow.ok).toBe(true)
+    expect(
+      ledger.mintGrant({
+        ...grantRequest(),
+        provider: 'openai',
+        model: 'gpt-unknown-child',
+        parentGrantHash: hashGrant(parent),
+        billing: { kind: 'token' }
+      })
+    ).toEqual({ refused: 'price-unavailable' })
+  })
+
+  it('keeps custom grant rates across rate updates and enforces turn limits added after a priced grant', () => {
+    const ledger = ledgerAt({ now: 1_000 })
+    const customRates = { input: 3, output: 15, cacheRead: 0.5, cacheWrite: 6 }
+    const firstBound = mercuryCallBoundMicros(customRates, SHAPE)
+    const firstToken = mint(ledger, {
+      provider: 'openai',
+      model: 'gpt-5',
+      billing: { kind: 'token', rates: customRates }
+    })
+
+    // later grant uses different rates; earlier grant settles at its original persisted rates
+    mint(ledger, {
+      provider: 'openai',
+      model: 'gpt-5',
+      billing: {
+        kind: 'token',
+        rates: { input: 30, output: 150, cacheRead: 5, cacheWrite: 60 }
+      }
+    })
+    const first = ledger.reserve(attempt(firstToken, { model: 'gpt-5' }))
+    expect(first).toEqual({ ok: true, attemptId: expect.any(String), reservedMicros: firstBound })
+    if (first.ok) {
+      ledger.settle(first.attemptId, USAGE)
+    }
+    expect(ledger.totals('profile-a')[0].settledMicros).toBe(100 * 3 + 10 * 15)
+
+    // adding a per-turn cap smaller than the call bound after grant minting stops the next attempt
+    ledger.setControls('profile-a', ledger.controls('profile-a').revision, {
+      turnLimitMicros: firstBound - 1
+    })
+    expect(ledger.reserve(attempt(firstToken, { model: 'gpt-5' }))).toEqual({
+      ok: false,
+      reason: 'parent-limit-reached'
+    })
+  })
+
+  it('migrates v3 spend databases to v4 while keeping old limits, controls, grants and attempts intact', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mercury-spend-v3-'))
+    mkdirSync(join(directory, 'spend'), { recursive: true })
+    const db = new SyncDatabase(join(directory, 'spend', 'spend.db'))
+    db.exec('BEGIN IMMEDIATE')
+    db.exec(MERCURY_SPEND_SCHEMA_V1)
+    db.exec(MERCURY_SPEND_SCHEMA_V2)
+    db.exec(MERCURY_SPEND_SCHEMA_V3)
+    const oldToken = 'a'.repeat(43)
+    const oldHash = hashGrant(oldToken)
+    db.exec("INSERT INTO spend_holders (holder, heartbeat_ms) VALUES ('old-holder', 500)")
+    db.prepare(
+      'INSERT INTO spend_limits (scope, profile_key, period, currency, provider, amount_micros, updated_ms) ' +
+        "VALUES ('profile', 'profile-a', 'day', 'USD', 'anthropic', ?, 500)"
+    ).run(SONNET_BOUND * 2)
+    db.prepare(
+      'INSERT INTO spend_controls (profile_key, paused, unattended, turn_limit_micros, hard_required, revision, updated_ms) ' +
+        "VALUES ('profile-a', 0, 1, NULL, 1, 3, 500)"
+    ).run()
+    db.prepare(
+      'INSERT INTO spend_grants (grant_hash, profile_key, launch_id, holder, actor, role, trigger, ' +
+        'session_id, submission_id, admission_id, assignment_id, parent_grant_hash, cap_micros, model, ' +
+        "price_version, state, created_ms) VALUES (?, 'profile-a', 'launch-1', 'old-holder', 'avatar', " +
+        "'avatar', 'owner', 'sess_01', 'sub_v3', 'adm_01', NULL, NULL, NULL, 'claude-sonnet-5-5', ?, 'open', 500)"
+    ).run(oldHash, MERCURY_PRICE_BOOK.version)
+    db.prepare(
+      'INSERT INTO spend_attempts (attempt_id, call_id, call_kind, parent_call_id, grant_hash, profile_key, ' +
+        'launch_id, holder, model, price_version, currency, provider, reserved_micros, state, settled_micros, ' +
+        "created_ms, settled_ms) VALUES ('att_v3', 'call_v3', 'turn', NULL, ?, 'profile-a', 'launch-1', " +
+        "'old-holder', 'claude-sonnet-5-5', ?, 'USD', 'anthropic', ?, 'settled', 450, 500, 600)"
+    ).run(oldHash, MERCURY_PRICE_BOOK.version, SONNET_BOUND)
+    db.pragma('user_version = 3')
+    db.exec('COMMIT')
+    db.close()
+
+    const ledger = ledgerAt({ now: 1_000 }, { directory })
+    expect(ledger.limit({ scope: 'profile', profileKey: 'profile-a' }, 'day')).toBe(
+      SONNET_BOUND * 2
+    )
+    expect(ledger.controls('profile-a')).toEqual({
+      paused: false,
+      unattended: true,
+      turnLimitMicros: null,
+      hardRequired: true,
+      revision: 3
+    })
+    expect(ledger.totals('profile-a')[0]).toMatchObject({
+      settledMicros: 450,
+      projectedMicros: 450,
+      limitMicros: SONNET_BOUND * 2
+    })
+    // old open v3 grant still reserves and settles under its original Anthropic price book
+    const next = ledger.reserve(attempt(oldToken))
+    expect(next).toEqual({ ok: true, attemptId: expect.any(String), reservedMicros: SONNET_BOUND })
+    // remaining budget is (2 * SONNET_BOUND - 450), so another SONNET_BOUND call is refused
+    expect(ledger.reserve(attempt(oldToken))).toEqual({ ok: false, reason: 'limit-reached' })
   })
 })
 

@@ -86,6 +86,14 @@ Moving back to Claude needs none of the gates, so a bad upgrade can always be le
 
 Making Mercury the default runtime is a separate decision from removing the Claude supervisor path. This record covers only the first. Rollback stays until the owner records the second.
 
+## Changing Avatar’s Mercury provider
+
+Open Avatar settings on the computer running Avatar. The signed 0.3.0 release supports Anthropic only. The other [Mercury connections](../quirk/specs/2026-12-15-avatar-mercury-providers/logic.md#one-active-connection-per-avatar) require a signed update with native provider support. Bot settings don’t change.
+
+Choose a provider and explicitly select an existing account, sign in or supply its key. For a custom endpoint, enter the URL and how it bills. Pick a model or enter its exact ID if the route is known. Review the destination before confirming. Switching waits until Avatar is idle and starts a fresh chat unless you choose to share history. Review held messages before sending them to the new destination.
+
+Each connection keeps its own credentials until disconnected. If sign-in expires, reconnect and retry the message yourself. If the provider reports a quota limit, Avatar stops on that account rather than switching to a paid fallback.
+
 ## Remote hosts and mixed versions
 
 Settings shows Mercury per execution host, under the Avatar section. A host that doesn't list the `mercury-runtime.v1` capability is shown as unable to run Mercury, so a newer client never sends `managedRuntime.*` for Mercury to an older host.

@@ -9,7 +9,6 @@ import {
   NoArgs,
   NonEmpty,
   WatcherArgs,
-  WorkstreamArgs,
   WorktreeArgs,
   localWatcherTarget,
   noParams
@@ -102,41 +101,6 @@ export const AVATAR_READ_VERBS = [
     args: WorktreeArgs,
     toParams: (args) => ({ worktree: args.worktree }),
     target: (args, hostId) => targetOf('worktree', args.worktree, hostId)
-  }),
-  rpcVerb({
-    name: 'workstream.list',
-    tier: 'core',
-    method: 'workstream.list',
-    summary: 'List workstreams',
-    effect: 'read',
-    args: z.object({ archived: z.boolean().optional(), query: z.string().optional() }).strict(),
-    toParams: (args) => ({ archived: args.archived, query: args.query })
-  }),
-  rpcVerb({
-    name: 'workstream.get',
-    tier: 'core',
-    method: 'workstream.get',
-    summary: 'Show a workstream: members, todos, worker usage, and recent activity',
-    effect: 'read',
-    checkable: true,
-    args: WorkstreamArgs,
-    toParams: (args) => ({ id: args.id }),
-    target: (args, hostId) => targetOf('workstream', args.id, hostId)
-  }),
-  rpcVerb({
-    name: 'workstream.decisionList',
-    keywords: ['decisions', 'standing rules', 'pending decisions', 'liaison'],
-    method: 'workstream.decisionList',
-    summary: 'List the decisions and standing rules of the workstream',
-    effect: 'read',
-    args: z
-      .object({
-        id: NonEmpty,
-        state: z.enum(['awaiting-liaison', 'waiting-on-you', 'settled']).optional()
-      })
-      .strict(),
-    toParams: (args) => ({ id: args.id, state: args.state }),
-    target: (args, hostId) => targetOf('workstream', args.id, hostId)
   }),
   rpcVerb({
     name: 'loops:list',

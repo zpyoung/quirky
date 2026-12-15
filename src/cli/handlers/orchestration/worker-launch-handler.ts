@@ -164,7 +164,6 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       workspace: workspace?.id,
       mode: value.mode,
       warning: value.warning,
-      workstreamMembership: value.workstreamMembership,
       mutation: value.mutation,
       next: value.next
     }

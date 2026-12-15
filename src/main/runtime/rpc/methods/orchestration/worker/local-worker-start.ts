@@ -34,16 +34,7 @@ import { CHAT_WORKER_AUTHORITY, chatAssigneeOf, chatWorkerMode } from '../chat-a
 import { recordCreatedWorkerTerminalCustody } from './created-worker-terminal-custody'
 import { releaseRetriedWorkerTerminal } from './retried-worker-terminal-release'
 import { requireWorkerAuthority, type WorkerEffect } from './worker-topology'
-import {
-  registerWorkstreamOwnedWorktree,
-  type WorkstreamMembershipReceipt
-} from './worker-worktree-creation'
 import { resolveWorkerCreationSource } from './worker-creation-source'
-import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host'
 import { prepareLocalWorkerStart } from './worker-start-validation'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import type { WorkerStartMutation } from './worker-start-mutation'
@@ -54,7 +45,6 @@ import { resolveStructuredWorkerForDispatch } from '../../orchestration-structur
 import { stopWorker } from './worker-stop'
 import { publishClosedWorkerChat, type ClosedWorkerChat } from './worker-closed-chat'
 import { worktreeIdsEqual } from '../../../../../../shared/worktree/id'
-import { assertOneOffWorkerStartAllowed } from '../../../workstream-boundary-gate'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -76,7 +66,6 @@ export async function startLocalWorker(args: {
   if (existingTask && args.params.retryOf) {
     requireRetryableWorkerDispatch(db, existingTask, args.params.retryOf)
   }
-  const boundRun = typeof args.run === 'function' ? undefined : args.run
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
   const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
@@ -110,12 +99,6 @@ export async function startLocalWorker(args: {
     params.from,
     callerSession
   )
-  const runWorkstream = boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
-  if (runWorkstream && createsWorktree) {
-    assertOneOffWorkerStartAllowed(runtime, runWorkstream.workstreamId, {
-      kind: 'creates-worktree'
-    })
-  }
   const creationSource = createsWorktree
     ? await resolveWorkerCreationSource({
         runtime,
@@ -158,34 +141,12 @@ export async function startLocalWorker(args: {
       existingPlacement: 'current or an exact existing folder workspace'
     })
   }
-  const workstream =
-    creationSource && boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
-  let workstreamWorktree: { workstreamId: string; hostId: string; branch: string } | undefined
-  if (workstream && creationSource) {
-    const repo = await runtime.showRepo(creationSource.repoSelector)
-    const hostId = getRepoExecutionHostId(repo)
-    workstreamWorktree = {
-      workstreamId: workstream.workstreamId,
-      hostId,
-      branch: await getWorkstreamWorkerHooks().allocateBranch(workstream.workstreamId, {
-        hostId,
-        repoId: repo.id
-      })
-    }
-  }
   let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
     creationSource
       ? undefined
       : requestedWorktree === 'current'
         ? await runtime.showManagedTerminalWorkspace(`id:${coordinatorWorktreeId}`)
         : await runtime.showManagedTerminalWorkspace(requestedWorktree)
-  if (runWorkstream && resolvedWorktree) {
-    assertOneOffWorkerStartAllowed(runtime, runWorkstream.workstreamId, {
-      kind: 'existing',
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      worktreeId: resolvedWorktree.id
-    })
-  }
   if (
     reopened &&
     (!resolvedWorktree || !worktreeIdsEqual(resolvedWorktree.id, reopened.worktreeId))
@@ -263,7 +224,6 @@ export async function startLocalWorker(args: {
   }
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
-  let workstreamMembership: WorkstreamMembershipReceipt | undefined
   let failedStage = 'terminal_create'
   try {
     placed = await placeWorkerAgent({
@@ -277,18 +237,11 @@ export async function startLocalWorker(args: {
       mode,
       agent,
       launchPreferences: launch.preferences,
-      ...(workstreamWorktree ? { branch: workstreamWorktree.branch } : {}),
       effects,
       onStage: (stage) => {
         failedStage = stage
       }
     })
-    if (workstreamWorktree) {
-      workstreamMembership = await registerWorkstreamOwnedWorktree({
-        ...workstreamWorktree,
-        worktreeId: placed.worktree.id
-      })
-    }
     // A created worktree settles its mode only once the host can be asked about it, so the
     // receipt the caller decided is not always the one that ran.
     mode = placed.mode
@@ -397,7 +350,6 @@ export async function startLocalWorker(args: {
       readinessDeadline,
       effects,
       terminalRevealWarning: placed.warning,
-      ...(workstreamMembership ? { workstreamMembership } : {}),
       onStage: (stage) => {
         failedStage = stage
       }

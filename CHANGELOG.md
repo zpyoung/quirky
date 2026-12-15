@@ -12,6 +12,38 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1214.2] - 2026-12-14
+
+### Added
+
+- **Pipelines, one-off runs and run history** now ship as the first-party API 2 plugin
+  `quirky.pipelines`, with its own definition library, visual and YAML editors, version diffs and
+  restore, isolated gate checks, one-off run preflight, run history and cost rollups.
+- **Workstreams** now ship as the first-party API 2 plugin `quirky.workstreams`, owning home
+  folders and documents, multi-repo and remote workspace members, orchestrator and liaison
+  coordination, standing rules, decisions, two-phase safe close/archive and inter-plugin contracts
+  for Pipelines and Issues.
+- API 2 plugins gain generic host capabilities for isolated execution snapshots, durable agent usage
+  accounting, managed workspace folders and worktrees, scoped agent sessions, exclusive execution
+  leases, owner approvals, workspace badges, dockable panels and same-project inter-plugin requests.
+
+### Changed
+
+- **Breaking: native Pipelines and native Workstreams have been removed.** Both plugins start with
+  clean plugin-owned storage and do not resume prior native runs, workstreams or orchestrators, or
+  import legacy YAML folders or profile JSON. Finish active runs and workstreams and export any
+  custom pipeline YAML before upgrading; existing workspace files and Git branches remain untouched.
+- **Issues and Issue Workflows** completed their move into the `quirky.issues` plugin across
+  desktop, paired phone and headless hosts, including status board moves, project settings,
+  keyboard shortcuts, Consult export destinations and reviewed inter-plugin workflow launches.
+- Pinned non-bundled plugin upgrades are now preserved across host restarts when a bundled version
+  of the same plugin is also present.
+
+### Removed
+
+- Native Pipelines, one-off pipeline runs, pipeline run history, native Workstreams and native local
+  issue tracker RPCs, CLI commands, sidebar routes and mobile screens.
+
 ## [2026.1214.1] - 2026-12-14
 
 ### Added

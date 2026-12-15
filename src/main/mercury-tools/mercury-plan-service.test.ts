@@ -2,9 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Automation } from '../../shared/automations-types'
 import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from '../avatar/avatar-floor-hold'
-import { PipelineStore } from '../fork-workstreams/pipeline-store'
+import {
+  mercuryAutomationOperations,
+  type MercuryAutomationPort
+} from './mercury-automation-resource'
 import {
   mercuryBotEditingOperations,
   type MercuryBotEditingPort
@@ -14,7 +18,6 @@ import {
   type MercuryAssignmentPort,
   type MercuryAssignmentRecord
 } from './mercury-assignment-port'
-import { mercuryPipelineOperations } from './mercury-pipeline-resource'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
@@ -40,9 +43,15 @@ const TRIAGE = {
       args: { name: 'Triage', instructions: 'Label new issues and ask for repro steps.' }
     },
     {
-      key: 'pipeline',
-      operation: 'pipeline_create',
-      args: { id: 'triage', name: 'Triage', starter: 'bug-fix' }
+      key: 'automation',
+      operation: 'automation_create',
+      args: {
+        name: 'Triage digest',
+        prompt: 'Summarize newly filed issues for review.',
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+        timezone: 'UTC',
+        agentId: 'claude'
+      }
     },
     {
       key: 'schedule',
@@ -75,9 +84,65 @@ afterEach(() => {
 /** The bots, items and launches one Quirky run sees; a restart keeps them, as bots.db would. */
 function botWorld() {
   const bots = new Map<string, BotDefinition>()
+  const automations = new Map<string, Automation>()
   const items: BotItem[] = []
   const events: string[] = []
-  return { bots, items, events }
+  return { bots, automations, items, events }
+}
+
+function automationPort(world: ReturnType<typeof botWorld>): MercuryAutomationPort {
+  let at = 2_000
+  return {
+    list: () => [...world.automations.values()],
+    create: async (input) => {
+      const existing = [...world.automations.values()].find(
+        (entry) => entry.creationKey === input.creationKey
+      )
+      if (existing) {
+        return existing
+      }
+      const id = `auto_${world.automations.size + 1}`
+      const created: Automation = {
+        id,
+        name: input.name,
+        prompt: input.prompt,
+        precheck: null,
+        agentId: input.agentId,
+        projectId: 'repo-1',
+        executionTargetType: 'local',
+        executionTargetId: 'local',
+        schedulerOwner: 'local_host_service',
+        workspaceMode: input.workspaceMode ?? 'existing',
+        workspaceId: input.workspace ?? null,
+        baseBranch: input.baseBranch ?? null,
+        reuseSession: false,
+        timezone: input.timezone ?? 'UTC',
+        rrule: input.rrule,
+        dtstart: input.dtstart,
+        enabled: false,
+        nextRunAt: input.dtstart,
+        missedRunPolicy: 'run_once_within_grace',
+        missedRunGraceMinutes: 60,
+        creationKey: input.creationKey,
+        createdAt: (at += 1),
+        updatedAt: at
+      }
+      world.automations.set(id, created)
+      return created
+    },
+    update: async (id, updates) => {
+      const current = world.automations.get(id)
+      if (!current) {
+        throw new Error(`Unknown automation ${id}`)
+      }
+      const next: Automation = { ...current, ...updates, updatedAt: (at += 1) }
+      world.automations.set(id, next)
+      return next
+    },
+    remove: async (id) => {
+      world.automations.delete(id)
+    }
+  }
 }
 
 function botPort(
@@ -138,7 +203,7 @@ function botPort(
 
 type Held = { input: AvatarFloorHoldInput; answer: (outcome: AvatarFloorOutcome) => void }
 
-function services(dbPath: string, pipelines: PipelineStore, bots: MercuryBotEditingPort) {
+function services(dbPath: string, automations: MercuryAutomationPort, bots: MercuryBotEditingPort) {
   const held: Held[] = []
   const store = new MercuryProposalStore(dbPath)
   const hold = (input: AvatarFloorHoldInput, signal: AbortSignal) =>
@@ -148,10 +213,7 @@ function services(dbPath: string, pipelines: PipelineStore, bots: MercuryBotEdit
     })
   const proposals = new MercuryProposalService({
     store,
-    operations: [
-      ...mercuryBotEditingOperations(bots),
-      ...mercuryPipelineOperations({ store: pipelines, runs: async () => [] })
-    ],
+    operations: [...mercuryBotEditingOperations(bots), ...mercuryAutomationOperations(automations)],
     hold,
     actorPermitted: () => true
   })
@@ -162,9 +224,7 @@ function services(dbPath: string, pipelines: PipelineStore, bots: MercuryBotEdit
 async function setup() {
   const root = mkdtempSync(join(tmpdir(), 'mercury-plans-'))
   roots.push(root)
-  const pipelines = new PipelineStore(join(root, 'workspaces'))
-  await pipelines.list()
-  return { root, dbPath: join(root, 'proposals.db'), pipelines, world: botWorld() }
+  return { root, dbPath: join(root, 'proposals.db'), world: botWorld() }
 }
 
 async function settle(): Promise<void> {
@@ -174,9 +234,9 @@ async function settle(): Promise<void> {
 }
 
 describe('Mercury plans', () => {
-  it('sets up a triage bot, pipeline and disabled schedule; an interruption after the bot is created resumes with no duplicate and nothing launched', async () => {
-    const { dbPath, pipelines, world } = await setup()
-    const first = services(dbPath, pipelines, botPort(world, { stopAfterSave: true }))
+  it('sets up a triage bot, paused automation and disabled schedule; an interruption after the bot is created resumes with no duplicate and nothing launched', async () => {
+    const { dbPath, world } = await setup()
+    const first = services(dbPath, automationPort(world), botPort(world, { stopAfterSave: true }))
     const plan = await first.plans.propose(AVATAR, TRIAGE)
     expect(plan.items.map((item) => item.proposal?.status)).toEqual([
       'pending',
@@ -200,7 +260,7 @@ describe('Mercury plans', () => {
     first.store.close()
 
     // the next run resumes the plan from the same database
-    const second = services(dbPath, pipelines, botPort(world))
+    const second = services(dbPath, automationPort(world), botPort(world))
     await second.plans.resume()
     const resumed = second.plans.read(plan.planId)
     expect(resumed?.status).toBe('applied')
@@ -222,7 +282,9 @@ describe('Mercury plans', () => {
     })
     expect(world.items).toHaveLength(1)
     expect(world.items[0]).toMatchObject({ status: 'planned', chatId: null, askedBy: 'avatar' })
-    expect((await pipelines.list()).filter((entry) => entry.id === 'triage')).toHaveLength(1)
+    expect(
+      [...world.automations.values()].filter((entry) => entry.name === 'Triage digest')
+    ).toHaveLength(1)
     expect(
       second.store.auditFor(plan.items[0]?.proposal?.proposalId ?? '').map((e) => e.event)
     ).toContain('recovered')
@@ -238,23 +300,46 @@ describe('Mercury plans', () => {
   })
 
   it('skips the dependents of a failed item, keeps unrelated edits, and lets one item be retried or restored', async () => {
-    const { dbPath, pipelines, world } = await setup()
-    const h = services(dbPath, pipelines, botPort(world))
+    const { dbPath, world } = await setup()
+    const h = services(dbPath, automationPort(world), botPort(world))
     const plan = await h.plans.propose(AVATAR, TRIAGE)
-    // the owner creates the triage pipeline by hand before approving, so that item goes stale
-    await pipelines.createFromStarter({ id: 'triage', name: 'By hand', starter: 'blank' })
+    // the owner creates the planned automation key by hand before approving, so that item goes stale
+    const plannedAutoKey = plan.items[1]?.proposal?.target.id ?? ''
+    world.automations.set('auto_hand', {
+      id: 'auto_hand',
+      name: 'By hand',
+      prompt: 'Custom prompt',
+      precheck: null,
+      agentId: 'claude',
+      projectId: 'repo-1',
+      executionTargetType: 'local',
+      executionTargetId: 'local',
+      schedulerOwner: 'local_host_service',
+      workspaceMode: 'existing',
+      workspaceId: null,
+      baseBranch: null,
+      reuseSession: false,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: 1,
+      enabled: false,
+      nextRunAt: 1,
+      missedRunPolicy: 'run_once_within_grace',
+      missedRunGraceMinutes: 60,
+      creationKey: plannedAutoKey,
+      createdAt: 1,
+      updatedAt: 1
+    })
     await h.plans.decide(plan.planId, plan.digest, 'approve', 'desktop')
     const applied = h.plans.read(plan.planId)
     expect(applied?.status).toBe('partial')
     expect(applied?.items.map((item) => [item.key, item.proposal?.status])).toEqual([
       ['bot', 'applied'],
-      ['pipeline', 'stale'],
+      ['automation', 'stale'],
       ['schedule', 'applied'],
       ['first-sweep', 'applied']
     ])
-    expect((await pipelines.list()).find((entry) => entry.id === 'triage')?.definition?.name).toBe(
-      'By hand'
-    )
+    expect(world.automations.get('auto_hand')?.name).toBe('By hand')
 
     // restoring just the schedule leaves the bot and its assignment alone
     const scheduleId = applied?.items[2]?.proposal?.proposalId ?? ''
@@ -268,7 +353,7 @@ describe('Mercury plans', () => {
     // a plan whose bot is refused skips everything that needs it
     const world2 = botWorld()
     const second = await setup()
-    const h2 = services(second.dbPath, second.pipelines, botPort(world2))
+    const h2 = services(second.dbPath, automationPort(world2), botPort(world2))
     const blocked = await h2.plans.propose(AVATAR, TRIAGE)
     // something else takes the planned bot id first, so creating the bot comes back stale
     const plannedBotId = blocked.items[0]?.proposal?.target.id ?? ''
@@ -303,8 +388,8 @@ describe('Mercury plans', () => {
   })
 
   it('keeps what already exists instead of proposing it again', async () => {
-    const { dbPath, pipelines, world } = await setup()
-    const h = services(dbPath, pipelines, botPort(world))
+    const { dbPath, world } = await setup()
+    const h = services(dbPath, automationPort(world), botPort(world))
     const first = await h.plans.propose(AVATAR, TRIAGE)
     await h.plans.decide(first.planId, first.digest, 'approve', 'desktop')
     const again = await h.plans.propose(AVATAR, {
@@ -317,7 +402,7 @@ describe('Mercury plans', () => {
     })
     expect(again.items.map((item) => [item.key, item.kept?.kind ?? null])).toEqual([
       ['bot', 'bot'],
-      ['pipeline', 'pipeline'],
+      ['automation', 'automation'],
       ['later', null]
     ])
     expect(again.items[2]?.proposal?.display.join('\n')).toContain('Weekly sweep')
@@ -331,8 +416,8 @@ describe('Mercury plans', () => {
   })
 
   it('refuses a plan that names a later item, repeats a key, or reaches past the Avatar', async () => {
-    const { dbPath, pipelines, world } = await setup()
-    const h = services(dbPath, pipelines, botPort(world))
+    const { dbPath, world } = await setup()
+    const h = services(dbPath, automationPort(world), botPort(world))
     const codeOf = async (args: unknown, caller = AVATAR) => {
       try {
         await h.plans.propose(caller, args)

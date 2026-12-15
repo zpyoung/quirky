@@ -8,19 +8,12 @@ export type WorkspaceLabels = {
 }
 
 type WorkspaceLabelReader = (workspaceId: string) => WorkspaceLabels | null
-type WorkstreamLabelReader = (workstreamId: string) => string | null
 
 let readWorkspaceLabels: WorkspaceLabelReader | null = null
-let readWorkstreamLabel: WorkstreamLabelReader | null = null
 
 /** Installs the host's reader of project and worktree or folder names; null until startup, and in tests. */
 export function setWorkspaceLabelReader(reader: WorkspaceLabelReader | null): void {
   readWorkspaceLabels = reader
-}
-
-/** Installs the reader of workstream names, owned by the workstream service that knows them. */
-export function setWorkstreamLabelReader(reader: WorkstreamLabelReader | null): void {
-  readWorkstreamLabel = reader
 }
 
 /** What a source knows about where its item came from; the readers fill in the names it doesn't. */
@@ -55,11 +48,7 @@ export function describeWorkspace(workspaceId: string | null | undefined): Works
 export function describeItemOrigin(subject: OriginSubject): InboxItemOrigin {
   const workspace = describeWorkspace(subject.worktreeId)
   const workstreamId = subject.workstreamId ?? null
-  const workstreamLabel =
-    subject.workstreamLabel ??
-    (workstreamId && readWorkstreamLabel
-      ? safely(() => readWorkstreamLabel?.(workstreamId) ?? null)
-      : null)
+  const workstreamLabel = subject.workstreamLabel ?? null
   return {
     ...workspace,
     worktreeId: subject.worktreeId ?? null,

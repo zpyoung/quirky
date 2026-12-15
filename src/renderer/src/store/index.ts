@@ -61,7 +61,6 @@ import { createNeedsYouSlice } from './slices/needs-you/needs-you-slice'
 import { createIssuesSlice } from './slices/issues'
 import { createIssueWorkflowsSlice } from './slices/issue-workflows'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
-import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
 import { createHeimdallFleetSlice } from './slices/fork-heimdall/fleet'
 import { e2eConfig } from '@/lib/e2e-config'
 import type { createWebRuntimeSessionTerminal } from '@/runtime/web-runtime-terminal-creation'
@@ -162,7 +161,6 @@ export const useAppStore = create<AppState>()(
           ...createAsksSlice(...a),
           ...createNeedsYouSlice(...a),
           ...createLoopsSlice(...a),
-          ...createWorkstreamsSlice(...a),
           ...createHeimdallFleetSlice(...a),
           // engine writes go through the issue store, so workflow state follows every issues change
           applyIssuesChanged: (...change: Parameters<typeof issuesSlice.applyIssuesChanged>) => {

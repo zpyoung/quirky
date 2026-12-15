@@ -55,11 +55,6 @@ export type UISliceContextual = {
     | 'diagram-viewer'
     | 'agent-session-history'
     | 'node-dist-mirror'
-    | 'new-workstream'
-    | 'close-workstream'
-    | 'change-pipeline'
-    | 'run-pipeline'
-    | 'pipeline-runs'
   modalData: Record<string, unknown>
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void

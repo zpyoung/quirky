@@ -20,7 +20,6 @@ import {
 import { OrchestrationDb } from '../../orchestration/db'
 import { OrchestrationDbMaintenance } from '../../orchestration/db/maintenance/orchestration-db-maintenance'
 import { isOrchestrationRunRetentionEnabled } from '../../../../shared/orchestration-run-retention'
-import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RunPartyLiveness } from '../../orchestration/db/maintenance/settled-run-retirement'
 import {
   committedHandBackTypes,
@@ -186,8 +185,7 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
         db,
         this.orchestrationRunPartyLiveness(),
         {
-          retirementEnabled: () => isOrchestrationRunRetentionEnabled(this.store?.getSettings?.()),
-          isRetainedRun: (runId) => getWorkstreamWorkerHooks().isLiaisonRun?.(runId) === true
+          retirementEnabled: () => isOrchestrationRunRetentionEnabled(this.store?.getSettings?.())
         }
       )
       this.orchestrationDbMaintenance.start()

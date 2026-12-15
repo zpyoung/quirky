@@ -14,6 +14,8 @@ export type AvatarRelaunchHost = {
   update(patch: Partial<AvatarSessionState>): void
   /** The session was replaced; it stays readable and never runs again. */
   retire(sessionId: string): void
+  /** Re-admits a previously retired Mercury session for explicit native resume. */
+  unretire?(sessionId: string): void
   setLaunching(sessionId: string | null): void
   /** Forgets turns of the replaced session; `expectSeed` when the new one opens with the seed. */
   resetTurns(expectSeed: boolean): void
@@ -121,6 +123,25 @@ export class AvatarRelaunch {
   async resume(sessionId: string, providerSessionId: string): Promise<boolean> {
     const home = await this.host.deps.launcher.ensureHome()
     const agent = avatarChatAgent(this.host.deps.mercury)
+    if (agent === MERCURY_SUPERVISOR_AGENT) {
+      const health = this.host.deps.launcher.sessionHealth(sessionId)
+      const recorded = this.host.deps.launcher.providerConversationOf(sessionId)
+      if (health === 'missing' || !recorded || recorded !== providerSessionId) {
+        return false
+      }
+      this.host.unretire?.(sessionId)
+      this.host.update({
+        sessionId,
+        providerSessionId,
+        homeWorkspaceKey: home.workspaceKey,
+        engine: agent,
+        turnOriginsByTurnId: {},
+        pendingWakes: {}
+      })
+      this.host.resetTurns(false)
+      this.host.markUp('resumed')
+      return true
+    }
     const next = this.host.deps.launcher.mintSessionId(agent)
     this.host.setLaunching(next)
     try {
@@ -128,7 +149,7 @@ export class AvatarRelaunch {
         home,
         sessionId: next,
         providerSessionId,
-        model: agent === 'claude' ? this.host.deps.settings().engine.model : null,
+        model: this.host.deps.settings().engine.model,
         agent
       })
     } catch (error) {

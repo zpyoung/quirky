@@ -15,13 +15,6 @@ import type {
 } from '../native-chat/use-structured-agent-session'
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
-import {
-  interleaveDecisionBatches,
-  interleaveLiaisonSettlements,
-  interleaveWorkstreamActivity,
-  workstreamForLiaisonSession,
-  workstreamForOrchestratorSession
-} from '../fork-workstreams/workstream-activity-interleave'
 import { useChatModelLabel } from './header/use-chat-model-label'
 import {
   WorkflowEnvContext,
@@ -37,7 +30,6 @@ import { AgentDock } from './panels/AgentDock'
 import { ChatSubagentSheet } from './panels/ChatSubagentSheet'
 import { ChatSubagentDetailsContext } from './panels/chat-subagent-details-context'
 import { useChatSubagentSheet } from './panels/use-chat-subagent-sheet'
-import { useChatWorkstreamWorkers } from './panels/use-chat-workstream-workers'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { ChatTurnList } from './turn/ChatTurnList'
 import { ChatMediaGalleryProvider } from './ChatMediaGallery'
@@ -152,24 +144,13 @@ export function ChatView({
 }: ChatViewProps): React.JSX.Element {
   const { journalItems, prompts, send, respond, cancel, turnId, rewind, subagentRoster } =
     controller
-  const orchestratedWorkstream = useAppStore((state) =>
-    workstreamForOrchestratorSession(state.workstreamsById, sessionId)
-  )
   const hostId = executionHostIdForStructuredTarget(target)
-  const workers = useChatWorkstreamWorkers(orchestratedWorkstream, hostId)
   const childScope = JSON.stringify([hostId, sessionId, controller.epoch])
   const subagents = useChatSubagentSheet(
     childScope,
     controller.messages,
     subagentRoster,
     controller.backgroundTasks.children
-  )
-  const workstreamActivity = orchestratedWorkstream?.activity
-  const liaisonWorkstreamId = useAppStore(
-    (state) => workstreamForLiaisonSession(state.workstreamsById, sessionId)?.id
-  )
-  const liaisonDecisions = useAppStore((state) =>
-    liaisonWorkstreamId ? state.workstreamsById[liaisonWorkstreamId]?.decisions : undefined
   )
   const hasAvatarFeed = avatarFeed !== undefined
   const avatarStateRead = avatarFeed?.state ?? null
@@ -184,26 +165,10 @@ export function ChatView({
   )
   const turns = useMemo(() => {
     const projected = projectChatTurns(journalItems, { sessionAgent: agent })
-    const withActivity = workstreamActivity
-      ? interleaveWorkstreamActivity(projected, workstreamActivity, journalItems)
+    return avatarState !== undefined
+      ? interleaveAvatarFeed(projected, avatarState, journalItems)
       : projected
-    if (avatarState !== undefined) {
-      return interleaveAvatarFeed(withActivity, avatarState, journalItems)
-    }
-    return liaisonWorkstreamId && liaisonDecisions
-      ? interleaveLiaisonSettlements(
-          interleaveDecisionBatches(
-            withActivity,
-            liaisonWorkstreamId,
-            liaisonDecisions,
-            journalItems
-          ),
-          liaisonWorkstreamId,
-          liaisonDecisions,
-          journalItems
-        )
-      : withActivity
-  }, [journalItems, agent, workstreamActivity, liaisonWorkstreamId, liaisonDecisions, avatarState])
+  }, [journalItems, agent, avatarState])
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
@@ -453,7 +418,6 @@ export function ChatView({
                       key={childScope}
                       roster={subagentRoster}
                       agentIdsOnScreen={agentsCards.agentIdsOnScreen}
-                      workers={workers}
                     />
                     {aboveComposer ? (
                       <div className="mx-auto flex w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">

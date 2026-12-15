@@ -5937,7 +5937,6 @@
           "openCurrentRun": "現在の実行を開く",
           "runPipelineActive": "{{pipeline}} パイプラインがここで実行中です（{{stage}}、{{count}} 中 {{index}}）",
           "runPipelineActiveNoStage": "{{pipeline}} パイプラインがここで実行中です",
-          "runPipelineInWorkstream": "ワークストリーム {{name}} に含まれています。代わりにそのパイプラインを使用してください。",
           "runPipelineHostTooOld": "{{host}} でパイプラインを実行するには、そこで Quirky を更新してください"
         },
         "WorktreeList": {

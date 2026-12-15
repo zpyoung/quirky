@@ -13,9 +13,16 @@ import {
   type MercuryEngine,
   type MercuryProfileTarget
 } from '../../shared/mercury-profiles'
+import { MercuryConnectionSchema } from '../../shared/mercury-connections'
 import type { MercuryProfileRef } from './mercury-profile-store'
 
 const REGISTRY_FILE = 'quirky-profiles.json'
+
+const CredentialRef = z.string().regex(/^[0-9a-f]{32}$/)
+const SavedConnection = z.strictObject({
+  connection: MercuryConnectionSchema,
+  credentialRef: CredentialRef
+})
 
 const recordSchema = z.strictObject({
   engine: z.enum(MERCURY_ENGINE_VALUES),
@@ -34,7 +41,10 @@ const recordSchema = z.strictObject({
   soulAppliedHash: z.string().nullable(),
   /** The Mercury SOUL.md hash that differs from what Quirky applied, until you review it. */
   soulConflictHash: z.string().nullable(),
-  credentialRef: z.string().regex(/^[0-9a-f]{32}$/),
+  credentialRef: CredentialRef,
+  connectionRevision: z.number().int().nonnegative().optional(),
+  active: MercuryConnectionSchema.optional(),
+  saved: z.array(SavedConnection).optional(),
   updatedAt: z.number()
 })
 export type MercuryProfileRecord = z.infer<typeof recordSchema>
@@ -175,7 +185,18 @@ export class MercuryProfileRegistry {
     const key = slotKey(slot)
     const current =
       file.profiles[key] ?? freshRecord(this.now(), file.hostScopeId, key, this.defaultEngine())
-    const next = recordSchema.parse({ ...current, ...change(current), updatedAt: this.now() })
+    const patch = change(current)
+    const revise =
+      slot.role === 'avatar' &&
+      ('active' in patch ||
+        'saved' in patch ||
+        (current.active && ('consent' in patch || 'credentialRef' in patch)))
+    const next = recordSchema.parse({
+      ...current,
+      ...patch,
+      updatedAt: this.now(),
+      ...(revise ? { connectionRevision: (current.connectionRevision ?? 0) + 1 } : {})
+    })
     this.write({ ...file, profiles: { ...file.profiles, [key]: next } })
     return next
   }
@@ -189,6 +210,8 @@ export class MercuryProfileRegistry {
       return {
         storeGeneration: record.storeGeneration + 1,
         credentialRef: randomBytes(16).toString('hex'),
+        active: undefined,
+        saved: undefined,
         consent: null,
         providerFault: null,
         soulAppliedHash: null,

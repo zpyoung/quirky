@@ -331,52 +331,6 @@ describe('intent verbs', () => {
     revision: 3
   }
 
-  it('routes workstream.update by op and drops the op from the params', () => {
-    const call = prepare('workstream.update', {
-      op: 'todo-add',
-      id: 'ws-1',
-      text: 'Write the docs'
-    })
-
-    expect(call.method).toBe('workstream.todoAdd')
-    expect(call.params).toEqual({ id: 'ws-1', text: 'Write the docs' })
-    expect(call.target).toEqual({ kind: 'workstream', id: 'ws-1', hostId: 'local', repoId: null })
-  })
-
-  it('needs a workstream id, because only the workstream own agents may omit it', () => {
-    expect(rpcVerb('workstream.update').prepare({ op: 'todo-add', text: 'x' }, 'local').ok).toBe(
-      false
-    )
-  })
-
-  it.each([
-    { op: 'settle', id: 'ws-1', decisionId: 'd-1', precedentId: 'p-1' },
-    { op: 'answer', id: 'ws-1', decisionId: 'd-1', optionId: 'o-1' },
-    { op: 'escalation-answer', escalationId: 'e-1', text: 'go' },
-    { op: 'reopen', id: 'ws-1', decisionId: 'd-1' }
-  ])('lets workstream.decision say nothing of $op', (args) => {
-    expect(rpcVerb('workstream.decision').prepare(args, 'local').ok).toBe(false)
-  })
-
-  it('routes workstream.decision request, pass and escalate', () => {
-    expect(
-      prepare('workstream.decision', { op: 'request', id: 'ws-1', question: 'Ship?', options: [] })
-        .method
-    ).toBe('workstream.decisionRequest')
-    expect(
-      prepare('workstream.decision', { op: 'pass', id: 'ws-1', decisionId: 'd-1' }).method
-    ).toBe('workstream.decisionPass')
-    const escalate = prepare('workstream.decision', {
-      op: 'escalate',
-      workstreamId: 'ws-1',
-      workerSessionId: 's-1',
-      question: 'Which db?',
-      options: []
-    })
-    expect(escalate.method).toBe('workstream.escalate')
-    expect(escalate.target?.id).toBe('ws-1')
-  })
-
   it('marks only worker-stop as stopping work in orchestration.run', () => {
     const stopsWork = (args: Record<string, unknown>) =>
       prepare('orchestration.run', args).stopsWork

@@ -1,4 +1,62 @@
 import { botHandoffLineage } from '../bots/bot-handoff'
+import {
+  agentUsageChangesParams,
+  agentUsageChangesResult,
+  agentUsageSessionParams,
+  agentUsageSessionResult
+} from './agent-usage'
+import {
+  executionSnapshotRunParams,
+  executionSnapshotRunResult,
+  executionSnapshotStateParams,
+  executionSnapshotStateResult
+} from './execution-snapshots'
+import {
+  executionLeaseAcquireParams,
+  executionLeaseAcquireResult,
+  executionLeaseReleaseParams,
+  executionLeaseReleaseResult,
+  executionLeaseStatusParams,
+  executionLeaseStatusResult,
+  executionLeaseUpdateParams,
+  executionLeaseUpdateResult
+} from './execution-leases'
+import {
+  ownerApprovalChangesParams,
+  ownerApprovalChangesResult,
+  ownerApprovalSubmitParams,
+  ownerApprovalSubmitResult,
+  ownerApprovalWithdrawParams,
+  ownerApprovalWithdrawResult
+} from './owner-approvals'
+import {
+  sessionInspectParams,
+  sessionInspectResult,
+  sessionLaunchParams,
+  sessionLaunchResult,
+  sessionSetTitleParams,
+  sessionSetTitleResult,
+  sessionStopParams,
+  sessionStopResult
+} from './session-operations'
+import {
+  workspaceCopyFileParams,
+  workspaceCopyFileResult,
+  workspaceCreateFolderParams,
+  workspaceCreateFolderResult,
+  workspaceCreateWorktreeParams,
+  workspaceCreateWorktreeResult,
+  workspaceDeleteFolderParams,
+  workspaceDeleteFolderResult,
+  workspaceInspectParams,
+  workspaceInspectResult,
+  workspaceReadFileParams,
+  workspaceReadFileResult,
+  workspaceRemoveWorktreeParams,
+  workspaceRemoveWorktreeResult,
+  workspaceWriteFileParams,
+  workspaceWriteFileResult
+} from './workspace-operations'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import { z } from 'zod'
@@ -149,6 +207,149 @@ export const workflowMethods = [
   method('requests.verify', 'requests:verify', false, verifyRequest, z.boolean()),
   method('requests.send', 'requests:send', true, requestSchema, responseSchema),
   method(
+    'executionSnapshots.readState',
+    'executionSnapshots:run',
+    false,
+    executionSnapshotStateParams,
+    executionSnapshotStateResult
+  ),
+  method(
+    'executionSnapshots.run',
+    'executionSnapshots:run',
+    true,
+    executionSnapshotRunParams,
+    executionSnapshotRunResult
+  ),
+  method(
+    'agentUsage.changes',
+    'agentUsage:read',
+    false,
+    agentUsageChangesParams,
+    agentUsageChangesResult
+  ),
+  method(
+    'agentUsage.session',
+    'agentUsage:read',
+    false,
+    agentUsageSessionParams,
+    agentUsageSessionResult
+  ),
+  method(
+    'workspaces.createWorktree',
+    'workspaces:manage',
+    true,
+    workspaceCreateWorktreeParams,
+    workspaceCreateWorktreeResult
+  ),
+  method(
+    'workspaces.removeWorktree',
+    'workspaces:manage',
+    true,
+    workspaceRemoveWorktreeParams,
+    workspaceRemoveWorktreeResult
+  ),
+  method(
+    'workspaces.createFolder',
+    'workspaces:manage',
+    true,
+    workspaceCreateFolderParams,
+    workspaceCreateFolderResult
+  ),
+  method(
+    'workspaces.deleteFolder',
+    'workspaces:manage',
+    true,
+    workspaceDeleteFolderParams,
+    workspaceDeleteFolderResult
+  ),
+  method(
+    'workspaces.inspect',
+    'workspaces:manage',
+    false,
+    workspaceInspectParams,
+    workspaceInspectResult
+  ),
+  method(
+    'workspaces.readFile',
+    'workspaces:manage',
+    false,
+    workspaceReadFileParams,
+    workspaceReadFileResult
+  ),
+  method(
+    'workspaces.writeFile',
+    'workspaces:manage',
+    true,
+    workspaceWriteFileParams,
+    workspaceWriteFileResult
+  ),
+  method(
+    'workspaces.copyFile',
+    'workspaces:manage',
+    true,
+    workspaceCopyFileParams,
+    workspaceCopyFileResult
+  ),
+  method('sessions.launch', 'sessions:manage', true, sessionLaunchParams, sessionLaunchResult),
+  method('sessions.stop', 'sessions:manage', true, sessionStopParams, sessionStopResult),
+  method('sessions.inspect', 'sessions:manage', false, sessionInspectParams, sessionInspectResult),
+  method(
+    'sessions.setTitle',
+    'sessions:manage',
+    false,
+    sessionSetTitleParams,
+    sessionSetTitleResult
+  ),
+  method(
+    'executionLeases.acquire',
+    'executionLeases:own',
+    true,
+    executionLeaseAcquireParams,
+    executionLeaseAcquireResult
+  ),
+  method(
+    'executionLeases.update',
+    'executionLeases:own',
+    false,
+    executionLeaseUpdateParams,
+    executionLeaseUpdateResult
+  ),
+  method(
+    'executionLeases.release',
+    'executionLeases:own',
+    false,
+    executionLeaseReleaseParams,
+    executionLeaseReleaseResult
+  ),
+  method(
+    'executionLeases.status',
+    'executionLeases:own',
+    false,
+    executionLeaseStatusParams,
+    executionLeaseStatusResult
+  ),
+  method(
+    'ownerApprovals.submit',
+    'ownerApprovals:request',
+    true,
+    ownerApprovalSubmitParams,
+    ownerApprovalSubmitResult
+  ),
+  method(
+    'ownerApprovals.withdraw',
+    'ownerApprovals:request',
+    false,
+    ownerApprovalWithdrawParams,
+    ownerApprovalWithdrawResult
+  ),
+  method(
+    'ownerApprovals.changes',
+    'ownerApprovals:request',
+    false,
+    ownerApprovalChangesParams,
+    ownerApprovalChangesResult
+  ),
+  method(
     'repositoryReviews.inspect',
     'pullRequests:read',
     false,
@@ -257,6 +458,17 @@ export const workflowCapabilities = {
     'Receive the active file’s relative path and line when you run an editor command in an approved local project',
   'toolSource:read':
     'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
+  'executionSnapshots:run':
+    'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
+  'agentUsage:read': 'Read session usage and cost metrics for approved projects',
+  'workspaces:manage':
+    'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',
+  'sessions:manage':
+    'Launch, title, inspect, and stop agent sessions within approved project workspaces',
+  'executionLeases:own':
+    'Acquire host-enforced workspace boundary and worker-limit execution leases in approved projects',
+  'ownerApprovals:request':
+    'Submit owner approval and decision requests with desktop and paired phone delivery in approved projects',
   'pullRequests:read': 'Read pull requests, branch heads and commit ancestry in approved projects',
   'requests:verify': 'Verify the current grant of a plugin requesting an action',
   'requests:send':

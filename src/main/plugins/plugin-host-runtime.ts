@@ -135,6 +135,41 @@ export function createPluginWorkerRuntime(
           projects: { catalog: method('projects.catalog') },
           botItems: { list: method('botItems.list'), execute: method('botItems.execute') },
           projectAlerts: { send: method('projectAlerts.send') },
+          executionSnapshots: {
+            readState: method('executionSnapshots.readState'),
+            run: method('executionSnapshots.run')
+          },
+          agentUsage: {
+            changes: method('agentUsage.changes'),
+            session: method('agentUsage.session')
+          },
+          workspaces: {
+            createWorktree: method('workspaces.createWorktree'),
+            removeWorktree: method('workspaces.removeWorktree'),
+            createFolder: method('workspaces.createFolder'),
+            deleteFolder: method('workspaces.deleteFolder'),
+            inspect: method('workspaces.inspect'),
+            readFile: method('workspaces.readFile'),
+            writeFile: method('workspaces.writeFile'),
+            copyFile: method('workspaces.copyFile')
+          },
+          sessions: {
+            launch: method('sessions.launch'),
+            stop: method('sessions.stop'),
+            inspect: method('sessions.inspect'),
+            setTitle: method('sessions.setTitle')
+          },
+          executionLeases: {
+            acquire: method('executionLeases.acquire'),
+            update: method('executionLeases.update'),
+            release: method('executionLeases.release'),
+            status: method('executionLeases.status')
+          },
+          ownerApprovals: {
+            submit: method('ownerApprovals.submit'),
+            withdraw: method('ownerApprovals.withdraw'),
+            changes: method('ownerApprovals.changes')
+          },
           repositoryReviews: { inspect: method('repositoryReviews.inspect') },
           profile: { directory: method('profile.directory') },
           records: {
@@ -211,13 +246,6 @@ export function createPluginWorkerRuntime(
                 contracts,
                 ...workflowContext(invocationId),
                 invocation,
-                pipelines: {
-                  runs: {
-                    list: (params: unknown = {}) =>
-                      callHost('pipelines.runs.list', params, invocationId),
-                    get: (params: unknown) => callHost('pipelines.runs.get', params, invocationId)
-                  }
-                },
                 storage: {
                   set: (key: string, value: unknown) =>
                     callHost('storage.set', { key, value }, invocationId),

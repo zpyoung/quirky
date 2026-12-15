@@ -24,20 +24,6 @@ const PROJECT_LIST = z.looseObject({
     z.looseObject({ id: z.string(), displayName: z.string(), sourceRepoIds: z.array(z.string()) })
   )
 })
-const WORKSTREAM_LIST = z.looseObject({
-  workstreams: z.array(
-    z.looseObject({
-      id: z.string(),
-      name: z.string(),
-      tracker: z.looseObject({ key: z.string() }).nullish()
-    })
-  )
-})
-const WORKSTREAM_MEMBERS = z.looseObject({
-  workstream: z.looseObject({
-    members: z.array(z.looseObject({ workspaceKey: z.string() })).optional()
-  })
-})
 const LINKED_ITEM = z.looseObject({
   identifier: z.string().nullish(),
   linearIdentifier: z.string().nullish(),
@@ -60,7 +46,7 @@ const WORKTREE_LIST = z.looseObject({
 type HostCatalog = {
   repos: z.infer<typeof REPO_LIST>['repos']
   projects: z.infer<typeof PROJECT_LIST>['projects']
-  workstreams: z.infer<typeof WORKSTREAM_LIST>['workstreams']
+  workstreams: { id: string; name: string; tracker?: { key: string } | null }[]
   worktrees: z.infer<typeof WORKTREE_LIST>['worktrees']
 }
 
@@ -103,16 +89,15 @@ async function safeRead<T>(
 }
 
 async function readHostCatalog(rpc: AvatarRpcPort, hostId: string): Promise<HostCatalog> {
-  const [repos, projects, workstreams, worktrees] = await Promise.all([
+  const [repos, projects, worktrees] = await Promise.all([
     safeRead(rpc, hostId, 'repo.list', {}, REPO_LIST),
     safeRead(rpc, hostId, 'project.list', {}, PROJECT_LIST),
-    safeRead(rpc, hostId, 'workstream.list', {}, WORKSTREAM_LIST),
     safeRead(rpc, hostId, 'worktree.list', { limit: WORKTREE_LIST_LIMIT }, WORKTREE_LIST)
   ])
   return {
     repos: repos?.repos ?? [],
     projects: projects?.projects ?? [],
-    workstreams: workstreams?.workstreams ?? [],
+    workstreams: [],
     worktrees: worktrees?.worktrees ?? []
   }
 }
@@ -130,23 +115,8 @@ function worktreeTicketKeys(
   ]
 }
 
-async function workstreamMemberWorktreeIds(
-  rpc: AvatarRpcPort,
-  hostId: string,
-  workstreamId: string
-): Promise<string[]> {
-  const result = await safeRead(
-    rpc,
-    hostId,
-    'workstream.get',
-    { id: workstreamId },
-    WORKSTREAM_MEMBERS
-  )
-  return (result?.workstream.members ?? []).flatMap((member) =>
-    member.workspaceKey.startsWith('worktree:')
-      ? [member.workspaceKey.slice('worktree:'.length)]
-      : []
-  )
+async function workstreamMemberWorktreeIds(): Promise<string[]> {
+  return []
 }
 
 function addWorktree(sets: ScopeSets, worktree: HostCatalog['worktrees'][number]): void {
@@ -195,10 +165,7 @@ async function addUserTurnHost(
     catalog.workstreams.map(async (workstream) => {
       const named =
         mentionsWholeWord(text, workstream.name) || mentionsWholeWord(text, workstream.tracker?.key)
-      const members =
-        named || screenWorktreeId !== null
-          ? await workstreamMemberWorktreeIds(rpc, hostId, workstream.id)
-          : []
+      const members = named || screenWorktreeId !== null ? await workstreamMemberWorktreeIds() : []
       if (named || (screenWorktreeId !== null && members.includes(screenWorktreeId))) {
         sets.workstreamIds.add(workstream.id)
         for (const id of members) {

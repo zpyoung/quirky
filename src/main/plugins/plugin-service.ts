@@ -43,10 +43,9 @@ import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { invokePluginCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
-import { syncRunEvents, bindRunHistory } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
-import { bindWorkflows, type PluginWorkflows } from './plugin-workflows'
+import { bindWorkflows, type PluginWorkflows } from './plugin-workflows-binding'
 import { PluginGenerations } from './plugin-generation'
 import { PluginInstallationState } from './plugin-installation-state'
 
@@ -82,7 +81,6 @@ export class PluginService {
   private contentPacksReady = false
   private disposed = false
   private stopTracking?: () => void
-  private stopRunEvents?: () => void
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
     deactivate: async (pluginKey) => {
@@ -187,9 +185,6 @@ export class PluginService {
     const events = this.generations.reconcile(approved)
     this.panels.reconcile()
     this.workflows.reconcile(approved)
-    this.stopRunEvents = syncRunEvents(this.options, approved, this.stopRunEvents, (change) =>
-      this.emitEvent('pipeline.run.changed', change)
-    )
     this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
     if (!events.length) {
       this.notifyChanged(true)
@@ -416,7 +411,6 @@ export class PluginService {
       plugin?.manifest.pluginApi === 2 ? (profileDirectory ?? userDataPath) : userDataPath
     return {
       workflow: plugin ? this.workflows.bind(plugin, scope) : undefined,
-      ...bindRunHistory(this.options, plugin?.projectId),
       ...bindPluginHostServices({
         delegate,
         pluginsDataDir: pluginStorageRoot(getPluginsDataDir(root), plugin),
@@ -536,8 +530,6 @@ export class PluginService {
     this.disposed = true
     this.stopTracking?.()
     this.workflows.close()
-    this.stopRunEvents?.()
-    this.stopRunEvents = undefined
     this.reloads.cancel()
     this.housekeeping.dispose()
     this.panels.dispose()

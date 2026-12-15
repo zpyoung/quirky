@@ -23,19 +23,6 @@ describe('avatarCheckFacts', () => {
     ).toBe('merged!')
   })
 
-  it('workstream.get: closed when archived, else the orchestrator state, with live workers', () => {
-    const result = (archivedAt: string | null) => ({
-      workstream: { name: 'Billing revamp', archivedAt, orchestrator: { state: 'running' } },
-      liveWorkerCount: 3
-    })
-    expect(avatarCheckFacts('workstream.get', result(null))).toEqual({
-      label: 'Billing revamp',
-      state: 'running',
-      detail: '3 workers'
-    })
-    expect(avatarCheckFacts('workstream.get', result('2026-12-01T00:00:00Z'))?.state).toBe('closed')
-  })
-
   it('loops:get: name, state, and pause reason with iterations', () => {
     expect(
       avatarCheckFacts('loops:get', {

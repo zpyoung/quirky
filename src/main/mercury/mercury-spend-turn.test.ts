@@ -68,4 +68,46 @@ describe('mercurySpendTurn', () => {
     unattended.ledger.release()
     assigned.ledger.release()
   })
+
+  it('forwards provider and billing to mintGrant, allowing flat unattended and guarding unknown rates', () => {
+    const flat = turn({
+      provider: 'openai-codex',
+      model: 'gpt-5-codex',
+      trigger: 'unattended',
+      billing: { kind: 'flat' }
+    })
+    expect(flat.authorize(true)).toMatchObject({
+      token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/)
+    })
+    expect(flat.authorize(false)).toEqual({ refused: 'grant-missing' })
+    flat.ledger.release()
+
+    const unknown = turn({
+      provider: 'openrouter',
+      model: 'openai/gpt-5-preview',
+      billing: { kind: 'token' }
+    })
+    expect(unknown.authorize(true)).toHaveProperty('token')
+    unknown.ledger.setLimit({ scope: 'shared' }, 'day', 1_000_000, null)
+    const blocked = mercurySpendTurn({
+      ledger: unknown.ledger,
+      profileKey: 'profile-a',
+      launchId: () => 'launch-1',
+      actor: 'avatar',
+      role: 'avatar',
+      trigger: 'owner',
+      turnKey: 'turn-2',
+      model: 'openai/gpt-5-preview',
+      provider: 'openrouter',
+      billing: { kind: 'token' },
+      assignmentId: null,
+      parentGrantHash: null,
+      capMicros: null,
+      onMode: () => {}
+    })
+    expect(
+      blocked.authorize({ sessionId: 'sess_01', submissionId: 'submit-2', hard: true })
+    ).toEqual({ refused: 'price-unavailable' })
+    unknown.ledger.release()
+  })
 })

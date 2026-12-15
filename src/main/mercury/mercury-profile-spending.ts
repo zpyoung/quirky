@@ -8,6 +8,7 @@ import type {
   MercurySpendProfileSummary,
   MercurySpendSummary
 } from '../../shared/mercury-spend'
+import type { MercuryConnection } from '../../shared/mercury-connections'
 import type { MercuryModel } from '../../shared/mercury-profiles'
 import type { MercuryProfileSlot } from './mercury-profile-registry'
 import type {
@@ -32,6 +33,8 @@ export type MercuryProfileSpendingDeps = {
   ledger: MercurySpendLedger
   profileKey: (slot: MercuryProfileSlot) => string
   model: (slot: MercuryProfileSlot) => MercuryModel
+  /** Active managed connection for the slot when present. */
+  connection?: (slot: MercuryProfileSlot) => MercuryConnection | undefined
   /** The route the profile's owner runs on now, or null before it launched. */
   launchId: (profileKey: string) => string | null
   notify: () => void
@@ -51,16 +54,36 @@ export class MercuryProfileSpending {
     }
   }
 
+  /** Whether any dollar limit (profile, shared, or per-turn cap) applies to this profile now. */
+  limitApplies(
+    slot: MercuryProfileSlot,
+    billing = this.deps.connection?.(slot)?.billing.kind
+  ): boolean {
+    if (billing === 'flat') {
+      return false
+    }
+    const profileKey = this.deps.profileKey(slot)
+    try {
+      return (
+        this.deps.ledger.hasEnforcedLimit(profileKey) ||
+        this.deps.ledger.controls(profileKey).turnLimitMicros !== null
+      )
+    } catch {
+      return true
+    }
+  }
+
   /** Whether work you didn't send may spend on this profile now. */
   unattendedReady(slot: MercuryProfileSlot): boolean {
     const profileKey = this.deps.profileKey(slot)
     try {
       const controls = this.deps.ledger.controls(profileKey)
+      const isFlat = this.deps.connection?.(slot)?.billing.kind === 'flat'
       return (
         this.modes.get(profileKey) === 'hard' &&
         controls.unattended &&
         !controls.paused &&
-        this.deps.ledger.hasEnforcedLimit(profileKey)
+        (isFlat || this.deps.ledger.hasEnforcedLimit(profileKey))
       )
     } catch {
       return false
@@ -71,7 +94,13 @@ export class MercuryProfileSpending {
    *  opt-in, which only work you didn't send needs. */
   block(slot: MercuryProfileSlot): MercurySpendBlock | null {
     try {
-      const until = this.deps.ledger.exhaustedUntil(this.deps.profileKey(slot))
+      const profileKey = this.deps.profileKey(slot)
+      if (this.deps.connection?.(slot)?.billing.kind === 'flat') {
+        // even a subscription needs the durable pause and authorization record
+        this.deps.ledger.controls(profileKey)
+        return null
+      }
+      const until = this.deps.ledger.exhaustedUntil(profileKey)
       return until === null ? null : { reason: 'spend-limit-reached', retryAt: until }
     } catch {
       return { reason: 'spend-record-unavailable' }
@@ -91,7 +120,12 @@ export class MercuryProfileSpending {
     const { ledger } = this.deps
     return {
       currency: 'USD',
-      provider: 'anthropic',
+      provider: slots.some((slot) => {
+        const connection = this.deps.connection?.(slot)
+        return connection && connection.provider !== 'anthropic'
+      })
+        ? 'mixed'
+        : 'anthropic',
       priceVersion: ledger.priceVersion,
       shared: ledger.totals(null),
       profiles: slots.map((slot) => this.profile(slot))
@@ -144,6 +178,7 @@ export class MercuryProfileSpending {
     budget: MercuryTurnBudget | null
   ): MercurySubmissionSpend {
     const profileKey = this.deps.profileKey(slot)
+    const connection = this.deps.connection?.(slot)
     return mercurySpendTurn({
       ledger: this.deps.ledger,
       profileKey,
@@ -152,7 +187,8 @@ export class MercuryProfileSpending {
       role: slot.role,
       trigger,
       turnKey,
-      model: this.deps.model(slot),
+      model: connection ? connection.model : this.deps.model(slot),
+      ...(connection ? { provider: connection.provider, billing: connection.billing } : {}),
       assignmentId: budget?.assignmentId ?? null,
       parentGrantHash: budget?.parentGrantHash ?? null,
       capMicros: budget?.capMicros ?? null,
@@ -163,12 +199,24 @@ export class MercuryProfileSpending {
   private profile(slot: MercuryProfileSlot): MercurySpendProfileSummary {
     const profileKey = this.deps.profileKey(slot)
     const controls = this.deps.ledger.controls(profileKey)
+    const connection = this.deps.connection?.(slot)
+    const periods = this.deps.ledger.totals(profileKey)
+    const periodUnknown = periods.some((period) => Boolean(period.unknownCost))
+    const connectionUnknown =
+      connection?.billing.kind === 'token' &&
+      !this.deps.ledger.hasKnownPrice(connection.provider, connection.model, connection.billing)
+    const unknownCost = periodUnknown || connectionUnknown
     return {
       profileKey,
       mode: this.modes.get(profileKey) ?? (controls.hardRequired ? 'hard' : 'unmetered'),
       controls,
-      periods: this.deps.ledger.totals(profileKey),
-      unattendedReady: this.unattendedReady(slot)
+      periods,
+      unattendedReady: this.unattendedReady(slot),
+      ...(connection
+        ? { billing: connection.billing, unknownCost }
+        : unknownCost
+          ? { unknownCost: true }
+          : {})
     }
   }
 }

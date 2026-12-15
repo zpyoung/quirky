@@ -65,10 +65,6 @@ export const pullRequestObservation = z.strictObject({
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS: Record<PluginEventName, z.ZodTypeAny> = {
   'agent.session.completed': completionSchema,
   'pullRequest.observed': pullRequestObservation,
-  'pipeline.run.changed': z.strictObject({
-    runId: z.string().min(1).max(256),
-    revision: z.string().min(1).max(64)
-  }),
   'worktree.created': worktreeCreatedPayloadSchema,
   'worktree.removed': worktreeRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema

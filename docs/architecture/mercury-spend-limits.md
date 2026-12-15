@@ -1,16 +1,15 @@
 # Mercury M12: metered API calls and spending limits
 
-Every Messages call a Mercury owner makes goes through Quirky's main-process relay. The relay
-reserves the call's worst-case cost against your limits before anything reaches Anthropic, and the
-call settles once afterward. This page is for whoever wires unattended work onto metering next
-(#1003 deliveries, #1005 assignments, the Avatar's wakes) and for anyone checking what a limit
-actually guarantees.
+Every Mercury call needs authorization, even when there’s no dollar limit. With a [native Avatar connection](mercury-managed-runtime.md#changing-avatars-mercury-provider), spending depends on how that connection bills:
+
+- No per-token pricing: no dollar limits apply, even if another profile exhausted a shared limit. Provider quotas, pause and unattended opt-in still apply. Saved limits remain available when you switch back.
+- Token billing: if rates are missing, manual calls can run without an estimate until a limit applies. Then you must supply rates before the next call. Unknown cost isn’t zero. Unattended work still requires an enforced limit.
+
+For priced calls, Quirky reserves an upper estimate before sending the request and settles once afterward.
 
 ## What a limit guarantees, and what it doesn't
 
-- **It caps Quirky's estimate, not Anthropic's bill.** Amounts are micro-dollars at versioned list
-  prices (`mercury-spend-prices.ts`). Quirky never reads the account's credit balance or invoice, and
-  none of this covers Claude plan usage or development workers.
+- **It caps Quirky’s estimate, not your provider’s bill.** Amounts use the list, catalog or manually supplied rates in effect when the turn started. Limits don’t cover development workers.
 - **A call is refused before it's sent if its bound could cross a limit.** The bound counts every
   request byte as a token at the dearest input rate (the one-hour cache write), adds 4,096 tokens of
   framing and 10,000 per image, and adds every output token `max_tokens` allows. Haiku is priced at
@@ -24,8 +23,7 @@ actually guarantees.
   turn on a profile with a paid route is refused before it is sent unless its owner meters in hard
   mode. That holds for turns you send as much as for unattended work, retries, delegated calls and
   compaction. An owner in mode off, or without the contract, runs a turn only while the profile has
-  no paid route, where no call can be billed. The pinned release doesn't meter yet, so a profile on
-  it spends nothing. Settings shows which mode a profile is in.
+  no paid route, where no call can be billed. Settings shows which mode a profile is in.
 - **Pausing never waits on the record.** A pause marks the profile paused, ends its chats and
   routes and stops its owner, then writes the pause to the record. When the record or any step
   fails, the rest still run and the pause reports which step failed and whether the owner stopped.
@@ -47,7 +45,7 @@ actually guarantees.
    bound kept when usage never arrived (cut stream, 5xx, revoked route). A 4xx or a request that
    never left settles at zero.
 
-Attribution headers never go upstream; the relay builds the Anthropic request from scratch.
+Attribution headers never go upstream. The relay supplies the credentials for the selected destination only.
 
 ## Restarts, sleep and two processes
 
@@ -65,8 +63,8 @@ reservations, so only one can take a limit's last allowance.
 Limits are set per profile and shared, per day, week and month (local calendar, weeks from Monday).
 A raise or removal asks you first and applies only if the limit still reads what you reviewed. The
 per-turn cap covers a turn's calls, retries and delegated work together. Pausing a profile stops
-new calls in every process at once, before its owner is stopped. Unattended work needs your opt-in,
-a metering owner and at least one limit in force. Limits change only on the computer; the phone
+new calls in every process at once, before its owner is stopped. Unattended work needs your opt-in
+and an owner that authorizes each call. Only token-billed connections also need a limit. Limits change only on the computer; the phone
 shows the estimate.
 
 ## Who a message is from
@@ -111,8 +109,7 @@ all refuse the send before any spend opens.
   its assignment id, budget reference and attempt, all kept in the record (schema v3). A reference that doesn't read as `usd-micros:<n>`
   refuses the send.
 
-Unattended work on a profile whose owner can't meter, isn't opted in or has no limit stays
-refused, as it always has.
+Unattended work stops if the profile loses permission, its owner can’t authorize calls, or a required spending limit is removed.
 
 A message the avatar (or a bot through it) addresses to a Mercury chat isn't sent into it
 directly. Main looks the session up in the bot store (`mercury-supervisor-chat-intake.ts`). Only

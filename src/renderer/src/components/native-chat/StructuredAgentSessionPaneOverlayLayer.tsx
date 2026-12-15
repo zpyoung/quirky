@@ -6,10 +6,6 @@ import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/structured-agent-session-owner'
-import {
-  isWorkstreamSessionTab,
-  selectWorkstreamSessionIds
-} from '@/fork-workstreams/workstream-session-tabs'
 import { RetainedPaneHost } from '../tab-group/RetainedPaneHost'
 import NativeChatView from './NativeChatView'
 import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
@@ -86,15 +82,9 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       () => new Map(groups.map((group) => [group.id, group.activeTabId] as const)),
       [groups]
     )
-    const workstreamSessionIds = useAppStore(selectWorkstreamSessionIds)
-    // the dashboard embeds the liaison chat itself, so a tab group never renders these
     const structuredTabs = useMemo(
-      () =>
-        unifiedTabs.filter(
-          (tab): tab is StructuredAgentSessionTab =>
-            isStructuredTab(tab) && !isWorkstreamSessionTab(tab, workstreamSessionIds)
-        ),
-      [unifiedTabs, workstreamSessionIds]
+      () => unifiedTabs.filter((tab): tab is StructuredAgentSessionTab => isStructuredTab(tab)),
+      [unifiedTabs]
     )
 
     return (

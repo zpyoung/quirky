@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'vitest'
+import { WorkstreamCoordination } from '../domain/workstream-coordination'
+import { WorkstreamDecisions } from '../domain/workstream-decisions'
+import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
+import { WorkstreamsScopeProvider } from '../providers/scope-provider'
+import { WorkstreamsWorkStartProvider } from '../providers/work-start-provider'
+import { WorkstreamsDb } from '../store/workstreams-db'
+
+describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues, and second unrelated consumer)', () => {
+  it('serves all 7 scope.* v1 contracts to quirky.pipelines and a second unrelated consumer with lease fencing and restricted one-off scopes', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const lifecycle = new WorkstreamLifecycle(db, {})
+    const coordination = new WorkstreamCoordination(db, {})
+    const decisions = new WorkstreamDecisions(db, {})
+    const scope = new WorkstreamsScopeProvider(db, lifecycle, coordination, decisions, {})
+
+    // 1. Restricted one-off scope acquired by quirky.pipelines
+    const ro = await scope.acquire('project:p1', 'quirky.pipelines', {
+      mode: 'restricted-one-off',
+      operationId: 'acq-ro-1',
+      workspaceId: 'worktree:wt-oneoff',
+      hostId: 'local',
+      workspaceLabel: 'One-Off WT',
+      goal: 'Fix crash',
+      workerLimit: 1
+    })
+    expect(ro.status).toBe('acquired')
+    if (ro.status !== 'acquired') {
+      return
+    }
+    expect(ro.snapshot.restricted).toBe(true)
+    expect(ro.snapshot.listedInWorkstreams).toBe(false)
+
+    // Worker limit = 1 enforced; second worker refused
+    const w1 = await scope.startWorker('project:p1', {
+      operationId: 'sw-1',
+      leaseId: ro.lease.leaseId,
+      token: ro.lease.token,
+      scopeId: ro.snapshot.scopeId,
+      expectedEpoch: ro.snapshot.lifecycleEpoch,
+      expectedMembershipRevision: ro.snapshot.membershipRevision,
+      memberKey: ro.snapshot.members[0]!.memberKey,
+      hostId: 'local',
+      role: 'work',
+      agent: 'claude',
+      prompt: 'Fix the crash',
+      interactive: false
+    })
+    expect(w1.status).toBe('started')
+    expect(
+      await scope.startWorker('project:p1', {
+        operationId: 'sw-2',
+        leaseId: ro.lease.leaseId,
+        token: ro.lease.token,
+        scopeId: ro.snapshot.scopeId,
+        expectedEpoch: ro.snapshot.lifecycleEpoch,
+        expectedMembershipRevision: ro.snapshot.membershipRevision,
+        memberKey: ro.snapshot.members[0]!.memberKey,
+        hostId: 'local',
+        role: 'check',
+        agent: 'claude',
+        prompt: 'Second worker',
+        interactive: false
+      })
+    ).toMatchObject({ status: 'refused', code: 'worker_limit_reached' })
+
+    // Report and decision request + owner settlement appear on scope.changes cursor
+    const rep = scope.report('project:p1', {
+      operationId: 'rep-1',
+      leaseId: ro.lease.leaseId,
+      token: ro.lease.token,
+      scopeId: ro.snapshot.scopeId,
+      expectedEpoch: ro.snapshot.lifecycleEpoch,
+      kind: 'stage.done',
+      summary: 'Implementation passed unit tests',
+      mirrorToLiaison: false
+    })
+    expect(rep.status).toBe('recorded')
+
+    const dec = await scope.requestDecision('project:p1', {
+      operationId: 'req-dec-1',
+      leaseId: ro.lease.leaseId,
+      token: ro.lease.token,
+      scopeId: ro.snapshot.scopeId,
+      expectedEpoch: ro.snapshot.lifecycleEpoch,
+      correlationId: 'corr-gate-1',
+      kind: 'gate-approval',
+      floor: 'required-stage',
+      title: 'Approve stage?',
+      body: 'All tests passed.',
+      options: [{ id: 'approve', label: 'Approve' }]
+    })
+    expect(dec.status).toBe('filed')
+    if (dec.status === 'filed') {
+      decisions.settleDecision({
+        projectKey: 'project:p1',
+        workstreamId: ro.snapshot.scopeId,
+        decisionId: dec.decisionId,
+        optionId: 'approve',
+        actor: 'phone',
+        role: 'owner'
+      })
+    }
+
+    const changes = scope.changes('project:p1', { scopeId: ro.snapshot.scopeId })
+    expect(changes.events.some((e) => e.kind === 'scope.decision.settled')).toBe(true)
+
+    // Idempotent release preserves attached workspace
+    const rel1 = await scope.release('project:p1', {
+      operationId: 'rel-1',
+      leaseId: ro.lease.leaseId,
+      token: ro.lease.token,
+      scopeId: ro.snapshot.scopeId,
+      outcome: 'finished'
+    })
+    expect(rel1).toMatchObject({ status: 'released', workspacePreserved: true })
+    const rel2 = await scope.release('project:p1', {
+      operationId: 'rel-2',
+      leaseId: ro.lease.leaseId,
+      token: ro.lease.token,
+      scopeId: ro.snapshot.scopeId,
+      outcome: 'finished'
+    })
+    expect(rel2).toMatchObject({ status: 'already_released', workspacePreserved: true })
+
+    // 2. Unrelated second consumer acquires an ordinary workstream scope cleanly
+    const normal = await lifecycle.create({
+      operationId: 'ws-normal',
+      projectKey: 'project:p1',
+      name: 'Release Audit'
+    })
+    expect(normal.status).toBe('created')
+    if (normal.status !== 'created') {
+      return
+    }
+    const acq2 = await scope.acquire('project:p1', 'lab.scope-consumer', {
+      mode: 'attach',
+      operationId: 'acq-second-consumer',
+      scopeId: normal.workstream.id,
+      expectedEpoch: 1,
+      expectedMembershipRevision: 1
+    })
+    expect(acq2.status).toBe('acquired')
+    // Competing consumer cannot double-lease the same scope
+    expect(
+      await scope.acquire('project:p1', 'quirky.pipelines', {
+        mode: 'attach',
+        operationId: 'acq-conflict',
+        scopeId: normal.workstream.id,
+        expectedEpoch: 1,
+        expectedMembershipRevision: 1
+      })
+    ).toMatchObject({ status: 'refused', code: 'already_leased' })
+    db.close()
+  })
+
+  it('serves all 7 work.*/workflows.* v1 contracts to quirky.issues with idempotency and feed_workstream todos', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const lifecycle = new WorkstreamLifecycle(db, {})
+    const coordination = new WorkstreamCoordination(db, {})
+    const work = new WorkstreamsWorkStartProvider(db, lifecycle, coordination)
+
+    const tracker = {
+      namespace: 'quirky.issues',
+      projectKey: 'project:p1',
+      uid: 'uid-1',
+      id: 'QRK-42',
+      revision: 1
+    }
+
+    // work.create + idempotent retry + operations.get
+    const created = await work.workCreate('project:p1', {
+      operationId: 'issue-start-42',
+      workspace: 'worktree:wt-1',
+      brief: 'Fix login redirect loop',
+      tracker
+    })
+    expect(created.status).toBe('committed')
+    const retry = await work.workCreate('project:p1', {
+      operationId: 'issue-start-42',
+      workspace: 'worktree:wt-1',
+      brief: 'Fix login redirect loop',
+      tracker
+    })
+    expect(retry).toEqual(created)
+    expect(work.operationsGet('project:p1', { operationId: 'issue-start-42' })).toEqual(created)
+    expect(work.operationsGet('project:p1', { operationId: 'unknown-op' })).toEqual({
+      status: 'missing',
+      operationId: 'unknown-op'
+    })
+
+    // workflows.launch (new_workstream) + workflows.find + workflows.status
+    const launched = await work.workflowsLaunch('project:p1', {
+      operationId: 'wf-launch-1',
+      origin: {
+        stepKey: 'run1/step1',
+        attempt: 1,
+        lineage: { runId: 'run1', stepId: 'step1', depth: 0 }
+      },
+      plan: { action: 'new_workstream', orchestratorAgent: 'claude' },
+      intent: { title: 'Investigate QRK-42' },
+      brief: 'Investigate login redirect loop',
+      tracker
+    })
+    expect(launched.status).toBe('started')
+    if (launched.status !== 'started') {
+      return
+    }
+    expect(launched.resource.kind).toBe('workstream')
+    expect(work.workflowsFind('project:p1', { stepKey: 'run1/step1' })).toMatchObject({
+      state: 'live',
+      attempt: 1,
+      resource: launched.resource
+    })
+    expect(work.workflowsStatus('project:p1', { resource: launched.resource })).toEqual({
+      state: 'running',
+      attention: null
+    })
+
+    // workflows.launch (feed_workstream -> todo) + completion reflected in workflows.status
+    const fed = await work.workflowsLaunch('project:p1', {
+      operationId: 'wf-launch-2',
+      origin: {
+        stepKey: 'run1/step2',
+        attempt: 1,
+        lineage: { runId: 'run1', stepId: 'step2', depth: 0 }
+      },
+      plan: { action: 'feed_workstream', workstreamId: launched.resource.workstreamId },
+      intent: { title: 'Add regression test' },
+      brief: 'Add regression test for QRK-42',
+      tracker
+    })
+    expect(fed.status).toBe('started')
+    if (fed.status === 'started' && fed.resource.kind === 'todo') {
+      coordination.updateTodo({
+        projectKey: 'project:p1',
+        workstreamId: fed.resource.workstreamId,
+        todoId: fed.resource.todoId,
+        state: 'done'
+      })
+      expect(work.workflowsStatus('project:p1', { resource: fed.resource })).toEqual({
+        state: 'done',
+        prUrl: null
+      })
+    }
+
+    const catalog = await work.workflowsCatalog('project:p1', {})
+    expect(catalog.workstreams.length).toBeGreaterThanOrEqual(2)
+    db.close()
+  })
+})

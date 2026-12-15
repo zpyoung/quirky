@@ -2,6 +2,12 @@
 // micro-dollars, never a bill: Anthropic's invoice and the account's credit balance stay the only
 // actual figures, and Quirky never reads or claims either.
 
+import {
+  MercuryRatesSchema,
+  type MercuryBilling,
+  type MercuryProvider,
+  type MercuryRates
+} from '../../shared/mercury-connections'
 import type { MercuryModel } from '../../shared/mercury-profiles'
 import type { MercuryObservedUsage } from './mercury-spend-gate'
 
@@ -47,6 +53,61 @@ export type MercuryCallShape = {
 
 export function mercuryModelPrice(book: MercuryPriceBook, model: string): MercuryModelPrice | null {
   return Object.hasOwn(book.models, model) ? (Reflect.get(book.models, model) ?? null) : null
+}
+
+/** Invalid saved prices cannot establish a dollar bound. */
+export function parseMercuryRatesJson(json: string | null): MercuryRates | null {
+  if (json === null) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(json)
+    return MercuryRatesSchema.safeParse(parsed).data ?? null
+  } catch {
+    return null
+  }
+}
+
+export function resolveMercuryGrantPrice(
+  book: MercuryPriceBook,
+  provider: MercuryProvider | undefined,
+  model: string,
+  billing: MercuryBilling | undefined
+): {
+  provider: MercuryProvider
+  billingKind: MercuryBilling['kind']
+  price: MercuryModelPrice | null
+  ratesJson: string | null
+  requiresPriceAlways: boolean
+} {
+  const effectiveProvider: MercuryProvider = provider ?? 'anthropic'
+  if (billing?.kind === 'flat') {
+    return {
+      provider: effectiveProvider,
+      billingKind: 'flat',
+      price: null,
+      ratesJson: null,
+      requiresPriceAlways: false
+    }
+  }
+  if (billing?.kind === 'token' && billing.rates !== undefined) {
+    const valid = MercuryRatesSchema.safeParse(billing.rates).success
+    return {
+      provider: effectiveProvider,
+      billingKind: 'token',
+      price: valid ? billing.rates : null,
+      ratesJson: valid ? JSON.stringify(billing.rates) : null,
+      requiresPriceAlways: false
+    }
+  }
+  const bookPrice = effectiveProvider === 'anthropic' ? mercuryModelPrice(book, model) : null
+  return {
+    provider: effectiveProvider,
+    billingKind: 'token',
+    price: bookPrice,
+    ratesJson: null,
+    requiresPriceAlways: billing === undefined
+  }
 }
 
 /**

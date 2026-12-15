@@ -26,11 +26,12 @@
             "settledItem": "A réglé un élément",
             "startedAgent": "A démarré un agent",
             "startedLoop": "A démarré une boucle",
-            "startedWorkstream": "A démarré un flux de travail",
             "steeredLoop": "A orienté la boucle",
             "stoppedLoop": "A arrêté la boucle"
           }
         },
+        "actionFailed": "Non envoyé",
+        "answerPlaceholder": "Ou saisissez une autre réponse",
         "approve": "Approuver",
         "askGone": "Cette question n’attend plus de réponse.",
         "batch": {
@@ -100,6 +101,7 @@
           "shown": "Montrée à l’avatar",
           "suggests": "L’avatar suggère une règle"
         },
+        "send": "Envoyer",
         "scope": {
           "change": "Modifier la portée",
           "chip": "Portée : {{scope}}",
@@ -137,9 +139,7 @@
           "settings": "Réglages",
           "skills": "Skills",
           "space": "Espace",
-          "tasks": "Tâches",
-          "workstreamDashboard": "Tableau de bord du flux de travail",
-          "workstreamsArchive": "Flux de travail archivés"
+          "tasks": "Tâches"
         }
       },
       "coverage": {
@@ -162,10 +162,8 @@
         "nothingWaiting": "rien ne vous attend",
         "projects_one": "{{count}} projet",
         "projects_other": "{{count}} projets",
-        "status": "En ce moment : {{projects}}, {{workstreams}}, {{waiting}}.",
-        "waiting": "{{count}} vous attendent",
-        "workstreams_one": "{{count}} flux de travail en cours",
-        "workstreams_other": "{{count}} flux de travail en cours"
+        "statusSummary": "En ce moment : {{projects}}, {{waiting}}.",
+        "waiting": "{{count}} vous attendent"
       },
       "floor": {
         "badge": "Vous revient toujours · {{reason}}",
@@ -225,7 +223,6 @@
         "scopeRepo": "dépôt : {{name}}",
         "scopeWorkstream": "flux de travail : {{name}}",
         "shown": "Montrée à l’avatar",
-        "shownWithLiaison": "Montrée à l’avatar et à l’agent de liaison",
         "suggested": "Suggérée le {{day}}",
         "title": "Règles",
         "youSaid": "Vous l’avez dit le {{day}}",

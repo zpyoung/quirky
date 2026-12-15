@@ -285,7 +285,15 @@ export async function startPluginWorker(
             (((message.method === 'requests.send' ||
               message.method === 'availability.check' ||
               message.method === 'botItems.list' ||
-              message.method === 'repositoryReviews.inspect') &&
+              message.method === 'repositoryReviews.inspect' ||
+              message.method === 'executionSnapshots.readState' ||
+              message.method === 'executionSnapshots.run' ||
+              message.method === 'agentUsage.changes' ||
+              message.method === 'agentUsage.session' ||
+              message.method.startsWith('workspaces.') ||
+              message.method.startsWith('sessions.') ||
+              message.method.startsWith('executionLeases.') ||
+              message.method.startsWith('ownerApprovals.')) &&
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
                   (message.method !== 'requests.send' || !invocation.dependency)) ||
@@ -302,14 +310,20 @@ export async function startPluginWorker(
                   'availability.check',
                   'botItems.list',
                   'repositoryReviews.inspect',
+                  'executionSnapshots.readState',
+                  'agentUsage.changes',
+                  'agentUsage.session',
+                  'workspaces.inspect',
+                  'workspaces.readFile',
+                  'sessions.inspect',
+                  'executionLeases.status',
+                  'ownerApprovals.changes',
                   'projects.catalog',
                   'profile.directory',
                   'records.get',
                   'records.list',
                   'agents.completed',
-                  'agents.inspect',
-                  'pipelines.runs.get',
-                  'pipelines.runs.list'
+                  'agents.inspect'
                 ].includes(message.method)) ||
               (message.method === 'panels.publish' ||
               (message.eventId !== undefined &&

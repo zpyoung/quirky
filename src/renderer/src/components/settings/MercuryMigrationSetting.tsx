@@ -66,6 +66,10 @@ export function MercuryMigrationSetting({ host, profiles }: Props): React.JSX.El
       )
   }
   const onMercury = status.slots.filter((slot) => slot.engine === 'mercury').length
+  const avatarSupportsProviders =
+    profiles.result?.profiles.some(
+      (profile) => profile.role === 'avatar' && profile.connection?.supported === true
+    ) ?? false
   const interrupted = status.lastRun?.phase === 'interrupted'
   const blockers = status.blockers.filter((block) => !SHOWN_ELSEWHERE.has(block))
   return (
@@ -175,6 +179,7 @@ export function MercuryMigrationSetting({ host, profiles }: Props): React.JSX.El
       <ReviewDialog
         open={reviewing}
         status={status}
+        avatarSupportsProviders={avatarSupportsProviders}
         close={() => setReviewing(false)}
         confirm={(reviewed) => {
           setReviewing(false)
@@ -267,11 +272,13 @@ function slotState(slot: MercuryMigrationSlotPlan): string {
 function ReviewDialog({
   open,
   status,
+  avatarSupportsProviders,
   close,
   confirm
 }: {
   open: boolean
   status: MercuryMigrationStatus
+  avatarSupportsProviders: boolean
   close: () => void
   confirm: (reviewed: string[]) => void
 }): React.JSX.Element {
@@ -291,10 +298,15 @@ function ReviewDialog({
             )}
           </DialogTitle>
           <DialogDescription>
-            {translate(
-              'components.mercury-migration.reviewBody',
-              "Each profile runs on its own Anthropic API key and is billed to your Anthropic account. Claude conversations stay readable here and are never copied. No API key, private memory or tool access is imported. A profile that's busy or still needs a key stays on Claude."
-            )}
+            {avatarSupportsProviders
+              ? translate(
+                  'components.mercury-migration.reviewBodyProviders',
+                  "Avatar uses its chosen provider connection; bots run on their own Anthropic API keys and are billed to your Anthropic account. Claude conversations stay readable here and are never copied. No API key, private memory or tool access is imported. A profile that's busy or still needs credentials stays on Claude."
+                )
+              : translate(
+                  'components.mercury-migration.reviewBody',
+                  "Each profile runs on its own Anthropic API key and is billed to your Anthropic account. Claude conversations stay readable here and are never copied. No API key, private memory or tool access is imported. A profile that's busy or still needs a key stays on Claude."
+                )}
           </DialogDescription>
         </DialogHeader>
         <ul className="flex flex-col gap-2" data-testid="mercury-migration-plan">

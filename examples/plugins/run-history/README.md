@@ -1,6 +1,6 @@
 # Run History
 
-Inspect live and archived pipeline runs, stage attempts and session costs in the workspace panel.
+Inspect live and archived pipeline runs, stage attempts and session costs through the versioned `quirky.pipelines` v1 exports (`runs.list`, `runs.get`, `runs.changes`).
 
 Use Node 24 and a Quirky CLI and host that support API 2. The standalone archive includes the SDK in `sdk/`. If copying this folder from Quirky source, copy `src/packages/plugin-sdk` into `sdk/` first.
 
@@ -12,6 +12,4 @@ quirky plugin link .
 npm run dev
 ```
 
-Set `QUIRKY_PLUGIN_PROJECT_ID` to your project ID before starting the host. Enable the plugin system in Settings → Plugins. Review the folder and permissions under Settings → Plugins. Future builds in this folder can execute code with your account's access. Run `quirky plugin status lab.run-history --json` to check which revision is running.
-
-For distribution use only the ready tree in `.quirky/builds/<sha256>`. Commit the manifest and built assets at the root of a release branch. Never commit credentials, signing keys, local caches or dependencies.
+Grant both `quirky.pipelines` and `lab.run-history` the target project on the owning host using `QUIRKY_PLUGIN_PROJECT_SCOPES`. Enable the plugin system in Settings → Plugins and review permissions.

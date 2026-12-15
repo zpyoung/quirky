@@ -1,9 +1,0 @@
-{
-  "components": {
-    "fork-workstreams": {
-      "workstreams": {
-        "orchestrator": "오케스트레이터"
-      }
-    }
-  }
-}

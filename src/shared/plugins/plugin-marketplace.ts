@@ -7,6 +7,7 @@ export const PLUGIN_MARKETPLACE_ENTRY_LIMIT = 2_048
 export const PLUGIN_MARKETPLACE_CATEGORY_LIMIT = 16
 
 export const OFFICIAL_PLUGIN_PUBLISHER = 'zpyoung'
+export const FIRST_PARTY_PLUGIN_PUBLISHER = 'quirky'
 export const OFFICIAL_PLUGIN_ID_PREFIX = 'quirky-'
 export const OFFICIAL_MARKETPLACE_OWNER = 'zpyoung'
 export const OFFICIAL_MARKETPLACE_REPOSITORY = 'quirky-plugins'
@@ -154,8 +155,9 @@ export function isOfficialPluginIdentity(pluginKey: string): boolean {
   const identity = splitQualifiedPluginKey(pluginKey)
   return (
     identity !== null &&
-    identity.publisher === OFFICIAL_PLUGIN_PUBLISHER &&
-    identity.id.startsWith(OFFICIAL_PLUGIN_ID_PREFIX)
+    (identity.publisher === FIRST_PARTY_PLUGIN_PUBLISHER ||
+      (identity.publisher === OFFICIAL_PLUGIN_PUBLISHER &&
+        identity.id.startsWith(OFFICIAL_PLUGIN_ID_PREFIX)))
   )
 }
 

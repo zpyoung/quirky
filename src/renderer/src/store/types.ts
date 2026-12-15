@@ -53,7 +53,6 @@ import type { NeedsYouSlice } from './slices/needs-you/needs-you-slice'
 import type { IssuesSlice } from './slices/issues'
 import type { IssueWorkflowsSlice } from './slices/issue-workflows'
 import type { LoopsSlice } from '../fork-loops/loops-slice'
-import type { WorkstreamsSlice } from '../fork-workstreams/workstreams-slice'
 import type { HeimdallFleetSlice } from './slices/fork-heimdall/fleet'
 
 export type AppState = RepoSlice &
@@ -109,5 +108,4 @@ export type AppState = RepoSlice &
   AsksSlice &
   NeedsYouSlice &
   LoopsSlice &
-  WorkstreamsSlice &
   HeimdallFleetSlice

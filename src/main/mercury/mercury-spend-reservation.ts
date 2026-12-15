@@ -2,12 +2,14 @@
 // bound its worst case at the grant's own prices, and check every period, shared and parent limit
 // before recording it. Any doubt refuses the attempt.
 
+import { MercuryProviderSchema } from '../../shared/mercury-connections'
 import {
   MERCURY_SPEND_PERIOD_VALUES,
   type MercurySpendControls,
   type MercurySpendPeriod,
   type MercurySpendRefusal
 } from '../../shared/mercury-spend'
+import type { MercuryObservedUsage } from './mercury-spend-gate'
 import type Database from '../sqlite/sync-database'
 import {
   MERCURY_SPEND_CHARGE,
@@ -15,12 +17,15 @@ import {
   mercurySpendWindow,
   type GrantRow,
   type MercuryAttempt,
+  type MercuryCostKind,
   type MercuryReservation,
   type MercurySpendScope
 } from './mercury-spend-schema'
 import {
   mercuryCallBoundMicros,
   mercuryModelPrice,
+  mercuryUsageMicros,
+  parseMercuryRatesJson,
   type MercuryPriceBook
 } from './mercury-spend-prices'
 
@@ -79,23 +84,51 @@ export function reserveMercuryAttempt(
       return refuse('parent-missing')
     }
   }
-  if (context.controls(attempt.profileKey).paused) {
+  const controls = context.controls(attempt.profileKey)
+  if (controls.paused) {
     return refuse('paused')
   }
+  const now = context.now()
   const version = grant.price_version ?? context.currentVersion
   const book = context.book(version)
-  const price = book ? mercuryModelPrice(book, attempt.model) : null
-  if (!book || !price) {
-    return refuse('price-unavailable')
+  if (grant.billing_kind === 'flat') {
+    return recordAttempt(sql, context, attempt, grant, {
+      version: book?.version ?? version,
+      currency: book?.currency ?? 'USD',
+      bound: 0,
+      costKind: 'flat',
+      ratesJson: null,
+      now
+    })
+  }
+  if (grant.trigger === 'unattended' && !context.hasEnforcedLimit(attempt.profileKey)) {
+    return refuse('no-limit')
+  }
+  const grantRates = parseMercuryRatesJson(grant.rates_json)
+  const price =
+    grantRates ??
+    (grant.provider === 'anthropic' && book ? mercuryModelPrice(book, attempt.model) : null)
+  if (!price) {
+    if (
+      context.hasEnforcedLimit(attempt.profileKey) ||
+      controls.turnLimitMicros !== null ||
+      hasGrantCap(sql, grant.grant_hash)
+    ) {
+      return refuse('price-unavailable')
+    }
+    return recordAttempt(sql, context, attempt, grant, {
+      version: book?.version ?? version,
+      currency: book?.currency ?? 'USD',
+      bound: 0,
+      costKind: 'unknown',
+      ratesJson: null,
+      now
+    })
   }
   if (attempt.shape === null) {
     return refuse('bound-unavailable')
   }
   const bound = mercuryCallBoundMicros(price, attempt.shape)
-  if (grant.trigger === 'unattended' && !context.hasEnforcedLimit(attempt.profileKey)) {
-    return refuse('no-limit')
-  }
-  const now = context.now()
   for (const period of MERCURY_SPEND_PERIOD_VALUES) {
     const { start } = mercurySpendWindow(period, now)
     const own = context.limit({ scope: 'profile', profileKey: attempt.profileKey }, period)
@@ -107,14 +140,39 @@ export function reserveMercuryAttempt(
       return refuse('limit-reached')
     }
   }
-  if (exceedsGrantCaps(sql, grant.grant_hash, bound)) {
+  const turnCap = grant.assignment_id === null ? controls.turnLimitMicros : null
+  if (exceedsGrantCaps(sql, grant.grant_hash, bound, turnCap)) {
     return refuse('parent-limit-reached')
   }
+  return recordAttempt(sql, context, attempt, grant, {
+    version: book?.version ?? version,
+    currency: book?.currency ?? 'USD',
+    bound,
+    costKind: 'priced',
+    ratesJson: grant.rates_json,
+    now
+  })
+}
+
+function recordAttempt(
+  sql: Database.Database,
+  context: MercuryReservationContext,
+  attempt: MercuryAttempt,
+  grant: GrantRow,
+  entry: {
+    version: string
+    currency: string
+    bound: number
+    costKind: MercuryCostKind
+    ratesJson: string | null
+    now: number
+  }
+): MercuryReservation {
   sql
     .prepare(
       'INSERT INTO spend_attempts (attempt_id, call_id, call_kind, parent_call_id, grant_hash, profile_key, ' +
-        'launch_id, holder, model, price_version, currency, provider, reserved_micros, state, created_ms) ' +
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?)"
+        'launch_id, holder, model, price_version, currency, provider, reserved_micros, cost_kind, rates_json, ' +
+        "state, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?)"
     )
     .run(
       attempt.attemptId,
@@ -126,17 +184,38 @@ export function reserveMercuryAttempt(
       attempt.launchId,
       context.holder,
       attempt.model,
-      book.version,
-      book.currency,
-      book.provider,
-      bound,
-      now
+      entry.version,
+      entry.currency,
+      grant.provider,
+      entry.bound,
+      entry.costKind,
+      entry.ratesJson,
+      entry.now
     )
-  return { ok: true, attemptId: attempt.attemptId, reservedMicros: bound }
+  return { ok: true, attemptId: attempt.attemptId, reservedMicros: entry.bound }
+}
+
+/** Whether `grantHash` or any grant above it carries a dollar cap. */
+export function hasGrantCap(sql: Database.Database, grantHash: string): boolean {
+  const row = sql
+    .prepare(
+      'WITH RECURSIVE up (grant_hash, parent_grant_hash, cap_micros) AS (' +
+        'SELECT grant_hash, parent_grant_hash, cap_micros FROM spend_grants WHERE grant_hash = ? ' +
+        'UNION ALL SELECT g.grant_hash, g.parent_grant_hash, g.cap_micros FROM spend_grants g ' +
+        'JOIN up ON g.grant_hash = up.parent_grant_hash) ' +
+        'SELECT 1 AS hit FROM up WHERE cap_micros IS NOT NULL LIMIT 1'
+    )
+    .get(grantHash)
+  return row !== undefined
 }
 
 /** Whether `bound` more would take this grant or any grant above it past its cap. */
-function exceedsGrantCaps(sql: Database.Database, grantHash: string, bound: number): boolean {
+function exceedsGrantCaps(
+  sql: Database.Database,
+  grantHash: string,
+  bound: number,
+  turnCapMicros: number | null
+): boolean {
   const chain = sql
     .prepare(
       'WITH RECURSIVE up (grant_hash, parent_grant_hash, cap_micros) AS (' +
@@ -146,7 +225,14 @@ function exceedsGrantCaps(sql: Database.Database, grantHash: string, bound: numb
     )
     .all(grantHash)
   for (const link of chain) {
-    if (link.cap_micros === null) {
+    const storedCap = link.cap_micros === null ? null : Number(link.cap_micros)
+    const cap =
+      String(link.grant_hash) === grantHash && turnCapMicros !== null
+        ? storedCap === null
+          ? turnCapMicros
+          : Math.min(storedCap, turnCapMicros)
+        : storedCap
+    if (cap === null) {
       continue
     }
     const used = sql
@@ -156,7 +242,7 @@ function exceedsGrantCaps(sql: Database.Database, grantHash: string, bound: numb
           'FROM spend_attempts WHERE grant_hash IN (SELECT grant_hash FROM down)'
       )
       .get(String(link.grant_hash))
-    if (Number(used?.used ?? 0) + bound > Number(link.cap_micros)) {
+    if (Number(used?.used ?? 0) + bound > cap) {
       return true
     }
   }
@@ -184,7 +270,8 @@ export function readGrant(sql: Database.Database, grantHash: string): GrantRow |
   const row = sql
     .prepare(
       'SELECT grant_hash, profile_key, launch_id, trigger, session_id, admission_id, model, ' +
-        'price_version, state FROM spend_grants WHERE grant_hash = ?'
+        'price_version, state, provider, billing_kind, rates_json, assignment_id, cap_micros ' +
+        'FROM spend_grants WHERE grant_hash = ?'
     )
     .get(grantHash)
   if (!row) {
@@ -199,6 +286,63 @@ export function readGrant(sql: Database.Database, grantHash: string): GrantRow |
     admission_id: row.admission_id === null ? null : String(row.admission_id),
     model: String(row.model),
     price_version: String(row.price_version),
-    state: String(row.state)
+    state: String(row.state),
+    provider: MercuryProviderSchema.parse(row.provider),
+    billing_kind: String(row.billing_kind) === 'flat' ? 'flat' : 'token',
+    rates_json: row.rates_json === null ? null : String(row.rates_json),
+    assignment_id: row.assignment_id === null ? null : String(row.assignment_id),
+    cap_micros: row.cap_micros === null ? null : Number(row.cap_micros)
   }
+}
+
+/** Settle under the original grant's prices; incomplete observations retain their reservation. */
+export function settleMercuryAttempt(
+  sql: Database.Database,
+  context: MercuryReservationContext,
+  attemptId: string,
+  usage: MercuryObservedUsage | null
+): void {
+  const row = sql
+    .prepare(
+      'SELECT price_version, model, provider, cost_kind, rates_json FROM spend_attempts ' +
+        "WHERE attempt_id = ? AND holder = ? AND state IN ('reserved', 'uncertain')"
+    )
+    .get(attemptId, context.holder)
+  if (!row) {
+    return
+  }
+  const costKind = String(row.cost_kind)
+  let amount: number | null = null
+  if (costKind === 'flat' || costKind === 'unknown') {
+    if (usage !== null && usage.inputTokens !== null && usage.outputTokens !== null) {
+      amount = 0
+    }
+  } else {
+    const rates = row.rates_json === null ? null : parseMercuryRatesJson(String(row.rates_json))
+    const book = context.book(String(row.price_version))
+    const price =
+      rates ??
+      (String(row.provider) === 'anthropic' && book
+        ? mercuryModelPrice(book, String(row.model))
+        : null)
+    amount = price && usage ? mercuryUsageMicros(price, usage) : null
+  }
+  if (amount === null || usage === null) {
+    sql.prepare("UPDATE spend_attempts SET state = 'uncertain' WHERE attempt_id = ?").run(attemptId)
+    return
+  }
+  sql
+    .prepare(
+      "UPDATE spend_attempts SET state = 'settled', settled_micros = ?, input_tokens = ?, " +
+        'output_tokens = ?, cache_read_tokens = ?, cache_write_tokens = ?, settled_ms = ? WHERE attempt_id = ?'
+    )
+    .run(
+      amount,
+      usage.inputTokens,
+      usage.outputTokens,
+      usage.cacheReadTokens,
+      usage.cacheWriteTokens,
+      context.now(),
+      attemptId
+    )
 }

@@ -1,3 +1,15 @@
+import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
+import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
+import {
+  dispatchScopedExecutionSnapshot,
+  type ExecutionSnapshotsPort
+} from './plugin-execution-snapshots'
+import {
+  dispatchGenericHostContractMethod,
+  isGenericHostContractMethod,
+  type GenericHostPorts
+} from './plugin-host-contract-dispatch'
+import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
@@ -33,8 +45,9 @@ type Active = {
   plugin: ValidDiscoveredPlugin
   seen: Set<string>
   running: boolean
+  abort: AbortController
 }
-type Dispatch = (
+export type WorkflowDispatch = (
   key: string,
   command: string,
   input: unknown,
@@ -45,10 +58,12 @@ export class PluginWorkflows {
   private active = new Map<string, Active>()
   private db: PluginWorkflowClient
   private timer?: ReturnType<typeof setInterval>
+  private readonly leases: PluginExecutionLeaseRegistry
+  private readonly approvals: PluginOwnerApprovalBroker
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
-    private invoke: Dispatch,
+    private invoke: WorkflowDispatch,
     private approved: (plugin: ValidDiscoveredPlugin) => boolean,
     private event: (plugin: string, event: Completion) => Promise<void>,
     private readonly catalog?: () => Promise<ProjectIdentities>,
@@ -56,10 +71,15 @@ export class PluginWorkflows {
     subscribe?: SubscribeToPullRequests,
     private readonly inspectRepository?: InspectRepository,
     private readonly dispatchProjectAlert?: DispatchProjectAlert,
-    private readonly botItems?: PluginServiceOptions['botItems']
+    private readonly botItems?: PluginServiceOptions['botItems'],
+    private readonly executionSnapshots?: ExecutionSnapshotsPort,
+    private readonly agentUsage?: AgentUsagePort,
+    private readonly genericHostPorts?: GenericHostPorts
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
+    this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
+    this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
   }
   private identity(
     plugin: ValidDiscoveredPlugin,
@@ -126,7 +146,9 @@ export class PluginWorkflows {
     const old = this.active.get(key)
     if (old) {
       Atomics.store(old.identity.guard, 0, 0)
+      old.abort.abort()
       this.active.delete(key)
+      this.leases.revokePlugin(key)
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -164,7 +186,13 @@ export class PluginWorkflows {
         continue
       }
       const identity = this.identity(plugin, projectId, generation)
-      this.active.set(pluginKey, { identity, plugin, seen: new Set(), running: false })
+      this.active.set(pluginKey, {
+        identity,
+        plugin,
+        seen: new Set(),
+        running: false,
+        abort: new AbortController()
+      })
     }
     const scheduled = [...this.active.values()].some(
       (a) =>
@@ -270,6 +298,23 @@ export class PluginWorkflows {
       const args = z.record(z.string(), z.unknown()).parse(input)
       const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
+      if (isGenericHostContractMethod(method)) {
+        const ports = this.genericHostPorts
+        return dispatchGenericHostContractMethod(
+          active.plugin,
+          method,
+          input,
+          {
+            catalog: this.catalog,
+            workspaces: ports?.workspaces,
+            sessions: ports?.sessions,
+            leases: this.leases,
+            approvals: this.approvals,
+            ownerApprovalsPort: ports?.ownerApprovalsPort
+          },
+          check
+        )
+      }
       switch (method) {
         case 'botItems.list':
         case 'botItems.execute':
@@ -279,6 +324,20 @@ export class PluginWorkflows {
           return this.botItems(active.plugin, method, input, this.catalog, call, check)
         case 'projectAlerts.send':
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
+        case 'executionSnapshots.readState':
+        case 'executionSnapshots.run':
+          return dispatchScopedExecutionSnapshot(
+            active.plugin,
+            method,
+            input,
+            this.catalog,
+            this.executionSnapshots,
+            check,
+            active.abort.signal
+          )
+        case 'agentUsage.changes':
+        case 'agentUsage.session':
+          return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)
         case 'repositoryReviews.inspect':
           return inspectScopedRepository(plugin, input, this.catalog, this.inspectRepository, check)
         case 'projects.catalog': {
@@ -435,40 +494,4 @@ export class PluginWorkflows {
     }
     this.db.close()
   }
-}
-
-export function bindWorkflows(
-  options: PluginServiceOptions,
-  dispatch: Dispatch,
-  find: (key: string) => ValidDiscoveredPlugin | null,
-  approved: (plugin: ValidDiscoveredPlugin) => boolean,
-  ensure: PluginWorkerController['ensure']
-) {
-  return new PluginWorkflows(
-    options.profileDirectory ?? options.userDataPath,
-    options.workflows,
-    dispatch,
-    (plugin) => find(plugin.pluginKey)?.generation === plugin.generation && approved(plugin),
-    async (key, event) => {
-      const current = find(key)
-      if (!current || !approved(current)) {
-        throw new Error('stale_generation')
-      }
-      const handle = await ensure(current)
-      if (find(key)?.generation !== current.generation || !approved(current)) {
-        throw new Error('stale_generation')
-      }
-      await new Promise<void>((resolve, reject) => {
-        handle.deliverEvent('agent.session.completed', event, (success) =>
-          success ? resolve() : reject(new Error('delivery_failed'))
-        )
-      })
-    },
-    options.projectCatalog,
-    ensure,
-    options.subscribeToPullRequests,
-    options.inspectRepository,
-    options.dispatchProjectAlert,
-    options.botItems
-  )
 }
