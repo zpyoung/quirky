@@ -144,6 +144,30 @@ describe('ChatPluginSettingsRow', () => {
     expect(container.textContent).toContain('Chat is up to date.')
   })
 
+  it('does not claim the release is up to date after a rollback', async () => {
+    const { api } = makeApi(status({ rollbackTarget: 'bundled' }))
+    registry.api = api
+    await renderRow()
+    await act(async () => button(`Roll back to ${CHAT_BUNDLED_RELEASE_VERSION}`).click())
+    expect(container.textContent).not.toContain('Chat is up to date.')
+  })
+
+  it('shows the failure when the initial status request fails and keeps the switch usable', async () => {
+    const { api, push } = makeApi(status())
+    api.getStatus = vi.fn(async () => {
+      throw new Error('ipc down')
+    })
+    registry.api = api
+    await renderRow()
+    expect(container.textContent).toContain('Couldn’t update Chat: ipc down')
+    await act(async () => {
+      container.querySelector<HTMLElement>('[role="switch"]')?.click()
+    })
+    expect(updateSettings).toHaveBeenCalledWith({ chatPluginEnabled: false })
+    await act(async () => push(status()))
+    expect(container.textContent).not.toContain('ipc down')
+  })
+
   it('hides the check action when no feed is configured', async () => {
     registry.api = makeApi(status()).api
     await renderRow()
