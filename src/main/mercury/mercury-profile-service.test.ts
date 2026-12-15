@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MERCURY_API_CONSENT_REVISION, mercuryBlockText } from '../../shared/mercury-profiles'
 import type { SecretStore } from '../../shared/secret-store'
+import { MercuryAccounts } from './mercury-accounts'
+import type { MercuryConnection } from '../../shared/mercury-connections'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import {
   mercuryProfileKey,
@@ -21,7 +23,8 @@ import { MercuryStopIncompleteError } from './mercury-profile-stop'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
-import { messages, post } from './__fixtures__/fake-relay-harness'
+import { fakeUpstream, messages, post } from './__fixtures__/fake-relay-harness'
+import { randomUUID } from 'node:crypto'
 
 const KEY_ONE = 'sk-ant-api03-first-key-000000000000'
 const KEY_TWO = 'sk-ant-api03-second-key-11111111111'
@@ -47,7 +50,9 @@ afterEach(async () => {
 
 type Harness = Awaited<ReturnType<typeof harness>>
 
-async function harness(options: { root?: string; sealed?: boolean; now?: () => number } = {}) {
+async function harness(
+  options: { root?: string; sealed?: boolean; now?: () => number; native?: boolean } = {}
+) {
   const root = options.root ?? (await mkdtemp(join(tmpdir(), 'mercury-profiles-')))
   roots.push(root)
   let available = true
@@ -73,17 +78,21 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     openCredential: (ref) => credentials.open(ref),
     spend,
     onProviderFault: (profileKey, fault) => service.onProviderFault(profileKey, fault),
-    upstream: {
-      url: new URL('http://127.0.0.1:1/v1/messages'),
-      request: () => {
-        outbound.push('request')
-        throw new Error('no provider is reachable from this test')
-      }
-    }
+    upstream: options.native
+      ? undefined
+      : {
+          url: new URL('http://127.0.0.1:1/v1/messages'),
+          request: () => {
+            outbound.push('request')
+            throw new Error('no provider is reachable from this test')
+          }
+        }
   })
   relays.push(relay)
   const service: MercuryProfileService = new MercuryProfileService({
     registry,
+    accounts: new MercuryAccounts(credentials, root),
+    nativeProviders: () => options.native === true,
     credentials,
     relay,
     ledger,
@@ -135,6 +144,159 @@ async function makeReady(h: Harness, slot: MercuryProfileSlot, key = KEY_ONE): P
   await h.service.setCredential(slot, key)
   h.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
 }
+
+describe('Avatar connections', () => {
+  const local: MercuryConnection = {
+    provider: 'custom',
+    endpoint: 'http://127.0.0.1:11434/v1',
+    protocol: 'chat',
+    billing: { kind: 'flat' },
+    model: 'local-model'
+  }
+  const apply = async (write: () => Promise<void>) => write()
+
+  it('never carries a stored key to a new endpoint or accepts a stale confirmation', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const first = h.service.connections.settings(avatar, true)
+    await h.service.connections.connect(
+      avatar,
+      { connection: local, revision: first.revision, consent: true, shareHistory: false },
+      apply
+    )
+    expect(h.service.status(avatar).credential.present).toBe(false)
+    expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
+    const route = await h.service.providerRoute(h.service.ref(avatar))
+    expect(new URL(route.baseUrl).pathname).toMatch(/\/v1\/chat\/completions$/)
+    expect(route.model).toBe(local.model)
+    await expect(
+      h.service.connections.connect(
+        avatar,
+        { connection: first.active, revision: first.revision, consent: true, shareHistory: false },
+        apply
+      )
+    ).rejects.toThrow(/changed/)
+    await expect(h.service.setCredential(avatar, KEY_TWO)).rejects.toThrow()
+    const restarted = await harness({ root: h.root, native: true })
+    const next = restarted.service.connections.settings(avatar, true)
+    expect(next.active).toEqual(local)
+    expect(restarted.service.connections.settings(avatar, false).saved).toEqual([])
+    await restarted.service.connections.connect(
+      avatar,
+      { connection: first.active, revision: next.revision, consent: true, shareHistory: false },
+      apply
+    )
+    expect(restarted.service.status(avatar).credential.present).toBe(true)
+  })
+
+  it('runs an authorized local call past a zero shared limit but never forwards the old key or grant', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const server = await fakeUpstream((_, response) => {
+      response.setHeader('content-type', 'application/json')
+      response.end(
+        JSON.stringify({
+          choices: [{ message: { role: 'assistant', content: 'hello' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 5, completion_tokens: 1 }
+        })
+      )
+    })
+    h.service.spending.setLimit(null, 'day', 0, null)
+    const connection = { ...local, endpoint: `${server.url.origin}/v1` }
+    await h.service.connections.connect(
+      avatar,
+      {
+        connection,
+        revision: h.service.connections.settings(avatar, true).revision,
+        consent: true,
+        shareHistory: false
+      },
+      apply
+    )
+    const route = await h.service.providerRoute(h.service.ref(avatar))
+    const turn = h.service.openOwnerTurn(avatar, 'local-turn')
+    const grant = turn.authorize({ sessionId: 'session', submissionId: 'submission', hard: true })
+    if ('refused' in grant || !grant.token) {
+      throw new Error('Local connection did not authorize the turn')
+    }
+    const reply = await fetch(route.baseUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${route.token}`,
+        'x-quirky-spend-grant': grant.token,
+        'x-quirky-session': 'session',
+        'x-quirky-admission': 'admission',
+        'x-quirky-call-id': randomUUID(),
+        'x-quirky-attempt-id': randomUUID(),
+        'x-quirky-call-kind': 'turn'
+      },
+      body: JSON.stringify({
+        model: local.model,
+        messages: [{ role: 'user', content: 'hi' }],
+        max_tokens: 32,
+        stream: false
+      })
+    })
+    expect(await reply.json()).toMatchObject({ choices: [{ message: { content: 'hello' } }] })
+    expect(server.seen[0].headers.authorization).toBeUndefined()
+    expect(server.seen[0].headers['x-api-key']).toBeUndefined()
+    expect(server.seen[0].headers['x-quirky-spend-grant']).toBeUndefined()
+    turn.close()
+    expect(() => h.service.requireEligible(avatar, 'unattended')).toThrow(
+      MercuryProfileRefusedError
+    )
+    h.service.spending.setControls(
+      avatar,
+      h.ledger.controls(h.service.status(avatar).profileKey).revision,
+      { unattended: true }
+    )
+    h.service.requireEligible(avatar, 'unattended')
+    await h.service.setPaused(avatar, true)
+    expect(() => h.service.requireEligible(avatar, 'unattended')).toThrow(
+      MercuryProfileRefusedError
+    )
+  })
+
+  it('allows unknown rates without a limit and holds the next turn once a cap applies', async () => {
+    const h = await harness({ native: true })
+    const connection: MercuryConnection = { ...local, billing: { kind: 'token' } }
+    await h.service.connections.connect(
+      avatar,
+      { connection, revision: 0, consent: true, shareHistory: false },
+      apply
+    )
+    expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
+    h.service.spending.setLimit(null, 'month', 10_000_000, null)
+    expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'rates-required' })
+    const revision = h.service.connections.settings(avatar, true).revision
+    await h.service.connections.connect(
+      avatar,
+      {
+        connection: {
+          ...connection,
+          billing: { kind: 'token', rates: { input: 1, output: 3, cacheRead: 1, cacheWrite: 1 } }
+        },
+        revision,
+        consent: true,
+        shareHistory: true
+      },
+      apply
+    )
+    expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
+  })
+
+  it('rejects incompatible runtimes and busy switches without changing the active identity', async () => {
+    const old = await harness()
+    const params = { connection: local, revision: 0, consent: true, shareHistory: false } as const
+    await expect(old.service.connections.connect(avatar, params, apply)).rejects.toThrow(/update/i)
+    const h = await harness({ native: true })
+    h.setUnsettled(async () => 1)
+    await expect(h.service.connections.connect(avatar, params, apply)).rejects.toThrow(/finish/)
+    expect(h.service.connections.settings(avatar, true).active.provider).toBe('anthropic')
+    expect(h.events.some((event) => event.startsWith('retire'))).toBe(false)
+  })
+})
 
 describe('MercuryProfileService identities', () => {
   it('keeps the Avatar and two same-named bots on separate stores across restart, archive and clone', async () => {

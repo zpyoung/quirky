@@ -1,10 +1,10 @@
 // The only way a Mercury owner reaches a model. Each owner launch gets a loopback route and a
-// random token in place of an API key; the relay checks that token, the profile's readiness, its
-// model, the call's attribution and a spend reservation on every request, then forwards just that
-// Messages call to the fixed Anthropic endpoint under the profile's own key. A token is never a
-// credential anywhere else, and no attribution header ever goes upstream.
+// random token in place of a provider credential; the relay checks that token, protocol, model,
+// readiness, attribution and a spend reservation on every request, then proxies the native call
+// upstream under the launch's resolved authorization. A route token is worthless upstream, and no
+// attribution header ever leaves the host.
 
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import {
   createServer,
   request as httpRequest,
@@ -15,48 +15,71 @@ import {
 } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { pipeline } from 'node:stream'
+import type { MercuryConnection, MercuryProtocol } from '../../shared/mercury-connections'
 import type { MercuryProviderFault } from '../../shared/mercury-profiles'
-import { mercurySpendRefusalText, type MercurySpendRefusal } from '../../shared/mercury-spend'
-import type { MercuryObservedUsage, MercurySpendGate } from './mercury-spend-gate'
-import {
-  parseMessagesBody,
-  providerFault,
-  sanitizedProviderError,
-  usageMeter
-} from './mercury-messages-wire'
 import { readMercuryAttribution } from './mercury-spend-attribution'
+import type { MercuryObservedUsage, MercurySpendGate } from './mercury-spend-gate'
+import { classifyProviderFault, formatSanitizedProviderError } from './mercury-provider-wire'
+import {
+  BODY_PARSERS,
+  PROTOCOL_BY_SUFFIX,
+  PROTOCOL_PATH_SUFFIX,
+  USAGE_METERS,
+  readBoundedStream,
+  resolveRouteUpstream,
+  refuseSpend,
+  refuseUnauthorized,
+  routeTokenMatches,
+  writeProtocolError,
+  type InflightCall,
+  type ResolvedUpstream,
+  type UpstreamAuthorization
+} from './mercury-wire-dispatch'
 
-/** The one upstream a production relay forwards to. */
+/** The one upstream a legacy Anthropic relay forwards to. */
 export const ANTHROPIC_MESSAGES_ENDPOINT = new URL('https://api.anthropic.com/v1/messages')
-const ANTHROPIC_VERSION = '2023-06-01'
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024
 const MAX_ERROR_BODY_BYTES = 64 * 1024
 const UPSTREAM_IDLE_MS = 120_000
-const ROUTE_PATH = /^\/r\/([0-9a-f]{32})\/v1\/messages$/
+const ROUTE_PATH = /^\/r\/([0-9a-f]{32})\/v1\/(messages|chat\/completions|responses)$/
 const FORWARDED_RESPONSE_HEADERS = [
   'content-type',
   'request-id',
+  'x-request-id',
+  'openai-processing-ms',
+  'openai-version',
   'retry-after',
+  'retry-after-ms',
   'anthropic-ratelimit-requests-remaining',
-  'anthropic-ratelimit-tokens-remaining'
+  'anthropic-ratelimit-tokens-remaining',
+  'x-ratelimit-limit-requests',
+  'x-ratelimit-limit-tokens',
+  'x-ratelimit-remaining-requests',
+  'x-ratelimit-remaining-tokens',
+  'x-ratelimit-reset-requests',
+  'x-ratelimit-reset-tokens'
 ]
 
-/** Why a route refuses a call before anything reaches Anthropic. */
+/** Why a route refuses a call before anything reaches a provider. */
 export type MercuryRouteRefusal = { status: 403 | 409 | 429 | 503; message: string }
+
+export type MercuryUpstreamAuthorization = UpstreamAuthorization
 
 export type MercuryRouteGrant = {
   profileKey: string
   credentialRef: string
   /** Read per request, so a model change or a pause applies to the next call at once. */
   admit: () => { model: string } | MercuryRouteRefusal
+  connection?: MercuryConnection
+  authorizeUpstream?: () => Promise<MercuryUpstreamAuthorization>
 }
 
 export type MercuryProviderRoute = {
   /** The launch this route serves; grants are minted for exactly one. */
   launchId: string
-  /** What the owner's provider settings name: a loopback base ending in `/v1/messages`. */
+  /** Loopback base ending in `/v1/messages`, `/v1/chat/completions`, or `/v1/responses`. */
   baseUrl: string
-  /** The owner's `HERMES_RUST_API_KEY`: random, scoped to this route, worthless upstream. */
+  /** The owner's route token: random, scoped to this route, worthless upstream. */
   token: string
   revoke: () => void
 }
@@ -77,13 +100,23 @@ export type MercuryMessagesRelayDeps = {
   now?: () => number
 }
 
-type Route = MercuryRouteGrant & { id: string; token: Buffer; revoked: boolean }
+type Route = {
+  id: string
+  token: Buffer
+  revoked: boolean
+  profileKey: string
+  credentialRef: string
+  admit: MercuryRouteGrant['admit']
+  protocol: MercuryProtocol
+  connection: MercuryConnection | undefined
+  authorizeUpstream: MercuryRouteGrant['authorizeUpstream']
+}
 
 export class MercuryMessagesRelay {
   private server: Server | null = null
   private listening: Promise<number> | null = null
   private readonly routes = new Map<string, Route>()
-  private readonly inflight = new Set<{ routeId: string; abort: () => void }>()
+  private readonly inflight = new Set<InflightCall>()
   private readonly upstream: MercuryMessagesUpstream
 
   constructor(private readonly deps: MercuryMessagesRelayDeps) {
@@ -92,14 +125,29 @@ export class MercuryMessagesRelay {
 
   /** A fresh route for one owner launch. Revoking it ends its calls in flight too. */
   async issue(grant: MercuryRouteGrant): Promise<MercuryProviderRoute> {
+    if (grant.connection && !grant.authorizeUpstream) {
+      throw new Error('A native connection requires its own upstream authorization.')
+    }
+    const connection = grant.connection ? structuredClone(grant.connection) : undefined
     const port = await this.listen()
     const id = randomBytes(16).toString('hex')
     const token = randomBytes(32).toString('base64url')
-    const route: Route = { ...grant, id, token: Buffer.from(token), revoked: false }
+    const protocol: MercuryProtocol = connection?.protocol ?? 'messages'
+    const route: Route = {
+      id,
+      token: Buffer.from(token),
+      revoked: false,
+      profileKey: grant.profileKey,
+      credentialRef: grant.credentialRef,
+      admit: grant.admit,
+      protocol,
+      connection,
+      authorizeUpstream: grant.authorizeUpstream
+    }
     this.routes.set(id, route)
     return {
       launchId: id,
-      baseUrl: `http://127.0.0.1:${port}/r/${id}/v1/messages`,
+      baseUrl: `http://127.0.0.1:${port}/r/${id}${PROTOCOL_PATH_SUFFIX[protocol]}`,
       token,
       revoke: () => this.revokeRoute(route)
     }
@@ -130,7 +178,9 @@ export class MercuryMessagesRelay {
     this.listening = null
     if (server) {
       server.closeAllConnections()
-      await new Promise<void>((resolve) => server.close(() => resolve()))
+      const { promise, resolve } = Promise.withResolvers<void>()
+      server.close(() => resolve())
+      await promise
     }
   }
 
@@ -148,10 +198,17 @@ export class MercuryMessagesRelay {
   }
 
   private listen(): Promise<number> {
-    this.listening ??= new Promise<number>((resolve, reject) => {
+    if (!this.listening) {
+      const { promise, resolve, reject } = Promise.withResolvers<number>()
       const server = createServer((request, response) => {
         void this.handle(request, response).catch(() => {
-          refuse(response, 502, 'api_error', 'The Mercury relay failed this request.')
+          writeProtocolError(
+            response,
+            502,
+            'api_error',
+            'The Mercury relay failed this request.',
+            'messages'
+          )
         })
       })
       server.headersTimeout = 10_000
@@ -166,43 +223,82 @@ export class MercuryMessagesRelay {
         this.server = server
         resolve(address.port)
       })
-    })
+      this.listening = promise
+    }
     return this.listening
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const match = request.method === 'POST' ? ROUTE_PATH.exec(request.url ?? '') : null
-    const route = match ? this.routes.get(match[1]) : undefined
     if (!match) {
       request.resume()
-      refuse(response, 404, 'not_found_error', 'Not found.')
+      writeProtocolError(response, 404, 'not_found_error', 'Not found.', 'messages')
       return
     }
+    const [, id, suffix] = match
+    const pathProtocol = PROTOCOL_BY_SUFFIX[suffix]
+    const route = this.routes.get(id)
     // a revoked route or another launch's route reads as an auth failure, so the owner fails closed
-    if (!route || route.revoked || !tokenMatches(request.headers['x-api-key'], route.token)) {
+    if (!route || route.revoked) {
       request.resume()
-      refuse(response, 401, 'authentication_error', 'This Mercury route is not authorized.')
+      refuseUnauthorized(response, pathProtocol)
+      return
+    }
+    if (route.protocol !== pathProtocol) {
+      request.resume()
+      writeProtocolError(response, 404, 'not_found_error', 'Not found.', pathProtocol)
+      return
+    }
+    if (!routeTokenMatches(request.headers, route.protocol, route.token)) {
+      request.resume()
+      refuseUnauthorized(response, route.protocol)
       return
     }
     const admitted = route.admit()
     if ('status' in admitted) {
       request.resume()
-      refuse(response, admitted.status, 'permission_error', admitted.message)
+      writeProtocolError(
+        response,
+        admitted.status,
+        'permission_error',
+        admitted.message,
+        route.protocol
+      )
       return
     }
-    const raw = await readBounded(request, MAX_REQUEST_BYTES)
+    const raw = await readBoundedStream(request, MAX_REQUEST_BYTES)
     if (raw === null) {
-      refuse(response, 413, 'request_too_large', 'The request is larger than Mercury may send.')
+      writeProtocolError(
+        response,
+        413,
+        'request_too_large',
+        'The request is larger than Mercury may send.',
+        route.protocol
+      )
       return
     }
-    const body = parseMessagesBody(raw, admitted.model)
+    if (route.revoked || response.destroyed) {
+      refuseUnauthorized(response, route.protocol)
+      return
+    }
+    const body = BODY_PARSERS[route.protocol](raw, admitted.model, route.connection)
     if (typeof body === 'string') {
-      refuse(response, 400, 'invalid_request_error', body)
+      writeProtocolError(response, 400, 'invalid_request_error', body, route.protocol)
+      return
+    }
+    if (route.connection && (body.unsafeTools || body.shape === null)) {
+      writeProtocolError(
+        response,
+        400,
+        'invalid_request_error',
+        'Mercury may use only safe client tools and bounded inputs.',
+        route.protocol
+      )
       return
     }
     const attribution = readMercuryAttribution(request.headers)
     if ('refused' in attribution) {
-      refuseSpend(response, attribution.refused)
+      refuseSpend(response, attribution.refused, route.protocol)
       return
     }
     const decision = this.deps.spend.reserve({
@@ -213,7 +309,7 @@ export class MercuryMessagesRelay {
       shape: body.shape
     })
     if (!decision.ok) {
-      refuseSpend(response, decision.reason)
+      refuseSpend(response, decision.reason, route.protocol)
       return
     }
     let settled = false
@@ -229,102 +325,122 @@ export class MercuryMessagesRelay {
         this.deps.spend.settle(decision.attemptId, observed ? usage : null)
       }
     }
-    let apiKey: string | null
-    try {
-      apiKey = route.revoked ? null : this.deps.openCredential(route.credentialRef)
-    } catch {
-      apiKey = null
-    }
-    if (apiKey === null) {
-      unbilled(usage)
-      settle(true)
-      refuse(response, 401, 'authentication_error', 'This profile has no usable API key.')
+    const resolved = await resolveRouteUpstream({
+      route,
+      defaultUrl: this.upstream.url,
+      openCredential: (ref) => this.deps.openCredential(ref),
+      inflight: this.inflight,
+      response,
+      onUnbilled: () => {
+        unbilled(usage)
+        settle(true)
+      }
+    })
+    if (!resolved) {
       return
     }
-    await this.forward(route, response, body.text, body.stream, apiKey, usage, settle)
+    await this.forward(route, response, body.text, body.stream, resolved, usage, settle)
   }
 
   /**
-   * Sends one reserved call and settles it exactly once: as unbilled when Anthropic refused it with
-   * a 4xx or it never left, with its usage when it completed, and as uncertain when a 5xx, a cut
-   * connection or a revocation leaves what was billed unknown. Never throws.
+   * Sends one reserved call and settles it exactly once: as unbilled when the provider refused it
+   * with a 4xx or it never left, with its usage when it completed, and as uncertain when a 5xx,
+   * a cut connection or a revocation leaves what was billed unknown. Never throws.
    */
   private forward(
     route: Route,
     response: ServerResponse,
     text: string,
     stream: boolean,
-    apiKey: string,
+    resolved: ResolvedUpstream,
     usage: MercuryObservedUsage,
     settle: (observed: boolean) => void
   ): Promise<void> {
-    return new Promise<void>((resolve) => {
-      let call: { routeId: string; abort: () => void } | null = null
-      let finished = false
-      const done = (): void => {
-        if (!finished) {
-          finished = true
-          if (call) {
-            this.inflight.delete(call)
-          }
-          resolve()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    let call: InflightCall | null = null
+    let finished = false
+    const done = (): void => {
+      if (!finished) {
+        finished = true
+        if (call) {
+          this.inflight.delete(call)
         }
+        resolve()
       }
-      const unsent = (): void => {
-        unbilled(usage)
-        settle(true)
-        refuse(response, 502, 'api_error', 'The Mercury relay could not send this request.')
-        done()
-      }
-      let upstream: ReturnType<typeof httpsRequest>
-      try {
-        const send =
-          this.upstream.request ??
-          (this.upstream.url.protocol === 'https:' ? httpsRequest : httpRequest)
-        upstream = send(this.upstream.url, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            accept: stream ? 'text/event-stream' : 'application/json',
-            'anthropic-version': ANTHROPIC_VERSION,
-            'x-api-key': apiKey,
-            'user-agent': 'quirky-mercury-relay',
-            'content-length': Buffer.byteLength(text)
-          },
-          timeout: UPSTREAM_IDLE_MS
-        })
-      } catch {
-        unsent()
-        return
-      }
-      const active = {
-        routeId: route.id,
-        abort: () => {
-          upstream.destroy(new Error('route revoked'))
-          response.destroy()
-        }
-      }
-      call = active
-      this.inflight.add(active)
-      // a caller that goes away cancels the upstream call it started, which leaves its usage unknown
-      response.once('close', () => {
-        if (!response.writableFinished) {
-          upstream.destroy()
-          settle(false)
-          done()
-        }
+    }
+    if (route.revoked || response.destroyed) {
+      unbilled(usage)
+      settle(true)
+      refuseUnauthorized(response, route.protocol)
+      done()
+      return promise
+    }
+    let upstream: ReturnType<typeof httpsRequest>
+    try {
+      const send =
+        this.upstream.request ?? (resolved.url.protocol === 'https:' ? httpsRequest : httpRequest)
+      upstream = send(resolved.url, {
+        method: 'POST',
+        headers: {
+          ...resolved.headers,
+          'content-type': 'application/json',
+          accept: stream ? 'text/event-stream' : 'application/json',
+          'content-length': Buffer.byteLength(text)
+        },
+        timeout: UPSTREAM_IDLE_MS
       })
-      upstream.once('timeout', () => upstream.destroy(new Error('upstream idle')))
-      upstream.once('error', () => {
-        settle(false)
-        refuse(response, 502, 'api_error', 'Anthropic could not be reached.')
-        done()
-      })
-      upstream.once('response', (answer) =>
-        this.answer(route, response, answer, stream, usage, settle, done)
+    } catch {
+      unbilled(usage)
+      settle(true)
+      writeProtocolError(
+        response,
+        502,
+        'api_error',
+        'The Mercury relay could not send this request.',
+        route.protocol
       )
-      upstream.end(text)
+      done()
+      return promise
+    }
+    const active: InflightCall = {
+      routeId: route.id,
+      abort: () => {
+        upstream.destroy(new Error('route revoked'))
+        response.destroy()
+      }
+    }
+    call = active
+    this.inflight.add(active)
+    // a caller that goes away cancels the upstream call it started, which leaves its usage unknown
+    response.once('close', () => {
+      if (!response.writableFinished) {
+        upstream.destroy()
+        settle(false)
+        done()
+      }
     })
+    upstream.once('timeout', () => upstream.destroy(new Error('upstream idle')))
+    upstream.once('error', () => {
+      settle(false)
+      const target =
+        route.protocol === 'messages' &&
+        (!route.connection || route.connection.provider === 'anthropic')
+          ? 'Anthropic'
+          : 'The provider'
+      writeProtocolError(
+        response,
+        502,
+        'api_error',
+        `${target} could not be reached.`,
+        route.protocol
+      )
+      done()
+    })
+    upstream.once('response', (answer) =>
+      this.answer(route, response, answer, stream, resolved.secrets, usage, settle, done)
+    )
+    upstream.end(text)
+    return promise
   }
 
   private answer(
@@ -332,20 +448,26 @@ export class MercuryMessagesRelay {
     response: ServerResponse,
     answer: IncomingMessage,
     stream: boolean,
+    secrets: readonly string[],
     usage: MercuryObservedUsage,
     settle: (observed: boolean) => void,
     done: () => void
   ): void {
     const status = answer.statusCode ?? 502
+    const isAnthropic =
+      route.protocol === 'messages' &&
+      (!route.connection || route.connection.provider === 'anthropic')
     if (status >= 300 && status < 400) {
       answer.resume()
       unbilled(usage)
       settle(true)
-      refuse(
+      const target = isAnthropic ? 'Anthropic' : 'The provider'
+      writeProtocolError(
         response,
         502,
         'api_error',
-        'Anthropic answered with a redirect, which Mercury never follows.'
+        `${target} answered with a redirect, which Mercury never follows.`,
+        route.protocol
       )
       done()
       return
@@ -358,19 +480,22 @@ export class MercuryMessagesRelay {
       }
     }
     if (status >= 400) {
-      void readBounded(answer, MAX_ERROR_BODY_BYTES).then((error) => {
+      void readBoundedStream(answer, MAX_ERROR_BODY_BYTES).then((error) => {
         if (status < 500) {
-          this.deps.onProviderFault(
-            route.profileKey,
-            providerFault(status, error, answer.headers['retry-after'], this.now())
-          )
+          if (!route.revoked) {
+            this.deps.onProviderFault(
+              route.profileKey,
+              classifyProviderFault(status, error, answer.headers['retry-after'], this.now())
+            )
+          }
           unbilled(usage)
           settle(true)
         } else {
-          // a server error may follow work Anthropic already billed
+          // a server error may follow work the provider already billed
           settle(false)
         }
-        const body = sanitizedProviderError(status, error)
+        const label = isAnthropic ? 'Anthropic' : 'Provider'
+        const body = formatSanitizedProviderError(route.protocol, status, error, secrets, label)
         if (!response.headersSent && !response.destroyed) {
           response.writeHead(status, {
             ...forwarded,
@@ -385,7 +510,12 @@ export class MercuryMessagesRelay {
     }
     this.deps.onProviderFault(route.profileKey, null)
     response.writeHead(status, forwarded)
-    pipeline(answer, usageMeter(usage, stream), response, (error) => {
+    const contentType =
+      typeof answer.headers['content-type'] === 'string'
+        ? answer.headers['content-type'].toLowerCase()
+        : ''
+    const meterStream = stream && !contentType.includes('application/json')
+    pipeline(answer, USAGE_METERS[route.protocol](usage, meterStream), response, (error) => {
       settle(!error)
       done()
     })
@@ -396,66 +526,8 @@ export class MercuryMessagesRelay {
   }
 }
 
-/** Anthropic bills nothing for a refused request. */
+/** A provider bills nothing for a refused request. */
 function unbilled(usage: MercuryObservedUsage): void {
   usage.inputTokens = 0
   usage.outputTokens = 0
-}
-
-function tokenMatches(header: string | string[] | undefined, token: Buffer): boolean {
-  if (typeof header !== 'string') {
-    return false
-  }
-  const presented = Buffer.from(header)
-  return presented.length === token.length && timingSafeEqual(presented, token)
-}
-
-/** A spending refusal the owner must treat as final for that call: no retry and no other route. */
-function refuseSpend(response: ServerResponse, reason: MercurySpendRefusal): void {
-  refuse(response, 403, 'permission_error', mercurySpendRefusalText(reason), reason)
-}
-
-function refuse(
-  response: ServerResponse,
-  status: number,
-  type: string,
-  message: string,
-  spendRefusal?: MercurySpendRefusal
-): void {
-  if (response.destroyed) {
-    return
-  }
-  if (response.headersSent) {
-    response.destroy()
-    return
-  }
-  const error = spendRefusal
-    ? { type, message, quirky_spend_refusal: spendRefusal }
-    : { type, message }
-  const body = JSON.stringify({ type: 'error', error })
-  response.writeHead(status, {
-    'content-type': 'application/json',
-    'content-length': Buffer.byteLength(body)
-  })
-  response.end(body)
-}
-
-function readBounded(stream: IncomingMessage, limit: number): Promise<Buffer | null> {
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = []
-    let size = 0
-    let over = false
-    stream.on('data', (chunk: Buffer) => {
-      size += chunk.length
-      if (size > limit) {
-        over = true
-        chunks.length = 0
-        return
-      }
-      chunks.push(chunk)
-    })
-    stream.once('end', () => resolve(over ? null : Buffer.concat(chunks)))
-    stream.once('error', () => resolve(null))
-    stream.once('aborted', () => resolve(null))
-  })
 }

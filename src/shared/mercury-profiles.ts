@@ -3,6 +3,7 @@
 // whether one is stored and a short fingerprint of it.
 
 import { z } from 'zod'
+import type { MercuryConnectionSettings } from './mercury-connections'
 
 /** The host answers `mercuryProfiles.*`. Clients show engine and profile controls only where the
  *  host lists this, so an older host keeps its Claude-only settings untouched. */
@@ -36,6 +37,9 @@ export const MERCURY_PROFILE_BLOCK_VALUES = [
   'runtime-unavailable',
   'secret-protection-unavailable',
   'credential-missing',
+  'connection-required',
+  'provider-update',
+  'rates-required',
   'credential-rejected',
   'consent-required',
   'paused',
@@ -75,6 +79,7 @@ export type MercuryProfileStatus = {
   botId: string | null
   engine: MercuryEngine
   model: MercuryModel
+  connection?: MercuryConnectionSettings
   storeGeneration: number
   paused: boolean
   archivedAt: number | null
@@ -189,8 +194,14 @@ export function mercuryBlockText(reason: MercuryProfileBlock | MercuryTriggerBlo
       return 'Quirky needs Keychain protection before it can hold an API key.'
     case 'credential-missing':
       return 'Add an Anthropic API key for this profile.'
+    case 'connection-required':
+      return 'Reconnect the selected provider in Avatar settings.'
+    case 'provider-update':
+      return 'Update Mercury on this host to use this connection.'
+    case 'rates-required':
+      return 'Enter token rates for this model to enforce the spending limit.'
     case 'credential-rejected':
-      return "Anthropic rejected this profile's API key. Replace it to continue."
+      return 'The provider rejected this connection. Reconnect, then retry your message.'
     case 'consent-required':
       return 'Confirm that Mercury may make API calls billed to your Anthropic account.'
     case 'paused':
@@ -200,9 +211,9 @@ export function mercuryBlockText(reason: MercuryProfileBlock | MercuryTriggerBlo
     case 'profile-mismatch':
       return "This chat belongs to another Mercury profile, so it won't run here."
     case 'rate-limited':
-      return 'Anthropic is rate limiting this key. Mercury waits before trying again.'
+      return 'The provider is rate limiting this connection. Wait before trying again.'
     case 'credit-exhausted':
-      return 'This Anthropic account has run out of API credit.'
+      return 'This account has run out of credit or reached its quota.'
     case 'soul-conflict':
       return "Mercury's copy of SOUL.md changed. Review it before the bot runs again."
     case 'unattended-unmetered':

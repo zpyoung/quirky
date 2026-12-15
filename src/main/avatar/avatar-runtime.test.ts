@@ -600,4 +600,231 @@ describe('AvatarRuntime', () => {
       expect(rig.host.sent[1]!.text).not.toContain('your rules changed')
     })
   })
+
+  describe('Mercury connection switching and delayed-wake protection', () => {
+    const mercuryPort = (options: { unattendedReady?: boolean } = {}) => ({
+      engine: () => 'mercury' as const,
+      blocked: () => null,
+      unattendedReady: () => options.unattendedReady ?? true
+    })
+
+    it('refuses to switch while busy with a running turn or pending wake without calling write', async () => {
+      const rig = setup({ mercury: mercuryPort() })
+      await rig.runtime.start()
+      expect(rig.runtime.state()).toMatchObject({
+        status: 'running',
+        sessionId: 'avatar-1',
+        engine: 'mercury-supervisor'
+      })
+
+      rig.host.journal.working = true
+      const write = vi.fn(async () => {})
+      expect(await rig.runtime.switchMercuryConnection(false, write)).toBe(false)
+      expect(write).not.toHaveBeenCalled()
+      expect(rig.runtime.state().sessionId).toBe('avatar-1')
+      expect(rig.runtime.isLiveSession('avatar-1')).toBe(true)
+
+      rig.host.journal.working = false
+      const held = rig.stores.inbox.save(inboxItem({ kind: 'ask', holdKey: 'ask:local:b1' }))
+      rig.runtime.wake({ batchId: 'batch-1', items: [held], userActions: [], openedAt: 1 })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+      expect(await rig.runtime.switchMercuryConnection(false, write)).toBe(false)
+      expect(write).not.toHaveBeenCalled()
+    })
+
+    it('leaves the prior session resumable when write rejects', async () => {
+      const rig = setup({ mercury: mercuryPort() })
+      await rig.runtime.start()
+      rig.host.journal.queued = [{ messageId: 'card-1', state: 'waiting' }]
+
+      await expect(
+        rig.runtime.switchMercuryConnection(false, async () => {
+          expect(rig.runtime.isLiveSession('avatar-1')).toBe(false)
+          throw new Error('commit failed')
+        })
+      ).rejects.toThrow('commit failed')
+
+      expect(rig.runtime.state()).toMatchObject({
+        status: 'running',
+        sessionId: 'avatar-1',
+        engine: 'mercury-supervisor'
+      })
+      expect(rig.runtime.isLiveSession('avatar-1')).toBe(true)
+      expect(rig.host.journal.queued).toMatchObject([{ messageId: 'card-1', state: 'returned' }])
+    })
+
+    it('starts fresh by default while retiring the old session and holding unsent cards as returned', async () => {
+      const rig = setup({ mercury: mercuryPort() })
+      await rig.runtime.start()
+      rig.host.journal.queued = [{ messageId: 'card-1', state: 'waiting' }]
+
+      let writeCalls = 0
+      const switched = await rig.runtime.switchMercuryConnection(false, async () => {
+        writeCalls += 1
+      })
+
+      expect(switched).toBe(true)
+      expect(writeCalls).toBe(1)
+      expect(rig.runtime.state()).toMatchObject({
+        status: 'running',
+        sessionId: 'avatar-2',
+        engine: 'mercury-supervisor'
+      })
+      expect(rig.runtime.isLiveSession('avatar-1')).toBe(false)
+      expect(rig.runtime.isAvatarSession('avatar-1')).toBe(true)
+      expect(rig.launcher.launch).toHaveBeenCalledTimes(2)
+      expect(rig.launcher.launch.mock.calls[1]![0]).toMatchObject({
+        sessionId: 'avatar-2',
+        origin: { kind: 'owner' }
+      })
+      expect(rig.host.journal.queued).toEqual([
+        {
+          messageId: 'card-1',
+          state: 'returned',
+          returnedReason: 'Mercury connection changed. Review before sending.'
+        }
+      ])
+    })
+
+    it('keeps the existing session for native resume when shareHistory is true and blocks delayed wakes during switch', async () => {
+      let unattended = true
+      const rig = setup({
+        mercury: {
+          engine: () => 'mercury',
+          blocked: () => null,
+          unattendedReady: () => unattended
+        }
+      })
+      await rig.runtime.start()
+      rig.host.journal.queued = [{ messageId: 'card-1', state: 'waiting' }]
+
+      const held = rig.stores.inbox.save(inboxItem({ kind: 'ask', holdKey: 'ask:local:w1' }))
+      let wakeDuringSwitch = true
+      const switched = await rig.runtime.switchMercuryConnection(true, async () => {
+        wakeDuringSwitch = rig.runtime.wake({
+          batchId: 'batch-during',
+          items: [held],
+          userActions: [],
+          openedAt: 1
+        })
+        unattended = false
+      })
+
+      expect(switched).toBe(true)
+      expect(wakeDuringSwitch).toBe(false)
+      expect(rig.runtime.state()).toMatchObject({
+        status: 'running',
+        sessionId: 'avatar-1',
+        engine: 'mercury-supervisor'
+      })
+      expect(rig.runtime.isLiveSession('avatar-1')).toBe(true)
+      expect(rig.launcher.launch).toHaveBeenCalledTimes(1)
+      expect(rig.presence.at(-1)).toBe(false)
+      expect(rig.host.journal.queued).toEqual([
+        {
+          messageId: 'card-1',
+          state: 'returned',
+          returnedReason: 'Mercury connection changed. Review before sending.'
+        }
+      ])
+      // unmetered new connection refuses delayed wakes
+      expect(
+        rig.runtime.wake({ batchId: 'batch-after', items: [held], userActions: [], openedAt: 2 })
+      ).toBe(false)
+      expect(rig.host.sent).toHaveLength(0)
+    })
+
+    it('accounts for an idle disabled Avatar across fresh and explicit-history switches', async () => {
+      const freshDisabled = setup({
+        settings: { enabled: false },
+        mercury: mercuryPort(),
+        saved: savedState({
+          status: 'down',
+          downReason: 'disabled',
+          sessionId: 'mercury-old',
+          engine: 'mercury-supervisor',
+          engineSessions: {
+            'mercury-supervisor': { sessionId: 'mercury-old', providerSessionId: 'gw-old' }
+          }
+        })
+      })
+      freshDisabled.host.journal.queued = [{ messageId: 'card-disabled', state: 'waiting' }]
+      expect(await freshDisabled.runtime.switchMercuryConnection(false, async () => {})).toBe(true)
+      expect(freshDisabled.runtime.state()).toMatchObject({
+        status: 'down',
+        downReason: 'disabled',
+        sessionId: null
+      })
+      expect(freshDisabled.launcher.launch).not.toHaveBeenCalled()
+      expect(freshDisabled.host.journal.queued[0]?.state).toBe('returned')
+
+      await freshDisabled.runtime.setEnabled(true)
+      expect(freshDisabled.launcher.launch).toHaveBeenCalledTimes(1)
+      expect(freshDisabled.runtime.state().sessionId).toBe('avatar-1')
+
+      const resumeDisabled = setup({
+        settings: { enabled: false },
+        mercury: mercuryPort(),
+        saved: savedState({
+          status: 'down',
+          downReason: 'disabled',
+          sessionId: 'mercury-kept',
+          engine: 'mercury-supervisor'
+        })
+      })
+      expect(await resumeDisabled.runtime.switchMercuryConnection(true, async () => {})).toBe(true)
+      expect(resumeDisabled.runtime.state()).toMatchObject({
+        status: 'down',
+        downReason: 'disabled',
+        sessionId: 'mercury-kept'
+      })
+      await resumeDisabled.runtime.setEnabled(true)
+      expect(resumeDisabled.launcher.launch).not.toHaveBeenCalled()
+      expect(resumeDisabled.runtime.state()).toMatchObject({
+        status: 'running',
+        sessionId: 'mercury-kept'
+      })
+    })
+
+    it('prunes stale pendingWakes from an earlier process on restart so switching is not stuck busy', async () => {
+      const rig = setup({
+        mercury: mercuryPort(),
+        saved: savedState({
+          status: 'running',
+          sessionId: 'mercury-restarted',
+          engine: 'mercury-supervisor',
+          pendingWakes: { 'op-rejected': 'batch-old', 'op-completed': 'batch-old-2' }
+        })
+      })
+      rig.host.journal.submissions = [
+        {
+          clientMessageId: 'op-rejected',
+          fence: 7,
+          payloadFingerprint: 'fp',
+          dispatchState: 'rejected',
+          providerItemId: null,
+          reason: 'host restarted',
+          submittedAt: 1,
+          resolvedAt: 2,
+          origin: 'host'
+        },
+        {
+          clientMessageId: 'op-completed',
+          fence: 7,
+          payloadFingerprint: 'fp',
+          dispatchState: 'accepted',
+          providerItemId: 'row-done',
+          reason: null,
+          submittedAt: 1,
+          resolvedAt: 2,
+          origin: 'host'
+        }
+      ]
+
+      await rig.runtime.start()
+      expect(rig.runtime.state().pendingWakes).toEqual({})
+      expect(await rig.runtime.switchMercuryConnection(false, async () => {})).toBe(true)
+      expect(rig.runtime.state().sessionId).toBe('avatar-1')
+    })
+  })
 })

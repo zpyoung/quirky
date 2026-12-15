@@ -125,7 +125,9 @@ class FakeOwner implements MercuryOwnerHandle {
   }
 }
 
-async function rig(options: { idleMs?: number; pinned?: MercuryManifest | null } = {}) {
+async function rig(
+  options: { idleMs?: number; pinned?: MercuryManifest | null; native?: boolean } = {}
+) {
   const root = await mkdtemp(join(tmpdir(), 'quirky-mercury-manager-'))
   roots.push(root)
   const releases = join(root, 'agent-runtimes', 'mercury')
@@ -171,6 +173,15 @@ async function rig(options: { idleMs?: number; pinned?: MercuryManifest | null }
     releaseFolder: (version) => join(releases, version),
     verifyLaunch,
     startOwner,
+    providerRoute: options.native
+      ? async () => ({
+          baseUrl: 'http://127.0.0.1:8000/r/test/v1/responses',
+          model: 'gpt-5.5',
+          token: 'test-only',
+          native: true,
+          revoke: vi.fn()
+        })
+      : undefined,
     probeOwner: async () => probe.owner,
     idleMs: options.idleMs ?? 60_000
   })
@@ -205,6 +216,20 @@ const reasonOf = (promise: Promise<unknown>) =>
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 describe('MercuryRuntimeManager', () => {
+  it('refuses a native connection on an older release or when its owner lacks the advertised support', async () => {
+    const legacy = await rig({ native: true })
+    expect(await reasonOf(legacy.manager.acquire(AVATAR))).toBe('start-failed')
+    expect(legacy.owners).toEqual([])
+
+    const newer = await rig({
+      native: true,
+      pinned: { ...manifest('1.1.0'), features: ['quirky-native-providers-v1'] }
+    })
+    expect(await reasonOf(newer.manager.acquire(AVATAR))).toBe('start-failed')
+    expect(newer.owners[0]?.running).toBe(false)
+    expect(newer.manager.describe().runningOwners).toBe(0)
+  })
+
   it('starts one owner for racing acquires and none for dormant profiles', async () => {
     const { manager, startOwner } = await rig()
     const [first, second] = await Promise.all([manager.acquire(AVATAR), manager.acquire(AVATAR)])

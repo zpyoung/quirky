@@ -32,8 +32,14 @@ import type {
   MercuryProfileSlot
 } from './mercury-profile-registry'
 import type { MercuryProviderCredentials } from './mercury-provider-credentials'
+import type { MercuryAccounts } from './mercury-accounts'
+import { MercuryAvatarConnections } from './mercury-avatar-connections'
 import { MercuryProfileSpending, type MercuryTurnBudget } from './mercury-profile-spending'
-import { MercuryStopIncompleteError, type MercuryStopStep } from './mercury-profile-stop'
+import {
+  stopMercuryProfile,
+  MercuryStopIncompleteError,
+  type MercuryStopStep
+} from './mercury-profile-stop'
 import type { MercurySpendLedger } from './mercury-spend-ledger'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
 import { soulHash } from '../bots/bot-home'
@@ -43,6 +49,8 @@ const SOUL_FILE = 'SOUL.md'
 export type MercuryProfileServiceDeps = {
   registry: MercuryProfileRegistry
   credentials: MercuryProviderCredentials
+  accounts?: MercuryAccounts
+  nativeProviders?: () => boolean
   relay: Pick<MercuryMessagesRelay, 'issue' | 'revokeProfile' | 'revokeCredential'>
   ledger: MercurySpendLedger
   runtime: () => MercuryRuntimeAvailability
@@ -90,15 +98,20 @@ export class MercuryProfileService {
   private readonly launches = new Map<string, string>()
   /** Limits, estimates and per-turn grants for every profile here. */
   readonly spending: MercuryProfileSpending
+  readonly connections: MercuryAvatarConnections
 
   constructor(private readonly deps: MercuryProfileServiceDeps) {
     this.spending = new MercuryProfileSpending({
       ledger: deps.ledger,
       profileKey: (slot) => mercuryProfileKey(this.ref(slot)),
       model: (slot) => deps.registry.get(slot).model,
+      connection: (slot) => deps.registry.get(slot).active,
       launchId: (profileKey) => this.launches.get(profileKey) ?? null,
       notify: () => this.notify()
     })
+    this.connections = new MercuryAvatarConnections(deps, this.spending, (slot) =>
+      this.stopOwner(slot)
+    )
     deps.registry.onChange(() => this.notify())
     deps.credentials.onChange((credentialRef) => deps.relay.revokeCredential(credentialRef))
   }
@@ -136,8 +149,9 @@ export class MercuryProfileService {
     if (!this.deps.credentials.protectionAvailable()) {
       return blocked('secret-protection-unavailable')
     }
-    if (this.deps.credentials.summary(record.credentialRef) === null) {
-      return blocked('credential-missing')
+    const missing = this.connections.blocked(slot, record)
+    if (missing) {
+      return blocked(missing)
     }
     if (record.consent?.revision !== MERCURY_API_CONSENT_REVISION) {
       return blocked('consent-required')
@@ -222,12 +236,14 @@ export class MercuryProfileService {
 
   /** The owner restarts on its next turn under the new model; the relay refuses the old one now. */
   async setModel(slot: MercuryProfileSlot, model: MercuryModel): Promise<MercuryProfileStatus> {
+    this.connections.requireLegacy(slot)
     this.deps.registry.update(slot, () => ({ model }))
     await this.stopOwner(slot)
     return this.status(slot)
   }
 
   async setCredential(slot: MercuryProfileSlot, apiKey: string): Promise<MercuryProfileStatus> {
+    this.connections.requireLegacy(slot)
     const record = this.deps.registry.get(slot)
     this.deps.credentials.save(record.credentialRef, apiKey)
     this.deps.registry.update(slot, () => ({ providerFault: null }))
@@ -236,12 +252,16 @@ export class MercuryProfileService {
   }
 
   async clearCredential(slot: MercuryProfileSlot): Promise<MercuryProfileStatus> {
+    this.connections.requireLegacy(slot)
     this.deps.credentials.remove(this.deps.registry.get(slot).credentialRef)
     await this.stopOwner(slot)
     return this.status(slot)
   }
 
   setConsent(slot: MercuryProfileSlot, revision: number, accepted: boolean): MercuryProfileStatus {
+    if (accepted) {
+      this.connections.requireLegacy(slot)
+    }
     if (accepted && revision !== MERCURY_API_CONSENT_REVISION) {
       throw new Error('That consent wording is out of date; review it again.')
     }
@@ -270,7 +290,7 @@ export class MercuryProfileService {
     } catch (error) {
       failed.push({ step: 'pause', error })
     }
-    const stop = await this.stopSteps(slot)
+    const stop = await stopMercuryProfile(this.deps, this.ref(slot))
     failed.push(...stop.failed)
     try {
       this.spending.setPaused(slot, true)
@@ -349,6 +369,11 @@ export class MercuryProfileService {
       await this.deps.retireOwner(oldRef)
       this.deps.registry.advanceGeneration(slot, fromGeneration)
       this.deps.credentials.remove(before.credentialRef)
+      for (const saved of before.saved ?? []) {
+        if (saved.credentialRef !== before.credentialRef) {
+          this.deps.credentials.remove(saved.credentialRef)
+        }
+      }
       return this.status(slot)
     } finally {
       this.resetting.delete(oldKey)
@@ -369,13 +394,24 @@ export class MercuryProfileService {
     }
     this.slotsByKey.set(profileKey, slot)
     const record = this.deps.registry.get(slot)
+    const connection = record.active
     const route = await this.deps.relay.issue({
       profileKey,
       credentialRef: record.credentialRef,
-      admit: () => this.admit(slot, profileKey, record.credentialRef)
+      ...(connection
+        ? {
+            connection,
+            authorizeUpstream: () =>
+              this.connections.accounts.authorize(
+                connection,
+                this.deps.credentials.open(record.credentialRef)
+              )
+          }
+        : {}),
+      admit: () => this.admit(slot, profileKey, record)
     })
     this.launches.set(profileKey, route.launchId)
-    return { ...route, model: record.model }
+    return { ...route, model: connection?.model ?? record.model, native: !!connection }
   }
 
   /** Before each start: Mercury runs the SOUL.md Quirky confirmed, or a changed copy waits for you. */
@@ -465,12 +501,14 @@ export class MercuryProfileService {
   private admit(
     slot: MercuryProfileSlot,
     profileKey: string,
-    credentialRef: string
+    launch: MercuryProfileRecord
   ): { model: string } | MercuryRouteRefusal {
     const record = this.deps.registry.get(slot)
     if (
       mercuryProfileKey(this.ref(slot)) !== profileKey ||
-      record.credentialRef !== credentialRef
+      record.credentialRef !== launch.credentialRef ||
+      record.active?.model !== launch.active?.model ||
+      record.active?.protocol !== launch.active?.protocol
     ) {
       return { status: 409, message: mercuryBlockText('profile-mismatch') }
     }
@@ -482,39 +520,15 @@ export class MercuryProfileService {
         message: mercuryBlockText(readiness.reason)
       }
     }
-    return { model: record.model }
+    return { model: record.active?.model ?? record.model }
   }
 
   /** Ends the profile's chats, routes and owner; its next chat starts a fresh client and owner. */
   private async stopOwner(slot: MercuryProfileSlot): Promise<void> {
-    const { failed, ownerStopped } = await this.stopSteps(slot)
+    const { failed, ownerStopped } = await stopMercuryProfile(this.deps, this.ref(slot))
     if (failed.length > 0) {
       throw new MercuryStopIncompleteError(failed, ownerStopped)
     }
-  }
-
-  /** Every step runs even when an earlier one failed, so one fault never leaves an owner serving. */
-  private async stopSteps(
-    slot: MercuryProfileSlot
-  ): Promise<{ failed: { step: MercuryStopStep; error: unknown }[]; ownerStopped: boolean }> {
-    const ref = this.ref(slot)
-    const failed: { step: MercuryStopStep; error: unknown }[] = []
-    await this.deps.closeSessions(ref).catch((error: unknown) => {
-      failed.push({ step: 'sessions', error })
-    })
-    try {
-      this.deps.relay.revokeProfile(mercuryProfileKey(ref))
-    } catch (error) {
-      failed.push({ step: 'routes', error })
-    }
-    const ownerStopped = await this.deps.retireOwner(ref).then(
-      () => true,
-      (error: unknown) => {
-        failed.push({ step: 'owner', error })
-        return false
-      }
-    )
-    return { failed, ownerStopped }
   }
 
   private notify(): void {

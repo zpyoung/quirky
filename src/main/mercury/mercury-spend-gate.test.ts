@@ -69,4 +69,90 @@ describe('LedgerSpendGate', () => {
     expect([day.uncertainCalls, day.uncertainMicros]).toEqual([1, second.reservedMicros])
     ledger.release()
   })
+
+  it('reserves and settles flat and unknown-cost attempts without labeling unknown as free', () => {
+    const ledger = new MercurySpendLedger({ directory: ':memory:', now: () => 1_000 })
+    ledger.heartbeat()
+    const spend = new LedgerSpendGate(ledger)
+    const flatGrant = ledger.mintGrant({
+      profileKey: 'profile-flat',
+      launchId: 'launch-1',
+      actor: 'avatar',
+      role: 'avatar',
+      trigger: 'owner',
+      sessionId: 'sess_01',
+      submissionId: randomUUID(),
+      assignmentId: null,
+      parentGrantHash: null,
+      capMicros: null,
+      model: 'gpt-5-codex',
+      provider: 'openai-codex',
+      billing: { kind: 'flat' }
+    })
+    const unknownGrant = ledger.mintGrant({
+      profileKey: 'profile-unknown',
+      launchId: 'launch-2',
+      actor: 'avatar',
+      role: 'avatar',
+      trigger: 'owner',
+      sessionId: 'sess_01',
+      submissionId: randomUUID(),
+      assignmentId: null,
+      parentGrantHash: null,
+      capMicros: null,
+      model: 'gpt-custom',
+      provider: 'openai',
+      billing: { kind: 'token' }
+    })
+    if ('refused' in flatGrant || 'refused' in unknownGrant) {
+      throw new Error('grants should be minted')
+    }
+
+    const flatRes = spend.reserve({
+      ...call('profile-flat', flatGrant.token),
+      model: 'gpt-5-codex',
+      shape: null
+    })
+    expect(flatRes).toEqual({ ok: true, attemptId: expect.any(String), reservedMicros: 0 })
+    if (flatRes.ok) {
+      spend.settle(flatRes.attemptId, {
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0
+      })
+    }
+    expect(ledger.totals('profile-flat')[0].unknownCost).toBeUndefined()
+
+    const unknownRes = spend.reserve({
+      ...call('profile-unknown', unknownGrant.token),
+      launchId: 'launch-2',
+      model: 'gpt-custom'
+    })
+    expect(unknownRes).toEqual({ ok: true, attemptId: expect.any(String), reservedMicros: 0 })
+    if (unknownRes.ok) {
+      spend.settle(unknownRes.attemptId, {
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0
+      })
+    }
+    expect(ledger.totals('profile-unknown')[0]).toMatchObject({
+      settledMicros: 0,
+      unknownCost: true,
+      unknownCalls: 1
+    })
+
+    // adding a shared limit causes the next attempt on the unknown grant to be refused
+    ledger.setLimit({ scope: 'shared' }, 'day', 1_000_000, null)
+    expect(
+      spend.reserve({
+        ...call('profile-unknown', unknownGrant.token),
+        launchId: 'launch-2',
+        model: 'gpt-custom'
+      })
+    ).toEqual({ ok: false, reason: 'price-unavailable' })
+    ledger.release()
+  })
 })

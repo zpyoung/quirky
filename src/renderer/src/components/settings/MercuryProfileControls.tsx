@@ -19,6 +19,11 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { MercuryConnectionControls } from './MercuryConnectionControls'
+import {
+  MercuryConnectionUpdateAdvice,
+  MercuryRemoteConnectionSummary
+} from './MercuryConnectionBanners'
 import { MercuryLearningControls } from './MercuryLearningControls'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -38,6 +43,8 @@ import {
 import { mercuryMigrationBlockText } from '../../../../shared/mercury-migration'
 import { mercuryEngineOptions } from './mercury-engine-options'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+
+const LOCAL_HOST = { kind: 'local' } as const
 
 const MODEL_LABELS: Record<MercuryModel, string> = {
   'claude-sonnet-5-5': 'Claude Sonnet 5.5',
@@ -114,6 +121,8 @@ export function MercuryProfileControls({
       )
   }
   const onMercury = profile.engine === 'mercury'
+  const connection = target.role === 'avatar' ? profile.connection : undefined
+  const supportsProviders = connection?.supported === true
   // the host refuses a choice of Mercury while any migration gate is shut; name the one you can act on
   const gates = profiles.migration?.blockers.filter((block) => block !== 'run-interrupted') ?? []
   const choiceBlock = gates.includes('preview-not-enrolled')
@@ -132,10 +141,15 @@ export function MercuryProfileControls({
             {choiceBlock !== null && !onMercury
               ? mercuryMigrationBlockText(choiceBlock)
               : runtime.available
-                ? translate(
-                    'components.mercury-profile.engineHint',
-                    'Claude keeps its sign-in and history. Mercury runs on its own profile and API key.'
-                  )
+                ? supportsProviders
+                  ? translate(
+                      'components.mercury-profile.engineHintProviders',
+                      'Claude keeps its sign-in and history. Mercury runs on its own profile and chosen provider connection.'
+                    )
+                  : translate(
+                      'components.mercury-profile.engineHint',
+                      'Claude keeps its sign-in and history. Mercury runs on its own profile and API key.'
+                    )
                 : runtime.reason}
           </span>
         </div>
@@ -161,18 +175,44 @@ export function MercuryProfileControls({
         </Select>
       </div>
       {onMercury ? (
-        <ProfileDetails
-          profile={profile}
-          consentRevision={profiles.result.consentRevision}
-          busy={busy}
-          apiKey={apiKey}
-          setApiKey={setApiKey}
-          run={run}
-          target={target}
-          host={host}
-          askReset={askReset}
-          askSoul={askSoul}
-        />
+        connection?.supported ? (
+          connection.local && host.kind === 'local' ? (
+            <MercuryConnectionControls
+              key={profile.profileKey}
+              profile={profile}
+              connection={connection}
+              profiles={profiles}
+              host={LOCAL_HOST}
+              target={target}
+              busy={busy}
+              run={run}
+              askReset={askReset}
+            />
+          ) : (
+            <>
+              <MercuryRemoteConnectionSummary profile={profile} connection={connection} />
+              <MercurySpendControls host={host} target={target} profileKey={profile.profileKey} />
+            </>
+          )
+        ) : (
+          <>
+            {connection !== undefined ? (
+              <MercuryConnectionUpdateAdvice host={host} local={connection.local} />
+            ) : null}
+            <ProfileDetails
+              profile={profile}
+              consentRevision={profiles.result.consentRevision}
+              busy={busy}
+              apiKey={apiKey}
+              setApiKey={setApiKey}
+              run={run}
+              target={target}
+              host={host}
+              askReset={askReset}
+              askSoul={askSoul}
+            />
+          </>
+        )
       ) : null}
       {onMercury ? (
         <MercuryLearningControls target={target} host={host} profiles={profiles} />
@@ -185,6 +225,7 @@ export function MercuryProfileControls({
       <MigrationDialog
         preview={migration}
         subject={subject}
+        supportsProviders={supportsProviders}
         close={() => setMigration(null)}
         confirm={() => {
           setMigration(null)
@@ -391,11 +432,13 @@ function ProfileDetails({
 function MigrationDialog({
   preview,
   subject,
+  supportsProviders,
   close,
   confirm
 }: {
   preview: MercuryMigrationPreview | null
   subject: string
+  supportsProviders: boolean
   close: () => void
   confirm: () => void
 }): React.JSX.Element {
@@ -409,11 +452,17 @@ function MigrationDialog({
             })}
           </DialogTitle>
           <DialogDescription>
-            {translate(
-              'components.mercury-profile.migrationBody',
-              '{{count}} Claude conversations stay readable here and are never copied. Mercury starts on a fresh store with the confirmed definition and SOUL.md. No API key, private memory or tool access is imported.',
-              { count: preview?.conversationsKept ?? 0 }
-            )}
+            {supportsProviders
+              ? translate(
+                  'components.mercury-profile.migrationBodyProviders',
+                  '{{count}} Claude conversations stay readable here and are never copied. Mercury starts on a fresh store with your confirmed connection. No credentials, private memory or tool access is imported.',
+                  { count: preview?.conversationsKept ?? 0 }
+                )
+              : translate(
+                  'components.mercury-profile.migrationBody',
+                  '{{count}} Claude conversations stay readable here and are never copied. Mercury starts on a fresh store with the confirmed definition and SOUL.md. No API key, private memory or tool access is imported.',
+                  { count: preview?.conversationsKept ?? 0 }
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

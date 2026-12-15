@@ -195,7 +195,8 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       .filter(({ body }) => body.kind !== 'turn')
       .map((item): MercuryChatUpdate => ({ kind: 'item', item }))
     this.apply(live, [...earlier, ...live.held.splice(0)])
-    const model = this.deps.profiles()?.record(live.slot).model
+    const record = this.deps.profiles()?.record(live.slot)
+    const model = record?.active?.model ?? record?.model
     return {
       link: mercurySessionLink({
         agent: this.deps.agent,

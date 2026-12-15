@@ -88,4 +88,4 @@ None.
 
 ## Status & amendments
 
-Status: Design and mock approved. Written spec awaiting sign-off.
+Status: Approved 2026-12-15, including Avatar connection mock v1. [Technical spec](tech.md) covers the gateway, host and settings contracts.

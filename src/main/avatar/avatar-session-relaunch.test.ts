@@ -107,3 +107,76 @@ describe('who a Mercury avatar launch is from', () => {
     expect(down).toEqual(['crashed'])
   })
 })
+
+describe('native Mercury resume', () => {
+  it('re-attaches and unretires the recorded Mercury session without invoking transcript import', async () => {
+    let state: AvatarSessionState = {
+      ...emptyAvatarSessionState(0),
+      status: 'down',
+      downReason: 'disabled',
+      sessionId: 'claude-1',
+      engine: 'claude',
+      engineSessions: {
+        'mercury-supervisor': { sessionId: 'mercury-1', providerSessionId: 'gw-1' }
+      }
+    }
+    const events: string[] = []
+    const launcher: AvatarLauncher = {
+      ensureHome: async () => ({
+        folderWorkspaceId: 'home',
+        workspaceKey: 'folder:home',
+        folderPath: '/tmp/home'
+      }),
+      mintSessionId: () => 'mercury-2',
+      launch: vi.fn(async () => ({ tabId: null })),
+      resume: vi.fn(async () => {
+        throw new Error('hostUnsupported')
+      }),
+      providerConversationOf: (id) => (id === 'mercury-1' ? 'gw-1' : null),
+      sessionHealth: (id) => (id === 'mercury-1' ? 'alive' : 'missing'),
+      onDeath: async () => () => {},
+      worktreeIdOf: async () => 'home'
+    }
+    const relaunch = new AvatarRelaunch({
+      deps: {
+        launcher,
+        mercury: { engine: () => 'mercury', blocked: () => null, unattendedReady: () => false },
+        settings: () => ({
+          enabled: true,
+          engine: { agent: 'claude', model: null },
+          fallback: null
+        })
+      },
+      state: () => state,
+      update: (patch) => {
+        state = { ...state, ...patch }
+      },
+      retire: (id) => events.push(`retire:${id}`),
+      unretire: (id) => events.push(`unretire:${id}`),
+      setLaunching: () => {},
+      resetTurns: () => events.push('resetTurns'),
+      seed: async () => 'seed',
+      markUp: (how) => {
+        state = { ...state, status: 'running', downReason: null }
+        events.push(`markUp:${how}`)
+      },
+      goDown: async () => {},
+      warn: () => {},
+      now: () => 1_000
+    })
+
+    expect(await relaunch.resume('mercury-1', 'gw-1')).toBe(true)
+    expect(launcher.resume).not.toHaveBeenCalled()
+    expect(events).toEqual(['unretire:mercury-1', 'resetTurns', 'markUp:resumed'])
+    expect(state).toMatchObject({
+      status: 'running',
+      sessionId: 'mercury-1',
+      providerSessionId: 'gw-1',
+      engine: MERCURY_SUPERVISOR_AGENT
+    })
+
+    // missing or mismatched provider conversations fail cleanly so the caller starts fresh
+    expect(await relaunch.resume('mercury-missing', 'gw-1')).toBe(false)
+    expect(await relaunch.resume('mercury-1', 'gw-other')).toBe(false)
+  })
+})

@@ -2,6 +2,7 @@
 // reservation it runs inside each transaction.
 
 import { createHash } from 'node:crypto'
+import type { MercuryBilling, MercuryProvider } from '../../shared/mercury-connections'
 import type { MercurySpendPeriod, MercurySpendRefusal } from '../../shared/mercury-spend'
 import { MERCURY_PRICE_BOOK, type MercuryCallShape } from './mercury-spend-prices'
 
@@ -110,7 +111,17 @@ export const MERCURY_SPEND_SCHEMA_V3 = `
 ALTER TABLE spend_dispatch_origins ADD COLUMN assignment_attempt INTEGER NULL;
 `
 
-export const MERCURY_SPEND_SCHEMA_VERSION = 3
+/** Grant-bound provider, billing and custom rates, plus per-attempt cost kind so flat and
+ *  unknown token costs stay distinct from priced zero while numeric columns remain whole micros. */
+export const MERCURY_SPEND_SCHEMA_V4 = `
+ALTER TABLE spend_grants ADD COLUMN provider TEXT NOT NULL DEFAULT 'anthropic';
+ALTER TABLE spend_grants ADD COLUMN billing_kind TEXT NOT NULL DEFAULT 'token';
+ALTER TABLE spend_grants ADD COLUMN rates_json TEXT NULL;
+ALTER TABLE spend_attempts ADD COLUMN cost_kind TEXT NOT NULL DEFAULT 'priced';
+ALTER TABLE spend_attempts ADD COLUMN rates_json TEXT NULL;
+`
+
+export const MERCURY_SPEND_SCHEMA_VERSION = 4
 /** A holder that hasn't beaten in this long is gone: its reservations turn uncertain. */
 export const MERCURY_SPEND_HOLDER_STALE_MS = 120_000
 export const MERCURY_SPEND_CHARGE = `CASE state WHEN 'settled' THEN settled_micros ELSE reserved_micros END`
@@ -118,6 +129,8 @@ export const MERCURY_SPEND_CHARGE = `CASE state WHEN 'settled' THEN settled_micr
 export type MercurySpendScope = { scope: 'profile'; profileKey: string } | { scope: 'shared' }
 
 export type MercurySpendTrigger = 'owner' | 'unattended'
+
+export type MercuryCostKind = 'priced' | 'flat' | 'unknown'
 
 export type MercuryGrantRequest = {
   profileKey: string
@@ -133,6 +146,10 @@ export type MercuryGrantRequest = {
   /** Only for an assignment's own budget; the profile's turn limit applies when null. */
   capMicros: number | null
   model: string
+  /** Grant-bound provider; defaults to 'anthropic' on legacy callers. */
+  provider?: MercuryProvider
+  /** Grant-bound billing; when omitted, legacy Anthropic price-book rules apply. */
+  billing?: MercuryBilling
 }
 
 export type MercuryGrant = { token: string; grantHash: string }
@@ -145,6 +162,8 @@ export type MercuryUnresolvedSpend = {
   uncertainCalls: number
   /** The bounds both kinds still count against every limit. */
   heldMicros: number
+  /** True when one or more unresolved calls had unavailable token rates. */
+  unknownCost?: boolean
 }
 
 export type MercuryCallKind = 'turn' | 'compaction' | 'delegate'
@@ -179,6 +198,11 @@ export type GrantRow = {
   model: string
   price_version: string
   state: string
+  provider: MercuryProvider
+  billing_kind: MercuryBilling['kind']
+  rates_json: string | null
+  assignment_id: string | null
+  cap_micros: number | null
 }
 
 export function hashGrant(token: string): string {

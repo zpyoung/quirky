@@ -13,6 +13,8 @@ on:
       - 'src/main/mercury/**'
       - 'src/main/mercury-supervisor/**'
       - 'src/shared/mercury-profiles.ts'
+      - 'src/shared/mercury-connections.ts'
+      - 'src/main/runtime/rpc/methods/mercury-profiles.ts'
       - 'src/shared/mercury-migration.ts'
       - 'src/shared/mercury-runtime.ts'
       - 'src/main/startup/main-process-quit.ts'
@@ -46,6 +48,30 @@ jobs:
           native-runtime: node
           node-version: '24'
 
+      - name: Exercise Avatar connections independently of the installed gateway version
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/shared/mercury-connections.test.ts \
+            src/main/mercury/mercury-accounts \
+            src/main/mercury/mercury-catalog.test.ts \
+            src/main/mercury/mercury-oauth.test.ts \
+            src/main/mercury/mercury-upstream.test.ts \
+            src/main/mercury/mercury-messages- \
+            src/main/mercury/mercury-wires.test.ts \
+            src/main/mercury/mercury-profile-service.test.ts \
+            src/main/mercury/mercury-profile-spending.test.ts \
+            src/main/mercury/mercury-spend- \
+            src/main/mercury/mercury-runtime-manager.test.ts \
+            src/main/mercury/mercury-runtime-capabilities.test.ts \
+            src/main/runtime/rpc/methods/mercury-profiles.test.ts \
+            src/main/avatar/avatar-engine-plan.test.ts \
+            src/main/avatar/avatar-runtime.test.ts \
+            src/main/avatar/avatar-session-relaunch.test.ts \
+            src/main/mercury-supervisor/mercury-supervisor-adapter.test.ts \
+            src/main/mercury-supervisor/mercury-supervisor-connection-switch.test.ts
+
       - name: Fetch the pinned qualified gateway and check its digests
         shell: bash
         env:
@@ -66,8 +92,6 @@ jobs:
             --reporter=default --reporter=json \
             --outputFile.json="$RUNNER_TEMP/mercury-profiles/results.json" \
             src/main/mercury/mercury-profiles-real-gateway.test.ts \
-            src/main/mercury/mercury-messages-relay.test.ts \
-            src/main/mercury/mercury-profile-service.test.ts \
             src/main/mercury/mercury-migration-coordinator.test.ts \
             src/main/mercury/mercury-rollout-approval.test.ts
 

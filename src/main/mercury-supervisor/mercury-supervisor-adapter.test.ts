@@ -227,6 +227,33 @@ describe('Mercury supervisor launch boundary', () => {
     }
   })
 
+  it('reports active connection model rather than legacy stored model on open and resume', async () => {
+    const h = harness({
+      bound: { 'avatar-chat': { slot: BOT, title: 'Avatar', tools: 'propose' } }
+    })
+    vi.mocked(h.profiles.record).mockReturnValue({
+      ...RECORD,
+      model: 'claude-sonnet-5-5',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests active connection override before cross-slice MercuryProfileRecord union join.
+      active: {
+        provider: 'openai',
+        model: 'gpt-5',
+        protocol: 'chat',
+        billing: { kind: 'token' }
+      }
+    } as never)
+    const base = input('avatar-chat')
+    const acquired = await h.adapter.acquire({ ...base, fence: 2, events: timelineSink() })
+    const opened = await h.adapter.open({
+      sessionId: 'avatar-chat',
+      fence: 2,
+      acquisitionGeneration: acquired.acquisitionGeneration,
+      signal: new AbortController().signal
+    })
+    expect(opened.reportedOptions).toEqual({ model: 'gpt-5' })
+    await h.adapter.closeSession('avatar-chat')
+  })
+
   it('refuses a launch on another host before touching any profile or owner', async () => {
     const h = harness({
       bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' } }

@@ -9,9 +9,10 @@ import type { BotSoul } from '../bots/bot-soul'
 import type { BotStore } from '../bots/bot-store'
 import type { AvatarMercuryPort } from '../avatar/avatar-runtime-ports'
 import { mercuryReleaseInstalled } from '../mercury/mercury-managed-runtime'
-import type {
-  MercuryMigrationSupervisors,
-  MercurySupervisorSwitch
+import {
+  MercurySupervisorBusyError,
+  type MercuryMigrationSupervisors,
+  type MercurySupervisorSwitch
 } from '../mercury/mercury-migration-coordinator'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { getMercuryProfiles, installMercuryProfiles } from '../mercury/mercury-profiles-host'
@@ -28,6 +29,7 @@ export const AVATAR_MERCURY_TITLE = 'Avatar'
 type SupervisorBinding = {
   avatar: {
     switchEngineWhenIdle(write: () => void, stopRunning: boolean): Promise<boolean>
+    switchMercuryConnection(shareHistory: boolean, write: () => Promise<void>): Promise<boolean>
     currentSessionId(): string | null
     /** The session it runs now or one it is bringing up, never one it replaced. */
     isLiveSession(sessionId: string): boolean
@@ -261,4 +263,23 @@ export async function switchSupervisorEngine(
     throw new Error('Mercury profiles are not available on this host.')
   }
   await migration.switchOne(slot, engine)
+}
+
+/**
+ * Switches the Avatar's Mercury connection once it has no turn running or waiting. Calls `write`
+ * exactly once only when safe; if `write` rejects, the prior session stays resumable. With
+ * `shareHistory`, keeps the conversation for native resume; otherwise starts fresh while leaving
+ * the old chat readable. Unsent queued messages stay durably held for explicit review.
+ */
+export async function switchAvatarMercuryConnection(
+  shareHistory: boolean,
+  write: () => Promise<void>
+): Promise<void> {
+  if (!binding.avatar) {
+    await write()
+    return
+  }
+  if (!(await binding.avatar.switchMercuryConnection(shareHistory, write))) {
+    throw new MercurySupervisorBusyError(AVATAR_MERCURY_TITLE)
+  }
 }
