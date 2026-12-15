@@ -490,6 +490,13 @@
       "runId": 49444910104,
       "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
       "artifacts": ["workstreams-release"]
+    },
+    {
+      "id": "chat-release-boundary",
+      "sourceSha": "02ba5307236248ed928f918c37c632b6d5ba4e03",
+      "runId": 49676259828,
+      "specs": ["tests/e2e/chat-release.spec.ts"],
+      "artifacts": ["e2e-build-out"]
     }
   ]
 }
