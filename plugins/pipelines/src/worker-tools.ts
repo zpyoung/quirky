@@ -156,7 +156,7 @@ export async function dispatchPipelineTools(
           value: library.create(projectKey, {
             id: input.id,
             name: input.name,
-            starter: input.starter,
+            starter: input.starter ?? 'blank',
             actor: context.invocation?.subject ?? 'tool'
           })
         }
