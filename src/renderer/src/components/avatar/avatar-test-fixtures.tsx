@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { vi } from 'vitest'
 import type { InboxItem } from '../../../../shared/avatar/avatar-types'
-import { ChatTurnEnvContext, type ChatTurnEnv } from '../chat/turn/chat-turn-env'
+import { ChatTurnEnvContext, type ChatTurnEnv } from '../native-chat/chat-turn-env-context'
 import type { AvatarFeed } from './blocks/avatar-block-feed'
 import { AvatarChatContext } from './blocks/avatar-chat-context'
 

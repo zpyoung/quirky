@@ -5,6 +5,12 @@ import { useAppStore } from '@/store'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { mirrorWebRuntimeTabMove } from '@/components/tab-bar/web-runtime-tab-move-mirror'
 import { dropTabThroughLayoutOwner } from '@/components/tab-group/tab-group-layout-owner-commands'
+import {
+  finishOpeningFork,
+  readOpeningFork,
+  startOpeningFork,
+  subscribeToOpeningForks
+} from '@/components/native-chat/chat-opening-forks'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import {
@@ -62,16 +68,6 @@ export type ChatForkActions = {
     report?: (message: string) => void,
     draft?: string
   ) => Promise<boolean>
-}
-
-// An opening fork belongs to the source chat, even if its view is released and mounted again.
-const openingForks = new Map<string, { draft: string | undefined }>()
-const forkListeners = new Set<() => void>()
-function subscribeToOpeningForks(listener: () => void): () => void {
-  forkListeners.add(listener)
-  return () => {
-    forkListeners.delete(listener)
-  }
 }
 
 function placeSideChat(worktreeId: string, sourceTabId: string, forkTabId: string): void {
@@ -144,7 +140,7 @@ export function useChatFork({
         ? translate('components.chat.fork.notReady', 'Fork is not ready yet.')
         : null
   const key = `${structuredAgentSessionHostKey(target)}:${sessionId}`
-  const opening = useSyncExternalStore(subscribeToOpeningForks, () => openingForks.get(key))
+  const opening = useSyncExternalStore(subscribeToOpeningForks, () => readOpeningFork(key))
   const run = useCallback(
     async (
       input: AgentSessionCompletedFork,
@@ -155,7 +151,7 @@ export function useChatFork({
         report(unavailable ?? forkFailureWords('failed'))
         return false
       }
-      if (openingForks.has(key)) {
+      if (readOpeningFork(key)) {
         report(translate('components.chat.fork.opening', 'Forking this chat…'))
         return false
       }
@@ -178,8 +174,7 @@ export function useChatFork({
             }
           })
         : undefined
-      openingForks.set(key, { draft })
-      forkListeners.forEach((listener) => listener())
+      startOpeningFork(key, draft)
       try {
         const result = await forkStructuredAgentSession(
           target,
@@ -233,8 +228,7 @@ export function useChatFork({
         return true
       } finally {
         stopWatching?.()
-        openingForks.delete(key)
-        forkListeners.forEach((listener) => listener())
+        finishOpeningFork(key)
       }
     },
     [

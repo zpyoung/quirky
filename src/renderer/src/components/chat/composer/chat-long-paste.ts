@@ -11,15 +11,19 @@ import {
 } from '../../native-chat/native-chat-composer-draft-store'
 import { nativeChatPendingAttachmentSnapshot } from '../../native-chat/native-chat-pending-attachment-cache'
 import { measureUtf8ByteLength } from '../../../../../shared/utf8-byte-limits'
+import {
+  finishChatPasteSaving,
+  isChatPasteSaving,
+  markChatPasteSaving
+} from '../../native-chat/chat-long-paste-saving'
 import type { NativeChatAttachmentOwner } from '../../native-chat/native-chat-attachment-upload'
 import type { ComposerEditorHandle } from './editor/types'
 import { saveGeneratedChatAttachment } from './chat-generated-attachment'
 
 const PENDING_PASTE = /@quirky-paste-[a-f0-9-]{36}\/Pasted-text…/g
-const saving = new Set<string>()
 
 export function lostChatPaste(text: string): boolean {
-  return Array.from(text.matchAll(PENDING_PASTE)).some(([token]) => !saving.has(token))
+  return Array.from(text.matchAll(PENDING_PASTE)).some(([token]) => !isChatPasteSaving(token))
 }
 
 export function takeLongChatPaste(args: {
@@ -67,7 +71,7 @@ export function takeLongChatPaste(args: {
     return true
   }
   const token = `@quirky-paste-${createUuidV4()}/Pasted-text…`
-  saving.add(token)
+  markChatPasteSaving(token)
   const prefix = from > 0 && !/\s/.test(before.charAt(from - 1)) ? ' ' : ''
   editor.insertPill({ kind: 'file', path: token.slice(1) }, { from, to })
   if (prefix) {
@@ -112,7 +116,7 @@ export function takeLongChatPaste(args: {
       }
     )
     .finally(() => {
-      saving.delete(token)
+      finishChatPasteSaving(token)
       args.drop(chip)
     })
   return true
