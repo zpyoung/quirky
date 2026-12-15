@@ -148,6 +148,17 @@ describe('verifyChatReleaseEnvelope', () => {
     })
   })
 
+  it('reports an envelope pushed over the cap by its manifest as too-large', () => {
+    const { publicKey, privateKey } = newKeys()
+    const manifest = manifestFor({ sourceCommit: 'x'.repeat(32 * 1024 * 1024) })
+    expect(verifyChatReleaseEnvelope(envelopeFor(manifest, privateKey), [publicKey])).toMatchObject(
+      {
+        ok: false,
+        reason: 'too-large'
+      }
+    )
+  })
+
   it('refuses file names the store keeps for its own records', () => {
     const { publicKey, privateKey } = newKeys()
     const manifest = manifestFor({

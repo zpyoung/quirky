@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   chatReleaseIdFor,
@@ -11,6 +11,8 @@ import type { VerifiedChatRelease } from './chat-release-verify'
 
 const RELEASE_ID_PATTERN = /^[0-9a-f]{64}$/
 const TEMP_DIR_PREFIX = '.tmp-'
+// younger temp directories may belong to an install that is still writing
+const TEMP_DIR_MIN_AGE_MS = 10 * 60 * 1000
 const MANIFEST_FILE = 'manifest.json'
 const SIGNATURE_FILE = 'signature'
 
@@ -101,7 +103,7 @@ export async function installVerifiedRelease(
   return ref
 }
 
-/** Removes every stored release not in `keep`, plus leftover temp directories from interrupted installs. */
+/** Removes every stored release not in `keep`, plus temp directories left by installs interrupted over 10 minutes ago. */
 export async function pruneReleases(root: string, keep: ReadonlySet<string>): Promise<void> {
   let names: string[]
   try {
@@ -112,6 +114,20 @@ export async function pruneReleases(root: string, keep: ReadonlySet<string>): Pr
   await Promise.all(
     names
       .filter((name) => !keep.has(name))
-      .map((name) => rm(join(releasesDir(root), name), { recursive: true, force: true }))
+      .map(async (name) => {
+        const path = join(releasesDir(root), name)
+        if (name.startsWith(TEMP_DIR_PREFIX) && (await isRecentlyModified(path))) {
+          return
+        }
+        await rm(path, { recursive: true, force: true })
+      })
   )
+}
+
+async function isRecentlyModified(path: string): Promise<boolean> {
+  try {
+    return Date.now() - (await stat(path)).mtimeMs < TEMP_DIR_MIN_AGE_MS
+  } catch {
+    return false
+  }
 }

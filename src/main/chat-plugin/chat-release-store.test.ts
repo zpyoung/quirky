@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -138,11 +138,21 @@ describe('chat release store', () => {
       root,
       verifiedRelease('1.1.0', 'export const a = 1')
     )
-    await mkdir(join(root, 'releases', '.tmp-stale'), { recursive: true })
+    const stale = join(root, 'releases', '.tmp-stale')
+    await mkdir(stale, { recursive: true })
+    const old = new Date(Date.now() - 11 * 60 * 1000)
+    await utimes(stale, old, old)
     await pruneReleases(root, new Set([kept.releaseId]))
     expect(await readdir(join(root, 'releases'))).toEqual([kept.releaseId])
     expect(await readStoredRelease(root, dropped.releaseId)).toBeNull()
     expect(await readStoredRelease(root, kept.releaseId)).not.toBeNull()
+  })
+
+  it('keeps a recent temp directory that a concurrent install may still be writing', async () => {
+    const live = join(root, 'releases', '.tmp-live')
+    await mkdir(live, { recursive: true })
+    await pruneReleases(root, new Set())
+    expect(await readdir(join(root, 'releases'))).toEqual(['.tmp-live'])
   })
 
   it('prunes nothing when the store does not exist yet', async () => {
