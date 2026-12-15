@@ -512,10 +512,11 @@ test.describe('chat releases', () => {
           worktreeId
         )
       const tabsBefore = await countTabs()
-      await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-      const newChat = page.getByTitle('Start a new chat', { exact: true })
-      await expect(newChat).toBeVisible({ timeout: 15_000 })
-      await newChat.click({ force: true })
+      await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
+      await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+      const picker = page.locator('[data-agent-launch-picker]')
+      await picker.getByRole('button', { name: 'Chat', exact: true }).click()
+      await picker.getByRole('button', { name: 'Done', exact: true }).click()
 
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible({ timeout: 15_000 })

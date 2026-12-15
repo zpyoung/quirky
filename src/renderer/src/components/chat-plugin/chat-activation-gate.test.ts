@@ -92,6 +92,32 @@ describe('chatSlotsSettled', () => {
     expect(chatSlotsSettled()).toEqual({ settled: true })
   })
 
+  it('is settled for a known chat that has never run a turn', () => {
+    const feed = installFeed('local')
+    feed.statuses.set('s1', null)
+    cleanups.push(mount('s1'))
+
+    expect(chatSlotsSettled()).toEqual({ settled: true })
+  })
+
+  it('is not settled for a never-run chat whose host observation is unverifiable', () => {
+    const feed = installFeed('local')
+    feed.statuses.set('s1', null)
+    feed.unverifiable.add('s1')
+    cleanups.push(mount('s1'))
+
+    expect(chatSlotsSettled()).toEqual({ settled: false, waitingOn: ['s1'] })
+  })
+
+  it('is not settled for a never-run chat while a local send has not been answered', () => {
+    const feed = installFeed('local')
+    feed.statuses.set('s1', null)
+    cleanups.push(mount('s1'))
+    cleanups.push(holdStructuredAgentSessionSends('s1'))
+
+    expect(chatSlotsSettled()).toEqual({ settled: false, waitingOn: ['s1'] })
+  })
+
   it.each(['working', 'attention'] as const)('is not settled while status is %s', (status) => {
     const feed = installFeed('local')
     feed.statuses.set('s1', status)
