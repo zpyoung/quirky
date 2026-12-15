@@ -476,6 +476,13 @@
         "tests/e2e/paired-issues.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipelines-packaged-delivery",
+      "sourceSha": "cdf2dbc11e9b33c0f79fcf34fdb3fe7817ab8c3c",
+      "runId": 49398075892,
+      "specs": ["tests/e2e/packaged-pipelines.spec.ts"],
+      "artifacts": ["pipelines-release"]
     }
   ]
 }

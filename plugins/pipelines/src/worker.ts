@@ -331,16 +331,21 @@ export default definePlugin({
       }
       const catalog = await context.projects.catalog()
       const allowed = new Set(caller.projectKeys)
-      return {
-        projects: [
-          ...catalog.projects
-            .filter((p) => allowed.has(`project:${p.id}`))
-            .map((p) => ({ key: `project:${p.id}`, label: p.displayName, kind: 'project' })),
-          ...catalog.folders
-            .filter((f) => allowed.has(`folder:${f.id}`))
-            .map((f) => ({ key: `folder:${f.id}`, label: f.name, kind: 'folder' }))
-        ]
+      const entries = [
+        ...catalog.projects
+          .filter((p) => allowed.has(`project:${p.id}`))
+          .map((p) => ({ key: `project:${p.id}`, label: p.displayName, kind: 'project' })),
+        ...catalog.folders
+          .filter((f) => allowed.has(`folder:${f.id}`))
+          .map((f) => ({ key: `folder:${f.id}`, label: f.name, kind: 'folder' }))
+      ]
+      const listed = new Set(entries.map((entry) => entry.key))
+      for (const key of catalog.approved) {
+        if (allowed.has(key) && !listed.has(key)) {
+          entries.push({ key, label: key, kind: key.startsWith('folder:') ? 'folder' : 'project' })
+        }
       }
+      return { projects: entries }
     })
     registry.command('panel.read', handlePanelRead)
     registry.command('panel.action', handlePanelAction)

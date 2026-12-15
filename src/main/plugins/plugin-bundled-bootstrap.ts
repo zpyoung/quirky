@@ -117,6 +117,11 @@ export async function bootstrapBundledPlugins(options: {
   const result: PluginBundledBootstrapResult = { installed: [], unchanged: [], errors: [] }
   for (const entry of index.plugins) {
     const locked = lock.plugins[entry.pluginKey]
+    if (locked && locked.source.kind !== 'bundled') {
+      // Preserve explicit non-bundled installs (e.g. pinned Git upgrades) across restarts.
+      result.unchanged.push(entry.pluginKey)
+      continue
+    }
     if (
       locked?.source.kind === 'bundled' &&
       locked.source.bundleId === entry.pluginKey &&

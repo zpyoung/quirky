@@ -11,6 +11,8 @@ on:
       - 'tests/e2e/packaged-plugin-swap.spec.ts'
       - 'tests/e2e/packaged-issues.spec.ts'
       - 'tests/e2e/helpers/issues-pilot.ts'
+      - 'tests/e2e/packaged-pipelines.spec.ts'
+      - 'tests/e2e/helpers/pipelines-pilot.ts'
   workflow_dispatch:
 
 permissions:
@@ -48,13 +50,14 @@ jobs:
       - name: Check native sampling and window listener lifetime
         env:
           QUIRKY_TRACKER_REPORT: ${{ runner.temp }}/tracker-release.json
+          QUIRKY_PIPELINES_REPORT: ${{ runner.temp }}/pipelines-release.json
           QUIRKY_SWAP_REPORT: ${{ runner.temp }}/plugin-swaps.json
           SKIP_BUILD: '1'
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/quirky-packaged-startup/mac-arm64/Quirky.app/Contents/MacOS/Quirky
         run: |
           test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
-          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-pilots.spec.ts tests/e2e/packaged-issues.spec.ts tests/e2e/packaged-plugin-swap.spec.ts --workers=1
+          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-pilots.spec.ts tests/e2e/packaged-issues.spec.ts tests/e2e/packaged-pipelines.spec.ts tests/e2e/packaged-plugin-swap.spec.ts --workers=1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -62,6 +65,15 @@ jobs:
           path: |
             ${{ runner.temp }}/tracker-release.json
             test-results/**/appearance-screenshots/issues-*.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pipelines-release
+          path: |
+            ${{ runner.temp }}/pipelines-release.json
+            test-results/**/appearance-screenshots/pipelines-*.png
           if-no-files-found: ignore
           retention-days: 14
       - uses: actions/upload-artifact@v7

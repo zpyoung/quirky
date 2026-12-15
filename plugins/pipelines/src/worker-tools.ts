@@ -21,6 +21,19 @@ export const PIPELINE_TOOL_DEFINITIONS = [
     inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
   },
   {
+    name: 'definitions_create',
+    description: 'Create a pipeline definition from a starter template.',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
+        name: { type: 'string' },
+        starter: { type: 'string', enum: ['feature', 'bug-fix', 'blank'] }
+      }
+    }
+  },
+  {
     name: 'runs_list',
     description: 'List pipeline runs and cost summaries.',
     inputSchema: {
@@ -130,6 +143,24 @@ export async function dispatchPipelineTools(
         return { ok: true, value: library.get(projectKey, z.string().parse(args.id)) }
       case 'definitions_revisions':
         return { ok: true, value: library.listRevisions(projectKey, z.string().parse(args.id)) }
+      case 'definitions_create': {
+        const input = z
+          .object({
+            id: z.string().min(1),
+            name: z.string().optional(),
+            starter: z.enum(['feature', 'bug-fix', 'blank']).optional()
+          })
+          .parse(args)
+        return {
+          ok: true,
+          value: library.create(projectKey, {
+            id: input.id,
+            name: input.name,
+            starter: input.starter ?? 'blank',
+            actor: context.invocation?.subject ?? 'tool'
+          })
+        }
+      }
       case 'runs_list':
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.listRuns(projectKey, runsListParams.parse(args)) }
