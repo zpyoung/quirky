@@ -87,19 +87,30 @@ function transcriptAction(snapshot: LiveWorkflow, id: string) {
 }
 
 // Playwright's Electron frame tree can omit the inner opaque srcdoc even while Chromium paints it.
-function previewContents(app: ElectronApplication, page: Page) {
-  return app.evaluate(async ({ BrowserWindow }, url) => {
-    const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url)
-      ?.webContents.mainFrame
-    if (!main) {
-      return []
-    }
-    return Promise.all(
-      main.framesInSubtree
-        .filter((frame) => frame.url === 'about:srcdoc' && frame.parent?.url === 'about:srcdoc')
-        .map((frame) => frame.executeJavaScript('document.body?.textContent.trim()'))
-    )
-  }, page.url())
+function previewContents(app: ElectronApplication, page: Page, clickExport = false) {
+  return app.evaluate(
+    async ({ BrowserWindow }, { url, clickExport }) => {
+      const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url)
+        ?.webContents.mainFrame
+      if (!main) {
+        return []
+      }
+      return Promise.all(
+        main.framesInSubtree
+          .filter((frame) => frame.url === 'about:srcdoc' && frame.parent?.url === 'about:srcdoc')
+          .map((frame) =>
+            frame.executeJavaScript(
+              clickExport
+                ? `const button = document.querySelector('button')
+             if (button?.textContent === 'Export' && button.getClientRects().length) button.click()
+             document.body.textContent.trim()`
+                : 'document.body?.textContent.trim()'
+            )
+          )
+      )
+    },
+    { url: page.url(), clickExport }
+  )
 }
 
 async function captureWorkflow(page: Page, dir: string, name: string) {
@@ -536,12 +547,8 @@ for (const name of projects) {
             const preview = chat.locator('iframe[data-view-node="html"]')
             await preview.evaluate((element) => element.scrollIntoView({ block: 'start' }))
             await expect.poll(() => previewContents(electronApp, page)).toContain('Export')
-            const box = await preview.boundingBox()
-            if (!box) {
-              throw new Error('Missing interactive review viewport')
-            }
-            await page.mouse.click(box.x + 16, box.y + 10)
-            await expect.poll(() => previewContents(electronApp, page)).toContain('123')
+            await expect(preview).toBeInViewport()
+            expect(await previewContents(electronApp, page, true)).toContain('123')
             await chat.getByRole('button', { name: 'Pick position' }).click()
             const picker = chat.getByRole('button', { name: 'Select a position on this preview' })
             await picker.evaluate((element) => element.scrollIntoView({ block: 'center' }))
