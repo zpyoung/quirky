@@ -340,7 +340,13 @@ export function present(state: State, input: ChatInput): ChatView {
     rail.push({
       id: 'controls',
       title: input.provider === 'codex' ? 'Read-only requested · changes monitored' : 'Read-only',
-      actions: [{ id: 'pause', label: 'Pause' }]
+      actions: [
+        {
+          id: 'pause',
+          label: 'Pause',
+          style: input.actionStyles?.includes('warning') ? 'warning' : undefined
+        }
+      ]
     })
   }
   return {

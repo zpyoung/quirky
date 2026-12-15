@@ -341,7 +341,7 @@ function CardBlock({ model, block: b }: { model: Model; block: Block }) {
             a.confirm && confirm === a.id ? (
               <View key={a.id}>
                 <WorkflowButton
-                  primary
+                  variant="primary"
                   disabled={busy}
                   label={
                     a.confirm === 'launch'
@@ -360,7 +360,7 @@ function CardBlock({ model, block: b }: { model: Model; block: Block }) {
                 key={a.id}
                 label={a.label}
                 disabled={busy}
-                primary={a.style === 'primary'}
+                variant={a.style}
                 onPress={() => (a.confirm ? ask(a.id) : act(a.id))}
               />
             )

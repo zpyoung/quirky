@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { MobileMarkdown } from '../../components/MobileMarkdown'
 import { TEXT_INPUT_FONT_SIZE } from '../../platform/text-input-font-size'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { colors, paletteForScheme, radii, spacing, typography } from '../../theme/mobile-theme'
+import type { ChatActionStyle } from '../../../../src/shared/plugins/chat-workflow'
 import { themedStyleSheet } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatVisualFrame } from '../MobileNativeChatVisualFrame'
@@ -148,19 +149,23 @@ export function WorkflowButton({
   label,
   onPress,
   disabled,
-  primary = false
+  variant
 }: {
   label: string
   onPress: () => void
   disabled: boolean
-  primary?: boolean
+  variant?: ChatActionStyle
 }): React.JSX.Element {
   useMobileColorScheme()
   return (
     <Pressable
       style={[
         styles.button,
-        primary ? styles.buttonPrimary : styles.buttonQuiet,
+        variant === 'warning'
+          ? styles.buttonWarning
+          : variant === 'primary'
+            ? styles.buttonPrimary
+            : styles.buttonQuiet,
         disabled && styles.buttonDisabled
       ]}
       onPress={onPress}
@@ -168,7 +173,15 @@ export function WorkflowButton({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Text style={[styles.buttonText, primary && styles.buttonTextPrimary]}>{label}</Text>
+      <Text
+        style={[
+          styles.buttonText,
+          variant === 'primary' && styles.buttonTextPrimary,
+          variant === 'warning' && styles.buttonTextWarning
+        ]}
+      >
+        {label}
+      </Text>
     </Pressable>
   )
 }
@@ -266,6 +279,8 @@ const styles = themedStyleSheet(() => ({
     alignItems: 'center'
   },
   buttonPrimary: { backgroundColor: colors.textPrimary },
+  buttonWarning: { backgroundColor: paletteForScheme('dark').statusAmber },
+  buttonTextWarning: { color: paletteForScheme('dark').bgBase },
   buttonQuiet: {
     backgroundColor: colors.bgRaised,
     borderWidth: 1,

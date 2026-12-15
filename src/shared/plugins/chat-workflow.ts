@@ -88,10 +88,12 @@ export const chatField = z
     required: z.boolean().optional()
   })
   .refine((f) => (f.kind === 'text') === !f.choices)
+export const chatActionStyle = z.enum(['primary', 'secondary', 'danger', 'warning'])
+export type ChatActionStyle = z.infer<typeof chatActionStyle>
 const action = z.strictObject({
   id,
   label,
-  style: z.enum(['primary', 'secondary', 'danger']).optional(),
+  style: chatActionStyle.optional(),
   submit: z.boolean().optional(),
   confirm: z.enum(['authorize', 'launch']).optional()
 })

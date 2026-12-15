@@ -3,6 +3,7 @@ import { createStructuredAgentSessionId } from '../../../shared/structured-agent
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  chatActionStyle,
   chatEvent,
   validateChatAction,
   type ChatEvent,
@@ -311,6 +312,7 @@ export class ChatEngine {
         provider: context.provider,
         workspace: context.workspace,
         skills: context.skills.filter((skill) => route.workflow.skills?.includes(skill)),
+        actionStyles: chatActionStyle.options,
         instructions: previous?.instructions
       })
       validateEffects(previous, next, event, action?.confirm)

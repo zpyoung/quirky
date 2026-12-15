@@ -165,6 +165,8 @@
   --color-status-warning-background: var(--status-warning-background);
   --color-status-warning-foreground: var(--status-warning-foreground);
   --color-status-warning-border: var(--status-warning-border);
+  --color-warning-action: var(--warning-action);
+  --color-warning-action-foreground: var(--warning-action-foreground);
   --color-status-info: var(--status-info);
   --color-status-info-background: var(--status-info-background);
   --color-status-info-border: var(--status-info-border);
@@ -476,6 +478,8 @@
   --status-success-foreground: #167747;
   --status-success-border: color-mix(in srgb, var(--status-success) 25%, transparent);
   --status-warning: #a56e08;
+  --warning-action: #e5b454;
+  --warning-action-foreground: #0c0d0f;
   --jira-priority-high: var(--destructive);
   --jira-priority-medium: var(--status-warning);
   --jira-priority-low: var(--callout-note);
@@ -516,6 +520,8 @@
   --status-success-foreground: var(--status-success);
   --status-success-border: color-mix(in srgb, var(--status-success) 25%, transparent);
   --status-warning: #e5b454;
+  --warning-action: var(--status-warning);
+  --warning-action-foreground: #0c0d0f;
   --jira-priority-high: var(--destructive);
   --jira-priority-medium: var(--status-warning);
   --jira-priority-low: var(--callout-note);

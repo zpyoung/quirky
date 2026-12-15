@@ -14,6 +14,7 @@ export type ChatField = {
     preview?: string
   }[]
 }
+export type ChatActionStyle = 'primary' | 'secondary' | 'danger' | 'warning'
 export type ChatBlock = {
   id: string
   title?: string
@@ -24,7 +25,7 @@ export type ChatBlock = {
   actions?: {
     id: string
     label: string
-    style?: 'primary' | 'secondary' | 'danger'
+    style?: ChatActionStyle
     submit?: boolean
     confirm?: 'authorize' | 'launch'
   }[]
@@ -65,6 +66,7 @@ export type ChatInput = Readonly<{
   provider: string
   workspace: 'folder' | 'git'
   skills: string[]
+  actionStyles?: readonly ChatActionStyle[]
   instructions?: { version: string; text: string }
 }>
 export type ChatTransition = {
