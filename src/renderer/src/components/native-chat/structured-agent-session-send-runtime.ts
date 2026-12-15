@@ -13,12 +13,16 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import { agentSessionWriteNoticeText } from './agent-session-write-notice-text'
 import { nativeChatRewindReasonCopy } from './native-chat-rewind-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
-import { probeSendAnswersProof } from './structured-agent-session-send-attempt'
+import {
+  probeSendAnswersProof,
+  sendAnswersProofState
+} from './structured-agent-session-send-attempt'
 import {
   holdSendsWhileUnconfirmed,
   recordUnconfirmedSend,
   releaseUnconfirmedSendHold,
   settleUnconfirmedSend,
+  structuredAgentSessionBodyFingerprint,
   structuredAgentSessionBodyText,
   unconfirmedSendFor
 } from './structured-agent-session-unconfirmed-sends'
@@ -98,20 +102,24 @@ function returnToComposer(entry: StructuredAgentSessionPendingSend): boolean {
 }
 
 /**
- * Asks the host whether it answers a resent id from its record. Without that, a message whose
- * outcome is unknown can't be resent safely, so the chat's sends wait for the record to settle.
+ * Keeps the chat's sends out until the host is known to answer a resent id from its record. Without
+ * that, a message whose outcome is unknown can't be resent safely, so they wait for the record to
+ * settle; a host not yet heard from is asked meanwhile, and releases them only when it answers yes.
  */
 export async function holdSendsUnlessHostAnswersProof(
   sessionId: string,
   target: RuntimeClientTarget
 ): Promise<void> {
-  const state = await probeSendAnswersProof(target)
-  if (!unconfirmedSendFor(sessionId)) {
+  const known = sendAnswersProofState(target)
+  if (known === 'supported') {
     return
   }
-  if (state === 'unsupported') {
-    holdSendsWhileUnconfirmed(sessionId)
-  } else if (state === 'supported') {
+  holdSendsWhileUnconfirmed(sessionId)
+  if (known === 'unsupported') {
+    return
+  }
+  const state = await probeSendAnswersProof(target)
+  if (state === 'supported' && unconfirmedSendFor(sessionId)) {
     releaseUnconfirmedSendHold(sessionId)
   }
 }
@@ -122,6 +130,7 @@ function keepUnconfirmedSend(entry: StructuredAgentSessionPendingSend): void {
     sessionId: entry.sessionId,
     clientMessageId: entry.clientMessageId,
     text: structuredAgentSessionBodyText(entry.body),
+    bodyFingerprint: structuredAgentSessionBodyFingerprint(entry.body),
     at: new Date().toISOString()
   })
   if (target) {

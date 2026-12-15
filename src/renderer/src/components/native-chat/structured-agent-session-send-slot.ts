@@ -13,7 +13,8 @@ import type {
 } from './structured-agent-session-send-runtime'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
-  structuredAgentSessionBodyText,
+  isUnconfirmedSendOf,
+  noteCheckingUnconfirmedSend,
   unconfirmedSendFor
 } from './structured-agent-session-unconfirmed-sends'
 import {
@@ -77,12 +78,13 @@ export function takeStructuredAgentSessionSendSlot(
   }
   const attachments = input.attachments ?? []
   const body = structuredAgentSessionSendBody(input.text, attachments, input.skills)
-  // Only the same message may reuse the id: another text under it is a conflict at the host.
   const unconfirmed = options.resendUnconfirmed ? unconfirmedSendFor(input.sessionId) : null
-  const resent =
-    unconfirmed && unconfirmed.text === structuredAgentSessionBodyText(body)
-      ? unconfirmed.clientMessageId
-      : undefined
+  // Another message under the recorded id is a conflict at the host, so it waits for the record.
+  if (unconfirmed && !replay && !isUnconfirmedSendOf(unconfirmed, body)) {
+    noteCheckingUnconfirmedSend(input.sessionId)
+    return null
+  }
+  const resent = unconfirmed?.clientMessageId
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId:
       replay?.clientMessageId ??
