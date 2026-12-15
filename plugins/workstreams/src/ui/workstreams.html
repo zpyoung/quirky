@@ -1,0 +1,16 @@
+<!-- quirky:inline workstreams.css -->
+<main class="quirky-panel ws-shell" aria-label="Workstreams">
+  <header class="ws-header">
+    <strong id="ws-title">Workstreams</strong>
+    <select id="ws-project" aria-label="Project or folder"></select>
+    <div class="ws-tabs" role="tablist" aria-label="Workstream views">
+      <button type="button" role="tab" data-tab="active" aria-selected="true">Active</button>
+      <button type="button" role="tab" data-tab="decisions" aria-selected="false">Decisions</button>
+      <button type="button" role="tab" data-tab="archive" aria-selected="false">Archive</button>
+    </div>
+    <button type="button" id="ws-refresh">Refresh</button>
+  </header>
+  <p id="ws-status" class="ws-status" role="status" aria-live="polite">Loading…</p>
+  <section id="ws-root" class="ws-root" aria-label="Workstreams content"></section>
+</main>
+<!-- quirky:inline workstreams.js -->
