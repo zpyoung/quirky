@@ -1,4 +1,5 @@
 import type { AppThemeBackgroundApi } from '../shared/app-theme-background'
+import type { ChatReleaseApi } from '../shared/chat-plugin/chat-release-status'
 import type { AskRegistryEvent } from '../shared/fork-ask-question-tool/ask-question-schema'
 import type { ClaudeSuppressionVerdict } from '../shared/fork-ask-question-tool/claude-suppression-verdict'
 import type { HeimdallApi } from '../shared/fork-heimdall/api'
@@ -133,6 +134,7 @@ export type PreloadApi = {
   jira: JiraApi
   settings: SettingsApi
   appThemeBackground?: AppThemeBackgroundApi
+  chatRelease?: ChatReleaseApi
   agentAwake: AgentAwakeApi
   localhostWorktreeLabels: LocalhostWorktreeLabelsApi
   keybindings: KeybindingsApi

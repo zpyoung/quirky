@@ -1,4 +1,4 @@
-import { app, session } from 'electron'
+import { app, net, session } from 'electron'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { applyBackgroundActivationPolicy } from '../window/foreground-activation-policy'
 import { applyElectronProxySettings } from '../network/proxy-settings'
@@ -37,6 +37,11 @@ import { installJiraImageProtocolHandler } from '../jira/attachment-image-protoc
 import { registerDocPreviewGrantHandlers } from '../ipc/doc-preview-grant-ipc'
 import { registerLocalArtifactsHandlers } from '../ipc/local-artifacts'
 import { registerAppThemeBackgroundHandlers } from '../ipc/app-theme-background'
+import { registerChatReleaseHandlers } from '../ipc/chat-release'
+import { installChatReleaseProtocolHandler } from '../chat-plugin/chat-release-protocol'
+import { startChatReleaseService } from '../chat-plugin/chat-release-service'
+import { chatReleaseRoot } from '../chat-plugin/chat-release-store'
+import { recordCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-store'
 import {
   initializeBrowserSessionsForApp,
   restoreBrowserSessionCookiesForLaunch
@@ -203,10 +208,20 @@ export async function initializeReadyFoundation(): Promise<void> {
   installMediaPreviewProtocolHandler()
   installJiraImageProtocolHandler()
   installDocPreviewProtocolHandler()
+  const chatReleaseDir = chatReleaseRoot(canonicalUserDataPath)
+  const chatRelease = startChatReleaseService({
+    root: chatReleaseDir,
+    isPackaged: app.isPackaged,
+    env: process.env,
+    fetchRemote: (url, init) => net.fetch(url, init),
+    recordBreadcrumb: recordCrashBreadcrumb
+  })
+  installChatReleaseProtocolHandler(chatReleaseDir)
   registerDocPreviewGrantHandlers()
   if (!state.isServeMode) {
     registerLocalArtifactsHandlers(profile.profileDirectory)
     registerAppThemeBackgroundHandlers(profile.profileDirectory)
+    registerChatReleaseHandlers(chatRelease)
   }
   // Why: browser sessions serve desktop webviews and runtime profile commands, so init at app startup rather than via a renderer IPC path.
   initializeBrowserSessionsForApp({
