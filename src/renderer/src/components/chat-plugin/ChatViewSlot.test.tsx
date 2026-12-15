@@ -153,6 +153,22 @@ describe('ChatViewSlot', () => {
     expect(container.querySelector('[data-testid="view"]')).not.toBeNull()
   })
 
+  it('restores the bundled view after an installed release was active', async () => {
+    const loaded = await load({ withBridge: true })
+    loaded.registry.setActiveChatView(viewModule('installed'), RELEASE)
+    render(loaded)
+    expect(container.querySelector('[data-testid="view"]')?.getAttribute('data-label')).toBe(
+      'installed'
+    )
+
+    act(() => loaded.registry.setBundledChatView())
+
+    expect(container.querySelector('[data-testid="view"]')?.getAttribute('data-label')).toBe(
+      'bundled'
+    )
+    expect(slotRoot().dataset.chatViewRelease).toBe('bundled')
+  })
+
   it('renders the disabled state, without the view, when Chat is turned off', async () => {
     mocks.settings = { chatPluginEnabled: false }
     render(await load({ withBridge: false }))

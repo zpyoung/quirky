@@ -28,6 +28,7 @@ import {
   failTrial,
   loadChatReleaseState,
   offerCandidate,
+  rejectCandidate,
   rollBackToBundled,
   saveChatReleaseState
 } from './chat-release-state'
@@ -369,7 +370,7 @@ export class ChatReleaseService {
     return trialId ? this.applyFailure(trialId, reason) : false
   }
 
-  /** `failTrial` when the id is the open trial, else `failActive` when it is active, else nothing. */
+  /** `failTrial` for the open trial, else `failActive` for the active release, else `rejectCandidate` for the candidate. */
   private async applyFailure(
     releaseId: string,
     reason: ChatReleaseFailureReason,
@@ -378,27 +379,26 @@ export class ChatReleaseService {
     if (this.recoveryMode) {
       return false
     }
-    const { trial, active } = this.state
-    let next = this.state
-    let failing: ChatReleaseRef | null = null
-    const failedTrial = trial?.release.releaseId === releaseId
-    if (trial && failedTrial) {
-      failing = trial.release
-      next = failTrial(this.state, releaseId, reason)
-    } else if (active?.releaseId === releaseId) {
-      failing = active
-      next = failActive(this.state, releaseId, reason)
-    }
-    if (next === this.state || !failing) {
+    const { trial, active, candidate } = this.state
+    const transitions = [
+      ['trial-failed', trial?.release, failTrial],
+      ['active-failed', active, failActive],
+      ['candidate-rejected', candidate, rejectCandidate]
+    ] as const
+    const match = transitions.find(([, ref]) => ref?.releaseId === releaseId)
+    const failing = match?.[1]
+    const next = match?.[2](this.state, releaseId, reason)
+    if (!match || !failing || !next || next === this.state) {
       return false
     }
+    const event = match[0]
     await this.commit(next)
     const extra = {
       reason,
       ...(detail ? { detail: detail.slice(0, MAX_DETAIL_CHARS) } : {})
     }
-    this.log(failedTrial ? 'trial-failed' : 'active-failed', failing, extra)
-    if (failedTrial) {
+    this.log(event, failing, extra)
+    if (event === 'trial-failed') {
       this.deps.recordBreadcrumb?.('chat_release_trial_failed', {
         releaseId: failing.releaseId,
         version: failing.version,

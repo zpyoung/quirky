@@ -336,7 +336,7 @@ CONTRACT (pure transitions in `chat-release-state.ts`; each returns a new state 
 - A transition whose precondition fails returns the state unchanged. The service turns that into an error for the caller.
 - **Effective release.** `trial.release` while a trial is open, otherwise `active`. `null` means bundled. This is the release every slot renders.
 - **Rollback target.** `previous` if it is set and not in `failed`; otherwise `'bundled'` when `active` or an open trial is set; otherwise `null`.
-- **Which failure applies.** `reportFailure(id, ...)` applies `failTrial` when `id` is the open trial's release, otherwise `failActive` when `id` is `active`, and otherwise returns status unchanged.
+- **Which failure applies.** `reportFailure(id, ...)` applies `failTrial` when `id` is the open trial's release, otherwise `failActive` when `id` is `active`, otherwise rejects the candidate when `id` is `candidate`, and otherwise returns status unchanged.
 - Unreadable or invalid `state.json` loads as the empty state (bundled, nothing failed). The bad file is renamed to `state.json.corrupt-<timestamp>`.
 - With `QUIRKY_PLUGIN_RECOVERY=1`, the service reports `effective: null` (bundled) without changing the state file.
 

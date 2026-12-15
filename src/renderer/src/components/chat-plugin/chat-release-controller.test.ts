@@ -22,9 +22,9 @@ const mocks = vi.hoisted(() => ({
   setActiveChatView: vi.fn(),
   setAvatarChatViewOverride: vi.fn(),
   resolveChatViewLoading: vi.fn(),
+  setBundledChatView: vi.fn(),
   noteChatViewRollback: vi.fn(),
-  dismissChatViewRollbackNotice: vi.fn(),
-  bundledModule: { contract: 1 as const, ChatView: () => null }
+  dismissChatViewRollbackNotice: vi.fn()
 }))
 
 vi.mock('./chat-activation-gate', () => ({
@@ -45,12 +45,11 @@ vi.mock('./chat-view-registry', () => ({
   readChatReleaseApi: () => mocks.api,
   setActiveChatView: mocks.setActiveChatView,
   setAvatarChatViewOverride: mocks.setAvatarChatViewOverride,
+  setBundledChatView: mocks.setBundledChatView,
   resolveChatViewLoading: mocks.resolveChatViewLoading,
   noteChatViewRollback: mocks.noteChatViewRollback,
   dismissChatViewRollbackNotice: mocks.dismissChatViewRollbackNotice
 }))
-
-vi.mock('../chat/chat-view-entry', () => ({ chatViewModule: mocks.bundledModule }))
 
 const V1: ChatReleaseRef = { releaseId: 'rel-1', version: '1.1.0' }
 const V2: ChatReleaseRef = { releaseId: 'rel-2', version: '1.2.0' }
@@ -99,7 +98,15 @@ function installApi(initial: ChatReleaseStatus): FakeApi {
     getStatus: vi.fn(async () => initial),
     checkForUpdate: vi.fn(async () => initial),
     installFromFile: vi.fn(async () => initial),
-    beginTrial: vi.fn(async () => initial),
+    beginTrial: vi.fn(async (releaseId: string) =>
+      initial.candidate?.releaseId === releaseId
+        ? {
+            ...initial,
+            effective: initial.candidate,
+            trial: { releaseId, version: initial.candidate.version }
+          }
+        : initial
+    ),
     confirmTrial: vi.fn(async () => initial),
     reportFailure: vi.fn(async () => status()),
     rollBack: vi.fn(async () => initial),
@@ -318,15 +325,14 @@ describe('candidate', () => {
     expect(mocks.setActiveChatView).not.toHaveBeenCalled()
   })
 
-  it('records a failed candidate through a trial when main still lists it as a candidate', async () => {
+  it('records a failed candidate with one report and no trial', async () => {
     mocks.loadChatRelease.mockResolvedValue({ ok: false, reason: 'load-error', detail: 'boom' })
     const api = installApi(status({ candidate: loadable(V1) }))
-    api.reportFailure.mockResolvedValue(status({ candidate: loadable(V1) }))
     start()
     await flush()
 
-    expect(api.beginTrial).toHaveBeenCalledExactlyOnceWith('rel-1')
-    expect(api.reportFailure).toHaveBeenCalledTimes(2)
+    expect(api.reportFailure).toHaveBeenCalledExactlyOnceWith('rel-1', 'load-error', 'boom')
+    expect(api.beginTrial).not.toHaveBeenCalled()
     expect(mocks.setActiveChatView).not.toHaveBeenCalled()
   })
 
@@ -342,18 +348,18 @@ describe('candidate', () => {
 })
 
 describe('render failure', () => {
-  async function startOnTrial(): Promise<{ api: FakeApi; fallback: ChatViewModule }> {
+  async function startOnTrial(): Promise<FakeApi> {
     const module = viewModule()
     loadSucceeds(module)
     const api = installApi(status({ candidate: loadable(V2) }))
     start()
     await flush()
     expect(mocks.setActiveChatView).toHaveBeenCalledWith(module, V2)
-    return { api, fallback: mocks.bundledModule }
+    return api
   }
 
   it('restores the bundled view, notes the rollback, unloads styles and skips the confirm', async () => {
-    const { api, fallback } = await startOnTrial()
+    const api = await startOnTrial()
     mocks.setActiveChatView.mockClear()
 
     api.emit(
@@ -364,7 +370,8 @@ describe('render failure', () => {
     )
     await flush()
 
-    expect(mocks.setActiveChatView).toHaveBeenCalledExactlyOnceWith(fallback, 'bundled')
+    expect(mocks.setBundledChatView).toHaveBeenCalledOnce()
+    expect(mocks.setActiveChatView).not.toHaveBeenCalled()
     expect(mocks.noteChatViewRollback).toHaveBeenCalledExactlyOnceWith(V2, 'bundled')
     expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledWith('rel-2')
 
@@ -373,7 +380,7 @@ describe('render failure', () => {
   })
 
   it('restores an installed fallback release when main names one', async () => {
-    const { api } = await startOnTrial()
+    const api = await startOnTrial()
     const fallback = viewModule()
     mocks.loadChatRelease.mockResolvedValue({ ok: true, module: fallback })
     mocks.setActiveChatView.mockClear()
@@ -391,7 +398,7 @@ describe('render failure', () => {
   })
 
   it('restores without waiting for the chats to settle', async () => {
-    const { api } = await startOnTrial()
+    const api = await startOnTrial()
     mocks.settled = false
     mocks.setActiveChatView.mockClear()
 
@@ -403,7 +410,7 @@ describe('render failure', () => {
     )
     await flush()
 
-    expect(mocks.setActiveChatView).toHaveBeenCalledOnce()
+    expect(mocks.setBundledChatView).toHaveBeenCalledOnce()
   })
 })
 
@@ -428,7 +435,8 @@ describe('rollback', () => {
     settle()
     await flush()
 
-    expect(mocks.setActiveChatView).toHaveBeenCalledExactlyOnceWith(mocks.bundledModule, 'bundled')
+    expect(mocks.setBundledChatView).toHaveBeenCalledOnce()
+    expect(mocks.setActiveChatView).not.toHaveBeenCalled()
     expect(api.beginTrial).not.toHaveBeenCalled()
   })
 
