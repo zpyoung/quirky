@@ -10,6 +10,13 @@ import type { ChatView } from '../../../../../shared/plugins/chat-workflow'
 import '../panels/panels.css'
 
 type Block = ChatView['blocks'][number]
+const actionVariants = {
+  primary: 'default',
+  secondary: 'outline',
+  danger: 'destructive',
+  warning: 'warning'
+} as const
+
 function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
   const { artifact, update } = useRequiredWorkflowEnv()
   const [pointing, toggle] = useState(false)
@@ -184,13 +191,7 @@ function Controls({ block: b }: { block: Block }) {
               <Button
                 key={a.id}
                 size="sm"
-                variant={
-                  a.style === 'primary'
-                    ? 'default'
-                    : a.style === 'danger'
-                      ? 'destructive'
-                      : 'outline'
-                }
+                variant={actionVariants[a.style ?? 'secondary']}
                 onClick={() => (a.confirm ? set(a.id) : act(a.id))}
               >
                 {a.label}
