@@ -1,0 +1,117 @@
+name: Mercury profiles on a real owner
+
+# Runs isolated Avatar and Bot profiles against a real owner: the profile service, the Messages
+# relay and a loopback Anthropic stand-in. The owner is the combined unsigned build with all nine
+# refusals, which meters every call through the relay, so the metered cases must pass on it too.
+# The real-owner harness fetches it and checks it by digest. It is a protocol test input
+# only: no secret or live provider is used, nothing is signed, and the product never installs or
+# launches it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'src/main/mercury/**'
+      - 'src/main/mercury-supervisor/**'
+      - 'src/shared/mercury-profiles.ts'
+      - 'src/shared/mercury-connections.ts'
+      - 'src/main/runtime/rpc/methods/mercury-profiles.ts'
+      - 'src/shared/mercury-migration.ts'
+      - 'src/shared/mercury-runtime.ts'
+      - 'src/main/startup/main-process-quit.ts'
+      - 'src/main/quirkyd/quirkyd-entry.ts'
+      - 'tests/tools/mercury-real-owner/**'
+      - '.github/workflows/mercury-profiles.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mercury-profiles-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  real-owner:
+    name: isolated profiles against the combined metering gateway
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    # a rebuild from source, once the fork no longer retains the artifact, takes most of this
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+
+      - name: Exercise Avatar connections independently of the installed gateway version
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/shared/mercury-connections.test.ts \
+            src/main/mercury/mercury-accounts \
+            src/main/mercury/mercury-catalog.test.ts \
+            src/main/mercury/mercury-oauth.test.ts \
+            src/main/mercury/mercury-upstream.test.ts \
+            src/main/mercury/mercury-messages- \
+            src/main/mercury/mercury-wires.test.ts \
+            src/main/mercury/mercury-profile-service.test.ts \
+            src/main/mercury/mercury-profile-spending.test.ts \
+            src/main/mercury/mercury-spend- \
+            src/main/mercury/mercury-runtime-manager.test.ts \
+            src/main/mercury/mercury-runtime-capabilities.test.ts \
+            src/main/runtime/rpc/methods/mercury-profiles.test.ts \
+            src/main/avatar/avatar-engine-plan.test.ts \
+            src/main/avatar/avatar-runtime.test.ts \
+            src/main/avatar/avatar-session-relaunch.test.ts \
+            src/main/mercury-supervisor/mercury-supervisor-adapter.test.ts \
+            src/main/mercury-supervisor/mercury-supervisor-connection-switch.test.ts
+
+      - name: Fetch the pinned qualified gateway and check its digests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: combined-unsigned-gateway.json
+        run: |
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$PIN"
+          echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
+          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/mercury-profiles"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/mercury-profiles/digests.json"
+
+      - name: Run the Mercury profile suites on Node
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/mercury-profiles/results.json" \
+            src/main/mercury/mercury-profiles-real-gateway.test.ts \
+            src/main/mercury/mercury-migration-coordinator.test.ts \
+            src/main/mercury/mercury-rollout-approval.test.ts
+
+      - name: Require every real-owner case to have run and passed
+        if: always()
+        run: |
+          node -e '
+            const report = require(process.argv[1])
+            const file = report.testResults.find((entry) => entry.name.endsWith("mercury-profiles-real-gateway.test.ts"))
+            const cases = file ? file.assertionResults : []
+            for (const test of cases) console.log(`${test.status}: ${test.title}`)
+            const passed = cases.filter((test) => test.status === "passed").length
+            console.log(`real-owner cases passed: ${passed}/${cases.length}`)
+            if (cases.length === 0 || passed !== cases.length) process.exit(1)
+          ' "$RUNNER_TEMP/mercury-profiles/results.json"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-profiles-evidence-combined
+          path: ${{ runner.temp }}/mercury-profiles
+          retention-days: 90
+          if-no-files-found: warn
