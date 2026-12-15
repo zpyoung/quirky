@@ -5,7 +5,10 @@ import type {
   ChatReleaseStatus
 } from '../../../../shared/chat-plugin/chat-release-status'
 import { chatSlotsSettled, subscribeChatSlotsSettled } from './chat-activation-gate'
+import { listMountedChatSlots, subscribeMountedChatSlots } from './chat-mounted-slots'
 import {
+  abandonChatReleaseLoad,
+  applyChatReleaseStyles,
   loadChatRelease,
   unloadChatReleaseStyles,
   type ChatReleaseLoadResult
@@ -23,6 +26,8 @@ import {
 
 export const CHAT_RELEASE_LOAD_TIMEOUT_MS = 5_000
 export const CHAT_RELEASE_CONFIRM_DELAY_MS = 10_000
+// main fails a trial that is still open after 60 seconds
+export const CHAT_RELEASE_CONFIRM_FALLBACK_MS = 50_000
 
 const MAX_STARTUP_FALLBACK_HOPS = 4
 
@@ -46,6 +51,7 @@ function refOf(entry: ChatReleaseLoadable): ChatReleaseRef {
 function loadWithinTimeout(entry: ChatReleaseLoadable): Promise<ChatReleaseLoadResult> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
+      abandonChatReleaseLoad(entry.releaseId)
       resolve({
         ok: false,
         reason: 'load-error',
@@ -81,6 +87,9 @@ class ChatReleaseController {
   private busy = false
   private restoring = false
   private confirmTimer: ReturnType<typeof setTimeout> | null = null
+  private confirmFallbackTimer: ReturnType<typeof setTimeout> | null = null
+  private stopWatchingSlots: (() => void) | null = null
+  private avatarShown: string | null = null
   private avatarKey: string | null = null
   private avatarRun = 0
   private unsubscribeChanged: (() => void) | null = null
@@ -163,21 +172,39 @@ class ChatReleaseController {
     if (loaded.ok) {
       this.modules.set(entry.releaseId, loaded.module)
     } else {
-      unloadChatReleaseStyles(entry.releaseId)
+      this.unloadIfUnused(entry.releaseId)
     }
     return loaded
   }
 
+  /** Drops a release's stylesheets and cached module once neither the shared view nor Avatar shows it. */
+  private unloadIfUnused(releaseId: string): void {
+    if (releaseKey(this.shown) === releaseId || this.avatarShown === releaseId) {
+      return
+    }
+    this.modules.delete(releaseId)
+    unloadChatReleaseStyles(releaseId)
+  }
+
   private show(module: ChatViewModule, release: ChatReleaseRef): void {
+    const previous = releaseKey(this.shown)
+    applyChatReleaseStyles(release.releaseId)
     this.shown = release
     this.abandonedSwaps.clear()
     setActiveChatView(module, release)
+    if (previous !== null && previous !== 'bundled' && previous !== release.releaseId) {
+      this.unloadIfUnused(previous)
+    }
   }
 
   private showBundled(): void {
+    const previous = releaseKey(this.shown)
     this.shown = 'bundled'
     this.abandonedSwaps.clear()
     setBundledChatView()
+    if (previous !== null && previous !== 'bundled') {
+      this.unloadIfUnused(previous)
+    }
   }
 
   /** The one place that decides what, if anything, to do about the latest status. */
@@ -264,7 +291,7 @@ class ChatReleaseController {
       }
       noteChatViewRollback(failed, restored ?? 'bundled')
       this.modules.delete(failed.releaseId)
-      unloadChatReleaseStyles(failed.releaseId)
+      this.unloadIfUnused(failed.releaseId)
     } catch (error) {
       console.warn('[chat-release] restoring the previous chat failed', error)
     } finally {
@@ -288,6 +315,9 @@ class ChatReleaseController {
     }
     const stillWanted = (): boolean => this.latest !== null && effectiveKey(this.latest) === key
     if (!(await this.waitUntilSettled(stillWanted))) {
+      if (entry) {
+        this.unloadIfUnused(entry.releaseId)
+      }
       return
     }
     if (!entry || !module) {
@@ -312,6 +342,7 @@ class ChatReleaseController {
       this.latest.trial === null &&
       effectiveKey(this.latest) === releaseKey(this.shown)
     if (!(await this.waitUntilSettled(stillWanted))) {
+      this.unloadIfUnused(entry.releaseId)
       return
     }
     const trialStatus = await this.api.beginTrial(entry.releaseId)
@@ -344,19 +375,38 @@ class ChatReleaseController {
     })
   }
 
+  /**
+   * Confirms once a mounted slot has had the release for the quiet period, so a view that fails on
+   * its first render fails the trial. Without any slot the confirm still goes out before main's
+   * own trial timeout would fail a release nothing could have rendered.
+   */
   private armConfirm(releaseId: string): void {
     this.clearConfirm()
-    this.confirmTimer = setTimeout(() => {
-      this.confirmTimer = null
+    const confirmNow = (): void => {
+      this.clearConfirm()
       void this.confirm(releaseId)
-    }, CHAT_RELEASE_CONFIRM_DELAY_MS)
+    }
+    this.confirmFallbackTimer = setTimeout(confirmNow, CHAT_RELEASE_CONFIRM_FALLBACK_MS)
+    const startQuietPeriod = (): void => {
+      if (this.confirmTimer || listMountedChatSlots().length === 0) {
+        return
+      }
+      this.confirmTimer = setTimeout(confirmNow, CHAT_RELEASE_CONFIRM_DELAY_MS)
+    }
+    this.stopWatchingSlots = subscribeMountedChatSlots(startQuietPeriod)
+    startQuietPeriod()
   }
 
   private clearConfirm(): void {
-    if (this.confirmTimer) {
-      clearTimeout(this.confirmTimer)
-      this.confirmTimer = null
+    for (const timer of [this.confirmTimer, this.confirmFallbackTimer]) {
+      if (timer) {
+        clearTimeout(timer)
+      }
     }
+    this.confirmTimer = null
+    this.confirmFallbackTimer = null
+    this.stopWatchingSlots?.()
+    this.stopWatchingSlots = null
   }
 
   private async confirm(releaseId: string): Promise<void> {
@@ -383,14 +433,53 @@ class ChatReleaseController {
     this.avatarKey = key
     const run = (this.avatarRun += 1)
     if (!wanted) {
-      setAvatarChatViewOverride(null)
+      this.clearAvatarOverride()
       return
     }
-    void this.load(wanted).then((loaded) => {
-      if (loaded.ok && !this.disposed && run === this.avatarRun) {
-        setAvatarChatViewOverride({ module: loaded.module, release: refOf(wanted) })
-      }
-    })
+    void this.load(wanted).then((loaded) => this.settleAvatarLoad(wanted, run, loaded))
+  }
+
+  private settleAvatarLoad(
+    wanted: ChatReleaseLoadable,
+    run: number,
+    loaded: ChatReleaseLoadResult
+  ): void {
+    if (this.disposed || run !== this.avatarRun) {
+      return
+    }
+    if (!loaded.ok) {
+      this.clearAvatarOverride()
+      void this.reportAvatarFailure(wanted.releaseId, loaded)
+      return
+    }
+    const previous = this.avatarShown
+    applyChatReleaseStyles(wanted.releaseId)
+    this.avatarShown = wanted.releaseId
+    setAvatarChatViewOverride({ module: loaded.module, release: refOf(wanted) })
+    if (previous !== null && previous !== wanted.releaseId) {
+      this.unloadIfUnused(previous)
+    }
+  }
+
+  private async reportAvatarFailure(
+    releaseId: string,
+    failure: Extract<ChatReleaseLoadResult, { ok: false }>
+  ): Promise<void> {
+    try {
+      await this.api.reportFailure(releaseId, failure.reason, failure.detail)
+    } catch (error) {
+      console.warn('[chat-release] reporting the avatar override failure failed', error)
+    }
+  }
+
+  /** Returns Avatar to the shared view and frees the override's stylesheets. */
+  private clearAvatarOverride(): void {
+    const previous = this.avatarShown
+    this.avatarShown = null
+    setAvatarChatViewOverride(null)
+    if (previous !== null) {
+      this.unloadIfUnused(previous)
+    }
   }
 }
 
