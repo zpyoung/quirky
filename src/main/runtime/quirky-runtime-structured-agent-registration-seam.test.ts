@@ -80,10 +80,13 @@ describe('the structured agent registration list', () => {
     Object.assign(runtime, {
       resolveRuntimeFileTarget: vi.fn(async () => ({ worktree: { path: '/worktree' } }))
     })
-    const platform = process.platform
+    const { platform, arch } = process
     try {
       Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+      Object.defineProperty(process, 'arch', { configurable: true, value: 'arm64' })
       expect(adapter.supportsLocation(LOCAL)).toBe(true)
+      Object.defineProperty(process, 'arch', { configurable: true, value: 'x64' })
+      expect(adapter.supportsLocation(LOCAL)).toBe(false)
       Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
       expect(
         await runtime.getStructuredAgentSessionCreateSupport('id:workspace-1', 'antigravity')
@@ -92,6 +95,7 @@ describe('the structured agent registration list', () => {
       expect(installHost).not.toHaveBeenCalled()
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+      Object.defineProperty(process, 'arch', { configurable: true, value: arch })
     }
   })
 

@@ -64,7 +64,7 @@ describe('ensureSharedNativeBuild', () => {
         moduleName: 'node-pty',
         packageDir: makePackage(),
         platform: otherPlatform,
-        arch: 'x64',
+        arch: 'arm64',
         checkBuildDir: () => null,
         log: () => {}
       })

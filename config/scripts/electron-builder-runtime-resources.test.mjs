@@ -359,7 +359,9 @@ describe('packaged runtime resources', () => {
       await expect(
         electronBuilderConfig.afterPack({
           appOutDir: root,
-          electronPlatformName: 'win32'
+          electronPlatformName: 'win32',
+          arch: 'x64',
+          packager: { appInfo: { productFilename: 'Quirky' } }
         })
       ).rejects.toThrow(/Missing packaged resources directory/)
     } finally {
