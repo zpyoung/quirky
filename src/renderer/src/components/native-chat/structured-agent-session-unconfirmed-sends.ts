@@ -118,16 +118,43 @@ export function structuredAgentSessionBodyText(body: AgentJournalMessageItem): s
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-/** What the host compares under a send's id: the whole message, not only its text. */
-export function structuredAgentSessionBodyFingerprint(body: AgentJournalMessageItem): string {
-  return JSON.stringify(body)
+/** The send fields beside the message that the host also compares under a send's id. */
+export type UnconfirmedSendControl = {
+  delivery?: 'queue-if-active'
+  queuedAgent?: string
+  options?: Readonly<Record<string, string>>
+  usageLimitContinuationOfTurnItemId?: string
+}
+
+/** What the host compares under a send's id: the whole message and the control fields, not only its text. */
+export function structuredAgentSessionBodyFingerprint(
+  body: AgentJournalMessageItem,
+  control: UnconfirmedSendControl = {}
+): string {
+  const fields = {
+    ...(control.delivery ? { delivery: control.delivery } : {}),
+    ...(control.queuedAgent ? { queuedAgent: control.queuedAgent } : {}),
+    ...(control.options ? { options: control.options } : {}),
+    ...(control.usageLimitContinuationOfTurnItemId
+      ? { usageLimitContinuationOfTurnItemId: control.usageLimitContinuationOfTurnItemId }
+      : {})
+  }
+  // A send with no control fields keeps the body-only form, so records written before these
+  // fields were fingerprinted still match their identical resend.
+  return Object.keys(fields).length === 0
+    ? JSON.stringify(body)
+    : JSON.stringify({ body, ...fields })
 }
 
 /** Whether a send of this body is the very message the record holds, so its id may be reused. */
-export function isUnconfirmedSendOf(send: UnconfirmedSend, body: AgentJournalMessageItem): boolean {
+export function isUnconfirmedSendOf(
+  send: UnconfirmedSend,
+  body: AgentJournalMessageItem,
+  control: UnconfirmedSendControl = {}
+): boolean {
   return send.bodyFingerprint === undefined
     ? send.text === structuredAgentSessionBodyText(body)
-    : send.bodyFingerprint === structuredAgentSessionBodyFingerprint(body)
+    : send.bodyFingerprint === structuredAgentSessionBodyFingerprint(body, control)
 }
 
 /** Keeps the send durable, replacing any earlier record of the chat. */

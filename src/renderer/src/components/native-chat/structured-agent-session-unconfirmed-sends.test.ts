@@ -349,6 +349,50 @@ describe('structured agent session unconfirmed sends', () => {
       expect(withImage?.clientMessageId).not.toBe(lostId)
     })
 
+    it('sends the same text with other delivery or agent options at once under a fresh id', async () => {
+      mocks.supports.mockResolvedValue(false)
+      await sendAndLose('hello')
+      const lostId = unconfirmedSendFor(SESSION)?.clientMessageId
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      const queued = sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target: environment,
+        text: 'hello',
+        delivery: 'queue-if-active',
+        options: { model: 'fast' }
+      })
+      await flush()
+      expect(queued).not.toBeNull()
+      expect(queued?.clientMessageId).not.toBe(lostId)
+      expect(unconfirmedSendFor(SESSION)?.clientMessageId).toBe(lostId)
+    })
+
+    it('still reuses the recorded id for the identical message sent with the same options', async () => {
+      const control = { delivery: 'queue-if-active', options: { model: 'fast' } } as const
+      mocks.call.mockRejectedValueOnce(new Error('connection closed'))
+      const lost = sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target: environment,
+        text: 'hello',
+        ...control
+      })
+      expect(await lost?.outcome).toBe('unconfirmed')
+      await flush()
+      const lostId = unconfirmedSendFor(SESSION)?.clientMessageId
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target: environment,
+        text: 'hello',
+        ...control
+      })
+      await flush()
+      expect(sendCalls()[1]?.[2]).toMatchObject({
+        retryUnknown: true,
+        envelope: { clientOperationId: lostId }
+      })
+    })
+
     it('still resends the identical message under the recorded id after a different one went', async () => {
       await sendAndLose('hello')
       const lostId = unconfirmedSendFor(SESSION)?.clientMessageId

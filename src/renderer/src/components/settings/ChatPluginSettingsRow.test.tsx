@@ -174,10 +174,10 @@ describe('ChatPluginSettingsRow', () => {
     expect(container.textContent).not.toContain('Check for updates')
   })
 
-  it('shows the update and the waiting copy for a candidate', async () => {
+  it('shows the waiting copy for a candidate without a fake update action', async () => {
     registry.api = makeApi(status({ candidate: release('r2', '1.2.0') })).api
     await renderRow()
-    expect(button('Update to 1.2.0')).toBeDefined()
+    expect(container.textContent).not.toContain('Update to 1.2.0')
     expect(container.textContent).toContain(
       'Chat 1.2.0 installs when running turns and open questions settle.'
     )
