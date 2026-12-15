@@ -54,8 +54,7 @@ function selectNodeSlotRuntime(host: RemoteHostPlatform): string {
   )}`
   const nodeExecutable = quotePosixShell(`/${QUIRKYD_NODE_RUNTIME_POSIX_EXECUTABLE}`)
   return (
-    requireNativeMacSlot(host, QUIRKYD_SERVER_TARGET_FILENAME) +
-    `quirkyd_node_sha=$(cat ${nodeMarker}) || exit 78; ` +
+    `${requireNativeMacSlot(host, QUIRKYD_SERVER_TARGET_FILENAME)}quirkyd_node_sha=$(cat ${nodeMarker}) || exit 78; ` +
     // Why validate: the digest becomes a path segment, so only a bare sha256 may reach it.
     // The leading `(` keeps the pattern parseable when stop embeds this in `$(...)`.
     'case "$quirkyd_node_sha" in ("" | *[!0-9a-f]*) exit 78;; esac; ' +
@@ -79,8 +78,7 @@ export function selectQuirkydSlotRuntimeCommand(
   const target = `"$quirkyd_slot"/${quotePosixShell(QUIRKYD_BUILD_TARGET_FILENAME)}`
   return (
     `{ ${assignQuirkydSlot(directory)}if [ -e ${nodeMarker} ]; then ${selectNodeSlotRuntime(host)}` +
-    `elif [ -e ${target} ] || [ -e ${runtime} ]; then ` +
-    requireNativeMacSlot(host, QUIRKYD_BUILD_TARGET_FILENAME) +
+    `elif [ -e ${target} ] || [ -e ${runtime} ]; then ${requireNativeMacSlot(host, QUIRKYD_BUILD_TARGET_FILENAME)}` +
     `[ -x ${runtime} ] || exit 78; quirkyd_runtime=${runtime}; ` +
     `else quirkyd_runtime=${quotePosixShell(legacyNodePath)}; fi; }`
   )
