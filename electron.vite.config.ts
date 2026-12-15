@@ -6,6 +6,7 @@ import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createBootstrapFatalExitBanner } from './config/build-plugins/bootstrap-fatal-exit-banner'
+import { chatHostModulesPlugin } from './config/build-plugins/chat-host-modules'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
@@ -56,6 +57,17 @@ function createDarkBuildMarkerPlugin(): Plugin {
 // Why: official skill installs pin to the commit the build came from, so they match the
 // bundled skills on every channel. Main runs the installer; the renderer prints the command.
 const QUIRKY_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
+
+// Exported so the Chat release build compiles chat with the same defines and aliases as the app.
+export const rendererDefine = {
+  QUIRKY_BUILD_COMMIT: QUIRKY_BUILD_COMMIT_LITERAL,
+  ...DARK_BUILD_DEFINES
+}
+export const rendererAlias = {
+  ...markdownParserAliases,
+  '@renderer': resolve('src/renderer/src'),
+  '@': resolve('src/renderer/src')
+}
 
 function createStartupDiagnosticsBanner(chunkName: string): string {
   return `
@@ -269,20 +281,14 @@ export const electronViteConfig: UserConfig = {
   renderer: {
     // Shared node_modules installs must not share dependency optimization state across worktrees.
     cacheDir: resolve('.cache/vite/renderer'),
-    define: {
-      QUIRKY_BUILD_COMMIT: QUIRKY_BUILD_COMMIT_LITERAL,
-      ...DARK_BUILD_DEFINES
-    },
+    define: rendererDefine,
     resolve: {
-      alias: {
-        ...markdownParserAliases,
-        '@renderer': resolve('src/renderer/src'),
-        '@': resolve('src/renderer/src')
-      }
+      alias: rendererAlias
     },
     plugins: [
       react(rendererReactOptions()),
       tailwindcss(),
+      chatHostModulesPlugin(),
       createPdfjsViewerAssetsPlugin(),
       createViteCacheRetentionPlugin()
     ],

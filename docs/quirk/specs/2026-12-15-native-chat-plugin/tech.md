@@ -185,7 +185,7 @@ export const chatHostLazyModules: Readonly<Record<string, () => Promise<Readonly
 - Local host modules (ids starting `src/`) are exposed as full namespaces through `import * as`, so a later release can use other exports of a module the bundled chat already imports.
 - npm packages expose only the names `scanChatHostImports` found, so tree-shaking keeps working. `react`, `react/jsx-runtime` and `react-dom` are always full namespaces.
 - `dynamic` targets go into `chatHostLazyModules` as `() => import(...)`.
-- `CP/chat-host-module-registry.ts` exports `installChatHostModuleRegistry(): ChatHostModuleRegistry`. It sets `globalThis.__quirkyChatHost` once. `src/renderer/src/main.tsx` calls it before the first render.
+- `CP/chat-host-module-registry.ts` exports `installChatHostModuleRegistry(): ChatHostModuleRegistry`. It sets `globalThis.__quirkyChatHost` once. `CP/chat-release-loader.ts` imports the registry module dynamically and installs it before the first installed-release load. Nothing imports it statically, because the registry pulls every chat host module and would otherwise join the renderer boot graph (`config/scripts/renderer-boot-graph.mjs`). Production builds with no release key never load it.
 
 ### Release build
 
