@@ -1,4 +1,3 @@
-import { toast } from 'sonner'
 import {
   canDispatchWorkspaceTabCommand,
   dispatchWorkspaceTabCommand,
@@ -20,7 +19,8 @@ import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../../../shared/workspace-scope'
 import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
-import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
+import { launchChatInNewTab, type LaunchChatInNewTabArgs } from '@/lib/launch-chat-in-new-tab'
+import { reportChatLaunchRefusal } from '../components/chat-plugin/chat-unavailable-dialog-store'
 import { isChatProviderAgent } from '../../../shared/chat-provider'
 import { canLaunchAgentInNewTab } from '@/lib/launch-agent-in-new-tab-check'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
@@ -273,14 +273,15 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
           check: () => true,
           run: () => {
             const { groupId, focusIntent } = captureAgentTabLaunchContext(worktreeId)
-            const launch = launchChatInNewTab({
+            const request: LaunchChatInNewTabArgs = {
               worktreeId,
               groupId,
               focusIntent,
               launchSource: 'shortcut'
-            }).then((outcome) => {
+            }
+            const launch = launchChatInNewTab(request).then((outcome) => {
               if (outcome.kind === 'refused') {
-                toast.error(chatLaunchRefusalText(outcome.reason))
+                reportChatLaunchRefusal(outcome, request)
                 return undefined
               }
               return outcome.tabId ?? undefined

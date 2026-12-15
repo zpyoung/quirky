@@ -2,7 +2,8 @@ import { useWorkflowCatalog } from '../chat/workflows/use-workflow'
 import React, { useCallback } from 'react'
 import { toast } from 'sonner'
 import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
-import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
+import { launchChatInNewTab, type LaunchChatInNewTabArgs } from '@/lib/launch-chat-in-new-tab'
+import { reportChatLaunchRefusal } from '../chat-plugin/chat-unavailable-dialog-store'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
 import { newAgentPromptOutcome } from '@/lib/new-agent-prompt-outcome'
@@ -18,7 +19,7 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { newWorkflowMenuRows, type NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 import { structuredAgentSessionTargetForHost } from '@/runtime/structured-agent-session-owner'
-import { markWorkflowPending } from '../chat/workflows/workflow-pending-launches'
+import { markWorkflowPending } from '../native-chat/chat-workflow-pending-launches'
 import { useNewTabAgentMenuRows, type NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
 import { rowLabel } from './tab-agent-row-presentation'
@@ -135,7 +136,7 @@ export function useTabAgentMenuLaunch({
         return
       }
       if (row.kind === 'chat') {
-        void launchChatInNewTab({
+        const request: LaunchChatInNewTabArgs = {
           worktreeId,
           groupId,
           focusIntent: captureNativeChatComposerFocusIntent(),
@@ -148,9 +149,10 @@ export function useTabAgentMenuLaunch({
           ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
           // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
           ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
-        }).then((outcome) => {
+        }
+        void launchChatInNewTab(request).then((outcome) => {
           if (outcome.kind === 'refused') {
-            toast.error(chatLaunchRefusalText(outcome.reason))
+            reportChatLaunchRefusal(outcome, request)
             return
           }
           handleLaunched(outcome.launch, rowLabel(row), row.workflowCommand)

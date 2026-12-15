@@ -1,0 +1,248 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { ChatUnavailableDialog } from './ChatUnavailableDialog'
+import {
+  closeChatUnavailableDialog,
+  getChatUnavailableDialogState,
+  reportChatLaunchRefusal
+} from './chat-unavailable-dialog-store'
+
+const mocks = vi.hoisted(() => ({
+  launchChat: vi.fn(),
+  launchAgent: vi.fn(),
+  resolveDefaultAgent: vi.fn(),
+  openSettings: vi.fn(),
+  toastError: vi.fn()
+}))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab: mocks.launchChat,
+  chatLaunchRefusalText: (reason: string) => `refused: ${reason}`
+}))
+vi.mock('@/lib/launch-agent-in-new-tab', () => ({ launchAgentInNewTab: mocks.launchAgent }))
+vi.mock('@/lib/agent-tab-shortcuts', () => ({
+  resolveDefaultAgentForWorktreeNewTab: mocks.resolveDefaultAgent
+}))
+vi.mock('./open-chat-plugin-settings', () => ({ openChatPluginSettings: mocks.openSettings }))
+
+const updateSettings = vi.fn(async (updates: { chatPluginEnabled?: boolean }) => {
+  useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
+})
+
+function setChatEnabled(enabled: boolean): void {
+  useAppStore.setState({
+    settings: { ...useAppStore.getState().settings!, chatPluginEnabled: enabled },
+    updateSettings
+  })
+}
+
+describe('ChatUnavailableDialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.launchAgent.mockReturnValue({ surface: { kind: 'local-terminal' } })
+    mocks.resolveDefaultAgent.mockResolvedValue('claude')
+    useAppStore.setState({ settings: { ...useAppStore.getState().settings! } })
+    setChatEnabled(false)
+  })
+
+  afterEach(() => {
+    act(() => closeChatUnavailableDialog())
+    cleanup()
+  })
+
+  it('opens for a disabled Chat and starts nothing by itself', () => {
+    render(<ChatUnavailableDialog />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'chat-disabled' },
+        {
+          worktreeId: 'wt-1'
+        }
+      )
+    )
+
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(
+      screen.getByText('Chat is disabled. Enable it, or start a separate terminal session.')
+    ).toBeTruthy()
+    expect(mocks.launchChat).not.toHaveBeenCalled()
+    expect(mocks.launchAgent).not.toHaveBeenCalled()
+  })
+
+  it('shows the incompatible-host state without an Enable Chat action', () => {
+    render(<ChatUnavailableDialog />)
+
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'runtime-capability' },
+        {
+          worktreeId: 'wt-1'
+        }
+      )
+    )
+
+    expect(screen.getByText(/This host can’t open Chat\./)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Enable Chat' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Start in terminal' })).toBeTruthy()
+  })
+
+  it('keeps the toast for every other refusal and opens no dialog', () => {
+    render(<ChatUnavailableDialog />)
+
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'remote-execution-host' },
+        {
+          worktreeId: 'wt-1'
+        }
+      )
+    )
+
+    expect(mocks.toastError).toHaveBeenCalledWith('refused: remote-execution-host')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(getChatUnavailableDialogState()).toBeNull()
+  })
+
+  it('Enable Chat turns Chat on, then reruns the original request', async () => {
+    mocks.launchChat.mockResolvedValue({ kind: 'opened', tabId: 't', launch: {} })
+    const focusIntent = { request: vi.fn(), cancel: vi.fn() }
+    render(<ChatUnavailableDialog />)
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'chat-disabled' },
+        {
+          worktreeId: 'wt-1',
+          groupId: 'group-1',
+          prompt: 'review the diff',
+          focusIntent
+        }
+      )
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enable Chat' }))
+
+    expect(updateSettings).toHaveBeenCalledWith({ chatPluginEnabled: true })
+    expect(mocks.launchChat).toHaveBeenCalledOnce()
+    const rerun = mocks.launchChat.mock.calls[0][0]
+    expect(rerun).toMatchObject({
+      worktreeId: 'wt-1',
+      groupId: 'group-1',
+      prompt: 'review the diff'
+    })
+    expect(rerun).not.toHaveProperty('focusIntent')
+    expect(updateSettings.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.launchChat.mock.invocationCallOrder[0]
+    )
+    expect(getChatUnavailableDialogState()).toBeNull()
+  })
+
+  it('checks host support while the rerun waits, then reports an incompatible host', async () => {
+    let finish: (value: unknown) => void = () => undefined
+    mocks.launchChat.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    render(<ChatUnavailableDialog />)
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'chat-disabled' },
+        {
+          worktreeId: 'wt-1'
+        }
+      )
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enable Chat' }))
+    expect(screen.getByText(/Checking Chat support on/)).toBeTruthy()
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Plugin settings' }).disabled
+    ).toBe(true)
+
+    await act(async () => finish({ kind: 'refused', reason: 'runtime-capability' }))
+
+    expect(screen.getByText(/This host can’t open Chat\./)).toBeTruthy()
+  })
+
+  it('toasts and closes when the rerun is refused for another reason', async () => {
+    mocks.launchChat.mockResolvedValue({ kind: 'refused', reason: 'project-runtime' })
+    render(<ChatUnavailableDialog />)
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'chat-disabled' },
+        {
+          worktreeId: 'wt-1'
+        }
+      )
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enable Chat' }))
+
+    expect(mocks.toastError).toHaveBeenCalledWith('refused: project-runtime')
+    expect(getChatUnavailableDialogState()).toBeNull()
+  })
+
+  it('Plugin settings closes the dialog and opens the Chat row', async () => {
+    render(<ChatUnavailableDialog />)
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'chat-disabled' },
+        {
+          worktreeId: 'wt-1'
+        }
+      )
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Plugin settings' }))
+
+    expect(mocks.openSettings).toHaveBeenCalledOnce()
+    expect(getChatUnavailableDialogState()).toBeNull()
+    expect(mocks.launchChat).not.toHaveBeenCalled()
+  })
+
+  it('Start in terminal launches the same agent and workspace in a terminal', async () => {
+    render(<ChatUnavailableDialog />)
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'chat-disabled' },
+        {
+          worktreeId: 'wt-1',
+          groupId: 'group-1',
+          engine: 'codex'
+        }
+      )
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start in terminal' }))
+
+    expect(mocks.launchAgent).toHaveBeenCalledOnce()
+    expect(mocks.launchAgent.mock.calls[0][0]).toMatchObject({
+      requestedSurface: 'terminal',
+      agent: 'codex',
+      worktreeId: 'wt-1',
+      groupId: 'group-1'
+    })
+    expect(mocks.launchChat).not.toHaveBeenCalled()
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(getChatUnavailableDialogState()).toBeNull()
+  })
+
+  it('Start in terminal falls back to the workspace default agent when none was named', async () => {
+    render(<ChatUnavailableDialog />)
+    act(() =>
+      reportChatLaunchRefusal(
+        { kind: 'refused', reason: 'runtime-capability' },
+        {
+          worktreeId: 'wt-1'
+        }
+      )
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start in terminal' }))
+
+    expect(mocks.launchAgent.mock.calls[0][0]).toMatchObject({ agent: 'claude' })
+  })
+})

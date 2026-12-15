@@ -67,10 +67,18 @@ export type LaunchChatResult =
       tabId: string | null
       launch: NonNullable<LaunchAgentInNewTabResult>
     }
-  | { kind: 'refused'; reason: StructuredNativeChatBlocker }
+  | { kind: 'refused'; reason: ChatLaunchRefusal }
 
-export function chatLaunchRefusalText(reason: StructuredNativeChatBlocker): string {
+/** Renderer-only: the Chat setting is off, which the shared launch route knows nothing about. */
+export type ChatLaunchRefusal = StructuredNativeChatBlocker | 'chat-disabled'
+
+export function chatLaunchRefusalText(reason: ChatLaunchRefusal): string {
   switch (reason) {
+    case 'chat-disabled':
+      return translate(
+        'components.chatPlugin.launch.disabledBody',
+        'Chat is disabled. Enable it, or start a separate terminal session.'
+      )
     case 'remote-execution-host':
       return translate(
         'auto.lib.launchChatInNewTab.refusedRemoteHost',
@@ -99,6 +107,10 @@ export function chatLaunchRefusalText(reason: StructuredNativeChatBlocker): stri
  * the first send. Refuses, never falls back to a terminal, when the workspace can't run a chat.
  */
 export async function launchChatInNewTab(args: LaunchChatInNewTabArgs): Promise<LaunchChatResult> {
+  if (useAppStore.getState().settings?.chatPluginEnabled === false) {
+    args.focusIntent?.cancel()
+    return { kind: 'refused', reason: 'chat-disabled' }
+  }
   // Captured before the engine lookup can wait on the host, so focus follows the user's action.
   const focusIntent = args.focusIntent ?? captureNativeChatComposerFocusIntent()
   const resolved = await resolveChatEngine(args)

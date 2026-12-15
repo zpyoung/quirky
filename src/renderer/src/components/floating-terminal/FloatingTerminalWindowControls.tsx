@@ -6,7 +6,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
-import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
+import { launchChatInNewTab, type LaunchChatInNewTabArgs } from '@/lib/launch-chat-in-new-tab'
+import { reportChatLaunchRefusal } from '../chat-plugin/chat-unavailable-dialog-store'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { useAppStore } from '@/store'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
@@ -65,14 +66,15 @@ export function FloatingTerminalWindowControls({
 
   const launchDefaultChat = useCallback(
     (engine?: TuiAgent, launchOverrides?: AgentLaunchOverrides) => {
-      void launchChatInNewTab({
+      const request: LaunchChatInNewTabArgs = {
         worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
         ...(engine ? { engine } : {}),
         ...(launchOverrides ? { launchOverrides } : {}),
         launchSource: 'shortcut'
-      }).then((outcome) => {
+      }
+      void launchChatInNewTab(request).then((outcome) => {
         if (outcome.kind === 'refused') {
-          toast.error(chatLaunchRefusalText(outcome.reason))
+          reportChatLaunchRefusal(outcome, request)
         }
       })
     },
