@@ -80,6 +80,11 @@ export function setActiveChatView(
   setState({ ...state, active: { kind: 'view', module, release } })
 }
 
+/** Restores the bundled view, whatever the registry held before. */
+export function setBundledChatView(): void {
+  setState({ ...state, active: BUNDLED_SELECTION })
+}
+
 export function setAvatarChatViewOverride(
   entry: { module: ChatViewModule; release: ChatReleaseRef } | null
 ): void {

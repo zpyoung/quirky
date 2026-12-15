@@ -17,7 +17,8 @@ import {
   readChatReleaseApi,
   resolveChatViewLoading,
   setActiveChatView,
-  setAvatarChatViewOverride
+  setAvatarChatViewOverride,
+  setBundledChatView
 } from './chat-view-registry'
 
 export const CHAT_RELEASE_LOAD_TIMEOUT_MS = 5_000
@@ -40,12 +41,6 @@ function effectiveKey(status: ChatReleaseStatus): string {
 
 function refOf(entry: ChatReleaseLoadable): ChatReleaseRef {
   return { releaseId: entry.releaseId, version: entry.version }
-}
-
-async function loadBundledView(): Promise<ChatViewModule> {
-  // dynamic: the view registry is the only static importer of the bundled entry
-  const { chatViewModule } = await import('../chat/chat-view-entry')
-  return chatViewModule
 }
 
 function loadWithinTimeout(entry: ChatReleaseLoadable): Promise<ChatReleaseLoadResult> {
@@ -173,10 +168,16 @@ class ChatReleaseController {
     return loaded
   }
 
-  private show(module: ChatViewModule, release: ChatViewRelease): void {
+  private show(module: ChatViewModule, release: ChatReleaseRef): void {
     this.shown = release
     this.abandonedSwaps.clear()
     setActiveChatView(module, release)
+  }
+
+  private showBundled(): void {
+    this.shown = 'bundled'
+    this.abandonedSwaps.clear()
+    setBundledChatView()
   }
 
   /** The one place that decides what, if anything, to do about the latest status. */
@@ -242,7 +243,7 @@ class ChatReleaseController {
     this.clearConfirm()
     try {
       const entry = status.effective
-      let restored: ChatViewRelease = 'bundled'
+      let restored: ChatReleaseRef | null = null
       let module: ChatViewModule | null = null
       if (entry) {
         const loaded = await this.load(entry)
@@ -253,12 +254,15 @@ class ChatReleaseController {
           await this.api.reportFailure(entry.releaseId, loaded.reason, loaded.detail)
         }
       }
-      module ??= await loadBundledView()
       if (this.disposed) {
         return
       }
-      this.show(module, restored)
-      noteChatViewRollback(failed, restored)
+      if (module && restored) {
+        this.show(module, restored)
+      } else {
+        this.showBundled()
+      }
+      noteChatViewRollback(failed, restored ?? 'bundled')
       this.modules.delete(failed.releaseId)
       unloadChatReleaseStyles(failed.releaseId)
     } catch (error) {
@@ -272,7 +276,7 @@ class ChatReleaseController {
   private async swapToEffective(status: ChatReleaseStatus): Promise<void> {
     const entry = status.effective
     const key = effectiveKey(status)
-    let module: ChatViewModule
+    let module: ChatViewModule | null = null
     if (entry) {
       const loaded = await this.load(entry)
       if (!loaded.ok) {
@@ -281,15 +285,17 @@ class ChatReleaseController {
         return
       }
       module = loaded.module
-    } else {
-      module = await loadBundledView()
     }
     const stillWanted = (): boolean => this.latest !== null && effectiveKey(this.latest) === key
     if (!(await this.waitUntilSettled(stillWanted))) {
       return
     }
-    this.show(module, entry ? refOf(entry) : 'bundled')
-    if (entry && this.latest?.trial?.releaseId === entry.releaseId) {
+    if (!entry || !module) {
+      this.showBundled()
+      return
+    }
+    this.show(module, refOf(entry))
+    if (this.latest?.trial?.releaseId === entry.releaseId) {
       this.armConfirm(entry.releaseId)
     }
   }
@@ -297,7 +303,7 @@ class ChatReleaseController {
   private async activateCandidate(entry: ChatReleaseLoadable): Promise<void> {
     const loaded = await this.load(entry)
     if (!loaded.ok) {
-      await this.reportCandidateFailure(entry.releaseId, loaded.reason, loaded.detail)
+      await this.api.reportFailure(entry.releaseId, loaded.reason, loaded.detail)
       return
     }
     const stillWanted = (): boolean =>
@@ -308,26 +314,13 @@ class ChatReleaseController {
     if (!(await this.waitUntilSettled(stillWanted))) {
       return
     }
-    await this.api.beginTrial(entry.releaseId)
+    const trialStatus = await this.api.beginTrial(entry.releaseId)
     if (this.disposed) {
       return
     }
+    this.latest = trialStatus
     this.show(loaded.module, refOf(entry))
     this.armConfirm(entry.releaseId)
-  }
-
-  private async reportCandidateFailure(
-    releaseId: string,
-    reason: 'incompatible-host' | 'load-error',
-    detail: string
-  ): Promise<void> {
-    const status = await this.api.reportFailure(releaseId, reason, detail)
-    if (status.candidate?.releaseId !== releaseId) {
-      return
-    }
-    // main fails only an open trial or the active release, so a candidate has to be trialed to be recorded
-    await this.api.beginTrial(releaseId)
-    await this.api.reportFailure(releaseId, reason, detail)
   }
 
   private waitUntilSettled(stillWanted: () => boolean): Promise<boolean> {

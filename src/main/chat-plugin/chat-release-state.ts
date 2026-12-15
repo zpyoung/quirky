@@ -148,6 +148,30 @@ export function failActive(
   }
 }
 
+/** Records a candidate that cannot run on this host, without opening a trial. */
+export function rejectCandidate(
+  state: ChatReleaseState,
+  releaseId: string,
+  reason: ChatReleaseFailureReason,
+  at: string = new Date().toISOString()
+): ChatReleaseState {
+  const { candidate } = state
+  if (
+    !candidate ||
+    candidate.releaseId !== releaseId ||
+    isSameRelease(state.active, releaseId) ||
+    isSameRelease(state.trial?.release ?? null, releaseId)
+  ) {
+    return state
+  }
+  return {
+    ...state,
+    failed: appendFailed(state.failed, releaseId),
+    candidate: null,
+    lastFailure: { release: candidate, reason, at }
+  }
+}
+
 export function rollBackToBundled(state: ChatReleaseState): ChatReleaseState {
   return { ...state, previous: state.active, active: null, trial: null }
 }

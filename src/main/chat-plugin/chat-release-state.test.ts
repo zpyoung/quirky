@@ -15,6 +15,7 @@ import {
   loadChatReleaseState,
   offerCandidate,
   recoverAtStartup,
+  rejectCandidate,
   rollBackToBundled,
   saveChatReleaseState
 } from './chat-release-state'
@@ -177,6 +178,37 @@ describe('failActive', () => {
     expect(failActive(s, A.releaseId, 'unresponsive', AT)).toBe(s)
     const bundled = state()
     expect(failActive(bundled, A.releaseId, 'unresponsive', AT)).toBe(bundled)
+  })
+})
+
+describe('rejectCandidate', () => {
+  it('fails the candidate without opening a trial', () => {
+    const next = rejectCandidate(
+      state({ active: A, candidate: B }),
+      B.releaseId,
+      'incompatible-host',
+      AT
+    )
+    expect(next).toMatchObject({
+      active: A,
+      candidate: null,
+      trial: null,
+      failed: [B.releaseId],
+      lastFailure: { release: B, reason: 'incompatible-host', at: AT }
+    })
+  })
+
+  it('leaves state unchanged unless the id is the candidate and not the trial or active release', () => {
+    const noCandidate = state({ active: A })
+    expect(rejectCandidate(noCandidate, B.releaseId, 'load-error', AT)).toBe(noCandidate)
+    const other = state({ candidate: B })
+    expect(rejectCandidate(other, C.releaseId, 'load-error', AT)).toBe(other)
+    const trialing = state({
+      active: A,
+      candidate: B,
+      trial: { release: B, fallback: A, startedAt: AT }
+    })
+    expect(rejectCandidate(trialing, B.releaseId, 'load-error', AT)).toBe(trialing)
   })
 })
 

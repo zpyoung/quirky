@@ -248,6 +248,22 @@ describe('ChatReleaseService', () => {
       expect(status.lastFailure?.reason).toBe('render-error')
     })
 
+    it('rejects a candidate without opening a trial', async () => {
+      const service = createService()
+      const candidate = await install(service, '1.0.0')
+      const status = await service.reportFailure(candidate, 'incompatible-host', 'missing react#x')
+      expect(status.candidate).toBeNull()
+      expect(status.trial).toBeNull()
+      expect(status.effective).toBeNull()
+      expect(status.lastFailure).toMatchObject({
+        reason: 'incompatible-host',
+        release: { releaseId: candidate }
+      })
+      await expect(service.installFromFile(await writeEnvelope('1.0.0'))).rejects.toThrow(
+        /invalid-transition/
+      )
+    })
+
     it('leaves the status unchanged for an unknown release id', async () => {
       const service = createService()
       const active = await activate(service, '1.0.0')
