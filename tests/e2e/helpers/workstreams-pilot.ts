@@ -65,7 +65,7 @@ export async function exerciseWorkstreamsPanel(
     await frame.getByLabel('Workstream name').fill('Checkout Cutover')
     await frame.getByLabel('Goal or brief').fill('Ship Workstreams plugin cleanly')
     await click('Create')
-    await expect(frame.getByText('Checkout Cutover')).toBeVisible({ timeout: 20000 })
+    await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 20000 })
     await expect(frame.getByText(/Liaison unavailable; routed directly to owner\./)).toBeVisible({
       timeout: 15000
     })
@@ -77,7 +77,7 @@ export async function exerciseWorkstreamsPanel(
     await frame.getByRole('tab', { name: 'Archive' }).dispatchEvent('click')
     await capture('workstreams-archive')
     await frame.getByRole('tab', { name: 'Active' }).dispatchEvent('click')
-    await expect(frame.getByText('Checkout Cutover')).toBeVisible({ timeout: 15000 })
+    await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 15000 })
 
     // Type an unsent task draft and verify it survives hot reload
     const draftText = 'Unsent draft survives hot reload'
@@ -120,7 +120,7 @@ export async function exerciseWorkstreamsPanel(
     const reloadMs = Date.now() - started
 
     // Verify workstream state, updated liaison routing policy, and unsent draft all survived reload
-    await expect(frame.getByText('Checkout Cutover')).toBeVisible({ timeout: 15000 })
+    await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 15000 })
     await expect(frame.getByText(new RegExp(updatedPolicyNotice.replace('.', '\\.')))).toBeVisible({
       timeout: 15000
     })
