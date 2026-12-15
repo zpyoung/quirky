@@ -6,13 +6,13 @@ Quirky owners should be able to update the transcript and composer in desktop ta
 
 Quirky runs the conversation. The official Chat plugin presents it. The plugin ships with the desktop app and shares its React tree so it can reuse focus handling, keyboard shortcuts and embedded controls. It has the trust of application code. A signature establishes provenance, not isolation.
 
-| Owner | Responsibility |
-| --- | --- |
-| Desktop Quirky | Tabs, host selection, saved drafts, reading position, plugin verification, activation and recovery |
-| Session host | Agent execution, conversation journal, permissions, pending decisions and authoritative results |
-| Official Chat plugin | Transcript, composer, model controls, chat actions and presentation of supported workflow cards |
-| Avatar | Thread identity, header, activity, screen context, visibility and queue-only follow-ups |
-| Workflow plugins | Their own steps, instructions and actions through the [existing workflow contract](../../../readme/plugin-sdk.md#chat-workflows-v1) |
+| Owner                | Responsibility                                                                                                                      |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop Quirky       | Tabs, host selection, saved drafts, reading position, plugin verification, activation and recovery                                  |
+| Session host         | Agent execution, conversation journal, permissions, pending decisions and authoritative results                                     |
+| Official Chat plugin | Transcript, composer, model controls, chat actions and presentation of supported workflow cards                                     |
+| Avatar               | Thread identity, header, activity, screen context, visibility and queue-only follow-ups                                             |
+| Workflow plugins     | Their own steps, instructions and actions through the [existing workflow contract](../../../readme/plugin-sdk.md#chat-workflows-v1) |
 
 ## How a turn travels
 
@@ -79,11 +79,11 @@ Replace the built-in desktop view only when both conditions hold:
    - **Given** an older paired server, **when** the plugin asks what it supports, **then** keep supported actions available. Never transfer the conversation to a different host.
    - **Host responses:**
 
-     | Host support | Desktop result |
-     | --- | --- |
+     | Host support                               | Desktop result                                                            |
+     | ------------------------------------------ | ------------------------------------------------------------------------- |
      | Ordinary Chat works, a new action does not | Keep the conversation usable and explain which action requires an update. |
-     | Cannot safely operate the session | Show status and recovery. Do not send. |
-     | Host has not answered | Show a pending check, not a refusal. |
+     | Cannot safely operate the session          | Show status and recovery. Do not send.                                    |
+     | Host has not answered                      | Show a pending check, not a refusal.                                      |
 
 7. **SC-7: Activate a compatible release**
    - **Given** a verified compatible update, **when** an affected turn or decision is open, **then** wait until affected turns and decisions settle. Preserve focus, reading position and unsent work across the switch.
@@ -107,26 +107,26 @@ Replace the built-in desktop view only when both conditions hold:
 
 The mock defines recovery and interaction states. The existing desktop design remains the visual reference for the full Chat experience.
 
-| Screen | State | Acceptance |
-| --- | --- | --- |
-| Chat tab | default | Show the same handle, history, resolved phone decision and restored composer. |
-| Chat tab | empty | Offer a first message in the selected workspace. |
-| Chat tab | loading | Retain settled content and draft while reconnecting. |
-| Chat tab | error | Explain why Chat failed and offer retry or Plugins. |
-| Chat tab | disabled | Show status, plugin settings and Stop while working. |
-| Chat tab | rollback | Identify the restored release and preserve the draft. |
-| Chat tab | missing-file | Name the file and require removal or reattachment. |
-| Avatar sidebar | default | Show context and queue follow-ups while busy. |
-| Avatar sidebar | empty | Explain that nothing needs attention and allow a first message. |
-| Avatar sidebar | loading | Identify the thread being opened. |
-| Avatar sidebar | error | Distinguish an unavailable Avatar from a disabled plugin and offer agent recovery. |
-| Avatar sidebar | disabled | Retain Avatar controls without a composer. |
-| Chat in Plugins | default | Identify the official version, scope, enable state and update action. |
-| Chat in Plugins | loading | Show verification while the working release stays available. |
-| Chat in Plugins | error | Offer safe window recovery with an eligible previous release. |
-| New Chat | default | Start Chat when available, otherwise offer settings or an explicit terminal choice. |
-| New Chat | loading | Check support on the selected host before launching. |
-| New Chat | error | Explain incompatibility without starting a different session automatically. |
+| Screen          | State        | Acceptance                                                                          |
+| --------------- | ------------ | ----------------------------------------------------------------------------------- |
+| Chat tab        | default      | Show the same handle, history, resolved phone decision and restored composer.       |
+| Chat tab        | empty        | Offer a first message in the selected workspace.                                    |
+| Chat tab        | loading      | Retain settled content and draft while reconnecting.                                |
+| Chat tab        | error        | Explain why Chat failed and offer retry or Plugins.                                 |
+| Chat tab        | disabled     | Show status, plugin settings and Stop while working.                                |
+| Chat tab        | rollback     | Identify the restored release and preserve the draft.                               |
+| Chat tab        | missing-file | Name the file and require removal or reattachment.                                  |
+| Avatar sidebar  | default      | Show context and queue follow-ups while busy.                                       |
+| Avatar sidebar  | empty        | Explain that nothing needs attention and allow a first message.                     |
+| Avatar sidebar  | loading      | Identify the thread being opened.                                                   |
+| Avatar sidebar  | error        | Distinguish an unavailable Avatar from a disabled plugin and offer agent recovery.  |
+| Avatar sidebar  | disabled     | Retain Avatar controls without a composer.                                          |
+| Chat in Plugins | default      | Identify the official version, scope, enable state and update action.               |
+| Chat in Plugins | loading      | Show verification while the working release stays available.                        |
+| Chat in Plugins | error        | Offer safe window recovery with an eligible previous release.                       |
+| New Chat        | default      | Start Chat when available, otherwise offer settings or an explicit terminal choice. |
+| New Chat        | loading      | Check support on the selected host before launching.                                |
+| New Chat        | error        | Explain incompatibility without starting a different session automatically.         |
 
 ## Scope and non-goals
 
@@ -187,4 +187,10 @@ No additional product features. The technical design owns these implementation c
 
 ## Status & amendments
 
-Status: Approved 2026-12-15, including mock v1.
+Status: Approved 2026-12-15, including mock v1. Tech spec: [tech.md](tech.md), required because the work crosses the renderer, main-process and build subsystems.
+
+### Amendments
+
+- **2026-12-15, plugin switch.** Chat doesn't depend on the plugin system's master switch or plugin consent. It always appears in Plugins as an official built-in row. Its own enable toggle is the only explicit disable choice. Plugin recovery mode (`QUIRKY_PLUGIN_RECOVERY=1`) keeps Chat on the release bundled with the desktop app.
+- **2026-12-15, trust root.** Official releases are verified against Ed25519 public keys that the desktop app ships. Production builds ship no key until the owner provisions a signing key, so they stay on the bundled release. Test builds accept a test key. The publishing location is decided before the first public update.
+- **2026-12-15, first implementation run.** It builds the whole first-release boundary: the view contract and Chat slot, the release channel with activation and rollback, and a separately built Chat release proven to update and roll back on unchanged desktop and server builds. The bundled release is compiled from today's chat source, so desktop Chat behaves as it does now. Production builds use only that release until the parity criterion is met and a signing key is provisioned.
