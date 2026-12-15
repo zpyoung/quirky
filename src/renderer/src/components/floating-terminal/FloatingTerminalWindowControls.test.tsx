@@ -3,6 +3,10 @@ import type * as ReactModule from 'react'
 import { toast } from 'sonner'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { resolveStructuredNativeChatSupport } from '../../../../shared/structured-native-chat-launch-route'
+import {
+  closeChatUnavailableDialog,
+  getChatUnavailableDialogState
+} from '../chat-plugin/chat-unavailable-dialog-store'
 import { FloatingTerminalWindowControls } from './FloatingTerminalWindowControls'
 
 type ReactElementLike = {
@@ -178,6 +182,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks()
+  closeChatUnavailableDialog()
 })
 
 function clickLaunch(): void {
@@ -281,12 +286,18 @@ describe('FloatingTerminalWindowControls when Chat is the default agent', () => 
     expect(() => findOnClickByAriaLabel(element, 'Open Claude in floating workspace')).toThrow()
   })
 
-  it('says why a chat that cannot start here did not, and opens no terminal', async () => {
+  it('opens the unavailable dialog for a chat that cannot start here, with no toast or terminal', async () => {
     mocks.launchChatInNewTab.mockResolvedValue({ kind: 'refused', reason: 'runtime-capability' })
 
     clickChat()
 
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('refused: runtime-capability'))
+    await vi.waitFor(() =>
+      expect(getChatUnavailableDialogState()).toEqual({
+        request: { worktreeId: FLOATING_TERMINAL_WORKTREE_ID, launchSource: 'shortcut' },
+        status: 'error'
+      })
+    )
+    expect(toast.error).not.toHaveBeenCalled()
     expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
   })
 })
