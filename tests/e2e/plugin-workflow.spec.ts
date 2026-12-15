@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
-import type { Locator, Page } from '@stablyai/playwright-test'
+import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { registerAsk } from './helpers/register-ask'
 import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
@@ -84,6 +84,22 @@ function transcriptAction(snapshot: LiveWorkflow, id: string) {
     }
   }
   throw new Error(`Missing transcript action ${id}`)
+}
+
+// Playwright's Electron frame tree can omit the inner opaque srcdoc even while Chromium paints it.
+function previewContents(app: ElectronApplication, page: Page) {
+  return app.evaluate(async ({ BrowserWindow }, url) => {
+    const main = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url)
+      ?.webContents.mainFrame
+    if (!main) {
+      return []
+    }
+    return Promise.all(
+      main.framesInSubtree
+        .filter((frame) => frame.url === 'about:srcdoc' && frame.parent?.url === 'about:srcdoc')
+        .map((frame) => frame.executeJavaScript('document.body?.textContent.trim()'))
+    )
+  }, page.url())
 }
 
 async function captureWorkflow(page: Page, dir: string, name: string) {
@@ -277,6 +293,7 @@ for (const name of projects) {
   const manifest = JSON.parse(readFileSync(join(root, 'quirky-plugin.json'), 'utf8'))
   const bundledKey = `${manifest.publisher}.${manifest.id}`
   test(`a bundled workflow in a provider session accepts one paired answer · ${name}`, async ({
+    electronApp,
     quirkyPage: page,
     claudeStub,
     testRepoPath
@@ -506,12 +523,24 @@ for (const name of projects) {
             await expect(
               chat.getByRole('textbox', { name: 'Position (%)', exact: true })
             ).toBeVisible()
-            const preview = chat
-              .locator('iframe[data-view-node="html"]')
-              .contentFrame()
-              .frameLocator('iframe')
-            await preview.getByRole('button', { name: 'Export', exact: true }).click()
-            await expect(preview.getByRole('button', { name: '123', exact: true })).toBeVisible()
+            const preview = chat.locator('iframe[data-view-node="html"]')
+            await preview.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+            await expect.poll(() => previewContents(electronApp, page)).toContain('Export')
+            const box = await preview.boundingBox()
+            if (!box) {
+              throw new Error('Missing interactive review viewport')
+            }
+            await page.mouse.click(box.x + 16, box.y + 10)
+            await expect.poll(() => previewContents(electronApp, page)).toContain('123')
+            await chat.getByRole('button', { name: 'Pick position' }).click()
+            await expect(preview.contentFrame().locator('#point')).toBeVisible()
+            await preview.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+            const target = await preview.boundingBox()
+            if (!target) {
+              throw new Error('Missing review position picker')
+            }
+            await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2)
+            await expect(chat.getByRole('textbox', { name: 'Position (%)' })).toHaveValue('50,50')
             await frames
               .nth(1)
               .contentFrame()
@@ -597,6 +626,7 @@ for (const name of projects) {
     continue
   }
   test(`a linked workflow keeps drafts through panel fallback and reload · ${name}`, async ({
+    electronApp,
     quirkyPage: page,
     claudeStub
   }, info) => {
@@ -671,9 +701,7 @@ for (const name of projects) {
       const dir = info.outputPath('appearance-screenshots')
       await mkdir(dir, { recursive: true })
       await captureWorkflow(page, dir, `${name}-preview`)
-      await expect(
-        example.contentFrame().getByText('Comma-separated', { exact: true })
-      ).toBeVisible()
+      await expect.poll(() => previewContents(electronApp, page)).toContain('Comma-separated')
       await expect(
         chat.getByRole('textbox', { name: 'What should the export be called?', exact: true })
       ).toBeVisible()
