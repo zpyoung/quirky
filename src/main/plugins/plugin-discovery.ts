@@ -63,6 +63,7 @@ export type ValidDiscoveredPlugin = {
   revision?: string
   runtimeRevision?: string
   panelRevisions?: ReadonlyMap<string, string>
+  workflowPanelHashes?: ReadonlyMap<string, string>
   generation?: string
   devPath?: string
   grantKey?: string
@@ -169,10 +170,11 @@ async function readManifestDir(
   }
   let revision = installedContentHash
   let runtimeRevision: string | undefined
+  let workflowPanelHashes: Map<string, string> | undefined
   const panelRevisions = new Map<string, string>()
   if (isDev) {
     const files = new Map<string, string>()
-    const treeHash = await hashPluginTree(rootDir, files)
+    const treeHash = await hashPluginTree(rootDir, { hashes: files })
     if (!treeHash.ok) {
       return { pluginKey, rootDir, error: treeHash.error, isDev }
     }
@@ -189,6 +191,19 @@ async function readManifestDir(
       }
       if (path.endsWith('.html') && path !== manifest.main) {
         panels.add(path)
+      }
+    }
+    if (manifest.workflowPanels) {
+      workflowPanelHashes = new Map()
+      for (const { entry } of manifest.workflowPanels) {
+        const hash = files.get(entry)
+        if (!hash) {
+          return { pluginKey, rootDir, error: `missing workflow panel artifact: ${entry}`, isDev }
+        }
+        workflowPanelHashes.set(entry, hash)
+        if (entry !== manifest.main) {
+          panels.add(entry)
+        }
       }
     }
     // Undeclared files can be imported dependencies of any process.
@@ -209,6 +224,7 @@ async function readManifestDir(
     revision,
     runtimeRevision,
     panelRevisions,
+    workflowPanelHashes,
     contentHash: null,
     isDev
   }

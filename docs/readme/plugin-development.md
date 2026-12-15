@@ -68,6 +68,22 @@ The pack command also copies a declared Node service entry such as
 The host verifies the content hash and
 makes a private copy before loading the project. Don't edit the generated files.
 
+## Customize a chat workflow
+
+Add this field alongside `contributes` in `quirky-plugin.json`, using your workflow's ID:
+
+```json
+{ "workflowPanels": [{ "workflowId": "check-in", "entry": "workflow.html" }] }
+```
+
+Put `<!-- quirky:inline workflow.css -->` and `<!-- quirky:inline workflow.ts -->`
+in `src/ui/workflow.html`. Subscribe with
+[`onWorkflowPanel`](plugin-sdk.md#workflow-panels) in `workflow.ts`. Use the SDK and
+CLI from a host that supports workflow panels. With `quirky plugin dev` running on
+the owning host, edit the stylesheet or script and save. The open chat picks up the
+new document without restarting Quirky. Keep field IDs and the current step stable
+to retain drafts. Review any new permissions in Settings before testing.
+
 ## Worker and panel contract
 
 Use `manifestVersion: 1` and `pluginApi: 2`. Declare required contract majors in

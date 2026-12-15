@@ -54,9 +54,11 @@ export type { PluginLogLine } from './plugin-log-buffer'
 export type { PluginServiceOptions } from './plugin-service-options'
 
 export class PluginService {
+  private readonly contentVerifier = new PluginContentVerifier()
   readonly chat = new PluginChatRegistry(
     () => this.approvedPlugins(),
     (plugin) => this.workerController.ensure(plugin),
+    this.contentVerifier,
     () => this.whenReady('invocation').then(() => this.options.projectCatalog?.())
   )
   readonly workflows: PluginWorkflows
@@ -69,7 +71,6 @@ export class PluginService {
   private readonly audit: PluginAuditLog
   private readonly workerController: PluginWorkerController
   private readonly serviceController: PluginServiceController
-  private readonly contentVerifier = new PluginContentVerifier()
   readonly contentPacks: PluginContentPackRegistry
   readonly panels: PluginPanelController
   readonly panelPush = new PluginPanelPushHub()

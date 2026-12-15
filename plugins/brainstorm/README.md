@@ -12,6 +12,12 @@ Use Node 24 and the CLI from the same Quirky release. Extract the published SDK 
 
 For a private development build use your own publisher and an unreserved ID in quirky-plugin.json, disable the bundled plugin to avoid a duplicate slash command, then run `quirky plugin link .`. Review source and permissions. Run `quirky plugin dev` while editing. A pending question retains its fields, draft, and instructions until answered. A new revision must still accept that pending schema. A failed build leaves the approved version available.
 
+## Editing the chat UI
+
+Use a Quirky build and SDK with `onWorkflowPanel` support. The linked plugin owns the cards and progress panel in `src/ui/workflow.html`, `workflow.ts` and `workflow.css`. For example, edit `.workflow-action[data-style='warning']` in the stylesheet to restyle Pause. Save while `quirky plugin dev` is running to see the change in the open chat. You don't need to rebuild Quirky.
+
+Quirky still draws agent previews, pin placement, sign-off and launch confirmations. Older clients and hosts use the native view in `src/view.ts`. Keep that view usable when changing the workflow.
+
 ## Behavior coverage
 
 The plugin suite in `test.mjs` runs with the packaged SDK. Each event starts with a JSON round-trip of the previous state. The paired suite in `tests/e2e/plugin-workflow.spec.ts` drives the matching CLI through a Claude Code fixture. The fixture supplies scripted provider output. It does not use a paid account or a physical phone.

@@ -15,24 +15,34 @@ const route = {
   workflowId: pluginIdSchema,
   generation: z.string().min(1).max(256)
 }
-export const WorkflowActParams = z.object({
-  ...route,
-  envelope: MutationEnvelope,
-  expectedRevision: z.number().int().nonnegative(),
-  stepId: z.string().nullable(),
-  event: z.union([
-    chatEvent,
-    z.strictObject({ kind: z.literal('reconcile'), operationId: z.string().min(1).max(256) })
-  ]),
-  confirmed: z.boolean().optional()
-})
+export const WorkflowActParams = z
+  .object({
+    ...route,
+    envelope: MutationEnvelope,
+    expectedRevision: z.number().int().nonnegative(),
+    stepId: z.string().nullable(),
+    event: z.union([
+      chatEvent,
+      z.strictObject({ kind: z.literal('reconcile'), operationId: z.string().min(1).max(256) })
+    ]),
+    confirmed: z.boolean().optional(),
+    instanceId: z.uuid().optional(),
+    panelRevision: z.string().min(1).max(256).optional()
+  })
+  .refine((params) => (params.instanceId === undefined) === (params.panelRevision === undefined), {
+    message: 'A workflow panel request requires both instanceId and panelRevision'
+  })
 export const WorkflowExitParams = z.object({
   envelope: MutationEnvelope,
   instanceId: z.uuid(),
   expectedRevision: z.number().int().positive()
 })
-export const WorkflowReadParams = z.object({ sessionId: SessionId })
-export const WorkflowArtifactParams = WorkflowReadParams.extend({
+export const WorkflowReadParams = z.object({
+  sessionId: SessionId,
+  includePanel: z.boolean().optional()
+})
+export const WorkflowArtifactParams = z.object({
+  sessionId: SessionId,
   instanceId: z.uuid(),
   revision: z.number().int(),
   id: pluginIdSchema
@@ -77,5 +87,6 @@ export type WorkflowSnapshot = { instanceId: string; revision: number; active: b
       draft: ChatValues
       paused: boolean
       pendingOperation?: string
+      panel?: { html: string }
     }
 )

@@ -57,92 +57,48 @@ export const PANEL_DESIGN_TOKEN_ALLOWLIST = [
   '--border',
   '--input',
   '--ring',
+  '--warning-action',
+  '--warning-action-foreground',
   '--radius'
 ] as const
 
-export function buildPluginPanelShellHtml(pluginHtml: string): string {
-  // The inline ping responder proves the frame's event loop is alive; the
-  // renderer watchdog demotes the panel when pongs stop arriving.
-  const prelude =
-    '<!doctype html>\n' +
-    `<html class="${PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER}" lang="${PANEL_SHELL_LANGUAGE_PLACEHOLDER}">\n` +
-    '<head>\n' +
-    '<meta charset="utf-8">\n' +
-    `<meta http-equiv="Content-Security-Policy" content="${PLUGIN_PANEL_CSP}">\n` +
-    `<style>:root{${PANEL_SHELL_TOKENS_PLACEHOLDER}}</style>\n` +
-    '<style>:where(html.light){color-scheme:light}:where(html.dark){color-scheme:dark}</style>\n' +
-    '<script>\n' +
-    "'use strict'\n" +
-    '// Host policy: plugin panels are documents, never browsing contexts.\n' +
-    "if (window.navigation && typeof window.navigation.addEventListener === 'function') {\n" +
-    "  window.navigation.addEventListener('navigate', function (event) {\n" +
-    '    if (event.cancelable) event.preventDefault()\n' +
-    '  })\n' +
-    '}\n' +
-    "try { Object.defineProperty(window, 'open', { value: function (url) { openLink(url); return null }, writable: false, configurable: false }) }\n" +
-    'catch (_) { try { window.open = function (url) { openLink(url); return null } } catch (_) {} }\n' +
-    'function openLink(raw) {\n' +
-    '  try {\n' +
-    '    var url = new URL(String(raw), document.baseURI)\n' +
-    "    if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'file:') {\n" +
-    `      window.parent.postMessage({ type: '${PANEL_OPEN_LINK_TYPE}', href: url.href }, '*')\n` +
-    '    }\n' +
-    '  } catch (_) {}\n' +
-    '}\n' +
-    "window.addEventListener('click', function (event) {\n" +
-    '  var node = event.target\n' +
-    '  while (node && node !== document) {\n' +
-    "    if (node.nodeType === 1 && node.tagName === 'A' && node.hasAttribute('href')) {\n" +
-    '      event.preventDefault()\n' +
-    '      event.stopImmediatePropagation()\n' +
-    "      openLink(node.getAttribute('href'))\n" +
-    '      return\n' +
-    '    }\n' +
-    '    node = node.parentNode\n' +
-    '  }\n' +
-    '}, true)\n' +
-    "window.addEventListener('submit', function (event) {\n" +
-    '  event.preventDefault()\n' +
-    '  event.stopImmediatePropagation()\n' +
-    '}, true)\n' +
-    'var pendingCalls = {}\n' +
-    'var pushHandlers = { "service-event": [], "service-status": [], "publish": [], "panel-command": [], "panel-slot": [] }\n' +
-    'var panelView = null\n' +
-    'var callCounter = 0\n' +
-    'function call(action, params) {\n' +
-    '  return new Promise(function (resolve, reject) {\n' +
-    "    var requestId = 'q' + (++callCounter) + '-' + Math.random().toString(36).slice(2)\n" +
-    '    pendingCalls[requestId] = { resolve: resolve, reject: reject }\n' +
-    `    window.parent.postMessage({ type: '${PANEL_ACTION_REQUEST_TYPE}', requestId: requestId, action: action, params: params }, '*')\n` +
-    '  })\n' +
-    '}\n' +
-    'window.quirky = Object.freeze({\n' +
-    `  view: function (version, capture, restore) {
+export function buildPluginPanelShellHtml(
+  pluginHtml: string,
+  kind: 'plugin' | 'workflow' = 'plugin'
+): string {
+  const workflow = kind === 'workflow'
+  const open = workflow ? 'return null' : 'openLink(url); return null'
+  const pushHandlers = workflow
+    ? '{ "panel-slot": [] }'
+    : '{ "service-event": [], "service-status": [], "publish": [], "panel-command": [], "panel-slot": [] }'
+  const linkHandler = workflow
+    ? ''
+    : `
+function openLink(raw) {
+  try {
+    var url = new URL(String(raw), document.baseURI)
+    if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'file:') {
+      window.parent.postMessage({ type: '${PANEL_OPEN_LINK_TYPE}', href: url.href }, '*')
+    }
+  } catch {}
+}`
+  const pluginMethods = workflow
+    ? ''
+    : `
+  view: function (version, capture, restore) {
     if (!Number.isSafeInteger(version) || version < 1 || typeof capture !== 'function' || typeof restore !== 'function') throw new Error('Invalid panel view')
     panelView = { version: version, capture: capture, restore: restore }
   },
-` +
-    '  call: call,\n' +
-    '  service: Object.freeze({\n' +
-    "    fetch: function (serviceId, path, init) { return call('service.fetch', { serviceId: serviceId, path: path, init: init }) }\n" +
-    '  }),\n' +
-    '  commands: Object.freeze({\n' +
-    "    invoke: function (id, args) { return call('commands.invoke', { id: id, args: args }).then(function (value) { return value && value.result }) }\n" +
-    '  }),\n' +
-    '  on: function (kind, handler) {\n' +
-    '    var handlers = pushHandlers[kind]\n' +
-    "    if (!handlers || typeof handler !== 'function') return function () {}\n" +
-    '    handlers.push(handler)\n' +
-    '    return function () {\n' +
-    '      var index = handlers.indexOf(handler)\n' +
-    '      if (index !== -1) handlers.splice(index, 1)\n' +
-    '    }\n' +
-    '  }\n' +
-    '})\n' +
-    "window.addEventListener('message', function (event) {\n" +
-    '  var data = event.data\n' +
-    '  if (event.source !== window.parent || !data) return\n' +
-    `  if (data.type === 'quirky.view.capture' && event.ports[0]) {
+  service: Object.freeze({
+    fetch: function (serviceId, path, init) { return call('service.fetch', { serviceId: serviceId, path: path, init: init }) }
+  }),
+  commands: Object.freeze({
+    invoke: function (id, args) { return call('commands.invoke', { id: id, args: args }).then(function (value) { return value && value.result }) }
+  }),`
+  const viewHandler = workflow
+    ? ''
+    : `
+  if (data.type === 'quirky.view.capture' && event.ports[0]) {
     var port = event.ports[0]
     var view = panelView
     Promise.resolve().then(function () {
@@ -156,25 +112,86 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
   if (data.type === 'quirky.view.restore' && panelView && data.version === panelView.version) {
     Promise.resolve().then(function () { return panelView.restore(data.value) }).catch(function () {})
     return
+  }`
+  return `<!doctype html>
+<html class="${PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER}" lang="${PANEL_SHELL_LANGUAGE_PLACEHOLDER}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${PLUGIN_PANEL_CSP}">
+<style>:root{${PANEL_SHELL_TOKENS_PLACEHOLDER}}</style>
+<style>:where(html.light){color-scheme:light}:where(html.dark){color-scheme:dark}</style>
+<script>
+'use strict'
+// Host policy: plugin panels are documents, never browsing contexts.
+if (window.navigation && typeof window.navigation.addEventListener === 'function') {
+  window.navigation.addEventListener('navigate', function (event) {
+    if (event.cancelable) event.preventDefault()
+  })
+}
+try { Object.defineProperty(window, 'open', { value: function (url) { ${open} }, writable: false, configurable: false }) }
+catch { try { window.open = function (url) { ${open} } } catch {} }
+${linkHandler}
+window.addEventListener('click', function (event) {
+  var node = event.target
+  while (node && node !== document) {
+    if (node.nodeType === 1 && node.tagName === 'A' && node.hasAttribute('href')) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      ${workflow ? '' : "openLink(node.getAttribute('href'))"}
+      return
+    }
+    node = node.parentNode
   }
-` +
-    `  if (data.type === '${PANEL_PING_TYPE}') {\n` +
-    `    window.parent.postMessage({ type: '${PANEL_PONG_TYPE}', pingId: data.pingId }, '*')\n` +
-    `  } else if (data.type === '${PANEL_ACTION_RESULT_TYPE}') {\n` +
-    '    var pending = pendingCalls[data.requestId]\n' +
-    '    if (!pending) return\n' +
-    '    delete pendingCalls[data.requestId]\n' +
-    '    if (data.ok) pending.resolve(data.value)\n' +
-    "    else { var error = new Error(data.error || 'Plugin action failed'); error.code = data.errorCode; if (typeof data.retryAfterMs === 'number') error.retryAfterMs = data.retryAfterMs; pending.reject(error) }\n" +
-    `  } else if (data.type === '${PANEL_PUSH_TYPE}' && Array.isArray(data.pushes)) {\n` +
-    '    data.pushes.forEach(function (push) {\n' +
-    '      var handlers = push && pushHandlers[push.kind]\n' +
-    '      if (!handlers) return\n' +
-    '      handlers.slice().forEach(function (handler) { try { handler(push) } catch (_) {} })\n' +
-    '    })\n' +
-    '  }\n' +
-    '})\n' +
-    '</script>\n' +
-    '</head>\n'
-  return prelude + pluginHtml
+}, true)
+window.addEventListener('submit', function (event) {
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}, true)
+var pendingCalls = {}
+var pushHandlers = ${pushHandlers}
+${workflow ? '' : 'var panelView = null'}
+var callCounter = 0
+function call(action, params) {
+  ${workflow ? "if (action !== 'workflow.ready' && action !== 'workflow.resize' && action !== 'workflow.update' && action !== 'workflow.act') return Promise.reject(new Error('Unknown workflow panel action'))" : ''}
+  return new Promise(function (resolve, reject) {
+    var requestId = 'q' + (++callCounter) + '-' + Math.random().toString(36).slice(2)
+    pendingCalls[requestId] = { resolve: resolve, reject: reject }
+    window.parent.postMessage({ type: '${PANEL_ACTION_REQUEST_TYPE}', requestId: requestId, action: action, params: params }, '*')
+  })
+}
+window.quirky = Object.freeze({
+  call: call,${pluginMethods}
+  on: function (kind, handler) {
+    var handlers = Object.hasOwn(pushHandlers, kind) && pushHandlers[kind]
+    if (!handlers || typeof handler !== 'function') return function () {}
+    handlers.push(handler)
+    return function () {
+      var index = handlers.indexOf(handler)
+      if (index !== -1) handlers.splice(index, 1)
+    }
+  }
+})
+window.addEventListener('message', function (event) {
+  var data = event.data
+  if (event.source !== window.parent || !data) return
+  ${viewHandler}
+  if (data.type === '${PANEL_PING_TYPE}') {
+    window.parent.postMessage({ type: '${PANEL_PONG_TYPE}', pingId: data.pingId }, '*')
+  } else if (data.type === '${PANEL_ACTION_RESULT_TYPE}') {
+    var pending = pendingCalls[data.requestId]
+    if (!pending) return
+    delete pendingCalls[data.requestId]
+    if (data.ok) pending.resolve(data.value)
+    else { var error = new Error(data.error || 'Plugin action failed'); error.code = data.errorCode; if (typeof data.retryAfterMs === 'number') error.retryAfterMs = data.retryAfterMs; pending.reject(error) }
+  } else if (data.type === '${PANEL_PUSH_TYPE}' && Array.isArray(data.pushes)) {
+    data.pushes.forEach(function (push) {
+      var handlers = push && Object.hasOwn(pushHandlers, push.kind) && pushHandlers[push.kind]
+      if (!handlers) return
+      handlers.slice().forEach(function (handler) { try { handler(push) } catch {} })
+    })
+  }
+})
+</script>
+</head>
+${pluginHtml}`
 }

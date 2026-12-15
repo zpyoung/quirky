@@ -5,6 +5,7 @@ import { chatView, validateChatAction } from '../../shared/plugins/chat-workflow
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { createPluginWorkerRuntime } from './plugin-host-runtime'
 import { PluginChatRegistry } from './plugin-chat-registry'
+import { PluginContentVerifier } from './plugin-content-integrity'
 
 const manifest = pluginManifestSchema.parse(
   JSON.parse(
@@ -70,7 +71,8 @@ it('rejects colliding providers in either order and revocation while a handler i
         kill: vi.fn(),
         onExit: vi.fn()
       }
-    }
+    },
+    new PluginContentVerifier()
   )
   expect(registry.list()).toEqual([])
   approved.reverse()

@@ -39,6 +39,22 @@ jobs:
           node config/scripts/check-workflow-extraction.mjs
           mkdir "$RUNNER_TEMP/plugin-kit"
           npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
+      - name: Verify the workflow panel contract and owner boundary
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts
+          src/shared/plugins/workflow-panel.test.ts
+          src/shared/plugins/plugin-panel-shell.test.ts
+          src/shared/plugins/plugin-panel-pong-frame.test.ts
+          src/shared/plugins/plugin-panel-message-budget.test.ts
+          src/shared/plugins/plugin-panel-message-budget-traversal.test.ts
+          src/shared/plugins/plugin-manifest.test.ts
+          src/main/plugins/plugin-chat-registry.test.ts
+          src/main/native-chat/workflows/chat-engine.test.ts
+      - name: Verify workflow asset packaging, reload and integrity
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts
+          src/cli/plugin-build.test.ts src/main/plugins/plugin-content-safety.test.ts
+          -t 'workflow HTML|workflow panel'
       - uses: actions/checkout@v6
         with:
           ref: 6110134ad45c7ee27570a4c795289630dd36552c

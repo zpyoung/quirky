@@ -9,6 +9,7 @@ export declare function parsePluginManifest(raw: unknown):
         version: string
         pluginApi: 1 | 2
         engines: { quirky: string }
+        workflowPanels?: { workflowId: string; entry: string }[]
         contributes: { commands: { id: string; title: string }[] }
       }
     }

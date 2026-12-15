@@ -50,6 +50,7 @@ const SEMVER_RE =
 export const PLUGIN_PANEL_LIMIT = 64
 export const PLUGIN_COMMAND_LIMIT = 256
 export const PLUGIN_SERVICE_LIMIT = 4
+const CHAT_WORKFLOW_LIMIT = 8
 
 /** Domain events a plugin can subscribe to in v0. Closed set: server-side
  *  filtering means plugins only ever receive what they subscribed to. */
@@ -69,6 +70,16 @@ export type PluginEventName = (typeof PLUGIN_WORKER_EVENT_NAMES)[number]
 
 const eventContributionSchema = z.object({
   on: z.enum(PLUGIN_WORKER_EVENT_NAMES)
+})
+
+const workflowPanelContributionSchema = z.strictObject({
+  workflowId: pluginIdSchema,
+  entry: pluginRelativePathSchema
+    .transform((entry) => entry.replaceAll('\\', '/'))
+    .refine(
+      (entry) => entry.endsWith('.html') && !entry.startsWith('.git/'),
+      'must name an HTML file in the plugin content'
+    )
 })
 
 export { PLUGIN_V2_CONTRACTS }
@@ -98,12 +109,18 @@ const pluginManifestObject = z.object({
   /** Node entry executed inside the out-of-process plugin worker. */
   main: pluginRelativePathSchema.optional(),
   profileSetup: z.literal('setup.mjs').optional(),
+  // Older hosts can ignore optional workflow presentation at the manifest root.
+  workflowPanels: z
+    .array(workflowPanelContributionSchema)
+    .min(1)
+    .max(CHAT_WORKFLOW_LIMIT)
+    .optional(),
   contributes: z
     .object({
       tools: pluginCommandIdSchema.optional(),
       botActions: z.array(toolName).min(1).max(16).optional(),
       avatarActions: z.array(toolName).min(1).max(16).optional(),
-      chatWorkflows: z.array(chatContribution).min(1).max(8).optional(),
+      chatWorkflows: z.array(chatContribution).min(1).max(CHAT_WORKFLOW_LIMIT).optional(),
       slots: z.array(nativeSlot).max(16).optional(),
       jobs: z
         .array(
@@ -170,6 +187,18 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   const { jobs, exports: exportsList, calls } = manifest.contributes
   const scoped = manifest.capabilities.filter((c) => Object.hasOwn(workflowCapabilities, c.kind))
   const routes = manifest.contributes.chatWorkflows ?? []
+  if (manifest.workflowPanels) {
+    const unclaimed = new Set(routes.map((route) => route.id))
+    for (const [index, { workflowId }] of manifest.workflowPanels.entries()) {
+      if (!unclaimed.delete(workflowId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['workflowPanels', index, 'workflowId'],
+          message: 'must name a unique declared chat workflow'
+        })
+      }
+    }
+  }
   const chatGrants = Object.keys(chatScopes).filter(has)
   if (manifest.pluginApi === 1) {
     if (

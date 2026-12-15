@@ -163,7 +163,7 @@ them through `plugins.workflowChanges`. Remote clients must negotiate
 `plugins.chat.workflows.v1`. A duplicate slash command disables both claims.
 The composer starts a workflow on the session's own host, workspace and project.
 A paired phone can answer cards using the owner transport, including explicit confirmations.
-This gives no permission to approve a plugin, change its grants or answer through a panel.
+This gives no permission to approve a plugin, change its grants or act from a workspace panel.
 
 Each transition returns version 1, the complete next state, a view, a policy, instructions
 and up to six effects. Controls have stable IDs unique within a view. Set `layout` to
@@ -187,6 +187,32 @@ controls. The replacement worker must understand the pending state. Use a new sc
 version for incompatible data. The host suspends access until a compatible version
 returns or the owner exits. Retries of the same operation keep the same operation ID
 even across generations. An uncertain worktree launch requires reconciliation.
+
+### Workflow panels
+
+To render cards inside chat, add a top-level `workflowPanels` array to your API 2
+manifest. Each entry names one `workflowId` from `contributes.chatWorkflows` and
+an HTML `entry` under `src/ui/`. This creates no workspace tab. Keep returning the
+complete `ChatView`: older hosts ignore this extension and clients without an isolated
+frame use native controls.
+
+Import `onWorkflowPanel` from `@quirky/plugin-sdk/panel`. Its callback receives
+[the current state and controls](../../src/packages/plugin-sdk/panel.d.ts). Each frame
+draws one consecutive group of blocks on `transcript` or `sidePanel`. The first
+side panel group can also receive progress. Read `values` for the current draft and
+disable inputs while `busy`. Call `resize(height)` with the content height after
+rendering and whenever it changes. If the document doesn't report a height within
+five seconds, Quirky restores the native controls.
+
+`update(fieldId, value)` edits a field in that group. `act(actionId)` submits the
+current workflow inputs. Their promises acknowledge delivery to the client, not
+completion of a worker transition. Use the controls from the current callback:
+closing the frame, reloading the plugin or advancing the workflow invalidates them.
+The frame can't call plugin commands, open links or choose a session.
+
+Quirky keeps previews, artifacts, rich content such as diagrams, and blocks with
+confirmation actions in native UI. It also handles resume, exit and pending actions.
+Treat agent text as data. Use `textContent`, never `innerHTML`, for labels and messages.
 
 ### Repository reviews
 

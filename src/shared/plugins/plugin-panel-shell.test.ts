@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 
+import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildPluginPanelShellHtml, PLUGIN_PANEL_CSP } from './plugin-panel-shell'
+import { panelRequestEnvelope } from './plugin-panel-session-wire'
 
 describe('buildPluginPanelShellHtml', () => {
   it('places CSP and navigation guards before plugin content', () => {
@@ -40,6 +42,46 @@ describe('buildPluginPanelShellHtml', () => {
     expect(submitAccepted).toBe(false)
     expect(window.open('https://example.com/')).toBeNull()
   })
+})
+
+it('gives workflow documents only the slot bridge and does not forward links', async () => {
+  const frame = new Window()
+  try {
+    const post = vi.spyOn(frame, 'postMessage').mockImplementation(() => {})
+    const html = buildPluginPanelShellHtml('<main>Controls</main>', 'workflow')
+    const script = html.match(/<script>\n([\s\S]*?)<\/script>/)?.[1]
+    new Function('window', 'document', script!)(frame, frame.document)
+    const api = Reflect.get(frame, 'quirky')
+    expect(Object.keys(api).sort()).toEqual(['call', 'on'])
+    await expect(api.call('commands.invoke', { id: 'unsafe' })).rejects.toThrow()
+    await expect(api.call('service.fetch', {})).rejects.toThrow()
+
+    const link = frame.document.createElement('a')
+    link.href = 'https://example.com/'
+    frame.document.body.append(link)
+    const click = new frame.MouseEvent('click', { bubbles: true, cancelable: true })
+    expect(link.dispatchEvent(click)).toBe(false)
+    expect(frame.open(link.href)).toBeNull()
+    expect(post).not.toHaveBeenCalled()
+
+    const slot = vi.fn()
+    api.on('panel-slot', slot)
+    const notify = (data: unknown) =>
+      frame.dispatchEvent(new frame.MessageEvent('message', { source: frame.parent, data }))
+    notify({ type: 'quirky-panel-push', pushes: [{ kind: 'panel-slot', value: { token: 'one' } }] })
+    expect(slot).toHaveBeenCalledWith({ kind: 'panel-slot', value: { token: 'one' } })
+
+    const ready = api.call('workflow.ready', {})
+    const sent = panelRequestEnvelope.parse(post.mock.lastCall?.[0])
+    expect(sent).toMatchObject({ action: 'workflow.ready', params: {} })
+    notify({ type: 'quirky-panel-action-result', requestId: sent.requestId, ok: true, value: true })
+    await expect(ready).resolves.toBe(true)
+
+    notify({ type: 'quirky-panel-ping', pingId: 7 })
+    expect(post).toHaveBeenLastCalledWith({ type: 'quirky-panel-pong', pingId: 7 }, '*')
+  } finally {
+    await frame.happyDOM.close()
+  }
 })
 
 describe('panel shell prelude client', () => {

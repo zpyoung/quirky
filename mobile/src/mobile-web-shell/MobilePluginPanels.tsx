@@ -11,7 +11,6 @@ import {
   panelRequestEnvelope
 } from '../../../src/shared/plugins/plugin-panel-session-wire'
 import {
-  PANEL_DESIGN_TOKEN_ALLOWLIST,
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
 } from '../../../src/shared/plugins/plugin-panel-shell'
@@ -19,7 +18,7 @@ import type { RuntimePluginPanel } from '../../../src/shared/plugins/runtime-plu
 import { inlineScriptLiteral } from '../components/inline-script-json'
 import { computerMaintenanceStyles as controls } from '../host-screen/computer-maintenance-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MOBILE_NATIVE_CHAT_VISUAL_THEME } from '../session/mobile-native-chat-visual-theme'
+import { mobilePluginPanelTheme } from '../session/mobile-native-chat-visual-theme'
 import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -48,13 +47,7 @@ const frameMessage = z.discriminatedUnion('kind', [
 
 function PanelDocument({ client, panel }: { client: RpcClient; panel: RuntimePluginPanel }) {
   const t = useMobileTranslation()
-  const [theme] = useState(() => {
-    const { colorScheme, tokens } = MOBILE_NATIVE_CHAT_VISUAL_THEME
-    return {
-      colorScheme,
-      tokens: PANEL_DESIGN_TOKEN_ALLOWLIST.map((key) => `${key}:${tokens[key]};`).join('')
-    }
-  })
+  const [theme] = useState(mobilePluginPanelTheme)
   const [opened, setOpened] = useState<{ html: string; sessionToken: string } | null>(null)
   const [failed, setFailed] = useState(false)
   const webView = useRef<WebView>(null)

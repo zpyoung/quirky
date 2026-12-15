@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../../shared/plugins/plugin-manifest'
-import { chatTransition } from '../../../shared/plugins/chat-workflow'
+import { chatTransition, chatView } from '../../../shared/plugins/chat-workflow'
+import {
+  WorkflowActParams,
+  WorkflowReadParams
+} from '../../../shared/rpc-contract/agent-session-workflow-params'
+import type { PluginChatRegistry } from '../../plugins/plugin-chat-registry'
 import { ChatEngine, type ChatRequest, type ChatPorts, type ChatAuthority } from './chat-engine'
 import { ChatRecords } from './chat-records'
 
@@ -82,7 +87,7 @@ function output(effects: unknown[], policy = 'restricted') {
     policy
   })
 }
-async function setup() {
+async function setup(withPanel = false) {
   const root = await mkdtemp(join(tmpdir(), 'chat-record-'))
   roots.push(root)
   const route = {
@@ -95,7 +100,9 @@ async function setup() {
     route,
     source: 'dev.original',
     plugin: {
-      manifest,
+      manifest: withPanel
+        ? { ...manifest, workflowPanels: [{ workflowId: 'pulse', entry: 'workflow.html' }] }
+        : manifest,
       rootDir: root,
       pluginKey: start.pluginKey,
       isDev: true,
@@ -104,10 +111,13 @@ async function setup() {
     }
   }
   const resolve = vi.fn(() => binding)
-  const transition = vi.fn(async () => output([{ kind: 'turn', text: 'Request an update.' }]))
+  const readPanel = vi.fn(async (): Promise<string | null> => null)
+  const transition = vi.fn<PluginChatRegistry['transition']>(async () =>
+    output([{ kind: 'turn', text: 'Request an update.' }])
+  )
   const turn = vi.fn<ChatPorts['turn']>(async () => {})
   const ports: ChatPorts = {
-    registry: () => ({ resolve, transition }),
+    registry: () => ({ resolve, readPanel, transition }),
     serialize: (_session, fn) => fn(),
     context: async () => ({
       project: 'repo',
@@ -125,8 +135,212 @@ async function setup() {
     restart: async () => {}
   }
   const reopen = () => new ChatEngine(new ChatRecords(root), ports)
-  return { engine: reopen(), reopen, route, binding, transition, turn, ports, resolve }
+  return { engine: reopen(), reopen, route, binding, transition, turn, ports, resolve, readPanel }
 }
+
+async function openPanel() {
+  const setupResult = await setup(true)
+  const { engine, route, transition } = setupResult
+  const form = chatView.parse({
+    ...view,
+    blocks: [
+      {
+        id: 'pick',
+        fields: [
+          {
+            id: 'selection',
+            label: 'Selection',
+            kind: 'single',
+            required: true,
+            choices: [{ id: 'green', label: 'Green' }]
+          }
+        ]
+      },
+      { id: 'apply', actions: [{ id: 'apply', label: 'Apply', submit: true }] },
+      ...view.blocks,
+      {
+        id: 'notes',
+        fields: [{ id: 'notes', label: 'Notes', kind: 'text', initial: 'Default note' }]
+      }
+    ]
+  })
+  transition.mockResolvedValueOnce({ ...output([]), view: form })
+  await engine.dispatch(start, owner)
+  const record = (await engine.records.read(start.sessionId))!
+  const request: ChatRequest = {
+    ...answer,
+    instanceId: record.id,
+    panelRevision: route.revision,
+    event: { kind: 'action', id: 'apply', values: {} }
+  }
+  return { ...setupResult, request, record }
+}
+
+it('opts in to a panel document without taking native controls offline if verification fails', async () => {
+  const { engine, readPanel, record } = await openPanel()
+  readPanel.mockResolvedValueOnce('<main>Workflow controls</main>')
+  expect(await engine.snapshot(start.sessionId)).not.toHaveProperty('panel')
+  expect(readPanel).not.toHaveBeenCalled()
+
+  const snapshot = await engine.snapshot(start.sessionId, true)
+  expect(snapshot).toMatchObject({
+    active: true,
+    suspended: false,
+    panel: { html: expect.stringContaining('<main>Workflow controls</main>') }
+  })
+
+  readPanel.mockRejectedValueOnce(new Error('Asset changed'))
+  const fallback = await engine.snapshot(start.sessionId, true)
+  expect(fallback).toMatchObject({ active: true, suspended: false })
+  expect(fallback).not.toHaveProperty('panel')
+
+  record.policy = 'finished'
+  await engine.records.write(record, () => {})
+  expect(await engine.snapshot(start.sessionId, true)).not.toHaveProperty('panel')
+  expect(readPanel).toHaveBeenCalledTimes(2)
+})
+
+it('omits a panel that would push an otherwise valid snapshot over its wire budget', async () => {
+  const { engine, readPanel } = await openPanel()
+  const native = await engine.snapshot(start.sessionId)
+  const html = `<main>${'"'.repeat(16000)}</main>`
+  readPanel.mockResolvedValue(html)
+  const withPanel = await engine.snapshot(start.sessionId, true)
+  const nativeBytes = Buffer.byteLength(JSON.stringify(native))
+  const budget = nativeBytes + Buffer.byteLength(html) * 2
+  expect(await engine.snapshot(start.sessionId, true, budget)).toEqual(native)
+  expect(await engine.snapshot(start.sessionId, true, budget + 8192)).toEqual(withPanel)
+})
+
+it('withholds panel bytes if approval, revision, or the session fence changes during loading', async () => {
+  const { engine, readPanel, resolve, route, ports } = await openPanel()
+  const check = ports.check
+  readPanel.mockImplementationOnce(async () => {
+    ports.check = () => {
+      throw new Error('stale_session')
+    }
+    return '<main>Old panel</main>'
+  })
+  expect(await engine.snapshot(start.sessionId, true)).toMatchObject({ suspended: true })
+  ports.check = check
+
+  readPanel.mockImplementationOnce(async () => {
+    route.revision = 'new-build'
+    return '<main>Old panel</main>'
+  })
+  expect(await engine.snapshot(start.sessionId, true)).toMatchObject({ suspended: true })
+
+  readPanel.mockImplementationOnce(async () => {
+    resolve.mockImplementation(() => {
+      throw new Error('scope_denied')
+    })
+    return '<main>Revoked panel</main>'
+  })
+  const snapshot = await engine.snapshot(start.sessionId, true)
+  expect(snapshot).toMatchObject({ suspended: true })
+  expect(snapshot).not.toHaveProperty('panel')
+})
+
+it('merges panel draft deltas and submits the full form without accepting other groups’ fields', async () => {
+  const { engine, request, transition } = await openPanel()
+  await engine.dispatch(
+    { ...answer, event: { kind: 'draft', values: { update: 'Native input' } } },
+    owner
+  )
+  const draft: ChatRequest = {
+    ...request,
+    event: { kind: 'draft', values: { selection: 'green', notes: 'Another group note' } }
+  }
+  await expect(
+    engine.dispatch({ ...draft, event: { kind: 'draft', values: { update: 'Forged' } } }, owner)
+  ).rejects.toThrow('workflow panel field')
+  await expect(
+    engine.dispatch({ ...draft, event: { kind: 'draft', values: { selection: 'forged' } } }, owner)
+  ).rejects.toThrow('Invalid workflow selection')
+  await engine.dispatch(draft, owner)
+  await expect(
+    engine.dispatch(
+      { ...request, event: { kind: 'action', id: 'apply', values: { notes: 'Forged' } } },
+      owner
+    )
+  ).rejects.toThrow('workflow panel field')
+  await engine.dispatch(request, owner)
+  expect(transition.mock.calls.at(-1)?.[2].event).toEqual({
+    kind: 'action',
+    id: 'apply',
+    values: { selection: 'green', notes: 'Another group note', update: 'Native input' }
+  })
+})
+
+it('refuses native controls, privileged events, and stale or inactive panel bindings', async () => {
+  const { engine, request, record, transition } = await openPanel()
+  for (const id of ['send', 'approve', 'open', 'not-published']) {
+    await expect(
+      engine.dispatch({ ...request, event: { kind: 'action', id, values: {} } }, owner)
+    ).rejects.toThrow('workflow panel action')
+  }
+  await expect(engine.dispatch({ ...request, confirmed: true }, owner)).rejects.toThrow(
+    'scope_denied'
+  )
+  await expect(engine.dispatch({ ...request, event: { kind: 'resume' } }, owner)).rejects.toThrow(
+    'scope_denied'
+  )
+  await expect(engine.reconcile(request, owner)).rejects.toThrow('scope_denied')
+  await expect(
+    engine.dispatch({ ...request, instanceId: '11111111-1111-4111-8111-111111111111' }, owner)
+  ).rejects.toThrow('stale_step')
+  await expect(engine.dispatch({ ...request, expectedRevision: 2 }, owner)).rejects.toThrow(
+    'stale_step'
+  )
+  await expect(engine.dispatch({ ...request, panelRevision: 'old-build' }, owner)).rejects.toThrow(
+    'stale_generation'
+  )
+  record.receipts[0]!.state = 'pending'
+  await engine.records.write(record, () => {})
+  await expect(engine.dispatch(request, owner)).rejects.toThrow('outcome_unknown')
+  record.receipts[0]!.state = 'complete'
+  for (const policy of ['paused', 'finished'] as const) {
+    record.policy = policy
+    await engine.records.write(record, () => {})
+    await expect(engine.dispatch(request, owner)).rejects.toThrow('stale_step')
+  }
+  expect(transition).toHaveBeenCalledOnce()
+})
+
+it('rechecks the panel build even when a draft waits for the commit queue', async () => {
+  const { engine, request, route, ports } = await openPanel()
+  ports.serialize = async (_id, fn) => {
+    route.revision = 'new-build'
+    return fn()
+  }
+  await expect(
+    engine.dispatch({ ...request, event: { kind: 'draft', values: { selection: 'green' } } }, owner)
+  ).rejects.toThrow('stale_generation')
+  expect((await engine.snapshot(start.sessionId))?.suspended).toBe(false)
+  expect((await engine.records.read(start.sessionId))?.draft).toEqual({})
+})
+
+it('accepts legacy workflow calls but does not strip a partial panel binding', () => {
+  const { fence, sessionId, operationId, ...act } = answer
+  const params = {
+    ...act,
+    envelope: {
+      sessionId,
+      clientOperationId: operationId,
+      expectedRuntimeFence: fence,
+      payloadFingerprint: 'a'.repeat(64)
+    }
+  }
+  const instanceId = '11111111-1111-4111-8111-111111111111'
+  expect(WorkflowActParams.safeParse(params).success).toBe(true)
+  expect(WorkflowActParams.safeParse({ ...params, instanceId }).success).toBe(false)
+  expect(WorkflowActParams.safeParse({ ...params, panelRevision: 'build' }).success).toBe(false)
+  expect(WorkflowActParams.parse({ ...params, instanceId, panelRevision: 'build' })).toMatchObject({
+    instanceId,
+    panelRevision: 'build'
+  })
+  expect(WorkflowReadParams.parse({ sessionId, includePanel: true }).includePanel).toBe(true)
+})
 
 it('survives restart and serializes competing owner answers across generation changes', async () => {
   const { engine, route, turn, reopen, transition } = await setup()

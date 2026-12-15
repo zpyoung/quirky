@@ -11,6 +11,7 @@
   "devDependencies": {
     "@quirky/plugin-sdk": "file:./sdk",
     "esbuild": "0.28.2",
+    "marked": "17.0.6",
     "zod": "4.6.7"
   }
 }

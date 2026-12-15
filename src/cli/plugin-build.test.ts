@@ -10,6 +10,8 @@ import { pluginManifestSchema } from '../shared/plugins/plugin-manifest'
 import { expect, it, vi } from 'vitest'
 import { buildPlugin, createPlugin, packPlugin } from './plugin-build'
 import { readPluginReady } from '../main/plugins/plugin-dev-build'
+import { discoverPlugins, isInvalidDiscoveredPlugin } from '../main/plugins/plugin-discovery'
+import { PluginContentVerifier } from '../main/plugins/plugin-content-integrity'
 import { inspectPluginInstallTree } from '../main/plugins/plugin-install-staging'
 
 async function authorProject(base: string, id: string) {
@@ -256,6 +258,83 @@ it('packs Run History with only the public SDK and queries quirky.pipelines v1 e
         input: { limit: 25, cursor: 'next' }
       }
     ])
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('packs workflow HTML and publishes panel-only edits as a new verified dev revision', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'quirky-workflow-panel-'))
+  const hostVersion = '2026.1212.0'
+  try {
+    const root = await authorProject(base, 'check-in')
+    const example = 'examples/plugins/check-in'
+    const manifest = pluginManifestSchema.parse(
+      JSON.parse(
+        (await readFile(join(example, 'quirky-plugin.json'), 'utf8')).replace(
+          '__FIRST_V2_HOST__',
+          hostVersion
+        )
+      )
+    )
+    await writeFile(
+      join(root, 'quirky-plugin.json'),
+      JSON.stringify({
+        ...manifest,
+        workflowPanels: [{ workflowId: 'pulse', entry: 'workflow.html' }]
+      })
+    )
+    await cp(join(example, 'src', 'worker.ts'), join(root, 'src', 'worker.ts'))
+    const ui = join(root, 'src', 'ui')
+    const script = join(ui, 'view.ts')
+    await writeFile(join(ui, 'workflow.html'), '<main></main><!-- quirky:inline view.ts -->')
+    await writeFile(script, "document.title = 'First version'")
+
+    const release = await packPlugin(root, hostVersion)
+    try {
+      expect((await readdir(release.path)).sort()).toEqual([
+        'quirky-plugin.json',
+        'worker.mjs',
+        'workflow.html'
+      ])
+      expect(await readFile(join(release.path, 'workflow.html'), 'utf8')).toContain('First version')
+      expect(await inspectPluginInstallTree({ rootDir: release.path, hostVersion })).toMatchObject({
+        ok: true,
+        contentHash: release.hash
+      })
+    } finally {
+      await rm(release.path, { recursive: true, force: true })
+    }
+
+    const discover = async () => {
+      const [plugin] = await discoverPlugins({
+        pluginsDir: join(base, 'installed'),
+        devPluginPaths: [root],
+        hostVersion
+      })
+      if (!plugin || isInvalidDiscoveredPlugin(plugin)) {
+        throw new Error(plugin?.error ?? 'missing plugin')
+      }
+      return plugin
+    }
+
+    const first = await discover()
+    const verifier = new PluginContentVerifier()
+    expect(first.revision).toBe(release.hash)
+    expect(await verifier.readWorkflowPanel(first, 'pulse')).toContain('First version')
+
+    await writeFile(script, "document.title = 'Second version'")
+    await buildPlugin(root, hostVersion)
+    const second = await discover()
+    expect(second.revision).not.toBe(first.revision)
+    expect(second.runtimeRevision).toBe(first.runtimeRevision)
+    expect(second.consentFingerprint).toBe(first.consentFingerprint)
+    expect(await verifier.readWorkflowPanel(second, 'pulse')).toContain('Second version')
+
+    await writeFile(join(first.rootDir, 'workflow.html'), '<p>unverified replacement</p>')
+    await expect(verifier.readWorkflowPanel(first, 'pulse')).rejects.toThrow(
+      'artifact hash mismatch'
+    )
   } finally {
     await rm(base, { recursive: true, force: true })
   }

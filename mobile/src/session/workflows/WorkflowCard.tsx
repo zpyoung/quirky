@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { watchWorkflows } from './workflow-changes'
 import { View, Text } from 'react-native'
 import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -7,7 +7,8 @@ import {
   type WorkflowRoute,
   type WorkflowSnapshot
 } from '../../../../src/shared/rpc-contract/agent-session-workflow-params'
-import type { ChatValues, ChatView } from '../../../../src/shared/plugins/chat-workflow'
+import type { ChatEvent, ChatValues, ChatView } from '../../../../src/shared/plugins/chat-workflow'
+import { createWorkflowDraftQueue } from '../../../../src/shared/plugins/workflow-draft-queue'
 import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session-journal-types'
 import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session-wire'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../src/shared/structured-agent-session-mutation'
@@ -22,6 +23,10 @@ import {
   WorkflowTextField,
   workflowStyles as styles
 } from './WorkflowFields'
+import { canRenderWorkflowPanels, WorkflowCardSurface } from './WorkflowCardSurface'
+
+type ActiveSnapshot = Extract<WorkflowSnapshot, { suspended: false }>
+type LocalDraft = { client: RpcClient; key: string; values: ChatValues }
 
 export function useMobileWorkflow(
   source: { client: RpcClient; sessionId: string } | null,
@@ -32,13 +37,17 @@ export function useMobileWorkflow(
   const sessionId = source?.sessionId
   const revision = items?.findLast((item) => item.body.kind === 'plugin-workflow')?.revision
   const [routes, catalog] = useState<WorkflowRoute[]>([])
-  const [snapshot, set] = useState<WorkflowSnapshot | null>(null)
+  const [includePanel] = useState(canRenderWorkflowPanels)
+  const [loaded, set] = useState<{ client: RpcClient; sessionId: string; data: WorkflowSnapshot }>()
+  const snapshot =
+    loaded && loaded.client === client && loaded.sessionId === sessionId ? loaded.data : null
+  const readRequest = useRef(0)
   const [error, report] = useState('')
   const [busy, lock] = useState(false)
+  const acting = useRef(false)
   const [updated, reload] = useState(0)
   useEffect(() => {
     let live = true
-    set(null)
     catalog([])
     if (!client) {
       return
@@ -62,8 +71,9 @@ export function useMobileWorkflow(
     const stop = watchWorkflows(client, (connected) => {
       if (!connected) {
         latest++
+        readRequest.current++
         catalog([])
-        set(null)
+        set(undefined)
         return
       }
       if (live) {
@@ -80,24 +90,25 @@ export function useMobileWorkflow(
     if (!client || !sessionId || (!revision && !updated)) {
       return
     }
-    let live = true
+    const request = ++readRequest.current
     void callAgentSession<WorkflowSnapshot | null>(client, 'agentSession.workflow.read', {
-      sessionId
+      sessionId,
+      ...(includePanel ? { includePanel: true } : {})
     })
       .then((data) => {
-        if (live) {
-          set(data)
+        if (request === readRequest.current) {
+          set(data ? { client, sessionId, data } : undefined)
         }
       })
       .catch(() => {
-        if (live) {
-          set(null)
+        if (request === readRequest.current) {
+          set(undefined)
         }
       })
     return () => {
-      live = false
+      readRequest.current++
     }
-  }, [client, sessionId, revision, updated])
+  }, [client, sessionId, revision, updated, includePanel])
   const artifact = useCallback(
     async (id: string) => {
       if (!client) {
@@ -111,15 +122,60 @@ export function useMobileWorkflow(
     },
     [client, sessionId, snapshot?.instanceId, snapshot?.revision]
   )
+  const current = snapshot && !snapshot.suspended ? snapshot : null
+  const panel =
+    includePanel && current?.panel && current.active && !current.paused && !current.pendingOperation
+      ? current
+      : null
+  const [draft, edit] = useState<LocalDraft>()
+  const latestDraft = useRef<LocalDraft | undefined>(undefined)
+  const key = JSON.stringify([
+    sessionId,
+    snapshot?.instanceId,
+    current?.view.stepId,
+    current?.route.generation,
+    current?.route.revision,
+    panel?.revision
+  ])
+  const storedValues = useMemo(() => {
+    const initial: ChatValues = {}
+    for (const blocks of [current?.view.blocks, current?.view.rail]) {
+      for (const block of blocks ?? []) {
+        for (const f of block.fields ?? []) {
+          if (f.initial !== undefined) {
+            initial[f.id] = f.initial
+          }
+        }
+      }
+    }
+    return Object.assign(initial, current?.draft)
+  }, [current])
+  const edited = draft?.key === key && draft.client === client ? draft.values : undefined
+  const values = useMemo(
+    () => (edited ? { ...storedValues, ...edited } : storedValues),
+    [storedValues, edited]
+  )
+  const draftQueueKey = panel ? key : null
+  const draftQueue = useMemo(
+    () => (client && draftQueueKey ? createWorkflowDraftQueue() : null),
+    [client, draftQueueKey]
+  )
+  useEffect(() => () => draftQueue?.clear(), [draftQueue])
+
   async function send(fields: Record<string, unknown>, exit = false, quiet = false) {
-    if (!client || !sessionId || busy) {
+    if (!client || !sessionId || (!quiet && acting.current)) {
       return false
     }
     if (!quiet) {
+      acting.current = true
       lock(true)
       report('')
     }
     try {
+      const drafts = quiet || exit ? null : draftQueue?.flush()
+      if (drafts && !(await drafts)) {
+        return false
+      }
       const history = await callAgentSession<AgentSessionHistoryResult>(
         client,
         'agentSession.history',
@@ -149,27 +205,17 @@ export function useMobileWorkflow(
       return false
     } finally {
       if (!quiet) {
+        acting.current = false
         lock(false)
         reload((n) => n + 1)
       }
     }
   }
-  const current = snapshot && !snapshot.suspended ? snapshot : null
-  const [draft, edit] = useState<{ key: string; values: ChatValues }>()
-  const key = JSON.stringify([sessionId, snapshot?.instanceId, current?.view.stepId])
-  const values: ChatValues = {}
-  for (const block of [...(current?.view.blocks ?? []), ...(current?.view.rail ?? [])]) {
-    for (const f of block.fields ?? []) {
-      if (f.initial !== undefined) {
-        values[f.id] = f.initial
-      }
-    }
-  }
-  Object.assign(values, current?.draft, draft?.key === key ? draft.values : {})
   function dispatch(
     route: WorkflowRoute,
-    event: { kind: string; [k: string]: unknown },
-    confirmed = false
+    event: ChatEvent | { kind: 'reconcile'; operationId: string },
+    confirmed = false,
+    binding?: ActiveSnapshot
   ) {
     return send(
       {
@@ -179,11 +225,42 @@ export function useMobileWorkflow(
         workflowId: route.workflow.id,
         generation: route.generation,
         expectedRevision: event.kind === 'start' ? 0 : snapshot?.revision,
-        stepId: event.kind === 'start' ? null : current?.view.stepId
+        stepId: event.kind === 'start' ? null : current?.view.stepId,
+        ...(binding
+          ? { instanceId: binding.instanceId, panelRevision: binding.route.revision }
+          : {})
       },
       false,
       event.kind === 'draft'
     )
+  }
+  function localValues() {
+    const latest = latestDraft.current
+    return latest?.key === key && latest.client === client ? latest.values : undefined
+  }
+  function update(id: string, value: string | string[], binding?: ActiveSnapshot) {
+    if (!client || !current || acting.current) {
+      return
+    }
+    const next = { client, key, values: { ...localValues(), [id]: value } }
+    latestDraft.current = next
+    edit(next)
+    const fields = binding ? { [id]: value } : { ...storedValues, ...next.values }
+    const save = (values: ChatValues) =>
+      dispatch(current.route, { kind: 'draft', values }, false, binding)
+    if (draftQueue) {
+      draftQueue.enqueue(fields, Boolean(binding), save)
+    } else {
+      void save(fields)
+    }
+  }
+  function act(id: string, confirmed: boolean, binding?: ActiveSnapshot) {
+    if (!current) {
+      return
+    }
+    const staged = !binding && latestDraft.current !== draft ? localValues() : undefined
+    const input = binding ? {} : staged ? { ...storedValues, ...staged } : values
+    void dispatch(current.route, { kind: 'action', id, values: input }, confirmed, binding)
   }
   return {
     snapshot,
@@ -193,16 +270,16 @@ export function useMobileWorkflow(
     values,
     artifact,
     start: (route: WorkflowRoute, text: string) => dispatch(route, { kind: 'start', text }),
-    update: (id: string, value: string | string[]) => {
-      const next = { ...values, [id]: value }
-      edit({ key, values: next })
-      if (current) {
-        void dispatch(current.route, { kind: 'draft', values: next })
+    update: (id: string, value: string | string[]) => update(id, value),
+    updateFromPanel: (id: string, value: string | string[]) => {
+      if (panel) {
+        update(id, value, panel)
       }
     },
-    act: (id: string, confirmed = false) => {
-      if (current) {
-        void dispatch(current.route, { kind: 'action', id, values }, confirmed)
+    act: (id: string, confirmed = false) => act(id, confirmed),
+    actFromPanel: (id: string) => {
+      if (panel) {
+        act(id, false, panel)
       }
     },
     reconcile: () => {
@@ -370,6 +447,69 @@ function CardBlock({ model, block: b }: { model: Model; block: Block }) {
     </View>
   )
 }
+function NativeWorkflowBlocks({
+  blocks,
+  progress,
+  model
+}: {
+  blocks: ChatView['blocks']
+  progress?: ChatView['progress']
+  model: Model
+}) {
+  return (
+    <>
+      {progress?.map((p) => (
+        <Text key={p.id} style={p.state === 'current' ? styles.heading : styles.muted}>
+          {p.label}
+        </Text>
+      ))}
+      {blocks.map((block) => (
+        <CardBlock key={block.id} model={model} block={block} />
+      ))}
+    </>
+  )
+}
+
+function WorkflowCardSurfaces({
+  model,
+  snapshot,
+  rail
+}: {
+  model: Model
+  snapshot: ActiveSnapshot
+  rail: boolean
+}) {
+  const { view } = snapshot
+  const props = {
+    snapshot,
+    values: model.values,
+    busy: model.busy,
+    onUpdate: model.updateFromPanel,
+    onAct: model.actFromPanel,
+    renderNative: (blocks: ChatView['blocks'], progress?: ChatView['progress']) => (
+      <NativeWorkflowBlocks
+        key={`${snapshot.instanceId}.${snapshot.route.generation}.${snapshot.revision}`}
+        model={model}
+        blocks={blocks}
+        progress={progress}
+      />
+    )
+  }
+  return (
+    <>
+      {rail ? (
+        <WorkflowCardSurface
+          {...props}
+          surface="sidePanel"
+          blocks={view.rail ?? []}
+          progress={view.progress}
+        />
+      ) : null}
+      <WorkflowCardSurface {...props} surface="transcript" blocks={view.blocks} />
+    </>
+  )
+}
+
 export function WorkflowCard({ model }: { model: Model }) {
   const { snapshot, busy, error } = model
   const [rail, toggle] = useState(false)
@@ -391,20 +531,7 @@ export function WorkflowCard({ model }: { model: Model }) {
             label={snapshot.view.title}
             onPress={() => toggle(!rail)}
           />
-          {rail
-            ? snapshot.view.progress?.map((p) => (
-                <Text key={p.id} style={p.state === 'current' ? styles.heading : styles.muted}>
-                  {p.label}
-                </Text>
-              ))
-            : null}
-          {[...(rail ? (snapshot.view.rail ?? []) : []), ...snapshot.view.blocks].map((b) => (
-            <CardBlock
-              key={`${snapshot.instanceId}.${snapshot.view.stepId}.${b.id}`}
-              model={model}
-              block={b}
-            />
-          ))}
+          <WorkflowCardSurfaces model={model} snapshot={snapshot} rail={rail} />
         </>
       )}
       {error ? <Text style={styles.fieldError}>{error}</Text> : null}

@@ -1,3 +1,19 @@
+export function onWorkflowPanel(handler) {
+  const stop = window.quirky.on('panel-slot', ({ value }) => {
+    if (!value?.token) {
+      return
+    }
+    const { token, ...state } = value
+    handler(state, {
+      update: (id, value) => window.quirky.call('workflow.update', { token, id, value }),
+      act: (id) => window.quirky.call('workflow.act', { token, id }),
+      resize: (height) => window.quirky.call('workflow.resize', { token, height })
+    })
+  })
+  void window.quirky.call('workflow.ready', {}).catch(stop)
+  return stop
+}
+
 export function invoke(id, input) {
   return window.quirky.commands.invoke(id, input)
 }

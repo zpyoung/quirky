@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { stat, mkdir, cp, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -6,6 +7,8 @@ import { pathToFileURL } from 'node:url'
 import { runProcess } from '@quirky/process-host'
 import { expect } from './quirky-app'
 import { launchHeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
+import { linkPilot, pilotVersion } from './run-history-pilot'
+import { buildPlugin } from '../../../src/cli/plugin-build'
 import type { Page } from '@stablyai/playwright-test'
 
 import { pairedRuntimeConnectionFromOffer } from '../../../src/shared/paired-runtime-connection'
@@ -62,6 +65,73 @@ async function git(cwd: string, ...args: string[]) {
 }
 async function plugin(cwd: string, profile: string, ...args: string[]) {
   return JSON.parse(await run(cwd, process.execPath, [cli, 'plugin', ...args, '--json'], profile))
+}
+
+type WorkflowProjectManifest = { workflowPanels?: { entry: string }[] }
+
+async function readWorkflowManifest(root: string): Promise<WorkflowProjectManifest> {
+  return JSON.parse(await readFile(join(root, 'quirky-plugin.json'), 'utf8'))
+}
+
+async function copyWorkflowProject(source: string, root: string): Promise<WorkflowProjectManifest> {
+  const manifest = await readWorkflowManifest(source)
+  const paths = ['src', 'package.json', 'package-lock.json']
+  if (existsSync(join(source, 'tsconfig.json'))) {
+    paths.push('tsconfig.json')
+  }
+  await mkdir(root, { recursive: true })
+  await Promise.all([
+    ...paths.map((path) => cp(join(source, path), join(root, path), { recursive: true })),
+    cp(resolve('out/packages/plugin-sdk'), join(root, 'sdk'), { recursive: true }),
+    // A local link cannot impersonate the publisher of the bundled plugin.
+    writeFile(
+      join(root, 'quirky-plugin.json'),
+      JSON.stringify({ ...manifest, publisher: 'lab', id: 'review' })
+    )
+  ])
+  return manifest
+}
+
+function linkedWorkflowRow(page: Page) {
+  return page.evaluate(
+    async (key) => (await window.api.plugins.list()).find((p) => p.pluginKey === key),
+    key
+  )
+}
+
+export async function linkWorkflowPanel(name: string, page: Page) {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'workflow-panel-')))
+  const root = join(base, 'project')
+  const close = () => rm(base, { recursive: true, force: true })
+  try {
+    const manifest = await copyWorkflowProject(resolve('plugins', name), root)
+    const entry = manifest.workflowPanels?.[0]?.entry
+    if (!entry) {
+      throw new Error('Expected a workflow panel entry')
+    }
+    const panel = join(root, 'src', 'ui', entry)
+    const source = await readFile(panel, 'utf8')
+    await run(root, 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'])
+    const first = await buildPlugin(root, pilotVersion)
+    await linkPilot(page, root)
+    return {
+      key,
+      revision: first.hash,
+      source,
+      async replacePanel(html: string) {
+        await writeFile(panel, html)
+        const { hash } = await buildPlugin(root, pilotVersion)
+        await expect
+          .poll(async () => (await linkedWorkflowRow(page))?.revision, { timeout: 30000 })
+          .toBe(hash)
+        return hash
+      },
+      close
+    }
+  } catch (error) {
+    await close()
+    throw error
+  }
 }
 
 async function pinned(
@@ -205,16 +275,11 @@ export async function linkWorkflow(name: string, profile: string, page: Page) {
   const candidate = join(base, 'candidate')
   const host = await binary(exe)
   const source = join(process.env.RUNNER_TEMP!, 'frozen', 'original', name)
-  async function project(path: string, src: string) {
-    await cp(src, path, { recursive: true })
-    await cp(resolve('out/packages/plugin-sdk'), join(path, 'sdk'), { recursive: true })
-    const file = join(path, 'quirky-plugin.json')
-    const manifest = JSON.parse(await readFile(file, 'utf8'))
-    // Local links and arbitrary Git origins may never impersonate an official publisher.
-    await writeFile(file, JSON.stringify({ ...manifest, publisher: 'lab', id: 'review' }))
-  }
-  await project(original, source)
-  await project(candidate, resolve('plugins', name))
+  const originalSpec: { instruction: string; nextInstruction?: string } = JSON.parse(
+    await readFile(join(source, 'fixture.json'), 'utf8')
+  )
+  await copyWorkflowProject(source, original)
+  await copyWorkflowProject(resolve('plugins', name), candidate)
   await git(original, 'init', '-q', '-b', 'main')
   await git(original, 'add', '.')
   await git(original, 'commit', '-qm', 'Original source')
@@ -229,6 +294,11 @@ export async function linkWorkflow(name: string, profile: string, page: Page) {
   })
   const release = await plugin(candidate, profile, 'pack')
   expect(release.hash).not.toEqual(first.hash)
+  const [originalHasPanel, replacementHasPanel] = await Promise.all(
+    [first.path, release.path].map(async (path) =>
+      Boolean((await readWorkflowManifest(path)).workflowPanels?.length)
+    )
+  )
   const controller = new AbortController()
   let diagnostics = ''
   const watch = runProcess({
@@ -241,17 +311,16 @@ export async function linkWorkflow(name: string, profile: string, page: Page) {
     signal: controller.signal,
     timeoutMs: 240000
   }).catch(() => null)
-  const row = () =>
-    page.evaluate(
-      async (key) => (await window.api.plugins.list()).find((p) => p.pluginKey === key),
-      key
-    )
+  const row = () => linkedWorkflowRow(page)
   const revision = async () => (await row())?.revision
   let reloadMs = 0,
     markerMs = 0,
     marker = 0
   return {
     key,
+    originalHasPanel,
+    replacementHasPanel,
+    originalInstruction: originalSpec.nextInstruction ?? originalSpec.instruction,
     async swap() {
       const start = Date.now()
       await cp(join(candidate, 'src'), join(root, 'src'), { recursive: true })

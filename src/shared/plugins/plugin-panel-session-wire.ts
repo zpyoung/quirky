@@ -9,6 +9,30 @@ export const PANEL_PING_TYPE = 'quirky-panel-ping'
 export const PANEL_PONG_TYPE = 'quirky-panel-pong'
 export const PANEL_PUSH_TYPE = 'quirky-panel-push'
 export const PANEL_OPEN_LINK_TYPE = 'quirky-panel-open-link'
+export const PLUGIN_PANEL_FRAME_NAME_PREFIX = 'quirky-plugin-panel:'
+
+/** Per-plugin bridge budgets, enforced host-side. */
+export const PANEL_MESSAGE_MAX_BYTES = 64 * 1024
+export const PANEL_MESSAGE_RATE_LIMIT = { maxMessages: 30, perMs: 10_000 }
+export const PANEL_OWN_PLUGIN_MESSAGE_MAX_BYTES = 1048576
+export const PANEL_OWN_PLUGIN_RATE_LIMIT = { maxMessages: 120, perMs: 10_000 }
+export const PANEL_CONTROL_MESSAGE_MAX_BYTES = 1024
+export const PANEL_WATCHDOG_PONG_TIMEOUT_MS = 5_000
+
+/** Match panelPongSchema without allocating a rejected Zod parse for every data message. */
+export function readPanelPongId(data: unknown): number | null {
+  if (
+    typeof data !== 'object' ||
+    !data ||
+    !('type' in data) ||
+    data.type !== PANEL_PONG_TYPE ||
+    !('pingId' in data) ||
+    typeof data.pingId !== 'number'
+  ) {
+    return null
+  }
+  return Number.isSafeInteger(data.pingId) && data.pingId >= 0 ? data.pingId : null
+}
 
 export const panelRequestEnvelope = z.object({
   type: z.literal(PANEL_ACTION_REQUEST_TYPE),

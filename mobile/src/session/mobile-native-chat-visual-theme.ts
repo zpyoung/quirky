@@ -1,5 +1,8 @@
 import type { NativeChatVisualTheme } from '../../../src/shared/native-chat-visual-shell'
-import { colors, getMobileColorScheme, radii } from '../theme/mobile-theme'
+import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../../src/shared/plugins/plugin-panel-shell'
+import { colors, getMobileColorScheme, paletteForScheme, radii } from '../theme/mobile-theme'
+
+const warning = paletteForScheme('dark')
 
 // Match desktop's chart tokens; getters so each document build reads the current scheme.
 export const MOBILE_NATIVE_CHAT_VISUAL_THEME: NativeChatVisualTheme = {
@@ -27,6 +30,8 @@ export const MOBILE_NATIVE_CHAT_VISUAL_THEME: NativeChatVisualTheme = {
       '--border': colors.borderSubtle,
       '--input': colors.borderSubtle,
       '--ring': colors.accent,
+      '--warning-action': warning.statusAmber,
+      '--warning-action-foreground': warning.bgBase,
       '--radius': `${radii.row}px`,
       '--chart-1': '#8ec5ff',
       '--chart-2': '#2b7fff',
@@ -36,5 +41,13 @@ export const MOBILE_NATIVE_CHAT_VISUAL_THEME: NativeChatVisualTheme = {
       '--font-sans': '-apple-system, system-ui, Roboto, sans-serif',
       '--font-mono': 'Menlo, monospace'
     }
+  }
+}
+
+export function mobilePluginPanelTheme() {
+  const { colorScheme, tokens } = MOBILE_NATIVE_CHAT_VISUAL_THEME
+  return {
+    colorScheme,
+    tokens: PANEL_DESIGN_TOKEN_ALLOWLIST.map((key) => `${key}:${tokens[key]};`).join('')
   }
 }

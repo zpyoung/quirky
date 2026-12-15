@@ -6,7 +6,11 @@ import { dirname, join, resolve } from 'node:path'
 import type { build as bundle } from 'esbuild'
 import { hashPluginTree } from '../main/plugins/plugin-content-hash'
 import { writePluginFileAtomically } from '../main/plugins/plugin-atomic-file-write'
-import { validateDeclaredPluginArtifacts } from '../main/plugins/plugin-artifact-validation'
+import {
+  PLUGIN_PANEL_ENTRY_MAX_BYTES,
+  readContainedPluginArtifactText,
+  validateDeclaredPluginArtifacts
+} from '../main/plugins/plugin-artifact-validation'
 import {
   isSafePluginId,
   pluginManifestSchema,
@@ -117,7 +121,7 @@ ${schemaTest}`
 }
 
 async function inlinePanel(root: string, source: string, build: typeof bundle) {
-  const html = await readFile(source, 'utf8')
+  const html = await readContainedPluginArtifactText(root, source, PLUGIN_PANEL_ENTRY_MAX_BYTES)
   const marker = /<!--\s*quirky:inline\s+([\w./-]+)\s*-->/g
   let result = ''
   let start = 0
@@ -130,7 +134,7 @@ async function inlinePanel(root: string, source: string, build: typeof bundle) {
     const tag = style ? 'style' : 'script'
     const bundle = await build({
       absWorkingDir: resolve(root),
-      entryPoints: [join(dirname(resolve(source)), name)],
+      entryPoints: [join(dirname(resolve(root, source)), name)],
       bundle: true,
       platform: 'browser',
       format: 'iife',
@@ -213,14 +217,20 @@ export async function buildPlugin(root: string, version: string) {
       }
       await writeFile(join(stage, entry), output.outputFiles[0]!.contents)
     }
-    for (const panel of manifest.contributes.panels) {
-      if (!panel.entry.endsWith('.html')) {
+    const panelEntries = new Set(
+      manifest.contributes.panels.map(({ entry }) => entry.replaceAll('\\', '/'))
+    )
+    for (const { entry } of manifest.workflowPanels ?? []) {
+      panelEntries.add(entry)
+    }
+    for (const entry of panelEntries) {
+      if (!entry.endsWith('.html')) {
         throw new Error('Expected an inline HTML panel')
       }
-      const path = join(stage, panel.entry)
+      const path = join(stage, entry)
       await mkdir(dirname(path), { recursive: true })
-      const source = join(root, 'src', 'ui', panel.entry)
-      if (!(await lstat(source)).isFile()) {
+      const source = join('src', 'ui', entry)
+      if (!(await lstat(join(root, source))).isFile()) {
         throw new Error('Expected a regular HTML file')
       }
       await writeFile(path, await inlinePanel(root, source, build))
