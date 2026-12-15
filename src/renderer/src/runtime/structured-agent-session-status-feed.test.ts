@@ -205,6 +205,26 @@ describe('structured agent session status feed', () => {
     }
   )
 
+  it('reports the full status snapshot per connection, not naming metadata or a lone status', async () => {
+    const feed = getStructuredAgentSessionStatusFeed(LOCAL)
+    const deactivate = feed.activate()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(feed.hasStatusSnapshot()).toBe(false)
+    hostEmit()({ type: 'snapshot', sessions: [], namingActiveSessionIds: [] })
+    hostEmit()({ type: 'status', session: summary('one') })
+    expect(feed.hasStatusSnapshot()).toBe(false)
+    hostEmit()({ type: 'snapshot', sessions: [] })
+    expect(feed.hasStatusSnapshot()).toBe(true)
+    hostEmit()({ type: 'end' })
+    expect(feed.hasStatusSnapshot()).toBe(false)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(feed.hasStatusSnapshot()).toBe(false)
+    hostEmit(1)({ type: 'snapshot', sessions: [] })
+    expect(feed.hasStatusSnapshot()).toBe(true)
+    deactivate()
+    expect(feed.hasStatusSnapshot()).toBe(false)
+  })
+
   it('stops a pending reconnect when the feeds are reset between tests', async () => {
     getStructuredAgentSessionStatusFeed(LOCAL).activate()
     await vi.advanceTimersByTimeAsync(0)

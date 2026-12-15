@@ -26,7 +26,7 @@ import {
   type ChatReleaseSigner
 } from './helpers/chat-release-builder'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
 import { expect } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
@@ -74,6 +74,11 @@ function tabSlot(page: Page): Locator {
 
 function transcript(page: Page): Locator {
   return chatView(page).locator('[data-native-chat-transcript-column]')
+}
+
+/** The composer's Stop; the running turn's footer carries a second button with the same name. */
+function composerStopButton(chat: Locator): Locator {
+  return chat.getByTitle('Stop (Esc)', { exact: true })
 }
 
 function escapeRegExp(text: string): string {
@@ -164,7 +169,7 @@ async function openChat(page: Page, worktreeId: string) {
   const chat = chatView(page)
   const composer = chatComposer(chat)
   await expect(composer).toBeVisible({ timeout: 60_000 })
-  return { chat, composer, send: chatSendButton(chat), stop: chatStopButton(chat) }
+  return { chat, composer, send: chatSendButton(chat), stop: composerStopButton(chat) }
 }
 
 async function sendAndWaitForReply(page: Page, chat: Locator, composer: Locator, send: Locator) {
@@ -172,7 +177,7 @@ async function sendAndWaitForReply(page: Page, chat: Locator, composer: Locator,
   await page.keyboard.type('hello')
   await send.click()
   await expect(chat.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
-  await expect(chatStopButton(chat)).toHaveCount(0)
+  await expect(composerStopButton(chat)).toHaveCount(0)
 }
 
 async function waitForConfirmedRelease(page: Page, version: string): Promise<void> {

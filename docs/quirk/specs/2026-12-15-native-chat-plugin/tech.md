@@ -532,8 +532,8 @@ export function chatSlotsSettled(): { settled: true } | { settled: false; waitin
 export function subscribeChatSlotsSettled(listener: () => void): () => void
 ```
 
-- A mounted slot's session is settled when its status summary is `'idle'` and `structuredAgentSessionSendOut(sessionId)` is false.
-- `'working'`, `'attention'`, `null` and an `'unverifiable'` observation all count as not settled. With no mounted slots, the gate is settled.
+- A mounted slot's session is settled when `structuredAgentSessionSendOut(sessionId)` is false and either its status summary is `'idle'` and its observation is `'live'`, or the slot's host feed is connected, has delivered its full status snapshot (`hasStatusSnapshot()`), and the session is absent from it. A chat that does not exist on the host yet, because a new tab is created there at its first send, has nothing running.
+- `'working'`, `'attention'`, a disconnected or not-yet-snapshotted feed, and a known session whose observation is `'unverifiable'` all count as not settled. With no mounted slots, the gate is settled.
 
 `CP/chat-release-controller.ts` runs the activation sequence once per app window. `CP/ChatReleaseControllerBridge.tsx` mounts it beside the other services in `src/renderer/src/app-shell/AppBackgroundServices.tsx`.
 

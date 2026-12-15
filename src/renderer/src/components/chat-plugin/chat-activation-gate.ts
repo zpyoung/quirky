@@ -13,17 +13,22 @@ import {
 } from './chat-mounted-slots'
 
 function slotSettled(slot: ChatMountedSlot): boolean {
+  if (structuredAgentSessionSendOut(slot.sessionId)) {
+    return false
+  }
   const feed = getStructuredAgentSessionStatusFeed(slot.target)
-  return (
-    feed.getSnapshot().get(slot.sessionId)?.status === 'idle' &&
-    feed.getSessionObservation(slot.sessionId) === 'live' &&
-    !structuredAgentSessionSendOut(slot.sessionId)
-  )
+  const known = feed.getSnapshot().get(slot.sessionId)
+  if (known) {
+    return known.status === 'idle' && feed.getSessionObservation(slot.sessionId) === 'live'
+  }
+  // a chat is created on the host at its first send, so a fresh tab has nothing running
+  return feed.hasStatusSnapshot()
 }
 
 /**
  * Whether every mounted chat is idle with nothing in flight, so a view swap cannot interrupt a
- * turn or lose a send. Unknown host status counts as not settled.
+ * turn or lose a send. A chat the connected host has not heard of yet is settled; a feed that is
+ * disconnected or has not delivered its snapshot, or a known chat it cannot verify, is not.
  */
 export function chatSlotsSettled(): { settled: true } | { settled: false; waitingOn: string[] } {
   const waitingOn = new Set<string>()

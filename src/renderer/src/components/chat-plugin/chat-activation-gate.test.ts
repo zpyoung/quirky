@@ -12,6 +12,7 @@ import { registerChatSlot } from './chat-mounted-slots'
 type FakeFeed = {
   statuses: Map<string, AgentSessionStatusSummary['status']>
   unverifiable: Set<string>
+  snapshotDelivered: boolean
   listeners: Set<() => void>
   activations: number
 }
@@ -34,6 +35,7 @@ function installFeed(key: string): FakeFeed {
   const fake: FakeFeed = {
     statuses: new Map(),
     unverifiable: new Set(),
+    snapshotDelivered: true,
     listeners: new Set(),
     activations: 0
   }
@@ -51,7 +53,8 @@ function installFeed(key: string): FakeFeed {
     getSnapshot: () =>
       new Map([...fake.statuses].map(([sessionId, status]) => [sessionId, { sessionId, status }])),
     getSessionObservation: (sessionId: string) =>
-      fake.unverifiable.has(sessionId) ? 'unverifiable' : 'live'
+      fake.unverifiable.has(sessionId) ? 'unverifiable' : 'live',
+    hasStatusSnapshot: () => fake.snapshotDelivered
   })
   return fake
 }
@@ -89,20 +92,33 @@ describe('chatSlotsSettled', () => {
     expect(chatSlotsSettled()).toEqual({ settled: true })
   })
 
-  it.each(['working', 'attention', null] as const)(
-    'is not settled while status is %s',
-    (status) => {
-      const feed = installFeed('local')
-      feed.statuses.set('s1', status)
-      cleanups.push(mount('s1'))
+  it.each(['working', 'attention'] as const)('is not settled while status is %s', (status) => {
+    const feed = installFeed('local')
+    feed.statuses.set('s1', status)
+    cleanups.push(mount('s1'))
 
-      expect(chatSlotsSettled()).toEqual({ settled: false, waitingOn: ['s1'] })
-    }
-  )
+    expect(chatSlotsSettled()).toEqual({ settled: false, waitingOn: ['s1'] })
+  })
 
-  it('is not settled when the session has no status yet', () => {
+  it('is settled for a chat the connected host has not heard of yet', () => {
     installFeed('local')
     cleanups.push(mount('s1'))
+
+    expect(chatSlotsSettled()).toEqual({ settled: true })
+  })
+
+  it('is not settled for an absent chat while the feed has no status snapshot', () => {
+    const feed = installFeed('local')
+    feed.snapshotDelivered = false
+    cleanups.push(mount('s1'))
+
+    expect(chatSlotsSettled()).toEqual({ settled: false, waitingOn: ['s1'] })
+  })
+
+  it('is not settled for an absent chat while a local send has not been answered', () => {
+    installFeed('local')
+    cleanups.push(mount('s1'))
+    cleanups.push(holdStructuredAgentSessionSends('s1'))
 
     expect(chatSlotsSettled()).toEqual({ settled: false, waitingOn: ['s1'] })
   })
