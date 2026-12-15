@@ -37,6 +37,48 @@ export function effectiveChatRelease(state: ChatReleaseState): ChatReleaseRef | 
   return state.trial?.release ?? state.active
 }
 
+/** Release ids whose files the store must keep. */
+export function retainedChatReleaseIds(state: ChatReleaseState): Set<string> {
+  const refs = [
+    state.active,
+    state.previous,
+    state.candidate,
+    state.trial?.release,
+    state.trial?.fallback,
+    state.avatarOverride
+  ]
+  return new Set(refs.flatMap((ref) => (ref ? [ref.releaseId] : [])))
+}
+
+/** The effective release (null = bundled) the service fell back to after a failure, until it changes. */
+export type ChatReleaseFallbackMark = { releaseId: string | null } | null
+
+/**
+ * Tracks whether the effective release is a healthy fallback left by an earlier failure, so window
+ * recovery reloads onto it instead of failing it. `prev` is null when seeding from loaded state.
+ */
+export function trackChatReleaseFallback(
+  prev: ChatReleaseState | null,
+  next: ChatReleaseState,
+  current: ChatReleaseFallbackMark
+): ChatReleaseFallbackMark {
+  const after = effectiveChatRelease(next)?.releaseId ?? null
+  const failed = next.lastFailure
+  if (!prev) {
+    return failed && failed.release.releaseId !== after ? { releaseId: after } : null
+  }
+  const before = effectiveChatRelease(prev)?.releaseId ?? null
+  if (
+    failed &&
+    failed !== prev.lastFailure &&
+    failed.release.releaseId === before &&
+    after !== before
+  ) {
+    return { releaseId: after }
+  }
+  return after === before ? current : null
+}
+
 /** `previous` while it is still eligible, else the bundled release if anything non-bundled is live. */
 export function chatReleaseRollbackTarget(
   state: ChatReleaseState
