@@ -384,6 +384,46 @@ describe('ChatReleaseService', () => {
       expect(confirmed.previous?.releaseId).toBe(second)
     })
 
+    it('offers the bundled release when the previous release files are gone at startup', async () => {
+      const first = createService()
+      const older = await activate(first, '1.0.0')
+      const active = await activate(first, '1.1.0')
+      await rm(join(root, 'releases', older), { recursive: true, force: true })
+      const restarted = createService()
+      const status = await restarted.getStatus()
+      expect(status.effective?.releaseId).toBe(active)
+      expect(status.previous).toBeNull()
+      expect(status.rollbackTarget).toBe('bundled')
+      expect((await persistedState()).previous).toBeNull()
+      expect((await restarted.rollBack()).effective).toBeNull()
+    })
+
+    it('logs the release involved in every rollback', async () => {
+      const events: [string, Record<string, string | number>][] = []
+      const service = createService({ log: (event, data) => events.push([event, data]) })
+      const first = await activate(service, '1.0.0')
+      const second = await activate(service, '1.1.0')
+      await service.rollBack()
+      await service.confirmTrial(first)
+      await service.rollBack()
+      await service.confirmTrial(second)
+      const rollbacks = events.filter(([event]) => event === 'rollback')
+      expect(rollbacks).toEqual([
+        ['rollback', { releaseId: first, version: '1.0.0', target: 'previous' }],
+        ['rollback', { releaseId: second, version: '1.1.0', target: 'previous' }]
+      ])
+    })
+
+    it('logs the active release when rolling back to bundled', async () => {
+      const events: [string, Record<string, string | number>][] = []
+      const service = createService({ log: (event, data) => events.push([event, data]) })
+      const active = await activate(service, '1.0.0')
+      await service.rollBack()
+      expect(events.filter(([event]) => event === 'rollback')).toEqual([
+        ['rollback', { releaseId: active, version: '1.0.0', target: 'bundled' }]
+      ])
+    })
+
     it('refuses when there is nothing to roll back', async () => {
       await expect(createService().rollBack()).rejects.toThrow(/invalid-transition/)
     })
