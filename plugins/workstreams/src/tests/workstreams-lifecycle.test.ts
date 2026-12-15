@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest'
+import type { Context } from '@quirky/plugin-sdk'
+import { WorkstreamClose } from '../domain/workstream-close'
+import { WorkstreamCoordination } from '../domain/workstream-coordination'
+import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
+import { WorkstreamsDb } from '../store/workstreams-db'
+
+function createFakeHostPorts() {
+  const files = new Map<string, string>()
+  const branches = new Set<string>(['ws/multi-repo'])
+  const workspaces: Context['workspaces'] = {
+    async createFolder(_input) {
+      const wsId = `quirky.workstreams:folder:${_input.name}`
+      const createdFiles: string[] = []
+      for (const f of _input.seedFiles ?? []) {
+        const key = `${wsId}::${f.relativePath}`
+        if (!files.has(key)) {
+          files.set(key, f.content)
+          createdFiles.push(f.relativePath)
+        }
+      }
+      return {
+        status: 'created',
+        workspaceId: wsId,
+        hostId: 'local',
+        path: `/home/${_input.name}`,
+        createdFiles
+      }
+    },
+    async deleteFolder() {
+      return { status: 'deleted' }
+    },
+    async createWorktree(input) {
+      if (branches.has(input.branch)) {
+        return { status: 'refused', code: 'branch_exists', reason: `Branch ${input.branch} exists` }
+      }
+      branches.add(input.branch)
+      return {
+        status: 'created',
+        workspaceId: `worktree:${input.repoId}:${input.branch}`,
+        hostId: input.hostId ?? 'local',
+        branch: input.branch,
+        path: `/wt/${input.repoId}/${input.branch}`
+      }
+    },
+    async removeWorktree() {
+      return { status: 'removed' }
+    },
+    async inspect(input) {
+      return {
+        exists: true,
+        kind: input.workspaceId.includes('folder') ? 'folder' : 'git',
+        reachable: true,
+        branch: 'ws/multi-repo-2',
+        headOid: 'a'.repeat(40),
+        dirty: false,
+        dirtyPaths: [],
+        unpushedCommits: 0,
+        merged: true,
+        activeSessions: 0
+      }
+    },
+    async readFile(input) {
+      const content = files.get(`${input.workspaceId}::${input.relativePath}`)
+      return content === undefined
+        ? { found: false }
+        : { found: true, content, sha256: '1'.repeat(64) }
+    },
+    async writeFile(input) {
+      files.set(`${input.workspaceId}::${input.relativePath}`, input.content)
+      return { status: 'written', sha256: '2'.repeat(64) }
+    },
+    async copyFile(input) {
+      const content = files.get(`${input.fromWorkspaceId}::${input.fromRelativePath}`)
+      if (content === undefined) {
+        return { status: 'refused', code: 'not_found', reason: 'missing' }
+      }
+      files.set(`${input.toWorkspaceId}::${input.toRelativePath}`, content)
+      return { status: 'copied', bytes: content.length, sha256: '3'.repeat(64) }
+    }
+  }
+  return { files, workspaces }
+}
+
+describe('Workstream lifecycle, multi-repo/remote membership, archive search, and reopen', () => {
+  it('creates multi-repo + folder + remote workstream, resolves branch collisions, searches archive by doc text, and reopens at epoch 2', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const { files, workspaces } = createFakeHostPorts()
+    const lifecycle = new WorkstreamLifecycle(db, { workspaces })
+    const coord = new WorkstreamCoordination(db, { workspaces })
+    const closer = new WorkstreamClose(db, { workspaces })
+
+    const created = await lifecycle.create({
+      operationId: 'op-create-1',
+      projectKey: 'project:p1',
+      name: 'Multi Repo',
+      goal: 'Ship checkout across API and Web',
+      initialRepos: [
+        { repoId: 'api-repo', hostId: 'local', label: 'API' },
+        { repoId: 'web-repo', hostId: 'ssh:remote-box', label: 'Web Remote' }
+      ],
+      attachedWorkspaces: [
+        { workspaceId: 'folder:design-docs', hostId: 'local', label: 'Design Docs', isFolder: true }
+      ]
+    })
+    expect(created.status).toBe('created')
+    if (created.status !== 'created') {
+      return
+    }
+    const ws = created.workstream
+    // Home + 2 owned repos + 1 attached folder
+    expect(ws.members).toHaveLength(4)
+    // Branch collision on ws/multi-repo was resolved to ws/multi-repo-2
+    expect(ws.members.find((m) => m.repoId === 'api-repo')?.branch).toBe('ws/multi-repo-2')
+    expect(ws.members.find((m) => m.repoId === 'web-repo')?.hostId).toBe('ssh:remote-box')
+
+    // Seed documents exist in home folder
+    const brief = await coord.readDoc({
+      projectKey: 'project:p1',
+      workstreamId: ws.id,
+      relativePath: 'brief.md'
+    })
+    expect(brief).toMatchObject({ found: true })
+
+    // Write unique token to plan.md so archive search finds it by document text
+    await coord.writeDoc({
+      operationId: 'op-doc-1',
+      projectKey: 'project:p1',
+      workstreamId: ws.id,
+      relativePath: 'plan.md',
+      content: '# Plan\n\nImplement quantum-billing-token reconciliation.'
+    })
+
+    // Attach a file from a member workspace into workstream home docs
+    const apiMember = ws.members.find((m) => m.repoId === 'api-repo')!
+    files.set(`${apiMember.workspaceId}::reports/bench.txt`, 'p99=12ms')
+    const attached = await coord.attachFile({
+      operationId: 'op-attach-1',
+      projectKey: 'project:p1',
+      workstreamId: ws.id,
+      fromMemberKey: apiMember.memberKey,
+      fromRelativePath: 'reports/bench.txt',
+      toRelativePath: 'attachments/bench.txt',
+      actor: 'worker-1'
+    })
+    expect(attached).toMatchObject({ ok: true, bytes: 8 })
+
+    // Safe close preview + archive (attached folder cannot be deleted)
+    const previewRes = await closer.preview({ projectKey: 'project:p1', workstreamId: ws.id })
+    expect(previewRes.ok).toBe(true)
+    if (!previewRes.ok) {
+      return
+    }
+    expect(
+      previewRes.preview.members.find((m) => m.workspaceId === 'folder:design-docs')?.canRemove
+    ).toBe(false)
+    const ownedToRemove = previewRes.preview.members
+      .filter((m) => m.preselectedRemove)
+      .map((m) => m.memberKey)
+    const closed = await closer.commit({
+      operationId: 'op-close-1',
+      projectKey: 'project:p1',
+      workstreamId: ws.id,
+      previewId: previewRes.preview.previewId,
+      removeMemberKeys: ownedToRemove
+    })
+    expect(closed.status).toBe('archived')
+
+    // Search archived workstream by document text
+    const hits = db.listWorkstreams('project:p1', {
+      includeArchived: true,
+      query: 'quantum-billing-token'
+    })
+    expect(hits).toHaveLength(1)
+    expect(hits[0]?.id).toBe(ws.id)
+
+    // Reopen advances lifecycleEpoch to 2 and keeps orchestrator session cleared
+    const reopened = await lifecycle.reopen({ projectKey: 'project:p1', workstreamId: ws.id })
+    expect(reopened.ok).toBe(true)
+    if (reopened.ok) {
+      expect(reopened.workstream.lifecycleEpoch).toBe(2)
+      expect(reopened.workstream.status).toBe('active')
+      expect(reopened.workstream.orchestratorSessionId).toBeNull()
+    }
+    db.close()
+  })
+
+  it('excludes restricted one-off scopes from normal lists and forbids expansion and reopen', () => {
+    const db = new WorkstreamsDb(':memory:')
+    const lifecycle = new WorkstreamLifecycle(db, {})
+    const created = lifecycle.createRestrictedScope({
+      operationId: 'ro-op-1',
+      projectKey: 'project:p1',
+      workspaceId: 'worktree:wt-solo',
+      hostId: 'local',
+      workspaceLabel: 'Solo Worktree',
+      goal: 'Run bug-fix pipeline',
+      workerLimit: 1
+    })
+    expect(created.status).toBe('created')
+    if (created.status !== 'created') {
+      return
+    }
+    expect(db.listWorkstreams('project:p1')).toHaveLength(0)
+    expect(
+      lifecycle.attachMember({
+        projectKey: 'project:p1',
+        workstreamId: created.workstream.id,
+        expectedRevision: 1,
+        workspaceId: 'worktree:wt-other',
+        hostId: 'local',
+        label: 'Other',
+        isFolder: false
+      })
+    ).toMatchObject({ ok: false, code: 'expansion_forbidden' })
+    db.close()
+  })
+})

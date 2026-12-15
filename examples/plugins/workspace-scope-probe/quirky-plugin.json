@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "lab",
+  "id": "workspace-scope-probe",
+  "name": "Workspace Scope Probe",
+  "version": "1.0.0",
+  "description": "Unrelated fixture verifying workspaces@1, sessions@1, executionLeases@1 and ownerApprovals@1",
+  "engines": {
+    "quirky": ">=__FIRST_V2_HOST__"
+  },
+  "main": "worker.mjs",
+  "requires": {
+    "commands": 1,
+    "invocation": 1,
+    "projects": 1,
+    "workspaces": 1,
+    "sessions": 1,
+    "executionLeases": 1,
+    "ownerApprovals": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "workspaces:manage" },
+    { "kind": "sessions:manage" },
+    { "kind": "executionLeases:own" },
+    { "kind": "ownerApprovals:request" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "probe.exercise", "title": "Exercise generic workspace and lease contracts" }
+    ]
+  }
+}

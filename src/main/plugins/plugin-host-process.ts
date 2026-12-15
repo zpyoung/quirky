@@ -289,7 +289,11 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.readState' ||
               message.method === 'executionSnapshots.run' ||
               message.method === 'agentUsage.changes' ||
-              message.method === 'agentUsage.session') &&
+              message.method === 'agentUsage.session' ||
+              message.method.startsWith('workspaces.') ||
+              message.method.startsWith('sessions.') ||
+              message.method.startsWith('executionLeases.') ||
+              message.method.startsWith('ownerApprovals.')) &&
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
                   (message.method !== 'requests.send' || !invocation.dependency)) ||
@@ -309,6 +313,11 @@ export async function startPluginWorker(
                   'executionSnapshots.readState',
                   'agentUsage.changes',
                   'agentUsage.session',
+                  'workspaces.inspect',
+                  'workspaces.readFile',
+                  'sessions.inspect',
+                  'executionLeases.status',
+                  'ownerApprovals.changes',
                   'projects.catalog',
                   'profile.directory',
                   'records.get',
