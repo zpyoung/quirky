@@ -298,10 +298,10 @@ export class ChatReleaseService {
     for (const event of events) {
       this.log(event.kind, event.release)
     }
+    this.state = state
     try {
       await (state === loaded ? this.prune(state) : this.commit(state))
     } catch (error) {
-      this.state = state
       this.log('startup-persist-failed', null, { error: describeError(error) })
     }
   }
