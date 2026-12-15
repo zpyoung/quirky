@@ -175,10 +175,10 @@ async function installPinned(
     })
     const createdSchema = z.object({
       ok: z.literal(true),
-      workstream: z.object({ id: z.string(), name: z.string() })
+      value: z.object({ id: z.string(), name: z.string() })
     })
     const parsed = createdSchema.parse(created)
-    expect(parsed.workstream.name).toBe('Pinned Second Host Stream')
+    expect(parsed.value.name).toBe('Pinned Second Host Stream')
 
     // Verify 3-plugin companionship: Pipelines library & Issues tracker respond cleanly alongside Workstreams
     if (await active('quirky.pipelines')) {
@@ -192,11 +192,11 @@ async function installPinned(
 
     const listSchema = z.object({
       ok: z.literal(true),
-      workstreams: z.array(z.object({ id: z.string(), name: z.string() }))
+      value: z.array(z.object({ id: z.string(), name: z.string() }))
     })
     const afterRestart = listSchema.parse(await call('workstreams_list'))
-    expect(afterRestart.workstreams).toContainEqual(
-      expect.objectContaining({ id: parsed.workstream.id, name: 'Pinned Second Host Stream' })
+    expect(afterRestart.value).toContainEqual(
+      expect.objectContaining({ id: parsed.value.id, name: 'Pinned Second Host Stream' })
     )
     return commit
   } finally {
