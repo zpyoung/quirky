@@ -494,11 +494,19 @@ for (const name of projects) {
             if (!started.ok) {
               throw new Error(JSON.stringify(started.error))
             }
-            const fresh = await read()
-            if (!fresh || fresh.suspended || fresh.instanceId === instanceId) {
-              throw new Error('New workflow did not receive its own record')
-            }
-            instanceId = fresh.instanceId
+            // The restarted provider can advance its lease during the first snapshot read.
+            let nextInstance = ''
+            await expect
+              .poll(
+                async () => {
+                  const fresh = await read()
+                  nextInstance = fresh?.active && !fresh.suspended ? fresh.instanceId : ''
+                  return nextInstance !== '' && nextInstance !== instanceId
+                },
+                { timeout: 30000, message: 'New workflow receives its own active record' }
+              )
+              .toBe(true)
+            instanceId = nextInstance
             continue
           }
           await expect
@@ -552,7 +560,11 @@ for (const name of projects) {
             await chat.getByRole('button', { name: 'Pick position' }).click()
             const picker = chat.getByRole('button', { name: 'Select a position on this preview' })
             await picker.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-            await picker.click()
+            const center = await picker.evaluate((element) => {
+              const { width, height } = element.getBoundingClientRect()
+              return { x: width / 2, y: height / 2 }
+            })
+            await picker.click({ position: center })
             await expect.poll(() => previewContents(electronApp, page)).toContain('123')
             await expect(chat.getByRole('textbox', { name: 'Position (%)' })).toHaveValue('50,50')
             await expect.poll(read).toMatchObject({ draft: { position: '50,50' } })
