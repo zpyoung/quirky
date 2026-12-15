@@ -8,6 +8,7 @@ import {
   isChatSource,
   scanChatHostImports
 } from '../build-plugins/chat-module-boundary'
+import { assertNamespaceRebuildable } from '../build-plugins/chat-release-externals'
 
 const CHAT = 'src/renderer/src/components/chat'
 let root: string
@@ -254,5 +255,16 @@ describe('hostModuleExportNames', () => {
         'run'
       ].sort()
     )
+  })
+})
+
+describe('assertNamespaceRebuildable', () => {
+  it('rejects a whole-namespace read of a package and names it', () => {
+    expect(() => assertNamespaceRebuildable('zod')).toThrow(/package "zod".*named bindings/)
+    expect(() => assertNamespaceRebuildable('@scope/pkg/sub')).toThrow(/package "@scope\/pkg\/sub"/)
+  })
+
+  it('allows a local host module', () => {
+    expect(() => assertNamespaceRebuildable('src/renderer/src/lib/everything')).not.toThrow()
   })
 })

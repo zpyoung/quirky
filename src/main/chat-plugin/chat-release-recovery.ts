@@ -8,13 +8,14 @@ import { failActive, recoverAtStartup } from './chat-release-state'
 export type ChatReleaseStartupEvent =
   | { kind: 'trial-interrupted'; release: ChatReleaseRef }
   | { kind: 'active-missing-files'; release: ChatReleaseRef }
+  | { kind: 'previous-dropped'; release: ChatReleaseRef }
   | { kind: 'candidate-dropped'; release: ChatReleaseRef }
   | { kind: 'avatar-override-dropped'; release: ChatReleaseRef }
 
 /**
  * Brings a loaded state to one the app can start from: an interrupted trial fails, an active release
- * that no longer re-hashes fails as `missing-files`, and a missing candidate or Avatar override is
- * dropped. Needs no renderer, so it runs before the first status is served.
+ * that no longer re-hashes fails as `missing-files`, and a missing previous release, candidate or
+ * Avatar override is dropped, so the rollback target falls back to bundled. Needs no renderer, so it runs before the first status is served.
  */
 export async function recoverChatReleaseAtStartup(
   loaded: ChatReleaseState,
@@ -30,6 +31,10 @@ export async function recoverChatReleaseAtStartup(
   while (state.active && !(await readStoredRelease(root, state.active.releaseId))) {
     events.push({ kind: 'active-missing-files', release: state.active })
     state = failActive(state, state.active.releaseId, 'missing-files')
+  }
+  if (state.previous && !(await readStoredRelease(root, state.previous.releaseId))) {
+    events.push({ kind: 'previous-dropped', release: state.previous })
+    state = { ...state, previous: null }
   }
   if (state.candidate && !(await readStoredRelease(root, state.candidate.releaseId))) {
     events.push({ kind: 'candidate-dropped', release: state.candidate })

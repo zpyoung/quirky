@@ -95,6 +95,19 @@ describe('recoverChatReleaseAtStartup', () => {
     expect(state.failed).toEqual([active.releaseId, previous.releaseId])
   })
 
+  it('drops a missing previous release without failing the healthy active one', async () => {
+    const active = await installVerifiedRelease(root, verifiedRelease('1.1.0'))
+    const previous = { releaseId: 'd'.repeat(64), version: '1.0.0' }
+    const { state, events } = await recoverChatReleaseAtStartup(
+      { ...emptyChatReleaseState(), active, previous },
+      root
+    )
+    expect(state.active).toEqual(active)
+    expect(state.previous).toBeNull()
+    expect(state.failed).toEqual([])
+    expect(events).toEqual([{ kind: 'previous-dropped', release: previous }])
+  })
+
   it('leaves a healthy state unchanged', async () => {
     const active = await installVerifiedRelease(root, verifiedRelease('1.0.0'))
     const loaded = { ...emptyChatReleaseState(), active }

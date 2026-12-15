@@ -196,10 +196,12 @@ export class ChatReleaseService {
         throw new ChatReleaseError('invalid-transition', 'There is nothing to roll back to')
       }
       if (target === 'bundled') {
+        const from = effectiveChatRelease(this.state)
         await this.commit(rollBackToBundled(this.state))
-        this.log('rollback', null)
+        this.log('rollback', from, { target: 'bundled' })
       } else {
         await this.startTrial(target)
+        this.log('rollback', target, { target: 'previous' })
       }
       return this.buildStatus()
     })
@@ -209,8 +211,7 @@ export class ChatReleaseService {
   async recoverWindow(): Promise<void> {
     await this.run(async () => {
       if (!this.recoveryMode) {
-        const { trial, active } = this.state
-        const failing = trial?.release.releaseId ?? active?.releaseId
+        const failing = effectiveChatRelease(this.state)?.releaseId
         if (failing) {
           await this.applyFailure(failing, 'render-error')
         }
@@ -364,8 +365,8 @@ export class ChatReleaseService {
   }
 
   private async failOpenTrial(reason: ChatReleaseFailureReason): Promise<boolean> {
-    const releaseId = this.state.trial?.release.releaseId
-    return releaseId ? this.applyFailure(releaseId, reason) : false
+    const trialId = this.state.trial?.release.releaseId
+    return trialId ? this.applyFailure(trialId, reason) : false
   }
 
   /** `failTrial` when the id is the open trial, else `failActive` when it is active, else nothing. */

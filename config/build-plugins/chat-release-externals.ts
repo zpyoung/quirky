@@ -46,6 +46,18 @@ function stripQuery(id: string): string {
   return id.replace(/[?#].*$/, '')
 }
 
+/**
+ * A local host module's namespace is rebuilt from its source exports. A package's cannot be: its
+ * entry is built output, so parsing it would give an empty or incomplete shim.
+ */
+export function assertNamespaceRebuildable(hostId: string): void {
+  if (!hostId.startsWith('src/')) {
+    throw new Error(
+      `Chat release reads the whole namespace of package "${hostId}" (import * as or export *); import the named bindings it uses instead`
+    )
+  }
+}
+
 function exportAlias(name: string): string {
   return IDENTIFIER_NAME.test(name) ? name : JSON.stringify(name)
 }
@@ -93,11 +105,10 @@ export function chatReleaseExternalsPlugin(
       injectedNames.set(hostId, names)
     }
     if (names === '*') {
+      assertNamespaceRebuildable(hostId)
       const resolved = hostPaths.get(hostId)
       if (!resolved) {
-        throw new Error(
-          `Chat release reads the whole namespace of package "${hostId}"; list the names it uses instead`
-        )
+        throw new Error(`Chat release cannot locate the source of host module "${hostId}"`)
       }
       names = await hostModuleExportNames(resolved, resolverFor(context))
     }
