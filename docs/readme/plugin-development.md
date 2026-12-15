@@ -199,6 +199,8 @@ Compare the hash with the pack result and review permissions on the destination.
 A local release directory also works with `quirky plugin install /absolute/path`.
 Use `quirky plugin unlink lab.run-history` to remove an active development override.
 
+Chat is not a catalog plugin. It has its own signed release channel; see [Chat releases](chat-release.md).
+
 | Symptom                 | Action                                                                                                                                                          |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No update               | Check the foreground watcher and run `quirky plugin status lab.run-history --json`. Inspect the active and failed revisions.                                    |
