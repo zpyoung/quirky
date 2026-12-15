@@ -18,9 +18,7 @@ import {
   sendAnswersProofState
 } from './structured-agent-session-send-attempt'
 import {
-  holdSendsWhileUnconfirmed,
   recordUnconfirmedSend,
-  releaseUnconfirmedSendHold,
   settleUnconfirmedSend,
   structuredAgentSessionBodyFingerprint,
   structuredAgentSessionBodyText,
@@ -101,29 +99,6 @@ function returnToComposer(entry: StructuredAgentSessionPendingSend): boolean {
   }
 }
 
-/**
- * Keeps the chat's sends out until the host is known to answer a resent id from its record. Without
- * that, a message whose outcome is unknown can't be resent safely, so they wait for the record to
- * settle; a host not yet heard from is asked meanwhile, and releases them only when it answers yes.
- */
-export async function holdSendsUnlessHostAnswersProof(
-  sessionId: string,
-  target: RuntimeClientTarget
-): Promise<void> {
-  const known = sendAnswersProofState(target)
-  if (known === 'supported') {
-    return
-  }
-  holdSendsWhileUnconfirmed(sessionId)
-  if (known === 'unsupported') {
-    return
-  }
-  const state = await probeSendAnswersProof(target)
-  if (state === 'supported' && unconfirmedSendFor(sessionId)) {
-    releaseUnconfirmedSendHold(sessionId)
-  }
-}
-
 function keepUnconfirmedSend(entry: StructuredAgentSessionPendingSend): void {
   const target = runtimes.get(entry.clientMessageId)?.target
   recordUnconfirmedSend({
@@ -133,8 +108,9 @@ function keepUnconfirmedSend(entry: StructuredAgentSessionPendingSend): void {
     bodyFingerprint: structuredAgentSessionBodyFingerprint(entry.body),
     at: new Date().toISOString()
   })
-  if (target) {
-    void holdSendsUnlessHostAnswersProof(entry.sessionId, target)
+  // Asked now so an identical resend finds the answer instead of waiting for it.
+  if (target && sendAnswersProofState(target) === 'unknown') {
+    void probeSendAnswersProof(target)
   }
 }
 

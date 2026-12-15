@@ -589,7 +589,11 @@ export function subscribeUnconfirmedSends(listener: () => void): () => void
 - **Handing back.** When `handBack` (`NC/structured-agent-session-send-runtime.ts:85`) returns a message with outcome `'unconfirmed'` (chosen near line 113), record its `clientMessageId` and text before `finish` drops the pending entry.
 - **Accepted.** When a journal read from a connected host contains a user message with that `clientMessageId`, settle as `'accepted'`. If the composer draft still equals the handed-back text, clear it, and show the accepted notice once.
 - **Absent.** When a complete read of the latest page from a connected host doesn't contain it, settle as `'absent'`.
-- **Sending again while unconfirmed.** If the host advertises `agent-session.send-answers-proof.v1`, the next send reuses the recorded `clientMessageId` with `retryUnknown: true`. Otherwise sending is held, with the checking notice, until the record settles. This uses the existing hold mechanism (`holdStructuredAgentSessionSends`, `NC/structured-agent-session-pending-sends.ts:118`).
+- **Sending again while unconfirmed.** Only a resend of the identical message is a retry: the same body fingerprint, meaning text, images and skills.
+  - If the host advertises `agent-session.send-answers-proof.v1`, an identical resend reuses the recorded `clientMessageId` with `retryUnknown: true` and goes at once.
+  - Otherwise an identical resend waits, with the checking notice, until the record settles or 30 seconds pass. On timeout it goes with a fresh id, and today's couldn't-confirm notice stays.
+  - A different message is not a retry. It sends at once with a fresh id, as today, and the record keeps waiting to settle. A send whose fate is unknown never freezes the chat.
+  - Handing back keeps today's couldn't-confirm notice. The checking notice shows only while a resend waits.
 - Records older than 7 days are dropped on read.
 
 ### New Chat when Chat can't start

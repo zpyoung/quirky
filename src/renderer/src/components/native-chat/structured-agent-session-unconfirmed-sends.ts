@@ -4,13 +4,15 @@
 import { z } from 'zod'
 import { translate } from '@/i18n/i18n'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session-journal-types'
+import { agentSessionUnconfirmedSendParts } from '../../../../shared/agent-session-refusal-notice'
+import { agentSessionWriteNoticeText } from './agent-session-write-notice-text'
 import {
   clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft,
   structuredAgentSessionDraftScopeKey
 } from './native-chat-composer-draft-store'
 import {
-  holdStructuredAgentSessionSends,
+  getStructuredAgentSessionSendNotice,
   setStructuredAgentSessionSendNotice
 } from './structured-agent-session-pending-sends'
 
@@ -25,6 +27,7 @@ export type UnconfirmedSend = {
 
 const STORAGE_KEY = 'quirky.chat.unconfirmedSends.v1'
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+export const UNCONFIRMED_RESEND_WAIT_MS = 30_000
 
 const StoredUnconfirmedSends = z.array(
   z.object({
@@ -37,7 +40,12 @@ const StoredUnconfirmedSends = z.array(
 )
 
 const listeners = new Set<() => void>()
-const holds = new Map<string, () => void>()
+type ResendWait = {
+  clientMessageId: string
+  elapsed: boolean
+  timer: ReturnType<typeof setTimeout>
+}
+const resendWaits = new Map<string, ResendWait>()
 // Where records live when storage is unavailable or refuses a write.
 let fallback: UnconfirmedSend[] = []
 // A refused write leaves storage behind memory, so memory is read until a write lands again.
@@ -97,7 +105,7 @@ function readFresh(): UnconfirmedSend[] {
     writeStored(fresh)
     for (const send of stored) {
       if (!fresh.includes(send)) {
-        releaseUnconfirmedSendHold(send.sessionId)
+        endResendWait(send.sessionId)
       }
     }
     notify()
@@ -125,6 +133,7 @@ export function isUnconfirmedSendOf(send: UnconfirmedSend, body: AgentJournalMes
 /** Keeps the send durable, replacing any earlier record of the chat. */
 export function recordUnconfirmedSend(send: UnconfirmedSend): void {
   writeStored([...readFresh().filter((kept) => kept.sessionId !== send.sessionId), send])
+  endResendWait(send.sessionId)
   notify()
 }
 
@@ -143,7 +152,7 @@ export function settleUnconfirmedSend(sessionId: string, outcome: 'accepted' | '
     return
   }
   writeStored(readStored().filter((kept) => kept.sessionId !== sessionId))
-  releaseUnconfirmedSendHold(sessionId)
+  endResendWait(sessionId)
   if (outcome === 'accepted') {
     clearHandedBackDraft(send)
   }
@@ -179,33 +188,60 @@ export function subscribeUnconfirmedSends(listener: () => void): () => void {
   }
 }
 
-/** Keeps the chat's sends out, saying why, until its record settles. */
-export function holdSendsWhileUnconfirmed(sessionId: string): void {
-  if (holds.has(sessionId) || !unconfirmedSendFor(sessionId)) {
-    return
+/**
+ * Whether a resend of the recorded message waits for its record to settle. It waits at most
+ * `UNCONFIRMED_RESEND_WAIT_MS` after the first resend asked, saying so on the chat's line; a
+ * different message never waits, so a send whose fate is unknown does not freeze the chat.
+ */
+export function holdResendOfUnconfirmedSend(send: UnconfirmedSend): boolean {
+  const kept = resendWaits.get(send.sessionId)
+  if (kept && kept.clientMessageId === send.clientMessageId) {
+    if (!kept.elapsed) {
+      noteCheckingUnconfirmedSend(send.sessionId)
+    }
+    return !kept.elapsed
   }
-  holds.set(sessionId, holdStructuredAgentSessionSends(sessionId))
-  noteCheckingUnconfirmedSend(sessionId)
+  endResendWait(send.sessionId)
+  const wait: ResendWait = {
+    clientMessageId: send.clientMessageId,
+    elapsed: false,
+    timer: setTimeout(() => {
+      wait.elapsed = true
+      if (getStructuredAgentSessionSendNotice(send.sessionId) === checkingNotice()) {
+        setStructuredAgentSessionSendNotice(
+          send.sessionId,
+          agentSessionWriteNoticeText(agentSessionUnconfirmedSendParts(undefined))
+        )
+      }
+    }, UNCONFIRMED_RESEND_WAIT_MS)
+  }
+  resendWaits.set(send.sessionId, wait)
+  noteCheckingUnconfirmedSend(send.sessionId)
+  return true
 }
 
-export function noteCheckingUnconfirmedSend(sessionId: string): void {
-  setStructuredAgentSessionSendNotice(
-    sessionId,
-    translate(
-      'components.chatPlugin.send.checking',
-      'Checking whether your last message reached the agent…'
-    )
+function checkingNotice(): string {
+  return translate(
+    'components.chatPlugin.send.checking',
+    'Checking whether your last message reached the agent…'
   )
 }
 
-export function releaseUnconfirmedSendHold(sessionId: string): void {
-  holds.get(sessionId)?.()
-  holds.delete(sessionId)
+function noteCheckingUnconfirmedSend(sessionId: string): void {
+  setStructuredAgentSessionSendNotice(sessionId, checkingNotice())
+}
+
+function endResendWait(sessionId: string): void {
+  const wait = resendWaits.get(sessionId)
+  if (wait) {
+    clearTimeout(wait.timer)
+    resendWaits.delete(sessionId)
+  }
 }
 
 export function resetUnconfirmedSendsForTests(): void {
-  for (const sessionId of holds.keys()) {
-    releaseUnconfirmedSendHold(sessionId)
+  for (const sessionId of resendWaits.keys()) {
+    endResendWait(sessionId)
   }
   writeStored([])
   storageBehind = false

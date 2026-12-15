@@ -13,8 +13,8 @@ import type {
 } from './structured-agent-session-send-runtime'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
+  holdResendOfUnconfirmedSend,
   isUnconfirmedSendOf,
-  noteCheckingUnconfirmedSend,
   unconfirmedSendFor
 } from './structured-agent-session-unconfirmed-sends'
 import {
@@ -60,7 +60,8 @@ export type StructuredAgentSessionSendRequest = Pick<
 /**
  * Takes the chat's one send slot, drawn as sending; null while another send of the chat is out.
  * `resendUnconfirmed` lets the message that was handed back unconfirmed go out again under its own
- * id, for a host that answers a resent id from its record.
+ * id, for a host that answers a resent id from its record. Without it, an identical resend is held
+ * for a while instead (see `holdResendOfUnconfirmedSend`); any other message goes out at once.
  */
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput,
@@ -78,13 +79,15 @@ export function takeStructuredAgentSessionSendSlot(
   }
   const attachments = input.attachments ?? []
   const body = structuredAgentSessionSendBody(input.text, attachments, input.skills)
-  const unconfirmed = options.resendUnconfirmed ? unconfirmedSendFor(input.sessionId) : null
-  // Another message under the recorded id is a conflict at the host, so it waits for the record.
-  if (unconfirmed && !replay && !isUnconfirmedSendOf(unconfirmed, body)) {
-    noteCheckingUnconfirmedSend(input.sessionId)
+  // A continuation replays its own id through its scope, so the lost-send record never holds it.
+  const unconfirmed = input.continuationScope ? null : unconfirmedSendFor(input.sessionId)
+  // Only the identical message is a retry; another one under the recorded id would conflict at the
+  // host, so it takes a fresh id and leaves the record to settle.
+  const retry = unconfirmed && isUnconfirmedSendOf(unconfirmed, body) ? unconfirmed : null
+  if (retry && !options.resendUnconfirmed && holdResendOfUnconfirmedSend(retry)) {
     return null
   }
-  const resent = unconfirmed?.clientMessageId
+  const resent = options.resendUnconfirmed ? retry?.clientMessageId : undefined
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId:
       replay?.clientMessageId ??

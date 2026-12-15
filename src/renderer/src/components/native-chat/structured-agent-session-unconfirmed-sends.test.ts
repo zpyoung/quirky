@@ -33,6 +33,7 @@ import {
   settleUnconfirmedSend,
   subscribeUnconfirmedSends,
   unconfirmedSendFor,
+  UNCONFIRMED_RESEND_WAIT_MS,
   type UnconfirmedSend
 } from './structured-agent-session-unconfirmed-sends'
 import {
@@ -312,46 +313,73 @@ describe('structured agent session unconfirmed sends', () => {
       expect(second).toMatchObject({ retryUnknown: true, envelope: { clientOperationId: lostId } })
     })
 
-    it('holds a changed message, with the checking notice, instead of sending it under a new id', async () => {
+    it('sends a different message at once under a fresh id, leaving the record to settle', async () => {
       await sendAndLose('hello')
-      expect(
-        sendStructuredAgentSessionMessage({ sessionId: SESSION, target: environment, text: 'bye' })
-      ).toBeNull()
-      expect(getStructuredAgentSessionSendNotice(SESSION)).toBe(CHECKING)
-      expect(sendCalls()).toHaveLength(1)
+      const lost = unconfirmedSendFor(SESSION)
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      const other = sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target: environment,
+        text: 'bye'
+      })
+      await flush()
+      expect(other).not.toBeNull()
+      expect(sendCalls()[1]?.[2]).not.toHaveProperty('retryUnknown')
+      expect(other?.clientMessageId).not.toBe(lost?.clientMessageId)
+      expect(getStructuredAgentSessionSendNotice(SESSION)).not.toBe(CHECKING)
+      expect(unconfirmedSendFor(SESSION)).toEqual(lost)
     })
 
-    it('holds the same text with another image, which the host would fingerprint differently', async () => {
-      await sendAndLose('hello')
-      expect(
-        sendStructuredAgentSessionMessage({
-          sessionId: SESSION,
-          target: environment,
-          text: 'hello',
-          attachments: [{ path: '/tmp/shot.png', previewUri: 'blob:shot' }]
-        })
-      ).toBeNull()
-      expect(sendCalls()).toHaveLength(1)
-    })
-
-    it('still resends the identical message after a changed one was held', async () => {
+    it('sends the same text with another image at once, which the host would fingerprint differently', async () => {
+      mocks.supports.mockResolvedValue(false)
       await sendAndLose('hello')
       const lostId = unconfirmedSendFor(SESSION)?.clientMessageId
-      sendStructuredAgentSessionMessage({ sessionId: SESSION, target: environment, text: 'bye' })
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      const withImage = sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target: environment,
+        text: 'hello',
+        attachments: [{ path: '/tmp/shot.png', previewUri: 'blob:shot' }]
+      })
+      await flush()
+      expect(withImage).not.toBeNull()
+      expect(sendCalls()[1]?.[2]).toMatchObject({
+        envelope: { clientOperationId: withImage?.clientMessageId }
+      })
+      expect(withImage?.clientMessageId).not.toBe(lostId)
+    })
+
+    it('still resends the identical message under the recorded id after a different one went', async () => {
+      await sendAndLose('hello')
+      const lostId = unconfirmedSendFor(SESSION)?.clientMessageId
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      const other = sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target: environment,
+        text: 'bye'
+      })
+      expect(await other?.outcome).toBe('returned')
       mocks.call.mockResolvedValueOnce(refusedSend)
       sendStructuredAgentSessionMessage({ sessionId: SESSION, target: environment, text: 'hello' })
       await flush()
-      expect(sendCalls()[1]?.[2]).toMatchObject({
+      expect(sendCalls()[2]?.[2]).toMatchObject({
         retryUnknown: true,
         envelope: { clientOperationId: lostId }
       })
     })
 
-    it('holds sends behind the checking notice until the record settles when the host gives no proof', async () => {
+    it('hands a lost message back with the couldn’t-confirm notice and leaves the chat free', async () => {
       mocks.supports.mockResolvedValue(false)
       await sendAndLose('hello')
-      expect(structuredAgentSessionSendOut(SESSION)).toBe(true)
-      expect(getStructuredAgentSessionSendNotice(SESSION)).toBe(CHECKING)
+      expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
+      expect(getStructuredAgentSessionSendNotice(SESSION)).toContain(
+        "Quirky couldn't confirm your message reached the agent"
+      )
+    })
+
+    it('holds an identical resend behind the checking notice until the record settles when the host gives no proof', async () => {
+      mocks.supports.mockResolvedValue(false)
+      await sendAndLose('hello')
       expect(
         sendStructuredAgentSessionMessage({
           sessionId: SESSION,
@@ -359,21 +387,55 @@ describe('structured agent session unconfirmed sends', () => {
           text: 'hello'
         })
       ).toBeNull()
+      expect(getStructuredAgentSessionSendNotice(SESSION)).toBe(CHECKING)
       expect(sendCalls()).toHaveLength(1)
 
       settleStructuredAgentSessionSendsFromJournal(SESSION, [submission('x')], [], null, {
         connected: true,
         latestPageComplete: true
       })
-      expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
       expect(getStructuredAgentSessionSendNotice(SESSION)).toBe(ABSENT)
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      expect(
+        sendStructuredAgentSessionMessage({
+          sessionId: SESSION,
+          target: environment,
+          text: 'hello'
+        })
+      ).not.toBeNull()
     })
 
-    it('holds sends when the host could not be asked, until the record settles', async () => {
+    it('holds an identical resend for 30 seconds, then sends it under a fresh id and says it could not confirm', async () => {
+      vi.useFakeTimers()
+      mocks.supports.mockResolvedValue(false)
+      await sendAndLose('hello')
+      const lostId = unconfirmedSendFor(SESSION)?.clientMessageId
+      const resend = () =>
+        sendStructuredAgentSessionMessage({
+          sessionId: SESSION,
+          target: environment,
+          text: 'hello'
+        })
+      expect(resend()).toBeNull()
+      await vi.advanceTimersByTimeAsync(UNCONFIRMED_RESEND_WAIT_MS - 1)
+      expect(resend()).toBeNull()
+      expect(getStructuredAgentSessionSendNotice(SESSION)).toBe(CHECKING)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(getStructuredAgentSessionSendNotice(SESSION)).toContain(
+        "Quirky couldn't confirm your message reached the agent"
+      )
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      const sent = resend()
+      await flush()
+      expect(sent).not.toBeNull()
+      expect(sent?.clientMessageId).not.toBe(lostId)
+      expect(sendCalls()[1]?.[2]).not.toHaveProperty('retryUnknown')
+      expect(unconfirmedSendFor(SESSION)?.clientMessageId).toBe(lostId)
+    })
+
+    it('holds an identical resend when the host could not be asked, until the record settles', async () => {
       mocks.supports.mockRejectedValue(new Error('unreachable'))
       await sendAndLose('hello')
-      expect(structuredAgentSessionSendOut(SESSION)).toBe(true)
-      expect(getStructuredAgentSessionSendNotice(SESSION)).toBe(CHECKING)
       expect(
         sendStructuredAgentSessionMessage({
           sessionId: SESSION,
@@ -382,16 +444,24 @@ describe('structured agent session unconfirmed sends', () => {
         })
       ).toBeNull()
       await flush()
+      expect(getStructuredAgentSessionSendNotice(SESSION)).toBe(CHECKING)
       expect(sendCalls()).toHaveLength(1)
 
       settleStructuredAgentSessionSendsFromJournal(SESSION, [submission('x')], [], null, {
         connected: true,
         latestPageComplete: true
       })
-      expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      expect(
+        sendStructuredAgentSessionMessage({
+          sessionId: SESSION,
+          target: environment,
+          text: 'hello'
+        })
+      ).not.toBeNull()
     })
 
-    it('releases the hold of a host not yet heard from once it answers that it gives proof', async () => {
+    it('resends under the recorded id once a host not yet heard from answers that it gives proof', async () => {
       let answer: (supported: boolean) => void = () => {}
       mocks.supports.mockImplementation(
         () =>
@@ -400,16 +470,29 @@ describe('structured agent session unconfirmed sends', () => {
           })
       )
       mocks.call.mockRejectedValueOnce(new Error('connection closed'))
-      const sent = sendStructuredAgentSessionMessage({
+      const lost = sendStructuredAgentSessionMessage({
         sessionId: SESSION,
         target: environment,
         text: 'hello'
       })
-      expect(await sent?.outcome).toBe('unconfirmed')
-      expect(structuredAgentSessionSendOut(SESSION)).toBe(true)
+      expect(await lost?.outcome).toBe('unconfirmed')
+      const lostId = unconfirmedSendFor(SESSION)?.clientMessageId
+      const resend = () =>
+        sendStructuredAgentSessionMessage({
+          sessionId: SESSION,
+          target: environment,
+          text: 'hello'
+        })
+      expect(resend()).toBeNull()
       answer(true)
       await flush()
-      expect(structuredAgentSessionSendOut(SESSION)).toBe(false)
+      mocks.call.mockResolvedValueOnce(refusedSend)
+      expect(resend()).not.toBeNull()
+      await flush()
+      expect(sendCalls()[1]?.[2]).toMatchObject({
+        retryUnknown: true,
+        envelope: { clientOperationId: lostId }
+      })
     })
   })
 })
