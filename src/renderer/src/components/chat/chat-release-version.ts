@@ -1,0 +1,1 @@
+export const CHAT_BUNDLED_RELEASE_VERSION = '1.0.0'
