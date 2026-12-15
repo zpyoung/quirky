@@ -1,0 +1,199 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "quirky",
+  "id": "workstreams",
+  "name": "Workstreams",
+  "version": "1.0.0",
+  "description": "Multi-repo Workstreams coordination, home docs, orchestrator and liaison supervision, standing rules, decisions, safe close, archive search, and scope execution leases.",
+  "engines": {
+    "quirky": ">=__FIRST_V2_HOST__"
+  },
+  "main": "worker.mjs",
+  "requires": {
+    "commands": 1,
+    "tools": 1,
+    "invocation": 1,
+    "projects": 1,
+    "profile": 1,
+    "panels.project": 1,
+    "panels.slots": 1,
+    "ui.slots": 1,
+    "jobs": 1,
+    "schedules": 1,
+    "requests": 1,
+    "availability": 1,
+    "workspaces": 1,
+    "sessions": 1,
+    "executionLeases": 1,
+    "ownerApprovals": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "profile:own" },
+    { "kind": "panel:invoke" },
+    { "kind": "jobs:own" },
+    { "kind": "requests:verify" },
+    { "kind": "requests:send" },
+    { "kind": "workspaces:manage" },
+    { "kind": "sessions:manage" },
+    { "kind": "executionLeases:own" },
+    { "kind": "ownerApprovals:request" }
+  ],
+  "contributes": {
+    "tools": "tools.dispatch",
+    "panels": [
+      {
+        "id": "workstreams",
+        "title": "Workstreams",
+        "location": "main",
+        "entry": "workstreams.html"
+      }
+    ],
+    "slots": [
+      {
+        "id": "workstreams-workspace",
+        "location": "workspace",
+        "icon": "layers",
+        "when": "workspace",
+        "title": "Workstreams",
+        "translations": {
+          "en": "Workstreams",
+          "es": "Flujos de trabajo",
+          "fr": "Flux de travail",
+          "ja": "ワークストリーム",
+          "ko": "워크스트림",
+          "zh": "工作流"
+        },
+        "command": "slot.workspace",
+        "panel": "workstreams"
+      },
+      {
+        "id": "workstreams-settings",
+        "location": "settings",
+        "icon": "layers",
+        "when": "always",
+        "title": "Workstreams",
+        "translations": {
+          "en": "Workstreams",
+          "es": "Flujos de trabajo",
+          "fr": "Flux de travail",
+          "ja": "ワークストリーム",
+          "ko": "워크스트림",
+          "zh": "工作流"
+        },
+        "command": "slot.open",
+        "panel": "workstreams"
+      }
+    ],
+    "jobs": [
+      {
+        "id": "workstreams-approval-sync",
+        "version": 1,
+        "command": "job.tick",
+        "onActivation": true
+      }
+    ],
+    "commands": [
+      { "id": "panel.projects", "title": "List approved projects", "internal": true },
+      { "id": "panel.read", "title": "Read Workstreams dashboard", "internal": true },
+      { "id": "panel.action", "title": "Update Workstreams state", "internal": true },
+      { "id": "tools.dispatch", "title": "Workstreams tools", "internal": true },
+      { "id": "slot.open", "title": "Open Workstreams", "internal": true },
+      { "id": "slot.workspace", "title": "Open Workstreams for workspace", "internal": true },
+      { "id": "job.tick", "title": "Sync owner approval resolutions", "internal": true }
+    ],
+    "panelCommands": [
+      { "id": "panel.projects", "access": "projects" },
+      { "id": "panel.read", "access": "project" },
+      { "id": "panel.action", "access": "project" }
+    ],
+    "provides": [
+      {
+        "name": "scope.get",
+        "version": 1,
+        "handler": "provide.scope.get",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.changes",
+        "version": 1,
+        "handler": "provide.scope.changes",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.acquire",
+        "version": 1,
+        "handler": "provide.scope.acquire",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.release",
+        "version": 1,
+        "handler": "provide.scope.release",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.startWorker",
+        "version": 1,
+        "handler": "provide.scope.startWorker",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.report",
+        "version": 1,
+        "handler": "provide.scope.report",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.requestDecision",
+        "version": 1,
+        "handler": "provide.scope.requestDecision",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "work.create",
+        "version": 1,
+        "handler": "provide.work.create",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "operations.get",
+        "version": 1,
+        "handler": "provide.operations.get",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.catalog",
+        "version": 1,
+        "handler": "provide.workflows.catalog",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.find",
+        "version": 1,
+        "handler": "provide.workflows.find",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.launch",
+        "version": 1,
+        "handler": "provide.workflows.launch",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.resume",
+        "version": 1,
+        "handler": "provide.workflows.resume",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.status",
+        "version": 1,
+        "handler": "provide.workflows.status",
+        "consumers": ["quirky.issues"]
+      }
+    ],
+    "requests": [{ "pluginKey": "quirky.pipelines", "name": "definitions.list", "version": 1 }]
+  }
+}

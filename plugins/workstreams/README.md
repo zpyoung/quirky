@@ -1,0 +1,24 @@
+# Quirky Workstreams Plugin (`quirky.workstreams`)
+
+First-party API 2 plugin owning Workstreams: identity, home folders and documents (`brief.md`, `plan.md`, `log.md`), multi-repo and remote workspace membership, owned worktree lifecycle, orchestrator and liaison supervision, todos, activity, standing rules, batched decisions, restricted one-off execution scopes, two-phase safe close, archive search, and reopen.
+
+## Breaking Upgrade Notes
+
+- **Finish active native workstreams and save important documents before upgrading.** Native Workstreams do not resume or auto-migrate after cutover.
+- **Prior native files are left untouched.** Legacy profile JSON records, workstream home folders, documents, worktrees, branches, and sessions are never modified, adopted, resumed, or deleted automatically.
+- **Plugin-owned storage.** All new Workstreams live in private SQLite storage (`workstreams.db`) inside the plugin's profile directory.
+
+## Inter-Plugin v1 Providers
+
+- **For `quirky.pipelines` (#1058) and generic scope consumers:** `scope.get`, `scope.changes`, `scope.acquire`, `scope.release`, `scope.startWorker`, `scope.report`, `scope.requestDecision`.
+- **For `quirky.issues` (#1057):** `work.create`, `operations.get`, `workflows.catalog`, `workflows.find`, `workflows.launch`, `workflows.resume`, `workflows.status`.
+
+## Independent Build & Verification
+
+```sh
+npm ci --ignore-scripts
+npm run typecheck
+npm test
+quirky plugin pack --json
+node --test release.test.mjs
+```

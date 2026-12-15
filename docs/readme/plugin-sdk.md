@@ -241,3 +241,20 @@ durable turn-level usage samples captured on the host even while the plugin was
 stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
 `ctx.agentUsage.session({ projectKey, sessionId })` reads all samples for a single
 session with explicit `complete`, `partial` or `unavailable` coverage.
+
+### Generic workspaces, sessions, execution leases and owner approvals
+
+An API 2 worker can also declare the following project-scoped contracts alongside
+`projects@1` and `invocation@1`:
+
+- `workspaces@1` (`workspaces:manage`): create/remove managed worktrees, create/delete
+  plugin-owned folders with seed files, inspect workspace Git/session status, and
+  read/write/copy relative files confined within approved workspaces.
+- `sessions@1` (`sessions:manage`): idempotently launch, inspect, title, and stop agent
+  sessions in approved workspaces, optionally bound to an active execution lease.
+- `executionLeases@1` (`executionLeases:own`): acquire, update, inspect, and release
+  host-enforced workspace boundary and worker-limit leases. The host enforces
+  exclusivity, non-expansion, worker caps, TTL expiry, and generation fencing even if
+  the plugin worker crashes or reloads.
+- `ownerApprovals@1` (`ownerApprovals:request`): idempotently submit, withdraw, and
+  consume resumable cursor resolutions for owner decisions across desktop and mobile.

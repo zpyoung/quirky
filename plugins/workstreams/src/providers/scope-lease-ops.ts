@@ -1,0 +1,220 @@
+import { randomUUID } from 'node:crypto'
+import type { Context } from '@quirky/plugin-sdk'
+import {
+  scopeAcquireParams,
+  scopeAcquireResult,
+  scopeReleaseParams,
+  scopeReleaseResult,
+  type ScopeAcquireResult,
+  type ScopeReleaseResult
+} from '../contracts/scope-v1'
+import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
+import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
+import type { WorkstreamsDb } from '../store/workstreams-db'
+
+const LEASE_TTL_MS = 60 * 60 * 1000
+
+export async function acquireScopeLease(
+  db: WorkstreamsDb,
+  lifecycle: WorkstreamLifecycle,
+  executionLeases: Context['executionLeases'] | undefined,
+  nowMs: () => number,
+  projectKey: string,
+  consumerPluginKey: string,
+  rawInput: unknown
+): Promise<ScopeAcquireResult> {
+  const params = scopeAcquireParams.parse(rawInput)
+  const prior = db.getReceipt(projectKey, `scope.acquire:${params.operationId}`)
+  if (prior) {
+    return scopeAcquireResult.parse(prior.result)
+  }
+  const now = nowMs()
+  let ws: WorkstreamRecord | null = null
+  if (params.mode === 'attach') {
+    ws = db.getWorkstream(projectKey, params.scopeId)
+    if (!ws) {
+      return scopeAcquireResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'not_found',
+        reason: `Scope ${params.scopeId} not found.`
+      })
+    }
+    if (ws.status !== 'active') {
+      return scopeAcquireResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'scope_inactive',
+        reason: `Scope ${params.scopeId} is ${ws.status}.`
+      })
+    }
+    if (ws.lifecycleEpoch !== params.expectedEpoch) {
+      return scopeAcquireResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'epoch_mismatch',
+        reason: 'Expected epoch does not match active scope.'
+      })
+    }
+    if (ws.membershipRevision !== params.expectedMembershipRevision) {
+      return scopeAcquireResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'membership_mismatch',
+        reason: 'Expected membership revision does not match active scope.'
+      })
+    }
+    const existingLease = db.getActiveLeaseForScope(ws.id, now)
+    if (existingLease) {
+      return scopeAcquireResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'already_leased',
+        reason: `Scope ${ws.id} already has an active lease (${existingLease.leaseId}).`
+      })
+    }
+  } else {
+    const created = lifecycle.createRestrictedScope({
+      operationId: `ro:${params.operationId}`,
+      projectKey,
+      workspaceId: params.workspaceId,
+      hostId: params.hostId,
+      workspaceLabel: params.workspaceLabel,
+      goal: params.goal,
+      workerLimit: params.workerLimit
+    })
+    if (created.status !== 'created') {
+      return scopeAcquireResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'workspace_in_other_scope',
+        reason: created.reason
+      })
+    }
+    ws = created.workstream
+  }
+
+  const leaseId = `ls_${randomUUID().replace(/-/g, '').slice(0, 12)}`
+  const token = `tok_${randomUUID().replace(/-/g, '').slice(0, 20)}`
+  const expiresAt = now + LEASE_TTL_MS
+  const leaseRecord: ScopeLeaseRecord = {
+    leaseId,
+    token,
+    scopeId: ws.id,
+    projectKey,
+    consumerPluginKey,
+    operationId: params.operationId,
+    restricted: ws.restricted,
+    lifecycleEpoch: ws.lifecycleEpoch,
+    acquiredAt: now,
+    expiresAt,
+    releasedAt: null
+  }
+  if (executionLeases && ws.members.length > 0) {
+    const hostLease = await executionLeases.acquire({
+      operationId: `host-lease:${params.operationId}`,
+      projectKey,
+      leaseId,
+      allowedWorkspaceIds: ws.members.map((m) => m.workspaceId),
+      maxConcurrentWorkers: ws.workerCap,
+      ttlMs: LEASE_TTL_MS,
+      allowExpansion: !ws.restricted
+    })
+    if (hostLease.status !== 'acquired') {
+      if (ws.restricted) {
+        db.releaseAllClaimsForWorkstream(ws.id)
+      }
+      return scopeAcquireResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'workspace_in_other_scope',
+        reason: hostLease.reason
+      })
+    }
+  }
+  db.saveLease(leaseRecord)
+  const result: ScopeAcquireResult = scopeAcquireResult.parse({
+    status: 'acquired',
+    operationId: params.operationId,
+    lease: {
+      leaseId,
+      token,
+      scopeId: ws.id,
+      lifecycleEpoch: ws.lifecycleEpoch,
+      membershipRevision: ws.membershipRevision,
+      restricted: ws.restricted,
+      expiresAt
+    },
+    snapshot: lifecycle.toScopeSnapshot(ws)
+  })
+  db.saveReceipt(projectKey, `scope.acquire:${params.operationId}`, 'scope.acquire', result, now)
+  return result
+}
+
+export async function releaseScopeLease(
+  db: WorkstreamsDb,
+  executionLeases: Context['executionLeases'] | undefined,
+  nowMs: () => number,
+  projectKey: string,
+  rawInput: unknown
+): Promise<ScopeReleaseResult> {
+  const params = scopeReleaseParams.parse(rawInput)
+  const lease = db.getLease(params.leaseId)
+  if (
+    !lease ||
+    lease.token !== params.token ||
+    lease.scopeId !== params.scopeId ||
+    lease.projectKey !== projectKey
+  ) {
+    return scopeReleaseResult.parse({
+      status: 'refused',
+      operationId: params.operationId,
+      code: 'scope_denied',
+      reason: 'Invalid lease or token.'
+    })
+  }
+  if (lease.releasedAt !== null) {
+    return scopeReleaseResult.parse({
+      status: 'already_released',
+      operationId: params.operationId,
+      workspacePreserved: true
+    })
+  }
+  const now = nowMs()
+  lease.releasedAt = now
+  db.saveLease(lease)
+  if (executionLeases) {
+    await executionLeases.release({ projectKey, leaseId: lease.leaseId })
+  }
+  if (lease.restricted) {
+    const ws = db.getWorkstream(projectKey, lease.scopeId)
+    if (ws && ws.status !== 'archived') {
+      const prevRev = ws.revision
+      db.releaseAllClaimsForWorkstream(ws.id)
+      ws.status = 'archived'
+      ws.archivedAt = now
+      ws.revision += 1
+      ws.updatedAt = now
+      db.updateWorkstreamCas(ws, prevRev)
+      db.appendScopeEvent(
+        projectKey,
+        ws.id,
+        {
+          eventId: `ev_${randomUUID().slice(0, 10)}`,
+          scopeId: ws.id,
+          lifecycleEpoch: ws.lifecycleEpoch,
+          membershipRevision: ws.membershipRevision,
+          at: new Date(now).toISOString(),
+          kind: 'scope.closed',
+          reason: `restricted_scope_${params.outcome}`
+        },
+        now
+      )
+    }
+  }
+  return scopeReleaseResult.parse({
+    status: 'released',
+    operationId: params.operationId,
+    workspacePreserved: true
+  })
+}

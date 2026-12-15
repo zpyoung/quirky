@@ -195,7 +195,11 @@ export function validateApi2HostContracts(
 ): void {
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
-    ['agentUsage', 'agentUsage:read']
+    ['agentUsage', 'agentUsage:read'],
+    ['workspaces', 'workspaces:manage'],
+    ['sessions', 'sessions:manage'],
+    ['executionLeases', 'executionLeases:own'],
+    ['ownerApprovals', 'ownerApprovals:request']
   ] as const) {
     if (
       (has(cap) || manifest.requires?.[contract]) &&
