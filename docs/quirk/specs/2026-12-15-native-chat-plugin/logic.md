@@ -187,4 +187,4 @@ No additional product features. The technical design owns these implementation c
 
 ## Status & amendments
 
-Status: Design and mock approved. Written spec awaiting sign-off.
+Status: Approved 2026-12-15, including mock v1.
