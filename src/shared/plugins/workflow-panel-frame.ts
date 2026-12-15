@@ -219,10 +219,11 @@ function PanelDocument(props: FrameProps & { html: string }) {
     'data-workflow-panel': props.surface,
     style: {
       width: '100%',
-      height,
+      height: height || 1,
       border: 0,
       display: 'block',
-      visibility: height ? 'visible' : 'hidden'
+      opacity: height ? 1 : 0,
+      pointerEvents: height ? 'auto' : 'none'
     }
   })
   return createElement(Fragment, null, panel, height ? null : props.fallback)

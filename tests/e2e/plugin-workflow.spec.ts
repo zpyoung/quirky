@@ -339,7 +339,8 @@ for (const name of projects) {
       ).toBeEnabled()
       const dir = info.outputPath('appearance-screenshots')
       await mkdir(dir, { recursive: true })
-      await visibleAnswer.scrollIntoViewIfNeeded()
+      await visibleAnswer.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      await expect(visibleAnswer).toBeInViewport()
       await captureWorkflow(page, dir, `${name}-card`)
       expect(snapshot).not.toHaveProperty('panel')
       const history = await phone.call<AgentSessionHistoryResult>('agentSession.history', {
@@ -497,7 +498,7 @@ for (const name of projects) {
           }
           const title = card.getByText(response.title, { exact: true }).first()
           await expect(title).toBeVisible({ timeout: 15000 })
-          await title.scrollIntoViewIfNeeded()
+          await title.evaluate((element) => element.scrollIntoView({ block: 'center' }))
           await captureWorkflow(page, dir, `${name}-${instanceId}-${pending.revision}`)
           const event: ChatEvent = { kind: 'action', id: response.action, values: response.values }
           if (pending.view.blocks.some((block) => block.artifact?.format === 'html')) {
@@ -662,11 +663,16 @@ for (const name of projects) {
       ).toBe(false)
       const preview = chat.getByRole('radio', { name: 'TSV preview', exact: true })
       await expect(preview).toBeVisible()
+      const previewFrame = chat.locator('iframe[data-view-node="html"][title="CSV preview"]')
+      await expect(previewFrame).toBeVisible()
+      await previewFrame.scrollIntoViewIfNeeded()
+      const example = previewFrame.contentFrame().locator('iframe#agent')
+      await expect(example).toHaveAttribute('sandbox', '')
+      const dir = info.outputPath('appearance-screenshots')
+      await mkdir(dir, { recursive: true })
+      await captureWorkflow(page, dir, `${name}-preview`)
       await expect(
-        chat
-          .frameLocator('iframe[data-view-node="html"][title="CSV preview"]')
-          .frameLocator('iframe')
-          .getByText('Comma-separated', { exact: true })
+        example.contentFrame().getByText('Comma-separated', { exact: true })
       ).toBeVisible()
       await expect(
         chat.getByRole('textbox', { name: 'What should the export be called?', exact: true })
@@ -771,7 +777,6 @@ window.quirky.on('panel-slot', async ({ value }) => {
       }
       expect(await read()).toMatchObject({ paused: false, draft: updatedDraft })
 
-      await chat.getByRole('button', { name: / · Read-only$/ }).click()
       const sideFrames = workflowFrames(chat, 'sidePanel')
       const pause = sideFrames
         .first()
@@ -795,8 +800,6 @@ window.quirky.on('panel-slot', async ({ value }) => {
         return { expected, actual: canvas.fillStyle }
       }, warning)
       expect(fill.actual).toBe(fill.expected)
-      const dir = info.outputPath('appearance-screenshots')
-      await mkdir(dir, { recursive: true })
       await captureWorkflow(page, dir, `${name}-side-panel`)
       await pause.click()
       await expect.poll(read).toMatchObject({ paused: true, draft: updatedDraft })

@@ -290,14 +290,17 @@ function mountWorkflow(state: WorkflowPanelState, bridge: WorkflowPanelControls)
   document.body.append(root)
 
   let height = 0
-  const observer = new ResizeObserver(() => {
+  function reportHeight() {
     const next = Math.ceil(root.getBoundingClientRect().height)
-    if (next !== height) {
+    if (next > 0 && next !== height) {
       height = next
       void controls.resize(height).catch(() => observer.disconnect())
     }
-  })
+  }
+  const observer = new ResizeObserver(reportHeight)
   observer.observe(root)
+  // An offscreen frame can wait indefinitely for its first animation frame.
+  reportHeight()
 
   return (next: WorkflowPanelState, latest: WorkflowPanelControls) => {
     controls = latest
