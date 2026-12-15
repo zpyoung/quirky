@@ -96,6 +96,7 @@ export function ChatUnavailableDialog(): React.JSX.Element {
           </Button>
           <Button
             variant={status === 'error' ? 'default' : 'outline'}
+            disabled={loading}
             onClick={() => void startRefusedChatInTerminal()}
           >
             {translate('components.chatPlugin.launch.startInTerminal', 'Start in terminal')}

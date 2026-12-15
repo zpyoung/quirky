@@ -4,7 +4,11 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-tab-shortcuts'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
+import { loadDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
+import type { TuiAgent } from '../../../../shared/tui-agent'
+import { resolveNewChatEngine } from '../../../../shared/chat-provider'
 import {
   chatLaunchRefusalText,
   launchChatInNewTab,
@@ -92,14 +96,27 @@ export async function enableChatAndRelaunch(): Promise<void> {
   }
   const asked: ChatUnavailableDialogState = { ...current, status: 'loading' }
   publish(asked)
-  const { settings, updateSettings } = useAppStore.getState()
-  if (settings?.chatPluginEnabled === false) {
-    await updateSettings({ chatPluginEnabled: true })
-  }
-  if (state !== asked) {
+  let result: LaunchChatResult
+  try {
+    const { settings, updateSettingsOrThrow } = useAppStore.getState()
+    if (settings?.chatPluginEnabled === false) {
+      await updateSettingsOrThrow({ chatPluginEnabled: true })
+    }
+    if (state !== asked) {
+      return
+    }
+    result = await launchChatInNewTab(current.request)
+  } catch (err) {
+    if (state === asked) {
+      publish(current)
+    }
+    toast.error(
+      translate('components.chatPlugin.plugins.updateFailed', 'Couldn’t update Chat: {{reason}}', {
+        reason: err instanceof Error ? err.message : String(err)
+      })
+    )
     return
   }
-  const result = await launchChatInNewTab(current.request)
   // The user closed the dialog or asked again while the host was being checked.
   if (state !== asked) {
     return
@@ -114,18 +131,32 @@ export async function enableChatAndRelaunch(): Promise<void> {
   }
 }
 
+/** The agent the refused Chat request would have opened, so the terminal start matches it. */
+async function resolveRefusedChatAgent(request: LaunchChatInNewTabArgs): Promise<TuiAgent | null> {
+  if (request.engine !== undefined) {
+    return isTuiAgent(request.engine) ? request.engine : null
+  }
+  const app = useAppStore.getState()
+  const detected = await loadDetectedAgentsForWorktree(app, request.worktreeId)
+  const { engine } = resolveNewChatEngine({
+    settings: app.settings ?? {},
+    available: listRunnableChatEngines(app, request.worktreeId, detected)
+  })
+  return engine !== null && isTuiAgent(engine) ? engine : null
+}
+
 /** The existing terminal launch, for the agent and workspace the refused request named. */
 export async function startRefusedChatInTerminal(): Promise<void> {
   const current = state
-  if (!current) {
+  // A rerun is already deciding this request; starting a terminal too would run it twice.
+  if (!current || current.status === 'loading') {
     return
   }
   publish(null)
   const { request } = current
   const agent =
-    request.engine !== undefined && isTuiAgent(request.engine)
-      ? request.engine
-      : await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, request.worktreeId)
+    (await resolveRefusedChatAgent(request)) ??
+    (await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, request.worktreeId))
   const result = agent
     ? launchAgentInNewTab({
         requestId: newAgentLaunchRequestId(),
