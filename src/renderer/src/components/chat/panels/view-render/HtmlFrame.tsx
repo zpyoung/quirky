@@ -1,11 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  isNavigatedMessage,
-  frameDocument,
-  readPointMessage,
-  wrapperDocument
-} from './html-frame-document'
+import { isNavigatedMessage, frameDocument, wrapperDocument } from './html-frame-document'
 
 const FRAME_HEIGHT = { min: 120, max: 1200, fallback: 240 }
 
@@ -18,15 +13,12 @@ export function HtmlFrame({
   html,
   interactive,
   height,
-  title,
-  onPoint
+  title
 }: {
   html: string
   interactive: boolean
   height?: number
   title: string
-  /** Given, the frame takes clicks instead of the page and reports where they landed. */
-  onPoint?: (point: { xPct: number; yPct: number }) => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const loads = useRef(0)
@@ -36,15 +28,10 @@ export function HtmlFrame({
     FRAME_HEIGHT.max,
     Math.max(FRAME_HEIGHT.min, height ?? FRAME_HEIGHT.fallback)
   )
-  const pointing = onPoint !== undefined
   const srcDoc = useMemo(
-    () => wrapperDocument(frameDocument(html), interactive, pointing),
-    [html, interactive, pointing]
+    () => wrapperDocument(frameDocument(html), interactive),
+    [html, interactive]
   )
-  const onPointRef = useRef(onPoint)
-  useEffect(() => {
-    onPointRef.current = onPoint
-  }, [onPoint])
 
   const reset = useCallback(() => {
     loads.current = 0
@@ -60,11 +47,6 @@ export function HtmlFrame({
       }
       if (isNavigatedMessage(event.data)) {
         reset()
-        return
-      }
-      const point = readPointMessage(event.data)
-      if (point) {
-        onPointRef.current?.(point)
       }
     }
     window.addEventListener('message', onMessage)

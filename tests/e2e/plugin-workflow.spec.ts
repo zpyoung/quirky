@@ -535,10 +535,10 @@ for (const name of projects) {
             await page.mouse.click(box.x + 16, box.y + 10)
             await expect.poll(() => previewContents(electronApp, page)).toContain('123')
             await chat.getByRole('button', { name: 'Pick position' }).click()
-            const picker = preview.contentFrame().locator('#point')
-            await expect(picker).toBeVisible()
-            await preview.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+            const picker = chat.getByRole('button', { name: 'Select a position on this preview' })
+            await picker.evaluate((element) => element.scrollIntoView({ block: 'center' }))
             await picker.click()
+            await expect.poll(() => previewContents(electronApp, page)).toContain('123')
             await expect(chat.getByRole('textbox', { name: 'Position (%)' })).toHaveValue('50,50')
             await frames
               .nth(1)
@@ -870,11 +870,25 @@ window.quirky.on('panel-slot', async ({ value }) => {
       await chat.getByRole('button', { name: 'Resume', exact: true }).click()
       await expect.poll(read).toMatchObject({ paused: false, draft: updatedDraft })
       await expect(card.getByRole('radio', { name: spec.answer, exact: true })).toBeChecked()
-      await frames
+      await expect(chat.getByText('Ready for implementation.', { exact: true })).toBeVisible()
+      const submit = frames
         .last()
         .contentFrame()
         .getByRole('button', { name: transcriptAction(current, spec.action).label, exact: true })
-        .click()
+      await submit.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+      await expect(submit).toBeInViewport()
+      await expect(submit).toBeEnabled()
+      await captureWorkflow(page, dir, `${name}-resumed`)
+      await submit.click()
+      await expect
+        .poll(async () => {
+          const saved = await read()
+          return {
+            decisions: saved && !saved.suspended ? saved.view.rail?.map((block) => block.id) : [],
+            errors: await page.locator('[data-sonner-toast][data-type=error]').allTextContents()
+          }
+        })
+        .toMatchObject({ decisions: expect.arrayContaining(['decision.scope']), errors: [] })
       await expect.poll(read, { timeout: 30000 }).toMatchObject({
         instanceId: before.instanceId,
         view: {

@@ -78,21 +78,28 @@ function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
           </Button>
         )}
       </div>
-      <HtmlFrame
-        html={body}
-        title={file.id}
-        height={wide ? 800 : 520}
-        interactive
-        onPoint={
-          pointing && file.pointField
-            ? ({ xPct, yPct }) => {
-                update(file.pointField!, `${xPct},${yPct}`)
-                toggle(false)
-                expand(false)
-              }
-            : undefined
-        }
-      />
+      <div className="relative">
+        <HtmlFrame html={body} title={file.id} height={wide ? 800 : 520} interactive />
+        {pointing && file.pointField && (
+          <button
+            type="button"
+            aria-label="Select a position on this preview"
+            className="absolute inset-0 cursor-crosshair focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              const x = event.detail
+                ? Math.round((100 * (event.clientX - rect.left)) / rect.width)
+                : 50
+              const y = event.detail
+                ? Math.round((100 * (event.clientY - rect.top)) / rect.height)
+                : 50
+              update(file.pointField!, `${x},${y}`)
+              toggle(false)
+              expand(false)
+            }}
+          />
+        )}
+      </div>
     </div>
   )
 }
