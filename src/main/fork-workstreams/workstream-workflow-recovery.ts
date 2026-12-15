@@ -1,18 +1,13 @@
 import { rm } from 'node:fs/promises'
-import type { PipelineDefinition } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { readWorkstreamDoc } from './workstream-folder'
-import type { AttachSingleMember } from './workstream-one-off-create'
-import type { WorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
 
 export type RecoveryDeps = {
   book: WorkstreamRecordBook
   ports: WorkstreamPorts
-  hooks: WorkstreamLifecyclePipelineHooks | undefined
-  attachMember: AttachSingleMember | undefined
   launchOrchestrator: (id: string, mode: 'fresh' | 'reopen', brief: string) => Promise<void>
   recoverLiaison: (id: string) => Promise<boolean>
 }
@@ -20,8 +15,6 @@ export type RecoveryDeps = {
 export type ResumeCreateOptions = {
   /** Raises the attempt stored on the record when a Retry finds it still unfinished. */
   attempt?: number
-  /** The pipeline to apply when none is pinned and the record has none yet. */
-  pipelineId?: string
 }
 
 async function sessionIsLive(ports: WorkstreamPorts, sessionId: string): Promise<boolean> {
@@ -60,16 +53,14 @@ async function adoptOrLaunchOrchestrator(deps: RecoveryDeps, id: string): Promis
 
 /**
  * Finishes a half-made workstream in place, doing only what is missing: the journal entry is
- * dropped, the member attached, the pipeline applied and the orchestrator adopted or launched.
- * It never removes the record.
+ * dropped and the orchestrator adopted or launched. It never removes the record.
  */
 export async function resumeCreateRecord(
   deps: RecoveryDeps,
   id: string,
-  pinned: PipelineDefinition | undefined,
   options: ResumeCreateOptions
 ): Promise<Workstream> {
-  const { book, hooks } = deps
+  const { book } = deps
   const record = book.requireOwned(id)
   if (record.archivedAt !== null) {
     return structuredClone(record)
@@ -85,24 +76,8 @@ export async function resumeCreateRecord(
       }
     })
   }
-  if (record.oneOff && record.members.length === 0) {
-    if (!deps.attachMember) {
-      throw new Error('one_off_attach_unavailable')
-    }
-    await deps.attachMember(
-      id,
-      { hostId: record.oneOff.hostId, workspaceKey: record.oneOff.workspaceKey },
-      'user'
-    )
-  }
-  const pipelineId = pinned?.id ?? options.pipelineId
-  if (!book.require(id).pipelineRun && pipelineId) {
-    await hooks?.onPipelineApplyOnCreate?.(id, pipelineId, null, pinned)
-  }
-  if (book.require(id).pipelineRun?.status !== 'completed') {
-    await adoptOrLaunchOrchestrator(deps, id)
-  }
-  if (!record.oneOff && book.require(id).settings.liaisonEnabled === true) {
+  await adoptOrLaunchOrchestrator(deps, id)
+  if (book.require(id).settings.liaisonEnabled === true) {
     await deps.recoverLiaison(id)
   }
   return structuredClone(book.require(id))
@@ -127,18 +102,6 @@ export async function abandonCreateRecord(
     if (orchestratorId) {
       await ports.stopOrchestrator(orchestratorId).catch(() => undefined)
       sessionIds.push({ label: 'the orchestrator session', id: orchestratorId })
-    }
-    await Promise.resolve(deps.hooks?.onWorkstreamClosed?.(record)).catch(() => undefined)
-    const stages = record.pipelineRun ? Object.values(record.pipelineRun.stages) : []
-    for (const stage of stages) {
-      for (const binding of stage.sessions) {
-        if (binding.endedAt === null) {
-          sessionIds.push({
-            label: `the stage session ${binding.sessionId}`,
-            id: binding.sessionId
-          })
-        }
-      }
     }
     for (const session of sessionIds) {
       const live = await sessionIsLive(ports, session.id).catch(() => true)

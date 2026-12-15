@@ -25,7 +25,6 @@ import { buildClosePreview } from './workstream-close'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 import { readWorkstreamDoc, appendWorkstreamLog } from './workstream-folder'
 import { WorkstreamLifecycle } from './workstream-lifecycle'
-import { WorkstreamOneOffRuns } from './workstream-one-off-runs'
 import { WorkstreamLiaisonSignals, notifyLiaisonState } from './workstream-liaison-lifecycle'
 import { markLiaisonSummarySeen, setLiaisonSummary } from './workstream-liaison-summary'
 import { deliverLiaisonDirective, recordOrchestratorReport } from './workstream-liaison-reports'
@@ -63,8 +62,6 @@ export class WorkstreamService {
   private readonly book: WorkstreamRecordBook
   private readonly members: WorkstreamMembers
   private readonly lifecycle: WorkstreamLifecycle
-  /** One-off pipeline runs; callers reach them here rather than through the service. */
-  readonly oneOff: WorkstreamOneOffRuns
   /** Lookups and recovery for the records workflow steps make. */
   readonly workflow: WorkstreamWorkflowRecords
   private userTodoChange: ((workstreamId: string, todo: Todo | null) => void) | undefined
@@ -73,13 +70,8 @@ export class WorkstreamService {
 
   constructor(private readonly options: WorkstreamServiceOptions) {
     this.book = new WorkstreamRecordBook(options.store, options)
-    this.members = new WorkstreamMembers(this.book, options.ports, (id) =>
-      this.oneOff.scheduleArchive(id, 'worktree-removed')
-    )
-    this.lifecycle = new WorkstreamLifecycle(this.book, options.ports, (id, target, actor) =>
-      this.members.attach(id, target, actor)
-    )
-    this.oneOff = new WorkstreamOneOffRuns(this.book, this.lifecycle)
+    this.members = new WorkstreamMembers(this.book, options.ports)
+    this.lifecycle = new WorkstreamLifecycle(this.book, options.ports)
     this.workflow = new WorkstreamWorkflowRecords(this.book, this.lifecycle)
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
@@ -106,18 +98,6 @@ export class WorkstreamService {
   }
 
   // reads
-
-  resolveHistorySession(project: string, runId: string, sessionId: string) {
-    return this.book.resolveHistorySession(this.options.ports, project, runId, sessionId)
-  }
-
-  pipelineHistory(projectId: string) {
-    return this.book.pipelineHistory(projectId)
-  }
-
-  currentPipelineRuns(projectId: string) {
-    return this.book.currentPipelineRuns(projectId)
-  }
 
   async list(params: { archived?: boolean; query?: string }): Promise<WorkstreamSummary[]> {
     const wantArchived = params.archived === true
@@ -593,8 +573,7 @@ export class WorkstreamService {
       orchestrator: {
         agentSessionId: record.orchestrator.agentSessionId,
         state: record.orchestrator.state
-      },
-      ...(record.oneOff ? { oneOff: record.oneOff } : {})
+      }
     }
   }
 

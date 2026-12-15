@@ -9,7 +9,6 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from '../avatar/avatar-floor-hold'
-import { PipelineStore } from '../fork-workstreams/pipeline-store'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
 import { PIN } from '../mercury/__fixtures__/mercury-real-gateway-inputs'
 import {
@@ -28,15 +27,16 @@ import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stre
 import { markMercuryOwnerSend } from '../runtime/rpc/methods/mercury-owner-send-origin'
 import { resolveRpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
 import {
+  mercuryPlanAutomationPort,
   mercuryPlanBotPort,
   mercuryPlanWorld,
   TRIAGE_PLAN,
   type MercuryPlanWorld
 } from './__fixtures__/mercury-plan-world'
 import { startRealOwner, until, type RealOwnerHarness } from './__fixtures__/real-gateway-owner'
+import { mercuryAutomationOperations } from './mercury-automation-resource'
 import { mercuryBotEditingOperations } from './mercury-bot-editing-resource'
 import { MercuryMcpBridge } from './mercury-mcp-bridge'
-import { mercuryPipelineOperations } from './mercury-pipeline-resource'
 import { MercuryPlanService } from './mercury-plan-service'
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
@@ -73,7 +73,6 @@ type Held = { input: AvatarFloorHoldInput; answer: (outcome: AvatarFloorOutcome)
 /** One Quirky run's proposal and plan services over the shared database and world. */
 function quirkyRun(
   dbPath: string,
-  pipelines: PipelineStore,
   world: MercuryPlanWorld,
   options: { stopAfterSave?: boolean } = {}
 ) {
@@ -86,7 +85,7 @@ function quirkyRun(
     })
   const operations = [
     ...mercuryBotEditingOperations(mercuryPlanBotPort(world, options)),
-    ...mercuryPipelineOperations({ store: pipelines, runs: async () => [] })
+    ...mercuryAutomationOperations(mercuryPlanAutomationPort(world))
   ]
   const proposals = new MercuryProposalService({
     store,
@@ -157,16 +156,15 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
     const scopes = new Map<string, MercuryToolScope>()
     const world = mercuryPlanWorld()
     let owners: RealOwnerHarness | null = null
-    let pipelines: PipelineStore | null = null
     let run: QuirkyRun | null = null
     let stack: ReturnType<typeof bridgeStack> | null = null
     let origins: DurableDispatchOrigins | null = null
 
     const started = () => {
-      if (!owners || !pipelines || !run || !stack) {
+      if (!owners || !run || !stack) {
         throw new Error('the combined owner did not start')
       }
-      return { owners, pipelines, run, stack }
+      return { owners, run, stack }
     }
 
     beforeAll(async () => {
@@ -174,9 +172,7 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
       origins = bindDurableDispatchOrigins()
       await model.listen()
       owners = await startRealOwner(COMBINED, model)
-      pipelines = new PipelineStore(join(owners.root, 'workspaces'))
-      await pipelines.list()
-      run = quirkyRun(join(owners.root, 'proposals.db'), pipelines, world, { stopAfterSave: true })
+      run = quirkyRun(join(owners.root, 'proposals.db'), world, { stopAfterSave: true })
       stack = bridgeStack(() => started().run, scopes)
       await stack.bridge.start()
     }, 180_000)
@@ -290,7 +286,7 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
       )
       expect(plan?.items.map((item) => [item.key, item.after])).toEqual([
         ['bot', []],
-        ['pipeline', []],
+        ['automation', []],
         ['schedule', ['bot']],
         ['first-sweep', ['bot']]
       ])
@@ -299,11 +295,11 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
         state: 'changed'
       })
       expect(world.events).toEqual([])
-      expect((await started().pipelines.list()).some((entry) => entry.id === 'triage')).toBe(false)
+      expect(world.automations.size).toBe(0)
     }, 240_000)
 
     it('stops after creating the bot, then the next run finishes the plan in order with nothing repeated or launched', async () => {
-      const { run: first, pipelines: library } = started()
+      const { run: first } = started()
       first.held[0]?.answer('approved')
       await until(() => world.events.includes('created Triage'), 'the bot save')
       await until(() => first.store.plan(planId)?.status === 'applying', 'the plan to be mid-apply')
@@ -312,7 +308,7 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
       first.close()
 
       // Quirky starts again on the same database; the owner chat stays bound to the bridge
-      run = quirkyRun(join(started().owners.root, 'proposals.db'), library, world)
+      run = quirkyRun(join(started().owners.root, 'proposals.db'), world)
       const second = started().run
       await second.plans.resume()
       expect(second.plans.read(planId)?.items.map((item) => item.proposal?.status)).toEqual([
@@ -333,7 +329,9 @@ describe.skipIf(COMBINED === '' || !ON_MAC)(
       expect([...world.assignments.values()].map((entry) => [entry.botId, entry.state])).toEqual([
         [bots[0]?.id, 'open']
       ])
-      expect((await library.list()).filter((entry) => entry.id === 'triage')).toHaveLength(1)
+      expect(
+        [...world.automations.values()].filter((entry) => entry.name === 'Triage digest')
+      ).toHaveLength(1)
 
       // the model reads the finished plan through the owner from the restarted run
       const { chat, chatKey } = opened()

@@ -62,10 +62,6 @@ vi.mock('@/store', async () => {
   return { useAppStore }
 })
 
-vi.mock('@/fork-workstreams/one-off-run-selectors', () => ({
-  selectListedWorkstreams: (state: TestState) => state.workstreams
-}))
-
 vi.mock('@/fork-workstreams/workstream-selectors', () => ({
   selectActiveWorkstreams: (state: TestState) => state.workstreams,
   selectWorkstreamRollup: (state: TestState, id: string) => state.rollups[id],

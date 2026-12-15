@@ -1,5 +1,8 @@
-import { oneOffPipelineBlock, oneOffPipelineBlockReason } from '../../fork-workstreams/one-off-run'
-import type { PipelineLibraryEntry } from '../../fork-workstreams/workstream-pipeline-types'
+import {
+  oneOffPipelineBlock,
+  oneOffPipelineBlockReason,
+  type WorkflowPipelineLibraryEntry as PipelineLibraryEntry
+} from './workflow-pipeline-selection'
 import {
   WORKFLOW_END_STEP,
   WORKFLOW_TEMPLATE_TOKEN_PATTERN,

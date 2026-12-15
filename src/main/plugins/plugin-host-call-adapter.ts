@@ -15,9 +15,6 @@ export function allowsPluginV2Call(
     if (method === 'service.fetch') {
       return manifest.requires?.services === 1
     }
-    if (method === 'pipelines.runs.session') {
-      return manifest.requires?.['pipelines.runs'] === 1
-    }
     const invocation = commandsInvokeParams.safeParse(params)
     return (
       method === 'commands.invoke' &&
@@ -34,9 +31,6 @@ export function allowsPluginV2Call(
     case 'storage.get':
     case 'storage.keys':
       return manifest.requires?.storage === 1
-    case 'pipelines.runs.list':
-    case 'pipelines.runs.get':
-      return manifest.requires?.['pipelines.runs'] === 1
     case 'panels.publish':
       return manifest.contributes.events.length > 0
     default:

@@ -1,11 +1,9 @@
-import type { ReadPipelineUsage } from './pipeline-history-store'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type {
   LiaisonEnvelope,
   LiaisonSignal,
   LiaisonSignalKind
 } from '../../shared/fork-workstreams/workstream-decision-types'
-import type { PipelineSignalKind } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type {
   Member,
   Todo,
@@ -100,7 +98,6 @@ export type WorkstreamPorts = {
 }
 
 export type WorkstreamServiceOptions = {
-  readPipelineUsage?: ReadPipelineUsage
   store: WorkstreamStore
   ports: WorkstreamPorts
   hostId?: string
@@ -128,7 +125,6 @@ export type WorkstreamSignalKind =
   | 'settings-changed'
   | 'worker-quiet'
   | LiaisonSignalKind
-  | PipelineSignalKind
 
 /** Which of a workstream's two agents a wake is for. */
 export type WorkstreamSignalTarget = 'orchestrator' | 'liaison'

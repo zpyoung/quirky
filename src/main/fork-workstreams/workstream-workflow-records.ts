@@ -1,7 +1,5 @@
-import type { PipelineDefinition } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Todo, Workstream } from '../../shared/fork-workstreams/workstream-types'
-import type { WorkstreamLifecycle } from './workstream-lifecycle'
-import { findRecordByOrigin } from './workstream-one-off-create'
+import { findRecordByOrigin, type WorkstreamLifecycle } from './workstream-lifecycle'
 import type { ProvisioningEntry } from './workstream-provisioning-journal'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type { ResumeCreateOptions } from './workstream-workflow-recovery'
@@ -18,10 +16,7 @@ export class WorkstreamWorkflowRecords {
 
   /** The ordinary workstream a workflow step made, highest attempt, archived ones included. */
   findByOrigin(stepKey: string): Workstream | null {
-    const found = findRecordByOrigin(
-      this.book.all().filter((record) => !record.oneOff),
-      stepKey
-    )
+    const found = findRecordByOrigin(this.book.all(), stepKey)
     return found ? structuredClone(found) : null
   }
 
@@ -42,12 +37,8 @@ export class WorkstreamWorkflowRecords {
   }
 
   /** Finishes a half-made record in place, without a second orchestrator. */
-  resumeCreate(
-    id: string,
-    pinnedDefinition?: PipelineDefinition,
-    options?: ResumeCreateOptions
-  ): Promise<Workstream> {
-    return this.lifecycle.resumeCreate(id, pinnedDefinition, options)
+  resumeCreate(id: string, options?: ResumeCreateOptions): Promise<Workstream> {
+    return this.lifecycle.resumeCreate(id, options)
   }
 
   /** Removes a half-made record only when everything it started is proven gone. */

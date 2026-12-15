@@ -28,12 +28,6 @@ export function deliverPluginEvent(options: {
     if (isInvalidDiscoveredPlugin(plugin) || !options.isRuntimeApproved(plugin)) {
       continue
     }
-    if (
-      options.event === 'pipeline.run.changed' &&
-      (!plugin.projectId || plugin.manifest.pluginApi !== 2)
-    ) {
-      continue
-    }
     const manifestSubscribed = plugin.manifest.contributes.events.some(
       (subscription) => subscription.on === options.event
     )

@@ -3,10 +3,8 @@ import { Input } from '@/components/ui/input'
 import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
 import { getRuntimeRepoBaseRefDefault } from '@/runtime/runtime-repo-client'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
-import type { PipelineLibraryEntry } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
 import { getProjectIdentityKey } from '../../../../../shared/project-host-setup-projection'
 import type { Repo } from '../../../../../shared/repo-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -142,33 +140,6 @@ export type WorkflowHostScope = { client: RuntimeClientTarget; projectKey: strin
 const WorkflowHostScopeContext = createContext<WorkflowHostScope | null>(null)
 export const WorkflowHostScopeProvider = WorkflowHostScopeContext.Provider
 
-function usePipelineEntries(
-  client: RuntimeClientTarget | undefined
-): PipelineLibraryEntry[] | null {
-  const [entries, setEntries] = useState<PipelineLibraryEntry[] | null>(null)
-  useEffect(() => {
-    if (!client) {
-      return undefined
-    }
-    let cancelled = false
-    callRuntimeRpc<{ pipelines: PipelineLibraryEntry[] }>(client, 'pipeline.list', {})
-      .then((result) => {
-        if (!cancelled) {
-          setEntries(result.pipelines)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setEntries(null)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [client])
-  return entries
-}
-
 function useDefaultBaseRef(repo: Repo | null): string | null {
   const [answer, setAnswer] = useState<{ repoId: string; ref: string | null } | null>(null)
   const repoId = repo?.id
@@ -293,7 +264,6 @@ function StartWorkTargetFields({
   onChange: (next: ActionStep) => void
 }): React.JSX.Element {
   const scope = useContext(WorkflowHostScopeContext)
-  const entries = usePipelineEntries(scope?.client)
   const repos = useAppStore((state) => state.repos)
   const settings = useAppStore((state) => state.settings)
   const projectKey = scope?.projectKey
@@ -329,33 +299,16 @@ function StartWorkTargetFields({
 
   return (
     <>
-      {entries ? (
-        <ChoiceField
-          label={pipelineLabel}
-          value={step.pipeline}
-          unsetLabel={translate(
-            'issues.workflows.step.pipelinePlaceholder',
-            "Default for the issue's kind"
-          )}
-          options={entries
-            .filter((entry) => entry.valid)
-            .map((entry) => ({ value: entry.id, label: entry.definition?.name ?? entry.id }))}
-          includeUnset
-          error={errors('pipeline')}
-          onChange={set('pipeline')}
-        />
-      ) : (
-        <TextField
-          label={pipelineLabel}
-          value={step.pipeline ?? ''}
-          placeholder={translate(
-            'issues.workflows.step.pipelinePlaceholder',
-            "Default for the issue's kind"
-          )}
-          error={errors('pipeline')}
-          onChange={set('pipeline')}
-        />
-      )}
+      <TextField
+        label={pipelineLabel}
+        value={step.pipeline ?? ''}
+        placeholder={translate(
+          'issues.workflows.step.pipelinePlaceholder',
+          "Default for the issue's kind"
+        )}
+        error={errors('pipeline')}
+        onChange={set('pipeline')}
+      />
       {projectRepos.length > 0 ? (
         <>
           <ChoiceField

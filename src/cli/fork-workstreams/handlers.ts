@@ -51,7 +51,6 @@ import {
   formatWorkstreamDetail,
   formatWorkstreamList
 } from './format'
-import { WORKSTREAM_STAGE_HANDLERS } from './stage-handlers'
 
 type Flags = Map<string, string | boolean>
 
@@ -425,6 +424,5 @@ export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
     await requireWorkstreamsCapability(context)
     const response = await context.client.call<WorkstreamListResult>('workstream.list', params)
     printResult(response, context.json, formatWorkstreamList)
-  },
-  ...WORKSTREAM_STAGE_HANDLERS
+  }
 }

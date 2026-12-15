@@ -1,4 +1,3 @@
-import type { HistoryState } from './pipeline-history'
 import type { AgentLaunchOptionSelection } from '../fork-automation-launch-settings/agent-launch-overrides'
 import type { IssueKind } from '../issues/issue-types'
 import type { WorkflowOrigin } from '../issues/workflows/workflow-run-types'
@@ -14,12 +13,6 @@ import type {
   WorkstreamLiaison
 } from './workstream-decision-types'
 import type { LiaisonSummaryCallerReason, LiaisonSummaryVersion } from './liaison-summary-types'
-import type {
-  AuthorRecord,
-  PipelineActivityKind,
-  PipelineDefinition,
-  PipelineRun
-} from './workstream-pipeline-types'
 
 export type {
   LiaisonSummaryCallerReason,
@@ -85,7 +78,6 @@ export type ActivityKind =
   | 'rule-changed'
   | 'liaison-restarted'
   | 'liaison-toggled'
-  | PipelineActivityKind
 
 export type LiaisonActivityKind = Extract<
   ActivityKind,
@@ -104,7 +96,6 @@ export type ActivityEntry = {
   subject: string | null
   /** Set on the wire when `kind` was projected to `milestone` so an older client never meets a kind it cannot draw. */
   liaisonKind?: LiaisonActivityKind
-  pipelineKind?: PipelineActivityKind
 }
 
 export type OrchestratorState = 'starting' | 'running' | 'restarting' | 'stopped'
@@ -138,30 +129,6 @@ export type WorkstreamSettings = {
   markReadyAfterQa?: boolean
 }
 
-export type OneOffStarter =
-  | { kind: 'user' }
-  | { kind: 'agent'; agentSessionId: string; label: string | null }
-  | { kind: 'workflow'; workflowName: string; runId: string; label: string | null }
-
-export type OneOffOutcome = 'finished' | 'stopped' | 'worktree-removed'
-
-export type OneOffRunInfo = {
-  /** The single member's key, kept after the member is dropped. */
-  workspaceKey: WorkspaceKey
-  /** The member's execution host. */
-  hostId: string
-  /** Branch or folder name at start, for history after deletion. */
-  workspaceLabel: string
-  /** The trimmed goal text; '' when only an issue was given. */
-  goal: string
-  startedBy: OneOffStarter
-  startedAt: string
-  /** Null while active; set in the same commit as `archivedAt`. */
-  outcome: OneOffOutcome | null
-  /** Captured at archive from the draft-pr gate evidence when present. */
-  prUrl: string | null
-}
-
 export type Workstream = {
   id: string
   schemaVersion: 1
@@ -188,17 +155,10 @@ export type Workstream = {
   liaisonSummaries?: LiaisonSummaryVersion[]
   liaisonSummarySeenVersion?: number
   lastOrchestratorReportAt?: string | null
-  anchorRepoId?: string | null
-  pipelineHistory?: HistoryState
-  pipelineRun?: PipelineRun | null
-  /** Absent or null marks an ordinary workstream. */
-  oneOff?: OneOffRunInfo | null
   /** The workflow step that made this record; its step key is unique among records. */
   origin?: WorkflowOrigin | null
   /** The base a workflow approved for this repo; it overrides a worker's own base there. */
   workerBase?: WorkstreamWorkerBase | null
-  authorship?: Record<string, AuthorRecord[]>
-  authorshipTrackedSince?: string | null
 }
 
 export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed' | 'unknown'
@@ -241,7 +201,6 @@ export type WorkstreamSummary = {
   liveWorkerCount: number
   home: WorkstreamHome
   orchestrator: { agentSessionId: string | null; state: OrchestratorState }
-  oneOff?: OneOffRunInfo | null
 }
 
 export type WorkstreamDocKind = 'brief' | 'plan' | 'log'
@@ -269,19 +228,17 @@ export type WorkstreamReadDocResult = { text: string }
 
 export type WorkstreamWorkerBase = { repoId: string; baseRef: string }
 
-/** Only host code reaches `origin`, `pinnedDefinition` and `workerBase`; the RPC schema strips them. */
+/** Only host code reaches `origin` and `workerBase`; the RPC schema strips them. */
 export type WorkstreamCreateParams = {
   name?: string
   tracker?: TrackerRef
   orchestratorAgent: string
   orchestratorModel?: string
   orchestratorLaunchOverrides?: WorkstreamOrchestrator['launchOverrides']
-  pipelineId?: string | null
-  anchorRepoId?: string | null
   origin?: WorkflowOrigin
-  pinnedDefinition?: PipelineDefinition
   workerBase?: WorkstreamWorkerBase
 }
+
 export type WorkstreamMutationResult = { workstream: Workstream }
 
 export type WorkstreamUpdateSettingsParams = {

@@ -9,7 +9,7 @@ import { i18n } from '../../i18n/i18n'
 
 const mocks = vi.hoisted(() => ({
   state: Object.fromEntries<unknown>([]),
-  bridge: { create: vi.fn(), get: vi.fn(), pipelineList: vi.fn() },
+  bridge: { create: vi.fn(), get: vi.fn() },
   closeModal: vi.fn(),
   applyWorkstream: vi.fn(),
   openWorkstreamHome: vi.fn(),
@@ -230,7 +230,6 @@ describe('NewWorkstreamDialog', () => {
     mocks.applyWorkstream.mockResolvedValue(undefined)
     mocks.issuesGet.mockResolvedValue({ issue: { id: 'QRK-12', status: 'todo', revision: 3 } })
     mocks.bridge.create.mockResolvedValue({ workstream: { id: 'ws-new', home: HOME } })
-    mocks.bridge.pipelineList.mockResolvedValue({ pipelines: [] })
     mocks.state = {
       modalData: {},
       closeModal: mocks.closeModal,
@@ -277,9 +276,7 @@ describe('NewWorkstreamDialog', () => {
     expect(mocks.bridge.create).toHaveBeenCalledWith({
       name: 'Checkout tax',
       orchestratorAgent: 'claude',
-      orchestratorLaunchOverrides: { model: 'sonnet', optionValues: { effort: 'high' } },
-      pipelineId: null,
-      anchorRepoId: null
+      orchestratorLaunchOverrides: { model: 'sonnet', optionValues: { effort: 'high' } }
     })
     expect(mocks.closeModal).toHaveBeenCalled()
     expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ home: HOME }))
@@ -303,9 +300,7 @@ describe('NewWorkstreamDialog', () => {
         url: 'https://acme.atlassian.net/browse/ACME-398',
         title: 'Webhook retries'
       },
-      orchestratorAgent: 'codex',
-      pipelineId: null,
-      anchorRepoId: null
+      orchestratorAgent: 'codex'
     })
   })
 
@@ -450,9 +445,7 @@ describe('NewWorkstreamDialog', () => {
 
     expect(mocks.bridge.create).toHaveBeenCalledWith({
       tracker: { provider: 'quirky', key: 'QRK-12', url: '', title: 'Fix reattach' },
-      orchestratorAgent: 'codex',
-      pipelineId: null,
-      anchorRepoId: null
+      orchestratorAgent: 'codex'
     })
     expect(mocks.issuesStartWork).toHaveBeenCalledWith(expect.objectContaining({ kind: 'local' }), {
       id: 'QRK-12',
@@ -604,235 +597,5 @@ describe('NewWorkstreamDialog', () => {
       expect(element('[role="alert"]').textContent).toContain('Couldn’t create the workstream')
     )
     expect(mocks.closeModal).not.toHaveBeenCalled()
-  })
-  describe('pipeline selection', () => {
-    const makeStage = (id: string, name: string, roundsMax?: number) => ({
-      id,
-      name,
-      skill: null,
-      prompt: 'Do work',
-      interactive: false,
-      cast: null,
-      continueSession: false,
-      gate: { kind: 'orchestrator' },
-      rounds: roundsMax ? { mode: 'check-then-fix', max: roundsMax, stopOnNoProgress: true } : null,
-      inputs: [],
-      outputs: [],
-      handoffTemplate: null,
-      handoffApproval: false,
-      skipConditions: [],
-      required: false,
-      limits: {
-        softMinutes: 30,
-        hardMinutes: 60,
-        idleMinutes: 10,
-        noProgressMinutes: 20,
-        relaunches: 2
-      }
-    })
-
-    const PIPELINES = [
-      {
-        id: 'bug-fix',
-        filePath: '/pipelines/bug-fix.yaml',
-        rawYaml: '',
-        valid: true,
-        definition: {
-          id: 'bug-fix',
-          name: 'Bug fix',
-          description: '',
-          defaultFor: ['bug'],
-          stages: [
-            makeStage('reproduce', 'Reproduce'),
-            makeStage('fix', 'Fix'),
-            makeStage('simplify', 'Simplify', 2),
-            makeStage('review', 'Review', 3),
-            makeStage('draft-pr', 'Draft PR')
-          ]
-        },
-        issues: [],
-        updatedAt: '2026-12-07T00:00:00.000Z'
-      },
-      {
-        id: 'feature',
-        filePath: '/pipelines/feature.yaml',
-        rawYaml: '',
-        valid: true,
-        definition: {
-          id: 'feature',
-          name: 'Feature',
-          description: '',
-          defaultFor: ['task'],
-          stages: [makeStage('implement', 'Implement'), makeStage('review', 'Review', 3)]
-        },
-        issues: [],
-        updatedAt: '2026-12-07T00:00:00.000Z'
-      },
-      {
-        id: 'broken',
-        filePath: '/pipelines/broken.yaml',
-        rawYaml: '',
-        valid: false,
-        definition: {
-          id: 'broken',
-          name: 'Broken pipeline',
-          description: '',
-          defaultFor: [],
-          stages: []
-        },
-        issues: [
-          {
-            stageId: 'reproduce',
-            tab: 'gate',
-            field: 'attempts',
-            code: 'invalid',
-            message: 'attempts must be 1–10 (got 0)'
-          }
-        ],
-        updatedAt: '2026-12-07T00:00:00.000Z'
-      }
-    ]
-
-    beforeEach(() => {
-      Element.prototype.hasPointerCapture = () => false
-      Element.prototype.setPointerCapture = () => {}
-      Element.prototype.releasePointerCapture = () => {}
-      Element.prototype.scrollIntoView = () => {}
-      mocks.state = {
-        ...mocks.state,
-        pipelines: PIPELINES,
-        pipelinesHydrated: true,
-        repos: [{ id: 'repo-1', path: '/repos/app', kind: 'git', displayName: 'app' }]
-      }
-    })
-
-    it('preselects Bug fix for a Quirky bug issue, renders stage badges, and passes pipelineId + anchorRepoId', async () => {
-      mocks.state = {
-        ...mocks.state,
-        modalData: {
-          quirkyIssue: {
-            id: 'QRK-91',
-            title: 'Pasting drops last line',
-            status: 'todo',
-            kind: 'bug'
-          }
-        }
-      }
-      await renderDialog()
-
-      const trigger = element('[data-testid="pipeline-select"]')
-      expect(trigger.textContent).toContain('Bug fix')
-      const preview = element('[data-testid="pipeline-preview"]')
-      expect(preview.textContent).toContain('Reproduce')
-      expect(preview.textContent).toContain('Simplify ×2')
-      expect(preview.textContent).toContain('Review ×3')
-      expect(preview.textContent).toContain('Draft PR')
-      expect(preview.querySelectorAll('[data-slot="badge"]').length).toBe(5)
-
-      await act(async () => {
-        fireEvent.click(buttonByText('Create workstream'))
-      })
-
-      expect(mocks.bridge.create).toHaveBeenCalledWith({
-        tracker: {
-          provider: 'quirky',
-          key: 'QRK-91',
-          url: '',
-          title: 'Pasting drops last line',
-          issueKind: 'bug'
-        },
-        orchestratorAgent: 'codex',
-        pipelineId: 'bug-fix',
-        anchorRepoId: 'repo-1'
-      })
-    })
-
-    it('maps Jira Bug, GitHub/Linear bug labels to Bug fix and other tasks to Feature', async () => {
-      await renderDialog()
-
-      await act(async () => {
-        fireEvent.click(buttonByText('pick jira bug'))
-      })
-      expect(element('[data-testid="pipeline-select"]').textContent).toContain('Bug fix')
-
-      await act(async () => {
-        fireEvent.click(buttonByText('pick gitlab task'))
-      })
-      expect(element('[data-testid="pipeline-select"]').textContent).toContain('Feature')
-
-      await act(async () => {
-        fireEvent.click(buttonByText('pick github bug'))
-      })
-      expect(element('[data-testid="pipeline-select"]').textContent).toContain('Bug fix')
-
-      await act(async () => {
-        fireEvent.click(buttonByText('pick linear bug'))
-      })
-      expect(element('[data-testid="pipeline-select"]').textContent).toContain('Bug fix')
-    })
-
-    it('preselects None for a plain name and disables invalid pipelines with an error message', async () => {
-      await renderDialog()
-      await typeName('Spike: try xterm 7 beta')
-
-      const trigger = element('[data-testid="pipeline-select"]')
-      expect(trigger.textContent).toContain('None')
-      expect(element('[data-testid="pipeline-preview"]').textContent).toContain(
-        'No pipeline. The orchestrator works as it does today.'
-      )
-
-      await act(async () => {
-        fireEvent.pointerDown(trigger)
-        fireEvent.click(trigger)
-      })
-
-      const brokenWrapper = await waitFor(() =>
-        element('[data-testid="pipeline-option-disabled-broken"]')
-      )
-      const brokenItem = brokenWrapper.querySelector('[data-slot="select-item"]')
-      expect(brokenItem?.getAttribute('data-disabled')).toBe('')
-      expect(brokenItem?.getAttribute('title')).toContain('attempts must be 1–10 (got 0)')
-    })
-
-    it('allows switching a bug issue to None and submits pipelineId: null', async () => {
-      mocks.state = {
-        ...mocks.state,
-        modalData: {
-          quirkyIssue: { id: 'QRK-91', title: 'Bug', status: 'todo', kind: 'bug' }
-        }
-      }
-      await renderDialog()
-
-      const trigger = element('[data-testid="pipeline-select"]')
-      await act(async () => {
-        fireEvent.pointerDown(trigger)
-        fireEvent.click(trigger)
-      })
-
-      const noneOption = await waitFor(() => {
-        const match = Array.from(document.body.querySelectorAll('[role="option"]')).find(
-          (el) => el.textContent?.trim() === 'None'
-        )
-        if (!match) {
-          throw new Error('None option not rendered')
-        }
-        return match
-      })
-      await act(async () => {
-        fireEvent.click(noneOption)
-      })
-
-      expect(element('[data-testid="pipeline-select"]').textContent).toContain('None')
-      await act(async () => {
-        fireEvent.click(buttonByText('Create workstream'))
-      })
-
-      expect(mocks.bridge.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          pipelineId: null,
-          anchorRepoId: 'repo-1'
-        })
-      )
-    })
   })
 })

@@ -1,6 +1,7 @@
 // The bots, assignments and launches one Quirky run sees, kept outside any one plan service so a
 // restart reads the same world, as bots.db would. Every side effect is logged in `events`.
 
+import type { Automation } from '../../../shared/automations-types'
 import type { BotDefinition } from '../../../shared/bots/bot-types'
 import {
   MercuryAssignmentConflict,
@@ -8,6 +9,7 @@ import {
   type MercuryAssignmentPort,
   type MercuryAssignmentRecord
 } from '../mercury-assignment-port'
+import type { MercuryAutomationPort } from '../mercury-automation-resource'
 import type { MercuryBotEditingPort } from '../mercury-bot-editing-port'
 
 export const TRIAGE_PLAN = {
@@ -19,9 +21,15 @@ export const TRIAGE_PLAN = {
       args: { name: 'Triage', instructions: 'Label new issues and ask for repro steps.' }
     },
     {
-      key: 'pipeline',
-      operation: 'pipeline_create',
-      args: { id: 'triage', name: 'Triage', starter: 'bug-fix' }
+      key: 'automation',
+      operation: 'automation_create',
+      args: {
+        name: 'Triage digest',
+        prompt: 'Summarize newly filed issues for review.',
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+        timezone: 'UTC',
+        agentId: 'claude'
+      }
     },
     {
       key: 'schedule',
@@ -45,12 +53,69 @@ export const TRIAGE_PLAN = {
 
 export type MercuryPlanWorld = {
   bots: Map<string, BotDefinition>
+  automations: Map<string, Automation>
   assignments: Map<string, MercuryAssignmentRecord>
   events: string[]
 }
 
 export function mercuryPlanWorld(): MercuryPlanWorld {
-  return { bots: new Map(), assignments: new Map(), events: [] }
+  return { bots: new Map(), automations: new Map(), assignments: new Map(), events: [] }
+}
+
+export function mercuryPlanAutomationPort(world: MercuryPlanWorld): MercuryAutomationPort {
+  let at = 2_000
+  const tick = () => (at += 1)
+  return {
+    list: () => [...world.automations.values()],
+    create: async (input) => {
+      const existing = [...world.automations.values()].find(
+        (entry) => entry.creationKey === input.creationKey
+      )
+      if (existing) {
+        return existing
+      }
+      const id = `auto_${world.automations.size + 1}`
+      const created: Automation = {
+        id,
+        name: input.name,
+        prompt: input.prompt,
+        precheck: null,
+        agentId: input.agentId,
+        projectId: 'repo-1',
+        executionTargetType: 'local',
+        executionTargetId: 'local',
+        schedulerOwner: 'local_host_service',
+        workspaceMode: input.workspaceMode ?? 'existing',
+        workspaceId: input.workspace ?? null,
+        baseBranch: input.baseBranch ?? null,
+        reuseSession: false,
+        timezone: input.timezone ?? 'UTC',
+        rrule: input.rrule,
+        dtstart: input.dtstart,
+        enabled: false,
+        nextRunAt: input.dtstart,
+        missedRunPolicy: 'run_once_within_grace',
+        missedRunGraceMinutes: 60,
+        creationKey: input.creationKey,
+        createdAt: tick(),
+        updatedAt: at
+      }
+      world.automations.set(id, created)
+      return created
+    },
+    update: async (id, updates) => {
+      const current = world.automations.get(id)
+      if (!current) {
+        throw new Error(`Unknown automation ${id}`)
+      }
+      const next: Automation = { ...current, ...updates, updatedAt: tick() }
+      world.automations.set(id, next)
+      return next
+    },
+    remove: async (id) => {
+      world.automations.delete(id)
+    }
+  }
 }
 
 /**

@@ -58,8 +58,7 @@ export class WorkstreamMembers {
 
   constructor(
     private readonly book: WorkstreamRecordBook,
-    private readonly ports: WorkstreamPorts,
-    private readonly onOneOffWorktreeRemoved?: (workstreamId: string) => void
+    private readonly ports: WorkstreamPorts
   ) {}
 
   /** Refuses a worker session that does not run in one of this workstream's members. */
@@ -179,7 +178,6 @@ export class WorkstreamMembers {
             record.ownerHostId === this.book.hostId &&
             record.members.some((member) => sameMember(member, removedFrom, workspaceKey))
         )
-      const endedOneOffs: string[] = []
       for (const holder of holders) {
         await this.book.serialize(holder.id, async () => {
           const record = this.book.require(holder.id)
@@ -205,14 +203,7 @@ export class WorkstreamMembers {
             this.book.pushActivity(draft, 'worktree-removed', summary, workspaceKey)
           })
           await this.book.logLine(record, summary)
-          if (record.oneOff) {
-            endedOneOffs.push(record.id)
-          }
         })
-      }
-      // archiving takes the holder's lock again, so it runs once the lock above is released
-      for (const id of endedOneOffs) {
-        this.onOneOffWorktreeRemoved?.(id)
       }
     } finally {
       if (capture) {

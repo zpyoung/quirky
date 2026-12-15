@@ -323,9 +323,7 @@ export async function startPluginWorker(
                   'records.get',
                   'records.list',
                   'agents.completed',
-                  'agents.inspect',
-                  'pipelines.runs.get',
-                  'pipelines.runs.list'
+                  'agents.inspect'
                 ].includes(message.method)) ||
               (message.method === 'panels.publish' ||
               (message.eventId !== undefined &&

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { projectActivityForWire } from './workstream-activity-wire'
 import { precedentAllows } from './workstream-decision-rules'
-import { PIPELINE_ACTIVITY_KIND_VALUES, workstreamSchema } from './workstream-schema'
+import { workstreamSchema } from './workstream-schema'
 
 function validRecord() {
   return {
@@ -124,12 +123,7 @@ describe('workstreamSchema', () => {
       rules: [],
       liaisonSummaries: [],
       liaisonSummarySeenVersion: 0,
-      lastOrchestratorReportAt: null,
-      anchorRepoId: null,
-      pipelineRun: null,
-      oneOff: null,
-      authorship: {},
-      authorshipTrackedSince: null
+      lastOrchestratorReportAt: null
     })
   })
 
@@ -276,15 +270,7 @@ describe('workstreamSchema', () => {
     expect(workstreamSchema.safeParse(record).success).toBe(false)
   })
 
-  it('loads a pre-pipelines record with pipeline and authorship defaults', () => {
-    const parsed = workstreamSchema.parse(validRecord())
-    expect(parsed.anchorRepoId).toBeNull()
-    expect(parsed.pipelineRun).toBeNull()
-    expect(parsed.authorship).toEqual({})
-    expect(parsed.authorshipTrackedSince).toBeNull()
-  })
-
-  it('falls back for unknown decision floor/source and defaults settlement.withdrawn and decision.stage', () => {
+  it('falls back for unknown decision floor/source and defaults settlement.withdrawn', () => {
     const parsed = workstreamSchema.parse({
       ...validRecord(),
       decisions: [
@@ -295,38 +281,11 @@ describe('workstreamSchema', () => {
           number: 2,
           floor: 'future-floor',
           source: { kind: 'future-source', workerSessionId: null, requestId: null }
-        },
-        {
-          ...validDecision(),
-          id: 'dec_01J0000000000000000000002',
-          number: 3,
-          floor: 'required-stage',
-          source: { kind: 'pipeline', workerSessionId: null, requestId: 'pipeline:1' }
         }
       ]
     })
     expect(parsed.decisions?.[0]?.settlement?.withdrawn).toBe(false)
-    expect(parsed.decisions?.[0]?.stage).toBeNull()
     expect(parsed.decisions?.[1]?.floor).toBe('irreversible')
     expect(parsed.decisions?.[1]?.source.kind).toBe('orchestrator')
-    expect(parsed.decisions?.[2]?.floor).toBe('required-stage')
-    expect(parsed.decisions?.[2]?.source.kind).toBe('pipeline')
   })
-
-  it.each(PIPELINE_ACTIVITY_KIND_VALUES)(
-    'projects pipeline activity %s to milestone with pipelineKind',
-    (kind) => {
-      const entry = {
-        at: '2026-12-07T00:00:00.000Z',
-        kind,
-        summary: 'pipeline transition',
-        subject: 'stage_1'
-      }
-      expect(projectActivityForWire(entry)).toEqual({
-        ...entry,
-        kind: 'milestone',
-        pipelineKind: kind
-      })
-    }
-  )
 })

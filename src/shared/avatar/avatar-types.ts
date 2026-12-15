@@ -94,12 +94,7 @@ export const INBOX_ITEM_KIND_VALUES = [
   ...AVATAR_ITEM_KIND_VALUES,
   ...NEEDS_YOU_ITEM_KIND_VALUES
 ] as const
-export const INBOX_ITEM_FLOOR_VALUES = [
-  'scope-change',
-  'irreversible',
-  'approval',
-  'required-stage'
-] as const
+export const INBOX_ITEM_FLOOR_VALUES = ['scope-change', 'irreversible', 'approval'] as const
 export const INBOX_ITEM_STATE_VALUES = [
   'direct',
   'held',

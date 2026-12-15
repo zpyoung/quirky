@@ -58,8 +58,6 @@ export function avatarFloorReason(floor: InboxItemFloor): string {
       return translate('components.avatar.floor.reason.irreversible', 'can’t be undone')
     case 'approval':
       return translate('components.avatar.floor.reason.approval', 'needs your approval')
-    case 'required-stage':
-      return translate('components.avatar.floor.reason.requiredStage', 'required pipeline stage')
   }
 }
 

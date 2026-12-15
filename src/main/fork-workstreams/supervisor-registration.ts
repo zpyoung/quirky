@@ -53,13 +53,6 @@ type SupervisionPorts = Pick<
 export type WorkstreamSupervisionStarted = {
   decisions: WorkstreamDecisions
   supervisor: WorkstreamSupervisor
-  fenceOrchestratorMailbox: (runId: string) => void
-  oldestUnreadStageSignalAt: (runId: string) => number | null
-  retireWithdrawnAsks: (
-    workstream: Workstream,
-    withdrawn: readonly { decisionId: string; askId: string | null; batchId: string | null }[]
-  ) => void
-  dismissNotification: (notificationId: string) => void
 }
 
 export type WorkstreamSupervision = {
@@ -70,7 +63,6 @@ export type WorkstreamSupervision = {
     service: WorkstreamService
     ports: SupervisionPorts
     resumeOrchestrator: OrchestratorRuntime['resume']
-    onDecisionsReady?: () => Promise<void> | void
   }): WorkstreamSupervisionStarted
 }
 
@@ -128,17 +120,7 @@ const NORMAL_PRIORITY_SIGNAL_KINDS: Record<string, true> = {
   'orchestrator-report': true,
   'user-messaged-orchestrator': true,
   'rule-changed': true,
-  'liaison-changed': true,
-  'pipeline-applied': true,
-  'pipeline-switched': true,
-  'pipeline-complete': true,
-  'pipeline-stopped': true,
-  'stage-opened': true,
-  'stage-skipped': true,
-  'stage-passed': true,
-  'stage-session-launched': true,
-  'stage-round-finished': true,
-  'stage-gate-passed': true
+  'liaison-changed': true
 }
 
 function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
@@ -159,39 +141,6 @@ function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
       return message.id
     },
     isUnread: (messageId) => runtime.getOrchestrationDb().getMessageById(messageId)?.read === 0
-  }
-}
-
-function oldestUnreadStageSignalAt(runtime: QuirkyRuntimeService, runId: string): number | null {
-  try {
-    const rows = runtime
-      .getOrchestrationDb()
-      .getUnreadMessages(`run:${runId}`, ['workstream_signal'])
-    let oldest: number | null = null
-    for (const row of rows) {
-      let isPipelineSignal = false
-      if (row.payload) {
-        try {
-          const parsed: unknown = JSON.parse(row.payload)
-          const kind =
-            parsed && typeof parsed === 'object' && 'kind' in parsed ? parsed.kind : undefined
-          isPipelineSignal =
-            typeof kind === 'string' && (kind.startsWith('stage-') || kind.startsWith('pipeline-'))
-        } catch {
-          isPipelineSignal = false
-        }
-      }
-      if (!isPipelineSignal) {
-        continue
-      }
-      const timestamp = Date.parse(row.created_at)
-      if (Number.isFinite(timestamp) && (oldest === null || timestamp < oldest)) {
-        oldest = timestamp
-      }
-    }
-    return oldest
-  } catch {
-    return null
   }
 }
 
@@ -281,7 +230,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
 
   return {
     rollup,
-    start: ({ service, ports, resumeOrchestrator, onDecisionsReady }) => {
+    start: ({ service, ports, resumeOrchestrator }) => {
       setWorkstreamLabelReader((workstreamId) => {
         try {
           return service.get(workstreamId).workstream.name
@@ -435,10 +384,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
       void supervisor
         .start()
         .then(watchWhenActive)
-        .then(() => onDecisionsReady?.())
-        .catch((error: unknown) =>
-          console.warn('[workstreams] pipeline startup hook failed', error)
-        )
+        .catch((error: unknown) => console.warn('[workstreams] supervision startup failed', error))
       const checkWhenSessionStoreOpen = async (): Promise<void> => {
         if ((await service.list({})).length > 0) {
           await runtime.openAgentSessionRecordStore()
@@ -453,23 +399,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         STARTUP_CHECK_DELAY_MS
       )
       startupCheck.unref()
-      return {
-        decisions,
-        supervisor,
-        fenceOrchestratorMailbox: (runId) => {
-          runtime.getOrchestrationDb().fenceUnacknowledgedMailboxDeliveries(`run:${runId}`)
-        },
-        oldestUnreadStageSignalAt: (runId) => oldestUnreadStageSignalAt(runtime, runId),
-        retireWithdrawnAsks: (workstream, withdrawn) => {
-          for (const gone of withdrawn) {
-            if (gone.askId !== null) {
-              registry.cancel(gone.askId, 'interrupt')
-            }
-            decisions.asks.retireNotice(workstream, workstream.id, gone)
-          }
-        },
-        dismissNotification: (notificationId) => dismissNotification(runtime, notificationId)
-      }
+      return { decisions, supervisor }
     }
   }
 }

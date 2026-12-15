@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
 import type { Decision } from '../../../src/shared/fork-workstreams/workstream-decision-types'
-import type { PipelineRun } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import {
   isDecisionWaitingOnYou,
   workstreamQuestionTotal,
@@ -20,15 +19,12 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
-import { StageDecisionBadge, StageHandoffSheet } from './StageHandoffSheet'
 import { WorkstreamStatusSummary } from './WorkstreamStatusSummary'
 import { OrchestratorSegment, WorkstreamSessionChat } from './WorkstreamSessionChat'
 import { phaseOfRollup, WorkstreamStatusGlyph } from './WorkstreamListSection'
 import {
   answerWorkstreamDecision,
   hostSupportsWorkstreamLiaison,
-  latestStageHandoff,
-  stageDecisionContext,
   useWorkstreams,
   worktreeIdOfWorkspaceKey,
   type WorkstreamEntry
@@ -76,19 +72,11 @@ function needsYouCount(entry: WorkstreamEntry): number {
     : rollup.needsYou + entry.decisions.filter(isDecisionWaitingOnYou).length
 }
 
-function contextLine(
-  decision: Decision,
-  todos: readonly Todo[],
-  pipelineRun: PipelineRun | null
-): string {
+function contextLine(decision: Decision, todos: readonly Todo[]): string {
   const todoText = todos
     .filter((todo) => decision.refs.todoIds.includes(todo.id))
     .map((todo) => todo.text)
     .join(' · ')
-  const stageContext = stageDecisionContext(decision, pipelineRun)
-  if (stageContext !== null) {
-    return todoText !== '' ? `${stageContext} · ${todoText}` : stageContext
-  }
   if (todoText !== '') {
     return todoText
   }
@@ -101,14 +89,12 @@ function DecisionCards({
   workstreamId,
   decisions,
   todos,
-  pipelineRun,
   onAnswerFocusChange
 }: {
   client: RpcClient | null
   workstreamId: string
   decisions: readonly Decision[]
   todos: readonly Todo[]
-  pipelineRun: PipelineRun | null
   onAnswerFocusChange: (focused: boolean) => void
 }) {
   useMobileColorScheme()
@@ -131,7 +117,6 @@ function DecisionCards({
       workstreamId={workstreamId}
       decision={decision}
       todos={todos}
-      pipelineRun={pipelineRun}
       position={position}
       total={waiting.length}
       onAnswerFocusChange={onAnswerFocusChange}
@@ -149,7 +134,6 @@ function DecisionCard({
   workstreamId,
   decision,
   todos,
-  pipelineRun,
   position,
   total,
   onAnswerFocusChange,
@@ -160,7 +144,6 @@ function DecisionCard({
   workstreamId: string
   decision: Decision
   todos: readonly Todo[]
-  pipelineRun: PipelineRun | null
   position: number
   total: number
   onAnswerFocusChange: (focused: boolean) => void
@@ -173,7 +156,7 @@ function DecisionCard({
   const [draft, setDraft] = useState('')
   const question = decision.presented?.question ?? decision.question
   const options = decision.presented?.options ?? decision.options
-  const context = contextLine(decision, todos, pipelineRun)
+  const context = contextLine(decision, todos)
   useEffect(() => () => onAnswerFocusChange(false), [onAnswerFocusChange])
 
   const answer = async (reply: { optionId: string } | { text: string }): Promise<void> => {
@@ -204,10 +187,7 @@ function DecisionCard({
 
   return (
     <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardKicker}>{`${position + 1} of ${total}`}</Text>
-        <StageDecisionBadge decision={decision} />
-      </View>
+      <Text style={styles.cardKicker}>{`${position + 1} of ${total}`}</Text>
       <Text style={styles.question}>{question}</Text>
       {context !== '' ? <Text style={styles.context}>{context}</Text> : null}
       {options.length > 0 ? (
@@ -295,15 +275,11 @@ export function WorkstreamDashboardScreen({
   const keyboard = useSoftKeyboard()
   const [answerFocused, setAnswerFocused] = useState(false)
   const [segment, setSegment] = useState<DashboardSegment>('dashboard')
-  const [handoffOpen, setHandoffOpen] = useState(false)
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
   const needsYou = entry === null ? 0 : needsYouCount(entry)
   const notice = entry === null ? null : chatNotice(entry)
-  const pipelineRun =
-    entry !== null && entry.pipelinesCapable === true ? (entry.pipelineRun ?? null) : null
-  const handoff = pipelineRun !== null ? latestStageHandoff(pipelineRun) : null
   const answerOwnsKeyboard = keyboard.visible && answerFocused
   const decisionAreaStyle = answerOwnsKeyboard
     ? [styles.decisionAreaFocused, { paddingBottom: keyboard.height }]
@@ -354,19 +330,12 @@ export function WorkstreamDashboardScreen({
             <>
               <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
                 <LiaisonSummaryCard client={client} entry={entry} />
-                <WorkstreamStatusSummary
-                  entry={entry}
-                  needsYou={needsYou}
-                  pipelineRun={pipelineRun}
-                  handoff={handoff}
-                  onOpenHandoff={() => setHandoffOpen(true)}
-                />
+                <WorkstreamStatusSummary entry={entry} needsYou={needsYou} />
                 <DecisionCards
                   client={client}
                   workstreamId={entry.summary.id}
                   decisions={entry.decisions}
                   todos={entry.todos}
-                  pipelineRun={pipelineRun}
                   onAnswerFocusChange={setAnswerFocused}
                 />
               </ScrollView>
@@ -417,14 +386,6 @@ export function WorkstreamDashboardScreen({
               keyboardInset={keyboard.height}
             />
           )}
-          {handoff !== null ? (
-            <StageHandoffSheet
-              visible={handoffOpen}
-              stageName={handoff.stageName}
-              handoffNote={handoff.handoffNote}
-              onClose={() => setHandoffOpen(false)}
-            />
-          ) : null}
         </>
       )}
     </View>
@@ -474,12 +435,6 @@ const styles = themedStyleSheet(() => ({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgPanel
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm
   },
   cardKicker: {
     fontSize: typography.metaSize,

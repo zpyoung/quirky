@@ -4,7 +4,7 @@ import type {
   ActivityEntry,
   Workstream
 } from '../../../../shared/fork-workstreams/workstream-types'
-import { selectListedWorkstreams } from '../../fork-workstreams/one-off-run-selectors'
+import { selectActiveWorkstreams } from '../../fork-workstreams/workstream-selectors'
 import type { ChatBlock, ChatTurn } from '../chat/chat-turns'
 
 /** The workstream whose orchestrator is this chat session, or null for any other session. */
@@ -13,7 +13,7 @@ export function workstreamForOrchestratorSession(
   sessionId: string
 ): Workstream | null {
   // stores assembled without the workstreams slice leave the field undefined
-  for (const workstream of selectListedWorkstreams({ workstreamsById })) {
+  for (const workstream of selectActiveWorkstreams({ workstreamsById })) {
     if (workstream.orchestrator.agentSessionId === sessionId) {
       return workstream
     }
@@ -26,7 +26,7 @@ export function workstreamForLiaisonSession(
   workstreamsById: Readonly<Record<string, Workstream>>,
   sessionId: string
 ): Workstream | null {
-  for (const workstream of selectListedWorkstreams({ workstreamsById })) {
+  for (const workstream of selectActiveWorkstreams({ workstreamsById })) {
     if (workstream.liaison?.agentSessionId === sessionId) {
       return workstream
     }

@@ -1,21 +1,17 @@
 import { join } from 'node:path'
 import { app } from 'electron'
 import type Database from '../../sqlite/sync-database'
-import type { PipelineLibraryEntry } from '../../../shared/fork-workstreams/workstream-pipeline-types'
-import type { PinnedPlan } from '../../../shared/issues/workflows/workflow-run-types'
 import type { WorkflowValidationContext } from '../../../shared/issues/workflows/workflow-validation'
 import { AVATAR_LOCAL_HOST_ID } from '../../avatar/avatar-rpc-port'
 import type { BotRuntime } from '../../bots/bot-runtime'
 import { createBotWorkflowLauncher } from '../../bots/workflow-bot-launcher'
 import { createTodoLauncher } from '../../fork-workstreams/workflow-todo-launcher'
 import { createWorkstreamLauncher } from '../../fork-workstreams/workflow-workstream-launcher'
-import { createWorktreeRunLauncher } from '../../fork-workstreams/workflow-worktree-launcher'
 import type { WorkstreamService } from '../../fork-workstreams/workstream-service'
 import { getNeedsYouLedger } from '../../needs-you/needs-you-ledger'
 import { getActiveNotificationDeliveryService } from '../../notifications/notification-delivery-service'
 import type { Store } from '../../persistence'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
-import { requireWorkstreamPipelines } from '../../runtime/rpc/methods/fork-workstreams/pipelines'
 import { bindNeedsYouWorkflows } from '../../runtime/rpc/methods/needs-you'
 import { loadIssue } from '../issues-row-mapping'
 import { readProject } from '../issues-projects'
@@ -23,11 +19,9 @@ import type { IssuesService } from '../issues-service'
 import { SYSTEM_ORIGIN, errorText } from './workflow-engine-context'
 import { WorkflowAttention } from './workflow-attention'
 import type { WorkflowRuntimePorts } from './workflow-launch-ports'
-import { pinnedDefinition } from './workflow-plan'
 import { createLineageResolver } from './workflow-registration-lineage'
 import { createRuntimePlanning } from './workflow-registration-planning'
 import { createRuntimeReviewProbe } from './workflow-registration-review'
-import { createRuntimeWorktreePort } from './workflow-registration-worktrees'
 import { readRun, readStep } from './workflow-run-rows'
 
 const WORKFLOWS_DIRECTORY = join('issues', 'workflows')
@@ -45,23 +39,12 @@ function issuesConnection(service: IssuesService): Database.Database {
   return service.writeForWorkflow(SYSTEM_ORIGIN, (scope) => scope.db).value
 }
 
-function libraryOf(runtime: QuirkyRuntimeService) {
-  try {
-    return requireWorkstreamPipelines(runtime).store
-  } catch {
-    return null
-  }
-}
-
-/** A pipeline library port that tolerates a host where the library is not available. */
-function pipelinePort(runtime: QuirkyRuntimeService): WorkflowRuntimePorts['pipelines'] {
+/** Native pipelines were extracted into plugins/pipelines; native workflow port reports unavailable. */
+function pipelinePort(): WorkflowRuntimePorts['pipelines'] {
   return {
-    get: (id) => {
-      const library = libraryOf(runtime)
-      return library ? library.get(id) : Promise.reject(new Error('Pipelines are unavailable'))
-    },
-    list: () => libraryOf(runtime)?.list() ?? Promise.resolve([]),
-    onChanged: (listener) => libraryOf(runtime)?.onChanged(listener) ?? (() => undefined)
+    get: () => Promise.reject(new Error('Pipelines are unavailable')),
+    list: () => Promise.resolve([]),
+    onChanged: () => () => undefined
   }
 }
 
@@ -96,38 +79,27 @@ type Hosts = { workstreams: WorkstreamService | null; bots: BotRuntime | null }
  * do, so each is read from a copy that follows those changes.
  */
 function followValidationContext(
-  runtime: QuirkyRuntimeService,
   db: Database.Database,
   hosts: Hosts,
   botsAvailable: boolean
 ): { provider(projectKey: string): WorkflowValidationContext; stop(): void } {
-  let pipelines: readonly PipelineLibraryEntry[] = []
   let workstreams: { id: string }[] = []
-  const refreshPipelines = coalesced(async () => {
-    pipelines = (await libraryOf(runtime)?.list()) ?? []
-  })
   const refreshWorkstreams = coalesced(async () => {
     workstreams = ((await hosts.workstreams?.list({})) ?? []).map(({ id }) => ({ id }))
   })
-  refreshPipelines()
   refreshWorkstreams()
-  const stops = [
-    libraryOf(runtime)?.onChanged(refreshPipelines),
-    hosts.workstreams?.onChanged(refreshWorkstreams)
-  ]
+  const stopWorkstreams = hosts.workstreams?.onChanged(refreshWorkstreams)
   return {
     provider: (projectKey) => ({
       isFolderProject: projectKey.startsWith(FOLDER_KEY_PREFIX),
-      pipelines,
+      pipelines: [],
       repoIds: readProject(db, projectKey)?.sourceRepoIds ?? [],
       workstreams,
       bots: hosts.bots?.store.listBots().map(({ id }) => ({ id })) ?? [],
       botsAvailable
     }),
     stop: () => {
-      for (const stop of stops) {
-        stop?.()
-      }
+      stopWorkstreams?.()
     }
   }
 }
@@ -170,14 +142,6 @@ export function startIssueWorkflows(
     warn
   })
 
-  const readPinned = (plan: PinnedPlan) => pinnedDefinition(db, plan)
-  const workflowName = (runId: string): string => {
-    try {
-      return engine.getRun(runId).definition.name
-    } catch {
-      return 'workflow'
-    }
-  }
   const recoverInputs = (stepKey: string) => {
     const [runId, stepId] = stepKey.split('/')
     const run = runId ? readRun(db, runId) : null
@@ -188,19 +152,10 @@ export function startIssueWorkflows(
 
   const workstreams = hosts.workstreams
   const ports: WorkflowRuntimePorts = {
-    worktreeRun: workstreams
-      ? createWorktreeRunLauncher({
-          service: workstreams,
-          worktrees: createRuntimeWorktreePort(runtime),
-          pinnedDefinition: readPinned,
-          workflowName,
-          recoverInputs
-        })
-      : null,
+    worktreeRun: null,
     newWorkstream: workstreams
       ? createWorkstreamLauncher({
           service: workstreams,
-          pinnedDefinition: readPinned,
           recoverInputs
         })
       : null,
@@ -210,10 +165,10 @@ export function startIssueWorkflows(
     attention,
     planning: createRuntimePlanning(runtime, store, { workstreams, bots }),
     lineageForActor: createLineageResolver({ workstreams, bots }),
-    pipelines: pipelinePort(runtime)
+    pipelines: pipelinePort()
   }
 
-  const validation = followValidationContext(runtime, db, hosts, bots !== null)
+  const validation = followValidationContext(db, hosts, bots !== null)
   engine.setValidationContext(validation.provider)
 
   const files = engine.createFileStore(() =>

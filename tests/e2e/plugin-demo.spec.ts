@@ -11,7 +11,6 @@ import {
   linkPilot,
   pilotVersion,
   pilotEnv,
-  pilotPipeline,
   prepareWorkstream
 } from './helpers/run-history-pilot'
 import { buildPlugin } from '../../src/cli/plugin-build'
@@ -326,7 +325,6 @@ test.describe('API 2 development project', () => {
       await row.getByRole('button', { name: 'Review & enable' }).click()
       const consent = page.getByRole('dialog', { name: 'Review permissions' })
       await expect(consent).toContainText('demo-project')
-      await expect(consent).toContainText('Receive changes to pipeline runs')
       await expect(consent).toContainText('future builds')
       await expect(consent).toContainText('quirky-run-history-')
       await consent.evaluate(async (dialog) => {
@@ -338,110 +336,39 @@ test.describe('API 2 development project', () => {
       await page.evaluate(() => window.__store?.getState().closeSettingsPage())
       const invoke = () =>
         page.evaluate(
-          (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.list' }),
+          (pluginKey) =>
+            window.api.plugins.invokeCommand({
+              pluginKey,
+              commandId: 'history.list',
+              args: { projectKey: 'project:repo:demo-project' }
+            }),
           key
         )
-      await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'history' })
-      await page.evaluate(() => window.__store?.getState().openModal('worktree-palette'))
-      const palette = page
-        .getByRole('dialog')
-        .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
-      await palette.getByRole('combobox').fill('Open Run History')
-      await palette
-        .locator('[data-value="quick-action:plugin-panel:plugin:lab.run-history/history"]')
-        .click()
-      const frame = page.frameLocator('iframe[title="Run History"]')
-      await expect(frame.getByRole('status')).toContainText('No matching runs')
-      await page.evaluate(async (definition) => {
-        await window.api.workstreams.pipelineSaveDefinition({ id: definition.id, definition })
-        await window.api.workstreams.pipelineApply({ id: 'ws_pilot', pipelineId: definition.id })
-      }, pilotPipeline)
-      await expect(frame.getByText('review · open')).toBeVisible({ timeout: 15000 })
-      await frame.locator('#filter').selectOption('running')
-      await expect
-        .poll(() =>
-          page.evaluate(
-            (pluginKey) =>
-              window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.filter' }),
-            key
-          )
-        )
-        .toMatchObject({ value: 'running' })
-      const selected = frame.locator('#runs button').first()
-      await selected.click()
-      const runId = await selected.getAttribute('data-run')
-      await expect
-        .poll(() =>
-          page.evaluate(
-            (pluginKey) =>
-              window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.filter' }),
-            key
-          )
-        )
-        .toMatchObject({ view: { version: 1, selected: runId } })
-      await capturePlugin(page, 'plugin-history')
+      await expect(invoke()).resolves.toMatchObject({ runs: [], cursor: null })
       const worker = join(root, 'src', 'worker.ts')
       const source = await readFile(worker, 'utf8')
       await writeFile(
         worker,
         source.replace(
-          'cursor: cursor(input) })',
-          'cursor: cursor(input) }).then(page => ({ ...page, build: 2 }))'
+          'return res.result',
+          'return { ...(res.result as Record<string, unknown>), build: 2 }'
         )
-      )
-      const ui = join(root, 'src', 'ui', 'history.html')
-      await frame.locator('body').evaluate(() => {
-        Reflect.get(window, 'quirky').view(
-          2,
-          () => ({ tab: 'attempts' }),
-          () => {}
-        )
-      })
-      await writeFile(
-        ui,
-        `${(await readFile(ui, 'utf8')).replace('Saved runs', 'Recent runs')}<script>window.quirky.view(2, () => null, state => { document.body.dataset.restored = state.tab })</script>`
       )
       const second = await buildPlugin(root, pilotVersion)
-      await expect.poll(invoke, { timeout: 15000 }).toMatchObject({ build: 2 })
-      await expect(frame.getByText(/Recent runs/)).toBeVisible()
-      await expect(frame.locator('body')).toHaveAttribute('data-restored', 'attempts')
-      await expect(frame.locator('#filter')).toHaveValue('running')
-      await expect(frame.locator('#runs [aria-pressed=true]')).toHaveAttribute('data-run', runId!)
       const status = () =>
         page.evaluate(
           async (pluginKey) =>
             (await window.api.plugins.list()).find((row) => row.pluginKey === pluginKey),
           key
         )
-      expect((await status())?.revision).toBe(second.hash)
-      await page.evaluate(() =>
-        window.api.workstreams.pipelineSwitch({
-          id: 'ws_pilot',
-          pipelineId: 'pilot',
-          startStageId: 'review'
-        })
-      )
       await expect
-        .poll(invoke)
-        .toMatchObject({ runs: [{ status: 'running' }, { status: 'stopped' }] })
-      const goodPanel = await readFile(ui, 'utf8')
-      await writeFile(
-        ui,
-        `${goodPanel}<script>throw new Error("fixture failed to render")</script>`
-      )
-      const rejected = await buildPlugin(root, pilotVersion)
-      await expect
-        .poll(async () => (await status())?.failedRevision, { timeout: 15000 })
-        .toBe(rejected.hash)
-      await expect(frame.getByText(/Recent runs/)).toBeVisible()
-      await expect(invoke()).resolves.toMatchObject({ build: 2 })
-      await writeFile(ui, goodPanel)
+        .poll(async () => (await status())?.revision, { timeout: 15000 })
+        .toBe(second.hash)
       await writeFile(worker, 'export default {prepare(){}}')
       const broken = await buildPlugin(root, pilotVersion)
       await expect
         .poll(async () => (await status())?.failedRevision, { timeout: 15000 })
         .toBe(broken.hash)
-      await expect(invoke()).resolves.toMatchObject({ build: 2 })
       await page.evaluate(async (pluginKey) => {
         const active = (await window.api.plugins.list()).find((row) => row.pluginKey === pluginKey)
         if (!active?.generation || !window.api.plugins.manage) {
@@ -454,11 +381,6 @@ test.describe('API 2 development project', () => {
         })
       }, key)
       expect(await status()).toMatchObject({ revision: first.hash, paused: true })
-      await expect(invoke()).resolves.toMatchObject({
-        runs: [{ status: 'running' }, { status: 'stopped' }],
-        coverage: 'history'
-      })
-      await expect(frame.getByText(/Saved runs/)).toBeVisible()
     } finally {
       await rm(base, { recursive: true, force: true })
     }

@@ -68,7 +68,7 @@ it('renegotiates safe panels on reconnect without exposing host-only catalog fie
 it('advertises both plugin APIs and the supported host contracts by default', () => {
   expect(protocolForHost()).toMatchObject({
     majors: [1, 2],
-    contracts: { commands: 1, 'pipelines.runs': 1 },
+    contracts: { commands: 1, executionSnapshots: 1, agentUsage: 1 },
     slots: ['workspace', 'status', 'settings'],
     reload: true
   })

@@ -165,19 +165,7 @@
             (session.endedAt ? ' – ' + new Date(session.endedAt).toLocaleString() : '')
         )
       )
-      const link = label('button', 'Open session')
-      link.onclick = async () => {
-        try {
-          await window.quirky.call('pipelines.runs.session', {
-            runId,
-            sessionId: session.sessionId
-          })
-        } catch {
-          link.textContent = 'Session unavailable on this client'
-          link.disabled = true
-        }
-      }
-      line.append(link)
+      line.append(label('small', 'Session ' + session.sessionId))
       item.append(line)
     }
     for (const check of stage.checks || [])
@@ -215,7 +203,8 @@
       }
     }
     try {
-      const result = await invoke('history.get', { runId, cursor })
+      if (!activeProjectKey) return
+      const result = await invoke('panel.get', { projectKey: activeProjectKey, runId, cursor })
       if (version !== detailVersion) return
       if (!cursor && result.run.definition) {
         detail.append(
@@ -265,7 +254,7 @@
     const list = element('runs')
     list.replaceChildren()
     for (const row of visible) {
-      const button = label('button', row.workstreamId)
+      const button = label('button', row.pipelineName || row.scopeId || row.runId)
       button.append(label('small', row.status + ' · ' + new Date(row.startedAt).toLocaleString()))
       button.append(label('small', cost(row.cost) + (row.archivedAt ? ' · Archived' : '')))
       button.dataset.run = row.runId
@@ -286,12 +275,31 @@
     }
   }
 
+  let activeProjectKey = ''
+  async function ensureProjectKey() {
+    if (activeProjectKey) return activeProjectKey
+    const catalog = await invoke('history.projects', {})
+    activeProjectKey = catalog.approved?.[0] || ''
+    return activeProjectKey
+  }
   async function load(cursor) {
     const version = ++listVersion
     const more = element('more')
     more.hidden = true
     try {
-      const page = await invoke('history.list', { cursor, status: element('filter').value })
+      const projectKey = await ensureProjectKey()
+      if (!projectKey) {
+        if (version !== listVersion) return
+        element('coverage').textContent = 'No approved projects'
+        rows = []
+        render()
+        return
+      }
+      const page = await invoke('panel.list', {
+        projectKey,
+        cursor,
+        status: element('filter').value
+      })
       if (version !== listVersion) return
       element('coverage').textContent =
         page.coverage === 'history'

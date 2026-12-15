@@ -1,4 +1,3 @@
-import { pipelineHistorySchema } from './pipeline-history'
 import { z } from 'zod'
 import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import type { WorkspaceKey } from '../folder-workspace-types'
@@ -12,18 +11,11 @@ import {
   standingRuleSchema,
   workstreamLiaisonSchema
 } from './workstream-decision-schema'
-import {
-  PIPELINE_ACTIVITY_KIND_VALUES,
-  authorRecordSchema,
-  pipelineRunSchema
-} from './workstream-pipeline-schema'
 import type {
   ActivityEntry,
   ClosePreview,
   LiaisonActivityKind,
   Member,
-  OneOffRunInfo,
-  OneOffStarter,
   Todo,
   TrackerRef,
   Workstream,
@@ -67,8 +59,7 @@ export const ACTIVITY_KIND_VALUES = [
   'decision-reopened',
   'rule-changed',
   'liaison-restarted',
-  'liaison-toggled',
-  ...PIPELINE_ACTIVITY_KIND_VALUES
+  'liaison-toggled'
 ] as const
 export const LIAISON_ACTIVITY_KIND_VALUES = hostUnionArms<LiaisonActivityKind>({
   'decision-requested': true,
@@ -78,7 +69,6 @@ export const LIAISON_ACTIVITY_KIND_VALUES = hostUnionArms<LiaisonActivityKind>({
   'liaison-restarted': true,
   'liaison-toggled': true
 })
-export { PIPELINE_ACTIVITY_KIND_VALUES }
 export const WORKSTREAM_DOC_VALUES = ['brief', 'plan', 'log'] as const
 
 const actorSchema = openEnum(WORKSTREAM_ACTOR_VALUES, 'orchestrator')
@@ -86,7 +76,6 @@ const todoStateSchema = openEnum(TODO_STATE_VALUES, 'open')
 const orchestratorStateSchema = openEnum(ORCHESTRATOR_STATE_VALUES, 'stopped')
 const activityKindSchema = openEnum(ACTIVITY_KIND_VALUES, 'milestone')
 const liaisonActivityKindSchema = openEnum(LIAISON_ACTIVITY_KIND_VALUES, undefined)
-const pipelineActivityKindSchema = openEnum(PIPELINE_ACTIVITY_KIND_VALUES, undefined)
 
 /** Integer 1..16; an absent value takes the default so older records keep loading. */
 export const workerCapSchema = z.number().int().min(MIN_WORKER_CAP).max(MAX_WORKER_CAP)
@@ -137,8 +126,7 @@ export const activityEntrySchema: z.ZodType<ActivityEntry, unknown> = z.looseObj
   kind: activityKindSchema,
   summary: z.string(),
   subject: z.string().nullable(),
-  liaisonKind: liaisonActivityKindSchema.optional().catch(undefined),
-  pipelineKind: pipelineActivityKindSchema.optional().catch(undefined)
+  liaisonKind: liaisonActivityKindSchema.optional().catch(undefined)
 })
 
 const homeSchema = z.looseObject({
@@ -146,44 +134,6 @@ const homeSchema = z.looseObject({
   workspaceKey: workspaceKeySchema,
   folderPath: z.string(),
   projectGroupId: z.string().optional()
-})
-
-const oneOffStarterSchema = z
-  .looseObject({
-    kind: openEnum(['user', 'agent', 'workflow'], 'user'),
-    agentSessionId: z.string().optional(),
-    label: z.string().nullable().optional(),
-    workflowName: z.string().optional(),
-    runId: z.string().optional()
-  })
-  .transform((starter): OneOffStarter => {
-    if (starter.kind === 'workflow') {
-      return {
-        kind: 'workflow',
-        workflowName: starter.workflowName ?? '',
-        runId: starter.runId ?? '',
-        label: starter.label ?? null
-      }
-    }
-    if (starter.kind === 'agent') {
-      return {
-        kind: 'agent',
-        agentSessionId: starter.agentSessionId ?? '',
-        label: starter.label ?? null
-      }
-    }
-    return { kind: 'user' }
-  })
-
-const oneOffRunInfoSchema: z.ZodType<OneOffRunInfo, unknown> = z.looseObject({
-  workspaceKey: workspaceKeySchema,
-  hostId: z.string(),
-  workspaceLabel: z.string(),
-  goal: z.string(),
-  startedBy: oneOffStarterSchema,
-  startedAt: isoTimestampSchema,
-  outcome: openEnum(['finished', 'stopped', 'worktree-removed'], 'finished').nullable(),
-  prUrl: z.string().nullable()
 })
 
 export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
@@ -224,14 +174,8 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   liaisonSummaries: z.array(liaisonSummaryVersionSchema).default([]),
   liaisonSummarySeenVersion: z.number().int().min(0).default(0),
   lastOrchestratorReportAt: isoTimestampSchema.nullable().default(null),
-  anchorRepoId: z.string().nullable().default(null),
-  pipelineHistory: pipelineHistorySchema.optional(),
-  pipelineRun: pipelineRunSchema.nullable().default(null),
-  oneOff: oneOffRunInfoSchema.nullable().default(null),
   origin: workflowOriginSchema.nullable().optional().catch(undefined),
-  workerBase: workerBaseSchema.nullable().optional().catch(undefined),
-  authorship: z.record(z.string(), z.array(authorRecordSchema)).default({}),
-  authorshipTrackedSince: isoTimestampSchema.nullable().default(null)
+  workerBase: workerBaseSchema.nullable().optional().catch(undefined)
 })
 
 const countSchema = z.number().int().min(0)
@@ -261,8 +205,7 @@ export const workstreamSummarySchema: z.ZodType<WorkstreamSummary, unknown> = z.
   orchestrator: z.object({
     agentSessionId: z.string().nullable(),
     state: orchestratorStateSchema
-  }),
-  oneOff: oneOffRunInfoSchema.nullable().default(null)
+  })
 })
 
 const evidenceCountSchema = z.union([countSchema, z.literal('unknown')])

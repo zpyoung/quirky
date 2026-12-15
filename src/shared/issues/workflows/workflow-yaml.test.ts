@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_STAGE_LIMITS } from '../../fork-workstreams/workstream-pipeline-schema'
 import type {
-  PipelineDefinition,
-  PipelineLibraryEntry,
-  PipelineStage
-} from '../../fork-workstreams/workstream-pipeline-types'
+  WorkflowPipelineDefinition as PipelineDefinition,
+  WorkflowPipelineLibraryEntry as PipelineLibraryEntry,
+  WorkflowPipelineStage as PipelineStage
+} from './workflow-pipeline-selection'
+
+const DEFAULT_STAGE_LIMITS = {
+  softMinutes: 30,
+  hardMinutes: 60,
+  idleMinutes: 10,
+  noProgressMinutes: 20,
+  relaunches: 2
+}
 import { WORKFLOW_STARTERS } from './workflow-starters'
 import type { WorkflowDefinition, WorkflowProblem } from './workflow-types'
 import { validateWorkflow, type WorkflowValidationContext } from './workflow-validation'

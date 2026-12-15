@@ -184,7 +184,6 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['chat.workflows', 1],
   ['ui.slots', 1],
   ['consultExports', 1],
-  ['pipelines.runs', 1],
   ['storage', 1],
   ['services', 1],
   ['projects', 1],

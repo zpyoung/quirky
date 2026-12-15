@@ -151,7 +151,6 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   // Mints a credential for this machine; only its own user may hand one out.
   pair: { excluded: 'user-only' },
   pdf: { excluded: 'gui' },
-  'pipeline *': { excluded: 'user-only' },
   'plugin *': { excluded: 'local-admin' },
   'plugins *': { excluded: 'local-admin' },
   ports: { excluded: 'local-admin' },

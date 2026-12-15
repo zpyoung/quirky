@@ -42,18 +42,16 @@ import {
   DEFAULT_DISABLED_TUI_AGENTS,
   filterEnabledTuiAgents
 } from '../../../../shared/tui-agent-selection'
-import type { PipelineTrackerKindInput } from '../../../../shared/fork-workstreams/pipeline-tracker-kind'
 import type {
   TrackerRef,
   Workstream,
   WorkstreamCreateParams
 } from '../../../../shared/fork-workstreams/workstream-types'
-import { selectListedWorkstreams } from '../../fork-workstreams/one-off-run-selectors'
+import { selectActiveWorkstreams } from '../../fork-workstreams/workstream-selectors'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import type { NewWorkstreamModalData } from '../../fork-workstreams/workstreams-slice'
 import { issueStatusLabel } from '../issues/issue-display'
 import { openWorkstreamHome } from './workstream-home-navigation'
-import { NewWorkstreamPipelineField, useNewWorkstreamPipeline } from './NewWorkstreamPipelineField'
 
 const LOCAL_AGENT_TARGET: AgentDetectionTarget = { kind: 'local' }
 const ALREADY_LINKED_CODE = 'tracker_already_linked'
@@ -63,20 +61,17 @@ type TrackerSelection = {
   tracker: TrackerRef
   source: SmartWorkspaceNameSelection
   statusText: string
-  kindInput: PipelineTrackerKindInput
 }
 
 function selectionOf(
   tracker: TrackerRef,
   kind: SmartWorkspaceNameSelection['kind'],
-  statusText: string,
-  kindInput: PipelineTrackerKindInput
+  statusText: string
 ): TrackerSelection {
   return {
     tracker,
     source: { kind, label: `${tracker.key} ${tracker.title}`, url: tracker.url },
-    statusText,
-    kindInput
+    statusText
   }
 }
 
@@ -103,8 +98,7 @@ function trackerSelectionFromGitHub(item: GitHubWorkItem): TrackerSelection {
   return selectionOf(
     { provider: 'github', key: gitHubKey(item), url: item.url, title: item.title },
     item.type === 'pr' ? 'github-pr' : 'github-issue',
-    item.state,
-    { provider: 'github', labels: item.labels }
+    item.state
   )
 }
 
@@ -112,8 +106,7 @@ function trackerSelectionFromGitLab(item: GitLabWorkItem): TrackerSelection {
   return selectionOf(
     { provider: 'gitlab', key: gitLabKey(item), url: item.url, title: item.title },
     item.type === 'mr' ? 'gitlab-mr' : 'gitlab-issue',
-    item.state,
-    { provider: 'gitlab', labels: item.labels }
+    item.state
   )
 }
 
@@ -121,8 +114,7 @@ function trackerSelectionFromLinear(issue: LinearIssue): TrackerSelection {
   return selectionOf(
     { provider: 'linear', key: issue.identifier, url: issue.url, title: issue.title },
     'linear',
-    issue.state.name,
-    { provider: 'linear', labels: issue.labels }
+    issue.state.name
   )
 }
 
@@ -130,8 +122,7 @@ function trackerSelectionFromJira(issue: JiraIssue): TrackerSelection {
   return selectionOf(
     { provider: 'jira', key: issue.key, url: issue.url, title: issue.title },
     'jira',
-    issue.status.name,
-    { provider: 'jira', issueType: issue.issueType?.name ?? null }
+    issue.status.name
   )
 }
 type QuirkyIssueSeed = NonNullable<NewWorkstreamModalData['quirkyIssue']>
@@ -163,10 +154,7 @@ function trackerSelectionFromQuirkyIssue(issue: QuirkyIssueSeed): TrackerSelecti
     title: issue.title,
     ...(issue.kind ? { issueKind: issue.kind } : {})
   }
-  return selectionOf(tracker, 'quirky-issue', issueStatusLabel(issue.status), {
-    provider: 'quirky',
-    quirkyKind: issue.kind ?? null
-  })
+  return selectionOf(tracker, 'quirky-issue', issueStatusLabel(issue.status))
 }
 
 /**
@@ -356,7 +344,6 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const [submitting, setSubmitting] = useState(false)
   const [retryGeneration, setRetryGeneration] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const pipeline = useNewWorkstreamPipeline(selection?.kindInput ?? null)
 
   const anchorRepo = gitRepos.find((repo) => repo.id === repoId) ?? null
   const sourceContext = (provider: 'github' | 'gitlab' | 'linear' | 'jira') =>
@@ -377,7 +364,7 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     }
     const wanted = trackerKey?.toLowerCase()
     return wanted
-      ? selectListedWorkstreams({ workstreamsById }).find(
+      ? selectActiveWorkstreams({ workstreamsById }).find(
           (workstream) =>
             workstream.tracker?.key.toLowerCase() === wanted &&
             (trackerProvider === null || workstream.tracker.provider === trackerProvider)
@@ -430,14 +417,10 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
       setCreateFailed(true)
       return
     }
-    const pipelineParams = pipeline.capable
-      ? { pipelineId: pipeline.selectedId, anchorRepoId: anchorRepo?.id ?? null }
-      : {}
     const params: WorkstreamCreateParams = {
       ...(selection ? { tracker: selection.tracker } : { name: name.trim() }),
       orchestratorAgent: agent,
-      ...(pick.overrides ? { orchestratorLaunchOverrides: pick.overrides } : {}),
-      ...pipelineParams
+      ...(pick.overrides ? { orchestratorLaunchOverrides: pick.overrides } : {})
     }
     resetFeedback()
     try {
@@ -567,7 +550,6 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
           )}
           {selection ? <TrackerMatchPreview selection={selection} movesIssue={movesIssue} /> : null}
         </div>
-        <NewWorkstreamPipelineField pipeline={pipeline} />
         <div className="min-w-0 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">
             {translate(

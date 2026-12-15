@@ -37,20 +37,6 @@ import {
 } from '../fork-heimdall/api'
 import { LoopCreateInputSchema } from '../fork-loops/loop-types'
 import {
-  workstreamOneOffListParams,
-  workstreamOneOffPreflightParams,
-  workstreamOneOffStartParams,
-  workstreamOneOffStopParams
-} from '../fork-workstreams/one-off-run-contract'
-import {
-  pipelineCreateParams,
-  pipelineGetParams,
-  pipelineListParams,
-  pipelineReadMemberStateParams,
-  pipelineRunGateCheckParams,
-  pipelineSaveDefinitionParams,
-  pipelineSaveYamlParams,
-  pipelineStageSkillsParams,
   workstreamAttachFileParams,
   workstreamAttachMemberParams,
   workstreamCloseCommitParams,
@@ -67,19 +53,11 @@ import {
   workstreamGetParams,
   workstreamListParams,
   workstreamLogParams,
-  workstreamPipelineApplyParams,
-  workstreamPipelineSwitchParams,
   workstreamReadDocParams,
   workstreamReportParams,
   workstreamRuleAddParams,
   workstreamRuleRemoveParams,
   workstreamSetLiaisonEnabledParams,
-  workstreamStageAdvanceParams,
-  workstreamStageHandoffParams,
-  workstreamStageLaunchParams,
-  workstreamStageShowParams,
-  workstreamStageSkipRequestParams,
-  workstreamStageVerdictParams,
   workstreamSummaryMarkSeenParams,
   workstreamSummarySetParams,
   workstreamTodoAddParams,
@@ -176,7 +154,6 @@ import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
-import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   WorkflowActParams,
   WorkflowArtifactParams,
@@ -185,6 +162,7 @@ import {
   WorkflowReadParams,
   WorkflowToolParams
 } from './agent-session-workflow-params'
+import { AgentWorkerClaimParams, AgentWorkerControlParams } from './agent-worker-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -1876,14 +1854,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.exchangeTicket': ExchangePairingTicketParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
-  'pipeline.create': pipelineCreateParams,
-  'pipeline.get': pipelineGetParams,
-  'pipeline.list': pipelineListParams,
-  'pipeline.readMemberState': pipelineReadMemberStateParams,
-  'pipeline.runGateCheck': pipelineRunGateCheckParams,
-  'pipeline.saveDefinition': pipelineSaveDefinitionParams,
-  'pipeline.saveYaml': pipelineSaveYamlParams,
-  'pipeline.stageSkills': pipelineStageSkillsParams,
   'plugins.consent': pluginConsentRequestSchema,
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,
@@ -2114,24 +2084,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'workstream.list': workstreamListParams,
   'workstream.log': workstreamLogParams,
   'workstream.milestone': workstreamLogParams,
-  'workstream.oneOffList': workstreamOneOffListParams,
-  'workstream.oneOffPreflight': workstreamOneOffPreflightParams,
-  'workstream.oneOffStart': workstreamOneOffStartParams,
-  'workstream.oneOffStop': workstreamOneOffStopParams,
-  'workstream.pipelineApply': workstreamPipelineApplyParams,
-  'workstream.pipelineSwitch': workstreamPipelineSwitchParams,
   'workstream.readDoc': workstreamReadDocParams,
   'workstream.reopen': workstreamClosePreviewParams,
   'workstream.report': workstreamReportParams,
   'workstream.ruleAdd': workstreamRuleAddParams,
   'workstream.ruleRemove': workstreamRuleRemoveParams,
   'workstream.setLiaisonEnabled': workstreamSetLiaisonEnabledParams,
-  'workstream.stageAdvance': workstreamStageAdvanceParams,
-  'workstream.stageHandoff': workstreamStageHandoffParams,
-  'workstream.stageLaunch': workstreamStageLaunchParams,
-  'workstream.stageShow': workstreamStageShowParams,
-  'workstream.stageSkipRequest': workstreamStageSkipRequestParams,
-  'workstream.stageVerdict': workstreamStageVerdictParams,
   'workstream.summaryMarkSeen': workstreamSummaryMarkSeenParams,
   'workstream.summarySet': workstreamSummarySetParams,
   'workstream.todoAdd': workstreamTodoAddParams,

@@ -3,16 +3,10 @@ import { translate } from '@/i18n/i18n'
 export function pluginCapabilityDescription(
   kind: string,
   fallback: string,
-  pluginApi?: number,
-  pipelineEvents = false
+  pluginApi?: number
 ): string {
   if (pluginApi === 2) {
     switch (kind) {
-      case 'pipelines:read':
-        return translate(
-          'auto.components.settings.PluginConsentDialog.capability.pipelineRead',
-          'Read pipeline history, stage diagnostics and costs for the approved project'
-        )
       case 'records:own':
         return translate(
           'auto.components.settings.PluginWorkflows.records',
@@ -44,12 +38,6 @@ export function pluginCapabilityDescription(
           'Call approved read-only exports of other plugins'
         )
       case 'events:subscribe':
-        if (pipelineEvents) {
-          return translate(
-            'auto.components.settings.PluginConsentDialog.capability.pipelineEvents',
-            'Receive changes to pipeline runs for the approved project'
-          )
-        }
         return translate(
           'auto.components.settings.PluginWorkflows.events',
           'Receive events declared for this project'
