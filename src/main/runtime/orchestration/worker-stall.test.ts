@@ -8,8 +8,7 @@ const MINUTE = 60_000
 function fixture() {
   const db = new OrchestrationDb(':memory:')
   const run = db.createRun({
-    objective: 'Workstream run',
-    workstreamId: 'ws1',
+    objective: 'Worker run',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })

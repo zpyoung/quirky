@@ -9,7 +9,6 @@ export type AvatarCliExclusion =
   | 'user-only'
   | 'local-admin'
   | 'avatar-self'
-  | 'liaison-only'
 
 export type AvatarCliParityEntry = { verb: AvatarVerbName } | { excluded: AvatarCliExclusion }
 
@@ -24,8 +23,8 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'agent *': { excluded: 'local-admin' },
   'agent launch': { verb: 'agent.launch' },
   // The avatar sends through its gated agent.message verb, which does not mint CLI wait receipts.
-  'agent send': { excluded: 'liaison-only' },
-  'agent wait': { excluded: 'liaison-only' },
+  'agent send': { excluded: 'local-admin' },
+  'agent wait': { excluded: 'local-admin' },
   'agent-context': { excluded: 'local-admin' },
   'ask *': { excluded: 'user-only' },
   'ask cancel': { verb: 'ask.cancel' },
@@ -208,26 +207,6 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   wait: { excluded: 'gui' },
   // bulk deletion stays a user decision
   'workspace *': { excluded: 'user-only' },
-  'workstream *': { excluded: 'user-only' },
-  'workstream attach-file': { excluded: 'files' },
-  'workstream decision list': { verb: 'workstream.decisionList' },
-  'workstream decision pass': { verb: 'workstream.decision' },
-  'workstream decision request': { verb: 'workstream.decision' },
-  'workstream directive': { verb: 'workstream.update' },
-  'workstream escalate': { verb: 'workstream.decision' },
-  'workstream list': { verb: 'workstream.list' },
-  'workstream log': { verb: 'workstream.log' },
-  'workstream milestone': { verb: 'workstream.update' },
-  'workstream report': { verb: 'workstream.update' },
-  // the liaison sets workstream rules; ask it with liaison_message
-  'workstream rule add': { excluded: 'liaison-only' },
-  'workstream rule rm': { excluded: 'liaison-only' },
-  'workstream show': { verb: 'workstream.get' },
-  'workstream summary set': { verb: 'workstream.update' },
-  'workstream todo add': { verb: 'workstream.update' },
-  'workstream todo done': { verb: 'workstream.update' },
-  'workstream todo reorder': { verb: 'workstream.update' },
-  'workstream todo update': { verb: 'workstream.update' },
   'worktree create': { verb: 'worktree.create' },
   'worktree current': { verb: 'worktree.show' },
   'worktree list': { verb: 'worktree.list' },

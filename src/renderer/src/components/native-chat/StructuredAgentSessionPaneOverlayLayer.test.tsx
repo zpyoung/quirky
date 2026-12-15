@@ -3,11 +3,9 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tab, TabGroup } from '../../../../shared/tab-types'
-import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import type { RuntimeEnvironmentStatus } from '../../../../shared/runtime-host-status'
 
 type MockAppState = {
-  workstreamsById: Record<string, Workstream>
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
   unifiedTabsByWorktree: Record<string, readonly Tab[]>
   groupsByWorktree: Record<string, readonly TabGroup[]>
@@ -28,7 +26,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/store', async () => {
   const { create } = await import('zustand')
   const useAppStore = create<MockAppState>(() => ({
-    workstreamsById: {},
     runtimeStatusByEnvironmentId: new Map(),
     unifiedTabsByWorktree: {},
     groupsByWorktree: {},
@@ -224,40 +221,6 @@ describe('StructuredAgentSessionPaneOverlayLayer', () => {
     expect(chatSurface(view.container, SECOND_TAB_ID).dataset.chatFocusedGroup).toBe('true')
   })
 
-  it('renders no chat for a workstream session while its sibling chats still render', () => {
-    act(() => {
-      mocks.store?.setState({
-        workstreamsById: {
-          ws_1: workstreamWithLiaison('session-1')
-        }
-      })
-    })
-    const view = render(
-      <StructuredAgentSessionPaneOverlayLayer worktreeId={WORKTREE_ID} isWorktreeActive />
-    )
-
-    expect(view.container.querySelector(`[data-chat-tab-id="${FIRST_TAB_ID}"]`)).toBeNull()
-    expect(
-      view.container.querySelector(
-        `[data-structured-agent-session-overlay-tab-id="${FIRST_TAB_ID}"]`
-      )
-    ).toBeNull()
-    expect(chatSurface(view.container, SECOND_TAB_ID).dataset.chatVisible).toBe('false')
-  })
-
-  it('unmounts the chat once its session becomes a workstream session', () => {
-    const view = render(
-      <StructuredAgentSessionPaneOverlayLayer worktreeId={WORKTREE_ID} isWorktreeActive />
-    )
-    expect(chatSurface(view.container, FIRST_TAB_ID).dataset.chatVisible).toBe('true')
-
-    act(() => {
-      mocks.store?.setState({ workstreamsById: { ws_1: workstreamWithLiaison('session-1') } })
-    })
-
-    expect(view.container.querySelector(`[data-chat-tab-id="${FIRST_TAB_ID}"]`)).toBeNull()
-  })
-
   it('marks no column as focused when the focused group id names nothing', () => {
     act(() => {
       mocks.store?.setState({ activeGroupIdByWorktree: { [WORKTREE_ID]: 'group-removed' } })
@@ -271,19 +234,8 @@ describe('StructuredAgentSessionPaneOverlayLayer', () => {
   })
 })
 
-function workstreamWithLiaison(sessionId: string): Workstream {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only the home host and session ids of a workstream.
-  return {
-    id: 'ws_1',
-    home: { hostId: 'local', workspaceKey: 'folder:ws', folderPath: '/ws' },
-    orchestrator: { agentSessionId: null },
-    liaison: { agentSessionId: sessionId }
-  } as unknown as Workstream
-}
-
 function createState(activeTabId: string): MockAppState {
   return {
-    workstreamsById: {},
     runtimeStatusByEnvironmentId: new Map(),
     unifiedTabsByWorktree: {
       [WORKTREE_ID]: [

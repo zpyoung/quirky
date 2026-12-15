@@ -9,7 +9,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
 import { openBot } from '../../bots/open-bot'
 import { FlowInspectorShell } from '../../flow-canvas/FlowInspectorShell'
 import type {
@@ -69,16 +68,17 @@ function Field({
 }
 
 function ResourceLink({ resource }: { resource: StepResource }): React.JSX.Element {
-  const openWorkstreamDashboard = useAppStore((state) => state.openWorkstreamDashboard)
-  const open = (): void => {
-    if (resource.kind === 'bot-item') {
-      openBot(resource.botId)
-    } else {
-      openWorkstreamDashboard(resource.workstreamId)
-    }
+  if (resource.kind !== 'bot-item') {
+    return <span className="text-sm">{resource.label}</span>
   }
   return (
-    <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={open}>
+    <Button
+      type="button"
+      variant="link"
+      size="xs"
+      className="h-auto p-0"
+      onClick={() => openBot(resource.botId)}
+    >
       {resource.label}
     </Button>
   )

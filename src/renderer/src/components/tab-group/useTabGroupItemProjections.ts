@@ -4,15 +4,10 @@ import type { BrowserTab as BrowserTabState } from '../../../../shared/browser-w
 import type { Tab, TabGroup } from '../../../../shared/tab-types'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { resolveUnifiedTabLabel } from '../../../../shared/tab-title-resolution'
-import { useAppStore } from '../../store'
-import {
-  isWorkstreamSessionTab,
-  resolveVisibleActiveTab,
-  selectWorkstreamSessionIds
-} from '@/fork-workstreams/workstream-session-tabs'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import type { AppState } from '@/store/types'
 
-type TabGroupAppState = ReturnType<typeof useAppStore.getState>
+type TabGroupAppState = AppState
 
 export type TabGroupWorktreeSnapshot = {
   groups: readonly TabGroup[]
@@ -50,7 +45,6 @@ export function useTabGroupItemProjections({
     [groupId, worktreeState.unifiedTabs]
   )
   const activeTabId = group?.activeTabId ?? null
-  const workstreamSessionIds = useAppStore(selectWorkstreamSessionIds)
   // Why: shell identity lives on the terminal tab (not the unified tab) so icons survive default-shell changes.
   const terminalTabById = useMemo(
     () => new Map(worktreeState.terminalTabs.map((item) => [item.id, item])),
@@ -69,14 +63,8 @@ export function useTabGroupItemProjections({
   )
   const groupTabById = useMemo(() => new Map(groupTabs.map((item) => [item.id, item])), [groupTabs])
   const activeTab = useMemo(
-    () =>
-      resolveVisibleActiveTab({
-        tabOrder: group?.tabOrder ?? [],
-        tabById: groupTabById,
-        activeTabId,
-        workstreamSessionIds
-      }),
-    [activeTabId, group, groupTabById, workstreamSessionIds]
+    () => (activeTabId ? (groupTabById.get(activeTabId) ?? null) : null),
+    [activeTabId, groupTabById]
   )
 
   const terminalTabs = useMemo<TerminalTabItem[]>(
@@ -144,30 +132,23 @@ export function useTabGroupItemProjections({
   const agentSessionItems = useMemo<GroupAgentSessionItem[]>(
     () =>
       groupTabs.filter(
-        (item): item is GroupAgentSessionItem =>
-          item.contentType === 'agent-session' &&
-          !isWorkstreamSessionTab(item, workstreamSessionIds)
+        (item): item is GroupAgentSessionItem => item.contentType === 'agent-session'
       ),
-    [groupTabs, workstreamSessionIds]
+    [groupTabs]
   )
 
   const tabBarOrder = useMemo(
     () =>
-      (group?.tabOrder ?? [])
-        .filter((itemId) => {
-          const item = groupTabById.get(itemId)
-          return !item || !isWorkstreamSessionTab(item, workstreamSessionIds)
-        })
-        .map((itemId) => {
-          const item = groupTabById.get(itemId)
-          if (!item) {
-            return itemId
-          }
-          return item.contentType === 'terminal' || item.contentType === 'browser'
-            ? item.entityId
-            : item.id
-        }),
-    [group, groupTabById, workstreamSessionIds]
+      (group?.tabOrder ?? []).map((itemId) => {
+        const item = groupTabById.get(itemId)
+        if (!item) {
+          return itemId
+        }
+        return item.contentType === 'terminal' || item.contentType === 'browser'
+          ? item.entityId
+          : item.id
+      }),
+    [group, groupTabById]
   )
 
   return {

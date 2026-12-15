@@ -103,16 +103,8 @@ async function targetIsLive(rpc: AvatarRpcPort, target: AvatarTarget): Promise<b
       case 'watcher':
         await rpc.call(target.hostId, 'heimdall:detail', localWatcherTarget(target.id))
         return true
-      case 'workstream': {
-        const result = await rpc.call(target.hostId, 'workstream.get', { id: target.id })
-        const workstream =
-          typeof result === 'object' && result !== null ? Reflect.get(result, 'workstream') : null
-        return (
-          typeof workstream === 'object' &&
-          workstream !== null &&
-          Reflect.get(workstream, 'archivedAt') === null
-        )
-      }
+      case 'workstream':
+        return false
       case 'automation':
         await rpc.call(target.hostId, 'automation.show', { id: target.id })
         return true

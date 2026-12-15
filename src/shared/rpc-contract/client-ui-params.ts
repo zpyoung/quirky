@@ -53,7 +53,6 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'source-control',
   'checks',
   'ports',
-  'workstream',
   'avatar',
   'needs-you',
   'bots'
@@ -141,8 +140,6 @@ export const TopLevelViewSchema = z.enum([
   'plugins',
   'plugin-page',
   'heimdall',
-  'workstreams-archive',
-  'workstream-dashboard',
   'avatar-rules',
   'issues'
 ])

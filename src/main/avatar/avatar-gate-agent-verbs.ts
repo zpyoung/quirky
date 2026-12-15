@@ -12,7 +12,6 @@ import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor } from './avatar-target-resolution'
-import { targetInTurnScope } from './avatar-turn-scope'
 
 const MESSAGE_ARGS = z.object({ target: AgentTargetSchema, text: z.string() })
 const ANSWER_ARGS = z.object({
@@ -235,21 +234,6 @@ export async function planInHostVerb(
   const { verb } = frame
   const reasons: AvatarFloorReason[] = []
   let context = NO_RULE_CONTEXT
-  if (verb.name === 'liaison_message') {
-    const { workstreamId } = z.looseObject({ workstreamId: z.string() }).parse(args)
-    const resolved = await svc.resolveTarget(frame, {
-      kind: 'workstream',
-      id: workstreamId,
-      hostId: AVATAR_LOCAL_HOST_ID,
-      repoId: null
-    })
-    frame.target = resolved.target
-    context = resolved.context
-    const scope = await svc.turnScope(frame.turn)
-    if (!(scope !== null && targetInTurnScope(scope, resolved))) {
-      reasons.push('out-of-scope')
-    }
-  }
   if (verb.name === 'avatar_rule_remove') {
     const { ruleId } = z.looseObject({ ruleId: z.string() }).parse(args)
     const rule = svc.deps.inHost.ruleForRemoval(ruleId)

@@ -5951,7 +5951,6 @@
           "openCurrentRun": "Abrir la ejecución actual",
           "runPipelineActive": "El pipeline {{pipeline}} se está ejecutando aquí ({{stage}}, {{index}} de {{count}})",
           "runPipelineActiveNoStage": "El pipeline {{pipeline}} se está ejecutando aquí",
-          "runPipelineInWorkstream": "En el flujo de trabajo {{name}}. Usa su pipeline en su lugar.",
           "runPipelineHostTooOld": "Actualiza Quirky en {{host}} para ejecutar pipelines allí"
         },
         "WorktreeList": {

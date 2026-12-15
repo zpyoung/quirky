@@ -3,10 +3,6 @@ import {
   AVATAR_BLOCKED_DEADLINE_MS,
   AVATAR_DELIVERY_DEADLINE_MS
 } from '../../shared/avatar/avatar-types'
-import {
-  setWorkstreamDecisions,
-  type WorkstreamDecisions
-} from '../fork-workstreams/workstream-decisions'
 import type * as NotificationDeliveryService from '../notifications/notification-delivery-service'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -14,7 +10,7 @@ import { AvatarDatabase } from './avatar-database'
 import { AVATAR_LATE_NOTE, avatarItemNotificationId } from './avatar-direct-delivery'
 import { setAvatarHold } from './avatar-hold'
 import { startAvatarHold } from './avatar-hold-startup'
-import { decisionOfferInput, heimdallEscalationOfferInput } from './avatar-offer-inputs'
+import { heimdallEscalationOfferInput } from './avatar-offer-inputs'
 import { createAvatarStores } from './avatar-stores'
 
 const boundary = vi.hoisted(() => {
@@ -79,7 +75,6 @@ describe('the desktop hold at an item deadline', () => {
       handler()
     }
     boundary.dispatched.length = 0
-    setWorkstreamDecisions(null)
     setAvatarHold(null)
     vi.useRealTimers()
   })
@@ -114,102 +109,4 @@ describe('the desktop hold at an item deadline', () => {
       })
     ])
   })
-
-  it('sends a held liaison decision at its deadline and logs that it did (SC-17)', async () => {
-    const sent: { workstreamId: string; decisionId: string; note: string | null }[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: direct delivery reaches the ledger only through asks.sendNow.
-    const decisions = {
-      asks: {
-        sendNow: async (workstreamId: string, decisionId: string, note: string | null) => {
-          sent.push({ workstreamId, decisionId, note })
-          return true
-        }
-      }
-    } as unknown as WorkstreamDecisions
-    setWorkstreamDecisions(decisions)
-    const { hold, stores } = desktopHold()
-    hold.offer(
-      decisionOfferInput({
-        workstreamId: 'acme-412',
-        worktreeId: 'repo-web::/work/web',
-        decision: {
-          id: 'dec_8',
-          floor: null,
-          source: { kind: 'orchestrator', workerSessionId: null, requestId: null }
-        },
-        question: 'Add decimal.js to web?',
-        canMove: true
-      })
-    )
-    const [item] = stores.inbox.listByState(['held'])
-
-    await vi.advanceTimersByTimeAsync(AVATAR_DELIVERY_DEADLINE_MS - 1)
-    expect(sent).toEqual([])
-    await vi.advanceTimersByTimeAsync(1)
-
-    expect(sent).toEqual([
-      { workstreamId: 'acme-412', decisionId: 'dec_8', note: AVATAR_LATE_NOTE }
-    ])
-    expect(stores.log.list({}).filter((entry) => entry.kind === 'delivered-direct')).toEqual([
-      expect.objectContaining({
-        body: { itemId: item.id, itemKind: 'workstream-decision', reason: 'deadline' }
-      })
-    ])
-  })
-
-  it.each([
-    ['throws', 'throw'],
-    ['leaves it unsent', 'unsent']
-  ] as const)(
-    'writes no receipt when sending a held decision %s, and sends it once on the retry',
-    async (_label, failure) => {
-      const attempts: string[] = []
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: direct delivery reaches the ledger only through asks.sendNow.
-      const decisions = {
-        asks: {
-          sendNow: async (_workstreamId: string, decisionId: string) => {
-            attempts.push(decisionId)
-            if (attempts.length > 1) {
-              return true
-            }
-            if (failure === 'throw') {
-              throw new Error('workstream store unavailable')
-            }
-            return false
-          }
-        }
-      } as unknown as WorkstreamDecisions
-      setWorkstreamDecisions(decisions)
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const { hold, stores } = desktopHold()
-      hold.offer(
-        decisionOfferInput({
-          workstreamId: 'acme-412',
-          worktreeId: 'repo-web::/work/web',
-          decision: {
-            id: 'dec_9',
-            floor: null,
-            source: { kind: 'orchestrator', workerSessionId: null, requestId: null }
-          },
-          question: 'Bump the lockfile?',
-          canMove: true
-        })
-      )
-      const [item] = stores.inbox.listByState(['held'])
-
-      await vi.advanceTimersByTimeAsync(AVATAR_DELIVERY_DEADLINE_MS)
-      expect(attempts).toEqual(['dec_9'])
-      expect(stores.deliveries.receipt(item.id)).toBeNull()
-
-      // the hold's retry interval
-      await vi.advanceTimersByTimeAsync(30_000)
-
-      expect(attempts).toEqual(['dec_9', 'dec_9'])
-      expect(stores.deliveries.receipt(item.id)).not.toBeNull()
-      expect(stores.log.list({}).filter((entry) => entry.kind === 'delivered-direct')).toHaveLength(
-        1
-      )
-      warn.mockRestore()
-    }
-  )
 })

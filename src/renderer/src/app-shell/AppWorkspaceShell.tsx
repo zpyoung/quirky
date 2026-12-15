@@ -1,11 +1,10 @@
-import { memo, Suspense, useCallback, useEffect, useRef } from 'react'
+import { memo, Suspense, useCallback, useRef } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
-import { selectWorkstreamHasDashboard } from '@/fork-workstreams/workstream-selectors'
 import Sidebar from '../components/Sidebar'
 import RightSidebar from '../components/right-sidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -13,8 +12,6 @@ import { IssueQuickCreateDialog } from '../components/issues/IssueQuickCreateDia
 import { IssueStartWorkDialog } from '../components/issues/IssueStartWorkDialog'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
 import { AvatarFloatingButton } from '../components/avatar/AvatarFloatingButton'
-import { WorkstreamBreadcrumb } from '../components/fork-workstreams/WorkstreamBreadcrumb'
-import { openWorkstreamOrchestrator } from '../components/fork-workstreams/WorkstreamsSidebarSection'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../hooks/useVirtualizedScrollAnchor'
 import { TitlebarLeftControls } from './TitlebarLeftControls'
@@ -41,12 +38,6 @@ const Settings = lazy(() => import('../components/settings/Settings'))
 const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
-const WorkstreamArchivePage = lazy(
-  () => import('../components/fork-workstreams/WorkstreamArchivePage')
-)
-const WorkstreamDashboardPage = lazy(
-  () => import('../components/fork-workstreams/dashboard/WorkstreamDashboardPage')
-)
 const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
 const AvatarRulesView = lazy(() => import('../components/avatar/AvatarRulesView'))
 const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage'))
@@ -90,32 +81,6 @@ function WorktreeSidebar({
       />
     </RecoverableRenderErrorBoundary>
   )
-}
-
-/** Shows the dashboard while its workstream's host supports it; otherwise opens the orchestrator chat. */
-function WorkstreamDashboardRoute(): React.JSX.Element | null {
-  const workstream = useAppStore((s) =>
-    s.activeWorkstreamDashboardId ? s.workstreamsById[s.activeWorkstreamDashboardId] : undefined
-  )
-  const hasDashboard = useAppStore((s) =>
-    s.activeWorkstreamDashboardId
-      ? selectWorkstreamHasDashboard(s, s.activeWorkstreamDashboardId)
-      : false
-  )
-  const setActiveView = useAppStore((s) => s.setActiveView)
-  const setRightSidebarOpen = useAppStore((s) => s.setRightSidebarOpen)
-  const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
-  const hostCannotServeDashboard =
-    workstream !== undefined && workstream.archivedAt === null && !hasDashboard
-
-  useEffect(() => {
-    if (workstream && hostCannotServeDashboard) {
-      setActiveView('terminal')
-      openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab })
-    }
-  }, [workstream, hostCannotServeDashboard, setActiveView, setRightSidebarOpen, setRightSidebarTab])
-
-  return hostCannotServeDashboard ? null : <WorkstreamDashboardPage />
 }
 
 function BackToDock() {
@@ -184,8 +149,6 @@ function ActivePage({
           <IssuesPage {...issuesPageData} />
         </>
       ) : null}
-      {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
-      {activeView === 'workstream-dashboard' ? <WorkstreamDashboardRoute /> : null}
       {activeView === 'avatar-rules' ? <AvatarRulesView /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
@@ -291,7 +254,6 @@ export function AppWorkspaceShell(props: {
                 data-app-page-column=""
                 className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
               >
-                {layout.workspaceChromeActive ? <WorkstreamBreadcrumb /> : null}
                 <TerminalSurface layout={layout} />
                 {layout.activeView === 'terminal' ? <PageSurface layout={layout} rail /> : null}
               </div>
@@ -346,8 +308,6 @@ export function AppWorkspaceShell(props: {
                   {layout.stackedSidebarOpen && layout.activeView !== 'automations' ? (
                     <div className="titlebar">{titlebarMainStrip}</div>
                   ) : null}
-                  {/* Why: the titlebar strip is absent in the default layout, so the breadcrumb sits above the workbench in every layout. */}
-                  {layout.workspaceChromeActive ? <WorkstreamBreadcrumb /> : null}
                   <div className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden">
                     {/* Why: match the RightSidebar header's 36px/top-0 so the toggle's vertical center is identical open vs closed — else the icon jitters. */}
                     {layout.workspaceChromeActive && !layout.rightSidebarOpen && (

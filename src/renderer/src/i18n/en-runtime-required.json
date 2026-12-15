@@ -551,22 +551,6 @@
           }
         }
       },
-      "fork": {
-        "workstreams": {
-          "StageDetailGateRounds": {
-            "1fa60b042d": "passed",
-            "365c62c444": "failed",
-            "5678a70557": "round ",
-            "76ceeac54a": "member busy",
-            "7b2a4a350f": "PASS",
-            "8b26a126ce": "commit first",
-            "c8c6695284": "NEEDS_FIXES",
-            "dabf6255d7": "doesn't apply here",
-            "de5dc29c28": " (relayed)",
-            "f9217b468a": "check error"
-          }
-        }
-      },
       "github": {
         "CloseReasonDropdown": {
           "e1f2a3b4c5": "Choose close reason"
@@ -1531,6 +1515,7 @@
           "heartbeatKeywordInterval": "interval",
           "heartbeatKeywordStalled": "stalled",
           "heartbeatTitle": "Worker heartbeats",
+          "runRetentionDescription": "Deletes a finished Run, with its messages and worker records, a day after its last activity, so the orchestration database stays small. Runs a workstream owns and Runs an open terminal still uses are kept. Turn this off to keep every Run.",
           "runRetentionKeywordCleanup": "cleanup",
           "runRetentionKeywordDatabase": "database",
           "runRetentionKeywordHistory": "history"
@@ -2439,8 +2424,7 @@
           "runPipeline": "Run pipeline…",
           "runPipelineActive": "{{pipeline}} pipeline is running here ({{stage}}, {{index}} of {{count}})",
           "runPipelineActiveNoStage": "{{pipeline}} pipeline is running here",
-          "runPipelineHostTooOld": "Update Quirky on {{host}} to run pipelines there",
-          "runPipelineInWorkstream": "In workstream {{name}}. Use its pipeline instead."
+          "runPipelineHostTooOld": "Update Quirky on {{host}} to run pipelines there"
         },
         "WorktreeIssueLinkField": {
           "0a7a2c6efd": "Not a GitHub issue number or issue URL.",
@@ -3351,10 +3335,22 @@
         "workspaceFilter": "Filter by workspace"
       }
     },
+    "avatar": {
+      "settings": {
+        "enabledHint": "While it is off, workstreams, loops and agents reach you directly."
+      }
+    },
     "chat": {
       "composer": {
         "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
         "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:"
+      },
+      "subagents": {
+        "attentionCount": "{{count}} need you",
+        "attentionOne": "1 needs you",
+        "oneWorker": "1 worker",
+        "workerCount": "{{count}} workers",
+        "workerWaiting": "Needs you"
       },
       "turn": {
         "attachedImages": "Attached images",

@@ -28,11 +28,6 @@ function verbLabel(verb: AvatarVerb): string {
       return translate('components.avatar.blocks.action.verb.createdWorktree', 'Created a worktree')
     case 'agent.launch':
       return translate('components.avatar.blocks.action.verb.startedAgent', 'Started an agent')
-    case 'workstream.create':
-      return translate(
-        'components.avatar.blocks.action.verb.startedWorkstream',
-        'Started a workstream'
-      )
     case 'loops:create':
       return translate('components.avatar.blocks.action.verb.startedLoop', 'Started a loop')
     case 'heimdall:enroll':

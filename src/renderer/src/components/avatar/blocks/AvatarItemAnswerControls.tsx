@@ -13,9 +13,9 @@ import {
   DecisionActionError,
   DecisionAnswerControls,
   type DecisionAnswer
-} from '../../fork-workstreams/WorkstreamDecisionBatchRow'
+} from './AvatarDecisionControls'
 import { useAvatarChat } from './avatar-chat-context'
-import { avatarItemControls, type AvatarItemControls } from './avatar-item-controls'
+import { avatarItemControls } from './avatar-item-controls'
 import { useAvatarHostName } from './avatar-item-labels'
 import { useAvatarVerb } from './use-avatar-verb'
 
@@ -98,20 +98,7 @@ function LocalAskCard({
 /** Opens a remote item's own screen, where its host takes your answer. */
 function OpenOnSourceButton({ item }: { item: InboxItem }): React.JSX.Element {
   const host = useAvatarHostName(item.hostId)
-  const openWorkstreamDashboard = useAppStore((state) => state.openWorkstreamDashboard)
-  const openDecisionDetail = useAppStore((state) => state.openDecisionDetail)
   const openHeimdallPage = useAppStore((state) => state.openHeimdallPage)
-  const open = (): void => {
-    const workstreamId = item.source.workstreamId
-    if (item.kind === 'heimdall-approval' || workstreamId === undefined) {
-      openHeimdallPage()
-      return
-    }
-    openWorkstreamDashboard(workstreamId)
-    if (item.kind === 'workstream-decision') {
-      openDecisionDetail(workstreamId, item.source.id)
-    }
-  }
   return (
     <Button
       type="button"
@@ -119,39 +106,11 @@ function OpenOnSourceButton({ item }: { item: InboxItem }): React.JSX.Element {
       size="xs"
       className="self-start"
       data-testid="avatar-open-on-source"
-      onClick={open}
+      onClick={() => openHeimdallPage()}
     >
       <ExternalLink aria-hidden="true" />
       {translate('components.avatar.blocks.openOnHost', 'Open on {{host}}', { host })}
     </Button>
-  )
-}
-
-function DecisionControls({
-  item,
-  controls,
-  disabled,
-  onAnswer
-}: {
-  item: InboxItem
-  controls: Extract<AvatarItemControls, { kind: 'decision' }>
-  disabled: boolean
-  onAnswer: (answer: DecisionAnswer) => void
-}): React.JSX.Element {
-  const decision = useAppStore((state) =>
-    state.workstreamsById[controls.workstreamId]?.decisions?.find(
-      (candidate) => candidate.id === controls.decisionId
-    )
-  )
-  const options = decision ? (decision.presented?.options ?? decision.options) : NO_OPTIONS
-  return (
-    <DecisionAnswerControls
-      key={item.id}
-      options={options}
-      allowText={options.length === 0}
-      disabled={disabled}
-      onAnswer={onAnswer}
-    />
   )
 }
 
@@ -173,15 +132,18 @@ export function AvatarItemAnswerControls({ item }: { item: InboxItem }): React.J
     switch (controls.kind) {
       case 'open-on-source':
         return <OpenOnSourceButton item={item} />
-      case 'decision':
+      case 'decision': {
+        const options = item.answerOptions ?? NO_OPTIONS
         return (
-          <DecisionControls
-            item={item}
-            controls={controls}
+          <DecisionAnswerControls
+            key={item.id}
+            options={options}
+            allowText={options.length === 0}
             disabled={verb.pending}
             onAnswer={answer}
           />
         )
+      }
       case 'ask':
         if (ask !== null) {
           return <LocalAskCard model={ask} onAnswered={() => feed?.refresh()} />

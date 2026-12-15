@@ -1,70 +1,28 @@
 import { useId, useMemo, useState } from 'react'
-import { AlertCircle, Bot, ChevronUp, Users } from 'lucide-react'
+import { AlertCircle, Bot, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
-import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-type-label'
-import { openWorkstreamSession } from '../../fork-workstreams/workstream-session-navigation'
 import { SubagentRow } from '../cards/SubagentRow'
 import { dockSummary, type DockRow } from './agent-dock-summary'
 
-const NO_WORKERS: readonly WorkstreamMemberSession[] = []
 const EMPTY_IDS: ReadonlySet<string> = new Set()
 const EMPTY_ORDER: ReadonlyMap<string, number> = new Map()
 
-function WorkerRow({ worker }: { worker: WorkstreamMemberSession }) {
-  const state =
-    worker.phase === 'needs-you'
-      ? translate('components.chat.subagents.workerWaiting', 'Needs you')
-      : worker.phase === 'done'
-        ? translate('components.chat.cards.agentStateCompleted', 'completed')
-        : worker.phase === 'working'
-          ? translate('components.chat.cards.agentStateWorking', 'working')
-          : translate('components.chat.cards.agentStateIdle', 'idle')
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => openWorkstreamSession(worker)}
-        className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      >
-        <Users className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="min-w-0 flex-1 truncate font-medium" title={worker.label}>
-          {worker.label}
-        </span>
-        <span className="min-w-0 truncate text-xs text-muted-foreground">
-          {formatAgentTypeLabel(worker.agent)}
-        </span>
-        <span
-          className={cn(
-            'shrink-0 text-xs text-muted-foreground',
-            worker.phase === 'needs-you' && 'text-chat-warning'
-          )}
-        >
-          {state}
-        </span>
-      </button>
-    </li>
-  )
-}
-
 export function AgentDock({
   roster,
-  agentIdsOnScreen = EMPTY_IDS,
-  workers = NO_WORKERS
+  agentIdsOnScreen = EMPTY_IDS
 }: {
   roster: StructuredAgentSubagentRoster
   agentIdsOnScreen?: ReadonlySet<string>
-  workers?: readonly WorkstreamMemberSession[]
 }) {
   const listId = useId()
   const [order, setOrder] = useState<ReadonlyMap<string, number> | null>(null)
   const [dismissed, setDismissed] = useState(EMPTY_IDS)
   const summary = useMemo(
-    () => dockSummary(roster, workers, agentIdsOnScreen, dismissed),
-    [roster, workers, agentIdsOnScreen, dismissed]
+    () => dockSummary(roster, agentIdsOnScreen, dismissed),
+    [roster, agentIdsOnScreen, dismissed]
   )
   const expanded = order !== null
   if (!summary || (!summary.visible && !expanded)) {
@@ -73,15 +31,7 @@ export function AgentDock({
     }
     return null
   }
-  const { rows, workerCount, subagentCount, attention, failures, unavailable } = summary
-  const workerText =
-    workerCount === 1
-      ? translate('components.chat.subagents.oneWorker', '1 worker')
-      : workerCount > 1
-        ? translate('components.chat.subagents.workerCount', '{{count}} workers', {
-            count: workerCount
-          })
-        : null
+  const { rows, subagentCount, failures, unavailable } = summary
   const subagentText =
     subagentCount === 1
       ? translate('components.chat.subagents.oneSubagent', '1 subagent')
@@ -97,15 +47,7 @@ export function AgentDock({
         })
       : null
   const label = [
-    workerText,
     subagentText,
-    attention === 1
-      ? translate('components.chat.subagents.attentionOne', '1 needs you')
-      : attention > 1
-        ? translate('components.chat.subagents.attentionCount', '{{count}} need you', {
-            count: attention
-          })
-        : null,
     failed,
     unavailable > 0
       ? translate('components.chat.subagents.unavailableCount', '{{count}} not reporting', {
@@ -115,7 +57,7 @@ export function AgentDock({
   ]
     .filter(Boolean)
     .join(' · ')
-  const Icon = attention || failed ? AlertCircle : workerCount ? Users : Bot
+  const Icon = failed ? AlertCircle : Bot
   const held = order ?? EMPTY_ORDER
   const displayRows = expanded
     ? rows.slice().sort((a, b) => (held.get(a.key) ?? held.size) - (held.get(b.key) ?? held.size))
@@ -145,14 +87,7 @@ export function AgentDock({
               setOrder(expanded ? null : new Map(rows.map((row, index) => [row.key, index])))
             }
           >
-            <Icon
-              aria-hidden
-              className={cn(
-                'shrink-0',
-                attention > 0 && 'text-chat-warning',
-                attention === 0 && failed && 'text-destructive'
-              )}
-            />
+            <Icon aria-hidden className={cn('shrink-0', failed && 'text-destructive')} />
             {label}
             <ChevronUp
               aria-hidden
@@ -176,13 +111,9 @@ export function AgentDock({
             id={listId}
             className="max-h-36 overflow-auto overscroll-contain border-t border-border p-1 scrollbar-sleek"
           >
-            {displayRows.map((row: DockRow) =>
-              row.kind === 'worker' ? (
-                <WorkerRow key={row.key} worker={row.worker} />
-              ) : (
-                <SubagentRow key={row.key} entry={row.entry} />
-              )
-            )}
+            {displayRows.map((row: DockRow) => (
+              <SubagentRow key={row.key} entry={row.entry} />
+            ))}
           </ul>
         )}
       </section>

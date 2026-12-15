@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 import {
   Sheet,
   SheetContent,
@@ -7,7 +8,6 @@ import {
 } from '@/components/ui/sheet'
 import { translate } from '@/i18n/i18n'
 import type { InboxItem } from '../../../../shared/avatar/avatar-types'
-import { DetailFloorNotice, DetailRequestFrame } from '../fork-workstreams/DecisionDetailSheet'
 import {
   avatarFloorBadgeText,
   avatarItemKindLabel,
@@ -16,6 +16,42 @@ import {
   useAvatarItemSourceName
 } from './blocks/avatar-item-labels'
 import { AvatarItemAnswerControls } from './blocks/AvatarItemAnswerControls'
+
+function DetailRequestFrame({
+  testId,
+  children
+}: {
+  testId: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <section
+      data-testid={testId}
+      className="flex flex-col gap-2 rounded-lg border border-border/50 p-3 text-sm"
+    >
+      {children}
+    </section>
+  )
+}
+
+function DetailFloorNotice({
+  testId,
+  badge,
+  note
+}: {
+  testId: string
+  badge: string
+  note: string
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-1">
+      <Badge variant="secondary" data-testid={testId} className="self-start">
+        {badge}
+      </Badge>
+      <p className="text-muted-foreground">{note}</p>
+    </div>
+  )
+}
 
 /**
  * One item the avatar passed to you, in a sheet: why it always comes to you, the requester's

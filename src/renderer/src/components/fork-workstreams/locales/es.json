@@ -1,9 +1,0 @@
-{
-  "components": {
-    "fork-workstreams": {
-      "workstreams": {
-        "orchestrator": "Orquestador"
-      }
-    }
-  }
-}

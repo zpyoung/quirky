@@ -1,10 +1,6 @@
 import { AVATAR_FLOOR_REQUEST_ID_PREFIX } from '../../shared/avatar/avatar-types'
 import { isTerminalAskStatus } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskRegistryEvent } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import {
-  DECISION_REQUEST_ID_PREFIX,
-  ESCALATION_REQUEST_ID_PREFIX
-} from '../../shared/fork-workstreams/workstream-decision-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
 import { askHoldKey, askOfferInput } from '../avatar/avatar-offer-inputs'
@@ -16,16 +12,10 @@ import { isApprovalRequestId } from '../runtime/approvals/approval-gate'
 
 /**
  * Asks that never become an `ask` item: approvals are recorded as `approval` items by their own
- * source, avatar floor holds are the avatar's own questions, and workstream decisions and
- * escalations are offered by the workstream supervisor under their own kinds.
+ * source, and avatar floor holds are the avatar's own questions.
  */
 export function isOfferableAskRequestId(requestId: string): boolean {
-  return !(
-    isApprovalRequestId(requestId) ||
-    requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX) ||
-    requestId.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`) ||
-    requestId.startsWith(`${ESCALATION_REQUEST_ID_PREFIX}:`)
-  )
+  return !(isApprovalRequestId(requestId) || requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX))
 }
 
 /**

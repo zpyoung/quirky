@@ -25,13 +25,6 @@ const WorkerStartReceiptSchema = z.looseObject({
   residualResources: z.array(z.unknown()).nullish(),
   nextCommands: z.array(z.string()).optional(),
   next: z.string().optional(),
-  workstreamMembership: z
-    .looseObject({
-      workstreamId: z.string(),
-      registered: z.boolean(),
-      reason: z.string().optional()
-    })
-    .optional(),
   mutation: z.looseObject({ requestId: z.string().min(1) }).optional()
 })
 

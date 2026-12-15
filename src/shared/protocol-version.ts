@@ -15,9 +15,6 @@ import {
   HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY
 } from './fork-heimdall/capability'
 import { LOOPS_RUNTIME_CAPABILITY } from './fork-loops/capability'
-import { WORKSTREAMS_RUNTIME_CAPABILITY } from './fork-workstreams/capability'
-import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from './fork-workstreams/liaison-capability'
-import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from './fork-workstreams/liaison-summary-capability'
 import { HOSTED_REVIEW_VERBS_RUNTIME_CAPABILITY } from './rpc-contract/hosted-review-verbs-capability'
 import { ISSUE_WORKFLOWS_RUNTIME_CAPABILITY } from './issues/workflows/workflow-capability'
 import {
@@ -227,9 +224,6 @@ export const RUNTIME_CAPABILITIES = [
   HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
   ASK_REGISTRY_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY,
-  WORKSTREAMS_RUNTIME_CAPABILITY,
-  WORKSTREAM_LIAISON_RUNTIME_CAPABILITY,
-  WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_VERBS_RUNTIME_CAPABILITY,
 
   AVATAR_INBOX_CAPABILITY,

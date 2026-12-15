@@ -29,7 +29,6 @@ import { startHeimdall } from '../fork-heimdall/registration'
 import { bindHostedReviewVerbStore } from '../avatar/hosted-review-verbs'
 import { wireHeimdallFleetWindows } from '../fork-heimdall/fleet-ipc-forward'
 import { startLoops } from '../fork-loops/registration'
-import { startWorkstreams } from '../fork-workstreams/registration'
 import { AvatarDatabase } from '../avatar/avatar-database'
 import { recordAvatarPassThroughBaseline } from '../avatar/avatar-pass-through'
 import { createAvatarStores } from '../avatar/avatar-stores'
@@ -155,7 +154,6 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   bindHostedReviewVerbStore(runtime, store)
   wireHeimdallFleetWindows(runtime, () => state.mainWindow)
   state.loops = startLoops(runtime, store, state.isServeMode)
-  const workstreams = startWorkstreams(runtime, store, state.isServeMode)
   const avatarStores = createAvatarStores(
     new AvatarDatabase(() => store.getProfileStorageDirectory())
   )
@@ -180,7 +178,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     userDataPath: getCanonicalUserDataPath(),
     isServeMode: state.isServeMode
   })
-  startIssueWorkflows(runtime, store, { isServeMode: state.isServeMode, workstreams, bots })
+  startIssueWorkflows(runtime, store, { isServeMode: state.isServeMode, bots })
   startClaudeSuppressionVerdictPublisher({
     store,
     ipcMain,

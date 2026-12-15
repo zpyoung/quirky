@@ -77,15 +77,6 @@ export async function sendToAgent(
         quirkySessionId: saved.quirkySessionId
       }
     : await resolveAgentSendTarget(runtime, params.id)
-  if (
-    ctx.approvedAgentSendWorktree !== undefined &&
-    target.worktreeId !== ctx.approvedAgentSendWorktree
-  ) {
-    throw new OrchestrationError(
-      'agent_unavailable',
-      'The agent moved to a different workspace. No message was sent.'
-    )
-  }
   const caller = ctx.orchestrationCaller
   const terminalEvidence = ctx.orchestrationCompatibilityEvidence
   if (

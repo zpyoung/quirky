@@ -26,11 +26,12 @@
             "settledItem": "处理了一个事项",
             "startedAgent": "启动了一个代理",
             "startedLoop": "启动了一个循环",
-            "startedWorkstream": "启动了一个工作流",
             "steeredLoop": "引导了循环",
             "stoppedLoop": "停止了循环"
           }
         },
+        "actionFailed": "未发送",
+        "answerPlaceholder": "或输入其他回复",
         "approve": "批准",
         "askGone": "该问题已不再等待回答。",
         "batch": {
@@ -100,6 +101,7 @@
           "shown": "展示给化身",
           "suggests": "化身建议一条规则"
         },
+        "send": "发送",
         "scope": {
           "change": "更改范围",
           "chip": "范围：{{scope}}",
@@ -137,9 +139,7 @@
           "settings": "设置",
           "skills": "技能",
           "space": "空间",
-          "tasks": "任务",
-          "workstreamDashboard": "工作流仪表板",
-          "workstreamsArchive": "已归档的工作流"
+          "tasks": "任务"
         }
       },
       "coverage": {
@@ -162,10 +162,8 @@
         "nothingWaiting": "没有等你处理的事",
         "projects_one": "{{count}} 个项目",
         "projects_other": "{{count}} 个项目",
-        "status": "当前：{{projects}}，{{workstreams}}，{{waiting}}。",
-        "waiting": "{{count}} 项等你处理",
-        "workstreams_one": "{{count}} 个工作流正在运行",
-        "workstreams_other": "{{count}} 个工作流正在运行"
+        "statusSummary": "当前：{{projects}}，{{waiting}}。",
+        "waiting": "{{count}} 项等待处理"
       },
       "floor": {
         "badge": "始终交给你 · {{reason}}",
@@ -225,7 +223,6 @@
         "scopeRepo": "仓库：{{name}}",
         "scopeWorkstream": "工作流：{{name}}",
         "shown": "展示给化身",
-        "shownWithLiaison": "展示给化身和联络员",
         "suggested": "{{day}} 提出的建议",
         "title": "规则",
         "youSaid": "你在 {{day}} 说的",

@@ -28,7 +28,11 @@ const DECISION = inboxItem({
   source: { kind: 'liaison', id: 'dec_8', workstreamId: 'ws_1' },
   holdKey: 'wsdec:ws_1:dec_8',
   summary: 'Add decimal.js to web?',
-  blocked: true
+  blocked: true,
+  answerOptions: [
+    { id: 'helper', label: 'Write a local helper' },
+    { id: 'add', label: 'Add decimal.js' }
+  ]
 })
 const REMOTE_APPROVAL = inboxItem({
   id: 'itm_appr',
@@ -51,25 +55,8 @@ beforeEach(() => {
   Object.assign(mocks.state, {
     runtimeEnvironments: [{ id: 'env-1', name: 'build-box' }],
     repos: [],
-    workstreamsById: {
-      ws_1: {
-        id: 'ws_1',
-        decisions: [
-          {
-            id: 'dec_8',
-            options: [
-              { id: 'helper', label: 'Write a local helper' },
-              { id: 'add', label: 'Add decimal.js' }
-            ],
-            presented: null
-          }
-        ]
-      }
-    },
     pendingAsksByPaneKey: {},
     globalAsks: [],
-    openWorkstreamDashboard: vi.fn(),
-    openDecisionDetail: vi.fn(),
     openHeimdallPage: vi.fn()
   })
 })

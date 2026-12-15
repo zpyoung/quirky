@@ -22,9 +22,7 @@ import { gatePublicContract } from './public-contract-gate'
 import { refuseAvatarBoundary } from './avatar-input-boundary'
 import { PublicRpcError } from './public-rpc-error'
 import {
-  needsBoundaryCallerResolution,
   needsOrchestrationCallerResolution,
-  resolveBoundaryCaller,
   resolveOrchestrationSessionCaller,
   type ResolvedOrchestrationRequest
 } from './orchestration-session-caller'
@@ -68,10 +66,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     return reject(migrationFence)
   }
 
-  const admitResolved = (
-    { request, caller }: ResolvedOrchestrationRequest,
-    boundaryOnly = false
-  ) => {
+  const admitResolved = ({ request, caller }: ResolvedOrchestrationRequest) => {
     const parsedParams = parseRpcRequestParams(request, method, meta)
     if (parsedParams.error) {
       return reject(parsedParams.error)
@@ -86,11 +81,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         )
       )
     }
-    // a boundary-only caller reaches the gate, never the method's own context
     const admitted = {
       method,
       request,
-      caller: boundaryOnly ? undefined : caller,
+      caller,
       params: parsedParams.value
     }
     const gated = gatePublicContract({
@@ -117,14 +111,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   // Why: before params parse and the unary/streaming split, so both branches see one caller.
   if (needsOrchestrationCallerResolution(rawRequest)) {
     return resolveOrchestrationSessionCaller(runtime, rawRequest, options).then(
-      (resolved) => admitResolved(resolved),
+      admitResolved,
       (error) => reject(mapDispatcherError(rawRequest, meta, error))
     )
   }
-  return needsBoundaryCallerResolution(rawRequest)
-    ? resolveBoundaryCaller(runtime, rawRequest, options).then(
-        (caller) => admitResolved({ request: rawRequest, caller }, true),
-        (error) => reject(mapDispatcherError(rawRequest, meta, error))
-      )
-    : admitResolved({ request: rawRequest })
+  return admitResolved({ request: rawRequest })
 }

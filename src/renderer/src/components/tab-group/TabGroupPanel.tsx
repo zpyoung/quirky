@@ -18,7 +18,6 @@ import { useClientHostedBrowserRows } from '@/lib/pane-manager/client-hosted-bro
 import { resolveClientHostedBrowserRowStripGroupId } from '../tab-bar/client-hosted-browser-row-strip-placement'
 import { useEditorGroupFileDropOwner } from '../editor/use-editor-group-file-drop-owner'
 import { cn } from '@/lib/utils'
-import { useHiddenSessionTabGuard } from '@/fork-workstreams/use-hidden-session-tab-guard'
 import { PluginMainTab } from '../plugin-tab/PluginMainTab'
 import { RuntimePluginMainTab } from '../plugin-tab/RuntimePluginMainTab'
 import { RUNTIME_PLUGIN_TAB_PREFIX } from '../../../../shared/plugins/plugin-tab-key'
@@ -76,7 +75,6 @@ export default function TabGroupPanel({
     (state) => state.desktopDockSlots !== undefined || state.sidebarOpen
   )
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
-  useHiddenSessionTabGuard({ groupId, worktreeId })
   const {
     activeTab,
     agentSessionItems,

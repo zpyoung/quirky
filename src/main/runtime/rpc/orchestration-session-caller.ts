@@ -34,13 +34,11 @@ import {
   resolveQuirkySessionParty,
   resolveOrchestrationParty
 } from '../orchestration/orchestration-party'
-import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import { lookupQuirkyAgentSession } from '../orchestration/structured-session-mail-address'
 import { readAgentSessionRecordStore } from '../orchestration/structured-session-lineage'
 import { structuredWorkerHostScope } from '../structured-worker-identity'
 import { AgentSessionViewError } from '../../native-chat/agent-session-wire/agent-session-view-error'
 import type { RpcRequest } from './core'
-import { isBoundaryMutation } from './workstream-boundary-gate'
 
 type CallerParam = 'from' | 'terminal' | 'callerTerminalHandle'
 
@@ -132,21 +130,6 @@ export function needsOrchestrationCallerResolution(request: RpcRequest): boolean
   )
 }
 
-/**
- * Whether a request outside the orchestration methods should still have its session caller
- * resolved, for the workstream boundary alone: a state-changing call whose claimed session
- * orchestrates a workstream. Synchronous and false for every request when no workstream exists.
- */
-export function needsBoundaryCallerResolution(request: RpcRequest): boolean {
-  const claimed: unknown = request.orchestrationCompatibilityEvidence?.agentSessionId
-  return (
-    typeof claimed === 'string' &&
-    !needsOrchestrationCallerResolution(request) &&
-    getWorkstreamWorkerHooks().workstreamForOrchestratorSession(claimed) !== null &&
-    isBoundaryMutation(request.method, request.params)
-  )
-}
-
 function declaredSessionAddress(request: RpcRequest): string | undefined {
   const name = ORCHESTRATION_CALLER_PARAM[request.method]
   const params: unknown = request.params
@@ -178,20 +161,6 @@ export async function resolveOrchestrationSessionCaller(
     }
     throw error
   }
-}
-
-/**
- * The verified caller of a request that claims a workstream agent's session, for the workstream
- * boundary and the workstream methods. Throws the real refusal when the claim does not verify:
- * dropping it would let that agent's call run as an unbounded caller, or as the user.
- * The request itself is left as sent.
- */
-export async function resolveBoundaryCaller(
-  runtime: QuirkyRuntimeService,
-  request: RpcRequest,
-  route: OrchestrationRequestRoute | undefined
-): Promise<OrchestrationSessionCaller | undefined> {
-  return (await resolveSessionClaim(runtime, request, route)).caller
 }
 
 async function resolveAttributingSessionClaim(

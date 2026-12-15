@@ -6,8 +6,6 @@ import type { HostCredentialStatus } from '../transport/types'
 export type NotificationNavigationOptions = {
   knownHostIds?: ReadonlySet<string>
   credentialStatusByHostId?: ReadonlyMap<string, HostCredentialStatus>
-  /** Hosts that advertise `workstream-liaison.v1`, whose workstream dashboard a notice may open. */
-  liaisonCapableHostIds?: ReadonlySet<string>
 }
 
 function readNonEmptyString(value: unknown): string | null {
@@ -54,24 +52,17 @@ export function getNotificationNavigationTarget(
   // Only a server the desktop relays to; anything else opens the desktop's own workspace, as before.
   const executionHost = parseExecutionHostId(readNonEmptyString(record.executionHost))
   const credentialStatus = options.credentialStatusByHostId?.get(hostId)
-  const workstreamId = readNonEmptyString(record.workstreamId)
   const needsYouItemId = readNonEmptyString(record.needsYouItemId)
-  const dashboardTarget: HostStackRouteTarget | null =
-    workstreamId && options.liaisonCapableHostIds?.has(hostId)
-      ? { name: '[hostId]/workstream/[workstreamId]', params: { hostId, workstreamId } }
-      : null
   return {
     hostId,
-    sessionTarget:
-      dashboardTarget ??
-      (worktreeId
-        ? mobileSessionRouteTarget({
-            hostId,
-            worktreeId,
-            paneKey: readNonEmptyString(record.paneKey) ?? undefined,
-            ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
-          })
-        : null),
+    sessionTarget: worktreeId
+      ? mobileSessionRouteTarget({
+          hostId,
+          worktreeId,
+          paneKey: readNonEmptyString(record.paneKey) ?? undefined,
+          ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
+        })
+      : null,
     ...(needsYouItemId ? { needsYouItemId } : {}),
     ...(credentialStatus === 'missing'
       ? { credentialRecovery: 're-pair' as const }

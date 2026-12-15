@@ -22,10 +22,8 @@ import type { Store } from '../persistence'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarRuntime } from '../runtime/rpc/methods/avatar'
-import { requireWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstreams'
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
 import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
-import { setWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
 import { avatarBotVerbs } from '../bots/bot-avatar-verbs-binding'
 import {
   avatarMercuryPort,
@@ -50,8 +48,6 @@ import {
 import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
 import { sendMercuryAvatarSeed } from './avatar-mercury-seed'
-import { createAvatarLiaisonMessenger } from './avatar-liaison-message'
-import { createWorkstreamAvatarRuleSource } from './avatar-liaison-rules'
 import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarPass } from './avatar-pass'
 import { AvatarPresence } from './avatar-presence'
@@ -299,12 +295,7 @@ export function startAvatar(
     session: avatar,
     hold,
     pass: (args) => pass.pass(args),
-    botVerbs: avatarBotVerbs,
-    messageLiaison: createAvatarLiaisonMessenger({
-      workstream: (workstreamId) => requireWorkstreamService(runtime).get(workstreamId).workstream,
-      host: () => installedHost(runtime),
-      avatarSessionId: () => avatar.currentSessionId()
-    })
+    botVerbs: avatarBotVerbs
   }).gate
   bindMercuryAvatarTools({ invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call) })
   bindMercurySettingsTools({
@@ -350,12 +341,6 @@ export function startAvatar(
     homeWorkspaceIds: () => avatarHomeWorkspaceIds(avatar.state().homeWorkspaceKey)
   })
   setHostsAvatarRuntime(true)
-  setWorkstreamAvatarRuleSource(
-    createWorkstreamAvatarRuleSource({
-      activeRules: () => stores.rules.listActive(),
-      listProjects: () => runtime.listProjects()
-    })
-  )
   writeEnabled = bindAvatarEnabledSetting(store, {
     applied: (enabled) => collection.apply(enabled),
     reconcile: () => {
@@ -370,7 +355,6 @@ export function startAvatar(
   app.once('will-quit', () => {
     setAvatarSessionIdProvider(null)
     setHostsAvatarRuntime(false)
-    setWorkstreamAvatarRuleSource(null)
     collection.apply(false)
     presence.dispose()
     userActions.dispose()

@@ -3,7 +3,6 @@ import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { getConfiguredBranchPrefix } from '../../ipc/worktree-branch-name'
 import { getRepoDefaultBranchName } from '../../source-control/repo-default-branch'
 import type { BotRuntime } from '../../bots/bot-runtime'
-import type { WorkstreamService } from '../../fork-workstreams/workstream-service'
 import type { PlanningPort } from './workflow-launch-ports'
 
 const FALLBACK_BRANCH_PREFIX = 'quirky'
@@ -15,7 +14,7 @@ const FALLBACK_BRANCH_PREFIX = 'quirky'
 export function createRuntimePlanning(
   runtime: QuirkyRuntimeService,
   store: Store,
-  hosts: { workstreams: WorkstreamService | null; bots: BotRuntime | null }
+  hosts: { bots: BotRuntime | null }
 ): PlanningPort {
   return {
     repoLabel: (repoId) => Promise.resolve(store.getRepo(repoId)?.displayName ?? null),
@@ -45,15 +44,8 @@ export function createRuntimePlanning(
       return { agent: agent && agent !== 'blank' ? agent : null, model: null }
     },
 
-    workstream(id) {
-      try {
-        const record = hosts.workstreams?.get(id).workstream
-        return Promise.resolve(
-          record ? { id: record.id, name: record.name, archived: record.archivedAt !== null } : null
-        )
-      } catch {
-        return Promise.resolve(null)
-      }
+    workstream() {
+      return Promise.resolve(null)
     },
 
     bot(id) {

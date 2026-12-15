@@ -44,7 +44,6 @@ export type AvatarAuthorityOptions = {
   session: AvatarSessionPort
   hold: AvatarHoldPort
   pass?: AvatarSettlementDeps['pass']
-  messageLiaison?: AvatarSettlementDeps['messageLiaison']
   /** Builds the bots' gate instead: callers are bot sessions, checked against the bot catalog. */
   bots?: GateBotPort
   /** The avatar's verbs that draft and message bots. */
@@ -101,8 +100,7 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
     stores: options.stores,
     rpc,
     hold: options.hold,
-    ...(options.pass === undefined ? {} : { pass: options.pass }),
-    ...(options.messageLiaison === undefined ? {} : { messageLiaison: options.messageLiaison })
+    ...(options.pass === undefined ? {} : { pass: options.pass })
   })
   const gate = new AvatarGate({
     session: options.session,

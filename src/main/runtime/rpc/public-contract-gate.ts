@@ -12,7 +12,6 @@ import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import type { PublicSettingKey } from '../../../shared/rpc-contract/client-settings-params'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
 import { isGatedSession } from '../../avatar/avatar-session-identity'
-import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcContext, RpcMethod, RpcRequest, RpcStreamingMethod } from './core'
 import { isStreamingMethod } from './core'
@@ -28,19 +27,6 @@ import {
 import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 import { PublicRpcError } from './public-rpc-error'
 import type { RpcCallerScope } from './rpc-caller-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import {
-  isBoundaryMutation,
-  boundaryApprovalRejoinKey,
-  isOutsideWorkstream,
-  orchestratorPaneKey,
-  resolveBoundaryTarget,
-  workstreamBoundaryFor,
-  workstreamBoundaryReason,
-  type WorkstreamBoundary
-} from './workstream-boundary-gate'
-
-const BOUNDARY_FALLBACK_CATEGORY: ApprovalCategory = 'file-overwrite-delete'
 
 const MAX_HINT_FIELD_CHARS = 200
 const SESSION_ID_LABEL_CHARS = 8
@@ -91,26 +77,15 @@ function attributedFromHint(claimed: CallerHint): AttributedCaller {
   return { kind: 'script', label: 'Script', ...worktreeId }
 }
 
-/** A verified workstream orchestrator is named by its session record, never by what it claims. */
-function attributedFromVerifiedSession(caller: OrchestrationSessionCaller): AttributedCaller {
-  return {
-    kind: 'agent-session',
-    label: `Agent ${caller.sessionId.slice(0, SESSION_ID_LABEL_CHARS)}`,
-    agentSessionId: caller.sessionId,
-    worktreeId: caller.workspaceId
-  }
-}
-
 /**
  * Names who a public call is attributed to. The transport scope decides the kind for phones and
- * paired desktops; an owner-scope call is named by its verified session when it has one, and
- * otherwise by the self-declared hint, which labels the caller without granting it anything.
+ * paired desktops; an owner-scope call is named by the self-declared hint, which labels the
+ * caller without granting it anything.
  */
 export function resolvePublicCaller(
   scope: RpcCallerScope,
   pairedDeviceId: string | undefined,
-  hint: CallerHint,
-  verifiedSession?: OrchestrationSessionCaller
+  hint: CallerHint
 ): AttributedCaller {
   const deviceId = pairedDeviceId ? { deviceId: pairedDeviceId } : {}
   switch (scope.kind) {
@@ -119,9 +94,7 @@ export function resolvePublicCaller(
     case 'runtime-paired':
       return { kind: 'remote', label: 'Remote desktop', ...deviceId }
     case 'owner':
-      return verifiedSession
-        ? attributedFromVerifiedSession(verifiedSession)
-        : attributedFromHint(hint)
+      return attributedFromHint(hint)
   }
 }
 
@@ -155,36 +128,13 @@ function usesApprovalContract(request: RpcRequest): boolean {
   return request.publicContract === 1 || request.method === 'orchestration.approvalAnswer'
 }
 
-/** Whether an opted-in call is destructive and unconfirmed, so it returns its preview and asks nothing. */
-function returnsPreview(request: RpcRequest): boolean {
-  return (
-    usesApprovalContract(request) &&
-    request.confirm !== true &&
-    destructiveSpecFor(request.method, request.params) !== undefined
-  )
-}
-
-/** A call a workstream orchestrator's claimed session makes may be forced to ask, opted in or not. */
-function mayNeedBoundaryApproval(request: RpcRequest): boolean {
-  const claimed: unknown = request.orchestrationCompatibilityEvidence?.agentSessionId
-  return (
-    typeof claimed === 'string' &&
-    getWorkstreamWorkerHooks().workstreamForOrchestratorSession(claimed) !== null &&
-    isBoundaryMutation(request.method, request.params) &&
-    !returnsPreview(request)
-  )
-}
-
 /**
  * Whether a request can park on a user approval, so the transport knows to keep the connection
- * alive and hand the gate its disconnect signal: an opted-in call whose category asks, or a
- * workstream orchestrator's mutation that the boundary may force to ask. A destructive call only
- * reaches the approval once confirmed; before that it returns its preview immediately.
+ * alive and hand the gate its disconnect signal: an opted-in call whose category asks. A
+ * destructive call only reaches the approval once confirmed; before that it returns its preview
+ * immediately.
  */
 export function mayAwaitApproval(request: RpcRequest): boolean {
-  if (mayNeedBoundaryApproval(request)) {
-    return true
-  }
   if (!usesApprovalContract(request)) {
     return false
   }
@@ -238,7 +188,6 @@ function bindPublicCall(
   method: RpcMethod | RpcStreamingMethod,
   publicCaller: AttributedCaller,
   onSettled: ((result: unknown, changedSettings?: readonly PublicSettingKey[]) => void) | null,
-  approvedAgentSendWorktree?: string,
   captureSettingsChange = false
 ): RpcMethod | RpcStreamingMethod {
   const settle = (result: unknown, changedSettings?: readonly PublicSettingKey[]): void => {
@@ -271,7 +220,6 @@ function bindPublicCall(
       const result = await method.handler(params, {
         ...ctx,
         publicCaller,
-        approvedAgentSendWorktree,
         recordChangedSettings
       })
       if (!recorded) {
@@ -286,9 +234,7 @@ function bindPublicCall(
  * The server half of the public CLI/API contract. A request that opts in with `publicContract`
  * gets a destructive-call preview, then the user's approval when its category asks for one; a
  * call to a public mutating method is also attributed and recorded once it succeeds. Anything
- * else returns null untouched, so legacy clients keep exactly their current behavior, except a
- * verified workstream orchestrator, whose mutations are checked against its workstream boundary
- * whether or not they opt in.
+ * else returns null untouched, so legacy clients keep exactly their current behavior.
  *
  * Resolves to the method to dispatch (bound to the resolved caller) or rejects with
  * PublicRpcError.
@@ -299,11 +245,10 @@ export function gatePublicContract<M extends RpcMethod | RpcStreamingMethod>(
   const { request } = input
   const optedIn = usesApprovalContract(request)
   const recordsMutation = publicSpecForMethod(request.method)?.effect === 'mutate'
-  const boundary = workstreamBoundaryFor(input.orchestrationCaller, request.method, input.params)
-  if (!optedIn && !recordsMutation && !boundary) {
+  if (!optedIn && !recordsMutation) {
     return null
   }
-  return admitPublicCall(input, optedIn, boundary)
+  return admitPublicCall(input, optedIn)
 }
 
 async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
@@ -316,21 +261,10 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
     options,
     orchestrationCaller
   }: PublicContractInput<M>,
-  optedIn: boolean,
-  boundary: WorkstreamBoundary | null
+  optedIn: boolean
 ): Promise<M> {
   const hint = readCallerHint(request.caller)
-  const verifiedOrchestrator =
-    orchestrationCaller &&
-    getWorkstreamWorkerHooks().workstreamForOrchestratorSession(orchestrationCaller.sessionId)
-      ? orchestrationCaller
-      : undefined
-  const publicCaller = resolvePublicCaller(
-    callerScope,
-    options?.pairedDeviceId,
-    hint,
-    verifiedOrchestrator
-  )
+  const publicCaller = resolvePublicCaller(callerScope, options?.pairedDeviceId, hint)
   const spec = publicSpecForMethod(request.method)
   const destructive = optedIn ? destructiveSpecFor(request.method, params) : undefined
   const confirmed = request.confirm === true
@@ -353,53 +287,18 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   const summary = spec?.summary ?? request.method
   const category = optedIn ? approvalCategoryFor(request.method, params, destructive) : undefined
   const recordsActivity = spec?.effect === 'mutate' || (destructive !== undefined && confirmed)
-  // resolved before the call runs, because a delete leaves nothing to resolve afterwards
-  const boundaryTarget = boundary
-    ? await resolveBoundaryTarget(runtime, request.method, params)
-    : undefined
-  const approvedAgentSendWorktree =
-    request.method === 'agent.send' ? boundaryTarget?.worktreeId : undefined
-  // a target on another host has no local workspace to show
-  const resolvedTarget = boundary
-    ? boundaryTarget?.hostId === LOCAL_EXECUTION_HOST_ID
-      ? boundaryTarget.worktreeId
-      : undefined
-    : recordsActivity || category
-      ? await resolveTargetWorktreeId(runtime, params)
-      : undefined
+  const resolvedTarget =
+    recordsActivity || category ? await resolveTargetWorktreeId(runtime, params) : undefined
   const worktreeId =
-    recordsActivity || category || boundary
-      ? (resolvedTarget ?? publicCaller.worktreeId)
-      : undefined
-  const forced =
-    boundary !== null && boundaryTarget !== undefined
-      ? isOutsideWorkstream(boundary, boundaryTarget, request.method)
-      : false
-  const askCategory = forced
-    ? (approvalCategoryFor(request.method, params, destructiveSpecFor(request.method, params)) ??
-      BOUNDARY_FALLBACK_CATEGORY)
-    : category
-  if (askCategory && (forced || runtime.approvalGate.policyFor(askCategory) === 'ask')) {
-    const previewed = forced ? destructiveSpecFor(request.method, params) : destructive
-    const effects = previewed ? await previewEffects(request.method, params, context()) : []
+    recordsActivity || category ? (resolvedTarget ?? publicCaller.worktreeId) : undefined
+  if (category && runtime.approvalGate.policyFor(category) === 'ask') {
+    const effects = destructive ? await previewEffects(request.method, params, context()) : []
     const terminalHandle = hint.terminalHandle
     const handlePaneKey = terminalHandle ? runtime.getTerminalPaneKey(terminalHandle) : null
-    await runtime.approvalGate.require(askCategory, publicCaller, summary, effects, {
+    await runtime.approvalGate.require(category, publicCaller, summary, effects, {
       worktreeId: worktreeId ?? null,
-      paneKey:
-        boundary && orchestrationCaller ? orchestratorPaneKey(orchestrationCaller) : handlePaneKey,
-      signal: options?.signal,
-      ...(forced && boundary ? { reason: workstreamBoundaryReason(boundary) } : {}),
-      ...(forced && boundary && orchestrationCaller
-        ? {
-            rejoinKey: boundaryApprovalRejoinKey(orchestrationCaller, request.method, params),
-            onLateAnswer: (approved: boolean) =>
-              getWorkstreamWorkerHooks().onLateApproval?.(boundary.workstreamId, {
-                summary,
-                approved
-              })
-          }
-        : {})
+      paneKey: handlePaneKey,
+      signal: options?.signal
     })
   }
 
@@ -419,7 +318,7 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
         })
       }
     : null
-  if (!optedIn && !onSettled && approvedAgentSendWorktree === undefined) {
+  if (!optedIn && !onSettled) {
     return method
   }
   // SAFETY: bindPublicCall keeps the unary or streaming shape of the method it is given.
@@ -427,7 +326,6 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
     method,
     publicCaller,
     onSettled,
-    approvedAgentSendWorktree,
     recordsActivity && request.method === 'settings.update' && callerScope.kind === 'owner'
   ) as M
 }

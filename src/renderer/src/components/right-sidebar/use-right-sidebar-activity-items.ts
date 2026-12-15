@@ -24,7 +24,6 @@ import { usePluginPanelBadges } from './use-plugin-panel-badges'
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
-import { useWorkstreamActivityItems } from '../fork-workstreams/workstream-activity-item'
 import { useAvatarActivityItems } from '../avatar/avatar-activity-item'
 import { useBotsAvailable } from '../bots/use-bots-state'
 import { useNeedsYouActivityItems } from '../needs-you/needs-you-activity-item'
@@ -110,7 +109,6 @@ export function useRightSidebarActivityItems({
   )
 
   const sourceControlDirtyItemOverride = useSourceControlDirtyItemOverride()
-  const workstreamActivityItems = useWorkstreamActivityItems()
   const avatarActivityItems = useAvatarActivityItems()
   const needsYouActivityItems = useNeedsYouActivityItems()
   const botsAvailable = useBotsAvailable()
@@ -148,7 +146,6 @@ export function useRightSidebarActivityItems({
         shortcut: ''
       },
       getSessionInfoActivityItem(),
-      ...workstreamActivityItems,
       {
         id: 'workspaces',
         icon: Workflow,
@@ -204,8 +201,7 @@ export function useRightSidebarActivityItems({
       visiblePluginPanels,
       portsShortcut,
       sourceControlDirtyItemOverride,
-      sourceControlShortcut,
-      workstreamActivityItems
+      sourceControlShortcut
     ]
   )
 

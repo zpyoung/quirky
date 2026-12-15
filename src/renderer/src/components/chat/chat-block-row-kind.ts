@@ -39,9 +39,6 @@ export function chatBlockRowKind(block: ChatBlock): {
     case 'test-result':
     case 'visual':
     case 'agents':
-    case 'workstream-activity':
-    case 'workstream-decision-batch':
-    case 'workstream-settled-for-you':
     case 'avatar-day':
     case 'avatar-action':
     case 'avatar-settled':

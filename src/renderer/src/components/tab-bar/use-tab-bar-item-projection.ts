@@ -11,11 +11,8 @@ import {
 } from './tab-bar-item-model'
 import type { DropIndicator } from './drop-indicator'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/state-equality-core'
-import { useAppStore } from '@/store'
-import {
-  isWorkstreamSessionTab,
-  selectWorkstreamSessionIds
-} from '@/fork-workstreams/workstream-session-tabs'
+
+const EMPTY_AGENT_SESSION_TABS: readonly (Tab & { contentType: 'agent-session' })[] = []
 
 export type TabBarItemProjection = {
   orderedItems: TabBarItem[]
@@ -64,12 +61,7 @@ export function useTabBarItemProjection({
     () => new Map((browserTabs ?? []).map((tab) => [tab.id, tab])),
     [browserTabs]
   )
-  const workstreamSessionIds = useAppStore(selectWorkstreamSessionIds)
-  const visibleAgentSessionTabs = useMemo(
-    () =>
-      (agentSessionTabs ?? []).filter((tab) => !isWorkstreamSessionTab(tab, workstreamSessionIds)),
-    [agentSessionTabs, workstreamSessionIds]
-  )
+  const visibleAgentSessionTabs = agentSessionTabs ?? EMPTY_AGENT_SESSION_TABS
   const agentSessionMap = useMemo(
     () => new Map(visibleAgentSessionTabs.map((tab) => [tab.id, tab])),
     [visibleAgentSessionTabs]

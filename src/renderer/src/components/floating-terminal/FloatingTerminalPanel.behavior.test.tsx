@@ -35,9 +35,6 @@ vi.mock('@dnd-kit/core', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, useDroppable: () => ({ setNodeRef: vi.fn() }) }
 })
-vi.mock('@/fork-workstreams/use-hidden-session-tab-guard', () => ({
-  useHiddenSessionTabGuard: vi.fn()
-}))
 vi.mock('@/components/editor/use-editor-group-file-drop-owner', () => ({
   useEditorGroupFileDropOwner: () => vi.fn()
 }))

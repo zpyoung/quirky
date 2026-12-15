@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { AvatarGateError } from './avatar-gate'
 import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.approval-fixture'
@@ -453,12 +453,8 @@ describe('avatar.check as a dry run', () => {
     untouched(harness, rows)
   })
 
-  it('computes the hold of an in-host verb without sending or removing anything', async () => {
-    const messageLiaison = vi.fn(async () => {})
-    const harness = createGateHarness(inboxTurn([]), { messageLiaison })
-    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.get', () => ({
-      workstream: { id: 'ws1', members: [] }
-    }))
+  it('computes the hold of an in-host verb without removing anything', async () => {
+    const harness = createGateHarness(inboxTurn([]))
     const narrowing = harness.stores.rules.add(
       {
         text: 'never merge',
@@ -471,12 +467,6 @@ describe('avatar.check as a dry run', () => {
     const rows = harness.stores.log.list({}).length
 
     expect(
-      await check(harness, {
-        verb: 'liaison_message',
-        args: { workstreamId: 'ws1', text: 'hi' }
-      })
-    ).toMatchObject({ outcome: 'would-hold', reasons: ['out-of-scope'] })
-    expect(
       await check(harness, { verb: 'avatar_rule_remove', args: { ruleId: narrowing.id } })
     ).toMatchObject({ outcome: 'would-refuse', code: 'avatar_verb_refused' })
     expect(
@@ -487,7 +477,6 @@ describe('avatar.check as a dry run', () => {
     expect(
       await check(harness, { verb: 'avatar_rule_remove', args: { ruleId: narrowing.id } })
     ).toMatchObject({ outcome: 'would-hold', reasons: ['rule-removal'] })
-    expect(messageLiaison).not.toHaveBeenCalled()
     expect(harness.stores.rules.get(narrowing.id)).not.toBeNull()
     untouched(harness, rows)
   })

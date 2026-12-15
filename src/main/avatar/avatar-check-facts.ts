@@ -19,15 +19,6 @@ const WORKTREE_SHOW = z.looseObject({
   })
 })
 
-const WORKSTREAM_GET = z.looseObject({
-  workstream: z.looseObject({
-    name: z.string(),
-    archivedAt: z.string().nullable(),
-    orchestrator: z.looseObject({ state: z.string() })
-  }),
-  liveWorkerCount: z.number()
-})
-
 const LOOP_GET = z.looseObject({
   name: z.string(),
   state: z.string(),
@@ -104,19 +95,6 @@ function worktreeFacts(result: unknown): AvatarCheckFacts | null {
     label,
     state,
     ...(worktree.workspaceStatus === undefined ? {} : { detail: worktree.workspaceStatus })
-  }
-}
-
-function workstreamFacts(result: unknown): AvatarCheckFacts | null {
-  const parsed = WORKSTREAM_GET.safeParse(result)
-  if (!parsed.success) {
-    return null
-  }
-  const { workstream, liveWorkerCount } = parsed.data
-  return {
-    label: workstream.name,
-    state: workstream.archivedAt ? 'closed' : workstream.orchestrator.state,
-    detail: `${liveWorkerCount} workers`
   }
 }
 
@@ -237,7 +215,6 @@ function rulesFacts(result: unknown): AvatarCheckFacts | null {
 
 const FACTS_BY_VERB: Record<string, (result: unknown) => AvatarCheckFacts | null> = {
   'worktree.show': worktreeFacts,
-  'workstream.get': workstreamFacts,
   'loops:get': loopFacts,
   'heimdall:detail': watcherFacts,
   'hostedReview.forBranch': reviewForBranchFacts,

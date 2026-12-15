@@ -28,8 +28,6 @@ const BOT_RPC_VERB_NAMES: ReadonlySet<string> = new Set([
   'worktree.list',
   'worktree.show',
   'git.status',
-  'workstream.list',
-  'workstream.get',
   'loops:list',
   'loops:get',
   'loops:iterations',

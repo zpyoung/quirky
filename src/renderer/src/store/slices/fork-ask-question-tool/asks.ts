@@ -304,7 +304,7 @@ export function selectHeadAsk(
 
 /**
  * The head ask of each chat session's pane. No surface docks an ask to a chat pane, so the global
- * stack shows these: a workstream orchestrator's approvals and its workers' escalations.
+ * stack shows these: an orchestrator's approvals and its workers' escalations.
  */
 export function selectChatPaneHeadAsks(
   state: Pick<AsksSlice, 'pendingAsksByPaneKey'>

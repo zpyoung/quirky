@@ -9,7 +9,6 @@ import type { Repo } from '../../../../../../shared/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   getLocalExecutionHostLabel,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host'
@@ -40,11 +39,6 @@ import {
 import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host-registry'
 import { buildSidebarHostOptions } from '../../sidebar-host-options'
 import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
-import {
-  isWorkstreamHomeProjectGroup,
-  selectDivertedWorkspaceKeys,
-  selectWorkstreamHomeGroupIds
-} from '@/fork-workstreams/workstream-selectors'
 
 type SectionRowsArgs = {
   agentSendTargetWorktreeId?: string | null
@@ -76,29 +70,8 @@ type SectionRowsArgs = {
 // tier wrapped around them.
 export function useSidebarSectionRows(args: SectionRowsArgs) {
   const { repos, worktrees, repoMap, defaultHostId } = args
-  const workstreamHomeGroupIds = useAppStore((s) => selectWorkstreamHomeGroupIds(s))
-  // workstream home folders live in the Workstreams section, never in the project list
-  const projectGroupsForRows = useMemo(
-    () =>
-      args.visibleProjectGroupsForRows.filter(
-        (group) => !isWorkstreamHomeProjectGroup(group, workstreamHomeGroupIds)
-      ),
-    [args.visibleProjectGroupsForRows, workstreamHomeGroupIds]
-  )
-  const folderWorkspacesForRows = useMemo(() => {
-    const hiddenGroupIds = new Set(
-      args.visibleProjectGroupsForRows
-        .filter((group) => isWorkstreamHomeProjectGroup(group, workstreamHomeGroupIds))
-        .map((group) => group.id)
-    )
-    return args.visibleFolderWorkspacesForRows.filter(
-      (folder) => !hiddenGroupIds.has(folder.projectGroupId)
-    )
-  }, [
-    args.visibleFolderWorkspacesForRows,
-    args.visibleProjectGroupsForRows,
-    workstreamHomeGroupIds
-  ])
+  const projectGroupsForRows = args.visibleProjectGroupsForRows
+  const folderWorkspacesForRows = args.visibleFolderWorkspacesForRows
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
@@ -108,9 +81,6 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const wslHostServerFilesMissing = useAppStore((s) => s.wslHostServerFiles === 'missing')
   const workspaceHostOrder = useAppStore((s) => s.workspaceHostOrder)
   const setWorkspaceHostOrder = useAppStore((s) => s.setWorkspaceHostOrder)
-  const divertedWorkspaceKeys = useAppStore((s) =>
-    selectDivertedWorkspaceKeys(s, LOCAL_EXECUTION_HOST_ID)
-  )
 
   // Why: manual header order is bound to state.repos; Recent/Smart derive order from the sorted worktree stream.
   const repoOrder = useMemo(
@@ -216,8 +186,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         hostLabelById,
         defaultHostId,
         pinnedDisplayPolicy: args.pinnedDisplayPolicy,
-        filterRepoIds: args.filterRepoIds,
-        divertedWorkspaceKeys
+        filterRepoIds: args.filterRepoIds
       }),
     [
       args.groupBy,
@@ -239,8 +208,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       pendingCreations,
       hostLabelById,
       args.pinnedDisplayPolicy,
-      args.filterRepoIds,
-      divertedWorkspaceKeys
+      args.filterRepoIds
     ]
   )
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({
