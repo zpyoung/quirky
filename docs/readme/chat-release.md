@@ -65,7 +65,7 @@ A new release runs as a trial first. The renderer confirms it once the Chat view
 - the active release no longer matches its stored hashes (`missing-files`),
 - the app quit mid-trial (`interrupted`).
 
-The main process handles crashes, hangs and interrupted trials without the renderer. After a failure the app falls back to the previous release, or to the bundled one, and reloads the window. The last failure and its reason appear on the Chat row in Settings → Plugins.
+The main process handles crashes, hangs and interrupted trials without the renderer. After a failure the app falls back to the previous release, or to the bundled one, and reloads the window. The Chat row in Settings → Plugins then says the failed version didn't start cleanly and offers to reload with the restored one, or says the version needs a newer Quirky when the app lacks a host module it needs. It doesn't show the raw failure reason.
 
 To recover by hand:
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type {
@@ -21,9 +21,15 @@ type ChatPluginSettingsRowProps = {
 
 function useChatReleaseStatus(api: ChatReleaseApi | null): {
   status: ChatReleaseStatus | null
+  statusError: string | null
   setStatus: (status: ChatReleaseStatus) => void
 } {
-  const [status, setStatus] = useState<ChatReleaseStatus | null>(null)
+  const [status, setStatusValue] = useState<ChatReleaseStatus | null>(null)
+  const [statusError, setStatusError] = useState<string | null>(null)
+  const setStatus = useCallback((next: ChatReleaseStatus) => {
+    setStatusValue(next)
+    setStatusError(null)
+  }, [])
   useEffect(() => {
     if (!api) {
       return
@@ -38,7 +44,11 @@ function useChatReleaseStatus(api: ChatReleaseApi | null): {
           setStatus(initial)
         }
       })
-      .catch(() => {})
+      .catch((cause: unknown) => {
+        if (!cancelled && !pushed) {
+          setStatusError(failureReason(cause))
+        }
+      })
     const unsubscribe = api.onChanged((next) => {
       pushed = true
       setStatus(next)
@@ -47,8 +57,8 @@ function useChatReleaseStatus(api: ChatReleaseApi | null): {
       cancelled = true
       unsubscribe()
     }
-  }, [api])
-  return { status, setStatus }
+  }, [api, setStatus])
+  return { status, statusError, setStatus }
 }
 
 function failureReason(cause: unknown): string {
@@ -61,7 +71,7 @@ export function ChatPluginSettingsRow({
   updateSettings
 }: ChatPluginSettingsRowProps): React.JSX.Element {
   const [api] = useState(readChatReleaseApi)
-  const { status, setStatus } = useChatReleaseStatus(api)
+  const { status, statusError, setStatus } = useChatReleaseStatus(api)
   const rendered = useChatViewSelection('tab')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -96,7 +106,8 @@ export function ChatPluginSettingsRow({
         : rollbackTarget.version
 
   const run = async (
-    action: (release: ChatReleaseApi) => Promise<ChatReleaseStatus>
+    action: (release: ChatReleaseApi) => Promise<ChatReleaseStatus>,
+    { reportsUpToDate = false }: { reportsUpToDate?: boolean } = {}
   ): Promise<void> => {
     if (!api) {
       return
@@ -108,7 +119,7 @@ export function ChatPluginSettingsRow({
       const next = await action(api)
       if (mountedRef.current) {
         setStatus(next)
-        setUpToDate(!next.candidate && !next.updateError)
+        setUpToDate(reportsUpToDate && !next.candidate && !next.updateError)
       }
     } catch (cause) {
       if (mountedRef.current) {
@@ -122,7 +133,7 @@ export function ChatPluginSettingsRow({
   }
 
   const checking = busy || Boolean(status?.checking)
-  const updateError = actionError ?? status?.updateError ?? null
+  const updateError = actionError ?? status?.updateError ?? statusError
   const showCheck = status?.updateSource === 'configured' && !candidate && !verifying
 
   return (
@@ -204,7 +215,9 @@ export function ChatPluginSettingsRow({
               variant="outline"
               size="sm"
               disabled={checking}
-              onClick={() => void run((release) => release.checkForUpdate())}
+              onClick={() =>
+                void run((release) => release.checkForUpdate(), { reportsUpToDate: true })
+              }
             >
               {checking ? <Loader2 className="animate-spin" /> : null}
               {translate('components.chatPlugin.plugins.checkForUpdates', 'Check for updates')}
