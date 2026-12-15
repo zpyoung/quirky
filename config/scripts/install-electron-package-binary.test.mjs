@@ -197,6 +197,28 @@ describe('install-electron-package-binary', () => {
     }
   })
 
+  it.each(['x64', 'universal'])(
+    'rejects the macOS %s target before downloading Electron',
+    (arch) => {
+      const projectDir = mkTempProject()
+      try {
+        writeFakeElectronPackage(projectDir)
+        writeFakeElectronGet(projectDir)
+
+        const result = runInstallScript(projectDir, {
+          ELECTRON_INSTALL_PLATFORM: 'darwin',
+          ELECTRON_INSTALL_ARCH: arch
+        })
+
+        expect(result.status).toBe(1)
+        expect(result.stderr).toContain(`Unsupported macOS target architecture: ${arch}`)
+        expect(existsSync(join(projectDir, 'electron-get.log'))).toBe(false)
+      } finally {
+        rmSync(projectDir, { recursive: true, force: true })
+      }
+    }
+  )
+
   it('does not trigger Electron 42 lazy require downloads while checking install state', () => {
     const projectDir = mkTempProject()
 

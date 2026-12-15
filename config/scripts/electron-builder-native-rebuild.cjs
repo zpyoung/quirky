@@ -1,5 +1,6 @@
 const { execFileSync } = require('node:child_process')
 const { resolve } = require('node:path')
+const { assertAppleSiliconHost, assertAppleSiliconTarget } = require('./macos-arm64.cjs')
 
 const projectDir = resolve(__dirname, '../..')
 
@@ -25,6 +26,10 @@ function buildNativeRebuildArgs(
 ) {
   const platform = readPlatformName(context?.platform)
   const arch = readArchName(context?.arch)
+  if (platform === 'darwin') {
+    assertAppleSiliconTarget(arch)
+    assertAppleSiliconHost(hostPlatform, hostArch)
+  }
   const canReusePreparedRuntime =
     environment.QUIRKY_REUSE_PREPARED_NATIVE_RUNTIME === '1' &&
     platform === hostPlatform &&

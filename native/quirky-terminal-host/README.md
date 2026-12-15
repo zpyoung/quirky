@@ -1,6 +1,6 @@
 # `quirky-terminal-host`
 
-Thin native Rust PTY host for Quirky (macOS only). It owns live PTY handles, child process I/O, and process-tree inspection, and nothing else. Session identity, VT emulation, scrollback/snapshots, shell launch planning, and the daemon client protocol stay in the TypeScript daemon.
+Thin native Rust PTY host for Quirky on Apple silicon Macs. It owns live PTY handles, child process I/O, and process-tree inspection, and nothing else. Session identity, VT emulation, scrollback/snapshots, shell launch planning, and the daemon client protocol stay in the TypeScript daemon.
 
 ## Transport modes
 
@@ -35,7 +35,7 @@ The TypeScript integration is ported separately. It reads `QUIRKY_USE_RUST_PTY_H
 
 Binary locations:
 
-- Build output: `native/quirky-terminal-host/.build/darwin-<arch>/quirky-terminal-host`
+- Build output: `native/quirky-terminal-host/.build/darwin-arm64/quirky-terminal-host`
 - Packaged app: `Quirky.app/Contents/Resources/bin/quirky-terminal-host`
 - Inside the helper: `Quirky.app/Contents/Helpers/Quirky Agents.app/Contents/Resources/daemon/bin/quirky-terminal-host`
 

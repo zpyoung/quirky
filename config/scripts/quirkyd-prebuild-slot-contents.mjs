@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { DARWIN_SERVER_TARGET, isNodeRuntimeTarget } from '../../src/shared/node-runtime-pin.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -223,20 +224,32 @@ export function mergeManifest(existing, next) {
     version: next.version,
     napi: next.napi,
     nodeHeaders: next.nodeHeaders,
-    slots: Object.fromEntries(Object.entries(slots).sort(([a], [b]) => a.localeCompare(b)))
+    slots: Object.fromEntries(
+      Object.entries(slots)
+        .filter(([slot]) => isNodeRuntimeTarget(slot))
+        .sort(([a], [b]) => a.localeCompare(b))
+    )
   }
 }
 
-/** Problems with the named slots: absent, or a listed file missing or not matching its hash. */
+/** Checks that the named slots are supported, present and match their manifests. */
 export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
   if (manifest?.schemaVersion !== MANIFEST_SCHEMA_VERSION) {
     return [`manifest.json is missing or not schema ${MANIFEST_SCHEMA_VERSION}`]
   }
   const problems = []
   for (const slot of requiredSlots) {
+    if (!isNodeRuntimeTarget(slot)) {
+      problems.push(`${slot}: unsupported slot`)
+      continue
+    }
     const entry = manifest.slots?.[slot]
     if (!entry) {
       problems.push(`${slot}: not built`)
+      continue
+    }
+    if (slot === DARWIN_SERVER_TARGET && (entry.platform !== 'darwin' || entry.arch !== 'arm64')) {
+      problems.push(`${slot}: built for ${entry.platform}-${entry.arch}, expected ${slot}`)
       continue
     }
     if (isCompatSlot(slot)) {

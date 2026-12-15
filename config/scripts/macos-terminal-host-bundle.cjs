@@ -15,6 +15,7 @@ const {
 const { builtinModules } = require('node:module')
 const { basename, dirname, join, relative, resolve, sep } = require('node:path')
 const { pathToFileURL } = require('node:url')
+const { assertAppleSiliconHost, macArm64BinaryProblem } = require('./macos-arm64.cjs')
 const {
   assertMacExecutableUuid,
   giveMacExecutableUniqueUuid
@@ -47,7 +48,6 @@ const PACKAGES_NOT_COPIED = new Set(['node-pty'])
 const LOAD_CALL = /\b(?:require|import)\(/g
 // The whole argument must be one plain string literal; anything else is a computed name.
 const LITERAL_ARGUMENT = /^\s*([`'"])([^`'"$]+)\1\s*\)/
-const LIPO_ARCH_TO_NODE_ARCH = { x86_64: 'x64', arm64: 'arm64' }
 
 const macTerminalHostId = (appId) => `${appId}${idSuffix}`
 
@@ -273,15 +273,7 @@ function parseBuildVersionMinos(otoolOutput) {
   return null
 }
 
-function lipoArchsToNodeArchs(lipoOutput) {
-  return lipoOutput
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((arch) => LIPO_ARCH_TO_NODE_ARCH[arch] ?? arch)
-}
-
-/** Copies the pinned Node, the daemon JS with its packages, and this slice's node-pty. */
+/** Copies the pinned Node, daemon JS and native PTY dependencies into the helper. */
 function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
   const resourcesDir = join(appPath, 'Contents', 'Resources')
   const daemonOut = join(resourcesDir, 'app.asar.unpacked', 'out')
@@ -328,11 +320,11 @@ async function loadNodeRuntimePin() {
   return import(pathToFileURL(resolve(__dirname, '../../src/shared/node-runtime-pin.ts')).href)
 }
 
-async function pinnedDarwinNode(arch) {
+async function pinnedDarwinNode() {
   const { ensurePinnedNodeExecutable } = await import(
     pathToFileURL(resolve(__dirname, 'pinned-node-downloads.mjs')).href
   )
-  return ensurePinnedNodeExecutable({ target: `darwin-${arch}` })
+  return ensurePinnedNodeExecutable({ target: 'darwin-arm64' })
 }
 
 /**
@@ -341,16 +333,16 @@ async function pinnedDarwinNode(arch) {
  */
 async function buildMacTerminalHost({
   appPath,
-  arch,
   iconPath,
   entitlementsPath,
   usageDescriptions,
   signCode
 }) {
+  assertAppleSiliconHost()
   const { NODE_RUNTIME_DARWIN_MINIMUM_OS } = await loadNodeRuntimePin()
   const paths = assembleMacTerminalHost({
     appPath,
-    nodeExecutable: await pinnedDarwinNode(arch),
+    nodeExecutable: await pinnedDarwinNode(),
     iconPath,
     info: buildMacTerminalHostInfo({
       appInfo: readPlist(join(appPath, 'Contents', 'Info.plist')),
@@ -416,7 +408,8 @@ function assertMacTerminalHostSignature(appPath, appId, expectedTeamId) {
 }
 
 /** Fails packaging on any layout, plist, OS floor, architecture or signature drift. */
-async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expectedTeamId }) {
+async function verifyMacTerminalHost({ appPath, usageDescriptions, expectedTeamId }) {
+  assertAppleSiliconHost()
   const { NODE_RUNTIME_DARWIN_MINIMUM_OS: minimumOs } = await loadNodeRuntimePin()
   const paths = macTerminalHostPaths(appPath)
   const problems = []
@@ -471,9 +464,9 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
     paths.spawnHelper,
     paths.terminalHostBin
   ]) {
-    const archs = lipoArchsToNodeArchs(spawnChecked('/usr/bin/lipo', ['-archs', binary]).stdout)
-    if (archs.length !== 1 || archs[0] !== arch) {
-      problems.push(`${binary} has architectures ${archs.join(',')}, expected ${arch}`)
+    const problem = macArm64BinaryProblem(binary)
+    if (problem) {
+      problems.push(problem)
     }
   }
   // After the boot check, so a write into the bundle while it ran fails the build.
@@ -483,7 +476,7 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
   if (problems.length > 0) {
     throw new Error(`[macos-terminal-host] ${problems.join('; ')}`)
   }
-  console.log(`[macos-terminal-host] OK — ${paths.bundle} (${arch}, macOS ${minimumOs}+)`)
+  console.log(`[macos-terminal-host] OK — ${paths.bundle} (arm64, macOS ${minimumOs}+)`)
 }
 
 module.exports = {
@@ -496,7 +489,6 @@ module.exports = {
   daemonBareRequires,
   findMacTerminalHostInfoProblems,
   findUnresolvedDaemonRequires,
-  lipoArchsToNodeArchs,
   macTerminalHostPaths,
   macTerminalHostSignIgnore,
   parseBuildVersionMinos,

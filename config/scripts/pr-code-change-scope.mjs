@@ -73,6 +73,7 @@ const RUST_NATIVE_PREFIXES = [
   '.github/workflows/rust-native.yml',
   'config/scripts/rust-clippy.mjs',
   'config/scripts/rust-binary-build.mjs',
+  'config/scripts/macos-arm64.cjs',
   'config/scripts/build-rust-helpers-macos.mjs',
   'config/scripts/build-quirky-sidecar.mjs',
   'config/scripts/build-quirky-terminal-host.mjs'

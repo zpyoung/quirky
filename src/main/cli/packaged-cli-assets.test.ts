@@ -13,7 +13,7 @@ import { stagePackagedProcessHost } from '../../../config/scripts/packaged-proce
 
 const require = createRequire(import.meta.url)
 const execFileAsync = promisify(execFile)
-const itRunsDarwinShell = it.skipIf(process.platform !== 'darwin')
+const itRunsDarwinShell = it.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')
 const unixTerminationSignals = ['SIGINT', 'SIGTERM'] as const
 const builderConfig = require('../../../config/electron-builder.config.cjs') as {
   files?: string[]

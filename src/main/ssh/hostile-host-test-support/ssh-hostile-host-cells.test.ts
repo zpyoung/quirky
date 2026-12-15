@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  canRunHostileHostCell,
   forbiddenToolActions,
   forbiddenToolsFor,
   forbiddenToolShimScript,
@@ -14,6 +13,7 @@ import { hostileHostDockerfile } from './ssh-hostile-host-test-fixture'
 
 const LINUX = { platform: 'linux', arch: 'x64' } as const
 const MAC_ARM = { platform: 'darwin', arch: 'arm64' } as const
+const MAC_INTEL = { platform: 'darwin', arch: 'x64' } as const
 const DOCKER_CELLS = HOSTILE_HOST_CELLS.filter(
   (candidate): candidate is DockerHostileHostCell => !isLocalSshdCell(candidate)
 )
@@ -35,21 +35,6 @@ function cell(id: string): HostileHostCell {
 }
 
 describe('hostile-host cells', () => {
-  it('states a managed quirkyd expectation for every host the matrix runs', () => {
-    expect(HOSTILE_HOST_CELLS.map((c) => [c.id, c.managed.runtime, c.managed.outcome])).toEqual([
-      ['debian10-glibc228', 'linux-x64-glibc', 'activated'],
-      ['almalinux8-glibc228', 'linux-x64-glibc', 'activated'],
-      ['alpine-musl', 'linux-x64-musl', 'activated'],
-      ['alpine-musl-no-libstdcxx', 'linux-x64-musl', 'unavailable'],
-      ['ubuntu2204-noexec-home', 'linux-x64-glibc', 'unavailable'],
-      ['centos7-glibc217', 'linux-x64-glibc217', 'activated'],
-      ['debian10-no-egress', 'linux-x64-glibc', 'activated'],
-      ['almalinux8-desktop-no-egress', 'linux-x64-glibc', 'activated'],
-      ['macos-arm64-local-sshd', 'darwin-arm64', 'activated'],
-      ['macos-x64-local-sshd', 'darwin-x64', 'activated']
-    ])
-  })
-
   it('pins every base image by digest and installs no compiler or host Node', () => {
     for (const { dockerfile } of DOCKER_CELLS) {
       for (const from of dockerfile.filter((line) => line.startsWith('FROM '))) {
@@ -90,13 +75,10 @@ describe('hostile-host cells', () => {
     expect(() =>
       selectHostileHostCells('alpine-musl,macos-arm64-local-sshd', HOSTILE_HOST_CELLS, LINUX)
     ).toThrow('cannot run on linux-x64: macos-arm64-local-sshd')
+    expect(selectHostileHostCells(undefined, HOSTILE_HOST_CELLS, MAC_INTEL)).toEqual([])
     expect(() =>
-      selectHostileHostCells('macos-x64-local-sshd', HOSTILE_HOST_CELLS, MAC_ARM)
-    ).toThrow('cannot run on darwin-arm64: macos-x64-local-sshd')
-    expect(canRunHostileHostCell(cell('macos-x64-local-sshd'), MAC_ARM)).toBe(false)
-    expect(
-      canRunHostileHostCell(cell('macos-x64-local-sshd'), { platform: 'darwin', arch: 'x64' })
-    ).toBe(true)
+      selectHostileHostCells('macos-arm64-local-sshd', HOSTILE_HOST_CELLS, MAC_INTEL)
+    ).toThrow('cannot run on darwin-x64: macos-arm64-local-sshd')
   })
 
   it('forbids xattr only on the macOS runners', () => {

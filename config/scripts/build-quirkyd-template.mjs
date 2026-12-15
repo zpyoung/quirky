@@ -11,6 +11,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import {
   QUIRKYD_NODE_PTY_DIR,
   QUIRKYD_NODE_RUNTIME_MARKER_FILENAME,
@@ -112,15 +113,17 @@ function stageTarget(target, packageDir) {
  * (the SSH hostile-host matrix). A shipped template always carries every target.
  */
 export function requestedTemplateTargets(argv = process.argv) {
-  const index = argv.indexOf('--targets')
-  if (index === -1) {
+  const { values } = parseArgs({
+    args: argv.slice(2),
+    options: { targets: { type: 'string' }, 'dark-test-template': { type: 'boolean' } }
+  })
+  if (values.targets === undefined) {
     return QUIRKYD_TEMPLATE_TARGETS
   }
-  const targets = (argv[index + 1] ?? '').split(',').filter(Boolean)
-  const unknown = targets.filter((target) => !QUIRKYD_TEMPLATE_TARGETS.includes(target))
-  if (targets.length === 0 || unknown.length > 0) {
+  const targets = values.targets.split(',')
+  if (targets.some((target) => !QUIRKYD_TEMPLATE_TARGETS.includes(target))) {
     throw new Error(
-      `--targets needs a comma-separated subset of ${QUIRKYD_TEMPLATE_TARGETS.join(',')}; got ${argv[index + 1] ?? 'nothing'}`
+      `--targets needs a comma-separated subset of ${QUIRKYD_TEMPLATE_TARGETS.join(',')}; got ${values.targets}`
     )
   }
   return [...new Set(targets)]

@@ -8,6 +8,7 @@ import { quirkydMigrationConflictGuidance } from './quirkyd-migration-conflict-g
 import { boundedDetail, setupFailure, type SetupFailure } from './ssh-host-server-setup-failure'
 import { isSshSessionStartFailure } from './ssh-session-start-failure'
 import { classifyQuirkydHostUnavailable } from '../quirkyd/quirkyd-host-unavailable'
+import { SshMacArchitectureUnsupportedError } from './ssh-remote-platform'
 
 export function setupFailed(
   target: SshTarget,
@@ -15,9 +16,12 @@ export function setupFailed(
   error: unknown,
   empty: boolean
 ): Promise<HostServerOnConnectResult> {
-  console.warn('[ssh] Managed Quirky server setup failed; using the relay this session:', error)
+  console.warn('[ssh] Managed Quirky server setup failed:', error)
   if (isSshSessionStartFailure(error)) {
     return sshSessionStartFailed(target, deps, empty, error)
+  }
+  if (error instanceof SshMacArchitectureUnsupportedError) {
+    return unfinished(target, deps, null, empty, 'refused', setupFailure(error))
   }
   const unavailable = classifyQuirkydHostUnavailable(error)
   const conflict = empty ? null : quirkydMigrationConflictGuidance(error)

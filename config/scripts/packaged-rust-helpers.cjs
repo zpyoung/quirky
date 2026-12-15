@@ -1,30 +1,11 @@
 const { spawnSync } = require('node:child_process')
-const { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } = require('node:fs')
+const { chmodSync, copyFileSync, mkdirSync, rmSync } = require('node:fs')
 const { join, resolve } = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { macCommandPrefixForArch } = require('./verify-packaged-daemon-entry.cjs')
 
-/** Where a Rust helper ships inside `Quirky.app/Contents/Resources`. */
-function packagedRustHelperPath(resourcesDir, crateName) {
-  return join(resourcesDir, 'bin', crateName)
-}
-
-/**
- * Runs `<binary> --version` (signed, so hardened runtime is exercised) and checks the banner.
- * A slice this host cannot run is skipped unless `required`.
- */
-function verifyPackagedRustHelperRuns(binaryPath, crateName, { arch, required, run = spawnSync }) {
-  const prefix = macCommandPrefixForArch(arch, run)
-  if (!prefix) {
-    const message = `${crateName} smoke check on ${arch} cannot run on this ${process.arch} host`
-    if (required) {
-      throw new Error(`[packaged-rust-helpers] ${message}`)
-    }
-    console.log(`[packaged-rust-helpers] skipped ${message}`)
-    return
-  }
-  const [command, ...args] = [...prefix, binaryPath, '--version']
-  const result = run(command, args, { encoding: 'utf8', timeout: 30_000 })
+/** Runs the signed binary so the check exercises hardened runtime. */
+function verifyPackagedRustHelperRuns(binaryPath, crateName) {
+  const result = spawnSync(binaryPath, ['--version'], { encoding: 'utf8', timeout: 30_000 })
   if (result.error) {
     throw new Error(
       `[packaged-rust-helpers] could not launch ${binaryPath}: ${result.error.message}`
@@ -37,38 +18,31 @@ function verifyPackagedRustHelperRuns(binaryPath, crateName, { arch, required, r
       `[packaged-rust-helpers] ${binaryPath} --version exited ${result.status ?? 'null'} with ${JSON.stringify(stdout)}${stderr ? `: ${stderr}` : ''}`
     )
   }
-  console.log(`[packaged-rust-helpers] OK — darwin/${arch} ${stdout}`)
+  console.log(`[packaged-rust-helpers] OK — darwin/arm64 ${stdout}`)
 }
 
 /**
- * Builds the Rust helpers for `arch`, copies them into `Resources/bin`, signs and smoke-tests them.
- * Throws when a required helper is missing; an optional one that fails to build is left out.
+ * Builds, signs and smoke-tests the Rust helpers in `Resources/bin`.
+ * Throws when a required helper fails to build; an optional one is left out.
  */
-async function packageMacRustHelpers(resourcesDir, { arch, required, signBinary }) {
+async function packageMacRustHelpers(resourcesDir, { signBinary }) {
   const { RUST_HELPERS, buildRustHelper } = await import(
     pathToFileURL(resolve(__dirname, 'build-rust-helpers-macos.mjs')).href
   )
+  const binDir = join(resourcesDir, 'bin')
   for (const helper of Object.values(RUST_HELPERS)) {
-    const destination = packagedRustHelperPath(resourcesDir, helper.crateName)
+    const built = buildRustHelper(helper)
+    const destination = join(binDir, helper.crateName)
     rmSync(destination, { force: true })
-    const built = buildRustHelper(helper, arch)
     if (!built) {
       continue
     }
-    mkdirSync(join(resourcesDir, 'bin'), { recursive: true })
+    mkdirSync(binDir, { recursive: true })
     copyFileSync(built, destination)
     chmodSync(destination, 0o755)
     await signBinary(destination, helper.crateName)
-    verifyPackagedRustHelperRuns(destination, helper.crateName, { arch, required })
-  }
-  const terminalHost = packagedRustHelperPath(resourcesDir, RUST_HELPERS.terminalHost.crateName)
-  if (!existsSync(terminalHost)) {
-    throw new Error(`Missing required packaged binary: ${terminalHost}`)
+    verifyPackagedRustHelperRuns(destination, helper.crateName)
   }
 }
 
-module.exports = {
-  packageMacRustHelpers,
-  packagedRustHelperPath,
-  verifyPackagedRustHelperRuns
-}
+module.exports = { packageMacRustHelpers }

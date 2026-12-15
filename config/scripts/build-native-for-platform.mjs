@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 
 import { spawn } from 'node:child_process'
+import { assertAppleSiliconHost } from './macos-arm64.cjs'
 import { resolvePnpmCliInvocation } from './pnpm-cli-invocation.mjs'
 
 if (process.platform !== 'darwin') {
-  console.log(`[native-build] no macOS native computer build required on ${process.platform}`)
+  console.log(`[native-build] no macOS native helper build required on ${process.platform}`)
   process.exit(0)
 }
+assertAppleSiliconHost()
 
 // Each compiler tree needs its own group so cancellation reaches Swift descendants.
 const children = new Map()

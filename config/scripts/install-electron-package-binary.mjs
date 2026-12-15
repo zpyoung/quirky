@@ -17,6 +17,12 @@ import { platform as osPlatform, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getElectronPlatformPath } from './electron-platform-path.mjs'
 import { getZipExtractorCommand } from './zip-extractor-command.mjs'
+import {
+  assertAppleSiliconHost,
+  assertAppleSiliconTarget,
+  assertMacArm64Binary,
+  macArm64BinaryProblem
+} from './macos-arm64.cjs'
 import { isSharedPackageDir } from './native-build-entry.cjs'
 import {
   shareElectronDistFromCache,
@@ -33,6 +39,7 @@ const { version: electronVersion } = electronRequire('./package.json')
 const targetPlatform = getElectronTargetPlatform()
 const targetArch = getElectronTargetArch()
 const platformPath = getElectronPlatformPath(targetPlatform)
+const isMacTarget = targetPlatform === 'darwin' || targetPlatform === 'mas'
 const transientDownloadErrorCodes = new Set([
   'EAI_AGAIN',
   'ECONNREFUSED',
@@ -65,6 +72,10 @@ try {
 }
 
 async function main() {
+  if (isMacTarget) {
+    assertAppleSiliconTarget(targetArch)
+    assertAppleSiliconHost()
+  }
   repairElectronPathFile()
   const sharedEntry = resolveSharedElectronDistEntry({
     repoRoot: projectDir,
@@ -134,7 +145,11 @@ function electronDistMatchesPackage(electronExecutable) {
     const installedVersion = readFileSync(resolve(electronPackageDir, 'dist', 'version'), 'utf8')
       .trim()
       .replace(/^v/, '')
-    return installedVersion === electronVersion && existsSync(electronExecutable)
+    return (
+      installedVersion === electronVersion &&
+      existsSync(electronExecutable) &&
+      (!isMacTarget || macArm64BinaryProblem(electronExecutable) === null)
+    )
   } catch {
     return false
   }
@@ -147,11 +162,6 @@ function getElectronExecutablePath() {
 }
 
 function repairElectronPathFile() {
-  const electronExecutable = resolve(electronPackageDir, 'dist', platformPath)
-  if (!electronDistMatchesPackage(electronExecutable)) {
-    return
-  }
-
   const pathFile = resolve(electronPackageDir, 'path.txt')
   let currentPath = ''
   try {
@@ -160,7 +170,10 @@ function repairElectronPathFile() {
     // Missing path.txt is the common CI failure this script repairs.
   }
 
-  if (currentPath !== platformPath) {
+  if (
+    currentPath !== platformPath &&
+    electronDistMatchesPackage(resolve(electronPackageDir, 'dist', platformPath))
+  ) {
     writeFileSync(pathFile, platformPath)
     console.log(`[electron-package] Repaired Electron path.txt -> ${platformPath}`)
   }
@@ -203,6 +216,9 @@ async function installElectronPackageBinary(sharedEntry) {
       console.error(`  extractEntries=${safeReaddir(extractDir).join(', ')}`)
       process.exit(1)
     }
+    if (isMacTarget) {
+      assertMacArm64Binary(extractedExecutable)
+    }
 
     // Why: a worktree sharing this slot may have installed it during the download; never swap out a dist it runs.
     if (isSharedPackageDir(electronPackageDir, projectDir) && electronPackageIsUsable()) {
@@ -236,6 +252,9 @@ function adoptSharedElectronDist(sharedEntry, electronDistDir) {
     ) {
       return false
     }
+    if (isMacTarget) {
+      assertMacArm64Binary(join(stagePath, platformPath))
+    }
     moveExtractedElectronDist(stagePath, electronDistDir)
     recordAdoptedSharedElectronDist(sharedEntry, writeFileSync)
     console.log(
@@ -254,7 +273,12 @@ function adoptSharedElectronDist(sharedEntry, electronDistDir) {
 /** An already-installed dist joins the cache: clone from it if it exists, seed it otherwise. */
 function shareExistingElectronDist(sharedEntry) {
   const electronDistDir = resolve(electronPackageDir, 'dist')
-  if (!adoptSharedElectronDist(sharedEntry, electronDistDir)) {
+  if (
+    !adoptSharedElectronDist(sharedEntry, electronDistDir) &&
+    (!isMacTarget ||
+      !process.env.ELECTRON_OVERRIDE_DIST_PATH ||
+      electronDistMatchesPackage(join(electronDistDir, platformPath)))
+  ) {
     publishElectronDistForSiblingWorktrees(sharedEntry, electronDistDir)
   }
 }

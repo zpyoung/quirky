@@ -23,7 +23,12 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { z } from 'zod'
 import { usesNodePtySpawnHelper } from '../../shared/node-pty-spawn-helper'
-import { COMPAT_SERVER_TARGET_BASES, COMPAT_SERVER_TARGETS } from '../../shared/node-runtime-pin'
+import {
+  COMPAT_SERVER_TARGET_BASES,
+  COMPAT_SERVER_TARGETS,
+  DARWIN_SERVER_RUNTIME_REQUIREMENT,
+  DARWIN_SERVER_TARGET
+} from '../../shared/node-runtime-pin'
 import {
   compareDottedVersions,
   hostNodeApiVersion,
@@ -180,6 +185,14 @@ export function installPrebuiltSlot(options: {
   hostNapi?: number | null
 }): PrebuiltSlotOutcome {
   const hostSlot = nativeSlotName(options.abi)
+  if (options.abi.platform === 'darwin' && hostSlot !== DARWIN_SERVER_TARGET) {
+    return {
+      installed: false,
+      slot: hostSlot,
+      why: 'arch-mismatch',
+      detail: DARWIN_SERVER_RUNTIME_REQUIREMENT
+    }
+  }
   const prebuildsDir = options.prebuildsDir ?? resolveQuirkydPrebuildsDir()
   if (!prebuildsDir || !existsSync(prebuildsDir)) {
     return { installed: false, slot: hostSlot, why: 'no-prebuilds-dir' }

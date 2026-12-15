@@ -106,7 +106,7 @@ export const VERIFY_CHECKS = [
   {
     name: 'node runtime pin',
     args: ['config/scripts/check-node-runtime-pin.mjs'],
-    inputs: ['src/shared/node-runtime/node-runtime-pin', 'config/scripts/node-dist-archive-name']
+    inputs: ['src/shared/node-runtime-pin.ts', 'config/scripts/node-dist-archive-name']
   },
   {
     name: 'mobile shared dependency versions',

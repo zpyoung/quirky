@@ -134,10 +134,10 @@ describe('glibc floors per slot', () => {
 
 describe('slotSourceFiles', () => {
   it('ships pty.node everywhere POSIX and spawn-helper only on macOS', () => {
-    const names = (platform) =>
-      slotSourceFiles({ platform, arch: 'x64', buildDir: '/b', nodePtyDir: '/p' }).map(([f]) => f)
-    expect(names('linux')).toEqual(['pty.node'])
-    expect(names('darwin')).toEqual(['pty.node', 'spawn-helper'])
+    const names = (platform, arch) =>
+      slotSourceFiles({ platform, arch, buildDir: '/b', nodePtyDir: '/p' }).map(([f]) => f)
+    expect(names('linux', 'x64')).toEqual(['pty.node'])
+    expect(names('darwin', 'arm64')).toEqual(['pty.node', 'spawn-helper'])
   })
 
   it('ships conpty.node with the vendored ConPTY runtime and console-list module on Windows', () => {
@@ -216,6 +216,17 @@ describe('mergeManifest', () => {
     )
   })
 
+  it('does not carry a historical Intel slot forward when rebuilding a native slot', () => {
+    const current = mergeManifest(null, next('linux-x64-glibc'))
+    current.slots['darwin-x64'] = { ...entry(), arch: 'x64' }
+
+    const rebuilt = mergeManifest(current, next('darwin-arm64'))
+
+    expect(rebuilt.slots).toHaveProperty('darwin-arm64')
+    expect(rebuilt.slots).toHaveProperty('linux-x64-glibc')
+    expect(rebuilt.slots).not.toHaveProperty('darwin-x64')
+  })
+
   it('drops a schema 1 manifest rather than mixing its ABI-gated slots in', () => {
     const merged = mergeManifest({ nodeAbi: '127', slots: ['linux-x64-glibc'] }, next('win32-x64'))
     expect(Object.keys(merged.slots)).toEqual(['win32-x64'])
@@ -243,6 +254,23 @@ describe('findSlotProblems', () => {
     ])
     expect(findSlotProblems(null, dir, ['darwin-arm64'])).toEqual([
       'manifest.json is missing or not schema 2'
+    ])
+  })
+
+  it('refuses an Intel build relabeled as a supported Mac slot', () => {
+    const dir = temp()
+    const slot = 'darwin-arm64'
+    const sourceDir = join(dir, slot)
+    mkdirSync(sourceDir)
+    writeFileSync(join(sourceDir, 'pty.node'), 'intel')
+    const manifest = mergeManifest(
+      null,
+      next(slot, {
+        entry: { ...entry({ 'pty.node': sha256Of(join(sourceDir, 'pty.node')) }), arch: 'x64' }
+      })
+    )
+    expect(findSlotProblems(manifest, dir, [slot])).toEqual([
+      'darwin-arm64: built for darwin-x64, expected darwin-arm64'
     ])
   })
 

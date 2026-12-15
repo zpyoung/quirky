@@ -62,6 +62,7 @@ import { getRemoteHostPlatform } from './ssh-remote-platform'
 import { isReadinessRead } from '../managed-server/activation/quirkyd-activation-host-test-harness'
 import { isSnapshotCaptureCommand } from './quirkyd-snapshot-capture-command'
 import { NODE_RUNTIME_PIN } from '../../shared/node-runtime-pin'
+import { QUIRKYD_SERVER_TARGET_FILENAME } from '../../shared/quirkyd-artifacts'
 import { serializeQuirkydActivationTransaction } from '../managed-server/activation/quirkyd-activation-transaction'
 import { createQuirkydActivationTransaction } from '../managed-server/activation/quirkyd-activation-transaction-transitions'
 
@@ -393,9 +394,29 @@ describe('deployQuirkyd', () => {
     expect(vi.mocked(uploadRelayDirectory).mock.calls[0][2]).toContain(`quirkyd-${NEW_VERSION}`)
   })
 
+  it('rejects an old Intel bundle before provisioning any runtime', async () => {
+    const localQuirkydDir = mkdtempSync(join(tmpdir(), 'quirky-retired-bundle-'))
+    try {
+      writeFileSync(join(localQuirkydDir, QUIRKYD_SERVER_TARGET_FILENAME), 'darwin-x64\n')
+      await expect(
+        deployQuirkyd(
+          options({
+            host: getRemoteHostPlatform('darwin-arm64'),
+            localQuirkydDir,
+            target: undefined
+          })
+        )
+      ).rejects.toThrow('The quirkyd bundle names no known server target')
+      expect(ensureRemoteQuirkydNodeRuntime).not.toHaveBeenCalled()
+      expect(mockExec).not.toHaveBeenCalled()
+    } finally {
+      rmSync(localQuirkydDir, { recursive: true, force: true })
+    }
+  })
+
   it.each([
     ['linux-arm64', 'linux-arm64-glibc'],
-    ['darwin-x64', 'darwin-x64']
+    ['darwin-arm64', 'darwin-arm64']
   ] as const)(
     'marks the %s search binary executable before completing the install',
     async (platform, target) => {
@@ -414,7 +435,7 @@ describe('deployQuirkyd', () => {
       expect(mockExec.mock.calls[chmod]?.[1]).toContain(`/ripgrep/${platform}/rg'`)
       expect(mockExec.mock.calls[chmod]?.[1]).not.toContain('bun-runtime')
       expect(String(mockExec.mock.calls[chmod]?.[1]).includes('/spawn-helper')).toBe(
-        platform === 'darwin-x64'
+        platform === 'darwin-arm64'
       )
       expect(ensureRemoteQuirkydNodeRuntime).toHaveBeenCalledWith(
         expect.objectContaining({

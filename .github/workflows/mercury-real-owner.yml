@@ -1,76 +1,213 @@
 name: Mercury real owner
+
+# The unsigned gateways are CI fixtures. Quirky never installs them, and the model is loopback.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'src/main/mercury/**'
+      - 'src/main/mercury-learning/**'
+      - 'src/main/mercury-supervisor/**'
+      - 'src/main/mercury-tools/**'
+      - 'src/main/avatar/avatar-floor-hold.ts'
+      - 'src/main/bots/bot-assignment*.ts'
+      - 'src/main/bots/bot-runtime.ts'
+      - 'src/main/fork-workstreams/pipeline-store.ts'
+      - 'src/main/quirkyd/quirkyd-entry.ts'
+      - 'src/main/runtime/rpc/methods/fork-ask-question-tool/ask.ts'
+      - 'src/main/runtime/rpc/methods/mercury-owner-send-origin.ts'
+      - 'src/main/startup/main-process-quit.ts'
+      - 'src/shared/mercury-learning.ts'
+      - 'src/shared/mercury-migration.ts'
+      - 'src/shared/mercury-profiles.ts'
+      - 'src/shared/mercury-runtime.ts'
       - 'tests/tools/mercury-real-owner/**'
       - '.github/workflows/mercury-real-owner.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
   actions: read
+
 concurrency:
   group: mercury-real-owner-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   real-owner:
-    name: owner supervision on the ${{ matrix.generation }} gateway
+    name: supervision and integration against pinned gateways
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # the first qualified build, kept so consumers of its pin keep a passing case; the
-          # artifact expires, so it falls back to a rebuild
-          - generation: legacy
-            pin: qualified-unsigned-gateway.json
-            source: auto
-          # the build to be signed: its own retained artifact or a failure, never a rebuild
-          - generation: combined
-            pin: combined-unsigned-gateway.json
-            source: artifact
     runs-on: macos-15
-    # a rebuild from source, once the fork no longer retains the artifact, takes most of this
-    timeout-minutes: 90
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+      MERCURY_EVIDENCE_DIR: mercury-real-owner-evidence
+      MERCURY_LEGACY_PIN: qualified-unsigned-gateway.json
+      MERCURY_COMBINED_PIN: combined-unsigned-gateway.json
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
           node-version: '24'
-      - name: Fetch the pinned qualified gateway and check its digests
-        shell: bash
+
+      - name: Fetch the three pinned gateways and check their digests
+        id: gateways
         env:
           GH_TOKEN: ${{ github.token }}
-          PIN: ${{ matrix.pin }}
-          SOURCE: ${{ matrix.source }}
         run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" "$SOURCE" "$PIN"
-          binary="$(cat "$RUNNER_TEMP/mercury/binary-path")"
-          echo "MERCURY_REAL_GATEWAY=$binary" >> "$GITHUB_ENV"
-          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/mercury-evidence"
-          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/mercury-evidence/digests.json"
-      - name: Run Quirky's owner supervision against it
+          pins=tests/tools/mercury-real-owner
+          failed=0
+          while read -r generation source pin; do
+            out="$RUNNER_TEMP/mercury-$generation"
+            if ! "$pins/fetch-qualified-gateway.sh" "$out" "$source" "$pin" </dev/null; then
+              failed=1
+              continue
+            fi
+            evidence="$RUNNER_TEMP/$MERCURY_EVIDENCE_DIR/$generation"
+            mkdir -p "$evidence"
+            cp "$out/digests.json" "$evidence/digests.json"
+            jq --arg quirkySha "$GITHUB_SHA" \
+              '{generation, repository, forkSha, binarySha256: .binary.sha256, quirkySha: $quirkySha}' \
+              "$pins/$pin" > "$evidence/tested-build.json"
+            binary="$(cat "$out/binary-path")"
+            echo "$generation=$binary" >> "$GITHUB_OUTPUT"
+          done <<EOF
+          combined artifact $MERCURY_COMBINED_PIN
+          paired artifact paired-session-binding-gateway.json
+          legacy auto $MERCURY_LEGACY_PIN
+          EOF
+          exit "$failed"
+
+      - name: Run isolated legacy owner supervision
+        if: ${{ !cancelled() && steps.gateways.outputs.legacy != '' }}
         env:
+          MERCURY_REAL_GATEWAY: ${{ steps.gateways.outputs.legacy }}
+          MERCURY_REAL_GATEWAY_PIN: ${{ env.MERCURY_LEGACY_PIN }}
           MERCURY_REAL_GATEWAY_REQUIRED: '1'
-          MERCURY_REAL_GATEWAY_EVIDENCE: ${{ runner.temp }}/mercury-evidence
-          QUIRKY_BACKGROUND_LAUNCH: '1'
-        run: pnpm exec vitest run --config config/vitest.config.ts src/main/mercury/mercury-owner-real-gateway.test.ts
-      - name: Summarize the measurements
+          MERCURY_REAL_GATEWAY_EVIDENCE: ${{ runner.temp }}/${{ env.MERCURY_EVIDENCE_DIR }}/legacy
+        run: &run_supervision |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$MERCURY_REAL_GATEWAY_EVIDENCE/results.json" \
+            src/main/mercury/mercury-owner-real-gateway.test.ts
+
+      - name: Run isolated combined owner supervision
+        if: ${{ !cancelled() && steps.gateways.outputs.combined != '' }}
+        env:
+          MERCURY_REAL_GATEWAY: ${{ steps.gateways.outputs.combined }}
+          MERCURY_REAL_GATEWAY_PIN: ${{ env.MERCURY_COMBINED_PIN }}
+          MERCURY_REAL_GATEWAY_REQUIRED: '1'
+          MERCURY_REAL_GATEWAY_EVIDENCE: ${{ runner.temp }}/${{ env.MERCURY_EVIDENCE_DIR }}/combined
+        run: *run_supervision
+
+      - name: Run the session, profile, tool and learning suites
+        if: ${{ !cancelled() && steps.gateways.outcome == 'success' }}
+        env:
+          MERCURY_REAL_GATEWAY: ${{ steps.gateways.outputs.combined }}
+          MERCURY_REAL_GATEWAY_PIN: ${{ env.MERCURY_COMBINED_PIN }}
+          MERCURY_LEGACY_GATEWAY: ${{ steps.gateways.outputs.legacy }}
+          MERCURY_PAIRED_GATEWAY: ${{ steps.gateways.outputs.paired }}
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/$MERCURY_EVIDENCE_DIR/integration-results.json" \
+            src/main/mercury/mercury-session-real-gateway.test.ts \
+            src/main/mercury/mercury-session-client.test.ts \
+            src/main/mercury/mercury-chat-projection.test.ts \
+            src/main/mercury/mercury-execution-policy.test.ts \
+            src/main/mercury/mercury-profiles-real-gateway.test.ts \
+            src/main/mercury/mercury-messages-relay.test.ts \
+            src/main/mercury/mercury-profile-service.test.ts \
+            src/main/mercury/mercury-migration-coordinator.test.ts \
+            src/main/mercury/mercury-rollout-approval.test.ts \
+            src/main/mercury-tools/mercury-tools-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-plan-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-delegation-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-assignment-real-gateway.test.ts \
+            src/main/mercury-tools/mercury-assignment-tools.test.ts \
+            src/main/mercury-tools/mercury-mcp-bridge.test.ts \
+            src/main/mercury-tools/mercury-paired-approval.test.ts \
+            src/main/mercury-tools/mercury-paired-transport.test.ts \
+            src/main/mercury-tools/mercury-tools-capability.test.ts \
+            src/main/mercury-tools/mercury-tool-binder.test.ts \
+            src/main/mercury-tools/mercury-proposal-service.test.ts \
+            src/main/mercury-tools/mercury-tool-catalog.test.ts \
+            src/main/mercury-tools/mercury-plan-service.test.ts \
+            src/main/mercury-tools/mercury-pipeline-resource.test.ts \
+            src/main/mercury-tools/mercury-editing-resources.test.ts \
+            src/main/mercury-learning/mercury-learning-real-gateway.test.ts \
+            src/main/mercury-learning/mercury-learning-services.test.ts
+
+      - name: Require every applicable real-owner case to have run and passed
+        if: ${{ !cancelled() && steps.gateways.outcome == 'success' }}
+        run: |
+          node <<'NODE'
+          const { existsSync, readFileSync } = require('node:fs')
+          const { basename, join } = require('node:path')
+
+          function requirePassed(reportPath, suites, skippedTitle) {
+            const path = join(process.env.RUNNER_TEMP, process.env.MERCURY_EVIDENCE_DIR, reportPath)
+            if (!existsSync(path)) {
+              console.error(`::error::Missing Vitest report: ${reportPath}`)
+              process.exitCode = 1
+              return
+            }
+            const { testResults } = JSON.parse(readFileSync(path, 'utf8'))
+            for (const suite of suites) {
+              const file = testResults.find(({ name }) => basename(name) === suite)
+              const cases = file?.assertionResults ?? []
+              const omitted = skippedTitle && cases.some(
+                ({ title, status }) => title === skippedTitle && status === 'skipped'
+              )
+              const expected = cases.length - (omitted ? 1 : 0)
+              const passed = cases.filter(({ status }) => status === 'passed').length
+              for (const test of cases) console.log(`${test.status}: ${test.title}`)
+              console.log(`${reportPath} ${suite}: ${passed}/${expected} applicable cases passed`)
+              if (file?.status !== 'passed' || expected === 0 || passed !== expected ||
+                  (skippedTitle && !omitted)) {
+                console.error(`::error::Missing, failed or unexpectedly skipped cases in ${reportPath}: ${suite}`)
+                process.exitCode = 1
+              }
+            }
+          }
+
+          // The supervision file selects one of two mutually exclusive manager proofs per build.
+          const supervision = ['mercury-owner-real-gateway.test.ts']
+          requirePassed('legacy/results.json', supervision,
+            'keeps one lazy owner per identity, reclaims idle ones and bounds crash restarts')
+          requirePassed('combined/results.json', supervision,
+            'is refused by the manager before any launch, since it leaves capabilities on')
+          requirePassed('integration-results.json', [
+            'mercury-session-real-gateway.test.ts',
+            'mercury-profiles-real-gateway.test.ts',
+            'mercury-tools-real-gateway.test.ts',
+            'mercury-plan-real-gateway.test.ts',
+            'mercury-delegation-real-gateway.test.ts',
+            'mercury-assignment-real-gateway.test.ts',
+            'mercury-learning-real-gateway.test.ts'
+          ])
+          NODE
+
+      - name: Summarize the measurements and digests
         if: always()
         run: |
-          for file in "$RUNNER_TEMP"/mercury-evidence/*.json; do
+          evidence="$RUNNER_TEMP/$MERCURY_EVIDENCE_DIR"
+          for file in "$evidence"/*/{digests,capabilities,parent-death,resources}.json; do
             [ -f "$file" ] || continue
-            { echo "### $(basename "$file")"; echo '```json'; cat "$file"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            { echo "### ${file#"$evidence"/}"; echo '```json'; cat "$file"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           done
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mercury-real-owner-evidence-${{ matrix.generation }}
-          path: ${{ runner.temp }}/mercury-evidence
+          name: ${{ env.MERCURY_EVIDENCE_DIR }}
+          path: ${{ runner.temp }}/${{ env.MERCURY_EVIDENCE_DIR }}
           retention-days: 90
           if-no-files-found: warn

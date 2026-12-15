@@ -13,6 +13,8 @@ Quirky can drive agents on remote machines over SSH — useful for long-running 
 
 ## Add an SSH target
 
+Use an Apple silicon Mac or an x64 or arm64 Linux host. Quirky cannot install its server on an Intel Mac.
+
 1. Open [Settings → SSH](/docs/settings).
 1. Click **Add Target**. The host form opens in a modal (not inline under the list), so Host, Advanced, and Save stay reachable even with a long host list. Edit uses the same dialog and shows the target label plus `user@host:port`.
 1. Fill in host, user, port, and optional identity file — or open the **OpenSSH config** picker in the same dialog to search `~/.ssh/config` (including `Include`d files), pick one host, and prefill the form. Hosts already saved in Quirky show an **In Quirky** badge. You can still import hosts in bulk from config when that flow is available.

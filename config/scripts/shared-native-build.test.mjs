@@ -80,7 +80,7 @@ describe('checkNativeBuildDirArtifacts', () => {
       null
     )
     expect(
-      checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'darwin', arch: 'x64' })
+      checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'darwin', arch: 'arm64' })
     ).toMatch(/spawn-helper is missing/)
   })
 

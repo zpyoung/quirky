@@ -205,7 +205,6 @@ async function validateArtifact(
 
 export async function loadLocalBuildCandidate(
   manifestPath: string,
-  architecture: NodeJS.Architecture,
   options: LocalBuildCandidateLoaderOptions = {}
 ): Promise<LocalBuildCandidate> {
   if (basename(manifestPath) !== 'latest-mac.yml') {
@@ -248,10 +247,10 @@ export async function loadLocalBuildCandidate(
   }
   const matching = validated
     .map((entry, index) => ({ ...entry, manifestFile: manifest.files[index] }))
-    .filter((entry) => entry.compatibility.architecture === architecture)
+    .filter((entry) => entry.compatibility.architecture === 'arm64')
   if (matching.length !== 1) {
     await Promise.all(validated.map((entry) => entry.file.close()))
-    throw new Error(`The manifest must contain exactly one ${architecture} Quirky ZIP.`)
+    throw new Error('The manifest must contain exactly one Apple silicon (arm64) Quirky ZIP.')
   }
   const target = matching[0]
   await Promise.all(

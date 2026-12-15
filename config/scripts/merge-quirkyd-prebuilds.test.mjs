@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,7 +7,6 @@ import {
   COMPAT_SLOT_ADDONS,
   findSlotProblems,
   isCompatSlot,
-  mergeManifest,
   sha256Of
 } from './quirkyd-prebuild-slot-contents.mjs'
 
@@ -26,21 +25,31 @@ afterEach(() => {
 /** One CI lane's `out/quirkyd-prebuilds`: a single slot plus its manifest. */
 function laneTree(slot, { version = '1.1.0', nodeHeaders = '24.21.0', bytes = slot } = {}) {
   const dir = temp()
+  const [platform, arch, targetLibc = 'none'] = slot.split('-')
+  const compat = isCompatSlot(slot)
+  const libc = compat ? 'glibc' : targetLibc
+  const glibc = compat ? '2.17' : libc === 'glibc' ? '2.28' : null
   const files = {}
-  // A compat slot also carries its own addons.
-  for (const file of ['pty.node', ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : [])]) {
+  for (const file of [
+    'pty.node',
+    ...(platform === 'darwin' ? ['spawn-helper'] : []),
+    ...(compat ? Object.keys(COMPAT_SLOT_ADDONS) : [])
+  ]) {
     const binary = join(dir, slot, ...file.split('/'))
     mkdirSync(dirname(binary), { recursive: true })
     writeFileSync(binary, bytes)
     files[file] = sha256Of(binary)
   }
-  const manifest = mergeManifest(null, {
-    slot,
+  const manifest = {
+    schemaVersion: 2,
+    module: 'node-pty',
     version,
     napi: 8,
     nodeHeaders,
-    entry: { napi: 8, files }
-  })
+    slots: {
+      [slot]: { platform, arch, libc, glibc, napi: 8, files }
+    }
+  }
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest))
   return dir
 }
@@ -84,23 +93,31 @@ describe('mergeQuirkydPrebuildTrees', () => {
   it('refuses lanes built against different node-pty or Node headers', () => {
     expect(() =>
       mergeQuirkydPrebuildTrees(
-        [laneTree('darwin-x64'), laneTree('darwin-arm64', { version: '1.2.0' })],
+        [laneTree('linux-arm64-glibc'), laneTree('darwin-arm64', { version: '1.2.0' })],
         join(temp(), 'out')
       )
     ).toThrow('refusing to merge node-pty 1.2.0')
     expect(() =>
       mergeQuirkydPrebuildTrees(
-        [laneTree('darwin-x64'), laneTree('darwin-arm64', { nodeHeaders: '24.20.0' })],
+        [laneTree('linux-arm64-glibc'), laneTree('darwin-arm64', { nodeHeaders: '24.20.0' })],
         join(temp(), 'out')
       )
     ).toThrow('Node 24.20.0 headers')
+  })
+
+  it('rejects a stale Intel lane without creating a release matrix', () => {
+    const out = join(temp(), 'out')
+    expect(() => mergeQuirkydPrebuildTrees([laneTree('darwin-x64')], out)).toThrow(
+      'darwin-x64: unsupported slot'
+    )
+    expect(existsSync(out)).toBe(false)
   })
 
   it('refuses an empty lane and an output that is also a source', () => {
     expect(() => mergeQuirkydPrebuildTrees([temp()], join(temp(), 'out'))).toThrow(
       'holds no prebuild slot manifest'
     )
-    const lane = laneTree('darwin-x64')
+    const lane = laneTree('darwin-arm64')
     expect(() => mergeQuirkydPrebuildTrees([lane], lane)).toThrow('both a source and the output')
   })
 })

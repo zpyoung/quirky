@@ -1,17 +1,31 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   appendManagedAgentDirsToChildPath,
+  managedAgentCli,
   managedClaudeLaunchEnv,
   orUseManagedAgentCopy,
   rememberManagedAgentRelease
 } from './managed-agent-cli-registry'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   rememberManagedAgentRelease('claude', null)
   rememberManagedAgentRelease('codex', null)
 })
 
 describe('managed agent CLI copies', () => {
+  it.each(['claude', 'codex'] as const)(
+    'offers a native %s download on Apple silicon only',
+    (agent) => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      const arch = vi.spyOn(process, 'arch', 'get').mockReturnValue('x64')
+
+      expect(managedAgentCli(agent).available()).toBe(false)
+      arch.mockReturnValue('arm64')
+      expect(managedAgentCli(agent).available()).toBe(true)
+    }
+  )
+
   it('keeps the user own install and falls back to the managed copy only for a bare name', () => {
     rememberManagedAgentRelease('claude', '/data/agent-runtimes/claude/2.1.0')
     expect(orUseManagedAgentCopy('claude', '/usr/local/bin/claude')).toBe('/usr/local/bin/claude')

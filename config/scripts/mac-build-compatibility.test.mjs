@@ -24,13 +24,9 @@ describe('mac build compatibility metadata', () => {
     })
   })
 
-  it('rejects unsupported architecture metadata', () => {
+  it.each(['x64', 'universal'])('rejects new %s metadata', (architecture) => {
     expect(() =>
-      createMacBuildCompatibility({
-        version: '1.2.3',
-        commit: 'abc123',
-        architecture: 'universal'
-      })
-    ).toThrow('Unsupported macOS build architecture')
+      createMacBuildCompatibility({ version: '1.2.3', commit: 'abc123', architecture })
+    ).toThrow(/requires Apple silicon/i)
   })
 })

@@ -28,6 +28,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
+import { parseArgs } from 'node:util'
 import { smokeProfileStateWorkers } from './profile-state-worker-smoke.mjs'
 import { smokeForeignSqliteReaderWorker } from './foreign-sqlite-reader-worker-smoke.mjs'
 import { smokeSessionScannerService } from './session-scanner-service-smoke.mjs'
@@ -58,20 +59,19 @@ import { runProcessSync } from '@quirky/process-host'
 import { describeProcessFailure } from './process-failure-message.mjs'
 import { resolveBuildSourceCommit } from './build-source-commit.mjs'
 import { buildStandaloneQuirkyd } from './quirkyd-standalone-build.mjs'
-import { currentTarget } from './server-build-target.mjs'
+import { standaloneServerTarget } from './server-build-target.mjs'
 
 const { darkBuildMarkers } = createRequire(import.meta.url)('../dark-build-switches.cjs')
 
 const ROOT = join(import.meta.dirname, '..', '..')
-const standalone = process.argv.includes('--standalone')
-const BUILD_TARGET = standalone
-  ? (process.env.QUIRKYD_BUILD_TARGET ?? currentTarget())
-  : process.env.QUIRKYD_BUILD_TARGET
+const { values } = parseArgs({ options: { standalone: { type: 'boolean' } } })
+const standalone = values.standalone === true
+const BUILD_TARGET = standalone ? standaloneServerTarget() : process.env.QUIRKYD_BUILD_TARGET
 if (!BUILD_TARGET) {
   throw new Error('QUIRKYD_BUILD_TARGET is required; run `pnpm build:quirkyd`')
 }
-if (standalone && (process.platform !== 'darwin' || !/^darwin-(arm64|x64)$/.test(BUILD_TARGET))) {
-  throw new Error(`The standalone quirkyd build requires a macOS host and target: ${BUILD_TARGET}`)
+if (!Object.hasOwn(NODE_RUNTIME_ASSETS, BUILD_TARGET)) {
+  throw new Error(`Unsupported QUIRKYD_BUILD_TARGET: ${BUILD_TARGET}`)
 }
 const OUT_DIR = standalone
   ? join(ROOT, 'out', 'quirkyd-standalone', BUILD_TARGET, 'quirkyd')
@@ -90,9 +90,6 @@ const SERVER_OUT_FILE = join(OUT_DIR, QUIRKYD_SERVER_ENTRY_FILENAME)
 const [targetPlatform, targetArch] = BUILD_TARGET.split('-')
 const targetIsWindows = targetPlatform === 'win32'
 const runtimeAsset = NODE_RUNTIME_ASSETS[BUILD_TARGET]
-if (!runtimeAsset) {
-  throw new Error(`Unsupported QUIRKYD_BUILD_TARGET: ${BUILD_TARGET}`)
-}
 // Set only when the build host can run this target's runtime.
 const nodeRuntimePath = process.env.QUIRKYD_NODE_RUNTIME_PATH || null
 const PREBUILDS_DIR = process.env.QUIRKYD_PREBUILDS_DIR
@@ -336,12 +333,7 @@ if (graphErrors.length > 0) {
   // point so the two numbers cannot drift.
   process.exitCode = 1
 } else if (standalone) {
-  buildStandaloneQuirkyd({
-    root: ROOT,
-    outDir: OUT_DIR,
-    target: BUILD_TARGET,
-    serverEntry: SERVER_OUT_FILE
-  })
+  buildStandaloneQuirkyd({ root: ROOT, outDir: OUT_DIR, serverEntry: SERVER_OUT_FILE })
 } else {
   // Why smoke-load and not just read the metafile: the import scan proves no module
   // *names* electron, but the rollback graph can still fail to resolve under plain Node — a

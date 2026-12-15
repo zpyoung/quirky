@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QuirkydHostTransport } from '../../ssh/quirkyd-host-transport'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import {
+  getRemoteHostPlatform,
+  SshMacArchitectureUnsupportedError
+} from '../../ssh/ssh-remote-platform'
 
 const execQuirkydRemote = vi.hoisted(() => vi.fn())
 vi.mock('../install/quirkyd-remote-runtime-control', () => ({ execQuirkydRemote }))
@@ -101,6 +104,13 @@ describe('resolveManagedQuirkydTunnelPort', () => {
   it('keeps the configured port for independent SSH access without touching the host', async () => {
     await expect(resolveManagedQuirkydTunnelPort(input('sshAccess'))).resolves.toBe(6_768)
     expect(resolveQuirkydRemoteContext).not.toHaveBeenCalled()
+  })
+
+  it('refuses a saved managed server on an Intel Mac instead of forwarding to its old port', async () => {
+    resolveQuirkydRemoteContext.mockRejectedValue(new SshMacArchitectureUnsupportedError())
+    await expect(resolveManagedQuirkydTunnelPort(input('quirkydDeployment'))).rejects.toThrow(
+      'Apple silicon Mac'
+    )
   })
 
   it('tries the preferred port when the host cannot be read; the identity check still guards it', async () => {

@@ -11,7 +11,12 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { copyPinnedNodeExecutable, fetchPinnedFile } from './pinned-node-downloads.mjs'
+import {
+  copyPinnedNodeExecutable,
+  ensurePinnedNodeExecutable,
+  fetchPinnedFile,
+  preparePinnedNodeDir
+} from './pinned-node-downloads.mjs'
 
 const directories = []
 afterEach(() => {
@@ -44,6 +49,22 @@ it('falls back when the host executable differs from the pin without staging it'
   const { source, destination } = fixture()
   expect(await copyPinnedNodeExecutable(source, destination, '0'.repeat(64))).toBe(false)
   expect(existsSync(destination)).toBe(false)
+})
+
+it.each(['darwin-x64', 'darwin-ppc64'])('does not stage Node for %s', async (target) => {
+  const { destination } = fixture()
+  const workDir = `${destination}-headers`
+  const fetcher = vi.fn()
+  vi.stubGlobal('fetch', fetcher)
+  await expect(ensurePinnedNodeExecutable({ target, cacheDir: destination })).rejects.toThrow(
+    `The Node runtime pin has no asset for ${target}`
+  )
+  await expect(preparePinnedNodeDir({ target, workDir, cacheDir: destination })).rejects.toThrow(
+    `The Node runtime pin has no asset for ${target}`
+  )
+  expect(existsSync(destination)).toBe(false)
+  expect(existsSync(workDir)).toBe(false)
+  expect(fetcher).not.toHaveBeenCalled()
 })
 
 it('falls back when the candidate executable is unavailable', async () => {

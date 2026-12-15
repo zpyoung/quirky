@@ -246,8 +246,10 @@ it('recovers from a killed shared host without overwriting a buffered verified e
 
 it('uses Node only if Rust fails before receiving the shell spawn', async () => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const arch = Object.getOwnPropertyDescriptor(process, 'arch')!
   const bun = Object.getOwnPropertyDescriptor(process.versions, 'bun')
   Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+  Object.defineProperty(process, 'arch', { configurable: true, value: 'arm64' })
   Object.defineProperty(process.versions, 'bun', { configurable: true, value: undefined })
   vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', hostPath)
   const log = vi.fn()
@@ -277,6 +279,7 @@ it('uses Node only if Rust fails before receiving the shell spawn', async () => 
   } finally {
     consumeDaemonTerminalHostEnvironment()
     Object.defineProperty(process, 'platform', platform)
+    Object.defineProperty(process, 'arch', arch)
     if (bun) {
       Object.defineProperty(process.versions, 'bun', bun)
     } else {

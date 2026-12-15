@@ -13,7 +13,7 @@
  *
  * Compiled against the pinned Node's hash-verified headers (src/shared/node-runtime-pin.ts)
  * at N-API 8, so the matrix varies only platform/arch/libc (design D2):
- *   linux-{x64,arm64}-{glibc,musl}, darwin-{x64,arm64}, win32-{x64,arm64}
+ *   linux-{x64,arm64}-{glibc,musl}, darwin-arm64, win32-{x64,arm64}
  *
  * CI runs this once per slot, each on the runner or container that owns that libc/arch, and
  * merges the resulting `out/quirkyd-prebuilds` trees. `--slot=<name>` forces the label so
@@ -32,7 +32,12 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
-import { NODE_RUNTIME_PIN } from '../../src/shared/node-runtime-pin.ts'
+import {
+  DARWIN_SERVER_TARGET,
+  NODE_RUNTIME_PIN,
+  QUIRKYD_TEMPLATE_TARGETS,
+  isNodeRuntimeTarget
+} from '../../src/shared/node-runtime-pin.ts'
 import {
   assertCompatSlotHost,
   findPostBaselineNodeApiNames,
@@ -50,6 +55,7 @@ import {
 import { compileCompatAddons } from './quirkyd-prebuild-compat-addons.mjs'
 import { nodeGypRebuild, stageNodeAddonApi } from './quirkyd-prebuild-node-gyp.mjs'
 import { ensurePinnedNodeExecutable, preparePinnedNodeDir } from './pinned-node-downloads.mjs'
+import { assertAppleSiliconHost, assertMacArm64Binary } from './macos-arm64.cjs'
 
 export { readManifest }
 
@@ -59,16 +65,6 @@ const ROOT = join(import.meta.dirname, '..', '..')
 export const QUIRKYD_PREBUILDS_DIR = join(ROOT, 'out', 'quirkyd-prebuilds')
 const PREBUILDS_DIR = QUIRKYD_PREBUILDS_DIR
 const WORK_DIR = join(ROOT, 'out', 'quirkyd-prebuild-work')
-
-/** Every slot a shipped matrix must fill. The single source of truth for the matrix. */
-export const MATRIX_SLOTS = [
-  'linux-x64-glibc',
-  'linux-arm64-glibc',
-  'linux-x64-musl',
-  'linux-arm64-musl',
-  'darwin-x64',
-  'darwin-arm64'
-]
 
 /**
  * Why the report header and not `ldd`: `glibcVersionRuntime` is present only when the
@@ -90,12 +86,27 @@ function readReportHeader() {
 }
 
 export function slotName(argv = process.argv, platform = process.platform, arch = process.arch) {
-  const forced = argv.find((arg) => arg.startsWith('--slot='))
-  if (forced) {
-    return forced.slice('--slot='.length)
+  if (platform === 'darwin') {
+    assertAppleSiliconHost(platform, arch)
   }
-  const libc = detectLibc(platform)
-  return libc === 'none' ? `${platform}-${arch}` : `${platform}-${arch}-${libc}`
+  const index = argv.findIndex((arg) => arg === '--slot' || arg.startsWith('--slot='))
+  const flag = argv[index]
+  let slot =
+    index === -1
+      ? `${platform}-${arch}`
+      : flag === '--slot'
+        ? (argv[index + 1] ?? '')
+        : flag.slice('--slot='.length)
+  if (index === -1 && platform === 'linux') {
+    slot += `-${detectLibc(platform)}`
+  }
+  if (!isNodeRuntimeTarget(slot)) {
+    throw new Error(`[quirkyd-prebuilds] unsupported slot: ${slot}`)
+  }
+  if ((platform === 'darwin') !== (slot === DARWIN_SERVER_TARGET)) {
+    throw new Error(`[quirkyd-prebuilds] cannot build slot ${slot} on ${platform}-${arch}`)
+  }
+  return slot
 }
 
 /** `--require-slots` alone means the whole matrix; `--require-slots a,b` or `=a,b` names slots. */
@@ -110,7 +121,11 @@ export function requestedSlots(argv = process.argv) {
   const next = argv[index + 1]
   const list = argv[index].includes('=') ? inline : next && !next.startsWith('--') ? next : ''
   const slots = list.split(',').filter(Boolean)
-  return slots.length > 0 ? slots : MATRIX_SLOTS
+  const unsupported = slots.find((slot) => !isNodeRuntimeTarget(slot))
+  if (unsupported !== undefined) {
+    throw new Error(`[quirkyd-prebuilds] unsupported slot: ${unsupported}`)
+  }
+  return slots.length > 0 ? slots : QUIRKYD_TEMPLATE_TARGETS
 }
 
 /**
@@ -284,9 +299,9 @@ function linuxSlotRecord(slot, slotDir, libc) {
 }
 
 async function build() {
+  const slot = slotName()
   const sourceDir = nodePtyDir()
   assertNodePtyPatchApplied(sourceDir)
-  const slot = slotName()
   assertCompatSlotHost(slot, { platform: process.platform, arch: process.arch, libc: detectLibc() })
   const slotDir = join(PREBUILDS_DIR, slot)
   const { buildDir, nodeDir } = await compileNodePty(sourceDir, slot)
@@ -307,6 +322,9 @@ async function build() {
   ]) {
     if (!existsSync(source)) {
       throw new Error(`[quirkyd-prebuilds] ${slot} needs ${relative}, but ${source} is missing`)
+    }
+    if (slot === DARWIN_SERVER_TARGET) {
+      assertMacArm64Binary(source)
     }
     const destination = join(slotDir, ...relative.split('/'))
     mkdirSync(dirname(destination), { recursive: true })

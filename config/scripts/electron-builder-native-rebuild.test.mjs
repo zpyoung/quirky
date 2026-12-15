@@ -10,16 +10,27 @@ const {
 describe('electron-builder native rebuild hook', () => {
   it('passes the target platform and arch to Quirky native rebuild script', () => {
     expect(
-      buildNativeRebuildArgs({
-        platform: { nodeName: 'darwin' },
-        arch: 'x64'
-      })
+      buildNativeRebuildArgs(
+        { platform: { nodeName: 'darwin' }, arch: 'arm64' },
+        { hostPlatform: 'darwin', hostArch: 'arm64', environment: {} }
+      )
     ).toEqual([
       'config/scripts/rebuild-native-deps.mjs',
       '--platform=darwin',
-      '--arch=x64',
+      '--arch=arm64',
       '--force'
     ])
+  })
+
+  it.each([
+    { arch: 'x64', hostPlatform: 'darwin', hostArch: 'arm64' },
+    { arch: 'universal', hostPlatform: 'darwin', hostArch: 'arm64' },
+    { arch: 'arm64', hostPlatform: 'darwin', hostArch: 'x64' },
+    { arch: 'arm64', hostPlatform: 'linux', hostArch: 'arm64' }
+  ])('rejects a macOS $arch rebuild on $hostPlatform-$hostArch', ({ arch, ...runtime }) => {
+    expect(() =>
+      buildNativeRebuildArgs({ platform: { nodeName: 'darwin' }, arch }, runtime)
+    ).toThrow(/requires Apple silicon/i)
   })
 
   it('returns false so electron-builder skips its optional module rebuild pass', () => {

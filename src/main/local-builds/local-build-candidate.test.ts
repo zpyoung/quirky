@@ -13,11 +13,13 @@ import { startLocalBuildFeed } from './local-build-feed-server'
 const tempDirectories: string[] = []
 const execFileAsync = promisify(execFile)
 
-function compatibility(): LocalBuildCompatibility {
+function compatibility(
+  architecture: LocalBuildCompatibility['architecture'] = 'arm64'
+): LocalBuildCompatibility {
   return {
     formatVersion: 1,
     appId: 'com.zpyoung.quirky',
-    buildId: '1.2.3-local.1-abc-arm64',
+    buildId: `1.2.3-local.1-abc-${architecture}`,
     version: '1.2.3-local.1',
     commit: 'abc',
     stateSchemaVersion: 1,
@@ -25,14 +27,21 @@ function compatibility(): LocalBuildCompatibility {
     daemonProtocolVersion: 28,
     attachableDaemonProtocolVersions: [28],
     platform: 'darwin',
-    architecture: 'arm64'
+    architecture
   }
 }
 
-async function fixture(options: { sha512?: string; url?: string } = {}) {
+async function fixture(
+  options: {
+    architecture?: LocalBuildCompatibility['architecture']
+    sha512?: string
+    url?: string
+  } = {}
+) {
   const directory = await mkdtemp(join(tmpdir(), 'quirky-local-build-'))
   tempDirectories.push(directory)
-  const artifactName = 'quirky-macos-arm64.zip'
+  const architecture = options.architecture ?? 'arm64'
+  const artifactName = `quirky-macos-${architecture}.zip`
   const artifactPath = join(directory, artifactName)
   const content = Buffer.from('signed-zip-placeholder')
   await writeFile(artifactPath, content)
@@ -48,7 +57,7 @@ async function fixture(options: { sha512?: string; url?: string } = {}) {
           size: content.length
         },
         {
-          url: 'quirky-macos-arm64.dmg',
+          url: `quirky-macos-${architecture}.dmg`,
           sha512: Buffer.alloc(64).toString('base64'),
           size: 1
         }
@@ -67,7 +76,7 @@ afterEach(async () => {
 describe('loadLocalBuildCandidate', () => {
   it('returns a sanitized, architecture-specific feed after hash validation', async () => {
     const { manifestPath } = await fixture()
-    const candidate = await loadLocalBuildCandidate(manifestPath, 'arm64', {
+    const candidate = await loadLocalBuildCandidate(manifestPath, {
       readCompatibility: async () => compatibility()
     })
 
@@ -83,14 +92,14 @@ describe('loadLocalBuildCandidate', () => {
   it('rejects mismatched hashes and traversal paths', async () => {
     const badHash = await fixture({ sha512: Buffer.alloc(64).toString('base64') })
     await expect(
-      loadLocalBuildCandidate(badHash.manifestPath, 'arm64', {
+      loadLocalBuildCandidate(badHash.manifestPath, {
         readCompatibility: async () => compatibility()
       })
     ).rejects.toThrow('SHA-512 verification failed')
 
     const traversal = await fixture({ url: '../quirky-macos-arm64.zip' })
     await expect(
-      loadLocalBuildCandidate(traversal.manifestPath, 'arm64', {
+      loadLocalBuildCandidate(traversal.manifestPath, {
         readCompatibility: async () => compatibility()
       })
     ).rejects.toThrow('invalid file entry')
@@ -104,7 +113,7 @@ describe('loadLocalBuildCandidate', () => {
     await symlink(realArtifact, artifactPath)
 
     await expect(
-      loadLocalBuildCandidate(manifestPath, 'arm64', {
+      loadLocalBuildCandidate(manifestPath, {
         readCompatibility: async () => compatibility()
       })
     ).rejects.toThrow('regular files, not links')
@@ -113,7 +122,7 @@ describe('loadLocalBuildCandidate', () => {
   it('serves the same artifact descriptor that passed validation', async () => {
     const { artifactPath, directory, manifestPath } = await fixture()
     const movedArtifactPath = join(directory, 'validated.zip')
-    const candidate = await loadLocalBuildCandidate(manifestPath, 'arm64', {
+    const candidate = await loadLocalBuildCandidate(manifestPath, {
       readCompatibility: async () => {
         await rename(artifactPath, movedArtifactPath)
         await writeFile(artifactPath, 'replacement')
@@ -158,18 +167,18 @@ describe('loadLocalBuildCandidate', () => {
         })
       )
 
-      const candidate = await loadLocalBuildCandidate(manifestPath, 'arm64')
+      const candidate = await loadLocalBuildCandidate(manifestPath)
       expect(candidate.compatibility).toEqual(compatibility())
       await candidate.close()
     }
   )
 
-  it('requires exactly one ZIP for the running architecture', async () => {
-    const { manifestPath } = await fixture()
+  it('rejects a hash-verified legacy Intel ZIP rather than offering it for install', async () => {
+    const { manifestPath } = await fixture({ architecture: 'x64' })
     await expect(
-      loadLocalBuildCandidate(manifestPath, 'x64', {
-        readCompatibility: async () => compatibility()
+      loadLocalBuildCandidate(manifestPath, {
+        readCompatibility: async () => compatibility('x64')
       })
-    ).rejects.toThrow('exactly one x64 Quirky ZIP')
+    ).rejects.toThrow('exactly one Apple silicon (arm64) Quirky ZIP')
   })
 })

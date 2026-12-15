@@ -1,6 +1,6 @@
 # Quirky
 
-Quirky is a macOS desktop app for running coding agents side by side, each in its own git
+Quirky is a desktop app for Apple silicon Macs. Run coding agents side by side, each in its own git
 worktree, with everything tracked in one place.
 
 Quirky is an independent app. It began as a copy of the open-source `stablyai/orca` codebase and
@@ -11,7 +11,9 @@ isn't affiliated with Lovecast Inc.
 
 Download a build from [GitHub releases](https://github.com/zpyoung/quirky/releases).
 
-To build from source (macOS only):
+SSH hosts can run macOS on Apple silicon or Linux on x64 or arm64.
+
+To build from source on an Apple silicon Mac:
 
 ```sh
 pnpm install

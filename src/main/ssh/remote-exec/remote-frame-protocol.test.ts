@@ -269,8 +269,8 @@ describe('parseUnameToRelayPlatform', () => {
     expect(parseUnameToRelayPlatform('Linux', 'aarch64')).toBe('linux-arm64')
   })
 
-  it('maps Darwin x86_64', () => {
-    expect(parseUnameToRelayPlatform('Darwin', 'x86_64')).toBe('darwin-x64')
+  it.each(['x86_64', 'amd64', 'x64'])('does not map a Darwin %s SSH shell', (arch) => {
+    expect(parseUnameToRelayPlatform('Darwin', arch)).toBeNull()
   })
 
   it('maps Darwin arm64', () => {

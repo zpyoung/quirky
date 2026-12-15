@@ -10,7 +10,9 @@ import {
   type HostServerOnConnectDeps
 } from './ssh-host-server-on-connect'
 import { hostServerDepsStub } from './ssh-host-server-on-connect-test-deps'
-import { unservedServerStatus } from './ssh-host-unserved-status'
+import { unservedHostServerMessage, unservedServerStatus } from './ssh-host-unserved-status'
+import { relayTerminalsOnConnect } from './legacy-relay/ssh-host-relay-terminals-on-connect'
+import { SshMacArchitectureUnsupportedError } from './ssh-remote-platform'
 import { sshHostServerSetupRemedy } from '../../shared/ssh-host-server-setup-remedy'
 import { admitSshManagedServerStatus } from '../../shared/ssh-managed-server-status-admission'
 
@@ -211,6 +213,27 @@ describe('which server an SSH host runs on connect', () => {
       reason: 'quirkyd_unavailable'
     })
     expect(remembered.convert).not.toHaveBeenCalled()
+  })
+
+  it('explains the Apple silicon requirement instead of trying to move an Intel Mac', async () => {
+    const d = deps({
+      relayTerminals: () =>
+        relayTerminalsOnConnect({
+          store: { getSshRemotePtyLeases: () => [] },
+          targetId: target.id,
+          censusHost: async () => {
+            throw new SshMacArchitectureUnsupportedError()
+          }
+        })
+    })
+    const result = await resolveHostServerOnConnect(target, d)
+    if (result.route !== 'unserved') {
+      throw new Error('Expected the Intel Mac to be refused')
+    }
+    expect(result.reason).toBe('refused')
+    expect(unservedHostServerMessage(result)).toContain('Apple silicon Mac')
+    expect(d.convert).not.toHaveBeenCalled()
+    expect(d.recordUnavailable).not.toHaveBeenCalled()
   })
 
   it('keeps a host an older build changed on the relay, and still connects when retaining fails', async () => {

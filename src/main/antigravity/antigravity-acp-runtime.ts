@@ -31,15 +31,6 @@ const PINNED: Record<string, Pinned> = {
     harness: 'b04b00662c1821b953a409d43626b86d1229130eeb2078b4e1304c06199aa481',
     harnessBytes: 118611392
   },
-  'darwin-x64': {
-    path: 'macos/agy-acp-server-1.3.0-darwin-x86_64.zip',
-    archive: 'bb23956b89984bf5d354af2c3725e6c57f0cc1b7228e77a0e91c9c2bc1d47646',
-    archiveBytes: 117245544,
-    server: 'f31bd5797eeb225a5efa12e24573f1f4eb157ec00698dd6a2cda6f0d924705cf',
-    serverBytes: 282840688,
-    harness: 'd724f49b2c9e440c5d37925b1da203fc204c17dd9c662df45094c641f9806bc6',
-    harnessBytes: 124175392
-  },
   'linux-x64': {
     path: 'linux/agy-acp-server-1.3.0-linux-x86_64.zip',
     archive: '9fb60956af0a9d76220a4db91ca9ac88e2a2372ad68f985ab5fceace6b825b96',
@@ -60,7 +51,7 @@ const PINNED: Record<string, Pinned> = {
   }
 }
 
-/** This host's pinned server; none where Google publishes no build Quirky verified (Windows). */
+/** This host's pinned server, if Quirky supports it. */
 function pin(): ManagedRuntimePin | null {
   const pinned = PINNED[`${process.platform}-${process.arch}`]
   return pinned

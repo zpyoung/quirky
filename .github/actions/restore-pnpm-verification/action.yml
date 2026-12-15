@@ -28,8 +28,7 @@ runs:
       if: >-
         inputs.enabled == 'true' &&
         (runner.os == 'Linux' ||
-        (runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64')) ||
-        (runner.os == 'macOS' && runner.arch == 'X64'))
+        (runner.os == 'Windows' && (runner.arch == 'X64' || runner.arch == 'ARM64')))
       shell: bash
       env:
         POLICY_HASH: ${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc') }}

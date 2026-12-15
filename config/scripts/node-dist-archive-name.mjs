@@ -3,7 +3,6 @@
 /** Node's platform suffix for each server target; nodejs.org names Windows `win`, not `win32`. */
 export const NODE_DIST_PLATFORMS = {
   'darwin-arm64': 'darwin-arm64',
-  'darwin-x64': 'darwin-x64',
   'linux-arm64-glibc': 'linux-arm64',
   'linux-x64-glibc': 'linux-x64',
   'linux-arm64-musl': 'linux-arm64-musl',
@@ -14,6 +13,9 @@ export const NODE_DIST_PLATFORMS = {
 }
 
 export function nodeDistArchiveName(version, target) {
+  if (!Object.hasOwn(NODE_DIST_PLATFORMS, target)) {
+    throw new Error(`No Node distribution archive for ${target}`)
+  }
   // Why .tar.gz over .tar.xz: every POSIX host can extract gzip; xz is not guaranteed.
   const extension = target.startsWith('win32-') ? 'zip' : 'tar.gz'
   return `node-v${version}-${NODE_DIST_PLATFORMS[target]}.${extension}`

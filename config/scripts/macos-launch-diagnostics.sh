@@ -42,8 +42,8 @@ EOF
   esac
 done
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "This diagnostic script only supports macOS." >&2
+if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
+  echo "Quirky launch diagnostics require an Apple silicon Mac and a native arm64 shell." >&2
   exit 2
 fi
 
@@ -52,15 +52,7 @@ if [[ -z "$TAG" ]]; then
   exit 2
 fi
 
-ARCH="$(uname -m)"
-case "$ARCH" in
-  arm64) ASSET="quirky-macos-arm64.dmg" ;;
-  x86_64) ASSET="quirky-macos-x64.dmg" ;;
-  *)
-    echo "Unsupported macOS architecture: $ARCH" >&2
-    exit 2
-    ;;
-esac
+ASSET="quirky-macos-arm64.dmg"
 
 TIMESTAMP="$(date -u '+%Y%m%dT%H%M%SZ')"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/quirky-launch-diagnostics.XXXXXXXX")"

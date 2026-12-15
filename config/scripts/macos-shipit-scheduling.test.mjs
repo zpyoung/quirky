@@ -14,10 +14,7 @@ describe.skipIf(process.platform !== 'darwin')('native ShipIt scheduling', () =>
     const work = mkdtempSync(join(tmpdir(), 'quirky-shipit-contract-'))
     const bundleId = `com.quirky.shipit-contract.${work.split('-').at(-1).toLowerCase()}`
     try {
-      for (const arch of ['x64', 'arm64']) {
-        buildMacShipItScheduling(join(work, arch), arch)
-      }
-      const addon = join(work, process.arch, 'quirky_shipit_scheduling.node')
+      const addon = buildMacShipItScheduling(work)
       // Loading outside Electron must fail safely when Squirrel is absent.
       expect(require(addon).configure()).toBe(false)
       const compatibilityProbe = join(work, 'unsupported-api')

@@ -118,9 +118,7 @@ describe('pnpm-owned verification record', () => {
     ['Windows', 'X64', true],
     ['Windows', 'ARM64', true],
     ['Windows', 'X86', false],
-    ['macOS', 'X64', true],
-    ['macOS', 'ARM64', false],
-    ['macOS', 'X86', false]
+    ['macOS', 'ARM64', false]
   ])('%s %s cache=%s retains the explicit opt-out', (os, arch, expected) => {
     for (const enabled of ['true', 'false']) {
       expect(

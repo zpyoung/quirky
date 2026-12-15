@@ -215,30 +215,45 @@ describe('electron-builder config', () => {
     }
   })
 
+  it('leaves native tool packages to Resources instead of also archiving their Intel payloads', () => {
+    const matcher = new FileMatcher('/app', '/dest', (value) => value, electronBuilderConfig.files)
+    matcher.prependPattern('**/*')
+    const isPacked = matcher.createFilter()
+    for (const entry of [
+      '@vscode/ripgrep-universal/bin/darwin-x64/rg',
+      'agent-browser/bin/agent-browser-darwin-x64',
+      'node-pty/prebuilds/darwin-x64/pty.node',
+      '@parcel/watcher-darwin-x64/watcher.node',
+      '@parcel/watcher/index.js'
+    ]) {
+      expect(isPacked(join('/app', 'node_modules', entry), { isDirectory: () => false })).toBe(
+        false
+      )
+    }
+  })
+
   // Bundled agent-browser answered "No skills found" because only its binary shipped (#17705).
-  const hostBuilderPlatform = process.platform === 'darwin' ? 'mac' : null
-  it.runIf(hostBuilderPlatform)(
+  it.runIf(process.platform === 'darwin' && process.arch === 'arm64')(
     'ships the agent-browser skill catalog the packaged binary resolves',
     async () => {
       const resourcesDir = await mkdtemp(join(tmpdir(), 'quirky-packaged-agent-browser-'))
       try {
-        const resources = electronBuilderConfig[hostBuilderPlatform].extraResources.filter(
+        const resources = electronBuilderConfig.mac.extraResources.filter(
           (entry) => entry.from.startsWith('node_modules/agent-browser/') || entry.to === 'skills'
         )
-        const expand = (value) => value.replace('${arch}', process.arch)
         await copyFiles(
           resources.map(
             (entry) =>
               new FileMatcher(
-                join(REPO_ROOT, expand(entry.from)),
-                join(resourcesDir, expand(entry.to)),
+                join(REPO_ROOT, entry.from),
+                join(resourcesDir, entry.to),
                 (value) => value
               )
           )
         )
         const binary = resources.find((entry) => entry.to.startsWith('agent-browser-'))
         expect(binary).toBeDefined()
-        const binaryPath = join(resourcesDir, expand(binary.to))
+        const binaryPath = join(resourcesDir, binary.to)
         // afterPack restores the executable bit; upstream tarball modes vary.
         await chmod(binaryPath, 0o755)
         const { AGENT_BROWSER_SKILLS_DIR: _override, ...env } = process.env
@@ -291,10 +306,10 @@ describe('electron-builder config', () => {
     ])
   })
 
-  it.each(['mac'])('loads Codex TOML parsing after %s runtime pruning', async (platform) => {
+  it('loads Codex TOML parsing after macOS runtime pruning', async () => {
     const resourcesDir = await mkdtemp(join(tmpdir(), 'quirky-packaged-codex-toml-'))
     try {
-      const resource = electronBuilderConfig[platform].extraResources.find(
+      const resource = electronBuilderConfig.mac.extraResources.find(
         (entry) => entry.to === join('node_modules', 'smol-toml')
       )
       expect(resource).toBeDefined()
@@ -303,8 +318,8 @@ describe('electron-builder config', () => {
       ])
       require('../packaged-runtime-node-modules.cjs').prunePackagedRuntimeNodeModules(
         resourcesDir,
-        platform === 'mac' ? 'darwin' : 'linux',
-        process.arch
+        'darwin',
+        'arm64'
       )
       const stagedRequire = createRequire(join(resourcesDir, 'out', 'main', 'codex', 'trust.cjs'))
       expect(await realpath(stagedRequire.resolve('smol-toml'))).toBe(
@@ -504,12 +519,6 @@ describe('electron-builder config', () => {
 describe('arch-aware packaging guard', () => {
   // electron-builder Arch enum: ia32=0, x64=1, armv7l=2, arm64=3.
   const HOST_ARCH = process.arch === 'arm64' ? 3 : 1
-  const OTHER_ARCH = process.arch === 'arm64' ? 1 : 3
-  const OTHER_ARCH_NAME = process.arch === 'arm64' ? 'x64' : 'arm64'
-  const otherSpeechEngine =
-    require('../../src/shared/speech/native-recognizer/transcribe-cpp-packages.json')[
-      `${process.platform}-${OTHER_ARCH_NAME}`
-    ]
 
   // beforePack also hash-verifies the mobile web bundle, which the unit-test job never builds.
   // Point it at a real bundle built into a temp dir: these tests are about the native-variant
@@ -563,19 +572,9 @@ describe('arch-aware packaging guard', () => {
     }
   })
 
-  it('requires the other architecture natives to be installed', () => {
-    const otherSpeechEngineInstalled = existsSync(
-      join(REPO_ROOT, 'node_modules', ...String(otherSpeechEngine).split('/'), 'package.json')
-    )
-    const otherSpeechEngineExpected = Object.hasOwn(
-      require('../../package.json').optionalDependencies,
-      otherSpeechEngine
-    )
-    if (otherSpeechEngineExpected && !otherSpeechEngineInstalled) {
-      expect(() => packHost(OTHER_ARCH)).toThrow(otherSpeechEngine)
-      expect(() => packHost(OTHER_ARCH)).toThrow('pnpm install:release')
-    } else if (process.platform === 'darwin') {
-      expect(() => packHost(OTHER_ARCH)).not.toThrow()
-    }
+  it.each([1, 4])('refuses macOS target %s before checking staged artifacts', (arch) => {
+    expect(() =>
+      electronBuilderConfig.beforePack({ electronPlatformName: 'darwin', arch }, bundleDir)
+    ).toThrow(/requires Apple silicon/i)
   })
 })

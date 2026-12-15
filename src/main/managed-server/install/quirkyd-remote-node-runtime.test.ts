@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
-import { NODE_RUNTIME_ASSETS, type ServerTarget } from '../../../shared/node-runtime-pin'
+import { NODE_RUNTIME_ASSETS } from '../../../shared/node-runtime-pin'
 import { QUIRKYD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/quirkyd-artifacts'
 import {
   installNodeRuntimeFromHostArchiveCommand,
@@ -47,20 +47,14 @@ function sh(command: string, ...args: string[]): string {
   return result.stdout.trim()
 }
 
-function hostTarget(): ServerTarget | null {
-  if (process.platform === 'darwin') {
-    return process.arch === 'arm64' ? 'darwin-arm64' : 'darwin-x64'
-  }
-  return null
-}
-
-const target = hostTarget()
-const archive = target
-  ? [process.env.QUIRKY_NODE_RUNTIME_CACHE_DIR, resolve('out/node-runtime-cache')]
-      .filter((dir): dir is string => !!dir)
-      .map((dir) => join(dir, NODE_RUNTIME_ASSETS[target].archive))
-      .find((path) => existsSync(path))
-  : undefined
+const target = 'darwin-arm64'
+const archive =
+  process.platform === 'darwin' && process.arch === 'arm64'
+    ? [process.env.QUIRKY_NODE_RUNTIME_CACHE_DIR, resolve('out/node-runtime-cache')]
+        .filter((dir): dir is string => !!dir)
+        .map((dir) => join(dir, NODE_RUNTIME_ASSETS[target].archive))
+        .find((path) => existsSync(path))
+    : undefined
 
 describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store', () => {
   it('names the runtime the slot selector resolves, beside the version directories', () => {
@@ -111,21 +105,21 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     () => {
       const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-store-'))
       directories.push(root)
-      const host = getRemoteHostPlatform(target === 'darwin-arm64' ? 'darwin-arm64' : 'darwin-x64')
+      const host = getRemoteHostPlatform(target)
       const slotDir = join(root, 'quirkyd-0.1.0+bbbbbbbbbbbb')
-      const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target!)
-      const probe = probeRemoteNodeRuntimeCommand(host, runtimeDir, target!)
+      const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target)
+      const probe = probeRemoteNodeRuntimeCommand(host, runtimeDir, target)
       expect(sh(probe)).toBe(REMOTE_NODE_RUNTIME_MISSING)
 
       const stageDir = join(root, 'runtimes', '.stage-test')
       mkdirSync(stageDir, { recursive: true })
-      const archiveName = NODE_RUNTIME_ASSETS[target!].archive
+      const archiveName = NODE_RUNTIME_ASSETS[target].archive
       copyFileSync(archive!, join(stageDir, archiveName))
       const promote = promoteRemoteNodeRuntimeCommand(host, {
         stageDir,
         archive: archiveName,
         runtimeDir,
-        target: target!,
+        target,
         token: 'test'
       })
       expect(sh(promote).split('\n').at(-1)).toBe(REMOTE_NODE_RUNTIME_READY)
@@ -159,20 +153,20 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
     () => {
       const root = mkdtempSync(join(tmpdir(), 'quirkyd-runtime-store-'))
       directories.push(root)
-      const host = getRemoteHostPlatform(target === 'darwin-arm64' ? 'darwin-arm64' : 'darwin-x64')
-      const runtimeDir = nodeRuntimeStoreDir(host, root, target!)
+      const host = getRemoteHostPlatform(target)
+      const runtimeDir = nodeRuntimeStoreDir(host, root, target)
       const install = installNodeRuntimeFromHostArchiveCommand(host, {
         runtimeDir,
-        archive: NODE_RUNTIME_ASSETS[target!].archive,
-        target: target!,
+        archive: NODE_RUNTIME_ASSETS[target].archive,
+        target,
         token: 'test'
       })
       expect(sh(install, archive!).split('\n').at(-1)).toBe(REMOTE_NODE_RUNTIME_READY)
-      expect(sh(probeRemoteNodeRuntimeCommand(host, runtimeDir, target!))).toBe(
+      expect(sh(probeRemoteNodeRuntimeCommand(host, runtimeDir, target))).toBe(
         REMOTE_NODE_RUNTIME_READY
       )
       expect(readdirSync(join(root, 'runtimes'))).toEqual([
-        `node-${NODE_RUNTIME_ASSETS[target!].executableSha256}`
+        `node-${NODE_RUNTIME_ASSETS[target].executableSha256}`
       ])
     },
     60_000

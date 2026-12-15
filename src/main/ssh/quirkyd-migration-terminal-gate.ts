@@ -7,6 +7,7 @@
 import { isLiveSshPtyLease, type SshRemotePtyLease } from '../../shared/ssh-types'
 import type { Store } from '../persistence'
 import { PtyExitProof } from '../pty-exit-proof'
+import { SshMacArchitectureUnsupportedError } from './ssh-remote-platform'
 
 export type QuirkydMigrationTerminalVerdict =
   | { verdict: 'exited'; provenPtyIds: string[] }
@@ -76,10 +77,12 @@ async function hostWideVerdict(
   leases: SshRemotePtyLease[],
   censusHost: CensusHostRelayTerminals
 ): Promise<QuirkydMigrationTerminalVerdict> {
-  const hostProof = await censusHost().catch((): HostRelayTerminalProof => ({
-    verdict: 'unverifiable',
-    count: 0
-  }))
+  const hostProof = await censusHost().catch((error: unknown): HostRelayTerminalProof => {
+    if (error instanceof SshMacArchitectureUnsupportedError) {
+      throw error
+    }
+    return { verdict: 'unverifiable', count: 0 }
+  })
   if (hostProof.verdict === 'exited') {
     return { verdict: 'exited', provenPtyIds: leases.map((lease) => lease.ptyId) }
   }

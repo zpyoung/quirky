@@ -6,6 +6,7 @@ const {
   applyMacHelperFolderUsageDescriptions
 } = require('./scripts/macos-folder-usage-descriptions.cjs')
 const { giveMacExecutableUniqueUuid } = require('./scripts/macos-executable-uuid.cjs')
+const { assertAppleSiliconHost, assertMacArm64Binary } = require('./scripts/macos-arm64.cjs')
 const electronBuilderNativeRebuild = require('./scripts/electron-builder-native-rebuild.cjs')
 const {
   assertPackagedDaemonEntryExists,
@@ -72,6 +73,7 @@ const skillFreshnessResources = {
   from: 'resources/skills',
   to: 'skills'
 }
+const macAgentBrowserBinary = 'agent-browser-darwin-arm64'
 // The bundled agent-browser binary finds its version-matched catalog via the nearest skills/ above it (Resources/).
 const agentBrowserSkillResources = [
   { from: 'node_modules/agent-browser/skills/agent-browser', to: 'skills/agent-browser' },
@@ -243,6 +245,12 @@ module.exports = {
     // packing the source tree into app.asar would duplicate those exact bytes.
     '!resources/plugins/launch/**',
     '!out/plugins/launch/**',
+    // Why: these already ship through Resources; do not duplicate their native variants in asar.
+    '!node_modules/@vscode/ripgrep-universal{,/**/*}',
+    '!node_modules/agent-browser{,/**/*}',
+    '!node_modules/node-pty{,/**/*}',
+    '!node_modules/@parcel/watcher{,/**/*}',
+    '!node_modules/@parcel/watcher-*{,/**/*}',
     // Why: afterPack copies the speech engine and its FFI into Resources/node_modules, where
     // koffi can dlopen it; app.asar would carry a second, unloadable copy.
     '!node_modules/transcribe-cpp{,/**/*}',
@@ -325,6 +333,7 @@ module.exports = {
     mobileWebBundleDir = MOBILE_WEB_BUNDLE_DIR,
     quirkydTemplateDir = join(__dirname, '..', quirkydTemplateExtraResource.from)
   ) => {
+    packagedArchitecture(context)
     // The template is the server every SSH host gets, so a dark test template must never ship.
     assertNotDarkBuild([
       join(__dirname, '..', 'out', 'main'),
@@ -338,40 +347,28 @@ module.exports = {
     assertMobileWebBundleBuilt(mobileWebBundleDir)
   },
   afterPack: async (context) => {
-    const resourcesDir =
+    const architecture = packagedArchitecture(context)
+    const { appInfo } = context.packager
+    const macAppPath =
       context.electronPlatformName === 'darwin'
-        ? join(
-            context.appOutDir,
-            `${context.packager.appInfo.productFilename}.app`,
-            'Contents',
-            'Resources'
-          )
-        : join(context.appOutDir, 'resources')
+        ? join(context.appOutDir, `${appInfo.productFilename}.app`)
+        : null
+    const resourcesDir = macAppPath
+      ? join(macAppPath, 'Contents', 'Resources')
+      : join(context.appOutDir, 'resources')
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
-    if (context.electronPlatformName === 'darwin') {
-      applyMacHelperFolderUsageDescriptions(
-        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
-        context.packager.appInfo.productFilename
-      )
+    if (macAppPath) {
+      const executable = join(macAppPath, 'Contents', 'MacOS', appInfo.productFilename)
+      assertMacArm64Binary(executable)
+      applyMacHelperFolderUsageDescriptions(macAppPath, appInfo.productFilename)
       // Before signing, so the signature seals the rewritten executable.
-      giveMacExecutableUniqueUuid(
-        join(
-          context.appOutDir,
-          `${context.packager.appInfo.productFilename}.app`,
-          'Contents',
-          'MacOS',
-          context.packager.appInfo.productFilename
-        ),
-        context.packager.appInfo.id
-      )
-      const architecture = macSliceArch(context.arch, 'local-build compatibility')
-      const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
+      giveMacExecutableUniqueUuid(executable, appInfo.id)
+      const schedulingAddon = buildMacShipItScheduling(resourcesDir)
       await signMacStandaloneHelper(schedulingAddon, 'ShipIt scheduling', context.packager)
       const historySwipeAddon = buildMacNativeAddon(
         resourcesDir,
-        architecture,
         'macos-history-swipe',
         'quirky_history_swipe.node'
       )
@@ -380,7 +377,7 @@ module.exports = {
         'History swipe lift monitor',
         context.packager
       )
-      const version = context.packager.appInfo.version
+      const version = appInfo.version
       let commit = process.env.QUIRKY_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
         try {
@@ -393,40 +390,22 @@ module.exports = {
       }
       writeMacBuildCompatibility(resourcesDir, { version, commit, architecture })
     }
-    stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)
-    copyPackagedTranscribeCpp(
-      readPackage,
-      resourcesDir,
-      context.electronPlatformName,
-      normalizeElectronArchitecture(context.arch)
-    )
-    prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
+    stampPackagedCliVersion(resourcesDir, appInfo.version)
+    copyPackagedTranscribeCpp(readPackage, resourcesDir, context.electronPlatformName, architecture)
+    prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, architecture)
     verifyPackagedMainRuntimeDeps(resourcesDir)
-    // Why: boot the packaged daemon-entry under plain Node, but only for the
-    // slice matching the packaging host's arch — daemon-entry.js is JS, yet it
-    // require()s the native (N-API) node-pty for the TARGET arch, which the host
-    // Node cannot load cross-arch. `Arch` enum: ia32=0, x64=1, armv7l=2,
-    // arm64=3, universal=4 (universal contains the host slice, so run it).
-    const archEnumByNodeArch = { ia32: 0, x64: 1, armv7l: 2, arm64: 3 }
-    const hostArchEnum = archEnumByNodeArch[process.arch]
-    const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
+    // Why: the packaged daemon loads node-pty for the target, not the packaging host.
+    const canExecuteTarget =
+      context.electronPlatformName === process.platform && architecture === process.arch
     verifySkillsCliRuntime(join(resourcesDir, 'app.asar.unpacked', 'out'), resourcesDir, {
-      executeCommands: canExecuteTargetArch
+      executeCommands: canExecuteTarget
     })
-    if (!canExecuteTargetArch) {
-      console.log(
-        `[verify-skills-cli-runtime] skipped command probes on cross-arch slice (target ${context.arch}, host ${process.arch})`
-      )
-    }
-    if (canExecuteTargetArch) {
+    if (canExecuteTarget) {
       verifyPackagedDaemonEntryBoots(resourcesDir)
     } else {
-      // Why: a cross-arch slice can't be booted by the host Node, but the
-      // unpacked entry must still exist — its absence is a layout regression
-      // regardless of arch, so only the boot is skipped, not the check.
       assertPackagedDaemonEntryExists(resourcesDir)
       console.log(
-        `[verify-packaged-daemon-entry] skipped boot on cross-arch slice (target ${context.arch}, host ${process.arch})`
+        `[afterPack] skipped command and daemon boot probes for ${context.electronPlatformName}-${architecture} on ${process.platform}-${process.arch}`
       )
     }
     // Why: inspect electron-builder's real output so a broken extraResources
@@ -441,50 +420,44 @@ module.exports = {
         signMacStandaloneHelper(path, 'quirkyd template binary', context.packager)
     })
     chmodUnixCliLaunchers(resourcesDir)
-    for (const filename of readdirSync(resourcesDir)) {
-      if (!filename.startsWith('agent-browser-')) {
-        continue
-      }
-      // Why: the upstream package has inconsistent executable bits across
-      // platform binaries (notably darwin-x64). child_process.execFile needs
-      // the copied binary to be executable in packaged apps.
-      chmodSync(join(resourcesDir, filename), 0o755)
-    }
-    if (context.electronPlatformName === 'darwin') {
+    if (macAppPath) {
+      const browser = join(resourcesDir, macAgentBrowserBinary)
+      assertMacArm64Binary(browser)
+      // Why: upstream tarball modes vary.
+      chmodSync(browser, 0o755)
       await signMacComputerUseHelper(
         join(resourcesDir, 'Quirky Computer Use.app'),
         context.packager
       )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'quirky-notification-status'),
+      for (const helper of [
         'quirky-notification-status',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'quirky-keyboard-layout'),
         'quirky-keyboard-layout',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'quirky-socket-owner'),
-        'quirky-socket-owner',
-        context.packager
-      )
+        'quirky-socket-owner'
+      ]) {
+        const helperPath = join(macAppPath, 'Contents', 'MacOS', helper)
+        if (existsSync(helperPath)) {
+          assertMacArm64Binary(helperPath)
+        }
+        await signMacStandaloneHelper(helperPath, helper, context.packager)
+      }
       await packageMacCliNode({
         resourcesDir,
-        arch: macSliceArch(context.arch, 'macOS CLI Node'),
-        appId: context.packager.appInfo.id,
-        version: context.packager.appInfo.version,
+        appId: appInfo.id,
+        version: appInfo.version,
         signCode: (path, entitlements) =>
           signMacStandaloneHelper(path, 'CLI Node', context.packager, entitlements)
       })
       // Why before the terminal host: its helper bundle copies Resources/bin/quirky-terminal-host.
       await packageMacRustHelpers(resourcesDir, {
-        arch: macSliceArch(context.arch, 'macOS Rust helpers'),
-        required: isMacRelease || process.env.CI === 'true',
         signBinary: (path, name) => signMacStandaloneHelper(path, name, context.packager)
       })
-      await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
+      await packageMacTerminalHost(macAppPath, context.packager)
+    } else {
+      for (const filename of readdirSync(resourcesDir)) {
+        if (filename.startsWith('agent-browser-')) {
+          chmodSync(join(resourcesDir, filename), 0o755)
+        }
+      }
     }
   },
   afterSign: (context) => {
@@ -583,8 +556,8 @@ module.exports = {
         to: 'bin/quirky'
       },
       {
-        from: 'node_modules/agent-browser/bin/agent-browser-darwin-${arch}',
-        to: 'agent-browser-darwin-${arch}'
+        from: `node_modules/agent-browser/bin/${macAgentBrowserBinary}`,
+        to: macAgentBrowserBinary
       },
       {
         from: 'native/computer-use-macos/.build/release/Quirky Computer Use.app',
@@ -609,10 +582,6 @@ module.exports = {
         to: 'MacOS/quirky-socket-owner'
       }
     ],
-    // Fork: arm64 only. Each arch is a separate ~40min notarization submission,
-    // so dual-arch put the mac job past any workable timeout; no fork machine
-    // runs Intel, and dropping x64 also sidesteps the cross-arch packaging
-    // hazard described above.
     target: [
       {
         target: 'dmg',
@@ -631,12 +600,7 @@ module.exports = {
     artifactName: 'quirky-macos-${arch}.${ext}'
   },
   beforeBuild: electronBuilderNativeRebuild,
-  // Why: must be true so that electron-builder rebuilds native modules
-  // (node-pty) for each target architecture when producing dual-arch macOS
-  // builds (x64 + arm64). With npmRebuild disabled, CI on an arm64 runner
-  // packages arm64 binaries into the x64 DMG, causing "posix_spawnp failed"
-  // on Intel Macs. The beforeBuild hook performs Quirky's targeted rebuild and
-  // returns false so electron-builder does not rebuild optional cpu-features.
+  // Why: beforeBuild runs Quirky's targeted rebuild instead of rebuilding optional cpu-features.
   npmRebuild: true,
   publish: {
     provider: 'github',
@@ -679,6 +643,7 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
     }
     return
   }
+  assertMacArm64Binary(join(helperAppPath, 'Contents', 'MacOS', 'quirky-computer-use-macos'))
   const codeSigningInfo =
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
@@ -699,35 +664,27 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
   })
 }
 
-// electron-builder `Arch` enum: x64=1, arm64=3. A universal (4) slice has no single arch.
-function macSliceArch(archEnum, purpose) {
-  const arch = { 1: 'x64', 3: 'arm64' }[archEnum]
-  if (!arch) {
-    throw new Error(`Unsupported ${purpose} architecture: ${archEnum}`)
+function packagedArchitecture({ arch, electronPlatformName }) {
+  const architecture = normalizeElectronArchitecture(arch, electronPlatformName)
+  if (electronPlatformName === 'darwin') {
+    assertAppleSiliconHost()
   }
-  return arch
+  return architecture
 }
 
-// Why after the node_modules prune: the helper copies this slice's node-pty.
-async function packageMacTerminalHost(appPath, context) {
-  const arch = macSliceArch(context.arch, 'macOS terminal host')
+// Why after the node_modules prune: the helper copies the packaged node-pty.
+async function packageMacTerminalHost(appPath, packager) {
   await buildMacTerminalHost({
     appPath,
-    arch,
     iconPath: resolve(__dirname, '../resources/build/icon.icns'),
     entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
     usageDescriptions: macUsageDescriptions,
     signCode: (path, { entitlements }) =>
-      signMacStandaloneHelper(path, 'terminal host', context.packager, entitlements)
+      signMacStandaloneHelper(path, 'terminal host', packager, entitlements)
   })
-  // Only a local build may skip a slice this host cannot run; a shipped slice must serve a PTY.
-  await verifyPackagedMacTerminalHostBoots(appPath, {
-    arch,
-    required: isMacRelease || process.env.CI === 'true'
-  })
+  await verifyPackagedMacTerminalHostBoots(appPath)
   await verifyMacTerminalHost({
     appPath,
-    arch,
     usageDescriptions: macUsageDescriptions,
     expectedTeamId: isMacRelease ? readReleaseMacTeamId() : null
   })

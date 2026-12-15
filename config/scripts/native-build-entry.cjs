@@ -3,6 +3,7 @@
 const { existsSync, realpathSync } = require('node:fs')
 const { release } = require('node:os')
 const { join, relative, isAbsolute } = require('node:path')
+const { assertAppleSiliconTarget } = require('./macos-arm64.cjs')
 
 /**
  * Per-ABI native build entries inside a package dir that other worktrees share.
@@ -36,6 +37,9 @@ function nativeBuildEntryName(
   const descriptor = NATIVE_BUILD_PACKAGES[moduleName]
   if (!descriptor) {
     throw new Error(`${moduleName} has no shared native build descriptor`)
+  }
+  if (platform === 'darwin') {
+    assertAppleSiliconTarget(arch)
   }
   const abi = descriptor.abi === 'napi' ? 'napi' : `abi${modules}`
   return `${ENTRY_PREFIX}${abi}-${platform}-${arch}`

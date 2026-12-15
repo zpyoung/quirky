@@ -119,7 +119,11 @@ export function startAntigravityChatSignIn(
 ): { flowId: string } {
   // A host whose chats are refused (supportsAcpStructuredLocation) signs none in.
   if (ANTIGRAVITY_LAUNCH_SPEC.managedRuntime.pin() === null) {
-    throw new Error(`Antigravity chats are not available on ${process.platform} ${process.arch}.`)
+    throw new Error(
+      process.platform === 'darwin'
+        ? 'Antigravity chats on macOS require Apple silicon (arm64).'
+        : `Antigravity chats are not available on ${process.platform} ${process.arch}.`
+    )
   }
   if (active) {
     if (active.owner !== owner) {

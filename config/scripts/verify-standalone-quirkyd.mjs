@@ -8,9 +8,9 @@ import {
   quirkydStandaloneMachOs
 } from '../../src/shared/quirkyd-artifacts.ts'
 import { QUIRKYD_PROFILE_PREFLIGHT_FLAG } from '../../src/shared/quirkyd-profile-preflight.ts'
-import { currentTarget } from './server-build-target.mjs'
+import { standaloneServerTarget } from './server-build-target.mjs'
 
-const target = currentTarget()
+const target = standaloneServerTarget()
 const isolated = mkdtempSync(join(tmpdir(), 'quirkyd-quarantine-'))
 const slot = join(isolated, 'quirkyd')
 const run = (command, args, options) =>

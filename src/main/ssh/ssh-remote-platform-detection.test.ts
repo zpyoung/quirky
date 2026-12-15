@@ -2,6 +2,8 @@ import type * as ExecCommandModule from './remote-exec/remote-exec-command'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from './connection/ssh-connection'
 import { SSH_EXEC_TIMEOUT_CODE } from './remote-exec/remote-exec-command'
+import { resolveQuirkydRemoteContext } from '../managed-server/install/quirkyd-remote-context'
+import { createTarget } from './connection/ssh-connection-test-fixtures'
 
 const execCommandMock = vi.hoisted(() => vi.fn())
 
@@ -47,6 +49,18 @@ describe('detectRemoteHostPlatform', () => {
       conn,
       "printf '\\n%s ' '__QUIRKY_REMOTE_PLATFORM__'; uname -sm"
     )
+  })
+
+  it('refuses an Intel Mac before attempting setup or probing another shell', async () => {
+    execCommandMock.mockResolvedValueOnce(
+      '__QUIRKY_REMOTE_PLATFORM__ Darwin arm64\n' + '__QUIRKY_REMOTE_PLATFORM__ Darwin x86_64\n'
+    )
+
+    await expect(resolveQuirkydRemoteContext(createTarget(), conn)).rejects.toMatchObject({
+      name: 'QuirkydHostUnsupportedError',
+      message: expect.stringContaining('Apple silicon Mac')
+    })
+    expect(execCommandMock).toHaveBeenCalledTimes(1)
   })
 
   it('falls back to PowerShell detection for Windows remotes', async () => {

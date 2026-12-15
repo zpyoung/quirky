@@ -521,6 +521,7 @@ describe('the actual Bun build and profile-test dependency graph', () => {
     'src/main/worker-thread-entry-path.ts',
     'config/scripts/zip-extractor-command.mjs',
     'config/scripts/profile-state-worker-smoke.mjs',
+    'config/scripts/macos-arm64.cjs',
     'config/scripts/vitest-host-ports-setup.ts',
     'tests/e2e/daemon-running-work-probe.unit.test.ts'
   ])('retains the full matrix for a real runtime, worker or test input: %s', async (file) => {

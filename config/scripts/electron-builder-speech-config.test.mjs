@@ -47,7 +47,6 @@ describe('electron-builder speech resources', () => {
     for (const packageName of [
       'transcribe-cpp',
       '@transcribe-cpp/darwin-arm64-metal',
-      '@transcribe-cpp/darwin-x64-cpu',
       'koffi',
       '@koromix/koffi-darwin-arm64'
     ]) {

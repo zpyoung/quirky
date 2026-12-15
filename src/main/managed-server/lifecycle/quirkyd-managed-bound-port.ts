@@ -21,6 +21,7 @@ import {
   type QuirkydRemoteExecTarget
 } from '../install/quirkyd-remote-runtime-control'
 import type { QuirkydHostTransport } from '../../ssh/quirkyd-host-transport'
+import { SshMacArchitectureUnsupportedError } from '../../ssh/ssh-remote-platform'
 
 export type QuirkydTunnelPortInput = {
   environment: KnownRuntimeEnvironment
@@ -105,6 +106,9 @@ export async function resolveManagedQuirkydTunnelPort(
   try {
     return (await readActiveSlotBoundPort(input)) ?? access.remotePort
   } catch (error) {
+    if (error instanceof SshMacArchitectureUnsupportedError) {
+      throw error
+    }
     // Why fall back: the identity check after the forward still catches a wrong server.
     console.warn(
       '[ssh] Could not read the managed Quirky server port; trying the preferred one:',

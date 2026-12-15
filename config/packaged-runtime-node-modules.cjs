@@ -9,6 +9,7 @@ const {
 } = require('node:fs')
 const { basename, dirname, join, resolve } = require('node:path')
 const { builtinModules, createRequire } = require('node:module')
+const { assertAppleSiliconTarget } = require('./scripts/macos-arm64.cjs')
 const { PE_MACHINE, readPeMachine } = require('./scripts/windows-pe-machine.cjs')
 const { adoptPackagedNativeBuildEntries } = require('./packaged-native-build-entries.cjs')
 const {
@@ -208,17 +209,17 @@ function collectPackagedRuntimePackages(electronPlatformName = process.platform)
   }
 
   // Why: @parcel/watcher loads its native .node addon from a platform-specific
-  // optionalDependency (e.g. @parcel/watcher-linux-x64-glibc) that the
-  // dependencies graph above never reaches. Include the ones installed for the
-  // build's supported architectures; afterPack pruning trims non-target
-  // platform/architecture variants. Without this the packaged main bundle's import of
-  // '@parcel/watcher' resolves at runtime but throws loading its binary.
+  // optionalDependency that the dependencies graph above never reaches. Mac packages only
+  // need the arm64 variant; afterPack prunes the other platforms' cross-build resources.
   const parcelWatcherDir = packages.get('@parcel/watcher')
   if (parcelWatcherDir) {
     const parcelWatcherPackage = JSON.parse(
       readFileSync(join(parcelWatcherDir, 'package.json'), 'utf8')
     )
     for (const optionalName of Object.keys(parcelWatcherPackage.optionalDependencies ?? {})) {
+      if (electronPlatformName === 'darwin' && optionalName !== '@parcel/watcher-darwin-arm64') {
+        continue
+      }
       try {
         visit(optionalName)
       } catch {
@@ -358,24 +359,26 @@ function normalizeNodePtyWindowsArch(electronArch) {
   return architecture
 }
 
-function normalizeElectronArchitecture(electronArch) {
+function normalizeElectronArchitecture(electronArch, electronPlatformName) {
   const architecture =
     typeof electronArch === 'number'
-      ? ELECTRON_ARCHITECTURE_BY_ENUM[electronArch]
+      ? (ELECTRON_ARCHITECTURE_BY_ENUM[electronArch] ?? electronArch)
       : electronArch === 'armv7l'
         ? 'arm'
         : electronArch
+  if (electronPlatformName === 'darwin') {
+    assertAppleSiliconTarget(architecture)
+  }
   if (!PACKAGED_NATIVE_ARCHITECTURES.has(architecture)) {
     throw new Error(`Unsupported packaged runtime architecture: ${String(electronArch)}`)
   }
   return architecture
 }
 
-function pruneNodePtyNativeDirectories(directory, platformPrefix, electronArch, allowsSuffix) {
+function pruneNodePtyNativeDirectories(directory, platformPrefix, architecture, allowsSuffix) {
   if (!existsSync(directory)) {
     return
   }
-  const architecture = normalizeElectronArchitecture(electronArch)
   const targetPrefix = `${platformPrefix}${architecture}`
   const platformPrefixes = Object.values(NODE_PTY_PREBUILD_PREFIX_BY_PLATFORM)
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -483,17 +486,18 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
 
   const allowedPrebuildPrefix = NODE_PTY_PREBUILD_PREFIX_BY_PLATFORM[electronPlatformName]
   if (allowedPrebuildPrefix) {
+    const architecture = normalizeElectronArchitecture(electronArch, electronPlatformName)
     pruneNodePtyNativeDirectories(
       join(nodePtyDir, 'prebuilds'),
       allowedPrebuildPrefix,
-      electronArch,
+      architecture,
       false
     )
-    // Why: sequential cross-arch rebuilds accumulate ABI-tagged outputs here.
+    // Why: sequential rebuilds accumulate ABI-tagged outputs here.
     pruneNodePtyNativeDirectories(
       join(nodePtyDir, 'bin'),
       allowedPrebuildPrefix,
-      electronArch,
+      architecture,
       true
     )
   }
@@ -514,12 +518,8 @@ function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electron
     return
   }
 
-  // Why: we package every installed @parcel/watcher-<platform> optional
-  // subpackage (pnpm install:release fetches every CPU), but each build only needs
-  // its own platform/architecture binaries. Keep the core package and matching
-  // native variants; drop the rest.
   const keepPrefix = PARCEL_WATCHER_PLATFORM_PREFIX_BY_PLATFORM[electronPlatformName]
-  const architecture = normalizeElectronArchitecture(electronArch)
+  const architecture = normalizeElectronArchitecture(electronArch, electronPlatformName)
   const targetPrefix = keepPrefix ? `${keepPrefix}-${architecture}` : null
   for (const entry of readdirSync(parcelDir, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name === 'watcher') {
@@ -565,10 +565,9 @@ function prunePackagedZodSources(resourcesDir) {
   rmSync(join(resourcesDir, 'node_modules', 'zod', 'src'), { recursive: true, force: true })
 }
 
-// Why: electron-builder only warns on a missing extraResources source, so a host-only
-// install would silently ship a foreign-arch slice without its native addons.
+// Why: electron-builder only warns on a missing extraResources source.
 function assertPackagedNativeVariantsInstalled(electronPlatformName, electronArch) {
-  const architecture = normalizeElectronArchitecture(electronArch)
+  const architecture = normalizeElectronArchitecture(electronArch, electronPlatformName)
   const nodeModulesDir = join(projectDir, 'node_modules')
   const isInstalled = (name) => existsSync(join(nodeModulesDir, name, 'package.json'))
   const missing = []
@@ -603,26 +602,18 @@ function assertPackagedNativeVariantsInstalled(electronPlatformName, electronArc
   if (missing.length === 0 && missingWindowsAddons.length === 0) {
     return
   }
-  // Why separate remedies: install:release widens only the CPU set, so the os: win32 addon
-  // never arrives on a non-Windows host and is compiled only by the Windows-only rebuild.
-  const remedies = []
-  if (missing.length > 0) {
-    remedies.push('Run pnpm install:release to install another architecture.')
-  }
-  if (missingWindowsAddons.length > 0) {
-    remedies.push(
-      'Windows packaging requires a Windows host: the Windows addons are installed only where ' +
-        'os: win32 matches and compiled only by the Windows-only rebuild.'
-    )
-  }
+  const remedy =
+    missingWindowsAddons.length > 0
+      ? 'Windows packaging requires a Windows host for the native addons.'
+      : `Install the dependencies for ${electronPlatformName}-${architecture} with pnpm install.`
   throw new Error(
     `Packaging ${electronPlatformName}/${architecture} requires native variants that are not installed: ` +
-      `${[...new Set([...missing, ...missingWindowsAddons])].sort().join(', ')}. ${remedies.join(' ')}`
+      `${[...new Set([...missing, ...missingWindowsAddons])].sort().join(', ')}. ${remedy}`
   )
 }
 
 function prunePackagedRuntimeNodeModules(resourcesDir, electronPlatformName, electronArch) {
-  const architecture = normalizeElectronArchitecture(electronArch)
+  const architecture = normalizeElectronArchitecture(electronArch, electronPlatformName)
   // Before the node-pty prune, which judges build/Release.
   adoptPackagedNativeBuildEntries(resourcesDir, electronPlatformName, architecture)
   prunePackagedNodePty(resourcesDir, electronPlatformName, architecture)

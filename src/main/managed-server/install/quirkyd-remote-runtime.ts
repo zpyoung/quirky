@@ -2,6 +2,7 @@ import {
   QUIRKYD_BUILD_TARGET_FILENAME,
   QUIRKYD_LAUNCHER_FILENAME,
   QUIRKYD_SERVER_ENTRY_FILENAME,
+  QUIRKYD_SERVER_TARGET_FILENAME,
   QUIRKYD_NODE_RUNTIME_DIR_PREFIX,
   QUIRKYD_NODE_RUNTIME_MARKER_FILENAME,
   QUIRKYD_NODE_RUNTIME_POSIX_EXECUTABLE,
@@ -10,7 +11,7 @@ import {
 } from '../../../shared/quirkyd-artifacts'
 import { assertPosixQuirkydHost } from './quirkyd-remote-host-support'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
+import type { RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 /** `quirkyd_slot=<dir>;`, so the selections below name the long slot path once on the wire. */
 function assignQuirkydSlot(directory: string): string {
@@ -31,13 +32,30 @@ export function selectQuirkydSlotEntryCommand(host: RemoteHostPlatform, director
  */
 export function quirkydNodeSlotRuntimeCommand(host: RemoteHostPlatform, directory: string): string {
   assertPosixQuirkydHost(host)
-  const nodeMarker = `"$quirkyd_slot"/${quotePosixShell(QUIRKYD_NODE_RUNTIME_MARKER_FILENAME)}`
+  return assignQuirkydSlot(directory) + selectNodeSlotRuntime(host)
+}
+
+const nodeMarker = `"$quirkyd_slot"/${quotePosixShell(QUIRKYD_NODE_RUNTIME_MARKER_FILENAME)}`
+
+function requireNativeMacSlot(host: RemoteHostPlatform, targetMarker: string): string {
+  if (host.os !== 'darwin') {
+    return ''
+  }
+  const marker = `"$quirkyd_slot"/${quotePosixShell(targetMarker)}`
+  return (
+    `if [ -e ${marker} ] && [ "$(cat ${marker})" != ${host.relayPlatform} ]; then ` +
+    'echo "This Quirky server slot needs a native Apple silicon build." >&2; exit 78; fi; '
+  )
+}
+
+function selectNodeSlotRuntime(host: RemoteHostPlatform): string {
   const nodeRuntimePrefix = `"\${quirkyd_slot%/*}"/${quotePosixShell(
     `${QUIRKYD_RUNTIMES_DIRNAME}/${QUIRKYD_NODE_RUNTIME_DIR_PREFIX}`
   )}`
   const nodeExecutable = quotePosixShell(`/${QUIRKYD_NODE_RUNTIME_POSIX_EXECUTABLE}`)
   return (
-    `${assignQuirkydSlot(directory)}quirkyd_node_sha=$(cat ${nodeMarker}) || exit 78; ` +
+    requireNativeMacSlot(host, QUIRKYD_SERVER_TARGET_FILENAME) +
+    `quirkyd_node_sha=$(cat ${nodeMarker}) || exit 78; ` +
     // Why validate: the digest becomes a path segment, so only a bare sha256 may reach it.
     // The leading `(` keeps the pattern parseable when stop embeds this in `$(...)`.
     'case "$quirkyd_node_sha" in ("" | *[!0-9a-f]*) exit 78;; esac; ' +
@@ -57,17 +75,13 @@ export function selectQuirkydSlotRuntimeCommand(
   legacyNodePath: string
 ): string {
   assertPosixQuirkydHost(host)
-  const nodeMarker = quotePosixShell(
-    joinRemotePath(host, directory, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME)
-  )
-  const runtime = quotePosixShell(
-    joinRemotePath(host, directory, quirkydBunRuntimeFilename(host.os))
-  )
-  const target = quotePosixShell(joinRemotePath(host, directory, QUIRKYD_BUILD_TARGET_FILENAME))
+  const runtime = `"$quirkyd_slot"/${quotePosixShell(quirkydBunRuntimeFilename(host.os))}`
+  const target = `"$quirkyd_slot"/${quotePosixShell(QUIRKYD_BUILD_TARGET_FILENAME)}`
   return (
-    `if [ -e ${nodeMarker} ]; then ${quirkydNodeSlotRuntimeCommand(host, directory)}` +
+    `{ ${assignQuirkydSlot(directory)}if [ -e ${nodeMarker} ]; then ${selectNodeSlotRuntime(host)}` +
     `elif [ -e ${target} ] || [ -e ${runtime} ]; then ` +
+    requireNativeMacSlot(host, QUIRKYD_BUILD_TARGET_FILENAME) +
     `[ -x ${runtime} ] || exit 78; quirkyd_runtime=${runtime}; ` +
-    `else quirkyd_runtime=${quotePosixShell(legacyNodePath)}; fi`
+    `else quirkyd_runtime=${quotePosixShell(legacyNodePath)}; fi; }`
   )
 }

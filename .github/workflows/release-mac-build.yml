@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       qualification_only:
-        description: Sign and notarize both architectures without publishing a release
+        description: Sign and notarize the Apple silicon build without publishing a release
         required: false
         default: false
         type: boolean
@@ -53,10 +53,7 @@ jobs:
     if: ${{ !cancelled() && !inputs.standalone_only && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}
     # GitHub-hosted macOS runner. Signs + notarizes with Apple Developer ID secrets.
     runs-on: macos-15
-    # One ~40min notarization on a new Developer ID team. Builds are arm64-only
-    # precisely so this is one submission, not two: dual-arch ran ~80min and fit
-    # no workable timeout.
-    # Sized so a full retry fits (70 + 0.5 + 70).
+    # Allow for a full notarization retry (70 + 0.5 + 70 minutes).
     timeout-minutes: 150
     # actions: read fetches the release-cut run's artifacts.
     permissions:
@@ -130,15 +127,13 @@ jobs:
       # Electron binary from GitHub release assets. GitHub's download CDN
       # occasionally returns 504s that fail the whole release. Retry on
       # failure so transient network errors don't require a manual re-run.
-      # Why both CPUs: the mac config packages x64 and arm64 from this arm64
-      # runner, so the install must carry both variants of the native optional deps.
       - name: Install dependencies
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
-          command: pnpm install --frozen-lockfile --cpu=current,x64,arm64
+          command: pnpm install --frozen-lockfile
 
       # Why here: electron-builder's beforePack requires out/mobile-web, and the bundle
       # build resolves React Native and Expo from mobile/node_modules.
@@ -279,8 +274,7 @@ jobs:
           timeout_minutes: 70
           max_attempts: 2
           retry_wait_seconds: 30
-          # Fork: no notarization-overlap builder; it signs x64 and arm64 together and this channel ships arm64 only.
-          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/pinned-node-downloads.mjs darwin-arm64 darwin-x64 && node config/scripts/ensure-native-runtime.mjs --runtime=electron && QUIRKY_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac --publish "$QUIRKY_MAC_PUBLISH" -c.publish.releaseType=draft
+          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/pinned-node-downloads.mjs darwin-arm64 && node config/scripts/ensure-native-runtime.mjs --runtime=electron && QUIRKY_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac --publish "$QUIRKY_MAC_PUBLISH" -c.publish.releaseType=draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QUIRKY_REQUIRE_QUIRKYD_TEMPLATE: '1'

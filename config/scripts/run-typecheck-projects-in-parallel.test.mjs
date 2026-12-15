@@ -149,7 +149,6 @@ describe('workspace package test typecheck', () => {
 describe('local and CI compiler selection', () => {
   it.each([
     ['darwin', 'arm64'],
-    ['darwin', 'x64'],
     ['linux', 'arm64'],
     ['linux', 'x64']
   ])('defaults to the published tsrs binary for %s/%s without probing Bun', (platform, arch) => {
@@ -165,9 +164,12 @@ describe('local and CI compiler selection', () => {
     ).toEqual({ compiler: 'tsrs' })
   })
 
-  it('rejects unsupported tsrs architectures instead of falling back to Bun', () => {
-    expect(() => selectTypecheckCompiler('tsrs', { platform: 'linux', arch: 'riscv64' })).toThrow(
-      'tsrs is unavailable on linux/riscv64'
+  it.each([
+    ['linux', 'riscv64'],
+    ['darwin', 'x64']
+  ])('rejects unsupported %s/%s instead of falling back to Bun', (platform, arch) => {
+    expect(() => selectTypecheckCompiler('tsrs', { platform, arch })).toThrow(
+      `tsrs is unavailable on ${platform}/${arch}`
     )
   })
 

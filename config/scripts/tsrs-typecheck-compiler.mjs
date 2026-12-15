@@ -4,7 +4,10 @@ import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 
 export function supportsTsrs(platform = process.platform, arch = process.arch) {
-  return (platform === 'darwin' || platform === 'linux') && (arch === 'arm64' || arch === 'x64')
+  return (
+    (platform === 'darwin' && arch === 'arm64') ||
+    (platform === 'linux' && (arch === 'arm64' || arch === 'x64'))
+  )
 }
 
 export function resolveTsrsLauncher(root) {

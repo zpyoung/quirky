@@ -5,6 +5,7 @@ const { connect } = require('node:net')
 const { tmpdir } = require('node:os')
 const { basename, join, relative } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertAppleSiliconHost, assertMacArm64Binary } = require('./macos-arm64.cjs')
 const { macTerminalHostPaths } = require('./macos-terminal-host-bundle.cjs')
 const {
   daemonProtocolVersion
@@ -67,18 +68,6 @@ const TERMINAL_HOST_BOOT_TIMEOUT_MS = 20_000
 // Arithmetic so the shell echoing the typed command cannot satisfy the check.
 const TERMINAL_HOST_BOOT_COMMAND = 'echo "OK $((6*7))" && exit'
 const TERMINAL_HOST_BOOT_OUTPUT = 'OK 42'
-
-/** The command prefix that runs a `targetArch` Mach-O here, or null when this host cannot. */
-function macCommandPrefixForArch(targetArch, run = spawnSync) {
-  if (targetArch === process.arch) {
-    return []
-  }
-  if (targetArch === 'x64' && process.arch === 'arm64') {
-    const rosetta = run('/usr/bin/arch', ['-x86_64', '/usr/bin/true'], { timeout: 10_000 })
-    return rosetta.status === 0 ? ['/usr/bin/arch', '-x86_64'] : null
-  }
-  return null
-}
 
 /** Settles with `promise`, or rejects once `deadline` passes. */
 function beforeDeadline(promise, deadline, what) {
@@ -168,7 +157,7 @@ async function stopDaemon(daemon, isExited) {
 }
 
 async function runTerminalHostRoundTrip({
-  command,
+  executable,
   entry,
   deadline,
   stderr,
@@ -180,11 +169,10 @@ async function runTerminalHostRoundTrip({
   const tokenPath = join(scratch, 'token')
   const env = { ...process.env, QUIRKY_USER_DATA_PATH: join(scratch, 'user-data') }
   delete env.ELECTRON_RUN_AS_NODE
-  const daemon = spawn(
-    command[0],
-    [...command.slice(1), entry, '--socket', socketPath, '--token', tokenPath],
-    { env, stdio: ['ignore', 'ignore', 'pipe'] }
-  )
+  const daemon = spawn(executable, [entry, '--socket', socketPath, '--token', tokenPath], {
+    env,
+    stdio: ['ignore', 'ignore', 'pipe']
+  })
   let exited = false
   daemon.on('exit', () => {
     exited = true
@@ -268,17 +256,10 @@ async function runTerminalHostRoundTrip({
 // Why: the helper's own Node must load node-pty and serve a PTY; a `Usage:` boot never loads
 // node-pty. Release builds run it under hardened runtime, so allow-jit and same-team library
 // validation are exercised before notarization.
-async function verifyPackagedMacTerminalHostBoots(appPath, { arch, required }) {
+async function verifyPackagedMacTerminalHostBoots(appPath) {
+  assertAppleSiliconHost()
   const paths = macTerminalHostPaths(appPath)
-  const prefix = macCommandPrefixForArch(arch)
-  if (!prefix) {
-    const message = `terminal host boot on ${arch} cannot run on this ${process.arch} host`
-    if (required) {
-      throw new Error(`[verify-packaged-daemon-entry] the ${message}`)
-    }
-    console.log(`[verify-packaged-daemon-entry] skipped ${message}`)
-    return
-  }
+  assertMacArm64Binary(paths.executable)
   const stderr = []
   // Boot a clone outside the build tree, as installs do, so no ancestor node_modules can
   // satisfy a require the helper lacks.
@@ -290,24 +271,23 @@ async function verifyPackagedMacTerminalHostBoots(appPath, { arch, required }) {
       throw new Error(`could not clone the helper: ${cloned.stderr.trim()}`)
     }
     await runTerminalHostRoundTrip({
-      command: [...prefix, join(clone, relative(paths.bundle, paths.executable))],
+      executable: join(clone, relative(paths.bundle, paths.executable)),
       entry: join(clone, relative(paths.bundle, paths.entry)),
       deadline: Date.now() + TERMINAL_HOST_BOOT_TIMEOUT_MS,
       stderr
     })
   } catch (error) {
     throw new Error(
-      `[verify-packaged-daemon-entry] the ${arch} terminal host did not serve a PTY: ${error.message}\n${stderr.join('').slice(-2000)}`
+      `[verify-packaged-daemon-entry] the arm64 terminal host did not serve a PTY: ${error.message}\n${stderr.join('').slice(-2000)}`
     )
   } finally {
     rmSync(isolated, { recursive: true, force: true })
   }
-  console.log(`[verify-packaged-daemon-entry] OK — ${arch} terminal host served a PTY`)
+  console.log('[verify-packaged-daemon-entry] OK — arm64 terminal host served a PTY')
 }
 
 module.exports = {
   assertPackagedDaemonEntryExists,
-  macCommandPrefixForArch,
   runTerminalHostRoundTrip,
   verifyPackagedDaemonEntryBoots,
   verifyPackagedMacTerminalHostBoots

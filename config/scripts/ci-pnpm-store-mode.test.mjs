@@ -82,9 +82,13 @@ describe('automatic pnpm store mode', () => {
     }
   )
 
-  it.each(
-    ['Linux', 'Windows', 'macOS'].flatMap((os) => ['X64', 'ARM64'].map((arch) => [os, arch]))
-  )('qualifies the measured %s/%s hosted root context', (os, arch) => {
+  it.each([
+    ['Linux', 'X64'],
+    ['Linux', 'ARM64'],
+    ['Windows', 'X64'],
+    ['Windows', 'ARM64'],
+    ['macOS', 'ARM64']
+  ])('qualifies the measured %s/%s hosted root context', (os, arch) => {
     expect(eligible({ runner: { os, arch } })).toBe(true)
   })
 

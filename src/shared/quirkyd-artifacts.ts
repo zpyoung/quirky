@@ -98,7 +98,13 @@ export function quirkydNodePtySlotFiles(target: string): string[] {
       'winpty-agent.exe'
     ]
   }
-  return target.startsWith('darwin-') ? ['pty.node', 'spawn-helper'] : ['pty.node']
+  if (target === 'darwin-arm64') {
+    return ['pty.node', 'spawn-helper']
+  }
+  if (target.startsWith('darwin-')) {
+    throw new Error(`quirkyd ships no node-pty for ${target}`)
+  }
+  return ['pty.node']
 }
 
 export function quirkydNodePtyNativeArtifacts(target: string): string[] {
@@ -149,7 +155,6 @@ export const QUIRKYD_SESSION_SCANNER_SERVICE_ENTRY = 'session-scanner-service-en
 export const QUIRKYD_RIPGREP_ARTIFACTS = [
   'ripgrep/linux-x64/rg',
   'ripgrep/linux-arm64/rg',
-  'ripgrep/darwin-x64/rg',
   'ripgrep/darwin-arm64/rg',
   'ripgrep/win32-x64/rg.exe',
   'ripgrep/win32-arm64/rg.exe'

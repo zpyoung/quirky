@@ -9,11 +9,10 @@ import {
 } from '../../src/shared/quirkyd-artifacts.ts'
 import { BUN_STANDALONE_INTERPRETER_ARGS } from '../../src/shared/bun-compiled-executable.ts'
 import { buildRustHelper, RUST_HELPERS } from './build-rust-helpers-macos.mjs'
+import { assertMacArm64Binary } from './macos-arm64.cjs'
 import { describeProcessFailure } from './process-failure-message.mjs'
 
-export function buildStandaloneQuirkyd({ root, outDir, target, serverEntry }) {
-  const arch = target === 'darwin-arm64' ? 'arm64' : 'x64'
-  const bunTarget = arch === 'arm64' ? 'bun-darwin-arm64' : 'bun-darwin-x64-baseline'
+export function buildStandaloneQuirkyd({ root, outDir, serverEntry }) {
   const executable = join(outDir, QUIRKYD_STANDALONE_FILENAME)
   const compile = runProcessSync({
     program: 'bun',
@@ -21,7 +20,7 @@ export function buildStandaloneQuirkyd({ root, outDir, target, serverEntry }) {
       'build',
       serverEntry,
       '--compile',
-      `--target=${bunTarget}`,
+      '--target=bun-darwin-arm64',
       '--no-compile-autoload-dotenv',
       '--no-compile-autoload-bunfig',
       '--outfile',
@@ -42,21 +41,16 @@ export function buildStandaloneQuirkyd({ root, outDir, target, serverEntry }) {
 
   mkdirSync(join(outDir, 'bin'), { recursive: true })
   for (const helper of Object.values(RUST_HELPERS)) {
-    const source = buildRustHelper(helper, arch)
+    const source = buildRustHelper(helper)
     if (!source) {
-      throw new Error(`Standalone quirkyd requires ${helper.crateName} for ${target}`)
+      throw new Error(`Standalone quirkyd requires ${helper.crateName} for darwin-arm64`)
     }
     const destination = join(outDir, 'bin', helper.crateName)
     copyFileSync(source, destination)
     chmodSync(destination, 0o755)
   }
   for (const filename of [QUIRKYD_STANDALONE_FILENAME, ...QUIRKYD_STANDALONE_HELPERS]) {
-    const path = join(outDir, filename)
-    const architecture = runProcessSync({ program: 'lipo', args: ['-archs', path] })
-    const expected = arch === 'x64' ? 'x86_64' : arch
-    if (architecture.code !== 0 || architecture.stdout.trim() !== expected) {
-      throw new Error(`${path} must contain exactly the ${expected} slice`)
-    }
+    assertMacArm64Binary(join(outDir, filename))
   }
   writeFileSync(
     join(outDir, QUIRKYD_STANDALONE_CLI),

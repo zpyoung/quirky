@@ -17,20 +17,20 @@ export const RUST_HELPERS = {
   terminalHost: {
     crateName: 'quirky-terminal-host',
     wrapperScript,
-    fallbackLabel: 'Node daemon',
     optional: false
   }
 }
 
-/** Where a helper's build lands; packaging copies `.build/darwin-${arch}` into `Resources/bin`. */
-export function rustHelperBuildOutput(helper, arch = process.arch) {
-  return join(repoRoot, 'native', helper.crateName, '.build', `darwin-${arch}`, helper.crateName)
-}
-
-export function buildRustHelper(helper, arch = process.arch) {
-  return buildRustBinary(helper, rustHelperBuildOutput(helper, arch), arch, {
-    optional: helper.optional
-  })
+export function buildRustHelper(helper) {
+  const output = join(
+    repoRoot,
+    'native',
+    helper.crateName,
+    '.build',
+    'darwin-arm64',
+    helper.crateName
+  )
+  return buildRustBinary(helper, output)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

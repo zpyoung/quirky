@@ -148,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","macos-15","macos-15-intel"]') }}
+        os: ${{ fromJSON(needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","macos-15"]') }}
     # Keep platform keys stable for slot names.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -185,11 +185,11 @@ jobs:
         if: runner.os == 'Linux'
         run: pnpm test:node-server --artifact src/main/quirkyd/quirkyd-packaged-structured-chat.integration.test.ts --maxWorkers=2
       - uses: actions/setup-node@v6
-        if: runner.arch == 'X64'
+        if: runner.os == 'macOS' || runner.arch == 'X64'
         with:
           node-version: '18'
       - name: Verify Node 18 loads and hands off to the pinned Node
-        if: runner.arch == 'X64'
+        if: runner.os == 'macOS' || runner.arch == 'X64'
         shell: bash
         run: |
           node out/quirkyd/quirkyd.js --quirkyd-smoke-load-check

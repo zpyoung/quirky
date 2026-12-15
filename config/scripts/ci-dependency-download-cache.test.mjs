@@ -52,12 +52,6 @@ describe('CI dependency download caches', () => {
     const restore = action.runs.steps.find(
       (step) => step.name === 'Restore pnpm download store without saving'
     )
-    expect(restore.if).toBe(
-      "github.event_name == 'pull_request' && inputs.cache-pnpm-store != 'false' && !((runner.os == 'Linux' || runner.os == 'macOS') && (runner.arch == 'X64' || runner.arch == 'ARM64') && inputs.cache-dependency-path == 'pnpm-lock.yaml') && (runner.os != 'Windows' || !(runner.arch == 'X64' && contains(inputs.cache-dependency-path, 'mobile/pnpm-lock.yaml')) && !((runner.arch == 'X64' || runner.arch == 'ARM64') && inputs.cache-dependency-path == 'pnpm-lock.yaml'))"
-    )
-    expect(resolve.if).toBe(
-      `${restore.if} || (github.event_name != 'pull_request' && inputs.cache-pnpm-store != 'false' && steps.pnpm-store-mode.outputs.lookup-only == 'true')`
-    )
     expect(restore.uses).toBe('actions/cache/restore@v5')
     expect(restore.with.path).toBe('${{ steps.pnpm-store.outputs.path }}')
     expect(restore.with.key).toBe(
@@ -153,14 +147,10 @@ describe('CI dependency download caches', () => {
     ['Linux x64 custom PR', 'pull_request', 'Linux', 'X64', 'cloud/pnpm-lock.yaml', true, ''],
     ['Linux x64 root-only push', 'push', 'Linux', 'X64', false, false, 'pnpm'],
     ['Linux ARM64 root-only manual', 'workflow_dispatch', 'Linux', 'ARM64', false, false, 'pnpm'],
-    ['macOS x64 root-only PR', 'pull_request', 'macOS', 'X64', false, false, ''],
     ['macOS ARM64 root-only PR', 'pull_request', 'macOS', 'ARM64', false, false, ''],
-    ['macOS x86 root-only PR', 'pull_request', 'macOS', 'X86', false, true, ''],
-    ['macOS x64 mixed PR', 'pull_request', 'macOS', 'X64', true, true, ''],
     ['macOS ARM64 mixed PR', 'pull_request', 'macOS', 'ARM64', true, true, ''],
     ['macOS ARM64 custom PR', 'pull_request', 'macOS', 'ARM64', 'cloud/pnpm-lock.yaml', true, ''],
     ['macOS ARM64 opted-out PR', 'pull_request', 'macOS', 'ARM64', true, false, '', 'false'],
-    ['macOS x64 root-only push', 'push', 'macOS', 'X64', false, false, 'pnpm'],
     ['macOS ARM64 root-only manual', 'workflow_dispatch', 'macOS', 'ARM64', false, false, 'pnpm'],
     ['Linux x64 mixed PR', 'pull_request', 'Linux', 'X64', true, true, ''],
     ['Linux ARM64 mixed PR', 'pull_request', 'Linux', 'ARM64', true, true, ''],
@@ -242,22 +232,19 @@ describe('CI dependency download caches', () => {
               'inputs.cache-pnpm-store-lookup-only',
               'inputs["cache-pnpm-store-lookup-only"]'
             )
+            .replaceAll('steps.pnpm-store.outputs.path', 'steps["pnpm-store"].outputs.path')
             .replaceAll('inputs.cache-dependency-path', 'inputs["cache-dependency-path"]')
             .replaceAll('inputs.cache-pnpm-store', 'inputs["cache-pnpm-store"]'),
           context
         )
-      for (const step of action.runs.steps.filter(
-        (step) =>
-          step.id === 'pnpm-store' || step.name === 'Restore pnpm download store without saving'
-      )) {
-        expect(evaluate(step.if)).toBe(
-          restore ||
-            (step.id === 'pnpm-store' &&
-              event !== 'pull_request' &&
-              storeCache !== 'false' &&
-              lookupOnly === 'true')
-        )
-      }
+      const resolveStore = evaluate(action.runs.steps.find((step) => step.id === 'pnpm-store').if)
+      expect(resolveStore).toBe(
+        restore || (event !== 'pull_request' && storeCache !== 'false' && lookupOnly === 'true')
+      )
+      context.steps['pnpm-store'] = { outputs: { path: resolveStore ? '/store' : '' } }
+      expect(evaluate(action.runs.steps.find((step) => step.id === 'pnpm-store-restore').if)).toBe(
+        restore
+      )
       expect(evaluate(action.runs.steps.find((step) => step.id === 'pnpm-store-lookup').if)).toBe(
         event !== 'pull_request' && storeCache !== 'false' && lookupOnly === 'true'
       )
@@ -409,7 +396,6 @@ it('shares Electron archives with PRs without uploading PR-local copies', () => 
 })
 
 describe('release install targets', () => {
-  const macCpuFlag = '--cpu=current,x64,arm64'
   // Both shapes: `run:` steps and steps wrapped in nick-fields/retry (`with.command`).
   const installCommand = (step) => step.with?.command ?? step.run
   const installSteps = (name) =>
@@ -417,15 +403,6 @@ describe('release install targets', () => {
       .flatMap((job) => job.steps ?? [])
       .filter((step) => installCommand(step)?.includes('pnpm install '))
   const installCommands = (name) => installSteps(name).map(installCommand)
-
-  it.each(['release-mac-build'])(
-    '%s installs both mac CPU variants for the x64+arm64 package config',
-    (name) => {
-      const installs = installCommands(name)
-      expect(installs.length).toBeGreaterThan(0)
-      expect(installs.some((command) => command.includes(macCpuFlag))).toBe(true)
-    }
-  )
 
   // A transient `read ECONNRESET` fetching this Node version's headers failed a blocking golden
   // gate and the cut.
@@ -438,20 +415,17 @@ describe('release install targets', () => {
     }
   })
 
-  it.each(['release-cut'])('%s keeps installs scoped to the runner host', (name) => {
-    const installs = installCommands(name)
-    expect(installs.length).toBeGreaterThan(0)
-    for (const command of installs) {
-      expect(command).not.toContain('--os=')
-      expect(command).not.toContain('--cpu=')
+  it.each(['release-cut', 'release-mac-build'])(
+    '%s keeps installs scoped to the runner host',
+    (name) => {
+      const installs = installCommands(name)
+      expect(installs.length).toBeGreaterThan(0)
+      for (const command of installs) {
+        expect(command).not.toContain('--os=')
+        expect(command).not.toContain('--cpu=')
+      }
     }
-  })
-
-  it('offers the mac CPU targets for local packaging without touching the lockfile', () => {
-    const script = JSON.parse(readFileSync('package.json', 'utf8')).scripts['install:release']
-    expect(script).toContain('--frozen-lockfile')
-    expect(script).toContain(macCpuFlag)
-  })
+  )
 
   // This fork removed the Windows PR lanes, so upstream's "the Windows lane still carries its
   // addon checks" contract has no lane to assert against. Assert the removal instead: a

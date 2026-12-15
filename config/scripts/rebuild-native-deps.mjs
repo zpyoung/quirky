@@ -30,6 +30,7 @@ import {
   stageWindowsProcessTreeNodeAddonApiHeaders,
   windowsProcessTreeAddonPath
 } from './windows-process-tree-gyp-rebuild.mjs'
+import { assertAppleSiliconHost, assertAppleSiliconTarget } from './macos-arm64.cjs'
 import { disableMsbuildFileTrackingOnWindows } from './msbuild-file-tracking.mjs'
 import { warnAboutNodeModulesAboveSharedStore } from './store-ancestor-node-modules.mjs'
 import {
@@ -62,6 +63,10 @@ try {
 }
 const rebuildPlatform = cliOptions.platform ?? osPlatform()
 const rebuildArch = cliOptions.arch ?? process.arch
+if (rebuildPlatform === 'darwin') {
+  assertAppleSiliconTarget(rebuildArch)
+  assertAppleSiliconHost()
+}
 // Why: resolve the Electron download target once so the child installer and the
 // usability check can never disagree about which binary should be on disk.
 const electronInstallPlatform =

@@ -2,17 +2,17 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   assertNodePtyPatchApplied,
   bindingGypForLibc,
   ptySourceForLibc,
   detectLibc,
-  MATRIX_SLOTS,
   readManifest,
   requestedSlots,
   slotName
 } from './build-quirkyd-prebuilds.mjs'
+import { currentTarget, standaloneServerTarget } from './server-build-target.mjs'
 
 const PATCHED_BINDING_GYP =
   "'ldflags': ['-Wl,--no-as-needed,-l:libutil.so.1,-l:libpthread.so.0,--as-needed']"
@@ -28,6 +28,8 @@ const stage = (bindingGyp, ptyCc) => {
   return dir
 }
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -63,20 +65,15 @@ describe('assertNodePtyPatchApplied', () => {
 })
 
 describe('slot naming', () => {
-  it('covers every platform quirkyd ships to', () => {
-    expect([...MATRIX_SLOTS].sort()).toEqual([
+  it('requires the shipped matrix by default and only the named slots otherwise', () => {
+    expect(requestedSlots(['node', 'x'])).toBeNull()
+    expect(requestedSlots(['node', 'x', '--require-slots'])).toEqual([
       'darwin-arm64',
-      'darwin-x64',
       'linux-arm64-glibc',
-      'linux-arm64-musl',
       'linux-x64-glibc',
+      'linux-arm64-musl',
       'linux-x64-musl'
     ])
-  })
-
-  it('requires the whole matrix by default and only the named slots otherwise', () => {
-    expect(requestedSlots(['node', 'x'])).toBeNull()
-    expect(requestedSlots(['node', 'x', '--require-slots'])).toEqual(MATRIX_SLOTS)
     expect(requestedSlots(['node', 'x', '--require-slots', 'darwin-arm64'])).toEqual([
       'darwin-arm64'
     ])
@@ -99,10 +96,44 @@ describe('slot naming', () => {
     expect(slotName([], 'darwin', 'arm64')).toBe('darwin-arm64')
   })
 
+  it.each(['darwin-x64', 'darwin-ppc64'])('refuses to build or require %s', (slot) => {
+    expect(() => slotName(['node', 'x', '--slot', slot], 'darwin', 'arm64')).toThrow(
+      `unsupported slot: ${slot}`
+    )
+    expect(() => requestedSlots(['node', 'x', `--require-slots=${slot}`])).toThrow(
+      `unsupported slot: ${slot}`
+    )
+  })
+
+  it('does not use a forced arm64 slot to compile a Mac prebuild under x64 Node', () => {
+    expect(() => slotName(['node', 'x', '--slot=darwin-arm64'], 'darwin', 'x64')).toThrow(
+      /requires Apple silicon/
+    )
+  })
+
   it('reads glibc from the report header and musl from its absence', () => {
     expect(detectLibc('linux', { glibcVersionRuntime: '2.31' })).toBe('glibc')
     expect(detectLibc('linux', {})).toBe('musl')
     expect(detectLibc('darwin', { glibcVersionRuntime: '2.31' })).toBe('none')
+  })
+})
+
+describe('macOS server build targets', () => {
+  it('refuses native and standalone builds under x64 Node even on the arm64 target', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(process, 'arch', 'get').mockReturnValue('x64')
+    vi.stubEnv('QUIRKYD_BUILD_TARGET', 'darwin-arm64')
+
+    expect(() => currentTarget()).toThrow(/requires Apple silicon/)
+    expect(() => standaloneServerTarget()).toThrow(/requires Apple silicon/)
+  })
+
+  it.each(['darwin-x64', 'darwin-ppc64'])('refuses an explicit standalone target %s', (target) => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(process, 'arch', 'get').mockReturnValue('arm64')
+    vi.stubEnv('QUIRKYD_BUILD_TARGET', target)
+
+    expect(() => standaloneServerTarget()).toThrow(`standalone target ${target}`)
   })
 })
 

@@ -15,6 +15,9 @@ export function consumeDaemonTerminalHostEnvironment(
   log?: DaemonFileLog['log'],
   runningEntry?: string
 ): void {
+  if (process.platform === 'darwin' && process.arch !== 'arm64') {
+    throw new Error('The macOS terminal daemon requires Apple silicon and a native arm64 runtime.')
+  }
   logFallback = log
   // On Node the bundled entry, not an inherited override, selects the executable.
   daemonTerminalHostBin =
@@ -40,7 +43,7 @@ function inferDaemonTerminalHost(entry: string): string {
       'native',
       TERMINAL_HOST_EXECUTABLE_NAME,
       '.build',
-      `darwin-${process.arch}`,
+      'darwin-arm64',
       TERMINAL_HOST_EXECUTABLE_NAME
     )
   }

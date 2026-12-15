@@ -98,7 +98,7 @@ describe('standalone runtime artifacts', () => {
         .filter((file) => file.startsWith('node_modules/node-pty/build/Release/'))
         .map((file) => file.slice('node_modules/node-pty/build/Release/'.length))
     expect(natives('linux-arm64-musl')).toEqual(['pty.node'])
-    expect(natives('darwin-x64')).toEqual(['pty.node', 'spawn-helper'])
+    expect(natives('darwin-arm64')).toEqual(['pty.node', 'spawn-helper'])
     expect(natives('win32-arm64')).toEqual([
       'conpty.node',
       'conpty_console_list.node',
@@ -108,6 +108,11 @@ describe('standalone runtime artifacts', () => {
       'winpty.dll',
       'winpty-agent.exe'
     ])
+  })
+
+  it('cannot name a shipped slot for an Intel Mac', () => {
+    expect(() => quirkydArtifactFilenames('darwin-x64', [])).toThrow('darwin-x64')
+    expect(() => quirkydStandaloneArtifactFilenames('darwin-x64', [])).toThrow('darwin-x64')
   })
 
   // #30906: node-pty picks winpty below build 18309, so a ConPTY-only slot left 1809 with no PTY.

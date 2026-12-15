@@ -14,14 +14,6 @@ on:
       - 'src/main/mercury/__fixtures__/mercury-signed-install.ts'
       - 'src/main/mercury/__fixtures__/mercury-scale-baseline.ts'
       - '.github/workflows/mercury-signed-install.yml'
-  push:
-    branches: [avatar-bots-mercury]
-    paths:
-      - 'src/main/mercury/mercury-qualified-release.ts'
-      - 'src/main/mercury/mercury-signed-release.test.ts'
-      - 'src/main/mercury/__fixtures__/mercury-signed-install.ts'
-      - 'src/main/mercury/__fixtures__/mercury-scale-baseline.ts'
-      - '.github/workflows/mercury-signed-install.yml'
   workflow_dispatch:
 permissions:
   contents: read

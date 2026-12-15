@@ -48,7 +48,7 @@ describe('remote install namespace', () => {
   })
 
   it("requires the host's own search binary in a completed standalone runtime install", () => {
-    for (const platform of ['linux-arm64', 'darwin-x64', 'win32-arm64'] as const) {
+    for (const platform of ['linux-arm64', 'darwin-arm64', 'win32-arm64'] as const) {
       expect(
         QUIRKYD_INSTALL_MODEL.requiredArtifacts(getRemoteHostPlatform(platform)).filter(
           (file) => file.startsWith('ripgrep/') && !file.startsWith('ripgrep/licenses/')

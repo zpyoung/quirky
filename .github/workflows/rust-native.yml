@@ -9,6 +9,7 @@ on:
       - 'native/rust-toolchain.toml'
       - 'config/scripts/rust-clippy.mjs'
       - 'config/scripts/rust-binary-build.mjs'
+      - 'config/scripts/macos-arm64.cjs'
       - 'config/scripts/build-rust-helpers-macos.mjs'
       - '.github/workflows/rust-native.yml'
   workflow_call:

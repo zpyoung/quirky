@@ -42,7 +42,7 @@ import {
 
 const posix = getRemoteHostPlatform('linux-x64')
 const nativePosix = getRemoteHostPlatform(
-  process.platform === 'darwin' ? 'darwin-x64' : 'linux-x64'
+  process.platform === 'darwin' ? 'darwin-arm64' : 'linux-x64'
 )
 const windows = getRemoteHostPlatform('win32-x64')
 const powerShellExecutable = [

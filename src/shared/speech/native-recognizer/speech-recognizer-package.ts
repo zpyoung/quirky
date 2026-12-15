@@ -7,7 +7,7 @@ import transcribeCppPackages from './transcribe-cpp-packages.json'
 /** Set by `quirky serve` for quirkyd: the app's node_modules directory holding the speech engine packages. */
 export const SPEECH_RECOGNIZER_DIR_ENV = 'QUIRKY_SPEECH_RECOGNIZER_DIR'
 
-// Packaging reads the same table. Intel Macs run transcribe-cpp on the CPU (its x64 build has no GPU backend).
+// Packaging reads the same table.
 const TRANSCRIBE_CPP_PACKAGES: Record<string, string> = transcribeCppPackages
 
 /** Whether `nodeModulesDir` holds transcribe-cpp and this host's native package for it. */

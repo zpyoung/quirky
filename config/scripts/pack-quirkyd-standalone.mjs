@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import {
   QUIRKYD_STANDALONE_FILENAME,
   QUIRKYD_VERSION_FILENAME,
@@ -9,15 +10,12 @@ import {
 } from '../../src/shared/quirkyd-artifacts.ts'
 import { assertNotDarkBuild } from '../dark-build-switches.cjs'
 import { computeQuirkydFullVersion } from './quirkyd-artifact-version.mjs'
-import { currentTarget } from './server-build-target.mjs'
+import { standaloneServerTarget } from './server-build-target.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
 const entitlements = join(root, 'resources/build/entitlements.quirkyd.mac.plist')
 
 function packStandaloneQuirkyd(target, notarize) {
-  if (target !== 'darwin-arm64' && target !== 'darwin-x64') {
-    throw new Error(`Cannot package standalone quirkyd for ${target}`)
-  }
   const slot = join(root, 'out', 'quirkyd-standalone', target, 'quirkyd')
   assertNotDarkBuild([slot])
   if (notarize) {
@@ -101,4 +99,5 @@ function notarizeStandaloneQuirkyd(slot) {
   }
 }
 
-packStandaloneQuirkyd(currentTarget(), process.argv.includes('--notarize'))
+const { values } = parseArgs({ options: { notarize: { type: 'boolean' } } })
+packStandaloneQuirkyd(standaloneServerTarget(), values.notarize === true)

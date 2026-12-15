@@ -20,11 +20,17 @@ describe('requestedTemplateTargets', () => {
     ).toEqual(['linux-x64-glibc', 'linux-x64-musl'])
   })
 
-  it.each([[['--targets']], [['--targets', '']], [['--targets', 'linux-x64-glibc,sunos-sparc']]])(
-    'refuses %j',
-    (args) => {
+  it('refuses a missing target list', () => {
+    expect(() =>
+      requestedTemplateTargets(['node', 'build-quirkyd-template.mjs', '--targets'])
+    ).toThrow(/--targets.*missing/)
+  })
+
+  it.each(['', 'linux-x64-glibc,sunos-sparc', 'darwin-x64', 'darwin-ppc64'])(
+    'refuses an unsupported target list %j',
+    (targets) => {
       expect(() =>
-        requestedTemplateTargets(['node', 'build-quirkyd-template.mjs', ...args])
+        requestedTemplateTargets(['node', 'build-quirkyd-template.mjs', `--targets=${targets}`])
       ).toThrow('--targets needs a comma-separated subset')
     }
   )

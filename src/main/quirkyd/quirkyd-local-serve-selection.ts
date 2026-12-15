@@ -12,7 +12,12 @@
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@quirky/process-host'
-import { NODE_RUNTIME_ASSETS, type ServerTarget } from '../../shared/node-runtime-pin'
+import {
+  DARWIN_SERVER_RUNTIME_REQUIREMENT,
+  NODE_RUNTIME_ASSETS,
+  SERVER_TARGETS,
+  type ServerTarget
+} from '../../shared/node-runtime-pin'
 import {
   QUIRKYD_SERVER_ENTRY_FILENAME,
   QUIRKYD_VERSION_FILENAME,
@@ -55,7 +60,7 @@ export type ServeRuntimeSelectionInput = {
 }
 
 function isServerTarget(value: string): value is ServerTarget {
-  return Object.keys(NODE_RUNTIME_ASSETS).includes(value)
+  return SERVER_TARGETS.some((target) => target === value)
 }
 
 function electron(reason: string): ServeRuntimeSelection {
@@ -80,7 +85,11 @@ export async function selectServeRuntime(
   }
   const target = (input.hostTarget ?? (() => nativeSlotName(detectNativeHostAbi())))()
   if (!isServerTarget(target)) {
-    return electron(`no quirkyd build exists for this host (${target})`)
+    return electron(
+      target.startsWith('darwin-')
+        ? `${DARWIN_SERVER_RUNTIME_REQUIREMENT}; got ${target}`
+        : `no quirkyd build exists for this host (${target})`
+    )
   }
   const templateDir = input.templateDirs.find((candidate) => existsSync(candidate))
   if (!templateDir) {

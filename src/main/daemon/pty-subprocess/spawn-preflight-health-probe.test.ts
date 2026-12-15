@@ -24,6 +24,7 @@ function exitingPty(exitCode: number) {
 
 describe('PTY spawn health probe teardown', () => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const arch = Object.getOwnPropertyDescriptor(process, 'arch')!
   const bunVersion = Object.getOwnPropertyDescriptor(process.versions, 'bun')
   const previousUserDataPath = process.env.QUIRKY_USER_DATA_PATH
   let userDataPath: string
@@ -35,6 +36,7 @@ describe('PTY spawn health probe teardown', () => {
   })
   afterEach(() => {
     Object.defineProperty(process, 'platform', platform)
+    Object.defineProperty(process, 'arch', arch)
     if (bunVersion) {
       Object.defineProperty(process.versions, 'bun', bunVersion)
     } else {
@@ -83,6 +85,7 @@ describe('PTY spawn health probe teardown', () => {
 
   it('does not fall back to node-pty in a Bun script child if the slot host is missing', async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    Object.defineProperty(process, 'arch', { configurable: true, value: 'arm64' })
     Object.defineProperty(process.versions, 'bun', { configurable: true, value: '1.3.0' })
     const host = join(userDataPath, 'bin', 'quirky-terminal-host')
     vi.stubEnv('BUN_BE_BUN', '1')
