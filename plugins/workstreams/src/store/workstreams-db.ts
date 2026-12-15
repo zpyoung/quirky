@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS workstreams (
   lifecycle_epoch INTEGER NOT NULL,
   revision INTEGER NOT NULL,
   membership_revision INTEGER NOT NULL,
+  doc_text TEXT NOT NULL DEFAULT '',
   search_text TEXT NOT NULL,
   data_json TEXT NOT NULL,
   updated_at INTEGER NOT NULL
@@ -265,8 +266,8 @@ export class WorkstreamsDb {
   insertWorkstream(ws: WorkstreamRecord, docText = ''): void {
     this.db
       .prepare(
-        `INSERT INTO workstreams(id, project_key, slug, status, restricted, lifecycle_epoch, revision, membership_revision, search_text, data_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO workstreams(id, project_key, slug, status, restricted, lifecycle_epoch, revision, membership_revision, doc_text, search_text, data_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         ws.id,
@@ -277,17 +278,29 @@ export class WorkstreamsDb {
         ws.lifecycleEpoch,
         ws.revision,
         ws.membershipRevision,
+        docText,
         this.buildSearchText(ws, docText),
         JSON.stringify(ws),
         ws.updatedAt
       )
   }
 
-  updateWorkstreamCas(ws: WorkstreamRecord, expectedRevision: number, docText = ''): boolean {
+  updateWorkstreamCas(
+    ws: WorkstreamRecord,
+    expectedRevision: number,
+    extraDocText?: string
+  ): boolean {
+    const existing = this.db
+      .prepare('SELECT doc_text FROM workstreams WHERE id = ? AND project_key = ?')
+      .get(ws.id, ws.projectKey) as { doc_text: string } | undefined
+    const nextDocText =
+      extraDocText !== undefined
+        ? [existing?.doc_text ?? '', extraDocText].filter(Boolean).join('\n')
+        : (existing?.doc_text ?? '')
     const res = this.db
       .prepare(
         `UPDATE workstreams
-         SET status = ?, lifecycle_epoch = ?, revision = ?, membership_revision = ?, search_text = ?, data_json = ?, updated_at = ?
+         SET status = ?, lifecycle_epoch = ?, revision = ?, membership_revision = ?, doc_text = ?, search_text = ?, data_json = ?, updated_at = ?
          WHERE id = ? AND project_key = ? AND revision = ?`
       )
       .run(
@@ -295,7 +308,8 @@ export class WorkstreamsDb {
         ws.lifecycleEpoch,
         ws.revision,
         ws.membershipRevision,
-        this.buildSearchText(ws, docText),
+        nextDocText,
+        this.buildSearchText(ws, nextDocText),
         JSON.stringify(ws),
         ws.updatedAt,
         ws.id,
