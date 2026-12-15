@@ -12,6 +12,7 @@ import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { StructuredAgentSessionAttentionBridge } from '../components/native-chat/StructuredAgentSessionAttentionBridge'
 import { StructuredAgentSessionStatusBridge } from '../components/native-chat/StructuredAgentSessionStatusBridge'
 import { AskEscalationGate } from '../components/fork-ask-question-tool/AskEscalationGate'
+import { ChatReleaseControllerBridge } from '../components/chat-plugin/ChatReleaseControllerBridge'
 
 const DashboardPopoutBridge = lazy(() => import('../components/dashboard/DashboardPopoutBridge'))
 
@@ -44,6 +45,7 @@ export function AppBackgroundServices(): React.JSX.Element {
       <AgentHibernationGate />
       <StructuredAgentSessionStatusBridge />
       <AskEscalationGate />
+      <ChatReleaseControllerBridge />
       {/* Why here and not in the chat pane: a backgrounded chat has no mounted pane, and that is
           exactly the completion the user needs the dot for. */}
       <StructuredAgentSessionAttentionBridge />
