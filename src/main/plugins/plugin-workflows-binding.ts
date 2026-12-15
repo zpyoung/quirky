@@ -1,0 +1,47 @@
+import type { Completion } from '../../shared/plugins/plugin-workflows'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import type { PluginServiceOptions } from './plugin-service-options'
+import type { PluginWorkerController } from './plugin-worker-controller'
+import { PluginWorkflows, type WorkflowDispatch } from './plugin-workflows'
+export type { PluginWorkflows }
+
+export function bindWorkflows(
+  options: PluginServiceOptions,
+  dispatch: WorkflowDispatch,
+  find: (key: string) => ValidDiscoveredPlugin | null,
+  approved: (plugin: ValidDiscoveredPlugin) => boolean,
+  ensure: PluginWorkerController['ensure']
+) {
+  const isLive = (plugin: ValidDiscoveredPlugin) =>
+    find(plugin.pluginKey)?.generation === plugin.generation && approved(plugin)
+  const deliver = async (key: string, event: Completion) => {
+    const current = find(key)
+    if (!current || !approved(current)) {
+      throw new Error('stale_generation')
+    }
+    const handle = await ensure(current)
+    if (!isLive(current)) {
+      throw new Error('stale_generation')
+    }
+    await new Promise<void>((resolve, reject) =>
+      handle.deliverEvent('agent.session.completed', event, (ok) =>
+        ok ? resolve() : reject(new Error('delivery_failed'))
+      )
+    )
+  }
+  return new PluginWorkflows(
+    options.profileDirectory ?? options.userDataPath,
+    options.workflows,
+    dispatch,
+    isLive,
+    deliver,
+    options.projectCatalog,
+    ensure,
+    options.subscribeToPullRequests,
+    options.inspectRepository,
+    options.dispatchProjectAlert,
+    options.botItems,
+    options.executionSnapshots,
+    options.agentUsage
+  )
+}
