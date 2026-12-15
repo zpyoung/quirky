@@ -8,7 +8,6 @@ import {
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host'
@@ -37,7 +36,6 @@ import { getEffectiveHooks } from '../../hooks'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../ipc/worktree-remote'
 import { removeRuntimeRegisteredLocalWorktree } from '../runtime-registered-local-worktree-removal'
 import { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
-import { runBeforeWorktreeRemovalHook } from './before-worktree-removal-hook'
 import {
   assertWslMoveWorkspaceWritable,
   isWslMoveSourceHost
@@ -159,11 +157,6 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         if (orphanOrFolderResult) {
           return orphanOrFolderResult
         }
-        await runBeforeWorktreeRemovalHook({
-          worktreeId: removalTarget.id,
-          hostId: removalHostId ?? LOCAL_EXECUTION_HOST_ID,
-          path: removalTarget.path
-        })
         // One host for the whole removal. Listing on a different host from the one the prune and
         // the delete use is how an `executionHostId: 'ssh:*'`-only row got listed remotely and
         // deleted here; the route refuses rather than falling back to this machine.

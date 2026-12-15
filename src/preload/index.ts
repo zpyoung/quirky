@@ -10,7 +10,6 @@ import { installBrowserFindListener } from './preload-runtime-support'
 import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { appApi } from './api/app-bridge'
 import { ledgerApi } from './api/ledger-bridge'
-import { workstreamsApi } from './api/workstreams-bridge'
 import { issuesApi } from './api/issues-bridge'
 import { issueWorkflowsApi } from './api/issue-workflows-bridge'
 import { mcpServersApi } from './api/mcp-servers-bridge'
@@ -191,7 +190,6 @@ const api = {
   asks: buildForkAskApi(),
   heimdall: buildForkHeimdallApi(),
   loops: buildForkLoopsApi(),
-  workstreams: workstreamsApi,
   hostedReviewAgent: buildHostedReviewAgentApi(),
   speech: speechApi
 } satisfies PreloadApi

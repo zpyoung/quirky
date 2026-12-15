@@ -12,12 +12,12 @@ function bannerText(reason: AvatarDownReason | null): string {
     case 'disabled':
       return translate(
         'components.avatar.down.disabled',
-        'The avatar is off, so workstreams, loops and agents reach you directly.'
+        'The avatar is off, so loops and agents reach you directly.'
       )
     case 'usage':
       return translate(
         'components.avatar.down.usage',
-        'The avatar ran out of usage, so workstreams, loops and agents reach you directly until it resets.'
+        'The avatar ran out of usage, so loops and agents reach you directly until it resets.'
       )
     case 'no-eligible-engine':
       return translate(
@@ -27,13 +27,13 @@ function bannerText(reason: AvatarDownReason | null): string {
     case 'restart-budget':
       return translate(
         'components.avatar.down.restartBudget',
-        'The avatar stopped after restarting too often, so workstreams, loops and agents reach you directly.'
+        'The avatar stopped after restarting too often, so loops and agents reach you directly.'
       )
     case 'crashed':
     case null:
       return translate(
         'components.avatar.down.crashed',
-        "The avatar isn't running, so workstreams, loops and agents are reaching you directly."
+        "The avatar isn't running, so loops and agents are reaching you directly."
       )
   }
 }

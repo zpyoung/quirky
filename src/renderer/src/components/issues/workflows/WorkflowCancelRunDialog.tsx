@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { issueWorkflowsRunsCancel } from '@/runtime/runtime-issue-workflows-client'
-import { useAppStore } from '@/store'
 import { openBot } from '../../bots/open-bot'
 import type {
   ContinuingWork,
@@ -65,7 +64,6 @@ export function WorkflowCancelRunDialog({
   onCanceled
 }: WorkflowCancelRunDialogProps): React.JSX.Element {
   const host = useWorkflowEditorTarget(targetKey)
-  const openWorkstreamDashboard = useAppStore((state) => state.openWorkstreamDashboard)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [canceled, setCanceled] = useState<ContinuingWork[] | null>(null)
@@ -102,7 +100,7 @@ export function WorkflowCancelRunDialog({
         openBot(item.stop.id)
         return
       default:
-        openWorkstreamDashboard(item.stop.id)
+        setError('Workstreams are managed by the Workstreams plugin.')
     }
   }
 

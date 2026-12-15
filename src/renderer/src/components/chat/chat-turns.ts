@@ -9,7 +9,6 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-reco
 import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
-import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarChatBlock } from '../avatar/blocks/avatar-chat-block'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
@@ -56,9 +55,6 @@ export type ChatBlock =
   | { type: 'open-point'; item: RenderItemOf<'open-point'> }
   | { type: 'status'; item: RenderItemOf<'status'> | RenderItemOf<'message'> }
   | { type: 'error'; item: RenderItemOf<'status'> }
-  | { type: 'workstream-activity'; entry: ActivityEntry }
-  | { type: 'workstream-decision-batch'; workstreamId: string; batchId: string }
-  | { type: 'workstream-settled-for-you'; workstreamId: string; decisionId: string }
   | AvatarChatBlock
 
 /** What the avatar's log holds between the previous turn and the first turn of a new local day. */

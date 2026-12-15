@@ -68,7 +68,7 @@ describe('SC-14: what happened overnight', () => {
     rig.stores.log.append({
       kind: 'action',
       target: { kind: 'workstream', id: 'acme-412', hostId: AVATAR_LOCAL_HOST_ID, repoId: null },
-      body: { verb: 'workstream.directive', note: 'ACME-412 opened draft PRs #52 and #53' }
+      body: { verb: 'avatar_directive', note: 'ACME-412 opened draft PRs #52 and #53' }
     })
     rig.stores.log.append({
       kind: 'delivered-direct',

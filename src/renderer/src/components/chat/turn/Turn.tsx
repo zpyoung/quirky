@@ -19,11 +19,6 @@ import {
   supportsStructuredAgentSessionItemDetail
 } from '@/runtime/structured-agent-session-client'
 import { translate } from '@/i18n/i18n'
-import { WorkstreamActivityRow } from '../../fork-workstreams/WorkstreamActivityRow'
-import {
-  WorkstreamDecisionBatchRow,
-  WorkstreamSettledForYouRow
-} from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { readAgentMessageSource } from '../../../../../shared/agent-session-message-source'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
 import { AvatarBlockView, isAvatarBlock } from '../../avatar/blocks/AvatarBlockView'
@@ -254,19 +249,6 @@ function BlockView({
       return <OpenPointRow item={block.item} />
     case 'error':
       return <ErrorRow item={block.item} />
-    case 'workstream-activity':
-      return <WorkstreamActivityRow entry={block.entry} />
-    case 'workstream-decision-batch':
-      return (
-        <WorkstreamDecisionBatchRow workstreamId={block.workstreamId} batchId={block.batchId} />
-      )
-    case 'workstream-settled-for-you':
-      return (
-        <WorkstreamSettledForYouRow
-          workstreamId={block.workstreamId}
-          decisionId={block.decisionId}
-        />
-      )
     case 'avatar-day':
     case 'avatar-action':
     case 'avatar-batch':
@@ -314,12 +296,6 @@ function blockKey(block: ChatBlock, index: number): string {
       return `activity-${block.calls[0]?.itemId ?? index}`
     case 'agents':
       return `agents-${index}`
-    case 'workstream-activity':
-      return `workstream-activity-${block.entry.at}-${block.entry.kind}-${index}`
-    case 'workstream-decision-batch':
-      return `workstream-decision-batch-${block.workstreamId}-${block.batchId}`
-    case 'workstream-settled-for-you':
-      return `workstream-settled-for-you-${block.workstreamId}-${block.decisionId}`
     case 'avatar-day':
       return `avatar-day-${block.dayStart}`
     case 'avatar-action':

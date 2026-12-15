@@ -26,11 +26,12 @@
             "settledItem": "Resolvió un elemento",
             "startedAgent": "Inició un agente",
             "startedLoop": "Inició un bucle",
-            "startedWorkstream": "Inició un flujo de trabajo",
             "steeredLoop": "Orientó el bucle",
             "stoppedLoop": "Detuvo el bucle"
           }
         },
+        "actionFailed": "No enviado",
+        "answerPlaceholder": "O escribe una respuesta diferente",
         "approve": "Aprobar",
         "askGone": "Esa pregunta ya no está esperando.",
         "batch": {
@@ -100,6 +101,7 @@
           "shown": "Mostrada al avatar",
           "suggests": "El avatar sugiere una regla"
         },
+        "send": "Enviar",
         "scope": {
           "change": "Cambiar alcance",
           "chip": "Alcance: {{scope}}",
@@ -137,9 +139,7 @@
           "settings": "Ajustes",
           "skills": "Skills",
           "space": "Espacio",
-          "tasks": "Tareas",
-          "workstreamDashboard": "Panel del flujo de trabajo",
-          "workstreamsArchive": "Flujos de trabajo archivados"
+          "tasks": "Tareas"
         }
       },
       "coverage": {
@@ -162,10 +162,8 @@
         "nothingWaiting": "nada esperándote",
         "projects_one": "{{count}} proyecto",
         "projects_other": "{{count}} proyectos",
-        "status": "Ahora mismo: {{projects}}, {{workstreams}}, {{waiting}}.",
-        "waiting": "{{count}} esperándote",
-        "workstreams_one": "{{count}} flujo de trabajo en marcha",
-        "workstreams_other": "{{count}} flujos de trabajo en marcha"
+        "statusSummary": "Ahora mismo: {{projects}}, {{waiting}}.",
+        "waiting": "{{count}} esperándote"
       },
       "floor": {
         "badge": "Siempre llega a ti · {{reason}}",
@@ -225,7 +223,6 @@
         "scopeRepo": "repositorio: {{name}}",
         "scopeWorkstream": "flujo de trabajo: {{name}}",
         "shown": "Se muestra al avatar",
-        "shownWithLiaison": "Se muestra al avatar y al enlace",
         "suggested": "Sugerida el {{day}}",
         "title": "Reglas",
         "youSaid": "Lo dijiste el {{day}}",

@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { AvatarLogEntry } from '../../../../../shared/avatar/avatar-types'
-import { DecisionActionError } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
+import { DecisionActionError } from './AvatarDecisionControls'
 import { useAvatarChat } from './avatar-chat-context'
 import { useAvatarVerb } from './use-avatar-verb'
 

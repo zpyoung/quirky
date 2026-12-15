@@ -2,13 +2,11 @@ import { z } from 'zod'
 import {
   inboxItemRuleContext,
   scopeNeedsItemHost,
-  workstreamRepoId,
   type AvatarRuleContext
 } from '../../shared/avatar/avatar-rules'
 import type { AvatarTargetState } from '../../shared/avatar/avatar-verb-definition'
 import type { AvatarRule, AvatarTarget, InboxItem } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
-import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 
 /** A mutation's target as its owner host reported it: canonical id, repo and rule scope. */
@@ -24,16 +22,6 @@ const WORKTREE_SHOW = z.looseObject({
     repoId: z.string(),
     projectId: z.string().nullish()
   })
-})
-const WORKSTREAM_GET = z.looseObject({
-  workstream: z.looseObject({
-    id: z.string(),
-    home: z.looseObject({ workspaceKey: z.string() }).optional(),
-    members: z.array(z.looseObject({ workspaceKey: z.string() })).optional()
-  })
-})
-const WORKSTREAM_LIST = z.looseObject({
-  workstreams: z.array(z.looseObject({ id: z.string() }))
 })
 const LOOP_GET = z.looseObject({ id: z.string(), worktreeId: z.string() })
 const HEIMDALL_DETAIL = z.looseObject({
@@ -197,57 +185,12 @@ export async function inboxItemRuleContextFor(
   return needsHost ? resolveInboxItemRuleContext(rpc, item) : inboxItemRuleContext(item)
 }
 
-type WorkstreamRecord = z.infer<typeof WORKSTREAM_GET>['workstream']
-
-/** The bare worktree or folder workspace ids the workstream holds, its home included. */
-function workstreamWorkspaceIds(workstream: WorkstreamRecord): string[] {
-  const keys = [
-    ...(workstream.home ? [workstream.home.workspaceKey] : []),
-    ...(workstream.members ?? []).map((member) => member.workspaceKey)
-  ]
-  return keys.flatMap((key) => {
-    const scope = parseWorkspaceKey(key)
-    if (scope === null) {
-      return []
-    }
-    return [scope.type === 'worktree' ? scope.worktreeId : scope.folderWorkspaceId]
-  })
-}
-
-async function readWorkstream(
-  rpc: AvatarRpcPort,
-  target: AvatarTarget,
-  workstreamId: string
-): Promise<WorkstreamRecord> {
-  return parsed(
-    WORKSTREAM_GET,
-    await read(rpc, target, 'workstream.get', { id: workstreamId }),
-    target
-  ).workstream
-}
-
-/**
- * The active workstream on the target's host that holds this workspace, or null when none does.
- * A workspace belongs to at most one active workstream. Any failed read throws, so rule scope
- * never silently drops a workstream rule.
- */
 async function workspaceWorkstream(
-  rpc: AvatarRpcPort,
-  target: AvatarTarget,
-  workspaceId: string | null
+  _rpc: AvatarRpcPort,
+  _target: AvatarTarget,
+  _workspaceId: string | null
 ): Promise<string | null> {
-  if (workspaceId === null) {
-    return null
-  }
-  const { workstreams } = parsed(
-    WORKSTREAM_LIST,
-    await read(rpc, target, 'workstream.list', {}),
-    target
-  )
-  const records = await Promise.all(
-    workstreams.map((summary) => readWorkstream(rpc, target, summary.id))
-  )
-  return records.find((record) => workstreamWorkspaceIds(record).includes(workspaceId))?.id ?? null
+  return null
 }
 
 /**
@@ -272,14 +215,8 @@ export async function resolveAvatarTarget(
         worktreeId: worktree.id
       })
     }
-    case 'workstream': {
-      const workstream = await readWorkstream(rpc, target, target.id)
-      const repoId = workstreamRepoId(workstream.members ?? [])
-      return resolved(target, workstream.id, repoId, {
-        workstreamId: workstream.id,
-        projectId: repoId === null ? null : await repoProject(rpc, target, repoId)
-      })
-    }
+    case 'workstream':
+      throw new AvatarTargetUnresolvedError(target, null)
     case 'loop': {
       const loop = parsed(
         LOOP_GET,
@@ -438,12 +375,6 @@ const STARTED_ID_PATHS: Record<string, { kind: AvatarTarget['kind']; schema: z.Z
       schema: z
         .looseObject({ worktree: z.looseObject({ id: z.string() }) })
         .transform((r) => r.worktree.id)
-    },
-    'workstream.create': {
-      kind: 'workstream',
-      schema: z
-        .looseObject({ workstream: z.looseObject({ id: z.string() }) })
-        .transform((r) => r.workstream.id)
     },
     'loops:create': {
       kind: 'loop',

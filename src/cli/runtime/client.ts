@@ -232,7 +232,7 @@ export class RuntimeClient {
           compatibilityInvocationId:
             orchestrationRequestId ?? this.orchestrationCompatibility.compatibilityInvocationId
         }
-      : // every method: the host keys the workstream boundary and issue attribution on it
+      : // every method: the host keys session boundary checks and issue attribution on it
         {
           orchestrationCompatibilityEvidence:
             this.orchestrationCompatibility.orchestrationCompatibilityEvidence

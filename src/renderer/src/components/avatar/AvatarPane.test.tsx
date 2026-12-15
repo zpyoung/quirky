@@ -95,12 +95,10 @@ function baseStore(overrides: Record<string, unknown> = {}): Record<string, unkn
       { id: 'r1', displayName: 'billing-api' },
       { id: 'r2', displayName: 'web' }
     ],
-    workstreamsById: { ws1: { archivedAt: null } },
     unifiedTabsByWorktree: {},
     groupsByWorktree: {},
     activeGroupIdByWorktree: {},
     runtimeEnvironments: [{ id: 'devbox', name: 'devbox' }],
-    openWorkstreamDashboard: vi.fn(),
     setActiveView: vi.fn(),
     setRightSidebarTab: vi.fn(),
     setRightSidebarOpen: vi.fn(),
@@ -182,24 +180,11 @@ describe('AvatarPane', () => {
       rules: {
         rules: [
           avatarRule(),
+          avatarRule({ id: 'arule_2', state: 'active' }),
           avatarRule({ id: 'arule_suggested', state: 'proposed', createdBy: 'avatar' }),
           avatarRule({ id: 'arule_gone', state: 'removed' })
         ],
-        workstreamRules: [
-          {
-            workstreamId: 'ws1',
-            rules: [
-              {
-                id: 'rule_1',
-                text: 'No new dependencies without asking',
-                createdBy: 'user',
-                fromDecisionId: null,
-                createdAt: '2026-12-02T12:00:00.000Z',
-                removedAt: null
-              }
-            ]
-          }
-        ]
+        workstreamRules: []
       }
     }
     render()
@@ -293,7 +278,7 @@ describe('AvatarPane', () => {
       "I'm your way into everything running in Quirky"
     )
     expect(container.querySelector('[data-testid="avatar-empty-status"]')?.textContent).toBe(
-      'Right now: 2 projects, 1 workstream running, nothing waiting on you.'
+      'Right now: 2 projects, nothing waiting on you.'
     )
   })
 })

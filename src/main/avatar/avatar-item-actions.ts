@@ -363,26 +363,12 @@ export async function runItemAction(
     case 'failed':
     case 'finished':
       return []
-    case 'workstream-decision': {
-      const key = holdKeyOf(item)
-      if (mode !== 'user' || key.kind !== 'workstream-decision') {
-        return fail('kind-is-yours', 'Only you answer a workstream decision.')
-      }
-      await run(item.hostId, 'workstream.decisionAnswer', {
-        id: key.workstreamId,
-        decisionId: key.decisionId,
-        ...answer
-      })
-      return ['workstream.decisionAnswer']
-    }
-    case 'workstream-escalation': {
-      const key = holdKeyOf(item)
-      if (mode !== 'user' || key.kind !== 'workstream-escalation') {
-        return fail('kind-is-yours', 'Only you answer a workstream escalation.')
-      }
-      await run(item.hostId, 'workstream.escalationAnswer', { escalationId: key.askId, ...answer })
-      return ['workstream.escalationAnswer']
-    }
+    case 'workstream-decision':
+    case 'workstream-escalation':
+      return fail(
+        'kind-is-yours',
+        'Native workstreams have moved to the Workstreams plugin; answer this item there.'
+      )
     case 'heimdall-approval':
       return mode === 'user'
         ? answerWatcherApproval(run, item, answer)

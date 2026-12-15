@@ -145,7 +145,7 @@ describe.skipIf(process.platform === 'win32')('RuntimeClient', () => {
     expect(requests[3]?.compatibilityInvocationId).not.toBe(requests[1]?.compatibilityInvocationId)
   })
 
-  // the host gates a workstream orchestrator's terminal.send and chat sends on this claim
+  // the host gates session-attributed terminal.send and chat sends on this claim
   it("sends the session's evidence on methods outside orchestration too", async () => {
     const userDataPath = makeRuntimeClientFixture()
     const endpoint = join(userDataPath, 'runtime.sock')

@@ -7,7 +7,6 @@ import { agentSessionSendSubmission } from '../../../../shared/agent-session-wir
 import { getBotServices } from '../../../bots/bot-services'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
-import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RpcContext } from '../core'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
 import { markMercuryOwnerSend } from './mercury-owner-send-origin'
@@ -48,7 +47,6 @@ export async function sendStructuredAgentSessionForClient(
   ) {
     const sessionId = params.envelope.sessionId
     const text = messageText(params.body)
-    getWorkstreamWorkerHooks().onClientChatSend?.({ sessionId, text })
     getBotServices(context.runtime)?.runtime.recordHomeInstruction(
       sessionId,
       parseScreenContextEnvelope(text).rest

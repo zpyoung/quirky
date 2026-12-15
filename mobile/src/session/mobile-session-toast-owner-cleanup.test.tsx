@@ -61,7 +61,6 @@ vi.mock('./MobileSessionTabsSidebar', () => ({ MobileSessionTabsSidebar: () => n
 vi.mock('./session-side-rail', () => ({
   useSessionSideRail: () => ({ backInRail: false, keysInRail: false })
 }))
-vi.mock('../fork-workstreams/WorkstreamMemberStrip', () => ({ WorkstreamMemberStrip: () => null }))
 import { useMobileSessionFeedbackCapabilities } from './use-mobile-session-feedback-capabilities'
 import { useMobileSessionAccessorySelection } from './use-mobile-session-accessory-selection'
 import { MobileSessionSurface } from './MobileSessionSurface'

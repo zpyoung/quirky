@@ -10,7 +10,6 @@ import {
 } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AskDb } from '../../../../fork-ask-question-tool/ask-db'
 import { isApprovalRequestId } from '../../../approvals/approval-gate'
-import { DECISION_REQUEST_ID_PREFIX } from '../../../../../shared/fork-workstreams/workstream-decision-types'
 import {
   AVATAR_FLOOR_REQUEST_ID_PREFIX,
   AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
@@ -212,20 +211,6 @@ export const ASK_METHODS = [
             'This is an approval prompt; only the user can answer it in the Quirky app.'
           )
         }
-        if (row.request_id.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`)) {
-          throw new PublicRpcError(
-            'unauthorized',
-            'decision_requires_user',
-            [
-              {
-                command: 'wait for the user to answer in Quirky',
-                why: 'workstream decisions cannot be answered by an agent or CLI'
-              }
-            ],
-            undefined,
-            'This is a workstream decision; only the user can answer it in the Quirky app.'
-          )
-        }
         if (row.request_id.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)) {
           throw avatarFloorRequiresUser('answered')
         }
@@ -279,23 +264,6 @@ export const ASK_METHODS = [
     handler: async (params, { runtime, caller, clientKind }) => {
       const { db, registry } = runtime.getAskServices()
       const row = db.getAsk(params.askId)
-      if (
-        row?.request_id.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`) &&
-        !hasUserTransportProvenance(caller, clientKind)
-      ) {
-        throw new PublicRpcError(
-          'unauthorized',
-          'decision_requires_user',
-          [
-            {
-              command: 'wait for the user to answer in Quirky',
-              why: 'workstream decisions cannot be cancelled by an agent or CLI'
-            }
-          ],
-          undefined,
-          'This is a workstream decision; only the user can cancel it in the Quirky app.'
-        )
-      }
       if (
         row?.request_id.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX) &&
         !hasUserTransportProvenance(caller, clientKind)

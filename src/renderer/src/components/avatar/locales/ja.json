@@ -26,11 +26,12 @@
             "settledItem": "項目を処理しました",
             "startedAgent": "Agent を起動しました",
             "startedLoop": "ループを開始しました",
-            "startedWorkstream": "ワークストリームを開始しました",
             "steeredLoop": "ループに指示しました",
             "stoppedLoop": "ループを停止しました"
           }
         },
+        "actionFailed": "未送信",
+        "answerPlaceholder": "別の回答を入力",
         "approve": "承認",
         "askGone": "その質問はもう回答を待っていません。",
         "batch": {
@@ -100,6 +101,7 @@
           "shown": "アバターに表示",
           "suggests": "アバターがルールを提案しています"
         },
+        "send": "送信",
         "scope": {
           "change": "範囲を変更",
           "chip": "範囲: {{scope}}",
@@ -137,9 +139,7 @@
           "settings": "設定",
           "skills": "スキル",
           "space": "スペース",
-          "tasks": "タスク",
-          "workstreamDashboard": "ワークストリームのダッシュボード",
-          "workstreamsArchive": "アーカイブ済みのワークストリーム"
+          "tasks": "タスク"
         }
       },
       "coverage": {
@@ -162,10 +162,8 @@
         "nothingWaiting": "あなたを待っているものはありません",
         "projects_one": "プロジェクト {{count}} 件",
         "projects_other": "プロジェクト {{count}} 件",
-        "status": "現在: {{projects}}、{{workstreams}}、{{waiting}}。",
-        "waiting": "{{count}} 件があなたを待っています",
-        "workstreams_one": "実行中のワークストリーム {{count}} 件",
-        "workstreams_other": "実行中のワークストリーム {{count}} 件"
+        "statusSummary": "現在: {{projects}}、{{waiting}}。",
+        "waiting": "{{count}} 件があなたを待っています"
       },
       "floor": {
         "badge": "常にあなたに届きます · {{reason}}",
@@ -225,7 +223,6 @@
         "scopeRepo": "リポジトリ: {{name}}",
         "scopeWorkstream": "ワークストリーム: {{name}}",
         "shown": "アバターに表示",
-        "shownWithLiaison": "アバターとリエゾンに表示",
         "suggested": "{{day}} に提案",
         "title": "ルール",
         "youSaid": "{{day}} にあなたが指定",

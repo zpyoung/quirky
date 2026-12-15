@@ -53,6 +53,7 @@ function el(tag, attrs = {}, children = []) {
 }
 
 registerView(
+  1,
   () => ({
     projectKey: state.projectKey,
     tab: state.tab,
@@ -68,6 +69,7 @@ registerView(
       return
     }
     Object.assign(state, saved)
+    render()
   }
 )
 

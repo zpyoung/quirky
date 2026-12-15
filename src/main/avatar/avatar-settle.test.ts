@@ -581,18 +581,6 @@ describe('avatar.answer', () => {
     params: object
   }[] = [
     {
-      item: { kind: 'workstream-decision', holdKey: 'wsdec:ws_1:dec_1' },
-      answer: { optionId: 'a' },
-      method: 'workstream.decisionAnswer',
-      params: { id: 'ws_1', decisionId: 'dec_1', optionId: 'a' }
-    },
-    {
-      item: { kind: 'workstream-escalation', holdKey: 'wsesc:ask_2' },
-      answer: { text: 'use the staging db' },
-      method: 'workstream.escalationAnswer',
-      params: { escalationId: 'ask_2', text: 'use the staging db' }
-    },
-    {
       item: { kind: 'heimdall-approval', holdKey: 'heimdall:w_1:esc_1' },
       answer: { optionId: 'yes' },
       method: 'heimdall:command',
@@ -629,8 +617,8 @@ describe('avatar.answer', () => {
     expect(runner.actions()).toEqual(['loops:resume'])
   })
 
-  it('answers remote decisions, escalations and approvals on their source host and forwards nothing', async () => {
-    for (const { item, answer } of ANSWER_CASES.slice(0, 3)) {
+  it('answers remote approvals on their source host and forwards nothing', async () => {
+    for (const { item, answer } of ANSWER_CASES.slice(0, 1)) {
       const saved = save({ ...item, hostId: REMOTE_HOST })
       const error = await settlement
         .answer({ itemId: saved.id, ...answer }, runner.run)

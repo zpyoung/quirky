@@ -8,7 +8,7 @@ import { AvatarGate, type AvatarTurnContext } from './avatar-gate'
 import type { GateBotPort } from './avatar-gate-bots'
 import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
-import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
+import { AvatarSettlement } from './avatar-settle'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
 
 export const SESSION_ID = 'avatar-session'
@@ -50,7 +50,6 @@ function defaultHandlers(): Map<string, Handler> {
       ]
     }))
     on('project.list', () => ({ projects: [] }))
-    on('workstream.list', () => ({ workstreams: [] }))
     on('worktree.list', () => ({ worktrees }))
     on('worktree.show', (params) => {
       const selector = byId(params).worktree
@@ -94,8 +93,6 @@ export type FakeRpc = AvatarRpcPort & {
 const READ_METHODS = new Set([
   'repo.list',
   'project.list',
-  'workstream.list',
-  'workstream.get',
   'worktree.list',
   'worktree.show',
   'worktree.ps',
@@ -194,7 +191,7 @@ export function inboxTurn(targetKeys: string[], turnId = 'turn-inbox'): AvatarTu
 
 export function createGateHarness(
   turn: AvatarTurnContext | null = userTurn(''),
-  options: Pick<AvatarSettlementDeps, 'messageLiaison'> & {
+  options: {
     /** Replaces the fixture's method-name set, so a test can wire the host's real classifier. */
     isDestructive?: (method: string, params: unknown) => boolean
     /** Builds the bots' gate: its callers are the bot sessions this port lists. */
@@ -215,8 +212,8 @@ export function createGateHarness(
       return { items: itemIds.map((itemId) => ({ itemId, state: null })) }
     })
   }
-  const { isDestructive, bots, ...settlementOptions } = options
-  const settlement = new AvatarSettlement({ stores, rpc, hold, ...settlementOptions })
+  const { isDestructive, bots } = options
+  const settlement = new AvatarSettlement({ stores, rpc, hold })
   const agent: GateHarness['agent'] = {
     presence: { lastPersonInputAt: null, focused: false },
     sent: [],

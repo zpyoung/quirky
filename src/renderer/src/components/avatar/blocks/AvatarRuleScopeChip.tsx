@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { selectActiveWorkstreams } from '@/fork-workstreams/workstream-selectors'
 import type { AvatarRule, RuleScope } from '../../../../../shared/avatar/avatar-types'
 
 const SPECIFICITY: Record<RuleScope['kind'], number> = {
@@ -25,25 +24,13 @@ const scopeKey = (scope: RuleScope): string => `${scope.kind}:${scope.id ?? ''}`
 
 function useScopeNames(): {
   repo: (id: string) => string | undefined
-  workstream: (id: string) => string | undefined
   repos: { id: string; name: string }[]
-  workstreams: { id: string; name: string }[]
 } {
   const repos = useAppStore((state) => state.repos)
-  const workstreamsById = useAppStore((state) => state.workstreamsById)
   const repoList = repos.map((repo) => ({ id: repo.id, name: repo.displayName }))
-  const workstreamList = Object.values(workstreamsById ?? {})
-    .filter((workstream) => workstream.archivedAt === null)
-    .map((workstream) => ({ id: workstream.id, name: workstream.name }))
-  const pickableWorkstreams = selectActiveWorkstreams({ workstreamsById }).map((workstream) => ({
-    id: workstream.id,
-    name: workstream.name
-  }))
   return {
     repo: (id) => repoList.find((repo) => repo.id === id)?.name,
-    workstream: (id) => workstreamList.find((workstream) => workstream.id === id)?.name,
-    repos: repoList,
-    workstreams: pickableWorkstreams
+    repos: repoList
   }
 }
 
@@ -60,7 +47,7 @@ function scopeLabel(scope: RuleScope, names: ReturnType<typeof useScopeNames>): 
       })
     case 'workstream':
       return translate('components.avatar.blocks.scope.workstream', 'workstream: {{name}}', {
-        name: names.workstream(id) ?? id
+        name: id
       })
     case 'bot':
       return translate('components.avatar.blocks.scope.bot', 'bot: {{name}}', {
@@ -71,7 +58,7 @@ function scopeLabel(scope: RuleScope, names: ReturnType<typeof useScopeNames>): 
 
 /**
  * A rule's scope as a chip. With `onNarrow`, it opens a list of the rule's scope and the narrower
- * repos and workstreams this window knows, because confirming a rule may only narrow it.
+ * repos this window knows, because confirming a rule may only narrow it.
  */
 export function AvatarRuleScopeChip({
   rule,
@@ -98,12 +85,6 @@ export function AvatarRuleScopeChip({
     rule.scope,
     ...(current < SPECIFICITY.repo
       ? names.repos.map((repo): RuleScope => ({ kind: 'repo', id: repo.id }))
-      : []),
-    ...(current < SPECIFICITY.workstream
-      ? names.workstreams.map((workstream): RuleScope => ({
-          kind: 'workstream',
-          id: workstream.id
-        }))
       : [])
   ]
   return (

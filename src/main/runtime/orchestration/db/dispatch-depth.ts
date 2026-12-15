@@ -5,7 +5,6 @@ import {
   nestedWorkerDepthExceededMessage
 } from '../../../../shared/nested-worker-depth'
 import { OrchestrationError } from '../orchestration-error'
-import { getWorkstreamWorkerHooks } from '../workstream-worker-hooks'
 import { isEquivalentPaneKey } from './pane-key-match'
 import type { OrchestrationDb } from './orchestration-db'
 import type { QuirkySessionId } from '../../../../shared/quirky-session-address'
@@ -220,75 +219,6 @@ export function resolveChildDispatchDepth(
     )
   }
   return childDepth
-}
-
-export const LIVE_WORKER_STATES: ReadonlySet<string> = new Set([
-  'starting',
-  'ready',
-  'start_unknown',
-  'stopping',
-  'stop_unknown'
-])
-const LIVE_WORKER_STATES_SQL = `(${[...LIVE_WORKER_STATES].map((state) => `'${state}'`).join(', ')})`
-
-/**
- * Worker dispatches of this Run that still hold a worker: local rows by worker state, and
- * home-side federated rows (which carry no state of their own) by an open Dispatch whose worker
- * state, where one is recorded, is live. One federated dispatch has both rows, so ids are unioned.
- */
-export function countLiveWorkstreamDispatches(db: OrchestrationDb, runId: string): number {
-  const row = db.db
-    .prepare(
-      `SELECT COUNT(*) AS live FROM (
-         SELECT worker.dispatch_id FROM worker_dispatches AS worker
-           JOIN dispatch_contexts AS dispatch ON dispatch.id = worker.dispatch_id
-          WHERE dispatch.run_id = ? AND worker.state IN ${LIVE_WORKER_STATES_SQL}
-         UNION
-         SELECT federated.dispatch_id FROM federated_dispatches AS federated
-           JOIN dispatch_contexts AS dispatch ON dispatch.id = federated.dispatch_id
-           LEFT JOIN worker_dispatches AS worker ON worker.dispatch_id = federated.dispatch_id
-          WHERE dispatch.run_id = ? AND dispatch.status IN ('pending', 'dispatched')
-            AND (worker.state IS NULL OR worker.state IN ${LIVE_WORKER_STATES_SQL})
-       )`
-    )
-    .get(runId, runId)
-  const live = row?.live
-  if (typeof live !== 'number') {
-    throw new Error('live workstream dispatch count query returned no count')
-  }
-  return live
-}
-
-/**
- * Refuses a new worker when the Run's workstream is already at its worker cap. A Run outside any
- * workstream is never refused. A helper, started by one of the Run's workers, is refused one slot
- * early, so helpers can never take the last slot from the orchestrator's own worker starts.
- * Distinct from the nesting cap in resolveChildDispatchDepth.
- */
-export function assertWorkstreamWorkerCapacity(
-  db: OrchestrationDb,
-  runId: string,
-  { helper = false }: { helper?: boolean } = {}
-): void {
-  const workstream = getWorkstreamWorkerHooks().workstreamForRun(runId)
-  if (!workstream) {
-    return
-  }
-  const live = countLiveWorkstreamDispatches(db, runId)
-  if (helper && live >= workstream.workerCap - 1) {
-    throw new OrchestrationError(
-      'workstream_worker_cap',
-      `This workstream allows ${workstream.workerCap} live workers and keeps one of them for its orchestrator, and ${live} are running, so a helper cannot start now. Finish the work yourself or wait for a worker to finish. No effects were applied.`,
-      { effectsApplied: false, workerCap: workstream.workerCap, liveWorkers: live }
-    )
-  }
-  if (live >= workstream.workerCap) {
-    throw new OrchestrationError(
-      'workstream_worker_cap',
-      `This workstream allows ${workstream.workerCap} live workers and ${live} are running. Release or wait for one to finish before starting another. No effects were applied.`,
-      { effectsApplied: false, workerCap: workstream.workerCap, liveWorkers: live }
-    )
-  }
 }
 
 export type DispatchDepthMethods = {

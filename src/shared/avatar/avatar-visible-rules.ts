@@ -1,5 +1,12 @@
-import type { StandingRule } from '../fork-workstreams/workstream-decision-types'
 import { ruleIsConfirmed } from './avatar-rules'
+
+export type StandingRule = {
+  id: string
+  text: string
+  createdBy: string
+  createdAt: string
+  removedAt: string | null
+}
 import type {
   ActionRuleSpec,
   AvatarCoverableKind,

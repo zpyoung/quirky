@@ -5,8 +5,7 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { AvatarRule, RuleScope } from '../../../../shared/avatar/avatar-types'
-import { useWorkstreamMutationAction } from '../fork-workstreams/WorkstreamDecisionBatchRow'
-import { avatarRuleRows, type AvatarRuleRow } from './avatar-rule-rows'
+import { avatarRuleRows } from './avatar-rule-rows'
 import { AvatarRuleFieldList } from './blocks/AvatarRuleConfirm'
 import { AvatarRuleCoverage } from './blocks/AvatarRuleCoverage'
 import { openAvatarTab } from './open-avatar-tab'
@@ -23,9 +22,6 @@ function useScopeLabel(scope: RuleScope): string {
     }
     if (scope.kind === 'repo') {
       return s.repos.find((repo) => repo.id === scope.id)?.displayName ?? null
-    }
-    if (scope.kind === 'workstream') {
-      return s.workstreamsById[scope.id]?.name ?? null
     }
     return null
   })
@@ -161,39 +157,7 @@ function AvatarRuleItem({ rule }: { rule: AvatarRule }): React.JSX.Element {
   )
 }
 
-function WorkstreamRuleItem({
-  row
-}: {
-  row: Extract<AvatarRuleRow, { source: 'workstream' }>
-}): React.JSX.Element {
-  const scope = useScopeLabel({ kind: 'workstream', id: row.workstreamId })
-  const action = useWorkstreamMutationAction(row.workstreamId)
-  const day = formatDay(row.rule.createdAt)
-  return (
-    <RuleRowFrame
-      text={row.rule.text}
-      meta={translate('components.avatar.rules.youSaid', 'You said this {{day}}', { day })}
-      scope={scope}
-      tag={translate('components.avatar.rules.shownWithLiaison', 'Shown to the avatar and liaison')}
-    >
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={action.pending}
-        onClick={() => void action.run('ruleRemove', { id: row.workstreamId, ruleId: row.rule.id })}
-      >
-        {translate('components.avatar.rules.remove', 'Remove')}
-      </Button>
-      {action.error ? (
-        <span role="alert" className="text-xs text-destructive">
-          {action.error}
-        </span>
-      ) : null}
-    </RuleRowFrame>
-  )
-}
-
-/** Every standing rule the avatar and your liaisons follow, with Confirm and Remove, above the fixed floor. */
+/** Every standing rule the avatar follows, with Confirm and Remove, above the fixed floor. */
 export default function AvatarRulesView(): React.JSX.Element {
   const { rules } = useAvatarState({ detail: true })
   const rows = avatarRuleRows(rules)
@@ -218,7 +182,7 @@ export default function AvatarRulesView(): React.JSX.Element {
           <p className="text-sm text-muted-foreground">
             {translate(
               'components.avatar.rules.description',
-              'What the avatar and your workstream liaisons follow. Say "forget that rule" in chat or remove one here.'
+              'What the avatar follows. Say "forget that rule" in chat or remove one here.'
             )}
           </p>
         </div>
@@ -231,13 +195,9 @@ export default function AvatarRulesView(): React.JSX.Element {
           </p>
         ) : (
           <ul className="flex flex-col">
-            {rows.map((row) =>
-              row.source === 'avatar' ? (
-                <AvatarRuleItem key={row.rule.id} rule={row.rule} />
-              ) : (
-                <WorkstreamRuleItem key={`${row.workstreamId}:${row.rule.id}`} row={row} />
-              )
-            )}
+            {rows.map((row) => (
+              <AvatarRuleItem key={row.rule.id} rule={row.rule} />
+            ))}
           </ul>
         )}
         <section

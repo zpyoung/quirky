@@ -6905,7 +6905,6 @@
           "openCurrentRun": "Open current run",
           "runPipelineActive": "{{pipeline}} pipeline is running here ({{stage}}, {{index}} of {{count}})",
           "runPipelineActiveNoStage": "{{pipeline}} pipeline is running here",
-          "runPipelineInWorkstream": "In workstream {{name}}. Use its pipeline instead.",
           "runPipelineHostTooOld": "Update Quirky on {{host}} to run pipelines there"
         },
         "WorktreeList": {
@@ -19324,22 +19323,6 @@
       "railPage": {
         "closeSearch": "Close search"
       },
-      "fork": {
-        "workstreams": {
-          "StageDetailGateRounds": {
-            "c8c6695284": "NEEDS_FIXES",
-            "7b2a4a350f": "PASS",
-            "de5dc29c28": " (relayed)",
-            "5678a70557": "round ",
-            "dabf6255d7": "doesn't apply here",
-            "76ceeac54a": "member busy",
-            "8b26a126ce": "commit first",
-            "f9217b468a": "check error",
-            "365c62c444": "failed",
-            "1fa60b042d": "passed"
-          }
-        }
-      },
       "chat": {
         "ChatImageAnnotation": {
           "9075001646": "Add to draft",
@@ -24041,7 +24024,6 @@
       "cancel": "Cancel",
       "start": "Start",
       "startInFolder": "Start agent",
-      "startWorkstream": "Start workstream",
       "send": "Send",
       "loading": "Start work",
       "loadingBody": "Loading the issue…"

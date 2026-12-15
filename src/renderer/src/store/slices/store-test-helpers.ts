@@ -56,7 +56,6 @@ import { createNeedsYouSlice } from './needs-you/needs-you-slice'
 import { createIssuesSlice } from './issues'
 import { createIssueWorkflowsSlice } from './issue-workflows'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
-import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
 import { createHeimdallFleetSlice } from './fork-heimdall/fleet'
 import '@/i18n/i18n'
 import { withEditorBufferRecords } from '../editor-buffer-record-lifecycle'
@@ -128,7 +127,6 @@ export function createTestStore() {
         ...createAsksSlice(...a),
         ...createNeedsYouSlice(...a),
         ...createLoopsSlice(...a),
-        ...createWorkstreamsSlice(...a),
         ...createHeimdallFleetSlice(...a)
       }),
       true

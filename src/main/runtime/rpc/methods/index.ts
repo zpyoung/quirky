@@ -83,7 +83,6 @@ import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
-import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
@@ -122,7 +121,6 @@ const RPC_METHOD_GROUPS = [
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,
-  WORKSTREAM_METHODS,
   AVATAR_METHODS,
   AVATAR_INBOX_METHODS,
   AVATAR_AGENT_METHODS,

@@ -1,4 +1,3 @@
-import type { WorkstreamStalledWorker } from '../../../shared/fork-workstreams/workstream-types'
 import type { OrchestrationDb } from './db'
 import {
   reportWorkerTurnStop,
@@ -6,6 +5,14 @@ import {
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
+
+export type StalledWorker = {
+  dispatchId: string
+  handle: string
+  paneKey: string | null
+  sessionId?: string
+  quietMinutes: number
+}
 
 const MODEL_WAIT_MS = 10 * 60_000
 const PROBE_MS = 30_000
@@ -46,8 +53,8 @@ export function readWorkerStall(db: OrchestrationDb, dispatchId: string): Worker
   return dispatch?.status === 'dispatched' || dispatch?.status === 'pending' ? stall : undefined
 }
 
-export function listStalledWorkers(db: OrchestrationDb, runId: string): WorkstreamStalledWorker[] {
-  const workers: WorkstreamStalledWorker[] = []
+export function listStalledWorkers(db: OrchestrationDb, runId: string): StalledWorker[] {
+  const workers: StalledWorker[] = []
   const now = Date.now()
   for (const stall of stallsByDb.get(db)?.values() ?? []) {
     if (stall.runId === runId && readWorkerStall(db, stall.dispatchId)) {
@@ -176,10 +183,6 @@ export class WorkerStallWatch {
       }
     }
     notifyStallChanged(db, stall.runId)
-    // The workstream supervisor wakes the Run; helper dispatches still owe their creator a report.
-    if (dispatch && db.getRun(dispatch.run_id)?.workstream_id && !dispatch.creator_dispatch_id) {
-      return
-    }
     reportWorkerTurnStop(
       db,
       target,

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { RightDrawer } from '../components/RightDrawer'
-import { WorkstreamMemberStrip } from '../fork-workstreams/WorkstreamMemberStrip'
 import { styles } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionContentRow } from './MobileSessionContentRow'
@@ -14,8 +13,7 @@ import { useTerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 
 export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
   useMobileColorScheme()
-  const { setMobileSessionRootRef, client, connState, hostCapabilities, hostId, worktreeId } =
-    controller
+  const { setMobileSessionRootRef } = controller
   const modifiers = useTerminalToolbarModifiers(controller.activeHandle, controller.canSend)
   const rail = useSessionSideRail(controller, modifiers)
   const [tabsOpen, setTabsOpen] = useState(false)
@@ -35,13 +33,6 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
           backInRail={rail.backInRail}
           tabsOpen={tabsOpen}
           setTabsOpen={setTabsOpen}
-        />
-        <WorkstreamMemberStrip
-          client={client}
-          connState={connState}
-          hostCapabilities={hostCapabilities}
-          hostId={hostId}
-          worktreeId={worktreeId}
         />
         {/* Content-row host (KTD2): on wide, content shares this row with the docked panel as the flex-1 left child. */}
         <MobileSessionContentRow

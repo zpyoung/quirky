@@ -12,7 +12,6 @@ const ChecksPanel = lazy(() => import('./ChecksPanel'))
 const PortsPanel = lazy(() => import('./PortsPanel'))
 const AiVaultSidebarPanel = lazy(() => import('./AiVaultSidebarPanel'))
 const SessionInfoPanel = lazy(() => import('./fork-session-info/SessionInfoPanel'))
-const WorkstreamPanel = lazy(() => import('../fork-workstreams/WorkstreamPanel'))
 const FolderWorkspaceWorktreesPanel = lazy(() => import('./FolderWorkspaceWorktreesPanel'))
 const FolderWorkspacePrChecksPanel = lazy(() => import('./FolderWorkspacePrChecksPanel'))
 const PluginPanel = lazy(() => import('./PluginPanel'))
@@ -53,7 +52,6 @@ export function RightSidebarPanelContent({
       {effectiveTab === 'vault' && <AiVaultSidebarPanel />}
       {effectiveTab === 'session-info' && <SessionInfoPanel />}
       {effectiveTab === 'needs-you' && <NeedsYouPanel />}
-      {effectiveTab === 'workstream' && <WorkstreamPanel />}
       {effectiveTab === 'avatar' && <AvatarPane sidebarOpen={rightSidebarOpen} />}
       {effectiveTab === 'bots' && <BotHomePanel />}
       {effectiveTab === 'workspaces' && <FolderWorkspaceWorktreesPanel />}

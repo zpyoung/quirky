@@ -1,10 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../store'
 import { captureWorkspaceEmptiedReaction } from './workspace-emptied-reaction'
-import {
-  isWorkstreamSessionTab,
-  selectWorkstreamSessionIds
-} from '@/fork-workstreams/workstream-session-tabs'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { useBulkTabCloseConfirmation } from '../use-bulk-tab-close-confirmation'
 import type { BulkTabCloseScope } from '../../../../shared/bulk-tab-close-confirmation'
@@ -42,9 +38,7 @@ export function useTabGroupCloseScopeCommands({
       if (itemId === undefined || !tabs.some((tab) => tab.id === itemId)) {
         return []
       }
-      const workstreamSessionIds = selectWorkstreamSessionIds(state)
-      const isClosable = (tab: (typeof tabs)[number]): boolean =>
-        !tab.isPinned && !isWorkstreamSessionTab(tab, workstreamSessionIds)
+      const isClosable = (tab: (typeof tabs)[number]): boolean => !tab.isPinned
       if (scope === 'others') {
         return tabs.filter((tab) => tab.id !== itemId && isClosable(tab)).map((tab) => tab.id)
       }

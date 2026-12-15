@@ -66,8 +66,6 @@ export type AvatarSettlementDeps = {
   hold: AvatarHoldPort
   /** Builds and sends a batch; absent until the inbox runs, and `avatar_pass` is refused meanwhile. */
   pass?: (args: { itemIds: string[]; summary?: string }) => Promise<{ batchId: string }>
-  /** Sends text to a workstream's running liaison; throws when it isn't running. */
-  messageLiaison?: (workstreamId: string, text: string) => Promise<void>
   /** Told after your answer resolves an item, so a batch whose items have all resolved is dismissed. */
   onResolved?: () => void
   /** Where a repo sits on this host's disk, so a confirmed command pattern can record its script. */
@@ -110,7 +108,6 @@ const DirectiveArgs = z.object({
   until: z.string().optional(),
   target: avatarTargetSchema.optional()
 })
-const LiaisonArgs = z.object({ workstreamId: z.string(), text: z.string() })
 
 function isSourceOnlyKind(kind: InboxItem['kind']): boolean {
   return AVATAR_UNSETTLEABLE_KINDS.some((sourceOnly) => sourceOnly === kind)
@@ -161,17 +158,6 @@ export class AvatarSettlement implements AvatarInHostPort {
         return this.removeRule(RuleRemoveArgs.parse(args).ruleId)
       case 'avatar_directive':
         return this.addDirective(DirectiveArgs.parse(args))
-      case 'liaison_message': {
-        const { workstreamId, text } = LiaisonArgs.parse(args)
-        if (this.deps.messageLiaison === undefined) {
-          throw new AvatarGateError(
-            'avatar_verb_refused',
-            "That workstream's liaison isn't running."
-          )
-        }
-        await this.deps.messageLiaison(workstreamId, text)
-        return { sent: true }
-      }
       default:
         throw new AvatarGateError('avatar_verb_refused', `${verb} is not an in-host verb.`)
     }

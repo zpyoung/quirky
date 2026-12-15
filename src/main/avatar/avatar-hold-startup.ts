@@ -1,9 +1,6 @@
 import * as electron from 'electron'
 import { z } from 'zod'
-import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import { INBOX_ITEM_STATE_VALUES } from '../../shared/avatar/avatar-types'
-import { getWorkstreamDecisions } from '../fork-workstreams/workstream-decisions'
-import type { OpenAsk } from '../fork-workstreams/workstream-decision-request-ids'
 import { deliverNativeNotification } from '../ipc/native-notification-delivery'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import type { Store } from '../persistence'
@@ -65,31 +62,12 @@ function deliveryChannels(store: Store, isServeMode: boolean): AvatarDirectDeliv
             deliverNativeNotification
           )
         : false,
-    sendDecisionNow: async (workstreamId, decisionId, note) => {
-      let decisions: ReturnType<typeof getWorkstreamDecisions>
-      try {
-        decisions = getWorkstreamDecisions()
-      } catch {
-        return false
-      }
-      try {
-        return await decisions.asks.sendNow(workstreamId, decisionId, note)
-      } catch (error) {
-        console.warn('[avatar] a held decision could not be sent', workstreamId, error)
-        return false
-      }
-    }
+    sendDecisionNow: async () => false
   }
 }
 
-function decisionHoldKeysForAsk(askId: string): string[] {
-  let owner: OpenAsk | null
-  try {
-    owner = getWorkstreamDecisions().asks.ownerOf(askId)
-  } catch {
-    return []
-  }
-  return owner ? [holdKeyOf({ kind: 'workstream-decision', ...owner })] : []
+function decisionHoldKeysForAsk(_askId: string): string[] {
+  return []
 }
 
 function remoteRelease(runtime: QuirkyRuntimeService, userDataPath: string): AvatarHoldRemotePort {

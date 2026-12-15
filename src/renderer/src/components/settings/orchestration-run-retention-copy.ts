@@ -11,7 +11,7 @@ export function getOrchestrationRunRetentionTitle(): string {
 export function getOrchestrationRunRetentionDescription(): string {
   return translate(
     'auto.components.settings.OrchestrationPane.runRetentionDescription',
-    'Deletes a finished Run, with its messages and worker records, a day after its last activity, so the orchestration database stays small. Runs a workstream owns and Runs an open terminal still uses are kept. Turn this off to keep every Run.'
+    'Deletes a finished Run, with its messages and worker records, a day after its last activity, so the orchestration database stays small. Runs an open terminal still uses are kept. Turn this off to keep every Run.'
   )
 }
 

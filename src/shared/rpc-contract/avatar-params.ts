@@ -1,7 +1,6 @@
 import { z } from 'zod'
-import type { StandingRule } from '../fork-workstreams/workstream-decision-types'
 import { ruleScopeSchema } from '../avatar/avatar-schema'
-import type { AvatarVisibleRule } from '../avatar/avatar-visible-rules'
+import type { AvatarVisibleRule, StandingRule } from '../avatar/avatar-visible-rules'
 import {
   AVATAR_COVERABLE_KIND_VALUES,
   AVATAR_LOG_READ_LIMIT_MAX,

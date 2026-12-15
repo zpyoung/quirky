@@ -3,11 +3,7 @@ import type { InboxItem } from '../../../../../shared/avatar/avatar-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
 
 /** Kinds a remote host answers itself, so the avatar's pane opens them there instead. */
-const ANSWERED_ON_SOURCE_KINDS: ReadonlySet<InboxItem['kind']> = new Set([
-  'workstream-decision',
-  'workstream-escalation',
-  'heimdall-approval'
-])
+const ANSWERED_ON_SOURCE_KINDS: ReadonlySet<InboxItem['kind']> = new Set(['heimdall-approval'])
 
 /** How one item in a batch is answered in place. */
 export type AvatarItemControls =

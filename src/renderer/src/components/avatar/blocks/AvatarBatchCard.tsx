@@ -4,9 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { InboxItem } from '../../../../../shared/avatar/avatar-types'
-import { DecisionDetailSheet } from '../../fork-workstreams/DecisionDetailSheet'
 import { AvatarFloorItemSheet } from '../AvatarFloorItemSheet'
-import { avatarItemControls } from './avatar-item-controls'
 import {
   avatarFloorBadgeText,
   avatarItemKindLabel,
@@ -14,10 +12,6 @@ import {
   useAvatarHostName
 } from './avatar-item-labels'
 import { AvatarItemAnswerControls } from './AvatarItemAnswerControls'
-
-type Detail =
-  | { kind: 'decision'; workstreamId: string; decisionId: string }
-  | { kind: 'item'; item: InboxItem }
 
 type SourceGroup = 'workstream' | 'watcher' | 'loop' | 'ask' | 'other'
 
@@ -100,10 +94,9 @@ function BatchItem({
 }: {
   item: InboxItem
   index: number
-  onOpenDetail: (detail: Detail) => void
+  onOpenDetail: (item: InboxItem) => void
 }): React.JSX.Element {
   const host = useAvatarHostName(item.hostId)
-  const controls = avatarItemControls(item)
   const origin = item.source.botOrigin
   const source = origin
     ? translate('components.avatar.bots.itemOrigin', '{{name}} · Item {{number}}', origin)
@@ -120,22 +113,7 @@ function BatchItem({
         <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
           {`${index + 1}. ${avatarItemTitle(item)}`}
         </span>
-        <Button
-          type="button"
-          variant="link"
-          size="xs"
-          onClick={() =>
-            onOpenDetail(
-              controls.kind === 'decision'
-                ? {
-                    kind: 'decision',
-                    workstreamId: controls.workstreamId,
-                    decisionId: controls.decisionId
-                  }
-                : { kind: 'item', item }
-            )
-          }
-        >
+        <Button type="button" variant="link" size="xs" onClick={() => onOpenDetail(item)}>
           {translate('components.avatar.blocks.details', 'Details')}
         </Button>
       </div>
@@ -180,7 +158,7 @@ export function AvatarBatchCard({
   itemIds: readonly string[]
   items: readonly InboxItem[]
 }): React.JSX.Element {
-  const [detail, setDetail] = useState<Detail | null>(null)
+  const [detailItem, setDetailItem] = useState<InboxItem | null>(null)
   const answered = Math.max(0, itemIds.length - items.length)
   if (items.length === 0) {
     return (
@@ -217,7 +195,7 @@ export function AvatarBatchCard({
           </span>
         </h3>
         {items.map((item, index) => (
-          <BatchItem key={item.id} item={item} index={index} onOpenDetail={setDetail} />
+          <BatchItem key={item.id} item={item} index={index} onOpenDetail={setDetailItem} />
         ))}
         {answered > 0 ? (
           <p className="text-xs text-muted-foreground">
@@ -227,15 +205,8 @@ export function AvatarBatchCard({
           </p>
         ) : null}
       </section>
-      {detail?.kind === 'decision' ? (
-        <DecisionDetailSheet
-          workstreamId={detail.workstreamId}
-          decisionId={detail.decisionId}
-          onClose={() => setDetail(null)}
-        />
-      ) : null}
-      {detail?.kind === 'item' ? (
-        <AvatarFloorItemSheet item={detail.item} onClose={() => setDetail(null)} />
+      {detailItem ? (
+        <AvatarFloorItemSheet item={detailItem} onClose={() => setDetailItem(null)} />
       ) : null}
     </div>
   )

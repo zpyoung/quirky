@@ -4,7 +4,6 @@ import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import { useAppStore } from '@/store'
 import Sidebar from '@/components/Sidebar'
 import { RightSidebarPanelContent } from '@/components/right-sidebar/right-sidebar-panel-content'
-import WorkstreamsSidebarSection from '@/components/fork-workstreams/WorkstreamsSidebarSection'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-tab-key'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome-types'
@@ -17,7 +16,6 @@ const LoopsPanel = lazyWithRetry(() => import('@/fork-loops/LoopsPanel'))
 
 const SIDEBAR_PANEL: Partial<Record<DockToolId, ActiveRightSidebarTab>> = {
   'needs-you': 'needs-you',
-  workstreams: 'workstream',
   avatar: 'avatar',
   files: 'explorer',
   'source-control': 'source-control',
@@ -73,16 +71,13 @@ export function DockToolContent({
     return null
   }
   return (
-    <>
-      {id === 'workstreams' ? <WorkstreamsSidebarSection /> : null}
-      <RightSidebarPanelContent
-        effectiveTab={panel}
-        rightSidebarOpen={visible}
-        activeFolderWorkspaceKey={
-          worktreeId && parseWorkspaceKey(worktreeId)?.type === 'folder' ? worktreeId : null
-        }
-        docked
-      />
-    </>
+    <RightSidebarPanelContent
+      effectiveTab={panel}
+      rightSidebarOpen={visible}
+      activeFolderWorkspaceKey={
+        worktreeId && parseWorkspaceKey(worktreeId)?.type === 'folder' ? worktreeId : null
+      }
+      docked
+    />
   )
 }

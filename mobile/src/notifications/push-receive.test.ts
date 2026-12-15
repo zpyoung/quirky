@@ -197,31 +197,6 @@ describe('pushNotificationRouteData', () => {
     }
   })
 
-  it('carries a workstream id from either provider shape, and drops it for a host without the liaison', () => {
-    for (const providerData of [apnsData, fcmData]) {
-      const data = pushNotificationRouteData(
-        providerData({
-          hostFingerprint,
-          worktreeId: 'repo::/feature',
-          workstreamId: 'ws-1',
-          source: 'plugin'
-        }),
-        hosts,
-        true
-      )
-      expect(
-        getNotificationNavigationTarget(data, { liaisonCapableHostIds: new Set(['host-1']) })
-          ?.sessionTarget
-      ).toEqual({
-        name: '[hostId]/workstream/[workstreamId]',
-        params: { hostId: 'host-1', workstreamId: 'ws-1' }
-      })
-      expect(getNotificationNavigationTarget(data)?.sessionTarget?.name).toBe(
-        '[hostId]/session/[worktreeId]'
-      )
-    }
-  })
-
   it('carries the Needs you item id from either provider shape through to the tap target', () => {
     for (const providerData of [apnsData, fcmData]) {
       const data = pushNotificationRouteData(

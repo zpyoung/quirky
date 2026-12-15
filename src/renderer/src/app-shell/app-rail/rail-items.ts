@@ -16,8 +16,7 @@ import {
   Plug,
   Repeat2,
   Smartphone,
-  Terminal,
-  Workflow
+  Terminal
 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import {
@@ -48,7 +47,6 @@ export function getBuiltinRailTools(): RailToolItem[] {
     worktrees: { icon: GitFork, label: translate('appRail.tools.worktrees', 'Worktrees') },
     'needs-you': { icon: Inbox, label: translate('appRail.tools.needsYou', 'Needs you') },
     heimdall: { icon: Activity, label: translate('appRail.tools.heimdall', 'Heimdall') },
-    workstreams: { icon: Workflow, label: translate('appRail.tools.workstreams', 'Workstreams') },
     bots: { icon: Terminal, label: translate('appRail.tools.bots', 'Bots') },
     avatar: { icon: CircleDot, label: translate('appRail.tools.avatar', 'Avatar') },
     files: { icon: Folder, label: translate('appRail.tools.files', 'Files') },

@@ -11,7 +11,7 @@ import type {
 import type { AgentMessageSource } from '../../shared/agent-session-message-source'
 import type { AgentSessionStatusEvent } from '../../shared/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
-import type { StandingRule } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { StandingRule } from '../../shared/avatar/avatar-visible-rules'
 import { AvatarDatabase } from './avatar-database'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 import { readAvatarRules, type WorkstreamRuleReader } from './avatar-rule-read'
@@ -225,7 +225,6 @@ export function standingRule(id: string, text: string): StandingRule {
     id,
     text,
     createdBy: 'user',
-    fromDecisionId: null,
     createdAt: '2026-12-04T23:54:39.519Z',
     removedAt: null
   }

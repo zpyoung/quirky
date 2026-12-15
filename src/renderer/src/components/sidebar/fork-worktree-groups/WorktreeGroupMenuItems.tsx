@@ -11,7 +11,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ProjectGroupNameDialog } from '@/components/sidebar/ProjectGroupNameDialog'
 import { useAppStore } from '@/store'
-import { useSelectableProjectGroups } from '@/fork-workstreams/use-selectable-project-groups'
 import type { Repo } from '../../../../../shared/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { translate } from '@/i18n/i18n'
@@ -127,8 +126,7 @@ export function WorktreeGroupMenuItems({
   onMoveProject,
   onRemoveProject
 }: WorktreeGroupMenuItemsProps): React.JSX.Element {
-  const allProjectGroups = useAppStore((state) => state.projectGroups)
-  const projectGroups = useSelectableProjectGroups(allProjectGroups)
+  const projectGroups = useAppStore((state) => state.projectGroups)
   const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
   const workspaceScope = parseWorkspaceKey(worktree.id)
   const folderWorkspaceId =

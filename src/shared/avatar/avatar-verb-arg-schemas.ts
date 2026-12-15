@@ -26,7 +26,6 @@ export const WorktreeArgs = z.object({ worktree: NonEmpty }).strict()
 export const LoopArgs = z.object({ loopId: NonEmpty }).strict()
 export const WatcherArgs = z.object({ watcherId: NonEmpty }).strict()
 export const AutomationArgs = z.object({ id: NonEmpty }).strict()
-export const WorkstreamArgs = z.object({ id: NonEmpty }).strict()
 export const AgentIdArg = z.string().trim().min(1).max(64)
 export const PromptArg = z
   .string()

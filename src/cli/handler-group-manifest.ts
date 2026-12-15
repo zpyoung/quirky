@@ -117,31 +117,6 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./fork-loops/handlers.js')).LOOP_HANDLERS
   },
   {
-    name: 'workstream',
-    keys: [
-      'workstream show',
-      'workstream todo add',
-      'workstream todo update',
-      'workstream todo done',
-      'workstream todo reorder',
-      'workstream log',
-      'workstream escalate',
-      'workstream milestone',
-      'workstream attach-file',
-      'workstream decision request',
-      'workstream decision settle',
-      'workstream decision pass',
-      'workstream decision list',
-      'workstream report',
-      'workstream directive',
-      'workstream summary set',
-      'workstream rule add',
-      'workstream rule rm',
-      'workstream list'
-    ],
-    load: async () => (await import('./fork-workstreams/handlers.js')).WORKSTREAM_HANDLERS
-  },
-  {
     name: 'ledger',
     keys: [
       'ledger file',

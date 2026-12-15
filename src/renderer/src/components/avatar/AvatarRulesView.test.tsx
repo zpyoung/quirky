@@ -10,21 +10,17 @@ type MockState = {
   data: AvatarDesktopData
   confirmAvatarRule: ReturnType<typeof vi.fn>
   removeAvatarRule: ReturnType<typeof vi.fn>
-  runWorkstreamMutation: ReturnType<typeof vi.fn>
 }
 
 const mocks = vi.hoisted((): MockState => ({
   data: { available: false, state: null, rules: null, log: [], thread: null },
   confirmAvatarRule: vi.fn(async () => undefined),
-  removeAvatarRule: vi.fn(async () => undefined),
-  runWorkstreamMutation: vi.fn(async () => undefined)
+  removeAvatarRule: vi.fn(async () => undefined)
 }))
 
 vi.mock('@/store', () => {
   const state = {
     repos: [{ id: 'repo-payments', displayName: 'acme/payments' }],
-    workstreamsById: { ws1: { name: 'ACME-412' } },
-    runWorkstreamMutation: mocks.runWorkstreamMutation,
     setActiveView: vi.fn(),
     setRightSidebarTab: vi.fn(),
     setRightSidebarOpen: vi.fn()
@@ -103,26 +99,11 @@ beforeEach(() => {
         }),
         avatarRule({ id: 'arule_gone', text: 'Removed rule', state: 'removed' })
       ],
-      workstreamRules: [
-        {
-          workstreamId: 'ws1',
-          rules: [
-            {
-              id: 'rule_1',
-              text: 'No new dependencies without asking',
-              createdBy: 'user',
-              fromDecisionId: null,
-              createdAt: '2026-12-02T12:00:00.000Z',
-              removedAt: null
-            }
-          ]
-        }
-      ]
+      workstreamRules: []
     }
   }
   mocks.confirmAvatarRule.mockClear()
   mocks.removeAvatarRule.mockClear()
-  mocks.runWorkstreamMutation.mockClear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -134,12 +115,11 @@ afterEach(() => {
 })
 
 describe('AvatarRulesView', () => {
-  it('lists live avatar and workstream rules oldest first, with scope chip and enforced or shown tag', () => {
+  it('lists live avatar rules oldest first, with scope chip and enforced or shown tag', () => {
     render()
 
     expect(rows().map((row) => row.querySelector('span')?.textContent)).toEqual([
       'Never merge in acme/payments',
-      'No new dependencies without asking',
       'Answer test-flake questions with a rerun',
       'Restart failed loops without asking'
     ])
@@ -156,13 +136,6 @@ describe('AvatarRulesView', () => {
     )
     expect(restart.querySelector('[data-testid="avatar-rule-tag"]')?.textContent).toBe(
       'Shown to the avatar'
-    )
-    const dependencies = rowWith('No new dependencies without asking')
-    expect(dependencies.querySelector('[data-testid="avatar-rule-scope"]')?.textContent).toBe(
-      'workstream: ACME-412'
-    )
-    expect(dependencies.querySelector('[data-testid="avatar-rule-tag"]')?.textContent).toBe(
-      'Shown to the avatar and liaison'
     )
     expect(container.textContent).not.toContain('Removed rule')
     expect(container.querySelector('[data-testid="avatar-rules-floor"]')?.textContent).toContain(
@@ -265,17 +238,12 @@ describe('AvatarRulesView', () => {
     expect(mocks.confirmAvatarRule).toHaveBeenCalledWith({ ruleId: 'arule_2' })
   })
 
-  it('removes an avatar rule through the avatar and a workstream rule through its workstream', () => {
+  it('removes an avatar rule through the avatar', () => {
     render()
 
     act(() => button(rowWith('Never merge'), 'Remove').click())
-    act(() => button(rowWith('No new dependencies'), 'Remove').click())
 
     expect(mocks.removeAvatarRule).toHaveBeenCalledWith('arule_1')
-    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws1', 'ruleRemove', {
-      id: 'ws1',
-      ruleId: 'rule_1'
-    })
   })
 
   it('shows the empty state above the fixed floor when there are no rules', () => {

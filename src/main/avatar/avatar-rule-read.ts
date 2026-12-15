@@ -1,25 +1,35 @@
 import { createHash } from 'node:crypto'
-import type { StandingRule } from '../../shared/fork-workstreams/workstream-decision-types'
 import {
   avatarVisibleRules,
   type AvatarVisibleRule,
   type WorkstreamStandingRules
 } from '../../shared/avatar/avatar-visible-rules'
 import type { AvatarRulesResult } from '../../shared/rpc-contract/avatar-params'
-import type { WorkstreamService } from '../fork-workstreams/workstream-service'
 import type { RuntimeConstructionServices } from '../runtime/construction/runtime-construction-services'
-import { requireWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstreams'
 import type { AvatarRuleStore } from './avatar-rule-store'
 
-export type WorkstreamRuleReader = Pick<WorkstreamService, 'list' | 'get'>
+export type WorkstreamRuleReader = {
+  list(params: Record<string, unknown>): Promise<{ id: string }[]>
+  get(id: string): {
+    workstream: {
+      rules?: {
+        id: string
+        text: string
+        createdBy: string
+        createdAt: string
+        removedAt: string | null
+      }[]
+    }
+  }
+}
 
 export type AvatarRuleReadDeps = {
   rules: Pick<AvatarRuleStore, 'listLive'>
-  /** Null where this host has no workstreams. */
+  /** Null where this host has no native workstreams. */
   workstreams: () => WorkstreamRuleReader | null
 }
 
-/** The live standing rules of every open workstream on this host, skipping one that can't be read. */
+/** Native workstreams moved to plugins/workstreams; returns empty unless a test reader is supplied. */
 export async function readWorkstreamStandingRules(
   service: WorkstreamRuleReader | null
 ): Promise<WorkstreamStandingRules> {
@@ -28,15 +38,14 @@ export async function readWorkstreamStandingRules(
   }
   const summaries = await service.list({})
   return summaries.flatMap((summary) => {
-    let rules: StandingRule[]
     try {
-      rules = (service.get(summary.id).workstream.rules ?? []).filter(
+      const rules = (service.get(summary.id).workstream.rules ?? []).filter(
         (rule) => rule.removedAt === null
       )
+      return rules.length === 0 ? [] : [{ workstreamId: summary.id, rules }]
     } catch {
       return []
     }
-    return rules.length === 0 ? [] : [{ workstreamId: summary.id, rules }]
   })
 }
 
@@ -49,20 +58,14 @@ export async function readAvatarRules(
   return { rules, workstreamRules, visible: avatarVisibleRules(rules, workstreamRules) }
 }
 
-/** `readAvatarRules` over this runtime's workstreams, or none where it has no workstream service. */
+/** `readAvatarRules` for this runtime. */
 export function readRuntimeAvatarRules(
-  runtime: RuntimeConstructionServices,
+  _runtime: RuntimeConstructionServices,
   rules: Pick<AvatarRuleStore, 'listLive'>
 ): Promise<Required<AvatarRulesResult>> {
   return readAvatarRules({
     rules,
-    workstreams: () => {
-      try {
-        return requireWorkstreamService(runtime)
-      } catch {
-        return null
-      }
-    }
+    workstreams: () => null
   })
 }
 

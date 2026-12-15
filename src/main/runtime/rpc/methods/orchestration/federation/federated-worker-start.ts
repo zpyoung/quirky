@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/orchestration-caller-identity'
 import { isTuiAgent } from '../../../../../../shared/tui-agent-config'
 import type { RuntimeStatus } from '../../../../../../shared/runtime-types'
@@ -13,7 +12,6 @@ import {
 import { orchestrationMigrationData } from '../../../../../../shared/orchestration-rpc-contract'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
-import type { OrchestrationEnvironmentCallOptions } from '../../../../orchestration/environment-transport'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from '../worker/worker-start-schema'
 import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
@@ -37,40 +35,6 @@ import {
 } from './federated-worker-start-receipts'
 import { parseTaskDeps } from '../worker/task-deps-argument'
 import { releaseRetriedWorkerTerminal } from '../worker/retried-worker-terminal-release'
-import {
-  registerWorkstreamOwnedWorktree,
-  type WorkstreamMembershipReceipt
-} from '../worker/worker-worktree-creation'
-import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host'
-
-const remoteRepoShow = z.object({ repo: z.object({ id: z.string() }) })
-
-/**
- * The server's canonical repo id for a selector (`id:`, `path:`, a name or a bare id), which is
- * what a workstream records its approved base under. A selector the server cannot resolve is
- * returned as given, so the server's own start refuses it.
- */
-async function canonicalRemoteRepoId(args: {
-  runtime: QuirkyRuntimeService
-  environmentId: string
-  selector: string
-  timeoutMs: number
-  pairingFence: OrchestrationEnvironmentCallOptions
-}): Promise<string> {
-  const shown = await args.runtime
-    .callOrchestrationWorkerServer(
-      args.environmentId,
-      'repo.show',
-      { repo: args.selector },
-      args.timeoutMs,
-      undefined,
-      args.pairingFence
-    )
-    .catch(() => null)
-  const parsed = remoteRepoShow.safeParse(shown)
-  return parsed.success ? parsed.data.repo.id : args.selector
-}
 
 export async function startFederatedWorker(args: {
   params: WorkerStartInput
@@ -158,31 +122,7 @@ export async function startFederatedWorker(args: {
 
   const taskDeps = parseTaskDeps(params.deps)
   const runId = typeof args.runId === 'function' ? args.runId() : args.runId
-  const runWorkstream = getWorkstreamWorkerHooks().workstreamForRun(runId)
-  const workstreamHostId = toRuntimeExecutionHostId(server.environmentId)
-  const workstream = createsWorktree ? runWorkstream : null
-  const newWorktreeBranch =
-    workstream && params.repo
-      ? await getWorkstreamWorkerHooks().allocateBranch(workstream.workstreamId, {
-          hostId: workstreamHostId,
-          repoId: params.repo
-        })
-      : undefined
-  const workerHooks = getWorkstreamWorkerHooks()
-  const approvedBase =
-    workstream && params.repo && workerHooks.workerBaseFor
-      ? workerHooks.workerBaseFor(
-          workstream.workstreamId,
-          await canonicalRemoteRepoId({
-            runtime,
-            environmentId: server.environmentId,
-            selector: params.repo,
-            timeoutMs: budgets.preflightTimeoutMs,
-            pairingFence
-          })
-        )
-      : null
-  const baseBranch = approvedBase ?? params.baseBranch
+  const baseBranch = params.baseBranch
   const setupDecision = createsWorktree
     ? resolveWorkerSetupDecision(params.setup)
     : 'not_applicable'
@@ -246,7 +186,6 @@ export async function startFederatedWorker(args: {
           name: params.name,
           repo: params.repo,
           baseBranch,
-          ...(newWorktreeBranch ? { branch: newWorktreeBranch } : {}),
           displayName: params.displayName,
           ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
           comment: params.comment,
@@ -297,23 +236,6 @@ export async function startFederatedWorker(args: {
         residualResources: remote.residualResources
       })
       const readyWorker = db.markWorkerDispatchReady(started.dispatch.id)
-      let workstreamMembership: WorkstreamMembershipReceipt | undefined
-      if (workstream && remote.worktreeId) {
-        const reportedBranch =
-          'branch' in remote && typeof remote.branch === 'string' ? remote.branch : undefined
-        if (!reportedBranch && newWorktreeBranch) {
-          console.info(
-            '[orchestration] remote reported no branch; it may predate branch support',
-            server.name
-          )
-        }
-        workstreamMembership = await registerWorkstreamOwnedWorktree({
-          workstreamId: workstream.workstreamId,
-          hostId: workstreamHostId,
-          worktreeId: remote.worktreeId,
-          branch: reportedBranch ?? newWorktreeBranch ?? null
-        })
-      }
       runtime.ensureOrchestrationFederationRelay(runId)
       return {
         runId,
@@ -326,8 +248,7 @@ export async function startFederatedWorker(args: {
         launch,
         timeoutMs: budgets.readinessTimeoutMs,
         effects: remote.effects ?? [],
-        residualResources: remote.residualResources ?? [],
-        ...(workstreamMembership ? { workstreamMembership } : {})
+        residualResources: remote.residualResources ?? []
       }
     }
     if (remote.state === 'outcome_unknown') {

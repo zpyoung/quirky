@@ -4,18 +4,42 @@ import type {
 } from '../../shared/agent-session-message-source'
 import { AVATAR_MESSAGE_HEADER } from '../../shared/avatar/avatar-agent-contract'
 import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
+import { formatQuirkySessionAddress, isQuirkySessionId } from '../../shared/quirky-session-address'
 import { routeMercuryChatMessage } from '../mercury-supervisor/mercury-supervisor-chat-intake'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
-import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
+import { agentMessageSender } from '../runtime/orchestration/agent-message-sender'
+import {
+  sendAgentTurn,
+  type StructuredAgentTurnHost
+} from '../runtime/orchestration/send-agent-turn'
 import { AvatarGateError } from './avatar-gate-contract'
 import { AVATAR_HOME_NAME } from './avatar-home'
 import { mintAvatarOperationId } from './avatar-host-turns'
-import { avatarSource, type AvatarLiaisonMessageDeps } from './avatar-liaison-message'
 
 /** The host ledger's caller for the avatar's messages to agents, apart from its own wakes. */
 export const AVATAR_AGENT_CALLER_KEY = 'avatar-agent-message'
 
-export type AvatarAgentSendDeps = Pick<AvatarLiaisonMessageDeps, 'host' | 'avatarSessionId' | 'now'>
+export type AvatarAgentSendDeps = {
+  host(): Promise<
+    StructuredAgentTurnHost & {
+      deps: { store: Parameters<typeof structuredAgentSessionConversationFence>[0] }
+    }
+  >
+  avatarSessionId(): string | null
+  now?: () => number
+}
+
+export function avatarSource(sessionId: string | null): AgentMessageSource {
+  const address = sessionId !== null && isQuirkySessionId(sessionId) ? sessionId : null
+  return {
+    kind: 'agent',
+    senders:
+      address === null
+        ? []
+        : [agentMessageSender(formatQuirkySessionAddress(address), null, () => AVATAR_HOME_NAME)],
+    orchestration: null
+  }
+}
 
 // a host that doesn't run the avatar has no chat to point the sender at, but the name still shows
 const UNADDRESSED_AVATAR_SENDER: AgentMessageSender = {

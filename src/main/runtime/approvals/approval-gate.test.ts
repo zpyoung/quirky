@@ -172,7 +172,7 @@ describe('ApprovalGate', () => {
         'delete workspace',
         ['removes wt'],
         {
-          reason: 'wt is outside the workstream'
+          reason: 'wt is outside the scope'
         }
       )
       await flush()
@@ -184,7 +184,7 @@ describe('ApprovalGate', () => {
       await without
 
       expect(registered[0].spec.questions[0].question).toBe(
-        'Agent abc12345 wants to: delete workspace\nwt is outside the workstream\n\n- removes wt'
+        'Agent abc12345 wants to: delete workspace\nwt is outside the scope\n\n- removes wt'
       )
       expect(registered[1].spec.questions[0].question).toBe(
         'Agent abc12345 wants to: delete workspace\n\n- removes wt'
