@@ -26,6 +26,7 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import {
   attemptStructuredAgentSessionSend,
   forgetStructuredAgentSessionFence,
+  probeSendAnswersProof,
   resetStructuredAgentSessionFencesForTests,
   sendAnswersProofState
 } from './structured-agent-session-send-attempt'
@@ -51,7 +52,6 @@ import {
   beginSend,
   finish,
   handBack,
-  holdSendsUnlessHostAnswersProof,
   refusedSendParts,
   runtimes,
   settleRecorded,
@@ -106,19 +106,15 @@ function dispatch(
 }
 
 /**
- * Whether a message handed back unconfirmed may go out again under its id: only a host that
- * advertises answering a resent id. Otherwise the chat's sends are held, with the checking notice,
- * until the host is known to answer or the record settles; one not yet heard from is asked meanwhile.
+ * Whether the host advertises answering a resent id from its record. One not yet heard from is
+ * asked meanwhile, so a later identical resend finds the answer.
  */
 function answersResentSend(sessionId: string, target: RuntimeClientTarget): boolean {
-  if (!unconfirmedSendFor(sessionId)) {
-    return false
+  const state = sendAnswersProofState(target)
+  if (state === 'unknown' && unconfirmedSendFor(sessionId)) {
+    void probeSendAnswersProof(target)
   }
-  if (sendAnswersProofState(target) === 'supported') {
-    return true
-  }
-  void holdSendsUnlessHostAnswersProof(sessionId, target)
-  return false
+  return state === 'supported'
 }
 
 /**
