@@ -60,6 +60,7 @@ type Live = {
   input: StructuredAgentSessionAcquireInput
   generation: string
   slot: MercuryProfileSlot
+  model: string
   chat: MercurySupervisorChat
   /** The owner's own id for this chat's Mercury session, which its provider handle names. */
   nativeId: string
@@ -133,10 +134,12 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       if (proved && !sameMercurySession(proved, this.deps.agent, nativeId)) {
         throw new Error('This chat belongs to another Mercury session, so it was not reopened.')
       }
+      const record = profiles.record(session.slot)
       const live: Live = {
         input,
         generation: randomUUID(),
         slot: session.slot,
+        model: record.active?.model ?? record.model,
         chat,
         nativeId,
         lane: null,
@@ -195,8 +198,6 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       .filter(({ body }) => body.kind !== 'turn')
       .map((item): MercuryChatUpdate => ({ kind: 'item', item }))
     this.apply(live, [...earlier, ...live.held.splice(0)])
-    const record = this.deps.profiles()?.record(live.slot)
-    const model = record?.active?.model ?? record?.model
     return {
       link: mercurySessionLink({
         agent: this.deps.agent,
@@ -205,7 +206,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
         resumed: live.input.identity.providerHandle !== null,
         observedAt: this.now()
       }),
-      reportedOptions: model ? { model } : {}
+      reportedOptions: { model: live.model }
     }
   }
 
@@ -391,6 +392,12 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     await input.commit()
     await live.chat.answerClarification(prompt.promptId, answer)
   }
+
+  /** The attached owner's model is readable, but selection belongs to the profile. */
+  readOptions: StructuredAgentSessionAdapter['readOptions'] = async ({ sessionId }) => ({
+    models: [],
+    current: { model: this.live(sessionId).model }
+  })
 
   setOption: StructuredAgentSessionAdapter['setOption'] = async () => {
     throw new Error("Change a Mercury profile's model in its settings.")
