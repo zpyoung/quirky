@@ -1,7 +1,7 @@
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type {
   AgentJournalCursor,
   AgentJournalSubmission
@@ -24,6 +24,7 @@ import {
   structuredAgentSessionSendsHeld,
   subscribeToStructuredAgentSessionPendingSends
 } from './structured-agent-session-pending-sends'
+import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { noteStructuredAgentSessionFence } from './structured-agent-session-send-attempt'
 import { recoverLegacyStructuredAgentSessionOutbox } from './structured-agent-session-legacy-outbox'
 import { pendingSendsOutsideQueuedCards } from './structured-agent-session-queued-cards'
@@ -84,9 +85,23 @@ export function useStructuredAgentSessionSends(args: {
     noteStructuredAgentSessionFence(sessionId, fence)
   }, [fence, sessionId])
 
+  const readOwner = useMemo(
+    () => getStructuredAgentSessionReadOwner(sessionId, target),
+    [sessionId, target]
+  )
+  // False from when reading stops or contact is lost, so the kept copy never settles a send.
+  const readCurrent = useSyncExternalStore(
+    readOwner.subscribe,
+    () => readOwner.getSnapshot().current
+  )
+  const latestPageComplete = readCurrent && historyLoaded
+
   useEffect(() => {
-    settleStructuredAgentSessionSendsFromJournal(sessionId, submissions, queuedMessageIds, cursor)
-  }, [cursor, pending, queuedMessageIds, sessionId, submissions])
+    settleStructuredAgentSessionSendsFromJournal(sessionId, submissions, queuedMessageIds, cursor, {
+      connected: readCurrent,
+      latestPageComplete
+    })
+  }, [cursor, latestPageComplete, pending, queuedMessageIds, readCurrent, sessionId, submissions])
 
   const recoverLegacy = historyLoaded && fence !== null
   useEffect(() => {
