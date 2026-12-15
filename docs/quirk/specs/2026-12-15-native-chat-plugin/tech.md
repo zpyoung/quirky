@@ -515,12 +515,15 @@ export function loadChatRelease(entry: {
   styles: string[]
   requires: Record<string, string[]>
 }): Promise<ChatReleaseLoadResult>
+export function applyChatReleaseStyles(releaseId: string): void
 export function unloadChatReleaseStyles(releaseId: string): void
+export function abandonChatReleaseLoad(releaseId: string): void
 ```
 
 - The loader calls `registry.missing(requires)` before `import()`. Any missing name means `incompatible-host`, and the release is never imported.
 - It imports through `import(/* @vite-ignore */ url)` and requires `module.chatViewModule.contract === 1` with a function `ChatView`.
-- Stylesheets are `<link data-chat-release={releaseId}>` elements appended to `document.head`. Unloading removes them.
+- Stylesheets are `<link data-chat-release={releaseId}>` elements appended to `document.head`. `loadChatRelease` adds them with `media="not all"`, so they download but don't affect the document. `applyChatReleaseStyles` removes that attribute, and the controller calls it right before the release's view is shown. Unloading removes the links.
+- `abandonChatReleaseLoad` marks every load of that release started so far as abandoned. Such a load skips its import if it hasn't started, drops the links it added and returns `load-error`, and its module is never used. The controller calls it when its 5-second timeout fires.
 
 CONTRACT (`CP/chat-activation-gate.ts`):
 
@@ -534,10 +537,15 @@ export function subscribeChatSlotsSettled(listener: () => void): () => void
 
 `CP/chat-release-controller.ts` runs the activation sequence once per app window. `CP/ChatReleaseControllerBridge.tsx` mounts it beside the other services in `src/renderer/src/app-shell/AppBackgroundServices.tsx`.
 
-1. **Startup.** If `status.effective` is null, resolve to bundled. Otherwise load it. Success calls `setActiveChatView`. Failure calls `reportFailure(id, reason)`, then loads whatever the returned status makes effective. A 5-second timeout counts as `load-error`. With `status.trial` open, call `confirmTrial` once the views mount, because the trial survived a reload.
-2. **Candidate.** Preload the candidate with `loadChatRelease`. An incompatible candidate is reported, and the status shows it in Plugins. Then wait for `chatSlotsSettled()`. Call `beginTrial`, then `setActiveChatView` with the candidate. After 10 seconds without a slot render error, call `confirmTrial`. A render error calls `reportFailure` (main applies `failTrial`), restores the fallback view, calls `noteChatViewRollback`, and unloads the failed release's styles.
+1. **Startup.** If `status.effective` is null, resolve to bundled. Otherwise load it. Success calls `setActiveChatView`. Failure calls `reportFailure(id, reason)`, then loads whatever the returned status makes effective. A 5-second timeout counts as `load-error`. With `status.trial` open, the trial survived a reload, so confirm it by the confirm rule below.
+2. **Candidate.** Preload the candidate with `loadChatRelease`. An incompatible candidate is reported, and the status shows it in Plugins. Then wait for `chatSlotsSettled()`. Call `beginTrial`, then `setActiveChatView` with the candidate. Confirm by the confirm rule below. A render error calls `reportFailure` (main applies `failTrial`), restores the fallback view, calls `noteChatViewRollback`, and unloads the failed release's styles.
+
+   **Confirm rule** (the startup trial and a candidate trial). The 10-second quiet window starts when a mounted slot (registered in `CP/chat-mounted-slots.ts`) first has the trial release as the active view, and a render error inside the window fails the trial. If no slot has mounted 50 seconds after the controller began the trial, confirm anyway: main fails an open trial at 60 seconds, and a later render failure is handled by `reportFailure`.
+
+   **Stylesheets.** A preloaded candidate's stylesheets stay unapplied until the swap. After a swap succeeds (normal switch, rollback or fallback), the controller unloads the stylesheets of the release no longer shown, unless the Avatar override still uses it.
+
 3. **Rollback.** A user rollback waits for the settle gate, then swaps to the target. A target that is an installed release goes through step 2's trial.
-4. **Avatar override.** `status.avatarOverride` is loaded and passed to `setAvatarChatViewOverride`. Clearing it restores the shared view.
+4. **Avatar override.** `status.avatarOverride` is loaded and passed to `setAvatarChatViewOverride`. Clearing it restores the shared view. An override that fails to load clears the Avatar override, unloads its styles and goes to `reportFailure`.
 
 ### State that must outlive the view
 

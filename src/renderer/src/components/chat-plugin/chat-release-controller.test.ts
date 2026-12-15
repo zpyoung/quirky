@@ -5,10 +5,12 @@ import type {
   ChatReleaseRef,
   ChatReleaseStatus
 } from '../../../../shared/chat-plugin/chat-release-status'
+import { registerChatSlot } from './chat-mounted-slots'
 import type { ChatReleaseLoadResult } from './chat-release-loader'
 import type { ChatViewModule } from './chat-view-contract'
 import {
   CHAT_RELEASE_CONFIRM_DELAY_MS,
+  CHAT_RELEASE_CONFIRM_FALLBACK_MS,
   CHAT_RELEASE_LOAD_TIMEOUT_MS,
   startChatReleaseController
 } from './chat-release-controller'
@@ -18,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   settled: true,
   gateListeners: new Set<() => void>(),
   loadChatRelease: vi.fn(),
+  applyChatReleaseStyles: vi.fn(),
+  abandonChatReleaseLoad: vi.fn(),
   unloadChatReleaseStyles: vi.fn(),
   setActiveChatView: vi.fn(),
   setAvatarChatViewOverride: vi.fn(),
@@ -38,6 +42,8 @@ vi.mock('./chat-activation-gate', () => ({
 
 vi.mock('./chat-release-loader', () => ({
   loadChatRelease: mocks.loadChatRelease,
+  applyChatReleaseStyles: mocks.applyChatReleaseStyles,
+  abandonChatReleaseLoad: mocks.abandonChatReleaseLoad,
   unloadChatReleaseStyles: mocks.unloadChatReleaseStyles
 }))
 
@@ -142,6 +148,19 @@ async function flush(): Promise<void> {
 }
 
 let stop: (() => void) | null = null
+const unregisterSlots: (() => void)[] = []
+
+function mountSlot(): void {
+  unregisterSlots.push(
+    registerChatSlot({
+      slotId: `slot-${unregisterSlots.length}`,
+      surface: 'tab',
+      sessionId: 'session-1',
+      target: { kind: 'local' },
+      hasFocus: () => false
+    })
+  )
+}
 
 function start(): void {
   stop = startChatReleaseController()
@@ -157,6 +176,9 @@ beforeEach(() => {
 afterEach(() => {
   stop?.()
   stop = null
+  for (const unregister of unregisterSlots.splice(0)) {
+    unregister()
+  }
   mocks.gateListeners.clear()
   vi.useRealTimers()
   vi.resetAllMocks()
@@ -241,8 +263,9 @@ describe('startup', () => {
     expect(mocks.resolveChatViewLoading).toHaveBeenCalledOnce()
   })
 
-  it('confirms a trial that survived the reload once the view has been up for the quiet period', async () => {
+  it('confirms a trial that survived the reload once a slot has shown it for the quiet period', async () => {
     loadSucceeds(viewModule())
+    mountSlot()
     const api = installApi(status({ effective: loadable(V1), trial: V1 }))
     start()
     await flush()
@@ -254,12 +277,51 @@ describe('startup', () => {
     expect(api.confirmTrial).toHaveBeenCalledExactlyOnceWith('rel-1')
     expect(mocks.dismissChatViewRollbackNotice).toHaveBeenCalledOnce()
   })
+
+  it('starts the quiet period when the first slot mounts, not when the view is chosen', async () => {
+    loadSucceeds(viewModule())
+    const api = installApi(status({ effective: loadable(V1), trial: V1 }))
+    start()
+    await vi.advanceTimersByTimeAsync(CHAT_RELEASE_CONFIRM_DELAY_MS * 2)
+    expect(api.confirmTrial).not.toHaveBeenCalled()
+
+    mountSlot()
+    await vi.advanceTimersByTimeAsync(CHAT_RELEASE_CONFIRM_DELAY_MS - 1)
+    expect(api.confirmTrial).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(api.confirmTrial).toHaveBeenCalledExactlyOnceWith('rel-1')
+  })
+
+  it('confirms anyway when no slot mounts before main would fail the trial', async () => {
+    loadSucceeds(viewModule())
+    const api = installApi(status({ effective: loadable(V1), trial: V1 }))
+    start()
+    await vi.advanceTimersByTimeAsync(CHAT_RELEASE_CONFIRM_FALLBACK_MS - 1)
+    expect(api.confirmTrial).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(api.confirmTrial).toHaveBeenCalledExactlyOnceWith('rel-1')
+  })
+
+  it('aborts a load that timed out so its late result is discarded', async () => {
+    mocks.loadChatRelease.mockReturnValue(new Promise(() => undefined))
+    const api = installApi(status({ effective: loadable(V1) }))
+    api.reportFailure.mockResolvedValue(status())
+    start()
+    await vi.advanceTimersByTimeAsync(CHAT_RELEASE_LOAD_TIMEOUT_MS)
+
+    expect(mocks.abandonChatReleaseLoad).toHaveBeenCalledWith('rel-1')
+    expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledWith('rel-1')
+  })
 })
 
 describe('candidate', () => {
   async function startWithCandidate(): Promise<{ api: FakeApi; module: ChatViewModule }> {
     const module = viewModule()
     loadSucceeds(module)
+    mountSlot()
     const api = installApi(status({ candidate: loadable(V1) }))
     start()
     await flush()
@@ -291,6 +353,32 @@ describe('candidate', () => {
 
     expect(api.confirmTrial).toHaveBeenCalledExactlyOnceWith('rel-1')
     expect(mocks.dismissChatViewRollbackNotice).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the candidate stylesheets off the document until the swap', async () => {
+    mocks.settled = false
+    await startWithCandidate()
+    expect(mocks.loadChatRelease).toHaveBeenCalledOnce()
+    expect(mocks.applyChatReleaseStyles).not.toHaveBeenCalled()
+
+    settle()
+    await flush()
+
+    expect(mocks.applyChatReleaseStyles).toHaveBeenCalledExactlyOnceWith('rel-1')
+    expect(mocks.applyChatReleaseStyles.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.setActiveChatView.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('drops the preloaded candidate styles when main replaces it before the swap', async () => {
+    mocks.settled = false
+    const { api } = await startWithCandidate()
+
+    api.emit(status({ candidate: null }))
+    settle()
+    await flush()
+
+    expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledWith('rel-1')
   })
 
   it('does not begin a trial for a candidate main replaced while waiting', async () => {
@@ -351,6 +439,7 @@ describe('render failure', () => {
   async function startOnTrial(): Promise<FakeApi> {
     const module = viewModule()
     loadSucceeds(module)
+    mountSlot()
     const api = installApi(status({ candidate: loadable(V2) }))
     start()
     await flush()
@@ -417,6 +506,7 @@ describe('render failure', () => {
 describe('rollback', () => {
   async function startOnInstalled(): Promise<FakeApi> {
     loadSucceeds(viewModule())
+    mountSlot()
     const api = installApi(status({ effective: loadable(V2), previous: V1 }))
     start()
     await flush()
@@ -460,6 +550,54 @@ describe('rollback', () => {
   })
 })
 
+describe('stylesheets of the release that stops being shown', () => {
+  async function startOnInstalled(): Promise<FakeApi> {
+    loadSucceeds(viewModule())
+    const api = installApi(status({ effective: loadable(V2), previous: V1 }))
+    start()
+    await flush()
+    mocks.unloadChatReleaseStyles.mockClear()
+    return api
+  }
+
+  it('unloads them after a rollback to the bundled view', async () => {
+    const api = await startOnInstalled()
+
+    api.emit(status({ effective: null, previous: V2 }))
+    await flush()
+
+    expect(mocks.setBundledChatView).toHaveBeenCalledOnce()
+    expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledExactlyOnceWith('rel-2')
+  })
+
+  it('unloads them after a switch to another installed release', async () => {
+    const api = await startOnInstalled()
+
+    api.emit(status({ effective: loadable(V1), trial: V1, previous: null }))
+    await flush()
+
+    expect(mocks.applyChatReleaseStyles).toHaveBeenLastCalledWith('rel-1')
+    expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledExactlyOnceWith('rel-2')
+  })
+
+  it('keeps them while the Avatar override still uses that release', async () => {
+    loadSucceeds(viewModule())
+    const api = installApi(status({ effective: loadable(V2), avatarOverride: loadable(V2) }))
+    start()
+    await flush()
+    mocks.unloadChatReleaseStyles.mockClear()
+
+    api.emit(status({ effective: null, avatarOverride: loadable(V2) }))
+    await flush()
+    expect(mocks.setBundledChatView).toHaveBeenCalledOnce()
+    expect(mocks.unloadChatReleaseStyles).not.toHaveBeenCalled()
+
+    api.emit(status({ effective: null, avatarOverride: null }))
+    await flush()
+    expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledExactlyOnceWith('rel-2')
+  })
+})
+
 describe('avatar override', () => {
   it('loads the override into the avatar view and clears it when main drops it', async () => {
     const module = viewModule()
@@ -476,12 +614,34 @@ describe('avatar override', () => {
     expect(mocks.setAvatarChatViewOverride).toHaveBeenLastCalledWith(null)
   })
 
-  it('keeps the shared view when the override cannot load', async () => {
+  it('returns Avatar to the shared view and reports an override that cannot load', async () => {
     mocks.loadChatRelease.mockResolvedValue({ ok: false, reason: 'load-error', detail: 'boom' })
-    installApi(status({ avatarOverride: loadable(V1) }))
+    const api = installApi(status({ avatarOverride: loadable(V1) }))
     start()
     await flush()
 
-    expect(mocks.setAvatarChatViewOverride).not.toHaveBeenCalled()
+    expect(mocks.setAvatarChatViewOverride).toHaveBeenLastCalledWith(null)
+    expect(mocks.setAvatarChatViewOverride).not.toHaveBeenCalledWith(
+      expect.objectContaining({ release: V1 })
+    )
+    expect(api.reportFailure).toHaveBeenCalledExactlyOnceWith('rel-1', 'load-error', 'boom')
+    expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledWith('rel-1')
+  })
+
+  it('replaces a loaded override with the shared view when its successor cannot load', async () => {
+    const module = viewModule()
+    mocks.loadChatRelease
+      .mockResolvedValueOnce({ ok: true, module })
+      .mockResolvedValueOnce({ ok: false, reason: 'load-error', detail: 'boom' })
+    const api = installApi(status({ avatarOverride: loadable(V1) }))
+    start()
+    await flush()
+    expect(mocks.setAvatarChatViewOverride).toHaveBeenLastCalledWith({ module, release: V1 })
+
+    api.emit(status({ avatarOverride: loadable(V2) }))
+    await flush()
+
+    expect(mocks.setAvatarChatViewOverride).toHaveBeenLastCalledWith(null)
+    expect(mocks.unloadChatReleaseStyles).toHaveBeenCalledWith('rel-1')
   })
 })
