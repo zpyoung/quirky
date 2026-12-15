@@ -16,6 +16,7 @@ src/**/*.d.ts
 !src/renderer/src/env.d.ts
 !src/renderer/src/mermaid.d.ts
 !src/types/build-constants.d.ts
+!src/renderer/src/components/chat-plugin/chat-host-modules.d.ts
 
 # Dependencies
 node_modules/
