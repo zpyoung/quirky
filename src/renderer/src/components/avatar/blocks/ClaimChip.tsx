@@ -7,7 +7,7 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { AvatarCheck } from '../../../../../shared/avatar/avatar-types'
 import type { AvatarCheckGetResult } from '../../../../../shared/rpc-contract/avatar-params'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { useChatTurnEnv } from '../../chat/turn/chat-turn-env'
+import { useChatTurnEnv } from '../../native-chat/chat-turn-env-context'
 import { useAvatarChat } from './avatar-chat-context'
 import type { ClaimMarkerKind } from './claim-marker-syntax'
 

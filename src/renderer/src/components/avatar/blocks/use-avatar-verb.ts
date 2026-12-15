@@ -1,7 +1,7 @@
 import { useCallback, useContext, useState } from 'react'
 import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { ChatTurnEnvContext } from '../../chat/turn/chat-turn-env'
+import { ChatTurnEnvContext } from '../../native-chat/chat-turn-env-context'
 import { useAvatarChat } from './avatar-chat-context'
 
 /** The `avatar.*` methods a block may run for you. */
