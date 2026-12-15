@@ -31,7 +31,13 @@ export class ChatReleaseInvalid extends Error {
 
 const FILE_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 const SEMVER_PATTERN =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+const ISO_UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/
+const FORBIDDEN_RECORD_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype'
+])
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const MANIFEST_KEYS: ReadonlySet<string> = new Set([
@@ -72,6 +78,13 @@ function requireOnlyKeys(
   }
 }
 
+// these keys can reach or shadow a prototype when a record is later copied or merged
+function requireSafeRecordKey(key: string, label: string) {
+  if (FORBIDDEN_RECORD_KEYS.has(key)) {
+    throw new ChatReleaseInvalid(`${label} uses the reserved key "${key}"`)
+  }
+}
+
 function requireFileName(value: unknown, label: string): string {
   if (typeof value !== 'string' || !FILE_NAME_PATTERN.test(value)) {
     throw new ChatReleaseInvalid(`${label} is not a valid file name`)
@@ -89,6 +102,7 @@ function requireString(value: unknown, label: string): string {
 function parseFileRecords(value: unknown): ChatReleaseManifest['files'] {
   const raw = requireRecord(value, 'files')
   const entries = Object.entries(raw).map(([name, record]) => {
+    requireSafeRecordKey(name, 'files')
     requireFileName(name, `files key "${name}"`)
     const file = requireRecord(record, `files["${name}"]`)
     requireOnlyKeys(file, new Set(['sha256', 'bytes']), `files["${name}"]`)
@@ -106,6 +120,7 @@ function parseFileRecords(value: unknown): ChatReleaseManifest['files'] {
 function parseRequires(value: unknown): ChatReleaseManifest['requires'] {
   const raw = requireRecord(value, 'requires')
   const entries = Object.entries(raw).map(([moduleId, names]) => {
+    requireSafeRecordKey(moduleId, 'requires')
     if (moduleId.length === 0 || !Array.isArray(names) || names.length === 0) {
       throw new ChatReleaseInvalid(`requires["${moduleId}"] must be a non-empty list of names`)
     }
@@ -113,6 +128,15 @@ function parseRequires(value: unknown): ChatReleaseManifest['requires'] {
     return [moduleId, list] as const
   })
   return Object.fromEntries(entries)
+}
+
+// a date that rolls over (Feb 30, hour 24) formats back to different digits
+function isRealUtcTimestamp(value: string): boolean {
+  if (!ISO_UTC_TIMESTAMP_PATTERN.test(value)) {
+    return false
+  }
+  const parsed = new Date(value)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19)
 }
 
 export function parseChatReleaseManifest(value: unknown): ChatReleaseManifest {
@@ -142,11 +166,7 @@ export function parseChatReleaseManifest(value: unknown): ChatReleaseManifest {
     }
   }
   const requires = parseRequires(raw.requires)
-  if (
-    typeof raw.builtAt !== 'string' ||
-    Number.isNaN(Date.parse(raw.builtAt)) ||
-    !raw.builtAt.includes('T')
-  ) {
+  if (typeof raw.builtAt !== 'string' || !isRealUtcTimestamp(raw.builtAt)) {
     throw new ChatReleaseInvalid('manifest.builtAt must be an ISO timestamp')
   }
   const manifest: ChatReleaseManifest = {
@@ -166,27 +186,50 @@ export function parseChatReleaseManifest(value: unknown): ChatReleaseManifest {
   return manifest
 }
 
+/** Exact UTF-8 size of the envelope's JSON form; base64 and file-name text is ASCII, so lengths are bytes. */
+function serializedEnvelopeBytes(
+  manifest: ChatReleaseManifest,
+  signature: string,
+  files: readonly (readonly [string, string])[]
+): number {
+  const skeleton = {
+    format: CHAT_RELEASE_ENVELOPE_FORMAT,
+    manifest,
+    signature: '',
+    files: Object.fromEntries(files.map(([name]) => [name, '']))
+  }
+  const contentBytes = files.reduce((sum, [, content]) => sum + content.length, signature.length)
+  return new TextEncoder().encode(JSON.stringify(skeleton)).length + contentBytes
+}
+
 export function parseChatReleaseEnvelope(value: unknown): ChatReleaseEnvelope {
   const raw = requireRecord(value, 'envelope')
   requireOnlyKeys(raw, ENVELOPE_KEYS, 'envelope')
   if (raw.format !== CHAT_RELEASE_ENVELOPE_FORMAT) {
     throw new ChatReleaseInvalid(`envelope.format must be "${CHAT_RELEASE_ENVELOPE_FORMAT}"`)
   }
-  const manifest = parseChatReleaseManifest(raw.manifest)
   if (typeof raw.signature !== 'string' || !BASE64_PATTERN.test(raw.signature) || !raw.signature) {
     throw new ChatReleaseInvalid('envelope.signature must be base64')
   }
   const rawFiles = requireRecord(raw.files, 'envelope.files')
-  let size = raw.signature.length
+  let contentSize = raw.signature.length
   const entries = Object.entries(rawFiles).map(([name, content]) => {
+    requireSafeRecordKey(name, 'envelope.files')
     requireFileName(name, `envelope.files key "${name}"`)
-    if (typeof content !== 'string' || !BASE64_PATTERN.test(content)) {
+    if (typeof content !== 'string') {
       throw new ChatReleaseInvalid(`envelope.files["${name}"] must be base64`)
     }
-    size += content.length
+    contentSize += content.length
+    if (contentSize > CHAT_RELEASE_ENVELOPE_MAX_BYTES) {
+      throw new ChatReleaseInvalid('envelope exceeds the 32 MiB cap')
+    }
+    if (!BASE64_PATTERN.test(content)) {
+      throw new ChatReleaseInvalid(`envelope.files["${name}"] must be base64`)
+    }
     return [name, content] as const
   })
-  if (size > CHAT_RELEASE_ENVELOPE_MAX_BYTES) {
+  const manifest = parseChatReleaseManifest(raw.manifest)
+  if (serializedEnvelopeBytes(manifest, raw.signature, entries) > CHAT_RELEASE_ENVELOPE_MAX_BYTES) {
     throw new ChatReleaseInvalid('envelope exceeds the 32 MiB cap')
   }
   const files = Object.fromEntries(entries)
@@ -205,7 +248,8 @@ function sortedKeysDeep(value: unknown): unknown {
     return value.map(sortedKeysDeep)
   }
   if (isRecord(value)) {
-    const sorted: Record<string, unknown> = {}
+    // null prototype so a "__proto__" key stays an ordinary entry instead of being dropped
+    const sorted: Record<string, unknown> = Object.create(null)
     for (const key of Object.keys(value).sort()) {
       if (value[key] !== undefined) {
         sorted[key] = sortedKeysDeep(value[key])
