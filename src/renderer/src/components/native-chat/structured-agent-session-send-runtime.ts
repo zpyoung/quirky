@@ -105,7 +105,7 @@ function keepUnconfirmedSend(entry: StructuredAgentSessionPendingSend): void {
     sessionId: entry.sessionId,
     clientMessageId: entry.clientMessageId,
     text: structuredAgentSessionBodyText(entry.body),
-    bodyFingerprint: structuredAgentSessionBodyFingerprint(entry.body),
+    bodyFingerprint: structuredAgentSessionBodyFingerprint(entry.body, entry),
     at: new Date().toISOString()
   })
   // Asked now so an identical resend finds the answer instead of waiting for it.

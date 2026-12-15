@@ -192,20 +192,13 @@ export function ChatPluginSettingsRow({
       ) : null}
 
       {candidate && !verifying ? (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" disabled>
-            {translate('components.chatPlugin.plugins.updateTo', 'Update to {{version}}', {
-              version: candidate.version
-            })}
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            {translate(
-              'components.chatPlugin.plugins.waitingToActivate',
-              'Chat {{version}} installs when running turns and open questions settle.',
-              { version: candidate.version }
-            )}
-          </p>
-        </div>
+        <p role="status" className="mt-3 text-xs text-muted-foreground">
+          {translate(
+            'components.chatPlugin.plugins.waitingToActivate',
+            'Chat {{version}} installs when running turns and open questions settle.',
+            { version: candidate.version }
+          )}
+        </p>
       ) : null}
 
       {showCheck || rollbackVersion !== null ? (

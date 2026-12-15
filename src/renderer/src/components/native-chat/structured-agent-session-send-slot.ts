@@ -81,9 +81,9 @@ export function takeStructuredAgentSessionSendSlot(
   const body = structuredAgentSessionSendBody(input.text, attachments, input.skills)
   // A continuation replays its own id through its scope, so the lost-send record never holds it.
   const unconfirmed = input.continuationScope ? null : unconfirmedSendFor(input.sessionId)
-  // Only the identical message is a retry; another one under the recorded id would conflict at the
-  // host, so it takes a fresh id and leaves the record to settle.
-  const retry = unconfirmed && isUnconfirmedSendOf(unconfirmed, body) ? unconfirmed : null
+  // Only the identical message sent the same way is a retry; another one under the recorded id
+  // would conflict at the host, so it takes a fresh id and leaves the record to settle.
+  const retry = unconfirmed && isUnconfirmedSendOf(unconfirmed, body, input) ? unconfirmed : null
   if (retry && !options.resendUnconfirmed && holdResendOfUnconfirmedSend(retry)) {
     return null
   }
