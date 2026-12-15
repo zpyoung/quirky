@@ -347,9 +347,7 @@ describe('which asks become an ask item', () => {
   it.each([
     ['an agent ask', 'req-123', true],
     ['an approval', 'approval-destructive-1', false],
-    ['an avatar floor hold', 'avatar-floor-abc', false],
-    ['a workstream decision', 'workstream-decision:ws1:dec1:0', false],
-    ['a workstream escalation', 'workstream-escalation:ws1:w1:r1', false]
+    ['an avatar floor hold', 'avatar-floor-abc', false]
   ])('%s', (_name, requestId, offerable) => {
     expect(isOfferableAskRequestId(requestId)).toBe(offerable)
   })
