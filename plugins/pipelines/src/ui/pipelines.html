@@ -1,0 +1,17 @@
+<!-- quirky:inline pipelines.css -->
+<main class="quirky-panel pipelines-shell" aria-label="Pipelines">
+  <header class="pipelines-header">
+    <strong id="app-title">Pipelines</strong>
+    <select id="project-scope" aria-label="Project or folder"></select>
+    <div class="pipelines-tabs" role="tablist" aria-label="Pipeline views">
+      <button type="button" role="tab" data-tab="library" aria-selected="true">Library</button>
+      <button type="button" role="tab" data-tab="history" aria-selected="false">Run History</button>
+      <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    </div>
+    <button type="button" id="refresh-btn">Refresh</button>
+  </header>
+  <aside id="provider-banner" class="notice-banner" hidden role="status"></aside>
+  <p id="status-line" class="status-line" role="status" aria-live="polite">Loading…</p>
+  <section id="view-root" class="view-root" aria-label="Active view"></section>
+</main>
+<!-- quirky:inline pipelines.js -->

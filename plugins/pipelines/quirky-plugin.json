@@ -1,0 +1,249 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "quirky",
+  "id": "pipelines",
+  "name": "Pipelines",
+  "version": "1.0.0",
+  "description": "Pipeline definitions, visual and YAML editor, execution engine, one-off runs, and run history.",
+  "engines": {
+    "quirky": ">=__FIRST_V2_HOST__"
+  },
+  "main": "worker.mjs",
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "profile": 1,
+    "invocation": 1,
+    "requests": 1,
+    "availability": 1,
+    "jobs": 1,
+    "schedules": 1,
+    "tools": 1,
+    "panels.project": 1,
+    "ui.slots": 1,
+    "executionSnapshots": 1,
+    "agentUsage": 1,
+    "repositoryReviews": 1,
+    "pullRequests": 1,
+    "projectAlerts": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "profile:own" },
+    { "kind": "requests:verify" },
+    { "kind": "requests:send" },
+    { "kind": "jobs:own" },
+    { "kind": "panel:invoke" },
+    { "kind": "executionSnapshots:run" },
+    { "kind": "agentUsage:read" },
+    { "kind": "pullRequests:read" },
+    { "kind": "projectAlerts:send" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "pipelines",
+        "title": "Pipelines",
+        "icon": "layers",
+        "location": "main",
+        "clientApi": 1,
+        "entry": "pipelines.html"
+      }
+    ],
+    "commands": [
+      { "id": "open", "title": "Open Pipelines" },
+      { "id": "slot.run", "title": "Run pipeline…", "internal": true },
+      { "id": "slot.history", "title": "Pipeline runs…", "internal": true },
+      { "id": "slot.badge", "title": "Pipeline status", "internal": true },
+      { "id": "panel.projects", "title": "List approved projects", "internal": true },
+      { "id": "panel.read", "title": "Read pipeline data", "internal": true },
+      { "id": "panel.action", "title": "Run pipeline action", "internal": true },
+      { "id": "tools.dispatch", "title": "Pipeline tools", "internal": true },
+      { "id": "job.tick", "title": "Reconcile pipeline state", "internal": true }
+    ],
+    "panelCommands": [
+      { "id": "panel.projects", "access": "projects" },
+      { "id": "panel.read", "access": "project" },
+      { "id": "panel.action", "access": "project" }
+    ],
+    "slots": [
+      {
+        "id": "settings-pipelines",
+        "location": "settings",
+        "icon": "settings",
+        "when": "always",
+        "title": "Pipelines",
+        "translations": {
+          "es": "Pipelines",
+          "fr": "Pipelines",
+          "ja": "パイプライン",
+          "ko": "파이프라인",
+          "zh": "流水线"
+        },
+        "command": "open"
+      },
+      {
+        "id": "workspace-run-pipeline",
+        "location": "workspace",
+        "icon": "play",
+        "when": "workspace",
+        "title": "Run pipeline…",
+        "translations": {
+          "es": "Ejecutar pipeline…",
+          "fr": "Exécuter un pipeline…",
+          "ja": "パイプラインを実行…",
+          "ko": "파이프라인 실행…",
+          "zh": "运行流水线…"
+        },
+        "command": "slot.run"
+      },
+      {
+        "id": "workspace-pipeline-runs",
+        "location": "workspace",
+        "icon": "history",
+        "when": "workspace",
+        "title": "Pipeline runs…",
+        "translations": {
+          "es": "Ejecuciones de pipeline…",
+          "fr": "Exécutions de pipeline…",
+          "ja": "パイプライン実行履歴…",
+          "ko": "파이프라인 실행 기록…",
+          "zh": "流水线运行记录…"
+        },
+        "command": "slot.history"
+      },
+      {
+        "id": "workspace-pipeline-badge",
+        "location": "workspace-badge",
+        "icon": "layers",
+        "when": "workspace",
+        "title": "Pipeline",
+        "translations": {
+          "es": "Pipeline",
+          "fr": "Pipeline",
+          "ja": "パイプライン",
+          "ko": "파이프라인",
+          "zh": "流水线"
+        },
+        "command": "slot.badge"
+      }
+    ],
+    "tools": "tools.dispatch",
+    "jobs": [
+      {
+        "id": "pipelines.tick",
+        "onActivation": true,
+        "version": 1,
+        "command": "job.tick"
+      }
+    ],
+    "provides": [
+      {
+        "name": "definitions.list",
+        "version": 1,
+        "handler": "provide.definitions.list",
+        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+      },
+      {
+        "name": "definitions.get",
+        "version": 1,
+        "handler": "provide.definitions.get",
+        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+      },
+      {
+        "name": "definitions.revisions",
+        "version": 1,
+        "handler": "provide.definitions.revisions",
+        "consumers": ["quirky.avatar"]
+      },
+      {
+        "name": "definitions.proposeEdit",
+        "version": 1,
+        "handler": "provide.definitions.proposeEdit",
+        "consumers": ["quirky.avatar"]
+      },
+      {
+        "name": "runs.start",
+        "version": 1,
+        "handler": "provide.runs.start",
+        "consumers": ["quirky.issues", "quirky.workstreams"]
+      },
+      {
+        "name": "operations.get",
+        "version": 1,
+        "handler": "provide.operations.get",
+        "consumers": ["quirky.issues", "quirky.workstreams"]
+      },
+      {
+        "name": "runs.preflight",
+        "version": 1,
+        "handler": "provide.runs.preflight",
+        "consumers": ["quirky.issues", "quirky.workstreams"]
+      },
+      {
+        "name": "runs.stop",
+        "version": 1,
+        "handler": "provide.runs.stop",
+        "consumers": ["quirky.issues", "quirky.workstreams"]
+      },
+      {
+        "name": "runs.list",
+        "version": 1,
+        "handler": "provide.runs.list",
+        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+      },
+      {
+        "name": "runs.get",
+        "version": 1,
+        "handler": "provide.runs.get",
+        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+      },
+      {
+        "name": "runs.changes",
+        "version": 1,
+        "handler": "provide.runs.changes",
+        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history"]
+      },
+      {
+        "name": "workflows.catalog",
+        "version": 1,
+        "handler": "provide.workflows.catalog",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.find",
+        "version": 1,
+        "handler": "provide.workflows.find",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.launch",
+        "version": 1,
+        "handler": "provide.workflows.launch",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.resume",
+        "version": 1,
+        "handler": "provide.workflows.resume",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workflows.status",
+        "version": 1,
+        "handler": "provide.workflows.status",
+        "consumers": ["quirky.issues"]
+      }
+    ],
+    "requests": [
+      { "pluginKey": "quirky.workstreams", "name": "scope.get", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.changes", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.release", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.startWorker", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.requestDecision", "version": 1 }
+    ]
+  }
+}
