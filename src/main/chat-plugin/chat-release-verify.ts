@@ -1,6 +1,7 @@
 import { createHash, verify, type KeyObject } from 'node:crypto'
 import {
   CHAT_RELEASE_ENVELOPE_MAX_BYTES,
+  ChatReleaseInvalid,
   canonicalChatReleaseManifestBytes,
   chatReleaseIdFor,
   parseChatReleaseEnvelope,
@@ -27,6 +28,8 @@ export type ChatReleaseVerifyResult =
   | { ok: false; reason: ChatReleaseVerifyFailure; detail: string }
 
 const SUPPORTED_CONTRACT = 1
+// the shared parser measures the whole serialized envelope, so its size failure is matched by message
+const ENVELOPE_TOO_LARGE_MESSAGE = 'envelope exceeds the 32 MiB cap'
 // these names hold the manifest and signature inside a stored release directory
 const RESERVED_FILE_NAMES: ReadonlySet<string> = new Set(['manifest.json', 'signature'])
 
@@ -84,6 +87,9 @@ export function verifyChatReleaseEnvelope(
   try {
     parsed = parseChatReleaseEnvelope(envelope)
   } catch (error) {
+    if (error instanceof ChatReleaseInvalid && error.message === ENVELOPE_TOO_LARGE_MESSAGE) {
+      return fail('too-large', 'Envelope exceeds the 32 MiB cap')
+    }
     return fail('malformed', error instanceof Error ? error.message : 'Envelope is invalid')
   }
   const { manifest } = parsed
