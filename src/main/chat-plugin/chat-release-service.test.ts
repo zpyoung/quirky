@@ -294,6 +294,30 @@ describe('ChatReleaseService', () => {
       expect(reload).toHaveBeenCalledTimes(1)
     })
 
+    it('reloads onto the healthy previous release without failing it after the slot reported the failure', async () => {
+      const service = createService()
+      const previous = await activate(service, '1.0.0')
+      const broken = await activate(service, '1.1.0')
+      await service.reportFailure(broken, 'render-error', 'slot crashed')
+      await service.recoverWindow()
+      const status = await service.getStatus()
+      expect(status.effective?.releaseId).toBe(previous)
+      expect(status.lastFailure?.release.releaseId).toBe(broken)
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('fails a release activated after an earlier failure when it breaks', async () => {
+      const service = createService()
+      await activate(service, '1.0.0')
+      const broken = await activate(service, '1.1.0')
+      await service.reportFailure(broken, 'render-error', 'slot crashed')
+      const next = await activate(service, '1.2.0')
+      await service.recoverWindow()
+      const status = await service.getStatus()
+      expect(status.lastFailure?.release.releaseId).toBe(next)
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
     it('reloads on recoverWindow even when the bundled release is the one failing', async () => {
       const service = createService()
       await service.recoverWindow()

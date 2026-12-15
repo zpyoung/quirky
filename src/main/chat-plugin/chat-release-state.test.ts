@@ -17,7 +17,8 @@ import {
   recoverAtStartup,
   rejectCandidate,
   rollBackToBundled,
-  saveChatReleaseState
+  saveChatReleaseState,
+  trackChatReleaseFallback
 } from './chat-release-state'
 
 const AT = '2026-12-15T10:00:00.000Z'
@@ -32,6 +33,36 @@ const C = ref('c')
 function state(overrides: Partial<ChatReleaseState> = {}): ChatReleaseState {
   return { ...emptyChatReleaseState(), ...overrides }
 }
+
+describe('trackChatReleaseFallback', () => {
+  const failedActive = failActive(
+    state({ active: B, previous: A }),
+    B.releaseId,
+    'render-error',
+    AT
+  )
+
+  it('marks the previous release as the fallback when the effective release fails', () => {
+    const before = state({ active: B, previous: A })
+    expect(trackChatReleaseFallback(before, failedActive, null)).toEqual({ releaseId: A.releaseId })
+  })
+
+  it('clears the mark when the effective release changes for another reason', () => {
+    const confirmed = state({ ...failedActive, active: C })
+    expect(trackChatReleaseFallback(failedActive, confirmed, { releaseId: A.releaseId })).toBeNull()
+  })
+
+  it('does not mark a rejected candidate, which leaves the effective release unchanged', () => {
+    const before = state({ active: A, candidate: B })
+    const rejected = rejectCandidate(before, B.releaseId, 'load-error', AT)
+    expect(trackChatReleaseFallback(before, rejected, null)).toBeNull()
+  })
+
+  it('seeds from loaded state whose last failure is no longer effective', () => {
+    expect(trackChatReleaseFallback(null, failedActive, null)).toEqual({ releaseId: A.releaseId })
+    expect(trackChatReleaseFallback(null, state({ active: A }), null)).toBeNull()
+  })
+})
 
 describe('offerCandidate', () => {
   it('records a new candidate', () => {

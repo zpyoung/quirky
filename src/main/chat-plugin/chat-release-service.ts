@@ -29,8 +29,11 @@ import {
   loadChatReleaseState,
   offerCandidate,
   rejectCandidate,
+  retainedChatReleaseIds,
   rollBackToBundled,
-  saveChatReleaseState
+  saveChatReleaseState,
+  trackChatReleaseFallback,
+  type ChatReleaseFallbackMark
 } from './chat-release-state'
 import { installVerifiedRelease, pruneReleases, readStoredRelease } from './chat-release-store'
 import { chatReleaseTrustedKeys } from './chat-release-trust'
@@ -74,18 +77,6 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function retainedReleaseIds(state: ChatReleaseState): Set<string> {
-  const refs = [
-    state.active,
-    state.previous,
-    state.candidate,
-    state.trial?.release,
-    state.trial?.fallback,
-    state.avatarOverride
-  ]
-  return new Set(refs.flatMap((ref) => (ref ? [ref.releaseId] : [])))
-}
-
 /**
  * The single owner of Chat release state and the on-disk store. Every mutation runs through one
  * queue, so state writes and store pruning never interleave.
@@ -104,6 +95,7 @@ export class ChatReleaseService {
   private tail: Promise<void> = Promise.resolve()
   private init: Promise<void> | null = null
   private state: ChatReleaseState = emptyChatReleaseState()
+  private fellBackTo: ChatReleaseFallbackMark = null
   private windowReloader: (() => void) | null = null
   private checkInFlight: Promise<void> | null = null
   private checking = false
@@ -208,12 +200,15 @@ export class ChatReleaseService {
     })
   }
 
-  /** Fails the open trial or the effective release as `render-error`, then reloads the main window. */
+  /**
+   * Fails the open trial or the effective release as `render-error`, then reloads the main window.
+   * A release the service already fell back to after a failure is reloaded onto, not failed.
+   */
   async recoverWindow(): Promise<void> {
     await this.run(async () => {
       if (!this.recoveryMode) {
         const failing = effectiveChatRelease(this.state)?.releaseId
-        if (failing) {
+        if (failing && this.fellBackTo?.releaseId !== failing) {
           await this.applyFailure(failing, 'render-error')
         }
       }
@@ -301,6 +296,7 @@ export class ChatReleaseService {
       this.log(event.kind, event.release)
     }
     this.state = state
+    this.fellBackTo = trackChatReleaseFallback(null, state, null)
     try {
       await (state === loaded ? this.prune(state) : this.commit(state))
     } catch (error) {
@@ -310,6 +306,7 @@ export class ChatReleaseService {
 
   private async commit(next: ChatReleaseState): Promise<void> {
     await saveChatReleaseState(this.writer, next)
+    this.fellBackTo = trackChatReleaseFallback(this.state, next, this.fellBackTo)
     this.state = next
     if (!next.trial) {
       this.watchdog.disarm()
@@ -319,7 +316,7 @@ export class ChatReleaseService {
   }
 
   private async prune(state: ChatReleaseState): Promise<void> {
-    const keep = retainedReleaseIds(state)
+    const keep = retainedChatReleaseIds(state)
     for (const releaseId of this.manifests.keys()) {
       if (!keep.has(releaseId)) {
         this.manifests.delete(releaseId)
