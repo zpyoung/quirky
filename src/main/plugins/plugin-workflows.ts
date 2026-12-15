@@ -1,8 +1,15 @@
 import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
+import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import {
   dispatchScopedExecutionSnapshot,
   type ExecutionSnapshotsPort
 } from './plugin-execution-snapshots'
+import {
+  dispatchGenericHostContractMethod,
+  isGenericHostContractMethod,
+  type GenericHostPorts
+} from './plugin-host-contract-dispatch'
+import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
@@ -51,6 +58,8 @@ export class PluginWorkflows {
   private active = new Map<string, Active>()
   private db: PluginWorkflowClient
   private timer?: ReturnType<typeof setInterval>
+  private readonly leases: PluginExecutionLeaseRegistry
+  private readonly approvals: PluginOwnerApprovalBroker
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -64,10 +73,13 @@ export class PluginWorkflows {
     private readonly dispatchProjectAlert?: DispatchProjectAlert,
     private readonly botItems?: PluginServiceOptions['botItems'],
     private readonly executionSnapshots?: ExecutionSnapshotsPort,
-    private readonly agentUsage?: AgentUsagePort
+    private readonly agentUsage?: AgentUsagePort,
+    private readonly genericHostPorts?: GenericHostPorts
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
+    this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
+    this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
   }
   private identity(
     plugin: ValidDiscoveredPlugin,
@@ -136,6 +148,7 @@ export class PluginWorkflows {
       Atomics.store(old.identity.guard, 0, 0)
       old.abort.abort()
       this.active.delete(key)
+      this.leases.revokePlugin(key)
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -285,6 +298,23 @@ export class PluginWorkflows {
       const args = z.record(z.string(), z.unknown()).parse(input)
       const project = eventProject(active.plugin, method, args.projectKey)
       const call = (name: string, data: unknown) => this.db.call(active.identity, name, data)
+      if (isGenericHostContractMethod(method)) {
+        const ports = this.genericHostPorts
+        return dispatchGenericHostContractMethod(
+          active.plugin,
+          method,
+          input,
+          {
+            catalog: this.catalog,
+            workspaces: ports?.workspaces,
+            sessions: ports?.sessions,
+            leases: this.leases,
+            approvals: this.approvals,
+            ownerApprovalsPort: ports?.ownerApprovalsPort
+          },
+          check
+        )
+      }
       switch (method) {
         case 'botItems.list':
         case 'botItems.execute':

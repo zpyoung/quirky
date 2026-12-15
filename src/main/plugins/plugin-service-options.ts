@@ -2,7 +2,11 @@ import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { AgentUsagePort } from './plugin-agent-usage'
+import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
+import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
+import type { SessionsPort } from './plugin-sessions'
+import type { WorkspacesPort } from './plugin-workspaces'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
@@ -41,6 +45,11 @@ export type PluginServiceOptions = {
   inspectRepository?: InspectRepository
   executionSnapshots?: ExecutionSnapshotsPort
   agentUsage?: AgentUsagePort
+  workspaces?: WorkspacesPort
+  sessions?: SessionsPort
+  executionLeases?: PluginExecutionLeaseRegistry
+  ownerApprovals?: PluginOwnerApprovalBroker
+  ownerApprovalsPort?: OwnerApprovalsPort
   subscribeToPullRequests?: SubscribeToPullRequests
   subscribeToRuns?: (listener: (id: string) => void) => () => void
   resolveSession?: (

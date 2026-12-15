@@ -5,6 +5,8 @@ import {
   reconcileOwnedExecutionSnapshots
 } from './plugin-execution-snapshot-owner'
 import { repositoryInspector } from './plugin-repository-owner'
+import { sessionsOwner } from './plugin-sessions-owner'
+import { workspacesOwner } from './plugin-workspaces-owner'
 import { dirname } from 'node:path'
 import {
   normalizePluginConsents,
@@ -45,6 +47,8 @@ export function pluginOwnerOptions(
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
     executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
+    workspaces: workspacesOwner(store, runtime, profileDirectory),
+    sessions: sessionsOwner(),
     projectCatalog: async () => ({
       projects: store.getProjects(),
       groups: store.getProjectGroups(),
