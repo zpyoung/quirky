@@ -30,7 +30,6 @@ import {
   sendAnswersProofState
 } from './structured-agent-session-send-attempt'
 import {
-  holdSendsWhileUnconfirmed,
   resetUnconfirmedSendsForTests,
   settleUnconfirmedSend,
   unconfirmedSendFor
@@ -107,20 +106,19 @@ function dispatch(
 }
 
 /**
- * Whether a message handed back unconfirmed may go out again under its id. A host that doesn't
- * advertise it holds the chat's sends instead, and an unknown one is asked again meanwhile.
+ * Whether a message handed back unconfirmed may go out again under its id: only a host that
+ * advertises answering a resent id. Otherwise the chat's sends are held, with the checking notice,
+ * until the host is known to answer or the record settles; one not yet heard from is asked meanwhile.
  */
 function answersResentSend(sessionId: string, target: RuntimeClientTarget): boolean {
   if (!unconfirmedSendFor(sessionId)) {
     return false
   }
-  const state = sendAnswersProofState(target)
-  if (state === 'unsupported') {
-    holdSendsWhileUnconfirmed(sessionId)
-  } else if (state === 'unknown') {
-    void holdSendsUnlessHostAnswersProof(sessionId, target)
+  if (sendAnswersProofState(target) === 'supported') {
+    return true
   }
-  return state === 'supported'
+  void holdSendsUnlessHostAnswersProof(sessionId, target)
+  return false
 }
 
 /**

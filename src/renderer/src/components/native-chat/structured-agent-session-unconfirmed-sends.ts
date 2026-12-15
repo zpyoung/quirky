@@ -18,6 +18,8 @@ export type UnconfirmedSend = {
   sessionId: string
   clientMessageId: string
   text: string
+  /** What the host fingerprints for the id; absent on a record that predates it. */
+  bodyFingerprint?: string
   at: string
 }
 
@@ -29,6 +31,7 @@ const StoredUnconfirmedSends = z.array(
     sessionId: z.string(),
     clientMessageId: z.string(),
     text: z.string(),
+    bodyFingerprint: z.string().optional(),
     at: z.string()
   })
 )
@@ -37,8 +40,13 @@ const listeners = new Set<() => void>()
 const holds = new Map<string, () => void>()
 // Where records live when storage is unavailable or refuses a write.
 let fallback: UnconfirmedSend[] = []
+// A refused write leaves storage behind memory, so memory is read until a write lands again.
+let storageBehind = false
 
 function readStored(): UnconfirmedSend[] {
+  if (storageBehind) {
+    return fallback
+  }
   let raw: string | null
   try {
     raw = localStorage.getItem(STORAGE_KEY)
@@ -64,8 +72,9 @@ function writeStored(sends: readonly UnconfirmedSend[]): void {
     } else {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(sends))
     }
+    storageBehind = false
   } catch {
-    // kept in memory by the fallback above
+    storageBehind = true
   }
 }
 
@@ -99,6 +108,18 @@ function readFresh(): UnconfirmedSend[] {
 /** The text a message carries, as the composer would show it. */
 export function structuredAgentSessionBodyText(body: AgentJournalMessageItem): string {
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+}
+
+/** What the host compares under a send's id: the whole message, not only its text. */
+export function structuredAgentSessionBodyFingerprint(body: AgentJournalMessageItem): string {
+  return JSON.stringify(body)
+}
+
+/** Whether a send of this body is the very message the record holds, so its id may be reused. */
+export function isUnconfirmedSendOf(send: UnconfirmedSend, body: AgentJournalMessageItem): boolean {
+  return send.bodyFingerprint === undefined
+    ? send.text === structuredAgentSessionBodyText(body)
+    : send.bodyFingerprint === structuredAgentSessionBodyFingerprint(body)
 }
 
 /** Keeps the send durable, replacing any earlier record of the chat. */
@@ -164,6 +185,10 @@ export function holdSendsWhileUnconfirmed(sessionId: string): void {
     return
   }
   holds.set(sessionId, holdStructuredAgentSessionSends(sessionId))
+  noteCheckingUnconfirmedSend(sessionId)
+}
+
+export function noteCheckingUnconfirmedSend(sessionId: string): void {
   setStructuredAgentSessionSendNotice(
     sessionId,
     translate(
@@ -183,5 +208,7 @@ export function resetUnconfirmedSendsForTests(): void {
     releaseUnconfirmedSendHold(sessionId)
   }
   writeStored([])
+  storageBehind = false
+  fallback = []
   listeners.clear()
 }
