@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-workflow-panels",
+      "sourceSha": "c103d055a8e19a87cb7cf14e271755f9f1b6464d",
+      "runId": 49668036298,
+      "specs": ["tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-workflow-pause",
       "sourceSha": "908a35f6b97af8fb29d725832be93b08a4c09003",
       "runId": 49653038103,
