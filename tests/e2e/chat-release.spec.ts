@@ -172,6 +172,19 @@ async function openChat(page: Page, worktreeId: string) {
   return { chat, composer, send: chatSendButton(chat), stop: composerStopButton(chat) }
 }
 
+/** Closes the crash-report dialog that reports the previous launch's render error. */
+async function dismissRenderErrorReport(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Quirky hit a recoverable UI error' })
+  await expect(dialog).toBeVisible({ timeout: 30_000 })
+  await expect(dialog.getByText(/React render error in /)).toBeVisible()
+  // the corner X button shares the "Close" name with the footer button
+  await dialog
+    .getByRole('button', { name: 'Close', exact: true })
+    .and(page.locator(':not([data-slot="dialog-close"])'))
+    .click()
+  await expect(dialog).toBeHidden()
+}
+
 async function sendAndWaitForReply(page: Page, chat: Locator, composer: Locator, send: Locator) {
   await composer.click()
   await page.keyboard.type('hello')
@@ -343,6 +356,7 @@ test.describe('chat releases', () => {
         testRepoPath,
         claudeStub.command
       )
+      await dismissRenderErrorReport(second.page)
       const restarted = await readStatus(second.page)
       expect(restarted.effective).toBeNull()
       expect(restarted.candidate).toBeNull()
