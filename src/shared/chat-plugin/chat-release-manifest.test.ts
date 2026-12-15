@@ -100,10 +100,41 @@ describe('parseChatReleaseManifest', () => {
     ],
     ['an empty names list', manifest({ requires: { react: [] } })],
     ['a non-string name', manifest({ requires: { react: [1] } })],
-    ['a bad timestamp', manifest({ builtAt: 'yesterday' })]
+    ['a bad timestamp', manifest({ builtAt: 'yesterday' })],
+    ['a calendar date that does not exist', manifest({ builtAt: '2026-02-30T00:00:00.000Z' })],
+    ['an hour that rolls into the next day', manifest({ builtAt: '2026-12-15T24:00:00.000Z' })],
+    ['a timestamp with no UTC designator', manifest({ builtAt: '2026-12-15T10:00:00' })],
+    ['a numeric prerelease with a leading zero', manifest({ version: '1.0.0-01' })],
+    ['a numeric prerelease part with a leading zero', manifest({ version: '1.0.0-rc.01' })],
+    ['a leading-zero core version', manifest({ version: '01.0.0' })],
+    ['a __proto__ requires key', manifest({ requires: JSON.parse('{"__proto__":["x"]}') })],
+    ['a constructor requires key', manifest({ requires: { constructor: ['x'] } })],
+    ['a prototype requires key', manifest({ requires: { prototype: ['x'] } })],
+    [
+      'a constructor file record',
+      manifest({
+        entry: 'constructor',
+        styles: [],
+        files: { constructor: { sha256: HASH_A, bytes: 1 } }
+      })
+    ]
   ])('rejects %s', (_label, value) => {
     expect(() => parseChatReleaseManifest(value)).toThrow(ChatReleaseInvalid)
   })
+
+  it.each(['1.0.0-0', '1.0.0-rc.1', '1.0.0-0a', '1.0.0-alpha-01', '1.0.0-rc.1+build.01'])(
+    'accepts the semver version %s',
+    (version) => {
+      expect(parseChatReleaseManifest(manifest({ version })).version).toBe(version)
+    }
+  )
+
+  it.each(['2026-12-15T10:00:00Z', '2026-12-15T10:00:00.5Z', '2024-02-29T23:59:59.999Z'])(
+    'accepts the UTC timestamp %s',
+    (builtAt) => {
+      expect(parseChatReleaseManifest(manifest({ builtAt })).builtAt).toBe(builtAt)
+    }
+  )
 
   it('rejects a file name longer than 64 characters', () => {
     const long = `${'a'.repeat(64)}.mjs`
@@ -132,6 +163,21 @@ describe('canonicalChatReleaseManifestBytes', () => {
     expect(canonicalChatReleaseManifestBytes(parseChatReleaseManifest(reordered))).toEqual(
       canonicalChatReleaseManifestBytes(parseChatReleaseManifest(manifest()))
     )
+  })
+
+  it('keeps every requires key so the signature covers them all', () => {
+    const parsed = parseChatReleaseManifest(manifest({ requires: { react: ['*'] } }))
+    const text = new TextDecoder().decode(canonicalChatReleaseManifestBytes(parsed))
+    expect(text).toContain('"requires":{"react":["*"]}')
+  })
+
+  it('does not drop a __proto__ key that a hand-built manifest carries', () => {
+    const parsed: ChatReleaseManifest = {
+      ...parseChatReleaseManifest(manifest()),
+      requires: JSON.parse('{"__proto__":["someExport"]}')
+    }
+    const text = new TextDecoder().decode(canonicalChatReleaseManifestBytes(parsed))
+    expect(text).toContain('"requires":{"__proto__":["someExport"]}')
   })
 
   it('omits an absent source commit', () => {
@@ -176,7 +222,18 @@ describe('parseChatReleaseEnvelope', () => {
       'a file the manifest does not list',
       envelope({ files: { 'chat.mjs': 'YQ==', 'chat.css': 'YQ==', 'extra.mjs': 'YQ==' } })
     ],
-    ['a path-like file name', envelope({ files: { '../chat.mjs': 'YQ==', 'chat.css': 'YQ==' } })]
+    ['a path-like file name', envelope({ files: { '../chat.mjs': 'YQ==', 'chat.css': 'YQ==' } })],
+    [
+      'a constructor file',
+      envelope({
+        manifest: manifest({
+          entry: 'constructor',
+          styles: [],
+          files: { constructor: { sha256: HASH_A, bytes: 1 } }
+        }),
+        files: { constructor: 'YQ==' }
+      })
+    ]
   ])('rejects %s', (_label, value) => {
     expect(() => parseChatReleaseEnvelope(value)).toThrow(ChatReleaseInvalid)
   })
@@ -186,5 +243,34 @@ describe('parseChatReleaseEnvelope', () => {
     expect(() =>
       parseChatReleaseEnvelope(envelope({ files: { 'chat.mjs': oversized, 'chat.css': 'YQ==' } }))
     ).toThrow(ChatReleaseInvalid)
+  })
+
+  it('counts the manifest against the size cap', () => {
+    const bloated = manifest({ sourceCommit: 'x'.repeat(CHAT_RELEASE_ENVELOPE_MAX_BYTES) })
+    expect(() => parseChatReleaseEnvelope(envelope({ manifest: bloated }))).toThrow(/32 MiB cap/)
+  })
+
+  it('counts oversized requires lists against the size cap', () => {
+    const bloated = manifest({
+      requires: { host: ['a'.repeat(CHAT_RELEASE_ENVELOPE_MAX_BYTES)] }
+    })
+    expect(() => parseChatReleaseEnvelope(envelope({ manifest: bloated }))).toThrow(/32 MiB cap/)
+  })
+
+  it('accepts an envelope whose serialized form is exactly at the cap', () => {
+    const base = manifest({ sourceCommit: 'x' })
+    const baseBytes = JSON.stringify(envelope({ manifest: base })).length
+    const padded = manifest({
+      sourceCommit: 'x'.repeat(CHAT_RELEASE_ENVELOPE_MAX_BYTES - baseBytes + 1)
+    })
+    const exact = envelope({ manifest: padded })
+    expect(JSON.stringify(exact).length).toBe(CHAT_RELEASE_ENVELOPE_MAX_BYTES)
+    expect(() => parseChatReleaseEnvelope(exact)).not.toThrow()
+    const over = envelope({
+      manifest: manifest({
+        sourceCommit: 'x'.repeat(CHAT_RELEASE_ENVELOPE_MAX_BYTES - baseBytes + 2)
+      })
+    })
+    expect(() => parseChatReleaseEnvelope(over)).toThrow(/32 MiB cap/)
   })
 })
