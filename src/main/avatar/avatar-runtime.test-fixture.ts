@@ -16,7 +16,12 @@ import { AvatarDatabase } from './avatar-database'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 import { readAvatarRules, type WorkstreamRuleReader } from './avatar-rule-read'
 import { AvatarRuntime } from './avatar-runtime'
-import type { AvatarLauncher, AvatarPresencePort, AvatarSessionHost } from './avatar-runtime-ports'
+import type {
+  AvatarLauncher,
+  AvatarMercuryPort,
+  AvatarPresencePort,
+  AvatarSessionHost
+} from './avatar-runtime-ports'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
 
 // operation ids embed a 13-digit epoch, so the clock must look like a real one
@@ -57,6 +62,13 @@ type SendAnswer = {
 }
 type ContextUsage = ReturnType<typeof contextUsageAt>
 
+export type FakeQueuedCard = {
+  messageId: string
+  state: 'waiting' | 'returned'
+  returnedReason?: string | null
+  fingerprint?: string
+}
+
 /** The host's journal as a test sets it: rows, submissions, queued messages and working state. */
 export type FakeJournal = {
   items: AgentJournalRenderItem[]
@@ -64,7 +76,7 @@ export type FakeJournal = {
   working: boolean
   percent: number
   clearAnswers: ClearAnswer[]
-  queued: unknown[]
+  queued: FakeQueuedCard[]
 }
 
 export type FakeHost = {
@@ -141,7 +153,23 @@ export function fakeHost(): FakeHost {
     close: vi.fn(async () => {}),
     readOptions: vi.fn(async () => ({
       contextUsage: { current: contextUsageAt(journal.percent) }
-    }))
+    })),
+    conversationJournal: async () => ({
+      queuedMessages: {
+        list: () => journal.queued,
+        returnUnsent: async (row: FakeQueuedCard, reason: string) => {
+          const card = journal.queued.find(
+            (entry) => entry.messageId === row.messageId && entry.state === 'waiting'
+          )
+          if (!card) {
+            return false
+          }
+          card.state = 'returned'
+          card.returnedReason = reason
+          return true
+        }
+      }
+    })
   }
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime calls only the members built above; the rest of the host is never read.
@@ -199,6 +227,7 @@ function fakeLauncher(): { launcher: FakeLauncher; die: (sessionId: string) => v
 export type AvatarRigOptions = {
   saved?: AvatarSessionState
   settings?: Partial<AvatarSettings>
+  mercury?: AvatarMercuryPort
   /** The rig's clock; `NOW` unless a test moves time. */
   now?: () => number
   /** Also told of every presence change, e.g. a real hold the test wires over the rig's stores. */
@@ -289,6 +318,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
         alsoPresence?.setPresent(present)
       }
     },
+    ...(options.mercury ? { mercury: options.mercury } : {}),
     now,
     setTimer: (run, delayMs) => {
       timers.push({ run, delayMs })

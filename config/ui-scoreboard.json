@@ -252,6 +252,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-mercury-providers",
+      "sourceSha": "44d3e6776105b5fa3c5b6c122cb16756c4338701",
+      "runId": 49661395329,
+      "specs": [
+        "tests/e2e/mercury-profile-settings.spec.ts",
+        "tests/e2e/mercury-migration-settings.spec.ts",
+        "tests/e2e/mercury-spend-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-budgets-integrated",
       "sourceSha": "77a6f3fab31e1827e723881acca0ded915610c08",
       "runId": 49146665060,

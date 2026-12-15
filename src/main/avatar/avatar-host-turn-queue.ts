@@ -25,6 +25,8 @@ import {
 export type AvatarHostTurnQueueDeps = {
   status(): AvatarSessionStatus
   setStatus(status: 'running' | 'refreshing'): void
+  /** Whether a queued wake may be sent right now; absent allows wakes whenever running. */
+  canWake?: () => boolean
   pendingWakes(): Record<string, string>
   setPendingWakes(pendingWakes: Record<string, string>): void
   /** The refresh seed, built from Quirky's state when the clear has landed. */
@@ -53,13 +55,21 @@ export class AvatarHostTurnQueue {
 
   constructor(private readonly deps: AvatarHostTurnQueueDeps) {}
 
-  /** A wake waiting to be sent or attributed, or a turn the host is running: an engine switch waits. */
-  async busy(host: AvatarSessionHost, sessionId: string): Promise<boolean> {
+  hasQueuedWork(): boolean {
     return (
       this.wakes.length > 0 ||
-      Object.keys(this.deps.pendingWakes()).length > 0 ||
-      (await host.isWorking(sessionId))
+      this.seedOwed !== null ||
+      Object.keys(this.deps.pendingWakes()).length > 0
     )
+  }
+
+  /** A wake waiting to be sent or attributed, or a turn the host is running: an engine switch waits. */
+  async busy(host: AvatarSessionHost, sessionId: string): Promise<boolean> {
+    const working = await host.isWorking(sessionId)
+    if (!working) {
+      this.dropSettledSteers()
+    }
+    return this.hasQueuedWork() || working
   }
 
   enqueue(batch: InboxBatch): void {
@@ -78,6 +88,7 @@ export class AvatarHostTurnQueue {
   clear(): void {
     this.wakes.length = 0
     this.seedOwed = null
+    this.refreshOwed = null
   }
 
   /** Clears the context, then seeds it; a refused clear stays owed for the next boundary, never a crash. */
@@ -110,7 +121,11 @@ export class AvatarHostTurnQueue {
 
   /** One host turn while idle: an owed refresh seed first, then the oldest batch with anything left in it. */
   async flush(host: AvatarSessionHost, sessionId: string): Promise<void> {
-    if (this.deps.status() !== 'running' || (this.seedOwed === null && this.wakes.length === 0)) {
+    if (
+      this.deps.status() !== 'running' ||
+      (this.deps.canWake && !this.deps.canWake()) ||
+      (this.seedOwed === null && this.wakes.length === 0)
+    ) {
       return
     }
     if (!(await avatarSessionIdle(host, sessionId))) {

@@ -43,6 +43,7 @@ export const MercuryManifestSchema = z.object({
     required: z.boolean().optional(),
     supportedVersions: z.array(z.number().int())
   }),
+  features: z.array(z.string().min(1)).optional(),
   unsupportedCapabilities: z.array(z.string().min(1)),
   minimumQuirkyBuild: z.string().regex(DATE_VERSION),
   profileSchema: z

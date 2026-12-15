@@ -308,7 +308,7 @@ describe('AvatarInbox', () => {
   it('never merges a wake with your queued message, and the wake alone opens an inbox turn', async () => {
     const host = await avatarHost()
     await pastSeed(host)
-    host.host.journal.queued = [{ clientMessageId: 'yours' }]
+    host.host.journal.queued = [{ messageId: 'yours', state: 'waiting' }]
 
     host.hold.offer(offer('workstream-decision', 'wsdec:acme-412:10', 'tax-ui is stuck', true))
     await new Promise((resolve) => setTimeout(resolve, 10))

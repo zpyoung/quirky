@@ -39,6 +39,13 @@ import { LoopCreateInputSchema } from '../fork-loops/loop-types'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
 import {
+  MercuryAccountsParams,
+  MercuryConnectParams,
+  MercuryDisconnectParams,
+  MercuryLoginParams,
+  MercuryModelsParams
+} from '../mercury-connections'
+import {
   MercuryLearningSetOptInParams,
   MercuryLearningSetRecallParams,
   MercuryLearningTargetParams,
@@ -1736,9 +1743,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'mercuryMigration.rollback': MercuryMigrationRollbackParams,
   'mercuryMigration.setPreview': MercuryMigrationSetPreviewParams,
   'mercuryMigration.status': MercuryMigrationStatusParams,
+  'mercuryProfiles.accounts': MercuryAccountsParams,
+  'mercuryProfiles.beginLogin': MercuryAccountsParams,
+  'mercuryProfiles.cancelLogin': MercuryLoginParams,
   'mercuryProfiles.clearCredential': MercuryProfilesTargetParams,
+  'mercuryProfiles.connect': MercuryConnectParams,
+  'mercuryProfiles.disconnect': MercuryDisconnectParams,
+  'mercuryProfiles.finishLogin': MercuryLoginParams,
   'mercuryProfiles.list': MercuryProfilesListParams,
   'mercuryProfiles.migrationPreview': MercuryProfilesTargetParams,
+  'mercuryProfiles.models': MercuryModelsParams,
   'mercuryProfiles.reset': MercuryProfilesResetParams,
   'mercuryProfiles.resetPreview': MercuryProfilesTargetParams,
   'mercuryProfiles.setArchived': MercuryProfilesSetArchivedParams,

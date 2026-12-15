@@ -2,6 +2,7 @@
 // for exactly its session and submission, and nothing else spends under it. An owner that doesn't
 // meter gets no grant, so it may run a turn only while it has no paid route at all.
 
+import type { MercuryBilling, MercuryProvider } from '../../shared/mercury-connections'
 import type { MercurySpendRefusal } from '../../shared/mercury-spend'
 import type { MercurySpendLedger, MercurySpendTrigger } from './mercury-spend-ledger'
 
@@ -29,6 +30,8 @@ export type MercurySpendTurnContext = {
   trigger: MercurySpendTrigger
   turnKey: string
   model: string
+  provider?: MercuryProvider
+  billing?: MercuryBilling
   assignmentId: string | null
   parentGrantHash: string | null
   capMicros: number | null
@@ -60,7 +63,9 @@ export function mercurySpendTurn(context: MercurySpendTurnContext): MercurySubmi
         assignmentId: context.assignmentId,
         parentGrantHash: context.parentGrantHash,
         capMicros: context.capMicros,
-        model: context.model
+        model: context.model,
+        ...(context.provider !== undefined ? { provider: context.provider } : {}),
+        ...(context.billing !== undefined ? { billing: context.billing } : {})
       })
       if ('refused' in minted) {
         return minted

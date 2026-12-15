@@ -21,6 +21,8 @@ import { countUnsettledAdmissions } from './mercury-session-store'
 import { MercuryProfileRegistry } from './mercury-profile-registry'
 import { MercuryProfileService, type MercuryProfileServiceDeps } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
+import { MercuryAccounts } from './mercury-accounts'
+import { MERCURY_NATIVE_PROVIDERS } from '../../shared/mercury-connections'
 import { mercuryIncompatibility } from './mercury-runtime-release'
 import {
   MercuryMigrationCoordinator,
@@ -136,6 +138,10 @@ export function installMercuryProfiles(
   service = new MercuryProfileService({
     registry,
     credentials,
+    accounts: new MercuryAccounts(credentials, mercuryRoot),
+    nativeProviders: () =>
+      MERCURY_QUALIFIED_RELEASE?.manifest.features?.includes(MERCURY_NATIVE_PROVIDERS) === true &&
+      mercuryRuntimeAvailability(deps.installed()).available,
     relay,
     ledger,
     runtime: () => mercuryRuntimeAvailability(deps.installed()),

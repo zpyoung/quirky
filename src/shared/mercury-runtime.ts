@@ -34,6 +34,7 @@ export const MERCURY_RUNTIME_CAPABILITIES = [
   'execution-policy-v1',
   'mcp-session-binding-v1',
   'quirky-spend-grant-v1',
+  'quirky-native-providers-v1',
   'skill-transfer-v1',
   'memory-notes-v1'
 ] as const

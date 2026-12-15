@@ -37,7 +37,11 @@ export type SignedExpectations = {
 export const SIGNED_EXPECTATIONS: SignedExpectations = {
   missingRefusals: [],
   managerLifecycle: true,
-  runtimeCapabilities: [...MERCURY_RUNTIME_CAPABILITIES],
+  runtimeCapabilities: MERCURY_RUNTIME_CAPABILITIES.filter(
+    (capability) =>
+      capability !== 'quirky-native-providers-v1' ||
+      MERCURY_QUALIFIED_RELEASE?.manifest.features?.includes(capability)
+  ),
   mcpSessionBinding: true,
   spendBudgetMode: 'off'
 }

@@ -284,6 +284,8 @@ export function startAvatar(
   })
   bindAvatarMercurySupervision({
     switchEngineWhenIdle: (write, stopRunning) => avatar.switchEngineWhenIdle(write, stopRunning),
+    switchMercuryConnection: (shareHistory, write) =>
+      avatar.switchMercuryConnection(shareHistory, write),
     currentSessionId: () => avatar.currentSessionId(),
     isLiveSession: (sessionId) => avatar.isLiveSession(sessionId)
   })

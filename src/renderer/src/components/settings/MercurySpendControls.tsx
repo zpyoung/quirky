@@ -114,6 +114,14 @@ export function MercurySpendControls({
     }
   }
   const scopeId = profileKey ?? 'shared'
+  const isFlat = profile?.billing?.kind === 'flat'
+  const isUnknownCost = profile?.unknownCost === true
+  const limited = profile ? profile.periods.some((totals) => totals.limitMicros !== null) : false
+  const sharedLimited = spend.summary.shared.some((totals) => totals.limitMicros !== null)
+  const missingRatesLimited =
+    profile?.billing?.kind === 'token' &&
+    !profile.billing.rates &&
+    (limited || sharedLimited || profile.controls.turnLimitMicros !== null)
   return (
     <div className="space-y-3" data-testid={`mercury-spend-${scopeId}`}>
       <div className="space-y-1">
@@ -125,35 +133,75 @@ export function MercurySpendControls({
         {profile ? (
           <p className="text-xs text-muted-foreground" data-testid="mercury-spend-mode">
             {profile.mode === 'hard'
-              ? translate(
-                  'components.mercury-spend.hard',
-                  'Mercury names the work behind every call, so each one is checked against these limits before it is sent.'
-                )
+              ? isFlat
+                ? translate(
+                    'components.mercury-spend.hardFlat',
+                    'Mercury names the work behind every call.'
+                  )
+                : translate(
+                    'components.mercury-spend.hard',
+                    'Mercury names the work behind every call, so each one is checked against these limits before it is sent.'
+                  )
               : translate(
                   'components.mercury-spend.unmetered',
                   'Quirky hasn’t seen this Mercury name the work behind its calls, so none of them may spend on your key yet. A Mercury that can’t name them never runs a turn here.'
                 )}
           </p>
         ) : null}
-        <p className="text-xs text-muted-foreground">
-          {translate(
-            'components.mercury-spend.estimate',
-            'Quirky’s estimate from Anthropic list prices ({{version}}). Your Anthropic bill and credit balance are separate, and Claude plan usage isn’t counted here.',
-            { version: spend.summary.priceVersion }
-          )}
-        </p>
+        {isFlat ? (
+          <p className="text-xs text-muted-foreground" data-testid="mercury-spend-flat">
+            {translate(
+              'components.mercury-spend.flatBilling',
+              'No per-token pricing. Spending limits don’t apply to this connection; saved limits are kept for token-billed connections. Provider quotas may still apply.'
+            )}
+          </p>
+        ) : profile?.billing?.kind === 'token' && !profile.billing.rates ? (
+          <p className="text-xs text-muted-foreground" data-testid="mercury-spend-unknown">
+            {missingRatesLimited
+              ? translate(
+                  'components.mercury-spend.unknownRatesLimited',
+                  'Cost unknown. Enter model rates above before sending calls while a spending limit applies.'
+                )
+              : translate(
+                  'components.mercury-spend.unknownRatesHint',
+                  'Cost unknown. Rates are needed only when a spending limit applies.'
+                )}
+          </p>
+        ) : profile?.billing?.kind === 'token' ||
+          (!profile && spend.summary.provider === 'mixed') ? (
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'components.mercury-spend.estimateProvider',
+              'Limits apply to estimates from known token rates. Earlier calls without rates remain unknown and do not count toward a new limit.'
+            )}
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'components.mercury-spend.estimate',
+              'Quirky’s estimate from Anthropic list prices ({{version}}). Your Anthropic bill and credit balance are separate, and Claude plan usage isn’t counted here.',
+              { version: spend.summary.priceVersion }
+            )}
+          </p>
+        )}
       </div>
-      <div className="space-y-3">
-        {periods.map((totals) => (
-          <PeriodRow
-            key={totals.period}
-            scopeId={scopeId}
-            totals={totals}
-            busy={busy}
-            onLimit={(to) => ask({ period: totals.period, from: totals.limitMicros, to })}
-          />
-        ))}
-      </div>
+      {isFlat ? null : (
+        <div className="space-y-3">
+          {periods.map((totals) => (
+            <PeriodRow
+              key={totals.period}
+              scopeId={scopeId}
+              totals={totals}
+              unknownCost={
+                totals.unknownCost === true ||
+                (isUnknownCost && profile?.billing?.kind === 'token' && !profile.billing.rates)
+              }
+              busy={busy}
+              onLimit={(to) => ask({ period: totals.period, from: totals.limitMicros, to })}
+            />
+          ))}
+        </div>
+      )}
       {profile && target ? (
         <ProfileControls spend={spend} profile={profile} target={target} busy={busy} run={run} />
       ) : null}
@@ -177,11 +225,13 @@ export function MercurySpendControls({
 function PeriodRow({
   scopeId,
   totals,
+  unknownCost,
   busy,
   onLimit
 }: {
   scopeId: string
   totals: MercurySpendPeriodTotals
+  unknownCost: boolean
   busy: boolean
   onLimit: (micros: number | null) => void
 }): React.JSX.Element {
@@ -192,6 +242,7 @@ function PeriodRow({
   const typed = draft === null ? undefined : parseDollars(draft)
   const invalid = typed !== undefined && Number.isNaN(typed)
   const inputId = `mercury-limit-${scopeId}-${totals.period}`
+  const hasUnknownZero = unknownCost && totals.projectedMicros === 0 && totals.settledMicros === 0
   return (
     <div className="space-y-1" data-testid={`mercury-spend-period-${totals.period}`}>
       <div className="flex items-center justify-between gap-4">
@@ -199,14 +250,39 @@ function PeriodRow({
           {periodLabel(totals.period)}
         </Label>
         <span className="text-xs tabular-nums text-muted-foreground">
-          {limit === null
-            ? translate('components.mercury-spend.noLimit', '{{projected}}, no limit', {
-                projected: formatMercuryMicros(totals.projectedMicros)
-              })
-            : translate('components.mercury-spend.ofLimit', '{{projected}} of {{limit}}', {
-                projected: formatMercuryMicros(totals.projectedMicros),
-                limit: formatMercuryMicros(limit)
-              })}
+          {hasUnknownZero
+            ? limit === null
+              ? translate('components.mercury-spend.unknownNoLimit', 'Cost unknown, no limit')
+              : translate(
+                  'components.mercury-spend.unknownOfLimit',
+                  'Cost unknown · limit {{limit}}',
+                  {
+                    limit: formatMercuryMicros(limit)
+                  }
+                )
+            : unknownCost
+              ? limit === null
+                ? translate(
+                    'components.mercury-spend.noLimitWithUnknown',
+                    '{{projected}} + unknown, no limit',
+                    { projected: formatMercuryMicros(totals.projectedMicros) }
+                  )
+                : translate(
+                    'components.mercury-spend.ofLimitWithUnknown',
+                    '{{projected}} + unknown of {{limit}}',
+                    {
+                      projected: formatMercuryMicros(totals.projectedMicros),
+                      limit: formatMercuryMicros(limit)
+                    }
+                  )
+              : limit === null
+                ? translate('components.mercury-spend.noLimit', '{{projected}}, no limit', {
+                    projected: formatMercuryMicros(totals.projectedMicros)
+                  })
+                : translate('components.mercury-spend.ofLimit', '{{projected}} of {{limit}}', {
+                    projected: formatMercuryMicros(totals.projectedMicros),
+                    limit: formatMercuryMicros(limit)
+                  })}
         </span>
       </div>
       {limit !== null ? (
@@ -217,9 +293,17 @@ function PeriodRow({
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[11px] tabular-nums text-muted-foreground">
-          {translate('components.mercury-spend.settled', '{{settled}} settled', {
-            settled: formatMercuryMicros(totals.settledMicros)
-          })}
+          {hasUnknownZero
+            ? translate('components.mercury-spend.settledUnknown', 'Cost unknown')
+            : unknownCost
+              ? translate(
+                  'components.mercury-spend.settledWithUnknown',
+                  '{{settled}} settled · includes calls with unknown cost',
+                  { settled: formatMercuryMicros(totals.settledMicros) }
+                )
+              : translate('components.mercury-spend.settled', '{{settled}} settled', {
+                  settled: formatMercuryMicros(totals.settledMicros)
+                })}
           {totals.uncertainCalls > 0
             ? translate(
                 'components.mercury-spend.uncertain',
@@ -293,75 +377,88 @@ function ProfileControls({
   const { controls } = profile
   const typed = draft === null ? undefined : parseDollars(draft)
   const invalid = typed !== undefined && Number.isNaN(typed)
+  const isFlat = profile.billing?.kind === 'flat'
   const limited = profile.periods.some((totals) => totals.limitMicros !== null)
   const sharedLimited = spend.summary?.shared.some((totals) => totals.limitMicros !== null) ?? false
-  const canOptIn = profile.mode === 'hard' && (limited || sharedLimited)
+  const canOptIn = profile.mode === 'hard' && (isFlat || limited || sharedLimited)
   const turnId = `mercury-turn-limit-${profile.profileKey}`
   const unattendedId = `mercury-unattended-${profile.profileKey}`
   return (
     <>
-      <div className="space-y-2">
-        <div className="space-y-1">
-          <Label htmlFor={turnId}>
-            {translate('components.mercury-spend.turnLimit', 'Most one turn may spend')}
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            {translate(
-              'components.mercury-spend.turnLimitHint',
-              'Covers a turn’s calls, retries and delegated work together. Setting one needs a Mercury that names its calls.'
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Input
-            id={turnId}
-            inputMode="decimal"
-            className="h-8 w-32 tabular-nums"
-            placeholder={translate('components.mercury-spend.limitPlaceholder', 'No limit')}
-            aria-invalid={invalid}
-            value={
-              draft ??
-              (controls.turnLimitMicros === null
-                ? ''
-                : (controls.turnLimitMicros / 1_000_000).toFixed(2))
-            }
-            disabled={busy || (profile.mode !== 'hard' && controls.turnLimitMicros === null)}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || draft === null || invalid}
-            onClick={() => {
-              if (typed !== undefined && !Number.isNaN(typed)) {
-                run('mercurySpend.setControls', {
-                  target,
-                  revision: controls.revision,
-                  turnLimitMicros: typed
-                })
-                setDraft(null)
+      {isFlat ? null : (
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <Label htmlFor={turnId}>
+              {translate('components.mercury-spend.turnLimit', 'Most one turn may spend')}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {translate(
+                'components.mercury-spend.turnLimitHint',
+                'Covers a turn’s calls, retries and delegated work together. Setting one needs a Mercury that names its calls.'
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Input
+              id={turnId}
+              inputMode="decimal"
+              className="h-8 w-32 tabular-nums"
+              placeholder={translate('components.mercury-spend.limitPlaceholder', 'No limit')}
+              aria-invalid={invalid}
+              value={
+                draft ??
+                (controls.turnLimitMicros === null
+                  ? ''
+                  : (controls.turnLimitMicros / 1_000_000).toFixed(2))
               }
-            }}
-          >
-            {translate('components.mercury-spend.setLimit', 'Set limit')}
-          </Button>
+              disabled={busy || (profile.mode !== 'hard' && controls.turnLimitMicros === null)}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || draft === null || invalid}
+              onClick={() => {
+                if (typed !== undefined && !Number.isNaN(typed)) {
+                  run('mercurySpend.setControls', {
+                    target,
+                    revision: controls.revision,
+                    turnLimitMicros: typed
+                  })
+                  setDraft(null)
+                }
+              }}
+            >
+              {translate('components.mercury-spend.setLimit', 'Set limit')}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
           <Label htmlFor={unattendedId}>
             {translate('components.mercury-spend.unattended', 'Allow work you didn’t send')}
           </Label>
           <span className="text-xs text-muted-foreground">
-            {canOptIn
-              ? translate(
-                  'components.mercury-spend.unattendedHint',
-                  'Wakes, schedules and assignments may spend within these limits. Pausing the profile stops them at once.'
-                )
-              : translate(
-                  'components.mercury-spend.unattendedBlocked',
-                  'Needs a Mercury that names its calls and at least one limit in force.'
-                )}
+            {isFlat
+              ? canOptIn
+                ? translate(
+                    'components.mercury-spend.unattendedFlatHint',
+                    'Wakes, schedules and assignments may run without a message from you. Pausing the profile stops them at once.'
+                  )
+                : translate(
+                    'components.mercury-spend.unattendedFlatBlocked',
+                    'Needs a Mercury that names its calls.'
+                  )
+              : canOptIn
+                ? translate(
+                    'components.mercury-spend.unattendedHint',
+                    'Wakes, schedules and assignments may spend within these limits. Pausing the profile stops them at once.'
+                  )
+                : translate(
+                    'components.mercury-spend.unattendedBlocked',
+                    'Needs a Mercury that names its calls and at least one limit in force.'
+                  )}
           </span>
         </div>
         <Switch

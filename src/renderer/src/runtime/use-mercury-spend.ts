@@ -16,6 +16,16 @@ import { callRuntimeRpc } from './runtime-rpc-client'
 
 const POLL_MS = 5_000
 
+const spendListeners = new Set<() => void>()
+
+/** Tells every mounted spend panel to read again right away (e.g. after switching Avatar's
+ *  connection or changing a shared limit). */
+export function notifyMercurySpendChanged(): void {
+  for (const listener of spendListeners) {
+    listener()
+  }
+}
+
 export type MercurySpend = {
   /** Whether the host meters Mercury and answers `mercurySpend.*`; null until it is known. */
   supported: boolean | null
@@ -76,8 +86,15 @@ export function useMercurySpend(target: RuntimeClientTarget, shown: boolean): Me
       return undefined
     }
     void read()
+    const onChanged = (): void => {
+      void read()
+    }
+    spendListeners.add(onChanged)
     const timer = setInterval(() => void read(), POLL_MS)
-    return () => clearInterval(timer)
+    return () => {
+      spendListeners.delete(onChanged)
+      clearInterval(timer)
+    }
   }, [read, shown, supported])
 
   const change = useCallback(
@@ -87,6 +104,7 @@ export function useMercurySpend(target: RuntimeClientTarget, shown: boolean): Me
         setError(null)
       } finally {
         await read()
+        notifyMercurySpendChanged()
       }
     },
     [host, read]

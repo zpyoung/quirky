@@ -3,6 +3,7 @@
 // credit balance, and none of it covers Claude subscription or worker plan usage.
 
 import { z } from 'zod'
+import type { MercuryBilling } from './mercury-connections'
 import { MercuryProfileTarget } from './mercury-profiles'
 
 /** The host meters Mercury calls and answers `mercurySpend.*`. */
@@ -77,6 +78,10 @@ export type MercurySpendPeriodTotals = {
   /** Bounds kept for calls that ended without reporting usage. */
   uncertainMicros: number
   uncertainCalls: number
+  /** True when one or more token-billed calls in this window ran without known rates. */
+  unknownCost?: boolean
+  /** Token-billed calls in this window whose cost could not be estimated. */
+  unknownCalls?: number
 }
 
 export type MercurySpendControls = {
@@ -95,13 +100,17 @@ export type MercurySpendProfileSummary = {
   mode: MercurySpendMode
   controls: MercurySpendControls
   periods: MercurySpendPeriodTotals[]
-  /** Whether unattended work may start now: hard mode, your opt-in, a limit, and not paused. */
+  /** Whether unattended work may start now: hard mode, your opt-in, a limit (unless flat), and not paused. */
   unattendedReady: boolean
+  /** Active connection's billing arrangement when configured. */
+  billing?: MercuryBilling
+  /** True when the active connection or recorded calls in this summary have unavailable token rates. */
+  unknownCost?: boolean
 }
 
 export type MercurySpendSummary = {
   currency: 'USD'
-  provider: 'anthropic'
+  provider: 'anthropic' | 'mixed'
   priceVersion: string
   shared: MercurySpendPeriodTotals[]
   profiles: MercurySpendProfileSummary[]

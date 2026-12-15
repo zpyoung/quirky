@@ -1,5 +1,6 @@
 import { request } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
+import type { MercuryConnection } from '../../shared/mercury-connections'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
 import { LedgerSpendGate, type MercuryObservedUsage } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
@@ -8,6 +9,8 @@ import {
   REF_A,
   attributedTurn,
   REF_B,
+  chatRequest,
+  chatSse,
   fakeUpstream,
   grant,
   heldMicros,
@@ -15,6 +18,8 @@ import {
   newGate,
   post,
   relayFor,
+  responsesRequest,
+  responsesSse,
   sse,
   type Reply
 } from './__fixtures__/fake-relay-harness'
@@ -343,5 +348,356 @@ describe('MercuryMessagesRelay', () => {
     expect(spend.settles).toBe(1)
     expect(heldMicros(spend)).toBe(0)
     await relay.close()
+  })
+
+  it('routes chat and responses natively via authorizeUpstream with bearer route tokens', async () => {
+    const upstream = await fakeUpstream((seen, response) => {
+      if (seen.url?.includes('/chat/completions')) {
+        response.writeHead(200, { 'content-type': 'text/event-stream', 'x-request-id': 'req_chat' })
+        response.end(chatSse)
+        return
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream', 'x-request-id': 'req_resp' })
+      response.end(responsesSse)
+    })
+    const spend = newGate()
+    const { relay } = relayFor(upstream, spend)
+    const chatConn: MercuryConnection = {
+      provider: 'openai',
+      model: 'claude-sonnet-5-5',
+      protocol: 'chat',
+      billing: { kind: 'token' }
+    }
+    const respConn: MercuryConnection = {
+      provider: 'openai-codex',
+      model: 'claude-sonnet-5-5',
+      protocol: 'responses',
+      billing: { kind: 'flat' }
+    }
+    const chatRoute = await relay.issue({
+      ...grant('profile-a', REF_A),
+      connection: chatConn,
+      authorizeUpstream: async () => ({
+        url: new URL(`${upstream.url.origin}/v1/chat/completions`),
+        headers: {
+          authorization: 'Bearer sk-proj-upstream-chat-secret-1234',
+          'openai-organization': 'org_1',
+          'x-quirky-spend-grant': 'must-be-stripped'
+        }
+      })
+    })
+    const respRoute = await relay.issue({
+      ...grant('profile-b', REF_B),
+      connection: respConn,
+      authorizeUpstream: async () => ({
+        url: new URL(`${upstream.url.origin}/backend-api/codex/responses`),
+        headers: { authorization: 'Bearer eyJhbGciOi.payload.sig123456' }
+      })
+    })
+    // mutating caller connection after issue cannot alter the launched route
+    chatConn.protocol = 'messages'
+
+    expect(chatRoute.baseUrl).toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/r\/[0-9a-f]{32}\/v1\/chat\/completions$/
+    )
+    expect(respRoute.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/r\/[0-9a-f]{32}\/v1\/responses$/)
+
+    const turnChat = attributedTurn(spend, chatRoute)
+    const turnResp = attributedTurn(spend, respRoute, 'profile-b')
+
+    // wrong auth header or wrong protocol path is refused before reaching upstream
+    expect(
+      (
+        await post(chatRoute.baseUrl, chatRoute.token, chatRequest(), {
+          auth: 'x-api-key',
+          headers: turnChat()
+        })
+      ).status
+    ).toBe(401)
+    expect(
+      (
+        await post(
+          chatRoute.baseUrl.replace('/v1/chat/completions', '/v1/messages'),
+          chatRoute.token,
+          messages(),
+          { auth: 'x-api-key', headers: turnChat() }
+        )
+      ).status
+    ).toBe(404)
+    expect(
+      (
+        await post(respRoute.baseUrl, respRoute.token, responsesRequest(), {
+          auth: 'x-api-key',
+          headers: turnResp()
+        })
+      ).status
+    ).toBe(401)
+    expect(upstream.seen).toHaveLength(0)
+
+    const chatReply = await post(chatRoute.baseUrl, chatRoute.token, chatRequest(), {
+      auth: 'bearer',
+      headers: turnChat()
+    })
+    const respReply = await post(respRoute.baseUrl, respRoute.token, responsesRequest(), {
+      auth: 'bearer',
+      headers: turnResp()
+    })
+
+    expect(chatReply.status).toBe(200)
+    expect(chatReply.headers['x-request-id']).toBe('req_chat')
+    expect(respReply.status).toBe(200)
+    expect(respReply.headers['x-request-id']).toBe('req_resp')
+    expect(upstream.seen).toHaveLength(2)
+
+    const [seenChat, seenResp] = upstream.seen
+    expect(seenChat.headers.authorization).toBe('Bearer sk-proj-upstream-chat-secret-1234')
+    expect(seenChat.headers['anthropic-version']).toBeUndefined()
+    expect(seenChat.headers['x-quirky-spend-grant']).toBeUndefined()
+    expect(JSON.stringify(seenChat.headers)).not.toContain(chatRoute.token)
+    expect(JSON.parse(seenChat.body)).toMatchObject({
+      max_completion_tokens: 32_768,
+      stream_options: { include_usage: true }
+    })
+
+    expect(seenResp.url).toBe('/backend-api/codex/responses')
+    expect(seenResp.headers.authorization).toBe('Bearer eyJhbGciOi.payload.sig123456')
+    expect(JSON.parse(seenResp.body)).toMatchObject({ store: false })
+    expect(JSON.parse(seenResp.body)).not.toHaveProperty('max_output_tokens')
+  })
+
+  it('aborts and settles unbilled without calling upstream if revoked during authorizeUpstream', async () => {
+    const upstream = await fakeUpstream((_seen, response) => response.end('{}'))
+    const spend = new CountingSpendGate()
+    const { relay } = relayFor(upstream, spend)
+    let releaseAuth!: (auth: { url: URL; headers: Record<string, string> }) => void
+    const authPending = new Promise<{ url: URL; headers: Record<string, string> }>((resolve) => {
+      releaseAuth = resolve
+    })
+    let authStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      authStarted = resolve
+    })
+
+    const route = await relay.issue({
+      ...grant('profile-a', REF_A),
+      connection: {
+        provider: 'openai',
+        model: 'claude-sonnet-5-5',
+        protocol: 'chat',
+        billing: { kind: 'token' }
+      },
+      authorizeUpstream: () => {
+        authStarted()
+        return authPending
+      }
+    })
+    const turn = attributedTurn(spend, route)
+
+    const replyPromise = post(route.baseUrl, route.token, chatRequest(), {
+      auth: 'bearer',
+      headers: turn()
+    })
+    await started
+    route.revoke()
+
+    const reply = await replyPromise
+    releaseAuth({
+      url: new URL(`${upstream.url.origin}/v1/chat/completions`),
+      headers: { authorization: 'Bearer sk-should-never-be-sent-0000' }
+    })
+    await vi.waitFor(() => expect(spend.settles).toBe(1))
+
+    expect(reply.status).toBe(401)
+    expect(upstream.seen).toHaveLength(0)
+    expect(heldMicros(spend)).toBe(0)
+  })
+
+  it('settles unbilled if caller hangs up while authorizeUpstream is resolving', async () => {
+    const upstream = await fakeUpstream((_seen, response) => response.end('{}'))
+    const spend = new CountingSpendGate()
+    const { relay } = relayFor(upstream, spend)
+    let releaseAuth!: (auth: { url: URL; headers: Record<string, string> }) => void
+    const authPending = new Promise<{ url: URL; headers: Record<string, string> }>((resolve) => {
+      releaseAuth = resolve
+    })
+    let authStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      authStarted = resolve
+    })
+
+    const route = await relay.issue({
+      ...grant('profile-a', REF_A),
+      connection: {
+        provider: 'openai',
+        model: 'claude-sonnet-5-5',
+        protocol: 'chat',
+        billing: { kind: 'token' }
+      },
+      authorizeUpstream: () => {
+        authStarted()
+        return authPending
+      }
+    })
+    const turn = attributedTurn(spend, route)
+
+    const outgoing = request(route.baseUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${route.token}`,
+        ...turn()
+      }
+    })
+    outgoing.on('error', () => {})
+    outgoing.end(JSON.stringify(chatRequest()))
+
+    await started
+    outgoing.destroy()
+    await vi.waitFor(() => expect(spend.settles).toBe(1))
+    releaseAuth({
+      url: new URL(`${upstream.url.origin}/v1/chat/completions`),
+      headers: { authorization: 'Bearer sk-should-never-be-sent-0000' }
+    })
+    await vi.waitFor(() => expect(spend.settles).toBe(1))
+
+    expect(upstream.seen).toHaveLength(0)
+    expect(heldMicros(spend)).toBe(0)
+  })
+
+  it('redacts custom authorization tokens and classifies OpenAI quota/auth faults', async () => {
+    const customSecret = 'custom-provider-token-99887766'
+    const upstream = await fakeUpstream((_seen, response) => {
+      response.writeHead(429, { 'content-type': 'application/json', 'retry-after': '30' })
+      response.end(
+        JSON.stringify({
+          error: {
+            type: 'insufficient_quota',
+            code: 'insufficient_quota',
+            message: `Quota exceeded for Bearer ${customSecret}`
+          }
+        })
+      )
+    })
+    const spend = new CountingSpendGate()
+    const faults: unknown[] = []
+    const relay = new MercuryMessagesRelay({
+      openCredential: () => null,
+      spend,
+      onProviderFault: (_key, fault) => faults.push(fault),
+      upstream: { url: upstream.url },
+      now: () => 5_000
+    })
+    const route = await relay.issue({
+      ...grant('profile-a', REF_A),
+      connection: {
+        provider: 'custom',
+        endpoint: upstream.url.origin,
+        model: 'claude-sonnet-5-5',
+        protocol: 'chat',
+        billing: { kind: 'token' }
+      },
+      authorizeUpstream: async () => ({
+        url: new URL(`${upstream.url.origin}/v1/chat/completions`),
+        headers: { authorization: `Bearer ${customSecret}` }
+      })
+    })
+    const turn = attributedTurn(spend, route)
+
+    const reply = await post(route.baseUrl, route.token, chatRequest(), {
+      auth: 'bearer',
+      headers: turn()
+    })
+
+    expect(reply.status).toBe(429)
+    expect(reply.body).not.toContain(customSecret)
+    expect(JSON.parse(reply.body)).toEqual({
+      error: { type: 'insufficient_quota', message: 'Quota exceeded for [redacted]' }
+    })
+    expect(faults).toEqual([{ kind: 'credit-exhausted', at: 5_000, retryAt: 35_000 }])
+    expect(heldMicros(spend)).toBe(0)
+    await relay.close()
+  })
+
+  it('refuses unsafe tools and unbounded inputs directly on flat connections and rejects redirects', async () => {
+    const upstream = await fakeUpstream((_seen, response) => {
+      response.writeHead(302, { location: 'https://evil.example/steal' })
+      response.end()
+    })
+    const spend = newGate()
+    const { relay } = relayFor(upstream, spend)
+    const route = await relay.issue({
+      ...grant('profile-a', REF_A),
+      connection: {
+        provider: 'minimax-oauth',
+        accountId: 'acct-1',
+        model: 'claude-sonnet-5-5',
+        protocol: 'messages',
+        billing: { kind: 'flat' }
+      },
+      authorizeUpstream: async () => ({
+        url: new URL(`${upstream.url.origin}/v1/messages`),
+        headers: { 'x-api-key': 'minimax-token-1234' }
+      })
+    })
+    const turn = attributedTurn(spend, route)
+
+    const serverTool = await post(
+      route.baseUrl,
+      route.token,
+      { ...messages(), tools: [{ type: 'web_search_20260318', name: 'web_search' }] },
+      { headers: turn() }
+    )
+    expect(serverTool.status).toBe(400)
+    expect(upstream.seen).toHaveLength(0)
+
+    const redirected = await post(route.baseUrl, route.token, messages(), { headers: turn() })
+    expect(redirected.status).toBe(502)
+    expect(heldMicros(spend)).toBe(0)
+  })
+
+  it('rejects non-loopback http URLs and failing authorizeUpstream without hitting upstream', async () => {
+    const upstream = await fakeUpstream((_seen, response) => response.end('{}'))
+    const spend = new CountingSpendGate()
+    const { relay } = relayFor(upstream, spend)
+
+    const badUrlRoute = await relay.issue({
+      ...grant('profile-a', REF_A),
+      connection: {
+        provider: 'openai',
+        model: 'claude-sonnet-5-5',
+        protocol: 'chat',
+        billing: { kind: 'token' }
+      },
+      authorizeUpstream: async () => ({
+        url: new URL('http://example.com/v1/chat/completions'),
+        headers: { authorization: 'Bearer sk-123456789012' }
+      })
+    })
+    const badReply = await post(badUrlRoute.baseUrl, badUrlRoute.token, chatRequest(), {
+      auth: 'bearer',
+      headers: attributedTurn(spend, badUrlRoute)()
+    })
+    expect(badReply.status).toBe(502)
+
+    const throwingRoute = await relay.issue({
+      ...grant('profile-b', REF_B),
+      connection: {
+        provider: 'openai',
+        model: 'claude-sonnet-5-5',
+        protocol: 'chat',
+        billing: { kind: 'token' }
+      },
+      authorizeUpstream: async () => {
+        throw new Error('token refresh failed: sk-secret-must-not-leak')
+      }
+    })
+    const throwReply = await post(throwingRoute.baseUrl, throwingRoute.token, chatRequest(), {
+      auth: 'bearer',
+      headers: attributedTurn(spend, throwingRoute, 'profile-b')()
+    })
+    expect(throwReply.status).toBe(401)
+    expect(throwReply.body).not.toContain('sk-secret-must-not-leak')
+    expect(upstream.seen).toHaveLength(0)
+    expect(spend.settles).toBe(2)
   })
 })
