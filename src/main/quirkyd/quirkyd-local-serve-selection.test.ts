@@ -272,7 +272,7 @@ describe('quirky serve runtime selection', () => {
     ['an unsupported host', { hostTarget: () => 'linux-riscv64-glibc' }, 'no quirkyd build exists'],
     [
       'an Intel macOS host',
-      { platform: 'darwin', hostTarget: () => 'darwin-x64' },
+      { platform: 'darwin' as const, hostTarget: () => 'darwin-x64' },
       'requires Apple silicon'
     ],
     ['an install without the template', { templateDirs: [] }, 'carries no quirkyd template'],

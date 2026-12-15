@@ -3,9 +3,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { resolveCli } from './runtime-serve-terminal-smoke.mjs'
-import { packagedNodeRuntimePath } from './build-quirkyd-node.mjs'
 import { currentTarget } from './server-build-target.mjs'
-import { QUIRKYD_CLI_ENTRY_FILENAME } from '../../src/shared/quirkyd-artifacts.ts'
+import {
+  QUIRKYD_CLI_ENTRY_FILENAME,
+  QUIRKYD_NODE_RUNTIME_MARKER_FILENAME,
+  quirkydNodeRuntimeRelativePath
+} from '../../src/shared/quirkyd-artifacts.ts'
 
 const roots = []
 afterEach(() => {
@@ -23,16 +26,21 @@ function checkout() {
   return root
 }
 
-it('drives Quirkyd with its packaged CLI and pinned Node even when a desktop CLI exists', () => {
+it('uses the published slot’s CLI and Node even when the checkout pins another version', () => {
   const root = checkout()
   const directory = join(root, 'out', 'quirkyd')
   const bundled = join(directory, QUIRKYD_CLI_ENTRY_FILENAME)
   mkdirSync(dirname(bundled), { recursive: true })
   writeFileSync(bundled, '')
+  const digest = 'b'.repeat(64)
+  const marker = join(directory, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME)
+  writeFileSync(marker, `${digest}\n`)
   expect(resolveCli('quirkyd', root)).toEqual({
-    command: packagedNodeRuntimePath(directory, currentTarget()),
+    command: join(directory, ...quirkydNodeRuntimeRelativePath(currentTarget(), digest)),
     prefix: [bundled]
   })
+  writeFileSync(marker, '../another-slot')
+  expect(() => resolveCli('quirkyd', root)).toThrow('Invalid Node runtime digest')
 })
 
 it('fails if the packaged CLI is missing instead of using a stale desktop CLI', () => {

@@ -22,7 +22,7 @@
  *   - create, navigate, evaluate, and screenshot through the selected host provider.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -30,11 +30,12 @@ import { randomBytes } from 'node:crypto'
 import process from 'node:process'
 import {
   QUIRKYD_CLI_ENTRY_FILENAME,
+  QUIRKYD_NODE_RUNTIME_MARKER_FILENAME,
   QUIRKYD_SERVER_ENTRY_FILENAME,
   QUIRKYD_STANDALONE_CLI,
-  QUIRKYD_STANDALONE_FILENAME
+  QUIRKYD_STANDALONE_FILENAME,
+  quirkydNodeRuntimeRelativePath
 } from '../../src/shared/quirkyd-artifacts.ts'
-import { packagedNodeRuntimePath } from './build-quirkyd-node.mjs'
 import { currentTarget } from './server-build-target.mjs'
 
 const projectDir = resolve(import.meta.dirname, '../..')
@@ -42,6 +43,17 @@ const serveEntry = join(projectDir, 'out', 'main', 'index.js')
 function nodeSlot(root = projectDir) {
   return process.env.QUIRKY_SMOKE_NODE_SLOT ?? join(root, 'out', 'quirkyd')
 }
+
+// The published slot in a cross-version smoke can pin a different Node than this checkout.
+function slotRuntime(directory) {
+  const marker = join(directory, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME)
+  const digest = readFileSync(marker, 'utf8').trim()
+  if (!/^[a-f0-9]{64}$/.test(digest)) {
+    throw new Error(`Invalid Node runtime digest in ${marker}`)
+  }
+  return join(directory, ...quirkydNodeRuntimeRelativePath(currentTarget(), digest))
+}
+
 const STANDALONE_DIR = resolve(
   process.env.QUIRKY_SMOKE_STANDALONE_DIR ??
     join(projectDir, 'out', 'quirkyd-standalone', currentTarget(), 'quirkyd')
@@ -75,7 +87,7 @@ export function resolveCli(target, root = projectDir) {
       throw new Error(`Missing packaged Quirkyd CLI at ${built}; run pnpm build:quirkyd`)
     }
     return {
-      command: packagedNodeRuntimePath(directory, currentTarget()),
+      command: slotRuntime(directory),
       prefix: [built]
     }
   }
@@ -229,7 +241,7 @@ function resolveLaunch(userDataDir) {
     const entry = join(directory, QUIRKYD_SERVER_ENTRY_FILENAME)
     return {
       label: `quirkyd (${entry})`,
-      command: packagedNodeRuntimePath(directory, currentTarget()),
+      command: slotRuntime(directory),
       args: [entry, '--port', String(PORT), '--json'],
       env: { QUIRKY_USER_DATA: userDataDir }
     }
