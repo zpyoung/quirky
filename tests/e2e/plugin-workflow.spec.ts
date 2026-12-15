@@ -114,6 +114,14 @@ async function captureWorkflow(page: Page, dir: string, name: string) {
   }
 }
 
+async function clickPanelAction(page: Page, button: Locator, dir: string, name: string) {
+  await button.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  await expect(button).toBeInViewport()
+  await expect(button).toBeEnabled()
+  await captureWorkflow(page, dir, name)
+  await button.click()
+}
+
 async function configureWorkflowStub(page: Page, stub: ClaudeStub, scenario: object) {
   await writeFile(
     join(dirname(stub.launchLog), 'workflow.json'),
@@ -540,11 +548,12 @@ for (const name of projects) {
             await picker.click()
             await expect.poll(() => previewContents(electronApp, page)).toContain('123')
             await expect(chat.getByRole('textbox', { name: 'Position (%)' })).toHaveValue('50,50')
-            await frames
+            await expect.poll(read).toMatchObject({ draft: { position: '50,50' } })
+            const approve = frames
               .nth(1)
               .contentFrame()
               .getByRole('button', { name: 'Looks right', exact: true })
-              .click()
+            await clickPanelAction(page, approve, dir, `${name}-review`)
             continue
           }
           if (response.confirmed) {
@@ -875,11 +884,7 @@ window.quirky.on('panel-slot', async ({ value }) => {
         .last()
         .contentFrame()
         .getByRole('button', { name: transcriptAction(current, spec.action).label, exact: true })
-      await submit.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-      await expect(submit).toBeInViewport()
-      await expect(submit).toBeEnabled()
-      await captureWorkflow(page, dir, `${name}-resumed`)
-      await submit.click()
+      await clickPanelAction(page, submit, dir, `${name}-resumed`)
       await expect
         .poll(async () => {
           const saved = await read()
