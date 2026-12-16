@@ -4,8 +4,9 @@ on:
   workflow_call:
     inputs:
       node_versions:
-        description: JSON array of Node.js major versions to test.
-        required: true
+        description: JSON array of Node.js versions to test.
+        # Hosted images can resolve the same major to different patches within a single run.
+        default: '["24.23.0"]'
         type: string
 
       runner:
@@ -227,7 +228,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-          node-version: '24'
+          node-version: ${{ fromJSON(inputs.node_versions)[0] }}
           cache-electron-package: 'true'
       - name: Install Electron package binary for tests
         run: node config/scripts/install-electron-package-binary.mjs

@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { classifyPrJobs } from './pr-code-change-scope.mjs'
+import { NODE_RUNTIME_PIN } from '../../src/shared/node-runtime-pin.ts'
 
 const read = (path) => parse(readFileSync(path, 'utf8'))
 const workflow = (name) => read(`.github/workflows/${name}.yml`)
@@ -282,12 +283,17 @@ describe('CI dependency download caches', () => {
     const runner = pr.jobs.test.with.runner ?? unitWorkflow.on.workflow_call.inputs.runner.default
     expect(runner).toBe('ubuntu-latest')
     expect(units['runs-on']).toBe('${{ inputs.runner }}')
-    expect(JSON.parse(pr.jobs.test.with.node_versions)).toEqual(['24'])
+    const reference = workflow('unit-plan')
+    for (const caller of [pr.jobs.test, reference.jobs.full, reference.jobs.selected]) {
+      const versions =
+        caller.with.node_versions ?? unitWorkflow.on.workflow_call.inputs.node_versions.default
+      expect(JSON.parse(versions)).toEqual([NODE_RUNTIME_PIN.version])
+    }
     expect(warmInstall.if).toBeUndefined()
     expect(unitInstall.if).toBeUndefined()
     expect(warmInstall.with['native-runtime']).toBe('node')
     expect(unitInstall.with['native-runtime']).toBe(warmInstall.with['native-runtime'])
-    expect(warmInstall.with['node-version']).toBe('24')
+    expect(warmInstall.with['node-version']).toBe(NODE_RUNTIME_PIN.version)
     expect(warmInstall.with['cache-pnpm-store-lookup-only']).toBe('true')
     expect(unitInstall.with['node-version']).toBe('${{ matrix.node }}')
     expect(unitInstall.with['cache-electron-package']).toBe(
@@ -300,7 +306,7 @@ describe('CI dependency download caches', () => {
     ])
     for (const step of preflightInstalls) {
       expect(step.with['native-runtime']).toBe('node')
-      expect(step.with['node-version']).toBe('24')
+      expect(step.with['node-version']).toBe(NODE_RUNTIME_PIN.version)
     }
     const populate = 'node config/scripts/install-electron-package-binary.mjs'
     const unitPopulate = units.steps.find((step) => step.run === populate)

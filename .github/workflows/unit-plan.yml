@@ -20,7 +20,6 @@ jobs:
   full:
     uses: ./.github/workflows/unit-tests.yml
     with:
-      node_versions: '["24"]'
       shards: '[{"index":1,"count":5},{"index":2,"count":5},{"index":3,"count":5},{"index":4,"count":5},{"index":5,"count":5}]'
       run_macos: true
       run_relay_integration: true
@@ -75,7 +74,6 @@ jobs:
     needs: plan
     uses: ./.github/workflows/unit-tests.yml
     with:
-      node_versions: '["24"]'
       phase_diagnostics: true
       run_relay_integration: false
       shards: ${{ needs.plan.outputs.shards }}

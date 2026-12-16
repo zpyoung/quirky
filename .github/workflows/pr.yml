@@ -162,13 +162,13 @@ jobs:
         if: needs.code_paths.outputs.mobile_dependencies != 'true'
         with:
           native-runtime: node
-          node-version: '24'
+          node-version: '24.23.0'
 
       - uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies == 'true'
         with:
           native-runtime: node
-          node-version: '24'
+          node-version: '24.23.0'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
@@ -290,7 +290,6 @@ jobs:
       needs.preflight.result == 'success'
     uses: ./.github/workflows/unit-tests.yml
     with:
-      node_versions: '["24"]'
       phase_diagnostics: true
       shards: ${{ needs.preflight.outputs.shards }}
       plan_artifact_id: ${{ needs.preflight.outputs.plan_artifact_id }}
