@@ -40,7 +40,9 @@ it('cleanup looks up the actual unique concurrency key of every automatic PR wor
         String(evaluate(String(workflow.concurrency['cancel-in-progress']), pullNumber)),
         file
       ).toBe('true')
-      if (pullNumber === number) expected.set(key, `.github/workflows/${file}`)
+      if (pullNumber === number) {
+        expected.set(key, `.github/workflows/${file}`)
+      }
     }
   }
   const cleanup = parse(readFileSync(`${directory}/ci-closed-pr-caches.yml`, 'utf8'))

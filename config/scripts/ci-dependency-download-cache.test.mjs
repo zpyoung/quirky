@@ -211,6 +211,7 @@ describe('CI dependency download caches', () => {
     const warmer = workflow('ci-cache-warmup')
     expect(warmer.on.pull_request.paths).toEqual([
       '.github/workflows/ci-cache-warmup.yml',
+      '.github/actions/prepare-git-compatibility/**',
       '.github/actions/prepare-headless-compiler/**',
       'config/scripts/headless-detector-compiler-cache.mjs'
     ])
@@ -223,7 +224,6 @@ describe('CI dependency download caches', () => {
         '.github/actions/install-node-dependencies/**',
         '.github/actions/restore-pnpm-verification/**',
         '.github/actions/prepare-native-runtime/**',
-        '.github/actions/prepare-git-compatibility/**',
         'pnpm-lock.yaml'
       ])
     )
