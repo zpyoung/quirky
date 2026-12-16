@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, open, readdir } from 'node:fs/promises'
+import { lstat, open, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkModuleTrailer } from './ci-unit-module-cache-trailer.mjs'
 
@@ -22,10 +22,15 @@ const fail = (message) => {
   throw new Error(`Unit module cache: ${message}`)
 }
 
-async function readRegularFile(path) {
+async function readRegularFile(path, discardOversized = false) {
   const before = await lstat(path)
   if (!before.isFile()) {
     fail(`not a regular file: ${path}`)
+  }
+  // Oversized producer transforms can be regenerated. Restores must reject them before allocation.
+  if (discardOversized && before.size > MODULE_CACHE_LIMITS.entryBytes) {
+    await unlink(path)
+    return null
   }
   const file = await open(
     path,
@@ -60,7 +65,7 @@ function checkLockfileHash(lockfileHash) {
   }
 }
 
-export async function inventoryModuleCache({ path, lockfileHash }) {
+export async function inventoryModuleCache({ path, lockfileHash }, sealing = false) {
   checkLockfileHash(lockfileHash)
   if (!(await lstat(path)).isDirectory()) {
     fail('cache root is not a regular directory')
@@ -89,7 +94,10 @@ export async function inventoryModuleCache({ path, lockfileHash }) {
         ) {
           fail(`invalid cache entry name: ${name}`)
         }
-        const buffer = await readRegularFile(join(path, name))
+        const buffer = await readRegularFile(join(path, name), sealing && MODULE_NAME.test(name))
+        if (buffer === null) {
+          continue
+        }
         if (name === MODULE_CACHE_MANIFEST) {
           manifestBytes = buffer.length
         } else {
@@ -149,7 +157,10 @@ export async function sealModuleCache(options) {
   if (!options.sourceSha) {
     fail('source SHA is required when sealing')
   }
-  const inventory = await inventoryModuleCache(options)
+  const inventory = await inventoryModuleCache(options, true)
+  if (!inventory.entries.some(({ name }) => MODULE_NAME.test(name))) {
+    fail('no cacheable transforms')
+  }
   const manifest = {
     version: 1,
     key: options.key,

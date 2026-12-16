@@ -57,8 +57,17 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 250))
+async function emitBurstAndWaitForRebind(): Promise<void> {
+  const notify = nativeEvents.at(-1)
+  if (!notify) {
+    throw new Error('Expected a bound native watcher')
+  }
+  for (let read = 0; read < 50; read++) {
+    notify()
+  }
+  expect(fileWatch?.isBound()).toBe(false)
+  // Attribute-only bursts extend the next coalescing window.
+  await vi.waitFor(() => expect(fileWatch?.isBound()).toBe(true), { timeout: 5_000 })
 }
 
 describe('watchFileAcrossReplacement event filtering', () => {
@@ -69,19 +78,11 @@ describe('watchFileAcrossReplacement event filtering', () => {
     fileWatch = watchFileAcrossReplacement(path, onChange, (error) => {
       throw error
     })
-    await settle()
-
-    for (let read = 0; read < 50; read++) {
-      nativeEvents.at(-1)?.()
-    }
-    await settle()
+    await emitBurstAndWaitForRebind()
     expect(onChange).not.toHaveBeenCalled()
 
     writeFileSync(path, 'refs and more')
-    for (let read = 0; read < 50; read++) {
-      nativeEvents.at(-1)?.()
-    }
-    await settle()
+    await emitBurstAndWaitForRebind()
     expect(onChange).toHaveBeenCalledOnce()
   })
 })
@@ -92,7 +93,7 @@ describe('watchFileAcrossReplacement after a watcher error', () => {
     writeFileSync(path, 'index')
     const onError = vi.fn()
     fileWatch = watchFileAcrossReplacement(path, vi.fn(), onError)
-    await settle()
+    expect(fileWatch.isBound()).toBe(true)
 
     nativeFailures.at(-1)?.(new Error('EPERM'))
     expect(onError).toHaveBeenCalledOnce()
