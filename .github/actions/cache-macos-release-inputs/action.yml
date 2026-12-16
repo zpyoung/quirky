@@ -37,7 +37,7 @@ runs:
       if: steps.store.outputs.path != ''
       uses: actions/cache/restore@v5
       with:
-        path: &pnpm_store ${{ steps.store.outputs.path }}
+        path: ${{ steps.store.outputs.path }}
         key: node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml', 'mobile/pnpm-lock.yaml') }}
         lookup-only: ${{ inputs.seed == 'true' }}
 
@@ -46,7 +46,7 @@ runs:
       if: steps.store.outputs.path != ''
       uses: actions/cache/restore@v5
       with:
-        path: &electron_archives |
+        path: |
           ~/Library/Caches/electron
           ~/Library/Caches/electron-builder
         key: electron-builder-mac-${{ hashFiles('pnpm-lock.yaml') }}
@@ -60,7 +60,7 @@ runs:
       if: steps.store.outputs.path != '' && hashFiles('src/shared/node-runtime-pin.ts') != ''
       uses: actions/cache/restore@v5
       with:
-        path: &node_archive ~/Library/Caches/quirky-node-runtime
+        path: ~/Library/Caches/quirky-node-runtime
         key: quirky-node-runtime-mac-${{ hashFiles('src/shared/node-runtime-pin.ts') }}
         lookup-only: ${{ inputs.seed == 'true' }}
 
@@ -69,7 +69,7 @@ runs:
       if: steps.store.outputs.path != '' && hashFiles('config/scripts/build-rust-helpers-macos.mjs') != ''
       uses: actions/cache/restore@v5
       with:
-        path: &rust_builds |
+        path: |
           ~/.cargo/registry/index
           ~/.cargo/registry/cache
           ~/.cargo/git/db
@@ -95,7 +95,7 @@ runs:
       if: inputs.seed == 'true' && steps.pnpm.outputs.cache-hit != 'true' && steps.pnpm.outputs.cache-primary-key != ''
       uses: actions/cache/save@v5
       with:
-        path: *pnpm_store
+        path: ${{ steps.store.outputs.path }}
         key: ${{ steps.pnpm.outputs.cache-primary-key }}
 
     - name: Populate the Electron and builder archives without release packaging or signing
@@ -111,7 +111,9 @@ runs:
       if: inputs.seed == 'true' && steps.electron.outputs.cache-hit != 'true' && steps.electron.outputs.cache-primary-key != ''
       uses: actions/cache/save@v5
       with:
-        path: *electron_archives
+        path: |
+          ~/Library/Caches/electron
+          ~/Library/Caches/electron-builder
         key: ${{ steps.electron.outputs.cache-primary-key }}
 
     - name: Populate the hash-verified Node runtime
@@ -123,7 +125,7 @@ runs:
       if: inputs.seed == 'true' && steps.node.outputs.cache-hit != 'true' && steps.node.outputs.cache-primary-key != ''
       uses: actions/cache/save@v5
       with:
-        path: *node_archive
+        path: ~/Library/Caches/quirky-node-runtime
         key: ${{ steps.node.outputs.cache-primary-key }}
 
     - name: Build the unsigned Rust helpers
@@ -138,5 +140,10 @@ runs:
       if: inputs.seed == 'true' && steps.rust.outputs.cache-hit != 'true' && steps.rust.outputs.cache-primary-key != ''
       uses: actions/cache/save@v5
       with:
-        path: *rust_builds
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          native/quirky-sidecar/target
+          native/quirky-terminal-host/target
         key: ${{ steps.rust.outputs.cache-primary-key }}

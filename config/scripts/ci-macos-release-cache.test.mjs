@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { expect, it } from 'vitest'
-import { parse } from 'yaml'
+import { parse, parseDocument } from 'yaml'
 
 const read = (path) => parse(readFileSync(path, 'utf8'))
 const warmup = read('.github/workflows/ci-cache-warmup.yml')
@@ -24,6 +24,15 @@ function evaluate(source, context) {
     context
   )
 }
+
+it.each(['cache-macos-release-inputs', 'build-standalone-quirkyd'])(
+  'loads %s without expanding YAML aliases unsupported by the composite runner',
+  (action) => {
+    const document = parseDocument(readFileSync(`.github/actions/${action}/action.yml`, 'utf8'))
+    const manifest = document.toJS({ maxAliasCount: 0 })
+    expect(manifest.runs.using).toBe('composite')
+  }
+)
 
 it.each([
   ['compiler policy', 'config/scripts/headless-detector-compiler-cache.mjs', true, false],

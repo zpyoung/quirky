@@ -17,7 +17,7 @@ runs:
     # setup-bun can use an existing pinned executable without enabling its post-job cache.
     - name: Locate the pinned Bun cache
       id: bun-cache
-      if: &trusted_release inputs.release == 'true' && github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+      if: inputs.release == 'true' && github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
       shell: bash
       run: |
         version="$(cat config/.bun-version)"
@@ -39,7 +39,7 @@ runs:
       run: rustc --version
     - uses: actions/cache@v5
       if: inputs.release != 'true'
-      with: &rust_cache
+      with:
         path: |
           ~/.cargo/registry/index
           ~/.cargo/registry/cache
@@ -47,8 +47,14 @@ runs:
           native/quirky-terminal-host/target
         key: rust-quirkyd-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
     - uses: actions/cache/restore@v5
-      if: *trusted_release
-      with: *rust_cache
+      if: steps.bun-cache.outputs.key != ''
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          native/quirky-sidecar/target
+          native/quirky-terminal-host/target
+        key: rust-quirkyd-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
     - uses: ./.github/actions/build-mobile-web-bundle
     - name: Build standalone quirkyd
       shell: bash
