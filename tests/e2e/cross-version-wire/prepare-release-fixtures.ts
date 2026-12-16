@@ -37,7 +37,8 @@ const baseline = resolveBaselineReleaseRef()
 const originCommits = Object.values(quirkyFixture)
 fetchSnapshots('origin', [...new Set([resolveCommit(baseline), ...originCommits])])
 
-const refs = new Set<string>([baseline, ...originCommits])
+// The agent-session suite also exercises a release-shaped copy of the checked-out source.
+const refs = new Set<string>(['HEAD', baseline, ...originCommits])
 for (const { url, fixtures } of legacyReleaseSources) {
   const tags = Object.values(fixtures)
   fetchSnapshots(

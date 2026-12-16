@@ -67,6 +67,25 @@ it('tracks transitive public workspace source consumers including type and dynam
   expect(graph.files.has('src/packages/process-host/dist/index.js')).toBe(false)
 })
 
+it('tracks a standalone plugin consuming an unbuilt public JavaScript entry point', () => {
+  const manifest = 'src/packages/plugin-sdk/package.json'
+  const entry = 'src/packages/plugin-sdk/test.js'
+  const consumer = 'plugins/example/release.test.mjs'
+  const graph = collectUnitDependencyGraph(
+    fixture({
+      [manifest]: JSON.stringify({
+        name: '@quirky/plugin-sdk',
+        exports: { './test': './test.js' }
+      }),
+      [entry]: 'export const preparePlugin = () => {}',
+      [consumer]: "import { preparePlugin } from '@quirky/plugin-sdk/test'"
+    })
+  )
+  for (const input of [manifest, entry]) {
+    expect(unitConsumers([input], graph.reverse).has(consumer)).toBe(true)
+  }
+})
+
 it('tracks package manifests as inputs to all public consumers', () => {
   const graph = collectUnitDependencyGraph(fixture())
   const tests = [...graph.files].filter((file) => file.endsWith('.test.ts')).sort()

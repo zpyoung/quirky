@@ -423,7 +423,10 @@ export function collectUnitDependencyGraph(root = process.cwd()) {
     }
     sources.set(file, readFileSync(path, 'utf8'))
   }
-  const graph = buildUnitDependencyGraph(sources, createWorkspaceSourceResolver(root))
+  const graph = buildUnitDependencyGraph(
+    sources,
+    createWorkspaceSourceResolver(root, { includeDirectSources: true })
+  )
   for (const [file, target] of links) {
     if (!sources.has(target)) {
       throw new Error(`Source link target is outside the dependency graph: ${file}`)

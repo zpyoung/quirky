@@ -25,6 +25,9 @@ export const forkFixture = {
 }
 
 export const quirkyFixture = {
+  reportedTerminalClient: '4cb013c0a9251275fa3d20ea33b45429e07aa6be',
+  reportedTerminalHost: '4bb337741c335cfcc428d3b4271023566e2dadb8',
+  beforeTerminalSnapshotFix: 'fd9125ea8c7b347cd8b675a4095e31cd3c865d25',
   clearHold: 'b6b4d68cd844c921c7c5191cef72d5adafc0dafa',
   keptCard: '5a56636f6679071d6ec68b851ef7932cd3222560',
   statusOnlyOrchestration: 'aac38d698ff75ac4c8658addab48ef5a83617619',
