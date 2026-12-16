@@ -12,6 +12,18 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1216.0] - 2026-12-16
+
+### Changed
+
+- **Pull request checks run fewer tests when it is safe.** Small, well-covered changes run their own unit tests and the tests that depend on them. Broad, unknown, security-sensitive and toolchain changes still run the full suite, and a full run of everything, including Darwin-only tests, now happens nightly. Darwin-only inputs are classified, and verified Mac prebuilds are shared only for unsigned PR tests.
+- **Release builds use one isolated Mac signing run.** A read-only preview plans the version the same way a real release does, and live cuts use the workflow from `main` with an explicit source ref. The parent run identifies the exact child build, waits for notarization, and cancels unfinished work. Re-running failed jobs on the parent dispatches a fresh build. Terminal builds are reused by the evidence job instead of being compiled twice, and that job cannot authorize or block publication.
+- **CI warmups and diagnostics are consolidated.** One cache warmer replaces three, closed pull requests have their caches and queued work cleaned up, and an hourly sweep replaces the five-minute check. Six diagnostic workflows sit behind a single suite picker, and xterm patches are verified when their inputs change.
+
+### Removed
+
+- The release policy restricted to the upstream repository, the unused release scheduling, and the upstream-only docs publication.
+
 ## [2026.1215.0] - 2026-12-15
 
 ### Added
