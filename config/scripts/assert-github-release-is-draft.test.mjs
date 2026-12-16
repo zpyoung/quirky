@@ -113,8 +113,8 @@ describe('release draft workflow contract', () => {
       (step) => step.name === 'Publish release'
     )
     const macSteps = macWorkflow.jobs['build-mac'].steps
-    const abortParentStep = macSteps.find(
-      (step) => step.name === 'Abort if the parent release-cut run was cancelled'
+    const authorizeParentStep = macSteps.find(
+      (step) => step.name === 'Require active release-cut before draft upload'
     )
     const macPublishStep = macSteps.find(
       (step) => step.name === 'Publish release artifacts (macOS)'
@@ -129,12 +129,12 @@ describe('release draft workflow contract', () => {
     expect(cutCheckout.with['fetch-tags']).toBe(true)
     expect(publishRelease.run).toContain('gh release edit')
     expect(publishRelease.run).toContain('--draft=false')
-    expect(macSteps.indexOf(abortParentStep)).toBeLessThan(macSteps.indexOf(macPublishStep))
-    expect(abortParentStep.env.PARENT_RUN).toBe('${{ inputs.release_run_id }}')
-    expect(abortParentStep.run).toContain('refusing to publish mac artifacts')
-    expect(macDraftStep.shell).toBe('bash')
-    expect(macDraftStep.run).toContain('assert-github-release-is-draft.mjs')
-    expect(macDraftStep.run).toContain('inputs.tag')
+    expect(macSteps.indexOf(authorizeParentStep)).toBeLessThan(macSteps.indexOf(macPublishStep))
+    expect(authorizeParentStep.env.PARENT_RUN).toBe('${{ inputs.release_run_id }}')
+    expect(authorizeParentStep.env.PARENT_RUN_ATTEMPT).toBe('${{ inputs.release_run_attempt }}')
+    expect(authorizeParentStep.run).toContain('assert-release-cut-parent-active.mjs')
+    expect(macDraftStep.run).toContain('assert-github-release-is-draft.mjs "$TAG"')
+    expect(macDraftStep.env.TAG).toBe('${{ inputs.tag }}')
     expect(macPublishStep.with.command).toContain('-c.publish.releaseType=draft')
 
     const createRestore = releaseWorkflow.jobs['create-release'].steps.find(
@@ -145,5 +145,16 @@ describe('release draft workflow contract', () => {
     )
     expect(createRestore.run).toContain('create-draft-release.mjs')
     expect(macRestore.run).toContain('assert-github-release-is-draft.mjs')
+    expect(macRestore.run).toContain('assert-release-cut-parent-active.mjs')
+
+    const standalone = macWorkflow.jobs['standalone-quirkyd'].steps
+    const standaloneRestore = standalone.find((step) => step.name === macRestore.name)
+    const upload = standalone.find(
+      (step) => step.name === 'Upload signed standalone quirkyd to the draft'
+    )
+    expect(standalone.indexOf(standaloneRestore)).toBeLessThan(standalone.indexOf(upload))
+    expect(upload.run).toMatch(
+      /assert-release-cut-parent-active\.mjs[\s\S]+assert-github-release-is-draft\.mjs[\s\S]+gh release upload/
+    )
   })
 })

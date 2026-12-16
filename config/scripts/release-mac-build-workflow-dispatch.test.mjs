@@ -1,349 +1,163 @@
 import { describe, expect, it, vi } from 'vitest'
-
+import { assertReleaseCutParentActive } from './assert-release-cut-parent-active.mjs'
 import {
-  dispatchReleaseMacBuildWorkflow,
-  executeReleaseMacBuildMode,
-  expectedReleaseMacBuildRunTitle,
   readReleaseMacBuildWorkflowOptions,
   runReleaseMacBuildWorkflow
 } from './run-release-mac-build-workflow.mjs'
 
-const baseOptions = {
-  apiBaseUrl: 'https://api.github.test',
-  pollSeconds: 1,
-  ref: 'main',
-  releaseRunId: '777',
-  repo: 'stablyai/orca',
-  tag: 'v1.2.3-rc.4',
-  timeoutMinutes: 2,
-  token: 'token',
-  workflow: 'release-mac-build.yml'
+const start = Date.parse('2026-12-16T03:00:00Z')
+const apiRoot = '/repos/zpyoung/quirky/actions'
+const workflowPath = `${apiRoot}/workflows/release-mac-build.yml`
+const bot = { login: 'github-actions[bot]' }
+const options = {
+  ...readReleaseMacBuildWorkflowOptions({
+    GITHUB_REPOSITORY: 'zpyoung/quirky',
+    GITHUB_TOKEN: 'test-token',
+    GITHUB_RUN_ID: '777',
+    GITHUB_RUN_ATTEMPT: '1',
+    RELEASE_MAC_BUILD_REF: 'main',
+    RELEASE_MAC_BUILD_TAG: 'v2026.1216.0'
+  }),
+  apiBaseUrl: 'https://api.github.test'
 }
-
-describe('release mac build workflow dispatch', () => {
-  it('passes the shared JavaScript commit only when the parent produced a bundle', async () => {
-    const request = vi.fn(async () => ({}))
-    const api = { owner: 'stablyai', repo: 'quirky', request }
-    await dispatchReleaseMacBuildWorkflow(api, {
-      ...baseOptions,
-      javascriptSourceSha: 'a'.repeat(40)
-    })
-    expect(request.mock.calls[0][2].inputs).toEqual({
-      release_run_id: '777',
-      tag: 'v1.2.3-rc.4',
-      javascript_source_sha: 'a'.repeat(40)
-    })
-  })
-  it('dispatches the mac workflow and waits for the returned run id', async () => {
-    const { fetch, requests } = createGitHubFetch([
-      jsonResponse(200, {
-        html_url: 'https://github.test/stablyai/orca/actions/runs/123',
-        workflow_run_id: 123
-      }),
-      jsonResponse(200, {
-        conclusion: 'success',
-        html_url: 'https://github.test/stablyai/orca/actions/runs/123',
-        id: 123,
-        status: 'completed'
-      })
-    ])
-
-    const completedRun = await runReleaseMacBuildWorkflow(baseOptions, {
-      fetch,
-      now: () => Date.parse('2026-06-30T12:00:00Z'),
-      sleep: vi.fn()
-    })
-
-    expect(completedRun.conclusion).toBe('success')
-    expect(requests[0].method).toBe('POST')
-    expect(requests[0].path).toBe(
-      '/repos/stablyai/orca/actions/workflows/release-mac-build.yml/dispatches'
-    )
-    expect(requests[0].body).toEqual({
-      inputs: {
-        release_run_id: '777',
-        tag: 'v1.2.3-rc.4'
-      },
-      ref: 'main'
-    })
-    expect(requests[1].path).toBe('/repos/stablyai/orca/actions/runs/123')
-  })
-
-  it('finds the dispatched run by release tag and parent run id when GitHub returns no body', async () => {
-    const runTitle = expectedReleaseMacBuildRunTitle(baseOptions)
-    const { fetch, requests } = createGitHubFetch([
-      jsonResponse(204, null),
-      jsonResponse(200, {
-        workflow_runs: [
-          {
-            created_at: '2026-06-30T11:59:00Z',
-            display_title: runTitle,
-            id: 122
-          },
-          {
-            created_at: '2026-06-30T12:00:01Z',
-            display_title: runTitle,
-            html_url: 'https://github.test/stablyai/orca/actions/runs/124',
-            id: 124
-          }
-        ]
-      }),
-      jsonResponse(200, {
-        conclusion: 'success',
-        html_url: 'https://github.test/stablyai/orca/actions/runs/124',
-        id: 124,
-        status: 'completed'
-      })
-    ])
-
-    const completedRun = await runReleaseMacBuildWorkflow(baseOptions, {
-      fetch,
-      now: () => Date.parse('2026-06-30T12:00:05Z'),
-      sleep: vi.fn()
-    })
-
-    expect(completedRun.id).toBe(124)
-    expect(requests[1].path).toBe(
-      '/repos/stablyai/orca/actions/workflows/release-mac-build.yml/runs'
-    )
-    expect(requests[1].query.get('event')).toBe('workflow_dispatch')
-  })
-
-  it('fails when the isolated mac workflow does not succeed', async () => {
-    const { fetch } = createGitHubFetch([
-      jsonResponse(200, {
-        html_url: 'https://github.test/stablyai/orca/actions/runs/125',
-        workflow_run_id: 125
-      }),
-      jsonResponse(200, {
-        conclusion: 'failure',
-        html_url: 'https://github.test/stablyai/orca/actions/runs/125',
-        id: 125,
-        status: 'completed'
-      })
-    ])
-
-    await expect(
-      runReleaseMacBuildWorkflow(baseOptions, {
-        fetch,
-        now: () => Date.parse('2026-06-30T12:00:00Z'),
-        sleep: vi.fn()
-      })
-    ).rejects.toThrow(/concluded failure/)
-  })
-
-  it('does not accept a combined-mode success first observed after its polling deadline', async () => {
-    let currentTime = Date.parse('2026-06-30T12:00:00Z')
-    const { fetch, requests } = createGitHubFetch([
-      jsonResponse(200, { workflow_run_id: 123 }),
-      jsonResponse(200, { id: 123, status: 'in_progress', conclusion: null }),
-      jsonResponse(200, { id: 123, status: 'completed', conclusion: 'success' })
-    ])
-    await expect(
-      runReleaseMacBuildWorkflow(baseOptions, {
-        fetch,
-        now: () => currentTime,
-        sleep: async () => {
-          currentTime += 3 * 60 * 1000
-        }
-      })
-    ).rejects.toThrow(/Timed out after 2m/)
-    expect(requests.map((request) => request.method)).toEqual(['POST', 'GET'])
-  })
-
-  it('reads required workflow settings from the GitHub Actions environment', () => {
-    const options = readReleaseMacBuildWorkflowOptions({
-      GITHUB_REPOSITORY: 'stablyai/orca',
-      GITHUB_RUN_ID: '987',
-      GITHUB_TOKEN: 'token',
-      RELEASE_MAC_BUILD_REF: 'main',
-      RELEASE_MAC_BUILD_TAG: 'v1.2.3'
-    })
-
-    expect(options.releaseRunId).toBe('987')
-    expect(options.workflow).toBe('release-mac-build.yml')
-    expect(options.pollSeconds).toBe(30)
-    expect(options.timeoutMinutes).toBe(90)
-  })
-})
-
-const splitEnvironment = {
-  GITHUB_REPOSITORY: 'stablyai/orca',
-  GITHUB_RUN_ID: '777',
-  GITHUB_TOKEN: 'token',
-  GITHUB_OUTPUT: '/tmp/mac-build-output',
-  RELEASE_MAC_BUILD_REF: 'main',
-  RELEASE_MAC_BUILD_TAG: 'v1.2.3-rc.4',
-  RELEASE_MAC_BUILD_RUN_ID: '123',
-  RELEASE_MAC_BUILD_WORKFLOW_SHA: 'a'.repeat(40),
-  RELEASE_MAC_BUILD_RUN_ATTEMPT: '1',
-  RELEASE_MAC_BUILD_WAIT_DEADLINE_MS: String(Date.parse('2026-06-30T13:30:00Z'))
-}
-const splitRun = {
+const child = {
   id: 123,
   run_attempt: 1,
+  actor: bot,
+  triggering_actor: bot,
   head_sha: 'a'.repeat(40),
   head_branch: 'main',
   path: '.github/workflows/release-mac-build.yml',
   event: 'workflow_dispatch',
-  display_title: 'Mac release build v1.2.3-rc.4 (777)',
-  html_url: 'https://github.test/stablyai/orca/actions/runs/123',
-  updated_at: '2026-06-30T12:10:00Z',
+  display_title: 'Mac release build v2026.1216.0 (777)',
+  updated_at: '2026-12-16T05:40:00Z',
   status: 'completed',
   conclusion: 'success'
 }
+const activeChild = { ...child, status: 'in_progress', conclusion: null }
 
-const noEarlierRuns = jsonResponse(200, { workflow_runs: [] })
-
-describe('release mac build split dispatch and verification', () => {
-  it('waits for the exact dispatched run metadata to become consistent', async () => {
-    const { fetch, requests } = createGitHubFetch([
-      noEarlierRuns,
-      jsonResponse(200, { workflow_run_id: 123 }),
-      jsonResponse(200, { ...splitRun, display_title: 'Release macOS Build', run_attempt: 0 }),
-      jsonResponse(200, splitRun)
-    ])
-    const sleep = vi.fn()
-    const appendOutput = vi.fn()
-    await expect(
-      executeReleaseMacBuildMode('dispatch', splitEnvironment, { fetch, sleep, appendOutput })
-    ).resolves.toMatchObject({ id: 123 })
-    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET', 'GET'])
-    expect(requests.slice(2).map((request) => request.path)).toEqual([
-      '/repos/stablyai/orca/actions/runs/123',
-      '/repos/stablyai/orca/actions/runs/123'
-    ])
-    expect(sleep).toHaveBeenCalledWith(5_000)
-    expect(appendOutput).toHaveBeenCalledOnce()
-  })
-
-  it('rejects persistently mismatched metadata without redispatching or recording outputs', async () => {
-    const { fetch, requests } = createGitHubFetch([
-      noEarlierRuns,
-      jsonResponse(200, { workflow_run_id: 123 }),
-      ...Array.from({ length: 7 }, () =>
-        jsonResponse(200, { ...splitRun, display_title: 'Another release' })
-      )
-    ])
-    const sleep = vi.fn()
-    const appendOutput = vi.fn()
-    await expect(
-      executeReleaseMacBuildMode('dispatch', splitEnvironment, { fetch, sleep, appendOutput })
-    ).rejects.toThrow(/does not match/)
-    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1)
-    expect(sleep).toHaveBeenCalledTimes(6)
-    expect(appendOutput).not.toHaveBeenCalled()
-  })
-
-  it('retries a read-after-write 404 for the run it just dispatched', async () => {
-    const { fetch, requests } = createGitHubFetch([
-      noEarlierRuns,
-      jsonResponse(200, { workflow_run_id: 123 }),
-      jsonResponse(404, { message: 'Not Found' }),
-      jsonResponse(200, splitRun)
-    ])
-    const sleep = vi.fn()
-    const appendOutput = vi.fn()
-    await expect(
-      executeReleaseMacBuildMode('dispatch', splitEnvironment, { fetch, sleep, appendOutput })
-    ).resolves.toMatchObject({ id: 123 })
-    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1)
-    expect(sleep).toHaveBeenCalledWith(5_000)
-    expect(appendOutput).toHaveBeenCalledOnce()
-  })
-
-  it("cancels this release run's live mac builds before dispatching a fresh one", async () => {
-    const title = splitRun.display_title
-    const { fetch, requests } = createGitHubFetch([
-      jsonResponse(200, {
-        workflow_runs: [
-          { id: 100, display_title: title, status: 'in_progress' },
-          { id: 101, display_title: title, status: 'queued' },
-          { id: 102, display_title: title, status: 'completed' },
-          { id: 103, display_title: 'Mac release build v1.2.3-rc.4 (778)', status: 'in_progress' }
-        ]
-      }),
-      jsonResponse(202, {}),
-      jsonResponse(409, { message: 'Cannot cancel a workflow run that is completed.' }),
-      jsonResponse(200, { workflow_run_id: 123 }),
-      jsonResponse(200, splitRun)
-    ])
-    await executeReleaseMacBuildMode('dispatch', splitEnvironment, {
-      fetch,
-      appendOutput: vi.fn()
+function api(...responses) {
+  const requests = []
+  const fetch = vi.fn(async (url, init) => {
+    const { method, body, headers, signal } = init
+    const path = new URL(url).pathname
+    requests.push({
+      method,
+      path,
+      inputs: body == null ? undefined : JSON.parse(body).inputs,
+      headers,
+      signal
     })
-    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
-      'GET /repos/stablyai/orca/actions/workflows/release-mac-build.yml/runs',
-      'POST /repos/stablyai/orca/actions/runs/100/cancel',
-      'POST /repos/stablyai/orca/actions/runs/101/cancel',
-      'POST /repos/stablyai/orca/actions/workflows/release-mac-build.yml/dispatches',
-      'GET /repos/stablyai/orca/actions/runs/123'
-    ])
+    const next = responses.shift()
+    if (!next) {
+      throw new Error(`Unexpected request ${method} ${path}`)
+    }
+    const [status, data] = next
+    return new Response(data == null ? null : JSON.stringify(data), { status })
   })
+  return { fetch, requests }
+}
 
-  it('returns a live run identity without holding a runner while macOS builds', async () => {
-    const live = { ...splitRun, status: 'in_progress', conclusion: null }
-    const { fetch, requests } = createGitHubFetch([
+const noEarlierRuns = [200, { workflow_runs: [] }]
+const directDispatch = [200, { workflow_run_id: child.id }]
+const childPath = `${apiRoot}/runs/${child.id}`
+
+function run(remote, overrides = {}, deps = {}) {
+  return runReleaseMacBuildWorkflow(
+    { ...options, ...overrides },
+    { fetch: remote.fetch, now: () => start, pause: vi.fn(), ...deps }
+  )
+}
+
+function requestsAt(remote) {
+  return remote.requests.map(({ method, path }) => `${method} ${path}`)
+}
+
+describe('isolated macOS release build', () => {
+  it('accepts the exact first attempt after pending approval without dispatching or waiting twice', async () => {
+    const remote = api(
       noEarlierRuns,
-      jsonResponse(200, { workflow_run_id: 123, html_url: live.html_url }),
-      jsonResponse(200, live)
-    ])
-    const appendOutput = vi.fn()
-    const result = await executeReleaseMacBuildMode('dispatch', splitEnvironment, {
-      fetch,
-      appendOutput,
-      now: () => Date.parse('2026-06-30T12:00:00Z')
-    })
-    expect(result.status).toBe('in_progress')
-    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET'])
-    expect(requests[1].headers['X-GitHub-Api-Version']).toBe('2026-03-10')
-    expect(appendOutput).toHaveBeenCalledWith(
-      splitEnvironment.GITHUB_OUTPUT,
-      `run_id=123\nworkflow_sha=${splitRun.head_sha}\nrun_attempt=1\nwait_deadline_ms=${splitEnvironment.RELEASE_MAC_BUILD_WAIT_DEADLINE_MS}\n`
+      directDispatch,
+      [404, { message: 'Not Found' }],
+      [200, { ...activeChild, display_title: 'Release macOS Build', run_attempt: 0 }],
+      [200, { ...activeChild, status: 'waiting' }],
+      [200, child]
     )
+    const javascriptSourceSha = 'c'.repeat(40)
+    const pause = vi.fn()
+    await expect(run(remote, { javascriptSourceSha }, { pause })).resolves.toMatchObject({
+      id: child.id,
+      conclusion: 'success'
+    })
+    expect(requestsAt(remote)).toEqual([
+      `GET ${workflowPath}/runs`,
+      `POST ${workflowPath}/dispatches`,
+      ...Array(4).fill(`GET ${childPath}`)
+    ])
+    expect(remote.requests[1].headers['X-GitHub-Api-Version']).toBe('2026-03-10')
+    expect(remote.requests[1].inputs).toEqual({
+      tag: options.tag,
+      release_run_id: '777',
+      release_run_attempt: '1',
+      javascript_source_sha: javascriptSourceSha
+    })
+    expect(pause.mock.calls).toEqual([[5_000], [5_000], [30_000]])
+  })
+
+  it('a parent rerun replaces only its own live signing runs and dispatches a fresh first attempt', async () => {
+    const remote = api(
+      [
+        200,
+        {
+          workflow_runs: [
+            { ...activeChild, id: 110, status: 'queued' },
+            { ...activeChild, id: 111, run_attempt: 2 },
+            { ...child, id: 112 },
+            { ...activeChild, id: 113, display_title: 'Mac release build v2026.1216.0 (778)' },
+            { ...activeChild, id: 114, actor: { login: 'operator' } },
+            { ...activeChild, id: 115, head_branch: 'branch-with-the-same-title' },
+            { ...activeChild, id: 116, path: '.github/workflows/another.yml' }
+          ]
+        }
+      ],
+      [202, {}],
+      [409, { message: 'Already completed' }],
+      directDispatch,
+      [200, child]
+    )
+    await expect(run(remote, { releaseRunAttempt: '2' })).resolves.toMatchObject({ id: child.id })
+    expect(requestsAt(remote)).toEqual([
+      `GET ${workflowPath}/runs`,
+      `POST ${apiRoot}/runs/110/cancel`,
+      `POST ${apiRoot}/runs/111/cancel`,
+      `POST ${workflowPath}/dispatches`,
+      `GET ${childPath}`
+    ])
+    expect(remote.requests[3].inputs).toEqual({
+      tag: options.tag,
+      release_run_id: '777',
+      release_run_attempt: '2'
+    })
   })
 
   it.each([null, {}, { workflow_run_id: 0 }, { workflow_run_id: -1 }, { workflow_run_id: 1.5 }])(
-    'fails closed when a dispatch response cannot identify its exact child: %j',
+    'fails closed when the dispatch cannot identify its exact child: %j',
     async (response) => {
-      const { fetch, requests } = createGitHubFetch([
-        noEarlierRuns,
-        jsonResponse(response == null ? 204 : 200, response),
-        jsonResponse(200, { workflow_runs: [splitRun] })
+      const remote = api(noEarlierRuns, [response == null ? 204 : 200, response])
+      await expect(run(remote)).rejects.toThrow(/refusing ambiguous discovery/)
+      expect(requestsAt(remote)).toEqual([
+        `GET ${workflowPath}/runs`,
+        `POST ${workflowPath}/dispatches`
       ])
-      const appendOutput = vi.fn()
-      await expect(
-        executeReleaseMacBuildMode('dispatch', splitEnvironment, {
-          fetch,
-          appendOutput,
-          now: () => Date.parse('2026-06-30T12:00:00Z')
-        })
-      ).rejects.toThrow(/refusing ambiguous discovery/)
-      expect(requests.map((request) => request.method)).toEqual(['GET', 'POST'])
-      expect(appendOutput).not.toHaveBeenCalled()
     }
   )
 
-  it('verifies the recorded run without issuing another dispatch', async () => {
-    const { fetch, requests } = createGitHubFetch([jsonResponse(200, splitRun)])
-    const result = await executeReleaseMacBuildMode('wait', splitEnvironment, {
-      fetch,
-      now: () => Date.parse('2026-06-30T12:11:00Z')
-    })
-    expect(result.id).toBe(123)
-    expect(requests.map((request) => request.method)).toEqual(['GET'])
-  })
-
   it.each(['failure', 'cancelled', 'timed_out', 'action_required', null])(
-    'blocks publication for the terminal conclusion %s',
+    'fails the parent job for the terminal conclusion %s',
     async (conclusion) => {
-      const { fetch } = createGitHubFetch([jsonResponse(200, { ...splitRun, conclusion })])
-      await expect(
-        executeReleaseMacBuildMode('wait', splitEnvironment, {
-          fetch,
-          now: () => Date.parse('2026-06-30T12:11:00Z')
-        })
-      ).rejects.toThrow(/concluded/)
+      const remote = api(noEarlierRuns, directDispatch, [200, { ...child, conclusion }])
+      await expect(run(remote)).rejects.toThrow(/concluded/)
+      expect(requestsAt(remote).slice(2)).toEqual([`GET ${childPath}`])
     }
   )
 
@@ -354,125 +168,128 @@ describe('release mac build split dispatch and verification', () => {
     ['run_attempt', 2],
     ['event', 'pull_request'],
     ['path', '.github/workflows/other.yml'],
-    ['display_title', 'Mac release build v1.2.4 (777)']
-  ])('rejects a changed %s before inspecting success', async (field, value) => {
-    const { fetch } = createGitHubFetch([jsonResponse(200, { ...splitRun, [field]: value })])
-    await expect(
-      executeReleaseMacBuildMode('wait', splitEnvironment, {
-        fetch,
-        now: () => Date.parse('2026-06-30T12:11:00Z')
-      })
-    ).rejects.toThrow(/does not match/)
+    ['display_title', 'Mac release build v2026.1216.1 (777)'],
+    ['actor', { login: 'operator' }],
+    ['triggering_actor', { login: 'operator' }]
+  ])('rejects a changed %s even if the observed conclusion is success', async (field, value) => {
+    const remote = api(
+      noEarlierRuns,
+      directDispatch,
+      [200, activeChild],
+      [200, { ...child, [field]: value }],
+      [202, {}]
+    )
+    await expect(run(remote)).rejects.toThrow(/does not match the dispatched workflow/)
+    expect(requestsAt(remote).at(-1)).toBe(`POST ${childPath}/cancel`)
   })
 
-  it('accepts a run completed within its original deadline after a slow Windows build', async () => {
-    const { fetch } = createGitHubFetch([jsonResponse(200, splitRun)])
-    await expect(
-      executeReleaseMacBuildMode('wait', splitEnvironment, {
-        fetch,
-        now: () => Date.parse('2026-06-30T17:00:00Z')
-      })
-    ).resolves.toMatchObject({ conclusion: 'success' })
+  it('never accepts a child already rerun before metadata settles', async () => {
+    const remote = api(
+      noEarlierRuns,
+      directDispatch,
+      ...Array(7).fill([200, { ...child, run_attempt: 2 }]),
+      [409, { message: 'Already completed' }]
+    )
+    await expect(run(remote)).rejects.toThrow(/does not match the dispatched workflow/)
+    expect(
+      requestsAt(remote).filter((request) => request === `POST ${workflowPath}/dispatches`)
+    ).toHaveLength(1)
   })
 
-  it('rejects a successful run that exceeded its original deadline', async () => {
-    const { fetch } = createGitHubFetch([
-      jsonResponse(200, { ...splitRun, updated_at: '2026-06-30T13:31:00Z' })
-    ])
-    await expect(
-      executeReleaseMacBuildMode('wait', splitEnvironment, {
-        fetch,
-        now: () => Date.parse('2026-06-30T17:00:00Z')
-      })
-    ).rejects.toThrow(/exceeded its original deadline/)
+  it('rejects a success beyond the original deadline', async () => {
+    const remote = api(noEarlierRuns, directDispatch, [200, child])
+    await expect(run(remote, { timeoutMinutes: 150 })).rejects.toThrow(
+      /exceeded its original deadline/
+    )
   })
 
-  it('permits only the first late wait-only observation', async () => {
-    let currentTime = Date.parse('2026-06-30T13:29:59Z')
-    const { fetch, requests } = createGitHubFetch([
-      jsonResponse(200, { ...splitRun, status: 'in_progress', conclusion: null }),
-      jsonResponse(200, splitRun)
-    ])
+  it('cancels an unfinished child when the wait budget expires', async () => {
+    let now = start
+    const remote = api(
+      noEarlierRuns,
+      directDispatch,
+      [200, activeChild],
+      [200, activeChild],
+      [202, {}]
+    )
     await expect(
-      executeReleaseMacBuildMode('wait', splitEnvironment, {
-        fetch,
-        now: () => currentTime,
-        sleep: async () => {
-          currentTime += 2_000
-        }
-      })
-    ).rejects.toThrow(/Timed out/)
-    expect(requests).toHaveLength(1)
-  })
-
-  it('does not reset the polling deadline after the Windows build finishes', async () => {
-    const { fetch, requests } = createGitHubFetch([
-      jsonResponse(200, { ...splitRun, status: 'in_progress', conclusion: null })
-    ])
-    const sleep = vi.fn()
-    await expect(
-      executeReleaseMacBuildMode('wait', splitEnvironment, {
-        fetch,
-        sleep,
-        now: () => Date.parse('2026-06-30T17:00:00Z')
-      })
-    ).rejects.toThrow(/Timed out/)
-    expect(requests).toHaveLength(1)
-    expect(sleep).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['RELEASE_MAC_BUILD_RUN_ID', ''],
-    ['RELEASE_MAC_BUILD_RUN_ID', '../456'],
-    ['RELEASE_MAC_BUILD_WORKFLOW_SHA', ''],
-    ['RELEASE_MAC_BUILD_RUN_ATTEMPT', ''],
-    ['RELEASE_MAC_BUILD_WAIT_DEADLINE_MS', '']
-  ])('fails closed without valid %s', async (field, value) => {
-    const fetch = vi.fn()
-    await expect(
-      executeReleaseMacBuildMode(
-        'wait',
+      run(
+        remote,
+        { timeoutMinutes: 1, pollSeconds: 75 },
         {
-          ...splitEnvironment,
-          [field]: value
-        },
-        { fetch }
+          now: () => now,
+          pause: async (ms) => {
+            now += ms
+          }
+        }
       )
-    ).rejects.toThrow()
-    expect(fetch).not.toHaveBeenCalled()
+    ).rejects.toThrow(/Timed out after 1m/)
+    expect(now).toBe(start + 60_000)
+    expect(requestsAt(remote).at(-1)).toBe(`POST ${childPath}/cancel`)
+  })
+
+  it('sends child cancellation even after the parent runner has aborted its own requests', async () => {
+    const controller = new AbortController()
+    const remote = api(noEarlierRuns, directDispatch, [200, activeChild], [202, {}])
+    await expect(
+      run(
+        remote,
+        {},
+        {
+          signal: controller.signal,
+          pause: async () => {
+            controller.abort(new Error('Parent cancelled'))
+          }
+        }
+      )
+    ).rejects.toThrow('Parent cancelled')
+    expect(requestsAt(remote).slice(2)).toEqual([`GET ${childPath}`, `POST ${childPath}/cancel`])
+    expect(remote.requests.at(-1).signal.aborted).toBe(false)
   })
 })
 
-function createGitHubFetch(responses) {
-  const requests = []
-  const fetch = vi.fn(async (rawUrl, init) => {
-    const url = new URL(rawUrl)
-    const response = responses.shift()
-
-    if (response == null) {
-      throw new Error(`Unexpected request: ${init.method} ${rawUrl}`)
-    }
-
-    requests.push({
-      body: init.body == null ? undefined : JSON.parse(init.body),
-      method: init.method,
-      headers: init.headers,
-      path: url.pathname,
-      query: url.searchParams
+describe('macOS draft upload authorization', () => {
+  const parent = {
+    id: 777,
+    run_attempt: 2,
+    status: 'in_progress',
+    conclusion: null,
+    event: 'workflow_dispatch',
+    head_branch: 'main',
+    head_repository: { full_name: 'zpyoung/quirky' },
+    path: '.github/workflows/release-cut.yml'
+  }
+  function authorize(remote, runAttempt = '2') {
+    return assertReleaseCutParentActive({
+      ...options,
+      runId: '777',
+      runAttempt,
+      fetchImpl: remote.fetch
     })
+  }
 
-    return response
+  it('checks the live parent run before upload, including older requests that omitted the attempt', async () => {
+    const remote = api([200, parent], [200, parent])
+    await authorize(remote)
+    await authorize(remote, '')
+    expect(requestsAt(remote)).toEqual(Array(2).fill(`GET ${apiRoot}/runs/777`))
   })
 
-  return { fetch, requests }
-}
-
-function jsonResponse(status, body) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    async text() {
-      return body == null ? '' : JSON.stringify(body)
-    }
-  }
-}
+  it.each([
+    { status: 'completed', conclusion: 'cancelled' },
+    { status: 'completed', conclusion: 'failure' },
+    { status: 'completed', conclusion: 'timed_out' },
+    { status: 'completed', conclusion: 'success' },
+    { status: 'queued' },
+    { run_attempt: 3 },
+    { id: 778 },
+    { head_branch: 'not-main' },
+    { head_repository: { full_name: 'someone/quirky' } },
+    { event: 'pull_request' },
+    { path: '.github/workflows/a-different-workflow.yml' }
+  ])('refuses upload if the release parent is no longer authorized: %j', async (changed) => {
+    await expect(authorize(api([200, { ...parent, ...changed }]))).rejects.toThrow(
+      /refusing to upload release artifacts/
+    )
+  })
+})

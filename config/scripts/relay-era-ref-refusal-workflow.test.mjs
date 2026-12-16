@@ -28,6 +28,7 @@ async function runAt(run, relayEra) {
 const refusalTargets = [
   // The refusal must precede everything that tags, signs or publishes.
   ['release-cut.yml', 'cut', 'Resolve ref SHA'],
+  ['release-cut.yml', 'preview', 'Preview next version'],
   // Dispatchable on its own with any tag, so release-cut's refusal does not cover it.
   ['release-mac-build.yml', 'build-mac', 'Build app']
 ].map(([workflow, job, laterStep]) => {
