@@ -122,9 +122,12 @@ jobs:
     if: inputs.suite == 'unit-cache'
     uses: ./.github/workflows/unit-tests.yml
     with:
-      node_versions: '["24.21.0"]'
-      runner: ubuntu-24.04-arm
-      shards: &full-shards '[{"index":1,"count":5},{"index":2,"count":5},{"index":3,"count":5},{"index":4,"count":5},{"index":5,"count":5}]'
+      # Use the same runner and Node defaults as PRs. Hold the matrix fixed across all controls.
+      shards: &cache-shards >-
+        [{"index":1,"count":14},{"index":2,"count":14},{"index":3,"count":14},{"index":4,"count":14},
+        {"index":5,"count":14},{"index":6,"count":14},{"index":7,"count":14},{"index":8,"count":14},
+        {"index":9,"count":14},{"index":10,"count":14},{"index":11,"count":14},{"index":12,"count":14},
+        {"index":13,"count":14},{"index":14,"count":14}]
       artifact_prefix: baseline-unit
       phase_diagnostics: true
       run_relay_integration: false
@@ -133,9 +136,7 @@ jobs:
     needs: baseline
     uses: ./.github/workflows/unit-tests.yml
     with:
-      node_versions: '["24.21.0"]'
-      runner: ubuntu-24.04-arm
-      shards: *full-shards
+      shards: *cache-shards
       artifact_prefix: producer-unit
       module_cache: cold
       module_cache_namespace: ${{ github.run_id }}-${{ github.run_attempt }}
@@ -147,9 +148,7 @@ jobs:
     needs: producer
     uses: ./.github/workflows/unit-tests.yml
     with:
-      node_versions: '["24.21.0"]'
-      runner: ubuntu-24.04-arm
-      shards: *full-shards
+      shards: *cache-shards
       artifact_prefix: warm-unit
       module_cache: warm
       module_cache_namespace: ${{ github.run_id }}-${{ github.run_attempt }}
@@ -182,7 +181,7 @@ jobs:
     uses: ./.github/workflows/unit-tests.yml
     with:
       node_versions: '["24", "26"]'
-      shards: *full-shards
+      shards: '[{"index":1,"count":5},{"index":2,"count":5},{"index":3,"count":5},{"index":4,"count":5},{"index":5,"count":5}]'
 
   bundle:
     if: inputs.suite == 'release-javascript'

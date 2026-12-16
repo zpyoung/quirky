@@ -99,6 +99,23 @@ describe('unit module cache contents', () => {
     expect(await validateModuleCache(restoreOptions)).toEqual(manifest)
   })
 
+  it('seals Vitest’s optional backup exclusion tag and rejects any replacement bytes', async () => {
+    const options = await fixture()
+    const tag = join(options.path, 'CACHEDIR.TAG')
+    await writeFile(
+      tag,
+      `Signature: 8a477f597d28d172789f06886806bc55
+# This file is a cache directory tag created by Vitest.
+# For information about cache directory tags see https://bford.info/cachedir/
+`
+    )
+    const manifest = await sealModuleCache(options)
+    expect(manifest.entries.map(({ name }) => name)).toContain('CACHEDIR.TAG')
+    await expect(validateModuleCache(options)).resolves.toEqual(manifest)
+    await writeFile(tag, 'Signature: 8a477f597d28d172789f06886806bc55\nunexpected')
+    await expect(validateModuleCache(options)).rejects.toThrow('invalid Vitest cache directory tag')
+  })
+
   it('accepts absent optional module type, dependency lists and mocks', async () => {
     const options = await fixture()
     await writeFile(
