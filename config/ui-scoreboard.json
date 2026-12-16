@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-sidebar-navigation",
+      "sourceSha": "ceb4fd3e53a143332bc17b10e9b10d6ba1f60d75",
+      "runId": 49820594078,
+      "specs": ["tests/e2e/plugin-sidebar-navigation.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-workflow-panels",
       "sourceSha": "c103d055a8e19a87cb7cf14e271755f9f1b6464d",
       "runId": 49668036298,
