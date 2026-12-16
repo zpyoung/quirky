@@ -10,6 +10,7 @@ import type {
 } from '../../shared/agent-session-record'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
+  hasPersistedStructuredAgentSessionStore,
   JournalHostDatabase,
   journalDatabasePath
 } from '../native-chat/agent-session-journal/journal-host-database'
@@ -21,7 +22,6 @@ import {
 } from './structured-agent-session-owner-probe'
 import {
   ensureStructuredAgentSessionHost,
-  hasPersistedStructuredAgentSessionStore,
   stopStructuredAgentSessionRuntime
 } from './structured-agent-session-runtime'
 import { seedTestAgentSessionRecordStore } from './agent-session-record-store-test-harness'

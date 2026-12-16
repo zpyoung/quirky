@@ -13,9 +13,10 @@ import {
 } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-restart-resume-test-harness'
 import { AgentSessionRecoveryCapsule } from '../../../src/main/runtime/agent-session-recovery-capsule'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { forkFixture } from './release-fixture-refs'
 
 // A release whose marker parser still requires the chat's newest message id.
-const BASELINE_REF = 'v1.4.216-rc.0.zy03'
+const BASELINE_REF = forkFixture.v1_4_216_rc_0_zy03.ref
 let OldCapsule: new (directory: string) => {
   list: (now: number) => Promise<{ sessionId: string }[]>
 }

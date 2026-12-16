@@ -2,8 +2,9 @@ import { expect, test } from 'vitest'
 import { EnsureAgentSessionParams } from '../../../src/shared/rpc-contract/agent-session-params'
 import { normalizeAgentStatusPayload } from '../../../src/shared/agent-status-types'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { quirkyFixture, upstreamFixture } from './release-fixture-refs'
 
-test.each(['9ab0a18e821880d1c6f26573264c2026f6c6b641', 'v1.4.211'])(
+test.each([quirkyFixture.beforeQoderRegistration, upstreamFixture.v1_4_211.ref])(
   'release %s preserves new provider status tags but refuses unsupported resume',
   async (ref) => {
     const checkout = await materializeReleaseCheckout(ref)

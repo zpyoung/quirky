@@ -98,6 +98,7 @@ export async function publishReleaseCheckout({
   commit,
   populateStaging,
   prepareForPublication,
+  requirePrepared = false,
   hooks
 }: {
   root: string
@@ -105,10 +106,14 @@ export async function publishReleaseCheckout({
   commit: string
   populateStaging: (staging: string) => Promise<void>
   prepareForPublication?: (staging: string) => Promise<void>
+  requirePrepared?: boolean
   hooks?: MaterializeReleaseCheckoutTestHooks
 }): Promise<void> {
   if (await checkoutMatches(root, commit)) {
     return
+  }
+  if (requirePrepared) {
+    throw new Error(`Cross-version fixture ${ref} (${commit}) was not prepared at ${root}`)
   }
 
   const stagingPrefix = `.staging-${commit}-format-${CHECKOUT_FORMAT}-`

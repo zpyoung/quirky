@@ -7,6 +7,7 @@ import { DeviceRegistry, type DeviceEntry } from '../../../src/main/runtime/devi
 import { DEVICE_REGISTRY_FILENAME } from '../../../src/main/runtime/mobile-pairing-files'
 import { DEVICE_KEY_EPHEMERAL_RUNTIME_CAPABILITY } from '../../../src/shared/device-key-capability'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 
 /**
  * Session-only browser keys add an `ephemeral` flag to keyed rows. A released host (desktop
@@ -14,7 +15,7 @@ import { importReleaseCheckoutModule, materializeReleaseCheckout } from './relea
  * capability that makes a browser send `ephemeral` to it.
  */
 // The last release without session-only keys; a newer baseline would itself drop the row.
-const PRE_EPHEMERAL_REF = 'v1.4.224'
+const PRE_EPHEMERAL_REF = upstreamFixture.v1_4_224.ref
 const SUITE_TIMEOUT_MS = 180_000
 
 type RegistryLike = {

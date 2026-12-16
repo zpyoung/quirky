@@ -1,0 +1,142 @@
+name: Cache macOS release inputs
+description: Restore release archives from main, or populate misses in the unsigned cache warmer.
+
+inputs:
+  seed:
+    description: Populate and save cache misses instead of restoring them.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Set download directories
+      shell: bash
+      run: |
+        printf 'ELECTRON_CACHE=%s/Library/Caches/electron\n' "$HOME" >> "$GITHUB_ENV"
+        printf 'QUIRKY_NODE_RUNTIME_CACHE_DIR=%s/Library/Caches/quirky-node-runtime\n' "$HOME" >> "$GITHUB_ENV"
+
+    - name: Resolve trusted store location
+      id: store
+      if: >-
+        github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/main' &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+        (inputs.seed != 'true' ||
+        github.workflow_ref == 'zpyoung/quirky/.github/workflows/ci-cache-warmup.yml@refs/heads/main')
+      shell: bash
+      run: |
+        test -f pnpm-lock.yaml
+        test -f mobile/pnpm-lock.yaml
+        cache_path="$(pnpm store path --silent)"
+        test -n "$cache_path"
+        printf 'path=%s\n' "$cache_path" >> "$GITHUB_OUTPUT"
+        printf 'arch=%s\n' "$(node -p 'require("node:os").arch()')" >> "$GITHUB_OUTPUT"
+
+    # setup-node's version hash includes the exact absolute path, in addition to this key.
+    - name: Restore the desktop and mobile pnpm store
+      id: pnpm
+      if: steps.store.outputs.path != ''
+      uses: actions/cache/restore@v5
+      with:
+        path: &pnpm_store ${{ steps.store.outputs.path }}
+        key: node-cache-${{ runner.os }}-${{ steps.store.outputs.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml', 'mobile/pnpm-lock.yaml') }}
+        lookup-only: ${{ inputs.seed == 'true' }}
+
+    - name: Restore Electron and builder downloads
+      id: electron
+      if: steps.store.outputs.path != ''
+      uses: actions/cache/restore@v5
+      with:
+        path: &electron_archives |
+          ~/Library/Caches/electron
+          ~/Library/Caches/electron-builder
+        key: electron-builder-mac-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          electron-builder-mac-
+        lookup-only: ${{ inputs.seed == 'true' }}
+
+    # No prefix fallback: a pin change must not carry old Node archives forward.
+    - name: Restore the pinned Node runtime
+      id: node
+      if: steps.store.outputs.path != '' && hashFiles('src/shared/node-runtime-pin.ts') != ''
+      uses: actions/cache/restore@v5
+      with:
+        path: &node_archive ~/Library/Caches/quirky-node-runtime
+        key: quirky-node-runtime-mac-${{ hashFiles('src/shared/node-runtime-pin.ts') }}
+        lookup-only: ${{ inputs.seed == 'true' }}
+
+    - name: Restore Rust helper builds
+      id: rust
+      if: steps.store.outputs.path != '' && hashFiles('config/scripts/build-rust-helpers-macos.mjs') != ''
+      uses: actions/cache/restore@v5
+      with:
+        path: &rust_builds |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          native/quirky-sidecar/target
+          native/quirky-terminal-host/target
+        key: rust-release-mac-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
+        restore-keys: |
+          rust-release-mac-${{ runner.arch }}-
+        lookup-only: ${{ inputs.seed == 'true' }}
+
+    - name: Fetch root packages without building the app
+      if: inputs.seed == 'true' && (steps.pnpm.outputs.cache-hit != 'true' || steps.electron.outputs.cache-hit != 'true') && steps.store.outputs.path != ''
+      shell: bash
+      run: pnpm install --frozen-lockfile --ignore-scripts
+
+    - name: Fetch mobile packages without building the app
+      if: inputs.seed == 'true' && steps.pnpm.outputs.cache-hit != 'true' && steps.pnpm.outputs.cache-primary-key != ''
+      shell: bash
+      working-directory: mobile
+      run: pnpm install --frozen-lockfile --ignore-scripts
+
+    - name: Save the desktop and mobile pnpm store
+      if: inputs.seed == 'true' && steps.pnpm.outputs.cache-hit != 'true' && steps.pnpm.outputs.cache-primary-key != ''
+      uses: actions/cache/save@v5
+      with:
+        path: *pnpm_store
+        key: ${{ steps.pnpm.outputs.cache-primary-key }}
+
+    - name: Populate the Electron and builder archives without release packaging or signing
+      if: inputs.seed == 'true' && steps.electron.outputs.cache-hit != 'true' && steps.electron.outputs.cache-primary-key != ''
+      shell: bash
+      env:
+        CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      run: |
+        node config/scripts/install-electron-package-binary.mjs
+        node config/scripts/warm-macos-builder-downloads.mjs
+
+    - name: Save Electron and builder downloads
+      if: inputs.seed == 'true' && steps.electron.outputs.cache-hit != 'true' && steps.electron.outputs.cache-primary-key != ''
+      uses: actions/cache/save@v5
+      with:
+        path: *electron_archives
+        key: ${{ steps.electron.outputs.cache-primary-key }}
+
+    - name: Populate the hash-verified Node runtime
+      if: inputs.seed == 'true' && steps.node.outputs.cache-hit != 'true' && steps.node.outputs.cache-primary-key != ''
+      shell: bash
+      run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/pinned-node-downloads.mjs darwin-arm64
+
+    - name: Save the pinned Node runtime
+      if: inputs.seed == 'true' && steps.node.outputs.cache-hit != 'true' && steps.node.outputs.cache-primary-key != ''
+      uses: actions/cache/save@v5
+      with:
+        path: *node_archive
+        key: ${{ steps.node.outputs.cache-primary-key }}
+
+    - name: Build the unsigned Rust helpers
+      if: inputs.seed == 'true' && steps.rust.outputs.cache-hit != 'true' && steps.rust.outputs.cache-primary-key != ''
+      shell: bash
+      run: |
+        node config/scripts/build-rust-helpers-macos.mjs
+        test -x native/quirky-sidecar/.build/darwin-arm64/quirky-sidecar
+        test -x native/quirky-terminal-host/.build/darwin-arm64/quirky-terminal-host
+
+    - name: Save Rust helper builds
+      if: inputs.seed == 'true' && steps.rust.outputs.cache-hit != 'true' && steps.rust.outputs.cache-primary-key != ''
+      uses: actions/cache/save@v5
+      with:
+        path: *rust_builds
+        key: ${{ steps.rust.outputs.cache-primary-key }}

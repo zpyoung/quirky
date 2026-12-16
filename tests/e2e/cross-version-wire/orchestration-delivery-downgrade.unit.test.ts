@@ -5,9 +5,10 @@ import { expect, test } from 'vitest'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db'
 import { SCHEMA_VERSION } from '../../../src/main/runtime/orchestration/db/contract-constants'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { quirkyFixture } from './release-fixture-refs'
 
 // Pin the last pre-v41 implementation: this contract specifically exercises status-only readers.
-const PRE_V41 = 'aac38d698ff75ac4c8658addab48ef5a83617619'
+const PRE_V41 = quirkyFixture.statusOnlyOrchestration
 
 // Why 120 s: a cold release checkout materializes in the test body, and its 45 s extraction deadline alone exceeds the 30 s default.
 test('pre-v41 code opens, acknowledges and writes a current-schema database, then current code reopens it', async () => {

@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { readPtyTail, runtimeWithLeaf } from './quirky-runtime-pty-leaf.test-fixture'
+import { QuirkyRuntimeService } from './quirky-runtime'
+import { bindRuntimePtyLeaf, readPtyTail } from './quirky-runtime-pty-leaf.test-fixture'
 import { normalizeTerminalChunk } from './terminal-ansi-normalization'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { appendPerCharacterRedrawReference } from './terminal-tail-per-character-redraw.test-fixture'
@@ -113,7 +114,7 @@ function timed(run: () => unknown): { ms: number; result: unknown } {
   return { ms: performance.now() - started, result }
 }
 
-const entries: Entry[] = [
+const tailEntries: Entry[] = [
   { name: 'restore', run: (chunks) => timed(() => buildRestoredTerminalTailSeed(chunks.join(''))) },
   {
     name: 'append',
@@ -136,21 +137,29 @@ const entries: Entry[] = [
         }
         return tail
       })
-  },
-  {
-    name: 'onPtyData',
-    run: (chunks) => {
-      const ptyId = 'pty-wall-time'
-      const { runtime } = runtimeWithLeaf(ptyId)
-      const measured = timed(() => {
-        chunks.forEach((chunk, index) => runtime.onPtyData(ptyId, chunk, index + 1))
-        return readPtyTail(runtime, ptyId)
-      })
-      void runtime.onPtyExit(ptyId, 0)
-      return measured
-    }
   }
 ]
+
+function livePtyEntry(): Entry {
+  const runtime = new QuirkyRuntimeService()
+  let sample = 0
+  return {
+    name: 'onPtyData',
+    run: (chunks) => {
+      const ptyId = `pty-wall-time-${++sample}`
+      // A fresh workspace keeps the prior sample's pane retirement fence out of this graph.
+      bindRuntimePtyLeaf(runtime, ptyId, `${ptyId}::/wall-time`)
+      try {
+        return timed(() => {
+          chunks.forEach((chunk, index) => runtime.onPtyData(ptyId, chunk, index + 1))
+          return readPtyTail(runtime, ptyId)
+        })
+      } finally {
+        void runtime.onPtyExit(ptyId, 0)
+      }
+    }
+  }
+}
 
 function withPerCharacterRows<T>(run: () => T): T {
   const reference = vi
@@ -170,6 +179,7 @@ describe('terminal tail redraw wall time against the per-character row model', (
       const table: string[] = []
       const tablePath = process.env.QUIRKY_TAIL_WALL_TIME_TABLE
       const only = process.env.QUIRKY_TAIL_WALL_TIME_PROBE
+      const entries = [...tailEntries, livePtyEntry()]
       for (const probe of probes().filter((p) => !only || p.name.includes(only))) {
         for (const entry of entries) {
           let current = Number.POSITIVE_INFINITY

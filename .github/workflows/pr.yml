@@ -126,6 +126,9 @@ jobs:
     if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.typecheck == 'true'
     # Leave headroom for typechecking and overlapping checks.
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      actions: read
     outputs:
       run_macos: ${{ steps.darwin-scope.outputs.run_macos }}
       shards: ${{ steps.unit-plan.outputs.shards }}
@@ -224,7 +227,9 @@ jobs:
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
           bun config/scripts/fork-localization-catalog-check.mjs && bun config/scripts/generate-runtime-required-english-catalog.mjs
 
-      - wait: localization-catalogs
+      - uses: ./.github/actions/unit-weights
+        id: weights
+        if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
 
       # Planning shares setup and stays off the compiler's critical path.
       - name: Plan unit selection
@@ -236,13 +241,14 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
           QUIRKY_UNIT_SELECTION_MODE: ${{ needs.code_paths.outputs.unit_selection_mode }}
           QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          # Five shards use fewer runner minutes; the repository variable can still request ten.
-          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || '5' }}
+          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT }}
+          QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
         run: |
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
           node config/scripts/ci-unit-plan.mjs
 
       - wait: typecheck
+      - wait: localization-catalogs
 
       - name: Ratchet changed E2E types
         env:
@@ -260,7 +266,9 @@ jobs:
         if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
         with:
           name: unit-selection-attempt-${{ github.run_attempt }}
-          path: ci-shards/unit-selection.json
+          path: |
+            ci-shards/unit-selection.json
+            ci-shards/unit-weights.json
           if-no-files-found: error
           retention-days: 14
 

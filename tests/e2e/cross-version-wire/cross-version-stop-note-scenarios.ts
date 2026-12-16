@@ -17,9 +17,10 @@ import {
   unconfirmed,
   type ScenarioPort
 } from './cross-version-stop-note-test-rig'
+import { upstreamFixture } from './release-fixture-refs'
 
 export function describeReleasedStopNoteProjection(port: ScenarioPort): void {
-  describe.each(['v1.4.219', 'v1.4.220'])(
+  describe.each([upstreamFixture.v1_4_219.ref, upstreamFixture.v1_4_220.ref])(
     '%s client against the current host Stop projection',
     (ref) => {
       const rig = createReleasedStopNoteRig(port, ref)

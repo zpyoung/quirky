@@ -1,27 +1,54 @@
 name: Build standalone quirkyd
 description: Build the macOS server slot with embedded Bun and the Rust helpers.
 
+inputs:
+  release:
+    description: Restore build caches only; signed builds must not publish cache archives.
+    default: 'false'
+
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/install-node-dependencies
       with:
         native-runtime: none
+        cache-pnpm-store: ${{ inputs.release == 'true' && 'restore-only' || 'true' }}
+        cache-dependency-path: ${{ inputs.release == 'true' && format('pnpm-lock.yaml{0}mobile/pnpm-lock.yaml', fromJSON('"\n"')) || 'pnpm-lock.yaml' }}
+    # setup-bun can use an existing pinned executable without enabling its post-job cache.
+    - name: Locate the pinned Bun cache
+      id: bun-cache
+      if: &trusted_release inputs.release == 'true' && github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+      shell: bash
+      run: |
+        version="$(cat config/.bun-version)"
+        url="https://github.com/oven-sh/bun/releases/download/bun-v${version}/bun-darwin-aarch64.zip"
+        key="$(node -p 'require("node:crypto").createHash("sha1").update(process.argv[1]).digest("base64")' "$url")"
+        printf 'path=%s/.bun/bin/bun\nkey=bun-%s\n' "$HOME" "$key" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v5
+      if: steps.bun-cache.outputs.key != ''
+      with:
+        path: ${{ steps.bun-cache.outputs.path }}
+        key: ${{ steps.bun-cache.outputs.key }}
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
         bun-version-file: config/.bun-version
+        no-cache: ${{ inputs.release == 'true' }}
     - name: Install the pinned Rust toolchain
       shell: bash
       working-directory: native
       run: rustc --version
     - uses: actions/cache@v5
-      with:
+      if: inputs.release != 'true'
+      with: &rust_cache
         path: |
           ~/.cargo/registry/index
           ~/.cargo/registry/cache
           native/quirky-sidecar/target
           native/quirky-terminal-host/target
         key: rust-quirkyd-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
+    - uses: actions/cache/restore@v5
+      if: *trusted_release
+      with: *rust_cache
     - uses: ./.github/actions/build-mobile-web-bundle
     - name: Build standalone quirkyd
       shell: bash

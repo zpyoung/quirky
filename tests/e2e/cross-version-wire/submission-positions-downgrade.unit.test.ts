@@ -16,11 +16,12 @@ import {
 import { projectJournalBatch } from '../../../src/main/native-chat/agent-session-wire/agent-session-journal-batch'
 import { readAgentSessionHydrationPage } from '../../../src/main/native-chat/agent-session-wire/agent-session-history-page'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 
 // Released clients that predate the published submission position and answered turn: each must
 // fold and draw a history page and an incremental batch carrying them exactly as it draws the same
 // without them, whether the turn is named or stated as none.
-const BASELINE_REFS = ['v1.4.219', 'v1.4.220'] as const
+const BASELINE_REFS = [upstreamFixture.v1_4_219.ref, upstreamFixture.v1_4_220.ref] as const
 
 const IDENTITY: AgentSessionJournalIdentity = {
   sessionId: 'session-positions',

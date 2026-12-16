@@ -15,6 +15,7 @@ import {
   publishReleaseCheckout,
   type MaterializeReleaseCheckoutTestHooks
 } from './release-checkout-publication.ts'
+import { legacyReleaseRemoteRef, legacyReleaseSources } from './release-fixture-refs.ts'
 export type {
   CheckoutLockOptions,
   CheckoutLifecycleContext,
@@ -28,6 +29,7 @@ export const REPO_ROOT = resolve(import.meta.dirname, '..', '..', '..')
 const DEFAULT_CACHE_ROOT = join(REPO_ROOT, 'tests', 'e2e', '.cross-version-checkouts')
 
 const BASELINE_REF_ENV = 'QUIRKY_CROSS_VERSION_BASELINE_REF'
+const REQUIRE_PREPARED_ENV = 'QUIRKY_CROSS_VERSION_REQUIRE_PREPARED'
 // Tags below this are the pre-fork Quirky line, whose wire code this harness cannot pair against.
 const MIN_BASELINE_RELEASE_TAG = 'v2.0.0'
 
@@ -96,23 +98,13 @@ export function resolveBaselineReleaseRef(): string {
   return latest
 }
 
-// Pre-fork releases live in these repos, never in this one's tags: upstream's stable and rc
-// tags, and the Orca fork's own `-rc.N.zyNN` builds.
-const LEGACY_RELEASE_REMOTES = [
-  'https://github.com/stablyai/orca.git',
-  'https://github.com/zpyoung/orca.git'
-]
 const LEGACY_RELEASE_TAG = /^v1\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 
-/**
- * Fetches a pre-fork release tag into refs/remotes, outside refs/tags, so the baseline selection
- * above never sees it. Tries each legacy remote until one has the tag.
- */
 function resolveLegacyReleaseTag(ref: string): string | null {
   if (!LEGACY_RELEASE_TAG.test(ref)) {
     return null
   }
-  const local = `refs/remotes/legacy-releases/${ref}`
+  const local = legacyReleaseRemoteRef(ref)
   const resolveLocal = (): string | null => {
     try {
       return git(['rev-parse', '--verify', '--quiet', `${local}^{commit}`])
@@ -120,18 +112,16 @@ function resolveLegacyReleaseTag(ref: string): string | null {
       return null
     }
   }
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const cached = resolveLocal()
-    if (cached) {
-      return cached
-    }
-    for (const remote of LEGACY_RELEASE_REMOTES) {
-      try {
-        git(['fetch', '--no-tags', '--quiet', remote, `+refs/tags/${ref}:${local}`])
-        break
-      } catch {
-        // Wrong remote for this tag, or parallel test files racing on the same ref update.
-      }
+  const cached = resolveLocal()
+  if (cached || process.env[REQUIRE_PREPARED_ENV] === '1') {
+    return cached
+  }
+  for (const { url } of legacyReleaseSources) {
+    try {
+      git(['fetch', '--no-tags', '--quiet', url, `+refs/tags/${ref}:${local}`])
+      break
+    } catch {
+      // The tag may belong to the other legacy repository.
     }
   }
   return resolveLocal()
@@ -256,6 +246,7 @@ export async function materializeReleaseCheckout(
     root,
     ref,
     commit,
+    requirePrepared: options.cacheRoot === undefined && process.env[REQUIRE_PREPARED_ENV] === '1',
     hooks: options.testHooks,
     populateStaging: async (staging) => {
       const sharedCacheRoot =

@@ -1,0 +1,169 @@
+name: Unit timing weights
+description: Restore trusted median weights or refresh them from the current complete unit run.
+
+inputs:
+  mode:
+    description: Use restore for planning or refresh after all successful nightly jobs.
+    default: restore
+  node-version:
+    description: Exact Node version used by the unit shards.
+    default: '24.23.0'
+  arch:
+    description: Node architecture used by the Linux unit shards.
+    default: x64
+
+outputs:
+  path:
+    description: Verified weights for the planner, or empty on a cold restore.
+    value: ${{ steps.finish.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find trusted scheduled unit timing artifact
+      id: lookup
+      uses: actions/github-script@v8
+      env:
+        TIMING_MODE: ${{ inputs.mode }}
+        TIMING_NODE: ${{ inputs.node-version }}
+        TIMING_ARCH: ${{ inputs.arch }}
+      with:
+        script: |
+          const { mkdtempSync, writeFileSync } = require('node:fs')
+          const { join } = require('node:path')
+          const { pathToFileURL } = require('node:url')
+          const env = process.env
+          const workspace = env.GITHUB_WORKSPACE
+          const { findUnitTimingArtifact, readNightlyUnitTimingRun, refreshRunIdentity, unitTimingRuntime } = await import(
+            pathToFileURL(join(workspace, 'config/scripts/ci-unit-timing-history.mjs')).href
+          )
+          const mode = env.TIMING_MODE
+          if (mode !== 'restore' && mode !== 'refresh') throw new Error(`Unknown timing mode: ${mode}`)
+          const actions = github.rest.actions
+          const repositoryId = Number(env.GITHUB_REPOSITORY_ID)
+          const temp = () => mkdtempSync(join(env.RUNNER_TEMP, 'quirky-unit-weights-'))
+          let current
+          let directory
+          if (mode === 'refresh') {
+            const { data: run } = await actions.getWorkflowRun({ ...context.repo, run_id: context.runId })
+            current = refreshRunIdentity(run, repositoryId, env)
+            const runtime = unitTimingRuntime(env.TIMING_NODE, env.TIMING_ARCH)
+            const evidence = readNightlyUnitTimingRun(join(workspace, 'unit-results'), current, runtime)
+            if (!evidence) {
+              core.warning('Skipping timing refresh: this retry did not produce every unit shard in one attempt')
+              return
+            }
+            directory = temp()
+            writeFileSync(join(directory, 'current.json'), JSON.stringify({ current: evidence, runtime }))
+          }
+          const kind = mode === 'restore' ? 'weights' : 'history'
+          let prior
+          try {
+            prior = await findUnitTimingArtifact(actions, context.repo, repositoryId, kind, { current })
+          } catch (error) {
+            if (mode === 'refresh') throw error
+            core.warning(`Unit timing lookup failed; using the checked-in baseline: ${error.message}`)
+            return
+          }
+          if (prior) {
+            core.setOutput('artifact-id', prior.artifactId)
+            core.setOutput('run-id', prior.run.runId)
+            core.setOutput('prior', JSON.stringify(prior.run))
+          } else {
+            core.info(`No recent trusted ${kind} artifact`)
+          }
+          if (prior || directory) core.setOutput('directory', directory ?? temp())
+
+    - name: Download immutable timing artifact
+      id: download
+      if: steps.lookup.outputs.artifact-id != ''
+      continue-on-error: ${{ inputs.mode == 'restore' }}
+      uses: actions/download-artifact@v8
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ steps.lookup.outputs.run-id }}
+        artifact-ids: ${{ steps.lookup.outputs.artifact-id }}
+        path: ${{ steps.lookup.outputs.directory }}/prior
+        digest-mismatch: error
+
+    - name: Validate unit weights or roll the timing history
+      id: finish
+      if: steps.lookup.outputs.directory != '' && (inputs.mode == 'refresh' || steps.download.outcome == 'success')
+      uses: actions/github-script@v8
+      env:
+        TIMING_MODE: ${{ inputs.mode }}
+        TIMING_NODE: ${{ inputs.node-version }}
+        TIMING_ARCH: ${{ inputs.arch }}
+        TIMING_DIRECTORY: ${{ steps.lookup.outputs.directory }}
+        TIMING_PRIOR: ${{ steps.lookup.outputs.prior }}
+      with:
+        github-token: unused
+        script: |
+          const { mkdirSync, readFileSync, writeFileSync } = require('node:fs')
+          const { dirname, join } = require('node:path')
+          const { pathToFileURL } = require('node:url')
+          const workspace = process.env.GITHUB_WORKSPACE
+          const {
+            readUnitTimingArtifact, refreshUnitTimingHistory,
+            unitTimingArtifactFile, unitTimingArtifactName, unitTimingRuntime
+          } = await import(pathToFileURL(join(workspace, 'config/scripts/ci-unit-timing-history.mjs')).href)
+          const env = process.env
+          const now = Date.now()
+          const prior = join(env.TIMING_DIRECTORY, 'prior')
+          if (env.TIMING_MODE === 'restore') {
+            try {
+              const runtime = unitTimingRuntime(env.TIMING_NODE, env.TIMING_ARCH)
+              const anchor = JSON.parse(env.TIMING_PRIOR)
+              const restored = readUnitTimingArtifact(prior, 'weights', anchor, runtime, now)
+              if (!restored) {
+                core.info('Unit weights do not match current runtime or trusted provenance; using the checked-in baseline')
+                return
+              }
+              const path = join('ci-shards', unitTimingArtifactFile('weights'))
+              const destination = join(workspace, path)
+              mkdirSync(dirname(destination), { recursive: true })
+              writeFileSync(destination, restored.bytes, { flag: 'wx' })
+              core.setOutput('path', path)
+              core.info(`Restored weights from scheduled run ${anchor.runId}, using ${restored.data.sampleCount} samples`)
+            } catch (error) {
+              core.warning(`Ignoring invalid unit weight artifact: ${error.message}`)
+            }
+            return
+          }
+          const { current, runtime } = JSON.parse(readFileSync(join(env.TIMING_DIRECTORY, 'current.json'), 'utf8'))
+          let previous
+          if (env.TIMING_PRIOR) {
+            try {
+              previous = readUnitTimingArtifact(prior, 'history', JSON.parse(env.TIMING_PRIOR), runtime, now)
+              if (!previous) core.info('Ignoring incompatible or invalid prior unit timing history')
+            } catch (error) {
+              core.warning(`Ignoring unreadable prior unit timing history: ${error.message}`)
+            }
+          }
+          const refreshed = refreshUnitTimingHistory(current, previous?.data, runtime, now)
+          core.info(`Computed median unit weights from ${refreshed.weights.sampleCount} complete full runs`)
+          if (env.GITHUB_EVENT_NAME !== 'schedule') return
+          for (const kind of ['history', 'weights']) {
+            const path = join(env.TIMING_DIRECTORY, unitTimingArtifactFile(kind))
+            writeFileSync(path, `${JSON.stringify(refreshed[kind])}\n`)
+            core.setOutput(`${kind}-path`, path)
+            core.setOutput(`${kind}-name`, unitTimingArtifactName(kind, current.runAttempt))
+          }
+
+    - name: Publish rolling timing history
+      if: steps.finish.outputs.history-path != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.finish.outputs.history-name }}
+        path: ${{ steps.finish.outputs.history-path }}
+        retention-days: 30
+        if-no-files-found: error
+
+    - name: Publish compact unit weights
+      if: steps.finish.outputs.weights-path != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.finish.outputs.weights-name }}
+        path: ${{ steps.finish.outputs.weights-path }}
+        retention-days: 30
+        if-no-files-found: error

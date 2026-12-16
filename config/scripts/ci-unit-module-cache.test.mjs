@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
+import { FULL_SHARD_COUNT } from './ci-unit-selection.mjs'
+import { unitShardMatrix } from './ci-unit-plan-evidence.mjs'
 import {
   finishModuleCache,
   moduleCacheIdentity,
@@ -25,7 +27,7 @@ function options() {
     cacheRoot: directory,
     policyHash: 'a'.repeat(64),
     installedLockHash: 'b'.repeat(64),
-    versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.0.3' },
+    versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.1.0' },
     shard: { index: 1, count: 5 },
     platform: 'linux',
     arch: 'arm64',
@@ -91,10 +93,9 @@ describe('persistent unit module cache boundary', () => {
       JSON.stringify({ lockfileHash: identity.installedLockHash.slice(0, 8) })
     )
     const metadata = [
-      { id: '1', url: '2', file: '1', imports: '3', mappings: false },
+      { id: '1', file: '1', imports: '2', mappings: false, hasCoverageData: false },
       join(identity.root, 'source.ts'),
-      '/source.ts',
-      { urls: '4', ids: '5' },
+      { urls: '3', ids: '4' },
       [],
       {}
     ]
@@ -164,18 +165,16 @@ it('retains four workers on ARM runners only', () => {
   ).toBe('')
 })
 
-it('runs full same-source controls serially with five four-worker shards and included producer costs', () => {
+it('runs full same-source controls serially at PR capacity and includes producer costs', () => {
   const workflow = parse(readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'))
   const { baseline, producer, warm } = workflow.jobs
   expect(producer.needs).toBe('baseline')
   expect(warm.needs).toBe('producer')
   for (const job of [baseline, producer, warm]) {
     expect(job.uses).toBe('./.github/workflows/unit-tests.yml')
-    expect(job.with.node_versions).toBe('["24.21.0"]')
-    expect(job.with.runner).toBe('ubuntu-24.04-arm')
-    expect(JSON.parse(job.with.shards)).toEqual(
-      Array.from({ length: 5 }, (_, index) => ({ index: index + 1, count: 5 }))
-    )
+    expect(job.with.node_versions).toBeUndefined()
+    expect(job.with.runner).toBeUndefined()
+    expect(JSON.parse(job.with.shards)).toEqual(unitShardMatrix(FULL_SHARD_COUNT))
     expect(job.with.phase_diagnostics).toBe(true)
   }
   expect(producer.with.module_cache).toBe('cold')

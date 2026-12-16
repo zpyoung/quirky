@@ -64,7 +64,7 @@ function packageExports(manifest, metadata) {
  */
 export function createWorkspaceSourceResolver(
   root = process.cwd(),
-  { legacyOrcaSource = false } = {}
+  { legacyOrcaSource = false, includeDirectSources = false } = {}
 ) {
   const sourceConditions = legacyOrcaSource ? ['quirky-source', 'orca-source'] : ['quirky-source']
   root = realpathSync(root)
@@ -81,11 +81,19 @@ export function createWorkspaceSourceResolver(
         conditions && typeof conditions === 'object'
           ? sourceConditions.find((name) => Object.hasOwn(conditions, name))
           : undefined
-      if (!condition) {
+      // Standalone plugins consume public JS files directly, without a build or alias.
+      const direct =
+        includeDirectSources &&
+        typeof conditions === 'string' &&
+        /^\.\/[^/]+\.[cm]?js$/.test(conditions)
+      if (!condition && !direct) {
         continue
       }
       const specifier = metadata.name + (key === '.' ? '' : key.slice(1))
-      sources.set(specifier, sourceTarget(root, manifest, conditions[condition]))
+      sources.set(
+        specifier,
+        sourceTarget(root, manifest, direct ? conditions : conditions[condition])
+      )
     }
   }
   return {

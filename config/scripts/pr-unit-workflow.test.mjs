@@ -124,21 +124,30 @@ it('gives re-run shards the same plan artifact and provenance as their successfu
 it.each(['schedule', 'workflow_dispatch'])(
   'runs the full unfiltered matrix with Darwin, relay and release crossing on %s',
   (event_name) => {
-    const context = { github: { event_name }, inputs: { reference_base: '' } }
-    const { full, plan, comparison, 'cross-version-wire': compat } = nightly.jobs
+    const outputs = {
+      full_sha256: digest,
+      full_artifact_id: '711',
+      full_shards: '[{"index":1,"count":1}]',
+      source_sha: sha
+    }
+    const context = {
+      github: { event_name },
+      inputs: { reference_base: '' },
+      needs: { plan: { outputs } }
+    }
+    const { full, plan, selected, comparison, 'cross-version-wire': compat } = nightly.jobs
     const inputs = inputsFor(full, context)
-    expect(inputs.plan_mode).toBe('full')
-    expect(inputs.plan_sha256).toBe('')
-    const shards = JSON.parse(inputs.shards)
-    expect(shards).not.toHaveLength(0)
-    expect(shards).toEqual(
-      Array.from({ length: shards.length }, (_, index) => ({
-        index: index + 1,
-        count: shards.length
-      }))
-    )
+    expect(inputs).toMatchObject({
+      plan_mode: 'full',
+      plan_sha256: digest,
+      plan_artifact_id: '711',
+      plan_source_sha: sha,
+      shards: outputs.full_shards
+    })
     expect(value(full.if, context)).toBe('true')
-    expect(value(plan.if, context)).toBe('false')
+    expect(value(plan.if, context)).toBe('true')
+    expect(value(selected.if, context)).toBe('false')
+    expect(value(plan.steps.find((step) => step.id === 'plan').if, context)).toBe('false')
     expect(value(comparison.if, context)).toBe('false')
     expect(value(units.jobs['macos-only'].if, { inputs })).toBe('true')
     expect(value(units.jobs.relay_integration.if, { inputs })).toBe('true')
@@ -153,12 +162,9 @@ it.each(['schedule', 'workflow_dispatch'])(
         wireContext
       )
     ).toBe('true')
-    expect(
-      value(
-        steps.find((step) => step.run?.includes('tests/e2e/cross-version-wire/')).if,
-        wireContext
-      )
-    ).toBe('true')
+    expect(value(steps.find((step) => step.run?.includes('vitest run')).if, wireContext)).toBe(
+      'true'
+    )
     expect(
       value(
         steps.find((step) => step.run?.includes('check:runtime-launcher-protocol-ratchet')).if,
@@ -176,7 +182,8 @@ it('admits selected-versus-full comparison only on explicit reference dispatch a
     inputs: { reference_base: base },
     needs: { full: { result: 'failure' }, selected: { result: 'success' } }
   }
-  expect(value(plan.if, context)).toBe('true')
+  expect(value(planStep.if, context)).toBe('true')
+  expect(value(selected.if, context)).toBe('true')
   expect(planStep.env.QUIRKY_UNIT_SELECTION_MODE).toBe('selected')
   expect(planStep.env.QUIRKY_UNIT_SELECTION_CONTEXT).toBe('reference')
   expect(value(planStep.env.QUIRKY_UNIT_SELECTION_BASE_SHA, context)).toBe(base)
@@ -192,6 +199,7 @@ it('admits selected-versus-full comparison only on explicit reference dispatch a
     })
   ).toBe('true')
   context.github.event_name = 'schedule'
-  expect(value(plan.if, context)).toBe('false')
+  expect(value(planStep.if, context)).toBe('false')
+  expect(value(selected.if, context)).toBe('false')
   expect(value(comparison.if, context)).toBe('false')
 })

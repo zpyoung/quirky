@@ -115,8 +115,12 @@ describe('unit worker timing evidence', () => {
       { runId: 'other' },
       { runAttempt: '2' },
       { nodeVersion: '26.6.0' },
+      { vitestVersion: '5.1.0' },
+      { platform: 'darwin' },
+      { arch: 'arm64' },
       { metric: 'test-duration' },
       { selectionMode: 'selected' },
+      { selectionMode: 'unknown' },
       { status: 'failed' },
       { status: 'interrupted' },
       { unhandledErrors: 1 }

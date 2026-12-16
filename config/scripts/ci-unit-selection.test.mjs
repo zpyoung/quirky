@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildUnitDependencyGraph } from './ci-unit-dependency-graph.mjs'
-import { FULL_SHARD_COUNT, planUnitSelection, selectUnitFiles } from './ci-unit-selection.mjs'
+import { planUnitSelection, selectUnitFiles } from './ci-unit-selection.mjs'
 
 const sources = new Map(
   Object.entries({
@@ -78,6 +78,209 @@ describe('conservative unit selection', () => {
     expect(selectUnitFiles(files, [changed], graphOf(shared))).toMatchObject({ full: true, files })
   })
 
+  it('keeps cross-environment source readers, not every suite with filesystem access', () => {
+    const changed = 'src/renderer/src/lib/document-title.ts'
+    const scoped = new Map([
+      [changed, 'export const title = "Quirky"'],
+      ['src/renderer/src/lib/document-title.test.ts', "import './document-title'"],
+      [
+        'src/main/agent-hooks/title-probe.ts',
+        `import { readFileSync } from 'node:fs'
+        export const title = readFileSync('src/renderer/src/lib/document-title.ts', 'utf8')`
+      ],
+      ['src/main/agent-hooks/title-probe.test.ts', "import './title-probe'"],
+      [
+        'src/main/plugins/input-root.ts',
+        `import { join } from 'node:path'
+        export const root = join(process.cwd(), 'src', 'renderer', 'src', 'lib')`
+      ],
+      [
+        'src/main/plugins/source-file.ts',
+        `import { readFileSync } from 'node:fs'
+        import { root } from './input-root'
+        export const open = (name) => readFileSync(root + '/' + name, 'utf8')`
+      ],
+      ['src/main/plugins/source-file.test.ts', "import './source-file'"],
+      [
+        'src/main/persistence/profile.test.ts',
+        `import { readFileSync } from 'node:fs'
+        readFileSync(profileFile, 'utf8')`
+      ],
+      [
+        'src/main/ssh/host.test.ts',
+        `import { readFileSync } from 'node:fs'
+        readFileSync(hostKey, 'utf8')`
+      ],
+      [
+        'src/main/agent-hooks/unrelated.test.ts',
+        `import { readFileSync } from 'node:fs'
+        readFileSync(logPath, 'utf8')`
+      ],
+      [
+        'config/probe.ts',
+        `import { readFileSync } from 'node:fs'
+        export const read = (path) => readFileSync(path, 'utf8')`
+      ],
+      ['config/probe.test.mjs', "import './probe'"],
+      ['src/renderer/src/lib/unrelated.test.ts', 'export const unrelated = true']
+    ])
+    const tests = [...scoped.keys()].filter((file) => /\.test\./.test(file))
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+      full: false,
+      files: [
+        'src/renderer/src/lib/document-title.test.ts',
+        'src/main/agent-hooks/title-probe.test.ts',
+        'src/main/plugins/source-file.test.ts',
+        'config/probe.test.mjs'
+      ]
+    })
+  })
+
+  it('keeps CLI filesystem probes and runtime consumers without pulling in remote providers', () => {
+    const changed = 'src/cli/print-result.ts'
+    const scoped = new Map([
+      [changed, 'export const print = () => undefined'],
+      ['src/cli/print-result.test.ts', "import './print-result'"],
+      ['src/cli/fixture-reader.test.ts', "import { readdirSync } from 'node:fs'; readdirSync(dir)"],
+      ['src/main/terminal-provider.test.ts', `import '../cli/print-result'`],
+      ['src/main/ssh/key-file.test.ts', "import { readFileSync } from 'node:fs'; readFileSync(key)"]
+    ])
+    const tests = [...scoped.keys()].filter((file) => file.endsWith('.test.ts'))
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+      full: false,
+      files: tests.slice(0, 3)
+    })
+  })
+
+  it('keeps unknown module loaders across boundaries but fails closed for an ambiguous edit', () => {
+    const changed = 'src/renderer/src/lib/entry.ts'
+    const scoped = new Map([
+      [changed, 'export const value = true'],
+      ['src/renderer/src/lib/entry.test.ts', "import './entry'"],
+      ['src/main/plugins/load.ts', 'export const load = (name) => import(name)'],
+      ['src/main/plugins/load.test.ts', "import './load'"],
+      ['src/shared/unrelated.test.ts', 'export const unrelated = true']
+    ])
+    const tests = [...scoped.keys()].filter((file) => file.endsWith('.test.ts'))
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+      full: false,
+      files: tests.slice(0, 2)
+    })
+    for (const source of ['export const load = (name) => import(name)', "import './missing'"]) {
+      scoped.set(changed, source)
+      expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+        full: true,
+        files: tests
+      })
+    }
+  })
+
+  it('preserves erased consumers without granting runtime coverage to types-only imports', () => {
+    const changed = 'src/renderer/src/lib/format-options.ts'
+    const scoped = new Map([
+      [changed, 'export type Options = string'],
+      ['src/renderer/src/lib/types.test.ts', "import { type Options } from './format-options'"],
+      [
+        'src/main/bridge.test.ts',
+        "type Command = import('../renderer/src/lib/format-options').Options"
+      ],
+      ['src/shared/unrelated.test.ts', 'export const unrelated = true']
+    ])
+    const tests = [...scoped.keys()].filter((file) => file.endsWith('.test.ts'))
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({ full: true })
+    scoped.set('src/renderer/src/lib/options.test.ts', "import './format-options'")
+    tests.push('src/renderer/src/lib/options.test.ts')
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+      full: false,
+      files: tests.filter((file) => file !== 'src/shared/unrelated.test.ts')
+    })
+  })
+
+  it('does not narrow renderer inputs consumed by the separate mobile workflow', () => {
+    const changed = 'src/renderer/src/lib/title.ts'
+    const scoped = new Map([
+      [changed, 'export const title = true'],
+      ['src/renderer/src/lib/title.test.ts', "import './title'"],
+      ['mobile/src/screen.tsx', "import '../../src/renderer/src/lib/title'"],
+      ['src/shared/unrelated.test.ts', 'export const unrelated = true']
+    ])
+    const tests = [changed.replace('.ts', '.test.ts'), 'src/shared/unrelated.test.ts']
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+      full: true,
+      files: tests
+    })
+  })
+
+  it('treats setup source reads as global but not alias lookup roots', () => {
+    const changed = 'src/renderer/src/lib/title.ts'
+    const scoped = new Map([
+      [changed, 'export const title = true'],
+      ['src/renderer/src/lib/title.test.ts', "import './title'"],
+      ['src/shared/unrelated.test.ts', 'export const unrelated = true'],
+      [
+        'config/vitest.config.ts',
+        `import { resolve } from 'node:path'
+        export const aliases = [{ find: '@renderer', replacement: resolve('src/renderer/src') }]`
+      ]
+    ])
+    const tests = [changed.replace('.ts', '.test.ts'), 'src/shared/unrelated.test.ts']
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+      full: false,
+      files: tests.slice(0, 1)
+    })
+    scoped.set(
+      'config/vitest.config.ts',
+      `import { readFileSync } from 'node:fs'
+      export const source = readFileSync('src/renderer/src/lib/title.ts', 'utf8')`
+    )
+    expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
+      full: true,
+      files: tests
+    })
+  })
+
+  it('does not treat test-only discovery globs as reads of every source in a directory', () => {
+    const input = 'src/renderer/src/name.ts'
+    const spec = 'src/renderer/src/name.test.ts'
+    const inventory = new Map([
+      [input, 'export const name = "File"'],
+      [spec, "import './name'"],
+      ['src/other.test.ts', 'export const other = true'],
+      [
+        'config/vitest.config.ts',
+        "export const include = ['src/renderer/**/*.test.ts', 'config/scripts/**/*.test.mjs']"
+      ],
+      ['config/scripts/name.test.mjs', "import '../../src/renderer/src/name'"]
+    ])
+    const tests = [spec, 'config/scripts/name.test.mjs', 'src/other.test.ts']
+    expect(selectUnitFiles(tests, [input], graphOf(inventory))).toMatchObject({
+      full: false,
+      files: tests.slice(0, 2)
+    })
+  })
+
+  it('follows imports of a source reader without treating its own source as changed', () => {
+    const input = 'src/renderer/src/label.ts'
+    const spec = 'src/renderer/src/label.test.ts'
+    const reader = 'tests/fixtures/reader.ts'
+    const graph = graphOf(
+      new Map([
+        [input, 'export const label = "New"'],
+        [spec, "import './label'"],
+        [reader, `import { readFileSync } from 'node:fs'; readFileSync('${input}')`],
+        ['src/main/reader.test.ts', "import '../../tests/fixtures/reader'"],
+        ['config/vitest.config.ts', "export const excluded = 'tests/fixtures/'"],
+        ['mobile/src/placeholder.ts', "export const placeholder = 'src/renderer'"],
+        ['src/unrelated.test.ts', 'export const other = true']
+      ])
+    )
+    const tests = [spec, 'src/main/reader.test.ts', 'src/unrelated.test.ts']
+    expect(selectUnitFiles(tests, [input], graph)).toMatchObject({
+      full: false,
+      files: tests.slice(0, 2)
+    })
+  })
+
   it('does not turn a listed test’s imports into global Vitest setup dependencies', () => {
     const inventory = new Map(sources)
       .set('config/vitest.config.ts', "import './runtime-tests'")
@@ -114,6 +317,12 @@ describe('conservative unit selection', () => {
       ['src/main/providers/macos-local.ts'],
       ['src/shared/web-origin-security.ts'],
       ['src/packages/process-host/src/run-process.ts'],
+      ['src/main/native-chat/agent-session-wire/attachment-loader.ts'],
+      ['src/main/persistence/profile-state/writer.ts'],
+      ['src/main/plugins/worker-host.ts'],
+      ['src/renderer/src/runtime/remote-runtime-command.ts'],
+      ['src/renderer/src/components/terminal-pane/fish-color-scheme.ts'],
+      ['mobile/src/feature.ts'],
       Array.from({ length: 21 }, (_, index) => `src/${index}.tsx`)
     ].map((changed) => ({ changed }))
   )('keeps full coverage without reading the graph for %j', ({ changed }) => {
@@ -167,7 +376,9 @@ describe('conservative unit selection', () => {
     expect(full.executionFiles).toEqual(expandedFiles)
     expect(full.shards).toHaveLength(10)
     const selected = planUnitSelection({ ...base, mode: 'selected' })
-    expect(selected.shards).toHaveLength(FULL_SHARD_COUNT)
+    expect(selected.shards).toHaveLength(
+      Math.min(base.fullShardCount, selected.executionFiles.length)
+    )
     expect(selected.executionFiles).toEqual(
       selectUnitFiles(expandedFiles, ['src/leaf.ts'], base.graph).files
     )

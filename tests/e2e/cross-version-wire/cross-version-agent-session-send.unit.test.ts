@@ -6,6 +6,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
 import { resolveBaselineReleaseRef } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
 import { installableHost, structuredHostStub } from './structured-agent-session-host-fixture'
 import {
@@ -23,9 +24,8 @@ import {
 } from './versioned-agent-session-wire'
 
 // The first published release whose host advertises `agent-session.send-options.v1` (#27826).
-const SEND_OPTIONS_RELEASE_REF = 'v1.4.228'
+const SEND_OPTIONS_RELEASE_REF = upstreamFixture.v1_4_228.ref
 
-// Why: a cold CI run extracts the baseline checkout before the first pairing.
 const SUITE_TIMEOUT_MS = 180_000
 
 let current: AgentSessionWireBuild

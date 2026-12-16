@@ -7,6 +7,7 @@ import {
   unitConsumers
 } from './ci-unit-dependency-graph.mjs'
 import { discoverUnitFiles } from './ci-unit-files.mjs'
+import { selectUnitFiles } from './ci-unit-selection.mjs'
 
 const harness = 'src/renderer/src/runtime/web-session-tabs-sync-test-harness.ts'
 
@@ -89,7 +90,36 @@ describe('unit support import ownership', () => {
   beforeAll(() => {
     graph = collectUnitDependencyGraph()
     unitFiles = new Set(discoverUnitFiles())
-  }, 60_000)
+    // Full-checkout setup alone took 70s under contention. No assertions run in this hook.
+  }, 120_000)
+
+  it('keeps production highlighting coverage when the registration contract changes', () => {
+    const languages = 'src/renderer/src/lib/monaco-languages'
+    const changed = ['register-zig.ts', 'register-zig.test.ts', 'textmate-language-registration.ts']
+    const selection = selectUnitFiles(
+      [...unitFiles],
+      changed.map((file) => `${languages}/${file}`),
+      graph
+    )
+    expect(selection.full, selection.reason).toBe(false)
+    expect(selection.files).toEqual(
+      expect.arrayContaining([
+        `${languages}/register-zig.test.ts`,
+        `${languages}/zig-highlighting.test.ts`,
+        `${languages}/groovy-highlighting.test.ts`
+      ])
+    )
+  })
+
+  it('keeps palette consumers without pulling in unrelated terminal tests', () => {
+    const palette = 'src/renderer/src/lib/browser-palette-search'
+    const selection = selectUnitFiles([...unitFiles], [`${palette}.ts`], graph)
+    expect(selection.full, selection.reason).toBe(false)
+    expect(selection.files).toContain(`${palette}.test.ts`)
+    const terminal = 'src/main/runtime/terminal-tail-buffer.test.ts'
+    expect(unitFiles.has(terminal)).toBe(true)
+    expect(selection.files).not.toContain(terminal)
+  })
 
   it.each(unitHarnesses)('rejects any product consumer of %s', (unitHarness) => {
     expect(graph.files.has(unitHarness)).toBe(true)

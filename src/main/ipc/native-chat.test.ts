@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,6 +37,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  clearNativeChatSubscriptions()
   await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
   tempRoots = []
 })
@@ -188,16 +189,16 @@ describe('nativeChat:readSession handler', () => {
     const subscribe = listeners.get('nativeChat:subscribe')
     expect(subscribe).toBeDefined()
 
-    const sent: { channel: string; payload: unknown }[] = []
     const sender = Object.assign(new EventEmitter(), {
       id: 1,
       isDestroyed: () => false,
-      send: (channel: string, payload: unknown) => sent.push({ channel, payload })
+      send: (channel: string, payload: unknown) => sender.emit(channel, payload)
     })
 
     const previousHome = process.env.HOME
     process.env.HOME = root
     try {
+      const snapshot = once(sender, 'nativeChat:appended')
       subscribe!(
         { sender },
         {
@@ -207,10 +208,12 @@ describe('nativeChat:readSession handler', () => {
         }
       )
 
-      // The listener dispatches handleSubscribe fire-and-forget; give it a beat
-      // to resolve the path and install the watcher before we append.
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect((await snapshot)[0]).toMatchObject({
+        subscriptionId: 'sub-1',
+        frame: { type: 'snapshot', messages: [{ id: 'u-1' }] }
+      })
 
+      const appended = once(sender, 'nativeChat:appended')
       await appendFile(
         filePath,
         `${JSON.stringify({
@@ -221,23 +224,14 @@ describe('nativeChat:readSession handler', () => {
         })}\n`
       )
 
-      // The first frame is a bounded snapshot and later frames are appends.
-      // Collect ids across both and assert the new turn shows up.
-      const appendedIds = (): string[] =>
-        sent
-          .filter((s) => s.channel === 'nativeChat:appended')
-          .flatMap((s) =>
-            (s.payload as { frame: { messages: { id: string }[] } }).frame.messages.map((m) => m.id)
-          )
-      await waitFor(() => appendedIds().includes('a-1'))
-      const appendedEvent = sent.find((s) => s.channel === 'nativeChat:appended')!
-      const payload = appendedEvent.payload as { subscriptionId: string }
-      expect(payload.subscriptionId).toBe('sub-1')
-      expect(appendedIds()).toContain('a-1')
+      expect((await appended)[0]).toMatchObject({
+        subscriptionId: 'sub-1',
+        frame: { type: 'appended', messages: [{ id: 'a-1' }] }
+      })
 
-      // Destroyed window tears down the watcher without error.
       expect(sender.listenerCount('destroyed')).toBe(1)
       sender.emit('destroyed')
+      expect(sender.listenerCount('destroyed')).toBe(0)
     } finally {
       if (previousHome === undefined) {
         delete process.env.HOME

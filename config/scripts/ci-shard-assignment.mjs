@@ -47,10 +47,51 @@ export function balanceFiles(files, count, timings, overheadMs = 0) {
   return { algorithm: 'file-lpt-v1', fallbackMs, overheadMs, shards }
 }
 
-export function readTimingBaseline(suite) {
-  const bytes = readFileSync(new URL('./ci-shard-timings.json', import.meta.url), 'utf8')
+// Separate checkout scans and process races from the long-running ordinary jobs.
+const integrationFiles = new Set([
+  'config/scripts/pr-unit-support-routing.test.mjs',
+  'config/scripts/verify-packaged-daemon-entry.test.mjs',
+  'src/main/ssh/ssh-remote-commands.test.ts',
+  'src/main/ipc/native-chat.test.ts',
+  'src/main/ipc/worktree-git-status-attribution-real-git.test.ts',
+  'src/main/native-chat/agent-session-wire/structured-agent-session-queued-target.test.ts',
+  'src/main/managed-server/install/remote-node-runtime-host-download.test.ts',
+  'src/main/runtime/tui-idle-name-only-real-pty.integration.test.ts'
+])
+
+export function integrationGroup(files, count) {
+  if (count < 2) {
+    return []
+  }
+  const group = files.filter((file) => integrationFiles.has(file))
+  return files.length - group.length >= count - 1 ? group : []
+}
+
+export function balanceUnitFiles(files, count, timings, overheadMs) {
+  const integration = integrationGroup(files, count)
+  if (!integration.length) {
+    return balanceFiles(files, count, timings, overheadMs)
+  }
+  const ordinary = files.filter((file) => !integrationFiles.has(file))
+  const result = balanceFiles(ordinary, count - 1, timings, overheadMs)
+  const [independent] = balanceFiles(integration, 1, timings, overheadMs).shards
+  return {
+    ...result,
+    algorithm: 'unit-lpt-integration-v1',
+    shards: [independent, ...result.shards]
+  }
+}
+
+export function readTimingBaseline(suite, weightsPath) {
+  const bytes = readFileSync(
+    weightsPath || new URL('./ci-shard-timings.json', import.meta.url),
+    'utf8'
+  )
   const baseline = JSON.parse(bytes)
-  return { ...baseline[suite], baselineSha256: createHash('sha256').update(bytes).digest('hex') }
+  return {
+    ...(weightsPath ? baseline : baseline[suite]),
+    baselineSha256: createHash('sha256').update(bytes).digest('hex')
+  }
 }
 
 export function writeAssignment(path, assignment) {

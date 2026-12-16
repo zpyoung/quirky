@@ -23,8 +23,8 @@ const roots = []
 const filename = 'a'.repeat(40)
 const identity = {
   key: 'unit-module-v1-Linux-ARM64-runtime-config-lock',
-  format: 'vitest-fs-1.0.0-beta.8',
-  versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.0.3' },
+  format: '1.0.0-beta.9',
+  versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.1.0' },
   sourceSha: 'b'.repeat(40),
   lockfileHash: '0028fbb2'
 }
@@ -34,7 +34,7 @@ function moduleTable() {
     {
       file: '1',
       id: '1',
-      url: '2',
+      hasCoverageData: false,
       imports: '3',
       mappings: false,
       deps: '4',
@@ -99,15 +99,31 @@ describe('unit module cache contents', () => {
     expect(await validateModuleCache(restoreOptions)).toEqual(manifest)
   })
 
+  it('seals Vitest’s optional backup exclusion tag and rejects any replacement bytes', async () => {
+    const options = await fixture()
+    const tag = join(options.path, 'CACHEDIR.TAG')
+    await writeFile(
+      tag,
+      `Signature: 8a477f597d28d172789f06886806bc55
+# This file is a cache directory tag created by Vitest.
+# For information about cache directory tags see https://bford.info/cachedir/
+`
+    )
+    const manifest = await sealModuleCache(options)
+    expect(manifest.entries.map(({ name }) => name)).toContain('CACHEDIR.TAG')
+    await expect(validateModuleCache(options)).resolves.toEqual(manifest)
+    await writeFile(tag, 'Signature: 8a477f597d28d172789f06886806bc55\nunexpected')
+    await expect(validateModuleCache(options)).rejects.toThrow('invalid Vitest cache directory tag')
+  })
+
   it('accepts absent optional module type, dependency lists and mocks', async () => {
     const options = await fixture()
     await writeFile(
       join(options.path, filename),
       moduleCode([
-        { id: '1', url: '2', file: null, imports: '3', mappings: false },
+        { id: '1', file: null, imports: '2', mappings: false, hasCoverageData: false },
         '\u0000virtual-module',
-        '/@id/virtual-module',
-        { urls: '4', ids: '5' },
+        { urls: '3', ids: '4' },
         [],
         {}
       ])
@@ -241,6 +257,19 @@ describe('unit module cache contents', () => {
       'noncanonical reference',
       (table) => {
         table[0].id = '01'
+      }
+    ],
+    [
+      'coverage sidecar',
+      (table) => {
+        table[0].hasCoverageData = true
+      }
+    ],
+    [
+      'legacy trailer without coverage flag',
+      (table) => {
+        delete table[0].hasCoverageData
+        table[0].url = '2'
       }
     ],
     [

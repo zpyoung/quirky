@@ -92,9 +92,12 @@ permissions:
 
 jobs:
   test:
-    name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
+    name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}${{ matrix.shard.lane == 'integration' && 'integration ' || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
+    env:
+      QUIRKY_UNIT_CACHE_NAMESPACE: ${{ inputs.module_cache_namespace }}
+      QUIRKY_UNIT_CACHE_MODE: ${{ inputs.module_cache }}
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +129,6 @@ jobs:
         env:
           QUIRKY_UNIT_SHARD_INDEX: ${{ matrix.shard.index }}
           QUIRKY_UNIT_SHARD_COUNT: ${{ matrix.shard.count }}
-          QUIRKY_UNIT_CACHE_NAMESPACE: ${{ inputs.module_cache_namespace }}
         run: node config/scripts/ci-unit-module-cache.mjs identity
 
       - name: Restore exact unit module cache

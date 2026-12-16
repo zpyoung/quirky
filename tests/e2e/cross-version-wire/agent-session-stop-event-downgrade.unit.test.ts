@@ -22,6 +22,7 @@ import {
 } from '../../../src/main/native-chat/agent-session-journal/journal-host-database-test-support'
 import type { JournalRow } from '../../../src/main/native-chat/agent-session-journal/journal-row-schema'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { forkFixture, quirkyFixture, upstreamFixture } from './release-fixture-refs'
 import { agentJournalItemKey } from '../../../src/shared/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../src/shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../src/shared/agent-session-failure-words'
@@ -33,11 +34,11 @@ import {
 
 // A release that knows none of the Stop event, the Resume marker and the reopen mark: an unknown
 // row kind would make it delete the journal from that row on, so each rides a tombstone it reads.
-const BASELINE_REF = 'v1.4.219-rc.0.zy01'
+const BASELINE_REF = forkFixture.v1_4_219_rc_0_zy01.ref
 const JOURNAL = 'src/main/native-chat/agent-session-journal'
 // A main build that shares this one's host database and schema version, so a downgrade to it opens
 // the journal writable. No release tag has that database yet; move to the first one that does.
-const WRITABLE_BASELINE_REF = '3727100cc9dbcea6201f8a3e506676a3c4b53b18'
+const WRITABLE_BASELINE_REF = quirkyFixture.writableJournal
 
 const IDENTITY: AgentSessionJournalIdentity = {
   sessionId: 'session-downgrade',
@@ -57,7 +58,7 @@ const OLDER_IDENTITY: OlderJournalIdentity = {
   providerHandle: { kind: 'codex', threadId: 'thread-1' }
 }
 
-test.each(['v1.4.219', 'v1.4.220', WRITABLE_BASELINE_REF])(
+test.each([upstreamFixture.v1_4_219.ref, upstreamFixture.v1_4_220.ref, WRITABLE_BASELINE_REF])(
   '%s replays current raw rows with the unconfirmed failure intact',
   async (ref) => {
     const directory = mkdtempSync(join(tmpdir(), 'quirky-stop-note-raw-skew-'))

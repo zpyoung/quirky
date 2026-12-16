@@ -210,9 +210,7 @@ it('uses exact optional restores, seeds only main and retains full dependency fa
   ).toBeGreaterThan(
     warmSteps.findIndex((step) => step.uses === './.github/actions/install-node-dependencies')
   )
-  for (const event of ['push', 'pull_request']) {
-    expect(warmer.on[event].paths).toContain('.github/actions/prepare-headless-compiler/**')
-  }
+  expect(warmer.on.push.paths).toContain('.github/actions/prepare-headless-compiler/**')
   const inputs = [
     ...steps.find((step) => step.id === 'identity').env.COMPILER_POLICY_HASH.matchAll(/'([^']+)'/g)
   ].map((match) => match[1])

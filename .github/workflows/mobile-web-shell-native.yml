@@ -2,6 +2,17 @@ name: Mobile WebView adoption and page bundle
 
 on:
   workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mobile-web-shell-native.yml'
+      - 'mobile/app.json'
+      - 'mobile/app.config.*'
+      - 'mobile/package.json'
+      - 'mobile/pnpm-lock.yaml'
+      - 'mobile/modules/quirky-mobile-web-shell/android/**'
+      - 'mobile/scripts/maven-central-mirror.gradle'
 
 permissions:
   contents: read
@@ -9,6 +20,7 @@ permissions:
 jobs:
   ios:
     name: iOS WebView adoption
+    if: github.event_name == 'pull_request'
     runs-on: macos-26
     timeout-minutes: 12
     defaults:
@@ -80,21 +92,32 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec expo prebuild --platform android --no-install
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+          gradle-home-cache-includes: |
+            caches/modules-2
+      - name: Build the instrumentation APK and warm Gradle dependencies
+        working-directory: mobile/android
+        run: node ../modules/quirky-mobile-web-shell/android/assemble-debug-test-apk.mjs
       - name: Enable KVM on the Actions runner
+        if: github.event_name != 'push'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        if: github.event_name != 'push'
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           working-directory: mobile/android
-          script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest -PreactNativeArchitectures=x86_64 --no-daemon
+          script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest -PreactNativeArchitectures=x86_64 --init-script ../scripts/maven-central-mirror.gradle
 
   page-bundle:
     name: Phone page bundle on PR merge
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

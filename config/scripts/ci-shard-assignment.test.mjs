@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import RuntimeSequencer from './vitest-runtime-sequencer.mjs'
-import { balanceFiles } from './ci-shard-assignment.mjs'
+import { balanceFiles, balanceUnitFiles } from './ci-shard-assignment.mjs'
 import { discoverE2eFiles, planE2e, verifyE2eSelection } from './ci-e2e-shard-plan.mjs'
 import { parseTimingLog } from './ci-shard-timing-import.mjs'
 import TimingSequencer from './ci-unit-sequencer.mjs'
@@ -28,6 +28,19 @@ describe('timing-weighted shard selection', () => {
     expect(plan.fallbackMs).toBe(80)
     expect(plan.shards.flatMap((shard) => shard.files).sort()).toEqual([...files].sort())
     expect(Math.max(...plan.shards.map((shard) => shard.durationMs))).toBeLessThan(250)
+  })
+
+  it('keeps race-sensitive suites independently rerunnable without losing any ordinary files', () => {
+    const race = 'src/main/ipc/native-chat.test.ts'
+    const files = ['a', race, 'b', 'c']
+    const { shards } = balanceUnitFiles(files, 3, { a: 30, b: 20, c: 10, [race]: 5 })
+    expect(shards.map((part) => part.files)).toEqual([[race], ['a'], ['b', 'c']])
+    expect(balanceUnitFiles(files, 1, {}).shards[0].files).toEqual(files.toSorted())
+    expect(
+      balanceUnitFiles([race, 'src/main/ssh/ssh-remote-commands.test.ts'], 2, {}).shards.every(
+        ({ files }) => files.length === 1
+      )
+    ).toBe(true)
   })
 
   it('has a deterministic cold fallback and permits fewer files than shards', () => {
@@ -68,6 +81,7 @@ describe('timing-weighted shard selection', () => {
 
   it('keeps global sharding and isolates measurements after ordinary projects', async () => {
     vi.stubEnv('QUIRKY_BALANCE_UNIT_SHARDS', '1')
+    vi.stubEnv('QUIRKY_UNIT_SELECTION_PLAN_SHA256', '')
     const { default: config } = await import('../vitest.config')
     expect(config.test.sequence.sequencer).toBe(TimingSequencer)
     expect(config.test.maxWorkers).toBe(process.platform === 'win32' ? 4 : undefined)

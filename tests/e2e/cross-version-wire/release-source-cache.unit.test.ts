@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import { materializeReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 import {
   copySharedReleaseSource,
   populateFromSharedReleaseSource,
@@ -114,8 +115,14 @@ it('shares one published release source between separate local caches', async ()
   const root = await scratch()
   const sharedCacheRoot = join(root, 'shared')
   const [a, b] = await Promise.all([
-    materializeReleaseCheckout('v1.4.190', { cacheRoot: join(root, 'a'), sharedCacheRoot }),
-    materializeReleaseCheckout('v1.4.190', { cacheRoot: join(root, 'b'), sharedCacheRoot })
+    materializeReleaseCheckout(upstreamFixture.v1_4_190.ref, {
+      cacheRoot: join(root, 'a'),
+      sharedCacheRoot
+    }),
+    materializeReleaseCheckout(upstreamFixture.v1_4_190.ref, {
+      cacheRoot: join(root, 'b'),
+      sharedCacheRoot
+    })
   ])
   expect(a.root).not.toBe(b.root)
   expect(a.commit).toBe(b.commit)
@@ -141,7 +148,7 @@ it('extracts locally when the optional shared cache cannot be created', async ()
   await writeFile(sharedCacheRoot, 'occupied by a file')
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
-    const checkout = await materializeReleaseCheckout('v1.4.190', {
+    const checkout = await materializeReleaseCheckout(upstreamFixture.v1_4_190.ref, {
       cacheRoot: join(root, 'local'),
       sharedCacheRoot
     })

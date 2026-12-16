@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { createHostTerminalRuntimeStub } from './host-terminal-runtime-stub'
+import { quirkyFixture } from './release-fixture-refs'
 import { createTerminalWireLink } from './terminal-wire-link'
 import {
   loadTerminalWireBuild,
@@ -8,9 +9,6 @@ import {
   type TerminalWireBuild
 } from './versioned-terminal-wire'
 
-const REPORTED_CLIENT_REF = '4cb013c0a9'
-const REPORTED_HOST_REF = '4bb337741c'
-const PRE_FIX_MAIN_REF = 'fd9125ea8c'
 const MARKER = 'REPORTED_LOSSY_INITIAL_MARKER'
 const RECOVERED_LIVE_MARKER = 'RECOVERED_LIVE_AFTER_INITIAL'
 const CONTINUED_LIVE_MARKER = 'CONTINUED_LIVE_AFTER_RECOVERY'
@@ -24,9 +22,9 @@ let reportedHost: TerminalWireBuild
 beforeAll(async () => {
   ;[candidate, preFixMain, reportedClient, reportedHost] = await Promise.all([
     loadTerminalWireBuild(WORKING_TREE),
-    loadTerminalWireBuild(PRE_FIX_MAIN_REF),
-    loadTerminalWireBuild(REPORTED_CLIENT_REF),
-    loadTerminalWireBuild(REPORTED_HOST_REF)
+    loadTerminalWireBuild(quirkyFixture.beforeTerminalSnapshotFix),
+    loadTerminalWireBuild(quirkyFixture.reportedTerminalClient),
+    loadTerminalWireBuild(quirkyFixture.reportedTerminalHost)
   ])
 }, TIMEOUT_MS)
 

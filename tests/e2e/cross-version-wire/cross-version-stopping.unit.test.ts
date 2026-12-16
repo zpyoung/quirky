@@ -4,6 +4,7 @@ import {
   importWorkingTreeModuleCopy,
   materializeReleaseCheckout
 } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 
 /**
  * "Stopping…", paired across two builds.
@@ -16,7 +17,7 @@ import {
  *
  * The pre-change ref is pinned rather than derived: a newer baseline would carry the new reader.
  */
-const PRE_CHANGE_REF = 'v1.4.214'
+const PRE_CHANGE_REF = upstreamFixture.v1_4_214.ref
 const SUITE_TIMEOUT_MS = 180_000
 const STATUS_FOLD = 'src/shared/structured-agent-session-agent-status.ts'
 // Both builds load a copy in the checkout cache, out of reach of `mobile/tsconfig.json`.

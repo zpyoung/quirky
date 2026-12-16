@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { forkFixture } from './release-fixture-refs'
 
 /**
  * The session-tabs retirement-proof surface, paired across two builds.
@@ -24,7 +25,7 @@ import { importReleaseCheckoutModule, materializeReleaseCheckout } from './relea
  * before the proof-only frame existed, which is the fallback
  * docs/reference/remote-wire-compatibility.md sanctions for exactly this case.
  */
-const PRE_STACK_REF = 'v1.4.201-rc.0.zy01'
+const PRE_STACK_REF = forkFixture.v1_4_201_rc_0_zy01.ref
 
 const SUITE_TIMEOUT_MS = 180_000
 

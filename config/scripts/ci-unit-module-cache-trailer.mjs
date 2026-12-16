@@ -65,8 +65,12 @@ export function checkModuleTrailer(buffer) {
   )
   const strings = (value) =>
     Array.isArray(value) && value.every((item) => typeof resolve(item) === 'string')
-  if (typeof fields.id !== 'string' || typeof fields.url !== 'string') {
-    fail('invalid module id or url')
+  if (typeof fields.id !== 'string' || !fields.id) {
+    fail('invalid module id')
+  }
+  // Vitest beta.9 removed url and stores coverage in sidecars, which this cache never includes.
+  if (fields.hasCoverageData !== false) {
+    fail('unexpected module coverage metadata')
   }
   if (fields.file != null && typeof fields.file !== 'string') {
     fail('invalid module file')

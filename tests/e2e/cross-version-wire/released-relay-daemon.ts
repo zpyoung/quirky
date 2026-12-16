@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { build, type Plugin } from 'esbuild'
 import { JSONC_PARSER_ESM_ALIAS } from '../../../config/build-plugins/jsonc-parser-esm'
 import type { ReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs.ts'
 
 export type ReleasedRelayInstall = {
   /** The version directory: `relay.js` plus the `.version` its handshake reads. */
@@ -19,7 +20,7 @@ export type ReleasedRelayInstall = {
 }
 
 /** The last release whose desktop drove SSH terminals through a relay. */
-export const PREVIOUS_RELAY_REF = 'v1.4.224'
+export const PREVIOUS_RELAY_REF = upstreamFixture.v1_4_224.ref
 
 const DROPPED_DEPENDENCY_NAMESPACE = 'dropped-release-dependency'
 

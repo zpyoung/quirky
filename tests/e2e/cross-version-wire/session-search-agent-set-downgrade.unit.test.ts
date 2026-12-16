@@ -20,8 +20,9 @@ import {
   setSessionSearchService
 } from '../../../src/main/ai-vault-search/session-search-service-registry'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { forkFixture, quirkyFixture } from './release-fixture-refs'
 
-const LEGACY_REF = 'b49abdb1f4da6b3d62dfa9ccf3c74dc9e74d291c'
+const LEGACY_REF = quirkyFixture.beforeQoderSearch
 afterEach(() => setSessionSearchService(null))
 
 test('the actual pre-Jcode client reads current host pages while current peers retain every provider', async () => {
@@ -160,7 +161,7 @@ test.each([{ supportedAgents: [] }, { supportedAgents: ['future-agent'] }])(
   }
 )
 
-test.each(['v1.4.216-rc.0.zy01', LEGACY_REF])(
+test.each([forkFixture.v1_4_216_rc_0_zy01.ref, LEGACY_REF])(
   'a missing status method still searches through the actual %s request parser',
   async (ref) => {
     const baseline = await importReleaseCheckoutModule(

@@ -11,6 +11,11 @@ export const MODULE_CACHE_LIMITS = Object.freeze({
   entryBytes: 32 * 2 ** 20
 })
 const METADATA = '_metadata.json'
+const CACHE_TAG = 'CACHEDIR.TAG'
+const VITEST_TAG = `Signature: 8a477f597d28d172789f06886806bc55
+# This file is a cache directory tag created by Vitest.
+# For information about cache directory tags see https://bford.info/cachedir/
+`
 const MODULE_NAME = /^[a-f0-9]{40}$/
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const fail = (message) => {
@@ -76,7 +81,12 @@ export async function inventoryModuleCache({ path, lockfileHash }) {
       while (next < names.length) {
         const index = next++
         const name = names[index]
-        if (name !== METADATA && name !== MODULE_CACHE_MANIFEST && !MODULE_NAME.test(name)) {
+        if (
+          name !== METADATA &&
+          name !== CACHE_TAG &&
+          name !== MODULE_CACHE_MANIFEST &&
+          !MODULE_NAME.test(name)
+        ) {
           fail(`invalid cache entry name: ${name}`)
         }
         const buffer = await readRegularFile(join(path, name))
@@ -91,7 +101,11 @@ export async function inventoryModuleCache({ path, lockfileHash }) {
         if (name === MODULE_CACHE_MANIFEST) {
           continue
         }
-        if (name === METADATA) {
+        if (name === CACHE_TAG) {
+          if (buffer.toString('utf8') !== VITEST_TAG) {
+            fail('invalid Vitest cache directory tag')
+          }
+        } else if (name === METADATA) {
           const metadata = JSON.parse(buffer.toString('utf8'))
           if (!isRecord(metadata) || metadata.lockfileHash !== lockfileHash) {
             fail('cache lockfile hash mismatch')

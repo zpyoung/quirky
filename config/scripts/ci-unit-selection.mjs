@@ -1,7 +1,12 @@
-import { unitConsumers } from './ci-unit-dependency-graph.mjs'
+import { unitConsumers, unitSourceReaders } from './ci-unit-dependency-graph.mjs'
+import {
+  mayReadUnitEnvironment,
+  needsFullUnitEnvironment,
+  unitEnvironment
+} from './ci-unit-boundaries.mjs'
 import { UNIT_SETUP_FILES } from './ci-unit-files.mjs'
 import { UNIT_PLAN_VERSION, unitShardMatrix } from './ci-unit-plan-evidence.mjs'
-import { balanceFiles } from './ci-shard-assignment.mjs'
+import { integrationGroup, rankFilesByDuration } from './ci-shard-assignment.mjs'
 import { classifyPrJobs } from './pr-code-change-scope.mjs'
 
 const GLOBAL_UNIT_INPUTS = ['config/vitest.config.ts', ...UNIT_SETUP_FILES]
@@ -25,6 +30,10 @@ export function selectUnitFiles(files, changed, graphInput) {
   ) {
     return full('Non-source or toolchain input changed')
   }
+  const environments = new Set(changed.map(unitEnvironment))
+  if ([...environments].some(needsFullUnitEnvironment)) {
+    return full('Unverified or separately routed runtime environment changed')
+  }
   const jobs = classifyPrJobs(changed)
   if (
     jobs['cross-version-wire'] ||
@@ -42,28 +51,33 @@ export function selectUnitFiles(files, changed, graphInput) {
     return full(`Dependency graph unavailable: ${String(error)}`)
   }
   if (
-    !graph ||
+    !graph?.ambientReaders ||
+    !graph.pathReaders ||
+    !graph.unresolved ||
     files.some((file) => !graph.files.has(file)) ||
     changed.some((file) => !graph.files.has(file))
   ) {
     return full('Incomplete source or test dependency graph')
   }
+  const { reverse, typeOnlyConsumers, pathReaders, opaque, ambientReaders, referencedTests } = graph
+  const consumesRuntimeInput = (seeds) => unitConsumers(seeds, reverse, typeOnlyConsumers)
+  const usesGlobalSetup = (consumers) => GLOBAL_UNIT_INPUTS.some((input) => consumers.has(input))
+  if (changed.some((file) => opaque.has(file) || graph.unresolved.has(file))) {
+    return full('Changed input has unbounded or unresolved runtime dependencies')
+  }
   const tests = new Set(files)
   const affected = new Set()
   for (const file of changed) {
-    const consumers = unitConsumers([file], graph.reverse)
+    const consumers = unitConsumers([file], reverse)
     if (
       /\.test\.tsx?$/.test(file) &&
-      (!tests.has(file) || consumers.size > 1 || graph.referencedTests?.has(file))
+      (!tests.has(file) || consumers.size > 1 || referencedTests.has(file))
     ) {
       return full('Shared or separately routed test changed')
     }
-    const runtimeConsumers = graph.typeOnlyConsumers?.size
-      ? unitConsumers([file], graph.reverse, graph.typeOnlyConsumers)
+    const runtimeConsumers = typeOnlyConsumers.size
+      ? unitConsumers([file], reverse, typeOnlyConsumers)
       : consumers
-    if (GLOBAL_UNIT_INPUTS.some((input) => runtimeConsumers.has(input))) {
-      return full('Vitest setup or runtime input changed')
-    }
     let covered = false
     for (const consumer of runtimeConsumers) {
       if (tests.has(consumer)) {
@@ -74,22 +88,75 @@ export function selectUnitFiles(files, changed, graphInput) {
     if (!covered) {
       return full('No proven test coverage for changed inputs')
     }
+    const readers = consumesRuntimeInput(unitSourceReaders(file, pathReaders))
+    if (usesGlobalSetup(runtimeConsumers) || usesGlobalSetup(readers)) {
+      return full('Vitest setup or runtime input changed')
+    }
+    // A directory name in a mobile fixture isn't a module dependency on the desktop renderer.
+    if (
+      file.startsWith('src/renderer/') &&
+      [...consumers, ...(pathReaders.get(file) ?? [])].some((consumer) =>
+        consumer.startsWith('mobile/')
+      )
+    ) {
+      return full('Renderer input crosses the separate mobile workflow boundary')
+    }
     for (const consumer of consumers) {
       affected.add(consumer)
     }
+    for (const reader of readers) {
+      affected.add(reader)
+    }
   }
-  // Erased imports can prove changed-file reachability but cannot expose runtime loaders.
-  for (const consumer of unitConsumers(graph.opaque, graph.reverse, graph.typeOnlyConsumers)) {
+  const unbounded = unitConsumers(opaque, reverse, typeOnlyConsumers)
+  if (usesGlobalSetup(unbounded)) {
+    return full('Vitest setup has unbounded runtime dependencies')
+  }
+  for (const consumer of unbounded) {
     affected.add(consumer)
+  }
+
+  // Filesystem and subprocess capabilities alone do not make every host test a source reader.
+  const local = []
+  const external = []
+  const changedEnvironments = [...environments]
+  for (const reader of ambientReaders) {
+    const environment = unitEnvironment(reader)
+    const bucket = changedEnvironments.some((target) => mayReadUnitEnvironment(environment, target))
+      ? local
+      : external
+    bucket.push(reader)
+  }
+  for (const consumer of consumesRuntimeInput(local)) {
+    affected.add(consumer)
+  }
+  // A suite can supply opaque paths to a reader from another environment.
+  for (const consumer of consumesRuntimeInput(external)) {
+    if (tests.has(consumer) && environments.has(unitEnvironment(consumer))) {
+      affected.add(consumer)
+    }
   }
   const selected = files.filter((file) => affected.has(file))
   return selected.length < files.length
-    ? { files: selected, reason: 'Transitive imports plus indirect-input consumers', full: false }
+    ? { files: selected, reason: 'Transitive imports and scoped runtime inputs', full: false }
     : full('Affected tests cover the full suite')
 }
 
-// Full runs retain the ordinary matrix; narrower ready-PR plans can use fewer slots.
-export const FULL_SHARD_COUNT = 5
+export const FULL_SHARD_COUNT = 14
+
+// Reserve setup and preflight time in the five-minute PR budget. Timings sum worker milliseconds.
+const SELECTED_SHARD_BUDGET_MS = 200_000
+
+function selectedShardCount(files, timings, overheadMs, limit) {
+  const { weighted } = rankFilesByDuration(files, timings, overheadMs)
+  const work = weighted.reduce((sum, file) => sum + file.durationMs, 0)
+  const separate = integrationGroup(files, 2).length > 0
+  return Math.min(
+    limit,
+    files.length,
+    Math.ceil(work / SELECTED_SHARD_BUDGET_MS) + Number(separate)
+  )
+}
 
 export function planUnitSelection({
   files,
@@ -112,18 +179,12 @@ export function planUnitSelection({
   const executionFiles = actualMode === 'selected' ? candidate.files : files
   const count =
     actualMode === 'selected'
-      ? Math.max(
-          1,
-          Math.min(
-            FULL_SHARD_COUNT,
-            fullShardCount,
-            Math.ceil(
-              balanceFiles(executionFiles, 1, timings, overheadMs).shards[0].durationMs / 900_000
-            ),
-            executionFiles.length
-          )
-        )
+      ? selectedShardCount(executionFiles, timings, overheadMs, fullShardCount)
       : fullShardCount
+  const shards = unitShardMatrix(count)
+  if (integrationGroup(executionFiles, count).length) {
+    shards[0].lane = 'integration'
+  }
   return {
     version: UNIT_PLAN_VERSION,
     mode: actualMode,
@@ -132,6 +193,6 @@ export function planUnitSelection({
     files,
     candidateFiles: candidate.files,
     executionFiles,
-    shards: unitShardMatrix(count)
+    shards
   }
 }
