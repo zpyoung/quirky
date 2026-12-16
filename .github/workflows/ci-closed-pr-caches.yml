@@ -1,11 +1,14 @@
 name: Clean obsolete PR work
 
+# Both triggers use the default-branch workflow. Never check out code or download artifacts here.
 on:
+  pull_request_target:
+    types: [closed]
   schedule:
-    - cron: '3-58/5 * * * *'
+    - cron: '17 * * * *'
 
 concurrency:
-  group: clean-obsolete-pr-work
+  group: clean-obsolete-pr-work-${{ github.event.number || 'sweep' }}
   cancel-in-progress: false
 
 permissions:
@@ -21,44 +24,17 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            const targets = [
-              ['pr-checks', 'pr.yml'],
-              ['local-checks', 'local-checks.yml'],
-              ['node-server', 'node-server-tests.yml'],
-              ['ssh-hostile-hosts', 'ssh-hostile-hosts.yml'],
-              ['mobile', 'mobile.yml'],
-              ['mobile-ios-speech', 'mobile-ios-speech.yml'],
-              ['computer-e2e', 'computer-e2e.yml'],
-              ['macos-computer-helper', 'macos-computer-helper.yml'],
-              ['performance-contracts', 'performance-contracts.yml'],
-              ['pr-test-loc', 'pr-test-loc.yml'],
-              ['preflight-critical-path', 'preflight-critical-path-benchmark.yml'],
-              ['preflight-cli', 'preflight-cli-platforms.yml'],
-              ['macos-updater', 'macos-updater-tests.yml'],
-              ['macos-packaged-startup', 'macos-packaged-startup.yml'],
-              ['plugin-pilots', 'plugin-pilots.yml'],
-              ['plugin-kit', 'plugin-kit.yml'],
-              ['workflow-release', 'chat-workflow-proof.yml'],
-              ['preflight-comparison', 'preflight-benchmark.yml'],
-              ['zcode-transcript-contract', 'zcode-transcript-contract.yml'],
-              ['docs-pr', 'docs.yml'],
-              ['pnpm-verification-pilot', 'ci-pnpm-verification-pilot.yml'],
-              ['pi-provider-runtime', 'pi-provider-runtime.yml'],
-              ['coding-plan-contract', 'zcode-credential-contract.yml', '-credentials'],
-              ['release-javascript-comparison', 'release-javascript-benchmark.yml'],
-              ['ci-cache-warmup-platforms', 'ci-cache-warmup-platforms.yml'],
-              ['pi-owner-runtime', 'pi-owner-runtime.yml'],
-              ['skill-roundtrip-pull_request', 'skill-update-roundtrip.yml'],
-              ['ci-cache-warmup', 'ci-cache-warmup.yml'],
-              ['mercury-qualification', 'mercury-qualification.yml'],
-              ['mercury-runtime-release', 'mercury-runtime-release.yml'],
-              ['mercury-real-owner', 'mercury-real-owner.yml'],
-              ['mercury-real-owner-rebuild', 'mercury-real-owner-rebuild.yml'],
-              ['mobile-native-render-check', 'mobile-native-render-check.yml'],
-              ['mercury-signed-install', 'mercury-signed-install.yml'],
-              ['mercury-signed-gate-rehearsal', 'mercury-signed-gate-rehearsal.yml']
-            ]
-            // A schedule runs trusted default-branch code; never read PR code or artifacts.
+            // PR groups use <workflow basename>-<number> unless they predate that convention.
+            const workflowAliases = new Map([
+              ['pr-checks', 'pr'],
+              ['node-server', 'node-server-tests'],
+              ['preflight-cli', 'preflight-cli-platforms'],
+              ['macos-updater', 'macos-updater-tests'],
+              ['workflow-release', 'chat-workflow-proof'],
+              ['docs-pr', 'docs'],
+              ['coding-plan-contract-credentials', 'zcode-credential-contract'],
+              ['skill-roundtrip-pull_request', 'skill-update-roundtrip']
+            ])
             const repo = context.repo
             const fullName = `${repo.owner}/${repo.repo}`.toLowerCase()
             const headers = { 'X-GitHub-Api-Version': '2026-03-10' }
@@ -73,9 +49,7 @@ jobs:
             const validId = (value) => Number.isSafeInteger(value) && value > 0
             const sha = /^[a-f0-9]{40}$/
             const liveStatuses = new Set(['queued', 'requested', 'waiting', 'pending', 'in_progress'])
-            const workflowForGroup = new Map(
-              targets.map(([prefix, file, suffix = '']) => [prefix + suffix, `.github/workflows/${file}`])
-            )
+            const workflowPath = /^\.github\/workflows\/([a-z0-9_-]+)\.ya?ml$/
             const ownedPR = (pr, number) =>
               pr?.number === number && pr.base?.repo?.full_name?.toLowerCase() === fullName &&
               validId(pr.base.repo.id)
@@ -88,6 +62,8 @@ jobs:
                 throw error
               }
             }
+            const isClosed = (pr) =>
+              pr?.state === 'closed' && Number.isFinite(Date.parse(pr.closed_at))
             const sameClosure = (before, after) =>
               after?.state === 'closed' && after.closed_at === before.closed_at
             const stillCurrent = async (pr) => {
@@ -121,7 +97,7 @@ jobs:
               return uniqueSourceByPR.get(pr.number)
             }
 
-            async function reconcileGroup(group, workflow, pr) {
+            async function reconcileGroup({ group, workflow, number }, findPR) {
               let data
               try {
                 const response = await request(
@@ -148,10 +124,16 @@ jobs:
                   if (error.status === 404) continue
                   throw error
                 }
-                const created = Date.parse(run.created_at)
                 if (run.id !== member.run_id || run.event !== 'pull_request' ||
-                    run.path !== workflow || !liveStatuses.has(run.status) ||
-                    !(created >= Date.parse(pr.created_at)) ||
+                    workflowPath.exec(run.path)?.[1] !== workflow || !liveStatuses.has(run.status)) {
+                  continue
+                }
+                const pr = await findPR(number)
+                if (!(pr?.state === 'open'
+                  ? sha.test(pr.head?.sha ?? '')
+                  : isClosed(pr) && pr.merged_at === null)) return
+                const created = Date.parse(run.created_at)
+                if (!(created >= Date.parse(pr.created_at)) ||
                     !(pr.state === 'open'
                       ? sha.test(run.head_sha ?? '') && run.head_sha !== pr.head.sha &&
                         created <= Date.parse(pr.updated_at)
@@ -169,13 +151,13 @@ jobs:
 
             function* sweepOrder(entries) {
               // A budget-limited pass must not always start at the front of the API page.
-              const start = Math.floor(Date.now() / (5 * 60 * 1000))
+              const start = Math.floor(Date.now() / (60 * 60 * 1000))
               for (let index = 0; index < entries.length; index++) {
                 yield entries[(start + index) % entries.length]
               }
             }
 
-            async function reconcileActiveGroups() {
+            async function reconcileActiveGroups(closedPR) {
               const candidates = []
               let after
               for (let page = 0; page < 3; page++) {
@@ -190,51 +172,57 @@ jobs:
                   if (typeof group !== 'string') continue
                   const match = /^([a-z0-9_-]+)-([1-9][0-9]*)(-credentials)?$/.exec(group)
                   if (!match) continue
-                  const workflow = workflowForGroup.get(match[1] + (match[3] ?? ''))
-                  const number = Number(match[2])
-                  if (workflow && validId(number)) candidates.push({ group, workflow, number })
+                  const [, prefix, digits, suffix = ''] = match
+                  const number = Number(digits)
+                  if (!validId(number) || (closedPR && number !== closedPR.number)) continue
+                  const workflow = workflowAliases.get(prefix + suffix) ?? (!suffix ? prefix : null)
+                  if (workflow) candidates.push({ group, workflow, number })
                 }
                 const cursor = /[?&]after=([^&>]+)[^>]*>; rel="next"/.exec(response.headers?.link ?? '')
                 if (!cursor) break
                 after = decodeURIComponent(cursor[1])
                 if (page === 2) core.warning('PR cleanup reached the concurrency-group page limit')
               }
-              const byPR = new Map()
-              for (const { group, workflow, number } of sweepOrder(candidates)) {
+              const byPR = closedPR ? null : new Map()
+              const findPR = async (number) => {
+                if (closedPR) return closedPR
                 if (!byPR.has(number)) byPR.set(number, await getPR(number))
-                const pr = byPR.get(number)
-                if (!pr || !(pr.state === 'open'
-                  ? sha.test(pr.head?.sha ?? '')
-                  : pr.state === 'closed' && pr.merged_at === null &&
-                    Number.isFinite(Date.parse(pr.closed_at)))) continue
-                await reconcileGroup(group, workflow, pr)
+                return byPR.get(number)
+              }
+              for (const candidate of sweepOrder(candidates)) {
+                await reconcileGroup(candidate, findPR)
               }
             }
 
-            async function removeClosedCaches() {
+            async function removePRCaches(pr) {
+              const ref = `refs/pull/${pr.number}/merge`
+              // Deletion advances page one for the next sweep.
+              const { data } = await bounded(github.rest.actions.getActionsCacheList, {
+                ref, per_page: 100
+              })
+              if (!Array.isArray(data.actions_caches) ||
+                  data.actions_caches.some((cache) => cache.ref !== ref || !validId(cache.id))) {
+                throw new Error('Unexpected PR cache response')
+              }
+              for (const cache of data.actions_caches) {
+                if (!sameClosure(pr, await getPR(pr.number))) return
+                try {
+                  await bounded(github.rest.actions.deleteActionsCacheById, { cache_id: cache.id })
+                } catch (error) {
+                  if (error.status !== 404) throw error
+                }
+              }
+            }
+
+            async function removeRecentlyClosedCaches() {
               const cutoff = Date.now() - 12 * 60 * 60 * 1000
               const { data: closed } = await bounded(github.rest.pulls.list, {
                 state: 'closed', sort: 'updated', direction: 'desc', per_page: 20
               })
               for (const pr of sweepOrder(closed)) {
-                if (!validId(pr.number) || !ownedPR(pr, pr.number) ||
-                    pr.state !== 'closed' || !(Date.parse(pr.closed_at) >= cutoff)) continue
-                const ref = `refs/pull/${pr.number}/merge`
-                // Deletion makes page one advance, so another sweep can finish an overfull ref.
-                const { data } = await bounded(github.rest.actions.getActionsCacheList, {
-                  ref, per_page: 100
-                })
-                if (!Array.isArray(data.actions_caches) ||
-                    data.actions_caches.some((cache) => cache.ref !== ref || !validId(cache.id))) {
-                  throw new Error('Unexpected PR cache response')
-                }
-                for (const cache of data.actions_caches) {
-                  if (!sameClosure(pr, await getPR(pr.number))) break
-                  try {
-                    await bounded(github.rest.actions.deleteActionsCacheById, { cache_id: cache.id })
-                  } catch (error) {
-                    if (error.status !== 404) throw error
-                  }
+                if (validId(pr.number) && ownedPR(pr, pr.number) &&
+                    pr.state === 'closed' && Date.parse(pr.closed_at) >= cutoff) {
+                  await removePRCaches(pr)
                 }
               }
             }
@@ -247,5 +235,19 @@ jobs:
                 core.warning(`PR cleanup reached its ${name} API budget; remaining entries were left untouched`)
               }
             }
-            await sweep(reconcileActiveGroups, 45, 'active-run')
-            await sweep(removeClosedCaches, 20, 'closed-cache')
+
+            if (context.eventName === 'pull_request_target') {
+              const { action, number, pull_request: eventPR } = context.payload
+              if (action !== 'closed' || !validId(number)) return
+              let closure
+              await sweep(async () => {
+                const pr = await getPR(number)
+                if (!isClosed(pr) || pr.closed_at !== eventPR?.closed_at) return
+                closure = pr
+                if (pr.merged_at === null) await reconcileActiveGroups(pr)
+              }, 45, 'active-run')
+              if (closure) await sweep(() => removePRCaches(closure), 20, 'closed-cache')
+            } else if (context.eventName === 'schedule') {
+              await sweep(reconcileActiveGroups, 45, 'active-run')
+              await sweep(removeRecentlyClosedCaches, 20, 'closed-cache')
+            }

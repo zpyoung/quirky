@@ -6,18 +6,17 @@ import { parse } from 'yaml'
 const directory = '.github/workflows'
 const number = 123
 const sha = 'a'.repeat(40)
-const githubContext = {
-  event_name: 'pull_request',
-  event: { pull_request: { number, head: { sha } } },
-  ref: `refs/pull/${number}/merge`,
-  sha: 'b'.repeat(40),
-  run_id: 456
-}
 
-function evaluate(expression) {
+function evaluate(expression, pullNumber = number) {
   return expression.replace(/\$\{\{(.*?)\}\}/g, (_, source) =>
     runInNewContext(source, {
-      github: githubContext,
+      github: {
+        event_name: 'pull_request',
+        event: { pull_request: { number: pullNumber, head: { sha } } },
+        ref: `refs/pull/${pullNumber}/merge`,
+        sha: 'b'.repeat(40),
+        run_id: 456
+      },
       inputs: {},
       format: (template, value) => template.replace('{0}', value)
     })
@@ -26,16 +25,23 @@ function evaluate(expression) {
 
 it('cleanup looks up the actual unique concurrency key of every automatic PR workflow', async () => {
   const expected = new Map()
+  const allKeys = new Set()
   for (const file of readdirSync(directory).filter((name) => /\.ya?ml$/.test(name))) {
     const workflow = parse(readFileSync(`${directory}/${file}`, 'utf8'))
     if (!Object.hasOwn(workflow.on ?? {}, 'pull_request')) {
       continue
     }
     expect(workflow.concurrency, file).toBeDefined()
-    const key = evaluate(workflow.concurrency.group)
-    expect(expected.has(key), `${file}: duplicate PR concurrency key ${key}`).toBe(false)
-    expect(String(evaluate(String(workflow.concurrency['cancel-in-progress']))), file).toBe('true')
-    expected.set(key, `.github/workflows/${file}`)
+    for (const pullNumber of [number, number + 1]) {
+      const key = evaluate(workflow.concurrency.group, pullNumber)
+      expect(allKeys.has(key), `${file}: duplicate PR concurrency key ${key}`).toBe(false)
+      allKeys.add(key)
+      expect(
+        String(evaluate(String(workflow.concurrency['cancel-in-progress']), pullNumber)),
+        file
+      ).toBe('true')
+      if (pullNumber === number) expected.set(key, `.github/workflows/${file}`)
+    }
   }
   const cleanup = parse(readFileSync(`${directory}/ci-closed-pr-caches.yml`, 'utf8'))
   for (const [key, path] of expected) {
@@ -47,7 +53,7 @@ it('cleanup looks up the actual unique concurrency key of every automatic PR wor
     const cancel = vi.fn()
     const base = { repo: { id: 1, full_name: 'owner/repo' } }
     await runInNewContext(`(async () => { ${cleanup.jobs.clean.steps[0].with.script} })()`, {
-      context: { repo: { owner: 'owner', repo: 'repo' } },
+      context: { eventName: 'schedule', repo: { owner: 'owner', repo: 'repo' } },
       github: {
         request,
         rest: {

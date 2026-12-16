@@ -58,7 +58,7 @@ function execute(options = {}) {
   const listPRs = vi.fn(async ({ head }) => ({
     data: head ? (options.sourcePRs ?? [open]) : (options.closedPRs ?? [])
   }))
-  const getRun = vi.fn(async () => ({ data: { ...run, ...options.run } }))
+  const getRun = vi.fn(async ({ run_id }) => ({ data: { ...run, id: run_id, ...options.run } }))
   const cancel = vi.fn(async () => {
     if (options.cancelError) {
       throw options.cancelError
@@ -72,7 +72,11 @@ function execute(options = {}) {
   })
   const warning = vi.fn()
   const result = runInNewContext(`(async () => { ${script} })()`, {
-    context: { repo },
+    context: {
+      eventName: options.eventName ?? 'schedule',
+      payload: options.payload ?? { action: 'closed', number: closed.number, pull_request: closed },
+      repo
+    },
     github: {
       request: (route, args) => {
         if (options.requestError) {
@@ -111,10 +115,75 @@ function execute(options = {}) {
   }
 }
 
-it('runs privileged cleanup on the trusted schedule without a checkout or PR artifacts', () => {
-  expect(Object.keys(workflow.on)).toEqual(['schedule'])
+it('runs privileged cleanup only on trusted close events and the backstop schedule', () => {
+  expect(workflow.on).toEqual({
+    pull_request_target: { types: ['closed'] },
+    schedule: [expect.objectContaining({ cron: expect.any(String) })]
+  })
   expect(workflow.permissions).toEqual({ actions: 'write', 'pull-requests': 'read' })
   expect(workflow.jobs.clean.steps.map((step) => step.uses)).toEqual(['actions/github-script@v8'])
+})
+
+it.each([false, true])(
+  'cleans only the closing PR (merged %s) without waiting for a sweep',
+  async (merged) => {
+    const { result, request, cancel, listGroups, listPRs, listCaches, deleteCache } = execute({
+      eventName: 'pull_request_target',
+      current: { ...closed, merged_at: merged ? closed.closed_at : null },
+      groups: [group, 'pr-checks-124'],
+      caches: [{ id: 7, ref }]
+    })
+    await result
+    expect(listPRs).not.toHaveBeenCalled()
+    if (merged) {
+      expect(listGroups).not.toHaveBeenCalled()
+      expect(cancel).not.toHaveBeenCalled()
+    } else {
+      expect(request.mock.calls.map(([, args]) => args.concurrency_group_name)).toEqual([group])
+      expect(cancel).toHaveBeenCalledExactlyOnceWith({ ...repo, run_id: 42 })
+    }
+    expect(listCaches).toHaveBeenCalledExactlyOnceWith({ ...repo, per_page: 100, ref })
+    expect(deleteCache).toHaveBeenCalledExactlyOnceWith({ ...repo, cache_id: 7 })
+  }
+)
+
+it.each(['123', -1, Number.MAX_SAFE_INTEGER + 1])(
+  'rejects unsafe close event IDs before any mutation or lookup: %s',
+  async (number) => {
+    const { result, getPR, listGroups, listCaches } = execute({
+      eventName: 'pull_request_target',
+      payload: { action: 'closed', number, pull_request: closed }
+    })
+    await result
+    expect(getPR).not.toHaveBeenCalled()
+    expect(listGroups).not.toHaveBeenCalled()
+    expect(listCaches).not.toHaveBeenCalled()
+  }
+)
+
+it.each([open, { ...closed, closed_at: '2026-12-11T00:26:00Z' }])(
+  'ignores a close event that no longer matches the current closure: %j',
+  async (current) => {
+    const { result, listGroups, listCaches } = execute({
+      eventName: 'pull_request_target',
+      current
+    })
+    await result
+    expect(listGroups).not.toHaveBeenCalled()
+    expect(listCaches).not.toHaveBeenCalled()
+  }
+)
+
+it('revalidates the close event before cancelling or deleting after a reopen', async () => {
+  const { result, cancel, deleteCache } = execute({
+    eventName: 'pull_request_target',
+    current: closed,
+    nextCurrent: open,
+    caches: [{ id: 7, ref }]
+  })
+  await result
+  expect(cancel).not.toHaveBeenCalled()
+  expect(deleteCache).not.toHaveBeenCalled()
 })
 
 it('uses the PR concurrency-group API and cancels the matched run', async () => {
@@ -149,7 +218,7 @@ it('lets a later group go first on the next scheduled pass', async () => {
   const groups = [group, 'node-server-123']
   const first = execute({ groups })
   await first.result
-  const next = execute({ groups, now: now + 5 * 60 * 1000 })
+  const next = execute({ groups, now: now + 60 * 60 * 1000 })
   await next.result
   expect(first.request.mock.calls[0][1].concurrency_group_name).not.toBe(
     next.request.mock.calls[0][1].concurrency_group_name
@@ -288,16 +357,20 @@ it('tolerates an eviction race without swallowing cache permission failures', as
   })
 })
 
-it('keeps separate API budgets for active runs and closed caches', async () => {
-  const { result, cancel, listCaches, deleteCache, warning } = execute({
-    members: Array.from({ length: 100 }, () => ({ run_id: 42 })),
-    closedPRs: [closed],
-    current: closed,
-    caches: [{ id: 7, ref }]
-  })
-  await result
-  expect(cancel.mock.calls.length).toBeLessThan(20)
-  expect(warning).toHaveBeenCalledWith(expect.stringContaining('active-run API budget'))
-  expect(listCaches).toHaveBeenCalledOnce()
-  expect(deleteCache).toHaveBeenCalledOnce()
-})
+it.each(['schedule', 'pull_request_target'])(
+  'keeps separate API budgets on %s',
+  async (eventName) => {
+    const { result, cancel, listCaches, deleteCache, warning } = execute({
+      eventName,
+      members: Array.from({ length: 100 }, (_, index) => ({ run_id: 42 + index })),
+      closedPRs: [closed],
+      current: closed,
+      caches: [{ id: 7, ref }]
+    })
+    await result
+    expect(cancel.mock.calls.length).toBeLessThan(20)
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining('active-run API budget'))
+    expect(listCaches).toHaveBeenCalledOnce()
+    expect(deleteCache).toHaveBeenCalledOnce()
+  }
+)
