@@ -28,7 +28,7 @@ it('cleanup looks up the actual unique concurrency key of every automatic PR wor
   const allKeys = new Set()
   for (const file of readdirSync(directory).filter((name) => /\.ya?ml$/.test(name))) {
     const workflow = parse(readFileSync(`${directory}/${file}`, 'utf8'))
-    if (!Object.hasOwn(workflow.on ?? {}, 'pull_request')) {
+    if (!Object.hasOwn(workflow.on ?? {}, 'pull_request') || file === 'ci-closed-pr-caches.yml') {
       continue
     }
     expect(workflow.concurrency, file).toBeDefined()

@@ -5,8 +5,10 @@ import { compileAggregateExpression } from './pr-aggregate-gate-context.mjs'
 
 const workflows = readdirSync('.github/workflows').flatMap((file) => {
   const workflow = parse(readFileSync(`.github/workflows/${file}`, 'utf8'))
-  // The LoC reporter updates PR metadata rather than running CI.
-  return Object.hasOwn(workflow.on ?? {}, 'pull_request') && file !== 'pr-test-loc.yml'
+  // Metadata reporting and close-only cleanup are not checks of an open PR.
+  return Object.hasOwn(workflow.on ?? {}, 'pull_request') &&
+    file !== 'pr-test-loc.yml' &&
+    file !== 'ci-closed-pr-caches.yml'
     ? [{ file, workflow }]
     : []
 })

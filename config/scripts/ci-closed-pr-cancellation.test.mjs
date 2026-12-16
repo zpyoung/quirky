@@ -115,11 +115,24 @@ function execute(options = {}) {
   }
 }
 
-it('runs privileged cleanup only on trusted close events and the backstop schedule', () => {
+it('runs metadata-only cleanup on same-repository closes and the backstop schedule', () => {
   expect(workflow.on).toEqual({
-    pull_request_target: { types: ['closed'] },
+    pull_request: { types: ['closed'] },
     schedule: [expect.objectContaining({ cron: expect.any(String) })]
   })
+  const admitted = (source, actor = 'author') =>
+    runInNewContext(workflow.jobs.clean.if, {
+      github: {
+        actor,
+        repository: baseRepo.full_name,
+        event_name: source ? 'pull_request' : 'schedule',
+        event: source ? { pull_request: { head: { repo: source } } } : {}
+      }
+    })
+  expect(admitted(baseRepo)).toBe(true)
+  expect(admitted(fork)).toBe(false)
+  expect(admitted(baseRepo, 'dependabot[bot]')).toBe(false)
+  expect(admitted()).toBe(true)
   expect(workflow.permissions).toEqual({ actions: 'write', 'pull-requests': 'read' })
   expect(workflow.jobs.clean.steps.map((step) => step.uses)).toEqual(['actions/github-script@v8'])
 })
@@ -128,7 +141,7 @@ it.each([false, true])(
   'cleans only the closing PR (merged %s) without waiting for a sweep',
   async (merged) => {
     const { result, request, cancel, listGroups, listPRs, listCaches, deleteCache } = execute({
-      eventName: 'pull_request_target',
+      eventName: 'pull_request',
       current: { ...closed, merged_at: merged ? closed.closed_at : null },
       groups: [group, 'pr-checks-124'],
       caches: [{ id: 7, ref }]
@@ -151,7 +164,7 @@ it.each(['123', -1, Number.MAX_SAFE_INTEGER + 1])(
   'rejects unsafe close event IDs before any mutation or lookup: %s',
   async (number) => {
     const { result, getPR, listGroups, listCaches } = execute({
-      eventName: 'pull_request_target',
+      eventName: 'pull_request',
       payload: { action: 'closed', number, pull_request: closed }
     })
     await result
@@ -165,7 +178,7 @@ it.each([open, { ...closed, closed_at: '2026-12-11T00:26:00Z' }])(
   'ignores a close event that no longer matches the current closure: %j',
   async (current) => {
     const { result, listGroups, listCaches } = execute({
-      eventName: 'pull_request_target',
+      eventName: 'pull_request',
       current
     })
     await result
@@ -176,7 +189,7 @@ it.each([open, { ...closed, closed_at: '2026-12-11T00:26:00Z' }])(
 
 it('revalidates the close event before cancelling or deleting after a reopen', async () => {
   const { result, cancel, deleteCache } = execute({
-    eventName: 'pull_request_target',
+    eventName: 'pull_request',
     current: closed,
     nextCurrent: open,
     caches: [{ id: 7, ref }]
@@ -357,20 +370,17 @@ it('tolerates an eviction race without swallowing cache permission failures', as
   })
 })
 
-it.each(['schedule', 'pull_request_target'])(
-  'keeps separate API budgets on %s',
-  async (eventName) => {
-    const { result, cancel, listCaches, deleteCache, warning } = execute({
-      eventName,
-      members: Array.from({ length: 100 }, (_, index) => ({ run_id: 42 + index })),
-      closedPRs: [closed],
-      current: closed,
-      caches: [{ id: 7, ref }]
-    })
-    await result
-    expect(cancel.mock.calls.length).toBeLessThan(20)
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining('active-run API budget'))
-    expect(listCaches).toHaveBeenCalledOnce()
-    expect(deleteCache).toHaveBeenCalledOnce()
-  }
-)
+it.each(['schedule', 'pull_request'])('keeps separate API budgets on %s', async (eventName) => {
+  const { result, cancel, listCaches, deleteCache, warning } = execute({
+    eventName,
+    members: Array.from({ length: 100 }, (_, index) => ({ run_id: 42 + index })),
+    closedPRs: [closed],
+    current: closed,
+    caches: [{ id: 7, ref }]
+  })
+  await result
+  expect(cancel.mock.calls.length).toBeLessThan(20)
+  expect(warning).toHaveBeenCalledWith(expect.stringContaining('active-run API budget'))
+  expect(listCaches).toHaveBeenCalledOnce()
+  expect(deleteCache).toHaveBeenCalledOnce()
+})

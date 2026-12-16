@@ -1,8 +1,8 @@
 name: Clean obsolete PR work
 
-# Both triggers use the default-branch workflow. Never check out code or download artifacts here.
+# Fork PRs have read-only tokens. The default-branch sweep handles those and missed closes.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
   schedule:
     - cron: '17 * * * *'
@@ -17,7 +17,11 @@ permissions:
 
 jobs:
   clean:
-    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Reconcile active PR checks and recently closed PR caches
@@ -236,7 +240,7 @@ jobs:
               }
             }
 
-            if (context.eventName === 'pull_request_target') {
+            if (context.eventName === 'pull_request') {
               const { action, number, pull_request: eventPR } = context.payload
               if (action !== 'closed' || !validId(number)) return
               let closure
