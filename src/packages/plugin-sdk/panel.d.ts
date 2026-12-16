@@ -1,3 +1,24 @@
+import type { ChatBlock, ChatValues, ChatView } from './chat.js'
+
+export type WorkflowPanelState = {
+  surface: 'transcript' | 'sidePanel'
+  blocks: ChatBlock[]
+  progress?: ChatView['progress']
+  values: ChatValues
+  busy: boolean
+}
+
+export type WorkflowPanelControls = {
+  update(id: string, value: string | string[]): Promise<void>
+  act(id: string): Promise<void>
+  resize(height: number): Promise<void>
+}
+
+/** Controls are bound to this render. The host owns persistence and confirmations. */
+export declare function onWorkflowPanel(
+  handler: (state: WorkflowPanelState, controls: WorkflowPanelControls) => void
+): () => void
+
 export declare function invoke(id: string, input?: unknown): Promise<unknown>
 
 export declare function onPanelSlot(

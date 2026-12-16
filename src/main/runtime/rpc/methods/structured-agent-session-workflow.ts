@@ -1,6 +1,9 @@
 import type { AgentLaunchResult } from '../../../../shared/agent-launch-intent'
 import { LedgerError } from '../../../../shared/ledger'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../shared/mobile-bridge-frame-bytes'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../../shared/plugins/chat-workflow'
+import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../shared/remote-runtime-memory-limits'
 import {
   WorkflowActParams,
   WorkflowReadParams,
@@ -9,6 +12,7 @@ import {
   WorkflowArtifactParams,
   type WorkflowSnapshot
 } from '../../../../shared/rpc-contract/agent-session-workflow-params'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { ChatAuthority } from '../../../native-chat/workflows/chat-engine'
 import { scratch } from '../../../native-chat/workflows/chat-host'
 import { readWorkflowScratchText } from '../../../native-chat/workflows/workflow-scratch'
@@ -82,40 +86,26 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
     name: 'agentSession.workflow.read',
     permission: 'workspace',
     params: WorkflowReadParams,
-    handler: async ({ sessionId }, ctx): Promise<WorkflowSnapshot | null> => {
+    handler: async ({ sessionId, includePanel }, ctx): Promise<WorkflowSnapshot | null> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       verifyWorkflowOwner(ctx)
-      const { engine } = host.workflows
-      const record = await engine.records.run(sessionId, () => engine.records.read(sessionId))
-      if (!record) {
-        return null
-      }
-      const base = {
-        instanceId: record.id,
-        revision: record.revision,
-        active: record.policy !== 'finished'
-      }
-      try {
-        const current = await engine.read(sessionId)
-        if (
-          !current ||
-          current.record.id !== record.id ||
-          current.record.revision !== record.revision
-        ) {
-          throw new Error('stale_step')
+      let maxSnapshotBytes: number | undefined
+      if (includePanel && (ctx.clientKind === 'mobile' || ctx.caller?.kind === 'paired-device')) {
+        maxSnapshotBytes = remoteRpcContentBudget(ctx.requestId ?? '')
+        if (ctx.clientKind === 'mobile') {
+          maxSnapshotBytes = Math.max(
+            0,
+            maxSnapshotBytes -
+              (REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - MOBILE_BRIDGE_MAX_FRAME_BYTES)
+          )
         }
-        return {
-          ...base,
-          suspended: false,
-          route: current.route,
-          view: record.view,
-          draft: record.draft,
-          paused: record.policy === 'paused',
-          pendingOperation: record.receipts.find((r) => r.state !== 'complete')?.id
-        }
-      } catch {
-        return { ...base, suspended: true }
       }
+      const snapshot = await host.workflows.engine.snapshot(
+        sessionId,
+        includePanel,
+        maxSnapshotBytes
+      )
+      return includePanel && getStructuredAgentSessionHost() !== host ? null : snapshot
     }
   }),
   defineMethod({
@@ -180,8 +170,12 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
     handler: async ({ envelope, ...fields }, ctx) => {
       const { sessionId } = envelope
       const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const panel = fields.instanceId !== undefined || fields.panelRevision !== undefined
       const verify = () => {
         verifyWorkflowOwner(ctx)
+        if (panel && getStructuredAgentSessionHost() !== host) {
+          throw new LedgerError('unavailable', 'The chat host changed')
+        }
         const session = host.deps.store.getRecord(sessionId)
         if (!session) {
           throw new LedgerError('unavailable', 'Unknown chat')
@@ -190,10 +184,9 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
       }
       verify()
       const { engine } = host.workflows
-      const authority: ChatAuthority = {
-        actor: 'owner',
-        verify,
-        async launch(request) {
+      const authority: ChatAuthority = { actor: 'owner', verify }
+      if (!panel) {
+        authority.launch = async (request) => {
           const session = host.deps.store.getRecord(sessionId)!
           const result = await agentLaunchFor(ctx)({
             agent: session.provider,
@@ -202,8 +195,8 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
             sessionId: request.sessionId
           })
           return result.sessionId
-        },
-        reconcile: (id) => host.sessionAgent(id) !== null
+        }
+        authority.reconcile = (id) => host.sessionAgent(id) !== null
       }
       const { event, ...rest } = fields
       const request = { ...rest, sessionId, fence: envelope.expectedRuntimeFence! }

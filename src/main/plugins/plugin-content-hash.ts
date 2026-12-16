@@ -21,6 +21,11 @@ export type PluginTreeHashResult =
   | { ok: true; hash: string; fileCount: number; totalBytes: number }
   | { ok: false; error: string }
 
+export type PluginFileHashCapture = {
+  hashes: Map<string, string>
+  paths?: ReadonlySet<string>
+}
+
 async function collectFiles(
   root: string,
   dir: string,
@@ -89,7 +94,7 @@ async function hashFileBounded(
 
 export async function hashPluginTree(
   root: string,
-  fileHashes?: Map<string, string>
+  fileHashes?: PluginFileHashCapture
 ): Promise<PluginTreeHashResult> {
   const files: PluginFile[] = []
   try {
@@ -113,10 +118,13 @@ export async function hashPluginTree(
       hashLength(hash, Buffer.byteLength(rel, 'utf8'))
       hash.update(rel, 'utf8')
       hashLength(hash, file.size)
-      const fileHash = fileHashes && createHash('sha256')
+      const fileHash =
+        fileHashes && (!fileHashes.paths || fileHashes.paths.has(rel))
+          ? createHash('sha256')
+          : undefined
       await hashFileBounded(hash, file, fileHash)
       if (fileHash) {
-        fileHashes?.set(rel, fileHash.digest('hex'))
+        fileHashes?.hashes.set(rel, fileHash.digest('hex'))
       }
     }
     // Hex (not base64) because the hash becomes a directory name.

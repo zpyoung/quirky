@@ -12,6 +12,14 @@ import {
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
 import type { PluginChatRegistry } from '../../plugins/plugin-chat-registry'
 import { type ChatRecords, digest, type ChatRecord } from './chat-records'
+import {
+  admitPanelEvent,
+  hasWorkflowPanel,
+  MAX_WORKFLOW_EVENT_BYTES,
+  matchesWorkflowScope,
+  readWorkflowRecord,
+  readWorkflowSnapshot
+} from './chat-view'
 
 export type ChatBinding = {
   project: string
@@ -33,6 +41,8 @@ export type ChatRequest = {
   fence: number
   event: ChatEvent
   confirmed?: boolean
+  instanceId?: string
+  panelRevision?: string
 }
 export type ChatAuthority = {
   actor: 'owner' | 'agent' | 'host'
@@ -41,7 +51,7 @@ export type ChatAuthority = {
   reconcile?: (sessionId: string) => boolean
 }
 export type ChatPorts = {
-  registry: () => Pick<PluginChatRegistry, 'resolve' | 'transition'>
+  registry: () => Pick<PluginChatRegistry, 'resolve' | 'readPanel' | 'transition'>
   serialize: <T>(session: string, run: () => Promise<T>) => Promise<T>
   context: (session: string) => Promise<ChatBinding>
   check: (session: string, binding: ChatBinding) => void
@@ -125,28 +135,20 @@ export class ChatEngine {
     readonly ports: ChatPorts
   ) {}
 
-  async read(session: string) {
-    const record = await this.records.read(session)
-    if (!record) {
-      return null
-    }
-    const context = await this.ports.context(session)
-    const binding = this.ports
-      .registry()
-      .resolve(record.pluginKey, record.workflowId, context.project)
-    if (
-      record.project !== context.project ||
-      record.workspaceId !== context.workspaceId ||
-      binding.source !== record.source ||
-      binding.route.workflow.schemaVersion !== record.schemaVersion
-    ) {
-      throw new Error('scope_denied')
-    }
-    return { record, route: binding.route }
+  read(session: string) {
+    return readWorkflowRecord(this.records, this.ports, session)
+  }
+
+  snapshot(sessionId: string, includePanel = false, maxSnapshotBytes?: number) {
+    return readWorkflowSnapshot(this.records, this.ports, sessionId, includePanel, maxSnapshotBytes)
   }
 
   async reconcile(request: Omit<ChatRequest, 'event'>, authority: ChatAuthority) {
-    if (authority.actor !== 'owner') {
+    if (
+      authority.actor !== 'owner' ||
+      request.instanceId !== undefined ||
+      request.panelRevision !== undefined
+    ) {
       throw new Error('scope_denied')
     }
     return this.records.run(request.sessionId, async () => {
@@ -197,16 +199,23 @@ export class ChatEngine {
   }
 
   async dispatch(request: ChatRequest, authority: ChatAuthority) {
-    const event = chatEvent.parse(request.event)
-    const actor = event.kind === 'tool' ? 'agent' : event.kind === 'settled' ? 'host' : 'owner'
-    if (actor !== authority.actor || Buffer.byteLength(JSON.stringify(event)) > 524288) {
+    const submitted = chatEvent.parse(request.event)
+    const actor =
+      submitted.kind === 'tool' ? 'agent' : submitted.kind === 'settled' ? 'host' : 'owner'
+    const panel = request.instanceId !== undefined || request.panelRevision !== undefined
+    if (
+      actor !== authority.actor ||
+      (panel && actor !== 'owner') ||
+      Buffer.byteLength(JSON.stringify(submitted)) > MAX_WORKFLOW_EVENT_BYTES
+    ) {
       throw new Error('scope_denied')
     }
     return this.records.run(request.sessionId, async () => {
       const { sessionId, pluginKey, workflowId, operationId } = request
       const context = await this.ports.context(sessionId)
       const resolve = () => this.ports.registry().resolve(pluginKey, workflowId, context.project)
-      const { route, source } = resolve()
+      const binding = resolve()
+      const { route, source } = binding
       const check = () => {
         authority.verify()
         this.ports.check(sessionId, context)
@@ -214,14 +223,20 @@ export class ChatEngine {
         if (
           context.fence !== request.fence ||
           latest.route.generation !== request.generation ||
-          latest.source !== source
+          latest.source !== source ||
+          (panel && (latest.route.revision !== request.panelRevision || !hasWorkflowPanel(latest)))
         ) {
           throw new Error('stale_generation')
         }
       }
       check()
       const stored = await this.records.read(sessionId)
-      const previous = stored?.policy === 'finished' && event.kind === 'start' ? null : stored
+      const previous = stored?.policy === 'finished' && submitted.kind === 'start' ? null : stored
+      let event = submitted
+      if (panel) {
+        check()
+        event = admitPanelEvent(previous, submitted, request, context, binding)
+      }
       const intent = digest([
         actor,
         sessionId,
@@ -230,10 +245,11 @@ export class ChatEngine {
         pluginKey,
         workflowId,
         source,
-        event,
+        submitted,
         request.expectedRevision,
         request.stepId,
-        request.confirmed
+        request.confirmed,
+        ...(panel ? [request.instanceId, request.panelRevision] : [])
       ])
       const prior = stored?.receipts.find((r) => r.id === operationId)
       if (prior && stored) {
@@ -244,6 +260,7 @@ export class ChatEngine {
           return { revision: prior.revision, result: prior.result }
         }
         if (
+          panel ||
           stored.schemaVersion !== route.workflow.schemaVersion ||
           stored.fence !== context.fence
         ) {
@@ -255,15 +272,7 @@ export class ChatEngine {
       if (stored?.receipts.some((r) => r.state !== 'complete')) {
         throw new Error('outcome_unknown')
       }
-      if (
-        previous &&
-        (previous.project !== context.project ||
-          previous.workspaceId !== context.workspaceId ||
-          previous.workflowId !== workflowId ||
-          previous.pluginKey !== pluginKey ||
-          previous.source !== source ||
-          previous.schemaVersion !== route.workflow.schemaVersion)
-      ) {
+      if (!panel && previous && !matchesWorkflowScope(previous, context, binding)) {
         throw new Error('scope_denied')
       }
       if (
@@ -282,10 +291,11 @@ export class ChatEngine {
         throw new Error('Owner confirmation required')
       }
       if (event.kind === 'draft' && previous) {
-        if (Buffer.byteLength(JSON.stringify(event.values)) > 65536) {
+        const values = panel ? { ...previous.draft, ...event.values } : event.values
+        if (Buffer.byteLength(JSON.stringify(values)) > 65536) {
           throw new Error('Draft too large')
         }
-        previous.draft = event.values
+        previous.draft = values
         await this.ports.serialize(sessionId, () => this.records.write(previous, check))
         return { revision: previous.revision }
       }

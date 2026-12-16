@@ -90,6 +90,56 @@ describe('pluginManifestSchema boundaries', () => {
   })
 })
 
+describe('workflow panels', () => {
+  const workflow = manifest({
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires: { commands: 1, 'chat.workflows': 1 },
+    capabilities: [{ kind: 'chat:context' }, { kind: 'chat:render' }, { kind: 'chat:effects' }],
+    contributes: {
+      chatWorkflows: [
+        {
+          id: 'check-in',
+          slashCommand: 'check-in',
+          title: 'Check in',
+          handler: 'check-in.update',
+          schemaVersion: 1,
+          surfaces: ['composer', 'transcript'],
+          tools: [{ id: 'note', input: 'text', description: 'Record a note' }]
+        }
+      ]
+    }
+  })
+  const panel = { workflowId: 'check-in', entry: 'ui\\check-in.html' }
+
+  it('accepts workflow HTML without contributing a plugin tab or requiring a new contract', () => {
+    expect(parsePluginManifest(workflow).ok).toBe(true)
+    expect(parsePluginManifest({ ...workflow, workflowPanels: [panel] })).toMatchObject({
+      ok: true,
+      manifest: {
+        workflowPanels: [{ workflowId: 'check-in', entry: 'ui/check-in.html' }],
+        contributes: { panels: [] }
+      }
+    })
+  })
+
+  it('rejects ambiguous or undeclared workflow bindings and unsafe entries', () => {
+    for (const workflowPanels of [
+      [panel, panel],
+      [{ ...panel, workflowId: 'unknown' }],
+      [{ ...panel, entry: '../check-in.html' }],
+      [{ ...panel, entry: 'ui/check-in.js' }],
+      [{ ...panel, entry: '.git\\check-in.html' }],
+      [{ ...panel, commands: ['run'] }]
+    ]) {
+      expect(parsePluginManifest({ ...workflow, workflowPanels })).toMatchObject({ ok: false })
+    }
+    expect(parsePluginManifest(manifest({ workflowPanels: [panel] }))).toMatchObject({
+      ok: false
+    })
+  })
+})
+
 function service(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return { id: 'hub-server', command: 'node', ...overrides }
 }

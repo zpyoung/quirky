@@ -224,6 +224,10 @@
     {
       "file": "src/platform/accessibility-announcer.web.ts",
       "reason": "RNW's AccessibilityInfo.announceForAccessibility is a no-op; returning false routes dictation progress announcements to MobileDictationStatusAnnouncement's polite live region."
+    },
+    {
+      "file": "src/session/workflows/WorkflowCardSurface.web.tsx",
+      "reason": "A browser can render approved workflow panels in a sandboxed iframe. React Native and the installed shell's restrictive document policy keep the native cards."
     }
   ]
 }

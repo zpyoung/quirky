@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
@@ -13,12 +14,14 @@ export const PLUGIN_LANGUAGE_PACK_MAX_BYTES = 5 * 1024 * 1024
 export const PLUGIN_VM_RECIPE_MAX_BYTES = 256 * 1024
 const PLUGIN_AGENT_PROFILE_MAX_BYTES = 1024 * 1024
 
-type DeclaredArtifact =
-  | { label: string; path: string; kind: 'file'; maxBytes: number }
-  | { label: string; path: string; kind: 'directory' }
+type DeclaredArtifact = { label: string; path: string; maxBytes: number }
 
-function declaredFile(label: string, path: string | undefined, maxBytes: number) {
-  return path === undefined ? [] : [{ label, path, kind: 'file' as const, maxBytes }]
+function declaredFile(
+  label: string,
+  path: string | undefined,
+  maxBytes: number
+): DeclaredArtifact[] {
+  return path === undefined ? [] : [{ label, path, maxBytes }]
 }
 
 /** One line per contribution family that names a file. */
@@ -30,6 +33,9 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
     ...declaredFile('profile setup', manifest.profileSetup, PLUGIN_WORKER_ENTRY_MAX_BYTES),
     ...c.panels.flatMap((panel) =>
       declaredFile(`panel "${panel.id}" entry`, panel.entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
+    ),
+    ...(manifest.workflowPanels ?? []).flatMap(({ workflowId, entry }) =>
+      declaredFile(`workflow panel "${workflowId}" entry`, entry, PLUGIN_PANEL_ENTRY_MAX_BYTES)
     ),
     ...c.languagePacks.flatMap((pack) =>
       declaredFile(`language pack "${pack.locale}"`, pack.path, PLUGIN_LANGUAGE_PACK_MAX_BYTES)
@@ -49,16 +55,18 @@ export async function resolveContainedPluginArtifact(
   maxBytes = PLUGIN_WORKER_ENTRY_MAX_BYTES
 ): Promise<string> {
   const rootReal = await realpath(resolve(rootDir))
-  return resolvePathFromRealRoot(rootDir, rootReal, relativePath, 'file', maxBytes)
+  return resolvePathFromRealRoot(rootDir, rootReal, relativePath, maxBytes)
 }
 
 export async function readContainedPluginArtifactText(
   rootDir: string,
   relativePath: string,
-  maxBytes: number
+  maxBytes: number,
+  expectedHash?: string
 ): Promise<string> {
   const artifact = await resolveContainedPluginArtifact(rootDir, relativePath, maxBytes)
   const chunks: Buffer[] = []
+  const hash = expectedHash === undefined ? undefined : createHash('sha256')
   let totalBytes = 0
   for await (const chunk of createReadStream(artifact)) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
@@ -66,7 +74,11 @@ export async function readContainedPluginArtifactText(
     if (totalBytes > maxBytes) {
       throw new Error(`exceeds the ${maxBytes}-byte artifact limit`)
     }
+    hash?.update(bytes)
     chunks.push(bytes)
+  }
+  if (hash && hash.digest('hex') !== expectedHash) {
+    throw new Error(`artifact hash mismatch: ${relativePath}`)
   }
   return Buffer.concat(chunks, totalBytes).toString('utf8')
 }
@@ -75,8 +87,7 @@ async function resolvePathFromRealRoot(
   rootDir: string,
   rootReal: string,
   relativePath: string,
-  kind: 'file' | 'directory',
-  maxBytes?: number
+  maxBytes: number
 ): Promise<string> {
   const artifactReal = await realpath(resolve(rootDir, ...relativePath.split(/[\\/]/)))
   const fromRoot = relative(rootReal, artifactReal)
@@ -89,13 +100,10 @@ async function resolvePathFromRealRoot(
     throw new Error('resolves outside the plugin directory')
   }
   const artifactStat = await stat(artifactReal)
-  if (kind === 'file' && !artifactStat.isFile()) {
+  if (!artifactStat.isFile()) {
     throw new Error('is not a regular file')
   }
-  if (kind === 'directory' && !artifactStat.isDirectory()) {
-    throw new Error('is not a directory')
-  }
-  if (kind === 'file' && maxBytes !== undefined && artifactStat.size > maxBytes) {
+  if (artifactStat.size > maxBytes) {
     throw new Error(`exceeds the ${maxBytes}-byte artifact limit`)
   }
   return artifactReal
@@ -110,7 +118,7 @@ export async function validateDeclaredPluginArtifacts(
   if (artifacts.length === 0) {
     return { ok: true }
   }
-  const seen = new Set<string>()
+  const checkedLimits = new Map<string, number>()
   let rootReal: string
   try {
     rootReal = await realpath(resolve(rootDir))
@@ -118,18 +126,13 @@ export async function validateDeclaredPluginArtifacts(
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
   for (const artifact of artifacts) {
-    if (seen.has(artifact.path)) {
+    const path = artifact.path.replaceAll('\\', '/')
+    if ((checkedLimits.get(path) ?? Infinity) <= artifact.maxBytes) {
       continue
     }
-    seen.add(artifact.path)
+    checkedLimits.set(path, artifact.maxBytes)
     try {
-      await resolvePathFromRealRoot(
-        rootDir,
-        rootReal,
-        artifact.path,
-        artifact.kind,
-        artifact.kind === 'file' ? artifact.maxBytes : undefined
-      )
+      await resolvePathFromRealRoot(rootDir, rootReal, path, artifact.maxBytes)
     } catch (error) {
       return {
         ok: false,

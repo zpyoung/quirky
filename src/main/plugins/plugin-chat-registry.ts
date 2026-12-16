@@ -1,6 +1,7 @@
 import type { ChatInput } from '../../packages/plugin-sdk/chat'
 import { chatTransition, type ChatContribution } from '../../shared/plugins/chat-workflow'
 import { PluginConsultRegistry } from './plugin-consult-registry'
+import type { PluginContentVerifier } from './plugin-content-integrity'
 import type { ProjectIdentities } from './plugin-project-scopes'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
@@ -12,12 +13,19 @@ export type ChatRoute = {
   workflow: ChatContribution
 }
 
+export type ChatRouteBinding = {
+  route: ChatRoute
+  source: string
+  plugin: ValidDiscoveredPlugin
+}
+
 export class PluginChatRegistry {
   readonly consultExports: PluginConsultRegistry
 
   constructor(
     private readonly approved: () => readonly ValidDiscoveredPlugin[],
     private readonly ensure: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>,
+    private readonly contentVerifier: Pick<PluginContentVerifier, 'readWorkflowPanel'>,
     catalog: () => Promise<ProjectIdentities | undefined> = async () => undefined
   ) {
     this.consultExports = new PluginConsultRegistry(approved, ensure, catalog)
@@ -55,7 +63,7 @@ export class PluginChatRegistry {
     }
     return this.resolve(pluginKey, workflowId, entry.plugin.projectId ?? 'global')
   }
-  resolve(pluginKey: string, workflowId: string, project: string) {
+  resolve(pluginKey: string, workflowId: string, project: string): ChatRouteBinding {
     const entry = this.entries().find(
       ({ route }) => route.pluginKey === pluginKey && route.workflow.id === workflowId
     )
@@ -68,6 +76,10 @@ export class PluginChatRegistry {
       throw new Error('scope_denied')
     }
     return { route, source, plugin }
+  }
+
+  readPanel(plugin: ValidDiscoveredPlugin, workflowId: string) {
+    return this.contentVerifier.readWorkflowPanel(plugin, workflowId)
   }
 
   async transition(route: ChatRoute, project: string, input: ChatInput) {

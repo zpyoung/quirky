@@ -11,7 +11,7 @@ import {
   validatePluginInstallContent
 } from './plugin-artifact-validation'
 import { hashPluginTree } from './plugin-content-hash'
-import { verifyHashAddressedPluginContent } from './plugin-content-integrity'
+import { PluginContentVerifier, verifyHashAddressedPluginContent } from './plugin-content-integrity'
 import { PluginService } from './plugin-service'
 
 const roots: string[] = []
@@ -39,6 +39,29 @@ function manifest(overrides: ManifestOverrides = {}): PluginManifest {
     capabilities: [],
     ...manifestOverrides,
     contributes
+  })
+}
+
+function workflowManifest(entry: string, main = 'worker.mjs'): PluginManifest {
+  return manifest({
+    pluginApi: 2,
+    main,
+    requires: { commands: 1, 'chat.workflows': 1 },
+    capabilities: [{ kind: 'chat:context' }, { kind: 'chat:render' }, { kind: 'chat:effects' }],
+    contributes: {
+      chatWorkflows: [
+        {
+          id: 'check-in',
+          slashCommand: 'check-in',
+          title: 'Check in',
+          handler: 'check-in.update',
+          schemaVersion: 1,
+          surfaces: ['composer', 'transcript'],
+          tools: [{ id: 'note', input: 'text', description: 'Record a note' }]
+        }
+      ]
+    },
+    workflowPanels: [{ workflowId: 'check-in', entry }]
   })
 }
 
@@ -155,6 +178,39 @@ describe('declared plugin artifacts', () => {
     })
   })
 
+  it('refuses missing or escaping workflow panel entries', async () => {
+    const root = await tempRoot()
+    const outsideDir = await tempRoot()
+    const pluginManifest = workflowManifest('ui/panel.html')
+    await writeFile(join(root, 'worker.mjs'), '')
+    await writeFile(join(outsideDir, 'panel.html'), '<p>outside</p>')
+
+    await expect(validateDeclaredPluginArtifacts(root, pluginManifest)).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining('workflow panel "check-in" entry')
+    })
+
+    await symlink(outsideDir, join(root, 'ui'), 'dir')
+    await expect(validateDeclaredPluginArtifacts(root, pluginManifest)).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining('resolves outside the plugin directory')
+    })
+  })
+
+  it('enforces the workflow panel size limit even when its file was validated as a worker', async () => {
+    const root = await tempRoot()
+    const path = join(root, 'shared.html')
+    await writeFile(path, '')
+    await truncate(path, PLUGIN_PANEL_ENTRY_MAX_BYTES + 1)
+
+    await expect(
+      validateDeclaredPluginArtifacts(root, workflowManifest('shared.html', 'shared.html'))
+    ).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining('workflow panel "check-in" entry shared.html: exceeds')
+    })
+  })
+
   it('parses VM recipes at the immutable install boundary', async () => {
     const root = await tempRoot()
     await mkdir(join(root, 'recipes'))
@@ -208,6 +264,39 @@ describe('declared plugin artifacts', () => {
 })
 
 describe('hash-addressed plugin content', () => {
+  it('only reads declared workflow HTML and checks the bytes even after tree verification is cached', async () => {
+    const rootDir = await tempRoot()
+    const pluginManifest = workflowManifest('panel.html')
+    const html = '<p>approved panel</p>'
+    await writeFile(join(rootDir, 'worker.mjs'), '')
+    await writeFile(join(rootDir, 'panel.html'), html)
+    await writeFile(join(rootDir, 'quirky-plugin.json'), JSON.stringify(pluginManifest))
+    const content = await hashPluginTree(rootDir)
+    if (!content.ok) {
+      throw new Error(content.error)
+    }
+    const plugin = {
+      pluginKey: 'quirky-samples.demo',
+      manifest: pluginManifest,
+      rootDir,
+      isDev: false,
+      contentHash: content.hash,
+      consentFingerprint: fingerprintPluginConsent(pluginManifest)
+    }
+    const verifier = new PluginContentVerifier()
+    await verifier.verify(plugin)
+    await expect(verifier.readWorkflowPanel(plugin, 'unknown')).resolves.toBeNull()
+    await expect(verifier.readWorkflowPanel(plugin, 'check-in')).resolves.toBe(html)
+
+    await writeFile(join(rootDir, 'panel.html'), '<p>replaced panel</p>')
+    await expect(verifier.readWorkflowPanel(plugin, 'check-in')).rejects.toThrow(
+      'artifact hash mismatch'
+    )
+    await expect(new PluginContentVerifier().readWorkflowPanel(plugin, 'check-in')).rejects.toThrow(
+      'integrity verification'
+    )
+  })
+
   it('uses unambiguous framing for paths and file contents', async () => {
     const first = await tempRoot()
     const second = await tempRoot()

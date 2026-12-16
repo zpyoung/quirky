@@ -1,4 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { getIntlLocale } from '@/i18n/i18n'
+import { WorkflowPanelFrame } from '../../../../../shared/plugins/workflow-panel-frame'
+import {
+  panelGroups,
+  type WorkflowPanelSurface
+} from '../../../../../shared/plugins/workflow-panel'
+import {
+  buildPanelDesignTokenCss,
+  currentPanelColorScheme
+} from '../../right-sidebar/plugin-panel-design-token-css'
+import { usePluginPanelThemeRevision } from '../../right-sidebar/use-plugin-panel-theme-revision'
+import { createPanelWatchdog } from '../../right-sidebar/plugin-panel-watchdog'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -66,21 +78,28 @@ function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
           </Button>
         )}
       </div>
-      <HtmlFrame
-        html={body}
-        title={file.id}
-        height={wide ? 800 : 520}
-        interactive
-        onPoint={
-          pointing && file.pointField
-            ? ({ xPct, yPct }) => {
-                update(file.pointField!, `${xPct},${yPct}`)
-                toggle(false)
-                expand(false)
-              }
-            : undefined
-        }
-      />
+      <div className="relative">
+        <HtmlFrame html={body} title={file.id} height={wide ? 800 : 520} interactive />
+        {pointing && file.pointField && (
+          <button
+            type="button"
+            aria-label="Select a position on this preview"
+            className="absolute inset-0 cursor-crosshair focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              const x = event.detail
+                ? Math.round((100 * (event.clientX - rect.left)) / rect.width)
+                : 50
+              const y = event.detail
+                ? Math.round((100 * (event.clientY - rect.top)) / rect.height)
+                : 50
+              update(file.pointField!, `${x},${y}`)
+              toggle(false)
+              expand(false)
+            }}
+          />
+        )}
+      </div>
     </div>
   )
 }
@@ -219,6 +238,89 @@ function Controls({ block: b }: { block: Block }) {
     </section>
   )
 }
+
+type BlocksProps = { blocks: Block[]; surface: WorkflowPanelSurface; children?: ReactNode }
+
+function WorkflowBlocks({ blocks, surface, children }: BlocksProps) {
+  const { snapshot } = useRequiredWorkflowEnv()
+  if (!snapshot || snapshot.suspended) {
+    return null
+  }
+  if (!snapshot.panel || !snapshot.active || snapshot.paused || snapshot.pendingOperation) {
+    return (
+      <>
+        {children}
+        {blocks.map((block) => (
+          <Controls
+            key={`${snapshot.instanceId}.${snapshot.route.generation}.${snapshot.revision}.${block.id}`}
+            block={block}
+          />
+        ))}
+      </>
+    )
+  }
+  return (
+    <PanelBlocks blocks={blocks} surface={surface}>
+      {children}
+    </PanelBlocks>
+  )
+}
+
+function PanelBlocks({ blocks, surface, children }: BlocksProps) {
+  const { snapshot, values, busy, update, act } = useRequiredWorkflowEnv()
+  const themeRevision = usePluginPanelThemeRevision()
+  const groups = useMemo(() => panelGroups(blocks), [blocks])
+  const theme = useMemo(
+    () => ({
+      colorScheme: currentPanelColorScheme(),
+      tokens: buildPanelDesignTokenCss(),
+      revision: themeRevision
+    }),
+    [themeRevision]
+  )
+  if (!snapshot || snapshot.suspended) {
+    return null
+  }
+  return (
+    <>
+      {!groups[0]?.panel && children}
+      {groups.map((group, index) => {
+        const native = group.blocks.map((block) => (
+          <Controls
+            key={`${snapshot.instanceId}.${snapshot.route.generation}.${snapshot.revision}.${block.id}`}
+            block={block}
+          />
+        ))
+        if (!group.panel) {
+          return native
+        }
+        return (
+          <WorkflowPanelFrame
+            key={group.blocks[0]!.id}
+            snapshot={snapshot}
+            surface={surface}
+            blocks={group.blocks}
+            progress={surface === 'sidePanel' && index === 0 ? snapshot.view.progress : undefined}
+            values={values}
+            busy={busy}
+            theme={theme}
+            language={getIntlLocale()}
+            createWatchdog={createPanelWatchdog}
+            onUpdate={(id, value) => update(id, value, true)}
+            onAct={(id) => act(id, false, true)}
+            fallback={
+              <>
+                {index === 0 && children}
+                {native}
+              </>
+            }
+          />
+        )
+      })}
+    </>
+  )
+}
+
 export function WorkflowChip({ onOpenPanel }: { onOpenPanel?: () => void }) {
   const env = useRequiredWorkflowEnv()
   if (!env.snapshot?.active) {
@@ -253,9 +355,7 @@ export function WorkflowTranscriptFooter() {
           Resume
         </Button>
       ) : (
-        state?.blocks.map((block) => (
-          <Controls key={`${snapshot.instanceId}.${state.stepId}.${block.id}`} block={block} />
-        ))
+        <WorkflowBlocks blocks={snapshot.view.blocks} surface="transcript" />
       )}
       {snapshot.active && (
         <Button
@@ -285,24 +385,23 @@ export function WorkflowPanel({ onClose }: { onClose: () => void }) {
         </Button>
       </header>
       <div className="grid min-h-0 gap-4 overflow-y-auto scrollbar-sleek p-3 text-sm">
-        <ol className="grid gap-1">
-          {state.progress?.map((p) => (
-            <li
-              key={p.id}
-              aria-current={p.state === 'current' ? 'step' : undefined}
-              className={cn(
-                'rounded-md px-2 py-1',
-                p.state === 'current' ? 'bg-muted font-medium' : 'text-muted-foreground'
-              )}
-            >
-              {p.state === 'past' ? '✓ ' : ''}
-              {p.label}
-            </li>
-          ))}
-        </ol>
-        {state.rail.map((block) => (
-          <Controls key={block.id} block={block} />
-        ))}
+        <WorkflowBlocks blocks={state.rail} surface="sidePanel">
+          <ol className="grid gap-1">
+            {state.progress?.map((p) => (
+              <li
+                key={p.id}
+                aria-current={p.state === 'current' ? 'step' : undefined}
+                className={cn(
+                  'rounded-md px-2 py-1',
+                  p.state === 'current' ? 'bg-muted font-medium' : 'text-muted-foreground'
+                )}
+              >
+                {p.state === 'past' ? '✓ ' : ''}
+                {p.label}
+              </li>
+            ))}
+          </ol>
+        </WorkflowBlocks>
       </div>
     </aside>
   )

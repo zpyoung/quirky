@@ -369,6 +369,8 @@ export function mobileWebAppBuildOptions(routes) {
     // MOBILE_ZOD_PACKAGE, which is a repo-root import this never reached.
     nodePaths: [join(mobileDir, 'node_modules')],
     alias: {
+      // Shared workflow frames must use the same hooks dispatcher as the page.
+      react: join(mobileDir, 'node_modules', 'react'),
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
       zod: MOBILE_ZOD_PACKAGE
