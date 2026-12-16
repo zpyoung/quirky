@@ -443,23 +443,24 @@ export function collectUnitDependencyGraph(root = process.cwd()) {
   return { ...graph, files: new Set(sources.keys()) }
 }
 
-export function unitConsumers(seeds, reverse, typeOnlyConsumers, pathReaders) {
+// Reading a file’s bytes depends on edits to that file, not edits to files it imports.
+export function unitSourceReaders(file, pathReaders) {
+  const readers = new Set(pathReaders.get(file))
+  for (let end = file.lastIndexOf('/'); end > 0; end = file.lastIndexOf('/', end - 1)) {
+    for (const reader of pathReaders.get(file.slice(0, end + 1)) ?? []) {
+      readers.add(reader)
+    }
+  }
+  return readers
+}
+
+export function unitConsumers(seeds, reverse, typeOnlyConsumers) {
   const result = new Set(seeds)
   for (const file of result) {
     const typeOnly = typeOnlyConsumers?.get(file)
     for (const consumer of reverse.get(file) ?? []) {
       if (!typeOnly?.has(consumer)) {
         result.add(consumer)
-      }
-    }
-    if (pathReaders?.size) {
-      for (const reader of pathReaders.get(file) ?? []) {
-        result.add(reader)
-      }
-      for (let end = file.lastIndexOf('/'); end > 0; end = file.lastIndexOf('/', end - 1)) {
-        for (const reader of pathReaders.get(file.slice(0, end + 1)) ?? []) {
-          result.add(reader)
-        }
       }
     }
   }

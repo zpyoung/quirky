@@ -104,10 +104,9 @@ describe('unit module cache contents', () => {
     await writeFile(
       join(options.path, filename),
       moduleCode([
-        { id: '1', url: '2', file: null, imports: '3', mappings: false },
+        { id: '1', file: null, imports: '2', mappings: false, hasCoverageData: false },
         '\u0000virtual-module',
-        '/@id/virtual-module',
-        { urls: '4', ids: '5' },
+        { urls: '3', ids: '4' },
         [],
         {}
       ])

@@ -259,6 +259,28 @@ describe('conservative unit selection', () => {
     })
   })
 
+  it('follows imports of a source reader without treating its own source as changed', () => {
+    const input = 'src/renderer/src/label.ts'
+    const spec = 'src/renderer/src/label.test.ts'
+    const reader = 'tests/fixtures/reader.ts'
+    const graph = graphOf(
+      new Map([
+        [input, 'export const label = "New"'],
+        [spec, "import './label'"],
+        [reader, `import { readFileSync } from 'node:fs'; readFileSync('${input}')`],
+        ['src/main/reader.test.ts', "import '../../tests/fixtures/reader'"],
+        ['config/vitest.config.ts', "export const excluded = 'tests/fixtures/'"],
+        ['mobile/src/placeholder.ts', "export const placeholder = 'src/renderer'"],
+        ['src/unrelated.test.ts', 'export const other = true']
+      ])
+    )
+    const tests = [spec, 'src/main/reader.test.ts', 'src/unrelated.test.ts']
+    expect(selectUnitFiles(tests, [input], graph)).toMatchObject({
+      full: false,
+      files: tests.slice(0, 2)
+    })
+  })
+
   it('does not turn a listed test’s imports into global Vitest setup dependencies', () => {
     const inventory = new Map(sources)
       .set('config/vitest.config.ts', "import './runtime-tests'")

@@ -1,4 +1,4 @@
-import { unitConsumers } from './ci-unit-dependency-graph.mjs'
+import { unitConsumers, unitSourceReaders } from './ci-unit-dependency-graph.mjs'
 import {
   mayReadUnitEnvironment,
   needsFullUnitEnvironment,
@@ -60,8 +60,7 @@ export function selectUnitFiles(files, changed, graphInput) {
     return full('Incomplete source or test dependency graph')
   }
   const { reverse, typeOnlyConsumers, pathReaders, opaque, ambientReaders, referencedTests } = graph
-  const consumesRuntimeInput = (seeds) =>
-    unitConsumers(seeds, reverse, typeOnlyConsumers, pathReaders)
+  const consumesRuntimeInput = (seeds) => unitConsumers(seeds, reverse, typeOnlyConsumers)
   const usesGlobalSetup = (consumers) => GLOBAL_UNIT_INPUTS.some((input) => consumers.has(input))
   if (changed.some((file) => opaque.has(file) || graph.unresolved.has(file))) {
     return full('Changed input has unbounded or unresolved runtime dependencies')
@@ -89,26 +88,31 @@ export function selectUnitFiles(files, changed, graphInput) {
     if (!covered) {
       return full('No proven test coverage for changed inputs')
     }
-    // Runtime paths can cross environments or reach a scanner through ordinary imports.
-    const readers = consumesRuntimeInput([file])
-    if (usesGlobalSetup(readers)) {
+    const readers = consumesRuntimeInput(unitSourceReaders(file, pathReaders))
+    if (usesGlobalSetup(runtimeConsumers) || usesGlobalSetup(readers)) {
       return full('Vitest setup or runtime input changed')
     }
-    const rendererInput = file.startsWith('src/renderer/')
-    for (const edges of [consumers, readers]) {
-      for (const consumer of edges) {
-        if (rendererInput && consumer.startsWith('mobile/')) {
-          return full('Renderer input crosses the separate mobile workflow boundary')
-        }
-        affected.add(consumer)
-      }
+    // A directory name in a mobile fixture isn't a module dependency on the desktop renderer.
+    if (
+      file.startsWith('src/renderer/') &&
+      [...consumers, ...(pathReaders.get(file) ?? [])].some((consumer) =>
+        consumer.startsWith('mobile/')
+      )
+    ) {
+      return full('Renderer input crosses the separate mobile workflow boundary')
+    }
+    for (const consumer of consumers) {
+      affected.add(consumer)
+    }
+    for (const reader of readers) {
+      affected.add(reader)
     }
   }
   const unbounded = unitConsumers(opaque, reverse, typeOnlyConsumers)
   if (usesGlobalSetup(unbounded)) {
     return full('Vitest setup has unbounded runtime dependencies')
   }
-  for (const consumer of consumesRuntimeInput(unbounded)) {
+  for (const consumer of unbounded) {
     affected.add(consumer)
   }
 
