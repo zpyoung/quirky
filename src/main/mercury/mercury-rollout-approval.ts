@@ -11,7 +11,7 @@ import type { MercuryQualifiedRelease } from './mercury-runtime-release'
 const ROLLOUT_APPROVAL: unknown = {
   releaseTag: 'quirky-mercury-0.3.1-9e6366c81e76',
   stage: 'preview',
-  decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7755537940'
+  decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7755873814'
 }
 
 const approvalSchema = z.strictObject({
