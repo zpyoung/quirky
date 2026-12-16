@@ -1,11 +1,15 @@
 name: Mercury real owner rebuild
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('Mercury rebuild PR #{0} | base {1} | merge {2}', github.event.pull_request.number, github.event.pull_request.base.sha, github.sha) || 'Mercury rebuild from source' }}
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'tests/tools/mercury-real-owner/fetch-qualified-gateway.sh'
       - 'tests/tools/mercury-real-owner/*unsigned-gateway.json'
+      - 'config/scripts/mercury-real-owner-rebuild-scope.mjs'
       - '.github/workflows/mercury-real-owner-rebuild.yml'
+      - '.gitattributes'
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,17 +17,36 @@ concurrency:
   group: mercury-real-owner-rebuild-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  scope:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+      reuse: ${{ steps.scope.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select the source rebuilds for this merge
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node config/scripts/mercury-real-owner-rebuild-scope.mjs
+
   rebuild:
     name: pinned ${{ matrix.generation }} gateway rebuilds from source to the same digests
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: scope
+    if: >-
+      ${{ !cancelled() && needs.scope.outputs.reuse != 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - generation: legacy
-            pin: qualified-unsigned-gateway.json
-          - generation: combined
-            pin: combined-unsigned-gateway.json
+      matrix: ${{ fromJSON(needs.scope.outputs.matrix || '{"include":[{"generation":"legacy","pin":"qualified-unsigned-gateway.json"},{"generation":"combined","pin":"combined-unsigned-gateway.json"}]}') }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -32,17 +55,21 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
-      - name: Rebuild the pinned fork commit and check every digest
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - name: Rebuild and verify pinned digests (${{ matrix.identity || 'full rebuild' }})
         shell: bash
+        working-directory: ${{ runner.temp }}
         env:
           PIN: ${{ matrix.pin }}
           GENERATION: ${{ matrix.generation }}
         run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" rebuild "$PIN"
+          "$GITHUB_WORKSPACE/tests/tools/mercury-real-owner/fetch-qualified-gateway.sh" "$RUNNER_TEMP/mercury" rebuild "$PIN"
           { echo "### Rebuilt $GENERATION digests"; echo '```json'; cat "$RUNNER_TEMP/mercury/digests.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: mercury-rebuild-digests-${{ matrix.generation }}
           path: ${{ runner.temp }}/mercury/digests.json
+          if-no-files-found: error
           retention-days: 90
+          overwrite: true

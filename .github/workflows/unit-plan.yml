@@ -1,49 +1,96 @@
-name: Unit plan
+name: Full unit and compatibility tests
 
-# Why its own workflow: the caller's `needs` gate the whole called workflow, so while this lived
-# inside unit-tests.yml it waited on static analysis and typecheck before it could even start —
-# and the shards then waited on it. Planning needs neither (its inputs are the checkout, a git
-# diff against HEAD^1, the import graph, and the checked-in timing baseline), so hoisting it out
-# lets it overlap the gate instead of queueing behind it. Measured: a median 93s off the shard
-# matrix's start.
 on:
-  workflow_call:
+  schedule:
+    - cron: '47 5 * * *'
+  workflow_dispatch:
     inputs:
-      selection_mode:
-        description: Shadow validates selection; selected applies it only to draft PRs.
-        required: false
-        default: shadow
+      reference_base:
+        description: Optional 40-character ancestor SHA for a source-only change on this ref. Also run the affected tests and compare against the full run.
         type: string
-
-    outputs:
-      shards:
-        description: JSON array of shard assignments for the unit matrix.
-        value: ${{ jobs.plan.outputs.shards }}
 
 permissions:
   contents: read
 
+concurrency:
+  group: unit-full-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
 jobs:
+  full:
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      node_versions: '["24"]'
+      shards: '[{"index":1,"count":5},{"index":2,"count":5},{"index":3,"count":5},{"index":4,"count":5},{"index":5,"count":5}]'
+      run_macos: true
+      run_relay_integration: true
+      browser_contract: true
+      artifact_prefix: reference-unit
+      phase_diagnostics: ${{ github.event_name == 'workflow_dispatch' && inputs.reference_base != '' }}
+
+  cross-version-wire:
+    uses: ./.github/workflows/unit-wire-compat.yml
+
   plan:
+    if: github.event_name == 'workflow_dispatch' && inputs.reference_base != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
+      mode: ${{ steps.plan.outputs.mode }}
+      source_sha: ${{ steps.plan.outputs.source_sha }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      plan_sha256: ${{ steps.plan.outputs.plan_sha256 }}
+      artifact_id: ${{ steps.upload-unit-plan.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Plan unit selection
         id: plan
         env:
-          QUIRKY_UNIT_SELECTION_MODE: ${{ inputs.selection_mode }}
-          QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
+          QUIRKY_UNIT_SELECTION_MODE: selected
+          QUIRKY_UNIT_SELECTION_CONTEXT: reference
+          QUIRKY_UNIT_SELECTION_BASE_SHA: ${{ inputs.reference_base }}
         run: node config/scripts/ci-unit-plan.mjs
+      - name: Require a selected reference plan
+        env:
+          PLANNED_MODE: ${{ steps.plan.outputs.mode }}
+        run: |
+          if [ "$PLANNED_MODE" != selected ]; then
+            echo "::error::The requested diff did not produce an affected test run. See the plan summary."
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
-        continue-on-error: true
+        id: upload-unit-plan
         with:
           name: unit-selection-attempt-${{ github.run_attempt }}
           path: ci-shards/unit-selection.json
+          if-no-files-found: error
           retention-days: 14
+
+  selected:
+    needs: plan
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      node_versions: '["24"]'
+      phase_diagnostics: true
+      run_relay_integration: false
+      shards: ${{ needs.plan.outputs.shards }}
+      plan_artifact_id: ${{ needs.plan.outputs.artifact_id }}
+      plan_mode: ${{ needs.plan.outputs.mode }}
+      plan_source_sha: ${{ needs.plan.outputs.source_sha }}
+      plan_base_sha: ${{ needs.plan.outputs.base_sha }}
+      plan_sha256: ${{ needs.plan.outputs.plan_sha256 }}
+
+  comparison:
+    needs: [full, selected]
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.reference_base != '' &&
+      (needs.full.result == 'success' || needs.full.result == 'failure') &&
+      (needs.selected.result == 'success' || needs.selected.result == 'failure')
+    uses: ./.github/workflows/unit-selection-evidence.yml
+    with:
+      compare_reference: true

@@ -44,7 +44,7 @@ describe('explicit PR aggregate result', () => {
     expect(Object.keys(aggregateShell.env).filter((name) => name.startsWith('FORK'))).toEqual([])
   })
 
-  it('runs for code, docs, reused and mixed plans after every dependency outcome', () => {
+  it('runs for code, docs and mixed plans after every dependency outcome', () => {
     for (const selected of ['true', 'false']) {
       const plan = aggregateNeeds(selected)
       expect(admitted(plan)).toBe(true)

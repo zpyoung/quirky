@@ -35,6 +35,7 @@ on:
       - 'src/main/ssh/hostile-host-test-support/ssh-hostile-hosts.docker.test.ts'
       - '.github/workflows/ssh-hostile-hosts.yml'
       - '.github/actions/restore-pnpm-verification/**'
+      - '.github/actions/prepare-quirkyd-prebuilds/**'
   workflow_dispatch:
     inputs:
       cells:
@@ -224,13 +225,12 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
+      - uses: ./.github/actions/prepare-quirkyd-prebuilds
+        with:
+          share-pr-macos-slot: 'true'
       - uses: ./.github/actions/build-mobile-web-bundle
-      - name: Build and smoke this runner's slot and the quirkyd template
-        run: |
-          pnpm build:quirkyd-prebuilds
-          pnpm build:quirkyd-prebuilds --require-slots darwin-arm64
-          pnpm build:quirkyd-prebuilds --smoke
-          node config/scripts/build-quirkyd-template.mjs --targets darwin-arm64
+      - name: Build the quirkyd template
+        run: node config/scripts/build-quirkyd-template.mjs --targets darwin-arm64
       - name: Run the macOS hostile-host cell
         env:
           QUIRKY_RUN_SSH_HOSTILE_HOSTS: '1'

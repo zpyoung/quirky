@@ -59,6 +59,14 @@ it.each([
   expect(workflowIncludes(workflows.computer.on.pull_request.paths, [file])).toBe(true)
 })
 
+it('qualifies the hostile hosts when the shared macOS slot producer changes', () => {
+  expect(
+    workflowIncludes(workflows.hostileHosts.on.pull_request.paths, [
+      '.github/actions/prepare-quirkyd-prebuilds/action.yml'
+    ])
+  ).toBe(true)
+})
+
 // Each remote host lane executes these sources, so a change to one must start the lane.
 describe.each([
   [

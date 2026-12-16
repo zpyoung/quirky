@@ -1,5 +1,5 @@
 name: PR Checks
-run-name: "PR ${{ github.event.pull_request.number }} | source ${{ github.sha }} | workflow ${{ github.workflow_sha }} | unit ${{ github.event.pull_request.draft && vars.QUIRKY_UNIT_SELECTION_MODE == 'selected' && 'selected' || 'full' }}"
+run-name: 'PR ${{ github.event.pull_request.number }} | source ${{ github.sha }}'
 
 on:
   pull_request:
@@ -30,21 +30,18 @@ jobs:
     # Start routing without waiting behind the GitHub-hosted test queue.
     runs-on: ubuntu-slim
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
     outputs:
       should_run: ${{ steps.filter.outputs.should_run }}
-      reused_run_id: ${{ steps.readiness.outputs.run_id }}
-      # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
-      rust_native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.rust_native }}
-      static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
-      typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
-      mobile_ci_tools: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_ci_tools }}
-      test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
-      cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
-      mobile-web-shell-native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile-web-shell-native }}
+      rust_native: ${{ steps.filter.outputs.rust_native }}
+      static_analysis: ${{ steps.filter.outputs.static_analysis }}
+      typecheck: ${{ steps.filter.outputs.typecheck }}
+      mobile_ci_tools: ${{ steps.filter.outputs.mobile_ci_tools }}
+      test: ${{ steps.filter.outputs.test }}
+      quirkyd_browser: ${{ steps.filter.outputs.quirkyd_browser }}
+      unit_selection_mode: ${{ steps.filter.outputs.unit_selection_mode }}
+      cross-version-wire: ${{ steps.filter.outputs.cross-version-wire }}
+      mobile-web-shell-native: ${{ steps.filter.outputs.mobile-web-shell-native }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -74,7 +71,6 @@ jobs:
             /config/scripts/pr-layout-oracle-route.mjs
             /config/scripts/pr-e2e-source-routing.mjs
             /config/scripts/ci-e2e-job-selection.mjs
-            /config/scripts/pr-ready-check-reuse.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -100,48 +96,24 @@ jobs:
       - name: Check required PR context ownership
         run: bun .github/scripts/check-required-pr-context.mjs
 
-      # Readiness changes eligibility for advisory tests, not the already-tested source.
-      - name: Find identical successful required checks
-        id: readiness
-        if: github.event.action == 'ready_for_review'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_CHECK_WORKFLOW_SHA: ${{ github.workflow_sha }}
-        run: node config/scripts/pr-ready-check-reuse.mjs
-
       - name: Classify changed paths
         id: filter
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          QUIRKY_UNIT_SELECTION_MODE: ${{ vars.QUIRKY_UNIT_SELECTION_MODE }}
         run: |
           set -euo pipefail
-          # Why HEAD^1 and not --merge-base: HEAD is the pull request merge commit, so its first
-          # parent is the base side already. Computing a merge base instead would require the
-          # payload base SHA to be in the graph, which is what forced a full-history checkout.
           DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
-          # Why --no-renames: name-only rename detection can report only the destination.
-          # A code file moved under docs/ must still expose its code-side deletion.
-          git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD \
-            > "$RUNNER_TEMP/changed-paths.txt"
-          echo "Changed paths:"
-          cat "$RUNNER_TEMP/changed-paths.txt"
-          # Why a file, not a pipe: the scope script reads stdin with readFileSync(0), which
-          # throws EAGAIN once the payload exceeds the 64KB pipe buffer. A sync PR changes
-          # thousands of paths (~330KB), so the pipe form fails every time on those.
-          CHANGED_COUNT="$(wc -l < "$RUNNER_TEMP/changed-paths.txt")"
-          echo "changed_count=$((CHANGED_COUNT))" >> "$GITHUB_OUTPUT"
-          native_mobile_inputs='^(mobile/(modules/quirky-mobile-web-shell/|app\.(json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github/workflows/(pr|mobile-web-shell-native)\.yml$)'
-          if [ "$CHANGED_COUNT" -eq 0 ] || grep -Eq "$native_mobile_inputs" "$RUNNER_TEMP/changed-paths.txt"; then
-            echo "mobile-web-shell-native=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "mobile-web-shell-native=false" >> "$GITHUB_OUTPUT"
-          fi
-          MOBILE_CI_ARGS=()
+          # Keep both rename sides and treat unusual filenames as one path.
+          git diff --name-only --no-renames -z "$DIFF_BASE" HEAD \
+            > "$RUNNER_TEMP/changed-paths"
+          SCOPE_ARGS=()
           if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
-            MOBILE_CI_ARGS=(--mobile-ci-tools --daemon-init-test-support)
+            SCOPE_ARGS=(--mobile-ci-tools --daemon-init-test-support)
           fi
-          node config/scripts/pr-code-change-scope.mjs "${MOBILE_CI_ARGS[@]}" \
-            < "$RUNNER_TEMP/changed-paths.txt" | tee -a "$GITHUB_OUTPUT"
+          node config/scripts/pr-code-change-scope.mjs "${SCOPE_ARGS[@]}" \
+            < "$RUNNER_TEMP/changed-paths" | tee -a "$GITHUB_OUTPUT"
 
   rust_native:
     needs: [code_paths]
@@ -155,7 +127,13 @@ jobs:
     # Leave headroom for typechecking and overlapping checks.
     runs-on: ubuntu-24.04-arm
     outputs:
+      run_macos: ${{ steps.darwin-scope.outputs.run_macos }}
       shards: ${{ steps.unit-plan.outputs.shards }}
+      plan_mode: ${{ steps.unit-plan.outputs.mode }}
+      plan_source_sha: ${{ steps.unit-plan.outputs.source_sha }}
+      plan_base_sha: ${{ steps.unit-plan.outputs.base_sha }}
+      plan_sha256: ${{ steps.unit-plan.outputs.plan_sha256 }}
+      plan_artifact_id: ${{ steps.upload-unit-plan.outputs.artifact-id }}
 
     steps:
       - name: Checkout
@@ -168,6 +146,13 @@ jobs:
           # blobless against ~11s without it.
           fetch-depth: 50
           persist-credentials: false
+
+      - name: Classify Darwin unit inputs
+        id: darwin-scope
+        if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node config/scripts/pr-darwin-unit-scope.mjs "$BASE_SHA" >> "$GITHUB_OUTPUT"
 
       # Why two guarded installs: the mixed root+mobile store entry is 537 MB against
       # 321 MB for root alone, and restoring it costs 8.6s against 4.6s. Most PRs skip the
@@ -247,9 +232,9 @@ jobs:
         id: unit-plan
         background: true
         env:
-          PREFLIGHT_PHASE_SELECTED: ${{ needs.code_paths.outputs.typecheck == 'true' }}
+          PREFLIGHT_PHASE_SELECTED: ${{ needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true' }}
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
-          QUIRKY_UNIT_SELECTION_MODE: ${{ vars.QUIRKY_UNIT_SELECTION_MODE || 'shadow' }}
+          QUIRKY_UNIT_SELECTION_MODE: ${{ needs.code_paths.outputs.unit_selection_mode }}
           QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
           # Five shards use fewer runner minutes; the repository variable can still request ten.
           QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || '5' }}
@@ -271,10 +256,12 @@ jobs:
       - wait: unit-plan
 
       - uses: actions/upload-artifact@v7
-        if: needs.code_paths.outputs.typecheck == 'true'
+        id: upload-unit-plan
+        if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
         with:
           name: unit-selection-attempt-${{ github.run_attempt }}
           path: ci-shards/unit-selection.json
+          if-no-files-found: error
           retention-days: 14
 
       - name: Test Mobile CI tools and runtime routing
@@ -299,22 +286,31 @@ jobs:
       !cancelled() &&
       needs.code_paths.result == 'success' &&
       needs.code_paths.outputs.test == 'true' &&
+      needs.code_paths.outputs.mobile_ci_tools != 'true' &&
       needs.preflight.result == 'success'
     uses: ./.github/workflows/unit-tests.yml
     with:
       node_versions: '["24"]'
-      runner: ubuntu-latest
       phase_diagnostics: true
       shards: ${{ needs.preflight.outputs.shards }}
-      run_shards: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
-      run_macos: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
+      plan_artifact_id: ${{ needs.preflight.outputs.plan_artifact_id }}
+      plan_mode: ${{ needs.preflight.outputs.plan_mode }}
+      plan_source_sha: ${{ needs.preflight.outputs.plan_source_sha }}
+      plan_base_sha: ${{ needs.preflight.outputs.plan_base_sha }}
+      plan_sha256: ${{ needs.preflight.outputs.plan_sha256 }}
+      run_macos: ${{ needs.preflight.outputs.run_macos != 'false' }}
+      run_relay_integration: ${{ needs.code_paths.outputs.quirkyd_browser != 'false' }}
+      browser_contract: true
 
   # Why a sibling and not part of the test workflow: it is advisory, so it must not delay the
   # gate. Inside unit-tests.yml a caller's `needs: test` waited for it, holding verify ~36s
   # after the last shard. Deliberately absent from verify's needs for the same reason.
   unit_selection_evidence:
-    needs: [test]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure') }}
+    needs: [preflight, test]
+    if: >-
+      !cancelled() &&
+      (needs.test.result == 'success' || needs.test.result == 'failure') &&
+      (needs.preflight.outputs.plan_mode == 'shadow' || needs.preflight.outputs.plan_mode == 'selected')
     uses: ./.github/workflows/unit-selection-evidence.yml
 
   cross-version-wire:
@@ -325,64 +321,7 @@ jobs:
       needs.code_paths.result == 'success' &&
       needs.code_paths.outputs.cross-version-wire == 'true' &&
       needs.preflight.result == 'success'
-    # Why ARM: source-only: tagged checkout plus in-process vitest, no docker or browser.
-    runs-on: ubuntu-24.04-arm
-
-    steps:
-      # Why fetch-depth 0: the harness extracts the newest release tag to skew
-      # current code against it. The default shallow clone has no tags, which is
-      # why this cannot ride along in the sharded `test` job.
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          # Why blob:none: full history is needed for the merge-base diff, but historical
-          # file contents are not. Blobs are ~89% of this repo's pack, and Git fetches the
-          # few this job actually reads on demand.
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
-
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-
-      # Why: the suite requires electron at import time, and electron's own lazy
-      # download has no retry. Install through the script that retries instead.
-      - name: Install Electron package binary for tests
-        run: node config/scripts/install-electron-package-binary.mjs
-
-      # Why: Quirky releases on this base start at v2.0.0; older tags are the pre-fork app and
-      # share no code with it, so until a v2+ release exists there is nothing to cross against.
-      - name: Find a v2+ release to compare against
-        id: release
-        run: |
-          if git tag --list 'v[2-9]*' 'v[1-9][0-9]*' | grep -q .; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No v2.0.0+ release yet; skipping the release crossing checks."
-          fi
-
-      # R1: an upgrade from the newest release must adopt its live terminal daemon.
-      - name: Daemon protocol crossing against newest release
-        if: steps.release.outputs.exists == 'true'
-        run: pnpm run check:daemon-protocol-crossing
-
-      # R3: a runtime launcher swap must not also bump the daemon protocol (D7.1).
-      # The label is read from the event payload, so push again after applying it.
-      - name: Runtime launcher change does not bump daemon protocol
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          QUIRKY_ALLOW_RUNTIME_LAUNCHER_PROTOCOL_BUMP: ${{ contains(github.event.pull_request.labels.*.name, 'allow-runtime-launcher-protocol-bump') }}
-        run: |
-          DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
-          pnpm run check:runtime-launcher-protocol-ratchet -- --base "$DIFF_BASE"
-
-      # Runs the whole directory so a new file there cannot be left out; an empty match
-      # exits 1 ("No test files found"), so this lane cannot pass while running zero tests.
-      - name: Old/new client and server compatibility journeys
-        if: steps.release.outputs.exists == 'true'
-        run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
+    uses: ./.github/workflows/unit-wire-compat.yml
 
   mobile-web-shell-native:
     needs: [code_paths]
@@ -417,6 +356,7 @@ jobs:
           PREFLIGHT_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.typecheck == 'true' }}
           TEST: ${{ needs.test.result }}
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
+          MOBILE_CI_TOOLS_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile_ci_tools }}
           CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
           MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
@@ -428,6 +368,17 @@ jobs:
           case "$STATIC_ANALYSIS_SHOULD_RUN:$TYPECHECK_SHOULD_RUN" in
             true:true|true:false|false:true|false:false) ;;
             *) echo "preflight: missing or invalid selection"; exit 1 ;;
+          esac
+          case "$MOBILE_CI_TOOLS_SHOULD_RUN" in
+            true)
+              if [ "$TEST_SHOULD_RUN" != "true" ] || [ "$PREFLIGHT_SHOULD_RUN" != "true" ]; then
+                echo "mobile CI tools: expected test selection and preflight"
+                exit 1
+              fi
+              TEST_SHOULD_RUN=false
+              ;;
+            false) ;;
+            *) echo "mobile CI tools: missing or invalid selection"; exit 1 ;;
           esac
           if [ "$SHOULD_RUN" != "true" ]; then
             echo "Docs-only change; expensive PR checks skipped."

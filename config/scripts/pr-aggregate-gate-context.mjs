@@ -63,6 +63,7 @@ export function aggregateEnvironment(needs) {
 export function aggregateNeeds(selected = 'true', overrides = {}) {
   const outputs = {
     should_run: 'true',
+    mobile_ci_tools: 'false',
     ...Object.fromEntries(aggregateSelectors.map((job) => [job, selected])),
     ...overrides
   }
@@ -71,7 +72,12 @@ export function aggregateNeeds(selected = 'true', overrides = {}) {
     ...Object.fromEntries(
       aggregateRequiredJobs.map((job) => [
         job,
-        { result: outputs[job] === 'true' ? 'success' : 'skipped' }
+        {
+          result:
+            outputs[job] === 'true' && !(job === 'test' && outputs.mobile_ci_tools === 'true')
+              ? 'success'
+              : 'skipped'
+        }
       ])
     )
   }

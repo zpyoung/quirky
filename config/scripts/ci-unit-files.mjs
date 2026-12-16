@@ -4,6 +4,14 @@ import { defaultExclude } from 'vitest/config'
 // Why one constant: the cross-version-wire job runs this directory, so a new file there runs with no list to update.
 export const CROSS_VERSION_WIRE_DIR = 'tests/e2e/cross-version-wire/'
 
+export const UNIT_SETUP_FILES = [
+  'config/scripts/vitest-real-agent-home-write-guard.ts',
+  'config/scripts/vitest-bun-node-builtins.ts',
+  'config/scripts/vitest-dom-setup.ts',
+  'config/scripts/vitest-host-ports-setup.ts',
+  'config/scripts/vitest-caller-identity-env-setup.ts'
+]
+
 export const UNIT_INCLUDE = [
   'src/**/*.test.ts',
   'src/**/*.test.tsx',

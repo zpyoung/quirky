@@ -1,0 +1,56 @@
+name: Unit wire compatibility
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  wire:
+    name: Release crossing and client/server compatibility
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+    steps:
+      - name: Checkout with release tags
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+
+      - name: Install Electron package binary for tests
+        run: node config/scripts/install-electron-package-binary.mjs
+
+      - name: Find a v2+ release to compare against
+        id: release
+        run: |
+          if [ -n "$(git tag --list 'v[2-9]*' 'v[1-9][0-9]*')" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No v2.0.0+ release yet; skipping the release crossing checks."
+          fi
+
+      - name: Daemon protocol crossing against newest release
+        if: steps.release.outputs.exists == 'true'
+        run: pnpm run check:daemon-protocol-crossing
+
+      - name: Runtime launcher change does not bump daemon protocol
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          QUIRKY_ALLOW_RUNTIME_LAUNCHER_PROTOCOL_BUMP: ${{ contains(github.event.pull_request.labels.*.name, 'allow-runtime-launcher-protocol-bump') }}
+        run: |
+          DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          pnpm run check:runtime-launcher-protocol-ratchet -- --base "$DIFF_BASE"
+
+      - name: Old/new client and server compatibility journeys
+        if: steps.release.outputs.exists == 'true'
+        run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/

@@ -44,6 +44,9 @@ describe('timing-weighted shard selection', () => {
     const directory = mkdtempSync(join(tmpdir(), 'quirky-unit-shards-'))
     directories.push(directory)
     vi.stubEnv('QUIRKY_SHARD_MANIFEST', join(directory, 'assignment.json'))
+    vi.stubEnv('QUIRKY_UNIT_EXPECTED_MODE', 'full')
+    vi.stubEnv('QUIRKY_UNIT_SELECTION_PLAN_SHA256', '')
+    vi.stubEnv('QUIRKY_UNIT_SELECTION_BASE_SHA', '')
     const specs = Array.from({ length: 37 }, (_, i) => ({
       moduleId: resolve(`src/fixture-${i}.test.ts`)
     }))

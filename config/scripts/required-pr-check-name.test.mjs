@@ -34,6 +34,19 @@ it('checks context names even when workflow-only changes skip root tests', () =>
   }
 })
 
+it('rejects exposing the required PR context on non-PR runs', () => {
+  const parseChanged = (source) => {
+    const workflow = parse(source)
+    if (workflow.jobs.verify?.name === 'PR checks passed') {
+      workflow.on.schedule = [{ cron: '47 5 * * *' }]
+    }
+    return workflow
+  }
+  expect(() => verifyRequiredPrContext(parseChanged)).toThrow(
+    'Required PR aggregate must be triggered only by pull requests.'
+  )
+})
+
 it('rejects aggregate conditions that hide a successful result', () => {
   for (const condition of [undefined, 'success()', 'always()', '!cancelled() && !(true)']) {
     const parseChanged = (source) => {

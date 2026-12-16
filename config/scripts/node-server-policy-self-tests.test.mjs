@@ -43,10 +43,10 @@ describe('modified Node-server policy self-tests', () => {
           throw new Error('config edits must select the full unit inventory')
         },
         timings: {},
-        event: { pull_request: { draft: true } },
+        event: { pull_request: { draft: false } },
         mode: 'selected'
       })
-      expect(plan.mode).toBe('shadow')
+      expect(plan.mode).toBe('full')
       expect(plan.executionFiles).toEqual(unitFiles)
       expect(plan.executionFiles).toContain(file)
     }

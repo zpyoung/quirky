@@ -59,6 +59,9 @@ const GLOBAL_FORCE_PREFIXES = [
 
 const GLOBAL_FORCE_FILES = new Set(['package.json', 'pnpm-lock.yaml'])
 
+const MOBILE_WEB_SHELL_NATIVE_INPUT =
+  /^(?:mobile\/(?:modules\/quirky-mobile-web-shell\/|app\.(?:json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github\/workflows\/(?:pr|mobile-web-shell-native)\.yml$)/
+
 const GIT_COMPAT_PREFIXES = [
   '.github/actions/prepare-git-compatibility/',
   'src/shared/git-',
@@ -161,6 +164,7 @@ const SHELL_PREFIXES = [
 ]
 
 const QUIRKYD_BROWSER_PREFIXES = [
+  '.github/workflows/unit-tests.yml',
   'src/main/quirkyd/external-chromium-',
   'src/main/quirkyd/quirkyd-browser-provider',
   'src/main/quirkyd/quirkyd-agent-browser-binary',
@@ -206,6 +210,7 @@ function changesMobileWebApp(changedFiles) {
 }
 
 const CROSS_VERSION_WIRE_PREFIXES = [
+  '.github/workflows/unit-wire-compat.yml',
   'tests/e2e/cross-version-wire/',
   // COMPAT(legacy-relay-bridge): the bridge is proven against a real 1.4.224 relay here.
   'src/main/ssh/legacy-relay/',
@@ -561,6 +566,8 @@ export function classifyPrJobs(
   return {
     should_run: shouldRun,
     mobile_ci_tools: mobileCiTools,
+    'mobile-web-shell-native':
+      emptyDiff || changedFiles.some((file) => MOBILE_WEB_SHELL_NATIVE_INPUT.test(file)),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
@@ -669,19 +676,34 @@ function matchesPrefix(file, prefixes) {
   return prefixes.some((prefix) => file === prefix || file.startsWith(prefix))
 }
 
+export function requestedPrUnitMode(mode, prNumber) {
+  if (mode === 'shadow') {
+    return 'shadow'
+  }
+  if (mode && mode !== 'selected') {
+    return 'full'
+  }
+  // Sample whole PRs so their routing does not change across pushes or reruns.
+  const number = Number(prNumber)
+  return Number.isSafeInteger(number) && number > 0 && number % 20 !== 0 ? 'selected' : 'shadow'
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // Why streamed, not readFileSync(0): a single read of fd 0 throws EAGAIN once the writer
-  // outgrows the 64 KB pipe buffer, which a stale PR base.sha reaches easily.
   let input = ''
   process.stdin.setEncoding('utf8')
   for await (const chunk of process.stdin) {
     input += chunk
   }
-  const classification = classifyPrJobs(input.split(/\r?\n/).filter(Boolean), {
+  const classification = classifyPrJobs(input.split('\0').filter(Boolean), {
     allowMobileCiTools: process.argv.includes('--mobile-ci-tools'),
     allowDaemonInitTestSupport: process.argv.includes('--daemon-init-test-support')
   })
   for (const [name, value] of Object.entries(classification)) {
     process.stdout.write(`${name}=${value ? 'true' : 'false'}\n`)
   }
+  const unitMode = requestedPrUnitMode(
+    process.env.QUIRKY_UNIT_SELECTION_MODE,
+    process.env.PR_NUMBER
+  )
+  process.stdout.write(`unit_selection_mode=${unitMode}\n`)
 }

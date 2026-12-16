@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildUnitDependencyGraph,
-  collectUnitDependencyGraph
+  collectUnitDependencyGraph,
+  unitConsumers
 } from './ci-unit-dependency-graph.mjs'
 import { selectUnitFiles } from './ci-unit-selection.mjs'
 
@@ -56,18 +57,13 @@ function fixture(extra = {}) {
 
 it('tracks transitive public workspace source consumers including type and dynamic imports', () => {
   const graph = collectUnitDependencyGraph(fixture())
-  const tests = [...graph.files].filter((file) => file.endsWith('.test.ts')).sort()
-  expect(
-    selectUnitFiles(tests, ['src/packages/byte-buffer/src/byte-buffer.ts'], graph)
-  ).toMatchObject({
-    full: false,
-    files: [
-      'src/consumer.test.ts',
-      'src/dynamic.test.ts',
-      'src/require.test.ts',
-      'src/type.test.ts'
-    ]
-  })
+  const affected = unitConsumers(['src/packages/byte-buffer/src/byte-buffer.ts'], graph.reverse)
+  expect([...affected].filter((file) => file.endsWith('.test.ts')).sort()).toEqual([
+    'src/consumer.test.ts',
+    'src/dynamic.test.ts',
+    'src/require.test.ts',
+    'src/type.test.ts'
+  ])
   expect(graph.files.has('src/packages/process-host/dist/index.js')).toBe(false)
 })
 
@@ -78,9 +74,10 @@ it('tracks package manifests as inputs to all public consumers', () => {
     'src/packages/process-host/package.json',
     'src/packages/byte-buffer/package.json'
   ]) {
-    const selection = selectUnitFiles(tests, [manifest], graph)
-    expect(selection.full).toBe(false)
-    expect(selection.files).toEqual(tests.filter((file) => file !== 'src/unrelated.test.ts'))
+    const affected = unitConsumers([manifest], graph.reverse)
+    expect(tests.filter((file) => affected.has(file))).toEqual(
+      tests.filter((file) => file !== 'src/unrelated.test.ts')
+    )
   }
 })
 
@@ -141,41 +138,83 @@ it.each([
       })
     )
     const tests = [...graph.files].filter((file) => file.endsWith('.test.ts')).sort()
-    expect(selectUnitFiles(tests, ['src/selected-input.ts'], graph)).toMatchObject({
-      full: false,
-      files: [consumer, 'src/selected-input.test.ts'].sort()
-    })
+    const selected = selectUnitFiles(tests, ['src/selected-input.ts'], graph)
+    expect(selected.full).toBe(false)
+    expect(selected.files).toEqual(expect.arrayContaining([consumer, 'src/selected-input.test.ts']))
+    expect(selected.files).not.toContain('src/unrelated.test.ts')
   }
 )
 
+function selectFixture(sources, changed) {
+  const graph = { ...buildUnitDependencyGraph(sources), files: new Set(sources.keys()) }
+  const tests = [...sources.keys()].filter((file) => file.endsWith('.test.ts')).sort()
+  return selectUnitFiles(tests, changed, graph).files
+}
+
 describe('unit graph import resolution', () => {
-  it('keeps first-match precedence across literal paths, extensions and index files', () => {
+  it('keeps path aliases, emitted TS extensions, mocks, and assets in the affected graph', () => {
     const sources = new Map([
-      ['src/leaf', ''],
-      ['src/leaf.ts', ''],
-      ['src/leaf.tsx', ''],
-      ['src/component.tsx', ''],
-      ['src/component.js', ''],
-      ['src/folder/index.ts', ''],
-      ['src/folder/index.tsx', ''],
-      ['src/config.json', '{}'],
-      ['src/renderer/src/view.tsx', ''],
-      ['src/use.ts', "import './leaf'; import './component'; import './folder'; import './config'"],
-      ['src/aliases.ts', "import '@renderer/view'; import '@/view'; import 'external-package'"],
-      ['src/missing.ts', "import './missing-file'"],
-      ['src/dynamic.ts', 'import(variablePath)'],
-      ['config/owner.mjs', "import '../src/leaf'"],
-      ['tests/owner.ts', "import '../src/leaf'"]
+      ['src/renderer/src/feature.ts', 'export const feature = 1'],
+      ['src/feature-bundle.test.ts', "import '/src/renderer/src/feature.js?raw'"],
+      ['src/feature-mock.test.ts', "vi.mock('@renderer/feature')"],
+      ['src/feature-url.test.ts', "new URL('./renderer/src/feature.ts', import.meta.url)"],
+      ['src/unrelated.test.ts', 'export const unrelated = true']
     ])
-    expect(buildUnitDependencyGraph(sources)).toEqual({
-      reverse: new Map([
-        ['src/leaf', new Set(['src/use.ts', 'config/owner.mjs', 'tests/owner.ts'])],
-        ['src/component.tsx', new Set(['src/use.ts'])],
-        ['src/folder/index.ts', new Set(['src/use.ts'])],
-        ['src/config.json', new Set(['src/use.ts'])],
-        ['src/renderer/src/view.tsx', new Set(['src/aliases.ts'])]
-      ]),
-      opaque: new Set(['src/missing.ts', 'src/dynamic.ts', 'config/owner.mjs', 'tests/owner.ts'])
+    expect(selectFixture(sources, ['src/renderer/src/feature.ts'])).toEqual([
+      'src/feature-bundle.test.ts',
+      'src/feature-mock.test.ts',
+      'src/feature-url.test.ts'
+    ])
+  })
+
+  it('keeps consumers of either plausible extension without retaining unrelated test files', () => {
+    const sources = new Map([
+      ['src/component.tsx', 'export const component = 1'],
+      ['src/component.js', 'export const component = 2'],
+      ['src/consumer.test.ts', "import './component'"],
+      ['src/unrelated.test.ts', 'export const unrelated = true']
+    ])
+    expect(selectFixture(sources, ['src/component.tsx'])).toEqual(['src/consumer.test.ts'])
+  })
+
+  it('does not spread opaque runtime reads through erased imports, but keeps mixed imports and direct coverage', () => {
+    const sources = new Map([
+      ['src/entry.ts', 'export const selected = true'],
+      ['src/entry.test.ts', "import './entry'"],
+      [
+        'src/filesystem.ts',
+        "import { readFileSync } from 'node:fs'; export type File = string; export const read = readFileSync"
+      ],
+      ['src/types-only.test.ts', "import type { File } from './filesystem'"],
+      [
+        'src/mixed.test.ts',
+        "import type { File } from './filesystem'; import { read } from './filesystem'"
+      ],
+      [
+        'src/unrelated.test.ts',
+        'export const unrelated = globalThis; new URL("https://example.com")'
+      ]
+    ])
+    expect(selectFixture(sources, ['src/entry.ts'])).toEqual([
+      'src/entry.test.ts',
+      'src/mixed.test.ts'
+    ])
+    expect(selectFixture(sources, ['src/filesystem.ts'])).toEqual([
+      'src/mixed.test.ts',
+      'src/types-only.test.ts'
+    ])
+  })
+
+  it('keeps consumers that import the edited source through a tracked link', () => {
+    const root = fixture({
+      'src/linked.ts': 'export const linked = 1',
+      'src/link-consumer.test.ts': "import './source-link'"
     })
+    symlinkSync('linked.ts', join(root, 'src/source-link.ts'))
+    const graph = collectUnitDependencyGraph(root)
+    const tests = [...graph.files].filter((file) => file.endsWith('.test.ts')).sort()
+    const selected = selectUnitFiles(tests, ['src/linked.ts'], graph).files
+    expect(selected).toContain('src/link-consumer.test.ts')
+    expect(selected).not.toContain('src/unrelated.test.ts')
   })
 })
