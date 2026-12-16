@@ -1,6 +1,5 @@
-// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
-import * as Monaco from 'monaco-editor'
+import type * as Monaco from 'monaco-editor'
 import { loadNodeOniguruma } from '../syntax-highlighting/oniguruma-test-harness'
 import { registerZigLanguage } from './register-zig'
 
@@ -18,7 +17,6 @@ describe('Zig lazy provider activation', () => {
     const registered: Monaco.languages.ILanguageExtensionPoint[] = []
     let tokensFactory: Factory | undefined
     const languages = {
-      ...Monaco.languages,
       getLanguages: () => registered,
       register: vi.fn((language: Monaco.languages.ILanguageExtensionPoint) => {
         registered.push(language)

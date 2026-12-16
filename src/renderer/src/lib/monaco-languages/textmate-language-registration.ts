@@ -4,7 +4,12 @@ import type {
   TextMateGrammarLoader
 } from './textmate-token-provider'
 
-type MonacoModule = Pick<typeof Monaco, 'languages'>
+export type TextMateLanguageHost = {
+  languages: Pick<
+    typeof Monaco.languages,
+    'getLanguages' | 'register' | 'setLanguageConfiguration' | 'registerTokensProviderFactory'
+  >
+}
 type TextMateTokensProvider = Monaco.languages.TokensProvider
 type TextMateTokenProviderModule = {
   createTextMateTokensProvider: typeof createTextMateTokensProviderType
@@ -23,7 +28,7 @@ function loadDefaultProviderModule(): Promise<TextMateTokenProviderModule> {
 }
 
 export function registerTextMateLanguage(
-  monaco: MonacoModule,
+  monaco: TextMateLanguageHost,
   registration: TextMateLanguageRegistration
 ): void {
   const languageAlreadyRegistered = monaco.languages

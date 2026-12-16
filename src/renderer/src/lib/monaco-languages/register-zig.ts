@@ -1,6 +1,8 @@
-import type * as Monaco from 'monaco-editor'
 import type { LanguageRegistration } from 'shiki/core'
-import { registerTextMateLanguage } from './textmate-language-registration'
+import {
+  registerTextMateLanguage,
+  type TextMateLanguageHost
+} from './textmate-language-registration'
 
 function mapZigTokenScopes(scopes: readonly string[]): string {
   const scope = scopes.at(-1) ?? 'source.zig'
@@ -27,7 +29,7 @@ export async function loadZigTextMateGrammar(): Promise<LanguageRegistration> {
   return grammars[0]
 }
 
-export function registerZigLanguage(monaco: Pick<typeof Monaco, 'languages'>): void {
+export function registerZigLanguage(monaco: TextMateLanguageHost): void {
   registerTextMateLanguage(monaco, {
     language: { id: 'zig', extensions: ['.zig'], aliases: ['Zig', 'zig'] },
     configuration: {
