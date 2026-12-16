@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "workstreams-sidebar-dashboard",
+      "sourceSha": "1a4bf0467f001ac463d65b10960f58d44202b1f1",
+      "runId": 49796567491,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "workstreams-dashboard",
       "sourceSha": "b6b1820486d2f1c0d3caf27d22c76ca1fa88dee7",
       "runId": 49790332000,
