@@ -139,11 +139,10 @@ export function prepareUnitPlan(env = process.env) {
       `shards=${JSON.stringify(plan.shards)}\nmode=${plan.mode}\nsource_sha=${sourceSha}\nbase_sha=${baseSha ?? ''}\nplan_sha256=${planSha}\n`
     )
   }
+  const summary = `Unit selection: **${plan.mode}**; ${plan.candidateFiles.length}/${files.length} candidate files; ${plan.shards.length} execution shards. ${plan.reason}`
+  console.log(summary)
   if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(
-      env.GITHUB_STEP_SUMMARY,
-      `Unit selection: **${plan.mode}**; ${plan.candidateFiles.length}/${files.length} candidate files; ${plan.shards.length} execution shards. ${plan.reason}\n`
-    )
+    appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary}\n`)
   }
   return plan
 }

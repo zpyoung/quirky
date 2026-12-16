@@ -159,6 +159,7 @@ function extraInputs(file, source, addSpecifier, addTestReference, markOpaque) {
 export function buildUnitDependencyGraph(sources, workspace = { resolve: () => null }) {
   const reverse = new Map()
   const opaque = new Set()
+  const referencedTests = new Set()
   const typeOnlyConsumers = new Map()
   function addConsumer(input, file, typeOnly = false) {
     if (!reverse.has(input)) {
@@ -217,8 +218,9 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
       addSpecifier,
       (reference) => {
         for (const candidate of [reference, localPath(file, reference)]) {
+          // Listing a test in a runtime inventory does not import its dependency tree into Vitest.
           if (candidate !== file && sources.has(candidate)) {
-            addConsumer(candidate, file)
+            referencedTests.add(candidate)
           }
         }
       },
@@ -235,7 +237,7 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
       addSpecifier(`./${reference.fileName}`, true)
     }
   }
-  return { reverse, opaque, typeOnlyConsumers }
+  return { reverse, opaque, typeOnlyConsumers, referencedTests }
 }
 
 export function collectUnitDependencyGraph(root = process.cwd()) {

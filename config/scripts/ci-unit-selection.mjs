@@ -52,15 +52,18 @@ export function selectUnitFiles(files, changed, graphInput) {
   const affected = new Set()
   for (const file of changed) {
     const consumers = unitConsumers([file], graph.reverse)
-    if (GLOBAL_UNIT_INPUTS.some((input) => consumers.has(input))) {
-      return full('Vitest setup or runtime input changed')
-    }
-    if (/\.test\.tsx?$/.test(file) && (!tests.has(file) || consumers.size > 1)) {
+    if (
+      /\.test\.tsx?$/.test(file) &&
+      (!tests.has(file) || consumers.size > 1 || graph.referencedTests?.has(file))
+    ) {
       return full('Shared or separately routed test changed')
     }
     const runtimeConsumers = graph.typeOnlyConsumers?.size
       ? unitConsumers([file], graph.reverse, graph.typeOnlyConsumers)
       : consumers
+    if (GLOBAL_UNIT_INPUTS.some((input) => runtimeConsumers.has(input))) {
+      return full('Vitest setup or runtime input changed')
+    }
     let covered = false
     for (const consumer of runtimeConsumers) {
       if (tests.has(consumer)) {

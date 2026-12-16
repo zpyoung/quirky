@@ -78,6 +78,19 @@ describe('conservative unit selection', () => {
     expect(selectUnitFiles(files, [changed], graphOf(shared))).toMatchObject({ full: true, files })
   })
 
+  it('does not turn a listed test’s imports into global Vitest setup dependencies', () => {
+    const inventory = new Map(sources)
+      .set('config/vitest.config.ts', "import './runtime-tests'")
+      .set('config/runtime-tests.ts', "export const tests = ['src/consumer.test.ts']")
+    const indexed = graphOf(inventory)
+    const selected = selectUnitFiles(files, ['src/leaf.ts'], indexed)
+    expect(selected.files).toContain('src/consumer.test.ts')
+    expect(selected.files).not.toContain('src/unrelated.test.ts')
+    expect(selectUnitFiles(files, ['src/consumer.test.ts'], indexed).full).toBe(true)
+    inventory.set('config/runtime-tests.ts', "import '../src/consumer.test.ts'")
+    expect(selectUnitFiles(files, ['src/leaf.ts'], graphOf(inventory)).full).toBe(true)
+  })
+
   it('does not mistake an opaque reader or partial discovery for proven coverage', () => {
     const uncovered = { ...graph, files: new Set([...graph.files, 'src/entry.ts']) }
     const partial = {
