@@ -5953,6 +5953,10 @@
           "runPipelineActiveNoStage": "El pipeline {{pipeline}} se está ejecutando aquí",
           "runPipelineHostTooOld": "Actualiza Quirky en {{host}} para ejecutar pipelines allí"
         },
+        "PluginSidebarSections": {
+          "title": "Recursos de plugins",
+          "refresh": "Actualizar recursos de plugins"
+        },
         "WorktreeList": {
           "hideProject": "Ocultar proyecto",
           "showProject": "Mostrar proyecto",

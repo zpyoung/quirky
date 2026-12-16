@@ -6110,6 +6110,10 @@
           "runPipelineActiveNoStage": "Le pipeline {{pipeline}} s’exécute ici",
           "runPipelineHostTooOld": "Mettez à jour Quirky sur {{host}} pour y lancer des pipelines"
         },
+        "PluginSidebarSections": {
+          "title": "Ressources des extensions",
+          "refresh": "Actualiser les ressources des extensions"
+        },
         "WorktreeList": {
           "hideProject": "Masquer le projet",
           "showProject": "Afficher le projet",
