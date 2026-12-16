@@ -228,6 +228,19 @@ describe('unit module cache contents', () => {
     }
   )
 
+  it('omits oversized producer transforms but rejects an oversized addition on restore', async () => {
+    const options = await fixture()
+    const extra = join(options.path, 'c'.repeat(40))
+    await writeFile(extra, '')
+    await truncate(extra, MODULE_CACHE_LIMITS.entryBytes + 1)
+    const manifest = await sealModuleCache(options)
+    expect(manifest.entries.map(({ name }) => name)).toEqual(['_metadata.json', filename])
+    await expect(validateModuleCache(options)).resolves.toEqual(manifest)
+    await writeFile(extra, '')
+    await truncate(extra, MODULE_CACHE_LIMITS.entryBytes + 1)
+    await expect(validateModuleCache(options)).rejects.toThrow('invalid file size')
+  })
+
   it('rejects oversized entries before allocating their contents', async () => {
     const options = await fixture()
     await truncate(join(options.path, filename), MODULE_CACHE_LIMITS.entryBytes + 1)
