@@ -12,6 +12,51 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1215.0] - 2026-12-15
+
+### Added
+
+- **Chat now ships as a trusted desktop plugin** that Quirky can update on its own. The main process
+  verifies, stores, serves, activates and tracks signed Chat releases, and the renderer loads them
+  into the Chat slot for chat tabs and Avatar. A bad release rolls back to the previous one or the
+  bundled build, and startup recovery repairs an interrupted update. Chat appears in Plugins with
+  its version, enable switch, update action and recovery controls, and the docs explain how to
+  build, sign and recover Chat releases.
+- **Plugins can render interactive cards and side panels inside chat workflows.** Verified plugin
+  documents appear in chat while Quirky keeps session state, drafts, preview isolation, sign-off and
+  launches. Brainstorm uses the new panel contract with a native fallback, live style reload, and
+  keeps preview state while you place pins.
+- **Avatar supports all 12 native Mercury connections.** Credentials and reviewed model choices are
+  bound to each destination and verified account, native wire protocols are preserved, queue holds
+  and explicit history sharing carry over, and token billing is separate from authorization. Flat
+  connections skip dollar limits, and unknown rates are required only when a limit is set. Provider
+  reset headers are honored and the live model is reported after a provider switch.
+- New Chat shows a choice dialog when it can't start, for example when the host is incompatible.
+
+### Changed
+
+- **Avatar's native providers are enabled by default** with the signed Mercury 0.3.1 release.
+- **Quirky for macOS now requires Apple silicon.** Intel Mac packaging, downloads and remote server
+  targets are retired; Linux hosts remain supported.
+- The Brainstorm Pause button is yellow on desktop and mobile. Hosts that predate the new action
+  styles keep a usable Pause button.
+- The reading position in a chat now lives outside the view, and view-surviving chat state moved to
+  the native chat plugin.
+
+### Fixed
+
+- Avatar recognizes local desktop requests when managing Mercury connections.
+- Lost chat messages are handled safely. A resend waits until the host settles the original, only an
+  identical resend is held (for at most 30 seconds), the host is checked before resending, and a
+  message the host has not seen yet counts as settled. Chats that never ran a turn also settle.
+- New Chat picks the right agent and recovers from a failed enable.
+- Oversized chat envelopes are reported as too large, and live Chat installs are protected from
+  pruning.
+- The Chat row stays accurate after rollbacks and failed status reads, a missing rollback target is
+  dropped, and a release that fails to load falls back to another release instead of failing.
+- Chat release manifests are parsed more strictly, package namespace imports are refused, and trial
+  releases are confirmed only after a slot renders, with candidate styles held back until the swap.
+
 ## [2026.1214.2] - 2026-12-14
 
 ### Added
