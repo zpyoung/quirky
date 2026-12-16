@@ -8,7 +8,12 @@ import { getElectronIsolatedKeychainArgs } from '../helpers/electron-launch-args
 import { waitForSessionReady } from '../helpers/store'
 import { MERCURY_QUALIFIED_RELEASE } from '../../../src/main/mercury/mercury-qualified-release'
 import { MERCURY_API_CONSENT_REVISION } from '../../../src/shared/mercury-profiles'
-import { chooseMercuryEngine, pinnedStage, requireMercuryChoice } from './signed-mercury-choice'
+import {
+  chooseMercuryEngine,
+  connectSignedAvatar,
+  pinnedStage,
+  requireMercuryChoice
+} from './signed-mercury-choice'
 import {
   call,
   capture,
@@ -76,12 +81,7 @@ async function migrateAndRollBack(
 
   await chooseMercuryEngine(page, engine, 'Run the avatar on Mercury?')
   const profile = page.getByTestId('mercury-profile-avatar')
-  await profile.getByLabel('Anthropic API key').fill(FAKE_KEY)
-  await profile.getByRole('button', { name: 'Save' }).click()
-  await profile.getByRole('switch', { name: 'Allow API charges' }).click()
-  await expect(profile.getByTestId('mercury-profile-readiness')).toContainText('Ready', {
-    timeout: 30_000
-  })
+  await connectSignedAvatar(profile, FAKE_KEY)
   await capture(
     page,
     testInfo,

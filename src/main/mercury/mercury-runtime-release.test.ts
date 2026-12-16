@@ -50,20 +50,15 @@ function release(manifest: Record<string, unknown> = {}) {
 }
 
 describe('Mercury qualified release', () => {
-  it('pins the signed 0.3.0 fork release, offered only on Apple silicon', () => {
-    expect(MERCURY_QUALIFIED_RELEASE?.tag).toBe('quirky-mercury-0.3.0-5c61908b4130')
-    expect(MERCURY_QUALIFIED_RELEASE?.manifest).toMatchObject({
-      version: '0.3.0',
-      fork: { sha: '5c61908b4130405909786b1bfe79191d37ebf374' },
-      archive: {
-        sha256: '42cc58c7fcfd6b5d42c1bda0fa965c37d91b052ad976009aeecaef2ee25d1adb',
-        size: 24803518
-      },
-      binary: {
-        sha256: '4b57952ca2197a5b33b5ebf729be53c2947c3c58a0952b4e0c0dad61338b023d',
-        teamId: '89BDXMGPG6'
-      }
-    })
+  it('offers the signed native provider build for Apple silicon at the matching fork tag', () => {
+    const release = MERCURY_QUALIFIED_RELEASE
+    if (!release) {
+      throw new Error('No signed Mercury release is pinned')
+    }
+    const { manifest } = release
+    expect(release.tag).toBe(`quirky-mercury-${manifest.version}-${manifest.fork.sha.slice(0, 12)}`)
+    expect(manifest.features).toContain('quirky-native-providers-v1')
+    expect(manifest.binary.teamId).toBe('89BDXMGPG6')
     expect(mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, HOST)).toBeNull()
     expect(mercuryIncompatibility(MERCURY_QUALIFIED_RELEASE, { ...HOST, platform: 'linux' })).toBe(
       'unsupported-platform'

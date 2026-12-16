@@ -31,7 +31,11 @@ import {
   journeyMarker,
   type JourneyRequest
 } from './journey-messages-provider'
-import { chooseMercuryEngine, requireMercuryChoice } from './signed-mercury-choice'
+import {
+  chooseMercuryEngine,
+  connectSignedAvatar,
+  requireMercuryChoice
+} from './signed-mercury-choice'
 import { call, openAvatarSettings } from './signed-migration-steps'
 import { answerPrompts, homeChatPane, type PromptedBot } from './journey-bot-prompts'
 import { dismissHostNotices, turnAvatarOn } from './journey-avatar'
@@ -61,7 +65,7 @@ export function journeyFixtures(state: JourneyState): Parameters<typeof test.use
     quirkyAppExtraEnv: async ({}, provideFixture) => {
       await provideFixture(await journeyAppEnv(state))
       await state.provider.close()
-      for (const cleanup of state.cleanups.splice(0).toReversed()) {
+      for (let cleanup = state.cleanups.pop(); cleanup; cleanup = state.cleanups.pop()) {
         cleanup()
       }
     },
@@ -186,6 +190,9 @@ export async function putAvatarOnMercury(
 
 /** The fixture key and API-charge consent through a profile's own controls, until it runs. */
 export async function connectProfile(profile: Locator): Promise<void> {
+  if ((await profile.getAttribute('data-testid')) === 'mercury-profile-avatar') {
+    return connectSignedAvatar(profile, MERCURY_JOURNEY_FIXTURE_KEY)
+  }
   await profile.getByLabel('Anthropic API key').fill(MERCURY_JOURNEY_FIXTURE_KEY)
   await profile.getByRole('button', { name: 'Save' }).click()
   await expect(profile).toContainText('A key is stored in the Keychain for this profile only', {

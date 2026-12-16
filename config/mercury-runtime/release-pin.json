@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "fork": {
     "repository": "zpyoung/mercury-hermes-rust-rewrite",
-    "sha": "5c61908b4130405909786b1bfe79191d37ebf374",
+    "sha": "9e6366c81e766879d4c5f4f8ab57aa712efa6e7c",
     "reviewedBranches": ["main", "avatar-bots-mercury"]
   },
   "entrypoint": "packaging/quirky/build-macos-arm64.sh",
@@ -21,9 +21,9 @@
   ],
   "rollback": {
     "kind": "release",
-    "tag": "quirky-mercury-0.3.0-5c61908b4130",
-    "version": "0.3.0",
-    "manifestSha256": "1e39b468dfe393711a4c527221db758fcaf10db87f189c225682d98a755a8dbe",
-    "archiveSha256": "42cc58c7fcfd6b5d42c1bda0fa965c37d91b052ad976009aeecaef2ee25d1adb"
+    "tag": "quirky-mercury-0.3.1-9e6366c81e76",
+    "version": "0.3.1",
+    "manifestSha256": "c5b278fcae8806beff4368ba25a1a9c1be6da4c780a4aa77571bb554ed2c971e",
+    "archiveSha256": "3c7c2055ee1fdc99cc3f1c4fd766bd1d1598b8ac13f4369fa9d7cb9b9f12cbc3"
   }
 }

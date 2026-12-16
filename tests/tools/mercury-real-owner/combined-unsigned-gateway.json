@@ -2,18 +2,18 @@
   "purpose": "CI-only test input: the combined fork build with all nine refusals. Unsigned, so the production installer refuses it; never ship or activate it.",
   "generation": "combined",
   "repository": "zpyoung/mercury-hermes-rust-rewrite",
-  "forkSha": "5c61908b4130405909786b1bfe79191d37ebf374",
-  "runId": 49112576235,
+  "forkSha": "9e6366c81e766879d4c5f4f8ab57aa712efa6e7c",
+  "runId": 49672647691,
   "artifact": "quirky-managed-qualified",
   "archive": {
-    "name": "mercury-gateway-quirky-managed-0.3.0-5c61908b4130-aarch64-apple-darwin.tar.gz",
-    "sha256": "990ad556d6dd7622cff97b64474d5ec2212804f4daea0e26ab4b1de22e4ed6f3"
+    "name": "mercury-gateway-quirky-managed-0.3.1-9e6366c81e76-aarch64-apple-darwin.tar.gz",
+    "sha256": "fe59ae103ce7ddc317231eb3fa8649160fb3456113972ea016ccd9164db4ae61"
   },
-  "manifestSha256": "c81315d2de851aeb59d7736f4c86dcf107e18b89a15cba1916328d32ac9c2931",
-  "buildRecordSha256": "dbe01e179086af6d0331aa2d4928157c59e284fe483aff34daef85532c3cf6bf",
+  "manifestSha256": "22da7529b820f0ee07128a6994b105274fba66e32ef1a3912786d450f96df3af",
+  "buildRecordSha256": "ee00f0308159a158d739647a3f599df23450e135507bb5b68fd75fb54ace831f",
   "binary": {
     "name": "hermes-gateway",
-    "sha256": "58b0676494c16a1e1efbf98a5c4c74e66c1c7a5a67c934b32e267cd467a1ea22"
+    "sha256": "700b38c712ff54c90d298804816898d445fb3217b10c60c48a42c97381c9d266"
   },
   "expect": {
     "missingRefusals": [],
@@ -26,6 +26,7 @@
       "execution-policy-v1",
       "mcp-session-binding-v1",
       "quirky-spend-grant-v1",
+      "quirky-native-providers-v1",
       "skill-transfer-v1",
       "memory-notes-v1"
     ],

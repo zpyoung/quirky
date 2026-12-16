@@ -138,7 +138,18 @@ export function installMercuryProfiles(
   service = new MercuryProfileService({
     registry,
     credentials,
-    accounts: new MercuryAccounts(credentials, mercuryRoot),
+    // the qualification build must not send its fixture keys to live discovery endpoints
+    accounts: new MercuryAccounts(
+      credentials,
+      mercuryRoot,
+      journey
+        ? {
+            fetch: async () => {
+              throw new Error('The signed journey has no external provider access.')
+            }
+          }
+        : undefined
+    ),
     nativeProviders: () =>
       MERCURY_QUALIFIED_RELEASE?.manifest.features?.includes(MERCURY_NATIVE_PROVIDERS) === true &&
       mercuryRuntimeAvailability(deps.installed()).available,
