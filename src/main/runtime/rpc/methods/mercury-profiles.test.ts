@@ -29,6 +29,23 @@ const cases = [
   { method: 'mercuryProfiles.cancelLogin', params: { id: 'login' } }
 ]
 
+it('lets the local desktop reach the profile service even though IPC declares a runtime client', async () => {
+  const dispatcher = new RpcDispatcher({
+    runtime: new QuirkyRuntimeService(),
+    methods: MERCURY_PROFILE_METHODS
+  })
+  const response = await dispatcher.dispatch(
+    {
+      id: 'desktop-ipc',
+      authToken: 'desktop-ipc',
+      method: 'mercuryProfiles.models',
+      params: { destination }
+    },
+    { caller: DESKTOP_RPC_CALLER, clientKind: 'runtime', clientId: 'desktop-renderer' }
+  )
+  expect(response).toMatchObject({ ok: false, error: { code: 'unavailable' } })
+})
+
 describe.each<[string, RpcDispatchStreamingOptions]>([
   ['a local script', {}],
   [
