@@ -90,7 +90,8 @@ describe('unit support import ownership', () => {
   beforeAll(() => {
     graph = collectUnitDependencyGraph()
     unitFiles = new Set(discoverUnitFiles())
-  }, 60_000)
+    // Full-checkout setup alone took 70s under contention. No assertions run in this hook.
+  }, 120_000)
 
   it('keeps production highlighting coverage when the registration contract changes', () => {
     const languages = 'src/renderer/src/lib/monaco-languages'

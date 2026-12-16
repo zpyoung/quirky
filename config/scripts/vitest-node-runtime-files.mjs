@@ -3,6 +3,8 @@ import { FORK_NODE_RUNTIME_INCLUDE } from './fork-vitest-node-runtime-files.mjs'
 
 // SQLite publication, native bindings, worker IPC, socket liveness, and V8 retention use Node.
 const NODE_RUNTIME_INCLUDE = [
+  // Scan the checkout with the same Node filesystem and parser as the PR planner.
+  'config/scripts/pr-unit-support-routing.test.mjs',
   'src/main/runtime/structured-agent-cli-writers.test.ts',
   'config/scripts/vitest-sqlite-runtime-boundary.test.ts',
   'config/scripts/cloud-security-history-workflow.test.mjs',

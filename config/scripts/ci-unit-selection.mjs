@@ -145,7 +145,7 @@ export function selectUnitFiles(files, changed, graphInput) {
 export const FULL_SHARD_COUNT = 14
 
 // Reserve setup and preflight time in the five-minute PR budget. Timings sum worker milliseconds.
-const SELECTED_SHARD_BUDGET_MS = 300_000
+const SELECTED_SHARD_BUDGET_MS = 200_000
 
 function selectedShardCount(files, timings, overheadMs, limit) {
   const { weighted } = rankFilesByDuration(files, timings, overheadMs)

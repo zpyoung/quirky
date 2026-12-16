@@ -47,8 +47,10 @@ export function balanceFiles(files, count, timings, overheadMs = 0) {
   return { algorithm: 'file-lpt-v1', fallbackMs, overheadMs, shards }
 }
 
-// Keep process, watcher and dispatch races independently rerunnable without changing their assertions.
+// Separate checkout scans and process races from the long-running ordinary jobs.
 const integrationFiles = new Set([
+  'config/scripts/pr-unit-support-routing.test.mjs',
+  'config/scripts/verify-packaged-daemon-entry.test.mjs',
   'src/main/ssh/ssh-remote-commands.test.ts',
   'src/main/ipc/native-chat.test.ts',
   'src/main/native-chat/agent-session-wire/structured-agent-session-queued-target.test.ts',

@@ -227,8 +227,6 @@ jobs:
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
           bun config/scripts/fork-localization-catalog-check.mjs && bun config/scripts/generate-runtime-required-english-catalog.mjs
 
-      - wait: localization-catalogs
-
       - uses: ./.github/actions/unit-weights
         id: weights
         if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
@@ -250,6 +248,7 @@ jobs:
           node config/scripts/ci-unit-plan.mjs
 
       - wait: typecheck
+      - wait: localization-catalogs
 
       - name: Ratchet changed E2E types
         env:
