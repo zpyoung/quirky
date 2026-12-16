@@ -40,11 +40,35 @@ import { interleaveAvatarFeed, type AvatarFeed } from '../avatar/blocks/avatar-b
 import { AvatarChatContext } from '../avatar/blocks/avatar-chat-context'
 import type { ChatForkActions } from './session/use-chat-fork'
 import type { ChatReplyTarget } from './turn/ChatReply'
+import {
+  readChatReadingPosition,
+  saveChatReadingPosition,
+  type ChatReadingPosition
+} from '../native-chat/native-chat-reading-position-store'
 import './chat-view.css'
 
 export type ChatViewController = ReturnType<typeof useStructuredAgentSession>
 
 const NEAR_BOTTOM_PX = 64
+
+function isNearBottom(element: HTMLElement): boolean {
+  return element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX
+}
+
+function currentReadingPosition(element: HTMLElement): ChatReadingPosition | null {
+  if (isNearBottom(element)) {
+    return { atBottom: true }
+  }
+  const viewportTop = element.getBoundingClientRect().top
+  for (const item of element.querySelectorAll<HTMLElement>('[data-chat-reply-item]')) {
+    const { top, bottom } = item.getBoundingClientRect()
+    const anchorItemId = item.dataset.chatReplyItem
+    if (bottom > viewportTop && anchorItemId) {
+      return { atBottom: false, anchorItemId, offsetPx: top - viewportTop }
+    }
+  }
+  return null
+}
 
 export type ChatViewProps = {
   controller: ChatViewController
@@ -267,13 +291,29 @@ export function ChatView({
 
   const stuckToBottom = useRef(true)
   const heightBelowTop = useRef<number | null>(null)
+  const readingPositionRestoredFor = useRef<string | null>(null)
+  const lastReadingPosition = useRef<{
+    sessionId: string
+    position: ChatReadingPosition
+  } | null>(null)
+  const rememberReadingPosition = useCallback(() => {
+    const element = scroller.current
+    if (!element || readingPositionRestoredFor.current !== sessionId) {
+      return
+    }
+    const position = currentReadingPosition(element)
+    if (position) {
+      lastReadingPosition.current = { sessionId, position }
+      saveChatReadingPosition(sessionId, position)
+    }
+  }, [sessionId])
   const onScroll = useCallback(() => {
     const element = scroller.current
     if (element) {
-      stuckToBottom.current =
-        element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX
+      stuckToBottom.current = isNearBottom(element)
+      rememberReadingPosition()
     }
-  }, [])
+  }, [rememberReadingPosition])
   const transcriptColumn = useRef<HTMLDivElement | null>(null)
   const pinToBottom = useCallback(() => {
     const element = scroller.current
@@ -282,6 +322,43 @@ export function ChatView({
     }
   }, [])
   useLayoutEffect(() => pinToBottom(), [journalItems, pinToBottom])
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (
+      !element ||
+      controller.status !== 'ready' ||
+      readingPositionRestoredFor.current === sessionId
+    ) {
+      return
+    }
+    readingPositionRestoredFor.current = sessionId
+    const saved = readChatReadingPosition(sessionId)
+    if (saved === null || saved.atBottom) {
+      return
+    }
+    const anchor = element.querySelector<HTMLElement>(
+      `[data-chat-reply-item="${CSS.escape(saved.anchorItemId)}"]`
+    )
+    if (!anchor) {
+      return
+    }
+    const drift =
+      anchor.getBoundingClientRect().top - element.getBoundingClientRect().top - saved.offsetPx
+    element.scrollTop += drift
+    stuckToBottom.current = isNearBottom(element)
+  }, [controller.status, journalItems, sessionId])
+  useEffect(
+    () => () => {
+      const element = scroller.current
+      const live = element?.isConnected ? currentReadingPosition(element) : null
+      const last = lastReadingPosition.current
+      const position = live ?? (last?.sessionId === sessionId ? last.position : null)
+      if (position && readingPositionRestoredFor.current === sessionId) {
+        saveChatReadingPosition(sessionId, position)
+      }
+    },
+    [sessionId]
+  )
   useEffect(() => {
     const column = transcriptColumn.current
     const viewport = scroller.current

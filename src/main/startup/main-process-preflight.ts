@@ -86,6 +86,7 @@ import { registerDocPreviewSchemePrivileges } from '../browser/doc-preview-proto
 import { EXTENSION_WORKER_CUSTOM_SCHEME } from '../browser/extensions/api-runtime/worker-protocol'
 import { MEDIA_PREVIEW_CUSTOM_SCHEME } from '../media/media-preview-protocol'
 import { JIRA_IMAGE_CUSTOM_SCHEME } from '../jira/attachment-image-protocol'
+import { CHAT_RELEASE_CUSTOM_SCHEME } from '../chat-plugin/chat-release-protocol'
 import { startCrashpadCapture } from '../crash-reporting/crashpad-capture'
 import { CrashReportStore } from '../crash-reporting/crash-report-store'
 import { recordCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-store'
@@ -371,7 +372,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   registerDocPreviewSchemePrivileges([
     MEDIA_PREVIEW_CUSTOM_SCHEME,
     JIRA_IMAGE_CUSTOM_SCHEME,
-    EXTENSION_WORKER_CUSTOM_SCHEME
+    EXTENSION_WORKER_CUSTOM_SCHEME,
+    CHAT_RELEASE_CUSTOM_SCHEME
   ])
   // Why: must precede app.whenReady() so Crashpad is installed before the
   // first renderer spawns; a CHECK before this point is still exit-code-only.

@@ -13,6 +13,11 @@ import type {
 } from './structured-agent-session-send-runtime'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
+  holdResendOfUnconfirmedSend,
+  isUnconfirmedSendOf,
+  unconfirmedSendFor
+} from './structured-agent-session-unconfirmed-sends'
+import {
   getStructuredAgentSessionContinuation,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
@@ -52,9 +57,15 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'onAdmitted'
 > & { steer?: true; onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void }
 
-/** Takes the chat's one send slot, drawn as sending; null while another send of the chat is out. */
+/**
+ * Takes the chat's one send slot, drawn as sending; null while another send of the chat is out.
+ * `resendUnconfirmed` lets the message that was handed back unconfirmed go out again under its own
+ * id, for a host that answers a resent id from its record. Without it, an identical resend is held
+ * for a while instead (see `holdResendOfUnconfirmedSend`); any other message goes out at once.
+ */
 export function takeStructuredAgentSessionSendSlot(
-  input: StructuredAgentSessionSendInput
+  input: StructuredAgentSessionSendInput,
+  options: { resendUnconfirmed?: boolean } = {}
 ): StructuredAgentSessionPendingSend | null {
   if (structuredAgentSessionSendOut(input.sessionId)) {
     return null
@@ -67,11 +78,23 @@ export function takeStructuredAgentSessionSendSlot(
     return null
   }
   const attachments = input.attachments ?? []
+  const body = structuredAgentSessionSendBody(input.text, attachments, input.skills)
+  // A continuation replays its own id through its scope, so the lost-send record never holds it.
+  const unconfirmed = input.continuationScope ? null : unconfirmedSendFor(input.sessionId)
+  // Only the identical message sent the same way is a retry; another one under the recorded id
+  // would conflict at the host, so it takes a fresh id and leaves the record to settle.
+  const retry = unconfirmed && isUnconfirmedSendOf(unconfirmed, body, input) ? unconfirmed : null
+  if (retry && !options.resendUnconfirmed && holdResendOfUnconfirmedSend(retry)) {
+    return null
+  }
+  const resent = options.resendUnconfirmed ? retry?.clientMessageId : undefined
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId:
-      replay?.clientMessageId ?? createStructuredAgentSessionOperationId(createBrowserUuid),
+      replay?.clientMessageId ??
+      resent ??
+      createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
-    body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
+    body,
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),

@@ -10,7 +10,8 @@ import { createWebRuntimeSessionTerminal } from '@/runtime/web-runtime-terminal-
 import { isWebRuntimeSessionActive } from '@/runtime/web-runtime-session-environment'
 import { openMobileEmulatorTab } from '@/lib/open-mobile-emulator-tab'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
-import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
+import { launchChatInNewTab, type LaunchChatInNewTabArgs } from '@/lib/launch-chat-in-new-tab'
+import { reportChatLaunchRefusal } from './chat-plugin/chat-unavailable-dialog-store'
 import { persistAgentLaunchTabOrder } from '@/lib/launch-agent-tab-order'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import {
@@ -75,14 +76,15 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
       }
       const { groupId, focusIntent } = context ?? captureAgentTabLaunchContext(activeWorktreeId)
       if (isChatProviderAgent(agent)) {
-        void launchChatInNewTab({
+        const request: LaunchChatInNewTabArgs = {
           worktreeId: activeWorktreeId,
           groupId,
           focusIntent,
           launchSource: 'shortcut'
-        }).then((outcome) => {
+        }
+        void launchChatInNewTab(request).then((outcome) => {
           if (outcome.kind === 'refused') {
-            toast.error(chatLaunchRefusalText(outcome.reason))
+            reportChatLaunchRefusal(outcome, request)
           }
         })
         return

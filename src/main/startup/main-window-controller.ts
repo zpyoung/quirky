@@ -36,6 +36,8 @@ import {
   applyServeDesktopWindowActivationPolicy
 } from '../window/foreground-activation-policy'
 import { recordRendererLaunchFailureProbe } from '../window/renderer-launch-failure-probe'
+import { getChatReleaseService } from '../chat-plugin/chat-release-service'
+import { installChatReleaseWindowRecovery } from '../chat-plugin/chat-release-recovery'
 
 import { isResourceWindowVisible } from '../window/resource-view-admission'
 
@@ -79,6 +81,8 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
         { processType: 'renderer', ...liveness },
         webContentsId
       )
+      // Why before the recovery reload: the reloaded renderer must already see the failed trial.
+      void getChatReleaseService()?.onRendererGone()
       // Why: launch-failed only says a spawn failed; the probe's errno (EAGAIN = process limit) names the cause.
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
@@ -166,6 +170,17 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
   })
   state.mainWindow = window
   state.hasOpenedMainWindow = true
+  const chatRelease = getChatReleaseService()
+  const disposeChatReleaseRecovery = chatRelease
+    ? installChatReleaseWindowRecovery({
+        service: chatRelease,
+        window,
+        reload: () => {
+          markExpectedRendererReload(rendererWebContentsId)
+          loadMainWindow(window)
+        }
+      })
+    : null
   const publishResourceVisibility = (): void => {
     if (!window.isDestroyed()) {
       window.webContents.send('memory:resourceWindowVisibility', isResourceWindowVisible(window))
@@ -201,6 +216,7 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
       }
     }
     clearExpectedRendererReload(rendererWebContentsId)
+    disposeChatReleaseRecovery?.()
     state.automations?.setWebContents(null)
     clearMainWindowAgentStatusListeners()
   })

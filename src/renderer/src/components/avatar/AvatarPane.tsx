@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChatSession } from '@/components/chat/session/ChatSession'
+import { ChatViewSlot } from '@/components/chat-plugin/ChatViewSlot'
 import { useBotsAvailable, useBotsStore } from '@/components/bots/use-bots-state'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -80,8 +80,10 @@ function AvatarChat({
   const focusRequest = useFocusOnReveal(isVisible)
   const screen = useNextSendScreenContext()
   return (
-    <ChatSession
+    <ChatViewSlot
       key={thread.sessionId}
+      surface="avatar"
+      avatarControls={{ header }}
       tabId={thread.tabId}
       sessionId={thread.sessionId}
       target={target}

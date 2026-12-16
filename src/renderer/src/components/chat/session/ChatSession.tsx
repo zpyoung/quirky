@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { structuredAgentSessionPaneKey } from '../../../../../shared/structured-agent-session-projection'
 import { pendingPromptsAllUnanswerableHere } from '../../../../../shared/agent-session-approval-subject'
 import { dispatchWasWithdrawn } from '../../../../../shared/structured-agent-session-dispatch-rejection'
@@ -6,6 +6,7 @@ import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
 import { useAppStore } from '@/store'
+import type { AvatarChatMount } from '@/components/chat-plugin/chat-view-contract'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
@@ -58,7 +59,6 @@ import type { ChatReplyTarget } from '../turn/ChatReply'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
-import type { AvatarFeed } from '../../avatar/blocks/avatar-block-feed'
 import { ChatFindBar } from './ChatFindBar'
 import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
 import { ChatUsageLimitActions } from './ChatUsageLimitActions'
@@ -83,19 +83,11 @@ export type ChatSessionProps = {
   /** The avatar's chat mounted in the sidebar: its own header and slots, sends that queue and never
    *  steer, and a focus request in place of the reveal focus a sidebar mount must not run. */
   avatar?: AvatarChatMount
+  /** Each new value focuses the composer, tabs included. */
+  focusRequest?: number
 }
 
-export type AvatarChatMount = {
-  header: ReactNode
-  aboveComposer?: ReactNode
-  emptyState?: ReactNode
-  /** Prepended to each message as it is sent; null sends the text alone. */
-  takeMessagePrefix: () => string | null
-  /** Each new value focuses the composer. */
-  focusRequest: number
-  /** The avatar's state, rules and log, which draw Quirky's own rows and claim chips in the chat. */
-  feed?: AvatarFeed
-}
+export type { AvatarChatMount } from '@/components/chat-plugin/chat-view-contract'
 
 type OpenPanel =
   | { kind: 'plan'; version: number }
@@ -314,7 +306,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     composerReady: composerReady && install.slot.kind !== 'install'
   })
 
-  const focusRequest = avatar?.focusRequest ?? 0
+  const focusRequest = (avatar?.focusRequest ?? 0) + (props.focusRequest ?? 0)
   useEffect(() => {
     if (focusRequest > 0) {
       composerRef.current?.focus()

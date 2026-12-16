@@ -21,7 +21,10 @@ import {
   type StructuredAgentSessionSendAnswer,
   type StructuredAgentSessionSendEvidence
 } from '../../../../shared/structured-agent-session-send-evidence'
-import { ensureRuntimeEnvironmentCompatible } from '@/runtime/runtime-rpc-client'
+import {
+  ensureRuntimeEnvironmentCompatible,
+  runtimeEnvironmentSupportsCapability
+} from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { isRuntimeCompatBlockError } from '@/runtime/runtime-protocol-compat'
@@ -31,7 +34,10 @@ import {
   type AgentSessionWriteFailure
 } from '../../../../shared/agent-session-write-failure'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
+import { readLocalRuntimeCapabilitiesOrUnknown } from '@/runtime/local-runtime-capabilities'
+import { AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import { unconfirmedSendFor } from './structured-agent-session-unconfirmed-sends'
 
 const fences = new Map<string, number>()
 
@@ -48,6 +54,47 @@ export function forgetStructuredAgentSessionFence(sessionId: string): void {
 
 export function resetStructuredAgentSessionFencesForTests(): void {
   fences.clear()
+  environmentSendProof.clear()
+}
+
+/** `unknown` until the host has answered, and after a failed probe: that is no evidence either way. */
+export type StructuredAgentSessionSendProofState = 'unknown' | 'supported' | 'unsupported'
+
+const environmentSendProof = new Map<string, StructuredAgentSessionSendProofState>()
+
+/** What is known now of whether the host answers a resent send id from its record. */
+export function sendAnswersProofState(
+  target: RuntimeClientTarget
+): StructuredAgentSessionSendProofState {
+  if (target.kind === 'local') {
+    const capabilities = readLocalRuntimeCapabilitiesOrUnknown()
+    return capabilities === null
+      ? 'unknown'
+      : capabilities.includes(AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY)
+        ? 'supported'
+        : 'unsupported'
+  }
+  return environmentSendProof.get(target.environmentId) ?? 'unknown'
+}
+
+/** Asks a remote host again, so a later `sendAnswersProofState` has its answer. Never rejects. */
+export async function probeSendAnswersProof(
+  target: RuntimeClientTarget
+): Promise<StructuredAgentSessionSendProofState> {
+  if (target.kind === 'local') {
+    return sendAnswersProofState(target)
+  }
+  try {
+    const supported = await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY
+    )
+    const state = supported ? 'supported' : 'unsupported'
+    environmentSendProof.set(target.environmentId, state)
+    return state
+  } catch {
+    return 'unknown'
+  }
 }
 
 async function knownFence(target: RuntimeClientTarget, sessionId: string): Promise<number | null> {
@@ -124,7 +171,11 @@ export async function attemptStructuredAgentSessionSend(args: {
     return { kind: 'not-sent', parts: NOT_SENT }
   }
   args.beforeIssue()
-  const params = structuredAgentSessionMessageSendMutation({
+  // A resend of a message whose outcome is unknown: the host answers from its record.
+  const resendsUnknown =
+    unconfirmedSendFor(entry.sessionId)?.clientMessageId === entry.clientMessageId &&
+    sendAnswersProofState(target) === 'supported'
+  const mutation = structuredAgentSessionMessageSendMutation({
     sessionId: entry.sessionId,
     clientOperationId: entry.clientMessageId,
     expectedRuntimeFence: fence,
@@ -136,6 +187,7 @@ export async function attemptStructuredAgentSessionSend(args: {
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
       : {})
   })
+  const params = resendsUnknown ? { ...mutation, retryUnknown: true as const } : mutation
   type SendAnswer = AgentSessionMutationResult<AgentSessionSendResult>
   let answer: StructuredAgentSessionSendAnswer
   try {

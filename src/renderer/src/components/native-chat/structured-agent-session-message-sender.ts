@@ -26,8 +26,15 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import {
   attemptStructuredAgentSessionSend,
   forgetStructuredAgentSessionFence,
-  resetStructuredAgentSessionFencesForTests
+  probeSendAnswersProof,
+  resetStructuredAgentSessionFencesForTests,
+  sendAnswersProofState
 } from './structured-agent-session-send-attempt'
+import {
+  resetUnconfirmedSendsForTests,
+  settleUnconfirmedSend,
+  unconfirmedSendFor
+} from './structured-agent-session-unconfirmed-sends'
 import {
   takeStructuredAgentSessionSendSlot,
   type StructuredAgentSessionSendInput
@@ -99,6 +106,18 @@ function dispatch(
 }
 
 /**
+ * Whether the host advertises answering a resent id from its record. One not yet heard from is
+ * asked meanwhile, so a later identical resend finds the answer.
+ */
+function answersResentSend(sessionId: string, target: RuntimeClientTarget): boolean {
+  const state = sendAnswersProofState(target)
+  if (state === 'unknown' && unconfirmedSendFor(sessionId)) {
+    void probeSendAnswersProof(target)
+  }
+  return state === 'supported'
+}
+
+/**
  * Sends one message, or returns null while another send of its chat is out. Resolves once its fate
  * is known here: `recorded` (the host holds it), `returned` or `unconfirmed` (it went back to the
  * composer, with the reason on the chat's line), or `dropped` (its launch was cancelled or its
@@ -107,7 +126,9 @@ function dispatch(
 export function sendStructuredAgentSessionMessage(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget }
 ): StructuredAgentSessionSent | null {
-  const entry = takeStructuredAgentSessionSendSlot(input)
+  const entry = takeStructuredAgentSessionSendSlot(input, {
+    resendUnconfirmed: answersResentSend(input.sessionId, input.target)
+  })
   if (!entry) {
     return null
   }
@@ -232,18 +253,28 @@ export function reserveStructuredAgentSessionSend(
   }
 }
 
+/** What a journal read was, when it can say more than its contents. */
+export type StructuredAgentSessionJournalRead = {
+  /** The host answered this read now; false for one served from what was kept. Default true. */
+  connected?: boolean
+  /** It is the host's latest page and nothing on it was left out. Default false. */
+  latestPageComplete?: boolean
+}
+
 /** Settles sends from the host's published state; see `structuredAgentSessionSettledSends`. */
 export function settleStructuredAgentSessionSendsFromJournal(
   sessionId: string,
   submissions: readonly AgentJournalSubmission[],
   queuedMessageIds: readonly string[],
-  cursor?: AgentJournalCursor | null
+  cursor?: AgentJournalCursor | null,
+  read: StructuredAgentSessionJournalRead = {}
 ): void {
   const entries = getStructuredAgentSessionPendingSends(sessionId)
+  const { cards, recorded } = structuredAgentSessionSettledSends(submissions, queuedMessageIds)
+  settleUnconfirmedSendFromJournal(sessionId, recorded, cards, entries, read)
   if (entries.length === 0) {
     return
   }
-  const { cards, recorded } = structuredAgentSessionSettledSends(submissions, queuedMessageIds)
   for (const entry of entries) {
     const submission = recorded.get(entry.clientMessageId)
     if (
@@ -255,6 +286,29 @@ export function settleStructuredAgentSessionSendsFromJournal(
     } else if (submission) {
       settleRecorded(entry, submission, 'journal')
     }
+  }
+}
+
+/** A row the host rejected is a message it holds that never reached the agent. */
+function settleUnconfirmedSendFromJournal(
+  sessionId: string,
+  recorded: ReadonlyMap<string, AgentJournalSubmission>,
+  cards: ReadonlySet<string>,
+  entries: readonly StructuredAgentSessionPendingSend[],
+  read: StructuredAgentSessionJournalRead
+): void {
+  const unconfirmed = unconfirmedSendFor(sessionId)
+  if (!unconfirmed || read.connected === false) {
+    return
+  }
+  const row = recorded.get(unconfirmed.clientMessageId)
+  if (cards.has(unconfirmed.clientMessageId) || row) {
+    settleUnconfirmedSend(sessionId, row?.dispatchState === 'rejected' ? 'absent' : 'accepted')
+  } else if (
+    read.latestPageComplete &&
+    !entries.some((entry) => entry.clientMessageId === unconfirmed.clientMessageId)
+  ) {
+    settleUnconfirmedSend(sessionId, 'absent')
   }
 }
 
@@ -293,4 +347,5 @@ export function resetStructuredAgentSessionSendsForTests(): void {
     dropStructuredAgentSessionSends(sessionId)
   }
   resetStructuredAgentSessionFencesForTests()
+  resetUnconfirmedSendsForTests()
 }

@@ -424,6 +424,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Master switch for the experimental plugin system. Off by default: no
    *  discovery, no panels, no plugin code paths run at all. */
   pluginSystemEnabled: boolean
+  /** Quirky Chat for desktop tabs and Avatar; read as `!== false`. */
+  chatPluginEnabled?: boolean
   /** Qualified plugin keys (`publisher.id`) the user disabled. Discovered
    *  plugins stay listed but are not activated. */
   disabledPlugins: string[]

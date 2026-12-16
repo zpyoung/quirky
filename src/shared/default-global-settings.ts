@@ -228,6 +228,7 @@ export function buildDefaultSettings(args: {
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],
 
     pluginSystemEnabled: false,
+    chatPluginEnabled: true,
     disabledPlugins: [],
     pluginConsents: {},
     pluginConsentSnapshots: {},

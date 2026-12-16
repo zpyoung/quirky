@@ -22567,6 +22567,61 @@
       "shareBody": "Share revision {{revision}} into another profile. Only its text files go; no chats, keys or tool access. It arrives there as a review you approve separately.",
       "shareTo": "Choose a profile",
       "share": "Share for review"
+    },
+    "chatPlugin": {
+      "slot": {
+        "disabledTitle": "Chat is disabled.",
+        "disabledWorking": "Agent working on {{host}}.",
+        "disabledIdle": "Your session and draft are still here.",
+        "pluginSettings": "Plugin settings",
+        "stopTurn": "Stop turn",
+        "loading": "Opening Chat…",
+        "errorTitle": "Chat couldn’t load.",
+        "errorNoPrevious": "No compatible previous version is available.",
+        "retry": "Retry",
+        "rollback": "Chat {{failed}} couldn’t open. Restored {{restored}}.",
+        "viewRelease": "View release",
+        "thisMac": "this Mac"
+      },
+      "avatar": {
+        "disabledWorking": "Avatar is working. Enable Chat to send a message.",
+        "disabledIdle": "Enable Chat to send Avatar a message."
+      },
+      "plugins": {
+        "name": "Quirky Chat",
+        "official": "Official",
+        "bundled": "Bundled",
+        "scope": "Enabled for desktop tabs and Avatar.",
+        "disabledScope": "Disabled. Conversations keep running on their hosts.",
+        "toggle": "Enable Chat",
+        "checkForUpdates": "Check for updates",
+        "updateTo": "Update to {{version}}",
+        "upToDate": "Chat is up to date.",
+        "verifying": "Verifying the Chat update…",
+        "remainsActive": "Chat {{version}} remains active.",
+        "waitingToActivate": "Chat {{version}} installs when running turns and open questions settle.",
+        "incompatible": "Chat {{version}} needs a newer Quirky.",
+        "rollBackTo": "Roll back to {{version}}",
+        "failedTitle": "Chat {{version}} didn’t start cleanly.",
+        "failedBody": "Reload this window with {{version}} to remove the failed version. Your agents keep running.",
+        "reloadWith": "Reload with Chat {{version}}",
+        "updateFailed": "Couldn’t update Chat: {{reason}}",
+        "bundledVersion": "Built-in {{version}}"
+      },
+      "launch": {
+        "defaultBody": "Start a new conversation on {{host}}.",
+        "disabledBody": "Chat is disabled. Enable it, or start a separate terminal session.",
+        "enableChat": "Enable Chat",
+        "startChat": "Start Chat",
+        "startInTerminal": "Start in terminal",
+        "checking": "Checking Chat support on {{host}}…",
+        "incompatible": "This host can’t open Chat. Update {{host}} or start a separate terminal session."
+      },
+      "send": {
+        "checking": "Checking whether your last message reached the agent…",
+        "accepted": "Your last message reached the agent.",
+        "absent": "The agent didn’t receive your last message. Send it again when you’re ready."
+      }
     }
   },
   "dashboardPopout": {

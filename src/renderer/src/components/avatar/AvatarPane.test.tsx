@@ -56,6 +56,21 @@ vi.mock('../needs-you/NeedsYouList', () => ({
   NeedsYouList: () => <div data-testid="needs-you-list" />
 }))
 
+vi.mock('@/components/chat-plugin/ChatSlotStatusSurface', () => ({
+  ChatSlotStatusSurface: ({
+    state,
+    avatarControls
+  }: {
+    state: string
+    avatarControls?: { header: React.ReactNode }
+  }) => (
+    <div data-testid="chat-status" data-state={state}>
+      {avatarControls?.header}
+    </div>
+  ),
+  ChatRollbackNotice: () => null
+}))
+
 vi.mock('@/components/chat/session/ChatSession', () => ({
   ChatSession: (props: ChatProps) => {
     mocks.chats.push(props)
@@ -172,6 +187,21 @@ describe('AvatarPane', () => {
     // the chat's turn projection keys on the feed, so an unrelated re-render must keep it
     render()
     expect(lastChatProps().avatar.feed).toBe(props.avatar.feed)
+  })
+
+  it('keeps the avatar header above the disabled state when Chat is turned off', () => {
+    mocks.state = baseStore({
+      settings: {
+        chatPluginEnabled: false,
+        avatar: { enabled: true, engine: { agent: 'claude', model: null }, fallback: null }
+      }
+    })
+    render()
+
+    expect(container.querySelector('[data-testid="chat-session"]')).toBeNull()
+    const status = container.querySelector('[data-testid="chat-status"]')
+    expect(status?.getAttribute('data-state')).toBe('disabled')
+    expect(status?.querySelector('[data-testid="avatar-pane-header"]')).not.toBeNull()
   })
 
   it('the Rules link counts rules in force, not suggestions or removed rules', () => {

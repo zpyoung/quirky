@@ -14,6 +14,17 @@ import { agentSessionWriteNoticeText } from './agent-session-write-notice-text'
 import { nativeChatRewindReasonCopy } from './native-chat-rewind-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
 import {
+  probeSendAnswersProof,
+  sendAnswersProofState
+} from './structured-agent-session-send-attempt'
+import {
+  recordUnconfirmedSend,
+  settleUnconfirmedSend,
+  structuredAgentSessionBodyFingerprint,
+  structuredAgentSessionBodyText,
+  unconfirmedSendFor
+} from './structured-agent-session-unconfirmed-sends'
+import {
   findStructuredAgentSessionPendingSend,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendsWatched,
@@ -64,6 +75,12 @@ export function finish(
     runtime.resolve(outcome)
   }
   updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, keep ?? null)
+  if (
+    outcome === 'recorded' &&
+    unconfirmedSendFor(entry.sessionId)?.clientMessageId === entry.clientMessageId
+  ) {
+    settleUnconfirmedSend(entry.sessionId, 'accepted')
+  }
 }
 
 /** Puts the text back in the chat's composer; false, reported, when the draft write threw. */
@@ -79,6 +96,29 @@ function returnToComposer(entry: StructuredAgentSessionPendingSend): boolean {
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)
     return false
+  }
+}
+
+function keepUnconfirmedSend(entry: StructuredAgentSessionPendingSend): void {
+  const target = runtimes.get(entry.clientMessageId)?.target
+  recordUnconfirmedSend({
+    sessionId: entry.sessionId,
+    clientMessageId: entry.clientMessageId,
+    text: structuredAgentSessionBodyText(entry.body),
+    bodyFingerprint: structuredAgentSessionBodyFingerprint(entry.body, entry),
+    at: new Date().toISOString()
+  })
+  // Asked now so an identical resend finds the answer instead of waiting for it.
+  if (target && sendAnswersProofState(target) === 'unknown') {
+    void probeSendAnswersProof(target)
+  }
+}
+
+function keepUnconfirmedSendOrReport(entry: StructuredAgentSessionPendingSend): void {
+  try {
+    keepUnconfirmedSend(entry)
+  } catch (error) {
+    console.error('[native-chat-send] an unconfirmed send could not be recorded', error)
   }
 }
 
@@ -108,10 +148,15 @@ export function handBack(
     }
   } finally {
     // Bookkeeping never holds the chat: whatever the hand-back met, the send ends.
-    finish(
-      entry,
-      superseded ? 'superseded' : notice?.includes('sendOutcomeLost') ? 'unconfirmed' : 'returned'
-    )
+    const outcome = superseded
+      ? 'superseded'
+      : notice?.includes('sendOutcomeLost')
+        ? 'unconfirmed'
+        : 'returned'
+    if (outcome === 'unconfirmed') {
+      keepUnconfirmedSendOrReport(entry)
+    }
+    finish(entry, outcome)
   }
 }
 

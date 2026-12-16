@@ -1,0 +1,10 @@
+@layer theme, base, components, utilities;
+@reference '../../src/renderer/src/assets/main.css';
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source '../../src/renderer/src/components/chat';
+@source not '../../src/renderer/src/components/chat/**/*.{test,spec}.{ts,tsx}';
+@import '../../src/renderer/src/components/chat/chat-view.css';
+@import '../../src/renderer/src/components/chat/composer/composer.css';
+@import '../../src/renderer/src/components/chat/markdown/chat-markdown.css';
+@import '../../src/renderer/src/components/chat/session/chat-find.css';
+@import '../../src/renderer/src/components/chat/panels/panels.css';
