@@ -37,6 +37,7 @@ import {
   requireMercuryChoice
 } from './signed-mercury-choice'
 import { call, openAvatarSettings } from './signed-migration-steps'
+import { botRead } from './journey-tool-result'
 import { answerPrompts, homeChatPane, type PromptedBot } from './journey-bot-prompts'
 import { dismissHostNotices, turnAvatarOn } from './journey-avatar'
 
@@ -435,31 +436,47 @@ export async function proposalSettles(
   return item
 }
 
-/** One pipeline's YAML and revision as the pipeline editor reads it. */
-export async function pipelineYaml(page: Page, id: string): Promise<string | null> {
-  const got = await call(page, 'pipeline.get', { id })
-  const pipeline = typeof got === 'object' && got !== null ? Reflect.get(got, 'pipeline') : null
-  const raw =
-    typeof pipeline === 'object' && pipeline !== null ? Reflect.get(pipeline, 'rawYaml') : null
-  return typeof raw === 'string' ? raw : null
+/** The stored name of the same bot across owner edits, proposal decisions and restarts. */
+export async function botNameById(page: Page, botId: string): Promise<string> {
+  return z
+    .object({ bot: z.object({ id: z.literal(botId), name: z.string() }) })
+    .parse(await call(page, 'bots.get', { botId })).bot.name
+}
+
+/** Have the model read the current revision before proposing a rename against that exact revision. */
+export async function proposeBotRename(
+  page: Page,
+  provider: JourneyMessagesProvider,
+  scenario: string,
+  botId: string,
+  name: string
+): Promise<void> {
+  provider.script(scenario, ({ toolResults }) => {
+    if (toolResults.length === 0) {
+      return { tool: 'quirky_bot_get', input: { botId } }
+    }
+    if (toolResults.length === 1) {
+      const read = botRead(toolResults[0] ?? '', botId)
+      if ('journey' in read) {
+        return { text: read.journey }
+      }
+      return {
+        tool: 'quirky_bot_update_propose',
+        input: { botId, baseRevision: read.revision, name }
+      }
+    }
+    return { text: `TOOL_RESULT ${toolResults.at(-1) ?? ''}` }
+  })
+  await sayToAvatar(page, provider, scenario, `Rename the bot to ${name}.`, 2)
 }
 
 /** Each bot `bots.list` names, read from the summary's own `bot`: its id and name. */
 export async function botsListed(page: Page): Promise<{ id: string; name: string }[]> {
-  const listed = await call(page, 'bots.list', {})
-  const rows = typeof listed === 'object' && listed !== null ? Reflect.get(listed, 'bots') : null
-  if (!Array.isArray(rows)) {
-    throw new Error('bots.list answered without a bots list')
-  }
-  return rows.map((row: unknown) => {
-    const bot = typeof row === 'object' && row !== null ? Reflect.get(row, 'bot') : null
-    const id = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'id') : null
-    const name = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'name') : null
-    if (typeof id !== 'string' || typeof name !== 'string') {
-      throw new Error('bots.list answered a row without its bot id and name')
-    }
-    return { id, name }
-  })
+  const bot = z.object({ id: z.string(), name: z.string() })
+  const { bots } = z
+    .object({ bots: z.array(z.object({ bot })) })
+    .parse(await call(page, 'bots.list', {}))
+  return bots.map((row) => row.bot)
 }
 
 /** The one bot named `name`, as the bots list reports it. */

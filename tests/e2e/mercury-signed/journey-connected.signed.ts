@@ -22,12 +22,13 @@ import {
   expectOnlyAvatarBriefing,
   expectOnlyFixtureCalls,
   holdOnPhone,
-  journeyAppEnv,
+  journeyFixtures,
   learningLoaded,
   newJourneyState,
   onboardRepo,
   openBotSettings,
-  pipelineYaml,
+  botNameById,
+  proposeBotRename,
   proposalSettles,
   putAvatarOnMercury,
   putBotOnMercury,
@@ -38,32 +39,16 @@ import {
   switchOn,
   turnAvatarOn
 } from './journey-app'
-import { pipelineRead, toolAnswer } from './journey-tool-result'
+import { botRead, toolAnswer } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
 const state = newJourneyState()
 
-test.use({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
-  quirkyAppExtraEnv: async ({}, provideFixture) => {
-    await provideFixture(await journeyAppEnv(state))
-    await state.provider.close()
-    for (const cleanup of state.cleanups.splice(0).toReversed()) {
-      cleanup()
-    }
-  },
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
-  prepareUserData: async ({}, provideFixture) => {
-    await provideFixture(async (prepared) => {
-      state.profile.userDataDir = prepared.userDataDir
-      state.profile.env = prepared.env
-    })
-  }
-})
+test.use(journeyFixtures(state))
 
 // the bot's instructions carry this, so its own runs are found in what the provider saw
 const TRIAGE_RUN = 'journey-triage-sweep'
-const TRIAGE_PLAN = {
+const triagePlan = (repoId: string) => ({
   title: 'Set up issue triage for the journey fixture',
   items: [
     {
@@ -75,11 +60,29 @@ const TRIAGE_PLAN = {
       }
     },
     {
-      key: 'pipeline',
-      operation: 'pipeline_create',
-      args: { id: 'triage', name: 'Triage', starter: 'bug-fix' }
+      key: 'digest',
+      operation: 'automation_create',
+      args: {
+        name: 'Triage digest',
+        prompt: 'Summarize newly filed issues for review.',
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+        timezone: 'UTC',
+        agentId: 'claude',
+        repo: `id:${repoId}`
+      }
     }
   ]
+})
+
+async function digests(page: Page) {
+  const { automations } = z
+    .object({
+      automations: z.array(
+        z.object({ name: z.string(), enabled: z.boolean(), projectId: z.string() })
+      )
+    })
+    .parse(await call(page, 'automation.list', {}))
+  return automations.filter((automation) => automation.name === 'Triage digest')
 }
 const EDITED_NAME = 'Triage, reviewed'
 const SKILL = 'journey-triage'
@@ -137,12 +140,13 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
   const { provider } = state
   const page = quirkyPage
 
-  await test.step('installs the pinned release on the journey build and onboards a temporary repo', async () => {
-    requireJourneyBuild()
-    await waitForSessionReady(page)
-    const repo = createJourneyRepo(state)
-    await onboardRepo(page, repo.path)
-  })
+  const repoId =
+    await test.step('installs the pinned release on the journey build and onboards a temporary repo', async () => {
+      requireJourneyBuild()
+      await waitForSessionReady(page)
+      const repo = createJourneyRepo(state)
+      return onboardRepo(page, repo.path)
+    })
 
   const avatar =
     await test.step('runs the avatar on Mercury with the fixture key and accepted API charges', async () => {
@@ -172,16 +176,17 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
     })
 
     await test.step('creates a triage team from one plan the phone approves exactly once', async () => {
-      provider.scriptToolCall('triage-plan', 'quirky_plan_propose', TRIAGE_PLAN)
+      const planInput = triagePlan(repoId)
+      provider.scriptToolCall('triage-plan', 'quirky_plan_propose', planInput)
       const sent = await sayToAvatar(page, provider, 'triage-plan', 'Set up triage here.', 1)
       expect(sent[0]?.tools).toEqual(
         expect.arrayContaining([expect.stringMatching(/quirky_plan_propose$/)])
       )
 
-      const hold = await holdOnPhone(phone, TRIAGE_PLAN.title)
+      const hold = await holdOnPhone(phone, planInput.title)
       expect(hold.verified).toBe(true)
       expect(hold.question).toContain('Triage')
-      expect(await pipelineYaml(page, 'triage').catch(() => null)).toBeNull()
+      expect(await digests(page)).toEqual([])
 
       expect(await answerOnPhone(phone, hold, true)).toMatchObject({
         ok: true,
@@ -190,76 +195,55 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       await expect
         .poll(
           async () =>
-            (await changes(page)).find((entry) => entry.title === TRIAGE_PLAN.title)?.status,
+            (await changes(page)).find((entry) => entry.title === planInput.title)?.status,
           {
             timeout: 120_000
           }
         )
         .toBe('applied')
       await botNamed(page, 'Triage')
-      expect(await pipelineYaml(page, 'triage')).toContain('name: Triage')
+      expect(await digests(page)).toEqual([
+        { name: 'Triage digest', enabled: false, projectId: repoId }
+      ])
 
       // the phone lost the reply and sends its answer again
       expect(await answerOnPhone(phone, hold, true)).toMatchObject({
         ok: true,
         result: { committed: false }
       })
+      expect(await digests(page)).toHaveLength(1)
       expect((await botsListed(page)).filter((bot) => bot.name === 'Triage')).toHaveLength(1)
 
       await openAvatarSettings(page)
       const section = page.getByTestId('mercury-changes-setting')
       await section.scrollIntoViewIfNeeded()
-      const plan = section
-        .getByTestId('mercury-change-entry')
-        .filter({ hasText: TRIAGE_PLAN.title })
+      const plan = section.getByTestId('mercury-change-entry').filter({ hasText: planInput.title })
       await expect(plan).toHaveAttribute('data-kind', 'plan')
       await expect(plan.locator('[data-status="applied"]').first()).toBeVisible()
       await capture(page, testInfo, 'journey-triage-plan-applied')
     })
 
-    await test.step('edits the triage pipeline on the exact diff the phone approved, then restores it', async () => {
-      const original = await pipelineYaml(page, 'triage')
-      expect(original).toMatch(/^name: Triage$/m)
-      provider.script('pipeline-edit', ({ toolResults }) => {
-        if (toolResults.length === 0) {
-          return { tool: 'quirky_pipeline_get', input: { id: 'triage' } }
-        }
-        if (toolResults.length === 1) {
-          const read = pipelineRead(toolResults[0] ?? '', 'triage')
-          if ('journey' in read) {
-            return { text: read.journey }
-          }
-          const { rawYaml, revision } = read
-          return {
-            tool: 'quirky_pipeline_edit_propose',
-            input: {
-              id: 'triage',
-              baseRevision: revision,
-              rawYaml: rawYaml.replace(/^name: .*$/m, `name: ${EDITED_NAME}`)
-            }
-          }
-        }
-        return { text: `TOOL_RESULT ${toolResults.at(-1) ?? ''}` }
-      })
-      await sayToAvatar(page, provider, 'pipeline-edit', 'Rename the triage pipeline.', 2)
+    await test.step('renames the triage bot on the exact diff the phone approved, then restores it', async () => {
+      const original = 'Triage'
+      const botId = await botNamed(page, original)
+      await proposeBotRename(page, provider, 'triage-rename', botId, EDITED_NAME)
 
       const hold = await holdOnPhone(phone, EDITED_NAME)
       expect(hold.verified).toBe(true)
-      expect(hold.question).toContain(`name: ${EDITED_NAME}`)
-      expect(await pipelineYaml(page, 'triage')).toBe(original)
+      expect(hold.question).toContain(`Name: "${original}" -> "${EDITED_NAME}"`)
+      expect(await botNameById(page, botId)).toBe(original)
 
       expect(await answerOnPhone(phone, hold, true)).toMatchObject({
         ok: true,
         result: { committed: true }
       })
       const edit = await proposalSettles(page, EDITED_NAME, 'applied')
-      const edited = original?.replace(/^name: .*$/m, `name: ${EDITED_NAME}`)
-      expect(await pipelineYaml(page, 'triage')).toBe(edited)
+      expect(await botNameById(page, botId)).toBe(EDITED_NAME)
       expect(await answerOnPhone(phone, hold, true)).toMatchObject({
         ok: true,
         result: { committed: false }
       })
-      expect(await pipelineYaml(page, 'triage')).toBe(edited)
+      expect(await botNameById(page, botId)).toBe(EDITED_NAME)
 
       await openAvatarSettings(page)
       const section = page.getByTestId('mercury-changes-setting')
@@ -267,7 +251,7 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       const entry = section
         .getByTestId('mercury-change-entry')
         .filter({ has: page.locator('[data-status="applied"]') })
-        .filter({ hasText: 'triage' })
+        .filter({ hasText: EDITED_NAME })
         .first()
       await entry.getByRole('button', { name: 'Restore' }).click()
 
@@ -275,18 +259,18 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       const restore = await holdOnPhone(phone, EDITED_NAME)
       expect(restore.askId).not.toBe(hold.askId)
       expect(restore.verified).toBe(true)
-      expect(await pipelineYaml(page, 'triage')).toBe(edited)
+      expect(await botNameById(page, botId)).toBe(EDITED_NAME)
       expect(await answerOnPhone(phone, restore, true)).toMatchObject({
         ok: true,
         result: { committed: true }
       })
-      await expect.poll(() => pipelineYaml(page, 'triage'), { timeout: 60_000 }).toBe(original)
+      await expect.poll(() => botNameById(page, botId), { timeout: 60_000 }).toBe(original)
       expect(
         (await changes(page))
           .flatMap((item) => item.items)
           .find((item) => item.proposalId === edit.proposalId)?.status
       ).toBe('applied')
-      await capture(page, testInfo, 'journey-pipeline-restored')
+      await capture(page, testInfo, 'journey-bot-restored')
     })
 
     await test.step('runs the triage bot on Mercury on a schedule you confirmed, unattended', async () => {
@@ -304,19 +288,15 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
           return { tool: 'quirky_bot_get', input: { botId } }
         }
         if (toolResults.length === 1) {
-          const read = toolAnswer(toolResults[0] ?? '')
-          const bot = read.ok ? read.result.bot : null
-          const id = typeof bot === 'object' && bot !== null ? Reflect.get(bot, 'id') : null
-          if (!read.ok || id !== botId || typeof read.result.revision !== 'string') {
-            return {
-              text: `JOURNEY_NO_BOT_READ ${read.ok ? 'other-bot-or-no-revision' : read.code}`
-            }
+          const read = botRead(toolResults[0] ?? '', botId)
+          if ('journey' in read) {
+            return { text: read.journey }
           }
           return {
             tool: 'quirky_bot_schedule_propose',
             input: {
               botId,
-              baseRevision: read.result.revision,
+              baseRevision: read.revision,
               schedule: { rrule: `FREQ=HOURLY;BYMINUTE=${minute}`, timezone: 'UTC', summary }
             }
           }

@@ -2,7 +2,6 @@
 // tests/playwright.config.ts, run by .github/workflows/mercury-signed-qualification.yml on the packaged
 // e2e app built with the journey's loopback Messages provider. A phone approval never applies a
 // change whose record moved, whose proposer may no longer make it, or that was already applied.
-import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from '../helpers/quirky-app'
 import { closeElectronAppForE2E } from '../helpers/electron-process-shutdown'
 import { createDesktopMobilePairingOffer } from '../helpers/paired-electron-client'
@@ -13,9 +12,11 @@ import {
   changes,
   expectOnlyFixtureCalls,
   holdOnPhone,
-  journeyAppEnv,
+  journeyFixtures,
   newJourneyState,
-  pipelineYaml,
+  botNamed,
+  botNameById,
+  proposeBotRename,
   proposalSettles,
   putAvatarOnMercury,
   relaunch,
@@ -23,59 +24,13 @@ import {
   sayToAvatar,
   setSharedDayLimit
 } from './journey-app'
-import type { JourneyMessagesProvider } from './journey-messages-provider'
 import { turnAvatarOff, turnAvatarOn } from './journey-avatar'
 import { chooseMercuryEngine } from './signed-mercury-choice'
-import { pipelineRead } from './journey-tool-result'
 import { call, capture, openAvatarSettings } from './signed-migration-steps'
 
 const state = newJourneyState()
 
-test.use({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
-  quirkyAppExtraEnv: async ({}, provideFixture) => {
-    await provideFixture(await journeyAppEnv(state))
-    await state.provider.close()
-  },
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
-  prepareUserData: async ({}, provideFixture) => {
-    await provideFixture(async (prepared) => {
-      state.profile.userDataDir = prepared.userDataDir
-      state.profile.env = prepared.env
-    })
-  }
-})
-
-const PIPELINE = 'approvals'
-
-function renamed(yaml: string, name: string): string {
-  return yaml.replace(/^name: .*$/m, `name: ${name}`)
-}
-
-/** Scripts `scenario` to read the pipeline and propose it renamed to `name` on that revision. */
-function scriptRename(provider: JourneyMessagesProvider, scenario: string, name: string): void {
-  provider.script(scenario, ({ toolResults }) => {
-    if (toolResults.length === 0) {
-      return { tool: 'quirky_pipeline_get', input: { id: PIPELINE } }
-    }
-    if (toolResults.length === 1) {
-      const read = pipelineRead(toolResults[0] ?? '', PIPELINE)
-      if ('journey' in read) {
-        return { text: read.journey }
-      }
-      return {
-        tool: 'quirky_pipeline_edit_propose',
-        input: { id: PIPELINE, baseRevision: read.revision, rawYaml: renamed(read.rawYaml, name) }
-      }
-    }
-    return { text: `TOOL_RESULT ${toolResults.at(-1) ?? ''}` }
-  })
-}
-
-async function proposeRename(page: Page, scenario: string, name: string): Promise<void> {
-  scriptRename(state.provider, scenario, name)
-  await sayToAvatar(page, state.provider, scenario, `Rename the ${PIPELINE} pipeline.`, 2)
-}
+test.use(journeyFixtures(state))
 
 test('refuses a stale phone approval, an approval after the policy changed, and a second application', async ({
   electronApp,
@@ -90,35 +45,34 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
   await setSharedDayLimit(page, '5')
   const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
   try {
-    await test.step('creates the pipeline the cases edit, on the phone’s approval', async () => {
-      provider.scriptToolCall('create', 'quirky_pipeline_create_propose', {
-        id: PIPELINE,
-        name: 'Approvals',
-        starter: 'bug-fix'
+    const botId =
+      await test.step('creates the bot the cases edit, on the phone’s approval', async () => {
+        provider.scriptToolCall('create', 'quirky_bot_create_propose', {
+          name: 'Approvals',
+          instructions: 'Review changes approved by the owner.'
+        })
+        await sayToAvatar(page, provider, 'create', 'Add an Approvals bot.', 1)
+        const hold = await holdOnPhone(phone, 'Approvals')
+        expect(await answerOnPhone(phone, hold, true)).toMatchObject({
+          ok: true,
+          result: { committed: true }
+        })
+        await expect
+          .poll(() => botNamed(page, 'Approvals').catch(() => null), { timeout: 60_000 })
+          .toBeTruthy()
+        return botNamed(page, 'Approvals')
       })
-      await sayToAvatar(page, provider, 'create', 'Add an approvals pipeline.', 1)
-      const hold = await holdOnPhone(phone, PIPELINE)
-      expect(await answerOnPhone(phone, hold, true)).toMatchObject({
-        ok: true,
-        result: { committed: true }
-      })
-      await expect
-        .poll(() => pipelineYaml(page, PIPELINE).catch(() => null), { timeout: 60_000 })
-        .toContain('name: Approvals')
-    })
 
-    await test.step('a phone approval of a change whose pipeline you edited since is stale and changes nothing', async () => {
-      await proposeRename(page, 'stale', 'Approvals, by Mercury')
+    await test.step('a phone approval of a change whose bot you edited since is stale and changes nothing', async () => {
+      await proposeBotRename(page, provider, 'stale', botId, 'Approvals, by Mercury')
       const hold = await holdOnPhone(phone, 'Approvals, by Mercury')
-      // you save your own edit in the pipeline editor while the proposal waits
-      const before = (await pipelineYaml(page, PIPELINE)) ?? ''
-      const byHand = renamed(before, 'Approvals, by hand')
-      await call(page, 'pipeline.saveYaml', { id: PIPELINE, rawYaml: byHand })
-      expect(await pipelineYaml(page, PIPELINE)).toBe(byHand)
+      const byHand = 'Approvals, by hand'
+      await call(page, 'bots.update', { botId, name: byHand })
+      expect(await botNameById(page, botId)).toBe(byHand)
 
       await answerOnPhone(phone, hold, true)
       await proposalSettles(page, 'Approvals, by Mercury', 'stale')
-      expect(await pipelineYaml(page, PIPELINE)).toBe(byHand)
+      expect(await botNameById(page, botId)).toBe(byHand)
 
       await openAvatarSettings(page)
       const section = page.getByTestId('mercury-changes-setting')
@@ -130,9 +84,9 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
     })
 
     await test.step('a phone approval after the avatar left Mercury is refused and changes nothing', async () => {
-      await proposeRename(page, 'policy', 'Approvals, second try')
+      await proposeBotRename(page, provider, 'policy', botId, 'Approvals, second try')
       const hold = await holdOnPhone(phone, 'Approvals, second try')
-      const before = await pipelineYaml(page, PIPELINE)
+      const before = await botNameById(page, botId)
 
       await openAvatarSettings(page)
       // leaving Mercury with the avatar on would start it on Claude, which this lane never calls
@@ -144,7 +98,7 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
 
       await answerOnPhone(phone, hold, true)
       await proposalSettles(page, 'Approvals, second try', 'refused')
-      expect(await pipelineYaml(page, PIPELINE)).toBe(before)
+      expect(await botNameById(page, botId)).toBe(before)
 
       await chooseMercuryEngine(page, engine, 'Run the avatar on Mercury?')
       await expect(
@@ -154,7 +108,7 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
     })
 
     await test.step('two answers at once apply one change, and a resend after a restart applies none', async () => {
-      await proposeRename(page, 'once', 'Approvals, once')
+      await proposeBotRename(page, provider, 'once', botId, 'Approvals, once')
       const hold = await holdOnPhone(phone, 'Approvals, once')
       const replies = await Promise.all([
         answerOnPhone(phone, hold, true),
@@ -165,16 +119,16 @@ test('refuses a stale phone approval, an approval after the policy changed, and 
           ? Reflect.get(reply.result, 'committed')
           : null
       )
-      expect(committed.toSorted()).toEqual([false, true])
+      expect(committed.sort()).toEqual([false, true])
       const applied = await proposalSettles(page, 'Approvals, once', 'applied')
-      const after = await pipelineYaml(page, PIPELINE)
-      expect(after).toContain('name: Approvals, once')
+      const after = await botNameById(page, botId)
+      expect(after).toBe('Approvals, once')
 
       const { app, page: reopened } = await relaunch(state, electronApp)
       try {
         const resent = await answerOnPhone(phone, hold, true)
         expect(resent).not.toMatchObject({ ok: true, result: { committed: true } })
-        expect(await pipelineYaml(reopened, PIPELINE)).toBe(after)
+        expect(await botNameById(reopened, botId)).toBe(after)
         const items = (await changes(reopened))
           .flatMap((entry) => entry.items)
           .filter((item) => item.change.join('\n').includes('Approvals, once'))

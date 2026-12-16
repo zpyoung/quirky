@@ -48,7 +48,7 @@ export const mercuryPlanArgs = z
             operation: z
               .string()
               .min(1)
-              .describe('A proposal operation, such as bot_create or pipeline_create.'),
+              .describe('A proposal operation, such as bot_create or automation_create.'),
             args: z.record(z.string(), z.unknown()).describe("The operation's own args."),
             after: z
               .array(PlanKey)
