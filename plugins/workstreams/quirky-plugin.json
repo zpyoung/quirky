@@ -19,6 +19,7 @@
     "panels.project": 1,
     "panels.slots": 1,
     "ui.slots": 1,
+    "sidebar": 1,
     "jobs": 1,
     "schedules": 1,
     "requests": 1,
@@ -32,6 +33,7 @@
     { "kind": "projects:read" },
     { "kind": "profile:own" },
     { "kind": "panel:invoke" },
+    { "kind": "sidebar:contribute" },
     { "kind": "jobs:own" },
     { "kind": "requests:verify" },
     { "kind": "requests:send" },
@@ -66,7 +68,8 @@
           "zh": "工作流"
         },
         "command": "slot.workspace",
-        "panel": "workstreams"
+        "panel": "workstreams",
+        "sidebar": { "command": "panel.projects" }
       },
       {
         "id": "workstreams-settings",

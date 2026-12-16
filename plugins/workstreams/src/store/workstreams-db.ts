@@ -18,6 +18,28 @@ import {
 
 export type { OperationReceipt, ScopeEventDraft, WorkflowOriginRecord }
 
+type WorkstreamSidebarItem = {
+  projectKey: string
+  resourceId: string
+  title: string
+  badge?: string
+  hostId?: string
+  workspaceKey?: string
+  homePath?: string
+}
+
+const SIDEBAR_BADGES = { stopped: 'Stopped', closing: 'Closing', archived: 'Archived' }
+const SIDEBAR_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu
+
+function isSidebarIdentity(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= maxLength &&
+    value.trim() !== '' &&
+    value.search(SIDEBAR_CONTROLS) === -1
+  )
+}
+
 export function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
@@ -107,6 +129,75 @@ export class WorkstreamsDb {
       results.push(ws)
     }
     return results
+  }
+
+  listSidebarItems(projectKeys: readonly string[]): WorkstreamSidebarItem[] {
+    // SAFETY: IDs are NOT NULL and status and JSON fields are written from WorkstreamRecord.
+    const rows = this.db
+      .prepare(
+        `SELECT ws.project_key AS projectKey, ws.id AS resourceId, ws.status,
+                ws.data_json ->> '$.name' AS name,
+                ws.data_json ->> '$.homePath' AS homePath,
+                (SELECT activity.value -> '$.payload.home'
+                 FROM json_each(ws.data_json, '$.activity') AS activity
+                 WHERE activity.value ->> '$.id' = ws.id || ':import'
+                 LIMIT 1) AS importedHome,
+                COALESCE(
+                  (SELECT resource.value ->> '$.hostId'
+                   FROM json_each(ws.data_json, '$.createdResources') AS resource
+                   WHERE resource.value ->> '$.workspaceId' = ws.data_json ->> '$.homeWorkspaceId'
+                   LIMIT 1),
+                  ws.data_json ->> '$.ownerHostId'
+                ) AS hostId
+         FROM workstreams AS ws
+         WHERE ws.project_key IN (SELECT value FROM json_each(?))
+           AND ws.restricted = 0
+         ORDER BY ws.updated_at DESC, ws.id
+         LIMIT 500`
+      )
+      .iterate(JSON.stringify(projectKeys)) as Iterable<{
+      projectKey: string
+      resourceId: string
+      status: WorkstreamRecord['status']
+      name: string
+      homePath: string | null
+      hostId: string
+      importedHome: string | null
+    }>
+    const items: WorkstreamSidebarItem[] = []
+    for (const { projectKey, resourceId, status, name, homePath, hostId, importedHome } of rows) {
+      if (!isSidebarIdentity(resourceId, 256)) {
+        continue
+      }
+      const title = name
+        .replace(SIDEBAR_CONTROLS, ' ')
+        .trim()
+        .slice(0, 256)
+        .replace(/\p{Cs}$/u, '')
+        .trimEnd()
+      const item: WorkstreamSidebarItem = { projectKey, resourceId, title: title || resourceId }
+      if (status !== 'active') {
+        item.badge = SIDEBAR_BADGES[status]
+      }
+      const imported: { workspaceKey?: unknown; hostId?: unknown } | null =
+        importedHome === null ? null : JSON.parse(importedHome)
+      if (
+        isSidebarIdentity(imported?.workspaceKey, 4096) &&
+        /^(?:folder|worktree):.+$/u.test(imported.workspaceKey) &&
+        isSidebarIdentity(imported.hostId, 4096)
+      ) {
+        // The imported workspace and the new Workstream home can be on different hosts.
+        item.workspaceKey = imported.workspaceKey
+        item.hostId = imported.hostId
+      } else if (isSidebarIdentity(hostId, 4096)) {
+        item.hostId = hostId
+        if (isSidebarIdentity(homePath, 4096)) {
+          item.homePath = homePath
+        }
+      }
+      items.push(item)
+    }
+    return items
   }
 
   insertWorkstream(ws: WorkstreamRecord, docText = ''): void {
