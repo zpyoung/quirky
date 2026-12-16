@@ -47,7 +47,7 @@ describe('CI dependency download caches', () => {
     expect(steps[buildIndex].run).toBe('pnpm run --if-present build:packages')
   })
 
-  it('restores PR stores except measured Windows, Linux and macOS installs, without a post-job save', () => {
+  it('restores eligible PR stores without a post-job save', () => {
     const resolve = action.runs.steps.find((step) => step.id === 'pnpm-store')
     const restore = action.runs.steps.find(
       (step) => step.name === 'Restore pnpm download store without saving'
@@ -91,55 +91,18 @@ describe('CI dependency download caches', () => {
   })
 
   it.each([
-    ['Windows x64 mixed PR', 'pull_request', 'Windows', 'X64', true, false, ''],
-    ['Windows ARM64 mixed PR', 'pull_request', 'Windows', 'ARM64', true, true, ''],
-    ['Windows x86 mixed PR', 'pull_request', 'Windows', 'X86', true, true, ''],
-    ['Windows x64 root-only PR', 'pull_request', 'Windows', 'X64', false, false, ''],
-    ['Windows ARM64 root-only PR', 'pull_request', 'Windows', 'ARM64', false, false, ''],
-    ['Windows x86 root-only PR', 'pull_request', 'Windows', 'X86', false, true, ''],
-    ['Windows x64 custom PR', 'pull_request', 'Windows', 'X64', 'cloud/pnpm-lock.yaml', true, ''],
-    [
-      'Windows ARM64 custom PR',
-      'pull_request',
-      'Windows',
-      'ARM64',
-      'cloud/pnpm-lock.yaml',
-      true,
-      ''
-    ],
-    ['Windows ARM64 root-only push', 'push', 'Windows', 'ARM64', false, false, 'pnpm'],
-    [
-      'Windows ARM64 root-only manual run',
-      'workflow_dispatch',
-      'Windows',
-      'ARM64',
-      false,
-      false,
-      'pnpm'
-    ],
-    ['Explicit Linux PR opt-out', 'pull_request', 'Linux', 'X64', false, false, '', 'false'],
-    ['Explicit Windows push opt-out', 'push', 'Windows', 'ARM64', false, false, '', 'false'],
-    [
-      'Explicit Windows manual opt-out',
-      'workflow_dispatch',
-      'Windows',
-      'X64',
-      false,
-      false,
-      '',
-      'false'
-    ],
+    ['Explicit Linux PR opt-out', 'pull_request', 'Linux', 'X64', true, false, '', 'false'],
+    ['Explicit Linux push opt-out', 'push', 'Linux', 'ARM64', false, false, '', 'false'],
     [
       'Explicit custom-store opt-out',
       'pull_request',
-      'Windows',
+      'Linux',
       'X64',
       'cloud/pnpm-lock.yaml',
       false,
       '',
       'false'
     ],
-    ['Windows x64 root-only push', 'push', 'Windows', 'X64', false, false, 'pnpm'],
     ['Linux x64 root-only PR', 'pull_request', 'Linux', 'X64', false, false, ''],
     ['Linux ARM64 root-only PR', 'pull_request', 'Linux', 'ARM64', false, false, ''],
     ['Linux x86 root-only PR', 'pull_request', 'Linux', 'X86', false, true, ''],
@@ -154,20 +117,8 @@ describe('CI dependency download caches', () => {
     ['macOS ARM64 root-only manual', 'workflow_dispatch', 'macOS', 'ARM64', false, false, 'pnpm'],
     ['Linux x64 mixed PR', 'pull_request', 'Linux', 'X64', true, true, ''],
     ['Linux ARM64 mixed PR', 'pull_request', 'Linux', 'ARM64', true, true, ''],
-    ['Windows x64 mixed push', 'push', 'Windows', 'X64', true, false, 'pnpm'],
-    ['Windows x64 mixed manual run', 'workflow_dispatch', 'Windows', 'X64', true, false, 'pnpm'],
-    ['Windows x64 lookup producer', 'push', 'Windows', 'X64', false, false, '', 'true', 'true'],
-    [
-      'Windows ARM64 lookup producer',
-      'schedule',
-      'Windows',
-      'ARM64',
-      false,
-      false,
-      '',
-      'true',
-      'true'
-    ],
+    ['Linux x64 mixed push', 'push', 'Linux', 'X64', true, false, 'pnpm'],
+    ['Linux x64 custom push', 'push', 'Linux', 'X64', 'cloud/pnpm-lock.yaml', false, 'pnpm'],
     ['macOS ARM64 lookup producer', 'push', 'macOS', 'ARM64', false, false, '', 'true', 'true'],
     [
       'Linux x64 lookup producer',
@@ -180,7 +131,7 @@ describe('CI dependency download caches', () => {
       'true',
       'true'
     ],
-    ['Opted-out lookup producer', 'push', 'Windows', 'ARM64', false, false, '', 'false', 'true'],
+    ['Opted-out lookup producer', 'push', 'Linux', 'ARM64', false, false, '', 'false', 'true'],
     [
       'macOS root PR lookup flag',
       'pull_request',
@@ -218,8 +169,7 @@ describe('CI dependency download caches', () => {
               : mixed
                 ? 'pnpm-lock.yaml\nmobile/pnpm-lock.yaml'
                 : 'pnpm-lock.yaml'
-        },
-        contains: (value, search) => value.toLowerCase().includes(search.toLowerCase())
+        }
       }
       const evaluate = (expression) =>
         runInNewContext(
@@ -257,78 +207,76 @@ describe('CI dependency download caches', () => {
     }
   )
 
-  it('keeps PR warmer validation within the workflow family that runs it', () => {
-    const shared = workflow('ci-cache-warmup')
-    const platforms = workflow('ci-cache-warmup-platforms')
-    expect(shared.on.pull_request.paths).toEqual([
+  it('warms shared caches on main or manual runs without widening automatic PR validation', () => {
+    const warmer = workflow('ci-cache-warmup')
+    expect(warmer.on.pull_request.paths).toEqual([
       '.github/workflows/ci-cache-warmup.yml',
+      '.github/actions/prepare-git-compatibility/**',
       '.github/actions/prepare-headless-compiler/**',
       'config/scripts/headless-detector-compiler-cache.mjs'
     ])
-    expect(platforms.on.pull_request.paths).toEqual([
-      '.github/workflows/ci-cache-warmup-platforms.yml',
-      '.github/workflows/ci-cache-warmup-platform-jobs.yml'
-    ])
-    expect(platforms.concurrency).toEqual({
-      group: 'ci-cache-warmup-platforms-${{ github.event.pull_request.number || github.ref }}',
-      'cancel-in-progress': "${{ github.event_name == 'pull_request' }}"
-    })
-    expect(shared.jobs['warm-platforms'].uses).toBe(platforms.jobs['warm-platforms'].uses)
-    expect(shared.on.schedule).toBeUndefined()
-    expect(shared.on).toHaveProperty('workflow_dispatch')
-    for (const producer of [shared, platforms]) {
-      expect(producer.on.push.branches).toEqual(['main'])
-      expect(producer.on.push.paths).toEqual(
-        expect.arrayContaining([
-          '.github/workflows/ci-cache-warmup.yml',
-          '.github/workflows/ci-cache-warmup-platforms.yml',
-          '.github/workflows/ci-cache-warmup-platform-jobs.yml',
-          '.github/actions/install-node-dependencies/**',
-          '.github/actions/prepare-native-runtime/**',
-          'pnpm-lock.yaml'
-        ])
-      )
-    }
+    expect(warmer.on.schedule).toBeUndefined()
+    expect(warmer.on).toHaveProperty('workflow_dispatch')
+    expect(warmer.on.push.branches).toEqual(['main'])
+    expect(warmer.on.push.paths).toEqual(
+      expect.arrayContaining([
+        ...warmer.on.pull_request.paths,
+        '.github/actions/install-node-dependencies/**',
+        '.github/actions/restore-pnpm-verification/**',
+        '.github/actions/prepare-native-runtime/**',
+        'pnpm-lock.yaml'
+      ])
+    )
   })
 
   it.each([
-    ['pull_request', false, true, false, false],
-    ['pull_request', true, false, false, false],
-    ['push', false, true, true, false],
-    ['schedule', false, true, true, true],
-    ['workflow_dispatch', false, true, true, true]
-  ])(
-    'retains eligible cache producers on %s (draft %s)',
-    (event, draft, admitted, armRuns, sharedPlatforms) => {
-      const shared = workflow('ci-cache-warmup')
-      const platformWorkflow = workflow('ci-cache-warmup-platforms')
-      const platforms = read(platformWorkflow.jobs['warm-platforms'].uses)
-      const contextFor = (isDraft) => ({
-        github: {
-          event_name: event,
-          event: event === 'pull_request' ? { pull_request: { draft: isDraft } } : {}
-        }
-      })
-      const context = contextFor(draft)
-      expect(runInNewContext(platforms.jobs['warm-linux-runtime'].if, context)).toBe(armRuns)
-      expect(runInNewContext(shared.jobs['warm-platforms'].if, context)).toBe(sharedPlatforms)
-      for (const guard of [shared.jobs.warm.if, platformWorkflow.jobs['warm-platforms'].if]) {
-        expect(runInNewContext(guard, context)).toBe(admitted)
-        expect(runInNewContext(guard, contextFor(!draft))).toBe(event !== 'pull_request' || draft)
-      }
+    ['pull_request', false, ['ubuntu-latest']],
+    ['pull_request', true, []],
+    ['push', false, ['ubuntu-latest', 'ubuntu-24.04-arm']],
+    ['workflow_dispatch', false, ['ubuntu-latest', 'ubuntu-24.04-arm']]
+  ])('retains eligible cache producers on %s (draft %s)', (event, draft, expectedRunners) => {
+    const warm = workflow('ci-cache-warmup').jobs.warm
+    const context = {
+      github: {
+        event_name: event,
+        event: event === 'pull_request' ? { pull_request: { draft } } : {}
+      },
+      fromJSON: JSON.parse
     }
-  )
+    const runners = runInNewContext(warm.if, context)
+      ? runInNewContext(warm.strategy.matrix.runner.slice(3, -2), context)
+      : []
+    expect(runners).toEqual(expectedRunners)
+    for (const runner of runners) {
+      const steps = warm.steps.filter(
+        (step) => !step.if || runInNewContext(step.if, { ...context, matrix: { runner } })
+      )
+      const compiler = steps.find(
+        (step) => step.uses === './.github/actions/prepare-headless-compiler'
+      )
+      expect(compiler?.with.seed).toBe(runner === 'ubuntu-latest' ? 'true' : undefined)
+      expect(
+        steps.some((step) => step.uses === './.github/actions/prepare-git-compatibility')
+      ).toBe(runner === 'ubuntu-latest')
+      expect(
+        steps.some(
+          (step) => step.run === 'node config/scripts/ensure-native-runtime.mjs --check-only'
+        )
+      ).toBe(event !== 'pull_request')
+      expect(
+        steps.some((step) => step.run === 'node config/scripts/install-electron-package-binary.mjs')
+      ).toBe(true)
+    }
+  })
 
-  it('validates the omitted Linux warmer preparation in the real PR consumers', () => {
-    const platforms = read(workflow('ci-cache-warmup-platforms').jobs['warm-platforms'].uses)
-    const warm = platforms.jobs['warm-linux-runtime']
+  it('warms native and Electron caches used by the real PR consumers', () => {
+    const warm = workflow('ci-cache-warmup').jobs.warm
     const pr = workflow('pr')
     const units = workflow('unit-tests').jobs.test
     const installer = './.github/actions/install-node-dependencies'
     const warmInstall = warm.steps.find((step) => step.uses === installer)
     const unitInstall = units.steps.find((step) => step.uses === installer)
     expect(warm['runs-on']).toBe('${{ matrix.runner }}')
-    expect(warm.strategy.matrix.runner).toEqual(['ubuntu-24.04-arm', pr.jobs.test.with.runner])
     expect(pr.jobs.preflight['runs-on']).toBe('ubuntu-24.04-arm')
     expect(pr.jobs.test.with.runner).toBe('ubuntu-latest')
     expect(units['runs-on']).toBe('${{ inputs.runner }}')
@@ -338,6 +286,7 @@ describe('CI dependency download caches', () => {
     expect(warmInstall.with['native-runtime']).toBe('node')
     expect(unitInstall.with['native-runtime']).toBe(warmInstall.with['native-runtime'])
     expect(warmInstall.with['node-version']).toBe('24')
+    expect(warmInstall.with['cache-pnpm-store-lookup-only']).toBe('true')
     expect(unitInstall.with['node-version']).toBe('${{ matrix.node }}')
     expect(unitInstall.with['cache-electron-package']).toBe(
       warmInstall.with['cache-electron-package']
@@ -354,12 +303,8 @@ describe('CI dependency download caches', () => {
     const populate = 'node config/scripts/install-electron-package-binary.mjs'
     const unitPopulate = units.steps.find((step) => step.run === populate)
     expect(unitPopulate.if).toBeUndefined()
-    expect(warm.steps.map((step) => step.uses ?? step.run)).toEqual([
-      'actions/checkout@v6',
-      installer,
-      populate,
-      'node config/scripts/ensure-native-runtime.mjs --check-only'
-    ])
+    const warmPopulate = warm.steps.find((step) => step.run === populate)
+    expect(warm.steps.indexOf(warmPopulate)).toBeGreaterThan(warm.steps.indexOf(warmInstall))
     const native = read('.github/actions/prepare-native-runtime/action.yml')
     const identity = native.runs.steps.find((step) => step.id === 'native-cache-scope')
     const inputs = [...identity.env.NATIVE_SOURCE_HASH.matchAll(/'([^']+)'/g)].map(
@@ -368,7 +313,6 @@ describe('CI dependency download caches', () => {
     for (const path of [
       ...inputs,
       '.github/actions/install-node-dependencies/action.yml',
-      ...workflow('ci-cache-warmup-platforms').on.pull_request.paths,
       '.github/workflows/ci-cache-warmup.yml'
     ]) {
       expect(classifyPrJobs([path], { allowMobileCiTools: true }), path).toMatchObject({

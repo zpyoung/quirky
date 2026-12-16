@@ -19,9 +19,9 @@ function resolveIdentity({
   runtime = 'node',
   node = 'v24.21.0',
   pnpm = '12.0.0',
-  os = 'Windows',
+  os = 'Linux',
   arch = 'X64',
-  image = 'win22',
+  image = 'ubuntu24',
   libc = null,
   sourceDigest = 'a'.repeat(64)
 } = {}) {
@@ -82,7 +82,7 @@ describe('CI native cache ownership', () => {
         { node: 'v24.22.0' },
         { pnpm: '12.1.0' },
         { arch: 'ARM64' },
-        { image: 'win11' },
+        { image: 'ubuntu22' },
         { os: 'Linux', image: 'ubuntu22', libc: { id: 'ubuntu', version: '22.04' } },
         { os: 'Linux', image: 'ubuntu22', libc: { id: 'almalinux', version: '8.10' } }
       ].map(resolveIdentity)
@@ -128,16 +128,12 @@ describe('CI native cache ownership', () => {
     }
   )
 
-  it('uses requested identity on both restores and saves the Node ABI before Windows switches to Electron', () => {
+  it('uses the exact requested native identity on both restores', () => {
     for (const step of native.runs.steps.filter((step) => step.uses?.startsWith('actions/cache'))) {
       expect(step.with.key).toBe('${{ steps.native-cache-scope.outputs.key }}')
       expect(step.with.path.trim().split('\n')).toEqual(paths)
       expect(step.with['restore-keys']).toBeUndefined()
     }
-    // This fork removed the Windows PR packaging lane whose Node-ABI save ordering upstream pins.
-    expect(
-      parse(readFileSync('.github/workflows/pr.yml', 'utf8')).jobs.package_windows
-    ).toBeUndefined()
     expect(native.outputs['cache-key'].value).toBe('${{ steps.native-cache-scope.outputs.key }}')
   })
 

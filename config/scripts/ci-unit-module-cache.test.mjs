@@ -165,7 +165,7 @@ it('retains four workers on ARM runners only', () => {
 })
 
 it('runs full same-source controls serially with five four-worker shards and included producer costs', () => {
-  const workflow = parse(readFileSync('.github/workflows/unit-module-cache-benchmark.yml', 'utf8'))
+  const workflow = parse(readFileSync('.github/workflows/ci-diagnostics.yml', 'utf8'))
   const { baseline, producer, warm } = workflow.jobs
   expect(producer.needs).toBe('baseline')
   expect(warm.needs).toBe('producer')

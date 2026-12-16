@@ -1,0 +1,285 @@
+name: CI diagnostics
+run-name: CI diagnostics • ${{ inputs.suite || 'compiler-parity' }}
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - .github/workflows/ci-diagnostics.yml
+      - config/scripts/benchmark-preflight-*.mjs
+      - config/scripts/preflight-benchmark-command.mjs
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Diagnostic to run on the selected ref
+        type: choice
+        required: true
+        default: runner-demand
+        options:
+          - runner-demand
+          - compiler-parity
+          - compiler-timing-smoke
+          - preflight
+          - critical-path
+          - unit-cache
+          - node-compatibility
+          - release-javascript
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-diagnostics-${{ github.event.pull_request.number || inputs.suite }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  QUIRKY_BACKGROUND_LAUNCH: '1'
+
+jobs:
+  compilers:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.draft != true) ||
+      inputs.suite == 'compiler-parity' || inputs.suite == 'compiler-timing-smoke' || inputs.suite == 'preflight'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+      - name: Check compiler parity and optionally compare timings
+        run: >-
+          node config/scripts/benchmark-preflight-compilers.mjs
+          ${{ (github.event_name == 'pull_request' || inputs.suite == 'compiler-parity') && '--parity-only' || '' }}
+          ${{ inputs.suite == 'compiler-timing-smoke' && '--timing-smoke' || '' }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ inputs.suite == 'compiler-timing-smoke' && 'preflight-compiler-timing-smoke' || inputs.suite == 'preflight' && 'preflight-compilers' || 'preflight-compiler-parity' }}
+          path: .build/preflight-benchmark/
+          retention-days: 30
+
+  comparisons:
+    if: inputs.suite == 'preflight' || inputs.suite == 'critical-path'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        comparison: ${{ fromJSON(inputs.suite == 'critical-path' && '["smoke","sync-spawn","typecheck"]' || '["static-analysis","compat-boundary","localization-extraction"]') }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: ${{ inputs.suite == 'critical-path' && 'node' || 'none' }}
+      - uses: ./.github/actions/build-mobile-web-bundle
+        if: matrix.comparison == 'smoke'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+      - name: Compare preflight implementations
+        if: inputs.suite == 'preflight'
+        run: node config/scripts/benchmark-preflight-${{ matrix.comparison }}.mjs
+      - name: Compare checks and verify their results
+        if: inputs.suite == 'critical-path'
+        run: node config/scripts/benchmark-ci-preflight-critical-path.mjs ${{ matrix.comparison }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ inputs.suite == 'critical-path' && 'preflight-critical-path' || 'preflight' }}-${{ matrix.comparison }}
+          path: .build/preflight-benchmark/
+          retention-days: 30
+
+  report:
+    if: inputs.suite == 'runner-demand'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: config/scripts
+          persist-credentials: false
+      - name: Measure the previous complete 24 hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node config/scripts/ci-runner-demand.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-runner-demand-${{ github.run_id }}
+          path: ci-demand/
+          retention-days: 30
+
+  baseline:
+    if: inputs.suite == 'unit-cache'
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      node_versions: '["24.21.0"]'
+      runner: ubuntu-24.04-arm
+      shards: &full-shards '[{"index":1,"count":5},{"index":2,"count":5},{"index":3,"count":5},{"index":4,"count":5},{"index":5,"count":5}]'
+      artifact_prefix: baseline-unit
+      phase_diagnostics: true
+      run_relay_integration: false
+
+  producer:
+    needs: baseline
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      node_versions: '["24.21.0"]'
+      runner: ubuntu-24.04-arm
+      shards: *full-shards
+      artifact_prefix: producer-unit
+      module_cache: cold
+      module_cache_namespace: ${{ github.run_id }}-${{ github.run_attempt }}
+      module_cache_seed: true
+      phase_diagnostics: true
+      run_relay_integration: false
+
+  warm:
+    needs: producer
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      node_versions: '["24.21.0"]'
+      runner: ubuntu-24.04-arm
+      shards: *full-shards
+      artifact_prefix: warm-unit
+      module_cache: warm
+      module_cache_namespace: ${{ github.run_id }}-${{ github.run_attempt }}
+      phase_diagnostics: true
+      run_relay_integration: false
+
+  # Prime each Node ABI before its shards restore native modules.
+  test_native_cache:
+    if: inputs.suite == 'node-compatibility'
+    name: prepare test native cache node ${{ matrix.node }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24', '26']
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: ${{ matrix.node }}
+
+  compatibility:
+    needs: test_native_cache
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      node_versions: '["24", "26"]'
+      shards: *full-shards
+
+  bundle:
+    if: inputs.suite == 'release-javascript'
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+
+  measure:
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    needs: bundle
+    name: ${{ matrix.mode }} ${{ matrix.host.platform }} ${{ matrix.host.arch }}
+    runs-on: ${{ matrix.host.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        mode: [baseline, shared]
+        host:
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+          - os: macos-15
+            platform: darwin
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.bundle.outputs.source_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Install Linux provider dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool
+      - name: Resolve build identity
+        shell: bash
+        run: |
+          RELEASE_TAG="v$(node -p 'require("./package.json").version')"
+          export RELEASE_TAG
+          echo "QUIRKY_BUILD_IDENTITY=$(node config/scripts/release-javascript-artifact.mjs identity)" >> "$GITHUB_ENV"
+      - name: Download shared JavaScript
+        if: matrix.mode == 'shared'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-javascript
+          path: .build/release-javascript
+      - name: Measure release build
+        shell: bash
+        env:
+          MEASUREMENT_MODE: ${{ matrix.mode }}
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ needs.bundle.outputs.source_sha }}
+        run: node config/scripts/release-javascript-benchmark.mjs "$MEASUREMENT_MODE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-javascript-measurement-${{ matrix.mode }}-${{ matrix.host.platform }}-${{ matrix.host.arch }}
+          path: .build/release-javascript-measurements/
+          retention-days: 7
+
+  comparison:
+    needs: [bundle, measure]
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.bundle.outputs.source_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-javascript-measurement-*
+          path: .build/release-javascript-measurements
+      - name: Compare build and transfer timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The jobs API can lag behind the artifacts, so re-read it; the final attempt still fails.
+          for attempt in 1 2 3 4 5 6; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > .build/release-javascript-measurements/jobs.json
+            node config/scripts/release-javascript-benchmark.mjs summary && break
+            [ "$attempt" = 6 ] && exit 1
+            sleep 20
+          done
+          cat .build/release-javascript-measurements/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-javascript-comparison
+          path: .build/release-javascript-measurements/comparison.md
+          retention-days: 30
