@@ -10,7 +10,6 @@
   },
   "main": "./out/main/index.js",
   "scripts": {
-    "install:release": "pnpm install --frozen-lockfile --cpu=current,x64,arm64",
     "audit:perf": "node config/scripts/run-oxlint.mjs --config config/oxlint-performance-audit.json --format json src",
     "test:perf:contracts": "vitest run --config config/vitest.performance.config.ts",
     "format": "oxfmt --write .",
@@ -362,7 +361,6 @@
   },
   "optionalDependencies": {
     "@transcribe-cpp/darwin-arm64-metal": "0.4.1",
-    "@transcribe-cpp/darwin-x64-cpu": "0.4.1",
     "transcribe-cpp": "0.4.1"
   },
   "lint-staged": {

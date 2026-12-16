@@ -135,6 +135,25 @@ describe('installPrebuiltSlot', () => {
     expect(helper.mode & 0o111).not.toBe(0)
   })
 
+  it('does not install an old Intel prebuild, even on a matching host', () => {
+    const prebuildsDir = temp()
+    const nodePtyDir = temp()
+    const abi = { ...DARWIN_ARM64, arch: 'x64' }
+    stageSlot(
+      prebuildsDir,
+      'darwin-x64',
+      { platform: 'darwin', arch: 'x64', libc: 'none', glibc: null, napi: 8 },
+      { 'pty.node': 'intel-binary', 'spawn-helper': 'intel-helper' }
+    )
+
+    expect(installPrebuiltSlot({ abi, nodePtyDir, prebuildsDir, hostNapi: 10 })).toMatchObject({
+      installed: false,
+      why: 'arch-mismatch',
+      detail: expect.stringContaining('requires Apple silicon')
+    })
+    expect(existsSync(join(nodePtyDir, 'build', 'Release', 'pty.node'))).toBe(false)
+  })
+
   it('installs a Linux slot without claiming a spawn-helper it never execs', () => {
     // node-pty builds spawn-helper only under binding.gyp's OS=="mac"; reporting one off
     // macOS is what made every Linux quirkyd boot degraded on spawn_helper_missing (#17844).

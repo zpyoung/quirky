@@ -95,7 +95,10 @@ class Sidecar extends EventEmitter {
 let supervisor: WatcherProcessSupervisor
 
 beforeEach(() => {
-  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+  vi.stubGlobal(
+    'process',
+    Object.create(process, { platform: { value: 'darwin' }, arch: { value: 'arm64' } })
+  )
   hasAppEnvironment.mockReturnValue(true)
   isPackaged.mockReturnValue(false)
   isBunCompiledExecutable.mockReturnValue(false)

@@ -25,7 +25,7 @@ export async function resolveQuirkydDeploymentTargetFacts(options: {
 }): Promise<QuirkydDeploymentTargetFacts> {
   const { host } = options
   if (host.os !== 'linux') {
-    return { target: `${host.os}-${host.arch}`, glibc: null }
+    return { target: host.relayPlatform, glibc: null }
   }
   const exec =
     options.exec ??

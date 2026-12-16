@@ -1,10 +1,19 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
+const { macTerminalHostPaths } = require('./macos-terminal-host-bundle.cjs')
 const {
   assertPackagedDaemonEntryExists,
   runTerminalHostRoundTrip,
@@ -58,20 +67,23 @@ describe('verify-packaged-daemon-entry', () => {
   })
 })
 
-describe('terminal host boot check on a slice this host cannot run', () => {
-  // No Mac runs a riscv64 binary, so this is the same path as an x64 slice without Rosetta.
-  it('fails a release or CI build', async () => {
-    await expect(
-      verifyPackagedMacTerminalHostBoots('/Quirky.app', { arch: 'riscv64', required: true })
-    ).rejects.toThrow(/riscv64 cannot run on this/)
-  })
-
-  it('lets a local build skip it', async () => {
-    await expect(
-      verifyPackagedMacTerminalHostBoots('/Quirky.app', { arch: 'riscv64', required: false })
-    ).resolves.toBeUndefined()
-  })
-})
+it.runIf(process.platform === 'darwin' && process.arch === 'arm64')(
+  'refuses to boot a packaged terminal host that also contains an Intel slice',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'quirky-terminal-host-arch-'))
+    try {
+      const appPath = join(root, 'Quirky.app')
+      const { executable } = macTerminalHostPaths(appPath)
+      mkdirSync(dirname(executable), { recursive: true })
+      copyFileSync('/usr/bin/true', executable)
+      await expect(verifyPackagedMacTerminalHostBoots(appPath)).rejects.toThrow(
+        /expected only arm64/
+      )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
 
 describe.skipIf(process.platform === 'win32')('terminal host round trip', () => {
   let root
@@ -102,7 +114,7 @@ describe.skipIf(process.platform === 'win32')('terminal host round trip', () => 
   async function roundTrip(entry, timeoutMs) {
     const startedAt = Date.now()
     const error = await runTerminalHostRoundTrip({
-      command: [process.execPath],
+      executable: process.execPath,
       entry,
       deadline: startedAt + timeoutMs,
       stderr: [],

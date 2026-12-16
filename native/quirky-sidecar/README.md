@@ -1,6 +1,6 @@
 # `quirky-sidecar`
 
-Native Rust filesystem watcher sidecar (`quirky-sidecar watch`) that streams coalesced, filtered file-change events to Quirky as newline-delimited JSON on `stdin`/`stdout`. macOS only.
+Native Rust filesystem watcher sidecar (`quirky-sidecar watch`) that streams coalesced, filtered file-change events to Quirky as newline-delimited JSON on `stdin`/`stdout`. Requires a Mac with Apple silicon.
 
 Quirky uses the sidecar by default when it finds an executable in the app bundle or dev build. Set `QUIRKY_USE_RUST_WATCHER=0` to use the Parcel watcher. In a development app only, `QUIRKY_SIDECAR_BIN` can name an alternate executable by absolute path.
 
@@ -19,6 +19,6 @@ The first stdout frame is `{"op":"hello","version":1}`. The host can send `{"op"
 cargo clippy --manifest-path native/quirky-sidecar/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path native/quirky-sidecar/Cargo.toml --locked
 
-# Release binary: native/quirky-sidecar/.build/darwin-<arch>/quirky-sidecar
+# Release binary: native/quirky-sidecar/.build/darwin-arm64/quirky-sidecar
 pnpm run build:rust-helpers-macos  # also builds quirky-terminal-host
 ```

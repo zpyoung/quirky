@@ -24,13 +24,12 @@ const releaseSchema = z.object({
   )
 })
 
-/** The package target this host downloads; null where Codex ships no build. */
+/** The Codex package target for a supported Quirky host. */
 export function codexManagedTarget(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch
 ): string | null {
-  const cpu = arch === 'arm64' ? 'aarch64' : arch === 'x64' ? 'x86_64' : null
-  return cpu && platform === 'darwin' ? `${cpu}-apple-darwin` : null
+  return platform === 'darwin' && arch === 'arm64' ? 'aarch64-apple-darwin' : null
 }
 
 /** What a whole package needs, matching Codex's own installer's completeness check. */

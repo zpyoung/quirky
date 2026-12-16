@@ -160,6 +160,41 @@ function rewriteManifest(
 }
 
 describe('assembleQuirkydArtifact', () => {
+  it('materializes only the requested Apple silicon slot from a template that also has Intel', async () => {
+    const target = 'darwin-arm64'
+    const fixture = createTemplate(target)
+    const legacyTarget = 'darwin-x64'
+    const legacyDir = join(fixture.templateDir, QUIRKYD_TEMPLATE_TARGETS_DIR, legacyTarget)
+    const legacyFiles: Record<string, string> = {}
+    for (const filename of quirkydTemplateTargetFilenames(target)) {
+      const legacyFilename = filename.replace(`ripgrep/${target}/`, `ripgrep/${legacyTarget}/`)
+      const path = join(legacyDir, legacyFilename)
+      const contents =
+        filename === QUIRKYD_SERVER_TARGET_FILENAME
+          ? `${legacyTarget}\n`
+          : filename === QUIRKYD_NODE_RUNTIME_MARKER_FILENAME
+            ? '7281c6e841c1528b6cb17b0af38f7dde3ebf28ea2f561c11237fb843ac6d7331\n'
+            : `${legacyTarget}:${filename}`
+      write(path, contents)
+      legacyFiles[legacyFilename] = sha256(path)
+    }
+    rewriteManifest(fixture.templateDir, (manifest) => {
+      manifest.targets[legacyTarget] = { files: legacyFiles }
+    })
+
+    const artifactDir = await assembleQuirkydArtifact({ ...fixture, target })
+
+    expect(readFileSync(join(artifactDir, QUIRKYD_SERVER_TARGET_FILENAME), 'utf8')).toBe(
+      `${target}\n`
+    )
+    expect(readFileSync(join(artifactDir, QUIRKYD_NODE_RUNTIME_MARKER_FILENAME), 'utf8')).toBe(
+      `${NODE_RUNTIME_ASSETS[target].executableSha256}\n`
+    )
+    const ripgrep = quirkydRipgrepArtifact(target)
+    expect(readFileSync(join(artifactDir, ripgrep), 'utf8')).toBe(`${target}:${ripgrep}`)
+    expect(existsSync(join(fixture.cacheRoot, legacyTarget))).toBe(false)
+  })
+
   it('reuses the same version from cache after retention evicts other versions', async () => {
     const fixture = createTemplate()
     const first = await assembleQuirkydArtifact({ ...fixture, target: TARGET })

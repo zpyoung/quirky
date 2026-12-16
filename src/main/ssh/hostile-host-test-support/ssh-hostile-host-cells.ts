@@ -161,13 +161,6 @@ export const HOSTILE_HOST_CELLS: readonly HostileHostCell[] = [
     runsOn: { platform: 'darwin', arch: 'arm64' },
     extraForbiddenTools: MACOS_FORBIDDEN_TOOLS,
     managed: { outcome: 'activated', runtime: 'darwin-arm64' }
-  },
-  {
-    id: 'macos-x64-local-sshd',
-    host: 'local-sshd',
-    runsOn: { platform: 'darwin', arch: 'x64' },
-    extraForbiddenTools: MACOS_FORBIDDEN_TOOLS,
-    managed: { outcome: 'activated', runtime: 'darwin-x64' }
   }
 ]
 

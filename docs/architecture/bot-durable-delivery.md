@@ -116,6 +116,7 @@ leaves its rows readable and sends them on the next pass if admission allows.
 
 Unit and fake-host cases are in `src/main/bots/bot-delivery-drain.test.ts` (fairness with a fake
 clock, accounting, the crash matrix, sleep and pause, Mercury admission) and
-`bot-delivery-store.test.ts` (migration rehearsed twice, claim races). Real-owner cases are in
-`src/main/mercury/mercury-session-real-gateway.test.ts` on the `Mercury sessions on a real owner`
-workflow. The settings section is covered by `tests/e2e/bot-deliveries-settings.spec.ts`.
+`bot-delivery-store.test.ts` (migration rehearsed twice, claim races). The
+[Mercury real owner workflow](../../.github/workflows/mercury-real-owner.yml) runs the real session
+cases in `src/main/mercury/mercury-session-real-gateway.test.ts`. The settings section is covered by
+`tests/e2e/bot-deliveries-settings.spec.ts`.

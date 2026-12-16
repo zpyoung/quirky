@@ -22,6 +22,7 @@ function explicitSidecarPath(): string | null {
 function rustWatcherEnabled(): boolean {
   return (
     process.platform === 'darwin' &&
+    process.arch === 'arm64' &&
     (isBunCompiledExecutable() || process.env.QUIRKY_USE_RUST_WATCHER !== '0')
   )
 }
@@ -42,9 +43,7 @@ function sidecarCandidates(): string[] {
   }
   // Never derive an executable path from the working directory or a watched root.
   if (!isPackaged && basename(moduleDir) === 'main' && basename(dirname(moduleDir)) === 'out') {
-    candidates.push(
-      resolve(moduleDir, '../../native', SIDECAR, '.build', `darwin-${process.arch}`, SIDECAR)
-    )
+    candidates.push(resolve(moduleDir, '../../native', SIDECAR, '.build', 'darwin-arm64', SIDECAR))
   }
   return candidates
 }

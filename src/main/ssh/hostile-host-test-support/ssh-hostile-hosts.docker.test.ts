@@ -6,8 +6,7 @@
 // Needs an quirkyd template holding each selected cell's slot. Docker cells
 // need Linux Docker (the no-egress cell dials an internal bridge directly) and
 //   node config/scripts/build-quirkyd-template.mjs --targets linux-x64-glibc,linux-x64-musl
-// macOS cells need /usr/sbin/sshd and this runner's slot (`pnpm build:quirkyd-prebuilds`, then
-// `--targets darwin-arm64` or `darwin-x64`). Only cells this machine can host run.
+// The macOS cell needs an Apple silicon runner, /usr/sbin/sshd and the darwin-arm64 slot.
 // QUIRKY_SSH_HOSTILE_HOST_CELLS=id,id narrows the run. .github/workflows/ssh-hostile-hosts.yml runs it.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 

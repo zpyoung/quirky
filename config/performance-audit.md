@@ -27,10 +27,9 @@ coverage by itself.
 
 Incremental Claude scans and persisted Claude cache checkpoints are also included.
 
-`.github/workflows/performance-contracts.yml` runs daily and manually on Linux,
-macOS and Windows, and on PRs changing this tooling or any listed contract file.
-It uploads per-OS JSON test results, plus the source inventory once from Linux
-because that scan is OS-independent. Its schedule starts after merge. Run the existing
+`.github/workflows/performance-contracts.yml` runs on Linux when a PR changes
+the tooling or a listed contract file. You can also run it manually. It uploads
+JSON results and the source inventory. Run the existing
 `test:e2e:terminal-perf:scale:report` for rendered typing/frame budgets. Unit tests do not
 measure SSH RTT, WSL scheduling or a packaged Electron renderer.
 

@@ -5,9 +5,12 @@
  * type stripping, which rejects enums, namespaces and parameter properties.
  */
 
+export const DARWIN_SERVER_TARGET = 'darwin-arm64'
+export const DARWIN_SERVER_RUNTIME_REQUIREMENT =
+  'Quirky server on macOS requires Apple silicon and a native arm64 runtime'
+
 export const SERVER_TARGETS = [
-  'darwin-arm64',
-  'darwin-x64',
+  DARWIN_SERVER_TARGET,
   'linux-arm64-glibc',
   'linux-x64-glibc',
   'linux-arm64-musl',
@@ -88,13 +91,6 @@ export const NODE_RUNTIME_ASSETS: Record<ServerTarget, NodeRuntimeAsset> = {
     archiveSha256: 'fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6',
     executableSha256: '894ae01870116658d6b7e55b0af48100b27f2929cd42a9da3b75be23efa7197e',
     executableSize: 122786048
-  },
-  'darwin-x64': {
-    source: 'official',
-    archive: 'node-v24.23.0-darwin-x64.tar.gz',
-    archiveSha256: 'fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666',
-    executableSha256: '7281c6e841c1528b6cb17b0af38f7dde3ebf28ea2f561c11237fb843ac6d7331',
-    executableSize: 126180192
   },
   'linux-arm64-glibc': {
     source: 'official',

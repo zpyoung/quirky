@@ -55,6 +55,9 @@ describe('check:changed selection', () => {
     const names = checkNames(planChangedChecks(['src/main/persistence/store.ts'], context))
     expect(names).toContain('id-only-store-write-ratchet')
     expect(names).not.toContain('host-list-render-ratchet')
+    expect(checkNames(planChangedChecks(['src/shared/node-runtime-pin.ts'], context))).toContain(
+      'node runtime pin'
+    )
   })
 
   it('selects every check when package.json changes', () => {

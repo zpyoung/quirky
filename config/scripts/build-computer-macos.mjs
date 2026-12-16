@@ -1,10 +1,18 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { assertAppleSiliconHost } from './macos-arm64.cjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const packagePath = path.join(repoRoot, 'native', 'computer-use-macos')
-const binaryPath = path.join(packagePath, '.build', 'release', 'quirky-computer-use-macos')
+const swiftTarget = 'arm64-apple-macosx'
+const binaryPath = path.join(
+  packagePath,
+  '.build',
+  swiftTarget,
+  'release',
+  'quirky-computer-use-macos'
+)
 const appPath = path.join(packagePath, '.build', 'release', 'Quirky Computer Use.app')
 const appExecutablePath = path.join(appPath, 'Contents', 'MacOS', 'quirky-computer-use-macos')
 const appIconPath = path.join(appPath, 'Contents', 'Resources', 'AppIcon.icns')
@@ -16,25 +24,14 @@ const entitlementsPath = path.join(
 )
 const bundleId = process.env.QUIRKY_COMPUTER_MACOS_BUNDLE_ID ?? 'com.zpyoung.quirky.computer-use'
 const displayName = 'Quirky Computer Use'
-const signingIdentity = resolveSigningIdentity()
-const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
 
 if (process.platform !== 'darwin') {
   process.exit(0)
 }
+assertAppleSiliconHost()
 
-buildUniversalBinary()
-chmodSync(binaryPath, 0o755)
+run('swift', ['build', '-c', 'release', '--package-path', packagePath, '--triple', swiftTarget])
 createHelperApp()
-
-function buildUniversalBinary() {
-  const builtBinaries = universalTriples.map((triple) => {
-    run('swift', ['build', '-c', 'release', '--package-path', packagePath, '--triple', triple])
-    return path.join(packagePath, '.build', triple, 'release', 'quirky-computer-use-macos')
-  })
-  mkdirSync(path.dirname(binaryPath), { recursive: true })
-  run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
-}
 
 function createHelperApp() {
   rmSync(appPath, { recursive: true, force: true })
@@ -44,13 +41,7 @@ function createHelperApp() {
   copyFileSync(path.join(repoRoot, 'resources', 'build', 'icon.icns'), appIconPath)
   chmodSync(appExecutablePath, 0o755)
   writeFileSync(path.join(appPath, 'Contents', 'Info.plist'), infoPlist(), 'utf8')
-  const signer = spawnSync('codesign', codesignArgs(signingIdentity, appPath), { stdio: 'inherit' })
-  if (signer.signal) {
-    process.kill(process.pid, signer.signal)
-  }
-  if (signer.status !== 0) {
-    process.exit(signer.status ?? 1)
-  }
+  run('codesign', codesignArgs(resolveSigningIdentity(), appPath))
 }
 
 function codesignArgs(identity, targetPath) {

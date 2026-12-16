@@ -6,6 +6,7 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assertAppleSiliconHost } from './macos-arm64.cjs'
 import {
   median,
   percentile,
@@ -524,9 +525,7 @@ function runTrial(executable, expectation) {
 }
 
 function runBenchmark() {
-  if (process.platform !== 'darwin') {
-    throw new Error('The computer-use helper owner benchmark is macOS-only')
-  }
+  assertAppleSiliconHost()
   const options = parseArgs(process.argv.slice(2))
   const dirty = execFileSync('git', ['status', '--porcelain'], {
     cwd: repoRoot,

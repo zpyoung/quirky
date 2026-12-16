@@ -10,6 +10,7 @@
 const { createHash } = require('node:crypto')
 const { existsSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
 const { join, relative, resolve, sep } = require('node:path')
+const { DARWIN_SERVER_TARGET } = require('../../src/shared/node-runtime-pin.ts')
 const {
   QUIRKYD_TEMPLATE_MANIFEST_FILENAME,
   QUIRKYD_TEMPLATE_TARGETS_DIR
@@ -59,18 +60,12 @@ function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
-/** Template-relative paths of the darwin targets' Mach-O files, which macOS signing rewrites. */
+/** Template-relative paths of the Mach-O files macOS signing rewrites. */
 function findQuirkydTemplateMachOFiles(templateDir) {
-  const targetsDir = join(templateDir, QUIRKYD_TEMPLATE_TARGETS_DIR)
-  return readdirSync(targetsDir)
-    .filter((target) => target.startsWith('darwin-'))
-    .flatMap((target) =>
-      readdirSync(join(targetsDir, target), { recursive: true, withFileTypes: true })
-        .filter((entry) => entry.isFile() && isMachO(join(entry.parentPath, entry.name)))
-        .map((entry) =>
-          relative(templateDir, join(entry.parentPath, entry.name)).split(sep).join('/')
-        )
-    )
+  const targetDir = join(templateDir, QUIRKYD_TEMPLATE_TARGETS_DIR, DARWIN_SERVER_TARGET)
+  return readdirSync(targetDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && isMachO(join(entry.parentPath, entry.name)))
+    .map((entry) => relative(templateDir, join(entry.parentPath, entry.name)).split(sep).join('/'))
     .sort()
 }
 

@@ -10,7 +10,11 @@ import {
   QUIRKYD_VERSION_FILENAME,
   quirkydNodeRuntimeRelativePath
 } from '../../shared/quirkyd-artifacts'
-import { NODE_RUNTIME_PIN, nodeRuntimeAsset } from '../../shared/node-runtime-pin'
+import {
+  DARWIN_SERVER_RUNTIME_REQUIREMENT,
+  NODE_RUNTIME_PIN,
+  nodeRuntimeAsset
+} from '../../shared/node-runtime-pin'
 import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 
 export class QuirkydBundledRuntimeError extends Error {}
@@ -38,7 +42,11 @@ export function resolveBundledQuirkydRuntime(directory: string): string | null {
   // A compat target (design D6 rung B) runs the same Node version built for an older glibc.
   const asset = nodeRuntimeAsset(target)
   if (!asset) {
-    throw new QuirkydBundledRuntimeError(`The bundled Quirky runtime target is invalid: ${target}`)
+    throw new QuirkydBundledRuntimeError(
+      target.startsWith('darwin-')
+        ? `${DARWIN_SERVER_RUNTIME_REQUIREMENT}; unsupported slot ${target}`
+        : `The bundled Quirky runtime target is invalid: ${target}`
+    )
   }
   const executableSha256 = readFileSync(markerPath, 'utf8').trim()
   // Why the pin and not only a digest shape: the marker becomes a path segment, and a slot
@@ -71,8 +79,17 @@ export function isRunningAsBundledQuirkydRuntime(directory: string): boolean {
   return runtime !== null && realpathSync(process.execPath) === realpathSync(runtime)
 }
 
-/** Refuse an old or substituted runtime before the server opens any profile state. */
+function assertNativeQuirkydHost(): void {
+  if (process.platform === 'darwin' && process.arch !== 'arm64') {
+    throw new QuirkydBundledRuntimeError(
+      `${DARWIN_SERVER_RUNTIME_REQUIREMENT}; got darwin-${process.arch}`
+    )
+  }
+}
+
+/** Refuse an incompatible host or runtime before the server opens any profile state. */
 export function assertQuirkydServerRuntime(): void {
+  assertNativeQuirkydHost()
   if (isBunCompiledExecutable()) {
     return
   }
@@ -93,6 +110,7 @@ export function assertQuirkydServerRuntime(): void {
 
 /** Keep old Node service commands usable without letting a host Node open the profile. */
 export function handoffToBundledQuirkyd(): boolean {
+  assertNativeQuirkydHost()
   const script = process.argv[1]
   if (!script) {
     return false

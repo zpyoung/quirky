@@ -25,12 +25,12 @@ const manifestSchema = z.object({
   )
 })
 
-/** The release folder name this host downloads; null where Claude ships no native build. */
+/** The Claude release folder for a supported Quirky host. */
 export function claudeManagedPlatform(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch
 ): string | null {
-  return platform === 'darwin' && (arch === 'x64' || arch === 'arm64') ? `darwin-${arch}` : null
+  return platform === 'darwin' && arch === 'arm64' ? 'darwin-arm64' : null
 }
 
 type ClaudeUpdateChannel = 'latest' | 'stable'

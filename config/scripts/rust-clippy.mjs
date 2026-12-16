@@ -2,7 +2,12 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { assertAppleSiliconHost } from './macos-arm64.cjs'
 import { rustToolchainEnv } from './rust-binary-build.mjs'
+
+if (process.platform === 'darwin') {
+  assertAppleSiliconHost()
+}
 
 const root = resolve(import.meta.dirname, '../..')
 const nativeRoot = join(root, 'native')

@@ -3,14 +3,19 @@ import {
   getProcessOutputFields,
   iterateProcessOutputLines
 } from '../../shared/process-output-field-scanner'
-import { parseUnameToRelayPlatform, type RelayPlatform } from './remote-exec/remote-frame-protocol'
+import type { RemoteBundlePlatform } from '../../shared/remote-bundle-artifacts'
+import { parseUnameToRelayPlatform } from './remote-exec/remote-frame-protocol'
 import {
   execCommand,
   isSshExecTimeout,
   isUnconfirmedSshCommandTermination
 } from './remote-exec/remote-exec-command'
 import { isSshSessionLimitError } from './ssh-session-limit-error'
-import { getRemoteHostPlatform, type RemoteHostPlatform } from './ssh-remote-platform'
+import {
+  getRemoteHostPlatform,
+  SshMacArchitectureUnsupportedError,
+  type RemoteHostPlatform
+} from './ssh-remote-platform'
 import { powerShellCommand } from './ssh-remote-powershell'
 
 const PLATFORM_PROBE_MARKER = '__QUIRKY_REMOTE_PLATFORM__'
@@ -19,8 +24,8 @@ const MAX_THROWN_OUTPUT_CHARS = 200
 const MAX_LOGGED_OUTPUT_CHARS = 1000
 
 type PlatformProbeOutcome =
-  | { kind: 'detected'; platform: RelayPlatform }
-  | { kind: 'unsupported'; uname: string }
+  | { kind: 'detected'; platform: RemoteBundlePlatform }
+  | { kind: 'unsupported'; os: string; uname: string }
   | { kind: 'unparsed'; output: string }
   | { kind: 'failed'; error: unknown }
 
@@ -31,6 +36,9 @@ export async function detectRemoteHostPlatform(
   const uname = await detectUnamePlatform(conn, options?.signal)
   if (uname.kind === 'detected') {
     return getRemoteHostPlatform(uname.platform)
+  }
+  if (uname.kind === 'unsupported' && uname.os === 'darwin') {
+    throw new SshMacArchitectureUnsupportedError()
   }
   if (uname.kind === 'failed' && shouldAbandonAfterUnameProbe(uname.error)) {
     throw uname.error
@@ -166,22 +174,28 @@ async function detectWindowsPlatform(
 }
 
 function parseRemotePlatformOutput(output: string): PlatformProbeOutcome {
-  let unsupportedUname = ''
-  // Why: SSH startup noise can resemble valid probe output and select the wrong relay.
+  let fields: string[] | undefined
+  // SSH startup noise precedes the actual tagged probe result, even if it includes the marker.
   for (const line of iterateProcessOutputLines(output)) {
     const parts = getProcessOutputFields(line, 3)
-    if (parts.length < 3 || parts[0] !== PLATFORM_PROBE_MARKER) {
-      continue
+    if (parts[0] === PLATFORM_PROBE_MARKER) {
+      fields = parts
     }
-    const platform = parseUnameToRelayPlatform(parts[1], parts[2])
-    if (platform) {
-      return { kind: 'detected', platform }
-    }
-    unsupportedUname = `${clampUnameField(parts[1])} ${clampUnameField(parts[2])}`
   }
-  return unsupportedUname
-    ? { kind: 'unsupported', uname: unsupportedUname }
-    : { kind: 'unparsed', output }
+  if (!fields || fields.length < 3) {
+    return { kind: 'unparsed', output }
+  }
+  const [, os, arch] = fields
+  const platform = parseUnameToRelayPlatform(os, arch)
+  if (platform) {
+    return { kind: 'detected', platform }
+  }
+  const osLabel = clampUnameField(os)
+  return {
+    kind: 'unsupported',
+    os: osLabel.toLowerCase(),
+    uname: `${osLabel} ${clampUnameField(arch)}`
+  }
 }
 
 // Why: a single field can be kilobytes — the scanner reads up to 4096 chars.

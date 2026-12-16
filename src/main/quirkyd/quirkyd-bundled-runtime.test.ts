@@ -94,6 +94,30 @@ describe('bundled Quirky runtime handoff', () => {
     expect(fixture.spawn).not.toHaveBeenCalled()
   })
 
+  it('refuses a historical Intel slot before launching the bundled runtime', () => {
+    fixture.read.mockImplementation((path) =>
+      path.endsWith(QUIRKYD_SERVER_TARGET_FILENAME)
+        ? 'darwin-x64\n'
+        : '7281c6e841c1528b6cb17b0af38f7dde3ebf28ea2f561c11237fb843ac6d7331\n'
+    )
+    expect(() => handoffToBundledQuirkyd()).toThrow(/requires Apple silicon.*darwin-x64/)
+    expect(fixture.spawn).not.toHaveBeenCalled()
+  })
+
+  it('does not hand off from an x64 macOS process to the arm64 runtime', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(process, 'arch', 'get').mockReturnValue('x64')
+    fixture.read.mockImplementation((path) =>
+      path.endsWith(QUIRKYD_SERVER_TARGET_FILENAME)
+        ? 'darwin-arm64\n'
+        : `${NODE_RUNTIME_ASSETS['darwin-arm64'].executableSha256}\n`
+    )
+
+    expect(() => assertQuirkydServerRuntime()).toThrow(/requires Apple silicon/)
+    expect(() => handoffToBundledQuirkyd()).toThrow(/requires Apple silicon/)
+    expect(fixture.spawn).not.toHaveBeenCalled()
+  })
+
   it('hands a glibc 2.17 compat slot to the compat runtime it names', () => {
     const compatSha = NODE_RUNTIME_COMPAT_ASSETS['linux-x64-glibc217'].executableSha256
     fixture.read.mockImplementation((path) =>
@@ -161,6 +185,9 @@ describe('bundled Quirky runtime handoff', () => {
     'hands off arguments and respects %s signal delivery',
     (platform) => {
       vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+      if (platform === 'darwin') {
+        vi.spyOn(process, 'arch', 'get').mockReturnValue('arm64')
+      }
       expect(handoffToBundledQuirkyd()).toBe(true)
       expect(fixture.spawn).toHaveBeenCalledWith({
         program: join('/slot', '..', 'runtimes', `node-${SHA}`, 'bin', 'node'),

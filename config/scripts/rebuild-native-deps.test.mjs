@@ -146,6 +146,23 @@ describe('rebuild-native-deps Electron install fallback', () => {
     }
   })
 
+  it('rejects an Intel macOS target before Electron installation or native rebuild', () => {
+    const projectDir = mkTempProject()
+
+    try {
+      writeFakeElectronRebuild(projectDir)
+
+      const result = runRebuildScript(projectDir, {}, ['--platform=darwin', '--arch=x64'])
+
+      expect(result.status).toBe(1)
+      expect(result.stderr).toMatch(
+        /Unsupported macOS target architecture: x64.*requires Apple silicon/
+      )
+    } finally {
+      removeTreeSync(projectDir)
+    }
+  })
+
   it('lets an explicit rebuild target win over inherited installer variables', () => {
     const projectDir = mkTempProject()
 

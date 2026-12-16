@@ -39,8 +39,6 @@ describe('CliInstaller', () => {
       const fixture = await makeFixture()
       const homePath = join(fixture.root, 'home')
       const resourcesPath = await createPackagedMacLauncher(fixture.root)
-      // Simulate arm64: point defaultMacCommandPath at a dir that does not exist
-      // in the fixture so existsSync(dirname(...)) returns false.
       const absentUsrLocalBin = join(fixture.root, 'usr', 'local', 'bin', 'quirky')
       const installer = new CliInstaller({
         platform: 'darwin',
@@ -66,8 +64,6 @@ describe('CliInstaller', () => {
     }
   )
 
-  // Why: on Intel Macs /usr/local/bin exists, so the installer must keep using
-  // it as the canonical path and not regress to ~/.local/bin.
   it.skipIf(process.platform === 'win32')(
     'uses /usr/local/bin/quirky on macOS when /usr/local/bin exists',
     async () => {
@@ -468,7 +464,7 @@ describe('CliInstaller', () => {
     }
   )
 
-  // Why: when macCommandPath falls back to ~/.local/bin/quirky on arm64, commandName
+  // Why: when macCommandPath falls back to ~/.local/bin/quirky, commandName
   // must still be 'quirky' (not 'quirky-ide' which is Linux-only).
   it.skipIf(process.platform === 'win32')(
     'reports commandName as quirky (not quirky-ide) when falling back to ~/.local/bin on macOS',
@@ -526,9 +522,9 @@ describe('CliInstaller', () => {
     }
   )
 
-  // Why: the arm64 fallback must apply for packaged builds, not just dev launchers.
+  // Why: the fallback must apply for packaged builds, not just dev launchers.
   it.skipIf(process.platform === 'win32')(
-    'resolves to ~/.local/bin/quirky on arm64 even when isPackaged is true',
+    'resolves to ~/.local/bin/quirky when packaged and /usr/local/bin is absent',
     async () => {
       const fixture = await makeFixture()
       const homePath = join(fixture.root, 'home')

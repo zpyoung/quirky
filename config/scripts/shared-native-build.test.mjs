@@ -64,7 +64,7 @@ describe('ensureSharedNativeBuild', () => {
         moduleName: 'node-pty',
         packageDir: makePackage(),
         platform: otherPlatform,
-        arch: 'x64',
+        arch: 'arm64',
         checkBuildDir: () => null,
         log: () => {}
       })
@@ -80,7 +80,7 @@ describe('checkNativeBuildDirArtifacts', () => {
       null
     )
     expect(
-      checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'darwin', arch: 'x64' })
+      checkNativeBuildDirArtifacts('node-pty', dir, { platform: 'darwin', arch: 'arm64' })
     ).toMatch(/spawn-helper is missing/)
   })
 

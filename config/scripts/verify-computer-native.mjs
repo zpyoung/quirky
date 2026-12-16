@@ -3,13 +3,18 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { assertAppleSiliconHost, macArm64BinaryProblem } from './macos-arm64.cjs'
+
+if (process.platform === 'darwin') {
+  assertAppleSiliconHost()
+}
 
 const repoRoot = resolve(import.meta.dirname, '..', '..')
 const checks = [
   {
     name: 'macOS Swift renderer/provider tests',
     command: 'swift',
-    args: ['test', '--package-path', 'native/computer-use-macos'],
+    args: ['test', '--package-path', 'native/computer-use-macos', '--triple', 'arm64-apple-macosx'],
     enabled: process.platform === 'darwin'
   },
   {
@@ -18,7 +23,7 @@ const checks = [
     enabled: true
   },
   {
-    name: 'macOS helper app bundle and signature',
+    name: 'macOS arm64 helper app bundle and signature',
     run: verifyMacOSHelperApp,
     enabled: process.platform === 'darwin'
   }
@@ -83,6 +88,13 @@ function verifyMacOSHelperApp() {
     console.error(
       `[computer-native] missing helper app at ${appPath}; run pnpm build:computer-macos`
     )
+    return false
+  }
+  const problem = macArm64BinaryProblem(
+    join(appPath, 'Contents', 'MacOS', 'quirky-computer-use-macos')
+  )
+  if (problem) {
+    console.error(`[computer-native] ${problem}`)
     return false
   }
   return run('codesign', ['--verify', '--deep', '--strict', appPath])

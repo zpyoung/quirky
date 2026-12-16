@@ -8,9 +8,10 @@
 // ad-hoc deep sign) derives the correct code identifier automatically —
 // macOS keys notification records to that identifier.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { assertAppleSiliconHost } from './macos-arm64.cjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '../..')
 const sourcePath = path.join(repoRoot, 'native', 'notification-status-macos', 'main.swift')
@@ -26,53 +27,37 @@ const defaultOutputPath = path.join(
 if (process.platform !== 'darwin') {
   process.exit(0)
 }
+assertAppleSiliconHost()
 
 const args = process.argv.slice(2)
 const bundleId = readArg('--bundle-id') ?? 'com.zpyoung.quirky'
 const outputPath = readArg('--output') ?? defaultOutputPath
-// Why: dev launches only need the host architecture; release builds ship a
-// universal binary matching the app's x64 + arm64 targets.
-const singleArch = args.includes('--single-arch')
-
-const workDir = path.join(tmpdir(), `quirky-notification-status-${process.pid}`)
-mkdirSync(workDir, { recursive: true })
+const workDir = mkdtempSync(path.join(tmpdir(), 'quirky-notification-status-'))
 try {
   const plistPath = path.join(workDir, 'Info.plist')
   writeFileSync(plistPath, embeddedInfoPlist(bundleId), 'utf8')
-  const triples = singleArch
-    ? [process.arch === 'arm64' ? 'arm64-apple-macosx' : 'x86_64-apple-macosx']
-    : ['arm64-apple-macosx', 'x86_64-apple-macosx']
-  const builtBinaries = triples.map((triple) => {
-    const output = path.join(workDir, `quirky-notification-status-${triple}`)
-    execFileSync(
-      'swiftc',
-      [
-        '-O',
-        sourcePath,
-        '-target',
-        triple.replace('-apple-macosx', '-apple-macosx11.0'),
-        '-o',
-        output,
-        '-Xlinker',
-        '-sectcreate',
-        '-Xlinker',
-        '__TEXT',
-        '-Xlinker',
-        '__info_plist',
-        '-Xlinker',
-        plistPath
-      ],
-      { stdio: 'inherit' }
-    )
-    return output
-  })
   mkdirSync(path.dirname(outputPath), { recursive: true })
-  if (builtBinaries.length === 1) {
-    execFileSync('cp', [builtBinaries[0], outputPath])
-  } else {
-    execFileSync('lipo', ['-create', ...builtBinaries, '-output', outputPath])
-  }
-  execFileSync('chmod', ['755', outputPath])
+  execFileSync(
+    'swiftc',
+    [
+      '-O',
+      sourcePath,
+      '-target',
+      'arm64-apple-macosx11.0',
+      '-o',
+      outputPath,
+      '-Xlinker',
+      '-sectcreate',
+      '-Xlinker',
+      '__TEXT',
+      '-Xlinker',
+      '__info_plist',
+      '-Xlinker',
+      plistPath
+    ],
+    { stdio: 'inherit' }
+  )
+  chmodSync(outputPath, 0o755)
 } finally {
   rmSync(workDir, { recursive: true, force: true })
 }

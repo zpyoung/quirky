@@ -104,10 +104,7 @@ export async function installQuirkydBundle(
       await execCommand(
         options.conn,
         executablePermissionsCommand(options.host, remoteDir, options.target),
-        {
-          wrapCommand: options.host.commandDialect !== 'powershell',
-          signal: options.signal
-        }
+        { signal: options.signal }
       )
     }
     await writeRelayFile(

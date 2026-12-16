@@ -14,7 +14,7 @@ on:
       - '!config/scripts/renderer-scrollbar-style-plugin.test.mjs'
       - '!config/scripts/mobile-pairing-qrcode-import-plugin.test.mjs'
       # Keep in sync with the contract list in config/vitest.performance.config.ts;
-      # without these a rename lands green and only breaks the next nightly.
+      # a missing contract must fail the PR that renamed it.
       - 'src/main/sqlite/sync-database.test.ts'
       - 'src/main/runtime/orchestration/db/row-column-lists.test.ts'
       - 'src/shared/native-chat-tool-attribution-allocation.test.ts'
@@ -40,11 +40,7 @@ concurrency:
 jobs:
   contracts:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -53,19 +49,18 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
       - name: Run operation-count and retention contracts
         run: pnpm test:perf:contracts --reporter=default --reporter=json --outputFile=performance-contracts.json
-      # Source-only scan: identical on every OS, so run it once.
       - name: Audit production performance patterns
-        if: always() && matrix.os == 'ubuntu-latest'
+        if: always()
         shell: bash
         run: pnpm --silent audit:perf > performance-audit.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: performance-contracts-${{ matrix.os }}
+          name: performance-contracts-ubuntu-latest
           path: performance-contracts.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
-        if: always() && matrix.os == 'ubuntu-latest'
+        if: always()
         with:
           name: performance-audit
           path: performance-audit.json

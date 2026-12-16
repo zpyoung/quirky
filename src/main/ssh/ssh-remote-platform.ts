@@ -1,21 +1,18 @@
-import type { RelayPlatform } from './remote-exec/remote-frame-protocol'
+import type { RemoteBundlePlatform } from '../../shared/remote-bundle-artifacts'
+import { QuirkydHostUnsupportedError } from '../quirkyd/quirkyd-host-unavailable'
 
 export type RemotePathFlavor = 'posix' | 'windows'
 export type RemoteCommandDialect = 'posix' | 'powershell'
-export type RemoteOperatingSystem = 'linux' | 'darwin' | 'win32'
-export type RemoteArchitecture = 'x64' | 'arm64'
 
-export type RemoteHostPlatform = {
-  relayPlatform: RelayPlatform
-  os: RemoteOperatingSystem
-  arch: RemoteArchitecture
-  pathFlavor: RemotePathFlavor
-  commandDialect: RemoteCommandDialect
-  pathSeparator: '/' | '\\'
-  pathDelimiter: ':' | ';'
+export class SshMacArchitectureUnsupportedError extends QuirkydHostUnsupportedError {
+  constructor() {
+    super(
+      'Quirky’s server requires an Apple silicon Mac. If this Mac has Apple silicon, reconnect using a native arm64 SSH shell.'
+    )
+  }
 }
 
-const PLATFORM_INFO: Record<RelayPlatform, RemoteHostPlatform> = {
+const PLATFORM_INFO = {
   'linux-x64': {
     relayPlatform: 'linux-x64',
     os: 'linux',
@@ -29,15 +26,6 @@ const PLATFORM_INFO: Record<RelayPlatform, RemoteHostPlatform> = {
     relayPlatform: 'linux-arm64',
     os: 'linux',
     arch: 'arm64',
-    pathFlavor: 'posix',
-    commandDialect: 'posix',
-    pathSeparator: '/',
-    pathDelimiter: ':'
-  },
-  'darwin-x64': {
-    relayPlatform: 'darwin-x64',
-    os: 'darwin',
-    arch: 'x64',
     pathFlavor: 'posix',
     commandDialect: 'posix',
     pathSeparator: '/',
@@ -70,9 +58,22 @@ const PLATFORM_INFO: Record<RelayPlatform, RemoteHostPlatform> = {
     pathSeparator: '\\',
     pathDelimiter: ';'
   }
-}
+} as const satisfies Record<
+  RemoteBundlePlatform,
+  {
+    relayPlatform: RemoteBundlePlatform
+    os: 'linux' | 'darwin' | 'win32'
+    arch: 'x64' | 'arm64'
+    pathFlavor: RemotePathFlavor
+    commandDialect: RemoteCommandDialect
+    pathSeparator: '/' | '\\'
+    pathDelimiter: ':' | ';'
+  }
+>
 
-export function getRemoteHostPlatform(platform: RelayPlatform): RemoteHostPlatform {
+export type RemoteHostPlatform = (typeof PLATFORM_INFO)[RemoteBundlePlatform]
+
+export function getRemoteHostPlatform(platform: RemoteBundlePlatform): RemoteHostPlatform {
   return PLATFORM_INFO[platform]
 }
 

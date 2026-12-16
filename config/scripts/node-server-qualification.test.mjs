@@ -60,14 +60,10 @@ it('fails closed to every platform when the evidence is incomplete', () => {
 })
 
 it.each([
-  ['src/main/daemon/darwin-process.ts', ['ubuntu-22.04', 'macos-15', 'macos-15-intel'], false],
+  ['src/main/daemon/darwin-process.ts', ['ubuntu-22.04', 'macos-15'], false],
   ['src/shared/linux-glibc.ts', ['ubuntu-22.04', 'ubuntu-24.04-arm'], true],
-  [
-    'src/main/daemon/posix-process.ts',
-    ['ubuntu-22.04', 'ubuntu-24.04-arm', 'macos-15', 'macos-15-intel'],
-    true
-  ]
-])('selects both architectures and a Linux smoke for %s', (file, runners, qualification) => {
+  ['src/main/daemon/posix-process.ts', ['ubuntu-22.04', 'ubuntu-24.04-arm', 'macos-15'], true]
+])('selects the supported hosts and a Linux smoke for %s', (file, runners, qualification) => {
   expect(nodeServerQualification([file], scope)).toEqual({ runners, qualification })
 })
 
@@ -78,7 +74,7 @@ it('combines platform families without adding Linux compatibility work', () => {
       scope
     )
   ).toEqual({
-    runners: ['ubuntu-22.04', 'macos-15', 'macos-15-intel'],
+    runners: ['ubuntu-22.04', 'macos-15'],
     qualification: false
   })
 })

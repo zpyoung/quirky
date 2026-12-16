@@ -3,6 +3,7 @@
 // pinned Node it references at `<out>/../runtimes/node-<sha256>/` (design D2).
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import {
   NODE_RUNTIME_ASSETS,
   NODE_RUNTIME_PIN,
@@ -16,11 +17,6 @@ import { runProcessSync } from '@quirky/process-host'
 import { currentTarget } from './server-build-target.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
-
-function argument(name) {
-  const index = process.argv.indexOf(name)
-  return index === -1 ? null : process.argv[index + 1]
-}
 
 /** Where a package in `outputDir` finds its runtime; mirrors the host store's layout. */
 export function packagedNodeRuntimePath(outputDir, target) {
@@ -74,12 +70,16 @@ function ensurePrebuildSlot(target, isCurrent) {
 }
 
 async function main() {
-  const target = argument('--target') ?? currentTarget()
+  const { values } = parseArgs({
+    options: { target: { type: 'string' }, 'out-dir': { type: 'string' } }
+  })
+  const hostTarget = currentTarget()
+  const target = values.target ?? hostTarget
   if (!SERVER_TARGETS.includes(target)) {
     throw new Error(`Unsupported server target: ${target}`)
   }
-  const outputDir = resolve(argument('--out-dir') ?? join(root, 'out', 'quirkyd'))
-  const isCurrent = target === currentTarget()
+  const outputDir = resolve(values['out-dir'] ?? join(root, 'out', 'quirkyd'))
+  const isCurrent = target === hostTarget
   ensurePrebuildSlot(target, isCurrent)
   const runtimePath = isCurrent ? await placeRuntime(outputDir, target) : null
   const result = runProcessSync({

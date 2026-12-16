@@ -54,11 +54,17 @@ describe('nativeBuildEntryName', () => {
     expect(electron).toBe(node)
   })
 
-  it('separates arches and refuses a package with no descriptor', () => {
-    expect(nativeBuildEntryName('node-pty', { platform: 'darwin', arch: 'x64' })).not.toBe(
-      nativeBuildEntryName('node-pty', { platform: 'darwin', arch: 'arm64' })
+  it('still separates Linux arches and refuses a package with no descriptor', () => {
+    expect(nativeBuildEntryName('node-pty', { platform: 'linux', arch: 'x64' })).not.toBe(
+      nativeBuildEntryName('node-pty', { platform: 'linux', arch: 'arm64' })
     )
     expect(() => nativeBuildEntryName('cpu-features')).toThrow(/no shared native build/)
+  })
+
+  it('rejects an Intel macOS build instead of selecting an arm64 entry', () => {
+    expect(() => nativeBuildEntryName('node-pty', { platform: 'darwin', arch: 'x64' })).toThrow(
+      /requires Apple silicon/
+    )
   })
 
   // The patched loaders cannot require this module, so they spell the name out themselves.
@@ -157,10 +163,10 @@ describe('adoptPackagedNativeBuildEntries', () => {
       'quirky-napi-darwin-x64': 'entry-x64',
       'quirky-napi-darwin-arm64.staging-1-x': 'partial'
     })
-    adoptPackagedNativeBuildEntries(root, 'darwin', 'x64')
-    expect(readFileSync(path.join(buildDir, 'Release', 'pty.node'), 'utf8')).toBe('entry-x64')
+    adoptPackagedNativeBuildEntries(root, 'darwin', 'arm64')
+    expect(readFileSync(path.join(buildDir, 'Release', 'pty.node'), 'utf8')).toBe('entry-arm64')
     expect(
-      ['Release', 'quirky-napi-darwin-arm64'].map((name) => isNativeBuildEntryName(name))
+      ['Release', 'quirky-napi-darwin-x64'].map((name) => isNativeBuildEntryName(name))
     ).toEqual([false, true])
     expect(require('node:fs').readdirSync(buildDir)).toEqual(['Release'])
   })

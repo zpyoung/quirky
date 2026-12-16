@@ -270,6 +270,11 @@ describe('quirky serve runtime selection', () => {
       'QUIRKY_SERVE_RUNTIME=bun is neither quirkyd nor electron'
     ],
     ['an unsupported host', { hostTarget: () => 'linux-riscv64-glibc' }, 'no quirkyd build exists'],
+    [
+      'an Intel macOS host',
+      { platform: 'darwin' as const, hostTarget: () => 'darwin-x64' },
+      'requires Apple silicon'
+    ],
     ['an install without the template', { templateDirs: [] }, 'carries no quirkyd template'],
     [
       'an offline first run',

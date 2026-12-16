@@ -7,6 +7,9 @@ import { loadLocalBuildCandidate, type LocalBuildCandidate } from './local-build
 export async function chooseLocalBuild(
   window: BrowserWindow | null
 ): Promise<LocalBuildCandidate | null> {
+  if (process.arch !== 'arm64') {
+    throw new Error('Local build switching requires a native Apple silicon (arm64) Quirky app.')
+  }
   const openDialogOptions: Electron.OpenDialogOptions = {
     title: 'Choose a Local Quirky Build',
     buttonLabel: 'Choose Build',
@@ -20,7 +23,7 @@ export async function chooseLocalBuild(
   if (selection.canceled || !manifestPath) {
     return null
   }
-  const candidate = await loadLocalBuildCandidate(manifestPath, process.arch)
+  const candidate = await loadLocalBuildCandidate(manifestPath)
   try {
     if (compareAppVersions(candidate.version, app.getVersion()) === 0) {
       throw new Error(

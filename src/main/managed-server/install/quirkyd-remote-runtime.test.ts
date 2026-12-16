@@ -120,6 +120,26 @@ describe.skipIf(process.platform === 'win32')('POSIX slot runtime selection', ()
     expect(launch(nodeSlot({ marker }), process.execPath)).toMatchObject({ code: 78, stdout: '' })
   })
 
+  it.each(['Node', 'Bun'] as const)('does not run an Intel %s slot on Apple silicon', (runtime) => {
+    const mac = getRemoteHostPlatform('darwin-arm64')
+    const slot = runtime === 'Node' ? nodeSlot() : fixture()
+    const marker = join(slot, runtime === 'Node' ? '.server-target' : '.build-target')
+    if (runtime === 'Bun') {
+      symlinkSync(process.execPath, join(slot, 'bun-runtime'))
+    }
+
+    writeFileSync(marker, 'darwin-x64\n')
+    const selector = selectQuirkydSlotRuntimeCommand(mac, slot, process.execPath)
+    expect(runSelected(selector)).toMatchObject({
+      code: 78,
+      stdout: '',
+      stderr: expect.stringContaining('Apple silicon')
+    })
+
+    writeFileSync(marker, 'darwin-arm64\n')
+    expect(runSelected(selector)).toMatchObject({ code: 0, stdout: 'selected' })
+  })
+
   it('prefers the Node marker over Bun files in the same slot', () => {
     const slot = nodeSlot()
     writeFileSync(join(slot, '.build-target'), 'linux-x64-glibc')

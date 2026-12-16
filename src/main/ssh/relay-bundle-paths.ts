@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
-import type { RelayPlatform } from './remote-exec/remote-frame-protocol'
+import type { RemoteBundlePlatform } from '../../shared/remote-bundle-artifacts'
 
 function currentAppPath(): string | undefined {
   try {
@@ -13,7 +13,7 @@ function currentAppPath(): string | undefined {
 
 /** `wsl` is the WSL-only guest bundle dir (`out/relay/wsl`), never uploaded to SSH hosts. */
 export function relayBundleCandidates(
-  platform: RelayPlatform | 'wsl',
+  platform: RemoteBundlePlatform | 'wsl',
   appPath = currentAppPath()
 ): string[] {
   return [

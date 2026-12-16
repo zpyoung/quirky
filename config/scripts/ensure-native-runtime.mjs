@@ -26,6 +26,7 @@ import {
   ensureSharedNativeBuild,
   nativeBuildEnvironment
 } from './shared-native-build.mjs'
+import { assertAppleSiliconHost, macArm64BinaryProblem } from './macos-arm64.cjs'
 
 const require = createRequire(import.meta.url)
 const { assertNodePtyJobOwnership, nodePtyAddonPath } = require('./node-pty-job-ownership.cjs')
@@ -42,6 +43,10 @@ const NATIVE_MODULES = [
 ]
 const NODE_PTY_CONPTY_RUNTIME_FILES = ['conpty.dll', 'OpenConsole.exe']
 const CHILD_CHECK_FLAG = '--check-only'
+
+if (process.platform === 'darwin') {
+  assertAppleSiliconHost()
+}
 
 if (process.argv.includes(CHILD_CHECK_FLAG)) {
   const failures = collectNativeModuleFailures()
@@ -71,20 +76,19 @@ if (runtime === 'node') {
 function ensureMacNativeAddon(nativeDir, source, addonName) {
   const sourceDir = resolve(projectDir, 'native', nativeDir)
   const addon = resolve(projectDir, 'out/native', addonName)
-  const expectedArch = process.arch === 'x64' ? 'x86_64' : process.arch
   const sourcesChangedAt = Math.max(
     ...['binding.gyp', source].map((file) => statSync(resolve(sourceDir, file)).mtimeMs)
   )
   const current =
     existsSync(addon) &&
     statSync(addon).mtimeMs >= sourcesChangedAt &&
-    spawnSync('/usr/bin/lipo', [addon, '-verify_arch', expectedArch]).status === 0
+    macArm64BinaryProblem(addon) === null
   if (current) {
     return
   }
   try {
     const { buildMacNativeAddon } = require('./macos-native-addon.cjs')
-    buildMacNativeAddon(dirname(addon), process.arch, nativeDir, basename(addon))
+    buildMacNativeAddon(dirname(addon), nativeDir, basename(addon))
   } catch (error) {
     console.warn(`[native-runtime] Could not build ${addonName}:`, error)
   }

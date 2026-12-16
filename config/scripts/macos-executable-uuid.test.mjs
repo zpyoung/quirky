@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -78,22 +78,26 @@ describe('rewriteMachOUuids', () => {
   })
 })
 
-describe.runIf(process.platform === 'darwin')('giveMacExecutableUniqueUuid', () => {
-  it('leaves a signed, runnable universal executable that passes the release check', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'quirky-exe-uuid-'))
-    try {
-      const executable = join(dir, 'Quirky')
-      // A real platform-signed fat binary: rewriting it without re-signing gets it killed at exec.
-      copyFileSync('/usr/bin/true', executable)
-      expect(() => assertMacExecutableUuid(executable, 'com.zpyoung.quirky')).toThrow(
-        'expected 94D6C974-D457-8087-9BF6-86D49F4D72BB'
-      )
-      giveMacExecutableUniqueUuid(executable, 'com.zpyoung.quirky')
-      execFileSync(executable)
-      execFileSync('codesign', ['--verify', '--strict', executable])
-      assertMacExecutableUuid(executable, 'com.zpyoung.quirky')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
-})
+describe.runIf(process.platform === 'darwin' && process.arch === 'arm64')(
+  'giveMacExecutableUniqueUuid',
+  () => {
+    it('leaves a signed, runnable arm64 executable that passes the release check', () => {
+      const dir = mkdtempSync(join(tmpdir(), 'quirky-exe-uuid-'))
+      try {
+        const executable = join(dir, 'Quirky')
+        execFileSync('/usr/bin/clang', ['-arch', 'arm64', '-x', 'c', '-', '-o', executable], {
+          input: 'int main(void) { return 0; }'
+        })
+        expect(() => assertMacExecutableUuid(executable, 'com.zpyoung.quirky')).toThrow(
+          'expected D23E7A05-2F12-83EF-8A8A-75403E349CC5'
+        )
+        giveMacExecutableUniqueUuid(executable, 'com.zpyoung.quirky')
+        execFileSync(executable)
+        execFileSync('codesign', ['--verify', '--strict', executable])
+        assertMacExecutableUuid(executable, 'com.zpyoung.quirky')
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+  }
+)

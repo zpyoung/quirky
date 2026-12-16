@@ -3,7 +3,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
-      - 'tests/tools/mercury-real-owner/**'
+      - 'tests/tools/mercury-real-owner/fetch-qualified-gateway.sh'
+      - 'tests/tools/mercury-real-owner/*unsigned-gateway.json'
       - '.github/workflows/mercury-real-owner-rebuild.yml'
   workflow_dispatch:
 permissions:

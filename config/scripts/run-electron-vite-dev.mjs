@@ -43,6 +43,7 @@ import {
   recordDevWebClientInputs
 } from './dev-web-client-freshness.mjs'
 import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
+import { assertAppleSiliconHost } from './macos-arm64.cjs'
 import { withRolldownThreadLimit } from './rolldown-thread-limit.mjs'
 import { copyPrivateTree } from './space-sharing-copy.mjs'
 import {
@@ -198,6 +199,7 @@ function prepareMacDevElectronApp() {
   if (process.platform !== 'darwin') {
     return
   }
+  assertAppleSiliconHost()
 
   const sourceAppPath = path.join(repoRoot, 'node_modules', 'electron', 'dist', 'Electron.app')
   const electronPackagePath = path.join(repoRoot, 'node_modules', 'electron', 'package.json')
@@ -212,9 +214,8 @@ function prepareMacDevElectronApp() {
 
   const title = process.env.QUIRKY_DEV_DOCK_TITLE || 'Quirky: dev'
   const identityKey = process.env.QUIRKY_DEV_INSTANCE_KEY || repoRoot
-  // v11: stop patching the branch title into Info.plist so every dev bundle signs to one cdhash.
-  // A stale copy only emits extra fields the parser ignores, so narrowing its schema needs no bump.
-  const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
+  // Invalidate copied Electron bundles from before dev builds required arm64.
+  const bundleLayoutVersion = 'stable-cdhash-dock-name-arm64-v12'
   const hash = createHash('sha1')
     .update(
       `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}`
@@ -364,7 +365,6 @@ function prepareMacDevElectronApp() {
         path.join(repoRoot, 'config', 'scripts', 'build-notification-status-macos.mjs'),
         '--bundle-id',
         bundleId,
-        '--single-arch',
         '--output',
         path.join(appPath, 'Contents', 'MacOS', 'quirky-notification-status')
       ],
@@ -381,7 +381,6 @@ function prepareMacDevElectronApp() {
       process.execPath,
       [
         path.join(repoRoot, 'config', 'scripts', 'build-keyboard-layout-macos.mjs'),
-        '--single-arch',
         '--output',
         path.join(appPath, 'Contents', 'MacOS', 'quirky-keyboard-layout')
       ],
@@ -398,7 +397,6 @@ function prepareMacDevElectronApp() {
       process.execPath,
       [
         path.join(repoRoot, 'config', 'scripts', 'build-socket-owner-macos.mjs'),
-        '--single-arch',
         '--output',
         path.join(appPath, 'Contents', 'MacOS', 'quirky-socket-owner')
       ],

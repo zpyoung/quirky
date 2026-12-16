@@ -26,12 +26,10 @@ const {
   daemonBareRequires,
   findMacTerminalHostInfoProblems,
   findUnresolvedDaemonRequires,
-  lipoArchsToNodeArchs,
   macTerminalHostPaths,
   macTerminalHostSignIgnore,
   parseBuildVersionMinos
 } = require('./macos-terminal-host-bundle.cjs')
-const { macCommandPrefixForArch } = require('./verify-packaged-daemon-entry.cjs')
 const electronBuilderConfig = require('../electron-builder.config.cjs')
 
 const usageDescriptions = electronBuilderConfig.mac.extendInfo
@@ -123,26 +121,6 @@ describe('terminal host binary checks', () => {
     ].join('\n')
     expect(parseBuildVersionMinos(otool)).toBe('13.5')
     expect(parseBuildVersionMinos('Load command 1\n      cmd LC_SEGMENT_64\n')).toBeNull()
-  })
-
-  it("maps lipo's x86_64 to Node's x64", () => {
-    expect(lipoArchsToNodeArchs('x86_64\n')).toEqual(['x64'])
-    expect(lipoArchsToNodeArchs('arm64\n')).toEqual(['arm64'])
-    expect(lipoArchsToNodeArchs('x86_64 arm64\n')).toEqual(['x64', 'arm64'])
-  })
-
-  it('boots the host slice directly and never claims an arm64 slice runs on Intel', () => {
-    expect(macCommandPrefixForArch(process.arch)).toEqual([])
-    const noRosetta = () => ({ status: 1 })
-    if (process.arch === 'arm64') {
-      expect(macCommandPrefixForArch('x64', noRosetta)).toBeNull()
-      expect(macCommandPrefixForArch('x64', () => ({ status: 0 }))).toEqual([
-        '/usr/bin/arch',
-        '-x86_64'
-      ])
-    } else {
-      expect(macCommandPrefixForArch('arm64', () => ({ status: 0 }))).toBeNull()
-    }
   })
 })
 

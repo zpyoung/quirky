@@ -29,7 +29,7 @@ afterEach(async () => {
 })
 
 describe('verifyPackagedQuirkydTemplate', () => {
-  it('accepts the exact six-target packaged template', async () => {
+  it('accepts the packaged template with every supported target', async () => {
     const fixture = await createFixture()
 
     expect(() => verifyPackagedQuirkydTemplate(fixture.root)).not.toThrow()
@@ -142,6 +142,18 @@ describe('verifyPackagedQuirkydTemplate', () => {
       expect(() => verifyPackagedQuirkydTemplate(fixture.root)).toThrow(`missing ${filename}`)
     }
   )
+
+  it('rejects an old Intel slot in a new package', async () => {
+    const fixture = await createFixture()
+    const manifestPath = join(fixture.templateDir, QUIRKYD_TEMPLATE_MANIFEST_FILENAME)
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+    manifest.targets['darwin-x64'] = manifest.targets['darwin-arm64']
+    await writeFile(manifestPath, JSON.stringify(manifest))
+
+    expect(() => verifyPackagedQuirkydTemplate(fixture.root)).toThrow(
+      /target manifest inventory mismatch: .*actual=.*darwin-x64/
+    )
+  })
 
   it('rejects a missing target before the package reaches deployment', async () => {
     const fixture = await createFixture()

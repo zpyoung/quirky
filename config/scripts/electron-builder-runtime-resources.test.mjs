@@ -204,7 +204,7 @@ describe('packaged runtime resources', () => {
       await expect(readdir(join(nodePtyDir, 'third_party'))).resolves.toEqual([])
       await expect(readdir(join(nodePtyDir, 'deps'))).resolves.toEqual([])
       expect(() => prunePackagedNodePty(resourcesDir, 'darwin', 4)).toThrow(
-        'Unsupported packaged runtime architecture: 4'
+        /requires Apple silicon/i
       )
     } finally {
       await removeTree(resourcesDir)
@@ -359,7 +359,9 @@ describe('packaged runtime resources', () => {
       await expect(
         electronBuilderConfig.afterPack({
           appOutDir: root,
-          electronPlatformName: 'win32'
+          electronPlatformName: 'win32',
+          arch: 'x64',
+          packager: { appInfo: { productFilename: 'Quirky' } }
         })
       ).rejects.toThrow(/Missing packaged resources directory/)
     } finally {

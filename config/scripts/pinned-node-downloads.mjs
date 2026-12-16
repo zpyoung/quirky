@@ -4,6 +4,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } fr
 import { dirname, join, resolve } from 'node:path'
 import {
   NODE_RUNTIME_PIN,
+  isNodeRuntimeTarget,
   isWindowsServerTarget,
   nodeRuntimeAsset,
   nodeRuntimeExecutablePath,
@@ -72,6 +73,9 @@ export async function fetchPinnedFile({ url, destination, sha256 }) {
  * arch and is not in the headers tarball.
  */
 export async function preparePinnedNodeDir({ target, workDir, cacheDir = pinnedNodeCacheDir() }) {
+  if (!isNodeRuntimeTarget(target)) {
+    throw new Error(`The Node runtime pin has no asset for ${target}`)
+  }
   const { version, headers } = NODE_RUNTIME_PIN
   const tarball = await fetchPinnedFile({
     url: nodeRuntimeHeadersUrl(),

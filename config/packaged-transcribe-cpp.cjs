@@ -51,7 +51,7 @@ function copyPackagedTranscribeCpp(
   }
 }
 
-/** The transcribe-cpp packages a target needs that this install lacks (install:release adds other CPUs). */
+/** The transcribe-cpp packages missing for this target. */
 function missingTranscribeCppPackages(readPackage, electronPlatformName, architecture) {
   try {
     transcribeCppRuntimePackages(readPackage, electronPlatformName, architecture)

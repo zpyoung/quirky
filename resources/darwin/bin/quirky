@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "$(/usr/bin/uname -m)" != arm64 ]]; then
+	echo "The Quirky CLI requires an Apple silicon Mac and a native arm64 shell." >&2
+	exit 1
+fi
+
 function app_realpath() {
 	SOURCE=$1
 	while [ -h "$SOURCE" ]; do

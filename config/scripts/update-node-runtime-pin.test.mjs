@@ -59,6 +59,13 @@ describe('nodeDistArchiveName', () => {
       expect(nodeDistArchiveName('24.21.0', target)).not.toContain('undefined')
     }
   })
+
+  it.each(['darwin-x64', 'darwin-ppc64'])('refuses downloads for %s', (target) => {
+    expect(() => nodeDistArchiveName('24.21.0', target)).toThrow(
+      `No Node distribution archive for ${target}`
+    )
+    expect(nodeRuntimeAsset(target)).toBeUndefined()
+  })
 })
 
 describe('nodeRuntimeExecutablePath', () => {
