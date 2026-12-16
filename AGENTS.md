@@ -10,8 +10,8 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 
 # Electron UI Validation
 
-Don't launch Quirky, `pnpm dev` or UI tests on this Mac. For a rendered UI check, dispatch the e2e
-workflow on your branch with the spec files that cover the change, then watch the run:
+For a rendered UI check, dispatch the e2e workflow on your branch with the spec files that
+cover the change, then watch the run:
 
 ```sh
 gh workflow run e2e.yml -R zpyoung/quirky -f ref=your-branch \
@@ -77,7 +77,7 @@ Avoid adding low-value tests. These might be fine for development but offer low 
 
 ## Checks Run on GitHub Actions
 
-Run tests, standalone builds, `pnpm dev`, and app launches in CI, not on this Mac. CI also verifies every change before merge.
+Run tests, standalone builds, `pnpm dev`, and app launches for validation in CI, not on this Mac. CI also verifies every change before merge.
 
 On this Mac, `pnpm lint:files -- <changed-file> ...` and `pnpm typecheck:files -- <changed-file> ...`
 are the only checks that may run without the shared lock. List the files directly. Do not pass
