@@ -73,6 +73,57 @@ it('starts independent Linux qualification without waiting for another platform'
   }
 })
 
+it('limits shared macOS slots to unsigned PR tests and builds again if the restore is unusable', () => {
+  const action = parse(readFileSync('.github/actions/prepare-quirkyd-prebuilds/action.yml', 'utf8'))
+  const ssh = parse(readFileSync('.github/workflows/ssh-hostile-hosts.yml', 'utf8'))
+  const prepare = (job) =>
+    job.steps.find((step) => step.uses === './.github/actions/prepare-quirkyd-prebuilds')
+  const qualify = compileAggregateExpression(prepare(persistence).with['share-pr-macos-slot'], [
+    'inputs'
+  ])
+  const { identity, probe, build, restore } = Object.fromEntries(
+    action.runs.steps.map((step) => [step.id, step])
+  )
+  const share = compileAggregateExpression(identity.if, ['github', 'runner', 'inputs'])
+  const permission = (event_name, shared, os = 'macOS') =>
+    share({
+      github: { event_name },
+      runner: { os, arch: 'ARM64', environment: 'github-hosted' },
+      inputs: { 'share-pr-macos-slot': shared }
+    }).coerceString()
+  const unsigned = qualify({ inputs: { build_template: false, ref: '' } }).coerceString()
+  expect(permission('pull_request', unsigned)).toBe('true')
+  expect(
+    permission('pull_request', prepare(ssh.jobs.macos_hosts).with['share-pr-macos-slot'])
+  ).toBe('true')
+  expect(permission('pull_request', unsigned, 'Linux')).toBe('false')
+  expect(permission('workflow_dispatch', unsigned)).toBe('false')
+  for (const inputs of [
+    { build_template: true, ref: '' },
+    { build_template: false, ref: 'v1' }
+  ]) {
+    expect(permission('pull_request', qualify({ inputs }).coerceString())).toBe('false')
+  }
+
+  const shouldProbe = compileAggregateExpression(probe.if, ['steps'])
+  const shouldBuild = compileAggregateExpression(build.if, ['steps'])
+  expect(
+    shouldProbe({
+      steps: { restore: { outcome: 'failure', outputs: { 'cache-hit': 'true' } } }
+    }).coerceString()
+  ).toBe('false')
+  expect(
+    shouldProbe({
+      steps: { restore: { outcome: 'success', outputs: { 'cache-hit': 'true' } } }
+    }).coerceString()
+  ).toBe('true')
+  expect(shouldBuild({ steps: { probe: { outputs: {} } } }).coerceString()).toBe('true')
+  expect(shouldBuild({ steps: { probe: { outputs: { valid: 'true' } } } }).coerceString()).toBe(
+    'false'
+  )
+  expect(restore.with['restore-keys']).toBeUndefined()
+})
+
 it('requires every platform and compatibility result before publishing a desktop template', () => {
   const template = workflow.jobs.desktop_template
   const required = [

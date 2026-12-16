@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -43,6 +43,7 @@ describe('unit worker timing evidence', () => {
       process.env.QUIRKY_UNIT_TIMING_REPORT = join(directory, 'unit-timings.json')
       vi.stubEnv('QUIRKY_TEST_NODE_VERSION', nodeVersion)
       vi.stubEnv('QUIRKY_UNIT_PHASE_REPORT', undefined)
+      vi.stubEnv('QUIRKY_UNIT_EXPECTED_MODE', undefined)
       try {
         const reporter = new UnitTimingReporter()
         reporter.onInit({ config: { root: process.cwd(), shard: { index: 1, count: 8 } } })
@@ -115,6 +116,7 @@ describe('unit worker timing evidence', () => {
       { runAttempt: '2' },
       { nodeVersion: '26.6.0' },
       { metric: 'test-duration' },
+      { selectionMode: 'selected' },
       { status: 'failed' },
       { status: 'interrupted' },
       { unhandledErrors: 1 }
@@ -156,7 +158,8 @@ function withReporterOutputs(run) {
   const phasePath = join(directory, 'unit-phase-diagnostics.json')
   vi.stubEnv('QUIRKY_UNIT_TIMING_REPORT', timingPath)
   vi.stubEnv('QUIRKY_UNIT_PHASE_REPORT', undefined)
-  vi.stubEnv('QUIRKY_UNIT_SELECTION_PLAN', join(directory, 'missing-selection.json'))
+  vi.stubEnv('QUIRKY_UNIT_EXPECTED_MODE', undefined)
+  vi.stubEnv('QUIRKY_SHARD_MANIFEST', join(directory, 'unit-assignment.json'))
   vi.stubEnv('QUIRKY_SHARD_SOURCE_SHA', 'phase-source')
   vi.stubEnv('GITHUB_RUN_ID', 'phase-run')
   vi.stubEnv('GITHUB_RUN_ATTEMPT', '3')
@@ -167,6 +170,21 @@ function withReporterOutputs(run) {
     rmSync(directory, { recursive: true, force: true })
   }
 }
+
+it('rejects a successful worker result that silently omitted an assigned test file', () => {
+  withReporterOutputs(() => {
+    vi.stubEnv('QUIRKY_UNIT_EXPECTED_MODE', 'selected')
+    writeFileSync(
+      process.env.QUIRKY_SHARD_MANIFEST,
+      JSON.stringify({ shards: [{ files: ['src/first.test.ts', 'src/second.test.ts'] }] })
+    )
+    const reporter = new UnitTimingReporter()
+    reporter.onInit(phaseContext({}))
+    expect(() => reporter.onTestRunEnd([phaseModule('src/first.test.ts')], [], 'passed')).toThrow(
+      'did not report every file'
+    )
+  })
+})
 
 describe('optional unit phase diagnostics', () => {
   it('leaves the timing report identical and writes nothing extra when disabled', () => {

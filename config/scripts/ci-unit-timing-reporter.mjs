@@ -1,7 +1,7 @@
 import { relative, resolve } from 'node:path'
-import { appendFileSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { writeAssignment } from './ci-shard-assignment.mjs'
-import { auditUnitSelection } from './ci-unit-selection.mjs'
+import { sameUnitFiles } from './ci-unit-plan-evidence.mjs'
 
 export const UNIT_PHASE_FILE_LIMIT = 50_000
 const phaseNames = [
@@ -144,6 +144,10 @@ export default class UnitTimingReporter {
       metric: 'module-duration-v1',
       nodeVersion: process.env.QUIRKY_TEST_NODE_VERSION ?? process.versions.node,
       ...(process.versions.bun ? { bunVersion: process.versions.bun } : {}),
+      vitestVersion: this.ctx.version,
+      platform: process.platform,
+      arch: process.arch,
+      selectionMode: process.env.QUIRKY_UNIT_EXPECTED_MODE,
       shard: this.ctx.config.shard ?? { index: 1, count: 1 },
       status: reason,
       unhandledErrors: errors.length,
@@ -155,23 +159,14 @@ export default class UnitTimingReporter {
         ])
       )
     })
-    try {
-      const plan = JSON.parse(
-        readFileSync(
-          process.env.QUIRKY_UNIT_SELECTION_PLAN ?? 'ci-shards/unit-selection.json',
-          'utf8'
-        )
+    if (reason === 'passed' && process.env.QUIRKY_UNIT_EXPECTED_MODE) {
+      const assignment = JSON.parse(
+        readFileSync(process.env.QUIRKY_SHARD_MANIFEST ?? 'ci-shards/unit-assignment.json', 'utf8')
       )
-      const audit = auditUnitSelection(plan, results)
-      writeAssignment('ci-shards/unit-selection-audit.json', audit)
-      if (process.env.GITHUB_STEP_SUMMARY) {
-        appendFileSync(
-          process.env.GITHUB_STEP_SUMMARY,
-          `Unit selection (${audit.mode}): ${audit.candidate}/${audit.discovered} candidate files; ${audit.omittedFailures.length} failures outside selection.\n`
-        )
+      const expected = assignment.shards[this.ctx.config.shard.index - 1]?.files
+      if (modules.length !== expected?.length || !sameUnitFiles(expected, Object.keys(results))) {
+        throw new Error('Vitest did not report every file assigned to this unit shard')
       }
-    } catch {
-      // Timing evidence remains useful when selection planning was unavailable.
     }
     const phaseReport = process.env.QUIRKY_UNIT_PHASE_REPORT
     const timingReport = process.env.QUIRKY_UNIT_TIMING_REPORT ?? 'ci-shards/unit-timings.json'

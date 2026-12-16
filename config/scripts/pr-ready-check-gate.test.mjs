@@ -58,7 +58,7 @@ const outcomes = ['success', 'skipped', 'failure', 'cancelled', '', 'unknown', u
 describe.skipIf(process.platform === 'win32')(
   'required PR checks through the real aggregate shell',
   () => {
-    it('accepts code, docs, reuse and mixed plans with their required outcomes', async () => {
+    it('accepts code, docs and mixed plans with their required outcomes', async () => {
       const plans = [aggregateNeeds('true'), aggregateNeeds('false')]
       for (const static_analysis of ['true', 'false']) {
         for (const typecheck of ['true', 'false']) {
@@ -71,6 +71,31 @@ describe.skipIf(process.platform === 'win32')(
       }
       expect(await verifyCases(plans.map(aggregateEnvironment), gate.run)).toEqual(
         plans.map(() => 0)
+      )
+    })
+
+    it('requires targeted mobile CI preflight without launching the root test workflow', async () => {
+      const mobile = {
+        test: 'true',
+        static_analysis: 'true',
+        typecheck: 'true',
+        mobile_ci_tools: 'true'
+      }
+      const selected = aggregateNeeds('false', mobile)
+      const rootAlsoRan = aggregateNeeds('false', mobile)
+      rootAlsoRan.test.result = 'success'
+      const noPreflight = aggregateNeeds('false', {
+        ...mobile,
+        static_analysis: 'false',
+        typecheck: 'false'
+      })
+      const unexpectedMobile = aggregateNeeds('false', { ...mobile, test: 'false' })
+      const malformed = malformedSelectors.map((value) =>
+        aggregateNeeds('false', { ...mobile, mobile_ci_tools: value })
+      )
+      const cases = [selected, rootAlsoRan, noPreflight, unexpectedMobile, ...malformed]
+      expect(await verifyCases(cases.map(aggregateEnvironment), gate.run)).toEqual(
+        cases.map((_, index) => (index === 0 ? 0 : 1))
       )
     })
 

@@ -15,6 +15,7 @@ export function importUnitTimingReports(reports) {
       report.runAttempt,
       report.nodeVersion,
       report.bunVersion,
+      report.selectionMode,
       report.shard.count
     ])
   const indices = new Set()
@@ -22,13 +23,14 @@ export function importUnitTimingReports(reports) {
   for (const report of reports) {
     if (
       report.metric !== 'module-duration-v1' ||
+      report.selectionMode === 'selected' ||
       report.status !== 'passed' ||
       report.unhandledErrors !== 0 ||
       !report.sourceSha ||
       provenance(report) !== provenance(first)
     ) {
       throw new Error(
-        'Unit timing reports must come from one successful source/run/runtime version'
+        'Unit timing reports must come from one successful full source/run/runtime version'
       )
     }
     const { index, count } = report.shard

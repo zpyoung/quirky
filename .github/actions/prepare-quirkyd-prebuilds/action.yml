@@ -1,12 +1,81 @@
 name: Prepare server native prebuilds
 description: Builds and smokes the current server slot.
 
+inputs:
+  share-pr-macos-slot:
+    description: Share the verified macOS slot between unsigned tests of this exact PR merge.
+    required: false
+    default: 'false'
+
 runs:
   using: composite
   steps:
-    - name: Build and smoke this runner's node-pty prebuild slot under the pinned Node
+    # PR-local cache only. Template qualification and release jobs always build their own slot.
+    - name: Identify this PR merge and macOS runner image
+      id: identity
+      if: >-
+        inputs.share-pr-macos-slot == 'true' && github.event_name == 'pull_request' &&
+        runner.environment == 'github-hosted' && runner.os == 'macOS' && runner.arch == 'ARM64'
       shell: bash
       run: |
+        if [[ -n "${ImageOS:-}" && -n "${ImageVersion:-}" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]; then
+          printf 'key=pr-macos-quirkyd-slot-v1-%s-%s-%s-%s\n' "$ImageOS" "$ImageVersion" "$(node --version)" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Restore the exact PR slot
+      id: restore
+      if: steps.identity.outputs.key != ''
+      uses: actions/cache/restore@v5
+      continue-on-error: true
+      with:
+        path: out/quirkyd-prebuilds
+        key: ${{ steps.identity.outputs.key }}
+
+    - name: Check restored slot hashes and run the pinned Node smoke
+      id: probe
+      if: steps.restore.outcome == 'success' && steps.restore.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        if node --input-type=module -e '
+          import { lstatSync, readdirSync } from "node:fs"
+          import { DARWIN_SERVER_TARGET, NODE_RUNTIME_PIN } from "./src/shared/node-runtime-pin.ts"
+          import { readManifest, SLOT_NAPI_VERSION, slotSourceFiles } from "./config/scripts/quirkyd-prebuild-slot-contents.mjs"
+          const root = "out/quirkyd-prebuilds"
+          const slot = `${root}/${DARWIN_SERVER_TARGET}`
+          const manifest = readManifest(root)
+          const hashes = manifest?.slots?.[DARWIN_SERVER_TARGET]?.files ?? {}
+          const expected = slotSourceFiles({ platform: process.platform, arch: process.arch, buildDir: slot })
+          if (manifest?.nodeHeaders !== NODE_RUNTIME_PIN.version || manifest.napi !== SLOT_NAPI_VERSION ||
+              Object.keys(manifest.slots ?? {}).length !== 1 ||
+              Object.keys(hashes).length !== expected.length || readdirSync(slot).length !== expected.length ||
+              !expected.every(([file, path]) => Object.hasOwn(hashes, file) && lstatSync(path).isFile())) {
+            process.exitCode = 1
+          }
+        ' &&
+           node config/scripts/build-quirkyd-prebuilds.mjs --require-slots darwin-arm64 &&
+           node config/scripts/build-quirkyd-prebuilds.mjs --smoke; then
+          echo 'valid=true' >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Build and smoke this runner's node-pty prebuild slot under the pinned Node
+      id: build
+      if: steps.probe.outputs.valid != 'true'
+      shell: bash
+      env:
+        PR_SLOT_CACHE_KEY: ${{ steps.identity.outputs.key }}
+      run: |
+        if [[ -n "$PR_SLOT_CACHE_KEY" ]]; then
+          rm -rf out/quirkyd-prebuilds
+        fi
         pnpm build:quirkyd-prebuilds
         node config/scripts/build-quirkyd-prebuilds.mjs --require-slots "$(node config/scripts/build-quirkyd-prebuilds.mjs --print-slot)"
         node config/scripts/build-quirkyd-prebuilds.mjs --smoke
+
+    # Publish before the workflow-specific tests so the other job need not wait for them.
+    - name: Share the verified slot with the other PR workflow
+      if: steps.identity.outputs.key != '' && steps.build.outcome == 'success' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      continue-on-error: true
+      with:
+        path: out/quirkyd-prebuilds
+        key: ${{ steps.identity.outputs.key }}

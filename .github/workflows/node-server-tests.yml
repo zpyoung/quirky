@@ -168,6 +168,8 @@ jobs:
           cache-pnpm-store-lookup-only: 'true'
       # Linux release slots come from the floor and Alpine lanes; this slot serves local tests.
       - uses: ./.github/actions/prepare-quirkyd-prebuilds
+        with:
+          share-pr-macos-slot: ${{ !inputs.build_template && inputs.ref == '' }}
       - uses: actions/download-artifact@v8
         if: needs.changes.outputs.qualification != 'false'
         with:

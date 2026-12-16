@@ -55,17 +55,16 @@ export function readTimingBaseline(suite) {
 
 export function writeAssignment(path, assignment) {
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(
-    path,
-    `${JSON.stringify(
-      {
-        sourceSha: process.env.QUIRKY_SHARD_SOURCE_SHA ?? process.env.GITHUB_SHA ?? null,
-        runId: process.env.GITHUB_RUN_ID ?? null,
-        runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-        ...assignment
-      },
-      null,
-      2
-    )}\n`
-  )
+  const bytes = `${JSON.stringify(
+    {
+      sourceSha: process.env.QUIRKY_SHARD_SOURCE_SHA ?? process.env.GITHUB_SHA ?? null,
+      runId: process.env.GITHUB_RUN_ID ?? null,
+      runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      ...assignment
+    },
+    null,
+    2
+  )}\n`
+  writeFileSync(path, bytes)
+  return bytes
 }

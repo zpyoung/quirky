@@ -23,7 +23,16 @@ on:
       - 'src/main/window/dashboard-popout-window*'
       - 'src/packages/process-host/**'
       - 'src/shared/update-status-types.ts'
+      - 'config/scripts/macos-updater-lockfile-scope.rb'
+      - 'src/main/cli/packaged-cli-assets.test.ts'
+      - 'package.json'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.npmrc'
+      - 'config/pnpmfile.cjs'
+      - '.github/actions/install-node-dependencies/**'
+      - '.github/actions/restore-pnpm-verification/**'
+      - '.github/actions/prepare-native-runtime/**'
   workflow_dispatch:
 
 permissions:
@@ -34,8 +43,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.scope.outputs.should_run }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Compare the updater's macOS lockfile inputs
+        id: scope
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$(git rev-parse HEAD^1)" == "$PR_BASE" ]] &&
+             [[ "$(git diff --name-status --no-renames HEAD^1 HEAD)" == $'M\tpnpm-lock.yaml' ]] &&
+             git show HEAD^1:pnpm-lock.yaml > "$RUNNER_TEMP/updater-base-lock.yaml" &&
+             ruby config/scripts/macos-updater-lockfile-scope.rb "$RUNNER_TEMP/updater-base-lock.yaml" pnpm-lock.yaml; then
+            echo 'should_run=false' >> "$GITHUB_OUTPUT"
+          fi
+
   updater:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.should_run != 'false' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:

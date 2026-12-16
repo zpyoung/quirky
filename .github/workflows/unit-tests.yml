@@ -4,8 +4,9 @@ on:
   workflow_call:
     inputs:
       node_versions:
-        description: JSON array of Node.js major versions to test.
-        required: true
+        description: JSON array of Node.js versions to test.
+        # Hosted images can resolve the same major to different patches within a single run.
+        default: '["24.23.0"]'
         type: string
 
       runner:
@@ -15,15 +16,9 @@ on:
         type: string
 
       browser_contract:
-        description: Include the PR external Chromium browser contract in relay integration.
+        description: Run the external Chromium browser contract in relay integration.
         required: false
         default: false
-        type: boolean
-
-      run_shards:
-        description: Run the planned root unit shards.
-        required: false
-        default: true
         type: boolean
 
       run_macos:
@@ -33,8 +28,33 @@ on:
         type: boolean
 
       shards:
-        description: JSON array of shard assignments, produced by unit-plan.yml.
+        description: JSON array of shard assignments for the unit matrix.
         required: true
+        type: string
+
+      plan_artifact_id:
+        description: Immutable ID of the plan artifact from this run, including earlier attempts.
+        default: ''
+        type: string
+
+      plan_mode:
+        description: Actual planner mode; unplanned shard matrices must be full.
+        default: full
+        type: string
+
+      plan_source_sha:
+        description: Checked-out source commit the planner read.
+        default: ''
+        type: string
+
+      plan_base_sha:
+        description: Base commit the planner compared, when applicable.
+        default: ''
+        type: string
+
+      plan_sha256:
+        description: SHA-256 of the exact unit plan.
+        default: ''
         type: string
 
       module_cache:
@@ -72,7 +92,6 @@ permissions:
 
 jobs:
   test:
-    if: inputs.run_shards
     name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
@@ -125,15 +144,15 @@ jobs:
           QUIRKY_UNIT_CACHE_RESTORE_HIT: ${{ steps.module-cache-restore.outputs.cache-hit }}
         run: node config/scripts/ci-unit-module-cache.mjs prepare
 
+      # A failed-shard retry still needs the exact successful planner artifact from the first attempt.
       - uses: actions/download-artifact@v8
-        continue-on-error: true
+        if: inputs.plan_artifact_id != ''
         with:
-          name: unit-selection-attempt-${{ github.run_attempt }}
+          artifact-ids: ${{ inputs.plan_artifact_id }}
           path: ci-shards/
 
       - name: Record full unit discovery
-        if: inputs.phase_diagnostics
-        continue-on-error: true
+        if: inputs.phase_diagnostics || inputs.plan_artifact_id != ''
         run: >-
           node --input-type=module -e '
           import { discoverUnitFiles } from "./config/scripts/ci-unit-files.mjs";
@@ -146,12 +165,27 @@ jobs:
           QUIRKY_BALANCE_UNIT_SHARDS: '1'
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_UNIT_PHASE_REPORT: ${{ inputs.phase_diagnostics && 'ci-shards/unit-phases.json' || '' }}
+          UNIT_PLAN_ARTIFACT_ID: ${{ inputs.plan_artifact_id }}
+          UNIT_PLAN_SOURCE_SHA: ${{ inputs.plan_source_sha }}
+          QUIRKY_UNIT_EXPECTED_MODE: ${{ inputs.plan_mode }}
+          QUIRKY_UNIT_SELECTION_BASE_SHA: ${{ inputs.plan_base_sha }}
+          QUIRKY_UNIT_SELECTION_PLAN_SHA256: ${{ inputs.plan_sha256 }}
         run: |
           QUIRKY_SHARD_SOURCE_SHA="$(git rev-parse HEAD)"
           export QUIRKY_SHARD_SOURCE_SHA
+          if [ -n "$UNIT_PLAN_ARTIFACT_ID" ]; then
+            test -s ci-shards/unit-selection.json
+            test "$UNIT_PLAN_SOURCE_SHA" = "$QUIRKY_SHARD_SOURCE_SHA"
+            test -n "$QUIRKY_UNIT_SELECTION_PLAN_SHA256"
+          elif [ "$QUIRKY_UNIT_EXPECTED_MODE" != full ] ||
+               [ -n "$UNIT_PLAN_SOURCE_SHA$QUIRKY_UNIT_SELECTION_BASE_SHA$QUIRKY_UNIT_SELECTION_PLAN_SHA256" ]; then
+            echo "::error::Planned unit shards did not receive their plan artifact."
+            exit 1
+          fi
           node config/scripts/run-vitest.mjs run --config config/vitest.config.ts \
             --shard=${{ matrix.shard.index }}/${{ matrix.shard.count }} \
             ${{ runner.arch == 'ARM64' && '--maxWorkers=4' || '' }}
+          test -s ci-shards/unit-assignment.json
 
       - name: Seal unit module cache
         id: module-cache-seal
@@ -194,7 +228,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-          node-version: '24'
+          node-version: ${{ fromJSON(inputs.node_versions)[0] }}
           cache-electron-package: 'true'
       - name: Install Electron package binary for tests
         run: node config/scripts/install-electron-package-binary.mjs
@@ -211,7 +245,7 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts "${files[@]}"
 
   relay_integration:
-    if: inputs.run_relay_integration
+    if: inputs.run_relay_integration && inputs.browser_contract
     name: relay integration node ${{ matrix.node }}
     strategy:
       fail-fast: false
@@ -236,7 +270,6 @@ jobs:
 
       - name: Resolve Chrome for the browser provider
         id: browser_executable
-        if: inputs.browser_contract && success()
         run: |
           set -euo pipefail
           chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
@@ -248,7 +281,6 @@ jobs:
           echo "executable=$chrome" >> "$GITHUB_OUTPUT"
 
       - name: Test external Chromium browser provider
-        if: inputs.browser_contract && success()
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_BROWSER_EXECUTABLE: ${{ steps.browser_executable.outputs.executable }}
