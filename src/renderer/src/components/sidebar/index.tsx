@@ -21,6 +21,7 @@ import { LocalGitToolchainScanBanner } from './LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from './SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from './StalledTerminalDaemonBanner'
 import BotsSidebarSection from '@/components/bots/BotsSidebarSection'
+import { PluginSidebarSections } from './PluginSidebarSections'
 import { WorkspaceViewTabs } from './workspace-views/WorkspaceViewTabs'
 import { useTagCatalogSync } from './worktree-tags/tag-catalog-store'
 import { HiddenProjectsSection } from './HiddenProjectsSection'
@@ -179,7 +180,12 @@ function Sidebar({
           <>
             {/* Fixed controls */}
             {docked ? null : <SidebarNav />}
-            {sidebarBody !== 'agents' ? <BotsSidebarSection /> : null}
+            {sidebarBody !== 'agents' ? (
+              <>
+                <BotsSidebarSection />
+                <PluginSidebarSections />
+              </>
+            ) : null}
             <SidebarHeader
               onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
               activityOptionsTarget={setAgentOptionsTarget}

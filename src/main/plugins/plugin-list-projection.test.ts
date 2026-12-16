@@ -2,7 +2,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { emptyPluginLockfile } from '../../shared/plugins/plugin-install-lockfile'
+import { fingerprintPluginConsent } from '../../shared/plugins/plugin-consent-fingerprint'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import { pluginActivationState } from './plugin-activation-policy'
 import type { InvalidDiscoveredPlugin, ValidDiscoveredPlugin } from './plugin-discovery'
 import { buildPluginList } from './plugin-list-projection'
 import type { PluginService } from './plugin-service'
@@ -23,18 +25,22 @@ function serviceWith(
   discovered: ValidDiscoveredPlugin,
   options: {
     activation?: ReturnType<PluginService['activationState']>
+    pluginConsents?: Record<string, string>
     worker?: ReturnType<PluginService['workerState']>
     vmRecipes?: ReturnType<PluginService['contentPacks']['vmRecipes']['preview']>
     commands?: ReturnType<PluginService['contentPacks']['commands']['preview']>
   } = {}
 ): PluginService {
+  const pluginConsents = options.pluginConsents ?? {}
   return {
     options: {
-      getPluginConsents: () => ({}),
+      getPluginConsents: () => pluginConsents,
       getDisabledPlugins: () => []
     },
     getDiscovered: () => [discovered],
-    activationState: () => options.activation ?? 'pending',
+    activationState: () =>
+      options.activation ??
+      pluginActivationState(true, discovered, { pluginConsents, disabledPlugins: [] }),
     workerState: () => options.worker ?? { state: 'inactive', restarts: 0 },
     activationError: () => null,
     contentPacks: {
@@ -60,6 +66,88 @@ describe('buildPluginList consent identity', () => {
       consentFingerprint: 'sha256-current',
       status: 'pending'
     })
+  })
+
+  it('discloses a new sidebar permission for review but only enables it on the approved desktop list', async () => {
+    const requires = {
+      commands: 1,
+      invocation: 1,
+      projects: 1,
+      'panels.project': 1,
+      'panels.slots': 1,
+      'ui.slots': 1
+    }
+    const slot = {
+      id: 'notes.workspace',
+      location: 'workspace',
+      when: 'workspace',
+      title: 'Notes',
+      icon: 'list',
+      panel: 'notes',
+      command: 'notes.open'
+    }
+    const previous = pluginManifestSchema.parse({
+      ...manifest,
+      pluginApi: 2,
+      main: 'worker.mjs',
+      requires,
+      capabilities: [{ kind: 'panel:invoke' }, { kind: 'projects:read' }],
+      contributes: {
+        panels: [{ id: 'notes', title: 'Notes', entry: 'notes.html', location: 'main' }],
+        commands: [
+          { id: slot.command, title: 'Open notes' },
+          { id: 'panel.projects', title: 'List project resources', internal: true }
+        ],
+        panelCommands: [{ id: 'panel.projects', access: 'projects' }],
+        slots: [slot]
+      }
+    })
+    const optedIn = pluginManifestSchema.parse({
+      ...previous,
+      requires: { ...requires, sidebar: 1 },
+      capabilities: [...previous.capabilities, { kind: 'sidebar:contribute' }],
+      contributes: {
+        ...previous.contributes,
+        slots: [{ ...slot, sidebar: { command: 'panel.projects' } }]
+      }
+    })
+    const consentFingerprint = fingerprintPluginConsent(optedIn, 'same-content')
+    const plugin: ValidDiscoveredPlugin = {
+      pluginKey: 'quirky-samples.demo',
+      rootDir: join(tmpdir(), 'plugins', 'demo'),
+      manifest: optedIn,
+      consentFingerprint,
+      contentHash: null,
+      generation: 'generation',
+      isDev: true,
+      projectScopes: ['folder:approved']
+    }
+    const lock = emptyPluginLockfile()
+    const [pending] = await buildPluginList(
+      serviceWith(plugin, {
+        pluginConsents: { [plugin.pluginKey]: fingerprintPluginConsent(previous, 'same-content') }
+      }),
+      lock,
+      true
+    )
+    expect(pending).toMatchObject({ status: 'pending', needsReconsent: true })
+    expect(pending?.capabilities).toContainEqual(
+      expect.objectContaining({ kind: 'sidebar:contribute' })
+    )
+    expect(pending?.slots).toEqual([slot])
+
+    const approved = serviceWith(plugin, {
+      pluginConsents: { [plugin.pluginKey]: consentFingerprint }
+    })
+    const [desktop] = await buildPluginList(approved, lock, true)
+    expect(desktop).toMatchObject({
+      status: 'idle',
+      projectScopes: ['folder:approved'],
+      slots: [{ ...slot, sidebar: { command: 'panel.projects' } }]
+    })
+    const [paired] = await buildPluginList(approved, lock)
+    expect(paired?.slots).toEqual([slot])
+    expect(paired).not.toHaveProperty('projectScopes')
   })
 
   it('projects supervised backoff as restarting instead of running', async () => {

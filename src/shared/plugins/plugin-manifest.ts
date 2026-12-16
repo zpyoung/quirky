@@ -207,6 +207,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       routes.length ||
       chatGrants.length ||
       manifest.contributes.slots ||
+      has('sidebar:contribute') ||
       scoped.length ||
       jobs ||
       calls ||
@@ -452,7 +453,9 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       (c) =>
         !Object.hasOwn(chatScopes, c.kind) &&
         !Object.hasOwn(workflowCapabilities, c.kind) &&
-        !['events:subscribe', 'panel:invoke', 'storage', 'service'].includes(c.kind)
+        !['events:subscribe', 'panel:invoke', 'sidebar:contribute', 'storage', 'service'].includes(
+          c.kind
+        )
     ) ||
     (has('service') && manifest.requires?.services !== 1) ||
     services?.some((s) => !s.port || !s.health || (s.prepareSafe && s.port !== 'auto')) ||

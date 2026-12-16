@@ -802,6 +802,95 @@ it('requires an authenticated project selector and the named main panel for cont
   }
 })
 
+it('limits sidebar reads to approved projects and keeps the ordinary panel result usable on paired devices', async () => {
+  const selector = 'panel.projects'
+  const panel = {
+    ...plugin,
+    manifest: pluginManifestSchema.parse({
+      ...notebook,
+      requires: {
+        ...notebook.requires,
+        'panels.project': 1,
+        'panels.slots': 1,
+        'ui.slots': 1,
+        sidebar: 1
+      },
+      capabilities: [
+        ...notebook.capabilities,
+        { kind: 'panel:invoke' },
+        { kind: 'sidebar:contribute' }
+      ],
+      contributes: {
+        ...notebook.contributes,
+        commands: [
+          ...notebook.contributes.commands,
+          { id: 'open', title: 'Open notes' },
+          { id: selector, title: 'List project resources', internal: true }
+        ],
+        panelCommands: [{ id: selector, access: 'projects' }],
+        panels: [{ id: 'notes', title: 'Notes', entry: 'notes.html', location: 'main' }],
+        slots: [
+          {
+            id: 'notes.workspace',
+            location: 'workspace',
+            when: 'workspace',
+            title: 'Notes',
+            icon: 'list',
+            panel: 'notes',
+            command: 'open',
+            sidebar: { command: selector }
+          }
+        ]
+      }
+    })
+  }
+  vi.stubEnv(
+    'QUIRKY_PLUGIN_DEVICE_SCOPES',
+    JSON.stringify({ phone: { 'lab.notebook': ['folder:b', 'project:c'] } })
+  )
+  const invoke = vi.fn(async (_command: string, _args?: unknown, invocation?: PluginInvocation) => {
+    const projects = invocation?.projectKeys ?? []
+    return {
+      projects,
+      sidebarItems: projects.map((projectKey) => ({
+        projectKey,
+        resourceId: 'notes',
+        title: 'Notes'
+      }))
+    }
+  })
+  const controller = {
+    ensure: async () => ({
+      commands: [selector],
+      invokeCommand: invoke,
+      deliverEvent: vi.fn(),
+      lastActivityAt: () => 0,
+      inFlightCount: () => 0,
+      dispose: async () => {},
+      kill: vi.fn(),
+      onExit: vi.fn()
+    })
+  }
+  const desktop = { kind: 'desktop' as const, subject: 'owner' }
+  const run = (caller: typeof desktop | typeof device, args: unknown = {}) =>
+    invokePluginCommand(controller, () => panel, panel.pluginKey, selector, args, caller)
+  await expect(run(desktop)).resolves.toEqual({
+    projects: ['project:a', 'folder:b'],
+    sidebarItems: [
+      { projectKey: 'project:a', resourceId: 'notes', title: 'Notes' },
+      { projectKey: 'folder:b', resourceId: 'notes', title: 'Notes' }
+    ]
+  })
+  await expect(run(device)).resolves.toEqual({ projects: ['folder:b'] })
+  await expect(run(desktop, { workspaceKey: 'folder:x' })).rejects.toThrow()
+
+  invoke.mockClear()
+  const starting = run(device)
+  vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', '{}')
+  await expect(starting).rejects.toThrow('scope_denied')
+  expect(invoke).not.toHaveBeenCalled()
+})
+
 it('keeps automatic notebook badges private and bound to one project', () => {
   const panel = { id: 'pages', title: 'Pages', entry: 'pages.html', location: 'main', dock: true }
   const declaration = {

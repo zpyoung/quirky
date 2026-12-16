@@ -83,7 +83,8 @@ export const nativeSlot = z.strictObject({
   keywords: z.array(slotTitle).max(12).optional(),
   translations: z.partialRecord(z.enum(['en', 'es', 'fr', 'ko', 'ja', 'zh']), slotTitle).optional(),
   command: pluginCommandIdSchema,
-  panel: pluginIdSchema.optional()
+  panel: pluginIdSchema.optional(),
+  sidebar: z.strictObject({ command: pluginCommandIdSchema }).optional()
 })
 
 const remoteCommand = z.strictObject({
@@ -183,6 +184,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],
+  ['sidebar', 1],
   ['consultExports', 1],
   ['storage', 1],
   ['services', 1],
