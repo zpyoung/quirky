@@ -1,32 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { registerTextMateLanguage } from './textmate-language-registration'
-
-function createMonacoMock(registeredLanguages: { id: string }[] = []) {
-  let tokensProviderFactory: { create: () => unknown } | undefined
-  const monaco = {
-    languages: {
-      getLanguages: vi.fn(() => registeredLanguages),
-      register: vi.fn(),
-      setLanguageConfiguration: vi.fn(),
-      registerTokensProviderFactory: vi.fn(
-        (_languageId: string, factory: { create: () => unknown }) => {
-          tokensProviderFactory = factory
-          return { dispose: vi.fn() }
-        }
-      )
-    }
-  }
-
-  return {
-    monaco,
-    createTokensProvider() {
-      if (!tokensProviderFactory) {
-        throw new Error('Tokens provider factory was not registered')
-      }
-      return tokensProviderFactory.create()
-    }
-  }
-}
+import { createMonacoMock } from './textmate-registration-test-fixture'
 
 describe('registerTextMateLanguage', () => {
   it('registers metadata and lazily installs the TextMate tokens provider', async () => {
@@ -40,7 +14,7 @@ describe('registerTextMateLanguage', () => {
     const loadGrammar = vi.fn()
     const configuration = { comments: { lineComment: '#' } }
 
-    registerTextMateLanguage(monaco as never, {
+    registerTextMateLanguage(monaco, {
       language: {
         id: 'nim',
         extensions: ['.nim'],
@@ -76,7 +50,7 @@ describe('registerTextMateLanguage', () => {
   it('does not register duplicate language ids', () => {
     const { monaco } = createMonacoMock([{ id: 'nim' }])
 
-    registerTextMateLanguage(monaco as never, {
+    registerTextMateLanguage(monaco, {
       language: {
         id: 'nim',
         extensions: ['.nim']
