@@ -28,7 +28,8 @@ runs:
           | sha256sum --check
         mkdir -p "$source"
         tar -xzf "$archive" -C "$source" --strip-components=1
-        make -C "$source" -j"$(nproc)" \
+        # Git 2.25 uses thread_local as a struct name, reserved by C23 on Ubuntu 26.04.
+        make -C "$source" -j"$(nproc)" CFLAGS="-O2 -std=gnu17" \
           NO_GETTEXT=YesPlease NO_TCLTK=YesPlease NO_PYTHON=YesPlease \
           git git-submodule git-sh-setup git-sh-i18n git-parse-remote git-sh-i18n--envsubst
         # Object files are no longer needed after linking the cached binary.

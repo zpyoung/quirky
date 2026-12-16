@@ -8,7 +8,8 @@ on:
       - 'config/patches/xterm-upstream.json'
       - 'config/scripts/regenerate-xterm-patches.mjs'
       - 'config/scripts/xterm-patch-text.mjs'
-      - 'package.json'
+      - 'config/patches/xterm-src/**'
+      - 'config/patches/@xterm__*.patch'
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,8 +33,7 @@ jobs:
           package-manager-cache: false
       - uses: ./.github/actions/prepare-xterm-dependencies
         id: cache
-      - name: Verify and populate dependencies
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Verify that the source patches reproduce the shipped bundles
         run: node config/scripts/regenerate-xterm-patches.mjs --check --work-dir="$RUNNER_TEMP/xterm-patch-build"
       - uses: actions/cache/save@v5
         if: steps.cache.outputs.cache-hit != 'true'

@@ -114,20 +114,9 @@ describe('pnpm-owned verification record', () => {
   it.each([
     ['Linux', 'X64', true],
     ['Linux', 'ARM64', true],
-    ['Linux', 'X86', true],
-    ['Windows', 'X64', true],
-    ['Windows', 'ARM64', true],
-    ['Windows', 'X86', false],
     ['macOS', 'ARM64', false]
-  ])('%s %s cache=%s retains the explicit opt-out', (os, arch, expected) => {
-    for (const enabled of ['true', 'false']) {
-      expect(
-        evaluate(resolve.if, {
-          runner: { os, arch },
-          inputs: { enabled }
-        })
-      ).toBe(expected && enabled === 'true')
-    }
+  ])('selects the verification record on %s %s: %s', (os, arch, expected) => {
+    expect(evaluate(resolve.if, { runner: { os, arch } })).toBe(expected)
   })
 
   it('keeps existing Linux keys and separates OS, architecture, pnpm and policy', () => {
@@ -140,7 +129,6 @@ describe('pnpm-owned verification record', () => {
     expect(resolve.run).toContain('pnpm_version="$(pnpm --version)"')
     expect(resolve.run).toContain('"$RUNNER_OS" "$RUNNER_ARCH" "$pnpm_version" "$POLICY_HASH"')
     expect(cache.uses).toBe('./.github/actions/restore-pnpm-verification')
-    expect(cache.with.enabled).toBe('${{ inputs.cache-pnpm-verification }}')
     expect(restore.uses).toBe('actions/cache/restore@v5')
     expect(restore.with.path).toBe('${{ steps.verification-cache.outputs.path }}')
     expect(restore.with['restore-keys']).toBeUndefined()

@@ -5,8 +5,10 @@ import { compileAggregateExpression } from './pr-aggregate-gate-context.mjs'
 
 const workflows = readdirSync('.github/workflows').flatMap((file) => {
   const workflow = parse(readFileSync(`.github/workflows/${file}`, 'utf8'))
-  // The LoC reporter updates PR metadata rather than running CI.
-  return Object.hasOwn(workflow.on ?? {}, 'pull_request') && file !== 'pr-test-loc.yml'
+  // Metadata reporting and close-only cleanup are not checks of an open PR.
+  return Object.hasOwn(workflow.on ?? {}, 'pull_request') &&
+    file !== 'pr-test-loc.yml' &&
+    file !== 'ci-closed-pr-caches.yml'
     ? [{ file, workflow }]
     : []
 })
@@ -94,7 +96,7 @@ it('keeps the root and README guards on ready docs-only PRs without another runn
 })
 
 it('keeps PR compiler checks out of the full benchmark and isolates a manual timing smoke', () => {
-  const { workflow } = workflows.find(({ file }) => file === 'preflight-benchmark.yml')
+  const { workflow } = workflows.find(({ file }) => file === 'ci-diagnostics.yml')
   const command = workflow.jobs.compilers.steps.find((step) =>
     step.run?.includes('benchmark-preflight-compilers.mjs')
   ).run
@@ -108,14 +110,18 @@ it('keeps PR compiler checks out of the full benchmark and isolates a manual tim
       )
       .filter(Boolean)
   expect(flags('pull_request', {})).toEqual(['--parity-only'])
-  expect(flags('workflow_dispatch', { compiler_timing_smoke: true })).toEqual(['--timing-smoke'])
-  expect(flags('workflow_dispatch', {})).toEqual([])
-  for (const name of ['static-analysis', 'compatibility-imports', 'localization-extraction']) {
-    const gate = workflow.jobs[name].if
-    expect(admitted(gate, false)).toBe(false)
-    expect(admitted(gate, false, {}, 'workflow_dispatch', { compiler_timing_smoke: true })).toBe(
-      false
-    )
-    expect(admitted(gate, false, {}, 'workflow_dispatch')).toBe(true)
+  expect(flags('workflow_dispatch', { suite: 'compiler-timing-smoke' })).toEqual(['--timing-smoke'])
+  expect(flags('workflow_dispatch', { suite: 'preflight' })).toEqual([])
+  const starts = (event, inputs) =>
+    Object.entries(workflow.jobs)
+      .filter(([, job]) => !job.needs && admitted(job.if, false, {}, event, inputs))
+      .map(([name]) => name)
+  expect(starts('pull_request', {})).toEqual(['compilers'])
+  expect(starts('workflow_dispatch', { suite: 'compiler-timing-smoke' })).toEqual(['compilers'])
+  expect(starts('workflow_dispatch', { suite: 'preflight' })).toEqual(['compilers', 'comparisons'])
+  for (const suite of workflow.on.workflow_dispatch.inputs.suite.options) {
+    if (suite !== 'preflight') {
+      expect(starts('workflow_dispatch', { suite }), suite).toHaveLength(1)
+    }
   }
 })

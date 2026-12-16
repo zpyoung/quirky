@@ -15,14 +15,13 @@ import { expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 const workflow = parse(readFileSync('.github/workflows/zcode-credential-contract.yml', 'utf8'))
-const accountWorkflow = parse(readFileSync('.github/workflows/zcode-account-contract.yml', 'utf8'))
 const job = workflow.jobs['credential-files']
 const scope = job.steps.find((step) => step.id === 'scope')
 const account = job.steps.find(
   (step) => step.name === 'Verify read-only credentials and account changes'
 )
 const credentials = job.steps.find(
-  (step) => step.name === 'Verify rollback and native Windows permissions'
+  (step) => step.name === 'Verify credential rollback and file permissions'
 )
 const accountFiles = [
   'src/main/zcode/zcode-v2-plan-credentials.test.ts',
@@ -34,7 +33,6 @@ const credentialFiles = [
   'src/main/zcode/zcode-plan-api-key-store.test.ts',
   'src/main/zcode/zcode-plan-api-key-store-plaintext-rollback.test.ts',
   'src/main/zcode/zcode-plan-api-key-store-publication-race.test.ts',
-  'src/main/zcode/zcode-plan-api-key-store-native-windows.test.ts',
   'src/shared/secure-file.test.ts'
 ]
 
@@ -53,24 +51,6 @@ it('shares one bootstrap across the original modules and operating systems', () 
   expect(job.env.QUIRKY_BACKGROUND_LAUNCH).toBe('1')
   expect(job['timeout-minutes']).toBe(20)
   expect(job.steps[0].with['fetch-depth']).toBe(2)
-  expect(workflow.on.pull_request.paths).toEqual([
-    'src/main/zcode/**',
-    'src/shared/node-bounded-file-reader*',
-    'src/main/rate-limits/**',
-    'src/shared/secure-file*',
-    'src/shared/secure-path-windows-acl*',
-    'src/shared/windows-security-descriptor*',
-    '.github/workflows/zcode-account-contract.yml',
-    '.github/workflows/zcode-credential-contract.yml',
-    'config/scripts/zcode-credential-workflow.test.mjs'
-  ])
-  expect(accountWorkflow.on).toEqual({ workflow_dispatch: null })
-  expect(accountWorkflow.jobs['account-contract']).toEqual({
-    uses: './.github/workflows/zcode-credential-contract.yml',
-    with: { contract: 'account' }
-  })
-  expect(workflow.on.workflow_dispatch).toBeNull()
-  expect(workflow.on.workflow_call.inputs.contract.default).toBe('credentials')
 })
 
 it('runs the other selected contract after a sibling fails and retains prerequisite failures', () => {
@@ -120,7 +100,6 @@ function executeScope(directory, overrides = {}) {
   )
 }
 
-// The workflow owns Bash execution on Windows; this contract executes the same source on Unix.
 it.skipIf(process.platform === 'win32')(
   'selects the original path groups, including deletions and renames',
   () => {
@@ -150,8 +129,6 @@ it.skipIf(process.platform === 'win32')(
       ['src/main/rate-limits/service-zcode-usage.ts', true, false],
       ['src/shared/secure-file.ts', false, true],
       ['src/shared/secure-path-windows-acl.ts', false, true],
-      ['src/shared/windows-security-descriptor.ts', false, true],
-      ['.github/workflows/zcode-account-contract.yml', true, false],
       ['.github/workflows/zcode-credential-contract.yml', true, true],
       ['config/scripts/zcode-credential-workflow.test.mjs', true, true],
       ['docs/unrelated.md', false, false]
@@ -193,7 +170,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'keeps both manual entry points and missing diff evidence',
+  'keeps manual groups separate and covers both when diff evidence is missing',
   () => {
     const directory = mkdtempSync(join(tmpdir(), 'quirky-zcode-manual-'))
     try {

@@ -10,10 +10,6 @@ inputs:
     description: Auto uses measured hosted Node 24 root installs; true forces lookup, false retains archive restoration.
     required: false
     default: auto
-  cache-pnpm-verification:
-    description: Restore pnpm's policy-checked lockfile verification record.
-    required: false
-    default: 'true'
   native-runtime:
     description: Native runtime to prepare after the script-free install (none, node, or electron).
     required: false
@@ -39,15 +35,6 @@ outputs:
   pnpm-store-cache-hit:
     description: Whether the requested download store matched an existing cache.
     value: ${{ steps.pnpm-store-lookup.outputs.cache-hit || steps.pnpm-store-restore.outputs.cache-hit || steps.requested-node.outputs.cache-hit || steps.default-node.outputs.cache-hit }}
-  verification-cache-hit:
-    description: Whether pnpm's verification record was restored.
-    value: ${{ steps.verification-cache.outputs.cache-hit }}
-  verification-cache-path:
-    description: The small pnpm-owned verification record, without registry metadata.
-    value: ${{ steps.verification-cache.outputs.path }}
-  verification-cache-key:
-    description: Exact verification record key, also used by the isolated PR benchmark.
-    value: ${{ steps.verification-cache.outputs.key }}
   node-version:
     description: Resolved Node.js version used for the install.
     value: ${{ steps.requested-node.outputs.node-version || steps.default-node.outputs.node-version }}
@@ -76,7 +63,7 @@ runs:
         inputs.cache-dependency-path == 'pnpm-lock.yaml' &&
         runner.environment == 'github-hosted' && job.container.id == '' &&
         ((runner.os == 'macOS' && runner.arch == 'ARM64') ||
-        ((runner.os == 'Linux' || runner.os == 'Windows') && (runner.arch == 'X64' || runner.arch == 'ARM64'))) &&
+        (runner.os == 'Linux' && (runner.arch == 'X64' || runner.arch == 'ARM64'))) &&
         (inputs.node-version == '' || inputs.node-version == '24')))
       shell: bash
       env:
@@ -134,8 +121,7 @@ runs:
         steps.pnpm-store-mode.outputs.lookup-only == 'true' ||
         (github.event_name == 'pull_request' && inputs.cache-pnpm-store != 'false' &&
         !(inputs.cache-dependency-path == 'pnpm-lock.yaml' &&
-        (runner.os == 'macOS' || runner.arch == 'X64' || runner.arch == 'ARM64')) &&
-        !(runner.os == 'Windows' && runner.arch == 'X64' && contains(inputs.cache-dependency-path, 'mobile/pnpm-lock.yaml')))
+        (runner.os == 'macOS' || runner.arch == 'X64' || runner.arch == 'ARM64')))
       shell: bash
       env:
         LOCKFILE_HASH: ${{ hashFiles(inputs.cache-dependency-path) }}
@@ -151,7 +137,7 @@ runs:
         fi
 
     # Match setup-node's key and path so existing default-branch stores remain reusable.
-    # Direct downloads beat store restoration for the measured Linux, macOS and Windows installs.
+    # Direct downloads beat store restoration for root-only installs.
     - name: Restore pnpm download store without saving
       id: pnpm-store-restore
       if: github.event_name == 'pull_request' && steps.pnpm-store.outputs.path != ''
@@ -174,8 +160,6 @@ runs:
     - name: Restore pnpm verification record
       id: verification-cache
       uses: ./.github/actions/restore-pnpm-verification
-      with:
-        enabled: ${{ inputs.cache-pnpm-verification }}
 
     - name: Validate native runtime
       shell: bash
@@ -242,7 +226,6 @@ runs:
         case "$RUNNER_OS" in
           Linux) cache_root="$HOME/.cache/electron" ;;
           macOS) cache_root="$HOME/Library/Caches/electron" ;;
-          Windows) cache_root="${LOCALAPPDATA:-$HOME/AppData/Local}/electron/Cache" ;;
           *)
             echo "::error::Unsupported runner OS for Electron cache: $RUNNER_OS"
             exit 2
