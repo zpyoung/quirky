@@ -8,6 +8,7 @@ import { writeQuirkydMigrationSourceCutover } from '../../../src/main/ssh/quirky
 import { visibleRepos } from '../../../src/main/ssh/quirkyd-retained-source'
 import type { Repo } from '../../../src/shared/repo-types'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 
 /**
  * The downgrade direction for an SSH host converted to managed quirkyd (#24975, #24979).
@@ -17,7 +18,7 @@ import { importReleaseCheckoutModule, materializeReleaseCheckout } from './relea
  * the host and its project there and reach them over that build's relay. A fence spelled as an
  * `owner` would have hidden the host from that build, which is what this pins.
  */
-const LAST_RELAY_ONLY_REF = 'v1.4.218'
+const LAST_RELAY_ONLY_REF = upstreamFixture.v1_4_218.ref
 const SUITE_TIMEOUT_MS = 180_000
 const TARGET_ID = 'ssh-converted'
 

@@ -51,6 +51,14 @@ jobs:
           DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
           pnpm run check:runtime-launcher-protocol-ratchet -- --base "$DIFF_BASE"
 
+      # Snapshot fetches are shallow; the PR ratchet above uses the complete commit history.
+      - name: Prepare historical compatibility fixtures
+        if: steps.release.outputs.exists == 'true'
+        run: node tests/e2e/cross-version-wire/prepare-release-fixtures.ts
+
       - name: Old/new client and server compatibility journeys
         if: steps.release.outputs.exists == 'true'
+        env:
+          QUIRKY_CROSS_VERSION_REQUIRE_PREPARED: '1'
+          GIT_NO_LAZY_FETCH: '1'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/

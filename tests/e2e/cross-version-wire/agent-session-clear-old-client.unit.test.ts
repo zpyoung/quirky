@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { quirkyFixture } from './release-fixture-refs'
 import {
   createQueuedMessageTestRig,
   eventually,
@@ -33,7 +34,7 @@ afterEach(() => {
 })
 
 test('an older desktop releases its clear hold from the actual same-conversation result while its pane stays mounted', async () => {
-  const checkout = await materializeReleaseCheckout('b6b4d68cd844c921c7c5191cef72d5adafc0dafa')
+  const checkout = await materializeReleaseCheckout(quirkyFixture.clearHold)
   const [commands, pending] = await Promise.all([
     importReleaseCheckoutModule(
       checkout,
@@ -89,7 +90,7 @@ test('an older desktop releases its clear hold from the actual same-conversation
 }, 300_000)
 
 test('an older rewind-capable desktop releases its temporary same-epoch hold without losing history or its returned draft', async () => {
-  const checkout = await materializeReleaseCheckout('b6b4d68cd844c921c7c5191cef72d5adafc0dafa')
+  const checkout = await materializeReleaseCheckout(quirkyFixture.clearHold)
   vi.doMock(
     `${checkout.root}/src/renderer/src/runtime/structured-agent-session-host-capability.ts`,
     () => ({

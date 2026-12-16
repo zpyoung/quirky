@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { quirkyFixture, upstreamFixture } from './release-fixture-refs'
 import {
   HOST_TEST_SESSION,
   HOST_TEST_NOW
@@ -12,7 +13,7 @@ import {
 } from '../../../src/main/runtime/rpc/methods/structured-chat-tab-table.test-fixture'
 
 describe('historical clients after a clear', () => {
-  it.each(['v1.4.222', 'b6b4d68cd844c921c7c5191cef72d5adafc0dafa'])(
+  it.each([upstreamFixture.v1_4_222.ref, quirkyFixture.clearHold])(
     '%s mirrors the actual published tab without changing pane or conversation identity',
     async (ref) => {
       const checkout = await materializeReleaseCheckout(ref)

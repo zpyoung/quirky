@@ -180,24 +180,27 @@ it('compares an explicit ancestor only for a dispatched reference', () => {
   expect(scheduled.plan.mode).toBe('full')
 })
 
-it.each(['5', '10', 'invalid'])('preserves scheduled full coverage at shard count %s', (count) => {
-  const repo = repository()
-  const { result, plan } = repo.plan({
-    GITHUB_EVENT_NAME: 'schedule',
-    QUIRKY_UNIT_FULL_SHARD_COUNT: count
-  })
-  if (count === 'invalid') {
-    expect(result.code).not.toBe(0)
-    expect(result.stderr).toContain('QUIRKY_UNIT_FULL_SHARD_COUNT must be 5 or 10')
-  } else {
-    expect(result.code, result.stderr).toBe(0)
-    expect(plan.mode).toBe('full')
-    expect(plan.executionFiles).toEqual(['src/consumer.test.ts', 'src/unrelated.test.ts'])
-    expect(plan.shards).toEqual(
-      Array.from({ length: Number(count) }, (_, index) => ({
-        index: index + 1,
-        count: Number(count)
-      }))
-    )
+it.each(['5', '10', '14', 'invalid'])(
+  'preserves scheduled full coverage at shard count %s',
+  (count) => {
+    const repo = repository()
+    const { result, plan } = repo.plan({
+      GITHUB_EVENT_NAME: 'schedule',
+      QUIRKY_UNIT_FULL_SHARD_COUNT: count
+    })
+    if (count === 'invalid') {
+      expect(result.code).not.toBe(0)
+      expect(result.stderr).toContain('QUIRKY_UNIT_FULL_SHARD_COUNT must be')
+    } else {
+      expect(result.code, result.stderr).toBe(0)
+      expect(plan.mode).toBe('full')
+      expect(plan.executionFiles).toEqual(['src/consumer.test.ts', 'src/unrelated.test.ts'])
+      expect(plan.shards).toEqual(
+        Array.from({ length: Number(count) }, (_, index) => ({
+          index: index + 1,
+          count: Number(count)
+        }))
+      )
+    }
   }
-})
+)

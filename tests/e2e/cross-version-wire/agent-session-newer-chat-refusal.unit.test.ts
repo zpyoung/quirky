@@ -24,6 +24,7 @@ import {
   materializeReleaseCheckout,
   resolveBaselineReleaseRef
 } from './release-checkout'
+import { forkFixture, quirkyFixture } from './release-fixture-refs'
 
 /**
  * A chat a newer Quirky saved now fails its load here with the newer-Quirky reason, where this host used
@@ -34,10 +35,10 @@ import {
  */
 const SUITE_TIMEOUT_MS = 180_000
 // The last release that does not know the newer-Quirky reason: its words fall back to the code's.
-const BEFORE_NEWER_REASON_REF = 'v1.4.219-rc.0.zy01'
+const BEFORE_NEWER_REASON_REF = forkFixture.v1_4_219_rc_0_zy01.ref
 // A main build that shares this one's host database and schema version, so a downgrade to it opens
 // the journal writable. No release tag has that database yet; move to the first one that does.
-const WRITABLE_BASELINE_REF = '3727100cc9dbcea6201f8a3e506676a3c4b53b18'
+const WRITABLE_BASELINE_REF = quirkyFixture.writableJournal
 const JOURNAL = 'src/main/native-chat/agent-session-journal'
 
 const IDENTITY: AgentSessionJournalIdentity = {

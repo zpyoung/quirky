@@ -9,6 +9,7 @@ import {
   materializeReleaseCheckout,
   type ReleaseCheckout
 } from './release-checkout'
+import { forkFixture } from './release-fixture-refs'
 
 type Schema = { parse: (value: unknown) => Record<string, unknown> }
 
@@ -17,7 +18,7 @@ type Schema = { parse: (value: unknown) => Record<string, unknown> }
 // The fork publishes no stable tags, so this pins its own release from the same
 // point: built on upstream v1.4.183, before client placement and the v1.4.185
 // tab-create rename. Upstream's vX.Y.Z tags do not exist on this remote.
-const LEGACY_BROWSER_PLACEMENT_RELEASE_REF = 'v1.4.183-rc.0.zy01'
+const LEGACY_BROWSER_PLACEMENT_RELEASE_REF = forkFixture.v1_4_183_rc_0_zy01.ref
 
 // v1.4.185 moved the tab-create schema and renamed it. Keeping both locations
 // avoids coupling an intentional legacy-baseline bump to that unrelated refactor.

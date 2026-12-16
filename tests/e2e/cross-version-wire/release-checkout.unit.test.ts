@@ -26,6 +26,8 @@ import {
   type CheckoutStagingContext,
   type ReleaseCheckout
 } from './release-checkout'
+import { forkFixture, upstreamFixture } from './release-fixture-refs'
+
 const temporaryRoots: string[] = []
 const temporaryRefs: { ref: string; commit: string }[] = []
 
@@ -280,9 +282,9 @@ describe('release checkout materialization', () => {
       }
     }
     const checkouts = await Promise.all([
-      materializeReleaseCheckout('v1.4.191-rc.0.zy01', options),
-      materializeReleaseCheckout('v1.4.191-rc.0.zy01', options),
-      materializeReleaseCheckout('v1.4.191-rc.0.zy01', options)
+      materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, options),
+      materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, options),
+      materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, options)
     ])
 
     expect(publications).toBe(1)
@@ -294,7 +296,9 @@ describe('release checkout materialization', () => {
   // Cold extraction and transforms need the cross-version suite's startup budget.
   it('loads a baseline module whose source imports another checkout-root file', async () => {
     const cacheRoot = temporaryCacheRoot()
-    const checkout = await materializeReleaseCheckout('v1.4.191-rc.0.zy01', { cacheRoot })
+    const checkout = await materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, {
+      cacheRoot
+    })
     const protocol = await importReleaseCheckoutModule(checkout, '/src/shared/protocol-version.ts')
 
     expect(protocol.REMOTE_SERVER_UPDATE_CAPABILITY).toBe('updater.remote-control.v1')
@@ -304,7 +308,7 @@ describe('release checkout materialization', () => {
   // Keep @streamparser/json in root devDependencies: v1.4.221's dense parser imports it.
   // Default cache root: package resolution must walk up into the repo's node_modules.
   it('runs the released dense parser with its retained test dependency', async () => {
-    const checkout = await materializeReleaseCheckout('v1.4.221')
+    const checkout = await materializeReleaseCheckout(upstreamFixture.v1_4_221.ref)
     const ripgrep = await importReleaseCheckoutModule(
       checkout,
       '/src/shared/ripgrep-dense-match-json.ts'
@@ -351,7 +355,7 @@ describe('release checkout materialization', () => {
     const secondRef = `${scope}_release`
     for (const [ref, revision] of [
       [firstRef, 'HEAD'],
-      [secondRef, 'v1.4.191-rc.0.zy01']
+      [secondRef, forkFixture.v1_4_191_rc_0_zy01.ref]
     ]) {
       const commit = resolveCommit(revision)
       git(['update-ref', ref, commit, '0'.repeat(40)])
@@ -394,7 +398,9 @@ describe('release checkout materialization', () => {
   it('causally single-flights a rival process before publishing an in-use checkout', async () => {
     const cacheRoot = temporaryCacheRoot()
     const scratch = temporaryCacheRoot()
-    const published = await materializeReleaseCheckout('v1.4.191-rc.0.zy01', { cacheRoot })
+    const published = await materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, {
+      cacheRoot
+    })
 
     await expect(runContentionPhase(published, scratch, 'locked', false)).resolves.toBe(true)
     // In the same causally acknowledged interleaving, a no-lock materializer
@@ -416,7 +422,7 @@ describe('release checkout materialization', () => {
     const stagingReady = new Promise<CheckoutStagingContext>((resolveStaging) => {
       acknowledgeStaging = resolveStaging
     })
-    const publisher = materializeReleaseCheckout('v1.4.191-rc.0.zy01', {
+    const publisher = materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, {
       cacheRoot,
       testHooks: {
         lockOptions: COMPRESSED_LOCK_OPTIONS,
@@ -430,7 +436,7 @@ describe('release checkout materialization', () => {
     const active = await stagingReady
     const rival = startMaterializerChild(scratch, 'heartbeat-rival', {
       cacheRoot,
-      ref: 'v1.4.191-rc.0.zy01',
+      ref: forkFixture.v1_4_191_rc_0_zy01.ref,
       resultPath,
       attemptMarker,
       acquiredMarker,
@@ -475,7 +481,7 @@ describe('release checkout materialization', () => {
     const stagingMarker = join(scratch, 'crashed-staging')
     const crashed = startMaterializerChild(scratch, 'crashing-publisher', {
       cacheRoot,
-      ref: 'v1.4.191-rc.0.zy01',
+      ref: forkFixture.v1_4_191_rc_0_zy01.ref,
       stagingMarker,
       hangAfterStaging: true,
       lockOptions: COMPRESSED_LOCK_OPTIONS
@@ -497,7 +503,7 @@ describe('release checkout materialization', () => {
 
       const unrelated = join(crashedContext.staging, '..', '.staging-unrelated-live-owner')
       mkdirSync(unrelated)
-      const recovered = await materializeReleaseCheckout('v1.4.191-rc.0.zy01', {
+      const recovered = await materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, {
         cacheRoot,
         testHooks: {
           lockOptions: COMPRESSED_LOCK_OPTIONS,
@@ -518,14 +524,14 @@ describe('release checkout materialization', () => {
   it('never stamps an incomplete tree produced through the injectable test seam', async () => {
     const cacheRoot = temporaryCacheRoot()
     await expect(
-      materializeReleaseCheckout('v1.4.191-rc.0.zy01', {
+      materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, {
         cacheRoot,
         testHooks: { populateStaging: async () => undefined }
       })
     ).rejects.toThrow(/missing the terminal stream protocol/)
 
     let populated = 0
-    const recovered = await materializeReleaseCheckout('v1.4.191-rc.0.zy01', {
+    const recovered = await materializeReleaseCheckout(forkFixture.v1_4_191_rc_0_zy01.ref, {
       cacheRoot,
       testHooks: {
         populateStaging: async (context) => {

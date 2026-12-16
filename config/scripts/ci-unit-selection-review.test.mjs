@@ -102,7 +102,12 @@ it('requires every assignment in a configured ten-shard full run', () => {
   const files = Array.from({ length: 10 }, (_, index) => `retained-${index}.test.ts`)
   const records = evidence('full', { files, count: 10 })
   expect(reviewUnitSelection(records)[0].completeFullRun).toBe(true)
-  expect(reviewUnitSelection(records.slice(0, -1))[0].completeFullRun).toBe(false)
+  expect(reviewUnitSelection(records.slice(0, -1))[0]).toMatchObject({
+    completeFullRun: false,
+    executionVerified: false,
+    partial: true
+  })
+  expect(reviewUnitSelection([records[0], records[0]])[0].partial).not.toBe(true)
 })
 
 it('compares a verified selected run with its same-source, same-runtime full reference', () => {

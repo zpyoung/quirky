@@ -9,13 +9,21 @@ export function runtimeWithLeaf(ptyId: string): {
   leaf: RuntimeLeafRecord
 } {
   const runtime = new QuirkyRuntimeService()
+  return { runtime, leaf: bindRuntimePtyLeaf(runtime, ptyId, 'wt-1') }
+}
+
+export function bindRuntimePtyLeaf(
+  runtime: QuirkyRuntimeService,
+  ptyId: string,
+  worktreeId: string
+): RuntimeLeafRecord {
   runtime.attachWindow(1)
   runtime.syncWindowGraph(1, {
-    tabs: [{ tabId: 'tab-1', worktreeId: 'wt-1', activeLeafId: LEAF_ID, layout: null, title: '' }],
+    tabs: [{ tabId: 'tab-1', worktreeId, activeLeafId: LEAF_ID, layout: null, title: '' }],
     leaves: [
       {
         tabId: 'tab-1',
-        worktreeId: 'wt-1',
+        worktreeId,
         leafId: LEAF_ID,
         paneRuntimeId: 1,
         ptyId,
@@ -28,7 +36,7 @@ export function runtimeWithLeaf(ptyId: string): {
   if (leaves.size !== 1 || !leaf) {
     throw new Error('Expected exactly one runtime leaf')
   }
-  return { runtime, leaf }
+  return leaf
 }
 
 export function readPtyTail(runtime: QuirkyRuntimeService, ptyId: string): string[] {

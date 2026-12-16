@@ -10,10 +10,11 @@ import type { AgentJournalItemIdentity } from '../../../src/shared/agent-session
 import { createTrackedJournalOpener } from '../../../src/main/native-chat/agent-session-journal/journal-host-database-test-support'
 import type { JournalRow } from '../../../src/main/native-chat/agent-session-journal/journal-row-schema'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 
 // A release that predates a tool call's `endedAs`. Pinned, not the newest tag: what it must do is
 // read the cut-short call as failed, which no later release will contradict.
-const BASELINE_REF = 'v1.4.218'
+const BASELINE_REF = upstreamFixture.v1_4_218.ref
 
 const SESSION = 'session-interrupted-tool'
 

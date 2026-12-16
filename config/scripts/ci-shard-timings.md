@@ -9,7 +9,8 @@ include measured environment startup, preparation, setup, imports and test execu
 no uniform overhead is added.
 
 Unit assignment runs inside Vitest's sequencer after discovery and CLI exclusions;
-Vitest's default sort, workers and isolation remain intact. It is enabled only by
+CI can reuse a worker only for files the planner proves safe to share. Tests with
+mutable global state, mocks or unknown imports stay isolated. Timing assignment is enabled only by
 `QUIRKY_BALANCE_UNIT_SHARDS=1`; ordinary local runs and explicit file filters retain
 their existing behavior. E2E uses Playwright's native `--list` and `--test-list`,
 retaining project filters, skipped tests and complete serial groups within files.
@@ -46,7 +47,25 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh: October 14, 2026
+## Current unit weights
+
+The fallback comes from [run 49804576250, attempt 2](https://github.com/zpyoung/quirky/actions/runs/49804576250/attempts/2).
+All five Linux x64 reports passed on Node 24.23.0 and Bun 1.4.3. Their assignments
+cover 13,987 files exactly once. E2E weights are unchanged.
+
+The scheduled full suite refreshes the median per file from up to five successful
+nightly runs on `main` in the last 14 days. A partial retry never replaces the last complete sample. The
+planner pins the weights alongside the plan, so retrying a shard after a nightly
+refresh cannot move tests between jobs. Without a usable snapshot the planner
+uses the checked-in fallback.
+
+A full run defaults to 14 Linux shards. One runs failure-prone integrations
+separately so a manual retry doesn't repeat an entire ordinary shard. Set
+`QUIRKY_UNIT_FULL_SHARD_COUNT` to `5` or `10` in repository variables to reduce
+concurrency. Affected runs size their matrix from estimated worker time, capped
+at the full count. The same test discovery and coverage checks apply at every width.
+
+## Historical unit refresh: October 14, 2026
 
 The baseline imports all five successful ARM unit shards from
 [run 38646706136, attempt 1](https://github.com/stablyai/orca/actions/runs/38646706136/attempts/1).
@@ -145,8 +164,9 @@ Every shard uploads an artifact named with its shard, Node version where relevan
 and run attempt. `assignment.json` contains the checked-out source SHA, run ID,
 attempt, baseline SHA-256, algorithm, fallback, all shard files and chosen shard.
 E2E also retains both discovery reports and `selected.txt`. Artifacts live for
-14 days. A rerun of the same source uses the same checked-in baseline rather than
-mutable timing caches; a GitHub job rerun therefore keeps its assignment.
+14 days. For planned runs, download the exact plan artifact identified by the
+worker, including `unit-weights.json` if present. The planner records a digest
+of the weights and each shard verifies it before assigning files.
 
 Unit artifacts also contain `unit-timings.json`, measured through Vitest's reporter
 API. Each file's weight includes environment startup, test harness preparation,
@@ -159,9 +179,9 @@ For E2E reproduction, check out the recorded source and pass the saved list to t
 existing command: `pnpm run test:e2e --test-list=/path/to/selected.txt` with the same
 CI environment/build inputs. For unit reproduction, use the unchanged workflow
 command and exclusions with `QUIRKY_BALANCE_UNIT_SHARDS=1` and the recorded
-`--shard=INDEX/8`. Direct test-file reruns remain supported.
+`--shard=INDEX/COUNT` from that run. Direct test-file reruns remain supported.
 
-To refresh unit weights, download all `unit-shard-node-*` artifacts from one
+To refresh the checked-in fallback, download all `unit-shard-node-*` artifacts from one
 complete successful unit shard set, run attempt and Node version into a directory,
 preserving their shard subdirectories. An unrelated workflow lane may fail;
 every contributing unit job and report must pass. Check the attempt-specific jobs

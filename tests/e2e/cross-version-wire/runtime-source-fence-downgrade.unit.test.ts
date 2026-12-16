@@ -26,11 +26,11 @@ import type { RuntimeMetadata } from '../../../src/shared/runtime-bootstrap'
 import type { ExpectedRuntimeSource } from '../../../src/shared/runtime-rpc-envelope'
 import { sendRequest } from '../../../src/cli/runtime/transport'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 
-// Why: a cold CI run extracts the baseline checkout before the first pairing.
 const SUITE_TIMEOUT_MS = 180_000
 // The last release without the fence; a newer baseline would refuse like the current host.
-const PRE_FENCE_REF = 'v1.4.224'
+const PRE_FENCE_REF = upstreamFixture.v1_4_224.ref
 const RUNTIME_ID = 'runtime-a'
 const SOURCE_A = '11111111-1111-4111-8111-111111111111'
 const SOURCE_B = '22222222-2222-4222-8222-222222222222'

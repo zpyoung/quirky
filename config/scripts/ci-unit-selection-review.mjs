@@ -41,7 +41,7 @@ function verifyRun(group, expected) {
     !/^[a-f0-9]{64}$/.test(assignment.baselineSha256) ||
     !Number.isInteger(count) ||
     count < 1 ||
-    group.length !== count ||
+    group.length > count ||
     !Array.isArray(fullFiles) ||
     !Array.isArray(assigned) ||
     assigned.length !== count ||
@@ -113,8 +113,9 @@ function verifyRun(group, expected) {
     }
     invalid ||= (timing.status === 'failed') !== hasFailure
   }
-  const complete = !invalid
-  return { first, assignment, plan, fullFiles, results, complete }
+  const complete = !invalid && group.length === count
+  const partial = !invalid && group.length < count
+  return { first, assignment, plan, fullFiles, results, complete, partial }
 }
 
 function measuredSelection(results, candidates) {
@@ -158,6 +159,7 @@ export function reviewUnitSelection(records, { expected = {}, reference } = {}) 
       nodeVersion: first.nodeVersion,
       mode,
       executionVerified: complete,
+      ...(run.partial ? { partial: true } : {}),
       completeFullRun,
       selectionEvaluated,
       matchedReference,

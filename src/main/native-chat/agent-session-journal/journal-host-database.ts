@@ -4,10 +4,11 @@
 // A chat's store owns no connection. It goes through this object, so there is nothing per chat to
 // open, close, retry or leak, and the connection closes exactly once, last, at host teardown.
 
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from '../../sqlite/sync-database'
 import {
+  journalDatabaseHoldsAgentSessions,
   openJournalDatabase,
   runJournalTransaction,
   type OpenJournalDatabase
@@ -19,6 +20,23 @@ const JOURNAL_DATABASE_FILE = 'agent-session-journal.db'
 
 export function journalDatabasePath(stateDirectory: string): string {
   return join(stateDirectory, JOURNAL_DATABASE_FILE)
+}
+
+/** Whether this profile holds a structured chat: a record or tab in the journal database. */
+export function hasPersistedStructuredAgentSessionStore(
+  stateDirectory: string,
+  fileExists: (path: string) => boolean = existsSync
+): boolean {
+  const databasePath = journalDatabasePath(stateDirectory)
+  if (!fileExists(databasePath)) {
+    return false
+  }
+  try {
+    return journalDatabaseHoldsAgentSessions(databasePath)
+  } catch {
+    // A database that cannot be read cannot say it is empty.
+    return true
+  }
 }
 
 export class JournalHostDatabase {

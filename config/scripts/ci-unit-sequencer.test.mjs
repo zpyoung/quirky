@@ -68,6 +68,18 @@ it('uses the same run’s pinned plan exactly once across shards on a job retry'
   })
 })
 
+it('pins the timing snapshot for all workers, including failed-job retries', async () => {
+  const path = join(root, 'unit-weights.json')
+  const bytes = JSON.stringify({ timings: { [files[1]]: 9000, [files[0]]: 1 }, overheadMs: 0 })
+  writeFileSync(path, bytes)
+  publish({ baselineSha256: unitPlanDigest(bytes) })
+  expect(await shard(1)).toEqual([join(root, files[1])])
+  writeFileSync(path, JSON.stringify({ timings: { [files[0]]: 9000 } }))
+  await expect(shard(2)).rejects.toThrow('provenance')
+  rmSync(path)
+  await expect(shard(2)).rejects.toThrow('provenance')
+})
+
 it('runs all discovered files in unplanned full mode even if a stale selected plan exists', async () => {
   publish()
   vi.stubEnv('QUIRKY_UNIT_EXPECTED_MODE', 'full')

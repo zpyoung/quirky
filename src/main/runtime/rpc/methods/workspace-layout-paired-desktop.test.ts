@@ -2,7 +2,7 @@
 // intents, serves the layout methods to the desktop but not to phones, and still serves an older
 // desktop every session.tabs mutation it sends today.
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/runtime-types'
 import {
@@ -10,8 +10,11 @@ import {
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
 } from '../../../../shared/workspace-layout/layout-intents-capability'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime-client-capabilities'
+import { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcRequest, RpcResponse } from '../core'
+import { RpcDispatcher } from '../dispatcher'
 import type { RpcCallerScope } from '../rpc-caller-scope'
+import { ALL_RPC_METHODS } from './index'
 
 const PAIRED_DESKTOP: RpcCallerScope = { kind: 'runtime-paired', grants: [] }
 const PHONE: RpcCallerScope = { kind: 'mobile' }
@@ -30,18 +33,6 @@ vi.mock('../../../../shared/layout-owner-switch', () => ({
   }
 }))
 
-// Fresh modules, so the method registry is built under this switch.
-async function switchedBuild(layoutOwnerIsMain: boolean) {
-  layoutOwner.isMain = layoutOwnerIsMain
-  vi.resetModules()
-  const [{ QuirkyRuntimeService }, { RpcDispatcher }, { ALL_RPC_METHODS }] = await Promise.all([
-    import('../../quirky-runtime'),
-    import('../dispatcher'),
-    import('./index')
-  ])
-  return { QuirkyRuntimeService, RpcDispatcher, ALL_RPC_METHODS }
-}
-
 const Frame = z.object({ type: z.string(), subscriptionId: z.string().optional() })
 const StreamReply = z.object({ ok: z.literal(true), result: Frame })
 
@@ -53,28 +44,17 @@ function errorCode(response: RpcResponse): string | null {
   return response.ok ? null : response.error.code
 }
 
-afterEach(() => {
-  layoutOwner.isMain = true
-})
-
 describe('the layout intents capability', () => {
-  it('is advertised only by a layout-owner build', async () => {
-    const on = await switchedBuild(true)
-    expect(new on.QuirkyRuntimeService().getStatus().capabilities).toEqual(
+  it('is advertised by a layout-owner build', () => {
+    expect(new QuirkyRuntimeService().getStatus().capabilities).toEqual(
       expect.arrayContaining([
         LAYOUT_INTENTS_RUNTIME_CAPABILITY,
         LAYOUT_REOPEN_HELD_PANES_CAPABILITY
       ])
     )
-    const off = await switchedBuild(false)
-    const offCapabilities = new off.QuirkyRuntimeService().getStatus().capabilities
-    expect(offCapabilities).not.toContain(LAYOUT_INTENTS_RUNTIME_CAPABILITY)
-    expect(offCapabilities).not.toContain(LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
-    expect(off.ALL_RPC_METHODS.map((method) => method.name)).not.toContain('layout.reopenHeldPanes')
   })
 
-  it('comes with the layout methods registered', async () => {
-    const { ALL_RPC_METHODS } = await switchedBuild(true)
+  it('comes with the layout methods registered', () => {
     const registered = new Set(ALL_RPC_METHODS.map((method) => method.name))
     for (const method of LAYOUT_METHODS) {
       expect(registered.has(method), method).toBe(true)
@@ -91,7 +71,6 @@ describe('layout methods on a layout-owner server', () => {
     ['layout.reopenHeldPanes', 'invalid_argument'],
     ['layout.reportView', 'invalid_argument']
   ] as const)('admits a paired desktop and refuses a phone: %s', async (method, nextCheck) => {
-    const { QuirkyRuntimeService, RpcDispatcher } = await switchedBuild(true)
     const dispatcher = new RpcDispatcher({ runtime: new QuirkyRuntimeService() })
     const asDesktop = await dispatcher.dispatch(request(method, { bad: 1 }), {
       callerScope: PAIRED_DESKTOP
@@ -102,7 +81,6 @@ describe('layout methods on a layout-owner server', () => {
   })
 
   it('streams a snapshot to a paired desktop', async () => {
-    const { QuirkyRuntimeService, RpcDispatcher } = await switchedBuild(true)
     const runtime = new QuirkyRuntimeService()
     const dispatcher = new RpcDispatcher({ runtime })
     const frames: z.infer<typeof Frame>[] = []
@@ -131,7 +109,6 @@ describe('layout.reportView', () => {
   }
 
   it("records the desktop's groups under its connection", async () => {
-    const { QuirkyRuntimeService, RpcDispatcher } = await switchedBuild(true)
     const runtime = new QuirkyRuntimeService()
     const reported = vi.spyOn(runtime, 'reportClientView')
     const dispatcher = new RpcDispatcher({ runtime })
@@ -144,7 +121,6 @@ describe('layout.reportView', () => {
   })
 
   it('passes a refresh on as one', async () => {
-    const { QuirkyRuntimeService, RpcDispatcher } = await switchedBuild(true)
     const runtime = new QuirkyRuntimeService()
     const reported = vi.spyOn(runtime, 'reportClientView')
     const reply = await new RpcDispatcher({ runtime }).dispatch(
@@ -156,7 +132,6 @@ describe('layout.reportView', () => {
   })
 
   it('refuses a caller with no connection to tie the report to', async () => {
-    const { QuirkyRuntimeService, RpcDispatcher } = await switchedBuild(true)
     const runtime = new QuirkyRuntimeService()
     const reported = vi.spyOn(runtime, 'reportClientView')
     const reply = await new RpcDispatcher({ runtime }).dispatch(
@@ -174,7 +149,6 @@ describe('layout.reportView', () => {
     [{ activeGroupByWorkspace: ['g1'] }],
     [{ activeGroupByWorkspace: {}, refresh: false }]
   ])('refuses params it cannot read: %j', async (params) => {
-    const { QuirkyRuntimeService, RpcDispatcher } = await switchedBuild(true)
     const runtime = new QuirkyRuntimeService()
     const reported = vi.spyOn(runtime, 'reportClientView')
     const reply = await new RpcDispatcher({ runtime }).dispatch(
@@ -183,11 +157,6 @@ describe('layout.reportView', () => {
     )
     expect(errorCode(reply)).toBe('invalid_argument')
     expect(reported).not.toHaveBeenCalled()
-  })
-
-  it('is not registered by a window-owned build', async () => {
-    const { ALL_RPC_METHODS } = await switchedBuild(false)
-    expect(ALL_RPC_METHODS.map((method) => method.name)).not.toContain('layout.reportView')
   })
 })
 
@@ -230,8 +199,7 @@ describe('an older desktop on a layout-owner server', () => {
   }
 
   /** A windowless (serve) host: no notifier, its tabs already published. */
-  async function headlessServer() {
-    const { QuirkyRuntimeService, RpcDispatcher } = await switchedBuild(true)
+  function headlessServer() {
     // Seeding stands in for a prior publication.
     class HeadlessServer extends QuirkyRuntimeService {
       seed(): void {
@@ -278,7 +246,7 @@ describe('an older desktop on a layout-owner server', () => {
   ] as const
 
   it.each(MUTATIONS)('still serves %s', async (method, runtimeMethod, params) => {
-    const { runtime, send } = await headlessServer()
+    const { runtime, send } = headlessServer()
     // Its own refusal proves the request got past registration, scope and the client's projection.
     const served = vi.spyOn(runtime, runtimeMethod).mockRejectedValue(new Error('reached'))
     const response = await send(method, { worktree: SELECTOR, ...params })
@@ -287,7 +255,7 @@ describe('an older desktop on a layout-owner server', () => {
   })
 
   it('reorders tabs on the windowless path', async () => {
-    const { send, current } = await headlessServer()
+    const { send, current } = headlessServer()
     const response = await send('session.tabs.move', {
       worktree: SELECTOR,
       kind: 'reorder',
@@ -300,7 +268,7 @@ describe('an older desktop on a layout-owner server', () => {
   })
 
   it('names a tab on the windowless path', async () => {
-    const { send, current } = await headlessServer()
+    const { send, current } = headlessServer()
     const response = await send('session.tabs.setTabProps', {
       worktree: SELECTOR,
       tabId: 'tab-b',
@@ -312,4 +280,23 @@ describe('an older desktop on a layout-owner server', () => {
     )
     expect(named?.title).toBe('Build')
   })
+})
+
+it('does not advertise or register owner-only layout intents on a window-owned build', async () => {
+  layoutOwner.isMain = false
+  // The registry captures the switch at module evaluation.
+  vi.resetModules()
+  try {
+    const [{ QuirkyRuntimeService: WindowOwnedRuntime }, { ALL_RPC_METHODS: windowMethods }] =
+      await Promise.all([import('../../quirky-runtime'), import('./index')])
+    const capabilities = new WindowOwnedRuntime().getStatus().capabilities
+    expect(capabilities).not.toContain(LAYOUT_INTENTS_RUNTIME_CAPABILITY)
+    expect(capabilities).not.toContain(LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
+    const names = windowMethods.map((method) => method.name)
+    expect(names).not.toContain('layout.reopenHeldPanes')
+    expect(names).not.toContain('layout.reportView')
+  } finally {
+    layoutOwner.isMain = true
+    vi.resetModules()
+  }
 })

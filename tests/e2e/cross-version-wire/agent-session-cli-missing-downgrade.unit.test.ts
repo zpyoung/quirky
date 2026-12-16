@@ -2,10 +2,11 @@ import { expect, test } from 'vitest'
 import { agentSessionFailureWords } from '../../../src/shared/agent-session-failure-words'
 import { agentSessionFailureFact } from '../../../src/shared/agent-session-failure'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { upstreamFixture } from './release-fixture-refs'
 
 // A release that predates the `cliMissing` failure kind. Pinned, not the newest tag: what it must
 // do is show the host's own sentence for a kind it cannot place, which no later release contradicts.
-const BASELINE_REF = 'v1.4.218'
+const BASELINE_REF = upstreamFixture.v1_4_218.ref
 
 type OldStatusBlock = (body: Record<string, unknown>) => { text: string; failure?: unknown }
 

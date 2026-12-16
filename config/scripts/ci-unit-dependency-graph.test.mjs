@@ -205,6 +205,57 @@ describe('unit graph import resolution', () => {
     ])
   })
 
+  it('follows Vite glob inputs across environments without admitting nonmatching files', () => {
+    const sources = new Map([
+      ['src/renderer/src/lib/modules/one.ts', 'export const one = true'],
+      ['src/renderer/src/lib/modules/two.tsx', 'export const two = true'],
+      ['src/renderer/src/lib/modules/unrelated.ts', 'export const unrelated = true'],
+      [
+        'src/main/reader.ts',
+        `export const modules = import.meta.glob([
+        '/src/renderer/src/lib/modules/one*.ts',
+        '@renderer/lib/modules/two.tsx'
+      ])`
+      ],
+      ['src/main/reader.test.ts', "import './reader'"],
+      ['src/renderer/src/lib/modules/unrelated.test.ts', "import './unrelated'"]
+    ])
+    expect(selectFixture(sources, ['src/renderer/src/lib/modules/one.ts'])).toEqual([
+      'src/main/reader.test.ts'
+    ])
+    expect(selectFixture(sources, ['src/renderer/src/lib/modules/two.tsx'])).toEqual([
+      'src/main/reader.test.ts'
+    ])
+    expect(selectFixture(sources, ['src/renderer/src/lib/modules/unrelated.ts'])).toEqual([
+      'src/renderer/src/lib/modules/unrelated.test.ts'
+    ])
+  })
+
+  it('uses the mobile alias for phone modules without importing their desktop namesakes', () => {
+    const sources = new Map([
+      ['src/renderer/src/lib/feature.ts', 'export const desktop = true'],
+      ['src/renderer/src/lib/feature.test.ts', "import './feature'"],
+      ['mobile/src/lib/feature.ts', 'export const phone = true'],
+      ['mobile/src/feature-wrapper.ts', "export * from '@/lib/feature'"],
+      ['src/mobile-wrapper.test.ts', "import '../mobile/src/feature-wrapper'"]
+    ])
+    expect(selectFixture(sources, ['src/renderer/src/lib/feature.ts'])).toEqual([
+      'src/renderer/src/lib/feature.test.ts'
+    ])
+  })
+
+  it('treats both literal branches of a computed import as dependencies, not global readers', () => {
+    const sources = new Map([
+      ['src/cli/target.ts', 'export const result = true'],
+      ['src/cli/target.test.ts', "import './target'"],
+      ['src/cli/one.ts', 'export const one = true'],
+      ['src/cli/two.ts', 'export const two = true'],
+      ['src/shared/choice.test.ts', "import(flag ? '../cli/one' : '../cli/two')"]
+    ])
+    expect(selectFixture(sources, ['src/cli/one.ts'])).toEqual(['src/shared/choice.test.ts'])
+    expect(selectFixture(sources, ['src/cli/target.ts'])).toEqual(['src/cli/target.test.ts'])
+  })
+
   it('keeps consumers that import the edited source through a tracked link', () => {
     const root = fixture({
       'src/linked.ts': 'export const linked = 1',

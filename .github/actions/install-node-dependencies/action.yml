@@ -3,7 +3,7 @@ description: Installs the Node toolchain and repository dependencies for CI jobs
 
 inputs:
   cache-pnpm-store:
-    description: Restore or save the pnpm download store; verification and native caches are independent.
+    description: Restore or save the pnpm download store; restore-only uses the exact store on main without saving.
     required: false
     default: 'true'
   cache-pnpm-store-lookup-only:
@@ -57,7 +57,7 @@ runs:
     - name: Resolve pnpm store mode
       id: pnpm-store-mode
       if: >-
-        github.event_name != 'pull_request' && inputs.cache-pnpm-store != 'false' &&
+        github.event_name != 'pull_request' && inputs.cache-pnpm-store == 'true' &&
         (inputs.cache-pnpm-store-lookup-only == 'true' ||
         (inputs.cache-pnpm-store-lookup-only == 'auto' &&
         inputs.cache-dependency-path == 'pnpm-lock.yaml' &&
@@ -100,7 +100,7 @@ runs:
       uses: actions/setup-node@v6
       with:
         node-version-file: package.json
-        cache: ${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store != 'false' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && 'pnpm' || '' }}
+        cache: ${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store == 'true' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && 'pnpm' || '' }}
         cache-dependency-path: ${{ inputs.cache-dependency-path }}
         package-manager-cache: false
 
@@ -110,7 +110,7 @@ runs:
       uses: actions/setup-node@v6
       with:
         node-version: ${{ inputs.node-version }}
-        cache: ${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store != 'false' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && 'pnpm' || '' }}
+        cache: ${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store == 'true' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && 'pnpm' || '' }}
         cache-dependency-path: ${{ inputs.cache-dependency-path }}
         package-manager-cache: false
 
@@ -119,7 +119,10 @@ runs:
       id: pnpm-store
       if: >-
         steps.pnpm-store-mode.outputs.lookup-only == 'true' ||
-        (github.event_name == 'pull_request' && inputs.cache-pnpm-store != 'false' &&
+        (inputs.cache-pnpm-store == 'restore-only' &&
+        github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/main' &&
+        github.event_name == 'workflow_dispatch') ||
+        (github.event_name == 'pull_request' && inputs.cache-pnpm-store == 'true' &&
         !(inputs.cache-dependency-path == 'pnpm-lock.yaml' &&
         (runner.os == 'macOS' || runner.arch == 'X64' || runner.arch == 'ARM64')))
       shell: bash
@@ -137,14 +140,22 @@ runs:
         fi
 
     # Match setup-node's key and path so existing default-branch stores remain reusable.
-    # Direct downloads beat store restoration for root-only installs.
     - name: Restore pnpm download store without saving
       id: pnpm-store-restore
-      if: github.event_name == 'pull_request' && steps.pnpm-store.outputs.path != ''
+      if: steps.pnpm-store.outputs.path != '' && steps.pnpm-store-mode.outputs.lookup-only != 'true'
       uses: actions/cache/restore@v5
       with:
         path: ${{ steps.pnpm-store.outputs.path }}
         key: node-cache-${{ runner.os }}-${{ steps.pnpm-store.outputs.arch }}-pnpm-${{ hashFiles(inputs.cache-dependency-path) }}
+
+    - name: Restore the legacy root store when the mixed release store misses
+      if: >-
+        inputs.cache-pnpm-store == 'restore-only' && inputs.cache-dependency-path != 'pnpm-lock.yaml' &&
+        steps.pnpm-store.outputs.path != '' && steps.pnpm-store-restore.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: node-cache-${{ runner.os }}-${{ steps.pnpm-store.outputs.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
 
     # Producers can refresh access and publish misses without downloading existing archives.
     - name: Keep pnpm download store without restoring

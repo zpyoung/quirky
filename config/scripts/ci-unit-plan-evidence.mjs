@@ -1,9 +1,30 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 export const UNIT_PLAN_VERSION = 2
 
 export function unitPlanDigest(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
+}
+
+export function readPinnedUnitPlan(env = process.env) {
+  if (!env.QUIRKY_UNIT_SELECTION_PLAN_SHA256) {
+    return undefined
+  }
+  const bytes = readFileSync(env.QUIRKY_UNIT_SELECTION_PLAN ?? 'ci-shards/unit-selection.json')
+  if (unitPlanDigest(bytes) !== env.QUIRKY_UNIT_SELECTION_PLAN_SHA256) {
+    throw new Error('Unit selection artifact differs from the plan published by CI')
+  }
+  const plan = JSON.parse(bytes)
+  if (
+    !env.QUIRKY_UNIT_EXPECTED_MODE ||
+    plan.mode !== env.QUIRKY_UNIT_EXPECTED_MODE ||
+    plan.sourceSha !== env.QUIRKY_SHARD_SOURCE_SHA ||
+    plan.runId !== env.GITHUB_RUN_ID
+  ) {
+    throw new Error('Unit selection plan provenance differs from this shard')
+  }
+  return plan
 }
 
 export function unitShardMatrix(count) {

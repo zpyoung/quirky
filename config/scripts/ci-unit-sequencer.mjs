@@ -1,8 +1,13 @@
-import { relative } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+import { existsSync } from 'node:fs'
 import RuntimeSequencer from './vitest-runtime-sequencer.mjs'
-import { balanceFiles, readTimingBaseline, writeAssignment } from './ci-shard-assignment.mjs'
-import { unitPlanDigest, validateUnitPlan } from './ci-unit-plan-evidence.mjs'
+import {
+  balanceFiles,
+  balanceUnitFiles,
+  readTimingBaseline,
+  writeAssignment
+} from './ci-shard-assignment.mjs'
+import { readPinnedUnitPlan, validateUnitPlan } from './ci-unit-plan-evidence.mjs'
 
 function loadPlan(files, count, baselineSha256) {
   const env = process.env
@@ -15,11 +20,7 @@ function loadPlan(files, count, baselineSha256) {
     }
     return { mode, planSha256, baseSha, files, reason: 'Full suite requested without a plan' }
   }
-  const bytes = readFileSync(env.QUIRKY_UNIT_SELECTION_PLAN ?? 'ci-shards/unit-selection.json')
-  if (!env.QUIRKY_UNIT_EXPECTED_MODE || unitPlanDigest(bytes) !== planSha256) {
-    throw new Error('Unit selection artifact differs from the plan published by CI')
-  }
-  const plan = validateUnitPlan(JSON.parse(bytes), {
+  const plan = validateUnitPlan(readPinnedUnitPlan(env), {
     sourceSha: env.QUIRKY_SHARD_SOURCE_SHA,
     runId: env.GITHUB_RUN_ID,
     runAttempt: env.GITHUB_RUN_ATTEMPT,
@@ -39,9 +40,17 @@ export default class TimingSequencer extends RuntimeSequencer {
       throw new Error('Invalid unit shard index')
     }
     const key = (spec) => relative(this.ctx.config.root, spec.moduleId).replaceAll('\\', '/')
-    const baseline = (this.timingBaseline ??= readTimingBaseline('unit'))
+    // Never fetch weights per worker. A retry must use the original planner's exact snapshot.
+    const weights = join(
+      dirname(process.env.QUIRKY_UNIT_SELECTION_PLAN ?? 'ci-shards/unit-selection.json'),
+      'unit-weights.json'
+    )
+    const weightsPath =
+      process.env.QUIRKY_UNIT_SELECTION_PLAN_SHA256 && existsSync(weights) ? weights : undefined
+    const baseline = (this.timingBaseline ??= readTimingBaseline('unit', weightsPath))
     const selection = loadPlan(specs.map(key), count, baseline.baselineSha256)
-    const assignment = balanceFiles(selection.files, count, baseline.timings, baseline.overheadMs)
+    const balance = selection.planSha256 ? balanceUnitFiles : balanceFiles
+    const assignment = balance(selection.files, count, baseline.timings, baseline.overheadMs)
     writeAssignment(process.env.QUIRKY_SHARD_MANIFEST ?? 'ci-shards/unit-assignment.json', {
       ...assignment,
       baselineSha256: baseline.baselineSha256,

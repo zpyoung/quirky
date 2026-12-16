@@ -155,7 +155,18 @@ it('returns a pick when the host account lookup refuses and retries it on the ch
 })
 
 it('sends adjacent compatible groups in order and returns all originals of a refused group', async () => {
+  // A pending handover row is durable before the provider actually receives the send.
+  const nextDispatch = () => {
+    const received = Promise.withResolvers<Parameters<typeof rig.dispatch>[0]>()
+    rig.dispatch.mockImplementationOnce(async (request) => {
+      received.resolve(request)
+      return { state: 'admitted' }
+    })
+    return received.promise
+  }
+  const initialDispatch = nextDispatch()
   const working = await rig.workingSend()
+  expect((await initialDispatch).clientMessageId).toBe(working)
   const codexOpts = { model: 'gpt-6', effort: 'high' }
   const first = await pick('first group a', 'codex', codexOpts)
   await pick('first group b', 'codex', codexOpts)
@@ -177,18 +188,19 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
     envelope: rig.envelope(batch, 'agentSession.queuedMessagesSendAll', hostTestOperationId()),
     ...batch
   }
+  const firstDispatch = nextDispatch()
   expect(await rig.host.queuedMessagesSendAll(CALLER, params)).toMatchObject({ ok: true })
   expect(await rig.host.queuedMessagesSendAll(CALLER, params)).toMatchObject({
     ok: true,
     replayed: true
   })
-  await eventually(async () =>
-    expect(await rig.handoff(first)).toMatchObject({
-      dispatchState: 'pending',
-      handedOverAt: expect.any(Number)
-    })
-  )
-  expect(rig.dispatch.mock.lastCall?.[0]).toMatchObject({
+  const firstRequest = await firstDispatch
+  expect(await rig.handoff(first)).toMatchObject({
+    clientMessageId: firstRequest.clientMessageId,
+    dispatchState: 'pending',
+    handedOverAt: expect.any(Number)
+  })
+  expect(firstRequest).toMatchObject({
     executionOptions: codexOpts,
     body: {
       blocks: [
@@ -197,16 +209,17 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
       ]
     }
   })
-  await rig.settleAccepted(await rig.handoffId(first), 'first group')
-  await eventually(async () =>
-    expect(await rig.handoff(refusedA)).toMatchObject({
-      dispatchState: 'pending',
-      handedOverAt: expect.any(Number)
-    })
-  )
+  const refusedDispatch = nextDispatch()
+  await rig.settleAccepted(firstRequest.clientMessageId, 'first group')
+  const refusedRequest = await refusedDispatch
+  expect(await rig.handoff(refusedA)).toMatchObject({
+    clientMessageId: refusedRequest.clientMessageId,
+    dispatchState: 'pending',
+    handedOverAt: expect.any(Number)
+  })
   expect(rig.store.getRecord(SESSION)?.provider).toBe('claude')
-  expect(rig.dispatch.mock.lastCall?.[0].executionOptions).toEqual(CLAUDE_PICK)
-  await rig.settleRejected(await rig.handoffId(refusedA), 'The provider refused this group')
+  expect(refusedRequest.executionOptions).toEqual(CLAUDE_PICK)
+  await rig.settleRejected(refusedRequest.clientMessageId, 'The provider refused this group')
   await eventually(async () =>
     expect(await cards()).toMatchObject([
       { messageId: refusedA, state: 'returned', body: { blocks: [{ text: 'refused group a' }] } },

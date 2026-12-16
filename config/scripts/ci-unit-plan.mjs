@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@quirky/process-host'
 import { collectUnitDependencyGraph } from './ci-unit-dependency-graph.mjs'
 import { discoverUnitFiles } from './ci-unit-files.mjs'
+import { findVitestPoolFiles } from './vitest-pool-files.mjs'
 import { unitPlanDigest } from './ci-unit-plan-evidence.mjs'
 import { FULL_SHARD_COUNT, planUnitSelection } from './ci-unit-selection.mjs'
 import { readTimingBaseline, writeAssignment } from './ci-shard-assignment.mjs'
@@ -69,16 +70,16 @@ function changedSourcePaths(baseSha, sourceSha) {
 }
 
 export function prepareUnitPlan(env = process.env) {
-  const requestedCount = env.QUIRKY_UNIT_FULL_SHARD_COUNT ?? String(FULL_SHARD_COUNT)
-  if (!['5', '10'].includes(requestedCount)) {
-    throw new Error('QUIRKY_UNIT_FULL_SHARD_COUNT must be 5 or 10')
+  const requestedCount = env.QUIRKY_UNIT_FULL_SHARD_COUNT || String(FULL_SHARD_COUNT)
+  if (!['5', '10', '14'].includes(requestedCount)) {
+    throw new Error('QUIRKY_UNIT_FULL_SHARD_COUNT must be 5, 10 or 14')
   }
   const sourceSha = commitSha('HEAD')
   const files = discoverUnitFiles()
   if (!files.length) {
     throw new Error('No root unit tests discovered')
   }
-  const baseline = readTimingBaseline('unit')
+  const baseline = readTimingBaseline('unit', env.QUIRKY_UNIT_TIMING_WEIGHTS_PATH)
   // Use workflow-provided event metadata; the event payload may be rewritten during background steps.
   const pullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
   const ready = pullRequest && env.QUIRKY_PULL_REQUEST_DRAFT === 'false'
@@ -126,6 +127,7 @@ export function prepareUnitPlan(env = process.env) {
   }
   const plan = {
     ...selection,
+    poolFiles: findVitestPoolFiles(selection.executionFiles),
     sourceSha,
     runId: env.GITHUB_RUN_ID ?? null,
     runAttempt: env.GITHUB_RUN_ATTEMPT ?? null,
@@ -139,7 +141,7 @@ export function prepareUnitPlan(env = process.env) {
       `shards=${JSON.stringify(plan.shards)}\nmode=${plan.mode}\nsource_sha=${sourceSha}\nbase_sha=${baseSha ?? ''}\nplan_sha256=${planSha}\n`
     )
   }
-  const summary = `Unit selection: **${plan.mode}**; ${plan.candidateFiles.length}/${files.length} candidate files; ${plan.shards.length} execution shards. ${plan.reason}`
+  const summary = `Unit selection: **${plan.mode}**; ${plan.candidateFiles.length}/${files.length} candidate files; ${plan.poolFiles.length} pool candidates; ${plan.shards.length} execution shards. ${plan.reason}`
   console.log(summary)
   if (env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary}\n`)

@@ -14,7 +14,7 @@ describe('CI dependency download caches', () => {
     expect(action.inputs['cache-dependency-path'].default).toBe('pnpm-lock.yaml')
     for (const step of action.runs.steps.filter((step) => step.uses === 'actions/setup-node@v6')) {
       expect(step.with.cache).toBe(
-        "${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store != 'false' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && 'pnpm' || '' }}"
+        "${{ github.event_name != 'pull_request' && inputs.cache-pnpm-store == 'true' && steps.pnpm-store-mode.outputs.lookup-only != 'true' && 'pnpm' || '' }}"
       )
       expect(step.with['cache-dependency-path']).toBe('${{ inputs.cache-dependency-path }}')
       expect(step.with['package-manager-cache']).toBe(false)
@@ -116,6 +116,39 @@ describe('CI dependency download caches', () => {
     ['macOS ARM64 custom PR', 'pull_request', 'macOS', 'ARM64', 'cloud/pnpm-lock.yaml', true, ''],
     ['macOS ARM64 opted-out PR', 'pull_request', 'macOS', 'ARM64', true, false, '', 'false'],
     ['macOS ARM64 root-only manual', 'workflow_dispatch', 'macOS', 'ARM64', false, false, 'pnpm'],
+    [
+      'macOS signing on main',
+      'workflow_dispatch',
+      'macOS',
+      'ARM64',
+      true,
+      true,
+      '',
+      'restore-only',
+      'true'
+    ],
+    [
+      'macOS signing off main',
+      'workflow_dispatch',
+      'macOS',
+      'ARM64',
+      true,
+      false,
+      '',
+      'restore-only',
+      'true',
+      'refs/heads/qualify'
+    ],
+    [
+      'release-only cache requested by PR',
+      'pull_request',
+      'macOS',
+      'ARM64',
+      true,
+      false,
+      '',
+      'restore-only'
+    ],
     ['Linux x64 mixed PR', 'pull_request', 'Linux', 'X64', true, true, ''],
     ['Linux ARM64 mixed PR', 'pull_request', 'Linux', 'ARM64', true, true, ''],
     ['Linux x64 mixed push', 'push', 'Linux', 'X64', true, false, 'pnpm'],
@@ -147,17 +180,26 @@ describe('CI dependency download caches', () => {
     ['macOS mixed PR lookup flag', 'pull_request', 'macOS', 'ARM64', true, true, '', 'true', 'true']
   ])(
     '%s keeps its scoped store policy',
-    (_name, event, os, arch, mixed, restore, cache, storeCache = 'true', lookupOnly = 'false') => {
+    (
+      _name,
+      event,
+      os,
+      arch,
+      mixed,
+      restore,
+      cache,
+      storeCache = 'true',
+      lookupOnly = 'false',
+      ref = 'refs/heads/main'
+    ) => {
+      const lookup = event !== 'pull_request' && storeCache === 'true' && lookupOnly === 'true'
       const context = {
-        github: { event_name: event },
+        github: { event_name: event, repository: 'zpyoung/quirky', ref },
         runner: { os, arch },
         steps: {
           'pnpm-store-mode': {
             outputs: {
-              'lookup-only':
-                event !== 'pull_request' && storeCache !== 'false' && lookupOnly === 'true'
-                  ? 'true'
-                  : ''
+              'lookup-only': lookup ? 'true' : ''
             }
           }
         },
@@ -184,21 +226,30 @@ describe('CI dependency download caches', () => {
               'inputs["cache-pnpm-store-lookup-only"]'
             )
             .replaceAll('steps.pnpm-store.outputs.path', 'steps["pnpm-store"].outputs.path')
+            .replaceAll(
+              'steps.pnpm-store-restore.outputs.cache-hit',
+              'steps["pnpm-store-restore"].outputs["cache-hit"]'
+            )
             .replaceAll('inputs.cache-dependency-path', 'inputs["cache-dependency-path"]')
             .replaceAll('inputs.cache-pnpm-store', 'inputs["cache-pnpm-store"]'),
           context
         )
       const resolveStore = evaluate(action.runs.steps.find((step) => step.id === 'pnpm-store').if)
-      expect(resolveStore).toBe(
-        restore || (event !== 'pull_request' && storeCache !== 'false' && lookupOnly === 'true')
-      )
+      expect(resolveStore).toBe(restore || lookup)
       context.steps['pnpm-store'] = { outputs: { path: resolveStore ? '/store' : '' } }
       expect(evaluate(action.runs.steps.find((step) => step.id === 'pnpm-store-restore').if)).toBe(
         restore
       )
       expect(evaluate(action.runs.steps.find((step) => step.id === 'pnpm-store-lookup').if)).toBe(
-        event !== 'pull_request' && storeCache !== 'false' && lookupOnly === 'true'
+        lookup
       )
+      const fallback = action.runs.steps.find(
+        (step) => step.name === 'Restore the legacy root store when the mixed release store misses'
+      )
+      context.steps['pnpm-store-restore'] = { outputs: { 'cache-hit': '' } }
+      expect(evaluate(fallback.if)).toBe(storeCache === 'restore-only' && restore && mixed)
+      context.steps['pnpm-store-restore'].outputs['cache-hit'] = 'true'
+      expect(evaluate(fallback.if)).toBe(false)
       for (const step of action.runs.steps.filter(
         (step) => step.uses === 'actions/setup-node@v6'
       )) {
@@ -208,20 +259,17 @@ describe('CI dependency download caches', () => {
     }
   )
 
-  it('warms shared caches on main or manual runs without widening automatic PR validation', () => {
+  it('warms shared caches only for main inputs, never from a pull request', () => {
     const warmer = workflow('ci-cache-warmup')
-    expect(warmer.on.pull_request.paths).toEqual([
-      '.github/workflows/ci-cache-warmup.yml',
-      '.github/actions/prepare-git-compatibility/**',
-      '.github/actions/prepare-headless-compiler/**',
-      'config/scripts/headless-detector-compiler-cache.mjs'
-    ])
+    expect(warmer.on.pull_request).toBeUndefined()
     expect(warmer.on.schedule).toBeUndefined()
     expect(warmer.on).toHaveProperty('workflow_dispatch')
     expect(warmer.on.push.branches).toEqual(['main'])
     expect(warmer.on.push.paths).toEqual(
       expect.arrayContaining([
-        ...warmer.on.pull_request.paths,
+        '.github/actions/prepare-git-compatibility/**',
+        '.github/actions/prepare-headless-compiler/**',
+        'config/scripts/headless-detector-compiler-cache.mjs',
         '.github/actions/install-node-dependencies/**',
         '.github/actions/restore-pnpm-verification/**',
         '.github/actions/prepare-native-runtime/**',
@@ -230,27 +278,13 @@ describe('CI dependency download caches', () => {
     )
   })
 
-  it.each([
-    ['pull_request', false, ['ubuntu-latest']],
-    ['pull_request', true, []],
-    ['push', false, ['ubuntu-latest', 'ubuntu-24.04-arm']],
-    ['workflow_dispatch', false, ['ubuntu-latest', 'ubuntu-24.04-arm']]
-  ])('retains eligible cache producers on %s (draft %s)', (event, draft, expectedRunners) => {
+  it('retains both Linux cache producers and their ABI verification', () => {
     const warm = workflow('ci-cache-warmup').jobs.warm
-    const context = {
-      github: {
-        event_name: event,
-        event: event === 'pull_request' ? { pull_request: { draft } } : {}
-      },
-      fromJSON: JSON.parse
-    }
-    const runners = runInNewContext(warm.if, context)
-      ? runInNewContext(warm.strategy.matrix.runner.slice(3, -2), context)
-      : []
-    expect(runners).toEqual(expectedRunners)
+    const runners = warm.strategy.matrix.runner
+    expect(runners).toEqual(['ubuntu-latest', 'ubuntu-24.04-arm'])
     for (const runner of runners) {
       const steps = warm.steps.filter(
-        (step) => !step.if || runInNewContext(step.if, { ...context, matrix: { runner } })
+        (step) => !step.if || runInNewContext(step.if, { matrix: { runner } })
       )
       const compiler = steps.find(
         (step) => step.uses === './.github/actions/prepare-headless-compiler'
@@ -263,7 +297,7 @@ describe('CI dependency download caches', () => {
         steps.some(
           (step) => step.run === 'node config/scripts/ensure-native-runtime.mjs --check-only'
         )
-      ).toBe(event !== 'pull_request')
+      ).toBe(true)
       expect(
         steps.some((step) => step.run === 'node config/scripts/install-electron-package-binary.mjs')
       ).toBe(true)

@@ -14,10 +14,11 @@ import { agentSessionFailureWords } from '../../../src/shared/agent-session-fail
 import { createTrackedJournalOpener } from '../../../src/main/native-chat/agent-session-journal/journal-host-database-test-support'
 import { holdUnsentSends } from '../../../src/main/native-chat/agent-session-journal/journal-unsent-send-hold'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { quirkyFixture } from './release-fixture-refs'
 
 // This build separated transcript submissions from queue storage. The pinned build can still settle
 // a pending transcript submission, but it must not write a chat with a v4 queue it cannot drain.
-const BASELINE_REF = '5a56636f6679071d6ec68b851ef7932cd3222560'
+const BASELINE_REF = quirkyFixture.keptCard
 const JOURNAL = 'src/main/native-chat/agent-session-journal'
 const HOST_RESTARTED = agentSessionFailureWords(agentSessionFailureFact('hostRestarted'), {
   surface: 'rejection'

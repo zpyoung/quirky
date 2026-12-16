@@ -6,14 +6,21 @@ import TimingSequencer from './scripts/ci-unit-sequencer.mjs'
 import RuntimeSequencer from './scripts/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/vitest-node-runtime-files.mjs'
 import { nodeRuntimePool } from './scripts/vitest-node-runtime-pool'
+import {
+  ordinaryVitestPoolFiles,
+  readPlannedVitestPoolFiles
+} from './scripts/vitest-pool-files.mjs'
 import { createWorkspaceSourceResolver } from './scripts/workspace-source-exports.mjs'
 
-const nodeRuntimeInclude = process.versions.bun ? getNodeRuntimeInclude() : []
 const balancedShards = process.env.QUIRKY_BALANCE_UNIT_SHARDS === '1'
 const measurementFile = 'src/main/foreign-sqlite-readers/foreign-sqlite-reader-event-loop.test.ts'
 const paletteMeasurementFile =
   'src/renderer/src/lib/palette-match/palette-match-performance.test.ts'
 const measurementFiles = [measurementFile, paletteMeasurementFile]
+const poolCandidates = readPlannedVitestPoolFiles()
+const nodeRuntimeInclude =
+  process.versions.bun || poolCandidates.length ? getNodeRuntimeInclude() : []
+const pooledFiles = ordinaryVitestPoolFiles(poolCandidates, nodeRuntimeInclude, measurementFiles)
 const transforms = {
   define: {
     QUIRKY_FEATURE_WALL_ENABLED: 'true',
@@ -60,7 +67,11 @@ const nodeProject = {
     name: process.versions.bun ? 'node-runtime' : 'node',
     env: { QUIRKY_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
     include: process.versions.bun ? nodeRuntimeInclude : UNIT_INCLUDE,
-    exclude: [...testOptions.exclude, ...measurementFiles],
+    exclude: [
+      ...testOptions.exclude,
+      ...measurementFiles,
+      ...(process.versions.bun ? [] : pooledFiles)
+    ],
     sequence: { groupOrder: 1 },
     ...(process.versions.bun
       ? { pool: 'node-runtime', poolRunner: nodeRuntimePool }
@@ -75,14 +86,32 @@ const bunProject = {
     name: 'bun',
     env: { QUIRKY_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
-    exclude: [...testOptions.exclude, ...nodeRuntimeInclude, ...measurementFiles],
+    exclude: [...testOptions.exclude, ...nodeRuntimeInclude, ...measurementFiles, ...pooledFiles],
     sequence: { groupOrder: 1 }
   }
 }
-const paletteRuntimeProject = process.versions.bun ? bunProject : nodeProject
+const ordinaryRuntimeProject = process.versions.bun ? bunProject : nodeProject
 const projects = [
   ...(process.versions.bun ? [bunProject] : []),
   nodeProject,
+  ...(pooledFiles.length
+    ? [
+        {
+          ...ordinaryRuntimeProject,
+          test: {
+            ...ordinaryRuntimeProject.test,
+            name: `${ordinaryRuntimeProject.test.name}-pooled`,
+            include: pooledFiles,
+            exclude: [
+              ...testOptions.exclude,
+              ...measurementFiles,
+              ...(process.versions.bun ? nodeRuntimeInclude : [])
+            ],
+            isolate: false
+          }
+        }
+      ]
+    : []),
   // Keep the event-loop measurement free of other suites without weakening its limits.
   {
     ...nodeProject,
@@ -97,9 +126,9 @@ const projects = [
   },
   // Preserve the palette test's runtime and budgets while keeping other suites off its CPU.
   {
-    ...paletteRuntimeProject,
+    ...ordinaryRuntimeProject,
     test: {
-      ...paletteRuntimeProject.test,
+      ...ordinaryRuntimeProject.test,
       name: 'palette-measurement',
       include: [paletteMeasurementFile],
       exclude: testOptions.exclude,

@@ -16,9 +16,10 @@ import {
 import { AI_VAULT_AGENTS } from '../../../src/shared/ai-vault-types'
 import { redactForTransport } from '../../../src/shared/ai-vault-search-transport'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { forkFixture, quirkyFixture } from './release-fixture-refs'
 
-const PRE_QODER_HOSTS = ['v1.4.216-rc.0.zy01', 'b49abdb1f4da6b3d62dfa9ccf3c74dc9e74d291c']
-const QODER_HOST = 'f97ca2a49d9c711dab54a656a7f8a47ae6c6749c'
+const PRE_QODER_HOSTS = [forkFixture.v1_4_216_rc_0_zy01.ref, quirkyFixture.beforeQoderSearch]
+const QODER_HOST = quirkyFixture.qoderSearch
 const LEGACY_AGENTS = AI_VAULT_AGENTS.filter(
   (agent) => !['codebuddy', 'zcode', 'qoder', 'jcode', 'kiro'].includes(agent)
 )

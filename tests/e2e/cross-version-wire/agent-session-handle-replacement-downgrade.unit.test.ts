@@ -17,11 +17,12 @@ import {
 } from '../../../src/shared/agent-session-record.test-fixture'
 import { encodeAgentSessionRecord } from '../../../src/shared/agent-session-record-stored-form'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
+import { quirkyFixture, upstreamFixture } from './release-fixture-refs'
 
 // A release before neutral handles: handles stored and held in their typed form.
-const RELEASE_REF = 'v1.4.220'
+const RELEASE_REF = upstreamFixture.v1_4_220.ref
 // The main build that made handles neutral; no release has it yet. Move to the first that does.
-const NEUTRAL_HANDLE_REF = 'e817b0e23747ffd6f16f2ddefea861950d82a3c0'
+const NEUTRAL_HANDLE_REF = quirkyFixture.neutralHandle
 
 const acp = (nativeId: string): AgentSessionProviderHandle => ({
   transport: 'acp',
