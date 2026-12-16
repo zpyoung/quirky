@@ -251,8 +251,9 @@ test('configures a direct provider, onboards a repo, builds a triage team, appro
       const entry = section
         .getByTestId('mercury-change-entry')
         .filter({ has: page.locator('[data-status="applied"]') })
-        .filter({ hasText: EDITED_NAME })
-        .first()
+        .filter({ hasText: edit.summary })
+      await entry.getByRole('button', { name: 'Show the change' }).click()
+      await expect(entry.getByTestId('mercury-change-lines')).toContainText(EDITED_NAME)
       await entry.getByRole('button', { name: 'Restore' }).click()
 
       // a restore is a new proposal, which waits for its own approval of the reversed diff
