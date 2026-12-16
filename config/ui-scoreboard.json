@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "workstreams-dashboard",
+      "sourceSha": "b6b1820486d2f1c0d3caf27d22c76ca1fa88dee7",
+      "runId": 49790332000,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-workflow-panels",
       "sourceSha": "c103d055a8e19a87cb7cf14e271755f9f1b6464d",
       "runId": 49668036298,
