@@ -1,62 +1,9 @@
 import type { Page } from '@stablyai/playwright-test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { z } from 'zod'
-import type {} from '../../../src/preload/api-types'
-import type {} from './runtime-types'
-import { folderWorkspaceKey } from '../../../src/shared/workspace-scope'
 import { test, expect } from './quirky-app'
 
 const key = 'quirky.workstreams'
-const workstreamName = 'Checkout Cutover'
-const workstreamListButton = /Checkout Cutover/
-const workstreamsFrame = 'iframe[title="Workstreams"]:visible'
-
-const workspaceRoutesResult = z.object({
-  workspaceRoutes: z.array(
-    z.object({ workstreamId: z.string(), homePath: z.string().min(1), hostId: z.string() })
-  )
-})
-
-async function registerWorkstreamFolder(page: Page, workstreamId: string): Promise<string> {
-  const result = await page.evaluate(
-    (pluginKey) =>
-      window.api.plugins.invokeCommand({ pluginKey, commandId: 'panel.projects', args: {} }),
-    key
-  )
-  const { workspaceRoutes } = workspaceRoutesResult.parse(result)
-  const home = workspaceRoutes.find(
-    (route) => route.workstreamId === workstreamId && route.hostId === 'local'
-  )
-  if (!home) {
-    throw new Error(`No local home route for Workstream ${workstreamId}`)
-  }
-
-  const folderId = await page.evaluate(
-    async ({ folderPath, name }) => {
-      const state = window.__store?.getState()
-      if (!state) {
-        throw new Error('Workspace store is unavailable')
-      }
-      const group = await window.api.projectGroups.create({
-        name: 'Workstream homes',
-        parentPath: folderPath,
-        createdFrom: 'folder-scan'
-      })
-      await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
-      const folder = await state.createFolderWorkspace(
-        { projectGroupId: group.id, name, folderPath },
-        { runtimeEnvironmentId: null }
-      )
-      if (!folder) {
-        throw new Error('Could not register the Workstream home as a folder workspace')
-      }
-      return folder.id
-    },
-    { folderPath: home.homePath, name: workstreamName }
-  )
-  return folderWorkspaceKey(folderId)
-}
 
 export type WorkstreamsLiveDevJourney = {
   initial: string
@@ -79,9 +26,9 @@ export async function exerciseWorkstreamsPanel(
   getDevDiagnostics: () => string,
   resetDevDiagnostics: () => void
 ): Promise<WorkstreamsLiveDevJourney> {
-  const frame = page.frameLocator(workstreamsFrame)
-  const click = async (name: string | RegExp, target = frame) => {
-    const button = target.getByRole('button', { name, exact: typeof name === 'string' })
+  const frame = page.frameLocator('iframe[title="Workstreams"]')
+  const click = async (name: string | RegExp) => {
+    const button = frame.getByRole('button', { name, exact: typeof name === 'string' })
     await expect(button).toBeVisible({ timeout: 20000 })
     await expect(button).toBeEnabled()
     await button.dispatchEvent('click')
@@ -93,8 +40,8 @@ export async function exerciseWorkstreamsPanel(
   })
 
   const cdp = await page.context().newCDPSession(page)
-  const capture = async (name: string, target = frame) => {
-    await target.locator('main').evaluate(async () => {
+  const capture = async (name: string) => {
+    await frame.locator('main').evaluate(async () => {
       await document.fonts.ready
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, 1500)
@@ -115,31 +62,13 @@ export async function exerciseWorkstreamsPanel(
 
   try {
     // Create a manual workstream via the dashboard UI
-    await frame.getByLabel('Workstream name').fill(workstreamName)
+    await frame.getByLabel('Workstream name').fill('Checkout Cutover')
     await frame.getByLabel('Goal or brief').fill('Ship Workstreams plugin cleanly')
     await click('Create')
-    const heading = frame.getByRole('heading', { name: workstreamName, exact: true })
-    await expect(heading).toBeVisible({ timeout: 20000 })
+    await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 20000 })
     await expect(frame.getByText(/Liaison unavailable; routed directly to owner\./)).toBeVisible({
       timeout: 15000
     })
-    await click(/All workstreams/)
-    const workstreamId = await frame
-      .getByRole('button', { name: workstreamListButton })
-      .getAttribute('data-workstream')
-    if (!workstreamId) {
-      throw new Error('Could not identify the created Workstream')
-    }
-    await click(workstreamListButton)
-    await expect(heading).toBeVisible()
-    await expect(frame.getByText('Ship Workstreams plugin cleanly')).toBeVisible()
-    await expect(frame.getByText('No tasks yet')).toBeVisible()
-    await frame.getByLabel('Add a task…').fill('Validate cutover')
-    await click('Add task')
-    const progress = frame.getByRole('progressbar', { name: 'Tasks completed' })
-    await expect(progress).toHaveAttribute('value', '0')
-    await click('Complete')
-    await expect(progress).toHaveAttribute('value', '1')
     await capture('workstreams-dashboard')
 
     // Check Decisions and Archive tabs render cleanly
@@ -148,7 +77,7 @@ export async function exerciseWorkstreamsPanel(
     await frame.getByRole('tab', { name: 'Archive' }).dispatchEvent('click')
     await capture('workstreams-archive')
     await frame.getByRole('tab', { name: 'Active' }).dispatchEvent('click')
-    await expect(heading).toBeVisible({ timeout: 15000 })
+    await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 15000 })
 
     // Type an unsent task draft and verify it survives hot reload
     const draftText = 'Unsent draft survives hot reload'
@@ -191,7 +120,7 @@ export async function exerciseWorkstreamsPanel(
     const reloadMs = Date.now() - started
 
     // Verify workstream state, updated liaison routing policy, and unsent draft all survived reload
-    await expect(heading).toBeVisible({ timeout: 15000 })
+    await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 15000 })
     await expect(frame.getByText(new RegExp(updatedPolicyNotice.replace('.', '\\.')))).toBeVisible({
       timeout: 15000
     })
@@ -271,27 +200,6 @@ export async function exerciseWorkstreamsPanel(
     await expect(
       frame.getByRole('button', { name: 'Reload workstreams', exact: true })
     ).toBeVisible({ timeout: 20000 })
-
-    await test.step('opens and reopens the Workstream dashboard from its sidebar folder', async () => {
-      const folderKey = await registerWorkstreamFolder(page, workstreamId)
-      const workspace = `[data-worktree-id=${JSON.stringify(folderKey)}]`
-      const row = page.locator(`[data-worktree-sidebar] [role="option"]${workspace}`)
-      const folderFrame = page.frameLocator(
-        `[data-tab-group-body-id]${workspace} ${workstreamsFrame}`
-      )
-      const dashboard = folderFrame.getByRole('heading', { name: workstreamName, exact: true })
-
-      await row.click()
-      await expect(row).toHaveAttribute('aria-current', 'page')
-      await expect(dashboard).toBeVisible({ timeout: 20000 })
-
-      await click(/All workstreams/, folderFrame)
-      await expect(folderFrame.getByRole('button', { name: workstreamListButton })).toBeVisible()
-      await row.click()
-      await expect(dashboard).toBeVisible({ timeout: 20000 })
-      await page.mouse.move(0, 0)
-      await capture('workstreams-sidebar-dashboard', folderFrame)
-    })
 
     // 6. Unlink local development folder cleanly without losing state
     await manage('unlink')

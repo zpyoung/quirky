@@ -3,7 +3,6 @@ import {
   activateAndRevealWorktree
 } from '@/lib/worktree-activation'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
-import { openFolderDashboard } from './folder-dashboard'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../shared/execution-host'
@@ -14,13 +13,10 @@ export async function activateWorktreeFromSidebar(
 ): Promise<void> {
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
-    const activated = activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
+    activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
       navigationIntent: 'user-open',
       ...(executionHostId ? { executionHostId } : {})
     })
-    if (activated) {
-      await openFolderDashboard(workspaceScope.folderWorkspaceId, executionHostId)
-    }
     return
   }
   // Keep navigation independent from an optional runtime wake IPC.

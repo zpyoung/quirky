@@ -1,10 +1,5 @@
 import type { PanelSelection } from './plugin-command-selection'
-export type PanelSlotTarget = {
-  slotId: string
-  projectKey?: string
-  groupId?: string
-  resourceId?: string
-}
+export type PanelSlotTarget = { slotId: string; projectKey?: string; groupId?: string }
 type Navigation = string | PanelSlotTarget | { command: string; selection: PanelSelection }
 type Destination = { tabId: string; generation: string }
 type Receiver = { generation: string; send: (command: Navigation) => void }

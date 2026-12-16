@@ -18,12 +18,26 @@ import {
 
 export type { OperationReceipt, ScopeEventDraft, WorkflowOriginRecord }
 
-type WorkspaceRoute = {
+type WorkstreamSidebarItem = {
   projectKey: string
-  workstreamId: string
-  homePath: string
-  hostId: string
+  resourceId: string
+  title: string
+  badge?: string
+  hostId?: string
   workspaceKey?: string
+  homePath?: string
+}
+
+const SIDEBAR_BADGES = { stopped: 'Stopped', closing: 'Closing', archived: 'Archived' }
+const SIDEBAR_CONTROLS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu
+
+function isSidebarIdentity(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= maxLength &&
+    value.trim() !== '' &&
+    value.search(SIDEBAR_CONTROLS) === -1
+  )
 }
 
 export function sha256Hex(value: string): string {
@@ -117,11 +131,12 @@ export class WorkstreamsDb {
     return results
   }
 
-  listWorkspaceRoutes(projectKeys: readonly string[]): WorkspaceRoute[] {
-    // SAFETY: IDs are NOT NULL and the JSON paths select typed WorkstreamRecord fields.
+  listSidebarItems(projectKeys: readonly string[]): WorkstreamSidebarItem[] {
+    // SAFETY: IDs are NOT NULL and status and JSON fields are written from WorkstreamRecord.
     const rows = this.db
       .prepare(
-        `SELECT ws.project_key AS projectKey, ws.id AS workstreamId,
+        `SELECT ws.project_key AS projectKey, ws.id AS resourceId, ws.status,
+                ws.data_json ->> '$.name' AS name,
                 ws.data_json ->> '$.homePath' AS homePath,
                 (SELECT activity.value -> '$.payload.home'
                  FROM json_each(ws.data_json, '$.activity') AS activity
@@ -137,28 +152,52 @@ export class WorkstreamsDb {
          FROM workstreams AS ws
          WHERE ws.project_key IN (SELECT value FROM json_each(?))
            AND ws.restricted = 0
-           AND ws.data_json ->> '$.homePath' IS NOT NULL`
+         ORDER BY ws.updated_at DESC, ws.id
+         LIMIT 500`
       )
-      .iterate(JSON.stringify(projectKeys)) as Iterable<
-      Omit<WorkspaceRoute, 'workspaceKey'> & { importedHome: string | null }
-    >
-    const routes: WorkspaceRoute[] = []
-    for (const { projectKey, workstreamId, homePath, hostId, importedHome } of rows) {
+      .iterate(JSON.stringify(projectKeys)) as Iterable<{
+      projectKey: string
+      resourceId: string
+      status: WorkstreamRecord['status']
+      name: string
+      homePath: string | null
+      hostId: string
+      importedHome: string | null
+    }>
+    const items: WorkstreamSidebarItem[] = []
+    for (const { projectKey, resourceId, status, name, homePath, hostId, importedHome } of rows) {
+      if (!isSidebarIdentity(resourceId, 256)) {
+        continue
+      }
+      const title = name
+        .replace(SIDEBAR_CONTROLS, ' ')
+        .trim()
+        .slice(0, 256)
+        .replace(/\p{Cs}$/u, '')
+        .trimEnd()
+      const item: WorkstreamSidebarItem = { projectKey, resourceId, title: title || resourceId }
+      if (status !== 'active') {
+        item.badge = SIDEBAR_BADGES[status]
+      }
       const imported: { workspaceKey?: unknown; hostId?: unknown } | null =
         importedHome === null ? null : JSON.parse(importedHome)
-      if (typeof imported?.workspaceKey === 'string' && typeof imported.hostId === 'string') {
-        routes.push({
-          projectKey,
-          workstreamId,
-          homePath,
-          workspaceKey: imported.workspaceKey,
-          hostId: imported.hostId
-        })
-      } else {
-        routes.push({ projectKey, workstreamId, homePath, hostId })
+      if (
+        isSidebarIdentity(imported?.workspaceKey, 4096) &&
+        /^(?:folder|worktree):.+$/u.test(imported.workspaceKey) &&
+        isSidebarIdentity(imported.hostId, 4096)
+      ) {
+        // The imported workspace and the new Workstream home can be on different hosts.
+        item.workspaceKey = imported.workspaceKey
+        item.hostId = imported.hostId
+      } else if (isSidebarIdentity(hostId, 4096)) {
+        item.hostId = hostId
+        if (isSidebarIdentity(homePath, 4096)) {
+          item.homePath = homePath
+        }
       }
+      items.push(item)
     }
-    return routes
+    return items
   }
 
   insertWorkstream(ws: WorkstreamRecord, docText = ''): void {

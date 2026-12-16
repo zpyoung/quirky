@@ -5,7 +5,7 @@ import { WorkstreamCoordination } from '../domain/workstream-coordination'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { WorkstreamsDb } from '../store/workstreams-db'
 
-function createFakeHostPorts() {
+function createFakeHostPorts(folderRoot = '/home') {
   const files = new Map<string, string>()
   const branches = new Set<string>(['ws/multi-repo'])
   const workspaces: Context['workspaces'] = {
@@ -23,7 +23,7 @@ function createFakeHostPorts() {
         status: 'created',
         workspaceId: wsId,
         hostId: 'local',
-        path: `/home/${_input.name}`,
+        path: `${folderRoot}/${_input.name}`,
         createdFiles
       }
     },
@@ -185,9 +185,9 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
     db.close()
   })
 
-  it('resolves original folders for active and archived imports in granted projects only', async () => {
+  it('lists active and archived Workstreams in granted projects with their exact workspace identities', async () => {
     const db = new WorkstreamsDb(':memory:')
-    const { workspaces } = createFakeHostPorts()
+    const { workspaces } = createFakeHostPorts('/configured Workstream Homes')
     const lifecycle = new WorkstreamLifecycle(db, { workspaces })
     try {
       const created = await lifecycle.create({
@@ -213,6 +213,7 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
           id,
           projectKey,
           slug: id,
+          name: 'Shared\nName',
           status,
           restricted,
           homeWorkspaceId: workspaceId,
@@ -227,7 +228,12 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
               kind: 'lifecycle',
               actor: 'owner',
               summary: 'Imported',
-              payload: { home: { workspaceKey: `folder:original-${id}`, hostId: 'ssh:origin' } },
+              payload: {
+                home: {
+                  workspaceKey: `${status === 'archived' ? 'worktree' : 'folder'}:original-${id}`,
+                  hostId: 'ssh:origin'
+                }
+              },
               createdAt
             },
             {
@@ -242,29 +248,70 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
         })
       }
 
-      const routes = db.listWorkspaceRoutes(['project:p1', 'folder:p2'])
-      expect(routes.sort((a, b) => a.homePath.localeCompare(b.homePath))).toEqual([
+      expect(db.listSidebarItems(['project:p1', 'folder:p2'])).toEqual([
         {
           projectKey: 'project:p1',
-          workstreamId: 'active-import',
-          homePath: '/home/active-import',
+          resourceId: 'active-import',
+          title: 'Shared Name',
           workspaceKey: 'folder:original-active-import',
           hostId: 'ssh:origin'
         },
         {
           projectKey: 'folder:p2',
-          workstreamId: 'archived-import',
-          homePath: '/home/archived-import',
-          workspaceKey: 'folder:original-archived-import',
+          resourceId: 'archived-import',
+          title: 'Shared Name',
+          badge: 'Archived',
+          workspaceKey: 'worktree:original-archived-import',
           hostId: 'ssh:origin'
         },
         {
           projectKey: 'project:p1',
-          workstreamId: native.id,
-          homePath: '/home/native-home',
+          resourceId: native.id,
+          title: 'Native Home',
+          homePath: '/configured Workstream Homes/native-home',
           hostId: 'local'
         }
       ])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('returns at most 500 recent sidebar items across approved projects with bounded titles', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    try {
+      const lifecycle = new WorkstreamLifecycle(db, {})
+      const created = await lifecycle.create({
+        operationId: 'sidebar-limit',
+        projectKey: 'project:one',
+        name: 'Older'
+      })
+      if (created.status !== 'created') {
+        throw new Error(`Could not create Workstream: ${created.status}`)
+      }
+      const oldest = created.workstream
+      const latestTitle = 'a'.repeat(255)
+      db.transaction(() => {
+        for (let index = 1; index <= 500; index += 1) {
+          db.insertWorkstream({
+            ...oldest,
+            id: `recent-${index}`,
+            slug: `recent-${index}`,
+            name: index === 500 ? `${latestTitle}😀` : oldest.name,
+            projectKey: index % 2 === 0 ? 'project:two' : 'project:one',
+            updatedAt: oldest.updatedAt + index
+          })
+        }
+      })
+
+      const items = db.listSidebarItems(['project:one', 'project:two'])
+      expect(items).toHaveLength(500)
+      expect(items[0]).toMatchObject({
+        projectKey: 'project:two',
+        resourceId: 'recent-500',
+        title: latestTitle
+      })
+      expect(items[499]?.resourceId).toBe('recent-1')
     } finally {
       db.close()
     }

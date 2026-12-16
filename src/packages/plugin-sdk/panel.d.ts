@@ -22,12 +22,7 @@ export declare function onWorkflowPanel(
 export declare function invoke(id: string, input?: unknown): Promise<unknown>
 
 export declare function onPanelSlot(
-  handler: (target: {
-    slotId: string
-    projectKey?: string
-    groupId?: string
-    resourceId?: string
-  }) => void
+  handler: (target: { slotId: string; projectKey?: string; groupId?: string }) => void
 ): () => void
 
 export declare function onPanelCommand(

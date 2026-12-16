@@ -19,12 +19,18 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   const mod = await import(pathToFileURL(join(path, manifest.main)).href)
   const invoke = await preparePlugin(mod.default, commands)
   const projectKey = 'project:release-check'
+  const catalogOnlyKey = 'project:catalog-only'
+  const callerOnlyKey = 'project:caller-only'
   const ctx = {
-    invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
+    invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey, callerOnlyKey] },
     projects: {
       catalog: async () => ({
-        approved: [projectKey],
-        projects: [{ id: 'release-check', displayName: 'Release Check', sourceRepoIds: [] }],
+        approved: [projectKey, catalogOnlyKey],
+        projects: [
+          { id: 'release-check', displayName: 'Release Check', sourceRepoIds: [] },
+          { id: 'catalog-only', displayName: 'Catalog Only', sourceRepoIds: [] },
+          { id: 'caller-only', displayName: 'Caller Only', sourceRepoIds: [] }
+        ],
         repos: [],
         groups: [],
         folders: [],
@@ -36,15 +42,35 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
     availability: { check: async () => ({ available: false, reason: 'not_enabled' }) }
   }
 
-  const projects = await invoke('panel.projects', ctx, {})
-  assert.equal(projects.projects.length, 1)
-
   const created = await invoke('panel.action', ctx, {
     projectKey,
     action: 'workstream.create',
     payload: { name: 'Release Smoke', goal: 'Verify standalone pack' }
   })
   assert.equal(created.status, 'created')
+
+  const allKeys = [projectKey, catalogOnlyKey, callerOnlyKey]
+  const setupCtx = {
+    ...ctx,
+    invocation: { ...ctx.invocation, projectKeys: allKeys },
+    projects: { catalog: async () => ({ ...(await ctx.projects.catalog()), approved: allKeys }) }
+  }
+  for (const excludedKey of [catalogOnlyKey, callerOnlyKey]) {
+    const excluded = await invoke('panel.action', setupCtx, {
+      projectKey: excludedKey,
+      action: 'workstream.create',
+      payload: { name: 'Hidden Workstream' }
+    })
+    assert.equal(excluded.status, 'created')
+  }
+
+  const projects = await invoke('panel.projects', ctx, {})
+  assert.deepEqual(projects.projects, [
+    { key: projectKey, label: 'Release Check', kind: 'project' }
+  ])
+  assert.deepEqual(projects.sidebarItems, [
+    { projectKey, resourceId: created.workstream.id, title: 'Release Smoke', hostId: 'local' }
+  ])
 
   const overview = await invoke('panel.read', ctx, { projectKey, view: 'overview' })
   assert.equal(overview.active.length, 1)

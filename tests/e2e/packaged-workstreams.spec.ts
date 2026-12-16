@@ -204,7 +204,7 @@ async function installPinned(
   }
 }
 
-test('opens Workstreams from the sidebar, reloads the dashboard and liaison policy live, and installs a pinned Git artifact on a second host', async ({
+test('reloads Workstreams dashboard and liaison policy live on one frozen host and installs pinned Git artifact on a second host', async ({
   electronApp,
   registerPostElectronShutdownCleanup
 }) => {
@@ -301,7 +301,7 @@ test('opens Workstreams from the sidebar, reloads the dashboard and liaison poli
               panelId: 'workstreams'
             })
           }, pluginKey)
-          return page.locator('iframe[title="Workstreams"]:visible').count()
+          return page.locator('iframe[title="Workstreams"]').count()
         },
         { timeout: 30000 }
       )

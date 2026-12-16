@@ -121,13 +121,11 @@ export default definePlugin({
           entries.push({ key, label: key, kind: key.startsWith('folder:') ? 'folder' : 'project' })
         }
       }
-      if (caller.kind !== 'desktop') {
-        return { projects: entries }
-      }
-      const workspaceRoutes = approved.length
-        ? await withDb(context, (db) => db.listWorkspaceRoutes(approved))
-        : []
-      return { projects: entries, workspaceRoutes }
+      const sidebarItems =
+        caller.kind === 'desktop' && approved.length > 0
+          ? await withDb(context, (db) => db.listSidebarItems(approved))
+          : []
+      return { projects: entries, sidebarItems }
     })
 
     registry.command('panel.read', (context, rawInput) =>
