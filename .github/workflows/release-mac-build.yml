@@ -13,6 +13,11 @@ on:
         description: release-cut workflow run that requested this build
         required: true
         type: string
+      release_run_attempt:
+        description: release-cut attempt that owns this build (omitted by older runs)
+        required: false
+        default: ''
+        type: string
       qualification_only:
         description: Sign and notarize the Apple silicon build without publishing a release
         required: false
@@ -50,7 +55,14 @@ jobs:
 
   build-mac:
     needs: qualification-template
-    if: ${{ !cancelled() && !inputs.standalone_only && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}
+    # Publishing runs must come from release-cut. Qualification remains manual and never uploads.
+    if: >-
+      !cancelled() &&
+      github.repository == 'zpyoung/quirky' &&
+      !inputs.standalone_only &&
+      (inputs.qualification_only && needs.qualification-template.result == 'success' ||
+        !inputs.qualification_only && github.ref == 'refs/heads/main' &&
+        github.actor == 'github-actions[bot]' && github.run_attempt == '1')
     # GitHub-hosted macOS runner. Signs + notarizes with Apple Developer ID secrets.
     runs-on: macos-15
     # Allow for a full notarization retry (70 + 0.5 + 70 minutes).
@@ -77,13 +89,18 @@ jobs:
             exit 1
           fi
 
-      - name: Restore draft-publish scripts from the workflow ref
+      - &restore_draft_scripts
+        name: Restore draft-publish scripts from the workflow ref
+        if: ${{ !inputs.qualification_only }}
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/assert-github-release-is-draft.mjs
+          git checkout "$WORKFLOW_SHA" -- \
+            config/scripts/assert-github-release-is-draft.mjs \
+            config/scripts/assert-release-cut-parent-active.mjs \
+            config/scripts/run-release-mac-build-workflow.mjs
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -247,21 +264,15 @@ jobs:
           node config/scripts/runtime-file-watcher-fault-harness.mjs
           ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/runtime-file-watcher-fault-harness.mjs
 
-      - name: Abort if the parent release-cut run was cancelled
+      - name: Require active release-cut before draft upload
         if: ${{ !inputs.qualification_only }}
-        # Why: this workflow is dispatched separately, so cancelling release-cut
-        # does not stop mac `--publish always`. A cancelled parent left v1.4.206
-        # public with only a partial mac upload.
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The signing run has a separate lifetime from its parent.
+        env: &parent_credentials
+          GH_TOKEN: ${{ github.token }}
           PARENT_RUN: ${{ inputs.release_run_id }}
-        run: |
-          set -euo pipefail
-          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PARENT_RUN" --jq '.conclusion // empty')"
-          if [[ "$conclusion" == "cancelled" || "$conclusion" == "failure" || "$conclusion" == "timed_out" ]]; then
-            echo "::error::Parent release-cut run $PARENT_RUN is $conclusion; refusing to publish mac artifacts."
-            exit 1
-          fi
+          PARENT_RUN_ATTEMPT: ${{ inputs.release_run_attempt }}
+          TAG: ${{ inputs.tag }}
+        run: node config/scripts/assert-release-cut-parent-active.mjs
 
       - name: Publish release artifacts (macOS)
         uses: nick-fields/retry@v4
@@ -295,7 +306,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
-        run: node config/scripts/assert-github-release-is-draft.mjs "${{ inputs.tag }}"
+        run: node config/scripts/assert-github-release-is-draft.mjs "$TAG"
 
       - name: Stamp the terminal daemon protocol on the draft update manifest
         if: ${{ !inputs.qualification_only }}
@@ -329,7 +340,11 @@ jobs:
 
   standalone-quirkyd:
     # Build and notarize in parallel with the desktop.
-    if: ${{ github.repository == 'zpyoung/quirky' && (!inputs.standalone_only || inputs.qualification_only) }}
+    if: >-
+      github.repository == 'zpyoung/quirky' &&
+      (inputs.qualification_only ||
+        !inputs.standalone_only && github.ref == 'refs/heads/main' &&
+        github.actor == 'github-actions[bot]' && github.run_attempt == '1')
     runs-on: macos-15
     timeout-minutes: 100
     env:
@@ -340,6 +355,7 @@ jobs:
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
           persist-credentials: false
+      - *restore_draft_scripts
       - name: Check the release tag supports standalone quirkyd
         id: support
         run: |
@@ -372,14 +388,10 @@ jobs:
         run: node config/scripts/verify-standalone-quirkyd.mjs
       - name: Upload signed standalone quirkyd to the draft
         if: ${{ !inputs.qualification_only && steps.standalone-smoke.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
-          PARENT_RUN: ${{ inputs.release_run_id }}
+        env: *parent_credentials
         run: |
           set -euo pipefail
-          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PARENT_RUN" --jq '.conclusion // empty')"
-          case "$conclusion" in cancelled|failure|timed_out) exit 1;; esac
+          node config/scripts/assert-release-cut-parent-active.mjs
           node config/scripts/assert-github-release-is-draft.mjs "$TAG"
           gh release upload "$TAG" dist/quirkyd-darwin-arm64.tar.gz --clobber
       - name: Upload standalone qualification archive

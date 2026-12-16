@@ -5,9 +5,6 @@ import { parse } from 'yaml'
 
 const RELEASE_WORKFLOW = '.github/workflows/release-cut.yml'
 const EXPECTED_MATRIX = {
-  '.github/workflows/docs.yml#check': { contents: 'read' },
-  '.github/workflows/docs.yml#production': { contents: 'read' },
-  '.github/workflows/docs.yml#release_gate': { contents: 'read' },
   '.github/workflows/e2e.yml#build': { contents: 'read' },
   '.github/workflows/e2e.yml#changed-e2e': { contents: 'read' },
   '.github/workflows/e2e.yml#e2e': { contents: 'read' },
@@ -50,10 +47,9 @@ const EXPECTED_MATRIX = {
     )
   ),
   [`${RELEASE_WORKFLOW}#build-mac`]: { actions: 'write', contents: 'read' },
-  [`${RELEASE_WORKFLOW}#verify-mac-build`]: { actions: 'read', contents: 'read' },
   [`${RELEASE_WORKFLOW}#create-release`]: { contents: 'write' },
   [`${RELEASE_WORKFLOW}#cut`]: { contents: 'write' },
-  [`${RELEASE_WORKFLOW}#docs-production-dispatch`]: { actions: 'write' },
+  [`${RELEASE_WORKFLOW}#preview`]: { contents: 'read' },
   [`${RELEASE_WORKFLOW}#quirkyd-template`]: { actions: 'read', contents: 'read' },
   [`${RELEASE_WORKFLOW}#quirkyd-template -> .github/workflows/qualified-quirkyd-template.yml#qualify -> .github/workflows/node-server-tests.yml#changes`]:
     {
@@ -89,15 +85,23 @@ const EXPECTED_MATRIX = {
   [`${RELEASE_WORKFLOW}#release-javascript -> .github/workflows/release-javascript.yml#bundle`]: {
     contents: 'read'
   },
-  [`${RELEASE_WORKFLOW}#release-preflight`]: { contents: 'read' },
-  [`${RELEASE_WORKFLOW}#terminal-rendering-golden`]: { contents: 'read' },
-  [`${RELEASE_WORKFLOW}#terminal-rendering-release-evidence`]: { contents: 'read' }
+  ...Object.fromEntries(
+    ['terminal-rendering-golden', 'terminal-rendering-release-evidence'].flatMap((job) => {
+      const caller = `${RELEASE_WORKFLOW}#${job}`
+      return [
+        [caller, { contents: 'read' }],
+        [
+          `${caller} -> .github/workflows/terminal-rendering-e2e.yml#platform-e2e`,
+          { contents: 'read' }
+        ]
+      ]
+    })
+  )
 }
-const PUBLISH_TAG_JOBS = new Set(['build', 'create-release'])
-// Why this list is shorter than upstream's: the fork's release-cut is macOS-only and
-// carries no skill-sharing release gate, so those jobs have no fork counterpart.
 const RELEASE_TAG_EXECUTION_JOBS = [
   'create-release',
+  'quirkyd-template',
+  'release-javascript',
   'terminal-rendering-golden',
   'terminal-rendering-release-evidence'
 ]
@@ -206,13 +210,10 @@ function discoverStandaloneReusablePaths(workflow) {
 }
 
 function releaseTagExecutionJobs(workflow) {
-  return Object.entries(workflow.jobs).filter(([, job]) => {
-    const checkoutIndex = job.steps?.findIndex((step) => step.uses === 'actions/checkout@v6') ?? -1
-    return (
-      checkoutRef(job) === 'refs/tags/${{ needs.cut.outputs.tag }}' &&
-      job.steps.slice(checkoutIndex + 1).some((step) => step.run || step.uses?.startsWith('./'))
-    )
-  })
+  const tagRef = 'refs/tags/${{ needs.cut.outputs.tag }}'
+  return Object.entries(workflow.jobs).filter(
+    ([, job]) => checkoutRef(job) === tagRef || (job.uses && job.with?.ref === tagRef)
+  )
 }
 
 describe('release-cut token permissions', () => {
@@ -228,6 +229,7 @@ describe('release-cut token permissions', () => {
   )
 
   it('keeps the complete effective job and reusable-workflow matrix least-privileged', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(matrix).toEqual(EXPECTED_MATRIX)
   })
 
@@ -235,7 +237,7 @@ describe('release-cut token permissions', () => {
     const tagJobs = releaseTagExecutionJobs(workflow)
     expect(tagJobs.map(([jobName]) => jobName).sort()).toEqual(RELEASE_TAG_EXECUTION_JOBS)
     for (const [jobName] of tagJobs) {
-      if (!PUBLISH_TAG_JOBS.has(jobName)) {
+      if (jobName !== 'create-release') {
         expect(matrix[`${RELEASE_WORKFLOW}#${jobName}`]).toEqual(
           jobName === 'quirkyd-template'
             ? { actions: 'read', contents: 'read' }
@@ -246,22 +248,24 @@ describe('release-cut token permissions', () => {
   })
 
   it('keeps fork, tag, and reusable-workflow boundaries explicit', () => {
-    expect(workflow.jobs.cut.if).toBe("github.repository == 'zpyoung/quirky'")
-    expect(checkoutRef(workflow.jobs.cut)).toBe(
-      "${{ github.event_name == 'schedule' && 'main' || inputs.ref }}"
-    )
+    for (const jobName of ['cut', 'preview']) {
+      const job = workflow.jobs[jobName]
+      expect(job.if).toContain("github.repository == 'zpyoung/quirky'")
+      expect(checkoutRef(job)).toBe("${{ inputs.ref || 'main' }}")
+      const control = job.steps.find((step) => step.with?.path === 'release-control')
+      expect(control.with).toMatchObject({
+        ref: '${{ github.workflow_sha }}',
+        'persist-credentials': false
+      })
+    }
 
-    for (const [jobName] of releaseTagExecutionJobs(workflow)) {
-      if (!PUBLISH_TAG_JOBS.has(jobName)) {
-        expect(workflow.jobs[jobName].needs).toBe('cut')
-        expect(workflow.jobs[jobName].if).toBe("needs.cut.outputs.should_release == 'true'")
-      }
+    for (const [, job] of releaseTagExecutionJobs(workflow)) {
+      expect([job.needs].flat()).toContain('cut')
+      expect(job.if).toContain("needs.cut.outputs.should_release == 'true'")
+      expect(job.secrets).toBeUndefined()
     }
 
     const macWorkflow = readWorkflow('.github/workflows/release-mac-build.yml')
-    expect(macWorkflow.jobs['build-mac'].if).toBe(
-      "${{ !cancelled() && !inputs.standalone_only && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}"
-    )
     expect(checkoutRef(macWorkflow.jobs['build-mac'])).toBe(
       "${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}"
     )

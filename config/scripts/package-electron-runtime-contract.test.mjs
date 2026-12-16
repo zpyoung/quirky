@@ -3,93 +3,154 @@ import { join, resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
+import { readReleaseMacBuildWorkflowOptions } from './run-release-mac-build-workflow.mjs'
 
 const projectDir = resolve(import.meta.dirname, '../..')
-const readProject = (file) => readFileSync(join(projectDir, file), 'utf8')
+const readWorkflow = (file) =>
+  parse(readFileSync(join(projectDir, '.github/workflows', file), 'utf8'))
+const release = readWorkflow('release-cut.yml')
+const mac = readWorkflow('release-mac-build.yml')
+
+function evaluate(source, context) {
+  return runInNewContext(
+    source
+      .trim()
+      .replace(/^\$\{\{\s*|\s*\}\}$/g, '')
+      .replace(/needs\.([a-z][a-z0-9-]*)/g, 'needs["$1"]'),
+    context
+  )
+}
+
+function result(status = 'success', outputs = {}) {
+  return { result: status, outputs }
+}
+
+const buildNeeds = {
+  cut: result('success', { should_release: 'true', ships_quirkyd_template: 'true' }),
+  'create-release': result(),
+  'quirkyd-template': result(),
+  'terminal-rendering-golden': result(),
+  'release-javascript': result()
+}
+const publishNeeds = {
+  cut: buildNeeds.cut,
+  'build-mac': result(),
+  'terminal-rendering-golden': result()
+}
+
+function canRun(job, needs, cancelled = false) {
+  return evaluate(job.if, { needs, cancelled: () => cancelled })
+}
 
 describe('Electron runtime package contract', () => {
-  it('keeps release-cut signing provenance on GitHub-hosted runners', () => {
-    const releaseWorkflow = parse(
-      readFileSync(join(projectDir, '.github/workflows/release-cut.yml'), 'utf8')
-    )
-    const releaseWorkflowText = readFileSync(
-      join(projectDir, '.github/workflows/release-cut.yml'),
-      'utf8'
-    )
-    const macDispatchStep = releaseWorkflow.jobs['build-mac'].steps.find(
-      (step) => step.name === 'Run isolated macOS release build'
-    )
-
-    expect(releaseWorkflowText).not.toContain('blacksmith-')
-    expect(releaseWorkflow.jobs['build-mac']['runs-on']).toBe('ubuntu-latest')
-    expect(releaseWorkflow.jobs['build-mac'].permissions.actions).toBe('write')
-    expect(macDispatchStep.run).toBe(
-      'node config/scripts/run-release-mac-build-workflow.mjs dispatch'
-    )
-    expect(macDispatchStep.env.RELEASE_MAC_BUILD_WORKFLOW).toBe('release-mac-build.yml')
-    expect(macDispatchStep.env.RELEASE_MAC_BUILD_TAG).toBe('${{ needs.cut.outputs.tag }}')
-    // Fork is macOS-only: the Windows/Linux `build` job is disabled, so publishing
-    // must not depend on it (a skipped dependency would cascade-skip publish-release).
-    expect(releaseWorkflow.jobs['publish-release'].needs).not.toContain('build')
-    expect(releaseWorkflow.jobs['publish-release'].needs).toContain('build-mac')
-    expect(releaseWorkflow.jobs['publish-release'].needs).toContain('verify-mac-build')
-    const macVerification = releaseWorkflow.jobs['verify-mac-build']
-    expect(macVerification.needs).toEqual(['cut', 'build-mac'])
-    expect(macVerification.if).toContain('!cancelled()')
-    expect(macVerification.if).not.toContain('needs.build.result')
-    expect(macVerification.permissions).toEqual({ actions: 'read', contents: 'read' })
-    expect(releaseWorkflow.jobs['publish-release'].if).toContain(
-      "needs.verify-mac-build.result == 'success'"
-    )
+  it('keeps signing in an isolated GitHub-hosted child with time to finish its longest job', () => {
+    const dispatchJob = release.jobs['build-mac']
+    const dispatch = dispatchJob.steps.find((step) => step.env?.RELEASE_MAC_BUILD_WORKFLOW)
+    expect(dispatchJob['runs-on']).toBe('ubuntu-latest')
+    expect(dispatchJob.permissions).toEqual({ actions: 'write', contents: 'read' })
+    expect(dispatch.env.RELEASE_MAC_BUILD_WORKFLOW).toBe('release-mac-build.yml')
+    expect(dispatch.env.RELEASE_MAC_BUILD_TAG).toBe('${{ needs.cut.outputs.tag }}')
+    expect(mac.on.workflow_call).toBeUndefined()
+    for (const job of [mac.jobs['build-mac'], mac.jobs['standalone-quirkyd']]) {
+      expect(job['runs-on']).toBe('macos-15')
+    }
+    const { timeoutMinutes } = readReleaseMacBuildWorkflowOptions({
+      GITHUB_REPOSITORY: 'zpyoung/quirky',
+      GITHUB_RUN_ID: '777',
+      GITHUB_RUN_ATTEMPT: '1',
+      GITHUB_TOKEN: 'test-token',
+      RELEASE_MAC_BUILD_REF: 'main',
+      RELEASE_MAC_BUILD_TAG: 'v2026.1216.0',
+      ...dispatch.env
+    })
+    expect(timeoutMinutes).toBeGreaterThan(mac.jobs['build-mac']['timeout-minutes'])
+    expect(dispatchJob['timeout-minutes']).toBeGreaterThan(timeoutMinutes)
   })
 
-  it('qualifies macOS after failed sibling builds and publishes only complete successful builds', () => {
-    const { jobs } = parse(readProject('.github/workflows/release-cut.yml'))
-    const evaluate = (source, needs, cancelled) =>
-      runInNewContext(source.replace(/needs\.([a-z][a-z0-9-]*)/g, 'needs["$1"]'), {
-        needs,
-        cancelled: () => cancelled
-      })
-    const results = ['success', 'failure', 'skipped', 'cancelled']
-    for (const matrix of results) {
-      for (const dispatch of results) {
-        for (const verification of results) {
-          for (const cancelled of [false, true]) {
-            const needs = {
-              cut: { result: 'success', outputs: { should_release: 'true' } },
-              build: { result: matrix },
-              'build-mac': { result: dispatch },
-              'verify-mac-build': { result: verification },
-              'skill-sharing-linux-floor-release-gate': { result: 'success' },
-              'skill-sharing-release-gate': { result: 'success' },
-              'terminal-rendering-golden': { result: 'success' }
-            }
-            expect(evaluate(jobs['verify-mac-build'].if, needs, cancelled)).toBe(
-              !cancelled && dispatch === 'success'
-            )
-            // Fork is macOS-only: the Windows/Linux `build` result never gates publishing.
-            expect(evaluate(jobs['publish-release'].if, needs, cancelled)).toBe(
-              !cancelled && dispatch === 'success' && verification === 'success'
-            )
-          }
-        }
+  it('rejects signing uploads from manual or rerun child dispatches without blocking qualification', () => {
+    const github = {
+      repository: 'zpyoung/quirky',
+      ref: 'refs/heads/main',
+      actor: 'github-actions[bot]',
+      run_attempt: '1'
+    }
+    const context = {
+      github,
+      cancelled: () => false,
+      inputs: { qualification_only: false, standalone_only: false },
+      needs: { 'qualification-template': result('skipped') }
+    }
+    for (const job of [mac.jobs['build-mac'], mac.jobs['standalone-quirkyd']]) {
+      expect(evaluate(job.if, context)).toBe(true)
+      for (const changed of [
+        { actor: 'operator' },
+        { ref: 'refs/heads/not-main' },
+        { run_attempt: '2' },
+        { repository: 'someone/quirky' }
+      ]) {
+        expect(evaluate(job.if, { ...context, github: { ...github, ...changed } })).toBe(false)
+      }
+      expect(
+        evaluate(job.if, {
+          ...context,
+          github: { ...github, actor: 'operator', ref: 'refs/heads/qualification' },
+          inputs: { ...context.inputs, qualification_only: true },
+          needs: { 'qualification-template': result() }
+        })
+      ).toBe(true)
+    }
+  })
+
+  it('signs only after the draft, compilation, and blocking golden passed', () => {
+    const job = release.jobs['build-mac']
+    expect(canRun(job, buildNeeds)).toBe(true)
+    expect(canRun(job, buildNeeds, true)).toBe(false)
+    for (const name of Object.keys(buildNeeds)) {
+      expect(job.needs).toContain(name)
+      for (const failure of ['failure', 'cancelled', 'skipped']) {
+        expect(canRun(job, { ...buildNeeds, [name]: result(failure) })).toBe(false)
       }
     }
-    // The fork's release carries neither skill-sharing gate, so only these gate publishing.
-    for (const prerequisite of ['cut', 'terminal-rendering-golden']) {
-      const needs = Object.fromEntries([
-        ['cut', { result: 'success', outputs: { should_release: 'true' } }],
-        ...[
-          'build',
-          'build-mac',
-          'verify-mac-build',
-          'skill-sharing-linux-floor-release-gate',
-          'skill-sharing-release-gate',
-          'terminal-rendering-golden'
-        ].map((name) => [name, { result: 'success' }])
-      ])
-      needs[prerequisite].result = 'failure'
-      expect(evaluate(jobs['publish-release'].if, needs, false)).toBe(false)
+    expect(
+      canRun(job, {
+        ...buildNeeds,
+        cut: result('success', { should_release: 'true', ships_quirkyd_template: 'false' }),
+        'quirkyd-template': result('skipped')
+      })
+    ).toBe(true)
+    expect(
+      canRun(job, { ...buildNeeds, cut: result('success', { should_release: 'false' }) })
+    ).toBe(false)
+    expect(job.needs).not.toContain('terminal-rendering-release-evidence')
+  })
+
+  it('publishes only after the verified signing child and golden passed, regardless of advisory evidence', () => {
+    const job = release.jobs['publish-release']
+    expect(canRun(job, publishNeeds)).toBe(true)
+    expect(canRun(job, publishNeeds, true)).toBe(false)
+    for (const name of Object.keys(publishNeeds)) {
+      expect(job.needs).toContain(name)
+      for (const failure of ['failure', 'cancelled', 'skipped']) {
+        expect(canRun(job, { ...publishNeeds, [name]: result(failure) })).toBe(false)
+      }
     }
+    expect(job.needs).not.toContain('terminal-rendering-release-evidence')
+  })
+
+  it('routes dry runs around every write job without competing with a live cut', () => {
+    const main = { repository: 'zpyoung/quirky', ref: 'refs/heads/main' }
+    const previewBranch = { ...main, ref: 'refs/heads/preview' }
+    const context = (github, dry_run) => ({ github, inputs: { dry_run } })
+    const { cut, preview } = release.jobs
+    expect(evaluate(cut.if, context(main, false))).toBe(true)
+    expect(evaluate(cut.if, context(main, true))).toBe(false)
+    expect(evaluate(cut.if, context(previewBranch, false))).toBe(false)
+    expect(evaluate(preview.if, context(previewBranch, true))).toBe(true)
+    expect(evaluate(preview.if, context(main, false))).toBe(false)
+    expect(preview.permissions).toEqual({ contents: 'read' })
+    expect(preview.outputs).toBeUndefined()
+    expect(evaluate(release.concurrency.group, context(main, true))).not.toBe(
+      evaluate(release.concurrency.group, context(main, false))
+    )
   })
 })

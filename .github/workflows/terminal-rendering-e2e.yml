@@ -1,0 +1,178 @@
+name: Terminal Rendering E2E
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+      suite:
+        description: release-golden, release-evidence, or experiment
+        required: true
+        type: string
+      require_evidence:
+        description: Fail the rehearsal if handing off the build or running evidence fails
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  platform-e2e:
+    name: >-
+      ${{ inputs.suite == 'release-evidence' && format('terminal rendering release evidence {0}', matrix.platform)
+        || format('golden e2e {0}{1}', matrix.platform, inputs.suite == 'experiment' && ' experiment' || '') }}
+    continue-on-error: ${{ inputs.suite == 'release-evidence' && !inputs.require_evidence }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.suite == 'release-evidence' && 35 || 30 }}
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-15
+            platform: mac
+
+    steps:
+      - name: Checkout
+        id: source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Restore golden test harness from the workflow ref
+        if: inputs.suite == 'release-golden'
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- \
+            tests/e2e/golden-source-control-open-diff.spec.ts \
+            tests/e2e/golden-terminal-file-link.spec.ts \
+            tests/e2e/golden-worktree-create-switch.spec.ts
+
+      - name: Install native build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 xvfb
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          cache: pnpm
+
+      # Why: pnpm's bundled gyp_main.py is not executable on the Linux release runner.
+      - name: Use external node-gyp
+        if: runner.os == 'Linux'
+        run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+
+      # A transient Node header fetch failure must not fail the blocking golden gate.
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile
+
+      - name: Build Electron app for E2E
+        if: inputs.suite != 'release-evidence'
+        shell: bash
+        run: |
+          npx electron-vite build --mode e2e
+          test -f out/main/index.js
+
+      # Tar retains modes and links; upload before the test harness builds the CLI into out/.
+      - name: Archive Electron build for evidence
+        id: archive
+        if: inputs.suite == 'release-golden'
+        continue-on-error: ${{ !inputs.require_evidence }}
+        run: tar -cf "$RUNNER_TEMP/terminal-e2e.tar" out
+
+      - name: Share Electron build with evidence
+        if: steps.archive.outcome == 'success'
+        continue-on-error: ${{ !inputs.require_evidence }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: terminal-e2e-${{ matrix.platform }}-${{ runner.arch }}-${{ steps.source.outputs.commit }}
+          path: ${{ runner.temp }}/terminal-e2e.tar
+          compression-level: 1
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Download Electron build for evidence
+        if: inputs.suite == 'release-evidence'
+        uses: actions/download-artifact@v8
+        with:
+          name: terminal-e2e-${{ matrix.platform }}-${{ runner.arch }}-${{ steps.source.outputs.commit }}
+          path: ${{ runner.temp }}/terminal-e2e
+
+      - name: Restore Electron build for evidence
+        if: inputs.suite == 'release-evidence'
+        shell: bash
+        run: |
+          tar -xpf "$RUNNER_TEMP/terminal-e2e/terminal-e2e.tar"
+          test -f out/main/index.js
+
+      - name: Run ${{ inputs.suite }} tests
+        shell: bash
+        env:
+          SUITE: ${{ inputs.suite }}
+          SKIP_BUILD: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+        run: |
+          run_e2e() {
+            if [[ "$RUNNER_OS" == 'Linux' ]]; then
+              xvfb-run --auto-servernum pnpm run "$@"
+            else
+              pnpm run "$@"
+            fi
+          }
+
+          if [[ "$SUITE" == 'release-evidence' ]]; then
+            run_e2e test:e2e:terminal-rendering-release-evidence
+            exit 0
+          fi
+          if [[ "$SUITE" == 'experiment' ]]; then
+            run_e2e test:e2e tests/e2e/golden-core-flows.spec.ts
+            run_e2e --if-present test:e2e:workspace-session-golden
+            if [[ -f tests/e2e/golden-fresh-profile-terminal.spec.ts ]]; then
+              run_e2e test:e2e tests/e2e/golden-fresh-profile-terminal.spec.ts tests/e2e/golden-shell-command.spec.ts
+            fi
+          fi
+
+          run_e2e test:e2e:terminal-rendering-golden
+          # Older hotfix tags can predate the POSIX profile golden script.
+          run_e2e --if-present test:e2e:posix-profile-index-golden
+
+          if [[ "$SUITE" == 'experiment' ]]; then
+            run_e2e --if-present test:e2e:agent-tui-golden
+            run_e2e --if-present test:e2e:tab-bar-agent-launch-golden
+            run_e2e --if-present test:e2e:source-control-golden
+          fi
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: >-
+            ${{ format('{0}-{1}-playwright-traces',
+              inputs.suite == 'release-evidence' && 'terminal-rendering-release-evidence' ||
+              inputs.suite == 'release-golden' && 'golden-e2e' || 'golden', matrix.platform) }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
