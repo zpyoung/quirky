@@ -123,7 +123,7 @@ export function ordinaryVitestPoolFiles(files, nodeRuntimePatterns, measurements
   const literals = new Set(measurements)
   const globs = []
   for (const pattern of nodeRuntimePatterns) {
-    if (/[*?\[{]/.test(pattern)) {
+    if (/[*?{[]/.test(pattern)) {
       globs.push(pattern)
     } else {
       literals.add(pattern)

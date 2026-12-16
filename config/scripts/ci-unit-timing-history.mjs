@@ -28,7 +28,7 @@ const matches = (fields, data, expected) =>
 const fresh = (time, now) => time >= now - MAX_AGE_MS && time <= now
 
 const timestamp = (value) =>
-  typeof value === 'string' && value.endsWith('Z') ? Date.parse(value) : NaN
+  typeof value === 'string' && value.endsWith('Z') ? Date.parse(value) : Number.NaN
 const runTime = (run) => timestamp(run?.createdAt)
 
 function hasRunIdentity(run) {

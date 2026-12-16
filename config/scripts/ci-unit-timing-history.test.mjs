@@ -305,14 +305,18 @@ function writeShardReports(directory, current, { omitLast = false, mutateFirst =
       results: { [testFile]: 'passed' },
       timings: { [testFile]: 100 }
     }
-    if (i === 0) mutateFirst(timing, manifest)
+    if (i === 0) {
+      mutateFirst(timing, manifest)
+    }
     const path = omitLast
       ? directory
       : join(
           directory,
           `reference-unit-shard-node-${runtime.nodeVersion}-${index}-attempt-${current.runAttempt}`
         )
-    if (!omitLast) mkdirSync(path)
+    if (!omitLast) {
+      mkdirSync(path)
+    }
     writeJson(path, 'unit-assignment.json', manifest)
     writeJson(path, 'unit-discovery.json', { ...current, files })
     writeJson(path, 'unit-timings.json', timing)

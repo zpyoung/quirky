@@ -345,7 +345,7 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
       } else if (directory && /^[\w./@-]+$/.test(text)) {
         addPath(text, true)
       } else if (CHECKOUT_SOURCE_PATH.test(text) && !/\.test\./.test(text)) {
-        const wildcard = text.search(/[*?{\[]/)
+        const wildcard = text.search(/[*?{[]/)
         const path = wildcard === -1 ? text : text.slice(0, text.lastIndexOf('/', wildcard) + 1)
         addPath(path, true)
       } else {
