@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type * as Monaco from 'monaco-editor'
+import { createMonacoMock } from './textmate-registration-test-fixture'
 import { loadNodeOniguruma } from '../syntax-highlighting/oniguruma-test-harness'
 import { registerZigLanguage } from './register-zig'
 
@@ -10,39 +10,20 @@ vi.mock('shiki/langs/zig.mjs', async (importOriginal) => {
 })
 vi.mock('../syntax-highlighting/oniguruma', () => ({ loadOniguruma: loadNodeOniguruma }))
 
-type Factory = Parameters<typeof Monaco.languages.registerTokensProviderFactory>[1]
-
 describe('Zig lazy provider activation', () => {
   it('loads once on demand, preserves tokenizer state, and skips long lines without losing state', async () => {
-    const registered: Monaco.languages.ILanguageExtensionPoint[] = []
-    let tokensFactory: Factory | undefined
-    const languages = {
-      getLanguages: () => registered,
-      register: vi.fn((language: Monaco.languages.ILanguageExtensionPoint) => {
-        registered.push(language)
-        return { dispose: vi.fn() }
-      }),
-      setLanguageConfiguration: vi.fn(() => ({ dispose: vi.fn() })),
-      registerTokensProviderFactory: vi.fn((_id: string, factory: Factory) => {
-        tokensFactory = factory
-        return { dispose: vi.fn() }
-      })
-    }
-    registerZigLanguage({ languages })
+    const { monaco, createTokensProvider } = createMonacoMock()
+    registerZigLanguage(monaco)
     expect(grammarLoads).not.toHaveBeenCalled()
-    if (!tokensFactory) {
-      throw new Error('Zig provider factory was not registered')
-    }
-    const factory: Factory = tokensFactory
-    const pending = factory.create()
-    expect(factory.create()).toBe(pending)
+    const pending = createTokensProvider()
+    expect(createTokensProvider()).toBe(pending)
     const provider = await pending
     if (!provider || !('tokenize' in provider)) {
       throw new Error('Expected Zig line tokenizer')
     }
     expect(grammarLoads).toHaveBeenCalledTimes(1)
-    registerZigLanguage({ languages })
-    expect(languages.register).toHaveBeenCalledTimes(1)
+    registerZigLanguage(monaco)
+    expect(monaco.languages.register).toHaveBeenCalledTimes(1)
 
     const opening = provider.tokenize('const text = \\\\fn // literal', provider.getInitialState())
     expect(opening.tokens.map((token) => token.scopes)).toContain('string.multiline.zig')
