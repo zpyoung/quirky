@@ -53,6 +53,7 @@ const integrationFiles = new Set([
   'config/scripts/verify-packaged-daemon-entry.test.mjs',
   'src/main/ssh/ssh-remote-commands.test.ts',
   'src/main/ipc/native-chat.test.ts',
+  'src/main/ipc/worktree-git-status-attribution-real-git.test.ts',
   'src/main/native-chat/agent-session-wire/structured-agent-session-queued-target.test.ts',
   'src/main/managed-server/install/remote-node-runtime-host-download.test.ts',
   'src/main/runtime/tui-idle-name-only-real-pty.integration.test.ts'
