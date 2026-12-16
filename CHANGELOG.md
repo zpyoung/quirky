@@ -12,6 +12,12 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1216.1] - 2026-12-16
+
+### Added
+
+- **Open plugin dashboards from the sidebar.** Plugins you approve can list resources with descriptions and badges, or link a resource to a folder or worktree. Selecting a linked workspace opens its dashboard without closing your chats. If two resources claim the same workspace, Quirky lists them separately and keeps the usual workspace behavior.
+
 ## [2026.1216.0] - 2026-12-16
 
 ### Changed
