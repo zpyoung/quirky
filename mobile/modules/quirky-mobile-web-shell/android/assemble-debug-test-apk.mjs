@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const MAX_FAILURE_LOG = 128 * 1024
 const MAVEN_HTTP_FAILURE =
-  /^Could not (?:GET|HEAD) 'https:\/\/(?:repo\.maven\.apache\.org\/maven2|plugins\.gradle\.org\/m2|dl\.google\.com\/dl\/android\/maven2|maven\.google\.com)\/[^']+'\. Received status code (?:429|502|503|504) from server:/
+  /^Could not (?:GET|HEAD) 'https:\/\/(?:repo\.maven\.apache\.org\/maven2|maven-central\.storage-download\.googleapis\.com\/maven2|plugins\.gradle\.org\/m2|dl\.google\.com\/dl\/android\/maven2|maven\.google\.com)\/[^']+'\. Received status code (?:429|502|503|504) from server:/
 
 export function isTransientGradleDownloadFailure(output) {
   const failures = output.split(/^\* What went wrong:\s*$/m).slice(1)
@@ -34,7 +34,8 @@ function assemble() {
       [
         ':quirky-mobile-web-shell:assembleDebugAndroidTest',
         '-PreactNativeArchitectures=x86_64',
-        '--no-daemon',
+        '--init-script',
+        '../scripts/maven-central-mirror.gradle',
         '--console=plain'
       ],
       { stdio: ['inherit', 'inherit', 'pipe'] }

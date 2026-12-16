@@ -324,7 +324,7 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
           continue
         }
         // Inventory entries are not imports of the listed tests' dependencies.
-        if (/\.test\.tsx?$/.test(candidate)) {
+        if (/\.test\.[cm]?[jt]sx?$/.test(candidate)) {
           referencedTests.add(candidate)
         } else {
           addToIndex(pathReaders, candidate, file)
@@ -337,6 +337,10 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
     }
 
     function addPathReferences(text, directory = false) {
+      // Test discovery globs enumerate suites, not every source underneath their directory.
+      if (/^[\w./@*?-]*\*[\w./@*?-]*\.test\.[cm]?[jt]sx?$/.test(text)) {
+        return
+      }
       if (/^[\w./@-]+\.[cm]?[jt]sx?$/.test(text) || /^\.{1,2}\/[\w./@-]+$/.test(text)) {
         addPath(text, directory || text.endsWith('/'))
         if (!text.startsWith('.') && !text.startsWith('/')) {

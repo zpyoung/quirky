@@ -21,7 +21,7 @@ import { sealModuleCache, validateModuleCache } from './ci-unit-module-cache-con
 const ROOT = resolve(import.meta.dirname, '../..')
 const IDENTITY_REPORT = 'ci-shards/unit-module-cache-identity.json'
 const CACHE_REPORT = 'ci-shards/unit-module-cache.json'
-const CACHE_FORMAT = '1.0.0-beta.8'
+const CACHE_FORMAT = '1.0.0-beta.9'
 
 function digestInputs(root, files) {
   const hash = createHash('sha256')
@@ -188,6 +188,7 @@ export async function finishModuleCache(identity, { sourceSha } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const phase = process.argv[2]
+  const comparison = Boolean(process.env.QUIRKY_UNIT_CACHE_NAMESPACE)
   const output = (values) => {
     if (process.env.GITHUB_OUTPUT) {
       for (const [key, value] of Object.entries(values)) {
@@ -210,6 +211,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         appendFileSync(process.env.GITHUB_ENV, `QUIRKY_UNIT_MODULE_CACHE_PATH=${identity.path}\n`)
       }
     } catch (error) {
+      if (comparison) {
+        throw error
+      }
       console.warn(`Unit module cache unavailable: ${String(error)}`)
     }
   } else {
@@ -220,6 +224,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       })
       writeAssignment(CACHE_REPORT, { key: identity.key, mode: 'restore', ...result })
       console.log(JSON.stringify(result))
+      if (
+        comparison &&
+        process.env.QUIRKY_UNIT_CACHE_MODE === 'warm' &&
+        (!result.available || result.producerSourceSha !== process.env.GITHUB_SHA)
+      ) {
+        throw new Error('A warm comparison requires a verified same-source cache')
+      }
     } else if (phase === 'seal') {
       try {
         const result = await finishModuleCache(identity, {
@@ -230,6 +241,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         output({ ready: true })
         console.log(JSON.stringify(result))
       } catch (error) {
+        if (comparison) {
+          throw error
+        }
         console.warn(`Unit module cache was not saved: ${String(error)}`)
       }
     } else {

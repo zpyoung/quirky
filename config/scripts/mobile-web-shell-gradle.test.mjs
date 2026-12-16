@@ -21,6 +21,14 @@ describe('Android APK dependency retry classification', () => {
     expect(isTransientGradleDownloadFailure(`${mavenFailure()}${trySection}`)).toBe(true)
   })
 
+  it('recognizes a transient outage on the Google-hosted mirror', () => {
+    const mirrored = mavenFailure(503).replaceAll(
+      'repo.maven.apache.org',
+      'maven-central.storage-download.googleapis.com'
+    )
+    expect(isTransientGradleDownloadFailure(mirrored)).toBe(true)
+  })
+
   it.each([401, 403, 404])('does not retry HTTP %i', (status) => {
     expect(isTransientGradleDownloadFailure(`${mavenFailure(status)}${trySection}`)).toBe(false)
   })

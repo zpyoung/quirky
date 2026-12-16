@@ -12,6 +12,7 @@ on:
       - 'mobile/package.json'
       - 'mobile/pnpm-lock.yaml'
       - 'mobile/modules/quirky-mobile-web-shell/android/**'
+      - 'mobile/scripts/maven-central-mirror.gradle'
 
 permissions:
   contents: read
@@ -112,7 +113,7 @@ jobs:
           target: google_apis
           arch: x86_64
           working-directory: mobile/android
-          script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest -PreactNativeArchitectures=x86_64 --no-daemon
+          script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest -PreactNativeArchitectures=x86_64 --init-script ../scripts/maven-central-mirror.gradle
 
   page-bundle:
     name: Phone page bundle on PR merge

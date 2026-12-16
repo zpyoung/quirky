@@ -60,7 +60,7 @@ const GLOBAL_FORCE_PREFIXES = [
 const GLOBAL_FORCE_FILES = new Set(['package.json', 'pnpm-lock.yaml'])
 
 const MOBILE_WEB_SHELL_NATIVE_INPUT =
-  /^(?:mobile\/(?:modules\/quirky-mobile-web-shell\/|app\.(?:json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github\/workflows\/(?:pr|mobile-web-shell-native)\.yml$)/
+  /^(?:mobile\/(?:modules\/quirky-mobile-web-shell\/|scripts\/maven-central-mirror\.gradle$|app\.(?:json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github\/workflows\/(?:pr|mobile-web-shell-native)\.yml$)/
 
 const GIT_COMPAT_PREFIXES = [
   '.github/actions/prepare-git-compatibility/',

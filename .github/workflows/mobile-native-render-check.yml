@@ -11,6 +11,7 @@ on:
       - 'mobile/src/bots/**'
       - 'mobile/render-check/**'
       - 'mobile/scripts/native-render-check.mjs'
+      - 'mobile/scripts/maven-central-mirror.gradle'
       - '.github/workflows/mobile-native-render-check.yml'
   workflow_dispatch:
     inputs:
@@ -94,35 +95,6 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: android-render-gradle-${{ runner.os }}-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/package.json', 'mobile/app.json', 'mobile/app.config.js') }}
-      # CI only: Maven Central artifacts come from Google's official mirror of it first, over HTTPS,
-      # with every repository the build declares left in place behind it. Throttling (HTTP 429) of
-      # repo.maven.apache.org, including the plugin portal's redirects there, stopped this build.
-      - name: Prefer the Google-hosted Maven Central mirror for this build
-        run: |
-          cat > "$RUNNER_TEMP/maven-central-mirror.gradle" <<'GRADLE'
-          def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
-          def preferMirror = { RepositoryHandler repositories ->
-            if (repositories.findByName('GoogleMavenCentralMirror') == null) {
-              def mirror = repositories.maven {
-                name = 'GoogleMavenCentralMirror'
-                url = mirrorUrl
-              }
-              repositories.remove(mirror)
-              repositories.addFirst(mirror)
-            }
-          }
-          // runs for the root build and each included build, so settings plugins resolve through it
-          beforeSettings { settings ->
-            preferMirror(settings.pluginManagement.repositories)
-            preferMirror(settings.buildscript.repositories)
-            preferMirror(settings.dependencyResolutionManagement.repositories)
-          }
-          allprojects {
-            preferMirror(buildscript.repositories)
-            preferMirror(repositories)
-          }
-          GRADLE
-          echo "GRADLE_INIT=$RUNNER_TEMP/maven-central-mirror.gradle" >> "$GITHUB_ENV"
       - name: Install Expo dependencies and create the Android project
         run: |
           pnpm install --frozen-lockfile
@@ -142,7 +114,7 @@ jobs:
         working-directory: mobile/android
         env:
           NODE_ENV: production
-        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --init-script "$GRADLE_INIT"
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --init-script ../scripts/maven-central-mirror.gradle
       - name: Enable KVM on the Actions runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

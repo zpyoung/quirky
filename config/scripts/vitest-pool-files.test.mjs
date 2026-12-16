@@ -3,11 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { unitPlanDigest } from './ci-unit-plan-evidence.mjs'
-import {
-  findVitestPoolFiles,
-  ordinaryVitestPoolFiles,
-  readPlannedVitestPoolFiles
-} from './vitest-pool-files.mjs'
+import { findVitestPoolFiles } from './vitest-pool-files.mjs'
+import { ordinaryVitestPoolFiles, readPlannedVitestPoolFiles } from './vitest-pool-plan.mjs'
 
 const roots = []
 afterEach(() => {
@@ -118,6 +115,7 @@ it('keeps matched Node-runtime and measurement suites out of the ordinary pool',
     sourceSha: 'source',
     runId: '17',
     files: [first, nodeContract, measurement],
+    executionFiles: [first, nodeContract, measurement],
     poolFiles: [first, nodeContract, measurement]
   }
   const bytes = JSON.stringify(plan)

@@ -1,0 +1,22 @@
+// CI runners can hit Maven Central's 429 limit, including through plugin portal redirects.
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def preferMirror = { RepositoryHandler repositories ->
+  if (repositories.findByName('GoogleMavenCentralMirror') == null) {
+    def mirror = repositories.maven {
+      name = 'GoogleMavenCentralMirror'
+      url = mirrorUrl
+    }
+    repositories.remove(mirror)
+    repositories.addFirst(mirror)
+  }
+}
+// Apply to included builds too, before the settings plugins resolve.
+beforeSettings { settings ->
+  preferMirror(settings.pluginManagement.repositories)
+  preferMirror(settings.buildscript.repositories)
+  preferMirror(settings.dependencyResolutionManagement.repositories)
+}
+allprojects {
+  preferMirror(buildscript.repositories)
+  preferMirror(repositories)
+}

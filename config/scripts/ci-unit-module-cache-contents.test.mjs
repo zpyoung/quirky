@@ -23,8 +23,8 @@ const roots = []
 const filename = 'a'.repeat(40)
 const identity = {
   key: 'unit-module-v1-Linux-ARM64-runtime-config-lock',
-  format: 'vitest-fs-1.0.0-beta.8',
-  versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.0.3' },
+  format: '1.0.0-beta.9',
+  versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.1.0' },
   sourceSha: 'b'.repeat(40),
   lockfileHash: '0028fbb2'
 }
@@ -34,7 +34,7 @@ function moduleTable() {
     {
       file: '1',
       id: '1',
-      url: '2',
+      hasCoverageData: false,
       imports: '3',
       mappings: false,
       deps: '4',
@@ -241,6 +241,19 @@ describe('unit module cache contents', () => {
       'noncanonical reference',
       (table) => {
         table[0].id = '01'
+      }
+    ],
+    [
+      'coverage sidecar',
+      (table) => {
+        table[0].hasCoverageData = true
+      }
+    ],
+    [
+      'legacy trailer without coverage flag',
+      (table) => {
+        delete table[0].hasCoverageData
+        table[0].url = '2'
       }
     ],
     [

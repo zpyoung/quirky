@@ -6,10 +6,7 @@ import TimingSequencer from './scripts/ci-unit-sequencer.mjs'
 import RuntimeSequencer from './scripts/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/vitest-node-runtime-files.mjs'
 import { nodeRuntimePool } from './scripts/vitest-node-runtime-pool'
-import {
-  ordinaryVitestPoolFiles,
-  readPlannedVitestPoolFiles
-} from './scripts/vitest-pool-files.mjs'
+import { ordinaryVitestPoolFiles, readPlannedVitestPoolFiles } from './scripts/vitest-pool-plan.mjs'
 import { createWorkspaceSourceResolver } from './scripts/workspace-source-exports.mjs'
 
 const balancedShards = process.env.QUIRKY_BALANCE_UNIT_SHARDS === '1'

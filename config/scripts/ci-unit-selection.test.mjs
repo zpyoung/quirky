@@ -239,6 +239,26 @@ describe('conservative unit selection', () => {
     })
   })
 
+  it('does not treat test-only discovery globs as reads of every source in a directory', () => {
+    const input = 'src/renderer/src/name.ts'
+    const spec = 'src/renderer/src/name.test.ts'
+    const inventory = new Map([
+      [input, 'export const name = "File"'],
+      [spec, "import './name'"],
+      ['src/other.test.ts', 'export const other = true'],
+      [
+        'config/vitest.config.ts',
+        "export const include = ['src/renderer/**/*.test.ts', 'config/scripts/**/*.test.mjs']"
+      ],
+      ['config/scripts/name.test.mjs', "import '../../src/renderer/src/name'"]
+    ])
+    const tests = [spec, 'config/scripts/name.test.mjs', 'src/other.test.ts']
+    expect(selectUnitFiles(tests, [input], graphOf(inventory))).toMatchObject({
+      full: false,
+      files: tests.slice(0, 2)
+    })
+  })
+
   it('does not turn a listed test’s imports into global Vitest setup dependencies', () => {
     const inventory = new Map(sources)
       .set('config/vitest.config.ts', "import './runtime-tests'")

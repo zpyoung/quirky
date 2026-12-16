@@ -25,7 +25,7 @@ function options() {
     cacheRoot: directory,
     policyHash: 'a'.repeat(64),
     installedLockHash: 'b'.repeat(64),
-    versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.0.3' },
+    versions: { node: '24.21.0', bun: '1.4.3', vitest: '5.1.0' },
     shard: { index: 1, count: 5 },
     platform: 'linux',
     arch: 'arm64',
@@ -91,10 +91,9 @@ describe('persistent unit module cache boundary', () => {
       JSON.stringify({ lockfileHash: identity.installedLockHash.slice(0, 8) })
     )
     const metadata = [
-      { id: '1', url: '2', file: '1', imports: '3', mappings: false },
+      { id: '1', file: '1', imports: '2', mappings: false, hasCoverageData: false },
       join(identity.root, 'source.ts'),
-      '/source.ts',
-      { urls: '4', ids: '5' },
+      { urls: '3', ids: '4' },
       [],
       {}
     ]
