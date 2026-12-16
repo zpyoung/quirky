@@ -185,6 +185,91 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
     db.close()
   })
 
+  it('resolves original folders for active and archived imports in granted projects only', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const { workspaces } = createFakeHostPorts()
+    const lifecycle = new WorkstreamLifecycle(db, { workspaces })
+    try {
+      const created = await lifecycle.create({
+        operationId: 'op-native-home',
+        projectKey: 'project:p1',
+        name: 'Native Home',
+        ownerHostId: 'ssh:workstream-owner'
+      })
+      if (created.status !== 'created') {
+        throw new Error(`Could not create native home: ${created.status}`)
+      }
+      const native = created.workstream
+      const createdAt = native.createdAt
+      for (const [id, projectKey, status, restricted] of [
+        ['active-import', 'project:p1', 'active', false],
+        ['archived-import', 'folder:p2', 'archived', false],
+        ['restricted-import', 'project:p1', 'active', true],
+        ['other-import', 'project:outside', 'active', false]
+      ] as const) {
+        const workspaceId = `quirky.workstreams:folder:${id}`
+        db.insertWorkstream({
+          ...native,
+          id,
+          projectKey,
+          slug: id,
+          status,
+          restricted,
+          homeWorkspaceId: workspaceId,
+          homePath: `/home/${id}`,
+          createdResources: [{ kind: 'folder', workspaceId, hostId: 'local' }],
+          members: native.members.map((member) => ({ ...member, workspaceId })),
+          archivedAt: status === 'archived' ? createdAt + 1 : null,
+          updatedAt: createdAt + 1,
+          activity: [
+            {
+              id: `${id}:import`,
+              kind: 'lifecycle',
+              actor: 'owner',
+              summary: 'Imported',
+              payload: { home: { workspaceKey: `folder:original-${id}`, hostId: 'ssh:origin' } },
+              createdAt
+            },
+            {
+              id: `act_${id}`,
+              kind: 'log',
+              actor: 'owner',
+              summary: 'Later activity',
+              payload: { home: { workspaceKey: 'folder:unrelated', hostId: 'local' } },
+              createdAt: createdAt + 1
+            }
+          ]
+        })
+      }
+
+      const routes = db.listWorkspaceRoutes(['project:p1', 'folder:p2'])
+      expect(routes.sort((a, b) => a.homePath.localeCompare(b.homePath))).toEqual([
+        {
+          projectKey: 'project:p1',
+          workstreamId: 'active-import',
+          homePath: '/home/active-import',
+          workspaceKey: 'folder:original-active-import',
+          hostId: 'ssh:origin'
+        },
+        {
+          projectKey: 'folder:p2',
+          workstreamId: 'archived-import',
+          homePath: '/home/archived-import',
+          workspaceKey: 'folder:original-archived-import',
+          hostId: 'ssh:origin'
+        },
+        {
+          projectKey: 'project:p1',
+          workstreamId: native.id,
+          homePath: '/home/native-home',
+          hostId: 'local'
+        }
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
   it('excludes restricted one-off scopes from normal lists and forbids expansion and reopen', () => {
     const db = new WorkstreamsDb(':memory:')
     const lifecycle = new WorkstreamLifecycle(db, {})

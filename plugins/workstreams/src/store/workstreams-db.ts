@@ -18,6 +18,14 @@ import {
 
 export type { OperationReceipt, ScopeEventDraft, WorkflowOriginRecord }
 
+type WorkspaceRoute = {
+  projectKey: string
+  workstreamId: string
+  homePath: string
+  hostId: string
+  workspaceKey?: string
+}
+
 export function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
@@ -107,6 +115,50 @@ export class WorkstreamsDb {
       results.push(ws)
     }
     return results
+  }
+
+  listWorkspaceRoutes(projectKeys: readonly string[]): WorkspaceRoute[] {
+    // SAFETY: IDs are NOT NULL and the JSON paths select typed WorkstreamRecord fields.
+    const rows = this.db
+      .prepare(
+        `SELECT ws.project_key AS projectKey, ws.id AS workstreamId,
+                ws.data_json ->> '$.homePath' AS homePath,
+                (SELECT activity.value -> '$.payload.home'
+                 FROM json_each(ws.data_json, '$.activity') AS activity
+                 WHERE activity.value ->> '$.id' = ws.id || ':import'
+                 LIMIT 1) AS importedHome,
+                COALESCE(
+                  (SELECT resource.value ->> '$.hostId'
+                   FROM json_each(ws.data_json, '$.createdResources') AS resource
+                   WHERE resource.value ->> '$.workspaceId' = ws.data_json ->> '$.homeWorkspaceId'
+                   LIMIT 1),
+                  ws.data_json ->> '$.ownerHostId'
+                ) AS hostId
+         FROM workstreams AS ws
+         WHERE ws.project_key IN (SELECT value FROM json_each(?))
+           AND ws.restricted = 0
+           AND ws.data_json ->> '$.homePath' IS NOT NULL`
+      )
+      .iterate(JSON.stringify(projectKeys)) as Iterable<
+      Omit<WorkspaceRoute, 'workspaceKey'> & { importedHome: string | null }
+    >
+    const routes: WorkspaceRoute[] = []
+    for (const { projectKey, workstreamId, homePath, hostId, importedHome } of rows) {
+      const imported: { workspaceKey?: unknown; hostId?: unknown } | null =
+        importedHome === null ? null : JSON.parse(importedHome)
+      if (typeof imported?.workspaceKey === 'string' && typeof imported.hostId === 'string') {
+        routes.push({
+          projectKey,
+          workstreamId,
+          homePath,
+          workspaceKey: imported.workspaceKey,
+          hostId: imported.hostId
+        })
+      } else {
+        routes.push({ projectKey, workstreamId, homePath, hostId })
+      }
+    }
+    return routes
   }
 
   insertWorkstream(ws: WorkstreamRecord, docText = ''): void {

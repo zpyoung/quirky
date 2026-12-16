@@ -1,4 +1,4 @@
-import { invoke, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import { pickLocale } from './locales.js'
 
 const t = pickLocale(navigator.language)
@@ -82,7 +82,10 @@ function selectWorkstream(id) {
   }
 }
 
-async function loadData() {
+let readVersion = 0
+
+async function loadData(dashboardId) {
+  const version = ++readVersion
   if (!state.projectKey) {
     statusEl.textContent = 'No approved projects granted to Workstreams.'
     rootEl.replaceChildren()
@@ -96,12 +99,15 @@ async function loadData() {
     includeArchived: true,
     query: state.tab === 'archive' ? state.archiveQuery : undefined
   })
-  if (projectKey !== state.projectKey) {
+  if (version !== readVersion) {
     return
   }
   state.active = data.active || []
   state.archived = data.archived || []
   state.liaisonPolicy = data.liaisonPolicy || null
+  if (dashboardId) {
+    selectDashboard(dashboardId)
+  }
   if (state.tab === 'active' && !state.active.some((ws) => ws.id === state.selectedId)) {
     selectWorkstream(null)
   }
@@ -186,12 +192,13 @@ function renderActiveTab() {
 }
 
 function renderDashboard(ws) {
+  const archived = ws.status === 'archived'
   const done = ws.todos.filter((todo) => todo.state === 'done').length
   const pending = ws.decisions.filter((decision) => decision.state !== 'settled')
   const overview = el('header', { className: 'ws-overview' }, [
     el('button', {
       type: 'button',
-      text: `← ${t.back}`,
+      text: `← ${archived ? t.archive : t.back}`,
       onClick: () => {
         selectWorkstream(null)
         render()
@@ -228,6 +235,18 @@ function renderDashboard(ws) {
     el('strong', { text: `${t.workspaces} (${ws.members.length})` }),
     ...ws.members.map((member) => el('div', { text: member.label }))
   ])
+  const metrics = el('div', { className: 'ws-metrics' }, [progress, decisions, workspaces])
+  if (archived) {
+    return el('article', { className: 'ws-dashboard' }, [
+      overview,
+      metrics,
+      el('section', { className: 'ws-card' }, [
+        el('strong', { text: t.todos }),
+        ...ws.todos.map((todo) => el('div', { text: `[${todo.state}] ${todo.text}` }))
+      ]),
+      reopenButton(ws)
+    ])
+  }
   const todoInput = el('input', {
     className: 'ws-input',
     'aria-label': t.todoPlaceholder,
@@ -373,7 +392,7 @@ function renderDashboard(ws) {
   ])
   return el('article', { className: 'ws-dashboard' }, [
     overview,
-    el('div', { className: 'ws-metrics' }, [progress, decisions, workspaces]),
+    metrics,
     el('div', { className: 'ws-grid' }, [tasks, rules]),
     controls,
     closeSection
@@ -413,7 +432,28 @@ function renderDecisionsTab() {
   ])
 }
 
+function reopenButton(ws) {
+  return el('button', {
+    type: 'button',
+    text: t.reopen,
+    onClick: async () => {
+      await invoke('panel.action', {
+        projectKey: state.projectKey,
+        action: 'workstream.reopen',
+        payload: { workstreamId: ws.id }
+      })
+      state.tab = 'active'
+      selectWorkstream(ws.id)
+      await loadData()
+    }
+  })
+}
+
 function renderArchiveTab() {
+  const selected = state.archived.find((ws) => ws.id === state.selectedId)
+  if (selected) {
+    return renderDashboard(selected)
+  }
   const search = el('input', {
     className: 'ws-input',
     'aria-label': t.searchArchive,
@@ -431,21 +471,17 @@ function renderArchiveTab() {
     ...(state.archived.length
       ? state.archived.map((ws) =>
           el('div', { className: 'ws-row' }, [
-            el('span', { text: `${ws.name} (archived · epoch ${ws.lifecycleEpoch})` }),
             el('button', {
               type: 'button',
-              text: t.reopen,
-              onClick: async () => {
-                await invoke('panel.action', {
-                  projectKey: state.projectKey,
-                  action: 'workstream.reopen',
-                  payload: { workstreamId: ws.id }
-                })
-                state.tab = 'active'
+              'data-workstream': ws.id,
+              text: ws.name,
+              onClick: () => {
                 selectWorkstream(ws.id)
-                await loadData()
+                render()
+                rootEl.querySelector('h1').focus()
               }
-            })
+            }),
+            reopenButton(ws)
           ])
         )
       : [el('p', { text: t.noArchived })])
@@ -502,4 +538,37 @@ async function init() {
   await loadData()
 }
 
-void init()
+function selectDashboard(id) {
+  state.tab = state.archived.some((ws) => ws.id === id) ? 'archive' : 'active'
+  selectWorkstream(id)
+}
+
+let initializing = true
+const initialized = init().then(() => {
+  initializing = false
+})
+onPanelSlot(async ({ slotId, projectKey, resourceId }) => {
+  if (slotId !== 'workstreams-workspace' || !projectKey) {
+    return
+  }
+  if (initializing) {
+    await initialized
+    if (resourceId && state.projectKey === projectKey && state.tab === 'active') {
+      selectDashboard(resourceId)
+      render()
+      return
+    }
+  }
+  if (!state.projects.some((project) => project.key === projectKey)) {
+    return
+  }
+  if (state.projectKey !== projectKey) {
+    selectWorkstream(null)
+    state.projectKey = projectKey
+    projectEl.value = projectKey
+    rootEl.replaceChildren()
+  }
+  state.tab = 'active'
+  state.archiveQuery = ''
+  await loadData(resourceId)
+})

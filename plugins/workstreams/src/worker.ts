@@ -29,9 +29,7 @@ async function requireProject(context: Context, projectKey: string): Promise<voi
   }
 }
 
-async function openServices(context: Context): Promise<WorkstreamServices> {
-  const dir = await context.profile.directory()
-  const db = new WorkstreamsDb(join(dir.path, 'workstreams.db'))
+function createServices(context: Context, db: WorkstreamsDb): WorkstreamServices {
   const lifecycle = new WorkstreamLifecycle(db, {
     workspaces: context.workspaces,
     sessions: context.sessions,
@@ -78,20 +76,26 @@ export default definePlugin({
   prepare(registry) {
     disposed = false
 
-    const withServices = async <T>(
+    const withDb = async <T>(
       context: Context,
-      fn: (services: WorkstreamServices) => Promise<T> | T
+      fn: (db: WorkstreamsDb) => Promise<T> | T
     ): Promise<T> => {
       if (disposed) {
         throw new Error('stale_generation')
       }
-      const services = await openServices(context)
+      const dir = await context.profile.directory()
+      const db = new WorkstreamsDb(join(dir.path, 'workstreams.db'))
       try {
-        return await fn(services)
+        return await fn(db)
       } finally {
-        services.db.close()
+        db.close()
       }
     }
+
+    const withServices = <T>(
+      context: Context,
+      fn: (services: WorkstreamServices) => Promise<T> | T
+    ): Promise<T> => withDb(context, (db) => fn(createServices(context, db)))
 
     // Panel commands
     registry.command('panel.projects', async (context) => {
@@ -100,7 +104,9 @@ export default definePlugin({
         throw new Error('scope_denied')
       }
       const catalog = await context.projects.catalog()
-      const allowed = new Set(caller.projectKeys)
+      const callerKeys = new Set(caller.projectKeys)
+      const approved = catalog.approved.filter((key) => callerKeys.has(key))
+      const allowed = new Set(approved)
       const entries = [
         ...catalog.projects
           .filter((p) => allowed.has(`project:${p.id}`))
@@ -110,12 +116,18 @@ export default definePlugin({
           .map((f) => ({ key: `folder:${f.id}`, label: f.name, kind: 'folder' }))
       ]
       const listed = new Set(entries.map((entry) => entry.key))
-      for (const key of catalog.approved) {
-        if (allowed.has(key) && !listed.has(key)) {
+      for (const key of allowed) {
+        if (!listed.has(key)) {
           entries.push({ key, label: key, kind: key.startsWith('folder:') ? 'folder' : 'project' })
         }
       }
-      return { projects: entries }
+      if (caller.kind !== 'desktop') {
+        return { projects: entries }
+      }
+      const workspaceRoutes = approved.length
+        ? await withDb(context, (db) => db.listWorkspaceRoutes(approved))
+        : []
+      return { projects: entries, workspaceRoutes }
     })
 
     registry.command('panel.read', (context, rawInput) =>
