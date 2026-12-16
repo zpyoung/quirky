@@ -3,7 +3,8 @@
   flex-direction: column;
   gap: 12px;
   padding: 12px;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: Geist, sans-serif;
+  overflow-wrap: anywhere;
   color: inherit;
 }
 .ws-header {
@@ -27,10 +28,42 @@
   font-size: 12px;
   opacity: 0.78;
 }
+.ws-dashboard,
+.ws-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ws-overview {
+  align-items: flex-start;
+  gap: 6px;
+}
+.ws-overview h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.ws-overview p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.ws-metrics,
 .ws-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 280px) 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+.ws-grid {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+}
+.ws-metrics progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+.ws-dashboard .ws-input {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 .ws-card {
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
@@ -48,9 +81,7 @@
   flex-wrap: wrap;
 }
 .ws-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
 }
 .ws-list button {
   text-align: left;
@@ -69,7 +100,8 @@
   font: inherit;
 }
 @media (max-width: 640px) {
-  .ws-grid {
+  .ws-grid,
+  .ws-metrics {
     grid-template-columns: 1fr;
   }
 }

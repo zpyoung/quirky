@@ -69,6 +69,17 @@ export async function exerciseWorkstreamsPanel(
     await expect(frame.getByText(/Liaison unavailable; routed directly to owner\./)).toBeVisible({
       timeout: 15000
     })
+    await click(/All workstreams/)
+    await click(/Checkout Cutover/)
+    await expect(frame.getByRole('heading', { name: 'Checkout Cutover' })).toBeVisible()
+    await expect(frame.getByText('Ship Workstreams plugin cleanly')).toBeVisible()
+    await expect(frame.getByText('No tasks yet')).toBeVisible()
+    await frame.getByLabel('Add a task…').fill('Validate cutover')
+    await click('Add task')
+    const progress = frame.getByRole('progressbar', { name: 'Tasks completed' })
+    await expect(progress).toHaveAttribute('value', '0')
+    await click('Complete')
+    await expect(progress).toHaveAttribute('value', '1')
     await capture('workstreams-dashboard')
 
     // Check Decisions and Archive tabs render cleanly
