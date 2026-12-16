@@ -1,6 +1,6 @@
 # Mercury M04: managed runtime install and owner supervision
 
-**This build pins signed Mercury 0.3.0.** `MERCURY_QUALIFIED_RELEASE` in [`mercury-qualified-release.ts`](../../src/main/mercury/mercury-qualified-release.ts) is the fork release `quirky-mercury-0.3.0-5c61908b4130`, built from fork commit `5c61908`, signed by team `89BDXMGPG6` and notarized. Settings offers it on Apple silicon Macs and reports "Mercury runs only on Apple silicon Macs" everywhere else. Installing it doesn't change the Avatar's engine: Claude stays the Avatar runtime until a profile is switched to Mercury in Settings. No unsigned path exists: the install validator, the launch verifier and the manifest parser all refuse anything that isn't the signed release this build pins.
+**This build pins signed Mercury 0.3.1.** `MERCURY_QUALIFIED_RELEASE` in [`mercury-qualified-release.ts`](../../src/main/mercury/mercury-qualified-release.ts) is the fork release [quirky-mercury-0.3.1-9e6366c81e76](https://github.com/zpyoung/mercury-hermes-rust-rewrite/releases/tag/quirky-mercury-0.3.1-9e6366c81e76), built from fork commit `9e6366c`, signed by team `89BDXMGPG6` and notarized. Settings offers it on Apple silicon Macs and reports "Mercury runs only on Apple silicon Macs" everywhere else. Installing it doesn’t switch an existing Avatar from Claude or grant permission to spend. No unsigned path exists: the install validator, the launch verifier and the manifest parser all refuse anything that isn't the signed release this build pins.
 
 This record is for whoever pins the next signed release or changes how owners run. The qualification evidence for the gateway itself is in [`mercury-gateway-qualification.md`](./mercury-gateway-qualification.md).
 
@@ -88,7 +88,7 @@ Making Mercury the default runtime is a separate decision from removing the Clau
 
 ## Changing Avatar’s Mercury provider
 
-Open Avatar settings on the computer running Avatar. The signed 0.3.0 release supports Anthropic only. The other [Mercury connections](../quirk/specs/2026-12-15-avatar-mercury-providers/logic.md#one-active-connection-per-avatar) require a signed update with native provider support. Bot settings don’t change.
+Open Avatar settings on the computer running Avatar. Install Mercury 0.3.1 to choose among [all 12 connections](../quirk/specs/2026-12-15-avatar-mercury-providers/logic.md#one-active-connection-per-avatar). Hosts running 0.3.0 keep their Anthropic connection until updated. Bot settings don’t change.
 
 Choose a provider and explicitly select an existing account, sign in or supply its key. For a custom endpoint, enter the URL and how it bills. Pick a model or enter its exact ID if the route is known. Review the destination before confirming. Switching waits until Avatar is idle and starts a fresh chat unless you choose to share history. Review held messages before sending them to the new destination.
 
@@ -117,7 +117,7 @@ Each supervision run measures startup and idle resources against the M01 scale b
 
 [`mercury-real-owner-rebuild.yml`](../../.github/workflows/mercury-real-owner-rebuild.yml) independently rebuilds the legacy and combined pins from source. It checks the same digests and uploads them as `mercury-rebuild-digests-<generation>`, so an artifact and a rebuild can be compared byte for byte.
 
-`combined` (`combined-unsigned-gateway.json`, fork `5c61908`) has all nine refusals and is the build used for signing. The workflow requires its retained artifact and never substitutes a rebuild. Its pin declares `managerLifecycle: true`, so its run must prove the manager lifecycle. A pin's `managerLifecycle` has to match whether its build has every refusal, so no pin can skip that proof or claim it falsely.
+`combined` (`combined-unsigned-gateway.json`, fork `9e6366c`) has all nine refusals and is the build used for signing. The workflow requires its retained artifact and never substitutes a rebuild. Its pin declares `managerLifecycle: true`, so its run must prove the manager lifecycle. A pin's `managerLifecycle` has to match whether its build has every refusal, so no pin can skip that proof or claim it falsely.
 
 `legacy` (`qualified-unsigned-gateway.json`, fork `3ad0896`) stays as a passing case for consumers of that pin. It runs in `auto` mode, which rebuilds once its artifact expires. It lacks `reliquary_memory` and `unmetered_skill_drafting`, so it could never be installed even if signed, and its run proves only the direct owner and the manager's refusal. Manager lifecycle proof comes from the combined build. Every pinned build is unsigned and test-only: the manager there gets a stand-in manifest and a digest-only verifier, and the production parser refuses its manifest (`mercury-runtime-release.test.ts`).
 

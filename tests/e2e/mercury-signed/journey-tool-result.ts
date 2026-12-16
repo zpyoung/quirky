@@ -25,23 +25,17 @@ export function toolAnswer(text: string): ToolAnswer {
   return { ok: false, refused: error, code: `refused:${reason}` }
 }
 
-/** The YAML and revision `quirky_pipeline_get` read for `id`, or the JOURNEY code saying why not. */
-export function pipelineRead(
-  text: string,
-  id: string
-): { rawYaml: string; revision: string } | { journey: string } {
+/** Reject a missing or unrelated bot before using its revision as a write precondition. */
+export function botRead(text: string, id: string): { revision: string } | { journey: string } {
   const answer = toolAnswer(text)
   if (!answer.ok) {
-    return { journey: `JOURNEY_NO_PIPELINE_READ ${answer.code}` }
+    return { journey: `JOURNEY_NO_BOT_READ ${answer.code}` }
   }
-  const { result } = answer
-  if (result.id !== id) {
-    return { journey: 'JOURNEY_NO_PIPELINE_READ other-pipeline' }
+  const { bot, revision } = answer.result
+  if (!isRecord(bot) || bot.id !== id || typeof revision !== 'string') {
+    return { journey: 'JOURNEY_NO_BOT_READ other-bot-or-no-revision' }
   }
-  if (typeof result.rawYaml !== 'string' || typeof result.revision !== 'string') {
-    return { journey: 'JOURNEY_NO_PIPELINE_READ no-yaml-or-revision' }
-  }
-  return { rawYaml: result.rawYaml, revision: result.revision }
+  return { revision }
 }
 
 function contentText(value: unknown): string | null {

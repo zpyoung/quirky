@@ -9,9 +9,9 @@ import type { MercuryQualifiedRelease } from './mercury-runtime-release'
  *  decision}`, where `decision` links the owner's written decision. Null until the owner approves a
  *  qualified release; while null, nothing moves to Mercury on any host. */
 const ROLLOUT_APPROVAL: unknown = {
-  releaseTag: 'quirky-mercury-0.3.0-5c61908b4130',
+  releaseTag: 'quirky-mercury-0.3.1-9e6366c81e76',
   stage: 'default',
-  decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7709918917'
+  decision: 'https://github.com/zpyoung/quirky/issues/1007#issuecomment-7756272331'
 }
 
 const approvalSchema = z.strictObject({

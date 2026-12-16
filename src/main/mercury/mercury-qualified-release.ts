@@ -7,12 +7,12 @@ import {
  *  detached `mercury-manifest.json` the signing workflow published with that fork release, verbatim.
  *  Null means Mercury is unavailable and nothing installs. */
 const QUALIFIED_RELEASE: unknown = {
-  tag: 'quirky-mercury-0.3.0-5c61908b4130',
+  tag: 'quirky-mercury-0.3.1-9e6366c81e76',
   manifest: {
     schemaVersion: 1,
     kind: 'quirky-mercury-runtime',
     name: 'mercury-gateway-quirky-managed',
-    version: '0.3.0',
+    version: '0.3.1',
     target: 'aarch64-apple-darwin',
     upstream: {
       repository: 'itsflownium/mercury-hermes-rust-rewrite',
@@ -20,14 +20,14 @@ const QUALIFIED_RELEASE: unknown = {
     },
     fork: {
       repository: 'zpyoung/mercury-hermes-rust-rewrite',
-      sha: '5c61908b4130405909786b1bfe79191d37ebf374'
+      sha: '9e6366c81e766879d4c5f4f8ab57aa712efa6e7c'
     },
     rust: {
       cargo: 'cargo 1.100.1 (3acc79c0c 2026-11-05)',
       rustc: 'rustc 1.100.1 (20ddd0171 2026-11-25)'
     },
     profile: 'release',
-    features: ['quirky-managed', 'reliquary'],
+    features: ['quirky-managed', 'quirky-native-providers-v1', 'reliquary'],
     unsupportedCapabilities: [
       'python_plugins',
       'python_memory',
@@ -47,7 +47,7 @@ const QUALIFIED_RELEASE: unknown = {
     },
     wireContract: {
       name: 'hermes-gateway-v1',
-      version: '0.3.0'
+      version: '0.3.1'
     },
     minimumQuirkyBuild: '2026.1212.0',
     profileSchema: {
@@ -80,28 +80,28 @@ const QUALIFIED_RELEASE: unknown = {
       ]
     },
     archive: {
-      name: 'mercury-gateway-0.3.0-darwin-arm64.tar.gz',
-      sha256: '42cc58c7fcfd6b5d42c1bda0fa965c37d91b052ad976009aeecaef2ee25d1adb',
-      size: 24803518
+      name: 'mercury-gateway-0.3.1-darwin-arm64.tar.gz',
+      sha256: '3c7c2055ee1fdc99cc3f1c4fd766bd1d1598b8ac13f4369fa9d7cb9b9f12cbc3',
+      size: 24801117
     },
     binary: {
       path: 'hermes-gateway',
-      sha256: '4b57952ca2197a5b33b5ebf729be53c2947c3c58a0952b4e0c0dad61338b023d',
-      size: 56088400,
-      unsignedSha256: '58b0676494c16a1e1efbf98a5c4c74e66c1c7a5a67c934b32e267cd467a1ea22',
+      sha256: 'e5d3c98a23bd3210bc9f332ac54ec339bba3b90a1236d367d8f5525284154ec5',
+      size: 56091280,
+      unsignedSha256: '700b38c712ff54c90d298804816898d445fb3217b10c60c48a42c97381c9d266',
       identifier: 'com.zpyoung.quirky.mercury-gateway',
       teamId: '89BDXMGPG6',
       hardenedRuntime: true,
       notarization: {
-        submissionId: '57caa767-b6f2-4b51-88b7-4f9da1a34ea6',
+        submissionId: '36ee3451-622f-4878-a80d-ddf200fca61d',
         status: 'Accepted'
       }
     },
     files: [
       {
         path: 'DIVERGENCES.md',
-        sha256: '13f6b17b787e6b410b8875f89d68f37f26326938eb500b31ceb2c7b3d1ff234d',
-        size: 10950
+        sha256: 'd6fc64aa9c975156f718de35739c017eaf14c65db0b6e0e9203b5e5fa92ab039',
+        size: 11352
       },
       {
         path: 'LICENSE',
@@ -130,40 +130,43 @@ const QUALIFIED_RELEASE: unknown = {
       },
       {
         path: 'SOURCE-OFFER',
-        sha256: 'd45498f232ece278d011e3474a3a2eb07dcf418a02a5b9c6a0b85bcca362ca2d',
+        sha256: 'a9742087e537d9808e4ff9c20a02ad0a82567f370240f951e4168f43314bf428',
         size: 7883
       },
       {
         path: 'THIRD-PARTY-NOTICES',
-        sha256: '77d480cd492537d5ec83d44f357f18024b060870bdb9ea7689057f38e0942cc4',
+        sha256: 'a7f0bc48bb7dd5eecb54050067985681a9af3db9c012578e8089a427ae3cbc0c',
         size: 3852845
       },
       {
         path: 'hermes-gateway',
-        sha256: '4b57952ca2197a5b33b5ebf729be53c2947c3c58a0952b4e0c0dad61338b023d',
-        size: 56088400
+        sha256: 'e5d3c98a23bd3210bc9f332ac54ec339bba3b90a1236d367d8f5525284154ec5',
+        size: 56091280
       },
       {
         path: 'mercury-build.json',
-        sha256: 'dbe01e179086af6d0331aa2d4928157c59e284fe483aff34daef85532c3cf6bf',
-        size: 3772
+        sha256: 'ee00f0308159a158d739647a3f599df23450e135507bb5b68fd75fb54ace831f',
+        size: 3806
       }
     ],
-    buildRecordSha256: 'dbe01e179086af6d0331aa2d4928157c59e284fe483aff34daef85532c3cf6bf',
+    buildRecordSha256: 'ee00f0308159a158d739647a3f599df23450e135507bb5b68fd75fb54ace831f',
     rollback: {
-      kind: 'none',
-      reason: 'first managed Mercury qualification'
+      kind: 'release',
+      tag: 'quirky-mercury-0.3.0-5c61908b4130',
+      version: '0.3.0',
+      manifestSha256: '1e39b468dfe393711a4c527221db758fcaf10db87f189c225682d98a755a8dbe',
+      archiveSha256: '42cc58c7fcfd6b5d42c1bda0fa965c37d91b052ad976009aeecaef2ee25d1adb'
     },
     provenance: {
       repository: 'zpyoung/quirky',
-      sha: '2acb6530cc12cffd806db76f03b0289a064bb7eb',
+      sha: '20c852769c3e9f163e22de3911333add60e07524',
       ref: 'refs/heads/avatar-bots-mercury',
       event: 'push',
       workflow:
         'zpyoung/quirky/.github/workflows/mercury-runtime-release.yml@refs/heads/avatar-bots-mercury',
-      runId: '49135900241',
+      runId: '49681966463',
       runAttempt: '1',
-      unsignedArtifactDigest: 'bf443364f522e7f0bb938d0fbac31b4c695cb1f231ab2e4015ff87d07d11fa05'
+      unsignedArtifactDigest: 'cd60439ef535be5cee9358e899fde020c3477f754e72ccf7d72fff7a7fcca0dd'
     }
   }
 }
@@ -175,4 +178,4 @@ export const MERCURY_QUALIFIED_RELEASE: MercuryQualifiedRelease | null =
  *  keeps only the fields Quirky reads, so only this digest holds the provenance and notarization
  *  record to what the signing workflow published. */
 export const MERCURY_QUALIFIED_MANIFEST_SHA256 =
-  '1e39b468dfe393711a4c527221db758fcaf10db87f189c225682d98a755a8dbe'
+  'c5b278fcae8806beff4368ba25a1a9c1be6da4c780a4aa77571bb554ed2c971e'

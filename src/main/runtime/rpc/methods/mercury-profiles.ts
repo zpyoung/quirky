@@ -130,7 +130,7 @@ function listResult(
 }
 
 function isLocalOwner(context: RpcContext): boolean {
-  return context.caller?.kind === 'desktop' && context.clientKind === undefined
+  return context.caller?.kind === 'desktop'
 }
 
 function localAvatar(context: RpcContext) {

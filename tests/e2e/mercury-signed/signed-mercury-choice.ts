@@ -9,6 +9,27 @@ import {
 import type { MercuryRolloutStage } from '../../../src/shared/mercury-migration'
 import { call } from './signed-migration-steps'
 
+/** Review the actual Avatar destination and require fresh charge consent before saving a fixture key. */
+export async function connectSignedAvatar(profile: Locator, key: string): Promise<void> {
+  const controls = profile.getByTestId('mercury-connection-controls')
+  await expect(controls.getByTestId('mercury-connection-provider')).toHaveText('Anthropic')
+  await controls.getByLabel('API key', { exact: true }).fill(key)
+  await controls.getByTestId('mercury-connection-review-btn').click()
+  const review = profile.page().getByTestId('mercury-connection-review-dialog')
+  const confirm = review.getByRole('button', { name: 'Confirm connection' })
+  await expect(confirm).toBeDisabled()
+  await review
+    .getByRole('checkbox', { name: /send prompts to Anthropic and incur API charges/ })
+    .click()
+  await confirm.click()
+  await expect(review).toBeHidden({ timeout: 30_000 })
+  await expect(controls).toContainText('A key is stored in the Keychain for this profile only')
+  await expect(controls).not.toContainText(key)
+  await expect(controls.getByTestId('mercury-profile-readiness')).toContainText('Ready', {
+    timeout: 180_000
+  })
+}
+
 /** The rollout stage this build's own approval names; the signed lane asserts exactly its behavior. */
 export function pinnedStage(): MercuryRolloutStage {
   return mercuryRolloutStage(mercuryRolloutApproval(MERCURY_QUALIFIED_RELEASE))
