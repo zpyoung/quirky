@@ -157,6 +157,7 @@ git push origin HEAD:refs/heads/main
 
 gh workflow run release-cut.yml \
   --repo zpyoung/quirky \
+  --ref main \
   -f kind=patch \
   -f ref=main \
   -f version="${VERSION}"
@@ -181,9 +182,10 @@ gh run list --repo zpyoung/quirky --workflow=release-cut.yml --commit "$RELEASE_
 
 Do not take `--limit 1` without `--commit`, because another dispatch can be newer.
 
-**`dry_run=true` cannot validate any of this.** Its `if:` condition also skips release-cut's
-"Compute next version" step, so a dry run never evaluates the version gate or the tag it would cut.
-There is no way to rehearse a cut; verify by reading the gate, then dispatch for real.
+For a read-only preview, add `-f dry_run=true` to the dispatch. It checks the proposed version
+and reports any recoverable tag. It does not promote existing drafts, create a tag, build, sign
+or publish. A preview is not a release. For live cuts, `--ref main` selects the trusted workflow
+and `-f ref=main` selects the source to release.
 
 ## 7. Watch the build until the release is published
 
@@ -233,8 +235,8 @@ account-side causes. If the rerun fails the same way, treat the cause as a repo 
 
 Re-run release-cut, never the `Release macOS Build` child run. A failed child fails release-cut's
 `build-mac` job, so `--failed` re-runs it, cancels any child still running, and dispatches a fresh
-mac build. `verify-mac-build` accepts only the exact run and attempt `build-mac` dispatched, so a
-re-run of the child itself never counts.
+Mac build. `build-mac` verifies the exact run and attempt it dispatched, so a re-run of the child
+itself never counts.
 
 **Fixing a repo defect.** The fix goes through a PR, never a direct push:
 

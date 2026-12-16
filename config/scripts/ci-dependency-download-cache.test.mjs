@@ -348,12 +348,15 @@ describe('release install targets', () => {
     Object.values(workflow(name).jobs)
       .flatMap((job) => job.steps ?? [])
       .filter((step) => installCommand(step)?.includes('pnpm install '))
-  const installCommands = (name) => installSteps(name).map(installCommand)
+  const terminalReleaseWorkflow = workflow('release-cut')
+    .jobs['terminal-rendering-golden'].uses.split('/')
+    .at(-1)
+    .replace(/\.yml$/, '')
 
   // A transient `read ECONNRESET` fetching this Node version's headers failed a blocking golden
   // gate and the cut.
-  it('retries every release-cut install so one transient download cannot fail a cut', () => {
-    const installs = installSteps('release-cut')
+  it('retries release golden installs so one transient download cannot fail a cut', () => {
+    const installs = installSteps(terminalReleaseWorkflow)
     expect(installs.length).toBeGreaterThan(0)
     for (const step of installs) {
       expect(step.uses).toBe('nick-fields/retry@v4')
@@ -361,10 +364,10 @@ describe('release install targets', () => {
     }
   })
 
-  it.each(['release-cut', 'release-mac-build'])(
+  it.each([terminalReleaseWorkflow, 'release-mac-build'])(
     '%s keeps installs scoped to the runner host',
     (name) => {
-      const installs = installCommands(name)
+      const installs = installSteps(name).map(installCommand)
       expect(installs.length).toBeGreaterThan(0)
       for (const command of installs) {
         expect(command).not.toContain('--os=')

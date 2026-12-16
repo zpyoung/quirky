@@ -129,7 +129,7 @@ describe('macOS build workflow policy', () => {
     )
     expect(publish.with.command.match(/--publish "\$QUIRKY_MAC_PUBLISH"/g)).toHaveLength(1)
     for (const name of [
-      'Abort if the parent release-cut run was cancelled',
+      'Require active release-cut before draft upload',
       'Verify release remains draft after artifact upload'
     ]) {
       expect(job.steps.find((step) => step.name === name).if).toBe(
