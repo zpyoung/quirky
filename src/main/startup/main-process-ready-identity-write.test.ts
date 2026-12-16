@@ -161,6 +161,13 @@ vi.mock('../media/media-preview-protocol', () => ({ installMediaPreviewProtocolH
 vi.mock('../ipc/doc-preview-grant-ipc', () => ({ registerDocPreviewGrantHandlers: vi.fn() }))
 vi.mock('../ipc/local-artifacts', () => ({ registerLocalArtifactsHandlers: vi.fn() }))
 vi.mock('../ipc/app-theme-background', () => ({ registerAppThemeBackgroundHandlers: vi.fn() }))
+vi.mock('../chat-plugin/chat-release-service', () => ({
+  startChatReleaseService: vi.fn(() => ({}))
+}))
+vi.mock('../chat-plugin/chat-release-protocol', () => ({
+  installChatReleaseProtocolHandler: vi.fn()
+}))
+vi.mock('../ipc/chat-release', () => ({ registerChatReleaseHandlers: vi.fn() }))
 
 // browser-session-startup and browser-session-registry are deliberately NOT mocked: they are the
 // one ready-phase path that can write the identity record, and stubbing them is what made the

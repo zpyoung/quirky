@@ -2,13 +2,9 @@ import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-tab-shortcuts'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
-import { loadDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
-import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import { resolveNewChatEngine } from '../../../../shared/chat-provider'
 import {
   chatLaunchRefusalText,
   launchChatInNewTab,
@@ -136,6 +132,13 @@ async function resolveRefusedChatAgent(request: LaunchChatInNewTabArgs): Promise
   if (request.engine !== undefined) {
     return isTuiAgent(request.engine) ? request.engine : null
   }
+  // lazy: the engine resolution chain pulls in the agent catalog, which every importer of this store would otherwise load
+  const [{ loadDetectedAgentsForWorktree }, { listRunnableChatEngines }, { resolveNewChatEngine }] =
+    await Promise.all([
+      import('@/lib/agent-detection-target-inventory'),
+      import('@/lib/runnable-chat-engines'),
+      import('../../../../shared/chat-provider')
+    ])
   const app = useAppStore.getState()
   const detected = await loadDetectedAgentsForWorktree(app, request.worktreeId)
   const { engine } = resolveNewChatEngine({
@@ -143,6 +146,11 @@ async function resolveRefusedChatAgent(request: LaunchChatInNewTabArgs): Promise
     available: listRunnableChatEngines(app, request.worktreeId, detected)
   })
   return engine !== null && isTuiAgent(engine) ? engine : null
+}
+
+async function resolveDefaultAgent(worktreeId: string): Promise<TuiAgent | null> {
+  const { resolveDefaultAgentForWorktreeNewTab } = await import('@/lib/agent-tab-shortcuts')
+  return resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, worktreeId)
 }
 
 /** The existing terminal launch, for the agent and workspace the refused request named. */
@@ -154,9 +162,8 @@ export async function startRefusedChatInTerminal(): Promise<void> {
   }
   publish(null)
   const { request } = current
-  const agent =
-    (await resolveRefusedChatAgent(request)) ??
-    (await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, request.worktreeId))
+  const refusedAgent = await resolveRefusedChatAgent(request)
+  const agent = refusedAgent ?? (await resolveDefaultAgent(request.worktreeId))
   const result = agent
     ? launchAgentInNewTab({
         requestId: newAgentLaunchRequestId(),
