@@ -74,12 +74,50 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `requests`       | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
 | `plugins`        | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
 | `ui.slots`       | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
+| `sidebar`        | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
 | `services`       | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
 the host stops the old process before starting its replacement and attempts restoration
 on failure. Close the server when standard input ends. The supervisor handles escalation.
+
+### Sidebar resources
+
+To let users open a specific resource from the desktop sidebar, add `sidebar: 1` to
+`requires` and request `sidebar:contribute`. Add `"sidebar": {"command": "panel.projects"}`
+to a workspace slot that opens a main panel. The named command must be an internal
+panel command with `access: "projects"`. Quirky calls it with `{}`, not the user's
+current workspace or path. Return `sidebarItems` alongside any other response fields:
+
+```json
+{
+  "sidebarItems": [
+    {
+      "projectKey": "project:example",
+      "resourceId": "review-42",
+      "title": "Review checkout",
+      "description": "Payment flow",
+      "badge": "2 open"
+    }
+  ]
+}
+```
+
+Use a stable `resourceId` unique within the project and slot. Read `slotId`, `projectKey`
+and `resourceId` in `onPanelSlot`, including when the panel is already open. Only return
+items for projects in the caller's grants. A title and ID can each contain up to 256
+characters. Descriptions (512) and badges (32) are optional. Keep each field on one line.
+
+To open the resource from an existing row, include `workspaceKey` (`folder:<id>` or
+`worktree:<id>`) and its `hostId` (defaults to `local`). Worktrees must belong to the
+specified project. For a granted folder, `homePath` can match its exact path instead
+of its key. A project can link an existing folder by its opaque workspace key, for
+example after an import. This does not grant access to the folder's files. Folder-scoped
+items can bind only their own folder. A workspace key takes precedence over a path.
+When multiple items claim one row, that row keeps its normal behavior and the
+resources remain separate. The sidebar refreshes on plugin changes and every
+30 seconds while visible. Older hosts need an update before accepting this contract.
 
 ### Pull request observations
 

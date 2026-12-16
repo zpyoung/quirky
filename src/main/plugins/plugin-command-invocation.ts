@@ -136,6 +136,8 @@ export async function invokePluginCommand(
   }
   assertPluginWorkerCommand(plugin, commandId)
   const panel = scopedPanelCaller(plugin, commandId, args, caller)
+  const sidebar =
+    panel && plugin.manifest.contributes.slots?.some((slot) => slot.sidebar?.command === commandId)
   const scoped: PluginInvocation | undefined =
     panel ?? scopedToolCaller(plugin, commandId, args, caller)
   const { generation, consentFingerprint } = plugin
@@ -175,8 +177,8 @@ export async function invokePluginCommand(
       }
     }
   }
-  // A phone can lose its project grant while the worker is starting.
-  if (panel?.clientKind === 'mobile') {
+  // Project grants can change while the worker starts.
+  if (panel && (sidebar || panel.clientKind === 'mobile')) {
     const current = enabled()
     if (
       !current ||
@@ -187,7 +189,8 @@ export async function invokePluginCommand(
     }
     const live = scopedPanelCaller(current, commandId, args, caller)
     if (
-      live?.clientKind !== 'mobile' ||
+      !live ||
+      live.clientKind !== panel.clientKind ||
       panel.projectKeys.some((key) => !live.projectKeys.includes(key))
     ) {
       throw new Error('scope_denied')
@@ -226,6 +229,16 @@ export async function invokePluginCommand(
     const again = scopedPanelCaller(current, commandId, args, caller)
     if (!again || panel.projectKeys.some((key) => !again.projectKeys.includes(key))) {
       throw new Error('scope_denied')
+    }
+    if (
+      sidebar &&
+      caller?.kind === 'paired-device' &&
+      result &&
+      typeof result === 'object' &&
+      'sidebarItems' in result
+    ) {
+      const { sidebarItems: _sidebarItems, ...panelResult } = result
+      return panelResult
     }
     return result
   }

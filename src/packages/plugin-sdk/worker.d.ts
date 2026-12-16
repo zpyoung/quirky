@@ -39,6 +39,17 @@ export type Session = {
 type Page<T> = { items: T[]; cursor: string | null }
 type Query = { cursor?: string; limit?: number }
 type Operation = { operationId: string; lease: Lease }
+/** Desktop sidebar resources returned by the slot's projects-scoped panel command. */
+export type SidebarItem = {
+  projectKey: string
+  resourceId: string
+  title: string
+  description?: string
+  badge?: string
+  hostId?: string
+  workspaceKey?: `folder:${string}` | `worktree:${string}`
+  homePath?: string
+}
 export type ProjectCatalog = {
   approved: string[]
   projects: { id: string; displayName: string; sourceRepoIds: string[] }[]

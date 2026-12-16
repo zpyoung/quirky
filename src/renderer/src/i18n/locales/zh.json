@@ -5939,6 +5939,10 @@
           "runPipelineActiveNoStage": "{{pipeline}} 流水线正在此处运行",
           "runPipelineHostTooOld": "请更新 {{host}} 上的 Quirky，以便在那里运行流水线"
         },
+        "PluginSidebarSections": {
+          "title": "插件资源",
+          "refresh": "刷新插件资源"
+        },
         "WorktreeList": {
           "hideProject": "隐藏项目",
           "showProject": "显示项目",

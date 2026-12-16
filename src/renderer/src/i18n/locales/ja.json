@@ -5939,6 +5939,10 @@
           "runPipelineActiveNoStage": "{{pipeline}} パイプラインがここで実行中です",
           "runPipelineHostTooOld": "{{host}} でパイプラインを実行するには、そこで Quirky を更新してください"
         },
+        "PluginSidebarSections": {
+          "title": "プラグインのリソース",
+          "refresh": "プラグインのリソースを更新"
+        },
         "WorktreeList": {
           "hideProject": "プロジェクトを非表示",
           "showProject": "プロジェクトを表示",

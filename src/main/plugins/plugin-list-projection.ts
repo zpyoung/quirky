@@ -156,6 +156,19 @@ function projectServices(
   }))
 }
 
+function projectSlots(slots: PluginSlot[] | undefined, includeSidebar: boolean) {
+  if (includeSidebar || !slots?.some((slot) => slot.sidebar)) {
+    return slots
+  }
+  return slots.map((slot) => {
+    if (!slot.sidebar) {
+      return slot
+    }
+    const { sidebar: _sidebar, ...ordinarySlot } = slot
+    return ordinarySlot
+  })
+}
+
 export async function buildPluginList(
   service: PluginService,
   lock: PluginLockfile,
@@ -262,7 +275,13 @@ export async function buildPluginList(
         previousRevision: plugin.previousRevision,
         paused: plugin.paused,
         ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
-        slots: plugin.manifest.contributes.slots,
+        slots: projectSlots(
+          plugin.manifest.contributes.slots,
+          localSettings &&
+            activation === 'approved' &&
+            status !== 'errored' &&
+            !!plugin.projectScopes?.length
+        ),
         projectId: plugin.projectId,
         ...(localSettings && plugin.projectScopes ? { projectScopes: plugin.projectScopes } : {}),
         tracking: plugin.tracking,

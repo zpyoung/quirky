@@ -1,4 +1,5 @@
 import type { RefinementCtx } from 'zod'
+import type { PluginSlot } from './plugin-manifest'
 import { isPluginCommandAliasActionId } from './plugin-command-actions'
 import { getKeybindingConflictIdentity } from '../keybindings'
 
@@ -184,10 +185,10 @@ export function validateApi2HostContracts(
   manifest: {
     requires?: Record<string, number>
     contributes: {
-      commands: { id: string }[]
+      commands: { id: string; internal?: boolean; action?: string; openPanel?: string }[]
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
-      slots?: { command: string }[]
+      slots?: PluginSlot[]
     }
   },
   has: (kind: string) => boolean,
@@ -212,8 +213,28 @@ export function validateApi2HostContracts(
       reject(`${contract} requires ${contract}@1, projects@1, invocation@1 and grants`)
     }
   }
+  const { commands, panelCommands, slots } = manifest.contributes
+  const sidebar = slots?.some((slot) => slot.sidebar) ?? false
+  if (sidebar !== has('sidebar:contribute') || sidebar !== (manifest.requires?.sidebar === 1)) {
+    reject('Sidebar slots require sidebar@1 and the sidebar:contribute capability')
+  }
+  for (const slot of slots ?? []) {
+    if (!slot.sidebar) {
+      continue
+    }
+    const { command } = slot.sidebar
+    if (
+      slot.location !== 'workspace' ||
+      slot.when === 'always' ||
+      !slot.panel ||
+      !panelCommands?.some((c) => c.id === command && c.access === 'projects') ||
+      !commands.some((c) => c.id === command && c.internal && !c.action && !c.openPanel)
+    ) {
+      reject(`Sidebar slot ${slot.id} requires a workspace panel and an internal projects command`)
+    }
+  }
   const allowed = new Set<string>()
-  for (const { id, access } of manifest.contributes.panelCommands ?? []) {
+  for (const { id, access } of panelCommands ?? []) {
     if (
       (access === 'project' || access === 'projects') &&
       (manifest.requires?.['panels.project'] !== 1 ||

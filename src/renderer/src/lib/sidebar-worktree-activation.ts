@@ -3,6 +3,7 @@ import {
   activateAndRevealWorktree
 } from '@/lib/worktree-activation'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
+import { openWorkspacePluginPanel } from './plugin-sidebar'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../shared/execution-host'
@@ -13,18 +14,24 @@ export async function activateWorktreeFromSidebar(
 ): Promise<void> {
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
-    activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
+    const activated = activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
       navigationIntent: 'user-open',
       ...(executionHostId ? { executionHostId } : {})
     })
+    if (activated) {
+      openWorkspacePluginPanel(worktreeId)
+    }
     return
   }
   // Keep navigation independent from an optional runtime wake IPC.
-  activateAndRevealWorktree(worktreeId, {
+  const activated = activateAndRevealWorktree(worktreeId, {
     navigationIntent: 'user-open',
     revealInSidebar: false,
     ...(executionHostId ? { executionHostId } : {})
   })
+  if (activated) {
+    openWorkspacePluginPanel(worktreeId)
+  }
 
   await resumeEphemeralVmWorkspace(worktreeId)
 }

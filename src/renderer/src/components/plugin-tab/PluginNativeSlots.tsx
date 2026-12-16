@@ -1,5 +1,4 @@
 import { getProjectIdentityKey } from '../../../../shared/project-host-setup-projection'
-import { Clock, History, Layers, ListChecks, Check, Play, Settings, Shield } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { PluginSlot } from '../../../../shared/plugins/plugin-manifest'
@@ -17,17 +16,8 @@ import { DropdownMenuItem } from '../ui/dropdown-menu'
 import { projectSettingEntry } from '@/lib/plugin-project-settings'
 import { SearchableSetting } from '../settings/SearchableSetting'
 import { Badge } from '../ui/badge'
+import { pluginSlotIcons } from './plugin-slot-icons'
 
-const icons = {
-  history: History,
-  list: ListChecks,
-  check: Check,
-  settings: Settings,
-  clock: Clock,
-  play: Play,
-  layers: Layers,
-  shield: Shield
-}
 function project(workspace: string) {
   if (workspace.startsWith('folder:')) {
     return workspace
@@ -67,7 +57,7 @@ function items(plugins: PluginHostListEntry[], location: PluginSlot['location'],
         .filter(
           (slot) =>
             slot.location === location &&
-            Object.hasOwn(icons, slot.icon) &&
+            Object.hasOwn(pluginSlotIcons, slot.icon) &&
             (slot.when === 'always' ||
               (slot.when === 'workspace' && workspace) ||
               workspace?.startsWith(`${slot.when}:`))
@@ -104,7 +94,7 @@ function NativeSlots({
   return matches.map(({ plugin, slot, key }) => {
     const title =
       Object.entries(slot.translations ?? {}).find(([lang]) => lang === language)?.[1] ?? slot.title
-    const Icon = icons[slot.icon]
+    const Icon = pluginSlotIcons[slot.icon]
     const run = async () => {
       try {
         const result = await window.api.plugins.invokeCommand({
