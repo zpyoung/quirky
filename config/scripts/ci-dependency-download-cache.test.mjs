@@ -272,13 +272,15 @@ describe('CI dependency download caches', () => {
   it('warms native and Electron caches used by the real PR consumers', () => {
     const warm = workflow('ci-cache-warmup').jobs.warm
     const pr = workflow('pr')
-    const units = workflow('unit-tests').jobs.test
+    const unitWorkflow = workflow('unit-tests')
+    const units = unitWorkflow.jobs.test
     const installer = './.github/actions/install-node-dependencies'
     const warmInstall = warm.steps.find((step) => step.uses === installer)
     const unitInstall = units.steps.find((step) => step.uses === installer)
     expect(warm['runs-on']).toBe('${{ matrix.runner }}')
     expect(pr.jobs.preflight['runs-on']).toBe('ubuntu-24.04-arm')
-    expect(pr.jobs.test.with.runner).toBe('ubuntu-latest')
+    const runner = pr.jobs.test.with.runner ?? unitWorkflow.on.workflow_call.inputs.runner.default
+    expect(runner).toBe('ubuntu-latest')
     expect(units['runs-on']).toBe('${{ inputs.runner }}')
     expect(JSON.parse(pr.jobs.test.with.node_versions)).toEqual(['24'])
     expect(warmInstall.if).toBeUndefined()
