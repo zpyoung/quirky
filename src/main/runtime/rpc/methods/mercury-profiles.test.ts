@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { QuirkyRuntimeService } from '../../quirky-runtime'
 import { RpcDispatcher } from '../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../dispatcher-stream-options'
+import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
 import { MERCURY_PROFILE_METHODS } from './mercury-profiles'
 
 const destination = { provider: 'custom', endpoint: 'http://127.0.0.1:11434/v1' }
