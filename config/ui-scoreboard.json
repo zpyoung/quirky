@@ -3,10 +3,25 @@
   "entries": [
     {
       "id": "local-modules-settings",
-      "sourceSha": "554c34d46ff41e9b4bc2dd8c0c3ca2b31322cdce",
-      "runId": 50128389247,
-      "specs": ["tests/e2e/local-modules-settings.spec.ts"],
+      "sourceSha": "a64f22b9e01a2024a40581604de6ef90ef467495",
+      "runId": 50151200410,
+      "specs": [
+        "tests/e2e/local-modules-settings.spec.ts",
+        "tests/e2e/local-modules-web-isolation.spec.ts"
+      ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "packaged-local-modules-qualification",
+      "sourceSha": "a64f22b9e01a2024a40581604de6ef90ef467495",
+      "runId": 50151199705,
+      "specs": [
+        "tests/e2e/packaged-module-overrides.spec.ts",
+        "tests/e2e/packaged-local-modules-integration.spec.ts",
+        "tests/e2e/packaged-local-modules-mobile.spec.ts",
+        "tests/e2e/packaged-local-modules-recovery.spec.ts"
+      ],
+      "artifacts": ["packaged-module-experiment"]
     },
     {
       "id": "packaged-module-overrides",
