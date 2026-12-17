@@ -383,28 +383,28 @@ async function markers(
 }
 
 async function observeAfterFrame(page: Page, root: Root, marker: string): Promise<number> {
+  const expected = `${root === 'A' ? 'Projects' : ROW} ${marker}`
   const handle = await page.waitForFunction(
-    async ({ selector, prefix, root, marker }) => {
-      const menu = document.querySelector(selector)
-      const expected = `${prefix} ${marker}`
-      const selectorForText = root === 'A' ? 'span' : 'button[role="switch"]'
-      const match = [...(menu?.querySelectorAll(selectorForText) ?? [])].some(
+    ({ selector, expected }) =>
+      [...document.querySelectorAll(selector)].find(
         (node) => node.textContent?.trim() === expected && node.getClientRects().length > 0
-      )
-      if (!match) {
-        return false
-      }
+      ),
+    { selector: `${MENU_SELECTOR} ${root === 'A' ? 'span' : 'button[role="switch"]'}`, expected },
+    { timeout: TIMEOUT }
+  )
+  try {
+    const visibleText = await handle.evaluate(async (node) => {
       const frame = Promise.withResolvers<void>()
       requestAnimationFrame(() => requestAnimationFrame(() => frame.resolve()))
       await frame.promise
-      return true
-    },
-    { selector: MENU_SELECTOR, prefix: root === 'A' ? 'Projects' : ROW, root, marker },
-    { timeout: TIMEOUT }
-  )
-  const observedAt = performance.now()
-  await handle.dispose()
-  return observedAt
+      return node?.isConnected && node.getClientRects().length ? node.textContent?.trim() : null
+    })
+    const observedAt = performance.now()
+    expect(visibleText).toBe(expected)
+    return observedAt
+  } finally {
+    await handle.dispose()
+  }
 }
 
 async function runtimeStats(page: Page) {
@@ -690,6 +690,9 @@ if (reportDirectory !== undefined) {
         if (!timing) {
           throw new Error(`Driver omitted monotonic timing for ${marker}`)
         }
+        expect(observedAt, `${marker} appeared before submission`).toBeGreaterThanOrEqual(
+          timing.submittedAt
+        )
         const sample = {
           root,
           marker,
