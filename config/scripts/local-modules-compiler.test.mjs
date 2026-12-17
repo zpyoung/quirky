@@ -4,6 +4,7 @@ import {
   LOCAL_MODULE_ABI,
   LOCAL_MODULE_FONT_WORKER_ID as fontWorker
 } from '../../src/shared/local-modules/artifacts'
+import { LOCAL_MODULE_GIT_STATUS_PARSE_WORKER_ID as gitStatusWorker } from '../../src/shared/local-modules/services'
 import { createLocalModuleCompiler } from '../module-lab/compiler.mjs'
 
 const dir = 'src/renderer/src/local-modules-fixture/'
@@ -184,6 +185,25 @@ describe('local module compiler', () => {
       await compile({ [fontWorker]: `${source}\nawait Promise.resolve()` }, 5),
       /top-level await/
     )
+  })
+
+  it('compiles every routed service worker and refuses unlisted worker sources', async () => {
+    const compile = createCompiler()
+    const source = `export function run(text: string) { return text.split('\\n') }`
+    const worker = compiledModules(await compile({ [gitStatusWorker]: source })).get(
+      gitStatusWorker
+    )
+    expect(worker).toMatchObject({
+      kind: 'worker',
+      digest: hash(source),
+      imports: [],
+      exports: ['run']
+    })
+    expectFailure(
+      await compile({ 'src/main/local-modules/services/unlisted.worker.ts': source }, 2),
+      /Host update required/
+    )
+    expectFailure(await compile({ [gitStatusWorker]: `import './x'\n${source}` }, 3), /standalone/)
   })
 
   it('hashes binary and UTF-8 asset bytes and includes encoded CSS edges in the revision', async () => {

@@ -7,10 +7,10 @@ import { ModuleExportResolver } from '../../src/main/local-modules/module-resolu
 import {
   isSafeLocalModuleId,
   LOCAL_MODULE_ABI,
-  LOCAL_MODULE_FONT_WORKER_ID,
   LOCAL_MODULE_ORIGIN,
   LocalModuleGraphSchema
 } from '../../src/shared/local-modules/artifacts.ts'
+import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services.ts'
 import { createInstalledStylePlugin } from './styles.mjs'
 import {
   compile,
@@ -568,7 +568,7 @@ globalThis.__quirkyLocalModules.loaded(${quoted});`
 
 const companion = createLocalModulePlugins(projectRoot, {
   entryPreamble: rendererEntryPreamble,
-  backendWorkers: [LOCAL_MODULE_FONT_WORKER_ID]
+  backendWorkers: [...LOCAL_MODULE_SERVICE_MODULE_IDS]
 })
 const { index, popout, space } = renderer.build.rollupOptions.input
 const stockPlugins = renderer.plugins
