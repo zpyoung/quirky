@@ -37,7 +37,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Quote',
     aliases: ['blockquote'],
-    icon: icon(Quote),
+    get icon() {
+      return icon(Quote)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -59,7 +61,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Numbered List',
     aliases: ['ordered', 'ol'],
-    icon: icon(ListOrdered),
+    get icon() {
+      return icon(ListOrdered)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -81,7 +85,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Bullet List',
     aliases: ['bullet', 'ul'],
-    icon: icon(List),
+    get icon() {
+      return icon(List)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -103,7 +109,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Check List',
     aliases: ['todo', 'task', 'checkbox'],
-    icon: icon(List),
+    get icon() {
+      return icon(List)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -125,7 +133,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Paragraph',
     aliases: ['plain'],
-    icon: icon(List),
+    get icon() {
+      return icon(List)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -147,7 +157,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Toggle Text',
     aliases: ['details', 'collapse', 'toggle-text'],
-    icon: icon(ChevronRight),
+    get icon() {
+      return icon(ChevronRight)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -169,7 +181,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Code Block',
     aliases: ['snippet'],
-    icon: icon(List),
+    get icon() {
+      return icon(List)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -188,7 +202,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Divider',
     aliases: ['rule', 'hr'],
-    icon: icon(List),
+    get icon() {
+      return icon(List)
+    },
     group: 'Basic blocks',
     get description() {
       return translate(
@@ -207,7 +223,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Table',
     aliases: ['grid', 'columns', 'rows'],
-    icon: icon(Table2),
+    get icon() {
+      return icon(Table2)
+    },
     group: 'Advanced',
     get description() {
       return translate(
@@ -229,7 +247,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Mermaid Diagram',
     aliases: ['diagram', 'flowchart', 'chart', 'graph'],
-    icon: icon(Workflow),
+    get icon() {
+      return icon(Workflow)
+    },
     group: 'Advanced',
     get description() {
       return translate(
@@ -251,7 +271,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Inline Math',
     aliases: ['latex', 'equation', 'formula'],
-    icon: icon(Sigma),
+    get icon() {
+      return icon(Sigma)
+    },
     group: 'Advanced',
     get description() {
       return translate(
@@ -273,7 +295,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Math Block',
     aliases: ['display math', 'latex block', 'equation block'],
-    icon: icon(Sigma),
+    get icon() {
+      return icon(Sigma)
+    },
     group: 'Advanced',
     get description() {
       return translate(
@@ -292,7 +316,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Image',
     aliases: ['img'],
-    icon: icon(ImageIcon),
+    get icon() {
+      return icon(ImageIcon)
+    },
     group: 'Media',
     get description() {
       return translate(
@@ -313,7 +339,9 @@ export const slashCommands: SlashCommand[] = [
     },
     englishLabel: 'Emoji',
     aliases: ['smile', 'reaction', 'icon'],
-    icon: textIcon('🙂'),
+    get icon() {
+      return textIcon('🙂')
+    },
     group: 'Others',
     get description() {
       return translate(

@@ -41,8 +41,6 @@ import { STAGED_FILE_SAVE_LIMITS } from '../../../../shared/staged-file-save'
 import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
 import { reopenAsRecoveredPdf } from './stranded-editor-draft-recovery'
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
-
 const MIN_SCALE = 0.25
 const MAX_SCALE = 5
 const SCALE_STEP = 1.25
@@ -178,6 +176,7 @@ function PdfDocumentViewer({
       ? (readPdfScalePreference(preferenceKey) ?? 'page-width')
       : 'page-width'
     const preparedForms = new WeakMap<pdfjsLib.PDFDocumentProxy, PdfFormBaseline>()
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
     const loader = createPdfDocumentLoader({
       onError: setPdfError,
       ...(editFileId

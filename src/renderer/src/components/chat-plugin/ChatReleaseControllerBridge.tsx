@@ -10,7 +10,7 @@ import {
 const LOCAL_CHAT_EVENT = 'quirky:local-chat'
 const TRIAL_BLOCKER = 'Wait for the signed Chat release trial to finish before overriding Chat.'
 
-let localPresentation: ChatReleasePresentation | undefined
+const localPresentation = new Map<'current', ChatReleasePresentation>()
 
 function localChatCommitted(): boolean {
   if (!('__quirkyLocalModules' in globalThis)) {
@@ -55,7 +55,7 @@ export function installLocalChatGate(changed: () => void): {
     }
   }
 
-  localPresentation = {
+  localPresentation.set('current', {
     isOverridden: isLocalChatViewOverridden,
     subscribe: subscribeLocalChatViewOverride,
     trialStarting: (starting) => {
@@ -63,7 +63,7 @@ export function installLocalChatGate(changed: () => void): {
       trialStarting = starting
       trialChanged(wasBlocked, true)
     }
-  }
+  })
   const offStatus = api?.onChanged((status) => {
     statusEpoch += 1
     const wasBlocked = blocksTakeover()
@@ -96,13 +96,13 @@ export function installLocalChatGate(changed: () => void): {
       window.removeEventListener(LOCAL_CHAT_EVENT, applyCommittedView)
       offStatus?.()
       // Scope disposal is page teardown, not a detach. Do not start a signed trial in a closing window.
-      localPresentation = undefined
+      localPresentation.delete('current')
     }
   }
 }
 
 /** Renders nothing; runs the Chat release sequence for the lifetime of the app window. */
 export function ChatReleaseControllerBridge(): null {
-  useEffect(() => startChatReleaseController(localPresentation), [])
+  useEffect(() => startChatReleaseController(localPresentation.get('current')), [])
   return null
 }
