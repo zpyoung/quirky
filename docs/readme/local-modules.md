@@ -354,9 +354,8 @@ anything but you:
 - If the host can't supply a capability your web code declares, only that session is refused, and
   the message names what is missing.
 
-The route is implemented in `src/main/local-modules/dev-web/`. The desktop coordinator currently
-registers the plain isolated build executor for this route, so a web plan builds and launches the
-isolated desktop app until the web route is registered.
+The route is implemented in `src/main/local-modules/dev-web/`. It builds the isolated source
+with the web bundle and serves it without launching the desktop app.
 
 ## Try a mobile change on a development client
 
