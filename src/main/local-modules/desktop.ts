@@ -60,7 +60,12 @@ export function startLocalModules(profileDirectory: string): void {
   if (quitTeardownStartGate.hasStarted()) {
     return
   }
-  const instance = `desktop-${process.pid}`
+  const localBuildInstance = process.env.QUIRKY_LOCAL_BUILD_INSTANCE
+  // an isolated build is named before launch so its local CLI can target it explicitly
+  const instance =
+    localBuildInstance && /^localbuild-[a-f0-9]{12}$/u.test(localBuildInstance)
+      ? localBuildInstance
+      : `desktop-${process.pid}`
   const fileUrl = (fileName: string): string => pathToFileURL(desktopEntryPath(fileName)).href
   const stockIndex = fileUrl('index.html')
   const companion = {

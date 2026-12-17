@@ -408,7 +408,10 @@ function handler(action: DevAction): CommandHandler {
       )
     }
     const instance = getPresentStringFlag(ctx.flags, 'instance')
-    if (instance !== undefined && !/^desktop-[1-9]\d*$/u.test(instance)) {
+    if (
+      instance !== undefined &&
+      !/^(?:desktop-[1-9]\d*|localbuild-[a-f0-9]{12})$/u.test(instance)
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
         '--instance requires a local desktop ID, such as desktop-1234.'
