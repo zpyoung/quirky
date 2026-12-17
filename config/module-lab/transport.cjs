@@ -1,11 +1,18 @@
 {
-  const { ipcMain } = require('electron')
+  const { app, ipcMain } = require('electron')
   const fs = require('node:fs')
   const crypto = require('node:crypto')
   const { join } = require('node:path')
   const { pathToFileURL } = require('node:url')
   const root = fs.realpathSync(process.env.QUIRKY_LAB_DIR)
-  const url = pathToFileURL(join(__dirname, '../renderer/lab.html')).href
+  const entry = join(__dirname, '../renderer/index.html')
+  const lab = join(__dirname, '../renderer/lab.html')
+  const url = pathToFileURL(lab).href
+  // Window creation precedes loadMainWindow, regardless of how Rolldown split the main bundle.
+  app.on('browser-window-created', (_, window) => {
+    const load = window.loadFile.bind(window)
+    window.loadFile = (file, options) => load(file === entry ? lab : file, options)
+  })
   const pending = new Map()
   let watcher
   let owner

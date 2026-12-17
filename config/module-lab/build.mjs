@@ -35,15 +35,11 @@ rmSync('out/module-lab', { recursive: true })
 const main = readFileSync('out/main/index.js', 'utf8')
 const enabled =
   'process.env.GITHUB_ACTIONS === "true" && process.env.QUIRKY_E2E_HEADLESS === "1" && process.env.QUIRKY_LAB_DIR'
-const candidate = main.replace(
-  /(['"])\.\.\/renderer\/index\.html\1/g,
-  `(${enabled} ? '../renderer/lab.html' : '../renderer/index.html')`
-)
-if (candidate === main) {
-  throw new Error('No packaged renderer entry in main')
-}
 writeFileSync('out/main/lab-transport.cjs', component('transport.cjs'))
-writeFileSync('out/main/index.js', `if (${enabled}) require('./lab-transport.cjs');\n${candidate}`)
+writeFileSync(
+  'out/main/index.js',
+  `'use strict';if (${enabled}) require('./lab-transport.cjs');\n${main}`
+)
 const preload = 'out/preload/index.js'
 writeFileSync(
   preload,
