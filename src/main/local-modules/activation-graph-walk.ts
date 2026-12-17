@@ -107,6 +107,10 @@ export function moduleTarget(id: string, kind?: LocalModuleEntry['kind']): Local
   if (kind === 'worker' || /\.worker\.[cm]?[jt]sx?$/.test(path)) {
     return 'worker'
   }
+  // dependency manifests change the host's packages, which only an isolated build may install
+  if (path === 'package.json' || path === 'pnpm-lock.yaml') {
+    return 'main'
+  }
   if (path.startsWith('src/preload/')) {
     return 'preload'
   }
