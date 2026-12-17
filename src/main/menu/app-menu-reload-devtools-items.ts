@@ -1,5 +1,6 @@
 import { BrowserWindow, webContents } from 'electron'
 import { translateMain } from '../i18n/main-i18n'
+import { canResetLocalModulesFromMenu, resetLocalModulesFromMenu } from '../local-modules/mode'
 
 /** View > Reload, Force Reload and Toggle Developer Tools, which act on what has focus. */
 export function createAppMenuReloadAndDevToolsItems(options: {
@@ -27,7 +28,7 @@ export function createAppMenuReloadAndDevToolsItems(options: {
     webContents.reload()
   }
 
-  return [
+  const items: Electron.MenuItemConstructorOptions[] = [
     {
       label: translateMain('menu.reload', 'Reload'),
       click: () => reloadFocusedWindow(false)
@@ -53,4 +54,12 @@ export function createAppMenuReloadAndDevToolsItems(options: {
       }
     }
   ]
+  if (canResetLocalModulesFromMenu()) {
+    items.push({
+      id: 'reset-local-modules',
+      label: translateMain('menu.resetLocalModules', 'Reset Local Modules…'),
+      click: resetLocalModulesFromMenu
+    })
+  }
+  return items
 }

@@ -1,0 +1,239 @@
+// @vitest-environment happy-dom
+import { randomUUID } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultUIState } from '../../../shared/constants'
+import type {
+  LocalModuleTransitionApi,
+  LocalModuleTransitionRequest,
+  LocalModuleTransitionResponse
+} from '../../../shared/local-modules/transition'
+import { folderWorkspaceKey } from '../../../shared/workspace-scope'
+import type { ShutdownCheckpointStageArgs } from '../app-shell/shutdown-checkpoint-persist'
+import { releaseBrowserPageMount } from '../components/browser-pane/host-guest/browser-page-mount-admission'
+import { registerWindowCloseGuard } from '../components/window-close-request-coordinator'
+import { useAppStore } from '../store'
+import { installLocalModuleTransition } from './local-modules-transition'
+import {
+  loadSessionCommitDrafts,
+  saveSessionCommitDrafts
+} from './source-control-commit-draft-session'
+
+const workspace = folderWorkspaceKey('transition-folder')
+const filePath = '/Users/test/checkout/README.md'
+const initialStore = useAppStore.getInitialState()
+let cleanup: (() => void) | undefined
+
+function openEditor(): string {
+  useAppStore.setState({ activeWorkspaceKey: workspace, activeWorktreeId: workspace })
+  return useAppStore.getState().openFile({
+    filePath,
+    relativePath: 'README.md',
+    worktreeId: workspace,
+    language: 'markdown',
+    mode: 'edit'
+  })
+}
+
+function connectWindow(
+  entry: 'index' | 'popout' | 'space' = 'index',
+  awaitBeforeUnloadCheckpoint = async (): Promise<void> => {}
+) {
+  let listen: ((request: LocalModuleTransitionRequest) => void) | undefined
+  const waiting = new Map<string, (response: LocalModuleTransitionResponse) => void>()
+  const staged: ShutdownCheckpointStageArgs[] = []
+  const replies: LocalModuleTransitionResponse[] = []
+  const transition: LocalModuleTransitionApi = {
+    onRequest(listener) {
+      listen = listener
+      return () => {
+        listen = undefined
+      }
+    },
+    respond(response) {
+      replies.push(response)
+      waiting.get(response.id)?.(response)
+      waiting.delete(response.id)
+    }
+  }
+  vi.stubGlobal('api', {
+    localModules: { transition },
+    app: {
+      stageBeforeUnloadSync: (args: ShutdownCheckpointStageArgs) => {
+        staged.push(structuredClone(args))
+      },
+      awaitBeforeUnloadCheckpoint
+    }
+  })
+  cleanup = installLocalModuleTransition(entry)
+  return {
+    staged,
+    replies,
+    request(phase: 'inspect' | 'checkpoint'): Promise<LocalModuleTransitionResponse> {
+      if (!listen) {
+        throw new Error('Transition provider did not register')
+      }
+      const id = randomUUID()
+      const { promise, resolve } = Promise.withResolvers<LocalModuleTransitionResponse>()
+      waiting.set(id, resolve)
+      listen({ id, phase })
+      return promise
+    },
+    release(id: string): void {
+      listen?.({ id, phase: 'release' })
+    }
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  useAppStore.getState().hydratePersistedUI(getDefaultUIState())
+  useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+})
+
+afterEach(() => {
+  cleanup?.()
+  cleanup = undefined
+  saveSessionCommitDrafts({})
+  useAppStore.setState(initialStore, true)
+  vi.clearAllTimers()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('local renderer transition', () => {
+  it('refuses a background dirty editor, including a draft that deletes the whole file', async () => {
+    const window = connectWindow()
+    const fileId = openEditor()
+    useAppStore.getState().setEditorDraft(fileId, '')
+    useAppStore.getState().markFileDirty(fileId, true)
+    useAppStore.setState({ activeWorkspaceKey: null, activeWorktreeId: null })
+
+    const reply = await window.request('checkpoint')
+
+    expect(reply.blockers.join(' ')).toMatch(/unsaved editor changes/i)
+    expect(window.staged).toHaveLength(0)
+    expect(useAppStore.getState().editorDrafts[fileId]).toBe('')
+  })
+
+  it('rechecks unsaved work created while native confirmation is open without invoking discard', async () => {
+    const window = connectWindow()
+    let settingsDirty = false
+    const discard = vi.fn(() => true)
+    const unregister = registerWindowCloseGuard(discard, () => !settingsDirty)
+    try {
+      expect((await window.request('inspect')).blockers).toEqual([])
+      settingsDirty = true
+      saveSessionCommitDrafts({ [workspace]: 'Work in progress' })
+
+      const reply = await window.request('checkpoint')
+
+      expect(reply.blockers.join(' ')).toMatch(/unsaved settings/i)
+      expect(reply.blockers.join(' ')).toMatch(/unsaved commit messages/i)
+      expect(discard).not.toHaveBeenCalled()
+      expect(loadSessionCommitDrafts()[workspace]).toBe('Work in progress')
+      expect(window.staged).toHaveLength(0)
+    } finally {
+      unregister()
+    }
+  })
+
+  it('reports split PTYs, active agents and browser contents even outside the selected view', async () => {
+    const window = connectWindow()
+    useAppStore.setState({ ptyIdsByTabId: { 'background-split': ['pty-1'] } })
+    const store = useAppStore.getState()
+    store.setAgentStatus(`background-split:${randomUUID()}`, {
+      state: 'working',
+      prompt: 'Review the changes'
+    })
+    const browser = store.createBrowserTab(workspace, 'about:blank', { activate: false })
+    try {
+      const reply = await window.request('inspect')
+
+      expect(reply.blockers.join(' ')).toMatch(/live terminals/i)
+      expect(reply.blockers.join(' ')).toMatch(/active agent sessions/i)
+      expect(reply.blockers.join(' ')).toMatch(/browser tabs/i)
+      expect(useAppStore.getState().browserTabsByWorktree[workspace]?.[0]?.id).toBe(browser.id)
+    } finally {
+      for (const pageId of browser.pageIds ?? []) {
+        releaseBrowserPageMount(pageId)
+      }
+    }
+  })
+
+  it('does not proceed when the profile checkpoint cannot reach disk', async () => {
+    const harness = connectWindow('index', async () => {
+      throw new Error('Profile write failed')
+    })
+
+    const reply = await harness.request('checkpoint')
+
+    expect(reply.blockers.join(' ')).toMatch(/profile write failed/i)
+    expect(window.dispatchEvent(new Event('keydown', { cancelable: true }))).toBe(true)
+  })
+
+  it('restores a clean editor and pending UI preferences from the durable checkpoint', async () => {
+    const flush = Promise.withResolvers<void>()
+    const harness = connectWindow('index', () => flush.promise)
+    openEditor()
+    useAppStore.setState({ sidebarOpen: !getDefaultUIState().sidebarOpen })
+    const pending = harness.request('checkpoint')
+    expect(harness.replies).toHaveLength(0)
+    expect(window.dispatchEvent(new Event('keydown', { cancelable: true }))).toBe(false)
+
+    flush.resolve()
+    const reply = await pending
+    expect(reply.blockers).toEqual([])
+    harness.release(reply.id)
+    expect(window.dispatchEvent(new Event('keydown', { cancelable: true }))).toBe(true)
+
+    const staged = harness.staged[0]
+    const session = staged?.sessions[0]?.state
+    if (!session) {
+      throw new Error('Missing workspace checkpoint')
+    }
+    useAppStore.setState(initialStore, true)
+    const restored = useAppStore.getState()
+    const options = { additionalValidWorkspaceKeys: [workspace] }
+    restored.hydratePersistedUI({ ...getDefaultUIState(), ...staged.ui })
+    restored.hydrateWorkspaceSession(session, options)
+    restored.hydrateTabsSession(session, options)
+    restored.hydrateEditorSession(session, options)
+
+    const hydrated = useAppStore.getState()
+    expect(hydrated.activeWorkspaceKey).toBe(workspace)
+    expect(hydrated.openFiles.find((file) => file.id === hydrated.activeFileId)).toMatchObject({
+      filePath,
+      worktreeId: workspace,
+      isDirty: false
+    })
+    expect(hydrated.sidebarOpen).toBe(!getDefaultUIState().sidebarOpen)
+  })
+
+  it('vetoes navigation if live work arrives after the checkpoint acknowledgement', async () => {
+    const harness = connectWindow()
+    const reply = await harness.request('checkpoint')
+    expect(reply.blockers).toEqual([])
+    useAppStore.setState({ ptyIdsByTabId: { 'late-terminal': ['live-pty'] } })
+
+    const unloaded = window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+
+    expect(unloaded).toBe(false)
+    harness.release(reply.id)
+  })
+
+  it('lets Space participate without writing its mirrored workspace into the profile', async () => {
+    const harness = connectWindow('space')
+    useAppStore.setState({
+      ptyIdsByTabId: { mirrored: ['index-pty'] },
+      workspaceSpaceScanning: true
+    })
+    expect((await harness.request('inspect')).blockers.join(' ')).toMatch(/Space scan/i)
+    useAppStore.setState({ workspaceSpaceScanning: false })
+
+    const reply = await harness.request('checkpoint')
+
+    expect(reply.blockers).toEqual([])
+    expect(harness.staged).toHaveLength(0)
+    harness.release(reply.id)
+  })
+})

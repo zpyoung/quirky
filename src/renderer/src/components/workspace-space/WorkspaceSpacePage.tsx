@@ -1,12 +1,13 @@
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../ui/button'
 import { WorkspaceSpaceManagerPanel } from '../status-bar/WorkspaceSpaceManagerPanel'
+import { isWorkspaceSpaceWindow } from '../status-bar/workspace-space-open-change'
 import { useAppStore } from '../../store'
 import { translate } from '@/i18n/i18n'
 
 export default function WorkspaceSpacePage(): React.JSX.Element {
   const closeSpacePage = useAppStore((state) => state.closeSpacePage)
-  const isSeparateWindow = window.location.pathname.endsWith('/space.html')
+  const isSeparateWindow = isWorkspaceSpaceWindow()
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background p-3">

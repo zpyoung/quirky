@@ -1,4 +1,5 @@
 import { DeveloperPermissionsPane } from './DeveloperPermissionsPane'
+import { getDeveloperSectionLabels } from './developer-permissions-search'
 import { RuntimeEnvironmentsPane } from './RuntimeEnvironmentsPane'
 import { RuntimeServersHeaderActions } from './runtime-servers-header-actions'
 import { RuntimeServersPageProvider } from './runtime-servers-page-context'
@@ -74,19 +75,15 @@ export function renderDeveloperPermissionsSettingsSection(
   context: SettingsRenderContext
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  return model.showDesktopOnlySettings && model.isMac ? (
+  return model.showDesktopOnlySettings && (model.isMac || globalThis.window?.api?.localModules) ? (
     <SettingsSection
       id="developer-permissions"
-      title={translate('auto.components.settings.Settings.65660d4548', 'macOS Permissions')}
-      description={translate(
-        'auto.components.settings.Settings.9b83cc62c2',
-        'macOS privacy access for terminal-launched developer tools.'
-      )}
+      {...getDeveloperSectionLabels()}
       searchEntries={navigation.getSectionSearchEntries('developer-permissions')}
     >
       {view.isSectionMounted('developer-permissions') ? (
         <SettingsGroup bodyClassName="py-4">
-          <DeveloperPermissionsPane />
+          <DeveloperPermissionsPane showMacPermissions={model.isMac} />
         </SettingsGroup>
       ) : null}
     </SettingsSection>

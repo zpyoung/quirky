@@ -7,12 +7,14 @@ import {
   parseNormalizedTerminalQuickCommands,
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal-quick-commands'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { createLocalModuleLifecycle } from '../../../../shared/local-modules/lifecycle'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import { getRuntimeEnvironmentConnectionGeneration } from './runtime-status'
+import { localModuleLifecycle } from './terminal-quick-command-actions'
 
 export type RuntimeTerminalQuickCommands = {
   commands: TerminalQuickCommand[]
@@ -42,12 +44,13 @@ const mutationRevisions = new Map<string, number>()
 const loadRequests = new Map<string, { connectionGeneration: number; request: Promise<void> }>()
 
 function readCommands(result: unknown): TerminalQuickCommand[] {
-  const raw = (result as { terminalQuickCommands?: unknown } | null)?.terminalQuickCommands
-  const commands = parseNormalizedTerminalQuickCommands(raw)
-  if (!commands) {
-    throw new Error('Remote Quirky returned invalid quick commands.')
+  if (typeof result === 'object' && result !== null && 'terminalQuickCommands' in result) {
+    const commands = parseNormalizedTerminalQuickCommands(result.terminalQuickCommands)
+    if (commands) {
+      return commands
+    }
   }
-  return commands
+  throw new Error('Remote Quirky returned invalid quick commands.')
 }
 
 function updateEntry(
@@ -151,137 +154,145 @@ export const createTerminalQuickCommandHostsSlice: StateCreator<
   [],
   [],
   TerminalQuickCommandHostsSlice
-> = (set, get) => ({
-  runtimeTerminalQuickCommands: new Map(),
+> = (set, get) => {
+  const { bind, runtime } = createLocalModuleLifecycle(
+    (mutation: TerminalQuickCommandMutation, environmentId?: string) =>
+      environmentId === undefined
+        ? mutateLocalCommands(get, mutation)
+        : mutateRemoteCommands(set, environmentId, mutation),
+    localModuleLifecycle
+  )
+  const localModules: unknown = Reflect.get(globalThis, '__quirkyLocalModules')
+  if (
+    typeof localModules === 'object' &&
+    localModules !== null &&
+    'registerState' in localModules &&
+    typeof localModules.registerState === 'function'
+  ) {
+    localModules.registerState(
+      'src/renderer/src/store/slices/terminal-quick-command-actions.ts',
+      runtime
+    )
+  }
 
-  loadRuntimeTerminalQuickCommands: async (environmentId, options) => {
-    const trimmed = environmentId.trim()
-    if (!trimmed) {
-      return
-    }
-    const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(trimmed)
-    const current = get().runtimeTerminalQuickCommands.get(trimmed)
-    if (
-      !options?.force &&
-      current?.ready &&
-      current.connectionGeneration === connectionGeneration
-    ) {
-      return
-    }
-    const existing = loadRequests.get(trimmed)
-    if (existing?.connectionGeneration === connectionGeneration) {
-      return existing.request
-    }
-    const request = (async () => {
-      updateEntry(set, trimmed, (entry) => ({
-        commands:
-          entry?.connectionGeneration === connectionGeneration ? (entry.commands ?? []) : [],
-        connectionGeneration,
-        error: null,
-        loading: true,
-        ready:
-          entry?.connectionGeneration === connectionGeneration ? (entry.ready ?? false) : false,
-        supported:
-          entry?.connectionGeneration === connectionGeneration ? (entry.supported ?? null) : null
-      }))
-      try {
-        const supported = await runtimeEnvironmentSupportsCapability(
-          trimmed,
-          TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY,
-          15_000
-        )
-        if (getRuntimeEnvironmentConnectionGeneration(trimmed) !== connectionGeneration) {
-          return
-        }
-        if (!supported) {
+  return {
+    runtimeTerminalQuickCommands: new Map(),
+    upsertTerminalQuickCommand: bind((actions) => actions.upsert),
+    deleteTerminalQuickCommand: bind((actions) => actions.remove),
+
+    loadRuntimeTerminalQuickCommands: async (environmentId, options) => {
+      const trimmed = environmentId.trim()
+      if (!trimmed) {
+        return
+      }
+      const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(trimmed)
+      const current = get().runtimeTerminalQuickCommands.get(trimmed)
+      if (
+        !options?.force &&
+        current?.ready &&
+        current.connectionGeneration === connectionGeneration
+      ) {
+        return
+      }
+      const existing = loadRequests.get(trimmed)
+      if (existing?.connectionGeneration === connectionGeneration) {
+        return existing.request
+      }
+      const request = (async () => {
+        updateEntry(set, trimmed, (entry) => ({
+          commands:
+            entry?.connectionGeneration === connectionGeneration ? (entry.commands ?? []) : [],
+          connectionGeneration,
+          error: null,
+          loading: true,
+          ready:
+            entry?.connectionGeneration === connectionGeneration ? (entry.ready ?? false) : false,
+          supported:
+            entry?.connectionGeneration === connectionGeneration ? (entry.supported ?? null) : null
+        }))
+        try {
+          const supported = await runtimeEnvironmentSupportsCapability(
+            trimmed,
+            TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY,
+            15_000
+          )
+          if (getRuntimeEnvironmentConnectionGeneration(trimmed) !== connectionGeneration) {
+            return
+          }
+          if (!supported) {
+            updateEntry(set, trimmed, () => ({
+              commands: [],
+              connectionGeneration,
+              error: null,
+              loading: false,
+              ready: true,
+              supported: false
+            }))
+            return
+          }
+          await (mutationChains.get(trimmed) ?? Promise.resolve())
+          const mutationRevision = mutationRevisions.get(trimmed) ?? 0
+          const result = await callRuntimeRpc<{ terminalQuickCommands: unknown }>(
+            { kind: 'environment', environmentId: trimmed },
+            'settings.getTerminalQuickCommands',
+            undefined,
+            { timeoutMs: 15_000 }
+          )
+          if (
+            getRuntimeEnvironmentConnectionGeneration(trimmed) !== connectionGeneration ||
+            (mutationRevisions.get(trimmed) ?? 0) !== mutationRevision
+          ) {
+            return
+          }
           updateEntry(set, trimmed, () => ({
-            commands: [],
+            commands: readCommands(result),
             connectionGeneration,
             error: null,
             loading: false,
             ready: true,
-            supported: false
+            supported: true
           }))
-          return
+        } catch (error) {
+          if (getRuntimeEnvironmentConnectionGeneration(trimmed) !== connectionGeneration) {
+            return
+          }
+          updateEntry(set, trimmed, (entry) => ({
+            commands: entry?.commands ?? [],
+            connectionGeneration,
+            error: error instanceof Error ? error.message : 'Failed to load quick commands.',
+            loading: false,
+            ready: entry?.ready ?? false,
+            supported: entry?.supported ?? null
+          }))
         }
-        await (mutationChains.get(trimmed) ?? Promise.resolve())
-        const mutationRevision = mutationRevisions.get(trimmed) ?? 0
-        const result = await callRuntimeRpc<{ terminalQuickCommands: unknown }>(
-          { kind: 'environment', environmentId: trimmed },
-          'settings.getTerminalQuickCommands',
-          undefined,
-          { timeoutMs: 15_000 }
-        )
-        if (
-          getRuntimeEnvironmentConnectionGeneration(trimmed) !== connectionGeneration ||
-          (mutationRevisions.get(trimmed) ?? 0) !== mutationRevision
-        ) {
-          return
-        }
-        updateEntry(set, trimmed, () => ({
-          commands: readCommands(result),
-          connectionGeneration,
-          error: null,
-          loading: false,
-          ready: true,
-          supported: true
-        }))
-      } catch (error) {
-        if (getRuntimeEnvironmentConnectionGeneration(trimmed) !== connectionGeneration) {
-          return
-        }
-        updateEntry(set, trimmed, (entry) => ({
-          commands: entry?.commands ?? [],
-          connectionGeneration,
-          error: error instanceof Error ? error.message : 'Failed to load quick commands.',
-          loading: false,
-          ready: entry?.ready ?? false,
-          supported: entry?.supported ?? null
-        }))
-      }
-    })()
-    const trackedRequest = { connectionGeneration, request }
-    loadRequests.set(trimmed, trackedRequest)
-    try {
-      await request
-    } finally {
-      if (loadRequests.get(trimmed) === trackedRequest) {
-        loadRequests.delete(trimmed)
-      }
-    }
-  },
-
-  upsertTerminalQuickCommand: async (hostId, command) => {
-    const parsed = parseExecutionHostId(hostId)
-    if (!parsed || parsed.kind !== 'runtime') {
-      return mutateLocalCommands(get, { type: 'upsert', command })
-    }
-    return mutateRemoteCommands(set, parsed.environmentId, { type: 'upsert', command })
-  },
-
-  deleteTerminalQuickCommand: async (hostId, commandId) => {
-    const parsed = parseExecutionHostId(hostId)
-    if (!parsed || parsed.kind !== 'runtime') {
-      return mutateLocalCommands(get, { type: 'delete', id: commandId })
-    }
-    return mutateRemoteCommands(set, parsed.environmentId, { type: 'delete', id: commandId })
-  },
-
-  retainRuntimeTerminalQuickCommands: (environmentIds) => {
-    const keep = new Set(environmentIds)
-    set((state) => {
-      const next = new Map(state.runtimeTerminalQuickCommands)
-      let changed = false
-      for (const id of next.keys()) {
-        if (!keep.has(id)) {
-          next.delete(id)
-          mutationChains.delete(id)
-          mutationRevisions.delete(id)
-          loadRequests.delete(id)
-          changed = true
+      })()
+      const trackedRequest = { connectionGeneration, request }
+      loadRequests.set(trimmed, trackedRequest)
+      try {
+        await request
+      } finally {
+        if (loadRequests.get(trimmed) === trackedRequest) {
+          loadRequests.delete(trimmed)
         }
       }
-      return changed ? { runtimeTerminalQuickCommands: next } : state
-    })
+    },
+
+    retainRuntimeTerminalQuickCommands: (environmentIds) => {
+      const keep = new Set(environmentIds)
+      set((state) => {
+        const next = new Map(state.runtimeTerminalQuickCommands)
+        let changed = false
+        for (const id of next.keys()) {
+          if (!keep.has(id)) {
+            next.delete(id)
+            mutationChains.delete(id)
+            mutationRevisions.delete(id)
+            loadRequests.delete(id)
+            changed = true
+          }
+        }
+        return changed ? { runtimeTerminalQuickCommands: next } : state
+      })
+    }
   }
-})
+}

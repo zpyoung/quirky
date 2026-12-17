@@ -20,7 +20,10 @@ import type {
 import { Button } from '../ui/button'
 import { translate } from '@/i18n/i18n'
 import { DeveloperPermissionActions } from './DeveloperPermissionActions'
+import { LocalModulesPane } from './LocalModulesPane'
 import { LocalNetworkConnectionTest } from './LocalNetworkConnectionTest'
+import { SearchableSetting } from './SearchableSetting'
+import { getLocalModulesSearchEntry } from './developer-permissions-search'
 import {
   developerPermissionStatusClass,
   developerPermissionStatusLabel
@@ -31,6 +34,7 @@ export { getDeveloperPermissionsPaneSearchEntries } from './developer-permission
 
 type DeveloperPermissionsPaneProps = {
   highlightedSettingId?: string | null
+  showMacPermissions?: boolean
 }
 
 type PermissionDefinition = {
@@ -222,8 +226,39 @@ const PERMISSIONS: PermissionDefinition[] = [
 ]
 
 export function DeveloperPermissionsPane({
-  highlightedSettingId = null
+  highlightedSettingId = null,
+  showMacPermissions = true
 }: DeveloperPermissionsPaneProps): React.JSX.Element {
+  const command = window.api?.localModules?.command
+  const localModules = command ? getLocalModulesSearchEntry() : null
+  const highlightModules = highlightedSettingId === localModules?.targetSectionId
+  return (
+    <div className="space-y-5">
+      {command && localModules && (
+        <SearchableSetting
+          {...localModules}
+          id={localModules.targetSectionId}
+          forceVisible={highlightModules}
+        >
+          <LocalModulesPane
+            command={command}
+            pickFolder={window.api.repos.pickFolder}
+            highlighted={highlightModules}
+          />
+        </SearchableSetting>
+      )}
+      {showMacPermissions && (
+        <MacDeveloperPermissionsPane highlightedSettingId={highlightedSettingId} />
+      )}
+    </div>
+  )
+}
+
+function MacDeveloperPermissionsPane({
+  highlightedSettingId
+}: {
+  highlightedSettingId: string | null
+}): React.JSX.Element {
   const [states, setStates] = useState<DeveloperPermissionState[]>([])
   const [loading, setLoading] = useState(true)
   const [pendingId, setPendingId] = useState<DeveloperPermissionId | null>(null)

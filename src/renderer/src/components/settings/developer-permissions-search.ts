@@ -1,8 +1,77 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { SettingsSearchEntry } from './settings-search'
 
-export const getDeveloperPermissionsPaneSearchEntries = createLocalizedCatalog(() => [
+export function getDeveloperSectionLabels(): { title: string; description: string } {
+  if (globalThis.window?.api?.localModules?.command) {
+    return {
+      title: translate(
+        'auto.components.settings.DeveloperPermissionsPane.developerTitle',
+        'Developer'
+      ),
+      description: translate(
+        'auto.components.settings.DeveloperPermissionsPane.developerDescription',
+        'Manage local source modules and macOS permissions for developer tools.'
+      )
+    }
+  }
+
+  return {
+    title: translate('auto.components.settings.Settings.65660d4548', 'macOS Permissions'),
+    description: translate(
+      'auto.components.settings.Settings.9b83cc62c2',
+      'macOS privacy access for terminal-launched developer tools.'
+    )
+  }
+}
+
+export const getLocalModulesSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('auto.components.settings.LocalModulesPane.title', 'Local modules'),
+  description: translate(
+    'auto.components.settings.LocalModulesPane.description',
+    'Use selected source files from local checkouts or folders. Code stays on this Mac.'
+  ),
+  targetSectionId: 'local-modules',
+  keywords: [
+    ...translateSearchKeyword(
+      'auto.components.settings.LocalModulesPane.searchHotReload',
+      'hot reload',
+      { aliases: ['hot module replacement', 'hmr', 'quirky dev'] }
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.LocalModulesPane.searchWorktree',
+      'worktree'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.LocalModulesPane.searchSourceRoot',
+      'source root'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.LocalModulesPane.searchLocalDevelopment',
+      'local development'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.LocalModulesPane.searchRollBack',
+      'roll back',
+      {
+        aliases: ['rollback']
+      }
+    )
+  ]
+}))
+
+export function getDeveloperPermissionsPaneSearchEntries(
+  showMacPermissions = true
+): SettingsSearchEntry[] {
+  const permissions = showMacPermissions ? getMacPermissionsSearchEntries() : []
+  if (globalThis.window?.api?.localModules?.command) {
+    return [...permissions, getLocalModulesSearchEntry()]
+  }
+  return permissions
+}
+
+const getMacPermissionsSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.developer.permissions.search.e92cb0896d',

@@ -11,7 +11,6 @@ import {
   writeFileSync
 } from 'node:fs'
 import { registerHooks } from 'node:module'
-import { tmpdir } from 'node:os'
 import { dirname, extname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -64,8 +63,14 @@ function errorDetail(error) {
 }
 
 async function measureLaunch(fixtures, mode, profile, sample) {
-  const userDataDir = realpathSync(mkdtempSync(join(tmpdir(), 'quirky-lab-')))
-  const entry = join(mode.appAsar, 'out', 'renderer', mode.enabled ? 'lab.html' : 'index.html')
+  // Keep the isolated app's Unix sockets within the macOS path limit.
+  const userDataDir = realpathSync(mkdtempSync('/tmp/quirky-module-'))
+  const entry = join(
+    mode.appAsar,
+    'out',
+    'renderer',
+    mode.enabled ? 'local-index.html' : 'index.html'
+  )
   let app
   let child
   let failure
@@ -92,20 +97,13 @@ async function measureLaunch(fixtures, mode, profile, sample) {
 
   try {
     writeFileSync(join(userDataDir, 'quirky-data.json'), profile)
-    const exchange = join(userDataDir, 'exchange')
-    if (mode.enabled) {
-      mkdirSync(exchange)
-    }
     const isolation = fixtures.createElectronHomeIsolation({
-      // Do not inherit developer, workspace, experiment or credential settings.
+      // Do not inherit developer, workspace or credential settings.
       inheritedEnv: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, CI: process.env.CI },
       launchEnv: {
         QUIRKY_BACKGROUND_LAUNCH: '1',
         QUIRKY_E2E_HEADLESS: '1',
-        QUIRKY_TELEMETRY_DISABLED: '1',
-        ...(mode.enabled
-          ? { QUIRKY_LAB_DIR: exchange, GITHUB_ACTIONS: process.env.GITHUB_ACTIONS }
-          : {})
+        QUIRKY_TELEMETRY_DISABLED: '1'
       },
       extraEnv: {},
       userDataDir
@@ -115,6 +113,9 @@ async function measureLaunch(fixtures, mode, profile, sample) {
       '-ApplePersistenceIgnoreState',
       'YES'
     ]
+    if (mode.enabled) {
+      args.push('--local-modules')
+    }
 
     stage = 'launch'
     started = performance.now()
@@ -210,17 +211,31 @@ async function measureLaunch(fixtures, mode, profile, sample) {
     stage = 'packaged renderer identity'
     checkEntry(page.url())
     const renderer = await observe(
-      page.evaluate(() => ({
-        url: location.href,
-        labExposed: '__moduleLab' in globalThis,
-        labType: typeof globalThis.__moduleLab
-      }))
+      page.evaluate(async () => {
+        const { status } = await window.api.localModules.command({ action: 'status' })
+        return {
+          url: location.href,
+          localModulesExposed: '__quirkyLocalModules' in globalThis,
+          statsAvailable: typeof globalThis.__quirkyLocalModules?.stats === 'function',
+          enabled: status.enabled,
+          available: status.available,
+          bindingCount: status.bindings.length
+        }
+      })
     )
     const runtime = await observe(
       app.evaluate(
         ({ app, BrowserWindow }, url) => ({
           packaged: app.isPackaged,
           appPath: app.getAppPath(),
+          executable: process.execPath,
+          architecture: process.arch,
+          flags: {
+            localModules: process.argv.includes('--local-modules'),
+            recovery: process.argv.includes('--no-local-modules'),
+            background: process.env.QUIRKY_BACKGROUND_LAUNCH === '1',
+            headless: process.env.QUIRKY_E2E_HEADLESS === '1'
+          },
           home: app.getPath('home'),
           userData: app.getPath('userData'),
           version: app.getVersion(),
@@ -237,14 +252,23 @@ async function measureLaunch(fixtures, mode, profile, sample) {
     sample.runtime = runtime
     assert.equal(runtime.packaged, true, 'Electron must run the macOS package')
     assert.equal(runtime.appPath, mode.appAsar, 'Electron must run the supplied package')
+    assert.equal(realpathSync(runtime.executable), mode.executablePath, 'Unexpected executable')
+    assert.equal(runtime.architecture, 'arm64', 'Expected the native arm64 package')
+    assert.deepEqual(runtime.flags, {
+      localModules: mode.enabled,
+      recovery: false,
+      background: true,
+      headless: true
+    })
     assert.equal(runtime.userData, userDataDir, 'Expected disposable user data')
     fixtures.assertElectronResolvedIsolatedHome(runtime.home, isolation)
     assert.equal(runtime.visible, false, 'The CI launch must stay hidden')
     assert(runtime.rendererPid > 0, 'Expected the packaged window to have a renderer PID')
-    assert.equal(renderer.labExposed, mode.enabled, 'Loader leaked or failed to initialize')
-    if (mode.enabled) {
-      assert.notEqual(renderer.labType, 'undefined', 'Enabled lab global did not initialize')
-    }
+    assert.equal(renderer.available, mode.available, 'Unexpected companion availability')
+    assert.equal(renderer.enabled, mode.enabled, 'Unexpected local modules mode')
+    assert.equal(renderer.bindingCount, 0, 'A fresh profile must start without approvals')
+    assert.equal(renderer.localModulesExposed, mode.enabled, 'Unexpected local modules global')
+    assert.equal(renderer.statsAvailable, mode.enabled, 'Unexpected local modules stats')
 
     stage = 'idle memory'
     await observe(delay(Math.max(0, readyAtMs + IDLE_MS - elapsed())))
@@ -381,9 +405,9 @@ try {
   const candidate = executable('QUIRKY_E2E_PACKAGED_EXECUTABLE')
   assert.notEqual(stock.appAsar, candidate.appAsar, 'Stock and candidate must be separate packages')
   const modes = [
-    { name: 'stock', ...stock, enabled: false },
-    { name: 'candidate-disabled', ...candidate, enabled: false },
-    { name: 'candidate-enabled', ...candidate, enabled: true }
+    { name: 'stock', ...stock, enabled: false, available: false },
+    { name: 'candidate-disabled', ...candidate, enabled: false, available: true },
+    { name: 'candidate-enabled', ...candidate, enabled: true, available: true }
   ]
   report.modes = modes
   const fixtures = await loadFixtures()
@@ -399,13 +423,13 @@ try {
       report.samples.push(sample)
       await measureLaunch(fixtures, mode, seed, sample)
       console.log(
-        `[module-lab] ${mode.name} ${sample.round}/${LAUNCHES_PER_MODE}: ${sample.startupMs.toFixed(1)} ms to ready`
+        `[local-modules] ${mode.name} ${sample.round}/${LAUNCHES_PER_MODE}: ${sample.startupMs.toFixed(1)} ms to ready`
       )
     }
   }
   report.summary = summarize(modes, report.samples)
   report.status = 'ok'
-  console.log('[module-lab] Startup and idle-memory medians:', JSON.stringify(report.summary))
+  console.log('[local-modules] Startup and idle-memory medians:', JSON.stringify(report.summary))
 } catch (error) {
   report.status = 'error'
   report.error = errorDetail(error)
@@ -413,5 +437,5 @@ try {
   process.exitCode = 1
 } finally {
   writeFileSync(output, `${JSON.stringify(report, null, 2)}\n`)
-  console.log(`[module-lab] Wrote ${output}`)
+  console.log(`[local-modules] Wrote ${output}`)
 }

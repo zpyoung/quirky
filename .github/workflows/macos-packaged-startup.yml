@@ -16,14 +16,24 @@ on:
       - 'tests/e2e/packaged-workstreams.spec.ts'
       - 'tests/e2e/helpers/workstreams-pilot.ts'
       - 'tests/e2e/packaged-module-overrides.spec.ts'
+      - 'tests/e2e/packaged-local-modules-integration.spec.ts'
+      - 'tests/e2e/helpers/local-modules-*.ts'
+      - 'tests/e2e/helpers/packaged-old-quirky.ts'
+      - 'tests/e2e/helpers/quirky-app.ts'
+      - 'src/main/local-modules/**'
+      - 'src/shared/local-modules/**'
       - 'config/module-lab/**'
       - 'config/build-plugins/renderer-react-compiler.ts'
+      - 'config/scripts/run-electron-vite-build.mjs'
+      - 'config/scripts/project-renderer-web-client.mjs'
       - 'config/electron-builder.config.cjs'
       - 'electron.vite.config.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
   workflow_dispatch:
     inputs:
       module_experiment:
-        description: Compare stock and candidate packages and prove nested module overrides
+        description: Qualify local modules in the macOS package against a stock control
         type: boolean
         default: false
 
@@ -38,9 +48,9 @@ jobs:
   packaged-startup:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
-    timeout-minutes: ${{ inputs.module_experiment && 90 || 45 }}
+    timeout-minutes: ${{ inputs.module_experiment && 120 || 45 }}
     steps:
-      - name: Set up module experiment evidence
+      - name: Set up local modules qualification evidence
         id: module-evidence
         if: inputs.module_experiment
         run: |
@@ -60,45 +70,45 @@ jobs:
           native-runtime: electron
           cache-electron-package: 'true'
       - uses: ./.github/actions/install-mobile-dependencies
-      - name: Build a private ad-hoc package
+      - name: Build the ad-hoc startup package
         id: stock-package
         shell: bash
         env:
+          QUALIFY_LOCAL_MODULES: ${{ inputs.module_experiment }}
           NODE_OPTIONS: --max-old-space-size=4096
-          # Keep owner names without disabling the normal package minifier.
-          QUIRKY_MAIN_KEEP_NAMES: '1'
+          # Only the watchdog sampling lane needs retained function names.
+          QUIRKY_MAIN_KEEP_NAMES: ${{ !inputs.module_experiment && '1' || '' }}
         run: |
-          build_stock() {
+          build_startup_package() {
             pnpm run build:release &&
             node config/scripts/pinned-node-downloads.mjs darwin-arm64 &&
             pnpm exec electron-builder --config config/electron-builder.config.cjs \
               --mac dir --arm64 --publish never -c.mac.identity=- \
               -c.directories.output="$RUNNER_TEMP/quirky-packaged-startup"
           }
-          if [ -n "${QUIRKY_LAB_REPORT_DIR:-}" ]; then
-            { time build_stock; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
+          if [ "$QUALIFY_LOCAL_MODULES" = true ]; then
+            { time QUIRKY_SKIP_MODULE_COMPANION=1 build_startup_package; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
           else
-            build_stock
+            build_startup_package
           fi
-      - name: Build the experiment renderer
+      - name: Build the release JavaScript with local modules
         id: module-renderer
         if: inputs.module_experiment
-        timeout-minutes: 20
+        timeout-minutes: 30
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          QUIRKY_MAIN_KEEP_NAMES: '1'
         run: |
           test -x "$QUIRKY_LAB_STOCK_EXECUTABLE"
-          { time node config/module-lab/build.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/renderer-build.log"
-      - name: Package the experiment candidate
+          # Reuse the native build; the release JS target builds the companion itself.
+          { time pnpm run build:release:javascript; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/renderer-build.log"
+      - name: Package the full candidate
         id: module-candidate
         if: inputs.module_experiment
         timeout-minutes: 20
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          QUIRKY_MAIN_KEEP_NAMES: '1'
         run: |
           {
             time pnpm exec electron-builder --config config/electron-builder.config.cjs \
@@ -129,12 +139,61 @@ jobs:
           # Global setup rebuilds if SKIP_BUILD is set but either entry point is missing.
           test -f out/main/index.js
           test -f out/cli/index.js
+          test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
+          test -d "$QUIRKY_LAB_REPORT_DIR"
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/playwright.json"
           {
             time pnpm exec playwright test tests/e2e/packaged-module-overrides.spec.ts \
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-proof.log"
+          test -s "$QUIRKY_LAB_REPORT_DIR/nested-overrides/nested-proof.json"
+      - name: Prepare the signed older compatibility host
+        id: module-baseline
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        timeout-minutes: 8
+        shell: bash
+        env:
+          # Same Developer ID baseline as the signed qualification workflow.
+          PREVIOUS: 2026.1212.0
+          PREVIOUS_SHA256: 69dc5a4b7c753d19c84fe06bf05b57c16c6cb2b29f24122c5fab782ea9cef85e
+          TEAM_ID: 89BDXMGPG6
+        run: |
+          dir="$RUNNER_TEMP/quirky-local-modules-previous"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/quirky.zip" \
+            "https://github.com/zpyoung/quirky/releases/download/v$PREVIOUS/Quirky-$PREVIOUS-arm64-mac.zip"
+          printf '%s  %s\n' "$PREVIOUS_SHA256" "$dir/quirky.zip" | shasum -a 256 -c -
+          ditto -x -k "$dir/quirky.zip" "$dir"
+          app="$dir/Quirky.app"
+          codesign --verify --deep --strict "$app"
+          signature="$(codesign -dv --verbose=2 "$app" 2>&1)"
+          grep -qx "TeamIdentifier=$TEAM_ID" <<<"$signature"
+          grep -qx "Identifier=com.zpyoung.quirky" <<<"$signature"
+          executable="$app/Contents/MacOS/Quirky"
+          test -x "$executable"
+          printf 'QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE=%s\n' "$executable" >> "$GITHUB_ENV"
+      - name: Qualify local modules across windows, workers and paired clients
+        id: module-integration
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-baseline.outcome == 'success' }}
+        timeout-minutes: 20
+        shell: bash
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+          DEBUG: 'pw:browser'
+        run: |
+          test -f out/main/index.js
+          test -f out/cli/index.js
+          test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
+          test -x "$QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE"
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/integration-playwright.json"
+          {
+            time pnpm exec playwright test tests/e2e/packaged-local-modules-integration.spec.ts \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
+              --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/integration-playwright-results"
+          } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-integration.log"
       - name: Compare installed and compressed package sizes
         id: module-sizes
         if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
@@ -142,31 +201,35 @@ jobs:
         shell: bash
         run: |
           { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
-      - name: Summarize module experiment
+      - name: Summarize local modules qualification
         if: always() && inputs.module_experiment
         shell: bash
         env:
           STARTED: ${{ steps.module-evidence.outputs.started }}
           STOCK_PACKAGE: ${{ steps.stock-package.outcome }}
-          LAB_RENDERER: ${{ steps.module-renderer.outcome }}
+          CANDIDATE_BUILD: ${{ steps.module-renderer.outcome }}
           CANDIDATE_PACKAGE: ${{ steps.module-candidate.outcome }}
           LAUNCH_COST: ${{ steps.module-measure.outcome }}
           MODULE_PROOF: ${{ steps.module-proof.outcome }}
+          COMPATIBILITY_HOST: ${{ steps.module-baseline.outcome }}
+          MODULE_INTEGRATION: ${{ steps.module-integration.outcome }}
           PACKAGE_SIZES: ${{ steps.module-sizes.outcome }}
         run: |
           report="$RUNNER_TEMP/quirky-module-lab-report"
           mkdir -p "$report"
           {
-            printf '## Packaged module experiment\n\nSource: `%s`\n\n' "$GITHUB_SHA"
+            printf '## Packaged local modules qualification\n\nSource: `%s`\n\n' "$GITHUB_SHA"
             if [ -n "$STARTED" ]; then
               printf 'Job elapsed before artifact upload: %s s.\n\n' "$(( $(date +%s) - STARTED ))"
             fi
             printf '| Stage | Outcome |\n| --- | --- |\n'
             printf '| Stock package | %s |\n' "$STOCK_PACKAGE"
-            printf '| Lab renderer build | %s |\n' "$LAB_RENDERER"
+            printf '| Candidate release build | %s |\n' "$CANDIDATE_BUILD"
             printf '| Candidate package | %s |\n' "$CANDIDATE_PACKAGE"
             printf '| Launch measurements | %s |\n' "$LAUNCH_COST"
             printf '| Nested override proof | %s |\n' "$MODULE_PROOF"
+            printf '| Signed compatibility host | %s |\n' "$COMPATIBILITY_HOST"
+            printf '| Combined integration proof | %s |\n' "$MODULE_INTEGRATION"
             printf '| Package size comparison | %s |\n\n' "$PACKAGE_SIZES"
             if [ -f "$report/package-sizes.md" ]; then
               cat "$report/package-sizes.md"

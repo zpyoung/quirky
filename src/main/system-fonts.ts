@@ -1,38 +1,35 @@
 import { runProcess } from '@quirky/process-host'
 import { windowsPowerShellPath } from '@quirky/process-host/windows-system-binary'
+import { routeFontList } from './local-modules/worker-router'
 
-let cachedFonts: string[] | null = null
-let fontsPromise: Promise<string[]> | null = null
+let cachedFontNames: string[] | undefined
+let fontNamesPromise: Promise<string[]> | undefined
 const SYSTEM_FONT_LIST_TIMEOUT_MS = 15_000
 // Why: large macOS font catalogs can make system_profiler exceed 15s even
 // when it is healthy; keep the longer wait scoped to that slow command.
 const MAC_SYSTEM_FONT_LIST_TIMEOUT_MS = 45_000
 
 export async function listSystemFontFamilies(): Promise<string[]> {
-  if (cachedFonts) {
-    return cachedFonts
-  }
-  if (fontsPromise) {
-    return fontsPromise
-  }
-
-  fontsPromise = loadSystemFontFamilies()
-    .then((fonts) => {
-      cachedFonts = fonts.length > 0 ? fonts : fallbackFonts()
-      return cachedFonts
-    })
-    .catch(() => {
-      cachedFonts = fallbackFonts()
-      return cachedFonts
-    })
-    .finally(() => {
-      fontsPromise = null
-    })
-
-  return fontsPromise
+  const fonts = await routeFontList(systemFontNames())
+  return fonts.length > 0 ? fonts : fallbackFonts()
 }
 
-function loadSystemFontFamilies(): Promise<string[]> {
+function systemFontNames(): string[] | Promise<string[]> {
+  if (cachedFontNames) {
+    return cachedFontNames
+  }
+  // Cache OS discovery, not an implementation's result.
+  fontNamesPromise ??= loadSystemFontNames()
+    .catch(() => [])
+    .then((names) => {
+      cachedFontNames = names
+      fontNamesPromise = undefined
+      return names
+    })
+  return fontNamesPromise
+}
+
+function loadSystemFontNames(): Promise<string[]> {
   if (process.platform === 'darwin') {
     return listMacFonts()
   }
@@ -49,31 +46,45 @@ function listMacFonts(): Promise<string[]> {
     32 * 1024 * 1024,
     MAC_SYSTEM_FONT_LIST_TIMEOUT_MS
   ).then((output) => {
-    const parsed = JSON.parse(output) as {
-      SPFontsDataType?: {
-        typefaces?: {
-          family?: string
-        }[]
-      }[]
+    const catalog: unknown = JSON.parse(output)
+    const families: string[] = []
+    if (
+      !catalog ||
+      typeof catalog !== 'object' ||
+      !('SPFontsDataType' in catalog) ||
+      !Array.isArray(catalog.SPFontsDataType)
+    ) {
+      return families
     }
-
-    return uniqueSorted(
-      (parsed.SPFontsDataType ?? []).flatMap((font) =>
-        (font.typefaces ?? []).map((typeface) => typeface.family)
-      )
-    )
+    const fonts: unknown[] = catalog.SPFontsDataType
+    for (const font of fonts) {
+      if (
+        !font ||
+        typeof font !== 'object' ||
+        !('typefaces' in font) ||
+        !Array.isArray(font.typefaces)
+      ) {
+        continue
+      }
+      const typefaces: unknown[] = font.typefaces
+      for (const face of typefaces) {
+        if (
+          face &&
+          typeof face === 'object' &&
+          'family' in face &&
+          typeof face.family === 'string'
+        ) {
+          families.push(face.family)
+        }
+      }
+    }
+    return families
   })
 }
 
 function listLinuxFonts(): Promise<string[]> {
   return execFileText('fc-list', [':', 'family'], 8 * 1024 * 1024).then((output) =>
-    uniqueSorted(
-      output
-        .split('\n')
-        .flatMap((line) => line.split(','))
-        .map((name) => name.trim())
-        .filter(Boolean)
-    )
+    output.split('\n').flatMap((line) => line.split(','))
   )
 }
 
@@ -92,14 +103,7 @@ $fonts.Families | ForEach-Object { $_.Name }
     // Why: policy gates script *files*, not -Command, so the switch was a Defender-weighted no-op.
     ['-NoProfile', '-NonInteractive', '-Command', script],
     8 * 1024 * 1024
-  ).then((output) =>
-    uniqueSorted(
-      output
-        .split('\n')
-        .map((name) => name.trim())
-        .filter(Boolean)
-    )
-  )
+  ).then((output) => output.split('\n'))
 }
 
 async function execFileText(
@@ -123,16 +127,6 @@ async function execFileText(
     throw new Error(`Failed to list system fonts with ${command}`)
   }
   return result.stdout
-}
-
-function uniqueSorted(values: (string | undefined)[]): string[] {
-  return Array.from(
-    new Set(
-      values
-        .map((value) => value?.trim() ?? '')
-        .filter((value) => value.length > 0 && !value.startsWith('.'))
-    )
-  ).sort((a, b) => a.localeCompare(b))
 }
 
 function fallbackFonts(): string[] {

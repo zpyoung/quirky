@@ -8,6 +8,11 @@ import { formatBrowserClientHostIdArgument } from '../../shared/browser-client-h
 import { markSystemSessionEnding } from '../crash-reporting/expected-teardown-state'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
 import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId } from '../ipc/ui'
+import {
+  desktopEntryArguments,
+  loadDesktopEntry,
+  registerDesktopEntry
+} from '../local-modules/mode'
 import type { Store } from '../persistence'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { resolveWindowBackground } from './window-background'
@@ -42,7 +47,7 @@ export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowL
   const load =
     is.dev && process.env.ELECTRON_RENDERER_URL
       ? mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-      : mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+      : loadDesktopEntry(mainWindow, 'index.html', join(__dirname, '../renderer/index.html'))
   // Observe each load promise so failures cannot leave recovery waiting silently.
   load.then(
     () => observer?.onLoaded?.(),
@@ -141,11 +146,18 @@ export function createMainWindow(
       // Why an argument and not an IPC read: this is the window whose webviews host browser guests,
       // and it has to know that before it interprets its first session snapshot — earlier than any
       // handler registration it could wait on.
-      additionalArguments: [formatBrowserClientHostIdArgument(getBrowserClientHostId())]
+      additionalArguments: [
+        formatBrowserClientHostIdArgument(getBrowserClientHostId()),
+        ...desktopEntryArguments('index')
+      ]
     }
   })
   watchBrowserMainWindowReadiness(mainWindow)
   const rendererWebContentsId = mainWindow.webContents.id
+  // Preserve local PTYs through in-place session restore, as on a recovery reload.
+  registerDesktopEntry(mainWindow, 'index', () =>
+    opts?.onBeforeRecoveryReload?.(rendererWebContentsId, 'manual-retry')
+  )
   // Why: native paste fallback is privileged IPC; only the top-level renderer may request it.
   setTrustedUIRendererWebContentsId(rendererWebContentsId)
 

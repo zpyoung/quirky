@@ -1,0 +1,208 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { runInNewContext } from 'node:vm'
+import { build } from 'vite'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  LOCAL_MODULE_FONT_WORKER_ID,
+  LOCAL_MODULE_ORIGIN,
+  LocalModuleGraphSchema
+} from '../../src/shared/local-modules/artifacts'
+import {
+  desktopCompanionHtml,
+  nativeLoaderScript,
+  skipModuleCompanion
+} from '../module-lab/build.mjs'
+import { createLocalModulePlugins } from '../module-lab/lab.config.mjs'
+
+let fixture
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  if (fixture) {
+    rmSync(fixture, { force: true, recursive: true })
+    fixture = undefined
+  }
+})
+
+function file(path, contents) {
+  const destination = join(fixture, path)
+  mkdirSync(dirname(destination), { recursive: true })
+  writeFileSync(destination, contents)
+  return destination
+}
+
+function entry(name, body) {
+  file(`src/renderer/src/${name}.ts`, body)
+  return file(
+    `src/renderer/${name}.html`,
+    `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="img-src 'self'" /></head><body><script type="module" src="/src/${name}.ts"></script></body></html>`
+  )
+}
+
+function getHtmlAsset(output, name) {
+  return String(output.get(`${name}.html`).source)
+}
+
+function getScript(html) {
+  return html.match(/<script\s+type="module"[^>]*\bsrc="\.\/([^"]+)"/)[1]
+}
+
+describe('installed local module companion', () => {
+  it('keeps lazy exports, styles and workers reachable without giving one desktop entry another root', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    fixture = mkdtempSync(join(tmpdir(), 'quirky-companion-'))
+    const index = entry(
+      'index',
+      `
+      import './main.css'
+      import icon from '../../../resources/fixture.svg?url'
+      import * as palette from 'virtual:fixture-package'
+      import { value } from './barrel'
+      console.log(icon, palette, value)
+      globalThis.openPanel = () => import('./panel')
+      globalThis.makeWorker = () => new Worker(new URL('./preview.worker.ts', import.meta.url), { type: 'module' })
+      if (import.meta.env.DEV) { void import('./dev-only') }
+    `
+    )
+    const popout = entry('popout', `console.log('popout')`)
+    const space = entry('space', `console.log('space')`)
+    entry('web-index', `console.log('not a companion entry')`)
+    file('src/renderer/src/barrel.ts', `export * from './helper'`)
+    file(
+      'src/renderer/src/helper.ts',
+      `const hidden = 4; export const value = hidden; export const unusedExport = 5`
+    )
+    file('src/renderer/src/panel.ts', `export const panel = 'lazy'`)
+    file('src/renderer/src/dev-only.ts', `console.log('development-only side effect')`)
+    file(
+      'src/renderer/src/main.css',
+      `@import './nested.css'; .main { background: url('./background.svg'); }`
+    )
+    file('src/renderer/src/nested.css', `.nested { display: grid; }`)
+    file(
+      'src/renderer/src/background.svg',
+      `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>`
+    )
+    file(
+      'resources/fixture.svg',
+      `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M 0 0 L 8 8"/></svg>`
+    )
+    file(
+      'src/renderer/src/preview.worker.ts',
+      `import { result } from './worker-helper'; self.postMessage(result())`
+    )
+    file(
+      'src/renderer/src/worker-helper.ts',
+      `export function result() { return self.navigator.hardwareConcurrency }`
+    )
+    file(LOCAL_MODULE_FONT_WORKER_ID, `export function run(names: string[]) { return names }`)
+    const companion = createLocalModulePlugins(fixture, {
+      backendWorkers: [LOCAL_MODULE_FONT_WORKER_ID]
+    })
+    const result = await build({
+      configFile: false,
+      root: join(fixture, 'src/renderer'),
+      base: './',
+      logLevel: 'silent',
+      plugins: [
+        ...companion.plugins,
+        {
+          name: 'fixture-package',
+          resolveId(id) {
+            return id === 'virtual:fixture-package' ? '\0virtual:fixture-package' : undefined
+          },
+          load(id) {
+            if (id === '\0virtual:fixture-package') {
+              return `export default 'palette'; export const red = 1; export const blue = 2`
+            }
+          }
+        }
+      ],
+      worker: { format: 'es', plugins: () => [companion.workerPlugin()] },
+      build: {
+        write: false,
+        assetsDir: 'local-assets',
+        assetsInlineLimit: 0,
+        minify: false,
+        cssMinify: false,
+        rolldownOptions: {
+          input: { index, popout, space },
+          output: { strictExecutionOrder: true }
+        }
+      }
+    })
+    const output = new Map(result.output.map((item) => [item.fileName, item]))
+    const graph = LocalModuleGraphSchema.parse(JSON.parse(String(output.get('graph.json').source)))
+    expect(graph.packages['virtual:fixture-package']).toEqual(['blue', 'default', 'red'])
+    expect(graph.modules['src/renderer/src/barrel.ts'].exports).toEqual([])
+    expect(graph.modules['src/renderer/src/barrel.ts'].imports).toEqual([
+      expect.objectContaining({ key: 'src/renderer/src/helper.ts', reexport: true })
+    ])
+    expect(graph.modules['src/renderer/src/helper.ts'].exports).toEqual(['unusedExport', 'value'])
+    expect(graph.modules['src/renderer/src/dev-only.ts']).toBeUndefined()
+    expect(graph.modules['src/renderer/src/web-index.ts']).toBeUndefined()
+    expect(graph.modules['src/renderer/src/main.css'].imports).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'src/renderer/src/nested.css' }),
+        expect.objectContaining({ key: 'src/renderer/src/background.svg' })
+      ])
+    )
+    expect(graph.modules['resources/fixture.svg?url']).toBeUndefined()
+    expect(graph.modules['src/renderer/src/preview.worker.ts?worker&url'].kind).toBe('root')
+    expect(graph.modules['src/renderer/src/worker-helper.ts'].kind).toBe('root')
+    expect(graph.modules[LOCAL_MODULE_FONT_WORKER_ID]).toMatchObject({
+      kind: 'worker',
+      exports: ['run']
+    })
+    expect(graph.modules[LOCAL_MODULE_FONT_WORKER_ID].chunk).toBeUndefined()
+
+    const indexHtml = getHtmlAsset(output, 'index')
+    const html = desktopCompanionHtml(indexHtml, 'local-assets/index-loaders.js')
+    expect(html).toContain(`img-src 'self' ${LOCAL_MODULE_ORIGIN}`)
+    expect(html.indexOf('local-assets/runtime.js')).toBeLessThan(html.indexOf('type="module"'))
+    const roots = new Set(
+      ['index', 'popout', 'space'].map((name) => getScript(getHtmlAsset(output, name)))
+    )
+    const loaders = new Map()
+    const providers = new Map()
+    runInNewContext(nativeLoaderScript(getScript(indexHtml), output, roots, graph.modules), {
+      document: { baseURI: 'file:///installed/out/renderer/local-index.html' },
+      URL,
+      __quirkyLocalModules: {
+        provideLoader: (id, load) => loaders.set(id, load),
+        provide: (id, load) => providers.set(id, load)
+      }
+    })
+    expect(loaders.has('src/renderer/src/panel.ts')).toBe(true)
+    expect(loaders.has('src/renderer/src/popout.ts')).toBe(false)
+    expect(loaders.has('src/renderer/src/space.ts')).toBe(false)
+    expect(loaders.has('src/renderer/src/preview.worker.ts')).toBe(false)
+    const icon = graph.modules['resources/fixture.svg']
+    expect(providers.get(icon.id)().default).toBe(`file:///installed/out/renderer/${icon.chunk}`)
+  })
+
+  it('rejects a cross-entry dependency instead of registering a loader for another root', () => {
+    const index = 'local-assets/index.js'
+    const space = 'local-assets/space.js'
+    const output = new Map([[index, { type: 'chunk', imports: [], dynamicImports: [space] }]])
+    expect(() => nativeLoaderScript(index, output, new Set([index, space]), {})).toThrow(
+      'another root'
+    )
+  })
+
+  it('only omits the companion for an explicit unsigned CI stock control', () => {
+    expect(skipModuleCompanion({ CI: 'true', QUIRKY_SKIP_MODULE_COMPANION: 'true' })).toBe(false)
+    expect(skipModuleCompanion({ GITHUB_ACTIONS: 'true' })).toBe(false)
+    expect(skipModuleCompanion({ CI: 'true', QUIRKY_SKIP_MODULE_COMPANION: '1' })).toBe(true)
+    expect(() => skipModuleCompanion({ QUIRKY_SKIP_MODULE_COMPANION: '1' })).toThrow('CI stock')
+    expect(() =>
+      skipModuleCompanion({
+        CI: 'true',
+        QUIRKY_SKIP_MODULE_COMPANION: '1',
+        QUIRKY_MAC_RELEASE: '1'
+      })
+    ).toThrow('requires the local module companion')
+  })
+})

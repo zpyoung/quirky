@@ -6,6 +6,8 @@ import {
   type LocalModuleSnapshot
 } from './artifacts'
 
+export const LOCAL_MODULES_STOCK_ENTRY_ARGUMENT = '--quirky-local-modules-stock-entry='
+
 export const LOCAL_MODULES_CHANNELS = {
   command: 'localModules:command',
   snapshot: 'localModules:snapshot',
@@ -120,6 +122,7 @@ export type LocalModuleResult = {
   status: LocalModuleStatus
   bindingId?: string
   preview?: LocalModulePreview
+  blockers?: string[]
 }
 
 export type LocalModulesApi = {

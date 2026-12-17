@@ -1,0 +1,265 @@
+import { isAbsolute, join } from 'node:path'
+import { resolveLocalModuleRoot } from '../../main/local-modules/selection'
+import {
+  LocalModuleCommandSchema,
+  type LocalModuleCommand,
+  type LocalModuleDiagnostic,
+  type LocalModuleResult,
+  type LocalModuleBindingStatus
+} from '../../shared/local-modules/control'
+import type { CommandHandler, HandlerContext } from '../dispatch'
+import { getPresentStringFlag } from '../flags'
+import { printResult } from '../format'
+import { callLocalModules } from '../local-modules-client'
+import { rejectRemoteSelectionFlags } from '../remote-selection-flag-rejection'
+import { RuntimeClientError } from '../runtime/types'
+import { quoteCliCommandArgument } from '../shell-command-quote'
+
+type DevAction = LocalModuleCommand['action']
+
+function argument(flags: HandlerContext['flags'], name: string): string {
+  const value = getPresentStringFlag(flags, name)
+  if (value === undefined) {
+    throw new RuntimeClientError('invalid_argument', `Missing required <${name}>.`)
+  }
+  return value
+}
+
+async function selectionCommand(
+  action: 'preview' | 'attach',
+  { flags, cwd }: HandlerContext
+): Promise<LocalModuleCommand> {
+  const raw = argument(flags, 'selection')
+  const selection = raw.replace(/^(['"])(.*)\1$/su, '$2')
+  // Joining must not turn an absolute path or parent traversal into a different valid selection.
+  if (
+    !selection.trim() ||
+    isAbsolute(selection) ||
+    /[:\\\p{Cc}]/u.test(selection) ||
+    /(?:^|\/)\.\.(?:\/|$)/u.test(selection)
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Expected a relative local module selection without parent traversal.'
+    )
+  }
+  const replaceId = getPresentStringFlag(flags, 'replace')
+  const revision = getPresentStringFlag(flags, 'expected-revision')
+  if ((replaceId === undefined) !== (revision === undefined)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Pass --replace and --expected-revision together.'
+    )
+  }
+  let expectedRevision: number | undefined
+  if (revision !== undefined) {
+    expectedRevision = Number(revision)
+    if (!/^\d+$/u.test(revision) || !Number.isSafeInteger(expectedRevision)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--expected-revision must be a non-negative integer.'
+      )
+    }
+  }
+  const explicitRoot = getPresentStringFlag(flags, 'root')
+  const { root, base } = await resolveLocalModuleRoot(cwd, explicitRoot).catch((error: unknown) => {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Cannot resolve the local module root: ${error instanceof Error ? error.message : String(error)}`
+    )
+  })
+  if (/[?*[{]|[+!@]\(/u.test(base)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'The current directory contains glob characters. Run from the checkout root or pass --root with a root-relative selection.'
+    )
+  }
+  return {
+    action,
+    root,
+    selection: join(base, selection),
+    ...(replaceId === undefined ? {} : { replaceId, expectedRevision })
+  }
+}
+
+async function commandFromArgs(
+  action: DevAction,
+  ctx: HandlerContext
+): Promise<LocalModuleCommand> {
+  switch (action) {
+    case 'preview':
+    case 'attach':
+      return selectionCommand(action, ctx)
+    case 'detach':
+      return {
+        action,
+        id: argument(ctx.flags, 'id'),
+        ...(ctx.flags.has('cascade') ? { cascade: true } : {})
+      }
+    case 'rollback':
+    case 'resume':
+      return { action, id: argument(ctx.flags, 'id') }
+    case 'mode': {
+      const state = ctx.flags.get('state')
+      if (state !== 'on' && state !== 'off') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Use `quirky dev mode on` or `quirky dev mode off`.'
+        )
+      }
+      return { action, enabled: state === 'on' }
+    }
+    case 'status':
+    case 'reset':
+      return { action }
+  }
+}
+
+function diagnosticText({ message, moduleId, importChain }: LocalModuleDiagnostic): string {
+  const location = moduleId ? `${moduleId}: ` : ''
+  return `${location}${message}${importChain?.length ? ` (via ${importChain.join(' -> ')})` : ''}`
+}
+
+function revisionDetails({
+  activeRevision,
+  pendingRevision,
+  timing
+}: Pick<LocalModuleBindingStatus, 'activeRevision' | 'pendingRevision' | 'timing'>): string {
+  const parts: string[] = []
+  if (activeRevision !== undefined) {
+    parts.push(`active r${activeRevision}`)
+  }
+  if (pendingRevision !== undefined) {
+    parts.push(`pending r${pendingRevision}`)
+  }
+  if (timing?.compileMs !== undefined) {
+    parts.push(`compile ${timing.compileMs} ms`)
+  }
+  if (timing?.deliveryMs !== undefined) {
+    parts.push(`delivery ${timing.deliveryMs} ms`)
+  }
+  if (timing?.commitMs !== undefined) {
+    parts.push(`commit ${timing.commitMs} ms`)
+  }
+  return parts.length > 0 ? ` (${parts.join(', ')})` : ''
+}
+
+function formatDevResult({ status, bindingId, preview }: LocalModuleResult): string {
+  const lines = [`Instance: ${status.instance}`, `Graph revision: ${status.revision}`]
+  if (preview) {
+    lines.push(`Root: ${preview.root}`, `Selection: ${preview.selection}`)
+    if (preview.moduleIds.length === 0) {
+      lines.push('No matching modules.')
+    }
+    for (const id of preview.moduleIds) {
+      lines.push(`  matched ${id}`)
+    }
+    for (const id of preview.impactedModuleIds ?? []) {
+      lines.push(`  affected importer: ${id}`)
+    }
+    for (const conflict of preview.conflicts ?? []) {
+      lines.push(`  conflict: ${conflict.moduleId} is owned by ${conflict.bindingId}`)
+    }
+    for (const diagnostic of preview.diagnostics ?? []) {
+      lines.push(`  ${diagnosticText(diagnostic)}`)
+    }
+    return lines.join('\n')
+  }
+  lines.push(`Local modules: ${status.available ? (status.enabled ? 'on' : 'off') : 'unavailable'}`)
+  if (bindingId !== undefined) {
+    lines.push(`Binding: ${bindingId}`)
+  }
+  if (status.error) {
+    lines.push(status.error)
+  }
+  if (status.bindings.length === 0) {
+    lines.push('No bindings.')
+  }
+  for (const binding of status.bindings) {
+    lines.push(
+      `${binding.id}: ${binding.state}${revisionDetails(binding)}`,
+      `  ${binding.root} :: ${binding.selection}`
+    )
+    for (const id of binding.moduleIds) {
+      lines.push(`  matched ${id}`)
+    }
+    for (const id of binding.impactedModuleIds ?? []) {
+      lines.push(`  affected importer: ${id}`)
+    }
+    for (const diagnostic of binding.diagnostics ?? []) {
+      lines.push(`  ${diagnosticText(diagnostic)}`)
+    }
+  }
+  for (const window of status.windows) {
+    lines.push(
+      `Window ${window.id}${window.entry ? ` (${window.entry})` : ''}${revisionDetails(window)}`
+    )
+    if (window.error) {
+      lines.push(`  ${window.error}`)
+    }
+  }
+  return lines.join('\n')
+}
+
+function handler(action: DevAction): CommandHandler {
+  return async (ctx) => {
+    rejectRemoteSelectionFlags(
+      ctx.flags,
+      '`quirky dev`; it only controls a desktop instance on this Mac.'
+    )
+    if (process.env.QUIRKY_CLI_CWD) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Run `quirky dev` from a local shell, not over the SSH CLI relay.'
+      )
+    }
+    const instance = getPresentStringFlag(ctx.flags, 'instance')
+    if (instance !== undefined && !/^desktop-[1-9]\d*$/u.test(instance)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--instance requires a local desktop ID, such as desktop-1234.'
+      )
+    }
+    const parsed = LocalModuleCommandSchema.safeParse(await commandFromArgs(action, ctx))
+    if (!parsed.success) {
+      const details = parsed.error.issues.map(
+        ({ path, message }) => `${path.join('.')}: ${message}`
+      )
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Invalid local module command: ${details.join('; ')}`
+      )
+    }
+    const result = await callLocalModules(parsed.data, instance)
+    if (action !== 'status' && result.status.error !== undefined) {
+      const command = parsed.data
+      const blockers = result.blockers
+      const nextSteps =
+        command.action === 'detach' && !command.cascade && blockers?.length
+          ? [
+              {
+                command: `quirky dev detach ${quoteCliCommandArgument(command.id)} --cascade --instance ${quoteCliCommandArgument(result.status.instance)}`,
+                why: `also removes dependent bindings: ${blockers.join(', ')}`
+              }
+            ]
+          : undefined
+      throw new RuntimeClientError('runtime_error', result.status.error, { ...result, nextSteps })
+    }
+    printResult(
+      { id: 'local', ok: true, result, _meta: { runtimeId: result.status.instance } },
+      ctx.json,
+      formatDevResult
+    )
+  }
+}
+
+export const DEV_HANDLERS: Record<string, CommandHandler> = {
+  'dev status': handler('status'),
+  'dev mode': handler('mode'),
+  'dev preview': handler('preview'),
+  'dev attach': handler('attach'),
+  'dev rollback': handler('rollback'),
+  'dev resume': handler('resume'),
+  'dev detach': handler('detach'),
+  'dev reset': handler('reset')
+}

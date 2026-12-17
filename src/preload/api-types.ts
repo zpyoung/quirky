@@ -35,6 +35,7 @@ import type { CrashReportsApi } from './api/crash-report-api'
 import type { DashboardApi, TerminalPreviewApi } from './api/dashboard-api'
 import type { DocPreviewApi } from './api/doc-preview-api'
 import type { LocalArtifactsApi } from '../shared/local-artifacts'
+import type { DesktopLocalModulesApi } from './api/local-modules-bridge'
 import type { EmulatorApi } from './api/emulator-api'
 import type { EphemeralVmApi } from './api/ephemeral-vm-api'
 import type { ExportApi, FilesystemApi } from './api/filesystem-api'
@@ -165,6 +166,7 @@ export type PreloadApi = {
   notebook: FilesystemApi['notebook']
   docPreview: DocPreviewApi['docPreview']
   localArtifacts: LocalArtifactsApi
+  localModules?: DesktopLocalModulesApi
   stats: StatsApi
   memory: MemoryApi
   claudeUsage: ClaudeUsageApi

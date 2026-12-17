@@ -22,6 +22,18 @@ describe('LocalModuleCommandSchema', () => {
   })
 
   it.each([
+    ['root', `/${'a'.repeat(4095)}`],
+    ['selection', 'a'.repeat(4096)],
+    ['replaceId', 'a'.repeat(128)]
+  ])('bounds the %s field in broker requests', (field, value) => {
+    const command = { ...replacement, [field]: value }
+    expect(LocalModuleCommandSchema.parse(command)).toEqual(command)
+    expect(LocalModuleCommandSchema.safeParse({ ...command, [field]: `${value}a` }).success).toBe(
+      false
+    )
+  })
+
+  it.each([
     ['a null command', null],
     ['an array command', [{ action: 'status' }]],
     ['a missing action', {}],
@@ -29,11 +41,9 @@ describe('LocalModuleCommandSchema', () => {
     ['an empty root', { ...attach, root: '' }],
     ['a blank root', { ...attach, root: ' \u00a0 ' }],
     ['a root with a control character', { ...attach, root: '/worktrees/bad\0path' }],
-    ['an oversized root', { ...attach, root: `/${'a'.repeat(4096)}` }],
     ['an object selection', { ...attach, selection: { path: attach.selection } }],
     ['a blank selection', { ...attach, selection: '   ' }],
     ['a selection with a control character', { ...attach, selection: 'src/widget\nlibrary/*.tsx' }],
-    ['an oversized selection', { ...attach, selection: 'a'.repeat(4097) }],
     ['an empty replacement ID', { ...replacement, replaceId: '' }],
     [
       'a preview replacement ID with spaces',

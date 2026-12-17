@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { isSafePluginRelativePath } from '../plugins/plugin-path-safety'
 
 export const LOCAL_MODULE_ABI = 1
+export const LOCAL_MODULE_FONT_WORKER_ID = 'src/main/local-modules/font-list.worker.ts'
 export const LOCAL_MODULE_SCHEME = 'quirky-local-module'
 export const LOCAL_MODULE_ORIGIN = `${LOCAL_MODULE_SCHEME}://artifact`
 
@@ -77,7 +78,16 @@ export const LocalModuleImportSchema = z.strictObject({
   key: dependencyKey,
   names: exportNames,
   lazy: z.boolean().optional(),
-  reexport: z.boolean().optional()
+  reexport: z.boolean().optional(),
+  bindings: z
+    .array(
+      z.strictObject({
+        imported: z.string().max(MAX_ID_LENGTH),
+        exported: z.string().max(MAX_ID_LENGTH)
+      })
+    )
+    .max(MAX_MODULES)
+    .optional()
 })
 export type LocalModuleImport = z.infer<typeof LocalModuleImportSchema>
 
@@ -86,6 +96,15 @@ export const LocalModuleEntrySchema = z.strictObject({
   digest,
   imports: z.array(LocalModuleImportSchema).max(MAX_MODULES),
   exports: exportNames,
+  localBindings: z
+    .array(
+      z.strictObject({
+        local: z.string().max(MAX_ID_LENGTH),
+        exported: z.string().max(MAX_ID_LENGTH)
+      })
+    )
+    .max(MAX_MODULES)
+    .optional(),
   kind: LocalModuleKindSchema,
   chunk: LocalModuleIdSchema.optional(),
   annotated: z.boolean().optional(),
@@ -200,8 +219,21 @@ export const LocalModuleAckSchema = z
   .strictObject({
     revision: LocalModuleRevisionSchema,
     error: z.string().min(1).max(8192).optional(),
-    failedId: LocalModuleIdSchema.optional()
+    failedId: LocalModuleIdSchema.optional(),
+    deferred: z.boolean().optional(),
+    installed: z.boolean().optional()
   })
+  .refine(({ installed, deferred }) => installed === undefined || deferred === true, {
+    path: ['installed'],
+    message: 'Only a deferred revision may report a return to installed modules'
+  })
+  .refine(
+    ({ deferred, error, failedId }) => !deferred || (error !== undefined && failedId === undefined),
+    {
+      path: ['deferred'],
+      message: 'A deferred revision needs a reason, not a failing module'
+    }
+  )
   .refine(({ error, failedId }) => failedId === undefined || error !== undefined, {
     path: ['failedId'],
     message: 'A failed module ID requires an error'

@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync
@@ -24,9 +25,20 @@ function installedBytes(dir) {
   return bytes
 }
 
-function measurePackage(executable) {
-  accessSync(executable, constants.X_OK)
-  const app = dirname(dirname(dirname(executable)))
+function appBundle(executable) {
+  const path = realpathSync(executable)
+  accessSync(path, constants.X_OK)
+  const app = dirname(dirname(dirname(path)))
+  if (
+    !statSync(path).isFile() ||
+    !statSync(join(app, 'Contents', 'Resources', 'app.asar'), { throwIfNoEntry: false })?.isFile()
+  ) {
+    throw new Error(`Expected a packaged Quirky executable: ${executable}`)
+  }
+  return app
+}
+
+function measurePackage(app) {
   const installed = installedBytes(app)
   const scratch = mkdtempSync(join(tmpdir(), 'quirky-module-package-'))
   try {
@@ -62,10 +74,12 @@ const packages = [
   'electron-vite',
   'vite',
   'typescript',
+  'typescript-api',
   'react',
   'react-dom',
   '@vitejs/plugin-react',
-  'oxc-transform-react'
+  'oxc-transform-react',
+  'tailwindcss'
 ]
 const versions = Object.fromEntries(
   packages.map((name) => {
@@ -73,8 +87,13 @@ const versions = Object.fromEntries(
     return [name, JSON.parse(readFileSync(manifest, 'utf8')).version]
   })
 )
-const stock = measurePackage(stockExecutable)
-const candidate = measurePackage(candidateExecutable)
+const stockApp = appBundle(stockExecutable)
+const candidateApp = appBundle(candidateExecutable)
+if (stockApp === candidateApp) {
+  throw new Error('Stock and candidate must be separate packages')
+}
+const stock = measurePackage(stockApp)
+const candidate = measurePackage(candidateApp)
 const delta = {
   installed: difference(stock.installedBytes, candidate.installedBytes),
   compressed: difference(stock.compressedBytes, candidate.compressedBytes)

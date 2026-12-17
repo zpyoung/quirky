@@ -1,0 +1,325 @@
+import {
+  app,
+  ipcMain,
+  session,
+  type BrowserWindow,
+  type Event,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type WebContents,
+  type WebFrameMain
+} from 'electron'
+import { pathToFileURL } from 'node:url'
+import {
+  LocalModuleAckSchema,
+  type LocalModuleSnapshot
+} from '../../shared/local-modules/artifacts'
+import {
+  LOCAL_MODULES_CHANNELS as channels,
+  LocalModuleCommandSchema,
+  type LocalModuleResult,
+  type LocalModuleWindowStatus
+} from '../../shared/local-modules/control'
+import { getTrustedUIRendererWindow } from '../ipc/ui'
+import { isRendererDocumentNavigation } from '../window/renderer-document-navigation'
+import { serveLocalModules } from './cli-socket'
+import { createLocalModuleCoordinator } from './coordinator'
+import {
+  createModuleMode,
+  desktopEntryPath,
+  isLocalModulesAvailable,
+  LOCAL_MODULE_AUXILIARY_PARTITIONS,
+  registeredDesktopEntry
+} from './mode'
+import { installLocalModuleProtocol } from './module-protocol'
+import { approveLocalModuleSource } from './native-approval'
+
+type DesktopEntry = NonNullable<LocalModuleWindowStatus['entry']>
+type ConnectedDocument = { contents: WebContents; frame: WebFrameMain; entry: DesktopEntry }
+type NavigationStart = { url: string; isMainFrame: boolean; isSameDocument: boolean }
+type RendererFailure = { contents: WebContents; reason: 'gone' | 'hung' | 'apply' }
+
+function isLiveMainFrame(contents: WebContents, frame: WebFrameMain | null): frame is WebFrameMain {
+  return (
+    frame !== null &&
+    !contents.isDestroyed() &&
+    contents.getType() === 'window' &&
+    !frame.isDestroyed() &&
+    !frame.detached &&
+    frame === contents.mainFrame
+  )
+}
+
+export function startLocalModules(profileDirectory: string): void {
+  const instance = `desktop-${process.pid}`
+  const fileUrl = (fileName: string): string => pathToFileURL(desktopEntryPath(fileName)).href
+  const stockIndex = fileUrl('index.html')
+  const companion = {
+    index: fileUrl('local-index.html'),
+    popout: fileUrl('local-popout.html'),
+    space: fileUrl('local-space.html')
+  }
+  const connected = new Map<number, ConnectedDocument>()
+  const failedDocuments = new Set<number>()
+  const unwatchWindows = new Set<() => void>()
+  let protocolInstalled = false
+
+  const mode = createModuleMode(profileDirectory, reset)
+  const coordinator = createLocalModuleCoordinator({
+    instance,
+    enabled: mode.enabled,
+    available: isLocalModulesAvailable,
+    mode: mode.mode,
+    approve: (root, selection, ids, impacted) =>
+      approveLocalModuleSource(getTrustedUIRendererWindow(), {
+        instance,
+        profileDirectory,
+        root,
+        selection,
+        ids,
+        impacted
+      }),
+    publish,
+    windows: () => Array.from(connected, ([id, { entry }]) => ({ id, entry })),
+    recover: (windowId) => {
+      const document = windowId === undefined ? undefined : connected.get(windowId)
+      recover(document && { contents: document.contents, reason: 'apply' })
+    }
+  })
+
+  function companionEntry(contents: WebContents, url: string): DesktopEntry | undefined {
+    const entry = registeredDesktopEntry(contents)
+    return entry && isRendererDocumentNavigation(companion[entry], url) ? entry : undefined
+  }
+
+  function localFrameEntry(contents: WebContents, frame: WebFrameMain): DesktopEntry | undefined {
+    // Companion survivors can acknowledge the installed snapshot after mode is disabled.
+    if (failedDocuments.has(contents.id)) {
+      return undefined
+    }
+    const entry = companionEntry(contents, frame.url)
+    return entry && isRendererDocumentNavigation(companion[entry], contents.getURL())
+      ? entry
+      : undefined
+  }
+
+  function disconnect(id: number): void {
+    if (connected.delete(id)) {
+      coordinator.disconnect(id)
+    }
+  }
+
+  async function reset(): Promise<void> {
+    const { status } = await coordinator.command({ action: 'reset' })
+    if (status.error) {
+      throw new Error(status.error)
+    }
+  }
+
+  function recover(failure?: RendererFailure): void {
+    if (failure) {
+      const id = failure.contents.id
+      failedDocuments.add(id)
+      disconnect(id)
+      if (failure.reason !== 'apply') {
+        // A process failure invalidates approval and build epochs before stock recovery.
+        void reset().catch((error: unknown) => {
+          console.error('[local modules] Recovery reset failed', error)
+        })
+      }
+    }
+    try {
+      mode.recover(failure)
+    } catch (error) {
+      console.error('[local modules] Could not recover the stock renderer', error)
+    }
+  }
+
+  function publish(snapshot: LocalModuleSnapshot): void {
+    for (const [id, { contents, frame }] of connected) {
+      try {
+        if (isLiveMainFrame(contents, frame) && localFrameEntry(contents, frame)) {
+          frame.send(channels.snapshotChanged, snapshot)
+          continue
+        }
+      } catch {
+        // Electron can retire the target frame during delivery.
+      }
+      disconnect(id)
+    }
+  }
+
+  function watchWindow(_event: Event, window: BrowserWindow): void {
+    const contents = window.webContents
+    const id = contents.id
+    let loadingCompanion = false
+    let committedCompanion = false
+    let closing = false
+
+    function onNavigationStart(details: NavigationStart): void {
+      if (details.isMainFrame && !details.isSameDocument) {
+        loadingCompanion = companionEntry(contents, details.url) !== undefined
+      }
+    }
+
+    function onNavigation(_navigation: Event, url: string): void {
+      loadingCompanion = false
+      committedCompanion = companionEntry(contents, url) !== undefined
+      failedDocuments.delete(id)
+      // A blocked navigation leaves the old document alive; release its lease only when replaced.
+      disconnect(id)
+    }
+
+    function onStopLoading(): void {
+      loadingCompanion = false
+    }
+
+    function onClose(event: Event): void {
+      closing = true
+      queueMicrotask(() => {
+        if (event.defaultPrevented) {
+          closing = false
+        }
+      })
+    }
+
+    function onUnloadPrevented(): void {
+      closing = false
+    }
+
+    function onRendererGone(): void {
+      const wasCompanion = loadingCompanion || committedCompanion || connected.has(id)
+      loadingCompanion = false
+      committedCompanion = false
+      if (wasCompanion && !closing) {
+        recover({ contents, reason: 'gone' })
+      } else {
+        disconnect(id)
+      }
+    }
+
+    function onUnresponsive(): void {
+      if ((loadingCompanion || committedCompanion || connected.has(id)) && !closing) {
+        loadingCompanion = false
+        committedCompanion = false
+        recover({ contents, reason: 'hung' })
+      }
+    }
+
+    function unwatch(): void {
+      disconnect(id)
+      failedDocuments.delete(id)
+      unwatchWindows.delete(unwatch)
+      window.removeListener('close', onClose)
+      window.removeListener('unresponsive', onUnresponsive)
+      contents.removeListener('did-start-navigation', onNavigationStart)
+      contents.removeListener('did-navigate', onNavigation)
+      contents.removeListener('did-stop-loading', onStopLoading)
+      contents.removeListener('will-prevent-unload', onUnloadPrevented)
+      contents.removeListener('render-process-gone', onRendererGone)
+      contents.removeListener('destroyed', unwatch)
+    }
+
+    unwatchWindows.add(unwatch)
+    window.on('close', onClose)
+    window.on('unresponsive', onUnresponsive)
+    contents.on('did-start-navigation', onNavigationStart)
+    contents.on('did-navigate', onNavigation)
+    contents.on('did-stop-loading', onStopLoading)
+    contents.on('will-prevent-unload', onUnloadPrevented)
+    contents.on('render-process-gone', onRendererGone)
+    contents.once('destroyed', unwatch)
+  }
+
+  async function command(request: unknown): Promise<LocalModuleResult> {
+    const parsed = LocalModuleCommandSchema.safeParse(request)
+    if (!parsed.success) {
+      throw new Error('Invalid local modules command')
+    }
+    return coordinator.command(parsed.data)
+  }
+
+  function acknowledge({ sender, senderFrame }: IpcMainEvent, payload: unknown): void {
+    const document = connected.get(sender.id)
+    if (
+      !document ||
+      document.contents !== sender ||
+      document.frame !== senderFrame ||
+      !isLiveMainFrame(sender, senderFrame) ||
+      !localFrameEntry(sender, senderFrame)
+    ) {
+      return
+    }
+    const ack = LocalModuleAckSchema.safeParse(payload)
+    if (ack.success) {
+      coordinator.acknowledge(sender.id, ack.data)
+    }
+  }
+
+  ipcMain.handle(
+    channels.command,
+    ({ sender, senderFrame }: IpcMainInvokeEvent, request: unknown) => {
+      if (
+        !isLiveMainFrame(sender, senderFrame) ||
+        registeredDesktopEntry(sender) !== 'index' ||
+        (localFrameEntry(sender, senderFrame) !== 'index' &&
+          !(
+            isRendererDocumentNavigation(stockIndex, senderFrame.url) &&
+            isRendererDocumentNavigation(stockIndex, sender.getURL())
+          ))
+      ) {
+        throw new Error('Untrusted local modules command')
+      }
+      return command(request)
+    }
+  )
+  ipcMain.handle(channels.snapshot, ({ sender, senderFrame }: IpcMainInvokeEvent) => {
+    if (!isLiveMainFrame(sender, senderFrame)) {
+      throw new Error('Untrusted local modules snapshot')
+    }
+    const entry = localFrameEntry(sender, senderFrame)
+    if (!entry) {
+      throw new Error('Untrusted local modules snapshot')
+    }
+    if (!protocolInstalled) {
+      installLocalModuleProtocol([
+        { session: session.defaultSession, entries: [companion.index] },
+        {
+          session: session.fromPartition(LOCAL_MODULE_AUXILIARY_PARTITIONS.popout),
+          entries: [companion.popout]
+        },
+        {
+          session: session.fromPartition(LOCAL_MODULE_AUXILIARY_PARTITIONS.space),
+          entries: [companion.space]
+        }
+      ])
+      protocolInstalled = true
+    }
+    if (connected.get(sender.id)?.frame !== senderFrame) {
+      disconnect(sender.id)
+      connected.set(sender.id, { contents: sender, frame: senderFrame, entry })
+    }
+    return coordinator.snapshot(sender.id)
+  })
+  ipcMain.on(channels.acknowledge, acknowledge)
+  app.on('browser-window-created', watchWindow)
+
+  let stopCli: (() => void) | undefined
+  try {
+    stopCli = serveLocalModules(profileDirectory, instance, command)
+  } catch (error) {
+    console.warn('[local modules] Could not start CLI endpoint', error)
+  }
+  app.once('will-quit', () => {
+    stopCli?.()
+    ipcMain.removeHandler(channels.command)
+    ipcMain.removeHandler(channels.snapshot)
+    ipcMain.removeListener(channels.acknowledge, acknowledge)
+    app.removeListener('browser-window-created', watchWindow)
+    for (const unwatch of unwatchWindows) {
+      unwatch()
+    }
+    coordinator.dispose()
+    mode.dispose()
+  })
+}

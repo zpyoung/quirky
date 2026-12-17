@@ -16,6 +16,7 @@ type RegistryState = {
   active: ChatViewSelection
   avatarOverride: ChatViewSelection | null
   rollback: ChatViewRollbackNotice | null
+  localOverride: boolean
 }
 
 function isChatReleaseApi(value: unknown): value is ChatReleaseApi {
@@ -48,7 +49,8 @@ const BUNDLED_SELECTION: ChatViewSelection = {
 let state: RegistryState = {
   active: readChatReleaseApi() ? { kind: 'loading' } : BUNDLED_SELECTION,
   avatarOverride: null,
-  rollback: null
+  rollback: null,
+  localOverride: false
 }
 const listeners = new Set<() => void>()
 
@@ -66,10 +68,35 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-/** What `surface` renders; the avatar follows its override when one is set, tabs never do. */
+/** A local takeover masks both signed selections without replacing either of them. */
+export function setLocalChatViewOverride(localOverride: boolean): void {
+  if (localOverride !== state.localOverride) {
+    setState({ ...state, localOverride })
+  }
+}
+
+export function isLocalChatViewOverridden(): boolean {
+  return state.localOverride
+}
+
+export function subscribeLocalChatViewOverride(listener: () => void): () => void {
+  let previous = state.localOverride
+  return subscribe(() => {
+    if (previous !== state.localOverride) {
+      previous = state.localOverride
+      listener()
+    }
+  })
+}
+
+/** What `surface` renders; signed Avatar overrides never affect tabs. */
 export function useChatViewSelection(surface: ChatViewSurface): ChatViewSelection {
-  const read = (): ChatViewSelection =>
-    surface === 'avatar' && state.avatarOverride ? state.avatarOverride : state.active
+  const read = (): ChatViewSelection => {
+    if (state.localOverride) {
+      return BUNDLED_SELECTION
+    }
+    return surface === 'avatar' && state.avatarOverride ? state.avatarOverride : state.active
+  }
   return useSyncExternalStore(subscribe, read, read)
 }
 
@@ -116,9 +143,6 @@ export function dismissChatViewRollbackNotice(): void {
 }
 
 export function useChatViewRollbackNotice(): ChatViewRollbackNotice | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => state.rollback,
-    () => state.rollback
-  )
+  const read = (): ChatViewRollbackNotice | null => (state.localOverride ? null : state.rollback)
+  return useSyncExternalStore(subscribe, read, read)
 }

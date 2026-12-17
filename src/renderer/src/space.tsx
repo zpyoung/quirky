@@ -16,6 +16,10 @@ import { useDocumentAppearance } from './app-shell/use-document-appearance'
 import { getOrCreateRendererRoot } from './lib/react-renderer-root'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useAppStore } from './store'
+import { installLocalModuleTransition } from './lib/local-modules-transition'
+
+const disposeModuleTransition = installLocalModuleTransition('space')
+import.meta.hot?.dispose(disposeModuleTransition)
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()

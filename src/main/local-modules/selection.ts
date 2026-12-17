@@ -1,23 +1,33 @@
 import { isUtf8 } from 'node:buffer'
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { dirname, isAbsolute, join, matchesGlob, relative, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, matchesGlob, relative, resolve, sep } from 'node:path'
 import { hasBinaryFileExtension } from '../../shared/binary-file-extensions'
+import { IMAGE_FILE_EXTENSIONS } from '../../shared/image-file-extensions'
+import {
+  checkLocalPath,
+  GLOB_MAGIC,
+  globRoots,
+  inside,
+  safeSegment,
+  SOURCE_TREES
+} from './selection-path'
 
-const SOURCE_TREES = ['src/renderer/src', 'src/shared', 'src/main']
 const MAX_SELECTORS = 64
 const MAX_SCAN_ENTRIES = 50_000
 const MAX_FILES = 4_096
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024
-const GLOB_MAGIC = /[?*[{]|[+!@]\(/u
-const UNSAFE_PATH_CHARACTERS = /[:\\\p{Cc}]/u
 const LOCAL_READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 
 type Identity = Readonly<{ dev: string; ino: string }>
-type Root = Readonly<{ root: string; rootIdentity: Identity }>
+type Root = Readonly<{
+  root: string
+  rootIdentity: Identity
+  installedResourceIds?: ReadonlySet<string>
+}>
 type Pattern = Readonly<{ kind: 'file' | 'directory' | 'glob'; value: string }>
-type SourceFile = Readonly<{ id: string; bytes: number; identity: Identity }>
+type SourceFile = Readonly<{ id: string; bytes: number; identity: Identity; stamp: string }>
 type Scope = Root & Readonly<{ patterns: readonly Pattern[] }>
 
 export type LocalModuleSelection = Scope & Readonly<{ files: readonly SourceFile[] }>
@@ -27,6 +37,7 @@ export type SelectionRequest = {
   root?: string
   selectors: readonly string[]
   hostId?: string
+  installedResourceIds?: ReadonlySet<string>
 }
 
 async function statIfPresent(path: string): Promise<BigIntStats | undefined> {
@@ -46,12 +57,6 @@ function identity(stats: BigIntStats): Identity {
 
 function sameIdentity(stats: BigIntStats, expected: Identity): boolean {
   return stats.dev.toString() === expected.dev && stats.ino.toString() === expected.ino
-}
-
-function checkLocalPath(path: string): void {
-  if (path.startsWith('//') || UNSAFE_PATH_CHARACTERS.test(path)) {
-    throw new Error('Local module paths must refer to a native local folder.')
-  }
 }
 
 async function enclosingRoot(cwd: string): Promise<string> {
@@ -79,52 +84,130 @@ async function enclosingRoot(cwd: string): Promise<string> {
   }
 }
 
-async function verifyRoot(root: Root): Promise<void> {
-  const stats = await statIfPresent(root.root)
-  if (
-    !stats?.isDirectory() ||
-    !sameIdentity(stats, root.rootIdentity) ||
-    (await realpath(root.root)) !== root.root
-  ) {
-    throw new Error(`Local module root disappeared or changed identity: ${root.root}`)
+export class LocalModuleRootLostError extends Error {
+  constructor(root: string, cause?: unknown) {
+    super(
+      cause instanceof Error
+        ? `Cannot use local module root ${root}: ${cause.message}`
+        : `Local module root disappeared or changed identity: ${root}`,
+      { cause }
+    )
+    this.name = 'LocalModuleRootLostError'
   }
 }
 
-function inside(id: string, directory: string): boolean {
-  return id === directory || id.startsWith(`${directory}/`)
+export async function verifyLocalModuleRoot(root: Root): Promise<void> {
+  try {
+    const stats = await statIfPresent(root.root)
+    if (
+      stats?.isDirectory() &&
+      sameIdentity(stats, root.rootIdentity) &&
+      (await realpath(root.root)) === root.root
+    ) {
+      return
+    }
+  } catch (error) {
+    throw new LocalModuleRootLostError(root.root, error)
+  }
+  throw new LocalModuleRootLostError(root.root)
 }
 
-function safeSegment(segment: string): boolean {
-  const lower = segment.toLowerCase()
+export function isLocalModuleResourceAsset(id: string): boolean {
   return (
-    segment !== '' &&
-    segment !== '.' &&
-    segment !== '..' &&
-    lower !== '.git' &&
-    lower !== 'node_modules' &&
-    !UNSAFE_PATH_CHARACTERS.test(segment)
+    id.startsWith('resources/') &&
+    !id.includes('?') &&
+    IMAGE_FILE_EXTENSIONS.includes(extname(id).toLowerCase()) &&
+    id.split('/').every(safeSegment)
   )
 }
 
-function globRoots(value: string): string[] {
-  const parts = value.split('/')
-  const prefix = parts
-    .slice(
-      0,
-      parts.findIndex((part) => GLOB_MAGIC.test(part))
-    )
-    .join('/')
-  return SOURCE_TREES.flatMap((tree) => {
-    if (inside(prefix, tree)) {
-      return [prefix]
+function resourcePathKind(root: Root, id: string): 'file' | 'directory' | undefined {
+  const installed = root.installedResourceIds
+  if (!installed || !inside(id, 'resources')) {
+    return undefined
+  }
+  if (installed.has(id) && isLocalModuleResourceAsset(id)) {
+    return 'file'
+  }
+  for (const asset of installed) {
+    if (asset.startsWith(`${id}/`) && isLocalModuleResourceAsset(asset)) {
+      return 'directory'
     }
-    return prefix === '' || inside(tree, prefix) ? [tree] : []
-  })
+  }
+  return undefined
+}
+
+function* selectedResources(
+  scope: Pick<Scope, 'patterns' | 'installedResourceIds'>
+): Generator<string, void> {
+  if (!scope.installedResourceIds) {
+    return
+  }
+  for (const id of scope.installedResourceIds) {
+    if (
+      isLocalModuleResourceAsset(id) &&
+      scope.patterns.some(({ kind, value }) => {
+        if (kind === 'glob') {
+          return matchesGlob(id, value)
+        }
+        return kind === 'file' ? id === value : inside(id, value)
+      })
+    ) {
+      yield id
+    }
+  }
+}
+
+export function createSelectionPathMatcher(
+  scope: Pick<Scope, 'patterns' | 'installedResourceIds'>
+) {
+  const scopes = scope.patterns.map((pattern) => ({
+    ...pattern,
+    starts: pattern.kind === 'glob' ? globRoots(pattern.value) : []
+  }))
+  const resources = new Set(selectedResources(scope))
+  const resourceParents = new Set<string>()
+  for (const id of resources) {
+    for (let parent = dirname(id); parent !== '.'; parent = dirname(parent)) {
+      resourceParents.add(parent)
+    }
+  }
+  return (id: string): 'selected' | 'ancestor' | undefined => {
+    if (inside(id, 'resources')) {
+      return resources.has(id) ? 'selected' : resourceParents.has(id) ? 'ancestor' : undefined
+    }
+    if (!id.split('/').every(safeSegment)) {
+      return undefined
+    }
+    let ancestor = false
+    for (const { kind, value, starts } of scopes) {
+      if (kind === 'glob') {
+        for (const start of starts) {
+          if (inside(id, start)) {
+            if (matchesGlob(id, value)) {
+              return 'selected'
+            }
+            ancestor = true
+          } else if (inside(start, id)) {
+            ancestor = true
+          }
+        }
+      } else if (id === value || (kind === 'directory' && inside(id, value))) {
+        return 'selected'
+      } else if (inside(value, id)) {
+        ancestor = true
+      }
+    }
+    return ancestor ? 'ancestor' : undefined
+  }
 }
 
 async function checkedEntry(root: Root, id: string): Promise<BigIntStats | undefined> {
   const parts = id.split('/')
-  if (!SOURCE_TREES.some((tree) => inside(id, tree)) || !parts.every(safeSegment)) {
+  if (
+    (!SOURCE_TREES.some((tree) => inside(id, tree)) && !resourcePathKind(root, id)) ||
+    !parts.every(safeSegment)
+  ) {
     throw new Error(`Outside the local module source trees: ${id}`)
   }
   let path = root.root
@@ -175,14 +258,33 @@ async function normalizePattern(root: Root, base: string, selector: string): Pro
       baseParts.some((part) => GLOB_MAGIC.test(part)) ||
       /\{[^{}]*\.\.[^{}]*\}/u.test(id) ||
       id.split('{').length > 4 ||
-      id.split(',').length > 17 ||
-      globRoots(id).length === 0
+      id.split(',').length > 17
     ) {
       throw new Error(`Local module glob is too complex or outside the source trees: ${selector}`)
     }
-    return { kind: 'glob', value: directory ? `${id}/**` : id }
+    const pattern: Pattern = { kind: 'glob', value: directory ? `${id}/**` : id }
+    if (
+      globRoots(pattern.value).length === 0 &&
+      selectedResources({
+        patterns: [pattern],
+        installedResourceIds: root.installedResourceIds
+      }).next().done
+    ) {
+      throw new Error(`Local module glob is outside the source trees: ${selector}`)
+    }
+    return pattern
   }
   const existing = await checkedEntry(root, id)
+  const resourceKind = resourcePathKind(root, id)
+  if (resourceKind) {
+    if (
+      (directory && resourceKind === 'file') ||
+      (existing && (resourceKind === 'file' ? !existing.isFile() : !existing.isDirectory()))
+    ) {
+      throw new Error(`Invalid installed local module resource selection: ${id}`)
+    }
+    return { kind: resourceKind, value: id }
+  }
   if (existing && !existing.isDirectory() && !existing.isFile()) {
     throw new Error(`Local module selection is not a regular file or directory: ${id}`)
   }
@@ -195,40 +297,49 @@ async function normalizePattern(root: Root, base: string, selector: string): Pro
   }
 }
 
+export async function resolveLocalModuleRoot(
+  workingDirectory: string,
+  explicitRoot?: string
+): Promise<Root & { base: string }> {
+  checkLocalPath(workingDirectory)
+  if (explicitRoot !== undefined) {
+    checkLocalPath(explicitRoot)
+  }
+  if (!isAbsolute(workingDirectory)) {
+    throw new Error('Local modules need an absolute working folder.')
+  }
+  const cwd = await realpath(workingDirectory)
+  checkLocalPath(cwd)
+  const cwdStats = await lstat(cwd, { bigint: true })
+  if (!cwdStats.isDirectory()) {
+    throw new Error(`Local module working folder is not a directory: ${cwd}`)
+  }
+  const root =
+    explicitRoot === undefined
+      ? await enclosingRoot(cwd)
+      : await realpath(resolve(cwd, explicitRoot))
+  checkLocalPath(root)
+  const stats = root === cwd ? cwdStats : await lstat(root, { bigint: true })
+  if (!stats.isDirectory()) {
+    throw new Error(`Local module root is not a directory: ${root}`)
+  }
+  return {
+    root,
+    rootIdentity: identity(stats),
+    base: explicitRoot === undefined ? relative(root, cwd) : ''
+  }
+}
+
 /** Resolve the local root and preview IDs using metadata only. No source file is opened. */
 export async function resolveSelection(request: SelectionRequest): Promise<LocalModuleSelection> {
   if (request.hostId !== undefined && request.hostId !== 'local') {
     throw new Error('Local modules cannot be attached from a remote host.')
   }
-  checkLocalPath(request.cwd)
-  if (request.root !== undefined) {
-    checkLocalPath(request.root)
+  if (request.selectors.length === 0 || request.selectors.length > MAX_SELECTORS) {
+    throw new Error('Local modules need a bounded, non-empty selection.')
   }
-  if (
-    !isAbsolute(request.cwd) ||
-    request.selectors.length === 0 ||
-    request.selectors.length > MAX_SELECTORS
-  ) {
-    throw new Error(
-      'Local modules need an absolute working folder and a bounded, non-empty selection.'
-    )
-  }
-  const cwd = await realpath(request.cwd)
-  checkLocalPath(cwd)
-  if (!(await lstat(cwd)).isDirectory()) {
-    throw new Error(`Local module working folder is not a directory: ${cwd}`)
-  }
-  const root =
-    request.root === undefined
-      ? await enclosingRoot(cwd)
-      : await realpath(resolve(cwd, request.root))
-  checkLocalPath(root)
-  const stats = await lstat(root, { bigint: true })
-  if (!stats.isDirectory()) {
-    throw new Error(`Local module root is not a directory: ${root}`)
-  }
-  const approvedRoot = { root, rootIdentity: identity(stats) }
-  const base = request.root === undefined ? relative(root, cwd) : ''
+  const { root, rootIdentity, base } = await resolveLocalModuleRoot(request.cwd, request.root)
+  const approvedRoot = { root, rootIdentity, installedResourceIds: request.installedResourceIds }
   const patterns = new Map<string, Pattern>()
   for (const selector of request.selectors) {
     const pattern = await normalizePattern(approvedRoot, base, selector)
@@ -239,7 +350,7 @@ export async function resolveSelection(request: SelectionRequest): Promise<Local
 
 /** Refresh the matched IDs without widening the original file, directory, or glob grants. */
 export async function rescan(scope: Scope): Promise<LocalModuleSelection> {
-  await verifyRoot(scope)
+  await verifyLocalModuleRoot(scope)
   const files = new Map<string, SourceFile>()
   let scanned = 0
   let totalBytes = 0
@@ -256,7 +367,12 @@ export async function rescan(scope: Scope): Promise<LocalModuleSelection> {
     if (files.size >= MAX_FILES || bytes > MAX_FILE_BYTES || totalBytes > MAX_TOTAL_BYTES) {
       throw new Error(`Local module selection exceeds its file count or byte limit: ${id}`)
     }
-    files.set(id, { id, bytes, identity: identity(stats) })
+    files.set(id, {
+      id,
+      bytes,
+      identity: identity(stats),
+      stamp: `${stats.mtimeNs}:${stats.ctimeNs}`
+    })
   }
 
   async function walk(id: string, glob?: string, depth = 0): Promise<void> {
@@ -295,7 +411,7 @@ export async function rescan(scope: Scope): Promise<LocalModuleSelection> {
           await walk(start, pattern.value)
         }
       }
-    } else {
+    } else if (!inside(pattern.value, 'resources')) {
       const stats = await checkedEntry(scope, pattern.value)
       if (pattern.kind === 'directory' && stats?.isDirectory()) {
         await walk(pattern.value)
@@ -304,10 +420,17 @@ export async function rescan(scope: Scope): Promise<LocalModuleSelection> {
       }
     }
   }
-  await verifyRoot(scope)
+  for (const id of selectedResources(scope)) {
+    const stats = await checkedEntry(scope, id)
+    if (stats?.isFile()) {
+      addFile(id, stats)
+    }
+  }
+  await verifyLocalModuleRoot(scope)
   return {
     root: scope.root,
     rootIdentity: scope.rootIdentity,
+    installedResourceIds: scope.installedResourceIds,
     patterns: scope.patterns,
     files: [...files.values()].sort((left, right) =>
       left.id < right.id ? -1 : left.id > right.id ? 1 : 0
@@ -324,13 +447,16 @@ function verifyFile(file: SourceFile, stats: BigIntStats | undefined): void {
   ) {
     throw new Error(`Local module source disappeared or changed identity or size: ${file.id}`)
   }
+  if (file.stamp !== `${stats.mtimeNs}:${stats.ctimeNs}`) {
+    throw new Error(`Local module source changed since the selection scan: ${file.id}`)
+  }
 }
 
 /** Read a granted scan, never a fresh list of paths. Binary assets use base64. */
 export async function readSources(
   selection: LocalModuleSelection
 ): Promise<Record<string, string>> {
-  await verifyRoot(selection)
+  await verifyLocalModuleRoot(selection)
   if (selection.files.length > MAX_FILES) {
     throw new Error('Local module selection exceeds its file count limit.')
   }
@@ -345,8 +471,7 @@ export async function readSources(
     const path = join(selection.root, file.id)
     const handle = await open(path, LOCAL_READ_FLAGS)
     try {
-      const before = await handle.stat({ bigint: true })
-      verifyFile(file, before)
+      verifyFile(file, await handle.stat({ bigint: true }))
       await checkCanonical(selection, file.id)
       const buffer = Buffer.allocUnsafe(file.bytes)
       let offset = 0
@@ -357,11 +482,7 @@ export async function readSources(
         }
         offset += bytesRead
       }
-      const after = await handle.stat({ bigint: true })
-      verifyFile(file, after)
-      if (before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
-        throw new Error(`Local module source changed while reading: ${file.id}`)
-      }
+      verifyFile(file, await handle.stat({ bigint: true }))
       verifyFile(file, await statIfPresent(path))
       await checkCanonical(selection, file.id)
       // The source map has no encoding tag, so encoding must follow the file ID.
@@ -377,6 +498,6 @@ export async function readSources(
       await handle.close()
     }
   }
-  await verifyRoot(selection)
+  await verifyLocalModuleRoot(selection)
   return sources
 }

@@ -14,6 +14,13 @@ const id = 'src/renderer/src/components/Menu.tsx'
 const digest = '0'.repeat(64)
 const hash = '1'.repeat(64)
 const version = { bindingId: 'binding-1', epoch: 1, sequence: 2, baseRevision: 3 }
+const aliasedReexport = {
+  spec: './MenuImpl',
+  key: 'src/renderer/src/components/MenuImpl.tsx',
+  names: ['default'],
+  reexport: true,
+  bindings: [{ imported: 'default', exported: 'Menu' }]
+}
 const entry: LocalModuleEntry = {
   id,
   digest,
@@ -26,9 +33,11 @@ const entry: LocalModuleEntry = {
       names: ['default'],
       lazy: true,
       reexport: true
-    }
+    },
+    aliasedReexport
   ],
-  exports: ['Menu']
+  exports: ['Menu'],
+  requires: ['worker:font-list']
 }
 const graph = { abi: 1, modules: { [id]: entry }, packages: { react: ['useState'] } }
 const compiled = {
@@ -94,8 +103,8 @@ describe('local module ID trust boundary', () => {
 })
 
 describe('compiler-to-host local module artifacts', () => {
-  it('accepts lazy worker imports and builds containing separate asset and style bodies', () => {
-    expect(LocalModuleGraphSchema.parse(graph).modules[id]?.imports).toEqual(entry.imports)
+  it('preserves re-export aliases and capabilities alongside worker, asset and style artifacts', () => {
+    expect(LocalModuleGraphSchema.parse(graph).modules[id]).toEqual(entry)
     const parsed = LocalModuleBuildSchema.parse({
       ...build,
       modules: [
@@ -116,7 +125,7 @@ describe('compiler-to-host local module artifacts', () => {
       [asset.id, 'asset'],
       ['src/renderer/src/worklet.ts?worker&url', 'worker']
     ])
-    expect(parsed.modules[0]?.style?.body).toBe(compiled.style.body)
+    expect(parsed.modules[0]).toEqual(compiled)
   })
 
   it('rejects unsupported graph ABI, mismatched keys and unsafe resolved imports', () => {
@@ -150,6 +159,19 @@ describe('compiler-to-host local module artifacts', () => {
     }
   })
 
+  it('rejects oversized source, compiled JavaScript and style bodies', () => {
+    const oversized = ' '.repeat(32 * 1024 * 1024 + 1)
+    expect(
+      LocalModuleBuildInputSchema.safeParse({ ...version, sources: { [id]: oversized } }).success
+    ).toBe(false)
+    for (const module of [
+      { ...compiled, body: oversized },
+      { ...compiled, style: { ...compiled.style, body: oversized } }
+    ]) {
+      expect(LocalModuleBuildSchema.safeParse({ ...build, modules: [module] }).success).toBe(false)
+    }
+  })
+
   it('rejects unknown keys, incomplete content records and duplicate artifacts', () => {
     for (const malformed of [
       { ...build, extra: true },
@@ -167,6 +189,29 @@ describe('compiler-to-host local module artifacts', () => {
 })
 
 describe('renderer delivery', () => {
+  it('preserves resolved import keys, re-export aliases and capability requirements', () => {
+    const delivered = {
+      ...snapshot,
+      modules: [{ ...snapshotModule, imports: entry.imports, requires: entry.requires }]
+    }
+    expect(LocalModuleSnapshotSchema.parse(delivered)).toEqual(delivered)
+  })
+
+  it.each([
+    ['inline JavaScript', { ...aliasedReexport, body: compiled.body }],
+    [
+      'an artifact URL in place of a dependency key',
+      { ...aliasedReexport, key: snapshotModule.url }
+    ]
+  ])('rejects snapshot imports carrying %s', (_label, forgedImport) => {
+    expect(
+      LocalModuleSnapshotSchema.safeParse({
+        ...snapshot,
+        modules: [{ ...snapshotModule, imports: [forgedImport] }]
+      }).success
+    ).toBe(false)
+  })
+
   it('rejects compiler bytes and only accepts URLs in the main artifact origin', () => {
     expect(LocalModuleSnapshotSchema.parse(snapshot).modules[0]?.styleUrl).toBe(
       snapshotModule.styleUrl
@@ -206,5 +251,26 @@ describe('renderer delivery', () => {
     expect(LocalModuleAckSchema.safeParse({ ...failure, failedId: '../escape.ts' }).success).toBe(
       false
     )
+  })
+
+  it('allows installed fallback only on a deferred acknowledgment with a reason and no failed ID', () => {
+    const installed = {
+      revision: snapshot.revision,
+      installed: true,
+      error: 'Applying this revision requires a renderer reload'
+    }
+    const deferred = { ...installed, deferred: true }
+    expect(LocalModuleAckSchema.parse(deferred)).toEqual(deferred)
+
+    for (const malformed of [
+      { revision: snapshot.revision, installed: true, deferred: true },
+      { ...deferred, failedId: id },
+      installed,
+      { ...installed, installed: false },
+      { ...deferred, deferred: false },
+      { ...deferred, error: 'a'.repeat(8193) }
+    ]) {
+      expect(LocalModuleAckSchema.safeParse(malformed).success).toBe(false)
+    }
   })
 })

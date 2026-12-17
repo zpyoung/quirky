@@ -1,8 +1,5 @@
-/// <reference lib="es2024.promise" />
-import type {} from '../../src/preload/api-types'
-import type { CDPSession, ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
 import { runProcess } from '@quirky/process-host'
-import { constants, closeSync, openSync, writeSync } from 'node:fs'
+import { constants } from 'node:fs'
 import {
   access,
   copyFile,
@@ -10,46 +7,73 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  rename,
   rm,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import type { LabDriver, LabResult } from '../../config/module-lab/driver.mjs'
-import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
+import type { LocalModuleBindingStatus } from '../../src/shared/local-modules/control'
+import {
+  sampleMemory,
+  sampleResources,
+  snapshotHeap,
+  type ResourceSample
+} from './helpers/local-modules-measurements'
+import {
+  ALPHA,
+  appliedIndex,
+  BETA,
+  BOARD,
+  boardFilter,
+  clickSwitchOnce,
+  editSource,
+  markers,
+  MODULES,
+  observeStableMarker,
+  openLiveQuery,
+  processIdentity,
+  proveHelperGraph,
+  ROOTS,
+  settledStatus,
+  SIDEBAR,
+  switchRow,
+  terminalIdentity,
+  terminalPane,
+  TIMEOUT,
+  writeSource,
+  type AcceptCommand,
+  type NestedProofFiles,
+  type Root
+} from './helpers/local-modules-nested-proof'
+import {
+  createLocalModulesProductDriver,
+  stubLocalModuleApproval,
+  type RestoreLocalModuleApproval
+} from './helpers/local-modules-product-driver'
+import { addLocalModulesProjects, replaceLocalModuleSource } from './helpers/local-modules-project'
 import { expect, test as appTest } from './helpers/quirky-app'
 import { worktreeRowSurface } from './worktree-row-locators'
 
-const SIDEBAR = 'src/renderer/src/components/sidebar'
-const MODULES = { A: `${SIDEBAR}/SidebarFilter.tsx`, B: `${SIDEBAR}/FilterToggleRow.tsx` }
-const ROOTS = ['A', 'B'] as const
-const BOARD = 'Workspace board'
-const SEARCH = 'Search projects...'
-const ROW = 'Hide CLI-created'
-const ALPHA = 'Alpha Module Lab'
-const BETA = 'Beta Module Lab'
-const QUERY = 'Alpha'
-const MENU_SELECTOR = '[role="menu"][data-workspace-board-preserve-open]'
-const TIMEOUT = 7_000
+const STRESS_ROOTS = ['A', 'B'] as const
+const PROTECTED_STORE = 'src/renderer/src/store/index.ts'
+const STORE_DEPENDENCY = 'src/renderer/src/lib/http-link-in-group-availability.ts'
 const reportDirectory = process.env.QUIRKY_LAB_REPORT_DIR
 
-type Root = (typeof ROOTS)[number]
+type StressRoot = (typeof STRESS_ROOTS)[number]
 type Sample = {
   phase: 'warmup' | 'alternating' | 'burst' | 'stress'
   marker: string
-  root: Root
+  root: StressRoot
   writeAt: number
-  compileEndAt: number
-  submittedAt: number
-  ackedAt: number
   observedAt: number
   saveToPaintMs: number
+  bindingRevision: number
+  windowRevision: number
   compileMs: number
-  compileToSubmitMs: number
-  submitToAckMs: number
-  submitToPaintMs: number
+  deliveryMs: number
+  commitMs: number
 }
 type Report = {
   sourceSha?: string
@@ -57,14 +81,13 @@ type Report = {
   timings: Sample[]
   burstMs: number[]
   events: { label: string; at: number; value?: unknown }[]
+  resources: { swap: number; sample: ResourceSample }[]
   memory: unknown[]
   errors: string[]
 }
-type Proof = {
-  directory: string
-  artifacts: string
+type Proof = NestedProofFiles & {
+  executable: string
   projects: { path: string; displayName: string }[]
-  source: Record<Root, string>
   report: Report
 }
 
@@ -74,36 +97,27 @@ async function git(args: string[], cwd = process.cwd()): Promise<string> {
   return result.stdout.trim()
 }
 
-function replaceOnce(source: string, anchor: string, replacement: string): string {
-  const index = source.indexOf(anchor)
-  if (index === -1 || source.includes(anchor, index + anchor.length)) {
-    throw new Error(`Expected one source anchor: ${anchor}`)
-  }
-  return source.replace(anchor, replacement)
-}
-
-function editSource(proof: Proof, root: Root, marker: string): string {
-  if (root === 'A') {
-    const title = "{translate('auto.components.sidebar.SidebarFilter.5f7085a077', 'Projects')}"
-    return replaceOnce(proof.source.A, title, `${title}{' ${marker}'}`)
-  }
-  return replaceOnce(proof.source.B, '{label}', `{label}{' ${marker}'}`)
-}
-
 const test = appTest.extend<{ proof: Proof }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
   proof: async ({}, provide, testInfo) => {
     if (!reportDirectory) {
-      throw new Error('QUIRKY_LAB_REPORT_DIR is required for the packaged module experiment')
+      throw new Error('QUIRKY_LAB_REPORT_DIR is required for packaged local modules qualification')
     }
     const artifacts = resolve(reportDirectory, 'nested-overrides')
     await mkdir(artifacts, { recursive: true })
-    const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-module-lab-')))
-    const report: Report = { timings: [], burstMs: [], events: [], memory: [], errors: [] }
+    const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-modules-')))
+    const report: Report = {
+      timings: [],
+      burstMs: [],
+      events: [],
+      resources: [],
+      memory: [],
+      errors: []
+    }
     const created: string[] = []
     const cleanupErrors: unknown[] = []
     try {
-      expect(process.env.GITHUB_ACTIONS, 'private CI proof').toBe('true')
+      expect(process.env.GITHUB_ACTIONS, 'packaged qualification runs in CI').toBe('true')
       expect(process.platform, 'the proof must use the macOS package').toBe('darwin')
       const executable = process.env.QUIRKY_E2E_PACKAGED_EXECUTABLE
       if (!executable) {
@@ -111,7 +125,7 @@ const test = appTest.extend<{ proof: Proof }>({
       }
       await access(executable, constants.X_OK)
       report.sourceSha = await git(['rev-parse', 'HEAD'])
-      const source = { A: '', B: '' }
+      const source: Record<Root, string> = { A: '', B: '', C: '' }
       for (const root of ROOTS) {
         const checkout = join(directory, root)
         await git([
@@ -127,9 +141,14 @@ const test = appTest.extend<{ proof: Proof }>({
         source[root] = await readFile(join(checkout, MODULES[root]), 'utf8')
         const header = join(checkout, SIDEBAR, 'WorkspaceKanbanDrawerHeader.tsx')
         const heading = "                'Workspace board'\n              )}"
+        const unselected = replaceLocalModuleSource(
+          await readFile(header, 'utf8'),
+          heading,
+          `${heading}{' UNSELECTED-${root}'}`
+        )
         await writeFile(
           header,
-          replaceOnce(await readFile(header, 'utf8'), heading, `${heading}{' UNSELECTED-${root}'}`)
+          `${unselected}\nexport const unboundFromCheckout = 'UNSELECTED-${root}'\n`
         )
       }
       const projects = [ALPHA, BETA].map((displayName, index) => ({
@@ -152,7 +171,7 @@ const test = appTest.extend<{ proof: Proof }>({
           project.path
         )
       }
-      await provide({ directory, artifacts, projects, source, report })
+      await provide({ directory, artifacts, executable, projects, source, report })
     } finally {
       for (const checkout of created) {
         try {
@@ -171,308 +190,24 @@ const test = appTest.extend<{ proof: Proof }>({
       await writeFile(join(artifacts, 'nested-proof.json'), `${JSON.stringify(report, null, 2)}\n`)
     }
     if (cleanupErrors.length > 0) {
-      throw new AggregateError(cleanupErrors, 'Module experiment cleanup failed')
+      throw new AggregateError(cleanupErrors, 'Local modules proof cleanup failed')
     }
   },
-  quirkyAppExtraEnv: async ({ proof }, provide) => {
-    await provide({ QUIRKY_LAB_DIR: proof.directory })
+  quirkyAppExtraArgs: async ({ proof }, provide) => {
+    // Validate the packaged fixture before Electron can fall back to a development launch.
+    void proof
+    await provide(['--local-modules'])
   }
 })
 
-async function addProjects(page: Page, projects: Proof['projects']): Promise<string> {
-  const worktreeIds = await page.evaluate(async (inputs) => {
-    const ids: string[] = []
-    for (const input of inputs) {
-      const result = await window.api.repos.add(input)
-      if ('error' in result) {
-        throw new Error(result.error)
-      }
-      const primary = (await window.api.worktrees.list({ repoId: result.repo.id })).find(
-        (worktree) => worktree.isMainWorktree
-      )
-      if (!primary) {
-        throw new Error(`No primary workspace in ${input.path}`)
-      }
-      ids.push(primary.id)
-    }
-    return ids
-  }, projects)
-  const [primary, secondary] = worktreeIds
-  if (!primary || !secondary || primary === secondary) {
-    throw new Error(`Expected two distinct seeded workspaces: ${worktreeIds.join(', ')}`)
-  }
-  for (const id of [primary, secondary]) {
-    await expect(worktreeRowSurface(page, id)).toBeVisible({ timeout: TIMEOUT })
-  }
-  return primary
-}
+test.use({ seedTestRepo: false })
 
-function terminalPane(page: Page): Locator {
-  return page.locator('.pane[data-pty-id]:visible')
-}
-
-async function terminalIdentity(page: Page, receipt: string) {
-  const pane = terminalPane(page)
-  await expect(pane).toHaveAttribute('data-pty-id', /\S+/, { timeout: TIMEOUT })
-  const ptyId = await pane.getAttribute('data-pty-id')
-  await pane.locator('.xterm-helper-textarea').focus({ timeout: TIMEOUT })
-  await page.keyboard.type(`printf '%s|%s\\n' "$$" "$(tty)" > ${quotePosixShell(receipt)}`)
-  await page.keyboard.press('Enter')
-  let contents = ''
-  await expect
-    .poll(
-      async () => {
-        contents = await readFile(receipt, 'utf8').catch((error) => {
-          if (error.code === 'ENOENT') {
-            return ''
-          }
-          throw error
-        })
-        return contents
-      },
-      { timeout: TIMEOUT, message: 'real PTY must execute the shell probe' }
-    )
-    .toMatch(/^\d+\|\/dev\/\S+\s*$/)
-  const [pid, tty] = contents.trim().split('|')
-  if (!pid || !tty) {
-    throw new Error(`Invalid terminal receipt: ${contents}`)
-  }
-  return { ptyId, pid, tty, process: await processIdentity(pid) }
-}
-
-async function processIdentity(pid: string): Promise<string> {
-  const result = await runProcess({
-    program: '/bin/ps',
-    args: ['-p', pid, '-o', 'pid=', '-o', 'lstart=', '-o', 'tty=', '-o', 'comm='],
-    timeoutMs: 2_000
-  })
-  expect(result.code, `terminal PID ${pid} must still be alive: ${result.stderr}`).toBe(0)
-  const identity = result.stdout.trim()
-  expect(identity).toContain(pid)
-  return identity
-}
-
-function boardFilter(page: Page) {
-  const board = page.getByRole('dialog', { name: BOARD, exact: true })
-  const trigger = board.getByRole('button', { name: /^(Filter workspaces|Edit filters)/ })
-  const menu = page.locator(MENU_SELECTOR)
-  return { board, trigger, menu, input: menu.getByPlaceholder(SEARCH, { exact: true }) }
-}
-
-function switchRow(menu: Locator, marker?: string) {
-  return menu.getByRole('switch', { name: marker ? `${ROW} ${marker}` : ROW, exact: true })
-}
-
-async function clickSwitchOnce(row: Locator): Promise<string> {
-  const observer = await row.evaluateHandle((element) => {
-    const previous = element.getAttribute('aria-checked')
-    const mutations: (string | null)[] = []
-    const monitor = new MutationObserver((records) => {
-      mutations.push(...records.map((record) => record.oldValue))
-    })
-    monitor.observe(element, {
-      attributes: true,
-      attributeFilter: ['aria-checked'],
-      attributeOldValue: true
-    })
-    return { previous, mutations, monitor }
-  })
-  try {
-    const previous = await observer.evaluate((record) => record.previous)
-    expect(previous).toMatch(/^(true|false)$/)
-    const next = previous === 'false' ? 'true' : 'false'
-    await row.click({ timeout: TIMEOUT })
-    await expect(row).toHaveAttribute('aria-checked', next, { timeout: TIMEOUT })
-    expect(
-      await observer.evaluate(({ mutations }) => mutations),
-      'one click must cause one checked transition'
-    ).toEqual([previous])
-    return next
-  } finally {
-    await observer.evaluate(({ monitor }) => monitor.disconnect())
-    await observer.dispose()
-  }
-}
-
-async function openLiveQuery(page: Page) {
-  const { board, trigger, menu, input } = boardFilter(page)
-  await expect(board.getByRole('heading', { name: BOARD, exact: true })).toBeVisible({
-    timeout: TIMEOUT
-  })
-  await trigger.click({ timeout: TIMEOUT })
-  await expect(menu.getByRole('option')).toHaveCount(2, { timeout: TIMEOUT })
-  for (const name of [ALPHA, BETA]) {
-    await expect(menu.getByRole('option', { name, exact: true })).toBeVisible({ timeout: TIMEOUT })
-  }
-  await input.fill(QUERY, { timeout: TIMEOUT })
-  const refocus = async (): Promise<void> => {
-    await input.focus({ timeout: TIMEOUT })
-    for (let i = 0; i < QUERY.length; i++) {
-      await input.press('ArrowRight')
-    }
-    await input.press('ArrowLeft')
-    await input.press('Shift+ArrowLeft')
-  }
-  await refocus()
-  const original = await input.elementHandle({ timeout: TIMEOUT })
-  const snapshot = () =>
-    original.evaluate((node, selector) => {
-      if (!(node instanceof HTMLInputElement)) {
-        throw new Error('Project search is not an input')
-      }
-      const content = node.closest(selector)
-      return {
-        connected: node.isConnected,
-        focused: document.activeElement === node,
-        value: node.value,
-        start: node.selectionStart,
-        end: node.selectionEnd,
-        direction: node.selectionDirection,
-        menuOpen: content?.getAttribute('data-state'),
-        matches: [...(content?.querySelectorAll('[role="option"]') ?? [])]
-          .filter((item) => item.getClientRects().length > 0)
-          .map((item) => item.textContent?.trim())
-      }
-    }, MENU_SELECTOR)
-  const baseline = await snapshot()
-  expect(baseline).toMatchObject({
-    connected: true,
-    focused: true,
-    value: QUERY,
-    start: QUERY.length - 2,
-    end: QUERY.length - 1,
-    menuOpen: 'open',
-    matches: [ALPHA]
-  })
-  return {
-    baseline,
-    refocus,
-    async check() {
-      expect(await snapshot(), 'original input, caret, open menu and project matches').toEqual(
-        baseline
-      )
-    },
-    async close() {
-      try {
-        await trigger.click({ timeout: TIMEOUT })
-        await expect(menu).toBeHidden({ timeout: TIMEOUT })
-      } finally {
-        await original.dispose()
-      }
-    }
-  }
-}
-
-async function markers(
-  page: Page,
-  query: { check(): Promise<void> },
-  a?: string,
-  b?: string
-): Promise<void> {
-  const { board, trigger, menu } = boardFilter(page)
-  await expect(board.getByRole('heading', { name: BOARD, exact: true })).toBeVisible({
-    timeout: TIMEOUT
-  })
-  await expect(trigger).toHaveAttribute('aria-expanded', 'true', { timeout: TIMEOUT })
-  await expect(menu.getByText(a ? `Projects ${a}` : 'Projects', { exact: true })).toBeVisible({
-    timeout: TIMEOUT
-  })
-  await expect(switchRow(menu, b)).toBeVisible({ timeout: TIMEOUT })
-  await expect(page.getByText(/UNSELECTED-[AB]/)).toHaveCount(0, { timeout: TIMEOUT })
-  await query.check()
-}
-
-async function observeAfterFrame(page: Page, root: Root, marker: string): Promise<number> {
-  const expected = `${root === 'A' ? 'Projects' : ROW} ${marker}`
-  const handle = await page.waitForFunction(
-    ({ selector, expected }) =>
-      [...document.querySelectorAll(selector)].find(
-        (node) => node.textContent?.trim() === expected && node.getClientRects().length > 0
-      ),
-    { selector: `${MENU_SELECTOR} ${root === 'A' ? 'span' : 'button[role="switch"]'}`, expected },
-    { timeout: TIMEOUT }
-  )
-  try {
-    const visibleText = await handle.evaluate(async (node) => {
-      const frame = Promise.withResolvers<void>()
-      requestAnimationFrame(() => requestAnimationFrame(() => frame.resolve()))
-      await frame.promise
-      return node?.isConnected && node.getClientRects().length ? node.textContent?.trim() : null
-    })
-    const observedAt = performance.now()
-    expect(visibleText).toBe(expected)
-    return observedAt
-  } finally {
-    await handle.dispose()
-  }
-}
-
-async function runtimeStats(page: Page) {
-  return page.evaluate(() => {
-    const lab: unknown = Reflect.get(window, '__moduleLab')
-    if (!lab || typeof lab !== 'object' || !('stats' in lab) || typeof lab.stats !== 'function') {
-      throw new Error('Packaged lab renderer did not expose its read-only statistics')
-    }
-    const stats: {
-      active: number
-      families: number
-      updates: number
-      scripts: number
-      retained: number
-    } = lab.stats()
-    return {
-      ...stats,
-      styles: document.styleSheets.length + document.adoptedStyleSheets.length
-    }
-  })
-}
-
-async function sampleMemory(
-  page: Page,
-  app: ElectronApplication,
-  cdp: CDPSession,
-  swap: number | string
-) {
-  // Idle before every forced-GC sample; this also drains transient script-loader bookkeeping.
-  await delay(250)
-  await cdp.send('HeapProfiler.collectGarbage')
-  const heap = await cdp.send('Runtime.getHeapUsage')
-  const dom = await cdp.send('Memory.getDOMCounters')
-  const processes = await app.evaluate(({ app }) => app.getAppMetrics())
-  return {
-    swap,
-    heap,
-    dom,
-    processes,
-    runtime: await runtimeStats(page),
-    workers: page.workers().map((worker) => worker.url()),
-    // DOM listeners are measured by CDP, not Zustand subscriptions. The packaged app has no store hook.
-    storeSubscriptions: null,
-    // The experiment's compiler runs in the Playwright worker, not in Electron.
-    driverAndHarness: process.memoryUsage()
-  }
-}
-
-async function snapshotHeap(cdp: CDPSession, path: string): Promise<void> {
-  const fd = openSync(path, 'w')
-  const onChunk = ({ chunk }: { chunk: string }): void => {
-    writeSync(fd, chunk)
-  }
-  cdp.on('HeapProfiler.addHeapSnapshotChunk', onChunk)
-  try {
-    await cdp.send('HeapProfiler.takeHeapSnapshot')
-  } finally {
-    cdp.off('HeapProfiler.addHeapSnapshotChunk', onChunk)
-    closeSync(fd)
-  }
-}
-
-// Not discovered by ordinary E2E runs; an experiment invocation must execute this proof, not skip it.
+// Ordinary runs do not discover this macOS-only proof. Qualification supplies and requires its report.
 if (reportDirectory !== undefined) {
   test.describe.configure({ timeout: 12 * 60_000 })
   test('preserves a live packaged workspace while independently swapping real nested modules', async ({
-    electronApp,
-    proof
+    proof,
+    electronApp
   }) => {
     const { report } = proof
     const log = (label: string, value?: unknown): void => {
@@ -505,7 +240,7 @@ if (reportDirectory !== undefined) {
     })
     const screenshot = (name: string) =>
       page.screenshot({ path: join(proof.artifacts, `${name}.png`), timeout: 5_000 })
-    let lab: LabDriver | undefined
+    let restoreApproval: RestoreLocalModuleApproval | undefined
     try {
       await page.waitForLoadState('domcontentloaded', { timeout: TIMEOUT })
       const packaged = await electronApp.evaluate(({ app }) => ({
@@ -519,24 +254,23 @@ if (reportDirectory !== undefined) {
       log('initial-document', page.url())
       expect(packaged.isPackaged).toBe(true)
       expect(packaged.appPath).toBe(join(dirname(packaged.executable), '../Resources/app.asar'))
-      expect(await realpath(packaged.executable)).toBe(
-        await realpath(process.env.QUIRKY_E2E_PACKAGED_EXECUTABLE ?? '')
+      expect(await realpath(packaged.executable)).toBe(await realpath(proof.executable))
+      expect(fileURLToPath(page.url())).toBe(
+        join(packaged.appPath, 'out/renderer/local-index.html')
       )
-      expect(fileURLToPath(page.url())).toBe(join(packaged.appPath, 'out/renderer/lab.html'))
-      await expect
-        .poll(() => page.evaluate(() => typeof Reflect.get(window, '__moduleLab')), {
-          timeout: TIMEOUT
-        })
-        .toBe('object')
+
       const win = await electronApp.browserWindow(page)
       const rendererPid = await win.evaluate((window) => window.webContents.getOSProcessId())
       expect(rendererPid).toBeGreaterThan(0)
       expect(await win.evaluate((window) => window.isVisible())).toBe(false)
-      const document = await page.evaluateHandle(() => window.document)
+      const documentHandle = await page.evaluateHandle(() => window.document)
       const initialNavigations = navigations.length
       const boardButton = page.getByRole('button', { name: BOARD, exact: true })
       await expect(page.locator('[data-sidebar-header-actions]')).toBeVisible({ timeout: TIMEOUT })
-      const primary = await addProjects(page, proof.projects)
+      const [primary, secondary] = await addLocalModulesProjects(page, proof.projects)
+      if (!primary || !secondary || primary === secondary) {
+        throw new Error('Expected two distinct seeded workspaces')
+      }
       await worktreeRowSurface(page, primary).click({ timeout: TIMEOUT })
       const terminal = await terminalIdentity(page, join(proof.directory, 'terminal-before'))
       log('baseline-identities', { rendererPid, terminal })
@@ -546,7 +280,7 @@ if (reportDirectory !== undefined) {
           'no main-frame navigation after startup'
         ).toEqual([])
         expect(rendererErrors, 'uncaught renderer errors').toEqual([])
-        expect(await document.evaluate((original) => original === window.document)).toBe(true)
+        expect(await documentHandle.evaluate((original) => original === window.document)).toBe(true)
         expect(await win.evaluate((window) => window.webContents.getOSProcessId())).toBe(
           rendererPid
         )
@@ -565,23 +299,77 @@ if (reportDirectory !== undefined) {
       const baseline = await sampleMemory(page, electronApp, cdp, 'installed')
       report.memory.push(baseline)
 
-      // Ordinary E2E workers must not load the experiment's compiler.
-      const { startLab } = await import('../../config/module-lab/driver.mjs')
-      const driver = await startLab(proof.directory)
-      lab = driver
-      const status = async (label: string, pending: Promise<LabResult>, expected = 'ok') => {
+      const driver = await createLocalModulesProductDriver(electronApp, page)
+      restoreApproval = await stubLocalModuleApproval(electronApp)
+      const initialStatus = await driver.cli(['status'])
+      expect(initialStatus.status).toMatchObject({ enabled: true, available: true, bindings: [] })
+      expect((await driver.status()).instance).toBe(initialStatus.status.instance)
+      const accept: AcceptCommand = async (label, pending) => {
         const result = await pending
         log(label, result)
-        expect(result.status, `${label}: ${result.detail ?? result.status}`).toBe(expected)
+        expect(result.status.error, `${label} must be accepted`).toBeUndefined()
         return result
       }
-      const attach = async (root: Root, marker: string): Promise<void> => {
-        await writeFile(join(proof.directory, root, MODULES[root]), editSource(proof, root, marker))
-        await status(`attach ${marker}`, driver.attach(root, MODULES[root]))
+      const bindingIds = new Map<Root, string>()
+      const bindingId = (root: Root): string => {
+        const id = bindingIds.get(root)
+        if (!id) {
+          throw new Error(`No binding for checkout ${root}`)
+        }
+        return id
       }
-      const save = (root: Root, marker: string, gate?: Promise<void>) =>
-        driver.save(root, MODULES[root], editSource(proof, root, marker), gate)
-      const detach = (root: Root) => status(`detach ${root}`, driver.detach(MODULES[root]))
+      const attach = async (root: Root, marker: string): Promise<void> => {
+        await writeSource(proof, root, editSource(proof, root, marker))
+        const checkout = join(proof.directory, root)
+        const { bindingId: id } = await accept(
+          `attach ${marker} from ${checkout}`,
+          driver.cli(['attach', '--root', checkout, MODULES[root]], checkout)
+        )
+        if (!id) {
+          throw new Error(`Attach returned no binding for ${MODULES[root]}`)
+        }
+        bindingIds.set(root, id)
+        await expect
+          .poll(async () => (await driver.status()).bindings.find((binding) => binding.id === id), {
+            timeout: TIMEOUT
+          })
+          .toMatchObject({ root: checkout, moduleIds: [MODULES[root]], state: 'active' })
+      }
+      const save = (root: Root, marker: string) =>
+        writeSource(proof, root, editSource(proof, root, marker))
+      const saveVisible = async (root: Root, marker: string): Promise<void> => {
+        const [observedAt, writeAt] = await Promise.all([
+          observeStableMarker(page, root, marker),
+          save(root, marker)
+        ])
+        log(`watched save ${marker}`, { writeAt, observedAt })
+      }
+      const detach = async (root: Root): Promise<void> => {
+        await accept(`detach ${root}`, driver.command({ action: 'detach', id: bindingId(root) }))
+        bindingIds.delete(root)
+      }
+      const watchDiagnostic = async (
+        root: Root,
+        cause: RegExp
+      ): Promise<LocalModuleBindingStatus> => {
+        let failed: LocalModuleBindingStatus | undefined
+        await expect
+          .poll(
+            async () => {
+              failed = (await driver.status()).bindings.find(({ id }) => id === bindingId(root))
+              return JSON.stringify(failed?.diagnostics ?? [])
+            },
+            { timeout: TIMEOUT, message: `watched edit of ${MODULES[root]} must be rejected` }
+          )
+          .toMatch(cause)
+        if (!failed) {
+          throw new Error(`Error did not identify any binding for ${MODULES[root]}`)
+        }
+        expect(JSON.stringify(failed.diagnostics)).toContain(MODULES[root])
+        log(`rejected edit ${root}`, failed)
+        return failed
+      }
+
       const { board, trigger, menu } = boardFilter(page)
       const closeBoard = async (): Promise<void> => {
         await board.getByRole('button', { name: 'Close', exact: true }).click({ timeout: TIMEOUT })
@@ -612,18 +400,97 @@ if (reportDirectory !== undefined) {
       await markers(page, query, 'A1', 'B1')
       await expect(switchRow(menu, 'B1')).toHaveAttribute('aria-checked', resetFromOptions)
 
-      const staleGate = Promise.withResolvers<void>()
-      const stale = save('A', 'A2', staleGate.promise)
-      void stale.catch((error) => log('stale-save-error', String(error)))
-      try {
-        await status('save B2 while A2 is pending', save('B', 'B2'))
-        await markers(page, query, 'A1', 'B2')
-        await status('save A3 before A2 completes', save('A', 'A3'))
-        await markers(page, query, 'A3', 'B2')
-      } finally {
-        staleGate.resolve()
+      // Settings has not been opened. C must use the latest approved bytes on its first lazy load.
+      await attach('C', 'C1')
+      const c1Revision = (await driver.status()).bindings.find(
+        ({ id }) => id === bindingId('C')
+      )?.activeRevision
+      if (c1Revision === undefined) {
+        throw new Error('C1 was not published before the first Settings load')
       }
-      await status('release older A2 last', stale, 'stale')
+      await save('C', 'C2')
+      await expect
+        .poll(
+          async () =>
+            (await driver.status()).bindings.find(({ id }) => id === bindingId('C'))
+              ?.activeRevision,
+          { timeout: TIMEOUT }
+        )
+        .toBeGreaterThan(c1Revision)
+      const allAttached = await settledStatus(driver)
+      expect(allAttached.bindings.map(({ id }) => id).sort()).toEqual(ROOTS.map(bindingId).sort())
+      await markers(page, query, 'A1', 'B1')
+      await query.close()
+      await closeBoard()
+      const openShortcuts = async (): Promise<void> => {
+        await page.getByRole('button', { name: /^(Help|Account)$/ }).click({ timeout: TIMEOUT })
+        await page.getByRole('menuitem', { name: 'Keyboard Shortcuts', exact: true }).click({
+          timeout: TIMEOUT
+        })
+      }
+      const closeSettings = page.getByRole('button', { name: 'Close settings', exact: true })
+      const firstShortcutsRender = await page.evaluateHandle(() => {
+        const headings = new Set<string>()
+        const monitor = new MutationObserver(() => {
+          for (const heading of document.querySelectorAll(
+            'section[data-settings-section="shortcuts"] h3'
+          )) {
+            const title = heading.textContent?.trim()
+            if (title?.startsWith('Keyboard Shortcuts') && heading.getClientRects().length > 0) {
+              headings.add(title)
+            }
+          }
+        })
+        monitor.observe(document.body, { childList: true, characterData: true, subtree: true })
+        return { headings, monitor }
+      })
+      try {
+        await openShortcuts()
+        await observeStableMarker(page, 'C', 'C2')
+        expect(await firstShortcutsRender.evaluate(({ headings }) => [...headings])).toEqual([
+          'Keyboard Shortcuts C2'
+        ])
+      } finally {
+        await firstShortcutsRender.evaluate(({ monitor }) => monitor.disconnect())
+        await firstShortcutsRender.dispose()
+      }
+      const shortcutsPane = page.locator('section[data-settings-section="shortcuts"]')
+      const settingsQuery = shortcutsPane.getByPlaceholder('Search command or keys')
+      await settingsQuery.fill('go to', { timeout: TIMEOUT })
+      const settingsInput = await settingsQuery.elementHandle({ timeout: TIMEOUT })
+      try {
+        await saveVisible('C', 'C3')
+        expect(
+          await settingsInput.evaluate((input) => ({
+            connected: input.isConnected,
+            focused: document.activeElement === input
+          }))
+        ).toEqual({ connected: true, focused: true })
+        await expect(settingsQuery).toHaveValue('go to', { timeout: TIMEOUT })
+        await expect(shortcutsPane.getByText('Go to File', { exact: true })).toBeVisible({
+          timeout: TIMEOUT
+        })
+        await screenshot('03b-third-worktree')
+      } finally {
+        await settingsInput.dispose()
+      }
+      await closeSettings.click({ timeout: TIMEOUT })
+      await boardButton.click({ timeout: TIMEOUT })
+      query = await openLiveQuery(page)
+      await markers(page, query, 'A1', 'B1')
+      await checkIdentities()
+
+      // A2 may be coalesced. The coordinator's unit test orders stale completions; no build
+      // delays or manual submissions are available to this installed product proof.
+      await Promise.all([
+        observeStableMarker(page, 'A', 'A3').then(() => query.check()),
+        observeStableMarker(page, 'B', 'B2').then(() => query.check()),
+        (async () => {
+          await Promise.all([save('A', 'A2'), save('B', 'B2')])
+          await save('A', 'A3')
+        })()
+      ])
+      await settledStatus(driver)
       await markers(page, query, 'A3', 'B2')
       const filterName = await trigger.getAttribute('aria-label')
       await clickSwitchOnce(switchRow(menu, 'B2'))
@@ -636,23 +503,20 @@ if (reportDirectory !== undefined) {
       await markers(page, query, 'A3', 'B2')
       await checkIdentities()
 
-      const [, broken] = await Promise.all([
-        status('save B3 beside a broken parent', save('B', 'B3')),
-        status(
-          'break A',
-          driver.save('A', MODULES.A, `${editSource(proof, 'A', 'BROKEN')}\nconst =\n`),
-          'error'
-        )
+      await Promise.all([
+        saveVisible('B', 'B3'),
+        writeSource(proof, 'A', `${editSource(proof, 'A', 'BROKEN')}\nconst =\n`)
       ])
-      expect(broken.detail, 'syntax diagnostic must identify the parent source').toContain(
-        'SidebarFilter.tsx'
-      )
+      await watchDiagnostic('A', /syntax|expected|unexpected/i)
       await markers(page, query, 'A3', 'B3')
       await screenshot('04-parent-broken-child-updated')
-      await status('fix A without reattaching', save('A', 'A4'))
+      await saveVisible('A', 'A4')
       await markers(page, query, 'A4', 'B3')
-      await status('rollback B', driver.rollback(MODULES.B))
+      await accept('rollback B', driver.command({ action: 'rollback', id: bindingId('B') }))
       await markers(page, query, 'A4', 'B2')
+      expect((await driver.status()).bindings.find(({ id }) => id === bindingId('B'))?.state).toBe(
+        'paused'
+      )
       await detach('A')
       await markers(page, query, undefined, 'B2')
       await screenshot('05-parent-detached')
@@ -673,43 +537,166 @@ if (reportDirectory !== undefined) {
       await attach('A', 'A1')
       await attach('B', 'B1')
       await markers(page, query, 'A1', 'B1')
-      await driver.probe('A', MODULES.A, 'B', MODULES.B)
+      const aCheckout = join(proof.directory, 'A')
+      await save('A', 'A-source-lost')
+      await rename(aCheckout, `${aCheckout}-moved`)
+      try {
+        await expect
+          .poll(
+            async () => {
+              const lost = (await driver.status()).bindings.find(({ id }) => id === bindingId('A'))
+              return lost === undefined || lost.state === 'error'
+            },
+            { timeout: TIMEOUT, message: 'losing A must stop its binding' }
+          )
+          .toBe(true)
+        await markers(page, query, undefined, 'B1')
+      } finally {
+        await rename(`${aCheckout}-moved`, aCheckout)
+      }
+      await saveVisible('B', 'B-after-source-loss')
+      await markers(page, query, undefined, 'B-after-source-loss')
+      if ((await driver.status()).bindings.some(({ id }) => id === bindingId('A'))) {
+        await detach('A')
+      }
+      await attach('A', 'A1')
+      await markers(page, query, 'A1', 'B-after-source-loss')
+      await saveVisible('B', 'B1')
       await markers(page, query, 'A1', 'B1')
-      const measuredSave = async (
-        root: Root,
-        marker: string,
-        phase: Sample['phase']
-      ): Promise<Sample> => {
-        const observation = observeAfterFrame(page, root, marker)
-        const [result, observedAt] = await Promise.all([
-          status(`save ${marker}`, save(root, marker)),
-          observation
-        ])
-        await query.check()
-        const timing = result.timing
-        if (!timing) {
-          throw new Error(`Driver omitted monotonic timing for ${marker}`)
-        }
-        expect(observedAt, `${marker} appeared before submission`).toBeGreaterThanOrEqual(
-          timing.submittedAt
+
+      const overlap = {
+        action: 'preview',
+        root: join(proof.directory, 'B'),
+        selection: MODULES.A
+      } as const
+      const preview = await driver.command(overlap)
+      expect(preview.preview?.conflicts).toContainEqual({
+        bindingId: bindingId('A'),
+        moduleId: MODULES.A
+      })
+      const conflict = await driver.command({ ...overlap, action: 'attach' })
+      log('reject overlapping source claims', conflict)
+      expect(conflict.status.error).toContain(MODULES.A)
+      expect(conflict.status.error).toContain(bindingId('A'))
+
+      const dependency = join(aCheckout, STORE_DEPENDENCY)
+      await writeFile(
+        dependency,
+        replaceLocalModuleSource(
+          await readFile(dependency, 'utf8'),
+          "selection.status === 'ready' && selection.match !== null",
+          "selection.status === 'ready' && selection.match === null"
         )
+      )
+      const protectedRoot = await driver.command({
+        action: 'attach',
+        root: aCheckout,
+        selection: STORE_DEPENDENCY
+      })
+      log('reject store initialization importer chain', protectedRoot)
+      expect(protectedRoot.status.error).toMatch(/reload/i)
+      expect(JSON.stringify(protectedRoot)).toContain(STORE_DEPENDENCY)
+      expect(JSON.stringify(protectedRoot)).toContain(PROTECTED_STORE)
+
+      const childWithImport = (name: string, from: string): string =>
+        `import { ${name} } from '${from}'\n${replaceLocalModuleSource(
+          editSource(proof, 'B', 'UNBOUND'),
+          '{label}',
+          `{label}{String(${name})}`
+        )}`
+      await writeSource(proof, 'B', childWithImport('notInThisHost', 'react'))
+      await watchDiagnostic('B', /notInThisHost/)
+      await markers(page, query, 'A1', 'B1')
+      await writeSource(
+        proof,
+        'B',
+        childWithImport('unboundFromCheckout', './WorkspaceKanbanDrawerHeader')
+      )
+      await watchDiagnostic('B', /unboundFromCheckout/)
+      await markers(page, query, 'A1', 'B1')
+      await saveVisible('B', 'B-recovered')
+      await saveVisible('B', 'B1')
+      await writeSource(
+        proof,
+        'A',
+        replaceLocalModuleSource(
+          editSource(proof, 'A', 'INCOMPATIBLE'),
+          '  const [open, setOpen]',
+          '  useState(0)\n  const [open, setOpen]'
+        )
+      )
+      const incompatible = await watchDiagnostic('A', /hook signature/i)
+      expect(incompatible.state).toBe('paused')
+      await settledStatus(driver)
+      await markers(page, query, 'A1', 'B1')
+      // A renderer-rejected edit is quarantined. Resume after correcting the file, not by reattaching.
+      await save('A', 'A-recovered')
+      await accept(
+        'resume A after a quarantined edit',
+        driver.command({
+          action: 'resume',
+          id: bindingId('A')
+        })
+      )
+      await observeStableMarker(page, 'A', 'A-recovered')
+      await markers(page, query, 'A-recovered', 'B1')
+      await saveVisible('A', 'A1')
+      await proveHelperGraph(page, cdp, proof, driver, accept, query)
+      await checkIdentities()
+
+      const measuredSave = async (
+        root: StressRoot,
+        marker: string,
+        phase: Sample['phase'],
+        swap?: number
+      ): Promise<Sample> => {
+        const [observedAt, writeAt] = await Promise.all([
+          observeStableMarker(page, root, marker),
+          save(root, marker)
+        ])
+        expect(
+          observedAt,
+          `${marker} must be observed after the file write`
+        ).toBeGreaterThanOrEqual(writeAt)
+        const [status, resources] = await Promise.all([
+          settledStatus(driver),
+          swap === undefined ? undefined : sampleResources(page, cdp),
+          query.check()
+        ])
+        const binding = status.bindings.find((entry) => entry.id === bindingId(root))
+        const index = appliedIndex(status)
+        const { compileMs, commitMs } = binding?.timing ?? {}
+        const deliveryMs = index?.timing?.deliveryMs
+        if (
+          binding?.activeRevision === undefined ||
+          index?.activeRevision === undefined ||
+          compileMs === undefined ||
+          commitMs === undefined ||
+          deliveryMs === undefined
+        ) {
+          throw new Error(`Product status omitted revision or timing for ${marker}`)
+        }
         const sample = {
           root,
           marker,
           phase,
-          ...timing,
+          writeAt,
           observedAt,
-          saveToPaintMs: observedAt - timing.writeAt,
-          compileMs: timing.compileEndAt - timing.writeAt,
-          compileToSubmitMs: timing.submittedAt - timing.compileEndAt,
-          submitToAckMs: timing.ackedAt - timing.submittedAt,
-          submitToPaintMs: observedAt - timing.submittedAt
+          saveToPaintMs: observedAt - writeAt,
+          bindingRevision: binding.activeRevision,
+          windowRevision: index.activeRevision,
+          compileMs,
+          deliveryMs,
+          commitMs
         }
         report.timings.push(sample)
+        if (swap !== undefined && resources) {
+          report.resources.push({ swap, sample: resources })
+        }
         return sample
       }
       for (let i = 0; i < 10; i++) {
-        const root = ROOTS[i % 2]
+        const root = STRESS_ROOTS[i % 2]
         await measuredSave(root, `${root}-warm-${i}`, 'warmup')
       }
       let swaps = 0
@@ -721,24 +708,25 @@ if (reportDirectory !== undefined) {
       }
       const heap100 = join(proof.directory, 'swaps-100.heapsnapshot')
       for (let i = 0; i < 100; i++) {
-        const root = ROOTS[i % 2]
-        await measuredSave(root, `${root}-swap-${++swaps}`, 'alternating')
+        const root = STRESS_ROOTS[i % 2]
+        await measuredSave(root, `${root}-swap-${++swaps}`, 'alternating', swaps)
       }
       const at100 = await checkpoint()
       await snapshotHeap(cdp, heap100)
       for (let burst = 0; burst < 20; burst++) {
         const pair = await Promise.all([
-          measuredSave('A', `A-swap-${++swaps}`, 'burst'),
-          measuredSave('B', `B-swap-${++swaps}`, 'burst')
+          measuredSave('A', `A-swap-${++swaps}`, 'burst', swaps),
+          measuredSave('B', `B-swap-${++swaps}`, 'burst', swaps)
         ])
+        await markers(page, query, pair[0].marker, pair[1].marker)
         report.burstMs.push(
           Math.max(...pair.map((sample) => sample.observedAt)) -
             Math.min(...pair.map((sample) => sample.writeAt))
         )
       }
       while (swaps < 500) {
-        const root = ROOTS[swaps % 2]
-        await measuredSave(root, `${root}-swap-${++swaps}`, 'stress')
+        const root = STRESS_ROOTS[swaps % 2]
+        await measuredSave(root, `${root}-swap-${++swaps}`, 'stress', swaps)
         if (swaps < 500 && swaps % 100 === 0) {
           await checkpoint()
         }
@@ -754,6 +742,11 @@ if (reportDirectory !== undefined) {
       await markers(page, query, 'A-swap-499')
       await detach('A')
       await markers(page, query)
+      expect((await settledStatus(driver)).bindings).toMatchObject([
+        { id: bindingId('C'), state: 'active', moduleIds: [MODULES.C] }
+      ])
+      await detach('C')
+      await markers(page, query)
       await screenshot('06-installed-restored')
       const restored = await sampleMemory(page, electronApp, cdp, 'restored')
       report.memory.push(restored)
@@ -764,10 +757,22 @@ if (reportDirectory !== undefined) {
       await checkIdentities()
       await query.close()
       await closeBoard()
+      await openShortcuts()
+      await expect(
+        page.getByRole('heading', { name: 'Keyboard Shortcuts', exact: true })
+      ).toBeVisible({
+        timeout: TIMEOUT
+      })
+      await expect(
+        page.getByRole('heading', { name: 'Keyboard Shortcuts C3', exact: true })
+      ).toHaveCount(0)
+      await closeSettings.click({ timeout: TIMEOUT })
       expect(await terminalIdentity(page, join(proof.directory, 'terminal-after'))).toEqual(
         terminal
       )
       await checkIdentities()
+      await documentHandle.dispose()
+      await cdp.detach()
 
       const alternating = report.timings
         .filter(({ phase }) => phase === 'alternating')
@@ -776,16 +781,37 @@ if (reportDirectory !== undefined) {
       const p95 = alternating[Math.ceil(alternating.length * 0.95) - 1]
       const slowestBurst = Math.max(...report.burstMs)
       log('performance-gates', { p95, slowestBurst, swaps })
+      expect(alternating).toHaveLength(100)
       expect(report.timings).toHaveLength(510)
       expect(report.burstMs).toHaveLength(20)
+      expect(report.resources.map(({ swap }) => swap).sort((a, b) => a - b)).toEqual(
+        Array.from({ length: 500 }, (_, i) => i + 1)
+      )
+      expect((await settledStatus(driver)).bindings).toEqual([])
       expect(restored.runtime.active).toBe(0)
       expect(restored.runtime.scripts).toBeLessThanOrEqual(baseline.runtime.scripts)
       expect(restored.runtime.retained).toBeLessThanOrEqual(baseline.runtime.retained)
       expect(at500.runtime.families).toBe(at100.runtime.families)
       expect(at500.runtime.styles).toBe(at100.runtime.styles)
+      expect(at500.runtime.retained).toBeLessThanOrEqual(at100.runtime.retained)
+      expect(at100.runtime.storeSubscriptions).toEqual(expect.any(Number))
+      expect(at500.runtime.storeSubscriptions).toBe(at100.runtime.storeSubscriptions)
       expect(at500.workers).toEqual(at100.workers)
       expect(p95, 'warm save-to-painted DOM p95 (ms)').toBeLessThan(1_000)
       expect(slowestBurst, 'slowest paired burst to painted DOM (ms)').toBeLessThan(2_000)
+
+      const restore = restoreApproval
+      restoreApproval = undefined
+      const approvals = await restore()
+      log('native approval requests', approvals)
+      for (const root of ROOTS) {
+        const checkout = join(proof.directory, root)
+        const approved = approvals.some(({ message, detail }) => {
+          const text = `${message}\n${detail ?? ''}`
+          return text.includes(checkout) && text.includes(MODULES[root])
+        })
+        expect(approved, `native approval identifies ${checkout} and ${MODULES[root]}`).toBe(true)
+      }
     } catch (error) {
       log('proof-failure', error instanceof Error ? (error.stack ?? error.message) : String(error))
       await screenshot('failure').catch((screenshotError) =>
@@ -793,7 +819,9 @@ if (reportDirectory !== undefined) {
       )
       throw error
     } finally {
-      await lab?.close()
+      if (restoreApproval) {
+        log('native approval requests', await restoreApproval())
+      }
     }
   })
 }

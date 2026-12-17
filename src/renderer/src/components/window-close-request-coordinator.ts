@@ -35,7 +35,7 @@ export function runWithWindowCloseCheckpointScope<T>(fn: () => T): T {
     windowCloseCheckpointInProgress = false
   }
 }
-const closeGuards = new Set<WindowCloseGuard>()
+const closeGuards = new Map<WindowCloseGuard, (() => boolean) | undefined>()
 // Why: a guard can await a dialog; ignore re-entrant close requests (main resends
 // 'window:close-requested' on each attempt) so we don't stack duplicate prompts.
 let closeInFlight = false
@@ -50,16 +50,31 @@ export function getWindowCloseRequestHandler(): WindowCloseRequestHandler | null
   return activeHandler
 }
 
-/** Register a pre-close guard. Returns an unregister function for effect cleanup. */
-export function registerWindowCloseGuard(guard: WindowCloseGuard): () => void {
-  closeGuards.add(guard)
+/** Register a pre-close guard and, optionally, a noninteractive check for renderer switches. */
+export function registerWindowCloseGuard(
+  guard: WindowCloseGuard,
+  canTransition?: () => boolean
+): () => void {
+  closeGuards.set(guard, canTransition)
   return () => {
     closeGuards.delete(guard)
   }
 }
 
+export function hasPendingWindowCloseWork(): boolean {
+  if (closeInFlight) {
+    return true
+  }
+  for (const canTransition of closeGuards.values()) {
+    if (canTransition?.() === false) {
+      return true
+    }
+  }
+  return false
+}
+
 async function runWindowCloseGuards(): Promise<boolean> {
-  for (const guard of closeGuards) {
+  for (const guard of closeGuards.keys()) {
     if (!(await guard())) {
       return false
     }

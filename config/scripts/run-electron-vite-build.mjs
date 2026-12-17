@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { appendBuildOldSpaceOption } from './node-old-space-limit.mjs'
 import { withRolldownThreadLimit } from './rolldown-thread-limit.mjs'
 import { RENDERER_BUILD_DIR, verifyRendererBootGraph } from './renderer-boot-graph.mjs'
@@ -9,35 +10,40 @@ import { RENDERER_BUILD_DIR, verifyRendererBootGraph } from './renderer-boot-gra
 const require = createRequire(import.meta.url)
 const electronVitePackageJson = require.resolve('electron-vite/package.json')
 const electronViteCli = path.join(path.dirname(electronVitePackageJson), 'bin', 'electron-vite.js')
+const companionBuild = fileURLToPath(new URL('../module-lab/build.mjs', import.meta.url))
+const args = process.argv.slice(2)
 
-// Release builds have started OOMing on GitHub's macOS runners during the
-// renderer bundle. Reserve memory on smaller hosts so the OS does not kill Vite.
-const nodeOptions = appendBuildOldSpaceOption(process.env.NODE_OPTIONS)
+// The stock and companion builds release their bundler memory before the next process starts.
+const buildEnv = {
+  ...withRolldownThreadLimit(process.env),
+  NODE_OPTIONS: appendBuildOldSpaceOption(process.env.NODE_OPTIONS)
+}
 
-const child = spawn(process.execPath, [electronViteCli, 'build', ...process.argv.slice(2)], {
-  stdio: 'inherit',
-  env: {
-    ...withRolldownThreadLimit(process.env),
-    NODE_OPTIONS: nodeOptions
+function run(script, scriptArgs, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, ...scriptArgs], { stdio: 'inherit', env })
+    child.once('error', reject)
+    child.once('exit', (code, signal) => {
+      if (signal) {
+        process.kill(process.pid, signal)
+      }
+      resolve(code ?? 1)
+    })
+  })
+}
+
+let status = await run(electronViteCli, ['build', ...args], buildEnv)
+
+// The parallel main/preload builds must not inspect or write renderer outputs.
+const target = process.env.QUIRKY_ELECTRON_VITE_TARGET
+if (
+  status === 0 &&
+  (!target || target === 'renderer') &&
+  fs.existsSync(path.join(RENDERER_BUILD_DIR, 'index.html'))
+) {
+  status = verifyRendererBootGraph()
+  if (status === 0) {
+    status = await run(companionBuild, args, { ...buildEnv, NODE_ENV: 'production' })
   }
-})
-
-child.on('exit', (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal)
-    return
-  }
-
-  if (code !== 0) {
-    process.exit(code ?? 1)
-  }
-
-  // Why here: this is the only place a real renderer bundle exists, and the
-  // boot graph is exactly what a stray static import silently regresses. The
-  // target gate keeps the parallel runner's concurrent main/preload builds from
-  // reading out/renderer while the renderer target is still writing it.
-  const target = process.env.QUIRKY_ELECTRON_VITE_TARGET
-  const builtRenderer =
-    (!target || target === 'renderer') && fs.existsSync(path.join(RENDERER_BUILD_DIR, 'index.html'))
-  process.exit(builtRenderer ? verifyRendererBootGraph() : 0)
-})
+}
+process.exitCode = status

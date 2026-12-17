@@ -67,6 +67,7 @@ import { sessionApi } from './api/session-bridge'
 import { updaterApi } from './api/updater-bridge'
 import { docPreviewApi } from './api/doc-preview-bridge'
 import { localArtifactsApi } from './api/local-artifacts-bridge'
+import { createLocalModulesBridge } from './api/local-modules-bridge'
 import { notebookApi } from './api/notebook-bridge'
 import { fsApi } from './api/fs-bridge'
 import { gitApi } from './api/git-bridge'
@@ -100,6 +101,7 @@ installBrowserFindListener()
 
 // Custom APIs for renderer. Each domain bridge owns its IPC contract.
 
+const localModules = createLocalModulesBridge(process, globalThis.location?.href)
 const api = {
   forkSessionHandoff: buildForkSessionHandoffApi(),
   forkSessionInfo: buildForkSessionInfoApi(),
@@ -162,6 +164,7 @@ const api = {
   updater: updaterApi,
   docPreview: docPreviewApi,
   localArtifacts: localArtifactsApi,
+  ...(localModules ? { localModules } : {}),
   notebook: notebookApi,
   fs: fsApi,
   git: gitApi,
