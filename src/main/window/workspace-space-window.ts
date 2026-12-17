@@ -5,6 +5,12 @@ import { isBackgroundLaunch, showWindowWithoutStealingFocus } from './foreground
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
 import { resolveWindowBackground } from './window-background'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
+import {
+  desktopEntryArguments,
+  loadDesktopEntry,
+  LOCAL_MODULE_AUXILIARY_PARTITIONS,
+  registerDesktopEntry
+} from '../local-modules/mode'
 import type { Store } from '../persistence'
 import { stepUIZoomLevel, type UIZoomDirection } from '../../shared/ui-zoom-level'
 
@@ -54,11 +60,13 @@ export function createOrFocusWorkspaceSpaceWindow(store: Store): BrowserWindow {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
-      partition: 'quirky-workspace-space-window',
+      partition: LOCAL_MODULE_AUXILIARY_PARTITIONS.space,
+      additionalArguments: desktopEntryArguments('space'),
       webviewTag: false
     }
   })
   spaceWindow = window
+  registerDesktopEntry(window, 'space')
   installPrivilegedWindowNavigationPolicy(window.webContents)
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false)
@@ -86,12 +94,20 @@ export function createOrFocusWorkspaceSpaceWindow(store: Store): BrowserWindow {
     }
   })
 
+  void loadWorkspaceSpaceWindow(window)
+  return window
+}
+
+async function loadWorkspaceSpaceWindow(window: BrowserWindow): Promise<void> {
   if (is.dev && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/space.html`)
-  } else {
-    void window.loadFile(join(__dirname, '../renderer/space.html'))
+    return
   }
-  return window
+  try {
+    await loadDesktopEntry(window, 'space.html', join(__dirname, '../renderer/space.html'))
+  } catch (error) {
+    console.error('[workspace-space] Window load failed', error)
+  }
 }
 
 export function closeWorkspaceSpaceWindow(): void {

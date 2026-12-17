@@ -13,6 +13,10 @@ import {
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { runProcessSync } from '@quirky/process-host'
+import {
+  LOCAL_MODULE_COMPILER_FILES,
+  LOCAL_MODULE_RENDERER_FILES
+} from '../module-lab/package-compiler.mjs'
 import { describeProcessFailure } from './process-failure-message.mjs'
 import { isDirectInvocation } from './script-entry-detection.mjs'
 import { DESKTOP_RC_TAG, DESKTOP_STABLE_TAG } from './release-tag-patterns.mjs'
@@ -21,13 +25,16 @@ import { getTarProgram } from './zip-extractor-command.mjs'
 const REQUIRED_FILES = [
   'cli/index.js',
   'main/index.js',
+  'main/local-module-worker-entry.js',
   'preload/index.js',
   'renderer/index.html',
   'renderer/.vite/manifest.json',
   'renderer/.quirky-web-client-files.json',
   'web/web-index.html',
   'mobile-web/manifest.json',
-  'package.json'
+  'package.json',
+  ...LOCAL_MODULE_COMPILER_FILES,
+  ...LOCAL_MODULE_RENDERER_FILES
 ]
 const NATIVE_FILE = /\.(?:node|exe|dll|dylib|so(?:\.\d+)*|a)$/i
 const ARCHIVE_NAME = 'release-javascript.tar.gz'
@@ -89,6 +96,10 @@ export function javascriptInventory(directory, prefix = '', { excludeHostOutput 
       }
       assert(!entry.isSymbolicLink(), `JavaScript artifact contains a symlink: ${name}`)
       assert(!NATIVE_FILE.test(name), `JavaScript artifact contains a native binary: ${name}`)
+      assert(
+        !name.startsWith('local-modules/') || LOCAL_MODULE_COMPILER_FILES.includes(name),
+        `JavaScript artifact contains unexpected compiler output: ${name}`
+      )
       assert(!hostOutput, `JavaScript artifact contains host output: ${name}`)
       const file = join(directory, entry.name)
       if (entry.isDirectory()) {

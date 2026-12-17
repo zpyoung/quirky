@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
 
@@ -11,12 +12,63 @@ export const browserWindowMock: Mock<
   (options: Electron.BrowserWindowConstructorOptions) => unknown
 > = vi.fn()
 
-function browserWindowWithScopedIpc(options: Electron.BrowserWindowConstructorOptions): unknown {
+type WindowEvent = string | symbol
+type WindowListener = (...args: unknown[]) => void
+
+let nextFixtureId = 1
+
+function prepareEventTarget(target: object): void {
+  if (!('id' in target)) {
+    Object.assign(target, { id: nextFixtureId++ })
+  }
+  if (!('isDestroyed' in target)) {
+    Object.assign(target, { isDestroyed: () => false })
+  }
+  if (target instanceof EventEmitter) {
+    return
+  }
+
+  const capture = 'on' in target && typeof target.on === 'function' ? target.on : undefined
+  const events = new EventEmitter()
+  const captured = new Set<WindowEvent>()
+  const add = (event: WindowEvent, listener: WindowListener, once: boolean): object => {
+    if (once) {
+      events.once(event, listener)
+    } else {
+      events.on(event, listener)
+    }
+
+    // Older fixtures drive events through captured callbacks. Give them one dispatcher
+    // per event so a one-shot cleanup cannot shadow (or be shadowed by) another listener.
+    if (capture && !captured.has(event)) {
+      captured.add(event)
+      capture.call(target, event, (...args: unknown[]) => events.emit(event, ...args))
+    }
+    return target
+  }
+  const off = (event: WindowEvent, listener: WindowListener): object => {
+    events.off(event, listener)
+    return target
+  }
+  Object.assign(target, {
+    on: vi.fn((event: WindowEvent, listener: WindowListener) => add(event, listener, false)),
+    once: vi.fn((event: WindowEvent, listener: WindowListener) => add(event, listener, true)),
+    off,
+    removeListener: off,
+    emit: events.emit.bind(events)
+  })
+}
+
+function browserWindowFixture(options: Electron.BrowserWindowConstructorOptions): unknown {
   const window = browserWindowMock(options)
   if (window && typeof window === 'object' && 'webContents' in window) {
+    prepareEventTarget(window)
     const { webContents } = window
-    if (webContents && typeof webContents === 'object' && !('ipc' in webContents)) {
-      Object.assign(webContents, { ipc: { on: vi.fn() } })
+    if (webContents && typeof webContents === 'object') {
+      prepareEventTarget(webContents)
+      if (!('ipc' in webContents)) {
+        Object.assign(webContents, { ipc: new EventEmitter() })
+      }
     }
   }
   return window
@@ -56,8 +108,8 @@ const ipcMainMock: IpcMainMock = {
 }
 
 export type ElectronModuleMock = {
-  app: { on: MainWindowSpy; removeListener: MainWindowSpy }
-  BrowserWindow: typeof browserWindowWithScopedIpc
+  app: { getAppPath: () => string; on: MainWindowSpy; removeListener: MainWindowSpy }
+  BrowserWindow: typeof browserWindowFixture
   ipcMain: IpcMainMock
   Menu: { buildFromTemplate: typeof buildFromTemplateMock }
   Notification: typeof notificationMock
@@ -86,8 +138,9 @@ export type BrowserManagerModuleMock = {
 // re-declaring the shared electron surface.
 export function electronModuleMock(): ElectronModuleMock {
   return {
-    app: { on: vi.fn(), removeListener: vi.fn() },
-    BrowserWindow: browserWindowWithScopedIpc,
+    // Resolve the optional native monitor outside the checkout's build output.
+    app: { getAppPath: () => __dirname, on: vi.fn(), removeListener: vi.fn() },
+    BrowserWindow: browserWindowFixture,
     ipcMain: ipcMainMock,
     Menu: { buildFromTemplate: buildFromTemplateMock },
     Notification: notificationMock,

@@ -1,17 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const {
   buildFromTemplateMock,
   setApplicationMenuMock,
   getFocusedWindowMock,
   getFocusedWebContentsMock,
-  sendActionToFirstResponderMock
+  sendActionToFirstResponderMock,
+  getAppPathMock,
+  showMessageBoxMock
 } = vi.hoisted(() => ({
   buildFromTemplateMock: vi.fn(),
   setApplicationMenuMock: vi.fn(),
   getFocusedWindowMock: vi.fn(),
   getFocusedWebContentsMock: vi.fn(),
-  sendActionToFirstResponderMock: vi.fn()
+  sendActionToFirstResponderMock: vi.fn(),
+  getAppPathMock: vi.fn(),
+  showMessageBoxMock: vi.fn()
 }))
 
 vi.mock('electron', () => ({
@@ -24,7 +31,12 @@ vi.mock('electron', () => ({
     sendActionToFirstResponder: sendActionToFirstResponderMock
   },
   app: {
-    name: 'Quirky'
+    name: 'Quirky',
+    isPackaged: false,
+    getAppPath: getAppPathMock
+  },
+  dialog: {
+    showMessageBox: showMessageBoxMock
   },
   webContents: {
     getFocusedWebContents: getFocusedWebContentsMock
@@ -33,6 +45,7 @@ vi.mock('electron', () => ({
 
 import { getNextDefaultOnAppearanceSettingValue, registerAppMenu } from './register-app-menu'
 import { markNativeBrowserPopupWindow } from '../browser/native-browser-popup-windows'
+import { createModuleMode, desktopEntry } from '../local-modules/mode'
 
 const isMac = process.platform === 'darwin'
 
@@ -70,6 +83,30 @@ function getSubmenu(
 ): Electron.MenuItemConstructorOptions[] {
   const item = template.find((entry) => entry.label === label)
   return (item?.submenu ?? []) as Electron.MenuItemConstructorOptions[]
+}
+
+function createLocalModulesMenuMode(reset: () => Promise<void>, hasCompanion = false) {
+  const appPath = mkdtempSync(join(tmpdir(), 'quirky-app-menu-'))
+  onTestFinished(() => rmSync(appPath, { recursive: true, force: true }))
+  vi.stubEnv('ELECTRON_RENDERER_URL', undefined)
+  getAppPathMock.mockReturnValue(appPath)
+
+  if (hasCompanion) {
+    for (const [directory, files] of [
+      ['local-modules', ['graph.json', 'compiler.cjs', 'styles.json']],
+      ['renderer', ['local-index.html', 'local-popout.html', 'local-space.html']]
+    ] as const) {
+      const output = join(appPath, 'out', directory)
+      mkdirSync(output, { recursive: true })
+      for (const file of files) {
+        writeFileSync(join(output, file), '')
+      }
+    }
+  }
+
+  const mode = createModuleMode(appPath, reset)
+  onTestFinished(() => mode.dispose())
+  return mode
 }
 
 describe('registerAppMenu', () => {
@@ -116,11 +153,14 @@ describe('registerAppMenu', () => {
     getFocusedWindowMock.mockReset()
     getFocusedWebContentsMock.mockReset()
     sendActionToFirstResponderMock.mockReset()
+    getAppPathMock.mockReset()
+    showMessageBoxMock.mockReset()
     buildFromTemplateMock.mockImplementation((template) => ({ template }))
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
   })
 
   it('shows reload shortcuts as policy-routed menu hints', () => {
@@ -141,11 +181,31 @@ describe('registerAppMenu', () => {
     expect(forceReloadItem?.accelerator).toBeUndefined()
   })
 
-  it('reloads the focused window from the view menu', () => {
+  it('omits Reset Local Modules from View when the companion renderer is unavailable', () => {
+    createLocalModulesMenuMode(vi.fn().mockResolvedValue(undefined))
+    registerAppMenu(buildMenuOptions())
+
+    const viewSubmenu = getSubmenu(getTemplate(), 'View')
+    expect(viewSubmenu.find((item) => item.id === 'reset-local-modules')).toBeUndefined()
+    expect(viewSubmenu.find((item) => item.label === 'Reload')).toBeDefined()
+  })
+
+  it('keeps Reload separate from the confirmed Local Modules reset in View', async () => {
+    const didReset = Promise.withResolvers<void>()
+    const reset = vi.fn(() => {
+      didReset.resolve()
+      return didReset.promise
+    })
+    const mode = createLocalModulesMenuMode(reset, true)
+    showMessageBoxMock.mockResolvedValueOnce({ response: 1 })
+    await mode.mode(true)
+    expect(desktopEntry('index.html')).toBe('local-index.html')
+
+    const approval = Promise.withResolvers<{ response: number }>()
+    showMessageBoxMock.mockClear().mockReturnValueOnce(approval.promise)
     const reloadMock = vi.fn()
     const reloadIgnoringCacheMock = vi.fn()
     const options = buildMenuOptions()
-    options.onBeforeReload = vi.fn()
     getFocusedWindowMock.mockReturnValue({
       webContents: {
         id: 101,
@@ -156,12 +216,37 @@ describe('registerAppMenu', () => {
 
     registerAppMenu(options)
 
-    const reloadItem = getSubmenu(getTemplate(), 'View').find((item) => item.label === 'Reload')
+    const viewSubmenu = getSubmenu(getTemplate(), 'View')
+    const reloadItem = viewSubmenu.find((item) => item.label === 'Reload')
     reloadItem?.click?.({} as never, {} as never, {} as never)
 
     expect(reloadMock).toHaveBeenCalledTimes(1)
     expect(reloadIgnoringCacheMock).not.toHaveBeenCalled()
     expect(options.onBeforeReload).toHaveBeenCalledWith({ ignoreCache: false, webContentsId: 101 })
+    expect(showMessageBoxMock).not.toHaveBeenCalled()
+
+    const resetItem = viewSubmenu.find((item) => item.id === 'reset-local-modules')
+    expect(resetItem?.label).toBe('Reset Local Modules…')
+    expect(resetItem?.accelerator).toBeUndefined()
+    resetItem?.click?.({} as never, undefined, {} as never)
+
+    expect(showMessageBoxMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'Reset Local Modules?',
+        buttons: ['Cancel', 'Reset and Load Stock'],
+        defaultId: 0,
+        cancelId: 0
+      })
+    )
+    expect(reset).not.toHaveBeenCalled()
+    approval.resolve({ response: 1 })
+    await didReset.promise
+
+    expect(reset).toHaveBeenCalledOnce()
+    expect(desktopEntry('index.html')).toBe('index.html')
+    expect(reloadMock).toHaveBeenCalledTimes(1)
+    expect(reloadIgnoringCacheMock).not.toHaveBeenCalled()
+    expect(options.onBeforeReload).toHaveBeenCalledTimes(1)
   })
 
   it('force reloads the focused window from the view menu', () => {
@@ -489,8 +574,11 @@ describe('registerAppMenu', () => {
 
     const template = getTemplate()
     const appSubmenu = getSubmenu(template, 'Quirky')
-    const appLabels = appSubmenu.map((item) => item.label)
-    expect(appLabels).toEqual(expect.arrayContaining(['Check for Updates...', 'Settings']))
+    expect(appSubmenu.find((item) => item.label === 'Check for Updates...')).toBeDefined()
+    const settingsItem = appSubmenu.find((item) => item.label?.split('\t', 1)[0] === 'Settings')
+    expect(settingsItem?.label).toBe('Settings\t⌘,')
+    expect(settingsItem?.accelerator).toBeUndefined()
+    expect(appSubmenu.find((item) => item.role === 'quit')).toBeDefined()
     // Why: on macOS File should NOT duplicate Settings/Exit — those live in
     // the system app menu. Without global Export, there is no File item left.
     expect(template.find((item) => item.label === 'File')).toBeUndefined()

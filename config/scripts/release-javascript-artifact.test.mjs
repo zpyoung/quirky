@@ -31,8 +31,15 @@ function fixture() {
   for (const file of [
     'cli/index.js',
     'main/index.js',
+    'main/local-module-worker-entry.js',
     'preload/index.js',
     'renderer/index.html',
+    'renderer/local-index.html',
+    'renderer/local-popout.html',
+    'renderer/local-space.html',
+    'local-modules/compiler.cjs',
+    'local-modules/graph.json',
+    'local-modules/styles.json',
     'renderer/.vite/manifest.json',
     'renderer/.quirky-web-client-files.json',
     'web/web-index.html',
@@ -210,6 +217,7 @@ describe('release JavaScript transfer', () => {
 
   it.each([
     'addon.node',
+    'local-modules/transform-react.darwin-arm64.node',
     'launcher.exe',
     'library.dll',
     'library.dylib',
@@ -221,6 +229,14 @@ describe('release JavaScript transfer', () => {
     mkdirSync(dirname(destination), { recursive: true })
     writeFileSync(destination, 'host output')
     expect(() => packReleaseJavascript(options)).toThrow(/native binary|host output/)
+  })
+
+  it('rejects an extensionless host artifact staged next to the compiler', () => {
+    const options = fixture()
+    writeFileSync(join(options.root, 'out', 'local-modules', 'native'), 'host output')
+    expect(() => packReleaseJavascript(options)).toThrow(
+      'JavaScript artifact contains unexpected compiler output: local-modules/native'
+    )
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -235,12 +251,15 @@ describe('release JavaScript transfer', () => {
     }
   )
 
-  it('refuses incomplete build output', () => {
+  it.each([
+    'preload/index.js',
+    'local-modules/compiler.cjs',
+    'main/local-module-worker-entry.js',
+    'renderer/local-popout.html'
+  ])('refuses incomplete build output without %s', (file) => {
     const options = fixture()
-    rmSync(join(options.root, 'out', 'preload', 'index.js'))
-    expect(() => packReleaseJavascript(options)).toThrow(
-      'Missing JavaScript output: preload/index.js'
-    )
+    rmSync(join(options.root, 'out', file))
+    expect(() => packReleaseJavascript(options)).toThrow(`Missing JavaScript output: ${file}`)
   })
 
   it('classifies stable and suffixed RC versions and rejects other tag families', () => {

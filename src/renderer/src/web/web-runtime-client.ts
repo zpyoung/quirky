@@ -35,6 +35,8 @@ export class WebRuntimeClient {
   readonly statusOwner?: RuntimeHostStatusOwner
 
   private readonly credential: WebRuntimeCredentialSource | undefined
+  private readonly allowKeyMigration: boolean
+  private closed = false
 
   constructor(
     private readonly connection: PairedRuntimeConnection,
@@ -52,6 +54,7 @@ export class WebRuntimeClient {
     } = {}
   ) {
     this.credential = options.credential
+    this.allowKeyMigration = options.allowKeyMigration === true
     this.transport = new WebRuntimeConnectionTransport(
       connection,
       {
@@ -130,6 +133,18 @@ export class WebRuntimeClient {
         teardownRetries: this.fileWatchTeardownRetries
       })
     }
+    let subscribeOptions = options
+    if (this.allowKeyMigration && this.credential) {
+      // Why: a helper planned before migration presents the retired token; wait for the migrated primary first.
+      const timeoutMs = options?.timeoutMs ?? 30_000
+      const deadline = this.now() + timeoutMs
+      await waitForPromiseWithSignal(this.waitForConnected(timeoutMs), options?.signal)
+      throwIfSignalAborted(options?.signal)
+      if (this.closed) {
+        throw new Error('Remote Quirky runtime connection closed.')
+      }
+      subscribeOptions = { ...options, timeoutMs: Math.max(0, deadline - this.now()) }
+    }
     const client = new WebRuntimeClient(this.connection, { credential: this.credential })
     this.childClients.add(client)
     const closeChild = (notifySubscriptions = false): void => {
@@ -155,7 +170,7 @@ export class WebRuntimeClient {
         method,
         params,
         wrappedCallbacks,
-        options
+        subscribeOptions
       )
       return {
         unsubscribe: () => {
@@ -173,6 +188,7 @@ export class WebRuntimeClient {
   }
 
   close(options: { notifySubscriptions?: boolean } = {}): void {
+    this.closed = true
     this.statusOwner?.dispose()
     const shouldNotifySubscriptions = options.notifySubscriptions ?? true
     for (const child of Array.from(this.childClients)) {

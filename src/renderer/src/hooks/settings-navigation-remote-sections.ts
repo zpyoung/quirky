@@ -1,5 +1,8 @@
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced-search'
-import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions-search'
+import {
+  getDeveloperPermissionsPaneSearchEntries,
+  getDeveloperSectionLabels
+} from '@/components/settings/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/experimental-search'
 import { getPluginsPaneSearchEntries } from '@/components/settings/plugins-search'
 import { projectSettingEntries } from '@/lib/plugin-project-settings'
@@ -65,20 +68,13 @@ export function buildRemoteSettingsSections(
       searchEntries: [runtimeEnvironmentsSearchEntry],
       group: 'remote'
     },
-    ...(showDesktopOnlySettings && isMac
+    ...(showDesktopOnlySettings && (isMac || globalThis.window?.api?.localModules)
       ? [
           {
             id: 'developer-permissions',
-            title: translate(
-              'auto.hooks.useSettingsNavigationMetadata.d91ae31fbd',
-              'macOS Permissions'
-            ),
-            description: translate(
-              'auto.hooks.useSettingsNavigationMetadata.65ec7d1968',
-              'macOS privacy access for terminal-launched developer tools.'
-            ),
+            ...getDeveloperSectionLabels(),
             icon: ShieldCheck,
-            searchEntries: getDeveloperPermissionsPaneSearchEntries(),
+            searchEntries: getDeveloperPermissionsPaneSearchEntries(isMac),
             group: 'security'
           }
         ]

@@ -4,6 +4,11 @@ import type { PairedE2EEClientHandshake } from '../../../shared/paired-e2ee-clie
 import { createFixedKeyLegacyHandshakeForTest } from '../../../shared/paired-e2ee-fixed-key-test-fixture'
 import WebSocket, { WebSocketServer } from 'ws'
 import { WebRuntimeClient } from './web-runtime-client'
+import { WebRuntimeConnectionTransport } from './web-runtime-connection-transport'
+import type {
+  WebRuntimeAuthPlan,
+  WebRuntimeCredentialSource
+} from './web-runtime-credential-source'
 import { encryptBytes } from './web-e2ee'
 import { resetWebE2EEV2HostLatchForTests, webE2EEFramingPolicy } from './web-e2ee-v2-host-latch'
 import {
@@ -37,8 +42,74 @@ class FakeWebSocket {
   }
 }
 
-describe('WebRuntimeClient', () => {
-  beforeEach(() => {
+function deferredVoid() {
+  const gate = Promise.withResolvers()
+  const release = async function () {
+    gate.resolve(undefined)
+  }
+  const promise = (async function () {
+    await gate.promise
+  })()
+  return { promise, release }
+}
+
+function migrationGateFixture() {
+  let ready = false
+  const primary = deferredVoid()
+  const admitted = deferredVoid()
+  const blocked = deferredVoid()
+  const key = {
+    publicKeyB64: 'device-key-public',
+    sign: async function () {
+      return new Uint8Array(64)
+    }
+  }
+  const nextPlan = vi.fn(function (_allowMigration: boolean): WebRuntimeAuthPlan {
+    return ready
+      ? { kind: 'device-key', deviceId: 'device-1', key }
+      : { kind: 'legacy-token', deviceToken: 'retired-pairing-token' }
+  })
+  const waitForConnected = vi
+    .spyOn(WebRuntimeConnectionTransport.prototype, 'waitForConnected')
+    .mockImplementationOnce(function () {
+      return primary.promise
+    })
+    .mockImplementationOnce(function () {
+      admitted.release()
+      return blocked.promise
+    })
+  const credential: WebRuntimeCredentialSource = {
+    nextPlan,
+    migrated: vi.fn(async function () {}),
+    migrationUnavailable: vi.fn(function () {}),
+    deviceRevoked: vi.fn(async function () {
+      return false
+    })
+  }
+  const client = new WebRuntimeClient(
+    pairedRuntimeConnectionFromOffer({
+      v: 2,
+      endpoint: 'ws://127.0.0.1:6768',
+      deviceToken: 'retired-pairing-token',
+      publicKeyB64: Buffer.alloc(32).toString('base64')
+    }),
+    { credential, allowKeyMigration: true }
+  )
+  return {
+    client,
+    nextPlan,
+    waitForConnected,
+    primaryReady: primary.promise,
+    admitted: admitted.promise,
+    activate: function () {
+      ready = true
+      primary.release()
+    }
+  }
+}
+
+describe('WebRuntimeClient', function () {
+  beforeEach(function () {
     fakeSockets.length = 0
     const storage = new Map<string, string>()
     vi.stubGlobal('window', {
@@ -61,6 +132,7 @@ describe('WebRuntimeClient', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   it('closes a connecting child search socket immediately on abort and never starts after pre-abort', async () => {
@@ -91,6 +163,63 @@ describe('WebRuntimeClient', () => {
     ).rejects.toMatchObject({ name: 'AbortError' })
     expect(fakeSockets).toHaveLength(count)
     client.close()
+  })
+
+  it('gates a nonshared subscription helper until the primary is ready, then re-plans with the key', async function () {
+    const { client, nextPlan, waitForConnected, admitted, activate } = migrationGateFixture()
+    const controller = new AbortController()
+    const onResponse = vi.fn()
+    const pending = client.subscribe(
+      'files.search',
+      { query: 'needle' },
+      { onResponse },
+      { signal: controller.signal }
+    )
+    expect(fakeSockets).toHaveLength(1)
+    expect(waitForConnected).toHaveBeenCalledTimes(1)
+    expect(nextPlan.mock.calls).toEqual([[true]])
+    expect(onResponse).not.toHaveBeenCalled()
+
+    activate()
+    await admitted
+
+    expect(fakeSockets).toHaveLength(2)
+    expect(waitForConnected).toHaveBeenCalledTimes(2)
+    expect(nextPlan.mock.calls).toEqual([[true], [false]])
+    expect(nextPlan.mock.results[1]?.value).toMatchObject({ kind: 'device-key' })
+    expect(fakeSockets[1]?.send).not.toHaveBeenCalled()
+    expect(onResponse).not.toHaveBeenCalled()
+
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fakeSockets[1]?.close).toHaveBeenCalledOnce()
+    client.close()
+  })
+
+  it('aborts a subscription gated on the primary without leaving a helper socket', async function () {
+    const fixture = migrationGateFixture()
+    const controller = new AbortController()
+    const onResponse = vi.fn()
+    const pending = fixture.client.subscribe(
+      'files.search',
+      { query: 'needle' },
+      { onResponse },
+      { signal: controller.signal }
+    )
+    expect(fakeSockets).toHaveLength(1)
+    expect(fixture.waitForConnected).toHaveBeenCalledTimes(1)
+    expect(fixture.nextPlan.mock.calls).toEqual([[true]])
+
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    fixture.activate()
+    await fixture.primaryReady
+
+    expect(fakeSockets).toHaveLength(1)
+    expect(fixture.waitForConnected).toHaveBeenCalledTimes(1)
+    expect(fixture.nextPlan.mock.calls).toEqual([[true]])
+    expect(onResponse).not.toHaveBeenCalled()
+    fixture.client.close()
   })
 
   it('advertises explicit close intent support in encrypted authentication', async () => {

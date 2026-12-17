@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { CheckButton, SortIndicator } from './workspace-space-selection-controls'
 import { WorkspaceSpaceWorktreeRow } from './workspace-space-worktree-row'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
+import { isWorkspaceSpaceWindow } from './workspace-space-open-change'
 import type { useWorkspaceSpaceManagerPanel } from './use-workspace-space-manager-panel'
 import { WORKSPACE_SPACE_TABLE_GRID_CLASS } from './workspace-space-table-layout'
 
@@ -170,7 +171,7 @@ export function WorkspaceSpaceManagerTable({
                         onToggleSelected={() => toggleSelection(worktree)}
                         onInspect={() => setInspectedWorktreeId(identity)}
                         onOpenWorkspace={() =>
-                          window.location.pathname.endsWith('/space.html')
+                          isWorkspaceSpaceWindow()
                             ? void window.api.workspaceSpace.revealWorktree?.(
                                 worktree.worktreeId,
                                 worktree.executionHostId

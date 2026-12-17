@@ -24,6 +24,10 @@ import type { GlobalSettings } from '../../shared/global-settings-types'
 import { getOrCreateRendererRoot } from './lib/react-renderer-root'
 import { setReactCommitCascadeRendererSurface } from './lib/react-commit-cascade-telemetry'
 import { installOsFileDropCancellationGuard } from './lib/os-file-drop-cancellation-guard'
+import { installLocalModuleTransition } from './lib/local-modules-transition'
+
+const disposeModuleTransition = installLocalModuleTransition('popout')
+import.meta.hot?.dispose(disposeModuleTransition)
 
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
 import.meta.hot?.dispose(disposeOsFileDropGuard)

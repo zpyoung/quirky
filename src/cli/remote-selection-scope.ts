@@ -1,6 +1,7 @@
 export function ignoresRemoteSelection(commandPath: readonly string[]): boolean {
   return (
     commandPath[0] === 'account' ||
+    commandPath[0] === 'dev' ||
     commandPath[0] === 'environment' ||
     commandPath.join(' ') === 'host list' ||
     commandPath.join(' ') === 'host rm' ||

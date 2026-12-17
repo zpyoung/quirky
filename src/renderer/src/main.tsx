@@ -28,7 +28,10 @@ import { registerBrowserClientPageGuestMessageHandler } from './components/brows
 import { handleGuestWindowCloseMessage } from './components/browser-pane/host-guest/browser-page-window-close'
 import { installOsFileDropCancellationGuard } from './lib/os-file-drop-cancellation-guard'
 import { trackPageFocusLossForTerminalIme } from './components/terminal-pane/regular-terminal-focus-ownership'
+import { installLocalModuleTransition } from './lib/local-modules-transition'
 
+const disposeLocalModuleTransition = installLocalModuleTransition('index')
+import.meta.hot?.dispose(disposeLocalModuleTransition)
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
 import.meta.hot?.dispose(disposeOsFileDropGuard)
 recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.env.DEV })
