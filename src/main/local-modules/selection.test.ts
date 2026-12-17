@@ -179,12 +179,69 @@ describe('local module selection', () => {
     await put(fixture, 'src/shared/example.ts', 'ok')
     for (const selector of [
       'src/shared/../main/file.ts',
-      'src/preload/index.ts',
+      'config/fixture.ts',
+      'src/renderer/fixture.ts',
       '/src/shared/a.ts',
       '//server/checkout/src/shared/example.ts',
       'file:///src/shared/example.ts',
       'src\\shared\\example.ts',
       "'src/shared\\*.ts'"
+    ]) {
+      await expect(resolveSelection({ cwd: fixture, selectors: [selector] })).rejects.toThrow()
+    }
+  })
+
+  it('selects host-target sources and root manifests but never secrets, generated output or dependencies', async () => {
+    const admitted = [
+      'src/main/logic.ts',
+      'src/preload/index.ts',
+      'src/cli/main.ts',
+      'mobile/app/index.tsx',
+      'mobile/src/store.ts',
+      'mobile/modules/shell/ios/Bridge.swift',
+      'native/quirky-sidecar/src/main.rs',
+      'package.json',
+      'pnpm-lock.yaml'
+    ]
+    const excluded = [
+      'native/quirky-sidecar/target/debug/out.rs',
+      'mobile/modules/shell/ios/Pods/Pods.swift',
+      'native/quirky-sidecar/.env',
+      'src/main/server.pem',
+      'src/preload/signing.key',
+      'src/cli/node_modules/dep/index.ts'
+    ]
+    for (const id of [...admitted, ...excluded]) {
+      await put(fixture, id, 'x')
+    }
+    await put(fixture, 'README.md', 'not source')
+    await put(fixture, 'mobile/package.json', 'not the root manifest')
+
+    const selection = await resolveSelection({
+      cwd: fixture,
+      selectors: [
+        'src/main/',
+        'src/preload/',
+        'src/cli/',
+        'mobile/app/',
+        'mobile/src/',
+        'mobile/modules/',
+        'native/',
+        'package.json',
+        'pnpm-lock.yaml'
+      ]
+    })
+    expect(selection.files.map(({ id }) => id)).toEqual(admitted.toSorted())
+
+    for (const selector of [
+      'native/quirky-sidecar/.env',
+      'src/main/server.pem',
+      'src/cli/node_modules/dep/index.ts',
+      'native/quirky-sidecar/target/debug/out.rs',
+      'README.md',
+      'mobile/package.json',
+      'mobile/',
+      '../package.json'
     ]) {
       await expect(resolveSelection({ cwd: fixture, selectors: [selector] })).rejects.toThrow()
     }
