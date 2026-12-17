@@ -251,14 +251,16 @@ describe('release JavaScript transfer', () => {
     }
   )
 
-  it.each(['preload/index.js', 'local-modules/compiler.cjs', 'renderer/local-popout.html'])(
-    'refuses incomplete build output without %s',
-    (file) => {
-      const options = fixture()
-      rmSync(join(options.root, 'out', file))
-      expect(() => packReleaseJavascript(options)).toThrow(`Missing JavaScript output: ${file}`)
-    }
-  )
+  it.each([
+    'preload/index.js',
+    'local-modules/compiler.cjs',
+    'main/local-module-worker-entry.js',
+    'renderer/local-popout.html'
+  ])('refuses incomplete build output without %s', (file) => {
+    const options = fixture()
+    rmSync(join(options.root, 'out', file))
+    expect(() => packReleaseJavascript(options)).toThrow(`Missing JavaScript output: ${file}`)
+  })
 
   it('classifies stable and suffixed RC versions and rejects other tag families', () => {
     expect(releaseBuildIdentity('v1.2.3')).toBe('stable')

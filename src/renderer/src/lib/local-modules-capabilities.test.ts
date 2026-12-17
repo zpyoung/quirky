@@ -187,6 +187,31 @@ describe('local module capability negotiation', () => {
     await expect(window.check(REQUIRED)).rejects.toThrow('runtime old')
   })
 
+  it('rejects a stale successful local answer after switching to an older remote host', async () => {
+    const window = launch()
+    const localAnswer = Promise.withResolvers()
+    // SAFETY: infers unknown; this controlled promise only ever resolves with answer()
+    window.localCall.mockReturnValueOnce(localAnswer.promise as never)
+    const pending = window.check(REQUIRED)
+    store.setState({
+      activeWorkspaceExecutionHostId: 'runtime:old',
+      activeWorktreeId: 'worktree-1',
+      runtimeEnvironments: [{ id: 'old', pairingRevision: 12 }]
+    })
+    localAnswer.resolve(answer('installed', REQUIRED))
+    await expect(pending).rejects.toThrow('selected runtime changed')
+    expect(window.checks).toHaveLength(2)
+    await expect(window.check(REQUIRED)).rejects.toThrow('runtime old')
+    expect(window.remoteCall).toHaveBeenCalledWith({
+      selector: 'old',
+      method: 'status.get',
+      params: undefined,
+      timeoutMs: expect.any(Number),
+      expectedEnvironmentPairingRevision: 12,
+      expectedEnvironmentRuntimeId: undefined
+    })
+  })
+
   it('revalidates a replaced runtime under the same saved target without looping on heartbeats', async () => {
     store.setState({
       settings: { activeRuntimeEnvironmentId: 'saved' },

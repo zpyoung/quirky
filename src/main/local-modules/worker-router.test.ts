@@ -149,6 +149,40 @@ it('rejects a forged artifact before changing the active implementation', async 
   await expect(subject.routeFontList([])).resolves.toEqual(['Good'])
 })
 
+it('failed replacement preparation keeps the active worker for in-flight and new calls without replay', async () => {
+  const subject = router()
+  const gate = new BroadcastChannel(randomUUID())
+  let entries = 0
+  gate.onmessage = (event) => {
+    if (event.data === 'entered') {
+      entries += 1
+    }
+  }
+  try {
+    const entered = once(gate, 'message')
+    const original = await subject.stageWorkers([gatedWorker(gate)])
+    original.commit()
+    const pending = subject.routeFontList(['Request'])
+    await entered
+
+    await expect(subject.stageWorkers([artifact('process.exit(7);')])).rejects.toThrow('exited (7)')
+    expect(entries).toBe(1)
+
+    const nextEntered = once(gate, 'message')
+    const next = subject.routeFontList(['Next'])
+    await nextEntered
+    expect(entries).toBe(2)
+
+    gate.postMessage('release')
+    await expect(pending).resolves.toEqual(['Request', 'Old'])
+    await expect(next).resolves.toEqual(['Next', 'Old'])
+    expect(entries).toBe(2)
+  } finally {
+    gate.postMessage('release')
+    gate.close()
+  }
+})
+
 it('rejects sparse results instead of exposing missing values to settings', async () => {
   const subject = router()
   const staged = await subject.stageWorkers([artifact('exports.run = () => new Array(1);')])

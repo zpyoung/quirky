@@ -301,6 +301,36 @@ describe('local module build host', () => {
     expect(compiler.terminated).toBe(true)
   })
 
+  it('ignores a pending old compiler result after disconnect and reattach to the same root', async () => {
+    await installGraph()
+    const selected = await sourceRoot('checkout')
+    const stop = host.watch(selected.root, 'a', vi.fn(), vi.fn(), selected)
+    const oldWatcher = sourceWatch(selected.root)
+    const build = host.build(input('a', 'pending old'), selected.root)
+    const detached = expect(build).rejects.toThrow(/watch stopped/)
+    const oldCompiler = await spawned.next()
+    const oldRequest = await oldCompiler.requests.next()
+
+    stop()
+    await detached
+    expect(oldWatcher.closed).toBe(true)
+    expect(oldCompiler.terminated).toBe(true)
+
+    const stopReattached = host.watch(selected.root, 'a', vi.fn(), vi.fn(), selected)
+    const reattached = host.build(input('a', 'pending new'), selected.root)
+    const newCompiler = await spawned.next()
+    const newRequest = await newCompiler.requests.next()
+    expect(newCompiler).not.toBe(oldCompiler)
+    oldCompiler.reply(oldRequest, [javascript('pending old', 'obsolete output')])
+    newCompiler.reply(newRequest, [javascript('pending new', 'reattached output')])
+    await expect(reattached).resolves.toMatchObject({
+      sequence: 1,
+      modules: [{ body: 'reattached output' }]
+    })
+    stopReattached()
+    expect(newCompiler.terminated).toBe(true)
+  })
+
   it('coalesces matching saves and new directories without observing output or unrelated writes', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
     const root = join(directory, 'checkout')

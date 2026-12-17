@@ -215,6 +215,19 @@ it('stages links without replacing installed CSS, then commits and detaches at t
     await expect(next).rejects.toThrow('Superseded edit')
     expect(link.media).toBe('screen')
     expect(original.media).toBe('not all')
+    expect([...document.head.children]).toEqual([link, original, unrelated])
+
+    const discarded = await runtime.stageStyles(
+      {
+        revision: 3,
+        modules: [{ ...first.modules[0], url: 'quirky-local-module://artifact/discarded.css' }]
+      },
+      first
+    )
+    discarded.discard()
+    expect([...document.head.children]).toEqual([link, original, unrelated])
+    expect(link.media).toBe('screen')
+    expect(original.media).toBe('not all')
 
     const reset = await runtime.stageStyles({ revision: 0, modules: [] }, first)
     reset.commit()

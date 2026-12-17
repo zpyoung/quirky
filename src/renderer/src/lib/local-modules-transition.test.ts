@@ -149,6 +149,23 @@ describe('local renderer transition', () => {
     }
   })
 
+  it('vetoes checkpoint when an unsaved editor appears after a clean inspect', async () => {
+    const window = connectWindow()
+    expect((await window.request('inspect')).blockers).toEqual([])
+
+    const fileId = openEditor()
+    useAppStore.getState().setEditorDraft(fileId, 'Unsaved between inspect and checkpoint')
+    useAppStore.getState().markFileDirty(fileId, true)
+
+    const reply = await window.request('checkpoint')
+
+    expect(reply.blockers.join(' ')).toMatch(/unsaved editor changes/i)
+    expect(window.staged).toHaveLength(0)
+    expect(useAppStore.getState().editorDrafts[fileId]).toBe(
+      'Unsaved between inspect and checkpoint'
+    )
+  })
+
   it('reports split PTYs, active agents and browser contents even outside the selected view', async () => {
     const window = connectWindow()
     useAppStore.setState({ ptyIdsByTabId: { 'background-split': ['pty-1'] } })

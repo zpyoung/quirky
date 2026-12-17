@@ -481,7 +481,7 @@ describe('local module coordinator', () => {
     await newProvider
     h.imports.set(A, [{ spec: './B', key: B, names: ['extra'] }])
     const dependent = bindingId(await h.attach(a, A, source('a1')))
-    bindingId(await h.attach(c, C, source('c1')))
+    const independent = bindingId(await h.attach(c, C, source('c1')))
     const before = h.snapshot()
 
     expect((await h.command({ action: 'rollback', id: provider })).status.error).toContain('extra')
@@ -489,8 +489,11 @@ describe('local module coordinator', () => {
     expect(refusal.blockers).toEqual([dependent])
     expect(refusal.status.error).toContain(B)
     expect(h.snapshot()).toEqual(before)
-    await h.command({ action: 'detach', id: provider, cascade: true })
+    const cascaded = await h.command({ action: 'detach', id: provider, cascade: true })
     expect(h.snapshot().modules.map(({ id }) => id)).toEqual([C])
+    expect(binding(cascaded, independent)?.state).toBe('active')
+    expect(moduleIn(h.snapshot(), C)?.bindingId).toBe(independent)
+    expect(moduleIn(h.snapshot(), C)?.digest).toBe(digest(source('c1')))
   })
 
   it('pins the previous generation, ignores saves while paused, and resumes from current bytes', async () => {

@@ -495,6 +495,32 @@ describe('companion revision reconciliation', () => {
     expect(fixture.runtime.stats()).toMatchObject({ active: 0, retained: 0, scripts: 0 })
   })
 
+  it('does not execute superseded lazy bytes registered after detach before first evaluation', async () => {
+    const fixture = renderFixture()
+    const id = moduleId('unopened-detached-pane')
+    const one = source(id, 1, 'component')
+    fixture.offer(snapshot(1, [one]))
+    await fixture.ack(1)
+    expect(fixture.scripts).toEqual([])
+    const loading = fixture.runtime.importInstalled(id, async () => {
+      installComponent(fixture, id, 'installed')
+    })
+    const stale = await fixture.script(one)
+    fixture.offer(snapshot(2))
+    await fixture.ack(2)
+    const executed = vi.fn((_module, exports) => {
+      exports.View = () => 'detached'
+    })
+    fixture.deliver(stale, one, executed, ['View'])
+    const namespace = await loading
+    expect(executed).not.toHaveBeenCalled()
+    expect(namespace.View()).toBe('installed')
+    expect((await fixture.runtime.importInstalled(id)).View()).toBe('installed')
+    expect(executed).not.toHaveBeenCalled()
+    expect(stale.remove).toHaveBeenCalledTimes(1)
+    expect(fixture.runtime.stats()).toMatchObject({ scripts: 0 })
+  })
+
   it('loads an installed lazy chunk only when a patched importer adds a static edge to it', async () => {
     const fixture = renderFixture()
     const view = moduleId('view')
