@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import ts from 'typescript-api'
 import { isNamed, literalString, unwrap } from './factory.mjs'
 
+const COMPONENT_FAMILY_NAME = /^[\w$.]{1,1024}$/
+
 function declaredSignatureFunctions(file, refreshSig) {
   const names = new Set()
   function visit(node) {
@@ -55,7 +57,7 @@ export function refreshFamilies(code, { refreshReg, refreshSig }) {
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
       signers.has(node.expression.text) &&
-      node.arguments.length >= 3
+      node.arguments.length >= 2
     ) {
       const key = literalString(node.arguments[1])
       const reset = unwrap(node.arguments[2])?.kind === ts.SyntaxKind.TrueKeyword
@@ -70,8 +72,15 @@ export function refreshFamilies(code, { refreshReg, refreshSig }) {
   function visit(node) {
     if (ts.isCallExpression(node) && isNamed(node.expression, refreshReg)) {
       const [variable, name] = node.arguments
-      if (variable && ts.isIdentifier(variable) && literalString(name) !== undefined) {
-        registered.push({ variable: variable.text, name: literalString(name) })
+      const text = literalString(name)
+      // the refresh transform keys non-component call expressions by their source text
+      if (
+        variable &&
+        ts.isIdentifier(variable) &&
+        text !== undefined &&
+        COMPONENT_FAMILY_NAME.test(text)
+      ) {
+        registered.push({ variable: variable.text, name: text })
       }
     } else if (
       ts.isBinaryExpression(node) &&
@@ -97,7 +106,7 @@ export function refreshFamilies(code, { refreshReg, refreshSig }) {
         ts.isCallExpression(call) &&
         ts.isIdentifier(call.expression) &&
         signers.has(call.expression.text) &&
-        call.arguments.length >= 3 &&
+        call.arguments.length >= 2 &&
         ts.isIdentifier(call.arguments[0])
       ) {
         const target = call.arguments[0].text
