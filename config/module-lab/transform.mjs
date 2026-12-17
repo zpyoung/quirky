@@ -9,101 +9,55 @@ import {
   factoryInput,
   factoryLinkArguments,
   factorySource,
-  isMember,
   isNamed,
   literalString,
-  memberName,
   nameAllocator,
   unwrap
 } from './factory.mjs'
 import { refreshFamilies } from './refresh-signatures.mjs'
+import {
+  declarationNames,
+  importBindings,
+  initializationEffects,
+  modifier,
+  ownsLifecycleState,
+  stableEdits
+} from './transform-initialization.mjs'
+import {
+  MODULE_PATH,
+  RUNTIME,
+  firstParty,
+  isRendererModule,
+  isUrlAsset,
+  plainStyle
+} from './transform-boot.mjs'
 
 export { factoryLinkArguments, factorySource }
+export {
+  BOOT_FACTORIES_FILE,
+  BOOT_PROVIDERS_SPECIFIER,
+  bootNativeRegistration,
+  bootProviderRequests,
+  bootProviderSource,
+  bootRegistration,
+  fullPackageProvider,
+  isRendererModule,
+  isUrlAsset,
+  rendererEntryPreamble
+} from './transform-boot.mjs'
 
 const RENDERER = 'src/renderer/src/'
-const MODULE_PATH = /^(?:src\/renderer\/src|src\/shared)\/.+\.[cm]?[jt]sx?$/
 const QUERY =
   /^[a-z0-9_-]+(?:=[a-z0-9_-][a-z0-9_.-]*)?(?:&[a-z0-9_-]+(?:=[a-z0-9_-][a-z0-9_.-]*)?)*$/i
-// Vite's ordinary URL imports; loader flags like raw and worker never collapse into these IDs.
-const URL_ASSET =
-  /\.(?:apng|bmp|png|jpe?g|jfif|pjpeg|pjp|gif|svg|ico|webp|avif|cur|jxl|mp4|webm|ogg|mp3|wav|flac|aac|opus|mov|m4a|vtt|woff2?|eot|ttf|otf|webmanifest|pdf|txt)$/i
 const LIFECYCLE = 'localModuleLifecycle'
-const LIFECYCLE_FACTORY = 'createLocalModuleLifecycle'
-const LIFECYCLE_MODULE = 'src/shared/local-modules/lifecycle'
-const LAZY_WITH_RETRY_MODULE = 'src/renderer/src/lib/lazy-with-retry'
-const INTL_FORMATTERS = new Set([
-  'NumberFormat',
-  'DateTimeFormat',
-  'RelativeTimeFormat',
-  'Collator',
-  'PluralRules',
-  'ListFormat'
-])
-const CODEMIRROR_DEFINERS = new Set(['Annotation', 'StateEffect', 'Facet'])
-const STABLE_COLLECTIONS = new Map([
-  ['Set', 1],
-  ['Map', 1],
-  ['WeakMap', 0],
-  ['WeakSet', 0]
-])
 const REQUIRES = 'localModuleRequires'
-const RUNTIME = 'globalThis.__quirkyLocalModules'
-
-/** Import specifier of the module that registers package providers for a guarded boot. */
-export const BOOT_PROVIDERS_SPECIFIER = 'virtual:quirky-boot-providers'
-/** Companion asset that registers every boot factory when a guarded boot loads it. */
-export const BOOT_FACTORIES_FILE = 'local-assets/quirky-boot-factories.js'
-const SINGLETON_PACKAGES = new Set([
-  'react',
-  'react-dom',
-  'react-dom/client',
-  'react/jsx-runtime',
-  'react/jsx-dev-runtime',
-  'react/compiler-runtime'
-])
-
-/** Source prepended to a desktop entry so the installed capability bridge starts with it. */
-export function rendererEntryPreamble(id) {
-  if (!/^src\/renderer\/src\/(?:main|popout|space)\.tsx$/.test(id)) {
-    return ''
-  }
-  const index = id === 'src/renderer/src/main.tsx'
-  const chat = index
-    ? `import {installLocalChatGate as __quirkyInstallChatGate} from './components/chat-plugin/ChatReleaseControllerBridge';\n`
-    : ''
-  return `import {installLocalModuleCapabilities as __quirkyInstallCapabilities} from './lib/local-modules-capabilities';
-import * as __quirkyCompilerRuntime from 'react/compiler-runtime';
-${chat}globalThis.__quirkyLocalModules.provide('react/compiler-runtime', () => __quirkyCompilerRuntime);
-window.addEventListener('pagehide', __quirkyInstallCapabilities(globalThis.__quirkyLocalModules${index ? ', __quirkyInstallChatGate' : ''}), { once: true });
-`
-}
 
 export function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-export function isUrlAsset(path) {
-  return URL_ASSET.test(path)
-}
-
 export function normalizeAssetKey(key) {
   return key.endsWith('?url') && isUrlAsset(key.slice(0, -4)) ? key.slice(0, -4) : key
-}
-
-export function fullPackageProvider(key) {
-  return SINGLETON_PACKAGES.has(key)
-}
-
-export function isRendererModule(id) {
-  const [path, query] = id.split('?')
-  return (
-    MODULE_PATH.test(path) &&
-    (!query || !/(?:^|&)(?:raw|url|worker|sharedworker|inline)(?:&|$)/.test(query))
-  )
-}
-
-function firstParty(key) {
-  return key.startsWith('src/') || key.startsWith('resources/')
 }
 
 export function resolveEdge(id, spec) {
@@ -167,42 +121,6 @@ function annotatedSource(file) {
     )
   }
   return Boolean(directives(file.statements) || ts.forEachChild(file, visit))
-}
-
-function modifier(node, kind) {
-  return ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((item) => item.kind === kind)
-}
-
-function declarationNames(name, add) {
-  if (ts.isIdentifier(name)) {
-    add(name.text)
-  } else {
-    for (const element of name.elements) {
-      if (ts.isBindingElement(element)) {
-        declarationNames(element.name, add)
-      }
-    }
-  }
-}
-
-function importBindings(statement, add) {
-  const clause = statement.importClause
-  if (!clause || clause.isTypeOnly) {
-    return
-  }
-  if (clause.name) {
-    add(clause.name.text, 'default')
-  }
-  const bindings = clause.namedBindings
-  if (bindings && ts.isNamespaceImport(bindings)) {
-    add(bindings.name.text, '*')
-  } else if (bindings) {
-    for (const item of bindings.elements) {
-      if (!item.isTypeOnly) {
-        add(item.name.text, (item.propertyName ?? item.name).text)
-      }
-    }
-  }
 }
 
 function moduleBindings(id, file) {
@@ -344,444 +262,6 @@ function bootExcludedPath(id) {
   )
 }
 
-const PURE_FACTORIES = new Map([
-  ['react', new Set(['forwardRef', 'lazy', 'memo'])],
-  ['class-variance-authority', new Set(['cva'])]
-])
-
-function topLevelScope(file) {
-  const imported = new Map()
-  const localNames = new Set()
-  for (const statement of file.statements) {
-    if (ts.isImportDeclaration(statement)) {
-      importBindings(statement, (name, member) =>
-        imported.set(name, { spec: statement.moduleSpecifier.text, member })
-      )
-    } else if (ts.isVariableStatement(statement)) {
-      for (const { name } of statement.declarationList.declarations) {
-        declarationNames(name, (binding) => localNames.add(binding))
-      }
-    } else if (
-      statement.name &&
-      ts.isIdentifier(statement.name) &&
-      !modifier(statement, ts.SyntaxKind.DeclareKeyword)
-    ) {
-      localNames.add(statement.name.text)
-    }
-  }
-  return { imported, localNames }
-}
-
-function importsFromModule(id, spec, modulePath) {
-  const key = resolveEdge(id, spec)
-  return key === modulePath || key === `${modulePath}.ts`
-}
-
-/**
- * The arguments of a top-level factory whose result is an identity-bearing container (a context,
- * collection, or CodeMirror definition), or undefined for any other initializer. Callers must
- * still prove the arguments pure.
- */
-function stableArguments(initializer, { imported, localNames }) {
-  const node = unwrap(initializer)
-  if (!node) {
-    return undefined
-  }
-  if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) {
-    const name = node.expression.text
-    const args = node.arguments ?? []
-    return STABLE_COLLECTIONS.has(name) &&
-      !localNames.has(name) &&
-      !imported.has(name) &&
-      args.length <= STABLE_COLLECTIONS.get(name)
-      ? args
-      : undefined
-  }
-  if (!ts.isCallExpression(node) || node.arguments.length > 1) {
-    return undefined
-  }
-  const callee = unwrap(node.expression)
-  if (ts.isIdentifier(callee)) {
-    const binding = imported.get(callee.text)
-    return binding?.spec === 'react' && binding.member === 'createContext'
-      ? node.arguments
-      : undefined
-  }
-  if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
-    const binding = imported.get(callee.expression.text)
-    if (!binding) {
-      return undefined
-    }
-    if (
-      binding.spec === 'react' &&
-      (binding.member === '*' || binding.member === 'default') &&
-      callee.name.text === 'createContext'
-    ) {
-      return node.arguments
-    }
-    return binding.spec === '@codemirror/state' &&
-      CODEMIRROR_DEFINERS.has(binding.member) &&
-      callee.name.text === 'define'
-      ? node.arguments
-      : undefined
-  }
-  return undefined
-}
-
-function lazyImportCall(node) {
-  node = unwrap(node)
-  return (
-    node &&
-    ts.isCallExpression(node) &&
-    node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-    node.arguments.length === 1 &&
-    literalString(node.arguments[0]) !== undefined
-  )
-}
-
-// A zero-parameter loader that only reaches a literal import, optionally mapped by one function.
-function pureLazyLoader(node) {
-  node = unwrap(node)
-  if (!node || !ts.isArrowFunction(node) || node.parameters.length || ts.isBlock(node.body)) {
-    return false
-  }
-  const body = unwrap(node.body)
-  if (lazyImportCall(body)) {
-    return true
-  }
-  if (!ts.isCallExpression(body) || body.arguments.length !== 1) {
-    return false
-  }
-  const callee = unwrap(body.expression)
-  const mapper = unwrap(body.arguments[0])
-  return (
-    ts.isPropertyAccessExpression(callee) &&
-    callee.name.text === 'then' &&
-    lazyImportCall(callee.expression) &&
-    (ts.isArrowFunction(mapper) || ts.isFunctionExpression(mapper))
-  )
-}
-
-function isComponentInitializer(node) {
-  node = unwrap(node)
-  return (
-    node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isCallExpression(node))
-  )
-}
-
-/** Whether the module constructs the installed state owner, which only a reload can replace. */
-function ownsLifecycleState(id, file) {
-  const { imported } = topLevelScope(file)
-  function creator(callee) {
-    callee = unwrap(callee)
-    if (ts.isIdentifier(callee)) {
-      const binding = imported.get(callee.text)
-      return (
-        binding?.member === LIFECYCLE_FACTORY &&
-        importsFromModule(id, binding.spec, LIFECYCLE_MODULE)
-      )
-    }
-    if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
-      const binding = imported.get(callee.expression.text)
-      return (
-        binding?.member === '*' &&
-        callee.name.text === LIFECYCLE_FACTORY &&
-        importsFromModule(id, binding.spec, LIFECYCLE_MODULE)
-      )
-    }
-    return false
-  }
-  function visit(node) {
-    return (ts.isCallExpression(node) && creator(node.expression)) || ts.forEachChild(node, visit)
-  }
-  return Boolean(ts.forEachChild(file, visit))
-}
-
-/**
- * Finds the first top-level statement that has effects beyond defining bindings, and the const
- * identity containers that must be shared across generations instead of re-created.
- */
-function initializationEffects(id, file) {
-  const scope = topLevelScope(file)
-  const { imported, localNames } = scope
-  const stable = new Set()
-  const components = new Set()
-  for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name) {
-      components.add(statement.name.text)
-    } else if (
-      ts.isVariableStatement(statement) &&
-      statement.declarationList.flags & ts.NodeFlags.Const
-    ) {
-      for (const { name, initializer } of statement.declarationList.declarations) {
-        if (ts.isIdentifier(name) && isComponentInitializer(initializer)) {
-          components.add(name.text)
-        }
-      }
-    }
-  }
-  const global = (node, name) => isNamed(node, name) && !localNames.has(name) && !imported.has(name)
-  function pureCall(node) {
-    const callee = unwrap(node.expression)
-    if (ts.isIdentifier(callee)) {
-      const binding = imported.get(callee.text)
-      if (binding?.member === 'lazyWithRetry') {
-        const [loader, options, ...rest] = node.arguments
-        return (
-          importsFromModule(id, binding.spec, LAZY_WITH_RETRY_MODULE) &&
-          pureLazyLoader(loader) &&
-          !rest.length &&
-          (!options || pure(options))
-        )
-      }
-      return PURE_FACTORIES.get(binding?.spec)?.has(binding.member)
-    }
-    if (isMember(callee) && ts.isIdentifier(callee.expression)) {
-      const name = memberName(callee)
-      if (global(callee.expression, 'Object') && name === 'freeze') {
-        const target = unwrap(node.arguments[0])
-        return (
-          target && (ts.isObjectLiteralExpression(target) || ts.isArrayLiteralExpression(target))
-        )
-      }
-      const binding = imported.get(callee.expression.text)
-      return (
-        (binding?.member === '*' || binding?.member === 'default') &&
-        PURE_FACTORIES.get(binding.spec)?.has(name)
-      )
-    }
-    return false
-  }
-  function pureName(name) {
-    return !name || !ts.isComputedPropertyName(name) || pure(name.expression)
-  }
-  function pureClass(node) {
-    return (
-      !ts.getDecorators(node)?.length &&
-      (node.heritageClauses ?? []).every((clause) =>
-        clause.types.every(({ expression }) => pure(expression))
-      ) &&
-      node.members.every(
-        (member) =>
-          !ts.isClassStaticBlockDeclaration(member) &&
-          !ts.getDecorators(member)?.length &&
-          pureName(member.name) &&
-          (!modifier(member, ts.SyntaxKind.StaticKeyword) ||
-            !ts.isPropertyDeclaration(member) ||
-            !member.initializer ||
-            pure(member.initializer))
-      )
-    )
-  }
-  function pure(node) {
-    node = unwrap(node)
-    if (ts.isIdentifier(node)) {
-      return !['window', 'document', 'globalThis', 'localStorage', 'sessionStorage'].includes(
-        node.text
-      )
-    }
-    if (
-      ts.isLiteralExpression(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isArrowFunction(node) ||
-      node.kind === ts.SyntaxKind.TrueKeyword ||
-      node.kind === ts.SyntaxKind.FalseKeyword ||
-      node.kind === ts.SyntaxKind.NullKeyword ||
-      node.kind === ts.SyntaxKind.OmittedExpression ||
-      ts.isMetaProperty(node)
-    ) {
-      return true
-    }
-    if (isMember(node)) {
-      return (
-        pure(node.expression) &&
-        (!ts.isElementAccessExpression(node) || pure(node.argumentExpression))
-      )
-    }
-    if (ts.isConditionalExpression(node)) {
-      return pure(node.condition) && pure(node.whenTrue) && pure(node.whenFalse)
-    }
-    if (ts.isPrefixUnaryExpression(node)) {
-      return (
-        node.operator !== ts.SyntaxKind.PlusPlusToken &&
-        node.operator !== ts.SyntaxKind.MinusMinusToken &&
-        pure(node.operand)
-      )
-    }
-    if (ts.isTypeOfExpression(node)) {
-      return ts.isIdentifier(unwrap(node.expression)) || pure(node.expression)
-    }
-    if (ts.isVoidExpression(node) || ts.isSpreadElement(node)) {
-      return pure(node.expression)
-    }
-    if (ts.isBinaryExpression(node)) {
-      const operator = node.operatorToken.kind
-      return (
-        (operator < ts.SyntaxKind.FirstAssignment || operator > ts.SyntaxKind.LastAssignment) &&
-        pure(node.left) &&
-        pure(node.right)
-      )
-    }
-    if (ts.isArrayLiteralExpression(node)) {
-      return node.elements.every(pure)
-    }
-    if (ts.isObjectLiteralExpression(node)) {
-      return node.properties.every(
-        (property) =>
-          pureName(property.name) &&
-          (ts.isSpreadAssignment(property)
-            ? pure(property.expression)
-            : ts.isPropertyAssignment(property)
-              ? pure(property.initializer)
-              : ts.isShorthandPropertyAssignment(property)
-                ? pure(property.name)
-                : true)
-      )
-    }
-    if (ts.isTemplateExpression(node)) {
-      return node.templateSpans.every(({ expression }) => pure(expression))
-    }
-    if (ts.isCallExpression(node)) {
-      return pureCall(node) && node.arguments.every(pure)
-    }
-    if (ts.isNewExpression(node)) {
-      const constructor = unwrap(node.expression)
-      return (
-        (global(node.expression, 'RegExp') ||
-          global(node.expression, 'URL') ||
-          (ts.isPropertyAccessExpression(constructor) &&
-            global(constructor.expression, 'Intl') &&
-            INTL_FORMATTERS.has(constructor.name.text))) &&
-        (node.arguments ?? []).every(pure)
-      )
-    }
-    return ts.isClassExpression(node) && pureClass(node)
-  }
-  function stableIsPure(binding) {
-    const args =
-      ts.isIdentifier(binding.name) && binding.initializer
-        ? stableArguments(binding.initializer, scope)
-        : undefined
-    if (args?.every(pure)) {
-      stable.add(binding.name.text)
-      return true
-    }
-    return false
-  }
-  function displayNameAssignment(expression) {
-    expression = unwrap(expression)
-    if (
-      !ts.isBinaryExpression(expression) ||
-      expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken
-    ) {
-      return false
-    }
-    const target = unwrap(expression.left)
-    return (
-      ts.isPropertyAccessExpression(target) &&
-      target.name.text === 'displayName' &&
-      ts.isIdentifier(unwrap(target.expression)) &&
-      components.has(unwrap(target.expression).text) &&
-      literalString(expression.right) !== undefined
-    )
-  }
-  function bindingIsPure(binding) {
-    if (!pureName(binding.propertyName) || (binding.initializer && !pure(binding.initializer))) {
-      return false
-    }
-    return (
-      ts.isIdentifier(binding.name) ||
-      binding.name.elements.every(
-        (element) => !ts.isBindingElement(element) || bindingIsPure(element)
-      )
-    )
-  }
-  for (const statement of file.statements) {
-    if (
-      ts.isImportDeclaration(statement) ||
-      ts.isExportDeclaration(statement) ||
-      ts.isFunctionDeclaration(statement) ||
-      ts.isInterfaceDeclaration(statement) ||
-      ts.isTypeAliasDeclaration(statement) ||
-      ts.isEmptyStatement(statement) ||
-      modifier(statement, ts.SyntaxKind.DeclareKeyword) ||
-      (ts.isExpressionStatement(statement) && ts.isStringLiteral(statement.expression))
-    ) {
-      continue
-    }
-    if (
-      ts.isVariableStatement(statement) &&
-      statement.declarationList.flags & ts.NodeFlags.Const &&
-      statement.declarationList.declarations.every(
-        (binding) => stableIsPure(binding) || bindingIsPure(binding)
-      )
-    ) {
-      continue
-    }
-    if (ts.isClassDeclaration(statement) && pureClass(statement)) {
-      continue
-    }
-    if (ts.isExpressionStatement(statement) && displayNameAssignment(statement.expression)) {
-      continue
-    }
-    if (
-      ts.isEnumDeclaration(statement) &&
-      statement.members.every(
-        (member) => pureName(member.name) && (!member.initializer || pure(member.initializer))
-      )
-    ) {
-      continue
-    }
-    if (
-      ts.isExportAssignment(statement) &&
-      !statement.isExportEquals &&
-      pure(statement.expression)
-    ) {
-      continue
-    }
-    const { line } = file.getLineAndCharacterOfPosition(statement.getStart(file))
-    return {
-      reason: `effectful module initialization at line ${line + 1} requires a renderer reload`,
-      line: line + 1,
-      stable
-    }
-  }
-  return { stable }
-}
-
-// Edits that make each identity container created once per module binding for the whole window.
-// Openers go before every other edit and closers after, so the wrapper encloses edits inside it.
-function stableEdits(id, file, names) {
-  const scope = topLevelScope(file)
-  const opens = []
-  const closes = []
-  let found = 0
-  for (const statement of file.statements) {
-    if (
-      !ts.isVariableStatement(statement) ||
-      !(statement.declarationList.flags & ts.NodeFlags.Const)
-    ) {
-      continue
-    }
-    for (const { name, initializer } of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(name) || !names.has(name.text)) {
-        continue
-      }
-      if (!initializer || !stableArguments(initializer, scope)) {
-        return undefined
-      }
-      found++
-      opens.push({
-        start: initializer.getStart(file),
-        end: initializer.getStart(file),
-        replacement: `${RUNTIME}.stable(${JSON.stringify(id)},${JSON.stringify(name.text)},()=>`
-      })
-      closes.push({ start: initializer.end, end: initializer.end, replacement: ')' })
-    }
-  }
-  return found === names.size ? { opens, closes } : undefined
-}
-
 function hasExportsBinding(file) {
   for (const statement of file.statements) {
     if (isNamed(statement.name, 'exports')) {
@@ -871,11 +351,11 @@ export function compile(id, source, options = {}) {
         : undefined))
   let line
   let stable
-  if (!rootReason && ownsLifecycleState(id, original)) {
+  if (!rootReason && ownsLifecycleState(id, original, resolveEdge)) {
     rootReason = 'installed state owner requires a renderer reload'
   }
   if (!rootReason) {
-    const initialization = initializationEffects(id, original)
+    const initialization = initializationEffects(id, original, resolveEdge)
     if (initialization.reason) {
       ;({ reason: rootReason, line } = initialization)
     } else if (initialization.stable.size) {
@@ -923,12 +403,6 @@ export function compile(id, source, options = {}) {
       moduleArgument: fresh('module')
     }
   }
-}
-
-function plainStyle(spec) {
-  return (
-    /\.(?:css|scss|sass|less|styl|stylus|pcss|sss)$/.test(spec) && !/\.module\.[^.]+$/.test(spec)
-  )
 }
 
 // Keep Rolldown's own linking and lifetime. The companion functions are never entry points.
@@ -1048,79 +522,5 @@ export function instrument(id, compiled, onProvider, providerTarget) {
   lines.push(
     `${RUNTIME}.loaded(${literalId},${JSON.stringify(dependencies.join('\0'))},()=>${self});`
   )
-  return lines.join('\n')
-}
-
-/**
- * The registration that lets a guarded boot evaluate this module through the registry, whether or
- * not the installed build keeps it native. `imports` are the edges after build resolution.
- */
-export function bootRegistration(id, compiled, imports) {
-  const linked = { ...compiled, imports }
-  return `${RUNTIME}.bootFactory(${JSON.stringify(id)},${JSON.stringify(compiled.kind)},()=>[${JSON.stringify(imports)},${factorySource(id, compiled, { boot: true })}${factoryLinkArguments(linked)}]);`
-}
-
-/**
- * The edges of a module a guarded boot cannot evaluate, so the boot can tell that something it
- * must evaluate would import it and refuse instead of keeping the installed copy.
- */
-export function bootNativeRegistration(id, imports) {
-  const keys = [...new Set(imports.map(({ key }) => key))]
-  return `${RUNTIME}.bootNative(${JSON.stringify(id)},${JSON.stringify(keys)});`
-}
-
-/**
- * The package and data modules a boot factory reads through registry providers, keyed like the
- * providers `instrument` registers. Assets come from the loader script and styles are skipped.
- */
-export function bootProviderRequests(compiled, imports) {
-  const { attributes } = compiled[factoryInput]
-  const requests = new Map()
-  for (const { spec, key, names, lazy } of imports) {
-    if (lazy || attributes || isRendererModule(key) || isUrlAsset(key) || plainStyle(spec)) {
-      continue
-    }
-    let request = requests.get(key)
-    if (!request) {
-      request = { spec, names: new Set() }
-      requests.set(key, request)
-    }
-    for (const name of names) {
-      request.names.add(name)
-    }
-  }
-  return requests
-}
-
-/**
- * ES module source that imports each requested module once and registers it as a provider, with
- * the same member selection the installed modules use so tree shaking keeps its result.
- * `providers` maps a registry key to `{ specifier, names }`.
- */
-export function bootProviderSource(providers) {
-  // marks the module as loaded, and keeps it from being an empty chunk when nothing needs a provider
-  const lines = [`${RUNTIME}.provide(${JSON.stringify(BOOT_PROVIDERS_SPECIFIER)});`]
-  let serial = 0
-  for (const [key, { specifier, names }] of [...providers].sort(([a], [b]) => a.localeCompare(b))) {
-    const literal = JSON.stringify(key)
-    const from = JSON.stringify(specifier)
-    if (!names.size) {
-      lines.push(`import ${from};`, `${RUNTIME}.provide(${literal});`)
-      continue
-    }
-    const ns = `__quirky_boot_namespace_${serial++}`
-    lines.push(`import * as ${ns} from ${from};`)
-    if (firstParty(key) || fullPackageProvider(key) || names.has('*')) {
-      lines.push(`${RUNTIME}.provide(${literal},()=>${ns});`)
-      continue
-    }
-    const members = [...names].sort()
-    const getters = members
-      .map((name) => `get [${JSON.stringify(name)}](){return ${ns}[${JSON.stringify(name)}]}`)
-      .join(',')
-    lines.push(
-      `{let members;${RUNTIME}.provide(${literal},()=>members??=({${getters}}),${JSON.stringify(members)});}`
-    )
-  }
   return lines.join('\n')
 }
