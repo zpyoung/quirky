@@ -79,9 +79,11 @@ function setup(overrides: Partial<DevWebRouteDeps> = {}) {
       nodePath: '/app/node',
       installedCommit: COMMIT,
       sourceRoot: () => '/checkout',
-      outputDir: () => '/out/build',
+      prepareOutputDir: () => '/out/build',
+      outputPath: () => '/out/build',
       writeOverlayManifest: async () => {},
       readGitHead: async () => COMMIT,
+      readBaselineState: async () => ({ head: COMMIT, dirtyPaths: [] }),
       report: () => {},
       spawn: async (request) => {
         spawned.push(request)
@@ -134,6 +136,46 @@ describe('createDevWebRoute', () => {
     })
     expect(started[0].bindHost).toBeUndefined()
     expect(report).toHaveBeenCalledWith(expect.stringContaining('127.0.0.1'))
+  })
+
+  it('serves the bundle the build wrote because reading the record never recreates the directory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'qdw-'))
+    try {
+      const outDir = join(root, 'build')
+      const bundle = join(outDir, 'web')
+      const base = setup().deps
+      const { deps, started } = setup({
+        readBuildRecord: undefined,
+        locateBundle: undefined,
+        isolatedBuild: {
+          ...base.isolatedBuild,
+          // mirrors the desktop implementation, which empties the directory on every prepare
+          prepareOutputDir: () => {
+            rmSync(outDir, { recursive: true, force: true })
+            mkdirSync(outDir, { recursive: true })
+            return outDir
+          },
+          outputPath: () => outDir,
+          spawn: async () => {
+            mkdirSync(bundle, { recursive: true })
+            writeFileSync(join(bundle, 'index.html'), '<html></html>')
+            writeFileSync(
+              join(outDir, 'isolated-build.json'),
+              JSON.stringify({ appPath: outDir, webBundle: bundle })
+            )
+            return { exitCode: 0, timedOut: false }
+          }
+        }
+      })
+
+      await expect(
+        createDevWebRoute(deps)(execution('src/renderer/src/web/page.tsx'))
+      ).resolves.toEqual({ ok: true })
+
+      expect(started[0].bundleDir).toBe(bundle)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('refuses a host missing required capabilities before building or serving', async () => {

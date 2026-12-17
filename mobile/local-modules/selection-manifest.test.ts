@@ -10,7 +10,8 @@ const {
   assertNoRejectedOverrides,
   classifyOverrideId,
   createOverrideResolveRequest,
-  parseSelectionManifest
+  parseSelectionManifest,
+  requireLocalDevForManifest
 } = load('./selection-manifest.cjs')
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -118,4 +119,34 @@ describe('createOverrideResolveRequest', () => {
     const resolve = resolverFor('export const a = 2', sha256('something else'))
     expect(() => resolve({}, 'a.ts', 'ios')).toThrow(/a\.ts does not match its approved digest/)
   })
+})
+
+describe('requireLocalDevForManifest', () => {
+  const manifest = '/tmp/manifest.json'
+
+  it('returns undefined when no manifest is requested, whatever the variant', () => {
+    expect(requireLocalDevForManifest({})).toBeUndefined()
+    expect(requireLocalDevForManifest({ QUIRKY_MOBILE_VARIANT: 'local-dev' })).toBeUndefined()
+  })
+
+  it('returns the manifest path for the local-dev variant', () => {
+    expect(
+      requireLocalDevForManifest({
+        QUIRKY_MOBILE_LOCAL_MODULES_MANIFEST: manifest,
+        QUIRKY_MOBILE_VARIANT: 'local-dev'
+      })
+    ).toBe(manifest)
+  })
+
+  it.each([undefined, '', 'production'])(
+    'throws instead of applying overrides when the variant is %j',
+    (variant) => {
+      expect(() =>
+        requireLocalDevForManifest({
+          QUIRKY_MOBILE_LOCAL_MODULES_MANIFEST: manifest,
+          ...(variant === undefined ? {} : { QUIRKY_MOBILE_VARIANT: variant })
+        })
+      ).toThrow(/QUIRKY_MOBILE_VARIANT is not local-dev/)
+    }
+  )
 })

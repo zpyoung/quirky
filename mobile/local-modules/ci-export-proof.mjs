@@ -29,7 +29,7 @@ function fail(message) {
   process.exit(1)
 }
 
-function exportIos(outputDir, extraEnv) {
+function exportIos(outputDir, extraEnv, { expectFailure } = {}) {
   const env = { ...process.env, CI: '1', EXPO_NO_TELEMETRY: '1' }
   delete env[MANIFEST_ENV]
   delete env[VARIANT_ENV]
@@ -46,8 +46,16 @@ function exportIos(outputDir, extraEnv) {
       '--clear',
       '--no-bytecode'
     ],
-    { cwd: mobileRoot, env: { ...env, ...extraEnv }, stdio: 'inherit' }
+    {
+      cwd: mobileRoot,
+      env: { ...env, ...extraEnv },
+      stdio: expectFailure ? 'pipe' : 'inherit',
+      encoding: 'utf8'
+    }
   )
+  if (expectFailure) {
+    return result
+  }
   if (result.error || result.status !== 0) {
     fail(`expo export failed (${result.error?.message ?? `exit ${result.status}`})`)
   }
@@ -140,6 +148,19 @@ try {
   const productionBundleId = readBundleId({})
   if (productionBundleId.endsWith(LOCAL_DEV_SUFFIX)) {
     fail(`production bundle id ${productionBundleId} carries ${LOCAL_DEV_SUFFIX}`)
+  }
+
+  const unguarded = exportIos(
+    path.join(scratch, 'export-manifest-without-variant'),
+    { [MANIFEST_ENV]: manifestPath },
+    { expectFailure: true }
+  )
+  const unguardedOutput = `${unguarded.stdout ?? ''}${unguarded.stderr ?? ''}`
+  if (unguarded.error || unguarded.status === 0) {
+    fail('an export with the manifest set but no local-dev variant succeeded; it must fail')
+  }
+  if (!unguardedOutput.includes(`${VARIANT_ENV} is not local-dev`)) {
+    fail('the manifest-without-variant export failed without the local-dev guard message')
   }
 
   console.log(

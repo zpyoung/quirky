@@ -1,6 +1,7 @@
 const { createHash } = require('node:crypto')
 const { readFileSync, realpathSync } = require('node:fs')
 const path = require('node:path')
+const { VARIANT_ENV, isLocalDevVariant } = require('./development-variant.cjs')
 
 const MANIFEST_ENV = 'QUIRKY_MOBILE_LOCAL_MODULES_MANIFEST'
 
@@ -149,6 +150,24 @@ function assertNoRejectedOverrides(manifest) {
 }
 
 /**
+ * Returns the manifest path Metro may apply, or undefined when no selection is requested. A
+ * manifest without the local-dev variant throws, so a production-identity bundle can never
+ * contain local code and the mistake is never silently ignored.
+ */
+function requireLocalDevForManifest(env = process.env) {
+  const manifestPath = env[MANIFEST_ENV]
+  if (!manifestPath) {
+    return undefined
+  }
+  if (!isLocalDevVariant(env)) {
+    throw new Error(
+      `${MANIFEST_ENV} is set but ${VARIANT_ENV} is not local-dev. Local module overrides only apply to the local-dev variant; unset ${MANIFEST_ENV} for a production bundle or set ${VARIANT_ENV}=local-dev.`
+    )
+  }
+  return manifestPath
+}
+
+/**
  * Resolves the override file for an approved id and verifies its sha256 against the manifest.
  * Throws naming the file on a missing file, an escape from its root, or a digest mismatch.
  */
@@ -205,6 +224,7 @@ module.exports = {
   parseSelectionManifest,
   loadSelectionManifest,
   assertNoRejectedOverrides,
+  requireLocalDevForManifest,
   readVerifiedOverridePath,
   createOverrideResolveRequest
 }

@@ -109,7 +109,7 @@ export function createDevWebRoute(deps: DevWebRouteDeps): ActivationExecutor {
     }
 
     const record = await (deps.readBuildRecord ?? readRecordFile)(
-      deps.isolatedBuild.outputDir(plan.id)
+      deps.isolatedBuild.outputPath(plan.id)
     )
     let bundleDir: string | undefined
     if (record) {
