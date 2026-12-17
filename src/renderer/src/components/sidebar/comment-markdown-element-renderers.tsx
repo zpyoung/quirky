@@ -322,9 +322,27 @@ export function createDocumentCommentMarkdownComponents(
   }
 }
 
-export const compactCommentMarkdownComponents: Components = createCompactCommentMarkdownComponents()
-export const documentCommentMarkdownComponents: Components =
-  createDocumentCommentMarkdownComponents()
+const defaultComponentsByVariant = new Map<'compact' | 'document', Components>()
+
+/** Shared handler-free compact map; built once so React sees stable component identities. */
+export function getCompactCommentMarkdownComponents(): Components {
+  let components = defaultComponentsByVariant.get('compact')
+  if (!components) {
+    components = createCompactCommentMarkdownComponents()
+    defaultComponentsByVariant.set('compact', components)
+  }
+  return components
+}
+
+/** Shared handler-free document map; built once so React sees stable component identities. */
+export function getDocumentCommentMarkdownComponents(): Components {
+  let components = defaultComponentsByVariant.get('document')
+  if (!components) {
+    components = createDocumentCommentMarkdownComponents()
+    defaultComponentsByVariant.set('document', components)
+  }
+  return components
+}
 
 export function selectCommentMarkdownComponents({
   variant,
@@ -340,9 +358,9 @@ export function selectCommentMarkdownComponents({
   if (variant === 'document') {
     return onLinkClick || renderCodeBlock
       ? createDocumentCommentMarkdownComponents(onLinkClick, renderCodeBlock)
-      : documentCommentMarkdownComponents
+      : getDocumentCommentMarkdownComponents()
   }
   return onLinkClick || expandImages
     ? createCompactCommentMarkdownComponents(onLinkClick, expandImages)
-    : compactCommentMarkdownComponents
+    : getCompactCommentMarkdownComponents()
 }
