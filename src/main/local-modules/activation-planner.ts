@@ -10,7 +10,6 @@ import {
   type LocalModuleExplanation,
   type LocalModulePlanSource,
   type LocalModuleStateRisk,
-  type LocalModuleTarget,
   type LocalModuleWindowEntry
 } from '../../shared/local-modules/activation-plan'
 import type {
@@ -19,189 +18,19 @@ import type {
   LocalModuleEntry,
   LocalModuleGraph
 } from '../../shared/local-modules/artifacts'
-import { LOCAL_MODULE_SERVICES } from '../../shared/local-modules/services'
-import { GraphPlanError, planGraph, protectedRoot } from './graph-plan'
-import { isSourceImportKey, resolveImportKey, sourceModuleId } from './module-resolution'
+import {
+  effectiveGraph,
+  ENTRIES,
+  facts,
+  MAX_CHAINS,
+  moduleTarget,
+  PURE_SERVICE_MODULES,
+  walkImporters,
+  type InstalledFacts
+} from './activation-graph-walk'
+import { GraphPlanError, planGraph } from './graph-plan'
 
-const RENDERER = 'src/renderer/src/'
-const ENTRIES: readonly [string, LocalModuleWindowEntry][] = [
-  [`${RENDERER}main.tsx`, 'index'],
-  [`${RENDERER}popout.tsx`, 'popout'],
-  [`${RENDERER}space.tsx`, 'space']
-]
-const MAX_CHAINS = 16
-
-type Reverse = Map<string, { importer: string; lazy: boolean }[]>
-type InstalledFacts = { digest: string; reverse: Reverse; variants: Map<string, string[]> }
-const installedFacts = new WeakMap<LocalModuleGraph, InstalledFacts>()
-const PURE_SERVICE_MODULES: ReadonlySet<string> = new Set(
-  LOCAL_MODULE_SERVICES.filter(({ capabilities }) =>
-    capabilities.every((capability) => capability === 'pure')
-  ).map(({ moduleId }) => moduleId)
-)
-
-function addImporters(
-  reverse: Reverse,
-  entry: LocalModuleEntry,
-  resolve: (key: string) => string = (key) => key
-): void {
-  for (const edge of entry.imports) {
-    if (isSourceImportKey(edge.key)) {
-      const key = resolve(edge.key)
-      const list = reverse.get(key) ?? []
-      list.push({ importer: entry.id, lazy: edge.lazy === true })
-      reverse.set(key, list)
-    }
-  }
-}
-
-function facts(graph: LocalModuleGraph): InstalledFacts {
-  let known = installedFacts.get(graph)
-  if (known) {
-    return known
-  }
-  const reverse: Reverse = new Map()
-  const variants = new Map<string, string[]>()
-  for (const id of Object.keys(graph.modules).sort()) {
-    const entry = graph.modules[id]
-    if (entry) {
-      addImporters(reverse, entry)
-    }
-    const source = sourceModuleId(id)
-    if (source !== id) {
-      variants.set(source, [...(variants.get(source) ?? []), id])
-    }
-  }
-  const digest = createHash('sha256').update(JSON.stringify(graph)).digest('hex')
-  known = { digest, reverse, variants }
-  installedFacts.set(graph, known)
-  return known
-}
-
-/**
- * The graph a change actually lands in: installed entries overridden by every live overlay and
- * then by the proposed ones, so an import a live overlay added is part of every importer path.
- */
-function effectiveGraph(
-  graph: LocalModuleGraph,
-  known: InstalledFacts,
-  layers: readonly Iterable<LocalModuleEntry>[]
-): { graph: LocalModuleGraph; known: InstalledFacts } {
-  const overrides = new Map<string, LocalModuleEntry>()
-  for (const layer of layers) {
-    for (const entry of layer) {
-      overrides.set(entry.id, entry)
-    }
-  }
-  if (overrides.size === 0) {
-    return { graph, known }
-  }
-  const modules = { ...graph.modules, ...Object.fromEntries(overrides) }
-  const has = (id: string) => Object.hasOwn(modules, id)
-  const reverse: Reverse = new Map()
-  for (const [key, importers] of known.reverse) {
-    const kept = importers.filter(({ importer }) => !overrides.has(importer))
-    if (kept.length) {
-      reverse.set(key, kept)
-    }
-  }
-  for (const entry of overrides.values()) {
-    addImporters(
-      reverse,
-      entry,
-      (key) => resolveImportKey({ spec: key, key, names: [] }, has) ?? key
-    )
-  }
-  return { graph: { ...graph, modules }, known: { ...known, reverse } }
-}
-
-/** The process a source file runs in, from its repo-relative path. */
-export function moduleTarget(id: string, kind?: LocalModuleEntry['kind']): LocalModuleTarget {
-  const path = sourceModuleId(id)
-  if (kind === 'worker' || /\.worker\.[cm]?[jt]sx?$/.test(path)) {
-    return 'worker'
-  }
-  if (path.startsWith('src/preload/')) {
-    return 'preload'
-  }
-  if (path.startsWith('src/main/')) {
-    return 'main'
-  }
-  if (path.startsWith('src/cli/')) {
-    return 'cli'
-  }
-  if (path.startsWith('mobile/')) {
-    return 'mobile'
-  }
-  if (path.startsWith(`${RENDERER}web/`)) {
-    return 'web'
-  }
-  if (
-    /^(?:native|swift|rust|src\/native)\//.test(path) ||
-    /\.(?:swift|rs|node|mm?|c|cc|cpp)$/.test(path)
-  ) {
-    return 'native'
-  }
-  return 'renderer'
-}
-
-type Walk = { chains: string[][]; windows: Set<LocalModuleWindowEntry> }
-
-/**
- * Walks every non-lazy importer path from `id`. Paths stop at components and stateful owners,
- * which accept the update; every protected root reached yields its own shortest chain, listed
- * importer first like the graph planner's diagnostics.
- */
-function walkImporters(
-  graph: LocalModuleGraph,
-  reverse: Reverse,
-  id: string,
-  kind: LocalModuleEntry['kind']
-): Walk {
-  const parent = new Map<string, string | undefined>([[id, undefined]])
-  const queue = [id]
-  const blocked: string[] = []
-  for (const current of queue) {
-    const entry = graph.modules[current]
-    if ((entry && protectedRoot(entry)) || (current === id && kind === 'root')) {
-      blocked.push(current)
-      continue
-    }
-    const accepting = current === id ? kind : entry?.kind
-    if (accepting !== undefined && accepting !== 'helper' && accepting !== 'style') {
-      continue
-    }
-    for (const { importer, lazy } of reverse.get(current) ?? []) {
-      if (!lazy && !parent.has(importer)) {
-        parent.set(importer, current)
-        queue.push(importer)
-      }
-    }
-  }
-  const chains = blocked.slice(0, MAX_CHAINS).map((root) => {
-    const chain: string[] = []
-    for (let node: string | undefined = root; node !== undefined; node = parent.get(node)) {
-      chain.push(node)
-    }
-    return chain
-  })
-  return { chains, windows: reachingEntries(reverse, id) }
-}
-
-/** Entries whose window evaluates `id`, through any importer, lazy or not. */
-function reachingEntries(reverse: Reverse, id: string): Set<LocalModuleWindowEntry> {
-  const seen = new Set([id])
-  const queue = [id]
-  for (const current of queue) {
-    for (const { importer } of reverse.get(current) ?? []) {
-      if (!seen.has(importer)) {
-        seen.add(importer)
-        queue.push(importer)
-      }
-    }
-  }
-  return new Set(ENTRIES.filter(([entry]) => seen.has(entry)).map(([, window]) => window))
-}
+export { moduleTarget } from './activation-graph-walk'
 
 const RISKS: Record<LocalModuleActivationAction, LocalModuleStateRisk[]> = {
   refresh: [],
