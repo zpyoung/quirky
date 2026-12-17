@@ -119,7 +119,7 @@ describe('coverage gate', () => {
     const exceptions = [rootException(`${SRC}lib/*.ts`)]
     const forward = buildCoverageInventory({ graph: roots, exceptions, sources: NO_SOURCES })
     const reversed = buildCoverageInventory({
-      graph: graphOf(...Object.values(roots.modules).reverse()),
+      graph: graphOf(...Object.values(roots.modules).toReversed()),
       exceptions,
       sources: NO_SOURCES
     })

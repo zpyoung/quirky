@@ -16,9 +16,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const mobileRoot = path.resolve(import.meta.dirname, '..')
 const OVERRIDE_ID = 'mobile/src/transport/mobile-connection-path-label.ts'
 const PLACEHOLDER = '__QUIRKY_OVERRIDE_MARKER__'
 const MANIFEST_ENV = 'QUIRKY_MOBILE_LOCAL_MODULES_MANIFEST'
