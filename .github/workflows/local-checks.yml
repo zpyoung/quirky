@@ -52,6 +52,7 @@ jobs:
           src/cli/handler-group-manifest.test.ts
           src/cli/index.test.ts
           src/main/startup/main-process-ready-
+          src/main/startup/main-process-quit-
           src/main/window/createMainWindow
           src/main/window/privileged-window-navigation.test.ts
           src/main/system-fonts.test.ts

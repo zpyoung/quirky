@@ -457,7 +457,8 @@ export function factorySource(id, compiled) {
       allowJs: true,
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
-      esModuleInterop: true,
+      // The registry already supplies normalized ESM namespaces with live bindings.
+      esModuleInterop: false,
       alwaysStrict: true,
       removeComments: true
     },
@@ -493,5 +494,9 @@ export function factoryLinkArguments({ exports, imports, localBindings }) {
     }
     return names.includes('*') ? [{ spec, imported: '*', exported: '*' }] : []
   })
-  return `,${JSON.stringify(exports)},${JSON.stringify(reexports)}${localBindings ? `,${JSON.stringify(localBindings)}` : ''}`
+  const explicit = `,${JSON.stringify(exports)}`
+  if (localBindings?.length) {
+    return `${explicit},${JSON.stringify(reexports)},${JSON.stringify(localBindings)}`
+  }
+  return reexports.length ? `${explicit},${JSON.stringify(reexports)}` : explicit
 }

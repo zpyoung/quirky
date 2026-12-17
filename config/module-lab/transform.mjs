@@ -619,7 +619,7 @@ function plainStyle(spec) {
 }
 
 // Keep Rolldown's own linking and lifetime. The companion functions are never entry points.
-export function instrument(id, compiled) {
+export function instrument(id, compiled, onProvider, providerTarget) {
   const { code, imports, kind } = compiled
   const { lazy, urls, attributes, nativeStatic, topLevelAwait, refreshReg, refreshSig } =
     compiled[factoryInput]
@@ -654,8 +654,11 @@ export function instrument(id, compiled) {
     }
     if (!registeredLazy.has(key)) {
       registeredLazy.add(key)
+      onProvider?.({ spec, key, lazy: true })
       // Register without opening the chunk; a patched importer may be its first caller.
-      lines.push(`${RUNTIME}.provideLazy(${literal},()=>import(${JSON.stringify(spec)}));`)
+      lines.push(
+        `if(!${RUNTIME}.hasLazyProvider(${literal}))${RUNTIME}.provideLazy(${literal},()=>import(${JSON.stringify(spec)}));`
+      )
     }
   }
   lines.push(editText(code, edits))
@@ -688,41 +691,48 @@ export function instrument(id, compiled) {
   for (const [key, { spec, names }] of providers) {
     const literal = JSON.stringify(key)
     if (!names.size) {
-      lines.push(`;${RUNTIME}.provide(${literal},()=>undefined);`)
+      onProvider?.({ spec, key, names: [], lazy: false })
+      lines.push(`;${RUNTIME}.provide(${literal});`)
       continue
     }
     const ns = fresh('namespace')
     const full = firstParty(key) || fullPackageProvider(key) || names.has('*')
+    const members = full ? undefined : [...names].sort()
+    const selection = JSON.stringify(members)
+    const target = providerTarget?.(spec)
+    const token = target === undefined ? undefined : JSON.stringify(`${target}:${selection ?? ''}`)
+    onProvider?.({ spec, key, names: members, lazy: false })
     lines.push(`import * as ${ns} from ${JSON.stringify(spec)};`)
+    let registration
     if (full) {
-      lines.push(`${RUNTIME}.provide(${literal},()=>${ns});`)
+      registration = `${RUNTIME}.provide(${literal},()=>${ns}${token === undefined ? '' : `,void 0,${token}`});`
     } else {
       const cache = fresh('members')
-      const members = [...names]
       const getters = members
         .map((name) => {
           const member = JSON.stringify(name)
           return `get [${member}](){return ${ns}[${member}]}`
         })
         .join(',')
-      lines.push(
-        `let ${cache};${RUNTIME}.provide(${literal},()=>${cache}??=({${getters}}),${JSON.stringify(members)});`
-      )
+      registration = `let ${cache};${RUNTIME}.provide(${literal},()=>${cache}??=({${getters}}),${selection}${token === undefined ? '' : `,${token}`});`
     }
-  }
-  const self = fresh('installed')
-  lines.push(
-    `import * as ${self} from ${JSON.stringify(`./${posix.basename(id)}`)};${RUNTIME}.provide(${literalId},()=>${self});`
-  )
-  let edges = JSON.stringify(imports)
-  if (kind !== 'root') {
-    const sharedEdges = fresh('edges')
-    lines.push(`const ${sharedEdges} = ${edges};`)
-    edges = sharedEdges
     lines.push(
-      `${RUNTIME}.baseline(${literalId},${JSON.stringify(kind)},${edges},${factorySource(id, compiled)}${factoryLinkArguments(compiled)});`
+      token === undefined
+        ? `{${registration}}`
+        : `if(!${RUNTIME}.reuseProvider(${literal},${token})){${registration}}`
     )
   }
-  lines.push(`${RUNTIME}.loaded(${literalId},${edges});`)
+  const self = fresh('installed')
+  lines.push(`import * as ${self} from ${JSON.stringify(`./${posix.basename(id)}`)};`)
+  if (kind !== 'root') {
+    lines.push(
+      `${RUNTIME}.baseline(${literalId},${JSON.stringify(kind)},()=>[${JSON.stringify(imports)},${factorySource(id, compiled)}${factoryLinkArguments(compiled)}]);`
+    )
+  }
+  // Canonical keys exclude control characters. Only reverse edges are needed before linking.
+  const dependencies = [...new Set(imports.filter(({ lazy }) => !lazy).map(({ key }) => key))]
+  lines.push(
+    `${RUNTIME}.loaded(${literalId},${JSON.stringify(dependencies.join('\0'))},()=>${self});`
+  )
   return lines.join('\n')
 }

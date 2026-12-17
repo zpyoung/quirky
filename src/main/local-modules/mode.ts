@@ -21,12 +21,20 @@ type DesktopWindow = {
   contents: WebContents
   entry: DesktopEntry
   beforeReload?: () => void
+  dispose(): void
   navigation: number
   localLoad?: Promise<void>
   recoveryLoad?: Promise<void>
 }
 
 type RendererFailure = { contents: WebContents; reason: 'gone' | 'hung' | 'apply' }
+
+type WatchWindow = (
+  window: BrowserWindow,
+  contents: WebContents
+) => { onNavigationStart(url: string): void; dispose(): void }
+
+type DesktopLifecycle = { watchWindow: WatchWindow; dispose(): void }
 
 type ActiveTransition = { request: AbortController; enabling: boolean; loading: boolean }
 
@@ -37,6 +45,7 @@ type ModuleMode = {
   dispose(): void
   recoverLoad(target: DesktopWindow): Promise<void> | undefined
   resetFromMenu(): Promise<void>
+  watchWindow?: WatchWindow
 }
 
 const desktopWindows = new Map<WebContents, DesktopWindow>()
@@ -85,18 +94,34 @@ export function registerDesktopEntry(
   entry: DesktopEntry,
   beforeReload?: () => void
 ): void {
-  if (!activeMode || usesDevServer()) {
+  const mode = activeMode
+  if (!mode || usesDevServer()) {
     return
   }
   const contents = window.webContents
-  const target: DesktopWindow = { window, contents, entry, beforeReload, navigation: 0 }
-  desktopWindows.set(contents, target)
-  contents.on('did-start-navigation', (event) => {
+  const observer = mode.watchWindow?.(window, contents)
+  const target: DesktopWindow = { window, contents, entry, beforeReload, dispose, navigation: 0 }
+
+  function onNavigationStart(
+    event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+  ): void {
     if (event.isMainFrame && !event.isSameDocument) {
       target.navigation += 1
+      observer?.onNavigationStart(event.url)
     }
-  })
-  window.once('closed', () => desktopWindows.delete(contents))
+  }
+
+  function dispose(): void {
+    desktopWindows.delete(contents)
+    window.removeListener('closed', dispose)
+    contents.removeListener('did-start-navigation', onNavigationStart)
+    observer?.dispose()
+  }
+
+  desktopWindows.set(contents, target)
+  contents.on('did-start-navigation', onNavigationStart)
+  // BrowserWindow owns the contents; retire both observers from the same close listener.
+  window.once('closed', dispose)
 }
 
 export function registeredDesktopEntry(contents: WebContents): DesktopEntry | undefined {
@@ -278,9 +303,14 @@ export function resetLocalModulesFromMenu(): void {
   void activeMode?.resetFromMenu().catch(reportRecoveryFailure)
 }
 
+export function stopLocalModules(): void {
+  activeMode?.dispose()
+}
+
 export function createModuleMode(
   _profileDirectory: string,
-  reset: () => Promise<void>
+  reset: () => Promise<void>,
+  desktop?: DesktopLifecycle
 ): ModuleMode {
   const forceStock = process.argv.includes('--no-local-modules')
   const wantsLocal = !forceStock && process.argv.includes('--local-modules')
@@ -294,6 +324,7 @@ export function createModuleMode(
   }
 
   const controller: ModuleMode = {
+    watchWindow: desktop?.watchWindow,
     enabled: () => enabled,
     async mode(next) {
       if (transition || resetPrompt) {
@@ -454,10 +485,13 @@ export function createModuleMode(
     dispose() {
       if (activeMode === controller) {
         activeMode = undefined
-        desktopWindows.clear()
+        for (const target of desktopWindows.values()) {
+          target.dispose()
+        }
         enabled = false
         transition?.request.abort()
         resetPrompt?.abort()
+        desktop?.dispose()
       }
     }
   }

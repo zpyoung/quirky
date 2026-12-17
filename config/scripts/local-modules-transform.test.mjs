@@ -1,6 +1,8 @@
 import { runInNewContext } from 'node:vm'
+import ts from 'typescript-api'
 import { parseAst } from 'vite'
 import { describe, expect, it } from 'vitest'
+import { createModuleRegistry, factoryDefinition } from '../module-lab/module-registry.js'
 import {
   compile,
   factoryLinkArguments,
@@ -35,6 +37,33 @@ function instantiate(id, compiled, dependencies = {}, options = {}) {
       })
   )
   return module.exports
+}
+
+function installInstrumented(registry, id, source, dependencies = {}, providerTarget) {
+  const code = instrument(id, compile(id, source), undefined, providerTarget)
+  const { outputText } = ts.transpileModule(code, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: false
+    }
+  })
+  const exports = {}
+  const self = `./${id.split('/').at(-1)}`
+  runInNewContext(outputText, {
+    __quirkyLocalModules: registry,
+    exports,
+    require(spec) {
+      if (spec === self) {
+        return exports
+      }
+      if (!Object.hasOwn(dependencies, spec)) {
+        throw new Error(`Unexpected installed dependency: ${spec}`)
+      }
+      return dependencies[spec]
+    }
+  })
+  return exports
 }
 
 describe('local module transform', () => {
@@ -133,6 +162,109 @@ describe('local module transform', () => {
     expect(aliases).toContainEqual({ local: 'local', exported: 'viaAlias' })
     // A star must not snapshot keys while its cyclic peer is still initializing.
     expect(namespace).not.toHaveProperty('deferred')
+  })
+
+  it('re-evaluates a cold installed importer and restores its live barrel after detach', () => {
+    const registry = createModuleRegistry()
+    const dependency = ID.replace('fixture.ts', 'dependency.ts')
+    const installed = installInstrumented(registry, dependency, `export const value = 'installed'`)
+    installInstrumented(
+      registry,
+      ID,
+      `
+      import { value } from './dependency.ts'
+      export { value as forwarded }
+      export function read() { return value }
+      `,
+      { './dependency.ts': installed }
+    )
+    const view = registry.namespace(ID)
+    const next = compile(dependency, `export const value = 'updated'`)
+    const definition = factoryDefinition(
+      next.imports,
+      runInNewContext(`(${factorySource(dependency, next)})`),
+      next.exports
+    )
+    const overlay = new Map([[dependency, { kind: next.kind, imports: next.imports }]])
+    function publish(sources, definitions) {
+      registry
+        .stage(
+          registry.plan(sources, definitions, []),
+          () => ({}),
+          () => {}
+        )
+        .commit()
+    }
+    publish(overlay, new Map([[dependency, definition]]))
+    expect(view.forwarded).toBe('updated')
+    expect(view.read()).toBe('updated')
+    publish(new Map(), new Map())
+    expect(view.forwarded).toBe('installed')
+    expect(view.read()).toBe('installed')
+  })
+
+  it('upgrades named providers to a live full namespace for only the loaded selector', async () => {
+    const registry = createModuleRegistry()
+    const key = 'fixture-package'
+    const first = { value: 'first', extra: 1, default: 'first default' }
+    const second = { value: 'second' }
+    function register(file, selector, target, namespace) {
+      installInstrumented(
+        registry,
+        ID.replace('fixture.ts', file),
+        `import { value } from '${selector}'; export function read() { return value }`,
+        { [selector]: namespace },
+        () => target
+      )
+    }
+    register('first.ts', key, 'one', first)
+    register('alternate.ts', `${key}/alternate`, 'one', first)
+    const namespace = registry.namespace(key)
+    expect(Object.keys(namespace)).toEqual(['value'])
+    register('second.ts', key, 'two', second)
+    expect(namespace.value).toBe('second')
+    register('third.ts', key, 'one', first)
+    expect(namespace.value).toBe('first')
+    first.value = 'live'
+    expect(namespace.value).toBe('live')
+
+    installInstrumented(
+      registry,
+      ID,
+      `export function open() { return import('${key}') }`,
+      { [key]: first },
+      () => 'one'
+    )
+    const importer = ID.replace('fixture.ts', 'patch.ts')
+    const patch = compile(
+      importer,
+      `
+      import fallback, * as dependency from '${key}'
+      export function read() { return [fallback, dependency.extra] }
+      `
+    )
+    const overlay = new Map([[importer, { kind: patch.kind, imports: patch.imports }]])
+    const definition = factoryDefinition(
+      patch.imports,
+      runInNewContext(`(${factorySource(importer, patch)})`),
+      patch.exports
+    )
+    const definitions = new Map([[importer, definition]])
+    expect(registry.plan(overlay, definitions, [importer]).native.get(key)).toBe(importer)
+    await registry.loadNative(key)
+    registry
+      .stage(
+        registry.plan(overlay, definitions, [importer]),
+        () => ({}),
+        () => {}
+      )
+      .commit()
+    expect(Object.keys(namespace)).toEqual(['default', 'extra', 'value'])
+    expect(Object.keys(registry.namespace(`${key}/alternate`))).toEqual(['value'])
+    expect(registry.namespace(importer).read()).toEqual(['first default', 1])
+    first.default = 'live default'
+    first.extra = 2
+    expect(registry.namespace(importer).read()).toEqual(['live default', 2])
   })
 
   it('does not preinitialize lexical exports when an import closes an evaluation cycle', () => {

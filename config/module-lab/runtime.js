@@ -523,7 +523,7 @@ export function startLocalModules(refresh) {
   }
 
   async function importInstalled(id, load) {
-    if (!registry.hasProvider(id) && !registry.hasLayer(id)) {
+    if (!registry.hasCompleteProvider(id) && !registry.hasLayer(id)) {
       const pending = registry.loadNative(id, load)
       if (pending) {
         await pending
@@ -562,14 +562,16 @@ export function startLocalModules(refresh) {
 
   const runtime = {
     provide: registry.provide,
+    reuseProvider: registry.reuseProvider,
     provideLoader: registry.provideLoader,
+    hasLazyProvider: registry.hasLazyProvider,
     provideLazy: registry.provideLazy,
     register: refreshTransactions.register,
     signatures: refreshTransactions.signatures,
     baseline: registry.baseline,
     registerState,
-    loaded(id, imports) {
-      registry.loaded(id, imports)
+    loaded(id, imports, read) {
+      registry.loaded(id, imports, read)
       nativeVersion++
       activateModuleStyles(id)
       queue.reconcile()

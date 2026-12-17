@@ -37,6 +37,9 @@ import {
   proveHelperGraph,
   ROOTS,
   settledStatus,
+  SHORTCUTS_HEADING_SELECTOR,
+  SHORTCUTS_SECTION,
+  SHORTCUTS_TITLE,
   SIDEBAR,
   switchRow,
   terminalIdentity,
@@ -401,8 +404,10 @@ if (reportDirectory !== undefined) {
       await expect(switchRow(menu, 'B1')).toHaveAttribute('aria-checked', resetFromOptions)
 
       // Settings has not been opened. C must use the latest approved bytes on its first lazy load.
+      const shortcutsPane = page.locator(SHORTCUTS_SECTION)
+      await expect(shortcutsPane).not.toBeAttached({ timeout: TIMEOUT })
       await attach('C', 'C1')
-      const c1Revision = (await driver.status()).bindings.find(
+      const c1Revision = (await settledStatus(driver)).bindings.find(
         ({ id }) => id === bindingId('C')
       )?.activeRevision
       if (c1Revision === undefined) {
@@ -424,39 +429,66 @@ if (reportDirectory !== undefined) {
       await closeBoard()
       const openShortcuts = async (): Promise<void> => {
         await page.getByRole('button', { name: /^(Help|Account)$/ }).click({ timeout: TIMEOUT })
-        await page.getByRole('menuitem', { name: 'Keyboard Shortcuts', exact: true }).click({
+        await page.getByRole('menuitem', { name: SHORTCUTS_TITLE, exact: true }).click({
           timeout: TIMEOUT
         })
       }
       const closeSettings = page.getByRole('button', { name: 'Close settings', exact: true })
-      const firstShortcutsRender = await page.evaluateHandle(() => {
-        const headings = new Set<string>()
-        const monitor = new MutationObserver(() => {
-          for (const heading of document.querySelectorAll(
-            'section[data-settings-section="shortcuts"] h3'
-          )) {
-            const title = heading.textContent?.trim()
-            if (title?.startsWith('Keyboard Shortcuts') && heading.getClientRects().length > 0) {
-              headings.add(title)
+      const firstShortcutsRender = await page.evaluateHandle(
+        ({ selector, title }) => {
+          const headings = new Set<string>()
+          const recordVisibleHeadings = (): void => {
+            for (const heading of document.querySelectorAll(selector)) {
+              const text = heading.textContent?.trim()
+              if (
+                (text === title || text?.startsWith(`${title} `)) &&
+                heading.getClientRects().length > 0 &&
+                getComputedStyle(heading).visibility === 'visible'
+              ) {
+                headings.add(text)
+              }
             }
           }
-        })
-        monitor.observe(document.body, { childList: true, characterData: true, subtree: true })
-        return { headings, monitor }
-      })
+          const monitor = new MutationObserver(recordVisibleHeadings)
+          monitor.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['class', 'hidden', 'style'],
+            childList: true,
+            characterData: true,
+            subtree: true
+          })
+          recordVisibleHeadings()
+          return { headings, monitor }
+        },
+        { selector: SHORTCUTS_HEADING_SELECTOR, title: SHORTCUTS_TITLE }
+      )
       try {
         await openShortcuts()
         await observeStableMarker(page, 'C', 'C2')
-        expect(await firstShortcutsRender.evaluate(({ headings }) => [...headings])).toEqual([
-          'Keyboard Shortcuts C2'
-        ])
+        expect(
+          await firstShortcutsRender.evaluate(({ headings }) => [...headings]),
+          'only the latest approved heading should render on first open'
+        ).toEqual([`${SHORTCUTS_TITLE} C2`])
       } finally {
         await firstShortcutsRender.evaluate(({ monitor }) => monitor.disconnect())
         await firstShortcutsRender.dispose()
       }
-      const shortcutsPane = page.locator('section[data-settings-section="shortcuts"]')
-      const settingsQuery = shortcutsPane.getByPlaceholder('Search command or keys')
-      await settingsQuery.fill('go to', { timeout: TIMEOUT })
+      const settingsQuery = shortcutsPane.getByRole('textbox', {
+        name: 'Find shortcuts',
+        exact: true
+      })
+      const matchingShortcut = shortcutsPane.getByText('Go to File', { exact: true })
+      const excludedShortcut = shortcutsPane.getByText('Force Reload', { exact: true })
+      const shortcutQuery = 'go to'
+      const checkShortcutQuery = async (): Promise<void> => {
+        await expect(settingsQuery).toHaveValue(shortcutQuery, { timeout: TIMEOUT })
+        await expect(matchingShortcut).toBeVisible({ timeout: TIMEOUT })
+        await expect(excludedShortcut).toBeHidden({ timeout: TIMEOUT })
+      }
+      await expect(excludedShortcut).toBeVisible({ timeout: TIMEOUT })
+      await settingsQuery.fill(shortcutQuery, { timeout: TIMEOUT })
+      await checkShortcutQuery()
+      await expect(settingsQuery).toBeFocused({ timeout: TIMEOUT })
       const settingsInput = await settingsQuery.elementHandle({ timeout: TIMEOUT })
       try {
         await saveVisible('C', 'C3')
@@ -466,10 +498,7 @@ if (reportDirectory !== undefined) {
             focused: document.activeElement === input
           }))
         ).toEqual({ connected: true, focused: true })
-        await expect(settingsQuery).toHaveValue('go to', { timeout: TIMEOUT })
-        await expect(shortcutsPane.getByText('Go to File', { exact: true })).toBeVisible({
-          timeout: TIMEOUT
-        })
+        await checkShortcutQuery()
         await screenshot('03b-third-worktree')
       } finally {
         await settingsInput.dispose()
@@ -759,12 +788,10 @@ if (reportDirectory !== undefined) {
       await closeBoard()
       await openShortcuts()
       await expect(
-        page.getByRole('heading', { name: 'Keyboard Shortcuts', exact: true })
-      ).toBeVisible({
-        timeout: TIMEOUT
-      })
+        shortcutsPane.getByRole('heading', { name: SHORTCUTS_TITLE, level: 3, exact: true })
+      ).toBeVisible({ timeout: TIMEOUT })
       await expect(
-        page.getByRole('heading', { name: 'Keyboard Shortcuts C3', exact: true })
+        shortcutsPane.getByRole('heading', { name: `${SHORTCUTS_TITLE} C3`, level: 3, exact: true })
       ).toHaveCount(0)
       await closeSettings.click({ timeout: TIMEOUT })
       expect(await terminalIdentity(page, join(proof.directory, 'terminal-after'))).toEqual(

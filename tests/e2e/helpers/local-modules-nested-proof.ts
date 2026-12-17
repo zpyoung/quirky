@@ -22,6 +22,9 @@ export const MODULES = {
 export const ROOTS = ['A', 'B', 'C'] as const
 const PROBE_DIRECTORY = `${SIDEBAR}/local-modules-proof`
 export const BOARD = 'Workspace board'
+export const SHORTCUTS_SECTION = 'section[data-settings-section="shortcuts"]'
+export const SHORTCUTS_HEADING_SELECTOR = `${SHORTCUTS_SECTION} h3[data-settings-group-heading]`
+export const SHORTCUTS_TITLE = 'Keyboard Shortcuts'
 const SEARCH = 'Search projects...'
 const ROW = 'Hide CLI-created'
 export const ALPHA = 'Alpha Module Lab'
@@ -48,8 +51,8 @@ export function editSource(proof: NestedProofFiles, root: Root, marker: string):
     case 'C':
       return replaceLocalModuleSource(
         proof.source.C,
-        "'Keyboard Shortcuts'\n          )}",
-        `'Keyboard Shortcuts'\n          ) + ' ${marker}'}`
+        `'${SHORTCUTS_TITLE}'\n          )}`,
+        `'${SHORTCUTS_TITLE}'\n          ) + ' ${marker}'}`
       )
   }
 }
@@ -241,10 +244,7 @@ export async function markers(
 export async function observeStableMarker(page: Page, root: Root, marker: string): Promise<number> {
   const { selector, text } =
     root === 'C'
-      ? {
-          selector: 'section[data-settings-section="shortcuts"] h3',
-          text: `Keyboard Shortcuts ${marker}`
-        }
+      ? { selector: SHORTCUTS_HEADING_SELECTOR, text: `${SHORTCUTS_TITLE} ${marker}` }
       : root === 'A'
         ? { selector: `${MENU_SELECTOR} span`, text: `Projects ${marker}` }
         : { selector: `${MENU_SELECTOR} button[role="switch"]`, text: `${ROW} ${marker}` }

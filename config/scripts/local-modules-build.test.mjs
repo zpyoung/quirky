@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { build } from 'vite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { planGraph } from '../../src/main/local-modules/graph-plan'
 import {
   LOCAL_MODULE_FONT_WORKER_ID,
   LOCAL_MODULE_ORIGIN,
@@ -14,6 +15,7 @@ import {
   nativeLoaderScript,
   skipModuleCompanion
 } from '../module-lab/build.mjs'
+import { createLocalModuleCompiler } from '../module-lab/compiler.mjs'
 import { createLocalModulePlugins } from '../module-lab/lab.config.mjs'
 
 let fixture
@@ -47,6 +49,28 @@ function getHtmlAsset(output, name) {
 
 function getScript(html) {
   return html.match(/<script\s+type="module"[^>]*\bsrc="\.\/([^"]+)"/)[1]
+}
+
+async function buildCompanion(input, companion, extraPlugins = []) {
+  const result = await build({
+    configFile: false,
+    root: join(fixture, 'src/renderer'),
+    base: './',
+    logLevel: 'silent',
+    plugins: [...companion.plugins, ...extraPlugins],
+    worker: { format: 'es', plugins: () => [companion.workerPlugin()] },
+    build: {
+      write: false,
+      assetsDir: 'local-assets',
+      assetsInlineLimit: 0,
+      minify: false,
+      cssMinify: false,
+      rolldownOptions: { input, output: { strictExecutionOrder: true } }
+    }
+  })
+  const output = new Map(result.output.map((item) => [item.fileName, item]))
+  const graph = LocalModuleGraphSchema.parse(JSON.parse(String(output.get('graph.json').source)))
+  return { output, graph }
 }
 
 describe('installed local module companion', () => {
@@ -101,40 +125,19 @@ describe('installed local module companion', () => {
     const companion = createLocalModulePlugins(fixture, {
       backendWorkers: [LOCAL_MODULE_FONT_WORKER_ID]
     })
-    const result = await build({
-      configFile: false,
-      root: join(fixture, 'src/renderer'),
-      base: './',
-      logLevel: 'silent',
-      plugins: [
-        ...companion.plugins,
-        {
-          name: 'fixture-package',
-          resolveId(id) {
-            return id === 'virtual:fixture-package' ? '\0virtual:fixture-package' : undefined
-          },
-          load(id) {
-            if (id === '\0virtual:fixture-package') {
-              return `export default 'palette'; export const red = 1; export const blue = 2`
-            }
+    const { output, graph } = await buildCompanion({ index, popout, space }, companion, [
+      {
+        name: 'fixture-package',
+        resolveId(id) {
+          return id === 'virtual:fixture-package' ? '\0virtual:fixture-package' : undefined
+        },
+        load(id) {
+          if (id === '\0virtual:fixture-package') {
+            return `export default 'palette'; export const red = 1; export const blue = 2`
           }
         }
-      ],
-      worker: { format: 'es', plugins: () => [companion.workerPlugin()] },
-      build: {
-        write: false,
-        assetsDir: 'local-assets',
-        assetsInlineLimit: 0,
-        minify: false,
-        cssMinify: false,
-        rolldownOptions: {
-          input: { index, popout, space },
-          output: { strictExecutionOrder: true }
-        }
       }
-    })
-    const output = new Map(result.output.map((item) => [item.fileName, item]))
-    const graph = LocalModuleGraphSchema.parse(JSON.parse(String(output.get('graph.json').source)))
+    ])
     expect(graph.packages['virtual:fixture-package']).toEqual(['blue', 'default', 'red'])
     expect(graph.modules['src/renderer/src/barrel.ts'].exports).toEqual([])
     expect(graph.modules['src/renderer/src/barrel.ts'].imports).toEqual([
@@ -181,6 +184,140 @@ describe('installed local module companion', () => {
     expect(loaders.has('src/renderer/src/preview.worker.ts')).toBe(false)
     const icon = graph.modules['resources/fixture.svg']
     expect(providers.get(icon.id)().default).toBe(`file:///installed/out/renderer/${icon.chunk}`)
+  })
+
+  it('links flattened package and local barrels without widening selectors or accepting an incompatible rollback', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    fixture = mkdtempSync(join(tmpdir(), 'quirky-companion-barrels-'))
+    const prefix = 'src/renderer/src/'
+    const consumer = `${prefix}consumer.ts`
+    const barrel = `${prefix}barrel.ts`
+    const jsLeaf = `${prefix}source.mjs`
+    const tsLeaf = `${prefix}source.ts`
+    const selector = 'fixture-exports'
+    const subpath = `${selector}/subpath.mjs`
+    const namespace = `${selector}/namespace.mjs`
+    const lazy = `${selector}/lazy.mjs`
+    const packageDir = `node_modules/${selector}`
+    file(
+      `${packageDir}/package.json`,
+      JSON.stringify({
+        name: selector,
+        type: 'module',
+        sideEffects: false,
+        exports: {
+          '.': './index.mjs',
+          './subpath.mjs': './index.mjs',
+          './namespace.mjs': './namespace.mjs',
+          './lazy.mjs': './lazy.mjs'
+        }
+      })
+    )
+    file(`${packageDir}/index.mjs`, `export { default, member, unused } from './leaf.mjs'`)
+    file(
+      `${packageDir}/leaf.mjs`,
+      `export default 'default'; export const member = 'present'; export const unused = 'unused'`
+    )
+    file(`${packageDir}/namespace.mjs`, `export * from './left.mjs'; export * from './right.mjs'`)
+    file(`${packageDir}/left.mjs`, `export * from './values.mjs'; export const clash = 'left'`)
+    file(
+      `${packageDir}/right.mjs`,
+      `import { shared as local } from './values.mjs'; export { local as shared }; export const clash = 'right'`
+    )
+    file(
+      `${packageDir}/values.mjs`,
+      `export default 'not forwarded'; export const shared = 'same binding'; export const unique = 1`
+    )
+    file(`${packageDir}/lazy.mjs`, `export { member as lazyMember } from './leaf.mjs'`)
+    file(jsLeaf, `export const live = 'installed'`)
+    file(tsLeaf, `export const typed = 'TypeScript'`)
+    file(barrel, `export * from './source'; export { typed } from './source.js'`)
+    const baseline = `
+      export { live, typed } from './barrel'
+      export { member } from '${selector}'
+      export { default as explicitDefault } from '${subpath}'
+      export * as namespace from '${namespace}'
+    `
+    file(consumer, baseline)
+    const index = entry(
+      'index',
+      `globalThis.openConsumer = () => import('./consumer')
+      globalThis.openPackage = () => import('${lazy}')`
+    )
+    const { graph } = await buildCompanion({ index }, createLocalModulePlugins(fixture))
+
+    expect(graph.packages).toEqual({
+      [selector]: ['member'],
+      [lazy]: ['lazyMember'],
+      [namespace]: ['shared', 'unique'],
+      [subpath]: ['default']
+    })
+    expect(graph.modules[barrel].imports).toMatchObject([
+      { spec: './source', key: jsLeaf, reexport: true },
+      { spec: './source.js', key: tsLeaf, reexport: true }
+    ])
+    expect(graph.modules[consumer].imports).toMatchObject([
+      { key: barrel, reexport: true },
+      { key: selector, reexport: true },
+      { key: subpath, reexport: true },
+      { key: namespace, reexport: true }
+    ])
+
+    const compile = createLocalModuleCompiler(graph, { designCss: '', env: {}, define: {} })
+    const compileBinding = async (bindingId, id, source, sequence = 1) => {
+      const result = await compile({
+        bindingId,
+        epoch: 1,
+        sequence,
+        baseRevision: 0,
+        sources: { [id]: source }
+      })
+      if (!result.ok) {
+        throw new Error(result.error)
+      }
+      return result.build
+    }
+    const plan = (...builds) =>
+      planGraph(graph, new Map(builds.map((build) => [build.bindingId, build])))
+    const edit = await compileBinding(
+      'consumer',
+      consumer,
+      `${baseline}\nexport { newExport } from './barrel'`
+    )
+    const prior = await compileBinding('leaf', jsLeaf, `export const live = 'prior'`)
+    const next = await compileBinding(
+      'leaf',
+      jsLeaf,
+      `export const live = 'updated'; export const newExport = 'added'`,
+      2
+    )
+    expect(plan(edit, next).modules.find(({ id }) => id === consumer)?.imports).toContainEqual(
+      expect.objectContaining({ key: barrel, names: ['newExport'] })
+    )
+    expect(() => plan(edit, prior)).toThrow('does not provide runtime export "newExport"')
+    expect(plan(prior).modules).toEqual(prior.modules)
+    const wrongExtension = await compileBinding(
+      'consumer',
+      consumer,
+      `export { newExport } from './source.js'`
+    )
+    expect(() => plan(wrongExtension, next)).toThrow(
+      `${tsLeaf} does not provide runtime export "newExport"`
+    )
+
+    for (const [spec, name, error] of [
+      [selector, 'unused', 'does not provide runtime export "unused"'],
+      [subpath, 'member', 'does not provide runtime export "member"'],
+      [`${selector}/subpath`, 'default', 'exact package selector'],
+      [namespace, 'clash', 'does not provide runtime export "clash"']
+    ]) {
+      const invalid = await compileBinding(
+        'consumer',
+        consumer,
+        `export { ${name} as probe } from '${spec}'`
+      )
+      expect(() => plan(invalid)).toThrow(error)
+    }
   })
 
   it('rejects a cross-entry dependency instead of registering a loader for another root', () => {

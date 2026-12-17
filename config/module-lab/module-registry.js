@@ -1,4 +1,5 @@
 const empty = Object.freeze(Object.create(null))
+const none = Object.freeze([])
 
 export function isFactory(kind) {
   return kind === 'component' || kind === 'helper' || kind === 'stateful'
@@ -44,14 +45,21 @@ export function sameArtifact(left, right) {
   )
 }
 
-export function factoryDefinition(imports, factory, exports, reexports = [], localBindings = []) {
-  const aliases = new Map()
-  const stars = []
-  for (const entry of reexports) {
+export function factoryDefinition(imports, factory, exports, reexports, localBindings) {
+  let aliases
+  let stars
+  for (const entry of reexports ?? none) {
     if (entry.exported === '*') {
-      stars.push(entry.spec)
+      ;(stars ??= []).push(entry.spec)
     } else {
-      aliases.set(entry.exported, entry)
+      ;(aliases ??= new Map()).set(entry.exported, entry)
+    }
+  }
+  let locals
+  if (localBindings?.length) {
+    locals = new Map()
+    for (const { exported, local } of localBindings) {
+      locals.set(exported, local)
     }
   }
   return {
@@ -59,9 +67,16 @@ export function factoryDefinition(imports, factory, exports, reexports = [], loc
     factory,
     exports: exports && new Set(exports),
     aliases,
-    stars,
-    locals: new Map(localBindings.map(({ exported, local }) => [exported, local]))
+    stars: stars ?? none,
+    locals
   }
+}
+
+function baselineDefinition(cell) {
+  if (typeof cell?.baseline === 'function') {
+    cell.baseline = factoryDefinition(...cell.baseline())
+  }
+  return cell?.baseline
 }
 
 function indexes(imports) {
@@ -82,17 +97,37 @@ function safeStyleImport({ spec, names }) {
   return names.length === 0 && /\.(?:css|scss|sass|less|styl|stylus|pcss|sss)$/.test(spec)
 }
 
+function indexImporter(index, id, key) {
+  let parents = index.get(key)
+  if (!parents) {
+    parents = new Set()
+    index.set(key, parents)
+  }
+  parents.add(id)
+}
+
 function indexImporters(index, id, imports) {
   for (const edge of imports) {
     if (!edge.lazy) {
-      let parents = index.get(edge.key)
-      if (!parents) {
-        parents = new Set()
-        index.set(edge.key, parents)
-      }
-      parents.add(id)
+      indexImporter(index, id, edge.key)
     }
   }
+}
+
+function indexInstalled(index, id, imports) {
+  if (typeof imports === 'string') {
+    if (imports) {
+      for (const key of imports.split('\0')) {
+        indexImporter(index, id, key)
+      }
+    }
+  } else if (imports) {
+    indexImporters(index, id, imports)
+  }
+}
+
+function isLoaded(cell) {
+  return cell?.imports !== undefined
 }
 
 function sameCauses(before, after) {
@@ -109,11 +144,11 @@ function sameCauses(before, after) {
 
 export function createModuleRegistry(onLazy) {
   const records = new Map()
-  const nativeImporters = new Map()
   const activeLayers = new Set()
   const loaders = new Map()
   const lazyLoaders = new Map()
   const loading = new Map()
+  let nativeImporters
   let visible
 
   function record(id) {
@@ -129,12 +164,26 @@ export function createModuleRegistry(onLazy) {
     return visible?.has(cell.id) ? visible.get(cell.id) : cell.layer
   }
 
+  function nativeParents(id) {
+    if (!nativeImporters) {
+      nativeImporters = new Map()
+      for (const [key, cell] of records) {
+        indexInstalled(nativeImporters, key, cell.imports)
+      }
+    }
+    return nativeImporters.get(id)
+  }
+
   function nativeProvider(cell, name) {
     const read = cell.members?.get(name)
     if (read) {
       return read()
     }
-    for (const get of cell.providers ?? []) {
+    const primary = cell.provider?.()
+    if (primary && Object.hasOwn(primary, name)) {
+      return primary
+    }
+    for (const get of cell.providers ?? none) {
       const value = get()
       if (value && Object.hasOwn(value, name)) {
         return value
@@ -142,21 +191,27 @@ export function createModuleRegistry(onLazy) {
     }
   }
 
+  function baselineEdges(cell) {
+    const definition = baselineDefinition(cell)
+    return definition && (definition.edges ??= indexes(definition.imports))
+  }
+
   function readExport(cell, name, path) {
     const current = layer(cell)
-    const definition = current ? current.definition : cell.baseline?.definition
+    const definition = current ? current.definition : baselineDefinition(cell)
     const raw = current ? current.module.exports : nativeProvider(cell, name)
     const declared = definition?.exports
       ? definition.exports.has(name)
       : raw && Object.hasOwn(raw, name)
-    const eager = current?.eager ?? cell.baseline?.edges.eager
+    const alias = declared ? definition?.aliases?.get(name) : undefined
+    const stars = !declared && name !== 'default' && definition?.stars.length
+    const eager = alias || stars ? (current?.eager ?? baselineEdges(cell)?.eager) : undefined
+    const edge = alias && eager?.get(alias.spec)
     if (declared) {
-      const alias = definition?.aliases.get(name)
-      const edge = alias && eager?.get(alias.spec)
       if (!edge) {
         return {
           cell,
-          local: definition?.locals.get(name) ?? name,
+          local: definition?.locals?.get(name) ?? name,
           raw,
           name,
           initialized: !current || Object.hasOwn(raw, name)
@@ -165,7 +220,7 @@ export function createModuleRegistry(onLazy) {
       if (alias.imported === '*') {
         return { cell: record(edge.key), local: '*', namespace: true }
       }
-    } else if (!definition?.stars.length || name === 'default') {
+    } else if (!stars) {
       return
     }
 
@@ -176,10 +231,8 @@ export function createModuleRegistry(onLazy) {
     }
     path.add(visit)
     try {
-      const alias = definition?.aliases.get(name)
-      if (alias) {
-        const edge = eager?.get(alias.spec)
-        return edge && readExport(record(edge.key), alias.imported, path)
+      if (edge) {
+        return readExport(record(edge.key), alias.imported, path)
       }
       let resolved
       for (const spec of definition.stars) {
@@ -205,7 +258,7 @@ export function createModuleRegistry(onLazy) {
     }
     seen.add(cell)
     const current = layer(cell)
-    const definition = current ? current.definition : cell.baseline?.definition
+    const definition = current ? current.definition : baselineDefinition(cell)
     function include(key) {
       if (key !== '__esModule' && (!fromStar || key !== 'default')) {
         result.add(key)
@@ -219,17 +272,22 @@ export function createModuleRegistry(onLazy) {
         include(key)
       }
     } else {
-      for (const key of cell.members?.keys() ?? []) {
+      for (const key of cell.members?.keys() ?? none) {
         include(key)
       }
-      for (const get of cell.providers ?? []) {
+      if (cell.provider) {
+        for (const key of Object.keys(cell.provider() ?? empty)) {
+          include(key)
+        }
+      }
+      for (const get of cell.providers ?? none) {
         for (const key of Object.keys(get() ?? empty)) {
           include(key)
         }
       }
     }
-    for (const spec of definition?.stars ?? []) {
-      const edge = (current?.eager ?? cell.baseline?.edges.eager)?.get(spec)
+    for (const spec of definition?.stars ?? none) {
+      const edge = (current?.eager ?? baselineEdges(cell)?.eager)?.get(spec)
       if (edge) {
         collectKeys(record(edge.key), result, seen, true)
       }
@@ -290,22 +348,60 @@ export function createModuleRegistry(onLazy) {
     return cell.namespace
   }
 
-  function provide(id, read, names) {
+  function provideMembers(cell, read, names) {
+    const members = (cell.members ??= new Map())
+    for (const name of names) {
+      members.set(name, read)
+    }
+  }
+
+  function reuseProvider(id, token) {
+    const cell = records.get(id)
+    const first = cell?.firstProviderToken
+    const previous = first?.token === token ? first : cell?.providerTokens?.get(token)
+    if (!previous) {
+      return false
+    }
+    if (previous.names) {
+      // A different resolution of this selector may have registered the same members.
+      provideMembers(cell, previous.read, previous.names)
+    }
+    return true
+  }
+
+  function addProvider(cell, read) {
+    if (!cell.provider) {
+      cell.provider = read
+    } else if (read !== cell.provider && !cell.providers?.includes(read)) {
+      ;(cell.providers ??= []).push(read)
+    }
+  }
+
+  function provide(id, read, names, token) {
     const cell = record(id)
-    if (names) {
-      cell.members ??= new Map()
-      for (const name of names) {
-        cell.members.set(name, read)
-      }
+    if (read && names?.length) {
+      provideMembers(cell, read, names)
+    } else if (read && !names) {
+      addProvider(cell, read)
     } else {
-      cell.providers ??= new Set()
-      cell.providers.add(read)
+      cell.sideEffect = true
+    }
+    if (token !== undefined) {
+      if (!cell.firstProviderToken) {
+        cell.firstProviderToken = { token, read, names }
+      } else {
+        ;(cell.providerTokens ??= new Map()).set(token, { read, names })
+      }
     }
   }
 
   function hasProvider(id) {
     const cell = records.get(id)
-    return Boolean(cell?.providers || cell?.members)
+    return Boolean(cell?.provider || cell?.members || cell?.sideEffect)
+  }
+
+  function hasCompleteProvider(id) {
+    return Boolean(records.get(id)?.provider)
   }
 
   function loadNative(id, fallback) {
@@ -321,7 +417,7 @@ export function createModuleRegistry(onLazy) {
     promise = Promise.resolve()
       .then(load)
       .then((value) => {
-        if (direct && !hasProvider(id)) {
+        if (direct && !hasCompleteProvider(id)) {
           provide(id, () => value)
         }
         if (!hasProvider(id)) {
@@ -342,9 +438,7 @@ export function createModuleRegistry(onLazy) {
     const missing = new Map()
 
     function importsFor(id, source) {
-      return source
-        ? (source.imports ?? definitions.get(id)?.imports ?? [])
-        : (records.get(id)?.imports ?? [])
+      return source.imports ?? definitions.get(id)?.imports ?? none
     }
 
     for (const [id, source] of overlay) {
@@ -375,8 +469,8 @@ export function createModuleRegistry(onLazy) {
         origins.set(id, source)
         const cell = records.get(path.id)
         const effective = overlay.get(path.id)
-        const kind = cell?.baseline?.kind ?? effective?.kind
-        if (cell?.imports && !cell.baseline && effective?.kind !== 'asset') {
+        const kind = cell?.kind ?? effective?.kind
+        if (isLoaded(cell) && !cell.baseline && effective?.kind !== 'asset') {
           const chain = []
           for (let cursor = path; cursor; cursor = cursor.previous) {
             chain.push(cursor.id)
@@ -384,12 +478,12 @@ export function createModuleRegistry(onLazy) {
           throw moduleFailure(id, `Host reload required: ${chain.toReversed().join(' → ')}`)
         }
         if (kind !== 'component' && kind !== 'stateful') {
-          for (const parent of nativeImporters.get(path.id) ?? []) {
+          for (const parent of nativeParents(path.id) ?? none) {
             if (!overlay.has(parent)) {
               paths.push({ id: parent, previous: path })
             }
           }
-          for (const parent of incoming.get(path.id) ?? []) {
+          for (const parent of incoming.get(path.id) ?? none) {
             paths.push({ id: parent, previous: path })
           }
         }
@@ -401,17 +495,22 @@ export function createModuleRegistry(onLazy) {
       wanted.add(id)
     }
     for (const id of causes.keys()) {
-      if (records.get(id)?.imports) {
+      if (isLoaded(records.get(id))) {
         wanted.add(id)
       }
     }
 
-    function requireNative(id, parent) {
-      if (!hasProvider(id)) {
-        if (loaders.has(id) || lazyLoaders.has(id)) {
-          native.set(id, parent)
+    function requireNative({ key, names }, parent) {
+      if (!hasProvider(key)) {
+        if (loaders.has(key) || lazyLoaders.has(key)) {
+          native.set(key, parent)
         } else {
-          missing.set(id, parent)
+          missing.set(key, parent)
+        }
+      } else if (!hasCompleteProvider(key) && lazyLoaders.has(key)) {
+        const cell = records.get(key)
+        if (names.some((name) => name === '*' || !cell.members?.has(name))) {
+          native.set(key, parent)
         }
       }
     }
@@ -439,14 +538,18 @@ export function createModuleRegistry(onLazy) {
       if (source && isFactory(source.kind) && !definitions.has(id)) {
         pending.set(id, source)
       }
-      const baseline = cell?.baseline
-      const kind = source?.kind ?? baseline?.kind
-      if (!source && origins.size && !baseline) {
+      const kind = source?.kind ?? cell?.kind
+      if (!source && origins.size && !cell?.baseline) {
         throw moduleFailure(id, `No installed refresh factory for ${id}; host reload required`)
       }
-      const definition = source ? definitions.get(id) : baseline?.definition
+      const definition = source ? definitions.get(id) : baselineDefinition(cell)
+      const imports = isFactory(kind)
+        ? source
+          ? importsFor(id, source)
+          : (definition?.imports ?? none)
+        : none
       if (definition) {
-        for (const edge of importsFor(id, source)) {
+        for (const edge of imports) {
           if (edge.lazy) {
             continue
           }
@@ -454,7 +557,7 @@ export function createModuleRegistry(onLazy) {
           if (target && (isFactory(target.kind) || target.kind === 'asset')) {
             wanted.add(edge.key)
           } else if (target?.kind !== 'style' && !safeStyleImport(edge)) {
-            requireNative(edge.key, id)
+            requireNative(edge, id)
           }
         }
       }
@@ -465,7 +568,7 @@ export function createModuleRegistry(onLazy) {
           kind,
           origins,
           previousOrigins: cell?.layer?.causes,
-          imports: isFactory(kind) ? importsFor(id, source) : [],
+          imports,
           definition
         })
       }
@@ -550,7 +653,7 @@ export function createModuleRegistry(onLazy) {
           if (target && (candidates.has(edge.key) || hasProvider(edge.key) || layer(target))) {
             for (const name of edge.names) {
               if (name !== '*' && !readExport(target, name)) {
-                if (!layer(target) && !target.baseline && !target.imports) {
+                if (!layer(target) && !target.baseline && !isLoaded(target)) {
                   throw unavailableInWindow(
                     id,
                     `No installed export ${name} in this window from ${edge.key}, imported by ${id}`
@@ -605,7 +708,7 @@ export function createModuleRegistry(onLazy) {
             }
           } else {
             cell.layer = undefined
-            if (!cell.imports && !hasProvider(id)) {
+            if (!isLoaded(cell) && !hasProvider(id)) {
               records.delete(id)
             }
           }
@@ -617,31 +720,36 @@ export function createModuleRegistry(onLazy) {
 
   return {
     provide,
+    reuseProvider,
     provideLoader(id, load) {
       loaders.set(id, load)
     },
+    hasLazyProvider: (id) => lazyLoaders.has(id),
     provideLazy(id, load) {
       if (!lazyLoaders.has(id)) {
         lazyLoaders.set(id, load)
       }
     },
     baseline(id, kind, imports, factory, exports, reexports, locals) {
-      record(id).baseline = {
-        kind,
-        edges: indexes(imports),
-        definition: factoryDefinition(imports, factory, exports, reexports, locals)
-      }
-    },
-    loaded(id, imports = []) {
       const cell = record(id)
-      if (!cell.imports) {
+      cell.kind = kind
+      cell.baseline = factory ? () => [imports, factory, exports, reexports, locals] : imports
+    },
+    loaded(id, imports = none, read) {
+      const cell = record(id)
+      if (read) {
+        addProvider(cell, read)
+      }
+      if (!isLoaded(cell)) {
         cell.imports = imports
-        indexImporters(nativeImporters, id, imports)
+        if (nativeImporters) {
+          indexInstalled(nativeImporters, id, imports)
+        }
       }
     },
     lazyEdge(id, spec) {
       const cell = records.get(id)
-      const edge = (cell?.layer?.lazy ?? cell?.baseline?.edges.lazy)?.get(spec)
+      const edge = (cell?.layer?.lazy ?? baselineEdges(cell)?.lazy)?.get(spec)
       if (!edge) {
         throw moduleFailure(id, `Undeclared lazy import ${spec} in ${id}`)
       }
@@ -649,6 +757,7 @@ export function createModuleRegistry(onLazy) {
     },
     loadNative,
     hasProvider,
+    hasCompleteProvider,
     hasLayer: (id) => Boolean(records.get(id)?.layer),
     namespace(id) {
       const cell = records.get(id)

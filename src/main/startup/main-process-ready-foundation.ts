@@ -224,6 +224,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     registerAppThemeBackgroundHandlers(profile.profileDirectory)
     registerChatReleaseHandlers(chatRelease)
     if (!(is.dev && process.env.ELECTRON_RENDERER_URL)) {
+      // Install the protocol before any desktop renderer can commit its first document.
       startLocalModules(profile.profileDirectory)
     }
   }

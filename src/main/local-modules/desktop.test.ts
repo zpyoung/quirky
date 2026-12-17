@@ -1,6 +1,16 @@
 import { EventEmitter } from 'node:events'
-import type { MessageBoxOptions, WebContents, WebFrameMain } from 'electron'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import {
+  app,
+  type BrowserWindow,
+  type MessageBoxOptions,
+  type WebContents,
+  type WebFrameMain
+} from 'electron'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalModuleAck, LocalModuleSnapshot } from '../../shared/local-modules/artifacts'
 import {
   LOCAL_MODULES_CHANNELS as channels,
@@ -10,71 +20,59 @@ import {
 } from '../../shared/local-modules/control'
 import type { LocalModuleCoordinatorOptions } from './coordinator'
 import { startLocalModules } from './desktop'
+import { registerDesktopEntry, stopLocalModules } from './mode'
 import type { installLocalModuleProtocol } from './module-protocol'
 
 type Entry = NonNullable<LocalModuleWindowStatus['entry']>
 type Request = { sender: Contents; senderFrame: Frame | null }
 type Handler = (event: Request, payload?: unknown) => unknown
-type Failure = { contents: Contents; reason: 'gone' | 'hung' | 'apply' }
 
 const host = vi.hoisted(() => ({
+  appPath: '',
   invokes: new Map<string, Handler>(),
   events: new Map<string, Handler>(),
-  entries: new Map<Contents, Entry>(),
-  windowCreated:
-    vi.fn<(event: string, handler: (event: unknown, window: Window) => void) => void>(),
-  willQuit: vi.fn<(event: string, handler: () => void) => void>(),
   coordinator: vi.fn<(options: LocalModuleCoordinatorOptions) => void>(),
   installProtocol: vi.fn<typeof installLocalModuleProtocol>(),
   command: vi.fn<(command: LocalModuleCommand) => Promise<LocalModuleResult>>(),
   snapshot: vi.fn<(id: number) => LocalModuleSnapshot>(),
   acknowledge: vi.fn<(id: number, ack: LocalModuleAck) => void>(),
   disconnect: vi.fn<(id: number) => void>(),
-  recover: vi.fn<(failure?: Failure) => void>(),
-  serve: vi.fn<
-    (
-      profile: string,
-      instance: string,
-      command: (payload: unknown) => Promise<LocalModuleResult>
-    ) => () => void
-  >(() => vi.fn()),
+  disposeCoordinator: vi.fn(),
+  stopCli: vi.fn(),
+  serve:
+    vi.fn<
+      (
+        profile: string,
+        instance: string,
+        command: (payload: unknown) => Promise<LocalModuleResult>
+      ) => () => void
+    >(),
   prompt: vi.fn<(owner: unknown, options?: MessageBoxOptions) => Promise<{ response: number }>>(),
-  approvalOwner: vi.fn<() => Window | null>(),
-  enabled: true
+  approvalOwner: vi.fn<() => Window | null>()
 }))
 
-vi.mock('electron', () => ({
-  app: { on: host.windowCreated, once: host.willQuit, removeListener: vi.fn() },
-  dialog: { showMessageBox: host.prompt },
-  ipcMain: {
-    handle: (channel: string, handler: Handler) => host.invokes.set(channel, handler),
-    on: (channel: string, handler: Handler) => host.events.set(channel, handler),
-    removeHandler: (channel: string) => host.invokes.delete(channel),
-    removeListener: (channel: string) => host.events.delete(channel)
-  },
-  session: { defaultSession: {}, fromPartition: (partition: string) => ({ partition }) }
-}))
+vi.mock('electron', async () => {
+  const events = await vi.importActual<{ EventEmitter: typeof EventEmitter }>('node:events')
+  return {
+    app: Object.assign(new events.EventEmitter(), {
+      isPackaged: false,
+      getAppPath: () => host.appPath
+    }),
+    dialog: { showMessageBox: host.prompt },
+    ipcMain: {
+      handle: (channel: string, handler: Handler) => host.invokes.set(channel, handler),
+      on: (channel: string, handler: Handler) => host.events.set(channel, handler),
+      removeHandler: (channel: string) => host.invokes.delete(channel),
+      removeListener: (channel: string) => host.events.delete(channel)
+    },
+    session: { defaultSession: {}, fromPartition: (partition: string) => ({ partition }) }
+  }
+})
 vi.mock('../ipc/ui', () => ({ getTrustedUIRendererWindow: host.approvalOwner }))
 vi.mock('./cli-socket', () => ({ serveLocalModules: host.serve }))
 vi.mock('./module-protocol', () => ({ installLocalModuleProtocol: host.installProtocol }))
-vi.mock('./mode', () => ({
-  createModuleMode: () => ({
-    enabled: () => host.enabled,
-    mode: vi.fn(),
-    recover: (failure?: Failure) => {
-      host.enabled = false
-      host.recover(failure)
-    },
-    dispose: vi.fn()
-  }),
-  desktopEntryPath: (fileName: string) =>
-    `/Applications/Quirky Test.app/Contents/Resources/app.asar/out/renderer/${fileName}`,
-  isLocalModulesAvailable: () => true,
-  LOCAL_MODULE_AUXILIARY_PARTITIONS: {
-    popout: 'quirky-dashboard-popout',
-    space: 'quirky-workspace-space-window'
-  },
-  registeredDesktopEntry: (contents: Contents) => host.entries.get(contents)
+vi.mock('../i18n/main-i18n', () => ({
+  translateMain: (_key: string, fallback: string) => fallback
 }))
 vi.mock('./coordinator', () => ({
   createLocalModuleCoordinator: (options: LocalModuleCoordinatorOptions) => {
@@ -84,12 +82,12 @@ vi.mock('./coordinator', () => ({
       snapshot: host.snapshot,
       acknowledge: host.acknowledge,
       disconnect: host.disconnect,
-      dispose: vi.fn()
+      dispose: host.disposeCoordinator
     }
   }
 }))
 
-const renderer = 'file:///Applications/Quirky%20Test.app/Contents/Resources/app.asar/out/renderer/'
+let renderer: string
 const profile = '/Users/developer/Library/Application Support/Quirky/profiles/local'
 const statusRequest = { action: 'status' }
 const snapshot = (revision: number): LocalModuleSnapshot => ({
@@ -110,10 +108,14 @@ class Contents extends EventEmitter {
   url = ''
   mainFrame = new Frame('')
   isDestroyed = () => false
-  getType = () => 'window'
+  getType = () => this.type
   getURL = () => this.url
+  forcefullyCrashRenderer = vi.fn()
 
-  constructor(readonly id: number) {
+  constructor(
+    readonly id: number,
+    readonly type: 'window' | 'webview' = 'window'
+  ) {
     super()
   }
 
@@ -126,6 +128,9 @@ class Contents extends EventEmitter {
 }
 
 class Window extends EventEmitter {
+  isDestroyed = () => false
+  loadFile = vi.fn<(path: string) => Promise<void>>().mockResolvedValue(undefined)
+
   constructor(readonly webContents: Contents) {
     super()
   }
@@ -133,13 +138,9 @@ class Window extends EventEmitter {
 
 function open(id: number, url: string, entry?: Entry): Window {
   const window = new Window(new Contents(id))
-  const created = host.windowCreated.mock.calls[0]?.[1]
-  if (!created) {
-    throw new Error('BrowserWindow observer not installed')
-  }
-  created({}, window)
+  app.emit('browser-window-created', {}, window)
   if (entry) {
-    host.entries.set(window.webContents, entry)
+    registerDesktopEntry(window as unknown as BrowserWindow, entry)
   }
   window.webContents.navigate(url)
   return window
@@ -168,11 +169,12 @@ async function invoke(
 
 describe('desktop local module control', () => {
   let current: LocalModuleSnapshot
+  let originalArgv: string[]
 
   function statusResult(): LocalModuleResult {
     return {
       status: {
-        enabled: host.enabled,
+        enabled: ports().enabled(),
         available: true,
         instance: ports().instance,
         revision: current.revision,
@@ -182,11 +184,32 @@ describe('desktop local module control', () => {
     }
   }
 
+  beforeAll(() => {
+    host.appPath = mkdtempSync(join(tmpdir(), 'Quirky Local Modules '))
+    for (const [directory, names] of [
+      ['local-modules', ['graph.json', 'compiler.cjs', 'styles.json']],
+      ['renderer', ['local-index.html', 'local-popout.html', 'local-space.html']]
+    ] as const) {
+      const path = join(host.appPath, 'out', directory)
+      mkdirSync(path, { recursive: true })
+      for (const name of names) {
+        writeFileSync(join(path, name), '')
+      }
+    }
+    renderer = pathToFileURL(join(host.appPath, 'out', 'renderer', '/')).href
+  })
+
+  afterAll(() => {
+    rmSync(host.appPath, { force: true, recursive: true })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
-    host.entries.clear()
+    vi.stubEnv('ELECTRON_RENDERER_URL', undefined)
+    originalArgv = process.argv
+    process.argv = ['electron', host.appPath, '--local-modules']
     host.approvalOwner.mockReturnValue(null)
-    host.enabled = true
+    host.serve.mockReturnValue(host.stopCli)
     current = snapshot(1)
     host.snapshot.mockImplementation(() => current)
     host.command.mockImplementation(async () => statusResult())
@@ -194,7 +217,9 @@ describe('desktop local module control', () => {
   })
 
   afterEach(() => {
-    host.willQuit.mock.calls[0]?.[1]()
+    stopLocalModules()
+    process.argv = originalArgv
+    vi.unstubAllEnvs()
   })
 
   it('rejects auxiliary windows, lookalike files, and non-main frames for commands', async () => {
@@ -320,15 +345,15 @@ describe('desktop local module control', () => {
 
   it('blocks only the failed document when the coordinator has already reset the graph', async () => {
     const main = open(1, `${renderer}local-index.html`, 'index').webContents
-    const space = open(2, `${renderer}local-space.html`, 'space').webContents
+    const space = open(2, `${renderer}local-space.html`, 'space')
     await invoke(channels.snapshot, main)
-    await invoke(channels.snapshot, space)
+    await invoke(channels.snapshot, space.webContents)
 
     ports().recover(2)
 
     expect(host.command).not.toHaveBeenCalled()
-    expect(host.recover).toHaveBeenCalledWith({ contents: space, reason: 'apply' })
-    await expect(invoke(channels.snapshot, space)).rejects.toThrow('Untrusted')
+    expect(space.loadFile).not.toHaveBeenCalled()
+    await expect(invoke(channels.snapshot, space.webContents)).rejects.toThrow('Untrusted')
     await expect(invoke(channels.snapshot, main)).resolves.toEqual(current)
     await expect(invoke(channels.command, main, statusRequest)).resolves.toMatchObject({
       status: { enabled: false }
@@ -342,12 +367,14 @@ describe('desktop local module control', () => {
       const popout = open(2, `${renderer}local-popout.html`, 'popout')
       const unregistered = open(3, `${renderer}local-index.html`)
       unregistered.emit('unresponsive')
-      expect(host.recover).not.toHaveBeenCalled()
+      expect(host.command).not.toHaveBeenCalled()
       await invoke(channels.snapshot, main.webContents)
       await invoke(channels.snapshot, popout.webContents)
       const survivor = popout.webContents.mainFrame
       const installed = snapshot(2)
+      let enabledDuringReset: boolean | undefined
       host.command.mockImplementationOnce(async () => {
+        enabledDuringReset = ports().enabled()
         current = installed
         ports().publish(installed)
         return statusResult()
@@ -359,10 +386,10 @@ describe('desktop local module control', () => {
         main.emit('unresponsive')
       }
       expect(host.command).toHaveBeenCalledWith({ action: 'reset' })
-      expect(host.command.mock.invocationCallOrder[0]).toBeLessThan(
-        host.recover.mock.invocationCallOrder[0] ?? 0
+      expect(enabledDuringReset).toBe(true)
+      expect(main.webContents.forcefullyCrashRenderer).toHaveBeenCalledTimes(
+        reason === 'hung' ? 1 : 0
       )
-      expect(host.recover).toHaveBeenCalledWith({ contents: main.webContents, reason })
       expect(ports().windows()).toEqual([{ id: 2, entry: 'popout' }])
       expect(main.webContents.mainFrame.send).not.toHaveBeenCalled()
       expect(survivor.send).toHaveBeenCalledWith(channels.snapshotChanged, installed)
@@ -376,4 +403,64 @@ describe('desktop local module control', () => {
       })
     }
   )
+
+  it('loads stock if an auxiliary companion crashes before the first document commits', () => {
+    const popout = open(1, 'about:blank', 'popout')
+    popout.webContents.emit('did-start-navigation', {
+      url: `${renderer}local-popout.html`,
+      isMainFrame: true,
+      isSameDocument: false
+    })
+    popout.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
+
+    expect(host.command).toHaveBeenCalledExactlyOnceWith({ action: 'reset' })
+    expect(popout.loadFile).toHaveBeenCalledExactlyOnceWith(
+      join(host.appPath, 'out', 'renderer', 'popout.html')
+    )
+  })
+
+  it('releases the document on window closure without watching unrelated contents', async () => {
+    const main = open(1, `${renderer}local-index.html`, 'index')
+    const unrelated = open(2, `${renderer}local-index.html`)
+    const guest = new Contents(3, 'webview')
+    app.emit('web-contents-created', {}, guest)
+    guest.navigate(`${renderer}local-index.html`)
+    await invoke(channels.snapshot, main.webContents)
+
+    expect(main.webContents.listenerCount('destroyed')).toBe(0)
+    expect(unrelated.listenerCount('unresponsive')).toBe(0)
+    for (const contents of [unrelated.webContents, guest]) {
+      expect(contents.listenerCount('render-process-gone')).toBe(0)
+      expect(contents.listenerCount('destroyed')).toBe(0)
+    }
+
+    main.emit('closed')
+    expect(ports().windows()).toEqual([])
+    expect(host.disconnect).toHaveBeenCalledExactlyOnceWith(1)
+    await expect(invoke(channels.snapshot, main.webContents)).rejects.toThrow('Untrusted')
+  })
+
+  it('releases the CLI, IPC and observed windows when the quit owner disposes it', async () => {
+    const main = open(1, `${renderer}local-index.html`, 'index')
+    await invoke(channels.snapshot, main.webContents)
+
+    // A desktop service must not listen to app quit events independently of their owner.
+    app.emit('before-quit', { defaultPrevented: true })
+    app.emit('will-quit')
+    expect(host.stopCli).not.toHaveBeenCalled()
+    expect(ports().windows()).toEqual([{ id: 1, entry: 'index' }])
+
+    stopLocalModules()
+    expect(host.stopCli).toHaveBeenCalledOnce()
+    expect(host.disposeCoordinator).toHaveBeenCalledOnce()
+    expect(host.disconnect).toHaveBeenCalledExactlyOnceWith(1)
+    expect(host.events.has(channels.acknowledge)).toBe(false)
+    await expect(invoke(channels.command, main.webContents, statusRequest)).rejects.toThrow(
+      'IPC not installed'
+    )
+    await expect(invoke(channels.snapshot, main.webContents)).rejects.toThrow('IPC not installed')
+
+    main.emit('unresponsive')
+    expect(host.command).not.toHaveBeenCalled()
+  })
 })

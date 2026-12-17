@@ -1,6 +1,7 @@
 import type {} from '../../../src/preload/api-types'
 import type { Page } from '@stablyai/playwright-test'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { worktreeRowSurface } from '../worktree-row-locators'
@@ -59,8 +60,17 @@ export async function createLocalModulesFolder(
   const originals = new Map<string, string>()
   const write = async (id: string, source: string): Promise<void> => {
     const path = join(root, id)
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, source)
+    const directory = dirname(path)
+    // Like an editor's atomic save, publish complete bytes to the real source watcher.
+    const staged = join(directory, `.${randomUUID()}.tmp`)
+    await mkdir(directory, { recursive: true })
+    try {
+      await writeFile(staged, source)
+      await rename(staged, path)
+    } catch (error) {
+      await rm(staged, { force: true })
+      throw error
+    }
   }
   const dispose = () => rm(root, { recursive: true, force: true })
   try {

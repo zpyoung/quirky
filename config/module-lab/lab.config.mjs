@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import { parseAst } from 'vite'
 import { electronViteConfig } from '../../electron.vite.config.ts'
+import { ModuleExportResolver } from '../../src/main/local-modules/module-resolution.ts'
 import {
   isSafeLocalModuleId,
   LOCAL_MODULE_ABI,
@@ -14,7 +15,6 @@ import { createInstalledStylePlugin } from './styles.mjs'
 import {
   compile,
   digest,
-  fullPackageProvider,
   instrument,
   isRendererModule,
   isUrlAsset,
@@ -100,42 +100,145 @@ function includedModules(bundle) {
   return included
 }
 
-async function namespaceExports(context, included, rawId, seen = new Set()) {
-  const info = context.getModuleInfo(rawId)
-  if (!info || seen.has(rawId)) {
-    return []
-  }
-  seen.add(rawId)
-  const chunk = included.get(rawId)
-  const names = new Set(info.exports)
-  if (info.inputFormat === 'cjs') {
-    names.add('default')
-  }
-  for (const name of chunk?.modules[rawId]?.renderedExports ?? []) {
-    names.add(name)
-  }
-  if (chunk?.facadeModuleId === rawId) {
-    for (const name of chunk.exports) {
-      names.add(name)
+function explicitExports(info, chunk) {
+  // Rolldown lists a bare '*' for a star declaration and escapes literal names starting with '*'.
+  const names = []
+  for (const name of info.exports) {
+    if (name !== '*') {
+      names.push(name.startsWith('**') ? name.slice(1) : name)
     }
   }
-  if (info.code && /\bexport\s*\*/.test(info.code)) {
-    for (const statement of parseAst(info.code).body) {
-      if (statement.type !== 'ExportAllDeclaration' || statement.exported) {
-        continue
+  if (info.inputFormat === 'cjs') {
+    names.push('default', ...(chunk?.modules[info.id]?.renderedExports ?? []))
+    if (chunk?.facadeModuleId === info.id) {
+      names.push(...chunk.exports)
+    }
+  }
+  return names
+}
+
+function exportLinks(code) {
+  const imports = new Map()
+  const forwards = new Map()
+  const localBindings = []
+  const body = parseAst(code).body
+  const name = (node) => node.name ?? node.value
+  const forward = (spec, binding) => {
+    if (!forwards.has(spec)) {
+      forwards.set(spec, { star: false, bindings: [] })
+    }
+    const link = forwards.get(spec)
+    if (binding) {
+      link.bindings.push(binding)
+    } else {
+      link.star = true
+    }
+  }
+  for (const statement of body) {
+    if (statement.type !== 'ImportDeclaration') {
+      continue
+    }
+    for (const item of statement.specifiers) {
+      imports.set(item.local.name, {
+        spec: statement.source.value,
+        imported:
+          item.type === 'ImportSpecifier'
+            ? name(item.imported)
+            : item.type === 'ImportDefaultSpecifier'
+              ? 'default'
+              : '*'
+      })
+    }
+  }
+  for (const statement of body) {
+    if (statement.type === 'ExportAllDeclaration') {
+      forward(
+        statement.source.value,
+        statement.exported && { imported: '*', exported: name(statement.exported) }
+      )
+    } else if (statement.type === 'ExportNamedDeclaration') {
+      for (const item of statement.specifiers) {
+        const local = name(item.local)
+        const exported = name(item.exported)
+        const input = statement.source
+          ? { spec: statement.source.value, imported: local }
+          : imports.get(local)
+        if (input) {
+          forward(input.spec, { imported: input.imported, exported })
+        } else if (local !== exported) {
+          localBindings.push({ local, exported })
+        }
       }
-      const resolved = await context.resolve(statement.source.value, rawId)
-      if (resolved && included.has(resolved.id)) {
-        for (const name of await namespaceExports(context, included, resolved.id, seen)) {
-          if (name !== 'default') {
-            names.add(name)
-          }
+    } else if (
+      statement.type === 'ExportDefaultDeclaration' &&
+      (statement.declaration.type === 'FunctionDeclaration' ||
+        statement.declaration.type === 'ClassDeclaration') &&
+      statement.declaration.id
+    ) {
+      localBindings.push({ local: statement.declaration.id.name, exported: 'default' })
+    }
+  }
+  return { forwards, localBindings }
+}
+
+async function namespaceExports(context, included, rawId) {
+  const info = context.getModuleInfo(rawId)
+  if (!info) {
+    return []
+  }
+  const names = explicitExports(info, included.get(rawId))
+  if (!info.exports.includes('*')) {
+    return sortedNames(names)
+  }
+
+  // Follow exports in the resolved input graph: neither a barrel nor its forwarding edges
+  // need rendered code. Resolve bindings so ambiguous star exports do not become capabilities.
+  const entries = new Map()
+  const pending = new Set([rawId])
+  const candidates = new Set(names)
+  for (const id of pending) {
+    const module = id === rawId ? info : context.getModuleInfo(id)
+    if (!module) {
+      continue
+    }
+    const exports = id === rawId ? names : explicitExports(module, included.get(id))
+    for (const name of exports) {
+      if (name !== 'default') {
+        candidates.add(name)
+      }
+    }
+    const imports = []
+    let localBindings
+    const code = module.inputFormat === 'cjs' ? undefined : module.code
+    if (code) {
+      const links = exportLinks(code)
+      localBindings = links.localBindings
+      for (const [spec, { star, bindings }] of links.forwards) {
+        const target = await context.resolve(spec, id)
+        if (!target || target.external) {
+          continue
+        }
+        pending.add(target.id)
+        if (star) {
+          imports.push({ key: target.id, reexport: true, names: ['*'] })
+        }
+        if (bindings.length) {
+          imports.push({ key: target.id, reexport: true, bindings })
         }
       }
     }
+    entries.set(id, { exports, imports, localBindings })
   }
-  seen.delete(rawId)
-  return sortedNames(names)
+  const resolver = new ModuleExportResolver(
+    (id) => entries.get(id),
+    () => undefined
+  )
+  return sortedNames(
+    [...candidates].filter((name) => {
+      const resolved = resolver.find({ key: rawId, name })
+      return resolved && !('ambiguous' in resolved)
+    })
+  )
 }
 
 function rendererEntryPreamble(id) {
@@ -160,6 +263,7 @@ export function createLocalModulePlugins(
   // Vite resolves build inputs to real paths, including sources beneath a symlinked root.
   const root = realpathSync.native(sourceRoot)
   const transformed = new Map()
+  const providerTokens = new Map()
   const styleEntries = new Map()
   const workerEntries = new Map()
   let styles
@@ -220,30 +324,70 @@ export function createLocalModulePlugins(
       if (preamble || id === capabilityBridge || id === chatBridge) {
         compiled.kind = 'root'
       }
-      const resolved = await Promise.all(
-        compiled.imports.map(async (edge) => {
-          const target = await this.resolve(edge.spec, rawId)
-          return {
-            edge: { ...edge, key: (target && localId(root, target.id)) || edge.key },
-            target
-          }
-        })
-      )
-      const imports = resolved.map(({ edge }) => edge)
-      transformed.set(rawId, {
-        id,
-        digest: digest(source),
-        imports: resolved,
-        exports: compiled.exports,
-        kind: compiled.kind,
-        annotated: compiled.annotated,
-        compilerOutput: Boolean(
-          compiled.annotated && compiled.code.includes('react/compiler-runtime')
-        ),
-        requires: compiled.requires,
-        localBindings: compiled.localBindings
+      const resolutions = new Map()
+      const pending = []
+      for (const { spec } of compiled.imports) {
+        if (!resolutions.has(spec)) {
+          resolutions.set(spec, undefined)
+          pending.push(
+            this.resolve(spec, rawId).then((target) => {
+              if (target && !target.external) {
+                resolutions.set(spec, { id: target.id, local: localId(root, target.id) })
+              }
+            })
+          )
+        }
+      }
+      await Promise.all(pending)
+      const imports = compiled.imports.map((edge) => {
+        const key = resolutions.get(edge.spec)?.local
+        return key && key !== edge.key ? { ...edge, key } : edge
       })
-      return instrument(id, { ...compiled, imports })
+      const providers = []
+      const code = instrument(
+        id,
+        { ...compiled, imports },
+        ({ spec, key, names }) => {
+          const target = resolutions.get(spec)
+          if (target && !target.local) {
+            providers.push({ key, names, targetId: target.id })
+          }
+        },
+        (spec) => {
+          const target = resolutions.get(spec)
+          if (!target) {
+            return
+          }
+          let token = providerTokens.get(target.id)
+          if (token === undefined) {
+            // Keep identity exact without baking absolute build-machine paths into the bundle.
+            const identity = isAbsolute(target.id)
+              ? `file:${relative(root, target.id)}`
+              : `plugin:${target.id}`
+            token = digest(identity)
+            providerTokens.set(target.id, token)
+          }
+          return token
+        }
+      )
+      transformed.set(rawId, {
+        entry: {
+          id,
+          digest: digest(source),
+          exports: compiled.exports,
+          kind: compiled.kind,
+          annotated: compiled.annotated,
+          compilerOutput: Boolean(
+            compiled.annotated && compiled.code.includes('react/compiler-runtime')
+          ),
+          requires: compiled.requires,
+          localBindings: compiled.localBindings
+        },
+        imports,
+        resolutions,
+        providers
+      })
+      return code
     },
     transformIndexHtml: {
       order: 'post',
@@ -256,6 +400,7 @@ export function createLocalModulePlugins(
         const modules = new Map()
         const packages = new Map()
         const namespaces = new Map()
+        const linkedPackages = new Map()
         const readExports = (id) => {
           let names = namespaces.get(id)
           if (!names) {
@@ -286,7 +431,7 @@ export function createLocalModulePlugins(
           }
           const source = transformed.get(rawId)
           if (source) {
-            modules.set(id, { ...source, imports: [], chunk: chunk.fileName })
+            modules.set(id, { ...source.entry, imports: [], chunk: chunk.fileName })
           } else {
             const kind = !id.includes('?') && isUrlAsset(id) ? 'asset' : 'root'
             const asset = modules.get(id)
@@ -327,13 +472,14 @@ export function createLocalModulePlugins(
           if (!included.has(rawId)) {
             continue
           }
-          const imports = modules.get(source.id).imports
-          for (const { edge, target } of source.imports) {
+          const imports = modules.get(source.entry.id).imports
+          for (const edge of source.imports) {
+            const target = source.resolutions.get(edge.spec)
             if (modules.has(edge.key)) {
               imports.push(edge)
               continue
             }
-            if (target && localId(root, target.id)) {
+            if (target?.local) {
               const worker = modules.get(filePart(edge.key))
               if (
                 !modules.has(edge.key) &&
@@ -347,22 +493,25 @@ export function createLocalModulePlugins(
               }
               continue
             }
-            if (!target || target.external || !included.has(target.id)) {
-              continue
+            if (target) {
+              if (!linkedPackages.has(target.id)) {
+                linkedPackages.set(target.id, Boolean(this.getModuleInfo(target.id)))
+              }
+              if (linkedPackages.get(target.id)) {
+                imports.push(edge)
+              }
             }
-            imports.push(edge)
-            let names = packages.get(edge.key)
+          }
+          // The registration is emitted in the importer, not in the resolved package entry.
+          // A pure barrel can disappear from every chunk while its live member bindings survive.
+          for (const { key, names: provided, targetId } of source.providers) {
+            let names = packages.get(key)
             if (!names) {
               names = new Set()
-              packages.set(edge.key, names)
+              packages.set(key, names)
             }
-            for (const name of edge.names) {
+            for (const name of provided ?? (await readExports(targetId))) {
               names.add(name)
-            }
-            if (edge.lazy || edge.names.includes('*') || fullPackageProvider(edge.key)) {
-              for (const name of await readExports(target.id)) {
-                names.add(name)
-              }
             }
           }
         }

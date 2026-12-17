@@ -1,5 +1,4 @@
 import {
-  app,
   ipcMain,
   session,
   type BrowserWindow,
@@ -21,6 +20,7 @@ import {
   type LocalModuleWindowStatus
 } from '../../shared/local-modules/control'
 import { getTrustedUIRendererWindow } from '../ipc/ui'
+import { quitTeardownStartGate } from '../quit-teardown-start-gate'
 import { isRendererDocumentNavigation } from '../window/renderer-document-navigation'
 import { serveLocalModules } from './cli-socket'
 import { createLocalModuleCoordinator } from './coordinator'
@@ -36,7 +36,6 @@ import { approveLocalModuleSource } from './native-approval'
 
 type DesktopEntry = NonNullable<LocalModuleWindowStatus['entry']>
 type ConnectedDocument = { contents: WebContents; frame: WebFrameMain; entry: DesktopEntry }
-type NavigationStart = { url: string; isMainFrame: boolean; isSameDocument: boolean }
 type RendererFailure = { contents: WebContents; reason: 'gone' | 'hung' | 'apply' }
 
 function isLiveMainFrame(contents: WebContents, frame: WebFrameMain | null): frame is WebFrameMain {
@@ -51,6 +50,9 @@ function isLiveMainFrame(contents: WebContents, frame: WebFrameMain | null): fra
 }
 
 export function startLocalModules(profileDirectory: string): void {
+  if (quitTeardownStartGate.hasStarted()) {
+    return
+  }
   const instance = `desktop-${process.pid}`
   const fileUrl = (fileName: string): string => pathToFileURL(desktopEntryPath(fileName)).href
   const stockIndex = fileUrl('index.html')
@@ -61,9 +63,9 @@ export function startLocalModules(profileDirectory: string): void {
   }
   const connected = new Map<number, ConnectedDocument>()
   const failedDocuments = new Set<number>()
-  const unwatchWindows = new Set<() => void>()
+  let stopCli: (() => void) | undefined
 
-  const mode = createModuleMode(profileDirectory, reset)
+  const mode = createModuleMode(profileDirectory, reset, { watchWindow, dispose })
   const coordinator = createLocalModuleCoordinator({
     instance,
     enabled: mode.enabled,
@@ -148,17 +150,14 @@ export function startLocalModules(profileDirectory: string): void {
     }
   }
 
-  function watchWindow(_event: Event, window: BrowserWindow): void {
-    const contents = window.webContents
+  function watchWindow(window: BrowserWindow, contents: WebContents) {
     const id = contents.id
     let loadingCompanion = false
     let committedCompanion = false
     let closing = false
 
-    function onNavigationStart(details: NavigationStart): void {
-      if (details.isMainFrame && !details.isSameDocument) {
-        loadingCompanion = companionEntry(contents, details.url) !== undefined
-      }
+    function onNavigationStart(url: string): void {
+      loadingCompanion = companionEntry(contents, url) !== undefined
     }
 
     function onNavigation(_navigation: Event, url: string): void {
@@ -205,29 +204,24 @@ export function startLocalModules(profileDirectory: string): void {
       }
     }
 
-    function unwatch(): void {
+    function dispose(): void {
       disconnect(id)
       failedDocuments.delete(id)
-      unwatchWindows.delete(unwatch)
       window.removeListener('close', onClose)
       window.removeListener('unresponsive', onUnresponsive)
-      contents.removeListener('did-start-navigation', onNavigationStart)
       contents.removeListener('did-navigate', onNavigation)
       contents.removeListener('did-stop-loading', onStopLoading)
       contents.removeListener('will-prevent-unload', onUnloadPrevented)
       contents.removeListener('render-process-gone', onRendererGone)
-      contents.removeListener('destroyed', unwatch)
     }
 
-    unwatchWindows.add(unwatch)
     window.on('close', onClose)
     window.on('unresponsive', onUnresponsive)
-    contents.on('did-start-navigation', onNavigationStart)
     contents.on('did-navigate', onNavigation)
     contents.on('did-stop-loading', onStopLoading)
     contents.on('will-prevent-unload', onUnloadPrevented)
     contents.on('render-process-gone', onRendererGone)
-    contents.once('destroyed', unwatch)
+    return { onNavigationStart, dispose }
   }
 
   async function command(request: unknown): Promise<LocalModuleResult> {
@@ -314,24 +308,18 @@ export function startLocalModules(profileDirectory: string): void {
     return coordinator.snapshot(sender.id)
   })
   ipcMain.on(channels.acknowledge, acknowledge)
-  app.on('browser-window-created', watchWindow)
 
-  let stopCli: (() => void) | undefined
   try {
     stopCli = serveLocalModules(profileDirectory, instance, command)
   } catch (error) {
     console.warn('[local modules] Could not start CLI endpoint', error)
   }
-  app.once('will-quit', () => {
+
+  function dispose(): void {
     stopCli?.()
     ipcMain.removeHandler(channels.command)
     ipcMain.removeHandler(channels.snapshot)
     ipcMain.removeListener(channels.acknowledge, acknowledge)
-    app.removeListener('browser-window-created', watchWindow)
-    for (const unwatch of unwatchWindows) {
-      unwatch()
-    }
     coordinator.dispose()
-    mode.dispose()
-  })
+  }
 }

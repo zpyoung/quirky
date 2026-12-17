@@ -117,31 +117,85 @@ function toolbarTitle(page: Page) {
   return page.locator('[data-explorer-toolbar] > span[title]')
 }
 
-async function openExplorer(page: Page): Promise<void> {
+async function openExplorer(page: Page, surface: 'desktop' | 'web' = 'desktop'): Promise<void> {
   const title = toolbarTitle(page)
   if (await title.isVisible()) {
     return
   }
-  const explorerName = /^Explorer(?:\s|\(|$)/
-  const explorer = page.getByRole('button', { name: explorerName })
-  const overflow = page.getByRole('button', { name: 'More sidebar tabs' })
-  if (!(await explorer.isVisible()) && !(await overflow.isVisible())) {
-    await page.getByRole('button', { name: 'Toggle right sidebar', exact: true }).click()
-  }
-  await expect(title.or(explorer).or(overflow).first()).toBeVisible({ timeout: TIMEOUT })
-  if (!(await title.isVisible())) {
-    if (await explorer.isVisible()) {
-      await explorer.click()
-    } else {
-      await overflow.click()
-      await page.getByRole('menuitem', { name: explorerName }).click()
+  if (surface === 'desktop') {
+    const files = page
+      .getByRole('navigation', { name: 'Right stripe', exact: true })
+      .getByRole('button', { name: 'Files', exact: true })
+    // The button toggles the dock slot. Do not close it if its contents are still mounting.
+    if ((await files.getAttribute('aria-pressed', { timeout: TIMEOUT })) !== 'true') {
+      await files.click({ timeout: TIMEOUT })
+    }
+    await expect(files).toHaveAttribute('aria-pressed', 'true', { timeout: TIMEOUT })
+  } else {
+    // The paired web renderer still uses the right sidebar, not desktop's tool stripe.
+    const explorerName = /^Explorer(?:\s|\(|$)/
+    const explorer = page.getByRole('button', { name: explorerName })
+    const overflow = page.getByRole('button', { name: /^More sidebar tabs/ })
+    if (!(await explorer.isVisible()) && !(await overflow.isVisible())) {
+      await page.getByRole('button', { name: 'Toggle right sidebar', exact: true }).click({
+        timeout: TIMEOUT
+      })
+    }
+    await expect(title.or(explorer).or(overflow).filter({ visible: true }).first()).toBeVisible({
+      timeout: TIMEOUT
+    })
+    if (!(await title.isVisible())) {
+      if (await explorer.isVisible()) {
+        await explorer.click({ timeout: TIMEOUT })
+      } else {
+        await overflow.click({ timeout: TIMEOUT })
+        await page.getByRole('menuitem', { name: explorerName }).click({ timeout: TIMEOUT })
+      }
     }
   }
-  await expect(title).toBeVisible({ timeout: TIMEOUT })
+  await expect(title, `the ${surface} file explorer toolbar should be rendered`).toBeVisible({
+    timeout: TIMEOUT
+  })
+}
+
+function noteRow(page: Page) {
+  return fileRow(page, NOTES).filter({ has: page.getByText(NOTES, { exact: true }) })
+}
+
+async function expectNotesEditor(page: Page, text: string) {
+  const editor = await waitForRichMarkdownEditor(page)
+  await expect(page.locator('.editor-header-path-file')).toHaveText(NOTES, { timeout: TIMEOUT })
+  await expect(editor).toContainText(text, { timeout: TIMEOUT })
+  return editor
+}
+
+async function openLocalDashboard(app: ElectronApplication, main: Page) {
+  // The product's dashboard IPC does nothing until this opt-in is persisted.
+  await main.evaluate(() => window.api.settings.set({ experimentalAgentDashboardPopout: true }))
+  expect(
+    await main.evaluate(
+      async () => (await window.api.settings.get()).experimentalAgentDashboardPopout
+    ),
+    'the experimental Dashboard popout must be enabled before requesting its window'
+  ).toBe(true)
+  const [page] = await Promise.all([
+    app.waitForEvent('window', { timeout: TIMEOUT }),
+    main.evaluate(() => window.api.dashboard.openPopout())
+  ])
+  const url = await expectPackagedEntry(app, page, 'local-popout.html')
+  await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible({
+    timeout: TIMEOUT
+  })
+  return { page, url }
 }
 
 function titleEdit(folder: LocalModulesFolder, expression: string): string {
-  return replaceLocalModuleSource(folder.source(TOOLBAR), '{repoName}', `{${expression}}`)
+  // Keep the original title attribute; the child is the text users see.
+  return replaceLocalModuleSource(
+    folder.source(TOOLBAR),
+    '\n        {repoName}\n',
+    `\n        {${expression}}\n`
+  )
 }
 
 function rootStyle(page: Page) {
@@ -246,7 +300,7 @@ export async function run(values: string[]): Promise<string[]> {
             throw error
           }
         },
-        { timeout: TIMEOUT }
+        { timeout: TIMEOUT, message: 'worker A should start the original font request' }
       )
       .toBe(true)
     await source.write(
@@ -262,9 +316,7 @@ export function run(values: string[]): string[] {
         async () =>
           (await driver.status()).bindings.find((binding) => binding.id === id)?.activeRevision ??
           -1,
-        {
-          timeout: TIMEOUT
-        }
+        { timeout: TIMEOUT, message: 'saving the worker should activate generation B' }
       )
       .toBeGreaterThan(firstRevision)
     expect(await listFonts()).toEqual([...installed, fontB])
@@ -302,7 +354,32 @@ async function expectPairedWebIsStock(page: Page): Promise<void> {
 test.describe('packaged local modules', () => {
   test.use({ quirkyAppExtraArgs: ['--local-modules'] })
 
-  test('updates a folder directory, styles and a live worker across hidden windows without reaching paired clients', async ({
+  test('drains a live font request while the replacement worker serves new requests', async ({
+    electronApp,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(120_000)
+    const page = await electronApp.firstWindow({ timeout: TIMEOUT })
+    await expectPackagedEntry(electronApp, page, 'local-index.html')
+    await page.waitForLoadState('domcontentloaded')
+    const driver = await createLocalModulesProductDriver(electronApp, page)
+    await expectConvergence(driver, ['index'])
+    const document = await page.evaluate(() => performance.timeOrigin)
+    const source = await createLocalModulesFolder([WORKER])
+    registerPostElectronShutdownCleanup(source.dispose)
+    const restoreApproval = await stubLocalModuleApproval(electronApp)
+    try {
+      await test.step('Replace the worker and drain the in-flight request', () =>
+        workerReplacement(page, driver, source))
+      await expectConvergence(driver, ['index'])
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(document)
+      await expectHidden(electronApp)
+    } finally {
+      await restoreApproval()
+    }
+  })
+
+  test('updates a folder directory and styles across hidden windows without reaching paired clients', async ({
     electronApp,
     registerPostElectronShutdownCleanup
   }, info) => {
@@ -311,30 +388,27 @@ test.describe('packaged local modules', () => {
     await expectPackagedEntry(electronApp, quirkyPage, 'local-index.html')
     await quirkyPage.waitForLoadState('domcontentloaded')
     const driver = await createLocalModulesProductDriver(electronApp, quirkyPage)
-    const source = await createLocalModulesFolder([TOOLBAR, SHARED_STYLE, WORKER])
+    const source = await createLocalModulesFolder([TOOLBAR, SHARED_STYLE])
     registerPostElectronShutdownCleanup(source.dispose)
     const data = await createLocalModulesFolder([])
     registerPostElectronShutdownCleanup(data.dispose)
-    const workspace = await addNotesFolder(quirkyPage, data)
-    await openExplorer(quirkyPage)
-    await expect(fileRow(quirkyPage, NOTES)).toBeVisible()
-    await expect(toolbarTitle(quirkyPage)).toHaveText(PROJECT)
+    const workspace = await test.step('Open the ordinary folder in desktop Files', async () => {
+      const id = await addNotesFolder(quirkyPage, data)
+      await openExplorer(quirkyPage)
+      await expect(noteRow(quirkyPage)).toBeVisible({ timeout: TIMEOUT })
+      await expect(toolbarTitle(quirkyPage)).toHaveText(PROJECT)
+      return id
+    })
 
-    const [popout] = await Promise.all([
-      electronApp.waitForEvent('window', { timeout: TIMEOUT }),
-      quirkyPage.evaluate(() => window.api.dashboard.openPopout())
-    ])
-    await expectPackagedEntry(electronApp, popout, 'local-popout.html')
+    const { page: popout } = await test.step('Open the installed local Dashboard popout', () =>
+      openLocalDashboard(electronApp, quirkyPage))
     const offer = await createRuntimeDesktopPairingOffer(quirkyPage)
     const phone = pairMobileClient(await createDesktopMobilePairingOffer(quirkyPage))
     const restoreApproval = await stubLocalModuleApproval(electronApp)
     try {
-      const web = await launchPairedWebClient(electronApp, offer)
+      const web = await test.step('Launch the paired web client', () =>
+        launchPairedWebClient(electronApp, offer))
       try {
-        await activateWorkspace(web.page, workspace)
-        await openExplorer(web.page)
-        await expect(fileRow(web.page, NOTES)).toBeVisible()
-        await expectPairedWebIsStock(web.page)
         const phoneWorkspace = async () => {
           const { worktrees } = await phone.call<{ worktrees: RuntimeWorktreePsSummary[] }>(
             'worktree.ps',
@@ -342,118 +416,141 @@ test.describe('packaged local modules', () => {
           )
           return worktrees.find((row) => row.path === data.root)
         }
-        expect(await phoneWorkspace()).toMatchObject({ worktreeId: workspace, path: data.root })
+        await test.step('Confirm stock behavior on the paired clients', async () => {
+          await activateWorkspace(web.page, workspace)
+          await openExplorer(web.page, 'web')
+          await expect(noteRow(web.page)).toBeVisible({ timeout: TIMEOUT })
+          await expectPairedWebIsStock(web.page)
+          expect(await phoneWorkspace()).toMatchObject({ worktreeId: workspace, path: data.root })
+        })
         const firstDocuments = await Promise.all(
           [quirkyPage, popout, web.page].map((page) => page.evaluate(() => performance.timeOrigin))
         )
 
-        const preview = (await driver.cli(['preview', DIRECTORY], source.root)).preview
-        expect(preview).toMatchObject({ root: source.root, moduleIds: [TOOLBAR] })
-        await source.write(TOOLBAR, titleEdit(source, 'repoName + " · directory edit"'))
-        const directoryId = bindingId(await driver.cli(['attach', DIRECTORY], source.root))
-        await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT} · directory edit`, {
-          timeout: TIMEOUT
-        })
-
-        const makeLabel = (value: string) =>
-          `export function folderLabel(name: string): string { return name + ${JSON.stringify(` · ${value}`)} }\n`
-        await source.write(HELPER, makeLabel('new helper'))
-        await source.write(BARREL, "export { folderLabel } from '../folder-label'\n")
-        await source.write(
-          LINKED_STYLE,
-          `[data-explorer-toolbar] { ${LINKED_PROPERTY}: linked; }\n`
-        )
-        const styled = replaceLocalModuleSource(
-          titleEdit(source, 'folderLabel(repoName)'),
-          'min-w-0 flex-1 truncate text-xs font-medium text-foreground',
-          'min-w-0 flex-1 truncate text-xs font-medium text-foreground z-[31415]'
-        )
-        await source.write(
-          TOOLBAR,
-          `import { folderLabel } from './folder-labels'\nimport './folder-label.css'\n${styled}`
-        )
-        await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT} · new helper`, {
-          timeout: TIMEOUT
-        })
-        await expect(toolbarTitle(quirkyPage)).toHaveCSS('z-index', '31415')
-        await expect(toolbarTitle(quirkyPage)).toHaveCSS(LINKED_PROPERTY, 'linked')
-        await source.write(HELPER, makeLabel('helper saved again'))
-        await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT} · helper saved again`, {
-          timeout: TIMEOUT
-        })
-
-        await editSharedStyle(source, 'first')
-        const styleId = bindingId(await driver.cli(['attach', SHARED_STYLE], source.root))
-        await expectConvergence(driver, ['index', 'popout'])
-        for (const page of [quirkyPage, popout]) {
-          await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, 'first')
-        }
-
-        const [space] = await Promise.all([
-          electronApp.waitForEvent('window', { timeout: TIMEOUT }),
-          quirkyPage.evaluate(() => {
-            const api = window.api.workspaceSpace
-            if (!api.openWindow) {
-              throw new Error('Expected the workspace space preload to expose openWindow')
-            }
-            return api.openWindow()
+        const directoryId = await test.step('Attach the folder source and edit Files', async () => {
+          const preview = (await driver.cli(['preview', DIRECTORY], source.root)).preview
+          expect(preview).toMatchObject({ root: source.root, moduleIds: [TOOLBAR] })
+          await source.write(TOOLBAR, titleEdit(source, 'repoName + " · directory edit"'))
+          const id = bindingId(await driver.cli(['attach', DIRECTORY], source.root))
+          await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT} · directory edit`, {
+            timeout: TIMEOUT
           })
-        ])
-        await expectPackagedEntry(electronApp, space, 'local-space.html')
-        await expect(rootStyle(space)).toHaveCSS(STYLE_PROPERTY, 'first', { timeout: TIMEOUT })
-        const spaceDocument = await space.evaluate(() => performance.timeOrigin)
-        await expectConvergence(driver, ['index', 'popout', 'space'])
-
-        await expect(
-          popout.evaluate(() => {
-            const api = window.api.localModules
-            if (!api?.command) {
-              throw new Error('Missing local modules command in production auxiliary preload')
-            }
-            return api.command({ action: 'reset' })
-          })
-        ).rejects.toThrow(/Untrusted local modules command/)
-        expect((await driver.status()).bindings.map(({ id }) => id)).toEqual(
-          expect.arrayContaining([directoryId, styleId])
-        )
-
-        await test.step('the old font request drains after the replacement handles a new one', async () => {
-          await workerReplacement(quirkyPage, driver, source)
-        })
-        await editSharedStyle(source, 'second')
-        await expectConvergence(driver, ['index', 'popout', 'space'])
-        for (const page of [quirkyPage, popout, space]) {
-          await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, 'second', { timeout: TIMEOUT })
-        }
-        await screenshot(quirkyPage, info, 'packaged-local-folder-helper')
-        await screenshot(space, info, 'packaged-local-new-space')
-        await expectPairedWebIsStock(web.page)
-        await fileRow(web.page, NOTES).dblclick()
-        await expect(await waitForRichMarkdownEditor(web.page)).toContainText(NOTE_TEXT)
-        expect(await phoneWorkspace()).toMatchObject({ worktreeId: workspace, path: data.root })
-        expect(await phone.request(LOCAL_MODULES_CHANNELS.snapshot)).toMatchObject({
-          ok: false,
-          error: { code: 'forbidden' }
+          await expect(toolbarTitle(quirkyPage)).toHaveAttribute('title', PROJECT)
+          return id
         })
 
-        await driver.cli(['detach', directoryId])
-        await expect(toolbarTitle(quirkyPage)).toHaveText(PROJECT, { timeout: TIMEOUT })
-        await expect(toolbarTitle(quirkyPage)).toHaveCSS('z-index', 'auto')
-        await expect(toolbarTitle(quirkyPage)).toHaveCSS(LINKED_PROPERTY, '')
-        await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, 'second')
-        await driver.cli(['detach', styleId])
-        await expectConvergence(driver, ['index', 'popout', 'space'])
-        for (const page of [quirkyPage, popout, space]) {
-          await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, '')
-        }
-        expect(
-          await Promise.all(
-            [quirkyPage, popout, web.page, space].map((page) =>
-              page.evaluate(() => performance.timeOrigin)
-            )
+        await test.step('Discover new modules, then watch later helper saves', async () => {
+          const makeLabel = (value: string) =>
+            `export function folderLabel(name: string): string { return name + ${JSON.stringify(` · ${value}`)} }\n`
+          await source.write(HELPER, makeLabel('new helper'))
+          await source.write(BARREL, "export { folderLabel } from '../folder-label'\n")
+          await source.write(
+            LINKED_STYLE,
+            `[data-explorer-toolbar] { ${LINKED_PROPERTY}: linked; }\n`
           )
-        ).toEqual([...firstDocuments, spaceDocument])
-        await expectHidden(electronApp)
+          const styled = replaceLocalModuleSource(
+            titleEdit(source, 'folderLabel(repoName)'),
+            'min-w-0 flex-1 truncate text-xs font-medium text-foreground',
+            'min-w-0 flex-1 truncate text-xs font-medium text-foreground z-[31415]'
+          )
+          await source.write(
+            TOOLBAR,
+            `import { folderLabel } from './folder-labels'\nimport './folder-label.css'\n${styled}`
+          )
+          await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT} · new helper`, {
+            timeout: TIMEOUT
+          })
+          await expect(toolbarTitle(quirkyPage)).toHaveCSS('z-index', '31415')
+          await expect(toolbarTitle(quirkyPage)).toHaveCSS(LINKED_PROPERTY, 'linked')
+          await source.write(HELPER, makeLabel('helper saved again'))
+          await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT} · helper saved again`, {
+            timeout: TIMEOUT
+          })
+        })
+
+        const styleId = await test.step('Apply shared CSS to existing windows', async () => {
+          await editSharedStyle(source, 'first')
+          const id = bindingId(await driver.cli(['attach', SHARED_STYLE], source.root))
+          await expectConvergence(driver, ['index', 'popout'])
+          for (const page of [quirkyPage, popout]) {
+            await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, 'first')
+          }
+          return id
+        })
+
+        const space = await test.step('Open Space on the current revision', async () => {
+          const [space] = await Promise.all([
+            electronApp.waitForEvent('window', { timeout: TIMEOUT }),
+            quirkyPage.evaluate(() => {
+              const api = window.api.workspaceSpace
+              if (!api.openWindow) {
+                throw new Error('Expected the workspace space preload to expose openWindow')
+              }
+              return api.openWindow()
+            })
+          ])
+          await expectPackagedEntry(electronApp, space, 'local-space.html')
+          await expect(rootStyle(space)).toHaveCSS(STYLE_PROPERTY, 'first', { timeout: TIMEOUT })
+          await expectConvergence(driver, ['index', 'popout', 'space'])
+          return space
+        })
+        const spaceDocument = await space.evaluate(() => performance.timeOrigin)
+
+        await test.step('Keep local module commands out of both auxiliary preloads', async () => {
+          for (const page of [popout, space]) {
+            expect(
+              await page.evaluate(() => ({
+                command: typeof window.api.localModules?.command,
+                snapshot: typeof window.api.localModules?.snapshot
+              })),
+              `Local Modules API contracts for ${page.url()}`
+            ).toEqual({ command: 'undefined', snapshot: 'function' })
+          }
+          expect((await driver.status()).bindings.map(({ id }) => id)).toEqual(
+            expect.arrayContaining([directoryId, styleId])
+          )
+        })
+
+        await test.step('Propagate a shared CSS save to every desktop entry', async () => {
+          await editSharedStyle(source, 'second')
+          await expectConvergence(driver, ['index', 'popout', 'space'])
+          for (const page of [quirkyPage, popout, space]) {
+            await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, 'second', { timeout: TIMEOUT })
+          }
+          await screenshot(quirkyPage, info, 'packaged-local-folder-helper')
+          await screenshot(space, info, 'packaged-local-new-space')
+        })
+        await test.step('Read the note in paired web and reject the phone snapshot', async () => {
+          await expectPairedWebIsStock(web.page)
+          await noteRow(web.page).dblclick({ timeout: TIMEOUT })
+          await expectNotesEditor(web.page, NOTE_TEXT)
+          expect(await phoneWorkspace()).toMatchObject({ worktreeId: workspace, path: data.root })
+          expect(await phone.request(LOCAL_MODULES_CHANNELS.snapshot)).toMatchObject({
+            ok: false,
+            error: { code: 'forbidden' }
+          })
+        })
+
+        await test.step('Restore both installed versions without navigating any window', async () => {
+          await driver.cli(['detach', directoryId])
+          await expect(toolbarTitle(quirkyPage)).toHaveText(PROJECT, { timeout: TIMEOUT })
+          await expect(toolbarTitle(quirkyPage)).toHaveCSS('z-index', 'auto')
+          await expect(toolbarTitle(quirkyPage)).toHaveCSS(LINKED_PROPERTY, '')
+          await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, 'second')
+          await driver.cli(['detach', styleId])
+          await expectConvergence(driver, ['index', 'popout', 'space'])
+          for (const page of [quirkyPage, popout, space]) {
+            await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, '')
+          }
+          expect(
+            await Promise.all(
+              [quirkyPage, popout, web.page, space].map((page) =>
+                page.evaluate(() => performance.timeOrigin)
+              )
+            )
+          ).toEqual([...firstDocuments, spaceDocument])
+          await expectHidden(electronApp)
+        })
       } finally {
         await web.dispose()
       }
@@ -515,6 +612,7 @@ test.describe('packaged local modules', () => {
         }
         const local = await window.api.runtime.getStatus()
         return {
+          environmentId: environment.id,
           local: local.capabilities,
           remote: remote.result.capabilities,
           release: remote.result.appVersion
@@ -528,17 +626,40 @@ test.describe('packaged local modules', () => {
         contentType: 'application/json'
       })
 
-      const remoteWorkspace = quirkyPage.getByRole('option').filter({
-        has: quirkyPage.getByText(OLDER_PROJECT, { exact: true })
+      const document = await quirkyPage.evaluate(() => performance.timeOrigin)
+      await test.step('Load the released server projects through Settings', async () => {
+        await quirkyPage.getByRole('button', { name: 'Account', exact: true }).click()
+        await quirkyPage.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+        await quirkyPage.getByRole('button', { name: 'Remote Quirky Servers', exact: true }).click()
+        // The CLI saved the pairing and getStatus verified it. Switching the default in
+        // Settings is what asks this window to hydrate the server's projects and worktrees.
+        const defaultHost = quirkyPage.getByRole('combobox', {
+          name: 'New projects open on',
+          exact: true
+        })
+        await defaultHost.click({ timeout: TIMEOUT })
+        await quirkyPage.getByRole('option', { name: OLDER_SERVER, exact: true }).click()
+        const confirm = quirkyPage.getByRole('dialog', { name: 'Switch Server', exact: true })
+        await confirm.getByRole('button', { name: 'Switch', exact: true }).click()
+        await expect(confirm).toBeHidden({ timeout: TIMEOUT })
+        await expect(defaultHost).toHaveText(OLDER_SERVER)
+        await quirkyPage.getByRole('button', { name: 'Close settings', exact: true }).click()
       })
+
+      const remoteWorkspace = quirkyPage
+        .getByRole('listbox', { name: 'Worktrees' })
+        .getByRole('option')
+        .filter({ has: quirkyPage.getByText(OLDER_PROJECT, { exact: true }) })
       const remoteId = await remoteWorkspace.getAttribute('data-worktree-id', { timeout: TIMEOUT })
       if (!remoteId) {
         throw new Error('The released server folder was not discovered')
       }
       await activateWorkspace(quirkyPage, remoteId)
       await openExplorer(quirkyPage)
+      await expect(toolbarTitle(quirkyPage)).toHaveText(OLDER_PROJECT, { timeout: TIMEOUT })
       await expect(fileRow(quirkyPage, 'old-server.md')).toBeVisible({ timeout: TIMEOUT })
-      const document = await quirkyPage.evaluate(() => performance.timeOrigin)
+      await expectConvergence(driver, ['index'])
+      const { revision: stockRevision } = await driver.status()
       const marker = ' · requires new runtime'
       await source.write(
         TOOLBAR,
@@ -552,26 +673,41 @@ test.describe('packaged local modules', () => {
         await restoreApproval()
       }
       const id = bindingId(edit)
+      const deferredRevision = edit.status.revision
+      expect(deferredRevision).toBeGreaterThan(stockRevision)
       await expect
         .poll(
-          async () =>
-            (await driver.status()).windows.find((window) => window.entry === 'index')?.error,
-          {
-            timeout: TIMEOUT
-          }
+          async () => (await driver.status()).windows.find((window) => window.entry === 'index'),
+          { timeout: TIMEOUT }
         )
-        .toContain(ISSUE_WORKFLOWS_RUNTIME_CAPABILITY)
-      const deferredRevision = (await driver.status()).revision
-      await expect(toolbarTitle(quirkyPage)).not.toContainText(marker)
+        .toMatchObject({
+          activeRevision: stockRevision,
+          pendingRevision: deferredRevision,
+          error: `Missing local module capabilities on runtime ${capabilityStatus.environmentId}: ${ISSUE_WORKFLOWS_RUNTIME_CAPABILITY}`
+        })
+      await expect(toolbarTitle(quirkyPage)).toHaveText(OLDER_PROJECT)
       await fileRow(quirkyPage, 'old-server.md').dblclick()
       await expect(await waitForRichMarkdownEditor(quirkyPage)).toContainText(
         'Live from the released server'
       )
 
+      // The released server remains the default for new projects. The active workspace's
+      // local owner must be enough to reconcile the same revision without rebuilding it.
       await activateWorkspace(quirkyPage, localId)
       await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT}${marker}`, { timeout: TIMEOUT })
       await expectConvergence(driver, ['index'])
       expect((await driver.status()).revision).toBe(deferredRevision)
+      const remoteSnapshot = await quirkyPage.evaluate(
+        ({ selector, method }) => window.api.runtimeEnvironments.call({ selector, method }),
+        { selector: capabilityStatus.environmentId, method: LOCAL_MODULES_CHANNELS.snapshot }
+      )
+      expect(
+        remoteSnapshot,
+        'the live paired server cannot serve the local snapshot'
+      ).toMatchObject({
+        ok: false,
+        error: { code: 'method_not_found' }
+      })
       expect(await quirkyPage.evaluate(() => performance.timeOrigin)).toBe(document)
       await driver.cli(['detach', id])
       await expect(toolbarTitle(quirkyPage)).toHaveText(PROJECT)
@@ -589,21 +725,24 @@ async function stubModeDialogs(app: ElectronApplication) {
     const original = dialog.showMessageBox
     dialog.showMessageBox = (...args: [MessageBoxOptions] | [BaseWindow, MessageBoxOptions]) => {
       const options = args.length === 1 ? args[0] : args[1]
-      if (options.message === 'Enable Local Modules?') {
-        requests.push(options.message)
-        if (options.buttons?.[0] !== 'Cancel' || options.buttons[1] !== 'Enable and Reload') {
-          throw new Error('Mode change did not ask before reloading Quirky')
-        }
-        return Promise.resolve({ response: enableAttempts++ === 0 ? 0 : 1, checkboxChecked: false })
+      const enabling = options.message === 'Enable Local Modules?'
+      if (!enabling && options.message !== 'Reset Local Modules?') {
+        return args.length === 1 ? original(args[0]) : original(args[0], args[1])
       }
-      if (options.message === 'Reset Local Modules?') {
-        requests.push(options.message)
-        if (options.buttons?.[0] !== 'Cancel' || options.buttons[1] !== 'Reset and Load Stock') {
-          throw new Error('Native reset did not ask before discarding local modules')
-        }
-        return Promise.resolve({ response: 1, checkboxChecked: false })
+      const action = enabling ? 'Enable and Reload' : 'Reset and Load Stock'
+      if (
+        options.buttons?.[0] !== 'Cancel' ||
+        options.buttons[1] !== action ||
+        options.defaultId !== 0 ||
+        options.cancelId !== 0
+      ) {
+        throw new Error(`${options.message} must offer ${action} and default to Cancel`)
       }
-      return args.length === 1 ? original(args[0]) : original(args[0], args[1])
+      requests.push(options.message)
+      return Promise.resolve({
+        response: enabling && enableAttempts++ === 0 ? 0 : 1,
+        checkboxChecked: false
+      })
     }
     return {
       requests,
@@ -628,20 +767,20 @@ test('protects unsaved work on mode change, then resets natively and recovers a 
   registerPostElectronShutdownCleanup(source.dispose)
   const data = await createLocalModulesFolder([])
   registerPostElectronShutdownCleanup(data.dispose)
-  await addNotesFolder(quirkyPage, data)
-  await openExplorer(quirkyPage)
-  await fileRow(quirkyPage, NOTES).dblclick()
-  const editor = await waitForRichMarkdownEditor(quirkyPage)
+  const { workspace, editor } =
+    await test.step('Open the real note from stock desktop Files', async () => {
+      const workspace = await addNotesFolder(quirkyPage, data)
+      await openExplorer(quirkyPage)
+      await noteRow(quirkyPage).dblclick({ timeout: TIMEOUT })
+      return { workspace, editor: await expectNotesEditor(quirkyPage, NOTE_TEXT) }
+    })
+  const notePath = join(data.root, NOTES)
   const draft = ' kept across the safe reload'
-  await editor.getByText(NOTE_TEXT, { exact: true }).click()
-  await quirkyPage.keyboard.press('Meta+ArrowRight')
-  await quirkyPage.keyboard.insertText(draft)
-  await expect(editor).toContainText(`${NOTE_TEXT}${draft}`)
-  const dirtyNote = quirkyPage
-    .locator('[data-tab-id]')
-    .filter({ hasText: NOTES })
-    .locator('[data-tab-dirty="true"]')
-  await expect(dirtyNote).toHaveCount(1)
+  const savedText = `${NOTE_TEXT}${draft}`
+  const noteTab = quirkyPage.locator('[data-tab-id]').filter({
+    has: quirkyPage.getByText(NOTES, { exact: true })
+  })
+  const dirtyNote = noteTab.locator('[data-tab-dirty="true"]')
   const document = await quirkyPage.evaluate(() => performance.timeOrigin)
   const navigations: string[] = []
   quirkyPage.on('framenavigated', (frame) => {
@@ -653,65 +792,125 @@ test('protects unsaved work on mode change, then resets natively and recovers a 
   const restoreApproval = await stubLocalModuleApproval(electronApp)
   let approvalCount = 0
   try {
-    const blocked = await driver.command({ action: 'mode', enabled: true })
-    expect(blocked.status.enabled).toBe(false)
-    expect(blocked.status.error).toMatch(/unsaved|save .* before/i)
-    expect(await dialogs.evaluate(({ requests }) => requests)).toEqual([])
-    expect(await quirkyPage.evaluate(() => performance.timeOrigin)).toBe(document)
-    await expect(editor).toContainText(`${NOTE_TEXT}${draft}`)
-    expect(await readFile(join(data.root, NOTES), 'utf8')).toBe(`${NOTE_TEXT}\n`)
-
-    await quirkyPage.keyboard.press('Meta+s')
-    await expect
-      .poll(() => readFile(join(data.root, NOTES), 'utf8'))
-      .toContain(`${NOTE_TEXT}${draft}`)
-    await expect(dirtyNote).toHaveCount(0)
-    const canceled = await driver.command({ action: 'mode', enabled: true })
-    expect(canceled.status.enabled).toBe(false)
-    expect(await quirkyPage.evaluate(() => performance.timeOrigin)).toBe(document)
-
-    await driver.cli(['mode', 'on'])
-    await expect(quirkyPage).toHaveURL(localUrl, { timeout: TIMEOUT })
-    await quirkyPage.waitForLoadState('domcontentloaded')
-    await expect(await waitForRichMarkdownEditor(quirkyPage)).toContainText(`${NOTE_TEXT}${draft}`)
-    expect(await quirkyPage.evaluate(() => performance.timeOrigin)).not.toBe(document)
-    expect(navigations).toEqual([localUrl])
-    await editSharedStyle(source, 'recovery')
-    bindingId(await driver.cli(['attach', SHARED_STYLE], source.root))
-    await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, 'recovery', { timeout: TIMEOUT })
-
-    await electronApp.evaluate(({ BrowserWindow, Menu }, url) => {
-      const window = BrowserWindow.getAllWindows().find(
-        (candidate) => candidate.webContents.getURL() === url
-      )
-      const reset = Menu.getApplicationMenu()?.getMenuItemById('reset-local-modules')
-      if (!window || !reset?.enabled) {
-        throw new Error('Local modules native reset is not available')
+    await test.step('Veto switching with a live PTY, then close its terminal', async () => {
+      const hasLiveTerminal = () =>
+        quirkyPage.evaluate(async (id) => {
+          const sessions = await window.api.pty.listSessions({ connectionId: null })
+          return sessions.some((session) => session.worktreeId === id && !session.exiting)
+        }, workspace)
+      await expect
+        .poll(hasLiveTerminal, { timeout: TIMEOUT, message: 'the folder must have a live PTY' })
+        .toBe(true)
+      const blocked = await driver.command({ action: 'mode', enabled: true })
+      expect(blocked.status.enabled).toBe(false)
+      expect(blocked.status.error).toContain('Park or close live terminals')
+      expect(await dialogs.evaluate(({ requests }) => requests)).toEqual([])
+      expect(await quirkyPage.evaluate(() => performance.timeOrigin)).toBe(document)
+      // Terminal tabs include their (possibly updated) label; the note says only "Close tab".
+      const closeTerminal = quirkyPage.getByRole('button', { name: /^Close tab .+$/ })
+      await expect(closeTerminal).toHaveCount(1)
+      await closeTerminal.click({ timeout: TIMEOUT })
+      const confirmation = quirkyPage.getByRole('dialog', {
+        name: 'Stop running command?',
+        exact: true
+      })
+      await expect
+        .poll(async () => (await confirmation.isVisible()) || (await closeTerminal.count()) === 0, {
+          timeout: TIMEOUT,
+          message: 'the terminal tab should close or present its running-command confirmation'
+        })
+        .toBe(true)
+      if (await confirmation.isVisible()) {
+        await confirmation.getByRole('button', { name: 'Stop and Close', exact: true }).click()
       }
-      reset.click(reset, window, { triggeredByAccelerator: false })
-    }, localUrl)
-    await expect(quirkyPage).toHaveURL(stockUrl, { timeout: TIMEOUT })
-    await quirkyPage.waitForLoadState('domcontentloaded')
-    expect(await driver.status()).toMatchObject({ enabled: false, bindings: [] })
-    expect(await quirkyPage.evaluate(() => Reflect.has(globalThis, '__quirkyLocalModules'))).toBe(
-      false
-    )
-    await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, '')
-    await screenshot(quirkyPage, info, 'packaged-local-native-reset')
+      await expect(closeTerminal).toHaveCount(0, { timeout: TIMEOUT })
+      await expect.poll(hasLiveTerminal, { timeout: TIMEOUT }).toBe(false)
+      await expect(editor).toContainText(NOTE_TEXT)
+    })
 
-    await driver.cli(['mode', 'on'])
-    await expect(quirkyPage).toHaveURL(localUrl, { timeout: TIMEOUT })
-    await quirkyPage.waitForLoadState('domcontentloaded')
-    await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, '')
-    expect(await driver.status()).toMatchObject({ enabled: true, bindings: [] })
-    bindingId(await driver.cli(['attach', SHARED_STYLE], source.root))
-    await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, 'recovery', { timeout: TIMEOUT })
-    expect(await dialogs.evaluate(({ requests }) => requests)).toEqual([
-      'Enable Local Modules?',
-      'Enable Local Modules?',
-      'Reset Local Modules?',
-      'Enable Local Modules?'
-    ])
+    await test.step('Veto switching with a dirty note and preserve the draft', async () => {
+      await editor.getByText(NOTE_TEXT, { exact: true }).click({ timeout: TIMEOUT })
+      await editor.press('Meta+ArrowRight')
+      await quirkyPage.keyboard.insertText(draft)
+      await expect(editor).toContainText(savedText)
+      await expect(dirtyNote).toHaveCount(1)
+
+      const blocked = await driver.command({ action: 'mode', enabled: true })
+      expect(blocked.status.enabled).toBe(false)
+      expect(blocked.status.error).toContain('unsaved editor changes')
+      expect(blocked.status.error).not.toContain('Park or close live terminals')
+      expect(await dialogs.evaluate(({ requests }) => requests)).toEqual([])
+      expect(await quirkyPage.evaluate(() => performance.timeOrigin)).toBe(document)
+      await expect(editor).toContainText(savedText)
+      expect(await readFile(notePath, 'utf8')).toBe(`${NOTE_TEXT}\n`)
+    })
+
+    await test.step('Save the note, then cancel the native enable prompt', async () => {
+      await editor.press('ControlOrMeta+s')
+      await expect.poll(() => readFile(notePath, 'utf8'), { timeout: TIMEOUT }).toContain(savedText)
+      await expect(noteTab).toBeVisible()
+      await expect(dirtyNote).toHaveCount(0)
+      const canceled = await driver.command({ action: 'mode', enabled: true })
+      expect(canceled.status.enabled).toBe(false)
+      expect(canceled.status.error).toContain('switch was canceled')
+      expect(await dialogs.evaluate(({ requests }) => requests)).toEqual(['Enable Local Modules?'])
+      expect(await quirkyPage.evaluate(() => performance.timeOrigin)).toBe(document)
+    })
+
+    await test.step('Approve a safe reload and restore the saved editor', async () => {
+      await driver.cli(['mode', 'on'])
+      await expect(quirkyPage).toHaveURL(localUrl, { timeout: TIMEOUT })
+      await expectNotesEditor(quirkyPage, savedText)
+      expect(await quirkyPage.evaluate(() => performance.timeOrigin)).not.toBe(document)
+      expect(navigations).toEqual([localUrl])
+      await editSharedStyle(source, 'recovery')
+      bindingId(await driver.cli(['attach', SHARED_STYLE], source.root))
+      await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, 'recovery', {
+        timeout: TIMEOUT
+      })
+    })
+
+    await test.step('Reset through the native menu and reload the installed renderer', async () => {
+      await electronApp.evaluate(({ BrowserWindow, Menu }, url) => {
+        const window = BrowserWindow.getAllWindows().find(
+          (candidate) => candidate.webContents.getURL() === url
+        )
+        const reset = Menu.getApplicationMenu()?.getMenuItemById('reset-local-modules')
+        if (!window || !reset?.enabled) {
+          throw new Error('Local modules native reset is not available')
+        }
+        reset.click(reset, window, { triggeredByAccelerator: false })
+      }, localUrl)
+      await expect(quirkyPage).toHaveURL(stockUrl, { timeout: TIMEOUT })
+      await expectNotesEditor(quirkyPage, savedText)
+      expect(await driver.status()).toMatchObject({ enabled: false, bindings: [] })
+      expect(
+        await quirkyPage.evaluate(() => ({
+          runtime: Reflect.has(globalThis, '__quirkyLocalModules'),
+          snapshot: typeof window.api.localModules?.snapshot
+        }))
+      ).toEqual({ runtime: false, snapshot: 'undefined' })
+      await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, '')
+      await screenshot(quirkyPage, info, 'packaged-local-native-reset')
+    })
+
+    await test.step('Enable the local renderer again and request a fresh approval', async () => {
+      await driver.cli(['mode', 'on'])
+      await expect(quirkyPage).toHaveURL(localUrl, { timeout: TIMEOUT })
+      await expectNotesEditor(quirkyPage, savedText)
+      await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, '')
+      expect(await driver.status()).toMatchObject({ enabled: true, bindings: [] })
+      bindingId(await driver.cli(['attach', SHARED_STYLE], source.root))
+      await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, 'recovery', {
+        timeout: TIMEOUT
+      })
+      expect(await dialogs.evaluate(({ requests }) => requests)).toEqual([
+        'Enable Local Modules?',
+        'Enable Local Modules?',
+        'Reset Local Modules?',
+        'Enable Local Modules?'
+      ])
+    })
   } finally {
     try {
       approvalCount = (await restoreApproval()).length
@@ -723,43 +922,54 @@ test('protects unsaved work on mode change, then resets natively and recovers a 
   expect(approvalCount, 'reset must revoke the grant, not just remove its styles').toBe(2)
   expect(navigations).toEqual([localUrl, stockUrl, localUrl])
 
-  const [sibling] = await Promise.all([
-    electronApp.waitForEvent('window', { timeout: TIMEOUT }),
-    quirkyPage.evaluate(() => window.api.dashboard.openPopout())
-  ])
-  const siblingUrl = await expectPackagedEntry(electronApp, sibling, 'local-popout.html')
+  const { page: sibling, url: siblingUrl } = await test.step('Open a local Dashboard sibling', () =>
+    openLocalDashboard(electronApp, quirkyPage))
   await expect(rootStyle(sibling)).toHaveCSS(STYLE_PROPERTY, 'recovery', { timeout: TIMEOUT })
   const siblingDocument = await sibling.evaluate(() => performance.timeOrigin)
 
-  const recovery = await electronApp.evaluateHandle(({ BrowserWindow }, url) => {
-    const window = BrowserWindow.getAllWindows().find(
-      (candidate) => candidate.webContents.getURL() === url
-    )
-    if (!window) {
-      throw new Error('Local renderer missing before simulated crash')
+  await test.step('Recover the crashed index without navigating the sibling', async () => {
+    // The app's native watchdog owns recovery. Observe its WebContents because
+    // the Playwright page itself may no longer be usable after a renderer crash.
+    const recovery = await electronApp.evaluateHandle(({ BrowserWindow }, url) => {
+      const window = BrowserWindow.getAllWindows().find(
+        (candidate) => candidate.webContents.getURL() === url
+      )
+      if (!window) {
+        throw new Error('Local renderer missing before simulated crash')
+      }
+      const contents = window.webContents
+      let crashed = false
+      let loaded = ''
+      const onGone = () => {
+        crashed = true
+      }
+      const onLoad = () => {
+        loaded = contents.getURL()
+      }
+      contents.once('render-process-gone', onGone)
+      contents.on('did-finish-load', onLoad)
+      contents.forcefullyCrashRenderer()
+      return {
+        status: () => ({ crashed, loaded }),
+        dispose: () => {
+          contents.off('render-process-gone', onGone)
+          contents.off('did-finish-load', onLoad)
+        }
+      }
+    }, localUrl)
+    try {
+      await expect
+        .poll(() => recovery.evaluate((probe) => probe.status()), { timeout: TIMEOUT })
+        .toEqual({ crashed: true, loaded: stockUrl })
+      expect((await driver.cli(['status'])).status).toMatchObject({ enabled: false, bindings: [] })
+      await expect(rootStyle(sibling)).toHaveCSS(STYLE_PROPERTY, '', { timeout: TIMEOUT })
+      await expect(sibling).toHaveURL(siblingUrl)
+      expect(await sibling.evaluate(() => performance.timeOrigin)).toBe(siblingDocument)
+      expect(await readFile(notePath, 'utf8')).toContain(savedText)
+      await expectHidden(electronApp)
+    } finally {
+      await recovery.evaluate((probe) => probe.dispose())
+      await recovery.dispose()
     }
-    let crashed = false
-    let loaded = ''
-    window.webContents.once('render-process-gone', () => {
-      crashed = true
-    })
-    window.webContents.on('did-finish-load', () => {
-      loaded = window.webContents.getURL()
-    })
-    window.webContents.forcefullyCrashRenderer()
-    return { status: () => ({ crashed, loaded }) }
-  }, localUrl)
-  try {
-    await expect
-      .poll(() => recovery.evaluate((probe) => probe.status()), { timeout: TIMEOUT })
-      .toEqual({ crashed: true, loaded: stockUrl })
-    expect((await driver.cli(['status'])).status).toMatchObject({ enabled: false, bindings: [] })
-    await expect(rootStyle(sibling)).toHaveCSS(STYLE_PROPERTY, '', { timeout: TIMEOUT })
-    await expect(sibling).toHaveURL(siblingUrl)
-    expect(await sibling.evaluate(() => performance.timeOrigin)).toBe(siblingDocument)
-    expect(await readFile(join(data.root, NOTES), 'utf8')).toContain(`${NOTE_TEXT}${draft}`)
-    await expectHidden(electronApp)
-  } finally {
-    await recovery.dispose()
-  }
+  })
 })
