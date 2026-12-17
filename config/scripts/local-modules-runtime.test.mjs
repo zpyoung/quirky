@@ -587,6 +587,27 @@ describe('companion revision reconciliation', () => {
     expect((await fixture.runtime.importInstalled(view)).View()).toBe('now reachable')
   })
 
+  it('reports the overlay digest only for a module whose overlay implementation was evaluated', async () => {
+    const fixture = renderFixture()
+    const evaluated = moduleId('evaluated-pane')
+    const dormant = moduleId('dormant-pane')
+    installComponent(fixture, evaluated, 'installed')
+    const one = source(evaluated, 1, 'component')
+    const lazy = source(dormant, 2, 'component')
+    expect(fixture.runtime.loadedDigest(evaluated)).toBeUndefined()
+
+    fixture.offer(snapshot(1, [one, lazy]))
+    fixture.deliver(await fixture.script(one), one, componentFactory('patched'), ['View'])
+    await fixture.ack(1)
+    expect(fixture.runtime.loadedDigest(evaluated)).toBe(one.digest)
+    // a lazy overlay that no window imported has not been evaluated yet
+    expect(fixture.runtime.loadedDigest(dormant)).toBeUndefined()
+
+    fixture.offer(snapshot(2))
+    await fixture.ack(2)
+    expect(fixture.runtime.loadedDigest(evaluated)).toBeUndefined()
+  })
+
   it('serves a newly added lazy module through the active canonical edge', async () => {
     const fixture = renderFixture()
     const importer = moduleId('view')
