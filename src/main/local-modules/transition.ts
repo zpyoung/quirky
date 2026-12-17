@@ -11,7 +11,15 @@ const CHECKPOINT_TIMEOUT_MS = 25_000
 
 type CheckPhase = Exclude<LocalModuleTransitionRequest['phase'], 'release'>
 
-async function checkWindow(window: BrowserWindow, phase: CheckPhase): Promise<() => void> {
+/** `drafts` asks a renderer to report only unsaved-input blockers, for routes that keep the document. */
+export type LocalModuleTransitionScope = 'drafts'
+type ScopedTransitionRequest = LocalModuleTransitionRequest & { scope?: LocalModuleTransitionScope }
+
+async function checkWindow(
+  window: BrowserWindow,
+  phase: CheckPhase,
+  scope?: LocalModuleTransitionScope
+): Promise<() => void> {
   if (window.isDestroyed()) {
     throw new Error('A window closed while preparing to switch. Retry the switch.')
   }
@@ -66,7 +74,7 @@ async function checkWindow(window: BrowserWindow, phase: CheckPhase): Promise<()
   contents.once('destroyed', onChanged)
   contents.once('render-process-gone', onChanged)
   try {
-    const request: LocalModuleTransitionRequest = { id, phase }
+    const request: ScopedTransitionRequest = { id, phase, ...(scope ? { scope } : {}) }
     frame.send(LOCAL_MODULE_TRANSITION_CHANNELS.request, request)
     const blockers = await promise
     if (blockers.length > 0) {
@@ -88,9 +96,12 @@ async function checkWindow(window: BrowserWindow, phase: CheckPhase): Promise<()
 /** The mode owner checks again after native approval, then releases this lease after navigation or cancellation. */
 export async function checkLocalModuleTransition(
   windows: readonly BrowserWindow[],
-  phase: CheckPhase
+  phase: CheckPhase,
+  scope?: LocalModuleTransitionScope
 ): Promise<() => void> {
-  const results = await Promise.allSettled(windows.map((window) => checkWindow(window, phase)))
+  const results = await Promise.allSettled(
+    windows.map((window) => checkWindow(window, phase, scope))
+  )
   const blockers: string[] = []
   const releases: (() => void)[] = []
   for (const result of results) {
