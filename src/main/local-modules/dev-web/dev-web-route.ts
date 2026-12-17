@@ -14,9 +14,15 @@ import { createDevWebSession } from './dev-web-session'
 
 const RECORD_FILE = 'isolated-build.json'
 const LAUNCH_FLAG = '--launch'
+const WEB_FLAG = '--web'
 const DEFAULT_POLL_MS = 1000
 
-const BuildRecordSchema = z.object({ appPath: z.string().min(1) })
+const BuildRecordSchema = z.object({
+  appPath: z.string().min(1),
+  webBundle: z.string().min(1).optional()
+})
+
+type BuildRecord = z.infer<typeof BuildRecordSchema>
 
 export type DevWebRouteDeps = {
   isolatedBuild: IsolatedBuildDeps
@@ -27,10 +33,10 @@ export type DevWebRouteDeps = {
   requiredCapabilities?: (plan: LocalModuleActivationPlan) => readonly string[]
   /** The host endpoint the page may reach besides itself. */
   hostEndpoint?: string
-  /** Directory of the web bundle inside a build's app output, or undefined when it has none. */
+  /** Overrides where the web bundle is found; defaults to the record's webBundle. */
   locateBundle?: (appPath: string) => Promise<string | undefined>
   /** Reads the build's record file; defaults to isolated-build.json in the output directory. */
-  readBuildRecord?: (outDir: string) => Promise<{ appPath: string } | undefined>
+  readBuildRecord?: (outDir: string) => Promise<BuildRecord | undefined>
   startServer?: (deps: DevWebServerDeps) => Promise<DevWebServerHandle>
   /** The one-time entry URL for the developer to open in a temporary browser profile. */
   report: (line: string) => void
@@ -40,7 +46,7 @@ export type DevWebRouteDeps = {
   now?: () => number
 }
 
-async function readRecordFile(outDir: string): Promise<{ appPath: string } | undefined> {
+async function readRecordFile(outDir: string): Promise<BuildRecord | undefined> {
   try {
     return BuildRecordSchema.parse(JSON.parse(await readFile(join(outDir, RECORD_FILE), 'utf8')))
   } catch {
@@ -48,8 +54,7 @@ async function readRecordFile(outDir: string): Promise<{ appPath: string } | und
   }
 }
 
-async function defaultLocateBundle(appPath: string): Promise<string | undefined> {
-  const candidate = join(appPath, 'web')
+async function bundleIfPresent(candidate: string): Promise<string | undefined> {
   try {
     await readFile(join(candidate, 'index.html'))
     return candidate
@@ -75,7 +80,7 @@ export function createDevWebRoute(deps: DevWebRouteDeps): ActivationExecutor {
     spawn: (request) =>
       deps.isolatedBuild.spawn({
         ...request,
-        args: request.args.filter((arg) => arg !== LAUNCH_FLAG)
+        args: [...request.args.filter((arg) => arg !== LAUNCH_FLAG), WEB_FLAG]
       })
   })
   const startServer = deps.startServer ?? createDevWebServer
@@ -106,9 +111,14 @@ export function createDevWebRoute(deps: DevWebRouteDeps): ActivationExecutor {
     const record = await (deps.readBuildRecord ?? readRecordFile)(
       deps.isolatedBuild.outputDir(plan.id)
     )
-    const bundleDir = record
-      ? await (deps.locateBundle ?? defaultLocateBundle)(record.appPath)
-      : undefined
+    let bundleDir: string | undefined
+    if (record) {
+      if (deps.locateBundle) {
+        bundleDir = await deps.locateBundle(record.appPath)
+      } else if (record.webBundle) {
+        bundleDir = await bundleIfPresent(record.webBundle)
+      }
+    }
     if (bundleDir === undefined) {
       return {
         ok: false,
