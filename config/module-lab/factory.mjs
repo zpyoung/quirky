@@ -457,8 +457,6 @@ export function factorySource(id, compiled) {
       allowJs: true,
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
-      // The registry already supplies normalized ESM namespaces with live bindings.
-      esModuleInterop: false,
       alwaysStrict: true,
       removeComments: true
     },
