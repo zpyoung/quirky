@@ -15,6 +15,9 @@ export type IsolatedBuildBaseline = {
   digestManifest?: string
 }
 
+/** HEAD and every modified, staged or untracked path (repo-relative) of a Git baseline. */
+export type IsolatedBuildBaselineState = { head: string | undefined; dirtyPaths: readonly string[] }
+
 export type IsolatedBuildOverlay = { id: string; root: string; digest: string }
 
 export type IsolatedBuildSpawn = {
@@ -44,8 +47,10 @@ export type IsolatedBuildDeps = {
   installedCommit: string | undefined
   /** Grant root of a plan source, or undefined when the grant is gone. */
   sourceRoot: (bindingId: string) => string | undefined
-  /** Fresh directory for this plan's build output. */
-  outputDir: (planId: string) => string
+  /** Creates an empty owner-only directory for this plan's build output; call once, before spawning. */
+  prepareOutputDir: (planId: string) => string
+  /** Where this plan's build output lives. Pure: it never creates or removes anything. */
+  outputPath: (planId: string) => string
   /** Writes the overlay manifest the script reads. */
   writeOverlayManifest: (path: string, overlays: readonly IsolatedBuildOverlay[]) => Promise<void>
   spawn: (request: IsolatedBuildSpawn) => Promise<IsolatedBuildProcessResult>
@@ -57,6 +62,13 @@ export type IsolatedBuildDeps = {
   chooseBaseline?: (plan: LocalModuleActivationPlan) => Promise<IsolatedBuildBaseline | undefined>
   /** HEAD of a Git checkout, or undefined when the folder is not one. Needed for the default baseline. */
   readGitHead?: (checkout: string) => Promise<string | undefined>
+  /**
+   * Reads the baseline's Git state without running anything from it. Undefined when the folder is
+   * not a Git checkout. Required: without it no baseline can be proven clean, so the build is refused.
+   */
+  readBaselineState?: (checkout: string) => Promise<IsolatedBuildBaselineState | undefined>
+  /** Verifies a non-Git baseline against its per-file digest manifest; true only when every file matches. */
+  verifyDigestManifest?: (checkout: string, manifestPath: string) => Promise<boolean>
   /** Aborted when the owner shuts down; kills a running build. */
   signal?: AbortSignal
   timeoutMs?: number
@@ -91,6 +103,58 @@ async function defaultBaseline(
     return undefined
   }
   return (await deps.readGitHead(root)) === deps.installedCommit ? { checkout: root } : undefined
+}
+
+const PROTECTED_ROOT_FILES = new Set([
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  '.npmrc'
+])
+
+/** Paths whose contents decide what code the build script or its install step runs. */
+function isBuildControlPath(path: string): boolean {
+  return (
+    PROTECTED_ROOT_FILES.has(path) ||
+    path.startsWith('config/') ||
+    path.startsWith('scripts/') ||
+    path.split('/').includes('node_modules')
+  )
+}
+
+/**
+ * Proves the baseline is exactly the installed commit before anything from it is executed.
+ * Returns a refusal with a remedy, or undefined when the baseline is safe to run.
+ */
+async function verifyBaselineIntegrity(
+  baseline: IsolatedBuildBaseline,
+  overlays: readonly IsolatedBuildOverlay[],
+  deps: IsolatedBuildDeps
+): Promise<string | undefined> {
+  const protectedOverlay = overlays.find((overlay) => isBuildControlPath(overlay.id))
+  if (protectedOverlay) {
+    return `${protectedOverlay.id} controls how the build runs, so it cannot be overlaid on the isolated route. Land that change in the baseline commit instead.`
+  }
+  const state = await deps.readBaselineState?.(baseline.checkout)
+  if (state === undefined) {
+    const verified =
+      baseline.digestManifest !== undefined &&
+      deps.verifyDigestManifest !== undefined &&
+      (await deps.verifyDigestManifest(baseline.checkout, baseline.digestManifest))
+    return verified
+      ? undefined
+      : 'The baseline is not a readable Git checkout and no matching digest manifest verified it. Use a clean Git checkout of the installed release commit.'
+  }
+  if (deps.installedCommit && state.head !== deps.installedCommit) {
+    return 'The baseline is not at the installed release commit. Check out that commit in a separate worktree.'
+  }
+  const approved = new Set(overlays.map((overlay) => overlay.id))
+  const unexpected = state.dirtyPaths.find(
+    (path) => !approved.has(path) || isBuildControlPath(path)
+  )
+  return unexpected === undefined
+    ? undefined
+    : `The baseline has uncommitted changes (${unexpected}). Commit or discard them, or use a clean worktree of the installed release commit, then run the build again.`
 }
 
 function failureReason(lines: readonly string[], result: IsolatedBuildProcessResult): string {
@@ -136,7 +200,11 @@ export function createIsolatedBuildExecutor(deps: IsolatedBuildDeps): Activation
         reason: `The baseline checkout has no ${BASELINE_SCRIPT}, so it predates isolated builds. Choose a baseline from a release that includes it.`
       }
     }
-    const outDir = deps.outputDir(plan.id)
+    const unsafe = await verifyBaselineIntegrity(baseline, overlays, deps)
+    if (unsafe) {
+      return { ok: false, reason: unsafe }
+    }
+    const outDir = deps.prepareOutputDir(plan.id)
     const manifestPath = join(outDir, 'overlay.json')
     await deps.writeOverlayManifest(manifestPath, overlays)
 

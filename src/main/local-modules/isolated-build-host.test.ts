@@ -107,10 +107,10 @@ describe('createDesktopIsolatedBuildDeps', () => {
     const root = tempDir()
     const deps = build(root)
     const planId = 'c'.repeat(64)
-    const first = deps.outputDir(planId)
+    const first = deps.prepareOutputDir(planId)
     writeFileSync(join(first, 'stale.txt'), 'old')
 
-    const second = deps.outputDir(planId)
+    const second = deps.prepareOutputDir(planId)
 
     expect(second).toBe(first)
     expect(second.startsWith(root)).toBe(true)
@@ -118,9 +118,19 @@ describe('createDesktopIsolatedBuildDeps', () => {
     expect(statSync(second).mode & 0o777).toBe(0o700)
   })
 
+  it('reports a plan build path without creating or emptying it', () => {
+    const deps = build()
+    const planId = 'e'.repeat(64)
+    const prepared = deps.prepareOutputDir(planId)
+    writeFileSync(join(prepared, 'isolated-build.json'), '{}')
+
+    expect(deps.outputPath(planId)).toBe(prepared)
+    expect(readdirSync(prepared)).toEqual(['isolated-build.json'])
+  })
+
   it('writes the overlay manifest as JSON without leaving a temporary file', async () => {
     const deps = build()
-    const dir = deps.outputDir('d'.repeat(64))
+    const dir = deps.prepareOutputDir('d'.repeat(64))
     const manifest = join(dir, 'overlay.json')
     const overlays = [{ id: 'src/a.ts', root: '/checkout', digest: 'e'.repeat(64) }]
 

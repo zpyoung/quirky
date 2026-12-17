@@ -6,10 +6,10 @@ const projectRoot = __dirname
 const sharedRoot = path.resolve(projectRoot, '..', 'src', 'shared')
 
 const {
-  MANIFEST_ENV,
   assertNoRejectedOverrides,
   createOverrideResolveRequest,
-  loadSelectionManifest
+  loadSelectionManifest,
+  requireLocalDevForManifest
 } = require('./local-modules/selection-manifest.cjs')
 
 const config = getDefaultConfig(projectRoot)
@@ -44,8 +44,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform)
 }
 
-if (process.env[MANIFEST_ENV]) {
-  const manifest = loadSelectionManifest(process.env[MANIFEST_ENV])
+const manifestPath = requireLocalDevForManifest()
+if (manifestPath) {
+  const manifest = loadSelectionManifest(manifestPath)
   assertNoRejectedOverrides(manifest)
   const repoRoot = path.resolve(projectRoot, '..')
   const roots = new Set([...manifest.overrides.values()].map((override) => override.root))

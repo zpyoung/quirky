@@ -52,7 +52,9 @@ function setup(spawnResult: { exitCode: number | null; timedOut: boolean }, line
     nodePath: '/app/node',
     installedCommit: COMMIT,
     sourceRoot: (bindingId) => (bindingId === 'binding-1' ? '/checkout' : undefined),
-    outputDir: (planId) => `/out/${planId.slice(0, 4)}`,
+    prepareOutputDir: (planId) => `/out/${planId.slice(0, 4)}`,
+    outputPath: (planId) => `/out/${planId.slice(0, 4)}`,
+    readBaselineState: async () => ({ head: COMMIT, dirtyPaths: [] }),
     writeOverlayManifest: async (_path, overlays) => {
       written.push(overlays)
     },
@@ -220,5 +222,96 @@ describe('createIsolatedBuildExecutor', () => {
     await createIsolatedBuildExecutor(deps)(execution().value)
 
     expect(requests[0].signal).toBe(controller.signal)
+  })
+})
+
+describe('baseline integrity before spawning', () => {
+  it('spawns from a clean baseline at the installed commit', async () => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+
+    await createIsolatedBuildExecutor(deps)(execution().value)
+
+    expect(requests).toHaveLength(1)
+  })
+
+  it('allows dirty files that are exactly the approved overlay ids', async () => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+    deps.readBaselineState = async () => ({ head: COMMIT, dirtyPaths: ['src/main/a.ts'] })
+
+    await expect(createIsolatedBuildExecutor(deps)(execution().value)).resolves.toEqual({
+      ok: true
+    })
+    expect(requests).toHaveLength(1)
+  })
+
+  it('refuses dirty files outside the selection without preparing or spawning', async () => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+    const prepare = vi.fn(() => '/out/x')
+    deps.prepareOutputDir = prepare
+    deps.readBaselineState = async () => ({ head: COMMIT, dirtyPaths: ['src/main/other.ts'] })
+
+    const outcome = await createIsolatedBuildExecutor(deps)(execution().value)
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('src/main/other.ts')
+    })
+    expect(requests).toEqual([])
+    expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'config/scripts/local-modules-isolated-build.mjs',
+    'package.json',
+    'pnpm-lock.yaml',
+    'scripts/build.mjs',
+    'node_modules/pkg/index.js'
+  ])('refuses a dirty %s even when it is an approved overlay id', async (path) => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+    deps.readBaselineState = async () => ({ head: COMMIT, dirtyPaths: [path] })
+    const plan: LocalModuleActivationPlan = {
+      ...PLAN,
+      sources: [{ ...PLAN.sources[0], digests: [{ id: path, digest: DIGEST }] }]
+    }
+
+    const outcome = await createIsolatedBuildExecutor(deps)(execution({ plan }).value)
+
+    expect(outcome).toMatchObject({ ok: false })
+    expect(requests).toEqual([])
+  })
+
+  it('refuses a baseline whose HEAD is not the installed commit', async () => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+    deps.readBaselineState = async () => ({ head: 'b'.repeat(40), dirtyPaths: [] })
+
+    const outcome = await createIsolatedBuildExecutor(deps)(execution().value)
+
+    expect(outcome).toMatchObject({ ok: false, reason: expect.stringContaining('installed') })
+    expect(requests).toEqual([])
+  })
+
+  it('refuses a non-Git baseline unless its digest manifest verifies', async () => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+    deps.readBaselineState = async () => undefined
+    deps.chooseBaseline = async () => ({ checkout: '/plain', digestManifest: '/digests.json' })
+    deps.verifyDigestManifest = async () => false
+
+    const refused = await createIsolatedBuildExecutor(deps)(execution().value)
+    deps.verifyDigestManifest = async () => true
+    const accepted = await createIsolatedBuildExecutor(deps)(execution().value)
+
+    expect(refused).toMatchObject({ ok: false })
+    expect(accepted).toEqual({ ok: true })
+    expect(requests).toHaveLength(1)
+  })
+
+  it('refuses when no way to read the baseline state is wired', async () => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+    deps.readBaselineState = undefined
+
+    await expect(createIsolatedBuildExecutor(deps)(execution().value)).resolves.toMatchObject({
+      ok: false
+    })
+    expect(requests).toEqual([])
   })
 })
