@@ -5,6 +5,7 @@ import {
   getQuirkyProfileIndexPath,
   readProfileIndex
 } from '../main/quirky-profiles/profile-index-store'
+import type { LocalCliBuildManifest, LocalCliHandshake } from '../shared/local-modules/cli-build'
 import {
   LOCAL_MODULE_CLI_COMMAND_MS,
   LOCAL_MODULE_CLI_CONNECT_MS,
@@ -20,6 +21,7 @@ import {
 } from '../shared/local-modules/cli-transport'
 import type { LocalModuleCommand, LocalModuleResult } from '../shared/local-modules/control'
 import { encodeNdjson } from '../shared/main-process-ndjson-framer'
+import { checkLocalCliHandshake, resolveLocalCliTarget } from './local-build/handshake-guard'
 import { getDefaultUserDataPath } from './runtime/metadata'
 
 function activeProfileKey(): string {
@@ -92,14 +94,18 @@ async function resolveEndpoint(instance?: string): Promise<LocalModuleCliEndpoin
   return running[0]
 }
 
-/** Local dev commands never use RuntimeClient, even when a paired runtime is configured. */
-export async function callLocalModules(
+async function exchange(
+  endpoint: LocalModuleCliEndpoint,
   command: LocalModuleCommand,
-  instance?: string
+  handshake?: LocalCliHandshake
 ): Promise<LocalModuleResult> {
-  const endpoint = await resolveEndpoint(instance)
   const frame = encodeNdjson(
-    { version: LOCAL_MODULE_CLI_PROTOCOL, token: endpoint.token, command },
+    {
+      version: LOCAL_MODULE_CLI_PROTOCOL,
+      token: endpoint.token,
+      command,
+      ...(handshake ? { handshake } : {})
+    },
     LOCAL_MODULE_CLI_REQUEST_BYTES
   )
   const socket = await connect(endpoint)
@@ -138,4 +144,57 @@ export async function callLocalModules(
     throw new Error(parsed.data.error)
   }
   return parsed.data.result
+}
+
+function requireLocalBuildHost(
+  result: LocalModuleResult,
+  instanceFlag: string | undefined,
+  manifest: LocalCliBuildManifest
+): void {
+  const { instance, protocol, version, isolated } = result.status
+  const decision = checkLocalCliHandshake(
+    { instanceFlag, manifest },
+    { instance, protocol, version, isolated },
+    LOCAL_MODULE_CLI_PROTOCOL
+  )
+  if (!decision.ok) {
+    throw new Error(decision.reason)
+  }
+}
+
+/**
+ * Local dev commands never use RuntimeClient, even when a paired runtime is configured.
+ *
+ * With a local build manifest the call is pinned to the build's target instance and sends a
+ * handshake. A read-only status exchange verifies the host before any other command is sent, so
+ * a refused host never executes it. Without a manifest nothing about the wire format changes.
+ */
+export async function callLocalModules(
+  command: LocalModuleCommand,
+  instance?: string,
+  manifest?: LocalCliBuildManifest
+): Promise<LocalModuleResult> {
+  if (!manifest) {
+    return exchange(await resolveEndpoint(instance), command)
+  }
+  const target = resolveLocalCliTarget({ instanceFlag: instance, manifest })
+  if (!target.ok) {
+    throw new Error(target.reason)
+  }
+  const endpoint = await resolveEndpoint(target.instance)
+  const handshake = {
+    buildId: manifest.buildId,
+    protocol: LOCAL_MODULE_CLI_PROTOCOL,
+    instance: target.instance
+  }
+  if (command.action !== 'status') {
+    requireLocalBuildHost(
+      await exchange(endpoint, { action: 'status' }, handshake),
+      instance,
+      manifest
+    )
+  }
+  const result = await exchange(endpoint, command, handshake)
+  requireLocalBuildHost(result, instance, manifest)
+  return result
 }

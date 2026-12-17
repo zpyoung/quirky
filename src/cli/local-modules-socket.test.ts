@@ -32,7 +32,29 @@ import {
   createDefaultLocalQuirkyProfile,
   QUIRKY_PROFILE_INDEX_SCHEMA_VERSION
 } from '../shared/quirky-profiles'
+import { LocalModuleResultSchema } from '../shared/local-modules/cli-transport'
+import type { LocalCliBuildManifest } from '../shared/local-modules/cli-build'
+import { encodeNdjson } from '../shared/main-process-ndjson-framer'
+import { computeLocalCliBuildId } from './local-build/build-id'
 import { callLocalModules } from './local-modules-client'
+
+// spies on what the client puts on the wire while keeping the real framer
+vi.mock('../shared/main-process-ndjson-framer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/main-process-ndjson-framer')>()
+  return { ...actual, encodeNdjson: vi.fn(actual.encodeNdjson) }
+})
+
+function buildManifest(targetInstance: string, protocols = [LOCAL_MODULE_CLI_PROTOCOL]) {
+  const overlays = [{ id: 'src/a.ts', digest: 'a'.repeat(64) }]
+  const manifest: LocalCliBuildManifest = {
+    buildId: computeLocalCliBuildId(overlays, '1.0.0'),
+    installedVersion: '1.0.0',
+    protocols,
+    overlays,
+    targetInstance
+  }
+  return manifest
+}
 
 function result(instance: string, revision: number): LocalModuleResult {
   return {
@@ -255,6 +277,78 @@ describe('desktop local modules CLI socket', () => {
     ).resolves.toMatchObject({ ok: false })
     await expect(callLocalModules({ action: 'status' }, second.instance)).resolves.toMatchObject({
       status: { instance: second.instance, revision: 0 }
+    })
+  })
+
+  describe('local build handshake', () => {
+    it('parses a status from a host that predates identity fields', () => {
+      expect(LocalModuleResultSchema.safeParse(result('desktop-old', 0)).success).toBe(true)
+    })
+
+    it('sends no handshake without a manifest and reports identity in the response', async () => {
+      vi.stubEnv('QUIRKY_LOCAL_BUILD_PLAN', 'plan')
+      const { instance } = await start('plain')
+      vi.mocked(encodeNdjson).mockClear()
+
+      const reply = await callLocalModules({ action: 'status' }, instance)
+
+      expect(reply.status).toMatchObject({ protocol: LOCAL_MODULE_CLI_PROTOCOL, isolated: true })
+      expect(vi.mocked(encodeNdjson).mock.calls.map(([request]) => request)).toEqual([
+        expect.not.objectContaining({ handshake: expect.anything() })
+      ])
+    })
+
+    it('runs a command once against the isolated instance its manifest names', async () => {
+      vi.stubEnv('QUIRKY_LOCAL_BUILD_PLAN', 'plan')
+      const { instance } = await start('isolated')
+
+      await expect(
+        callLocalModules({ action: 'reset' }, undefined, buildManifest(instance))
+      ).resolves.toMatchObject({ status: { instance, revision: 1 } })
+    })
+
+    it('refuses a production host before dispatching unless --instance names it', async () => {
+      const { instance } = await start('production')
+      const manifest = buildManifest(instance)
+
+      await expect(callLocalModules({ action: 'reset' }, undefined, manifest)).rejects.toThrow(
+        'not an isolated development instance'
+      )
+      await expect(callLocalModules({ action: 'status' }, instance)).resolves.toMatchObject({
+        status: { revision: 0 }
+      })
+      await expect(
+        callLocalModules({ action: 'reset' }, instance, manifest)
+      ).resolves.toMatchObject({ status: { revision: 1 } })
+    })
+
+    it('refuses an --instance that is not the build target', async () => {
+      const { instance } = await start('target')
+
+      await expect(
+        callLocalModules({ action: 'reset' }, `${instance}-other`, buildManifest(instance))
+      ).rejects.toThrow('does not match')
+    })
+
+    it('refuses a host protocol the build does not speak, and a build protocol the host does not speak', async () => {
+      vi.stubEnv('QUIRKY_LOCAL_BUILD_PLAN', 'plan')
+      const { instance, endpoint } = await start('protocol')
+
+      await expect(
+        callLocalModules({ action: 'reset' }, undefined, buildManifest(instance, [2]))
+      ).rejects.toThrow('protocol 1')
+      const request = {
+        version: LOCAL_MODULE_CLI_PROTOCOL,
+        token: endpoint.token,
+        command: { action: 'reset' },
+        handshake: { buildId: 'a'.repeat(64), protocol: 2, instance }
+      }
+      await expect(
+        rawRequest(endpoint.socket, `${JSON.stringify(request)}\n`)
+      ).resolves.toMatchObject({ ok: false, error: expect.stringContaining('protocol 2') })
+      await expect(callLocalModules({ action: 'status' }, instance)).resolves.toMatchObject({
+        status: { revision: 0 }
+      })
     })
   })
 })

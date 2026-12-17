@@ -21,6 +21,7 @@ import {
   LocalModuleWindowEntrySchema
 } from './activation-plan'
 import { LocalModuleRevisionSchema } from './artifacts'
+import type { LocalCliHandshake } from './cli-build'
 import { LocalModuleCommandSchema, type LocalModuleResult } from './control'
 
 export const LOCAL_MODULE_CLI_PROTOCOL = 1
@@ -40,10 +41,19 @@ const LocalModuleCliMetadataSchema = z.strictObject({
 })
 export type LocalModuleCliMetadata = z.infer<typeof LocalModuleCliMetadataSchema>
 
+/** Mirrors LocalCliHandshakeSchema; defined here because cli-build imports this module. */
+export const LocalModuleCliHandshakeSchema = z.strictObject({
+  buildId: z.string().regex(/^[a-f0-9]{64}$/),
+  protocol: z.int().positive(),
+  instance: LocalModuleCliInstanceSchema
+}) satisfies z.ZodType<LocalCliHandshake>
+
 export const LocalModuleCliRequestSchema = z.strictObject({
   version: z.literal(LOCAL_MODULE_CLI_PROTOCOL),
   token,
-  command: LocalModuleCommandSchema
+  command: LocalModuleCommandSchema,
+  // older hosts reject unknown fields, so only local CLI builds send it
+  handshake: LocalModuleCliHandshakeSchema.optional()
 })
 
 const revision = LocalModuleRevisionSchema.optional()
@@ -84,6 +94,10 @@ export const LocalModuleResultSchema = z.object({
     enabled: z.boolean(),
     available: z.boolean(),
     instance: LocalModuleCliInstanceSchema,
+    // host identity for local CLI builds; hosts that predate these fields omit them
+    protocol: z.int().positive().optional(),
+    version: z.string().optional(),
+    isolated: z.boolean().optional(),
     revision: LocalModuleRevisionSchema,
     bindings: z.array(
       z.object({
