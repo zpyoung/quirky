@@ -88,10 +88,12 @@ export function createActivationCommands({
       return { status: status(`No local module binding ${id}.`) }
     }
     const staged = binding.staged
-    const versions = staged
-      ? proposedVersions(binding, staged.version)
-      : new Map(activation.current().versions)
-    const plan = publication.activationPlan(versions)
+    const current = activation.current()
+    // with nothing staged, explain how the running version was activated over the rest
+    const others = new Map([...current.versions].filter(([bindingId]) => bindingId !== id))
+    const plan = staged
+      ? publication.activationPlan(proposedVersions(binding, staged.version))
+      : publication.activationPlan(current.versions, { ...current, versions: others })
     if (staged && plan.id !== staged.plan.id) {
       // a peer publication moved the pins; the refreshed plan is what a new approval must name
       binding.staged = { version: staged.version, plan }
