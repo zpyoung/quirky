@@ -62,7 +62,6 @@ export function startLocalModules(profileDirectory: string): void {
   const connected = new Map<number, ConnectedDocument>()
   const failedDocuments = new Set<number>()
   const unwatchWindows = new Set<() => void>()
-  let protocolInstalled = false
 
   const mode = createModuleMode(profileDirectory, reset)
   const coordinator = createLocalModuleCoordinator({
@@ -256,6 +255,33 @@ export function startLocalModules(profileDirectory: string): void {
     }
   }
 
+  if (isLocalModulesAvailable()) {
+    // Chromium captures registered protocol factories when the document commits, before snapshot IPC.
+    installLocalModuleProtocol(
+      [
+        { session: session.defaultSession, entry: 'index' },
+        {
+          session: session.fromPartition(LOCAL_MODULE_AUXILIARY_PARTITIONS.popout),
+          entry: 'popout'
+        },
+        {
+          session: session.fromPartition(LOCAL_MODULE_AUXILIARY_PARTITIONS.space),
+          entry: 'space'
+        }
+      ],
+      (contents, frame, entry) => {
+        const document = connected.get(contents.id)
+        return (
+          document?.contents === contents &&
+          document.frame === frame &&
+          document.entry === entry &&
+          isLiveMainFrame(contents, frame) &&
+          localFrameEntry(contents, frame) === entry
+        )
+      }
+    )
+  }
+
   ipcMain.handle(
     channels.command,
     ({ sender, senderFrame }: IpcMainInvokeEvent, request: unknown) => {
@@ -280,20 +306,6 @@ export function startLocalModules(profileDirectory: string): void {
     const entry = localFrameEntry(sender, senderFrame)
     if (!entry) {
       throw new Error('Untrusted local modules snapshot')
-    }
-    if (!protocolInstalled) {
-      installLocalModuleProtocol([
-        { session: session.defaultSession, entries: [companion.index] },
-        {
-          session: session.fromPartition(LOCAL_MODULE_AUXILIARY_PARTITIONS.popout),
-          entries: [companion.popout]
-        },
-        {
-          session: session.fromPartition(LOCAL_MODULE_AUXILIARY_PARTITIONS.space),
-          entries: [companion.space]
-        }
-      ])
-      protocolInstalled = true
     }
     if (connected.get(sender.id)?.frame !== senderFrame) {
       disconnect(sender.id)

@@ -1,5 +1,4 @@
 import { isAbsolute, join } from 'node:path'
-import { resolveLocalModuleRoot } from '../../main/local-modules/selection'
 import {
   LocalModuleCommandSchema,
   type LocalModuleCommand,
@@ -7,6 +6,10 @@ import {
   type LocalModuleResult,
   type LocalModuleBindingStatus
 } from '../../shared/local-modules/control'
+import {
+  resolveLocalModuleRoot,
+  UNSAFE_LOCAL_PATH_CHARACTERS
+} from '../../shared/local-modules/source-root'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getPresentStringFlag } from '../flags'
 import { printResult } from '../format'
@@ -35,7 +38,7 @@ async function selectionCommand(
   if (
     !selection.trim() ||
     isAbsolute(selection) ||
-    /[:\\\p{Cc}]/u.test(selection) ||
+    UNSAFE_LOCAL_PATH_CHARACTERS.test(selection) ||
     /(?:^|\/)\.\.(?:\/|$)/u.test(selection)
   ) {
     throw new RuntimeClientError(

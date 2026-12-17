@@ -12,6 +12,7 @@ import { activateModuleStyles, stageStyles } from './style-runtime.js'
 
 const installed = { revision: 0, modules: [], chatOverride: false }
 const artifactOrigin = 'quirky-local-module://artifact/'
+const artifactUrlPattern = /quirky-local-module:\/\/artifact\/[a-z0-9._/-]+/gi
 const deliveryTimeout = 15_000
 const listenerCensus = 'src/renderer/src/store/store-listener-census.ts'
 
@@ -29,12 +30,9 @@ function validateArtifact(url, id) {
 }
 
 function explain(error) {
-  const message = error?.message
+  const message = typeof error === 'string' ? error : error?.message
   if (typeof message === 'string' && message) {
-    return message.slice(0, 8192)
-  }
-  if (typeof error === 'string' && error) {
-    return error.slice(0, 8192)
+    return message.slice(0, 8192).replace(artifactUrlPattern, '[local module artifact]')
   }
   return 'Local module update failed'
 }
@@ -51,9 +49,7 @@ function uniqueBinding(sources) {
 }
 
 function artifactUrls(text) {
-  return typeof text === 'string'
-    ? (text.match(/quirky-local-module:\/\/artifact\/[a-z0-9._/-]+/gi) ?? [])
-    : []
+  return typeof text === 'string' ? (text.match(artifactUrlPattern) ?? []) : []
 }
 
 function firstArtifactFrame(error) {
@@ -121,6 +117,7 @@ export function startLocalModules(refresh) {
     signal.throwIfAborted()
     const script = document.createElement('script')
     script.crossOrigin = 'anonymous'
+    script.referrerPolicy = 'no-referrer'
     script.dataset.labPatch = source.id
     const delivery = { id: source.id }
     scripts.set(script, delivery)
@@ -144,15 +141,18 @@ export function startLocalModules(refresh) {
       function abort() {
         finish(signal.reason)
       }
-      function unavailable() {
+      function unavailable(code) {
         finish(
           Object.assign(
-            moduleFailure(source.id, `Failed to load local module artifact for ${source.id}`),
+            moduleFailure(
+              source.id,
+              `Failed to load local module artifact for ${source.id} (${code})`
+            ),
             { delivery: true }
           )
         )
       }
-      const timeout = setTimeout(unavailable, deliveryTimeout)
+      const timeout = setTimeout(() => unavailable('artifact-timeout'), deliveryTimeout)
       signal.addEventListener('abort', abort, { once: true })
       script.onload = () =>
         finish(
@@ -161,7 +161,7 @@ export function startLocalModules(refresh) {
               ? undefined
               : moduleFailure(source.id, `Artifact did not register ${source.id}`))
         )
-      script.onerror = unavailable
+      script.onerror = () => unavailable('artifact-load-failed')
       script.src = source.url
       document.head.append(script)
     })

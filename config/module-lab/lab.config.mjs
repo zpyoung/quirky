@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import { parseAst } from 'vite'
@@ -154,9 +154,11 @@ window.addEventListener('pagehide', __quirkyInstallCapabilities(globalThis.__qui
 }
 
 export function createLocalModulePlugins(
-  root,
+  sourceRoot,
   { entryPreamble = () => '', backendWorkers = [] } = {}
 ) {
+  // Vite resolves build inputs to real paths, including sources beneath a symlinked root.
+  const root = realpathSync.native(sourceRoot)
   const transformed = new Map()
   const styleEntries = new Map()
   const workerEntries = new Map()

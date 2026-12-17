@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { is } from '@electron-toolkit/utils'
 import { app, dialog, type BrowserWindow, type MessageBoxOptions, type WebContents } from 'electron'
 import { LOCAL_MODULES_STOCK_ENTRY_ARGUMENT } from '../../shared/local-modules/control'
 import { translateMain } from '../i18n/main-i18n'
@@ -44,7 +43,7 @@ const desktopWindows = new Map<WebContents, DesktopWindow>()
 let activeMode: ModuleMode | undefined
 
 function usesDevServer(): boolean {
-  return is.dev && Boolean(process.env.ELECTRON_RENDERER_URL)
+  return !app.isPackaged && Boolean(process.env.ELECTRON_RENDERER_URL)
 }
 
 export function desktopEntryPath(fileName: string): string {

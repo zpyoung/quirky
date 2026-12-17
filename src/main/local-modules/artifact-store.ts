@@ -31,32 +31,38 @@ export type LocalModuleArtifactStore = {
   dispose(): void
 }
 
+export type ArtifactRefusal = 'artifact-unknown' | 'artifact-unleased'
+
 export function localModuleArtifactResponse(
   url: string,
   head: boolean,
-  headers: Headers,
-  eligibleWindow: (id: number) => boolean
-): Response | undefined {
+  origin: 'null' | 'file://',
+  windowId: number
+): Response | ArtifactRefusal {
   const entry = published.get(url)
   if (!entry) {
-    return
+    return 'artifact-unknown'
   }
   const { artifact, windows } = entry
-  for (const [id, lease] of windows) {
-    if (
-      (lease.active?.artifacts.has(artifact) ||
-        lease.pending.some((r) => r.artifacts.has(artifact))) &&
-      eligibleWindow(id)
-    ) {
-      headers.set('Content-Type', artifact.mimeType)
-      headers.set('Content-Length', String(artifact.bytes.byteLength))
-      if (artifact.mimeType === 'image/svg+xml') {
-        headers.set('Content-Security-Policy', "sandbox; default-src 'none'")
-      }
-      return new Response(head ? null : artifact.bytes, { headers })
-    }
+  const lease = windows.get(windowId)
+  if (
+    !lease ||
+    (!lease.active?.artifacts.has(artifact) &&
+      !lease.pending.some((r) => r.artifacts.has(artifact)))
+  ) {
+    return 'artifact-unleased'
   }
-  return undefined
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Origin': origin,
+    'Cache-Control': 'no-store',
+    'Content-Type': artifact.mimeType,
+    'Content-Length': String(artifact.bytes.byteLength),
+    'X-Content-Type-Options': 'nosniff'
+  }
+  if (artifact.mimeType === 'image/svg+xml') {
+    headers['Content-Security-Policy'] = "sandbox; default-src 'none'"
+  }
+  return new Response(head ? null : artifact.bytes, { headers })
 }
 
 export function createArtifactStore(

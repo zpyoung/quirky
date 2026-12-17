@@ -1,17 +1,17 @@
 import { isUtf8 } from 'node:buffer'
 import { constants, type BigIntStats } from 'node:fs'
-import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { dirname, extname, isAbsolute, join, matchesGlob, relative, resolve, sep } from 'node:path'
+import { open, opendir, realpath } from 'node:fs/promises'
+import { dirname, extname, isAbsolute, join, matchesGlob, sep } from 'node:path'
 import { hasBinaryFileExtension } from '../../shared/binary-file-extensions'
 import { IMAGE_FILE_EXTENSIONS } from '../../shared/image-file-extensions'
 import {
-  checkLocalPath,
-  GLOB_MAGIC,
-  globRoots,
-  inside,
-  safeSegment,
-  SOURCE_TREES
-} from './selection-path'
+  resolveLocalModuleRoot,
+  sourceIdentity,
+  statIfPresent,
+  type SourceIdentity,
+  type SourceRoot
+} from '../../shared/local-modules/source-root'
+import { GLOB_MAGIC, globRoots, inside, safeSegment, SOURCE_TREES } from './selection-path'
 
 const MAX_SELECTORS = 64
 const MAX_SCAN_ENTRIES = 50_000
@@ -20,14 +20,9 @@ const MAX_FILE_BYTES = 16 * 1024 * 1024
 const MAX_TOTAL_BYTES = 64 * 1024 * 1024
 const LOCAL_READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 
-type Identity = Readonly<{ dev: string; ino: string }>
-type Root = Readonly<{
-  root: string
-  rootIdentity: Identity
-  installedResourceIds?: ReadonlySet<string>
-}>
+type Root = SourceRoot & Readonly<{ installedResourceIds?: ReadonlySet<string> }>
 type Pattern = Readonly<{ kind: 'file' | 'directory' | 'glob'; value: string }>
-type SourceFile = Readonly<{ id: string; bytes: number; identity: Identity; stamp: string }>
+type SourceFile = Readonly<{ id: string; bytes: number; identity: SourceIdentity; stamp: string }>
 type Scope = Root & Readonly<{ patterns: readonly Pattern[] }>
 
 export type LocalModuleSelection = Scope & Readonly<{ files: readonly SourceFile[] }>
@@ -40,48 +35,8 @@ export type SelectionRequest = {
   installedResourceIds?: ReadonlySet<string>
 }
 
-async function statIfPresent(path: string): Promise<BigIntStats | undefined> {
-  try {
-    return await lstat(path, { bigint: true })
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return undefined
-    }
-    throw error
-  }
-}
-
-function identity(stats: BigIntStats): Identity {
-  return { dev: stats.dev.toString(), ino: stats.ino.toString() }
-}
-
-function sameIdentity(stats: BigIntStats, expected: Identity): boolean {
+function sameIdentity(stats: BigIntStats, expected: SourceIdentity): boolean {
   return stats.dev.toString() === expected.dev && stats.ino.toString() === expected.ino
-}
-
-async function enclosingRoot(cwd: string): Promise<string> {
-  let folderRoot: string | undefined
-  for (let current = cwd; ; current = dirname(current)) {
-    // A linked Git worktree has a regular .git file. Its contents are not needed.
-    const git = await statIfPresent(join(current, '.git'))
-    if (git?.isDirectory() || git?.isFile()) {
-      return current
-    }
-    const src = join(current, 'src')
-    if (!folderRoot && (await statIfPresent(src))?.isDirectory()) {
-      if (
-        (await statIfPresent(join(src, 'shared')))?.isDirectory() ||
-        (await statIfPresent(join(src, 'main')))?.isDirectory() ||
-        ((await statIfPresent(join(src, 'renderer')))?.isDirectory() &&
-          (await statIfPresent(join(src, 'renderer', 'src')))?.isDirectory())
-      ) {
-        folderRoot = current
-      }
-    }
-    if (dirname(current) === current) {
-      return folderRoot ?? cwd
-    }
-  }
 }
 
 export class LocalModuleRootLostError extends Error {
@@ -297,39 +252,6 @@ async function normalizePattern(root: Root, base: string, selector: string): Pro
   }
 }
 
-export async function resolveLocalModuleRoot(
-  workingDirectory: string,
-  explicitRoot?: string
-): Promise<Root & { base: string }> {
-  checkLocalPath(workingDirectory)
-  if (explicitRoot !== undefined) {
-    checkLocalPath(explicitRoot)
-  }
-  if (!isAbsolute(workingDirectory)) {
-    throw new Error('Local modules need an absolute working folder.')
-  }
-  const cwd = await realpath(workingDirectory)
-  checkLocalPath(cwd)
-  const cwdStats = await lstat(cwd, { bigint: true })
-  if (!cwdStats.isDirectory()) {
-    throw new Error(`Local module working folder is not a directory: ${cwd}`)
-  }
-  const root =
-    explicitRoot === undefined
-      ? await enclosingRoot(cwd)
-      : await realpath(resolve(cwd, explicitRoot))
-  checkLocalPath(root)
-  const stats = root === cwd ? cwdStats : await lstat(root, { bigint: true })
-  if (!stats.isDirectory()) {
-    throw new Error(`Local module root is not a directory: ${root}`)
-  }
-  return {
-    root,
-    rootIdentity: identity(stats),
-    base: explicitRoot === undefined ? relative(root, cwd) : ''
-  }
-}
-
 /** Resolve the local root and preview IDs using metadata only. No source file is opened. */
 export async function resolveSelection(request: SelectionRequest): Promise<LocalModuleSelection> {
   if (request.hostId !== undefined && request.hostId !== 'local') {
@@ -370,7 +292,7 @@ export async function rescan(scope: Scope): Promise<LocalModuleSelection> {
     files.set(id, {
       id,
       bytes,
-      identity: identity(stats),
+      identity: sourceIdentity(stats),
       stamp: `${stats.mtimeNs}:${stats.ctimeNs}`
     })
   }

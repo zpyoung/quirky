@@ -1,3 +1,4 @@
+/// <reference lib="es2024.promise" />
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/playwright-test'
@@ -118,6 +119,16 @@ test('previews, approves, rolls back and resets local modules without reloading 
   await expect(page).toHaveURL(/^file:.*\/out\/renderer\/local-index\.html(?:[?#].*)?$/)
   await page.setViewportSize({ width: 1440, height: 1040 })
   const navigations: string[] = []
+  page.on('requestfailed', (request) => {
+    if (request.url().startsWith('quirky-local-module:')) {
+      console.error('Module resource failed', request.resourceType(), request.failure()?.errorText)
+    }
+  })
+  page.on('response', (response) => {
+    if (response.url().startsWith('quirky-local-module:') && !response.ok()) {
+      console.error('Module resource refused', response.request().resourceType(), response.status())
+    }
+  })
   page.on('framenavigated', (frame) => {
     if (frame === page.mainFrame()) {
       navigations.push(frame.url())

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import type { MessageBoxOptions } from 'electron'
+import type { MessageBoxOptions, WebContents, WebFrameMain } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalModuleAck, LocalModuleSnapshot } from '../../shared/local-modules/artifacts'
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../shared/local-modules/control'
 import type { LocalModuleCoordinatorOptions } from './coordinator'
 import { startLocalModules } from './desktop'
+import type { installLocalModuleProtocol } from './module-protocol'
 
 type Entry = NonNullable<LocalModuleWindowStatus['entry']>
 type Request = { sender: Contents; senderFrame: Frame | null }
@@ -24,6 +25,7 @@ const host = vi.hoisted(() => ({
     vi.fn<(event: string, handler: (event: unknown, window: Window) => void) => void>(),
   willQuit: vi.fn<(event: string, handler: () => void) => void>(),
   coordinator: vi.fn<(options: LocalModuleCoordinatorOptions) => void>(),
+  installProtocol: vi.fn<typeof installLocalModuleProtocol>(),
   command: vi.fn<(command: LocalModuleCommand) => Promise<LocalModuleResult>>(),
   snapshot: vi.fn<(id: number) => LocalModuleSnapshot>(),
   acknowledge: vi.fn<(id: number, ack: LocalModuleAck) => void>(),
@@ -54,7 +56,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../ipc/ui', () => ({ getTrustedUIRendererWindow: host.approvalOwner }))
 vi.mock('./cli-socket', () => ({ serveLocalModules: host.serve }))
-vi.mock('./module-protocol', () => ({ installLocalModuleProtocol: vi.fn() }))
+vi.mock('./module-protocol', () => ({ installLocalModuleProtocol: host.installProtocol }))
 vi.mock('./mode', () => ({
   createModuleMode: () => ({
     enabled: () => host.enabled,
@@ -254,7 +256,16 @@ describe('desktop local module control', () => {
     )
   })
 
-  it('replays the latest snapshot after navigation without accepting acknowledgements from retired documents', async () => {
+  it('arms delivery before the first navigation and retires the old document on reload', async () => {
+    // Chromium chooses its protocol factories before the first snapshot IPC can run.
+    const installed = host.installProtocol.mock.calls[0]
+    if (!installed) {
+      throw new Error('Artifact protocol must be armed before the companion can navigate')
+    }
+    const [, authorize] = installed
+    const canLoad = (contents: Contents, frame = contents.mainFrame, entry: Entry = 'index') =>
+      authorize(contents as unknown as WebContents, frame as unknown as WebFrameMain, entry)
+
     const main = open(1, `${renderer}local-index.html`, 'index').webContents
     const popout = open(2, `${renderer}local-popout.html`, 'popout').webContents
     const unregistered = open(3, `${renderer}local-index.html`).webContents
@@ -268,8 +279,13 @@ describe('desktop local module control', () => {
     await expect(
       invoke(channels.snapshot, main, undefined, new Frame(main.getURL()))
     ).rejects.toThrow('Untrusted')
+    expect(canLoad(main)).toBe(false)
     await expect(invoke(channels.snapshot, main)).resolves.toEqual(snapshot(1))
     await expect(invoke(channels.snapshot, popout)).resolves.toEqual(snapshot(1))
+    expect(canLoad(main)).toBe(true)
+    expect(canLoad(popout, popout.mainFrame, 'popout')).toBe(true)
+    expect(canLoad(popout)).toBe(false)
+    expect(canLoad(main, new Frame(main.getURL()))).toBe(false)
 
     // Starting a blocked external navigation does not retire the existing window document.
     main.emit('did-start-navigation', {
@@ -281,16 +297,20 @@ describe('desktop local module control', () => {
     current = snapshot(2)
     ports().publish(current)
     const retired = main.mainFrame
+    expect(canLoad(main, retired)).toBe(true)
     expect(retired.send).toHaveBeenCalledWith(channels.snapshotChanged, current)
     expect(popout.mainFrame.send).toHaveBeenCalledWith(channels.snapshotChanged, current)
 
     main.navigate(`${renderer}local-index.html`)
+    expect(canLoad(main, retired)).toBe(false)
+    expect(canLoad(main)).toBe(false)
     expect(ports().windows()).toEqual([{ id: 2, entry: 'popout' }])
     expect(host.disconnect).toHaveBeenCalledWith(1)
     current = snapshot(3)
     ports().publish(current)
     expect(main.mainFrame.send).not.toHaveBeenCalled()
     await expect(invoke(channels.snapshot, main)).resolves.toEqual(snapshot(3))
+    expect(canLoad(main)).toBe(true)
     ack({ sender: main, senderFrame: retired }, { revision: 3 })
     ack({ sender: main, senderFrame: main.mainFrame }, { revision: -1 })
     expect(host.acknowledge).not.toHaveBeenCalled()

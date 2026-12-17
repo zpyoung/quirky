@@ -12,14 +12,20 @@ import type { ShutdownCheckpointStageArgs } from '../app-shell/shutdown-checkpoi
 import { releaseBrowserPageMount } from '../components/browser-pane/host-guest/browser-page-mount-admission'
 import { registerWindowCloseGuard } from '../components/window-close-request-coordinator'
 import { useAppStore } from '../store'
+import { makeFolderWorkspace } from '../store/slices/worktrees-slice-test-fixtures'
 import { installLocalModuleTransition } from './local-modules-transition'
 import {
   loadSessionCommitDrafts,
   saveSessionCommitDrafts
 } from './source-control-commit-draft-session'
 
-const workspace = folderWorkspaceKey('transition-folder')
-const filePath = '/Users/test/checkout/README.md'
+const folder = makeFolderWorkspace({
+  id: 'transition-folder',
+  folderPath: '/Users/test/checkout',
+  executionHostId: 'local'
+})
+const workspace = folderWorkspaceKey(folder.id)
+const filePath = `${folder.folderPath}/README.md`
 const initialStore = useAppStore.getInitialState()
 let cleanup: (() => void) | undefined
 
@@ -56,6 +62,7 @@ function connectWindow(
     }
   }
   vi.stubGlobal('api', {
+    ...window.api,
     localModules: { transition },
     app: {
       stageBeforeUnloadSync: (args: ShutdownCheckpointStageArgs) => {
@@ -86,7 +93,12 @@ function connectWindow(
 
 beforeEach(() => {
   vi.useFakeTimers()
-  useAppStore.getState().hydratePersistedUI(getDefaultUIState())
+  // Startup hydration can persist UI migrations before the transition listener is installed.
+  vi.stubGlobal('api', {
+    ui: { set: vi.fn<Window['api']['ui']['set']>().mockResolvedValue(undefined) }
+  })
+  useAppStore.setState({ folderWorkspaces: [folder] })
+  useAppStore.getState().hydratePersistedUI(getDefaultUIState(), 'startup')
   useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
 })
 
@@ -161,28 +173,37 @@ describe('local renderer transition', () => {
   })
 
   it('does not proceed when the profile checkpoint cannot reach disk', async () => {
-    const harness = connectWindow('index', async () => {
-      throw new Error('Profile write failed')
-    })
+    const flush = vi
+      .fn<Window['api']['app']['awaitBeforeUnloadCheckpoint']>()
+      .mockRejectedValueOnce(new Error('Profile write failed'))
+      .mockResolvedValue(undefined)
+    const harness = connectWindow('index', flush)
 
     const reply = await harness.request('checkpoint')
 
     expect(reply.blockers.join(' ')).toMatch(/profile write failed/i)
     expect(window.dispatchEvent(new Event('keydown', { cancelable: true }))).toBe(true)
+
+    const retry = await harness.request('checkpoint')
+    expect(retry.blockers).toEqual([])
+    harness.release(retry.id)
   })
 
   it('restores a clean editor and pending UI preferences from the durable checkpoint', async () => {
     const flush = Promise.withResolvers<void>()
     const harness = connectWindow('index', () => flush.promise)
     openEditor()
-    useAppStore.setState({ sidebarOpen: !getDefaultUIState().sidebarOpen })
+    const sidebarOpen = !useAppStore.getState().sidebarOpen
+    useAppStore.setState({ sidebarOpen })
     const pending = harness.request('checkpoint')
     expect(harness.replies).toHaveLength(0)
     expect(window.dispatchEvent(new Event('keydown', { cancelable: true }))).toBe(false)
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
 
     flush.resolve()
     const reply = await pending
     expect(reply.blockers).toEqual([])
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
     harness.release(reply.id)
     expect(window.dispatchEvent(new Event('keydown', { cancelable: true }))).toBe(true)
 
@@ -191,13 +212,12 @@ describe('local renderer transition', () => {
     if (!session) {
       throw new Error('Missing workspace checkpoint')
     }
-    useAppStore.setState(initialStore, true)
+    useAppStore.setState({ ...initialStore, folderWorkspaces: [folder] }, true)
     const restored = useAppStore.getState()
-    const options = { additionalValidWorkspaceKeys: [workspace] }
-    restored.hydratePersistedUI({ ...getDefaultUIState(), ...staged.ui })
-    restored.hydrateWorkspaceSession(session, options)
-    restored.hydrateTabsSession(session, options)
-    restored.hydrateEditorSession(session, options)
+    restored.hydratePersistedUI({ ...getDefaultUIState(), ...staged.ui }, 'startup')
+    restored.hydrateWorkspaceSession(session)
+    restored.hydrateTabsSession(session)
+    restored.hydrateEditorSession(session)
 
     const hydrated = useAppStore.getState()
     expect(hydrated.activeWorkspaceKey).toBe(workspace)
@@ -206,7 +226,10 @@ describe('local renderer transition', () => {
       worktreeId: workspace,
       isDirty: false
     })
-    expect(hydrated.sidebarOpen).toBe(!getDefaultUIState().sidebarOpen)
+    expect(hydrated.unifiedTabsByWorktree[workspace]).toContainEqual(
+      expect.objectContaining({ contentType: 'editor', entityId: hydrated.activeFileId })
+    )
+    expect(hydrated.sidebarOpen).toBe(sidebarOpen)
   })
 
   it('vetoes navigation if live work arrives after the checkpoint acknowledgement', async () => {

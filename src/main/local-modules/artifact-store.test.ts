@@ -1,5 +1,6 @@
+import type { Session, WebContents, WebFrameMain } from 'electron'
 import { createHash } from 'node:crypto'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   markStyleAsset,
   markStyleImport,
@@ -12,19 +13,22 @@ import {
   type LocalModuleSnapshot
 } from '../../shared/local-modules/artifacts'
 import { createArtifactStore, type LocalModuleArtifactStore } from './artifact-store'
-import { handleLocalModuleRequest } from './module-protocol'
-
-vi.mock('electron', () => ({ webContents: {} }))
+import { installLocalModuleProtocol } from './module-protocol'
 
 const COMPONENT = 'src/renderer/src/filter.tsx'
 const ENTRY = 'file:///Quirky/out/renderer/local-index.html'
-const entries = new Set([ENTRY])
 const stores: LocalModuleArtifactStore[] = []
+const delivery = deliveryFixture()
+
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
 
 afterEach(() => {
   for (const store of stores.splice(0)) {
     store.dispose()
   }
+  vi.restoreAllMocks()
 })
 
 function compilation(
@@ -72,12 +76,97 @@ function entryFor(snapshot: LocalModuleSnapshot, id = COMPONENT) {
   return entry
 }
 
-function localRequest(url: string, init?: RequestInit, initiatorOrigin = 'file://'): Request {
-  return Object.assign(new Request(url, init), { initiatorOrigin })
+function deliveryFixture() {
+  type Details = Electron.OnBeforeSendHeadersListenerDetails
+  type Reply = Electron.BeforeSendResponse
+  type Listener = (details: Details, callback: (reply: Reply) => void) => void
+  const handle = vi.fn<(scheme: string, handler: (request: Request) => Response) => void>()
+  const onBeforeSendHeaders =
+    vi.fn<(filter: Electron.WebRequestFilter, listener: Listener) => void>()
+  const session = {
+    protocol: { handle },
+    webRequest: { onBeforeSendHeaders }
+  } as unknown as Session
+  const windows = new Map<number, WebContents>()
+  function window(id: number): WebContents {
+    let contents = windows.get(id)
+    if (!contents) {
+      contents = {
+        id,
+        session,
+        isDestroyed: () => false,
+        mainFrame: { url: ENTRY }
+      } as unknown as WebContents
+      windows.set(id, contents)
+    }
+    return contents
+  }
+
+  installLocalModuleProtocol(
+    [{ session, entry: 'index' }],
+    (contents, frame) =>
+      windows.get(contents.id) === contents && contents.mainFrame === frame && frame.url === ENTRY
+  )
+  const listener = onBeforeSendHeaders.mock.calls[0]?.[1]
+  const serve = handle.mock.calls[0]?.[1]
+  if (!listener || !serve) {
+    throw new Error('Artifact protocol not installed')
+  }
+
+  function authorize(url: string, id = 7, overrides: Partial<Details> = {}): Reply {
+    const contents = window(id)
+    const reply = vi.fn<(response: Reply) => void>()
+    listener(
+      {
+        id: 1,
+        method: 'GET',
+        resourceType: 'script',
+        url,
+        webContentsId: id,
+        webContents: contents,
+        frame: contents.mainFrame,
+        referrer: '',
+        timestamp: 0,
+        requestHeaders: {},
+        ...overrides
+      },
+      reply
+    )
+    const result = reply.mock.calls[0]?.[0]
+    if (!result) {
+      throw new Error('Artifact request was not answered')
+    }
+    return result
+  }
+
+  function request(url: string, id = 7, overrides: Partial<Details> = {}): Request {
+    const { requestHeaders } = authorize(url, id, overrides)
+    if (!requestHeaders) {
+      throw new Error('Native request did not receive a delivery grant')
+    }
+    const headers = new Headers()
+    for (const [name, value] of Object.entries(requestHeaders)) {
+      headers.set(name, typeof value === 'string' ? value : value.join(', '))
+    }
+    if (headers.get('origin') === 'null') {
+      headers.delete('origin')
+    }
+    const request = new Request(url, { method: overrides.method, headers })
+    return overrides.initiatorOrigin === undefined
+      ? request
+      : Object.assign(request, { initiatorOrigin: overrides.initiatorOrigin })
+  }
+
+  return {
+    authorize,
+    request,
+    retire: (id: number) => windows.delete(id),
+    serve
+  }
 }
 
 function fetchArtifact(url: string, id = 7): Response {
-  return handleLocalModuleRequest(localRequest(url), entries, (owner) => owner === id)
+  return delivery.serve(delivery.request(url, id))
 }
 
 describe('local module artifact delivery', () => {
@@ -99,49 +188,104 @@ describe('local module artifact delivery', () => {
     expect(await fetchArtifact(entryFor(valid).url).text()).toBe(next.body)
   })
 
-  it('admits only leased scoped URLs from a local desktop context and only on GET or HEAD', async () => {
+  it('serves GET and HEAD from the connected frame even without an initiator or referrer', async () => {
     const body = 'register("☃")'
     const snapshot = publish(storeFor(), 1, [compilation(COMPONENT, body)])
     const { url } = entryFor(snapshot)
     expect(LocalModuleSnapshotSchema.safeParse(snapshot).success).toBe(true)
-    const requested = handleLocalModuleRequest(
-      localRequest(url, { headers: { Origin: 'null', 'Sec-Fetch-Dest': 'script' } }, 'null'),
-      entries,
-      (id) => id === 7
-    )
+
+    // Electron may omit the initiator and strips the opaque Origin header in protocol.handle.
+    const request = delivery.request(url, 7, {
+      requestHeaders: { Origin: 'null', 'Sec-Fetch-Dest': 'script' }
+    })
+    const requested = delivery.serve(request)
     expect(requested.status).toBe(200)
     expect(requested.headers.get('Content-Type')).toContain('text/javascript')
     expect(requested.headers.get('Access-Control-Allow-Origin')).toBe('null')
     expect(requested.headers.get('Cache-Control')).toBe('no-store')
     expect(requested.headers.get('X-Content-Type-Options')).toBe('nosniff')
     expect(await requested.text()).toBe(body)
+    expect(delivery.serve(request).status).toBe(404)
 
-    const head = handleLocalModuleRequest(
-      localRequest(url, { method: 'HEAD' }),
-      entries,
-      (id) => id === 7
+    const head = delivery.serve(
+      delivery.request(url, 7, {
+        method: 'HEAD',
+        initiatorOrigin: 'file://',
+        requestHeaders: { Origin: 'file://' }
+      })
     )
     expect(head.status).toBe(200)
+    expect(head.headers.get('Access-Control-Allow-Origin')).toBe('file://')
     expect(head.headers.get('Content-Length')).toBe(String(Buffer.byteLength(body)))
     expect(await head.text()).toBe('')
+  })
 
-    const admittedWindow = (id: number): boolean => id === 7
-    for (const request of [
-      new Request(url),
-      localRequest(url, { headers: { Origin: 'null', Referer: ENTRY } }, 'https://paired.example'),
-      localRequest(url, { headers: { Referer: 'file:///tmp/foreign.html' } }),
-      localRequest(url, { headers: { 'Sec-Fetch-Dest': 'document' } }),
-      localRequest(`${url}?download=1`),
-      localRequest(`${url}/extra.js`),
-      localRequest(`${LOCAL_MODULE_ORIGIN}/${'0'.repeat(64)}/${url.split('/').at(-1)}`)
-    ]) {
-      expect(handleLocalModuleRequest(request, entries, admittedWindow).status).toBe(404)
-    }
+  it('refuses untrusted frames, remote origins, invalid destinations, methods and URLs', () => {
+    const { url } = entryFor(publish(storeFor(), 1, [compilation(COMPONENT, 'register(7)')]))
+    const forgedHeaders = { Origin: 'null', Referer: ENTRY }
+    const childFrame = { url: ENTRY } as unknown as WebFrameMain
     expect(
-      handleLocalModuleRequest(localRequest(url, { method: 'POST' }), entries, admittedWindow)
+      delivery.serve(
+        Object.assign(new Request(url, { headers: forgedHeaders }), { initiatorOrigin: 'file://' })
+      ).status
+    ).toBe(404)
+    for (const overrides of [
+      { frame: childFrame },
+      { frame: null },
+      { initiatorOrigin: 'https://paired.example' }
+    ]) {
+      expect(
+        delivery.authorize(url, 7, { requestHeaders: forgedHeaders, ...overrides }).cancel
+      ).toBe(true)
+    }
+    expect(delivery.authorize(url, 7, { method: 'POST' }).cancel).toBe(true)
+    expect(delivery.serve(new Request(url, { method: 'POST' })).status).toBe(405)
+    const remote = delivery.request(url)
+    expect(
+      delivery.serve(Object.assign(remote, { initiatorOrigin: 'https://paired.example' })).status
+    ).toBe(404)
+    expect(
+      delivery.serve(
+        delivery.request(url, 7, { requestHeaders: { Origin: 'https://paired.example' } })
+      ).status
+    ).toBe(404)
+    expect(
+      delivery.serve(delivery.request(url, 7, { requestHeaders: { 'Sec-Fetch-Dest': 'document' } }))
         .status
-    ).toBe(405)
+    ).toBe(404)
+    for (const invalid of [
+      `${url}?download=1`,
+      `${url}/extra.js`,
+      `${LOCAL_MODULE_ORIGIN}/${'0'.repeat(64)}/${url.split('/').at(-1)}`
+    ]) {
+      expect(fetchArtifact(invalid).status).toBe(404)
+    }
+  })
+
+  it('binds grants to the request and checks the window lease again before serving', () => {
+    const store = storeFor()
+    const { url } = entryFor(publish(store, 1, [compilation(COMPONENT, 'register(7)')]))
+    const request = delivery.request(url)
+    expect(delivery.serve(new Request(`${url}?extra=1`, { headers: request.headers })).status).toBe(
+      404
+    )
+    expect(delivery.serve(request).status).toBe(404)
     expect(fetchArtifact(url, 9).status).toBe(404)
+
+    const retired = delivery.request(url)
+    delivery.retire(7)
+    expect(delivery.serve(retired).status).toBe(404)
+
+    const late = delivery.request(url)
+    store.disconnect(7)
+    expect(delivery.serve(late).status).toBe(404)
+    expect(vi.mocked(console.warn).mock.calls).toEqual([
+      ['[local modules] Artifact request refused (grant-mismatch)'],
+      ['[local modules] Artifact request refused (grant-missing)'],
+      ['[local modules] Artifact request refused (artifact-unleased)'],
+      ['[local modules] Artifact request refused (frame)'],
+      ['[local modules] Artifact request refused (artifact-unleased)']
+    ])
   })
 
   it('never puts backend worker code or an unsupported asset into the renderer snapshot', () => {
@@ -234,7 +378,7 @@ describe('local module artifact delivery', () => {
       throw new Error('Installed @import did not expand inside the media condition')
     }
     expect(await fetchArtifact(installedUrl).text()).toBe(base.toString())
-    const image = fetchArtifact(imageUrl)
+    const image = fetchArtifact(`${imageUrl}#mask`)
     expect(image.headers.get('Content-Type')).toBe('image/svg+xml')
     expect(image.headers.get('Content-Security-Policy')).toContain('sandbox')
     expect(Buffer.from(await image.arrayBuffer())).toEqual(icon)
