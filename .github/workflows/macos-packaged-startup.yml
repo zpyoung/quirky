@@ -15,21 +15,43 @@ on:
       - 'tests/e2e/helpers/pipelines-pilot.ts'
       - 'tests/e2e/packaged-workstreams.spec.ts'
       - 'tests/e2e/helpers/workstreams-pilot.ts'
+      - 'tests/e2e/packaged-module-overrides.spec.ts'
+      - 'config/module-lab/**'
+      - 'config/build-plugins/renderer-react-compiler.ts'
+      - 'config/electron-builder.config.cjs'
+      - 'electron.vite.config.ts'
   workflow_dispatch:
+    inputs:
+      module_experiment:
+        description: Compare stock and candidate packages and prove nested module overrides
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: macos-packaged-startup-${{ github.event.pull_request.number || github.ref }}
+  group: macos-packaged-startup-${{ github.event.pull_request.number || github.ref }}${{ inputs.module_experiment && '-module-lab' || '' }}
   cancel-in-progress: true
 
 jobs:
   packaged-startup:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.module_experiment && 90 || 45 }}
     steps:
+      - name: Set up module experiment evidence
+        id: module-evidence
+        if: inputs.module_experiment
+        run: |
+          report="$RUNNER_TEMP/quirky-module-lab-report"
+          mkdir -p "$report"
+          {
+            printf 'QUIRKY_LAB_REPORT_DIR=%s\n' "$report"
+            printf 'QUIRKY_LAB_STOCK_EXECUTABLE=%s/quirky-packaged-startup/mac-arm64/Quirky.app/Contents/MacOS/Quirky\n' "$RUNNER_TEMP"
+            printf 'QUIRKY_E2E_PACKAGED_EXECUTABLE=%s/quirky-packaged-module-lab/mac-arm64/Quirky.app/Contents/MacOS/Quirky\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+          printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -39,17 +61,126 @@ jobs:
           cache-electron-package: 'true'
       - uses: ./.github/actions/install-mobile-dependencies
       - name: Build a private ad-hoc package
+        id: stock-package
+        shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           # Keep owner names without disabling the normal package minifier.
           QUIRKY_MAIN_KEEP_NAMES: '1'
         run: |
-          pnpm run build:release
-          node config/scripts/pinned-node-downloads.mjs darwin-arm64
-          pnpm exec electron-builder --config config/electron-builder.config.cjs \
-            --mac dir --arm64 --publish never -c.mac.identity=- \
-            -c.directories.output="$RUNNER_TEMP/quirky-packaged-startup"
+          build_stock() {
+            pnpm run build:release &&
+            node config/scripts/pinned-node-downloads.mjs darwin-arm64 &&
+            pnpm exec electron-builder --config config/electron-builder.config.cjs \
+              --mac dir --arm64 --publish never -c.mac.identity=- \
+              -c.directories.output="$RUNNER_TEMP/quirky-packaged-startup"
+          }
+          if [ -n "${QUIRKY_LAB_REPORT_DIR:-}" ]; then
+            { time build_stock; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
+          else
+            build_stock
+          fi
+      - name: Build the experiment renderer
+        id: module-renderer
+        if: inputs.module_experiment
+        timeout-minutes: 20
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          QUIRKY_MAIN_KEEP_NAMES: '1'
+        run: |
+          test -x "$QUIRKY_LAB_STOCK_EXECUTABLE"
+          { time node config/module-lab/build.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/renderer-build.log"
+      - name: Package the experiment candidate
+        id: module-candidate
+        if: inputs.module_experiment
+        timeout-minutes: 20
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          QUIRKY_MAIN_KEEP_NAMES: '1'
+        run: |
+          {
+            time pnpm exec electron-builder --config config/electron-builder.config.cjs \
+              --mac dir --arm64 --publish never -c.mac.identity=- \
+              -c.directories.output="$RUNNER_TEMP/quirky-packaged-module-lab"
+          } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/candidate-package.log"
+          test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
+      - name: Measure packaged launch and idle cost
+        id: module-measure
+        if: inputs.module_experiment
+        timeout-minutes: 20
+        shell: bash
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          { time node config/module-lab/measure.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/launch-cost.log"
+      - name: Prove nested overrides in the packaged app
+        id: module-proof
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        timeout-minutes: 25
+        shell: bash
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+          DEBUG: 'pw:browser'
+        run: |
+          # Global setup rebuilds if SKIP_BUILD is set but either entry point is missing.
+          test -f out/main/index.js
+          test -f out/cli/index.js
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/playwright.json"
+          {
+            time pnpm exec playwright test tests/e2e/packaged-module-overrides.spec.ts \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
+              --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/playwright-results"
+          } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-proof.log"
+      - name: Compare installed and compressed package sizes
+        id: module-sizes
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
+      - name: Summarize module experiment
+        if: always() && inputs.module_experiment
+        shell: bash
+        env:
+          STARTED: ${{ steps.module-evidence.outputs.started }}
+          STOCK_PACKAGE: ${{ steps.stock-package.outcome }}
+          LAB_RENDERER: ${{ steps.module-renderer.outcome }}
+          CANDIDATE_PACKAGE: ${{ steps.module-candidate.outcome }}
+          LAUNCH_COST: ${{ steps.module-measure.outcome }}
+          MODULE_PROOF: ${{ steps.module-proof.outcome }}
+          PACKAGE_SIZES: ${{ steps.module-sizes.outcome }}
+        run: |
+          report="$RUNNER_TEMP/quirky-module-lab-report"
+          mkdir -p "$report"
+          {
+            printf '## Packaged module experiment\n\nSource: `%s`\n\n' "$GITHUB_SHA"
+            if [ -n "$STARTED" ]; then
+              printf 'Job elapsed before artifact upload: %s s.\n\n' "$(( $(date +%s) - STARTED ))"
+            fi
+            printf '| Stage | Outcome |\n| --- | --- |\n'
+            printf '| Stock package | %s |\n' "$STOCK_PACKAGE"
+            printf '| Lab renderer build | %s |\n' "$LAB_RENDERER"
+            printf '| Candidate package | %s |\n' "$CANDIDATE_PACKAGE"
+            printf '| Launch measurements | %s |\n' "$LAUNCH_COST"
+            printf '| Nested override proof | %s |\n' "$MODULE_PROOF"
+            printf '| Package size comparison | %s |\n\n' "$PACKAGE_SIZES"
+            if [ -f "$report/package-sizes.md" ]; then
+              cat "$report/package-sizes.md"
+            fi
+          } | tee "$report/job-summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.module_experiment
+        with:
+          name: packaged-module-experiment
+          path: ${{ runner.temp }}/quirky-module-lab-report/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Check native sampling and window listener lifetime
+        if: ${{ !inputs.module_experiment }}
         env:
           QUIRKY_TRACKER_REPORT: ${{ runner.temp }}/tracker-release.json
           QUIRKY_PIPELINES_REPORT: ${{ runner.temp }}/pipelines-release.json
@@ -62,7 +193,7 @@ jobs:
           test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
           pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-pilots.spec.ts tests/e2e/packaged-issues.spec.ts tests/e2e/packaged-pipelines.spec.ts tests/e2e/packaged-workstreams.spec.ts tests/e2e/packaged-plugin-swap.spec.ts --workers=1
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && !inputs.module_experiment
         with:
           name: tracker-release
           path: |
@@ -71,7 +202,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && !inputs.module_experiment
         with:
           name: pipelines-release
           path: |
@@ -80,7 +211,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && !inputs.module_experiment
         with:
           name: workstreams-release
           path: |
@@ -89,13 +220,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && !inputs.module_experiment
         with:
           name: plugin-swaps
           path: ${{ runner.temp }}/plugin-swaps.json
           if-no-files-found: ignore
           retention-days: 14
       - name: Package the standalone SDK and pilot source
+        if: ${{ !inputs.module_experiment }}
         run: |
           mkdir -p "$RUNNER_TEMP/plugin-kit"
           npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
@@ -107,6 +239,7 @@ jobs:
             tar -czf "$RUNNER_TEMP/plugin-kit/$pilot.tar.gz" -C "$RUNNER_TEMP" "$pilot"
           done
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.module_experiment }}
         with:
           name: plugin-kit
           path: ${{ runner.temp }}/plugin-kit
