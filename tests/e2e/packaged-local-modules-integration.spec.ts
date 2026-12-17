@@ -613,6 +613,7 @@ test('protects unsaved work on mode change, then resets natively and recovers a 
       expect(await quirkyPage.evaluate(() => performance.timeOrigin)).toBe(document)
       const terminalTab = quirkyPage.getByTestId('sortable-tab')
       await expect(terminalTab).toHaveCount(1, { timeout: TIMEOUT })
+      await terminalTab.hover({ timeout: TIMEOUT })
       await terminalTab.getByRole('button', { name: /^Close tab .+$/ }).click({ timeout: TIMEOUT })
       const confirmation = quirkyPage.getByRole('dialog', {
         name: 'Stop running command?',

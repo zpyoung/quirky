@@ -684,6 +684,22 @@ if (reportDirectory !== undefined) {
       expect(protectedRoot.status.error).toMatch(/reload/i)
       expect(JSON.stringify(protectedRoot)).toContain(STORE_DEPENDENCY)
       expect(JSON.stringify(protectedRoot)).toContain(PROTECTED_STORE)
+      const protectedBindingId = protectedRoot.bindingId
+      if (!protectedBindingId) {
+        throw new Error('Rejected STORE_DEPENDENCY attach returned no bindingId')
+      }
+      const protectedBinding = protectedRoot.status.bindings.find(
+        ({ id }) => id === protectedBindingId
+      )
+      expect(protectedBinding).toMatchObject({ state: 'error' })
+      expect(protectedBinding?.activeRevision).toBeUndefined()
+      await accept(
+        'detach rejected STORE_DEPENDENCY binding',
+        driver.command({ action: 'detach', id: protectedBindingId })
+      )
+      expect((await driver.status()).bindings.some(({ id }) => id === protectedBindingId)).toBe(
+        false
+      )
 
       const childWithImport = (name: string, from: string): string =>
         `import { ${name} } from '${from}'\n${replaceLocalModuleSource(

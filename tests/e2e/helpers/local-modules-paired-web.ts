@@ -88,8 +88,21 @@ export async function expectPairedWebIsStock(
 }
 
 export async function openPairedFolder(page: Page, workspace: string, folder: string) {
-  // A loaded page or a saved pairing credential does not mean the host answered an RPC.
-  await page.waitForFunction(() => Boolean(window.api?.repos), undefined, { timeout: TIMEOUT })
+  // Startup owns the pairing exchange and device-key migration after the link is consumed;
+  // an early RPC can succeed on that recovering transport while hydration is already refused.
+  const toggle = page.getByRole('button', { name: 'Toggle sidebar', exact: true })
+  await expect(toggle).toBeVisible({ timeout: TIMEOUT })
+  if (!(await page.locator('[data-sidebar-resize-handle]').isVisible())) {
+    await toggle.click({ timeout: TIMEOUT })
+  }
+  const row = page
+    .getByRole('listbox', { name: 'Worktrees', exact: true })
+    .getByRole('option')
+    .and(page.locator(`[data-worktree-id=${JSON.stringify(workspace)}]`))
+  await expect(row, 'the paired browser must hydrate the folder workspace').toBeVisible({
+    timeout: TIMEOUT
+  })
+  await activateWorkspace(page, workspace)
   const repo = await page.evaluate(
     async (path) => (await window.api.repos.list()).find((entry) => entry.path === path),
     folder
@@ -98,12 +111,6 @@ export async function openPairedFolder(page: Page, workspace: string, folder: st
     kind: 'folder',
     displayName: PROJECT
   })
-  const toggle = page.getByRole('button', { name: 'Toggle sidebar', exact: true })
-  await expect(toggle).toBeVisible({ timeout: TIMEOUT })
-  if (!(await page.locator('[data-sidebar-resize-handle]').isVisible())) {
-    await toggle.click({ timeout: TIMEOUT })
-  }
-  await activateWorkspace(page, workspace)
   await openExplorer(page, 'web')
   await expect(noteRow(page)).toBeVisible({ timeout: TIMEOUT })
 }
@@ -118,16 +125,33 @@ export async function attachPairedWebFailure(page: Page, info: TestInfo) {
         headings: Array.from(document.querySelectorAll('h1, h2, [role="alert"]'), (node) =>
           node.textContent?.trim()
         ),
+        toasts: Array.from(document.querySelectorAll('[data-sonner-toast]'), (node) =>
+          node.textContent?.replace(/\s+/g, ' ').trim()
+        ),
+        sidebarPresent: Boolean(document.querySelector('[data-worktree-sidebar]')),
         entries: Array.from(
           document.querySelectorAll('script[src]'),
           (node) => new URL(node.getAttribute('src') ?? '', document.baseURI).pathname
         ),
         worktreeLists: document.querySelectorAll('[role="listbox"][aria-label="Worktrees"]').length
       }))
+      const probe = await page.evaluate(async () => {
+        try {
+          const timeout = Promise.withResolvers()
+          setTimeout(() => timeout.reject(new Error('probe timeout')), 5_000)
+          const repos = await Promise.race([window.api.repos.list(), timeout.promise])
+          return { reposList: 'ok', count: Array.isArray(repos) ? repos.length : -1 }
+        } catch (error) {
+          return {
+            reposList: 'failed',
+            message: error instanceof Error ? error.message : String(error)
+          }
+        }
+      })
       const errors = (await page.pageErrors()).map((error) => error.message)
       await info.attach('paired-web-diagnostics', {
         contentType: 'application/json',
-        body: JSON.stringify({ path: new URL(page.url()).pathname, errors, ui }, null, 2)
+        body: JSON.stringify({ path: new URL(page.url()).pathname, errors, ui, probe }, null, 2)
       })
     })(),
     page

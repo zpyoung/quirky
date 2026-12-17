@@ -17,6 +17,8 @@ on:
       - 'tests/e2e/helpers/workstreams-pilot.ts'
       - 'tests/e2e/packaged-module-overrides.spec.ts'
       - 'tests/e2e/packaged-local-modules-integration.spec.ts'
+      - 'tests/e2e/packaged-local-modules-mobile.spec.ts'
+      - 'tests/e2e/packaged-local-modules-recovery.spec.ts'
       - 'tests/e2e/helpers/local-modules-*.ts'
       - 'tests/e2e/helpers/packaged-old-quirky.ts'
       - 'tests/e2e/helpers/quirky-app.ts'
@@ -191,6 +193,7 @@ jobs:
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/integration-playwright.json"
           {
             time pnpm exec playwright test tests/e2e/packaged-local-modules-integration.spec.ts \
+              tests/e2e/packaged-local-modules-mobile.spec.ts tests/e2e/packaged-local-modules-recovery.spec.ts \
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/integration-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-integration.log"
