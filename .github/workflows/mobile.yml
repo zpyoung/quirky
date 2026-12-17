@@ -254,6 +254,42 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+  local-module-overrides:
+    name: Local module overrides
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test local module selection
+        run: pnpm exec vitest run local-modules
+
+      # Why a real export: Metro's resolver is the only thing that can show an override reaching the
+      # bundle and a production export staying clean. No EAS credentials, nothing is published.
+      - name: Prove overrides in an Expo export
+        run: node local-modules/ci-export-proof.mjs
+
   main-tests:
     name: Mobile tests on main
     if: github.event_name == 'push'
