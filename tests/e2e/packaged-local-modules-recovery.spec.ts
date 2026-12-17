@@ -52,35 +52,52 @@ test.describe('packaged local modules emergency recovery', () => {
 
       await test.step('Crash the local renderer and load the stock document', async () => {
         // The app's native watchdog owns recovery, so observe its WebContents directly.
-        const recovery = await electronApp.evaluateHandle(({ BrowserWindow }, url) => {
-          const window = BrowserWindow.getAllWindows().find(
-            (candidate) => candidate.webContents.getURL() === url
-          )
-          if (!window) {
-            throw new Error('Local renderer missing before simulated crash')
-          }
-          const contents = window.webContents
-          let crashed = false
-          let loaded = ''
-          const onGone = () => {
-            crashed = true
-          }
-          const onLoad = () => {
-            if (crashed) {
-              loaded = contents.getURL()
+        const recovery = await electronApp.evaluateHandle(
+          ({ BrowserWindow }, target) => {
+            const window = BrowserWindow.getAllWindows().find(
+              (candidate) => candidate.webContents.getURL() === target.localUrl
+            )
+            if (!window) {
+              throw new Error('Local renderer missing before simulated crash')
             }
-          }
-          contents.once('render-process-gone', onGone)
-          contents.on('did-finish-load', onLoad)
-          contents.forcefullyCrashRenderer()
-          return {
-            status: () => ({ crashed, loaded }),
-            dispose: () => {
-              contents.off('render-process-gone', onGone)
-              contents.off('did-finish-load', onLoad)
+            const contents = window.webContents
+            let crashed = false
+            let loaded = ''
+            const onGone = () => {
+              crashed = true
             }
-          }
-        }, localUrl)
+            const onLoad = () => {
+              if (crashed) {
+                loaded = contents.getURL()
+              }
+            }
+            contents.once('render-process-gone', onGone)
+            contents.on('did-finish-load', onLoad)
+            contents.forcefullyCrashRenderer()
+            return {
+              status: () => ({ crashed, loaded }),
+              // Read-only surface probe on this same recovered WebContents; the
+              // original Playwright Page is stale after the crash.
+              probe: async () =>
+                // SAFETY: executeJavaScript returns any; shape is fixed by the literal probe.
+                (await contents.executeJavaScript(
+                  `({
+                  url: location.href,
+                  style: getComputedStyle(document.documentElement)
+                    .getPropertyValue(${JSON.stringify(target.styleProperty)})
+                    .trim(),
+                  runtime: Reflect.has(globalThis, '__quirkyLocalModules'),
+                  snapshot: typeof window.api.localModules?.snapshot
+                })`
+                )) as { url: string; style: string; runtime: boolean; snapshot: string },
+              dispose: () => {
+                contents.off('render-process-gone', onGone)
+                contents.off('did-finish-load', onLoad)
+              }
+            }
+          },
+          { localUrl, styleProperty: STYLE_PROPERTY }
+        )
         try {
           await expect
             .poll(() => recovery.evaluate((probe) => probe.status()), { timeout: TIMEOUT })
@@ -88,15 +105,9 @@ test.describe('packaged local modules emergency recovery', () => {
           await expect
             .poll(async () => (await driver.cli(['status'])).status, { timeout: TIMEOUT })
             .toMatchObject({ enabled: false, bindings: [] })
-          await expect(page).toHaveURL(stockUrl, { timeout: TIMEOUT })
-          await page.waitForLoadState('load', { timeout: TIMEOUT })
-          await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, '', { timeout: TIMEOUT })
-          expect(
-            await page.evaluate(() => ({
-              runtime: Reflect.has(globalThis, '__quirkyLocalModules'),
-              snapshot: typeof window.api.localModules?.snapshot
-            }))
-          ).toEqual({ runtime: false, snapshot: 'undefined' })
+          await expect
+            .poll(() => recovery.evaluate((probe) => probe.probe()), { timeout: TIMEOUT })
+            .toEqual({ url: stockUrl, style: '', runtime: false, snapshot: 'undefined' })
           await expectHidden(electronApp)
         } finally {
           await recovery.evaluate((probe) => probe.dispose())

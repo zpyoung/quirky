@@ -61,6 +61,10 @@ jobs:
           src/renderer/src/components/workspace-space/SpaceWindowStatePublisher.test.tsx
           src/renderer/src/components/window-close-request-coordinator.test.ts
           src/renderer/src/hooks/useSettingsNavigationMetadata.test.ts
+          src/renderer/src/web/web-runtime-client
+          src/renderer/src/web/web-runtime-credential-source.test.ts
+          src/renderer/src/web/web-runtime-auth-verdict.test.ts
+          src/renderer/src/web/preload-api/web-runtime-calls-connection-pin.test.ts
           src/renderer/src/components/chat-plugin/
           src/renderer/src/components/settings/DeveloperPermissionsPane.test.tsx
           src/renderer/src/components/settings/developer-permissions-search.test.ts

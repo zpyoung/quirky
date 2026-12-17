@@ -1,3 +1,4 @@
+/// <reference lib="es2024.promise" />
 import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -87,18 +88,65 @@ export async function expectPairedWebIsStock(
   expect(bundles.filter((file) => !installedFiles.has(file))).toEqual([])
 }
 
-export async function openPairedFolder(page: Page, workspace: string, folder: string) {
-  // Startup owns the pairing exchange and device-key migration after the link is consumed;
-  // an early RPC can succeed on that recovering transport while hydration is already refused.
-  const toggle = page.getByRole('button', { name: 'Toggle sidebar', exact: true })
-  await expect(toggle).toBeVisible({ timeout: TIMEOUT })
-  if (!(await page.locator('[data-sidebar-resize-handle]').isVisible())) {
-    await toggle.click({ timeout: TIMEOUT })
+const REFUSED_BROWSER_TOAST = 'Quirky refused this browser'
+
+function sanitizedPathKind(rawUrl: string) {
+  let pathname: string
+  try {
+    pathname = new URL(rawUrl).pathname
+  } catch {
+    return 'unavailable'
   }
+  return pathname === '/web-index.html' || pathname === '/' ? pathname : 'other'
+}
+
+async function hasRefusedBrowserToast(page: Page) {
+  return page
+    .evaluate((title) => {
+      return Array.from(document.querySelectorAll('[data-sonner-toast]')).some((node) => {
+        const text = node.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+        return text.startsWith(title)
+      })
+    }, REFUSED_BROWSER_TOAST)
+    .catch(() => false)
+}
+
+async function waitForPairedWeb(page: Page, isReady: () => Promise<boolean>) {
+  let refused = false
+  await expect
+    .poll(
+      async () => {
+        if (await hasRefusedBrowserToast(page)) {
+          refused = true
+          return true
+        }
+        return isReady()
+      },
+      {
+        timeout: TIMEOUT,
+        message: 'the paired browser must become ready or show the refusal toast'
+      }
+    )
+    .toBe(true)
+  if (refused) {
+    throw new Error(
+      `Paired web browser was refused before workspace hydration (refusedToast=true, hydrated=false, path=${sanitizedPathKind(page.url())})`
+    )
+  }
+}
+
+export async function openPairedFolder(page: Page, workspace: string, folder: string) {
+  // Startup owns pairing exchange and key migration; an early RPC can succeed while hydration is refused, so only the hydrated row counts as ready.
+  const toggle = page.getByRole('button', { name: 'Toggle sidebar', exact: true })
   const row = page
     .getByRole('listbox', { name: 'Worktrees', exact: true })
     .getByRole('option')
     .and(page.locator(`[data-worktree-id=${JSON.stringify(workspace)}]`))
+  await waitForPairedWeb(page, () => toggle.first().isVisible())
+  if (!(await page.locator('[data-sidebar-resize-handle]').isVisible())) {
+    await toggle.click({ timeout: TIMEOUT })
+  }
+  await waitForPairedWeb(page, () => row.first().isVisible())
   await expect(row, 'the paired browser must hydrate the folder workspace').toBeVisible({
     timeout: TIMEOUT
   })
@@ -119,39 +167,47 @@ export async function attachPairedWebFailure(page: Page, info: TestInfo) {
   // Preserve the original failure if the renderer crashed before it could report these.
   await Promise.allSettled([
     (async () => {
-      const ui = await page.evaluate(() => ({
-        readyState: document.readyState,
-        bridge: Boolean(window.api?.repos),
-        headings: Array.from(document.querySelectorAll('h1, h2, [role="alert"]'), (node) =>
-          node.textContent?.trim()
-        ),
-        toasts: Array.from(document.querySelectorAll('[data-sonner-toast]'), (node) =>
-          node.textContent?.replace(/\s+/g, ' ').trim()
-        ),
-        sidebarPresent: Boolean(document.querySelector('[data-worktree-sidebar]')),
-        entries: Array.from(
-          document.querySelectorAll('script[src]'),
-          (node) => new URL(node.getAttribute('src') ?? '', document.baseURI).pathname
-        ),
-        worktreeLists: document.querySelectorAll('[role="listbox"][aria-label="Worktrees"]').length
-      }))
+      const ui = await page.evaluate(
+        (title) => ({
+          readyState: document.readyState,
+          bridgePresent: Boolean(window.api?.repos),
+          refusedToast: Array.from(document.querySelectorAll('[data-sonner-toast]')).some(
+            (node) => {
+              const text = node.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+              return text.startsWith(title)
+            }
+          ),
+          sidebarPresent: Boolean(document.querySelector('[data-worktree-sidebar]')),
+          hydratedRows: document.querySelectorAll(
+            '[data-worktree-sidebar] [role="option"][data-worktree-id]'
+          ).length,
+          scriptPaths: Array.from(
+            document.querySelectorAll('script[src]'),
+            (node) => new URL(node.getAttribute('src') ?? '', document.baseURI).pathname
+          ).filter((pathname) => /^\/(?:assets|cmaps|standard_fonts|wasm)\//.test(pathname)),
+          worktreeLists: document.querySelectorAll('[role="listbox"][aria-label="Worktrees"]')
+            .length
+        }),
+        REFUSED_BROWSER_TOAST
+      )
       const probe = await page.evaluate(async () => {
         try {
           const timeout = Promise.withResolvers()
           setTimeout(() => timeout.reject(new Error('probe timeout')), 5_000)
           const repos = await Promise.race([window.api.repos.list(), timeout.promise])
           return { reposList: 'ok', count: Array.isArray(repos) ? repos.length : -1 }
-        } catch (error) {
-          return {
-            reposList: 'failed',
-            message: error instanceof Error ? error.message : String(error)
-          }
+        } catch {
+          return { reposList: 'failed', count: -1 }
         }
       })
-      const errors = (await page.pageErrors()).map((error) => error.message)
+      const pageErrorCount = (await page.pageErrors()).length
       await info.attach('paired-web-diagnostics', {
         contentType: 'application/json',
-        body: JSON.stringify({ path: new URL(page.url()).pathname, errors, ui, probe }, null, 2)
+        body: JSON.stringify(
+          { path: sanitizedPathKind(page.url()), pageErrorCount, ui, probe },
+          null,
+          2
+        )
       })
     })(),
     page
