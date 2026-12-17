@@ -1,5 +1,11 @@
 import { isAbsolute, join } from 'node:path'
 import {
+  LOCAL_MODULE_ACTIVATION_ACTIONS,
+  LocalModuleActivationActionSchema,
+  type LocalModuleActivationPlan,
+  type LocalModuleExplanation
+} from '../../shared/local-modules/activation-plan'
+import {
   LocalModuleCommandSchema,
   type LocalModuleCommand,
   type LocalModuleDiagnostic,
@@ -20,6 +26,10 @@ import { quoteCliCommandArgument } from '../shell-command-quote'
 
 type DevAction = LocalModuleCommand['action']
 
+const PLAN_ID = /^[a-f0-9]{64}$/u
+const APPLY_ROUTES = LOCAL_MODULE_ACTIVATION_ACTIONS.filter((action) => action !== 'blocked')
+const OLDER_HOST_REJECTION = /^Invalid or unauthorized local modules CLI request/u
+
 function argument(flags: HandlerContext['flags'], name: string): string {
   const value = getPresentStringFlag(flags, name)
   if (value === undefined) {
@@ -28,11 +38,10 @@ function argument(flags: HandlerContext['flags'], name: string): string {
   return value
 }
 
-async function selectionCommand(
-  action: 'preview' | 'attach',
+async function rootedRelativePath(
+  raw: string,
   { flags, cwd }: HandlerContext
-): Promise<LocalModuleCommand> {
-  const raw = argument(flags, 'selection')
+): Promise<{ root: string; selection: string }> {
   const selection = raw.replace(/^(['"])(.*)\1$/su, '$2')
   // Joining must not turn an absolute path or parent traversal into a different valid selection.
   if (
@@ -46,6 +55,29 @@ async function selectionCommand(
       'Expected a relative local module selection without parent traversal.'
     )
   }
+  const explicitRoot = getPresentStringFlag(flags, 'root')
+  const { root, base } = await resolveLocalModuleRoot(cwd, explicitRoot).catch((error: unknown) => {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Cannot resolve the local module root: ${error instanceof Error ? error.message : String(error)}`
+    )
+  })
+  if (/[?*[{]|[+!@]\(/u.test(base)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'The current directory contains glob characters. Run from the checkout root or pass --root with a root-relative selection.'
+    )
+  }
+  return { root, selection: join(base, selection) }
+}
+
+async function selectionCommand(
+  action: 'preview' | 'attach',
+  ctx: HandlerContext
+): Promise<LocalModuleCommand> {
+  const { flags } = ctx
+  const raw = argument(flags, 'selection')
+  const rooted = await rootedRelativePath(raw, ctx)
   const replaceId = getPresentStringFlag(flags, 'replace')
   const revision = getPresentStringFlag(flags, 'expected-revision')
   if ((replaceId === undefined) !== (revision === undefined)) {
@@ -64,23 +96,10 @@ async function selectionCommand(
       )
     }
   }
-  const explicitRoot = getPresentStringFlag(flags, 'root')
-  const { root, base } = await resolveLocalModuleRoot(cwd, explicitRoot).catch((error: unknown) => {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Cannot resolve the local module root: ${error instanceof Error ? error.message : String(error)}`
-    )
-  })
-  if (/[?*[{]|[+!@]\(/u.test(base)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'The current directory contains glob characters. Run from the checkout root or pass --root with a root-relative selection.'
-    )
-  }
   return {
     action,
-    root,
-    selection: join(base, selection),
+    root: rooted.root,
+    selection: rooted.selection,
     ...(replaceId === undefined ? {} : { replaceId, expectedRevision })
   }
 }
@@ -111,6 +130,33 @@ async function commandFromArgs(
         )
       }
       return { action, enabled: state === 'on' }
+    }
+    case 'explain': {
+      const { root, selection } = await rootedRelativePath(argument(ctx.flags, 'path'), ctx)
+      return { action, root, path: selection }
+    }
+    case 'plan':
+      return { action, id: argument(ctx.flags, 'id') }
+    case 'apply': {
+      const planId = argument(ctx.flags, 'plan-id')
+      if (!PLAN_ID.test(planId)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '<plan-id> must be the 64-character plan ID shown by `quirky dev plan` or `quirky dev status`.'
+        )
+      }
+      const route = getPresentStringFlag(ctx.flags, 'route')
+      if (route === undefined) {
+        return { action, planId }
+      }
+      const parsedRoute = LocalModuleActivationActionSchema.safeParse(route)
+      if (!parsedRoute.success || parsedRoute.data === 'blocked') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `--route must be one of: ${APPLY_ROUTES.join(', ')}.`
+        )
+      }
+      return { action, planId, route: parsedRoute.data }
     }
     case 'status':
     case 'reset':
@@ -147,8 +193,103 @@ function revisionDetails({
   return parts.length > 0 ? ` (${parts.join(', ')})` : ''
 }
 
-function formatDevResult({ status, bindingId, preview }: LocalModuleResult): string {
+function listOrNone(values: readonly string[]): string {
+  return values.length > 0 ? values.join(', ') : 'none'
+}
+
+function explanationLines(explanation: LocalModuleExplanation): string[] {
+  const {
+    moduleId,
+    target,
+    kind,
+    action,
+    reason,
+    line,
+    chain,
+    windows,
+    importers,
+    loaderVariants,
+    installed
+  } = explanation
+  const lines = [
+    `${moduleId} [${target}${installed ? '' : ', not installed'}]: ${kind ?? 'unclassified'} -> ${action}`
+  ]
+  if (reason) {
+    lines.push(`  reason: ${reason}${line === undefined ? '' : ` (line ${line})`}`)
+  }
+  if (chain.length > 0) {
+    lines.push(`  chain: ${chain.join(' -> ')}`)
+  }
+  lines.push(
+    `  windows: ${listOrNone(windows)}`,
+    `  importers: ${importers}`,
+    `  loader variants: ${listOrNone(loaderVariants)}`
+  )
+  return lines
+}
+
+function planGroupLines(
+  { groups }: Pick<LocalModuleActivationPlan, 'groups'>,
+  indent: string
+): string[] {
+  const lines: string[] = []
+  for (const group of groups) {
+    lines.push(
+      `${indent}${group.action}: ${group.moduleIds.join(', ')}`,
+      `${indent}  reason: ${group.reason}`
+    )
+    if (group.chain.length > 0) {
+      lines.push(`${indent}  chain: ${group.chain.join(' -> ')}`)
+    }
+    if (group.windows.length > 0) {
+      lines.push(`${indent}  windows: ${group.windows.join(', ')}`)
+    }
+    if (group.services.length > 0) {
+      lines.push(`${indent}  services: ${group.services.join(', ')}`)
+    }
+    if (group.stateAtRisk.length > 0) {
+      lines.push(`${indent}  state at risk: ${group.stateAtRisk.join(', ')}`)
+    }
+    if (group.alternatives.length > 0) {
+      lines.push(`${indent}  alternatives: ${group.alternatives.join(', ')}`)
+    }
+    if (group.owners.length > 0) {
+      lines.push(`${indent}  owners: ${group.owners.join(', ')}`)
+    }
+  }
+  return lines
+}
+
+function planLines(plan: LocalModuleActivationPlan): string[] {
+  return [
+    `Plan ${plan.id}: ${plan.action}${plan.automatic ? ' (automatic)' : ''}`,
+    `  consent: ${listOrNone(plan.consent)}`,
+    ...planGroupLines(plan, '  ')
+  ]
+}
+
+function revisionStateLine(revisions: NonNullable<LocalModuleBindingStatus['revisions']>): string {
+  const parts = (['desired', 'staged', 'active', 'lastGood'] as const).flatMap((name) => {
+    const value = revisions[name]
+    return value === undefined ? [] : [`${name} r${value}`]
+  })
+  return parts.join(', ')
+}
+
+function formatDevResult({
+  status,
+  bindingId,
+  preview,
+  plan,
+  explanations
+}: LocalModuleResult): string {
   const lines = [`Instance: ${status.instance}`, `Graph revision: ${status.revision}`]
+  for (const explanation of explanations ?? []) {
+    lines.push(...explanationLines(explanation))
+  }
+  if (plan) {
+    lines.push(...planLines(plan))
+  }
   if (preview) {
     lines.push(`Root: ${preview.root}`, `Selection: ${preview.selection}`)
     if (preview.moduleIds.length === 0) {
@@ -183,11 +324,20 @@ function formatDevResult({ status, bindingId, preview }: LocalModuleResult): str
       `${binding.id}: ${binding.state}${revisionDetails(binding)}`,
       `  ${binding.root} :: ${binding.selection}`
     )
+    if (binding.revisions) {
+      lines.push(`  revisions: ${revisionStateLine(binding.revisions)}`)
+    }
     for (const id of binding.moduleIds) {
       lines.push(`  matched ${id}`)
     }
     for (const id of binding.impactedModuleIds ?? []) {
       lines.push(`  affected importer: ${id}`)
+    }
+    if (binding.plan) {
+      lines.push(`  staged plan ${binding.plan.id}: ${binding.plan.action}`)
+      for (const group of binding.plan.groups) {
+        lines.push(`    ${group.action}: ${group.reason}`)
+      }
     }
     for (const diagnostic of binding.diagnostics ?? []) {
       lines.push(`  ${diagnosticText(diagnostic)}`)
@@ -233,7 +383,19 @@ function handler(action: DevAction): CommandHandler {
         `Invalid local module command: ${details.join('; ')}`
       )
     }
-    const result = await callLocalModules(parsed.data, instance)
+    const result = await callLocalModules(parsed.data, instance).catch((error: unknown) => {
+      if (
+        (action === 'explain' || action === 'plan' || action === 'apply') &&
+        error instanceof Error &&
+        OLDER_HOST_REJECTION.test(error.message)
+      ) {
+        throw new RuntimeClientError(
+          'runtime_error',
+          `This Quirky build does not support \`quirky dev ${action}\`; update the app.`
+        )
+      }
+      throw error
+    })
     if (action !== 'status' && result.status.error !== undefined) {
       const command = parsed.data
       const blockers = result.blockers
@@ -264,5 +426,8 @@ export const DEV_HANDLERS: Record<string, CommandHandler> = {
   'dev rollback': handler('rollback'),
   'dev resume': handler('resume'),
   'dev detach': handler('detach'),
-  'dev reset': handler('reset')
+  'dev reset': handler('reset'),
+  'dev explain': handler('explain'),
+  'dev plan': handler('plan'),
+  'dev apply': handler('apply')
 }
