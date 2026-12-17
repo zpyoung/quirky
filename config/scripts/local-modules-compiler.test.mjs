@@ -94,6 +94,19 @@ describe('local module compiler', () => {
     expect(helper).not.toHaveProperty('families')
   })
 
+  it('never emits a family named after a call expression source', async () => {
+    const compile = createCompiler()
+    const schema = `${dir}schema.ts`
+    const source = `const Base = { object: () => ({ strict: () => ({}) }) }
+      export const ActionSchema = Base.object({ kind: 'x', ${'padding: 1, '.repeat(200)} }).strict()
+      export function Panel() { return null }`
+    const entry = compiledModules(await compile({ [schema]: source })).get(schema)
+    for (const { name } of entry.families ?? []) {
+      expect(name.length).toBeLessThanOrEqual(1024)
+      expect(name).toMatch(/^[\w$.]+$/)
+    }
+  })
+
   it('emits changed barrel and lazy edges without reading helpers or packages', async () => {
     const compile = createCompiler()
     const importer = `${dir}entry.ts`
