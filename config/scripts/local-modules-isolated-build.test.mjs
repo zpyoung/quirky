@@ -660,7 +660,7 @@ describe('local CLI build', () => {
   describe('agreement with the TypeScript materializer', () => {
     it('derives the same build id for any overlay order', () => {
       expect(computeLocalCliBuildId(overlays, '1.2.3')).toBe(computeBuildIdInTs(overlays, '1.2.3'))
-      expect(computeLocalCliBuildId([...overlays].reverse(), '1.2.3')).toBe(
+      expect(computeLocalCliBuildId(overlays.toReversed(), '1.2.3')).toBe(
         computeBuildIdInTs(overlays, '1.2.3')
       )
       expect(computeLocalCliBuildId(overlays, '1.2.4')).not.toBe(

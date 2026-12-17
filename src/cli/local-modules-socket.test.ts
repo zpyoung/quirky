@@ -35,12 +35,13 @@ import {
 import { LocalModuleResultSchema } from '../shared/local-modules/cli-transport'
 import type { LocalCliBuildManifest } from '../shared/local-modules/cli-build'
 import { encodeNdjson } from '../shared/main-process-ndjson-framer'
+import type * as NdjsonFramerModule from '../shared/main-process-ndjson-framer'
 import { computeLocalCliBuildId } from './local-build/build-id'
 import { callLocalModules } from './local-modules-client'
 
 // spies on what the client puts on the wire while keeping the real framer
 vi.mock('../shared/main-process-ndjson-framer', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../shared/main-process-ndjson-framer')>()
+  const actual = await importOriginal<NdjsonFramerModule>()
   return { ...actual, encodeNdjson: vi.fn(actual.encodeNdjson) }
 })
 

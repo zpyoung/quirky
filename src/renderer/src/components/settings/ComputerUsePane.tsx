@@ -78,7 +78,7 @@ export function ComputerUsePane(): React.JSX.Element {
     () => new Map(states.map((state) => [state.id, state.status] as const)),
     [states]
   )
-  const permissions = useMemo(permissionDefinitions, [])
+  const permissions = useMemo(() => permissionDefinitions(), [])
   const grantedCount = permissions.filter(
     (permission) => stateById.get(permission.id) === 'granted'
   ).length
