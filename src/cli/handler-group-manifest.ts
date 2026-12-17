@@ -408,7 +408,10 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'dev rollback',
       'dev resume',
       'dev detach',
-      'dev reset'
+      'dev reset',
+      'dev explain',
+      'dev plan',
+      'dev apply'
     ],
     load: async () => (await import('./handlers/dev.js')).DEV_HANDLERS
   },

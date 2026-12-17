@@ -177,6 +177,9 @@ export function allowedRoutes(plan: LocalModuleActivationPlan): LocalModuleActiv
     return []
   }
   const deciding = plan.groups.filter((group) => group.action === plan.action)
+  if (deciding.length === 0) {
+    return []
+  }
   const alternatives = LOCAL_MODULE_ACTIVATION_ACTIONS.filter((action) =>
     deciding.every((group) => group.alternatives.includes(action))
   )
