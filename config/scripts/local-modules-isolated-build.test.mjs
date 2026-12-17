@@ -2,10 +2,12 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,6 +35,7 @@ import {
   localBuildIdentity,
   localBuildInstance,
   materializeLocalCliWrapper,
+  materializeSource,
   parseArgs,
   readApprovedOverlays,
   runIsolatedBuild,
@@ -630,13 +633,55 @@ describe('runIsolatedBuild', () => {
       expect(() => lstatSync(path.join(out, 'source/node_modules'))).toThrow()
     })
 
-    it('links the baseline node_modules when the dependency set is unchanged', async () => {
+    it('links the baseline node_modules entries when the dependency set is unchanged', async () => {
       const { options, out, git } = depSetup({ 'package.json': BASE_MANIFEST })
       const { deps: injected, runs } = deps(git)
       await runIsolatedBuild(options, injected)
 
       expect(runs.every(({ args }) => args[0] !== 'install')).toBe(true)
-      expect(lstatSync(path.join(out, 'source/node_modules')).isSymbolicLink()).toBe(true)
+      expect(lstatSync(path.join(out, 'source/node_modules')).isDirectory()).toBe(true)
+    })
+
+    // pnpm refuses a symlinked node_modules, so each entry is linked instead
+    it('materializes node_modules as a real directory of symlinks without touching the baseline', async () => {
+      const baseline = tempDir()
+      writeTree(baseline, {
+        'package.json': '{}',
+        'src/packages/host/package.json': '{}',
+        'node_modules/.pnpm/store.txt': 'store',
+        'node_modules/.modules.yaml': 'layout',
+        'node_modules/left-pad/index.js': 'pad',
+        'src/packages/host/node_modules/dep/index.js': 'dep'
+      })
+      const sourceDir = path.join(tempDir(), 'source')
+      const before = readdirSync(path.join(baseline, 'node_modules')).sort()
+
+      await materializeSource({
+        baseline,
+        sourceDir,
+        verified: {
+          kind: 'digest-manifest',
+          files: ['package.json', 'src/packages/host/package.json']
+        },
+        overlays: [],
+        exec: async () => ''
+      })
+
+      for (const dir of ['node_modules', 'src/packages/host/node_modules']) {
+        const linked = path.join(sourceDir, dir)
+        expect(lstatSync(linked).isDirectory()).toBe(true)
+        expect(lstatSync(linked).isSymbolicLink()).toBe(false)
+        for (const name of readdirSync(linked)) {
+          expect(lstatSync(path.join(linked, name)).isSymbolicLink()).toBe(true)
+        }
+      }
+      expect(readdirSync(path.join(sourceDir, 'node_modules')).sort()).toEqual(before)
+      expect(readFileSync(path.join(sourceDir, 'node_modules/.pnpm/store.txt'), 'utf8')).toBe(
+        'store'
+      )
+
+      symlinkSync('x', path.join(sourceDir, 'node_modules/pnpm-state'))
+      expect(readdirSync(path.join(baseline, 'node_modules')).sort()).toEqual(before)
     })
   })
 })
