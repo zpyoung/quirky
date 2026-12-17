@@ -19,7 +19,8 @@ import { compileStyle, compileUtilities } from './styles.mjs'
 
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/
 const NON_RUNTIME = /(?:\.d\.[cm]?ts|\.(?:test|spec)\.[cm]?[jt]sx?)$/
-const SOURCE_TREE = /^(?:src\/(?:renderer\/src|shared|main|preload)|resources)\//
+const SOURCE_TREE =
+  /^(?:(?:src\/(?:renderer\/src|shared|main|preload|cli)|mobile\/(?:app|src|modules)|native|resources)\/|(?:package\.json|pnpm-lock\.yaml)$)/
 const BASE64 = /^[a-z0-9+/]*={0,2}$/i
 const MAX_SOURCE_FILES = 4096
 const MAX_SOURCE_BYTES = 16 * 1024 * 1024
@@ -176,19 +177,35 @@ function workerBody(id, source) {
   return outputText
 }
 
+/** The host process a source belongs to, or undefined for renderer-loadable sources. */
+function hostTarget(id) {
+  if (SCRIPT.test(id) && /\.worker\.[^.]+$/.test(id)) {
+    return 'worker'
+  }
+  if (id.startsWith('src/preload/')) {
+    return 'preload'
+  }
+  if (id.startsWith('src/main/')) {
+    return 'main'
+  }
+  if (id.startsWith('src/cli/')) {
+    return 'cli'
+  }
+  if (id.startsWith('mobile/')) {
+    return 'mobile'
+  }
+  if (id.startsWith('native/') || /\.(?:node|dylib)$/.test(id)) {
+    return 'native'
+  }
+  return id === 'package.json' || id === 'pnpm-lock.yaml' ? 'dependencies' : undefined
+}
+
 function targetFor(id, installed, variant, boot) {
   if (LOCAL_MODULE_SERVICE_MODULE_IDS.has(id)) {
     return 'worker'
   }
-  if (
-    id.startsWith('src/main/') ||
-    id.startsWith('src/preload/') ||
-    /\.(?:node|dylib)$/.test(id) ||
-    (SCRIPT.test(id) && /\.worker\.[^.]+$/.test(id))
-  ) {
-    throw new Error(
-      'Host update required: only explicitly routed workers can replace backend code.'
-    )
+  if (hostTarget(id)) {
+    return 'host'
   }
   if (variant) {
     throw new Error(
@@ -228,6 +245,18 @@ async function buildEntry(
   designCss,
   transformOptions
 ) {
+  if (target === 'host') {
+    return {
+      id,
+      digest: digestOfSource,
+      kind: 'root',
+      imports: [],
+      exports: [],
+      body: '',
+      hash: digest(''),
+      reason: `host target ${hostTarget(id)}: requires an isolated build`
+    }
+  }
   if (target === 'asset') {
     const body = binary ? source : Buffer.from(source).toString('base64')
     return {

@@ -11,7 +11,15 @@ import {
   type SourceIdentity,
   type SourceRoot
 } from '../../shared/local-modules/source-root'
-import { GLOB_MAGIC, globRoots, inside, safeSegment, SOURCE_TREES } from './selection-path'
+import {
+  generatedOutput,
+  GLOB_MAGIC,
+  globRoots,
+  inSourceScope,
+  inside,
+  safeSegment,
+  SOURCE_TREES
+} from './selection-path'
 
 const MAX_SELECTORS = 64
 const MAX_SCAN_ENTRIES = 50_000
@@ -131,7 +139,7 @@ export function createSelectionPathMatcher(
     if (inside(id, 'resources')) {
       return resources.has(id) ? 'selected' : resourceParents.has(id) ? 'ancestor' : undefined
     }
-    if (!id.split('/').every(safeSegment)) {
+    if (!id.split('/').every(safeSegment) || generatedOutput(id)) {
       return undefined
     }
     let ancestor = false
@@ -160,8 +168,9 @@ export function createSelectionPathMatcher(
 async function checkedEntry(root: Root, id: string): Promise<BigIntStats | undefined> {
   const parts = id.split('/')
   if (
-    (!SOURCE_TREES.some((tree) => inside(id, tree)) && !resourcePathKind(root, id)) ||
-    !parts.every(safeSegment)
+    (!inSourceScope(id) && !resourcePathKind(root, id)) ||
+    !parts.every(safeSegment) ||
+    generatedOutput(id)
   ) {
     throw new Error(`Outside the local module source trees: ${id}`)
   }
@@ -306,10 +315,10 @@ export async function rescan(scope: Scope): Promise<LocalModuleSelection> {
       if (++scanned > MAX_SCAN_ENTRIES) {
         throw new Error('Local module selection exceeds its directory scan limit.')
       }
-      if (!safeSegment(entry.name)) {
+      const child = `${id}/${entry.name}`
+      if (!safeSegment(entry.name) || generatedOutput(child)) {
         continue
       }
-      const child = `${id}/${entry.name}`
       if (!entry.isDirectory() && !(entry.isFile() && (!glob || matchesGlob(child, glob)))) {
         continue
       }

@@ -166,7 +166,43 @@ describe('local module compiler', () => {
       await compile({ [worklet]: 'export const revision = "edited"' }, 3),
       /Reload required: .*audio\.ts\?worker&url/
     )
-    expectFailure(await compile({ 'src/preload/index.ts': installed }, 4), /Host update required/)
+    expect(
+      compiledModules(await compile({ 'src/preload/index.ts': installed }, 4)).get(
+        'src/preload/index.ts'
+      )
+    ).toMatchObject({ kind: 'root', body: '' })
+  })
+
+  it('stages host-target sources as metadata-only roots without compiling or running them', async () => {
+    const compile = createCompiler()
+    const throwing = 'throw new Error("must never run")\nimport "./missing"'
+    const ids = [
+      'src/main/x.ts',
+      'src/preload/x.ts',
+      'src/cli/x.ts',
+      'package.json',
+      'pnpm-lock.yaml',
+      'mobile/src/x.ts',
+      'native/quirky-sidecar/src/main.rs'
+    ]
+    const modules = compiledModules(
+      await compile(Object.fromEntries(ids.map((id) => [id, throwing])))
+    )
+    expect(modules.size).toBe(ids.length)
+    for (const id of ids) {
+      expect(modules.get(id)).toEqual({
+        id,
+        digest: hash(throwing),
+        kind: 'root',
+        imports: [],
+        exports: [],
+        body: '',
+        hash: hash(''),
+        reason: expect.stringMatching(/^host target \w+: requires an isolated build$/)
+      })
+    }
+    expect(modules.get('src/cli/x.ts')?.reason).toContain('host target cli')
+    expect(modules.get('native/quirky-sidecar/src/main.rs')?.reason).toContain('host target native')
   })
 
   it('compiles an installed root as a boot factory only when the window boot can evaluate it', async () => {
@@ -228,10 +264,11 @@ describe('local module compiler', () => {
       exports: ['run']
     })
     expect(worker?.hash).toBe(hash(worker.body))
-    expectFailure(
-      await compile({ 'src/main/local-modules/other.worker.ts': source }, 2),
-      /Host update required/
-    )
+    expect(
+      compiledModules(await compile({ 'src/main/local-modules/other.worker.ts': source }, 2)).get(
+        'src/main/local-modules/other.worker.ts'
+      )
+    ).toMatchObject({ kind: 'root', body: '', reason: expect.stringContaining('isolated build') })
     expectFailure(
       await compile({ [fontWorker]: `${source}\nexport const another = 1` }, 3),
       /must export only run/
@@ -258,10 +295,11 @@ describe('local module compiler', () => {
       imports: [],
       exports: ['run']
     })
-    expectFailure(
-      await compile({ 'src/main/local-modules/services/unlisted.worker.ts': source }, 2),
-      /Host update required/
-    )
+    expect(
+      compiledModules(
+        await compile({ 'src/main/local-modules/services/unlisted.worker.ts': source }, 2)
+      ).get('src/main/local-modules/services/unlisted.worker.ts')
+    ).toMatchObject({ kind: 'root', body: '' })
     expectFailure(await compile({ [gitStatusWorker]: `import './x'\n${source}` }, 3), /standalone/)
   })
 
