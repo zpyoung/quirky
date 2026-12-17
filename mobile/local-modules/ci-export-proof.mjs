@@ -70,17 +70,31 @@ function readBundles(outputDir) {
   return bundles.map((file) => readFileSync(file, 'utf8'))
 }
 
-function readBundleId(outputDir) {
-  const configPath = path.join(outputDir, 'expoConfig.json')
+// expo export writes no app config, so resolve it the same way the export did, from the same env
+function readBundleId(extraEnv) {
+  const env = { ...process.env, CI: '1', EXPO_NO_TELEMETRY: '1' }
+  delete env[MANIFEST_ENV]
+  delete env[VARIANT_ENV]
+  const result = spawnSync('pnpm', ['exec', 'expo', 'config', '--json', '--type', 'public'], {
+    cwd: mobileRoot,
+    env: { ...env, ...extraEnv },
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024
+  })
+  if (result.error || result.status !== 0) {
+    fail(
+      `expo config failed (${result.error?.message ?? `exit ${result.status}`}): ${result.stderr}`
+    )
+  }
   let config
   try {
-    config = JSON.parse(readFileSync(configPath, 'utf8'))
+    config = JSON.parse(result.stdout.slice(result.stdout.indexOf('{')))
   } catch (error) {
-    fail(`cannot read exported app config ${configPath}: ${error.message}`)
+    fail(`cannot parse expo config output: ${error.message}`)
   }
   const bundleId = config?.ios?.bundleIdentifier
   if (typeof bundleId !== 'string') {
-    fail(`exported app config ${configPath} has no ios.bundleIdentifier`)
+    fail('resolved app config has no ios.bundleIdentifier')
   }
   return bundleId
 }
@@ -111,7 +125,10 @@ try {
   if (!readBundles(overriddenDir).some((bundle) => bundle.includes(marker))) {
     fail(`override marker ${marker} is missing from the local-dev iOS bundle`)
   }
-  const overriddenBundleId = readBundleId(overriddenDir)
+  const overriddenBundleId = readBundleId({
+    [MANIFEST_ENV]: manifestPath,
+    [VARIANT_ENV]: 'local-dev'
+  })
   if (!overriddenBundleId.endsWith(LOCAL_DEV_SUFFIX)) {
     fail(`local-dev bundle id ${overriddenBundleId} does not end with ${LOCAL_DEV_SUFFIX}`)
   }
@@ -121,7 +138,7 @@ try {
   if (readBundles(productionDir).some((bundle) => bundle.includes(marker))) {
     fail(`override marker ${marker} leaked into the production iOS bundle`)
   }
-  const productionBundleId = readBundleId(productionDir)
+  const productionBundleId = readBundleId({})
   if (productionBundleId.endsWith(LOCAL_DEV_SUFFIX)) {
     fail(`production bundle id ${productionBundleId} carries ${LOCAL_DEV_SUFFIX}`)
   }
