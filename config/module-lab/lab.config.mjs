@@ -323,6 +323,7 @@ export function createLocalModulePlugins(
       const compiled = compile(id, preamble + source, environment)
       if (preamble || id === capabilityBridge || id === chatBridge) {
         compiled.kind = 'root'
+        compiled.rootReason ??= 'protected host entry requires a renderer reload'
       }
       const resolutions = new Map()
       const pending = []
@@ -381,7 +382,11 @@ export function createLocalModulePlugins(
             compiled.annotated && compiled.code.includes('react/compiler-runtime')
           ),
           requires: compiled.requires,
-          localBindings: compiled.localBindings
+          localBindings: compiled.localBindings,
+          ...(compiled.kind === 'root' && compiled.rootReason
+            ? { reason: compiled.rootReason, line: compiled.line }
+            : {}),
+          families: compiled.families
         },
         imports,
         resolutions,

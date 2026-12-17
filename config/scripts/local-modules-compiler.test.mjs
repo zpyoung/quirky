@@ -74,6 +74,25 @@ describe('local module compiler', () => {
     expect(modules.get(title)).toMatchObject({ kind: 'component', digest: hash(corrected) })
   })
 
+  it('emits one signature per refresh family that changes when a hook is added', async () => {
+    const compile = createCompiler()
+    const body = (hooks) => `import { useState } from 'react'
+      export function Title() { ${hooks} return <h2>title</h2> }
+      export function Static() { return <p>static</p> }`
+    const before = compiledModules(await compile({ [title]: body('useState(0);') })).get(title)
+    const after = compiledModules(await compile({ [title]: body('useState(0); useState(1);') }, 2))
+    const added = after.get(title)
+    const byName = (entry) => Object.fromEntries(entry.families.map((f) => [f.name, f.signature]))
+    expect(Object.keys(byName(before))).toEqual(['Title', 'Static'])
+    expect(byName(before).Title).toMatch(/^[a-f0-9]{64}$/)
+    expect(byName(added).Title).not.toBe(byName(before).Title)
+    expect(byName(added).Static).toBe(byName(before).Static)
+    const helper = compiledModules(
+      await compile({ [`${dir}plain.ts`]: 'export const label = "plain"' }, 3)
+    ).get(`${dir}plain.ts`)
+    expect(helper).not.toHaveProperty('families')
+  })
+
   it('emits changed barrel and lazy edges without reading helpers or packages', async () => {
     const compile = createCompiler()
     const importer = `${dir}entry.ts`

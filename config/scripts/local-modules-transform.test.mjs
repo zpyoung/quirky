@@ -361,9 +361,14 @@ describe('local module transform', () => {
     expect(compiled.kind).toBe('stateful')
     expect(compiled.requires).toEqual(['runtime.read', 'runtime.write'])
     expect(instantiate(ID, compiled).localModuleLifecycle.prepare(3).actions.read()).toBe(3)
-    expect(
-      compile('src/renderer/src/store/slices/terminal-quick-command-hosts.ts', source).kind
-    ).toBe('root')
+    const owner = compile(
+      'src/renderer/src/store/slices/terminal-quick-command-hosts.ts',
+      `import { createLocalModuleLifecycle } from '../../../../shared/local-modules/lifecycle'
+      ${source}
+      export const owner = createLocalModuleLifecycle(null, localModuleLifecycle)`
+    )
+    expect(owner.kind).toBe('root')
+    expect(owner.rootReason).toMatch(/installed state owner/)
     expect(() => compile(ID, 'export const localModuleRequires = derive()')).toThrow(
       /literal array/
     )
@@ -374,7 +379,7 @@ describe('local module transform', () => {
     ['export const chunk = (name) => import(name)', /literal module specifier/],
     ['export const path = () => import.meta.dirname', /unsupported import.meta/],
     [
-      'import { createContext as make } from "react"; export const Context = make(null)',
+      'import { createContext as make } from "./owner"; export const Context = make(null)',
       /effectful module initialization/
     ],
     [
@@ -500,5 +505,172 @@ describe('local module transform', () => {
       expect.objectContaining({ key: 'react/compiler-runtime' })
     )
     expect(compile(ID, 'export const label = "use memo"').annotated).toBe(false)
+  })
+
+  describe('initialization rules', () => {
+    const LAZY = "import { lazyWithRetry } from '@/lib/lazy-with-retry'\n"
+    const rootReasonOf = (source, id = JSX_ID) => compile(id, source).rootReason
+
+    it('accepts the installed lazyWithRetry wrapper around a literal import and keeps the edge lazy', () => {
+      const compiled = compile(
+        JSX_ID,
+        `${LAZY}
+        import { lazyWithRetry as lazy } from '../lib/lazy-with-retry'
+        export const A = lazyWithRetry(() => import('./A'))
+        export const B = lazy(() => import('./B').then((m) => ({ default: m.B })), { reloadKey: 'b' })
+        `
+      )
+      expect(compiled.rootReason).toBeUndefined()
+      expect(compiled.imports).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: 'src/renderer/src/components/A', lazy: true }),
+          expect.objectContaining({ key: 'src/renderer/src/components/B', lazy: true })
+        ])
+      )
+    })
+
+    it.each([
+      [
+        'a same-named local function',
+        'const lazyWithRetry = (load) => load()\nexport const A = lazyWithRetry(() => import("./A"))'
+      ],
+      [
+        'the same name from another module',
+        'import { lazyWithRetry } from "./other-lazy"\nexport const A = lazyWithRetry(() => import("./A"))'
+      ],
+      [
+        'a loader with other statements',
+        `${LAZY}export const A = lazyWithRetry(() => { track(); return import('./A') })`
+      ],
+      ['a loader that is not an import', `${LAZY}export const A = lazyWithRetry(() => other())`],
+      [
+        'a loader that is not an inline import',
+        `${LAZY}const load = () => import('./A')\nexport const A = lazyWithRetry(load)`
+      ],
+      [
+        'impure options',
+        `${LAZY}export const A = lazyWithRetry(() => import('./A'), { reloadKey: key() })`
+      ]
+    ])('keeps %s effectful', (_name, source) => {
+      expect(rootReasonOf(source)).toMatch(/effectful module initialization/)
+    })
+
+    it('protects the wrapper module itself so an override is never assumed safe', () => {
+      const compiled = compile(
+        'src/renderer/src/lib/lazy-with-retry.ts',
+        'export const lazyWithRetry = (load) => load'
+      )
+      expect(compiled.kind).toBe('root')
+      expect(compiled.rootReason).toMatch(/protected host/)
+    })
+
+    it('keeps React lazy declarations pure, including mapped imports', () => {
+      const reasons = [
+        "import { lazy } from 'react'\nexport const A = lazy(() => import('./A'))",
+        "import * as React from 'react'\nexport const A = React.lazy(() => import('./A').then((m) => ({ default: m.A })))"
+      ].map((source) => rootReasonOf(source))
+      expect(reasons).toEqual([undefined, undefined])
+      expect(
+        rootReasonOf("import { lazy } from './mine'\nexport const A = lazy(() => import('./A'))")
+      ).toMatch(/effectful module initialization/)
+    })
+
+    it.each([
+      [
+        "import { createContext } from 'react'\nexport const C = createContext<number | null>(null)"
+      ],
+      ["import * as React from 'react'\nexport const C = React.createContext({ a: 1 })"],
+      ['export const S = new Set(["a"])\nexport const M = new Map([["a", 1]])'],
+      ['export const W = new WeakMap()\nexport const V = new WeakSet()'],
+      [
+        "import { Annotation, StateEffect, Facet } from '@codemirror/state'\nexport const A = Annotation.define<boolean>()\nexport const E = StateEffect.define<number>()\nexport const F = Facet.define({ combine: (values) => values[0] })"
+      ]
+    ])('creates identity-bearing constants once per module binding: %s', (source) => {
+      const compiled = compile(JSX_ID, source)
+      expect(compiled.rootReason).toBeUndefined()
+      expect(factorySource(JSX_ID, compiled)).toContain('.stable(')
+    })
+
+    it.each([
+      ['an unknown constructor', 'export const X = new Foo()'],
+      ['a shadowed collection', 'class Set {}\nexport const X = new Set()'],
+      ['an impure argument', 'export const X = new Map(load())'],
+      ['an extra WeakMap argument', 'export const X = new WeakMap([[a, 1]])'],
+      [
+        'a context from another module',
+        "import { createContext } from './mine'\nexport const X = createContext(null)"
+      ],
+      [
+        'a definer from another module',
+        "import { Annotation } from './mine'\nexport const X = Annotation.define()"
+      ],
+      ['mutable state', 'export let X = new Map()'],
+      ['a top-level write', 'const X = new Map()\nX.set("a", 1)'],
+      ['an unknown call', 'export const X = register(new Map())']
+    ])('does not treat %s as stable', (_name, source) => {
+      expect(rootReasonOf(source)).toMatch(/effectful module initialization/)
+    })
+
+    it('accepts a literal displayName only on a component declared in the module', () => {
+      expect(
+        rootReasonOf(
+          "export function A() { return null }\nA.displayName = 'A'\nexport const B = () => null\nB.displayName = 'B'"
+        )
+      ).toBeUndefined()
+      for (const source of [
+        "import { A } from './a'\nA.displayName = 'A'",
+        'export function A() { return null }\nA.displayName = label()',
+        "export function A() { return null }\nA.other = 'x'",
+        "let A = () => null\nA.displayName = 'A'"
+      ]) {
+        expect(rootReasonOf(source)).toMatch(/effectful module initialization/)
+      }
+    })
+
+    it('accepts Intl formatters with pure arguments only', () => {
+      expect(
+        rootReasonOf(
+          "export const n = new Intl.NumberFormat('en', { notation: 'compact' })\nexport const d = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })"
+        )
+      ).toBeUndefined()
+      for (const source of [
+        'export const n = new Intl.NumberFormat(locale())',
+        'export const n = new Intl.Segmenter()',
+        'const Intl = class {}\nexport const n = new Intl.NumberFormat()'
+      ]) {
+        expect(rootReasonOf(source)).toMatch(/effectful module initialization/)
+      }
+    })
+
+    it('protects any module that constructs an installed state owner', () => {
+      const owner = (call) =>
+        rootReasonOf(
+          `import { createLocalModuleLifecycle } from '../../../../shared/local-modules/lifecycle'\nexport const x = 1\nfunction later() { return ${call} }`,
+          'src/renderer/src/store/slices/counter.ts'
+        )
+      expect(owner('createLocalModuleLifecycle(null, definition)')).toMatch(/installed state owner/)
+      expect(
+        rootReasonOf(
+          "import * as lifecycle from '../../../../shared/local-modules/lifecycle'\nexport const bind = () => lifecycle.createLocalModuleLifecycle(null, {})",
+          'src/renderer/src/store/slices/counter.ts'
+        )
+      ).toMatch(/installed state owner/)
+      expect(
+        rootReasonOf(
+          'const createLocalModuleLifecycle = () => 1\nexport const bind = () => createLocalModuleLifecycle()',
+          'src/renderer/src/store/slices/counter.ts'
+        )
+      ).toBeUndefined()
+    })
+
+    it('reports the reason and 1-based line of the statement that forces a root', () => {
+      const compiled = compile(ID, 'export const a = 1\n\nstart()\n')
+      expect(compiled.kind).toBe('root')
+      expect(compiled.line).toBe(3)
+      expect(compiled.rootReason).toBe(
+        'effectful module initialization at line 3 requires a renderer reload'
+      )
+      expect(compile(ID, 'export const a = 1').line).toBeUndefined()
+    })
   })
 })
