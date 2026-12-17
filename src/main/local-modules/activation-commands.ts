@@ -87,10 +87,16 @@ export function createActivationCommands({
     if (!binding || binding.revoked) {
       return { status: status(`No local module binding ${id}.`) }
     }
-    const versions = binding.staged
-      ? proposedVersions(binding, binding.staged.version)
+    const staged = binding.staged
+    const versions = staged
+      ? proposedVersions(binding, staged.version)
       : new Map(activation.current().versions)
-    return { status: status(), bindingId: id, plan: publication.activationPlan(versions) }
+    const plan = publication.activationPlan(versions)
+    if (staged && plan.id !== staged.plan.id) {
+      // a peer publication moved the pins; the refreshed plan is what a new approval must name
+      binding.staged = { version: staged.version, plan }
+    }
+    return { status: status(), bindingId: id, plan }
   }
 
   async function commitPlan(
@@ -101,7 +107,12 @@ export function createActivationCommands({
     current: () => boolean
   ): Promise<ActivationOutcome> {
     const outcome = await recovery.transact<ActivationOutcome>(current, async (valid) => {
-      if (binding.staged?.plan !== approved || bindings.get(binding.id) !== binding) {
+      if (
+        binding.staged?.plan !== approved ||
+        bindings.get(binding.id) !== binding ||
+        binding.revoked ||
+        binding.paused
+      ) {
         return { ok: false, reason: 'The staged change was replaced before it could apply.' }
       }
       const versions = proposedVersions(binding, version)
@@ -169,9 +180,17 @@ export function createActivationCommands({
       }
     }
     const approved = staged.plan
+    const epoch = binding.epoch
     const recheck = (): string | undefined => {
-      if (!current() || bindings.get(binding.id) !== binding || binding.staged !== staged) {
-        return 'The staged change was replaced.'
+      if (
+        !current() ||
+        bindings.get(binding.id) !== binding ||
+        binding.staged !== staged ||
+        binding.epoch !== epoch ||
+        binding.revoked ||
+        binding.paused
+      ) {
+        return 'The staged change was replaced, revoked or paused.'
       }
       return staleActivationReason(
         approved,

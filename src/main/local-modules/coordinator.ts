@@ -153,6 +153,7 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
 
   function invalidate(binding: Binding, reason: string, stopWatch = false): void {
     binding.epoch = ++epoch
+    binding.staged = undefined
     builds.clearBlocked(binding)
     clearTimeout(binding.timer)
     binding.timer = undefined

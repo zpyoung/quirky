@@ -173,22 +173,20 @@ export function createRevisionPublication({
     }
     const versions = new Map(graph.versions)
     versions.set(binding.id, version)
-    let proposed
+    let proposed: LocalModuleGraphPlan | undefined
+    let refusal: GraphPlanError | undefined
     try {
       proposed = plan(versions)
     } catch (error) {
-      if (base !== graph && error instanceof GraphPlanError) {
+      if (!(error instanceof GraphPlanError) || replacing) {
+        throw error
+      }
+      if (base !== graph) {
         return 'recompile'
       }
-      if (error instanceof GraphPlanError && !replacing) {
-        const staged = activationPlan(versions, graph)
-        if (staged.action !== 'refresh' && staged.action !== 'blocked') {
-          return stage(binding, version, staged)
-        }
-      }
-      throw error
+      refusal = error
     }
-    if (base !== graph) {
+    if (base !== graph && proposed) {
       const original = new Map(base.versions)
       original.set(binding.id, version)
       try {
@@ -202,11 +200,14 @@ export function createRevisionPublication({
         throw error
       }
     }
-    if (!replacing && version.build.modules.some(({ families }) => families?.length)) {
+    if (!replacing) {
       const staged = activationPlan(versions, graph)
-      if (staged.action === 'remount') {
-        return stage(binding, version, staged)
+      if (!staged.automatic) {
+        return stageAfterCompatible(binding, version, staged, refusal, valid, started)
       }
+    }
+    if (!proposed) {
+      throw refusal ?? new Error('The local module graph could not be planned.')
     }
     const applied = await activation.apply(versions, proposed, valid, (revision) => {
       binding.staged = undefined
@@ -223,6 +224,76 @@ export function createRevisionPublication({
       settle(binding)
     })
     return applied ? 'done' : RETRY
+  }
+
+  /**
+   * Publishes the binding's compatible groups now and stages the rest, so an edit that needs
+   * approval never holds back an unrelated compatible edit in the same binding.
+   */
+  async function stageAfterCompatible(
+    binding: Binding,
+    version: BindingVersion,
+    staged: LocalModuleActivationPlan,
+    refusal: GraphPlanError | undefined,
+    valid: () => boolean,
+    started: number
+  ): Promise<BuildOutcome> {
+    const blocked = staged.groups.find(({ action }) => action === 'blocked')
+    if (blocked) {
+      throw (
+        refusal ??
+        new GraphPlanError(blocked.reason, blocked.moduleIds[0], blocked.chain, blocked.owners)
+      )
+    }
+    const compatible = new Set(
+      staged.groups
+        .filter(({ action }) => action === 'refresh')
+        .flatMap(({ moduleIds }) => moduleIds)
+    )
+    const live = new Map((binding.active?.build.modules ?? []).map((entry) => [entry.id, entry]))
+    const next = new Set(version.build.modules.map(({ id }) => id))
+    const modules = [
+      ...version.build.modules.flatMap((entry) => {
+        if (compatible.has(entry.id)) {
+          return [entry]
+        }
+        const kept = live.get(entry.id)
+        return kept ? [kept] : []
+      }),
+      // restorations still awaiting approval keep their live overlay
+      ...[...live.values()].filter(({ id }) => !next.has(id) && !compatible.has(id))
+    ]
+    const partial: BindingVersion = { ...version, build: { ...version.build, modules } }
+    if (compatible.size > 0 && !sameVersion(binding.active, partial)) {
+      const versions = new Map(activation.current().versions)
+      versions.set(binding.id, partial)
+      let proposed: LocalModuleGraphPlan | undefined
+      try {
+        proposed = plan(versions)
+      } catch (error) {
+        if (!(error instanceof GraphPlanError)) {
+          throw error
+        }
+      }
+      if (proposed) {
+        const applied = await activation.apply(versions, proposed, valid, (revision) => {
+          binding.previous = binding.active
+          binding.active = partial
+          binding.activeRevision = revision
+          binding.commitMs = performance.now() - started
+        })
+        if (!applied) {
+          return RETRY
+        }
+        const versionsAfter = new Map(activation.current().versions)
+        versionsAfter.set(binding.id, version)
+        staged = activationPlan(versionsAfter)
+        if (staged.automatic) {
+          return RETRY
+        }
+      }
+    }
+    return stage(binding, version, staged)
   }
 
   return { plan, activationPlan, planWithout, commitBuild }
