@@ -32,7 +32,7 @@ import {
   registeredDesktopEntry
 } from './mode'
 import { installLocalModuleProtocol } from './module-protocol'
-import { approveLocalModuleSource } from './native-approval'
+import { approveLocalModuleActivation, approveLocalModuleSource } from './native-approval'
 
 type DesktopEntry = NonNullable<LocalModuleWindowStatus['entry']>
 type ConnectedDocument = { contents: WebContents; frame: WebFrameMain; entry: DesktopEntry }
@@ -85,7 +85,8 @@ export function startLocalModules(profileDirectory: string): void {
     recover: (windowId) => {
       const document = windowId === undefined ? undefined : connected.get(windowId)
       recover(document && { contents: document.contents, reason: 'apply' })
-    }
+    },
+    consent: (plan) => approveLocalModuleActivation(getTrustedUIRendererWindow(), instance, plan)
   })
 
   function companionEntry(contents: WebContents, url: string): DesktopEntry | undefined {
