@@ -20,6 +20,7 @@ on:
       - 'tests/e2e/packaged-local-modules-mobile.spec.ts'
       - 'tests/e2e/packaged-local-modules-recovery.spec.ts'
       - 'tests/e2e/packaged-local-modules-routes.spec.ts'
+      - 'tests/e2e/packaged-local-modules-coverage.spec.ts'
       - 'tests/e2e/helpers/local-modules-*.ts'
       - 'tests/e2e/helpers/packaged-old-quirky.ts'
       - 'tests/e2e/helpers/quirky-app.ts'
@@ -218,6 +219,23 @@ jobs:
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/routes-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-routes.log"
+      - name: Exercise every protected renderer file from local source
+        id: module-coverage-exercise
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        timeout-minutes: 25
+        shell: bash
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+        run: |
+          test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/coverage-exercise-playwright.json"
+          {
+            time pnpm exec playwright test tests/e2e/packaged-local-modules-coverage.spec.ts \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
+              --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/coverage-exercise-results"
+          } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-coverage-exercise.log"
       - name: Compare installed and compressed package sizes
         id: module-sizes
         if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
