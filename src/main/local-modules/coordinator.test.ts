@@ -245,9 +245,7 @@ function fixture(approve: LocalModuleCoordinatorOptions['approve'] = async () =>
 }
 
 function visible(url: string, windowId: number): boolean {
-  return (
-    localModuleArtifactResponse(url, false, new Headers(), (id) => id === windowId) !== undefined
-  )
+  return localModuleArtifactResponse(url, false, 'null', windowId) instanceof Response
 }
 
 describe('local module coordinator', () => {
@@ -682,7 +680,7 @@ describe('local module coordinator', () => {
       })
     ])
     expect(h.snapshot()).toEqual(snapshot)
-    expect(visible(url, 10)).toBe(false)
+    expect(localModuleArtifactResponse(url, false, 'null', 10)).toBe('artifact-unleased')
     expect(visible(url, 20)).toBe(true)
 
     h.connect(10)
