@@ -12,6 +12,12 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1217.0] - 2026-12-17
+
+### Changed
+
+- **Pull request checks finish sooner.** Test shards are sized by measured run time, with a separate integration shard, and the plan stays pinned across retries. Large archive writes moved to an unsigned cache warmer, so release jobs only restore them. Archives skip transforms over the size limit and reject empty ones. Some tests load fewer modules, and a file-watcher test waits for the watcher to rebind instead of sleeping a fixed time.
+
 ## [2026.1216.1] - 2026-12-16
 
 ### Added
