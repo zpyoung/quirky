@@ -5,6 +5,7 @@ import { writeFileAtomically } from './codex-accounts/fs-utils'
 import { upsertProjectTrustLevel } from './codex/config-toml-trust'
 import { runExclusivelyForCodexTrustConfig } from './codex/codex-trust-config-mutation-queue'
 import type { TuiAgentConfig } from '../shared/tui-agent-config'
+import { planAgentTrustRouted } from './local-modules/services/agent-trust-plan-service'
 
 export type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
 
@@ -39,7 +40,29 @@ export type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
  */
 export function markCursorWorkspaceTrusted(workspacePath: string, home: string): void {
   const absPath = canonicalize(workspacePath)
-  const slug = cursorWorkspaceSlug(absPath)
+  writeCursorWorkspaceTrust(absPath, home, cursorWorkspaceSlug(absPath))
+}
+
+const PLANNED_CURSOR_SLUG = /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/
+
+/**
+ * Same writes as `markCursorWorkspaceTrusted`, with the trust directory name planned by the
+ * agent-trust service. A slug that is not a plain dash-joined name is never used as a path.
+ */
+export async function markCursorWorkspaceTrustedRouted(
+  workspacePath: string,
+  home: string
+): Promise<void> {
+  const absPath = canonicalize(workspacePath)
+  const plan = await planAgentTrustRouted({ kind: 'cursor-slug', workspacePath: absPath })
+  const slug =
+    plan.kind === 'cursor-slug' && PLANNED_CURSOR_SLUG.test(plan.slug)
+      ? plan.slug
+      : cursorWorkspaceSlug(absPath)
+  writeCursorWorkspaceTrust(absPath, home, slug)
+}
+
+function writeCursorWorkspaceTrust(absPath: string, home: string, slug: string): void {
   if (!slug) {
     return
   }
@@ -69,6 +92,56 @@ export function markCursorWorkspaceTrusted(workspacePath: string, home: string):
  */
 export function markCopilotFolderTrusted(workspacePath: string, home: string): void {
   const absPath = canonicalize(workspacePath)
+  const state = readCopilotTrustState(home)
+  if (!state || isCopilotFolderTrusted(state.existing, absPath)) {
+    return
+  }
+  writeCopilotTrustedFolders(state, [...copilotTrustedPaths(state.existing), absPath])
+}
+
+/**
+ * Same writes as `markCopilotFolderTrusted`, with the folder list planned by the agent-trust
+ * service. A plan that does not keep the existing entries and end with the workspace is
+ * discarded for the installed result.
+ */
+export async function markCopilotFolderTrustedRouted(
+  workspacePath: string,
+  home: string
+): Promise<void> {
+  const absPath = canonicalize(workspacePath)
+  const state = readCopilotTrustState(home)
+  if (!state || isCopilotFolderTrusted(state.existing, absPath)) {
+    return
+  }
+  const paths = copilotTrustedPaths(state.existing)
+  const plan = await planAgentTrustRouted({
+    kind: 'append-folder',
+    workspacePath: absPath,
+    trusted: paths.map((path) => ({ path, canonicalPath: canonicalize(path) }))
+  })
+  // the config may have changed while the plan was computed; write against the current file
+  const current = readCopilotTrustState(home)
+  if (!current || isCopilotFolderTrusted(current.existing, absPath)) {
+    return
+  }
+  const currentPaths = copilotTrustedPaths(current.existing)
+  const expected = [...currentPaths, absPath]
+  const keepsExisting =
+    plan.kind === 'append-folder' &&
+    plan.add &&
+    plan.next.length === expected.length &&
+    plan.next.every((entry, index) => entry === expected[index])
+  writeCopilotTrustedFolders(current, keepsExisting ? plan.next : expected)
+}
+
+type CopilotTrustState = {
+  config: Record<string, unknown>
+  configDir: string
+  configPath: string
+  existing: unknown[]
+}
+
+function readCopilotTrustState(home: string): CopilotTrustState | null {
   const configDir = join(home, '.copilot')
   const configPath = join(configDir, 'config.json')
   let config: Record<string, unknown> = {}
@@ -84,22 +157,31 @@ export function markCopilotFolderTrusted(workspacePath: string, home: string): v
     // Why: a corrupted config.json is the user's to fix — refuse to overwrite
     // it from this side-effect path. Copilot will rewrite the file itself
     // after the user accepts the trust prompt manually.
-    return
+    return null
   }
-  const existing = Array.isArray(config.trustedFolders) ? (config.trustedFolders as unknown[]) : []
-  const normalizedExisting = existing.map((entry) =>
-    typeof entry === 'string' ? canonicalize(entry) : null
-  )
-  if (normalizedExisting.includes(absPath)) {
-    return
-  }
-  const next = [...existing.filter((e) => typeof e === 'string'), absPath]
-  config.trustedFolders = next
-  if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true })
+  const existing: unknown[] = Array.isArray(config.trustedFolders) ? config.trustedFolders : []
+  return { config, configDir, configPath, existing }
+}
+
+function isCopilotFolderTrusted(existing: unknown[], absPath: string): boolean {
+  return existing
+    .map((entry) => (typeof entry === 'string' ? canonicalize(entry) : null))
+    .includes(absPath)
+}
+
+function copilotTrustedPaths(existing: unknown[]): string[] {
+  return existing.filter((entry): entry is string => typeof entry === 'string')
+}
+
+function writeCopilotTrustedFolders(state: CopilotTrustState, next: string[]): void {
+  state.config.trustedFolders = next
+  if (!existsSync(state.configDir)) {
+    mkdirSync(state.configDir, { recursive: true })
   }
   // Why: config.json can hold copilotTokens, so it must stay owner-only (also on shared SSH hosts).
-  writeFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })
+  writeFileAtomically(state.configPath, `${JSON.stringify(state.config, null, 2)}\n`, {
+    mode: 0o600
+  })
 }
 
 /**
