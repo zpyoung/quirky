@@ -33,6 +33,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     this.assertSpawnAdmission()
     const spawnOpts = this.withHistoryIsolation(opts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
+    this.detachedSessionIds.delete(sessionId)
     const operation: PendingDaemonSpawnOperation = {
       exitsBySessionId: new Map(),
       ignoredExitIncarnationIds: new Set<string>(),
