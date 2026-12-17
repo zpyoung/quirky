@@ -112,6 +112,8 @@ const PROTECTED_ROOT_FILES = new Set([
   '.npmrc'
 ])
 
+const DEPENDENCY_MANIFESTS = new Set(['package.json', 'pnpm-lock.yaml'])
+
 /** Paths whose contents decide what code the build script or its install step runs. */
 function isBuildControlPath(path: string): boolean {
   return (
@@ -131,7 +133,10 @@ async function verifyBaselineIntegrity(
   overlays: readonly IsolatedBuildOverlay[],
   deps: IsolatedBuildDeps
 ): Promise<string | undefined> {
-  const protectedOverlay = overlays.find((overlay) => isBuildControlPath(overlay.id))
+  // dependency manifests may be overlaid: the baseline's own build script applies the dependency policy
+  const protectedOverlay = overlays.find(
+    (overlay) => isBuildControlPath(overlay.id) && !DEPENDENCY_MANIFESTS.has(overlay.id)
+  )
   if (protectedOverlay) {
     return `${protectedOverlay.id} controls how the build runs, so it cannot be overlaid on the isolated route. Land that change in the baseline commit instead.`
   }

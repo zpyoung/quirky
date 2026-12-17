@@ -101,12 +101,13 @@ export function startLocalModules(profileDirectory: string): void {
     consent: (plan) => approveLocalModuleActivation(getTrustedUIRendererWindow(), instance, plan),
     reboot: (entries) => {
       const affected = [...connected].filter(([, { entry }]) => entry && entries.includes(entry))
-      reloadDesktopWindows(affected.map(([id]) => id)).catch(() => {
-        // a vetoed reload must not leave revoked code running
-        for (const [, document] of affected) {
-          recover({ contents: document.contents, reason: 'apply' })
-        }
-      })
+      // a vetoed reload keeps the window and its drafts; it loads installed code on its next reload
+      reloadDesktopWindows(affected.map(([id]) => id)).catch((error: unknown) =>
+        console.warn(
+          '[local modules] a window kept removed local code after a vetoed reload',
+          error
+        )
+      )
     },
     safety: (plan) => safety(plan),
     executors: {

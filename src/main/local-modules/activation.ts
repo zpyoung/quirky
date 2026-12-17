@@ -49,15 +49,17 @@ type ActivationOptions = {
   reboot?: (entries: readonly LocalModuleWindowEntry[]) => void
 }
 
-function bootedRoots(graph: ActivatedGraph): Map<string, string> {
+function bootedRoots(plan: ActivatedGraph['plan']): Map<string, string> {
   return new Map(
-    graph.plan.modules.filter(({ kind }) => kind === 'root').map(({ id, digest }) => [id, digest])
+    plan.modules.filter(({ kind }) => kind === 'root').map(({ id, digest }) => [id, digest])
   )
 }
 
 export function createActivation({ artifacts, windows, publish, reboot }: ActivationOptions) {
   let current = INSTALLED
-  let booted: { entries: readonly LocalModuleWindowEntry[]; roots: Map<string, string> } | undefined
+  let booted:
+    | { boot: NonNullable<LocalModuleSnapshot['boot']>; roots: Map<string, string> }
+    | undefined
   const leases = new Map<number, WindowLease>()
 
   function offer(windowId: number, graph: ActivatedGraph): WindowLease {
@@ -108,25 +110,25 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
       plan.chatOverride,
       participants
     )
+    const roots = bootedRoots(plan)
+    const stale = booted && [...booted.roots].some(([id, digest]) => roots.get(id) !== digest)
+    const replacedEntries =
+      booted && stale
+        ? booted.boot.entries.filter((entry) => !plan.boot?.entries.includes(entry))
+        : []
+    booted = plan.boot ? { boot: plan.boot, roots } : stale || roots.size === 0 ? undefined : booted
+    // new windows of a booted entry must start the selected generation after unrelated publications
+    const boot = plan.boot ?? booted?.boot
     const published: LocalModuleSnapshot =
-      plan.remount?.length || plan.boot
+      plan.remount?.length || boot
         ? Object.freeze({
             ...artifactSnapshot,
             ...(plan.remount?.length ? { remount: plan.remount } : {}),
-            ...(plan.boot ? { boot: plan.boot } : {})
+            ...(boot ? { boot } : {})
           })
         : artifactSnapshot
     commitWorkers()
     current = { snapshot: published, versions, plan, owners }
-    const roots = bootedRoots(current)
-    const stale = booted && [...booted.roots].some(([id, digest]) => roots.get(id) !== digest)
-    const replacedEntries =
-      booted && stale ? booted.entries.filter((entry) => !plan.boot?.entries.includes(entry)) : []
-    booted = plan.boot
-      ? { entries: plan.boot.entries, roots }
-      : stale || roots.size === 0
-        ? undefined
-        : booted
     if (replacedEntries.length > 0) {
       queueMicrotask(() => reboot?.(replacedEntries))
     }
