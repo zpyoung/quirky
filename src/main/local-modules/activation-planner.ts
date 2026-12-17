@@ -260,12 +260,15 @@ function hookSignatureChanged(
 function classify(
   graph: LocalModuleGraph,
   known: InstalledFacts,
+  installedGraph: LocalModuleGraph,
   owner: string,
   entry: LocalModuleCompiledEntry,
   previous: LocalModuleEntry | undefined
 ): Classified {
   const { id } = entry
-  const installed = graph.modules[id]
+  const installed = Object.hasOwn(installedGraph.modules, id)
+    ? installedGraph.modules[id]
+    : undefined
   const target = moduleTarget(id, installed?.kind ?? entry.kind)
   const walk = walkImporters(graph, known.reverse, id, entry.kind)
   const base = { id, owner, windows: walk.windows }
@@ -454,7 +457,7 @@ export function planActivation({
     changed.map(({ entry }) => entry)
   ])
   const changes = changed.map(({ owner, entry, previous }) =>
-    classify(effective.graph, effective.known, owner, entry, previous)
+    classify(effective.graph, effective.known, graph, owner, entry, previous)
   )
   const known = installedFactsForGraph
   const builds = new Map([...versions].map(([id, { build }]) => [id, build]))
@@ -559,6 +562,7 @@ export function explainModule(graph: LocalModuleGraph, id: string): LocalModuleE
   const change = classify(
     graph,
     known,
+    graph,
     'installed',
     { ...installed, body: '', hash: installed.digest },
     installed
