@@ -204,6 +204,16 @@ jobs:
         shell: bash
         run: |
           { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
+      - name: Check local source coverage
+        id: module-coverage
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-renderer.outcome == 'success' }}
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          test -f out/local-modules/graph.json
+          pnpm exec tsx config/scripts/local-modules-inventory.ts \
+            --graph out/local-modules/graph.json \
+            --out "$QUIRKY_LAB_REPORT_DIR/coverage"
       - name: Summarize local modules qualification
         if: always() && inputs.module_experiment
         shell: bash
