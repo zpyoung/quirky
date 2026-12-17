@@ -145,7 +145,11 @@ export async function routeWebRuntimeConnectionFrame(
       'reason' in errorData &&
       errorData.reason === 'caller_not_allowed'
     if (!isMethodDenial) {
-      console.warn('[web] Unauthorized response', { phase: state, method: matchedMethod ?? null })
+      const loggedMethod =
+        matchedMethod !== undefined && /^[A-Za-z0-9._-]{1,96}$/.test(matchedMethod)
+          ? matchedMethod
+          : null
+      console.warn('[web] Unauthorized response', { phase: state, method: loggedMethod })
       context.authRejected({ kind: 'rejected', type: null, errorCode: 'unauthorized' })
       return
     }

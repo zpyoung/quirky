@@ -62,6 +62,8 @@ jobs:
           src/renderer/src/components/window-close-request-coordinator.test.ts
           src/renderer/src/hooks/useSettingsNavigationMetadata.test.ts
           src/renderer/src/web/web-runtime-client
+          src/renderer/src/web/preload-api/web-fallback-api.test.ts
+          src/renderer/src/web/web-shell-paths-exist.test.ts
           src/renderer/src/web/web-runtime-credential-source.test.ts
           src/renderer/src/web/web-runtime-auth-verdict.test.ts
           src/renderer/src/web/preload-api/web-runtime-calls-connection-pin.test.ts
