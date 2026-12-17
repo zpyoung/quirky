@@ -5,6 +5,13 @@ const { getDefaultConfig } = require('expo/metro-config')
 const projectRoot = __dirname
 const sharedRoot = path.resolve(projectRoot, '..', 'src', 'shared')
 
+const {
+  MANIFEST_ENV,
+  assertNoRejectedOverrides,
+  createOverrideResolveRequest,
+  loadSelectionManifest
+} = require('./local-modules/selection-manifest.cjs')
+
 const config = getDefaultConfig(projectRoot)
 
 // Why: mobile source-control prompts use the same pure builders as desktop.
@@ -35,6 +42,24 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     }
   }
   return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform)
+}
+
+if (process.env[MANIFEST_ENV]) {
+  const manifest = loadSelectionManifest(process.env[MANIFEST_ENV])
+  assertNoRejectedOverrides(manifest)
+  const repoRoot = path.resolve(projectRoot, '..')
+  const roots = new Set([...manifest.overrides.values()].map((override) => override.root))
+  // overrides live in other checkouts: Metro must watch them and still find mobile's node_modules
+  config.watchFolders = Array.from(new Set([...config.watchFolders, ...roots]))
+  config.resolver.nodeModulesPaths = [
+    ...(config.resolver.nodeModulesPaths ?? []),
+    path.join(projectRoot, 'node_modules')
+  ]
+  config.resolver.resolveRequest = createOverrideResolveRequest({
+    manifest,
+    repoRoot,
+    fallback: config.resolver.resolveRequest
+  })
 }
 
 module.exports = config
