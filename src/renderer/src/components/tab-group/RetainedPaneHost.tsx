@@ -3,17 +3,26 @@ import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
 import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-body-geometry'
 
-const HAS_CSS_ANCHOR_POSITIONING =
-  typeof CSS !== 'undefined' &&
-  CSS.supports('position-anchor', '--quirky-terminal-overlay-probe') &&
-  CSS.supports('top', 'anchor(--quirky-terminal-overlay-probe top)') &&
-  CSS.supports('width', 'anchor-size(--quirky-terminal-overlay-probe width)')
+const cssAnchorPositioningSupport = new Map<'supported', boolean>()
 const MIN_OVERLAY_FIT_WIDTH_PX = 48
 const MIN_OVERLAY_FIT_HEIGHT_PX = 24
 
+function hasCssAnchorPositioning(): boolean {
+  let supported = cssAnchorPositioningSupport.get('supported')
+  if (supported === undefined) {
+    supported =
+      typeof CSS !== 'undefined' &&
+      CSS.supports('position-anchor', '--quirky-terminal-overlay-probe') &&
+      CSS.supports('top', 'anchor(--quirky-terminal-overlay-probe top)') &&
+      CSS.supports('width', 'anchor-size(--quirky-terminal-overlay-probe width)')
+    cssAnchorPositioningSupport.set('supported', supported)
+  }
+  return supported
+}
+
 function shouldUseCssAnchorPositioning(): boolean {
   return (
-    HAS_CSS_ANCHOR_POSITIONING &&
+    hasCssAnchorPositioning() &&
     (globalThis as { __QUIRKY_WEB_CLIENT__?: boolean }).__QUIRKY_WEB_CLIENT__ !== true
   )
 }

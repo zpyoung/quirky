@@ -19,10 +19,21 @@ import { translate } from '@/i18n/i18n'
 import { getTerminalQuickCommandAgentOptions } from './terminal-quick-command-agent-options'
 import { TerminalQuickCommandAppendEnterSwitch } from './TerminalQuickCommandAppendEnterSwitch'
 
-const QUICK_COMMAND_AGENT_OPTIONS = getTerminalQuickCommandAgentOptions()
-const ELIGIBLE_AGENTS = QUICK_COMMAND_AGENT_OPTIONS.filter((entry) =>
-  supportsTerminalAgentQuickCommand(entry.id)
-)
+const eligibleAgentsCache = new Map<
+  'agents',
+  ReturnType<typeof getTerminalQuickCommandAgentOptions>
+>()
+
+function getEligibleAgents(): ReturnType<typeof getTerminalQuickCommandAgentOptions> {
+  let agents = eligibleAgentsCache.get('agents')
+  if (!agents) {
+    agents = getTerminalQuickCommandAgentOptions().filter((entry) =>
+      supportsTerminalAgentQuickCommand(entry.id)
+    )
+    eligibleAgentsCache.set('agents', agents)
+  }
+  return agents
+}
 // Why: long pastes are the common way to hit the cap, so the count appears before Save disables.
 const BODY_LENGTH_COUNTER_THRESHOLD = 0.8
 
@@ -142,10 +153,10 @@ export function TerminalQuickCommandContentSection({
               id={agentFieldId}
               agents={
                 disabledAgents?.length
-                  ? ELIGIBLE_AGENTS.filter(
+                  ? getEligibleAgents().filter(
                       (entry) => !disabledAgents.includes(entry.id) || entry.id === selectedAgent
                     )
-                  : ELIGIBLE_AGENTS
+                  : getEligibleAgents()
               }
               target={target}
               value={{
