@@ -1,12 +1,16 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { parse as parseYaml } from 'yaml'
 import { afterEach, describe, expect, it } from 'vitest'
+import { evaluateIsolatedBuildDependencies } from '../../src/main/local-modules/isolated-build-dependencies'
 import {
   LOCAL_BUILD_APP_NAME,
   LOCAL_BUILD_BUNDLE_ID,
   RECORD_FILE,
+  checkDependencyOverlays,
   checkOutputDir,
+  evaluateDependencyPolicy,
   localBuildIdentity,
   parseArgs,
   readApprovedOverlays,
@@ -36,8 +40,8 @@ function writeTree(root, files) {
   }
 }
 
-// a fake git that answers the three commands the script issues
-function fakeGit({ head = COMMIT, status = '', files = [] } = {}) {
+// a fake git that answers the commands the script issues
+function fakeGit({ head = COMMIT, status = '', files = [], shown = {} } = {}) {
   const calls = []
   const exec = async (file, args) => {
     calls.push([file, ...args])
@@ -46,6 +50,9 @@ function fakeGit({ head = COMMIT, status = '', files = [] } = {}) {
     }
     if (args[0] === 'rev-parse') {
       return '/baseline/.git\n'
+    }
+    if (args[0] === 'show') {
+      return shown[args[1].split(':')[1]]
     }
     if (args[0] === 'status') {
       return status
@@ -198,8 +205,183 @@ describe('checkOutputDir', () => {
 })
 
 describe('parseArgs', () => {
+  const required = ['--baseline', '/b', '--overlay', '/o', '--out', '/out', '--plan', 'p']
+
+  it('collects repeated dependency approvals', () => {
+    const options = parseArgs([
+      ...required,
+      '--approve-dependency',
+      'left-pad@1.3.0',
+      '--approve-dependency',
+      '@scope/pkg'
+    ])
+    expect(options.approvedDependencies).toEqual(['left-pad@1.3.0', '@scope/pkg'])
+  })
+
+  it('refuses a dependency approval that is not a package name', () => {
+    expect(() => parseArgs([...required, '--approve-dependency', '../evil'])).toThrow(
+      /--approve-dependency needs/
+    )
+  })
+
   it('requires the baseline, overlay, output and plan', () => {
     expect(() => parseArgs(['--baseline', '/b'])).toThrow(/Missing --overlay/)
+  })
+})
+
+function lockfile(packages) {
+  const lines = ["lockfileVersion: '9.0'", '', 'packages:', '']
+  for (const pkg of packages) {
+    lines.push(`  '${pkg.key}':`, '    resolution: {integrity: sha512-x}')
+    if (pkg.requiresBuild) {
+      lines.push('    requiresBuild: true')
+    }
+  }
+  lines.push('', 'snapshots:', '')
+  for (const pkg of packages) {
+    lines.push(`  '${pkg.key}': {}`)
+  }
+  return lines.join('\n')
+}
+
+const BASE_PACKAGES = [{ key: 'react@19.2.0' }, { key: 'lodash@4.17.21' }, { key: 'vite@7.0.0' }]
+const BASE_DEPS = { react: '19.2.0', lodash: '4.17.21', vite: '7.0.0' }
+const BASE_LOCK = lockfile(BASE_PACKAGES)
+const BASE_MANIFEST = JSON.stringify({ dependencies: BASE_DEPS })
+
+const POLICY_CASES = {
+  identical: {},
+  'approved pure addition': {
+    packages: [...BASE_PACKAGES, { key: 'left-pad@1.3.0' }],
+    deps: { ...BASE_DEPS, 'left-pad': '1.3.0' },
+    approved: ['left-pad']
+  },
+  'unapproved addition': {
+    packages: [...BASE_PACKAGES, { key: 'left-pad@1.3.0' }],
+    deps: { ...BASE_DEPS, 'left-pad': '1.3.0' }
+  },
+  'unpinned addition': {
+    packages: [...BASE_PACKAGES, { key: 'left-pad@1.3.0' }],
+    deps: { ...BASE_DEPS, 'left-pad': '^1.3.0' },
+    approved: ['left-pad@1.3.0']
+  },
+  'singleton bump': {
+    packages: [{ key: 'react@19.3.0' }, { key: 'lodash@4.17.21' }, { key: 'vite@7.0.0' }]
+  },
+  'toolchain bump': {
+    packages: [{ key: 'react@19.2.0' }, { key: 'lodash@4.17.21' }, { key: 'vite@7.1.0' }],
+    approved: ['vite']
+  },
+  'native addition': {
+    packages: [...BASE_PACKAGES, { key: 'sharp@0.33.0', requiresBuild: true }],
+    approved: ['sharp']
+  },
+  'lifecycle script change': { extra: { scripts: { postinstall: 'node steal.js' } } },
+  'duplicate version': {
+    packages: [...BASE_PACKAGES, { key: 'lodash@4.17.20' }],
+    approved: ['lodash']
+  }
+}
+
+function policyInputs({ packages = BASE_PACKAGES, deps = BASE_DEPS, extra = {}, approved = [] }) {
+  return {
+    installed: { packageJson: BASE_MANIFEST, lockfile: BASE_LOCK },
+    candidate: {
+      packageJson: JSON.stringify({ dependencies: deps, ...extra }),
+      lockfile: lockfile(packages)
+    },
+    approvedAdditions: approved
+  }
+}
+
+describe('evaluateDependencyPolicy', () => {
+  it.each(Object.entries(POLICY_CASES))(
+    'matches the TypeScript evaluator for %s',
+    (_name, scenario) => {
+      const inputs = policyInputs(scenario)
+      expect(evaluateDependencyPolicy({ ...inputs, parseYaml })).toEqual(
+        evaluateIsolatedBuildDependencies(inputs)
+      )
+    }
+  )
+
+  it('blocks a candidate lockfile that cannot be parsed', () => {
+    const inputs = policyInputs({})
+    inputs.candidate.lockfile = 'packages: [unterminated'
+    const verdict = evaluateDependencyPolicy({ ...inputs, parseYaml })
+    expect(verdict.allowed).toBe(false)
+    expect(verdict).toEqual(evaluateIsolatedBuildDependencies(inputs))
+  })
+})
+
+describe('checkDependencyOverlays', () => {
+  const baseline = '/baseline'
+  const verified = { kind: 'git', commit: COMMIT }
+  const exec = async (_file, args) => (args[1].endsWith('package.json') ? BASE_MANIFEST : BASE_LOCK)
+  const overlay = (id, text) => ({ id, bytes: Buffer.from(text) })
+
+  it('ignores overlays that do not touch dependency files', async () => {
+    await expect(
+      checkDependencyOverlays({ overlays: [overlay('src/a.ts', 'x')], baseline, verified, exec })
+    ).resolves.toEqual({ additions: [] })
+  })
+
+  it('returns approved additions so they can be installed', async () => {
+    const inputs = policyInputs(POLICY_CASES['approved pure addition'])
+    await expect(
+      checkDependencyOverlays({
+        overlays: [
+          overlay('package.json', inputs.candidate.packageJson),
+          overlay('pnpm-lock.yaml', inputs.candidate.lockfile)
+        ],
+        baseline,
+        verified,
+        approvedDependencies: ['left-pad'],
+        exec
+      })
+    ).resolves.toEqual({ additions: [{ name: 'left-pad', version: '1.3.0' }] })
+  })
+
+  it('refuses an unapproved addition with a remedy', async () => {
+    const inputs = policyInputs(POLICY_CASES['unapproved addition'])
+    await expect(
+      checkDependencyOverlays({
+        overlays: [
+          overlay('package.json', inputs.candidate.packageJson),
+          overlay('pnpm-lock.yaml', inputs.candidate.lockfile)
+        ],
+        baseline,
+        verified,
+        exec
+      })
+    ).rejects.toThrow(/left-pad@1\.3\.0 is not approved.*Revert package\.json/u)
+  })
+
+  it('refuses a lifecycle script change in package.json alone', async () => {
+    const inputs = policyInputs(POLICY_CASES['lifecycle script change'])
+    await expect(
+      checkDependencyOverlays({
+        overlays: [overlay('package.json', inputs.candidate.packageJson)],
+        baseline,
+        verified,
+        exec
+      })
+    ).rejects.toThrow(/postinstall/u)
+  })
+
+  it('reads a non-Git baseline from disk', async () => {
+    const dir = tempDir()
+    writeTree(dir, { 'package.json': BASE_MANIFEST, 'pnpm-lock.yaml': BASE_LOCK })
+    await expect(
+      checkDependencyOverlays({
+        overlays: [overlay('package.json', BASE_MANIFEST)],
+        baseline: dir,
+        verified: { kind: 'digest-manifest', files: [] },
+        exec: async () => {
+          throw new Error('git must not run')
+        }
+      })
+    ).resolves.toEqual({ additions: [] })
   })
 })
 
@@ -278,6 +460,24 @@ describe('runIsolatedBuild', () => {
     )
   })
 
+  it('accepts a fresh output directory that only holds the overlay manifest', async () => {
+    const { options, out } = setup()
+    mkdirSync(out, { recursive: true })
+    writeFileSync(path.join(out, 'overlay.json'), '[]')
+    const { deps: injected } = deps(fakeGit({ files: ['package.json', 'src/a.ts'] }))
+    await expect(runIsolatedBuild(options, injected)).resolves.toMatchObject({
+      overlays: ['src/a.ts']
+    })
+  })
+
+  it('refuses an output directory that holds other files', async () => {
+    const { options, out } = setup()
+    mkdirSync(out, { recursive: true })
+    writeFileSync(path.join(out, 'notes.txt'), 'mine')
+    const { deps: injected } = deps(fakeGit({ files: ['package.json', 'src/a.ts'] }))
+    await expect(runIsolatedBuild(options, injected)).rejects.toThrow(/not empty/)
+  })
+
   it('refuses before touching the output when an overlay changed after approval', async () => {
     const { options, out } = setup('edited later')
     const { deps: injected, runs } = deps(fakeGit({ files: ['src/a.ts'] }))
@@ -293,5 +493,73 @@ describe('runIsolatedBuild', () => {
     const { deps: injected, runs } = deps(fakeGit({ status: ' M src/keep.ts\0' }))
     await expect(runIsolatedBuild(options, injected)).rejects.toThrow(/src\/keep\.ts/)
     expect(runs).toEqual([])
+  })
+
+  describe('dependency overlays', () => {
+    function depSetup(files) {
+      const baseline = gitBaseline({ 'package.json': BASE_MANIFEST, 'pnpm-lock.yaml': BASE_LOCK })
+      mkdirSync(path.join(baseline, 'node_modules'))
+      const root = tempDir()
+      writeTree(root, files)
+      const manifest = path.join(tempDir(), 'overlay.json')
+      writeFileSync(
+        manifest,
+        JSON.stringify(
+          Object.entries(files).map(([id, text]) => ({ id, root, digest: sha256Hex(text) }))
+        )
+      )
+      const out = path.join(tempDir(), 'out')
+      const options = {
+        baseline,
+        overlay: manifest,
+        out,
+        plan: 'c'.repeat(64),
+        installedCommit: COMMIT,
+        approvedDependencies: [],
+        launch: false
+      }
+      const git = fakeGit({
+        files: ['package.json', 'pnpm-lock.yaml'],
+        shown: { 'package.json': BASE_MANIFEST, 'pnpm-lock.yaml': BASE_LOCK }
+      })
+      return { options, out, git }
+    }
+
+    const ADDITION = policyInputs(POLICY_CASES['approved pure addition']).candidate
+
+    it('refuses an unapproved dependency before creating the output', async () => {
+      const { options, out, git } = depSetup({
+        'package.json': ADDITION.packageJson,
+        'pnpm-lock.yaml': ADDITION.lockfile
+      })
+      const { deps: injected, runs } = deps(git)
+      await expect(runIsolatedBuild(options, injected)).rejects.toThrow(/not approved/)
+      expect(runs).toEqual([])
+      expect(() => readFileSync(path.join(out, RECORD_FILE))).toThrow()
+    })
+
+    it('installs approved additions without lifecycle scripts instead of linking node_modules', async () => {
+      const { options, out, git } = depSetup({
+        'package.json': ADDITION.packageJson,
+        'pnpm-lock.yaml': ADDITION.lockfile
+      })
+      const { deps: injected, runs } = deps(git)
+      await runIsolatedBuild({ ...options, approvedDependencies: ['left-pad'] }, injected)
+
+      expect(runs[0]).toMatchObject({
+        command: 'pnpm',
+        args: ['install', '--frozen-lockfile', '--ignore-scripts']
+      })
+      expect(() => lstatSync(path.join(out, 'source/node_modules'))).toThrow()
+    })
+
+    it('links the baseline node_modules when the dependency set is unchanged', async () => {
+      const { options, out, git } = depSetup({ 'package.json': BASE_MANIFEST })
+      const { deps: injected, runs } = deps(git)
+      await runIsolatedBuild(options, injected)
+
+      expect(runs.every(({ args }) => args[0] !== 'install')).toBe(true)
+      expect(lstatSync(path.join(out, 'source/node_modules')).isSymbolicLink()).toBe(true)
+    })
   })
 })

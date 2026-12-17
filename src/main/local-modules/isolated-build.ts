@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LocalModuleActivationPlan } from '../../shared/local-modules/activation-plan'
 import type { ActivationExecution, ActivationExecutor } from './activation-executors'
 
+const BASELINE_SCRIPT = join('config', 'scripts', 'local-modules-isolated-build.mjs')
 const DEFAULT_TIMEOUT_MS = 20 * 60 * 1000
 const ERROR_PREFIX = 'ISOLATED_BUILD_ERROR '
 const MAX_REASON_LENGTH = 1000
@@ -27,8 +29,15 @@ export type IsolatedBuildSpawn = {
 export type IsolatedBuildProcessResult = { exitCode: number | null; timedOut: boolean }
 
 export type IsolatedBuildDeps = {
-  /** Path of local-modules-isolated-build.mjs shipped with the installed app. */
-  scriptPath: string
+  /**
+   * Path of local-modules-isolated-build.mjs inside the baseline checkout. The script ships with
+   * the baseline, not the installed app, so it always matches the sources it builds.
+   */
+  scriptPath?: (baselineCheckout: string) => string
+  /** Whether a path exists; the script's presence is how a baseline that predates isolated builds is detected. */
+  fileExists?: (path: string) => boolean
+  /** Dependency additions (`name` or `name@version`) the human approved for this plan; none by default. */
+  approvedDependencies?: (plan: LocalModuleActivationPlan) => readonly string[]
   /** The node binary that runs the script. */
   nodePath: string
   /** Release commit the installed app was built from. */
@@ -118,6 +127,15 @@ export function createIsolatedBuildExecutor(deps: IsolatedBuildDeps): Activation
           'No baseline checkout matches the installed build. Check out the installed release commit in a separate worktree and choose it as the baseline.'
       }
     }
+    const script = (deps.scriptPath ?? ((checkout) => join(checkout, BASELINE_SCRIPT)))(
+      baseline.checkout
+    )
+    if (!(deps.fileExists ?? existsSync)(script)) {
+      return {
+        ok: false,
+        reason: `The baseline checkout has no ${BASELINE_SCRIPT}, so it predates isolated builds. Choose a baseline from a release that includes it.`
+      }
+    }
     const outDir = deps.outputDir(plan.id)
     const manifestPath = join(outDir, 'overlay.json')
     await deps.writeOverlayManifest(manifestPath, overlays)
@@ -131,7 +149,7 @@ export function createIsolatedBuildExecutor(deps: IsolatedBuildDeps): Activation
     const result = await deps.spawn({
       command: deps.nodePath,
       args: [
-        deps.scriptPath,
+        script,
         '--baseline',
         baseline.checkout,
         '--overlay',
@@ -142,6 +160,10 @@ export function createIsolatedBuildExecutor(deps: IsolatedBuildDeps): Activation
         plan.id,
         ...(deps.installedCommit ? ['--installed-commit', deps.installedCommit] : []),
         ...(baseline.digestManifest ? ['--digest-manifest', baseline.digestManifest] : []),
+        ...(deps.approvedDependencies?.(plan) ?? []).flatMap((name) => [
+          '--approve-dependency',
+          name
+        ]),
         '--launch'
       ],
       signal: deps.signal ?? new AbortController().signal,
