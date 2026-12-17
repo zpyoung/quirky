@@ -77,6 +77,25 @@ export const gitStatusParseService: ServiceDefinition<GitStatusParseInput, GitSt
   installed: parseGitStatusInstalled
 }
 
+/** Whether a local worker generation, rather than the installed parser, serves status parsing. */
+export function isGitStatusParseRouted(): boolean {
+  return sharedWorkerRouter().hasActiveService(gitStatusParseService)
+}
+
+/**
+ * Parses on the active worker and falls back once to the installed parser if it fails.
+ * The router itself reports the worker failure; the request is never replayed on a worker.
+ */
+export async function parseGitStatusRouted(
+  input: GitStatusParseInput
+): Promise<GitStatusParseResult> {
+  try {
+    return await routeGitStatusParse(input)
+  } catch {
+    return parseGitStatusInstalled(input)
+  }
+}
+
 /** Parses porcelain v2 output on the active local worker, or the installed parser when none is staged. */
 export function routeGitStatusParse(
   input: GitStatusParseInput

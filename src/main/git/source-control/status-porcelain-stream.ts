@@ -1,6 +1,11 @@
 import { BoundedMap } from '../../../shared/bounded-map'
 import { StatusPorcelainParser } from '../../../shared/git-status-porcelain-parser'
 import { gitOptionalLocksDisabledEnv, gitStreamStdout } from '../runner'
+import {
+  isGitStatusParseRouted,
+  parseGitStatusInstalled,
+  parseGitStatusRouted
+} from '../../local-modules/services/git-status-parse-service'
 import type { GetStatusOptions } from './get-status-options'
 import { listUntrackedDirectoryFiles, readUntrackedScan } from './status-untracked-directories'
 
@@ -116,6 +121,9 @@ async function streamStatusPorcelain(
   options: GetStatusOptions,
   limit: number
 ): Promise<StatusPorcelainRead> {
+  if (isGitStatusParseRouted()) {
+    return streamRoutedStatusPorcelain(args, worktreePath, options, limit)
+  }
   // Bound streaming status so huge unignored folders cannot exhaust process memory.
   const parser = new StatusPorcelainParser()
   try {
@@ -136,4 +144,64 @@ async function streamStatusPorcelain(
   } catch (error) {
     return { parser, stoppedEarly: false, error }
   }
+}
+
+/** Counts changed-row lines as they stream so a capped read still stops Git without parsing. */
+function createChangedRowCounter(): (chunk: string) => number {
+  let carry = ''
+  let rows = 0
+  return (chunk) => {
+    const text = carry + chunk
+    let start = 0
+    while (true) {
+      const newline = text.indexOf('\n', start)
+      if (newline === -1) {
+        break
+      }
+      if (text[start + 1] === ' ' && '12u?'.includes(text[start])) {
+        rows += 1
+      }
+      start = newline + 1
+    }
+    carry = text.slice(start)
+    return rows
+  }
+}
+
+async function streamRoutedStatusPorcelain(
+  args: string[],
+  worktreePath: string,
+  options: GetStatusOptions,
+  limit: number
+): Promise<StatusPorcelainRead> {
+  const chunks: string[] = []
+  const countRows = createChangedRowCounter()
+  let error: unknown
+  let gitStopped = false
+  try {
+    const result = await gitStreamStdout(args, {
+      cwd: worktreePath,
+      wslDistro: options.wslDistro,
+      admissionTier: options.admissionTier,
+      preferWslDirectGit: true,
+      env: gitOptionalLocksDisabledEnv(),
+      signal: options.signal,
+      onStdout: (chunk) => {
+        chunks.push(chunk)
+        return limit !== 0 && countRows(chunk) > limit
+      }
+    })
+    gitStopped = result.stoppedEarly
+  } catch (caught) {
+    error = caught
+  }
+  const input = { text: chunks.join(''), limit }
+  // a failed read keeps its partial rows, so it parses in-process rather than on the worker
+  const parsed =
+    error === undefined ? await parseGitStatusRouted(input) : parseGitStatusInstalled(input)
+  const parser = StatusPorcelainParser.fromParsed(parsed)
+  if (error !== undefined) {
+    return { parser, stoppedEarly: false, error }
+  }
+  return { parser, stoppedEarly: parsed.stoppedEarly || gitStopped }
 }
