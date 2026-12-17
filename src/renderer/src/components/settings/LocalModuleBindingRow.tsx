@@ -3,11 +3,14 @@ import { translate } from '@/i18n/i18n'
 import type {
   LocalModuleBindingStatus,
   LocalModuleDiagnostic,
+  LocalModulesApi,
+  LocalModuleStatus,
   LocalModuleTiming,
   LocalModuleWindowStatus
 } from '../../../../shared/local-modules/control'
 import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
+import { LocalModuleActivationPlan } from './LocalModuleActivationPlan'
 import { SettingsBadge } from './SettingsFormControls'
 
 export function LocalModulePaths({
@@ -157,14 +160,65 @@ function LocalModuleRevisions({
   )
 }
 
+function LocalModuleRevisionStates({
+  revisions
+}: {
+  revisions: LocalModuleBindingStatus['revisions']
+}): React.JSX.Element | null {
+  if (!revisions) {
+    return null
+  }
+  const { desired, staged, active, lastGood } = revisions
+  const present = [
+    desired !== undefined &&
+      translate(
+        'auto.components.settings.LocalModulesPane.desiredRevision',
+        'Desired: {{revision}}',
+        { revision: desired }
+      ),
+    staged !== undefined &&
+      translate(
+        'auto.components.settings.LocalModulesPane.stagedRevision',
+        'Staged: {{revision}}',
+        { revision: staged }
+      ),
+    active !== undefined &&
+      translate(
+        'auto.components.settings.LocalModulesPane.currentRevision',
+        'Active: {{revision}}',
+        { revision: active }
+      ),
+    lastGood !== undefined &&
+      translate(
+        'auto.components.settings.LocalModulesPane.lastGoodRevision',
+        'Last good: {{revision}}',
+        { revision: lastGood }
+      )
+  ].filter((label) => label !== false)
+  if (present.length === 0) {
+    return null
+  }
+  return (
+    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+      {present.map((label) => (
+        <span key={label}>{label}</span>
+      ))}
+    </p>
+  )
+}
+
 export function LocalModuleBindingRow({
   binding,
   disabled,
+  command,
+  onStatus,
   onReplace,
   onAction
 }: {
   binding: LocalModuleBindingStatus
   disabled: boolean
+  command: LocalModulesApi['command']
+  onStatus?: (status: LocalModuleStatus) => void
   onReplace: (binding: LocalModuleBindingStatus) => void
   onAction: (action: 'rollback' | 'resume' | 'detach', id: string) => void
 }): React.JSX.Element {
@@ -176,7 +230,9 @@ export function LocalModuleBindingRow({
     impactedModuleIds,
     state,
     activeRevision,
-    pendingRevision
+    pendingRevision,
+    revisions,
+    plan
   } = binding
   return (
     <article data-local-module-binding={id} className="space-y-2 px-4 py-3">
@@ -198,8 +254,17 @@ export function LocalModuleBindingRow({
         </SettingsBadge>
       </div>
       <LocalModuleRevisions activeRevision={activeRevision} pendingRevision={pendingRevision} />
+      <LocalModuleRevisionStates revisions={revisions} />
       <LocalModuleTimings timing={binding.timing} />
       <LocalModuleDiagnostics diagnostics={binding.diagnostics} />
+      {plan && (
+        <LocalModuleActivationPlan
+          plan={plan}
+          command={command}
+          disabled={disabled}
+          onStatus={onStatus}
+        />
+      )}
       {(moduleIds.length > 0 || !!impactedModuleIds?.length) && (
         <Collapsible>
           <CollapsibleTrigger asChild>
