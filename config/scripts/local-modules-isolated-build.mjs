@@ -20,6 +20,7 @@ import {
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { checkDependencyOverlays } from './local-modules-isolated-build-dependencies.mjs'
+import { rebuildNativeTargets } from './local-modules-isolated-build-native.mjs'
 import { IsolatedBuildRefusal } from './local-modules-isolated-build-refusal.mjs'
 import { DEV_BUNDLE_ID } from './dev-electron-bundle-identity.mjs'
 import {
@@ -57,7 +58,7 @@ const SAFE_ENV_KEYS = [
 ]
 const USAGE = `Usage: local-modules-isolated-build.mjs --baseline <checkout> --overlay <manifest.json>
   --out <dir> --plan <planId> --installed-commit <sha> [--digest-manifest <file>]
-  [--approve-dependency <name[@version]>]... [--launch] [--web] [--cli] [--installed-cli <path>]`
+  [--approve-dependency <name[@version]>]... [--launch] [--web] [--cli] [--native] [--installed-cli <path>]`
 const CLI_OVERLAY_PREFIX = 'src/cli/'
 const CLI_BUNDLE = path.join('out', 'cli', 'index.js')
 const LOCAL_CLI_PROTOCOL = 1
@@ -66,7 +67,7 @@ const LOCAL_CLI_WRAPPER_MARKER = '# quirky-local-build wrapper'
 const DEPENDENCY_APPROVAL = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(@[0-9A-Za-z.+-]+)?$/u
 
 export function parseArgs(argv) {
-  const options = { launch: false, web: false, cli: false, approvedDependencies: [] }
+  const options = { launch: false, web: false, cli: false, native: false, approvedDependencies: [] }
   const valued = {
     '--baseline': 'baseline',
     '--overlay': 'overlay',
@@ -84,6 +85,8 @@ export function parseArgs(argv) {
       options.web = true
     } else if (arg === '--cli') {
       options.cli = true
+    } else if (arg === '--native') {
+      options.native = true
     } else if (arg === '--approve-dependency') {
       const value = argv[++index]
       if (value === undefined || !DEPENDENCY_APPROVAL.test(value)) {
@@ -780,6 +783,17 @@ export async function runIsolatedBuild(options, deps = {}) {
         4
       )
     }
+    const native = await rebuildNativeTargets({
+      options,
+      overlays,
+      baseline,
+      sourceDir,
+      report,
+      run,
+      exec,
+      env: buildEnv,
+      bundleId: identity.bundleId
+    })
     let cli
     if (wantsLocalCli(options, overlays)) {
       cli = await buildLocalCli({
@@ -819,6 +833,7 @@ export async function runIsolatedBuild(options, deps = {}) {
       bundleId: identity.bundleId,
       startedAt,
       ...(webBundle ? { webBundle } : {}),
+      ...(native ? { native } : {}),
       ...cli,
       ...(pid ? { pid } : {})
     }
