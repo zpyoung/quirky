@@ -6,6 +6,7 @@ import { Window } from 'happy-dom'
 import { expect, it } from 'vitest'
 import {
   compileStyle,
+  compileStyleModule,
   compileUtilities,
   createInstalledStylePlugin,
   scanStyleDependencies
@@ -273,5 +274,41 @@ it('uses an imported fallback only after demand and when the window has no cover
     expect(installed.getAttribute('media')).toBeNull()
   } finally {
     await window.happyDOM.close()
+  }
+})
+
+it('scopes CSS Module classes with the installed naming scheme and keeps globals', async () => {
+  const modulePath = `${sourceDir}panel.module.css`
+  const source = `.card { color: red }
+.card:hover .title-bar, :global(.keep) .card:not(.muted) { margin: 0 }
+@media (min-width: 1px) { .muted { opacity: .5 } }
+:global .plain .local-after-global { top: 0 }
+[data-kind=".card"] .a:is(.b, :global(.c)) { top: 1px }`
+  const first = await compileStyleModule(modulePath, source, design)
+  const names = Object.fromEntries(first.classes)
+  expect(Object.keys(names)).toEqual(['card', 'title-bar', 'muted', 'a', 'b'])
+  expect(names.card).toMatch(/^_card_[a-z0-9]{1,5}_\d+$/)
+  expect(first.body).toContain(`.${names.card}:hover .${names['title-bar']}`)
+  expect(first.body).toContain(`.keep .${names.card}:not(.${names.muted})`)
+  expect(first.body).toContain('.plain .local-after-global')
+  expect(first.body).toContain(`[data-kind=".card"] .${names.a}:is(.${names.b}, .c)`)
+
+  const again = await compileStyleModule(modulePath, source, design)
+  expect(again.classes).toEqual(first.classes)
+  const edited = await compileStyleModule(modulePath, `${source}\n.extra { top: 2px }`, design)
+  expect(edited.classes.length).toBe(first.classes.length + 1)
+  expect(Object.fromEntries(edited.classes).card).not.toBe(names.card)
+})
+
+it('refuses CSS Module features it cannot scope instead of guessing', async () => {
+  const modulePath = `${sourceDir}panel.module.css`
+  for (const [css, feature] of [
+    ['@keyframes spin { to { opacity: 0 } }', '@keyframes'],
+    ['.a { animation: spin 1s }', 'animation'],
+    ['.a { composes: b from "./other.module.css" }', 'composes'],
+    ['#panel { top: 0 }', 'id selector'],
+    ['.a\\:b { top: 0 }', 'escaped selector']
+  ]) {
+    expect(await compileStyleModule(modulePath, css, design)).toEqual({ unsupported: feature })
   }
 })
