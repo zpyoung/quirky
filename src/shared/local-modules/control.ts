@@ -130,6 +130,10 @@ export type LocalModuleStatus = {
   enabled: boolean
   available: boolean
   instance: string
+  /** Host identity for local CLI builds; older hosts omit these. */
+  protocol?: number
+  version?: string
+  isolated?: boolean
   revision: number
   bindings: LocalModuleBindingStatus[]
   windows: LocalModuleWindowStatus[]
