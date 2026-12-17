@@ -13,7 +13,7 @@ import type {
   PluginConfig,
   StreamdownProps
 } from 'streamdown'
-import { codePlugin } from './blocks/CodeBlock'
+import { getCodePlugin } from './blocks/CodeBlock'
 import {
   BUILT_IN_RENDERERS,
   CHAT_COMPONENTS,
@@ -44,12 +44,21 @@ const CONTROLS: ControlsConfig = {
   image: false
 }
 const MATH_OPTIONS = { singleDollarTextMath: true, errorColor: MATH_ERROR_COLOR }
-const MATH = createMathPlugin(MATH_OPTIONS)
 const REHYPE: Rehype = [rehypeRaw, [rehypeSanitize, UNTRUSTED_SCHEMA], rehypeUndoubleClobber]
 const CODE_META = defaultRemarkPlugins.codeMeta
 const EMPTY_SOURCES: ChartSources = {}
-const PLUGINS: PluginConfig = { code: codePlugin, math: MATH }
 const NO_STRINGS: string[] = []
+
+const pluginState = new Map<'plugins', PluginConfig>()
+
+function streamdownPlugins(): PluginConfig {
+  let plugins = pluginState.get('plugins')
+  if (!plugins) {
+    plugins = { code: getCodePlugin(), math: createMathPlugin(MATH_OPTIONS) }
+    pluginState.set('plugins', plugins)
+  }
+  return plugins
+}
 
 type AssetCache = {
   files: Map<string, { line?: number } | null>
@@ -244,7 +253,7 @@ export function ChatMarkdown({
                       linkSafety={LINK_SAFETY}
                       controls={CONTROLS}
                       tableMaxHeight="none"
-                      plugins={PLUGINS}
+                      plugins={streamdownPlugins()}
                       remarkPlugins={config.remark}
                       rehypePlugins={config.rehype}
                       components={config.components}
