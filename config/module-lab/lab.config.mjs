@@ -13,12 +13,19 @@ import {
 import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services.ts'
 import { createInstalledStylePlugin } from './styles.mjs'
 import {
+  BOOT_FACTORIES_FILE,
+  BOOT_PROVIDERS_SPECIFIER,
+  bootNativeRegistration,
+  bootProviderRequests,
+  bootProviderSource,
+  bootRegistration,
   compile,
   digest,
   instrument,
   isRendererModule,
   isUrlAsset,
-  normalizeAssetKey
+  normalizeAssetKey,
+  rendererEntryPreamble
 } from './transform.mjs'
 
 const projectRoot = resolve(import.meta.dirname, '../..')
@@ -31,6 +38,8 @@ const imageSources =
 const signedChatOrigin = 'quirky-chat-release://release'
 const chatBridge = 'src/renderer/src/components/chat-plugin/ChatReleaseControllerBridge.tsx'
 const capabilityBridge = 'src/renderer/src/lib/local-modules-capabilities.ts'
+const bootModuleId = `\0${BOOT_PROVIDERS_SPECIFIER}`
+const bootWaveSize = 64
 
 function filePart(id) {
   return id.split('?', 1)[0]
@@ -241,33 +250,76 @@ async function namespaceExports(context, included, rawId) {
   )
 }
 
-function rendererEntryPreamble(id) {
-  if (!/^src\/renderer\/src\/(?:main|popout|space)\.tsx$/.test(id)) {
-    return ''
+/**
+ * Walks the renderer graph from the entry modules and decides which modules a guarded boot can
+ * evaluate through the registry. A module is bootable unless it needs native evaluation, and a
+ * module a native one imports can never change at a boot because that importer would keep the
+ * installed copy.
+ */
+function analyzeBoot(modules) {
+  const poisoned = new Set()
+  const pending = []
+  for (const [id, record] of modules) {
+    if (!record.bootable) {
+      poisoned.add(id)
+      pending.push(id)
+    }
   }
-  const index = id === 'src/renderer/src/main.tsx'
-  const chat = index
-    ? `import {installLocalChatGate as __quirkyInstallChatGate} from './components/chat-plugin/ChatReleaseControllerBridge';\n`
-    : ''
-  return `import {installLocalModuleCapabilities as __quirkyInstallCapabilities} from './lib/local-modules-capabilities';
-import * as __quirkyCompilerRuntime from 'react/compiler-runtime';
-${chat}globalThis.__quirkyLocalModules.provide('react/compiler-runtime', () => __quirkyCompilerRuntime);
-window.addEventListener('pagehide', __quirkyInstallCapabilities(globalThis.__quirkyLocalModules${index ? ', __quirkyInstallChatGate' : ''}), { once: true });
-`
+  for (const id of pending) {
+    for (const target of modules.get(id)?.targets ?? []) {
+      if (modules.has(target) && !poisoned.has(target)) {
+        poisoned.add(target)
+        pending.push(target)
+      }
+    }
+  }
+  const providers = new Map()
+  const registrations = []
+  const bootRoots = new Set()
+  for (const id of [...modules.keys()].sort()) {
+    const record = modules.get(id)
+    if (record.registration) {
+      registrations.push(record.registration)
+    }
+    if (!record.bootable) {
+      continue
+    }
+    if (record.root && !poisoned.has(id)) {
+      bootRoots.add(id)
+    }
+    for (const [key, { specifier, names }] of record.requests) {
+      let provider = providers.get(key)
+      if (!provider) {
+        provider = { specifier, names: new Set() }
+        providers.set(key, provider)
+      }
+      for (const name of names) {
+        provider.names.add(name)
+      }
+    }
+  }
+  return {
+    bootRoots,
+    providers: bootProviderSource(providers),
+    factories: registrations.join('\n')
+  }
 }
 
 export function createLocalModulePlugins(
   sourceRoot,
-  { entryPreamble = () => '', backendWorkers = [] } = {}
+  { entryPreamble = () => '', backendWorkers = [], bootEntries = [] } = {}
 ) {
   // Vite resolves build inputs to real paths, including sources beneath a symlinked root.
   const root = realpathSync.native(sourceRoot)
   const transformed = new Map()
+  const compiledModules = new Map()
   const providerTokens = new Map()
   const styleEntries = new Map()
   const workerEntries = new Map()
+  const bootEntryIds = new Set(bootEntries)
   let styles
   let environment
+  let bootGraph
 
   // Workers keep the stock transform pipeline and never receive the renderer runtime.
   const workerPlugin = () => ({
@@ -304,11 +356,127 @@ export function createLocalModulePlugins(
     }
   })
 
+  // The boot walk and the module transform compile the same source, so the result is shared.
+  function compileModule(id, source) {
+    const preamble = entryPreamble(id)
+    const text = preamble + source
+    const cached = compiledModules.get(id)
+    if (cached?.text === text) {
+      return cached.compiled
+    }
+    const compiled = compile(id, text, environment)
+    if (preamble || id === capabilityBridge || id === chatBridge) {
+      compiled.kind = 'root'
+      compiled.rootReason ??= 'protected host entry requires a renderer reload'
+    }
+    compiledModules.set(id, { text, compiled })
+    return compiled
+  }
+
+  async function resolveEdges(context, rawId, compiled) {
+    const resolutions = new Map()
+    const pending = []
+    for (const { spec } of compiled.imports) {
+      if (!resolutions.has(spec)) {
+        resolutions.set(spec, undefined)
+        pending.push(
+          context.resolve(spec, rawId).then((target) => {
+            if (target && !target.external) {
+              resolutions.set(spec, { id: target.id, local: localId(root, target.id) })
+            }
+          })
+        )
+      }
+    }
+    await Promise.all(pending)
+    const imports = compiled.imports.map((edge) => {
+      const key = resolutions.get(edge.spec)?.local
+      return key && key !== edge.key ? { ...edge, key } : edge
+    })
+    return { imports, resolutions }
+  }
+
+  async function crawlModule(context, id) {
+    const file = resolve(root, filePart(id))
+    let compiled
+    try {
+      compiled = compileModule(id, readFileSync(file, 'utf8'))
+    } catch {
+      return { bootable: false, targets: [] }
+    }
+    const { imports, resolutions } = await resolveEdges(context, file, compiled)
+    const targets = []
+    for (const { spec, key } of imports) {
+      if (resolutions.get(spec)?.local && isRendererModule(key)) {
+        targets.push(key)
+      }
+    }
+    const record = {
+      bootable: false,
+      root: compiled.kind === 'root',
+      targets,
+      registration: bootNativeRegistration(id, imports)
+    }
+    if (!compiled.bootable) {
+      return record
+    }
+    const requests = new Map()
+    for (const [key, { spec, names }] of bootProviderRequests(compiled, imports)) {
+      const target = resolutions.get(spec)
+      // a relative specifier only resolves from the importing file, so the boot module needs the path
+      const specifier = /^[./]/.test(spec) ? target?.id : spec
+      if (!specifier || specifier.startsWith('\0')) {
+        return record
+      }
+      requests.set(key, { specifier, names })
+    }
+    try {
+      return {
+        ...record,
+        bootable: true,
+        requests,
+        registration: bootRegistration(id, compiled, imports)
+      }
+    } catch {
+      return record
+    }
+  }
+
+  async function crawlBoot(context) {
+    const modules = new Map()
+    const seen = new Set(bootEntries)
+    const queue = [...bootEntries]
+    while (queue.length) {
+      await Promise.all(
+        queue.splice(0, bootWaveSize).map(async (id) => {
+          const record = await crawlModule(context, id)
+          modules.set(id, record)
+          for (const target of record.targets) {
+            if (!seen.has(target)) {
+              seen.add(target)
+              queue.push(target)
+            }
+          }
+        })
+      )
+    }
+    return analyzeBoot(modules)
+  }
+
   const graphPlugin = {
     name: 'quirky-local-module-graph',
     enforce: 'pre',
     configResolved(config) {
       environment = { env: config.env, define: config.define }
+    },
+    resolveId(source) {
+      return source === BOOT_PROVIDERS_SPECIFIER ? bootModuleId : undefined
+    },
+    async load(id) {
+      if (id === bootModuleId) {
+        bootGraph ??= crawlBoot(this)
+        return (await bootGraph).providers
+      }
     },
     async transform(source, rawId) {
       if (reactStack.test(rawId)) {
@@ -319,31 +487,8 @@ export function createLocalModulePlugins(
       if (!id || !isRendererModule(id)) {
         return
       }
-      const preamble = entryPreamble(id)
-      const compiled = compile(id, preamble + source, environment)
-      if (preamble || id === capabilityBridge || id === chatBridge) {
-        compiled.kind = 'root'
-        compiled.rootReason ??= 'protected host entry requires a renderer reload'
-      }
-      const resolutions = new Map()
-      const pending = []
-      for (const { spec } of compiled.imports) {
-        if (!resolutions.has(spec)) {
-          resolutions.set(spec, undefined)
-          pending.push(
-            this.resolve(spec, rawId).then((target) => {
-              if (target && !target.external) {
-                resolutions.set(spec, { id: target.id, local: localId(root, target.id) })
-              }
-            })
-          )
-        }
-      }
-      await Promise.all(pending)
-      const imports = compiled.imports.map((edge) => {
-        const key = resolutions.get(edge.spec)?.local
-        return key && key !== edge.key ? { ...edge, key } : edge
-      })
+      const compiled = compileModule(id, source)
+      const { imports, resolutions } = await resolveEdges(this, rawId, compiled)
       const providers = []
       const code = instrument(
         id,
@@ -392,7 +537,10 @@ export function createLocalModulePlugins(
         resolutions,
         providers
       })
-      return code
+      // keeps the boot module in the graph without evaluating it on the installed path
+      return bootEntryIds.has(id)
+        ? `${code}\n;globalThis.__quirkyLocalModules.provideBoot(()=>import(${JSON.stringify(BOOT_PROVIDERS_SPECIFIER)}));`
+        : code
     },
     transformIndexHtml: {
       order: 'post',
@@ -523,8 +671,19 @@ export function createLocalModulePlugins(
         for (const id of backendWorkers) {
           modules.set(id, installedEntry(root, id, 'worker', [], ['run']))
         }
+        const boot = included.has(bootModuleId) ? await bootGraph : undefined
+        if (boot) {
+          this.emitFile({ type: 'asset', fileName: BOOT_FACTORIES_FILE, source: boot.factories })
+          for (const [id, entry] of modules) {
+            if (entry.kind === 'root' && boot.bootRoots.has(id)) {
+              modules.set(id, { ...entry, bootFactory: true })
+            }
+          }
+        }
+        compiledModules.clear()
         const graph = LocalModuleGraphSchema.parse({
           abi: LOCAL_MODULE_ABI,
+          ...(boot ? { boot: true } : {}),
           modules: Object.fromEntries([...modules].sort(([a], [b]) => a.localeCompare(b))),
           packages: Object.fromEntries(
             [...packages]
@@ -568,7 +727,12 @@ globalThis.__quirkyLocalModules.loaded(${quoted});`
 
 const companion = createLocalModulePlugins(projectRoot, {
   entryPreamble: rendererEntryPreamble,
-  backendWorkers: [...LOCAL_MODULE_SERVICE_MODULE_IDS]
+  backendWorkers: [...LOCAL_MODULE_SERVICE_MODULE_IDS],
+  bootEntries: [
+    'src/renderer/src/main.tsx',
+    'src/renderer/src/popout.tsx',
+    'src/renderer/src/space.tsx'
+  ]
 })
 const { index, popout, space } = renderer.build.rollupOptions.input
 const stockPlugins = renderer.plugins

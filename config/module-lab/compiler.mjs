@@ -7,7 +7,14 @@ import {
   LocalModuleCompiledEntrySchema
 } from '../../src/shared/local-modules/artifacts.ts'
 import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services.ts'
-import { compile, digest, factoryLinkArguments, factorySource, isUrlAsset } from './transform.mjs'
+import {
+  compile,
+  digest,
+  factoryLinkArguments,
+  factorySource,
+  isUrlAsset,
+  rendererEntryPreamble
+} from './transform.mjs'
 import { compileStyle, compileUtilities } from './styles.mjs'
 
 const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/
@@ -169,7 +176,7 @@ function workerBody(id, source) {
   return outputText
 }
 
-function targetFor(id, installed, variant) {
+function targetFor(id, installed, variant, boot) {
   if (LOCAL_MODULE_SERVICE_MODULE_IDS.has(id)) {
     return 'worker'
   }
@@ -188,14 +195,17 @@ function targetFor(id, installed, variant) {
       `Reload required: the installed loader variant ${variant.id} cannot be replaced by a source factory.`
     )
   }
+  const bootable = boot && installed?.kind === 'root' && installed.bootFactory === true
   if (
-    installed?.kind === 'root' ||
+    (installed?.kind === 'root' && !bootable) ||
     installed?.kind === 'worker' ||
     id.endsWith('.json') ||
     id.endsWith('.module.css')
   ) {
     throw new Error(
-      'Reload required: this module is an installed initialization or loader boundary.'
+      boot && installed?.kind === 'root'
+        ? 'Reload required: this module runs at startup and a window boot cannot evaluate it; it needs an isolated build.'
+        : 'Reload required: this module is an installed initialization or loader boundary.'
     )
   }
   if (isUrlAsset(id)) {
@@ -214,7 +224,7 @@ function targetFor(id, installed, variant) {
 }
 
 async function buildEntry(
-  { id, source, digestOfSource, target, binary },
+  { id, source, digestOfSource, target, binary, bootRoot },
   designCss,
   transformOptions
 ) {
@@ -254,21 +264,31 @@ async function buildEntry(
       hash: digest(body)
     }
   }
-  const compiled = compile(id, source, transformOptions)
-  if (compiled.kind === 'root') {
+  const compiled = compile(
+    id,
+    (bootRoot ? rendererEntryPreamble(id) : '') + source,
+    transformOptions
+  )
+  if (bootRoot && !compiled.bootable) {
+    throw new Error(
+      `Reload required: ${compiled.rootReason ?? 'the module cannot be evaluated by a window boot'}; it needs an isolated build.`
+    )
+  }
+  if (compiled.kind === 'root' && !bootRoot) {
     throw new Error(
       `Reload required: ${compiled.rootReason ?? 'the module is not a safe factory boundary.'}`
     )
   }
+  const kind = bootRoot ? 'root' : compiled.kind
   const utility = await compileUtilities(id, source, designCss)
   const imports = utility.imports.length
     ? compiled.imports.concat(utility.imports)
     : compiled.imports
-  const body = `globalThis.__quirkyLocalModules.define(${JSON.stringify(id)},${JSON.stringify(imports)},${factorySource(id, compiled)}${factoryLinkArguments(compiled)});\n`
+  const body = `globalThis.__quirkyLocalModules.define(${JSON.stringify(id)},${JSON.stringify(imports)},${factorySource(id, compiled, { boot: bootRoot })}${factoryLinkArguments(compiled)});\n`
   return {
     id,
     digest: digestOfSource,
-    kind: compiled.kind,
+    kind,
     imports,
     exports: compiled.exports,
     annotated: compiled.annotated,
@@ -337,6 +357,7 @@ export function createLocalModuleCompiler(graph, { designCss, env, define }) {
       }
     }
   }
+  const boot = graph.boot === true
   const cache = artifactCache()
   return async (message) => {
     const parsed = LocalModuleBuildInputSchema.safeParse(message)
@@ -381,13 +402,14 @@ export function createLocalModuleCompiler(graph, { designCss, env, define }) {
           if (installed?.digest === sourceHash) {
             continue
           }
-          const target = targetFor(id, installed, variant)
-          const sourceKey = `${graph.abi}:${target}:${id}:${sourceHash}`
+          const target = targetFor(id, installed, variant, boot)
+          const bootRoot = target === 'renderer' && installed?.kind === 'root'
+          const sourceKey = `${graph.abi}:${target}${bootRoot ? ':boot' : ''}:${id}:${sourceHash}`
           let artifact = cache.get(sourceKey)
           if (!artifact) {
             const entry = LocalModuleCompiledEntrySchema.parse(
               await buildEntry(
-                { id, source, digestOfSource: sourceHash, target, binary },
+                { id, source, digestOfSource: sourceHash, target, binary, bootRoot },
                 designCss,
                 transformOptions
               )

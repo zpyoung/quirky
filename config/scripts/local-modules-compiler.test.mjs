@@ -169,6 +169,52 @@ describe('local module compiler', () => {
     expectFailure(await compile({ 'src/preload/index.ts': installed }, 4), /Host update required/)
   })
 
+  it('compiles an installed root as a boot factory only when the window boot can evaluate it', async () => {
+    const bootable = `${dir}startup.ts`
+    const native = `${dir}native-startup.ts`
+    const installed =
+      'window.addEventListener("resize", () => {}); export const label = "installed"'
+    const entry = (id, bootFactory) => ({
+      id,
+      digest: hash(installed),
+      kind: 'root',
+      imports: [],
+      exports: ['label'],
+      ...(bootFactory ? { bootFactory } : {})
+    })
+    const compile = createLocalModuleCompiler(
+      {
+        abi: LOCAL_MODULE_ABI,
+        boot: true,
+        modules: { [bootable]: entry(bootable, true), [native]: entry(native) },
+        packages: {}
+      },
+      { designCss: '', env: {}, define: {} }
+    )
+    const edited = installed.replace('installed', 'edited')
+    const modules = compiledModules(
+      await compile({ ...version, sequence: 1, sources: { [bootable]: edited } })
+    )
+    expect(modules.get(bootable)).toMatchObject({
+      kind: 'root',
+      digest: hash(edited),
+      exports: ['label'],
+      body: expect.stringMatching(/^globalThis\.__quirkyLocalModules\.define\(/)
+    })
+    expectFailure(
+      await compile({ ...version, sequence: 2, sources: { [native]: edited } }),
+      /native-startup\.ts: Reload required.*isolated build/
+    )
+    expectFailure(
+      await compile({
+        ...version,
+        sequence: 3,
+        sources: { [bootable]: `await Promise.resolve(); ${edited}` }
+      }),
+      /startup\.ts: Reload required.*top-level await.*isolated build/
+    )
+  })
+
   it('compiles only the routed standalone worker and never executes its module', async () => {
     const compile = createCompiler()
     const source = `import type { FontName } from 'local-module-worker-types-not-installed';
