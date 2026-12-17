@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import type {
-  LocalModuleActivationPlan,
-  LocalModuleExplanation,
-  LocalModuleRevisionStates
+import {
+  LocalModuleActivationActionSchema,
+  type LocalModuleActivationPlan,
+  type LocalModuleExplanation,
+  type LocalModuleRevisionStates
 } from './activation-plan'
 import {
   LocalModuleBindingIdSchema,
@@ -64,7 +65,9 @@ export const LocalModuleCommandSchema = z
       // Requests execution only; main still asks the human for any consent the plan needs.
       z.strictObject({
         action: z.literal('apply'),
-        planId: z.string().regex(/^[a-f0-9]{64}$/)
+        planId: z.string().regex(/^[a-f0-9]{64}$/),
+        // One of the plan's own route or the alternatives its deciding groups list.
+        route: LocalModuleActivationActionSchema.optional()
       })
     ])
   )

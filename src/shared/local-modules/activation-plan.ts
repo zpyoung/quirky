@@ -171,6 +171,18 @@ export function requiredConsent(
   return LocalModuleConsentSchema.options.filter((value) => consent.has(value))
 }
 
+/** Routes a plan may be applied through: its own, or an alternative every deciding group allows. */
+export function allowedRoutes(plan: LocalModuleActivationPlan): LocalModuleActivationAction[] {
+  if (plan.action === 'refresh' || plan.action === 'blocked') {
+    return []
+  }
+  const deciding = plan.groups.filter((group) => group.action === plan.action)
+  const alternatives = LOCAL_MODULE_ACTIVATION_ACTIONS.filter((action) =>
+    deciding.every((group) => group.alternatives.includes(action))
+  )
+  return [plan.action, ...alternatives.filter((action) => action !== plan.action)]
+}
+
 function sortedSources(sources: readonly LocalModulePlanSource[]): LocalModulePlanSource[] {
   return [...sources]
     .map((source) => ({

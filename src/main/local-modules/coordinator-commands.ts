@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import {
+  allowedRoutes,
+  requiredConsent,
   staleActivationReason,
+  type LocalModuleActivationAction,
   type LocalModuleActivationPlan
 } from '../../shared/local-modules/activation-plan'
 import { isSafeLocalModuleId } from '../../shared/local-modules/artifacts'
@@ -437,7 +440,23 @@ export function createCoordinatorCommands({
         .flatMap(({ moduleIds }) => moduleIds)
     })
 
-  async function apply(planId: string, current: () => boolean): Promise<LocalModuleResult> {
+  function executorFor(route: LocalModuleActivationAction): ActivationExecutor | undefined {
+    switch (route) {
+      case 'remount':
+        return remount
+      case 'refresh':
+      case 'blocked':
+        return undefined
+      default:
+        return options.executors?.[route]
+    }
+  }
+
+  async function apply(
+    planId: string,
+    requestedRoute: LocalModuleActivationAction | undefined,
+    current: () => boolean
+  ): Promise<LocalModuleResult> {
     const binding = [...bindings.values()].find((candidate) => candidate.staged?.plan.id === planId)
     const staged = binding?.staged
     if (!binding || !staged) {
@@ -467,32 +486,43 @@ export function createCoordinatorCommands({
     if (stale) {
       return refuse(`Plan ${planId} is stale: ${stale} Review the current plan.`)
     }
-    if (approved.action === 'blocked' || approved.action === 'refresh') {
-      return refuse(`Plan ${planId} has no route to apply; keep the current version.`)
+    const routes = allowedRoutes(approved)
+    const route = requestedRoute ?? routes[0]
+    if (route === undefined || !routes.includes(route)) {
+      return refuse(
+        routes.length
+          ? `Plan ${planId} can only apply through: ${routes.map(describeAction).join(', ')}.`
+          : `Plan ${planId} has no route to apply; keep the current version.`
+      )
     }
-    const executor = approved.action === 'remount' ? remount : options.executors?.[approved.action]
+    const executor = executorFor(route)
     if (!executor) {
-      const unavailable = unavailableRoute(approved.action)
+      const unavailable = unavailableRoute(route)
       return refuse(unavailable.ok ? '' : unavailable.reason)
     }
-    const before = (await options.safety?.(approved)) ?? []
-    if (before.length) {
-      return refuse(`Cannot ${describeAction(approved.action)} yet.`, before)
+    const consentPlan: LocalModuleActivationPlan = {
+      ...approved,
+      action: route,
+      consent: requiredConsent([...approved.groups, { action: route }])
     }
-    if (approved.consent.length > 0 && !((await options.consent?.(approved)) ?? false)) {
+    const before = (await options.safety?.(consentPlan)) ?? []
+    if (before.length) {
+      return refuse(`Cannot ${describeAction(route)} yet.`, before)
+    }
+    if (!((await options.consent?.(consentPlan)) ?? false)) {
       return refuse('The activation plan was not approved.')
     }
     stale = recheck()
     if (stale) {
       return refuse(`Plan ${planId} changed during approval: ${stale} Review the current plan.`)
     }
-    const after = (await options.safety?.(approved)) ?? []
+    const after = (await options.safety?.(consentPlan)) ?? []
     if (after.length) {
-      return refuse(`Cannot ${describeAction(approved.action)} yet.`, after)
+      return refuse(`Cannot ${describeAction(route)} yet.`, after)
     }
     const version = staged.version
     const outcome = await executor({
-      plan: approved,
+      plan: consentPlan,
       groups: approved.groups,
       builds: new Map(
         [...proposedVersions(binding, version)].map(([id, { build }]) => [id, build])
@@ -528,7 +558,7 @@ export function createCoordinatorCommands({
         case 'plan':
           return planFor(request.id)
         case 'apply':
-          return await apply(request.planId, current)
+          return await apply(request.planId, request.route, current)
         case 'preview':
         case 'attach':
           return await select(request, current)
