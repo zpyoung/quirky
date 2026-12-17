@@ -1,16 +1,18 @@
 import type { CommandSpec } from '../args'
 
-const targetFlags = ['instance', 'json']
+const targetFlags = ['instance', 'json', 'local-build-manifest']
 const selectionFlags = ['selection', 'root', 'replace', 'expected-revision', ...targetFlags]
 const bindingFlags = ['id', ...targetFlags]
 const targetUsage = '[--instance <desktop-id>] [--json]'
 const selectionUsage = `<selection> [--root <directory>] [--replace <id> --expected-revision <n>] ${targetUsage}`
+const manifestNote =
+  '--local-build-manifest <path> is added by local CLI build wrappers; do not pass it by hand.'
 const selectionNotes = [
   'Pass a file, directory or quoted glob relative to your current directory. With --root, the selection is relative to that root instead.',
   'To replace a binding, pass its ID and the graph revision shown by quirky dev status.'
 ]
 
-export const DEV_COMMAND_SPECS: CommandSpec[] = [
+const DEV_SPECS: CommandSpec[] = [
   {
     path: ['dev', 'status'],
     summary: 'Show local module bindings, graph revision and window status',
@@ -115,3 +117,8 @@ export const DEV_COMMAND_SPECS: CommandSpec[] = [
     ]
   }
 ]
+
+export const DEV_COMMAND_SPECS: CommandSpec[] = DEV_SPECS.map((spec) => ({
+  ...spec,
+  notes: [...(spec.notes ?? []), manifestNote]
+}))

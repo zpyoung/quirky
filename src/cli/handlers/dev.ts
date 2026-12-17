@@ -1,4 +1,9 @@
+import { readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
+import {
+  LocalCliBuildManifestSchema,
+  type LocalCliBuildManifest
+} from '../../shared/local-modules/cli-build'
 import {
   LOCAL_MODULE_ACTIVATION_ACTIONS,
   LocalModuleActivationActionSchema,
@@ -28,6 +33,7 @@ type DevAction = LocalModuleCommand['action']
 
 const PLAN_ID = /^[a-f0-9]{64}$/u
 const APPLY_ROUTES = LOCAL_MODULE_ACTIVATION_ACTIONS.filter((action) => action !== 'blocked')
+const MANIFEST_MAX_BYTES = 64 * 1024
 const OLDER_HOST_REJECTION = /^Invalid or unauthorized local modules CLI request/u
 
 function argument(flags: HandlerContext['flags'], name: string): string {
@@ -36,6 +42,41 @@ function argument(flags: HandlerContext['flags'], name: string): string {
     throw new RuntimeClientError('invalid_argument', `Missing required <${name}>.`)
   }
   return value
+}
+
+/** Loads the manifest a local CLI build wrapper passes; absent flag means an installed CLI. */
+function readBuildManifest(flags: HandlerContext['flags']): LocalCliBuildManifest | undefined {
+  const path = getPresentStringFlag(flags, 'local-build-manifest')
+  if (path === undefined) {
+    return undefined
+  }
+  const invalid = (detail: string): RuntimeClientError =>
+    new RuntimeClientError('invalid_argument', `Invalid --local-build-manifest: ${detail}`)
+  let text: string
+  try {
+    if (statSync(path).size > MANIFEST_MAX_BYTES) {
+      throw invalid(`file is larger than ${MANIFEST_MAX_BYTES} bytes.`)
+    }
+    text = readFileSync(path, 'utf8')
+  } catch (error) {
+    throw error instanceof RuntimeClientError
+      ? error
+      : invalid(`cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    throw invalid('file is not valid JSON.')
+  }
+  const parsed = LocalCliBuildManifestSchema.safeParse(json)
+  if (!parsed.success) {
+    const details = parsed.error.issues.map(
+      ({ path: at, message }) => `${at.join('.')}: ${message}`
+    )
+    throw invalid(details.join('; '))
+  }
+  return parsed.data
 }
 
 async function rootedRelativePath(
@@ -373,6 +414,7 @@ function handler(action: DevAction): CommandHandler {
         '--instance requires a local desktop ID, such as desktop-1234.'
       )
     }
+    const manifest = readBuildManifest(ctx.flags)
     const parsed = LocalModuleCommandSchema.safeParse(await commandFromArgs(action, ctx))
     if (!parsed.success) {
       const details = parsed.error.issues.map(
@@ -383,7 +425,11 @@ function handler(action: DevAction): CommandHandler {
         `Invalid local module command: ${details.join('; ')}`
       )
     }
-    const result = await callLocalModules(parsed.data, instance).catch((error: unknown) => {
+    const result = await (
+      manifest === undefined
+        ? callLocalModules(parsed.data, instance)
+        : callLocalModules(parsed.data, instance, manifest)
+    ).catch((error: unknown) => {
       if (
         (action === 'explain' || action === 'plan' || action === 'apply') &&
         error instanceof Error &&
