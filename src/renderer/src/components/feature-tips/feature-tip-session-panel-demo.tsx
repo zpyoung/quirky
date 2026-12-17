@@ -22,29 +22,31 @@ const ROW_STAGGER_MS = 90
 function noop(): void {}
 
 // The real panel header, inert, with everything but the query held still.
-const DEMO_HEADER_PROPS = {
-  hasScanResult: true,
-  activeWorktreePath: '/demo',
-  activeProjectKey: 'demo',
-  scope: 'all',
-  executionHostScope: LOCAL_EXECUTION_HOST_ID,
-  hostScopeOptions: [{ id: LOCAL_EXECUTION_HOST_ID, label: getLocalExecutionHostLabel() }],
-  agents: AI_VAULT_AGENTS,
-  group: DEFAULT_AI_VAULT_GROUP,
-  hideEmptySessions: DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
-  sessionLimit: DEFAULT_AI_VAULT_SESSION_LIMIT,
-  adjustmentCount: 0,
-  onQueryChange: noop,
-  onScopeChange: noop,
-  onExecutionHostScopeChange: noop,
-  onAgentEnabledChange: noop,
-  onAllAgentsEnabledChange: noop,
-  onGroupChange: noop,
-  onHideEmptySessionsChange: noop,
-  onSessionLimitChange: noop,
-  onReset: noop,
-  onRefresh: noop
-} as const
+function demoHeaderProps() {
+  return {
+    hasScanResult: true,
+    activeWorktreePath: '/demo',
+    activeProjectKey: 'demo',
+    scope: 'all',
+    executionHostScope: LOCAL_EXECUTION_HOST_ID,
+    hostScopeOptions: [{ id: LOCAL_EXECUTION_HOST_ID, label: getLocalExecutionHostLabel() }],
+    agents: AI_VAULT_AGENTS,
+    group: DEFAULT_AI_VAULT_GROUP,
+    hideEmptySessions: DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
+    sessionLimit: DEFAULT_AI_VAULT_SESSION_LIMIT,
+    adjustmentCount: 0,
+    onQueryChange: noop,
+    onScopeChange: noop,
+    onExecutionHostScopeChange: noop,
+    onAgentEnabledChange: noop,
+    onAllAgentsEnabledChange: noop,
+    onGroupChange: noop,
+    onHideEmptySessionsChange: noop,
+    onSessionLimitChange: noop,
+    onReset: noop,
+    onRefresh: noop
+  } as const
+}
 
 function DemoActivityTab({
   active = false,
@@ -111,7 +113,7 @@ export function DemoSessionPanel({
       >
         <DemoActivityStrip />
         <AiVaultPanelHeader
-          {...DEMO_HEADER_PROPS}
+          {...demoHeaderProps()}
           query={query}
           searching={searching}
           loading={loading}
