@@ -2,7 +2,10 @@ import { z } from 'zod'
 import type { LocalModuleBuild } from '../../shared/local-modules/artifacts'
 import { localModuleServiceDescriptor } from '../../shared/local-modules/services'
 import { run as installedFontList } from './font-list.worker'
+import { agentTrustPlanService } from './services/agent-trust-plan-service'
+import { folderWorkspaceOrderService } from './services/folder-workspace-order-service'
 import { gitStatusParseService } from './services/git-status-parse-service'
+import { terminalStartupPolicyService } from './services/terminal-startup-policy-service'
 import {
   createServiceRouter,
   LocalModuleWorkerError,
@@ -36,7 +39,13 @@ export function createWorkerRouter({
   drainTimeoutMs
 }: { entryPath?: string; drainTimeoutMs?: number } = {}) {
   const router = createServiceRouter({
-    services: [fontListService, gitStatusParseService],
+    services: [
+      fontListService,
+      gitStatusParseService,
+      folderWorkspaceOrderService,
+      agentTrustPlanService,
+      terminalStartupPolicyService
+    ],
     entryPath,
     drainTimeoutMs
   })
