@@ -20,7 +20,7 @@ function decodeCQuotedPath(value: string): string {
   if (value.length < 2 || value[0] !== '"' || value.at(-1) !== '"') {
     return value
   }
-  const simple: { [escape: string]: string } = {
+  const simple: Record<string, string> = {
     a: '\u0007',
     b: '\b',
     f: '\f',

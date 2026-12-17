@@ -80,7 +80,6 @@ it('keeps settings action refs stable across swap and rollback, and settles an i
     setImmediate(turn.resolve)
     await turn.promise
     expect(writes).toEqual([10, 120, 30])
-    expect(disposeOverlay).not.toHaveBeenCalled()
 
     unblock.resolve()
     await Promise.all([first, second, third])

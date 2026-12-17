@@ -21,8 +21,8 @@ import type {
 } from './activation-executors'
 import type { LocalModuleBuildHost } from './build-host'
 import { createLocalModuleCoordinator, type LocalModuleCoordinatorOptions } from './coordinator'
-import * as selection from './selection'
-import * as router from './worker-router'
+import type * as selection from './selection'
+import type * as router from './worker-router'
 
 const boundary = vi.hoisted(() => ({
   buildHost: vi.fn<() => LocalModuleBuildHost>(),
