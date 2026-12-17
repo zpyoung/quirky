@@ -88,7 +88,12 @@ describe('installed local module companion', () => {
       import icon from '../../../resources/fixture.svg?url'
       import * as palette from 'virtual:fixture-package'
       import { value } from './barrel'
-      console.log(icon, palette, value)
+      import config from './settings.json'
+      import { alpha } from './settings.json'
+      import { card } from './card.module.css'
+      import notes from './notes.txt?raw'
+      import mark from '../../../resources/fixture.svg?inline'
+      console.log(icon, palette, value, config, alpha, card, notes, mark)
       globalThis.openPanel = () => import('./panel')
       globalThis.makeWorker = () => new Worker(new URL('./preview.worker.ts', import.meta.url), { type: 'module' })
       if (import.meta.env.DEV) { void import('./dev-only') }
@@ -102,6 +107,9 @@ describe('installed local module companion', () => {
       'src/renderer/src/helper.ts',
       `const hidden = 4; export const value = hidden; export const unusedExport = 5`
     )
+    file('src/renderer/src/settings.json', `{"alpha":1,"not-ident":2,"class":3}`)
+    file('src/renderer/src/card.module.css', `.card { display: grid; }`)
+    file('src/renderer/src/notes.txt', 'plain notes')
     file('src/renderer/src/panel.ts', `export const panel = 'lazy'`)
     file('src/renderer/src/dev-only.ts', `console.log('development-only side effect')`)
     file(
@@ -163,6 +171,22 @@ describe('installed local module companion', () => {
     expect(graph.modules['resources/fixture.svg?url']).toBeUndefined()
     expect(graph.modules['src/renderer/src/preview.worker.ts?worker&url'].kind).toBe('root')
     expect(graph.modules['src/renderer/src/worker-helper.ts'].kind).toBe('root')
+    expect(graph.modules['src/renderer/src/settings.json']).toMatchObject({
+      kind: 'helper',
+      exports: ['alpha', 'default']
+    })
+    expect(graph.modules['src/renderer/src/card.module.css']).toMatchObject({
+      kind: 'helper',
+      exports: ['card', 'default']
+    })
+    expect(graph.modules['src/renderer/src/notes.txt?raw']).toMatchObject({
+      kind: 'helper',
+      exports: ['default']
+    })
+    expect(graph.modules['resources/fixture.svg?inline']).toMatchObject({
+      kind: 'helper',
+      exports: ['default']
+    })
     expect(graph.modules[LOCAL_MODULE_FONT_WORKER_ID]).toMatchObject({
       kind: 'worker',
       exports: ['run']

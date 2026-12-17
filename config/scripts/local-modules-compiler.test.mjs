@@ -162,10 +162,15 @@ describe('local module compiler', () => {
       await compile({ [root]: 'export const revision = "edited"' }, 2),
       /store\/index\.ts: Reload required/
     )
-    expectFailure(
-      await compile({ [worklet]: 'export const revision = "edited"' }, 3),
-      /Reload required: .*audio\.ts\?worker&url/
-    )
+    expect(
+      compiledModules(await compile({ [worklet]: 'export const revision = "edited"' }, 3)).get(
+        workletVariant
+      )
+    ).toMatchObject({
+      kind: 'root',
+      body: '',
+      reason: expect.stringMatching(/requires a window boot/)
+    })
     expect(
       compiledModules(await compile({ 'src/preload/index.ts': installed }, 4)).get(
         'src/preload/index.ts'
