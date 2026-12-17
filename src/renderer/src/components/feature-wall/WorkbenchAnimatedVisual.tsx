@@ -212,13 +212,16 @@ function buildReducedMotionState(
 }
 
 // Why: stable identities — a fresh cursorTarget per render would re-fire the cursor layout effect.
-const WORKBENCH_TOUR_REDUCED_MOTION_STATE = buildReducedMotionState('tour')
-const WORKBENCH_TWO_AGENTS_REDUCED_MOTION_STATE = buildReducedMotionState('two-agents-checklist')
+const reducedMotionStates = new Map<WorkbenchAnimatedVisualVariant, WorkbenchTerminalVisualState>()
 
 function getReducedMotionState(
   variant: WorkbenchAnimatedVisualVariant
 ): WorkbenchTerminalVisualState {
-  return variant === 'two-agents-checklist'
-    ? WORKBENCH_TWO_AGENTS_REDUCED_MOTION_STATE
-    : WORKBENCH_TOUR_REDUCED_MOTION_STATE
+  const key = variant === 'two-agents-checklist' ? variant : 'tour'
+  let state = reducedMotionStates.get(key)
+  if (!state) {
+    state = buildReducedMotionState(key)
+    reducedMotionStates.set(key, state)
+  }
+  return state
 }

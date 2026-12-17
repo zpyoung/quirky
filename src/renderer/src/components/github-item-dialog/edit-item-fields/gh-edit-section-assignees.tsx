@@ -5,17 +5,19 @@ import { cn } from '@/lib/utils'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
 import { translate } from '@/i18n/i18n'
 
-const checkIcon = (
-  <svg className="size-2.5" viewBox="0 0 12 12" fill="none">
-    <path
-      d="M2 6l3 3 5-5"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-)
+function CheckIcon(): React.JSX.Element {
+  return (
+    <svg className="size-2.5" viewBox="0 0 12 12" fill="none">
+      <path
+        d="M2 6l3 3 5-5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
 
 export function GHEditSectionAssigneesColumn({
   localAssignees,
@@ -76,7 +78,7 @@ export function GHEditSectionAssigneesColumn({
                           : 'border-input'
                       )}
                     >
-                      {localAssignees.includes(user.login) && checkIcon}
+                      {localAssignees.includes(user.login) && <CheckIcon />}
                     </span>
                     <span className="min-w-0 flex-1 text-left">
                       <span className="block truncate">{user.login}</span>
@@ -187,7 +189,7 @@ export function GHEditSectionAssigneesPill({
                       : 'border-input'
                   )}
                 >
-                  {localAssignees.includes(user.login) && checkIcon}
+                  {localAssignees.includes(user.login) && <CheckIcon />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{user.login}</span>
