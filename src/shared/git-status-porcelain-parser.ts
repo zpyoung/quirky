@@ -40,6 +40,25 @@ export class StatusPorcelainParser {
   readonly statusRecords: StatusPorcelainRecord[] = []
   readonly branch: BranchMetadata = {}
 
+  /** Rebuilds a finished parser from a complete parse produced elsewhere, such as a local worker. */
+  static fromParsed(parsed: {
+    entries: readonly GitStatusEntry[]
+    ignoredPaths: readonly string[]
+    unmergedLines: readonly string[]
+    statusRecords: readonly StatusPorcelainRecord[]
+    branch: BranchMetadata
+    statusLength: number
+  }): StatusPorcelainParser {
+    const parser = new StatusPorcelainParser()
+    parser.entries.push(...parsed.entries)
+    parser.ignoredPaths.push(...parsed.ignoredPaths)
+    parser.unmergedLines.push(...parsed.unmergedLines)
+    parser.statusRecords.push(...parsed.statusRecords)
+    Object.assign(parser.branch, parsed.branch)
+    parser.count = parsed.statusLength
+    return parser
+  }
+
   /** Total changed-file entries observed (including any past the limit). */
   get statusLength(): number {
     return this.count

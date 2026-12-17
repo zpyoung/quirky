@@ -192,3 +192,15 @@ it('rejects a worker module that no installed service owns', async () => {
   const stray = { ...tagged(alpha, 'x'), id: 'src/main/local-modules/stray.worker.ts' }
   await expect(subject.stage([stray])).rejects.toThrow('incompatible or undeclared')
 })
+
+it('reports a service active only while a worker generation serves it', async () => {
+  const subject = router()
+  expect(subject.hasActive(alpha)).toBe(false)
+  const staged = await subject.stage([tagged(alpha, 'one')])
+  expect(subject.hasActive(alpha)).toBe(false)
+  staged.commit()
+  expect(subject.hasActive(alpha)).toBe(true)
+  expect(subject.hasActive(beta)).toBe(false)
+  subject.reset()
+  expect(subject.hasActive(alpha)).toBe(false)
+})

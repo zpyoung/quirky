@@ -473,5 +473,10 @@ export function createServiceRouter({
     onFailure = handler
   }
 
-  return { stage, reset, route, setFailureHandler }
+  /** True while a worker generation (not the installed implementation) serves the service. */
+  function hasActive(service: { readonly descriptor: { readonly id: string } }): boolean {
+    return active.has(service.descriptor.id)
+  }
+
+  return { stage, reset, route, hasActive, setFailureHandler }
 }

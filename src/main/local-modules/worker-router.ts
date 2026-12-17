@@ -45,6 +45,7 @@ export function createWorkerRouter({
     resetWorkers: () => router.reset(),
     routeFontList: (input: FontInput) => router.route(fontListService, input),
     route: router.route,
+    hasActiveService: router.hasActive,
     setWorkerFailureHandler: router.setFailureHandler
   }
 }
