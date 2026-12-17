@@ -680,21 +680,23 @@ if (reportDirectory !== undefined) {
         root: aCheckout,
         selection: STORE_DEPENDENCY
       })
-      log('reject store initialization importer chain', protectedRoot)
-      expect(protectedRoot.status.error).toMatch(/reload/i)
+      log('stage store initialization importer chain', protectedRoot)
+      // a change that reaches store creation is staged for an explicit window reload, never applied live
+      expect(protectedRoot.status.error).toBeUndefined()
       expect(JSON.stringify(protectedRoot)).toContain(STORE_DEPENDENCY)
       expect(JSON.stringify(protectedRoot)).toContain(PROTECTED_STORE)
       const protectedBindingId = protectedRoot.bindingId
       if (!protectedBindingId) {
-        throw new Error('Rejected STORE_DEPENDENCY attach returned no bindingId')
+        throw new Error('Staged STORE_DEPENDENCY attach returned no bindingId')
       }
       const protectedBinding = protectedRoot.status.bindings.find(
         ({ id }) => id === protectedBindingId
       )
-      expect(protectedBinding).toMatchObject({ state: 'error' })
+      expect(protectedBinding?.plan?.action).toBe('reload-windows')
+      expect(protectedBinding?.plan?.automatic).toBe(false)
       expect(protectedBinding?.activeRevision).toBeUndefined()
       await accept(
-        'detach rejected STORE_DEPENDENCY binding',
+        'detach staged STORE_DEPENDENCY binding',
         driver.command({ action: 'detach', id: protectedBindingId })
       )
       expect((await driver.status()).bindings.some(({ id }) => id === protectedBindingId)).toBe(

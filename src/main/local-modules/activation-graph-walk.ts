@@ -158,7 +158,8 @@ export function walkImporters(
       continue
     }
     const accepting = current === id ? kind : entry?.kind
-    if (accepting !== undefined && accepting !== 'helper' && accepting !== 'style') {
+    // the style runtime replaces stylesheets in place, so importers of a stylesheet never re-run
+    if (accepting !== undefined && accepting !== 'helper') {
       continue
     }
     for (const { importer, lazy } of reverse.get(current) ?? []) {

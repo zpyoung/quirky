@@ -220,7 +220,11 @@ export function whenFirstCommit(host, timeout) {
       return result
     }
   } else {
-    host.requestAnimationFrame?.(() => host.requestAnimationFrame?.(done)) ?? done()
+    if (host.requestAnimationFrame) {
+      host.requestAnimationFrame(() => host.requestAnimationFrame(done))
+    } else {
+      done()
+    }
   }
   return { promise, cancel: () => clearTimeout(timer) }
 }
