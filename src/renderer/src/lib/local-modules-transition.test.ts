@@ -75,14 +75,17 @@ function connectWindow(
   return {
     staged,
     replies,
-    request(phase: 'inspect' | 'checkpoint'): Promise<LocalModuleTransitionResponse> {
+    request(
+      phase: 'inspect' | 'checkpoint',
+      scope?: LocalModuleTransitionRequest['scope']
+    ): Promise<LocalModuleTransitionResponse> {
       if (!listen) {
         throw new Error('Transition provider did not register')
       }
       const id = randomUUID()
       const { promise, resolve } = Promise.withResolvers<LocalModuleTransitionResponse>()
       waiting.set(id, resolve)
-      listen({ id, phase })
+      listen({ id, phase, ...(scope ? { scope } : {}) })
       return promise
     },
     release(id: string): void {
@@ -183,6 +186,50 @@ describe('local renderer transition', () => {
       expect(reply.blockers.join(' ')).toMatch(/browser tabs/i)
       expect(useAppStore.getState().browserTabsByWorktree[workspace]?.[0]?.id).toBe(browser.id)
     } finally {
+      for (const pageId of browser.pageIds ?? []) {
+        releaseBrowserPageMount(pageId)
+      }
+    }
+  })
+
+  it('reports only remount-losing drafts for the drafts scope', async () => {
+    const window = connectWindow()
+    useAppStore.setState({
+      ptyIdsByTabId: { 'background-split': ['pty-1'] },
+      persistedUIWriteInFlightCounts: { sidebarOpen: 1 }
+    })
+    const store = useAppStore.getState()
+    store.setAgentStatus(`background-split:${randomUUID()}`, {
+      state: 'working',
+      prompt: 'Review the changes'
+    })
+    const browser = store.createBrowserTab(workspace, 'about:blank', { activate: false })
+    let unregister = (): void => {}
+    try {
+      const live = await window.request('inspect', 'drafts')
+      expect(live.blockers).toEqual([])
+
+      unregister = registerWindowCloseGuard(
+        () => true,
+        () => false
+      )
+      saveSessionCommitDrafts({ [workspace]: 'Work in progress' })
+      const fileId = openEditor()
+      useAppStore.getState().setEditorDraft(fileId, 'Unsaved')
+      useAppStore.getState().markFileDirty(fileId, true)
+
+      const drafts = await window.request('inspect', 'drafts')
+      expect(drafts.blockers.join(' ')).toMatch(/unsaved settings/i)
+      expect(drafts.blockers.join(' ')).toMatch(/unsaved commit messages/i)
+      expect(drafts.blockers.join(' ')).toMatch(/unsaved editor changes/i)
+      expect(drafts.blockers.join(' ')).not.toMatch(
+        /terminals|agent sessions|browser tabs|preferences/i
+      )
+
+      const full = await window.request('inspect')
+      expect(full.blockers.join(' ')).toMatch(/live terminals/i)
+    } finally {
+      unregister()
       for (const pageId of browser.pageIds ?? []) {
         releaseBrowserPageMount(pageId)
       }

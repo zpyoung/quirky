@@ -11,7 +11,8 @@ const transitionId = z.uuid()
 
 export const LocalModuleTransitionRequestSchema = z.strictObject({
   id: transitionId,
-  phase: z.enum(['inspect', 'checkpoint', 'release'])
+  phase: z.enum(['inspect', 'checkpoint', 'release']),
+  scope: z.enum(['drafts']).optional()
 })
 export type LocalModuleTransitionRequest = z.infer<typeof LocalModuleTransitionRequestSchema>
 
