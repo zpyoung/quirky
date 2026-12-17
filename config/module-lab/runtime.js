@@ -79,7 +79,7 @@ export function startLocalModules(refresh) {
   const host = window
   const document = host.document
   const api = host.api?.localModules
-  const refreshTransactions = createRefreshTransactions(refresh)
+  const refreshTransactions = createRefreshTransactions(refresh, host)
   const registry = createModuleRegistry(importLazy)
   const scripts = new WeakMap()
   const pendingUrls = new Map()
@@ -101,6 +101,7 @@ export function startLocalModules(refresh) {
   let closed = false
 
   refresh.injectIntoGlobalHook(host)
+  refreshTransactions.observeRoots()
 
   function define(id, imports, factory, exports, reexports, locals) {
     const delivery = scripts.get(document.currentScript)
@@ -287,8 +288,10 @@ export function startLocalModules(refresh) {
     for (const [id, cached] of definitions) {
       resolved.set(id, cached.definition)
     }
+    const approvedRemounts = new Set(snapshot.remount)
     let plan
     let styles
+    let remount
     const states = []
     try {
       if (!sameSnapshot) {
@@ -353,7 +356,8 @@ export function startLocalModules(refresh) {
               slot.item.kind,
               !slot.causes.size,
               slot.module.exports,
-              slot.definition
+              slot.definition,
+              approvedRemounts.has(id)
             )
           }
           if (slot?.item.kind === 'stateful') {
@@ -374,6 +378,7 @@ export function startLocalModules(refresh) {
       }
       // After this point, a render failure needs a compensating revision, not a discarded stage.
       signal.throwIfAborted()
+      remount = react.measureRemount()
       committing = { changes }
       staged.commit()
       const urls = sameSnapshot
@@ -398,6 +403,7 @@ export function startLocalModules(refresh) {
         updates++
       }
       react.commit()
+      remount?.finish()
       if (snapshot.chatOverride && (!sameSnapshot || presentedGate !== capabilityVersion)) {
         presentedGate = capabilityVersion
         notifyChat()
