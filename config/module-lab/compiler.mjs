@@ -275,6 +275,7 @@ async function buildEntry(
     compilerOutput: compiled.imports.some(({ spec }) => spec === 'react/compiler-runtime'),
     ...(compiled.localBindings && { localBindings: compiled.localBindings }),
     ...(compiled.requires && { requires: compiled.requires }),
+    ...(compiled.families && { families: compiled.families }),
     ...(utility.body && { style: { body: utility.body, hash: digest(utility.body) } }),
     body,
     hash: digest(body)

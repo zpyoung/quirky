@@ -8,6 +8,7 @@ import {
 import { createRefreshTransactions } from './refresh-transaction.js'
 import { createRevisionQueue, waitFor } from './revision-queue.js'
 import { registerState, stageState } from './state-runtime.js'
+import { createStableValues } from './stable-runtime.js'
 import { activateModuleStyles, stageStyles } from './style-runtime.js'
 
 const installed = { revision: 0, modules: [], chatOverride: false }
@@ -570,6 +571,7 @@ export function startLocalModules(refresh) {
     signatures: refreshTransactions.signatures,
     baseline: registry.baseline,
     registerState,
+    stable: createStableValues(),
     loaded(id, imports, read) {
       registry.loaded(id, imports, read)
       nativeVersion++
