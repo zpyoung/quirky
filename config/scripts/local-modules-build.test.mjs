@@ -12,6 +12,7 @@ import {
 } from '../../src/shared/local-modules/artifacts'
 import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services'
 import {
+  bootstrapScript,
   desktopCompanionHtml,
   nativeLoaderScript,
   skipModuleCompanion
@@ -143,6 +144,8 @@ describe('installed local module companion', () => {
         }
       }
     ])
+    expect(graph.boot).toBeUndefined()
+    expect(output.has('local-assets/quirky-boot-factories.js')).toBe(false)
     expect(graph.packages['virtual:fixture-package']).toEqual(['blue', 'default', 'red'])
     expect(graph.modules['src/renderer/src/barrel.ts'].exports).toEqual([])
     expect(graph.modules['src/renderer/src/barrel.ts'].imports).toEqual([
@@ -411,6 +414,78 @@ describe('installed local module companion', () => {
     expect(edited(props).props.children).toBe('edited:2!')
     registry.namespace(values).advance()
     expect(edited(props).props.children).toBe('edited:3!')
+  })
+
+  it('ships boot factories for the roots a window boot can evaluate and none for native-only ones', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    fixture = mkdtempSync(join(tmpdir(), 'quirky-companion-boot-'))
+    const prefix = 'src/renderer/src/'
+    const index = entry(
+      'index',
+      `import { helper } from './helper'
+      import { effect } from './effect'
+      import { waits } from './waits'
+      console.log(helper, effect, waits)`
+    )
+    file(`${prefix}helper.ts`, `export const helper = 1`)
+    file(
+      `${prefix}effect.ts`,
+      `import { helper } from './helper'
+      window.addEventListener('resize', () => {})
+      export const effect = helper`
+    )
+    file(
+      `${prefix}waits.ts`,
+      `import { shared } from './shared-effect'
+      await Promise.resolve()
+      export const waits = shared`
+    )
+    file(
+      `${prefix}shared-effect.ts`,
+      `window.addEventListener('focus', () => {})
+      export const shared = 1`
+    )
+    const companion = createLocalModulePlugins(fixture, { bootEntries: [`${prefix}index.ts`] })
+    const { output, graph } = await buildCompanion({ index }, companion)
+
+    expect(graph.boot).toBe(true)
+    expect(graph.modules[`${prefix}effect.ts`]).toMatchObject({ kind: 'root', bootFactory: true })
+    expect(graph.modules[`${prefix}index.ts`]).toMatchObject({ kind: 'root', bootFactory: true })
+    expect(graph.modules[`${prefix}waits.ts`]).toMatchObject({ kind: 'root' })
+    expect(graph.modules[`${prefix}waits.ts`].bootFactory).toBeUndefined()
+    // the native-only module imports this one, so its installed copy would never see an overlay
+    expect(graph.modules[`${prefix}shared-effect.ts`].bootFactory).toBeUndefined()
+    expect(graph.modules[`${prefix}helper.ts`].bootFactory).toBeUndefined()
+
+    const factories = String(output.get('local-assets/quirky-boot-factories.js').source)
+    expect(factories).toContain(`bootFactory("${prefix}effect.ts","root"`)
+    expect(factories).toContain(`bootFactory("${prefix}helper.ts","helper"`)
+    expect(factories).toContain(`bootNative("${prefix}waits.ts"`)
+    expect(factories).not.toContain(`bootFactory("${prefix}waits.ts"`)
+    const providers = [...output.values()].find(
+      (item) => item.type === 'chunk' && item.moduleIds.includes('\0virtual:quirky-boot-providers')
+    )
+    expect(providers).toBeDefined()
+
+    const html = desktopCompanionHtml(
+      getHtmlAsset(output, 'index'),
+      'local-assets/index-loaders.js',
+      'local-assets/index-boot.js'
+    )
+    const native = getScript(getHtmlAsset(output, 'index'))
+    expect(html).toContain('src="./local-assets/index-boot.js"')
+    expect(html).not.toContain(`src="./${native}"`)
+    const script = bootstrapScript({
+      entry: 'index',
+      module: `${prefix}index.ts`,
+      native,
+      providers: providers.fileName,
+      factories: 'local-assets/quirky-boot-factories.js',
+      styles: []
+    })
+    expect(script).toContain(`import("./${native.slice('local-assets/'.length)}")`)
+    expect(script).toContain('import("./quirky-boot-factories.js")')
+    expect(script).toContain(`"module":"${prefix}index.ts"`)
   })
 
   it('rejects a cross-entry dependency instead of registering a loader for another root', () => {

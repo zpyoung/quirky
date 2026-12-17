@@ -480,8 +480,12 @@ function lowerCommonJs(context, load) {
   }
 }
 
-export function factorySource(id, compiled) {
-  if (compiled.kind === 'root') {
+/**
+ * Source of the registry factory for a module. A root has one only for a guarded boot, which
+ * evaluates it once through the registry instead of natively.
+ */
+export function factorySource(id, compiled, { boot = false } = {}) {
+  if (compiled.kind === 'root' && !boot) {
     throw new Error(`${id}: ${compiled.rootReason ?? 'renderer reload required'}`)
   }
   const { edits, load, loadLazy, bindings, refreshReg, refreshSig, moduleArgument } =

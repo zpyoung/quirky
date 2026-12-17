@@ -148,6 +148,9 @@ export function createModuleRegistry(onLazy) {
   const loaders = new Map()
   const lazyLoaders = new Map()
   const loading = new Map()
+  const bootFactories = new Map()
+  const bootNatives = new Map()
+  let loaderGroups
   let nativeImporters
   let visible
 
@@ -451,7 +454,8 @@ export function createModuleRegistry(onLazy) {
       if (source.kind === 'root') {
         throw moduleFailure(id, `Protected module ${id}; host reload required`)
       }
-      if (!isFactory(source.kind) && source.kind !== 'asset') {
+      // a module booted unchanged is already fully linked, so it causes nothing
+      if (source.boot === 'static' || (!isFactory(source.kind) && source.kind !== 'asset')) {
         continue
       }
       const paths = [{ id, previous: undefined }]
@@ -470,6 +474,13 @@ export function createModuleRegistry(onLazy) {
         const cell = records.get(path.id)
         const effective = overlay.get(path.id)
         const kind = cell?.kind ?? effective?.kind
+        if (effective?.protected && path.previous) {
+          const chain = []
+          for (let cursor = path; cursor; cursor = cursor.previous) {
+            chain.push(cursor.id)
+          }
+          throw moduleFailure(id, `Host reload required: ${chain.toReversed().join(' → ')}`)
+        }
         if (isLoaded(cell) && !cell.baseline && effective?.kind !== 'asset') {
           const chain = []
           for (let cursor = path; cursor; cursor = cursor.previous) {
@@ -519,7 +530,10 @@ export function createModuleRegistry(onLazy) {
       const cell = records.get(id)
       const source = overlay.get(id)
       const origins =
-        causes.get(id) ?? (source?.kind === 'style' ? new Map([[id, source]]) : new Map())
+        causes.get(id) ??
+        (source?.kind === 'style' || source?.boot === 'static'
+          ? new Map([[id, source]])
+          : new Map())
       if (!source && !cell?.layer?.causes.size && !origins.size) {
         continue
       }
@@ -529,6 +543,7 @@ export function createModuleRegistry(onLazy) {
       if (
         source &&
         isFactory(source.kind) &&
+        !source.boot &&
         !hasProvider(id) &&
         (loaders.has(id) || lazyLoaders.has(id))
       ) {
@@ -723,6 +738,44 @@ export function createModuleRegistry(onLazy) {
     reuseProvider,
     provideLoader(id, load) {
       loaders.set(id, load)
+      loaderGroups = undefined
+    },
+    /** Registers the factory a guarded boot evaluates for a module the installed build keeps native. */
+    bootFactory(id, kind, thunk) {
+      bootFactories.set(id, { kind, thunk })
+    },
+    /** Records the imports of a module no boot can evaluate, so the boot refuses to link past it. */
+    bootNative(id, keys) {
+      bootNatives.set(id, keys)
+    },
+    bootNativeEdges: () => bootNatives,
+    bootIds: () => bootFactories.keys(),
+    bootKind: (id) => bootFactories.get(id)?.kind,
+    bootDefinition(id) {
+      const entry = bootFactories.get(id)
+      if (entry) {
+        entry.definition ??= factoryDefinition(...entry.thunk())
+        return entry.definition
+      }
+    },
+    /** Modules one installed loader evaluates together; none when the module has no loader. */
+    chunkMates(id) {
+      const load = loaders.get(id)
+      if (!load) {
+        return none
+      }
+      if (!loaderGroups) {
+        loaderGroups = new Map()
+        for (const [key, fn] of loaders) {
+          let group = loaderGroups.get(fn)
+          if (!group) {
+            group = []
+            loaderGroups.set(fn, group)
+          }
+          group.push(key)
+        }
+      }
+      return loaderGroups.get(load) ?? none
     },
     hasLazyProvider: (id) => lazyLoaders.has(id),
     provideLazy(id, load) {
