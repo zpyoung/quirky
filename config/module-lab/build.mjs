@@ -113,6 +113,18 @@ export function desktopCompanionHtml(html, loader) {
   )
 }
 
+function minifyClassicScript(minify, fileName, source) {
+  const { code, errors } = minify(fileName, source, {
+    module: false,
+    compress: { target: 'es2022' },
+    codegen: { legalComments: 'inline' }
+  })
+  if (errors.length) {
+    throw new Error(`${fileName}: ${errors.map(({ message }) => message).join('\n')}`)
+  }
+  return code
+}
+
 async function bundleRuntime(styleCoverage) {
   const { build } = await import('esbuild')
   const refreshPath = join(
@@ -138,11 +150,11 @@ startLocalModules({
     platform: 'browser',
     target: 'es2022'
   })
-  return outputFiles[0].contents
+  return outputFiles[0].text
 }
 
 async function buildCompanion(mode) {
-  const { build } = await import('vite')
+  const { build, minifySync } = await import('vite')
   let transformOptions
   const result = await build({
     configFile: join(import.meta.dirname, 'lab.config.mjs'),
@@ -171,7 +183,11 @@ async function buildCompanion(mode) {
       name,
       html: desktopCompanionHtml(html, loader),
       loader,
-      loaderCode: nativeLoaderScript(scriptEntry(html), output, roots, graph.modules)
+      loaderCode: minifyClassicScript(
+        minifySync,
+        loader,
+        nativeLoaderScript(scriptEntry(html), output, roots, graph.modules)
+      )
     }
   })
 
@@ -179,7 +195,7 @@ async function buildCompanion(mode) {
   const styleCoverage = Object.fromEntries(
     Object.entries(installedStyles.sheets).map(([path, body]) => [path, [...styleModuleIds(body)]])
   )
-  const runtime = await bundleRuntime(styleCoverage)
+  const runtime = minifyClassicScript(minifySync, bootstrapFile, await bundleRuntime(styleCoverage))
   const { createStyleDesign } = await import('./styles.mjs')
   const { buildCompiler } = await import('./package-compiler.mjs')
   mkdirSync(companionDir, { recursive: true })

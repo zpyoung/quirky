@@ -17,6 +17,7 @@ import {
 } from '../module-lab/build.mjs'
 import { createLocalModuleCompiler } from '../module-lab/compiler.mjs'
 import { createLocalModulePlugins } from '../module-lab/lab.config.mjs'
+import { createModuleRegistry, factoryDefinition } from '../module-lab/module-registry.js'
 
 let fixture
 
@@ -60,10 +61,11 @@ async function buildCompanion(input, companion, extraPlugins = []) {
     plugins: [...companion.plugins, ...extraPlugins],
     worker: { format: 'es', plugins: () => [companion.workerPlugin()] },
     build: {
+      target: 'es2022',
       write: false,
       assetsDir: 'local-assets',
       assetsInlineLimit: 0,
-      minify: false,
+      minify: 'oxc',
       cssMinify: false,
       rolldownOptions: { input, output: { strictExecutionOrder: true } }
     }
@@ -318,6 +320,91 @@ describe('installed local module companion', () => {
       )
       expect(() => plan(invalid)).toThrow(error)
     }
+  })
+
+  it('keeps compiler and Refresh identities when a minified installed component relinks', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    fixture = mkdtempSync(join(tmpdir(), 'quirky-companion-minified-'))
+    const component = 'src/renderer/src/Fixture.tsx'
+    const label = 'src/renderer/src/label.ts'
+    const values = 'src/renderer/src/values.ts'
+    file(label, `export default 'installed'`)
+    file(values, `export let value = 1; export function advance() { value++ }`)
+    file(
+      component,
+      `
+      import label from './label'
+      import * as values from './values'
+      export function Fixture({ suffix }: { suffix: string }) {
+        'use memo'
+        return <button>{label + ':' + values.value + suffix}</button>
+      }
+    `
+    )
+    file(
+      'node_modules/react/package.json',
+      JSON.stringify({
+        type: 'module',
+        exports: {
+          './compiler-runtime': './compiler-runtime.js',
+          './jsx-dev-runtime': './jsx-dev-runtime.js'
+        }
+      })
+    )
+    file(
+      'node_modules/react/compiler-runtime.js',
+      `export function c(size) { return Array(size).fill(Symbol.for('react.memo_cache_sentinel')) }`
+    )
+    file(
+      'node_modules/react/jsx-dev-runtime.js',
+      `export const jsxDEV = (type, props) => ({ type, props })`
+    )
+    const index = entry(
+      'index',
+      `import { Fixture } from './Fixture'; globalThis.installed = Fixture`
+    )
+    const { output, graph } = await buildCompanion({ index }, createLocalModulePlugins(fixture))
+    expect(graph.modules[component]).toMatchObject({ kind: 'component', compilerOutput: true })
+    expect(graph.packages['react/compiler-runtime']).toEqual(['c'])
+
+    const registry = createModuleRegistry()
+    const families = new Map()
+    const script = getScript(getHtmlAsset(output, 'index'))
+    const context = {
+      document: { createElement: () => ({ relList: { supports: () => true } }) },
+      __quirkyLocalModules: {
+        ...registry,
+        register: (type, key) => families.set(key, type)
+      }
+    }
+    runInNewContext(output.get(script).code, context, { filename: script })
+    const family = `${component} Fixture`
+    expect(families.get(family)).toBe(context.installed)
+    const props = { suffix: '!' }
+    expect(context.installed(props).props.children).toBe('installed:1!')
+
+    registry.namespace(values).advance()
+    const overlay = new Map([[label, { kind: 'helper', imports: [] }]])
+    const definition = factoryDefinition(
+      [],
+      (_module, exports) => {
+        exports.default = 'edited'
+      },
+      ['default']
+    )
+    registry
+      .stage(
+        registry.plan(overlay, new Map([[label, definition]]), []),
+        (id) => ({ register: (type, key) => families.set(`${id} ${key}`, type) }),
+        () => {}
+      )
+      .commit()
+    const edited = registry.namespace(component).Fixture
+    expect(edited).not.toBe(context.installed)
+    expect(families.get(family)).toBe(edited)
+    expect(edited(props).props.children).toBe('edited:2!')
+    registry.namespace(values).advance()
+    expect(edited(props).props.children).toBe('edited:3!')
   })
 
   it('rejects a cross-entry dependency instead of registering a loader for another root', () => {

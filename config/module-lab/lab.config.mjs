@@ -594,7 +594,7 @@ export default {
     manifest: false,
     assetsDir: 'local-assets',
     assetsInlineLimit: 0,
-    minify: false,
+    minify: 'oxc',
     cssMinify: false,
     rolldownOptions: {
       ...renderer.build.rollupOptions,

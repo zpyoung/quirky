@@ -425,20 +425,55 @@ function isExportPlaceholder(statement) {
   return node !== statement.expression && ts.isVoidExpression(node)
 }
 
+const namespaceHelpers = new Set([
+  'typescript:commonjsimportdefault',
+  'typescript:commonjsimportstar',
+  'typescript:commonjscreatebinding',
+  'typescript:commonjscreatevalue'
+])
+
+function isNamespaceHelper(helper) {
+  return namespaceHelpers.has(helper.name)
+}
+
+function isRequireCall(node) {
+  return ts.isCallExpression(node) && isNamed(node.expression, 'require')
+}
+
 function lowerCommonJs(context, load) {
+  const loader = context.factory.createIdentifier(load)
   const visit = (node) => {
-    if (ts.isCallExpression(node) && isNamed(node.expression, 'require')) {
+    if (isRequireCall(node)) {
       // A lexical loader, not a Vite/CommonJS bundling edge.
-      return context.factory.updateCallExpression(
-        node,
-        context.factory.createIdentifier(load),
-        node.typeArguments,
-        node.arguments
-      )
+      return context.factory.updateCallExpression(node, loader, node.typeArguments, node.arguments)
+    }
+    if (
+      node.pos < 0 &&
+      ts.isCallExpression(node) &&
+      (isNamed(node.expression, '__importDefault') || isNamed(node.expression, '__importStar')) &&
+      node.arguments.length === 1 &&
+      isRequireCall(node.arguments[0])
+    ) {
+      // The registry already returns a live ES module namespace, even for native CJS packages.
+      return visit(node.arguments[0])
     }
     return ts.visitEachChild(node, visit, context)
   }
   return (file) => {
+    const helpers = ts.getEmitHelpers(file)
+    if (
+      helpers &&
+      !helpers.some(
+        (helper) => !isNamespaceHelper(helper) && helper.dependencies?.some(isNamespaceHelper)
+      )
+    ) {
+      // Keep TypeScript's interop lowering, but don't emit fresh copies of its no-op wrappers.
+      for (let index = helpers.length - 1; index >= 0; index--) {
+        if (isNamespaceHelper(helpers[index])) {
+          ts.removeEmitHelper(file, helpers[index])
+        }
+      }
+    }
     // The registry distinguishes lexical TDZ from an explicitly initialized undefined.
     const statements = file.statements.filter((statement) => !isExportPlaceholder(statement))
     return ts.visitEachChild(context.factory.updateSourceFile(file, statements), visit, context)

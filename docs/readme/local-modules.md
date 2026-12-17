@@ -7,14 +7,47 @@ selected still come from the installed build, even if your checkout has edits to
 ## Enable local development
 
 Open **Settings → Developer → Local modules** and choose **Enable local development**, or run
-`quirky dev mode on`. Save any drafts before confirming the switch. The open windows switch
-renderers once without restarting the app. Attaching an override never triggers that switch.
+`quirky dev mode on`. The Settings page says the same thing in both directions: enabling or
+disabling reloads the desktop windows, and the host checks for unsaved work first. A native
+dialog then asks you to confirm with **Enable and Reload** or **Disable and Reload**. The open
+windows switch renderers once without restarting the app. Attaching an override never triggers
+that switch.
 
-To start directly in local development mode, quit the app and launch it with:
+Launch with the flag instead and you skip the reload. Quit the app first, then:
 
 ```sh
 open -a Quirky --args --local-modules
 ```
+
+That opts the new launch into local development before any window has live work to protect.
+`--no-local-modules` does the opposite for that launch, and Quirky refuses to enable local
+development until you restart without it.
+
+### Why a mode switch can be refused
+
+Switching renderers reloads each desktop window, so anything that only exists in the current
+page disappears. The host asks every open window about that before it shows the confirmation
+dialog, and again after you confirm, once window state has been checkpointed for the reload.
+If a window reports a blocker at either check, the switch stops, no window reloads, and you
+get the reasons. Input is held only during that short checkpoint, not while you are deciding
+in the dialog.
+
+In the main window, live work blocks the switch. Park or close live terminals and let pending
+terminal launches finish, because a running shell and anything it spawned live in the old
+renderer. Finish or park active agent sessions, including ones with a send still going out.
+Close browser tabs, since reloading would discard the live page contents. The same check also
+stops for unsaved editor changes and editor drafts, window preferences that have not finished
+saving, unsaved settings, and drafts it cannot checkpoint safely: an inline editor or composer
+with text in it, a new workspace draft, an unsaved commit message, or a chat draft or launch
+prompt that has not saved yet. An open dialog, text composition in progress, and workspace or
+UI state that is not ready to save block the switch too. Auxiliary windows run a shorter check
+(they mirror the workspace rather than owning it), but an open dialog, active text composition,
+a Dashboard terminal preview in a popout, or a running Space scan can still hold one up.
+
+So if you hit a refusal, read it as a list of what to park, finish, save, or close, then retry.
+Saving compatible edits while you stay in local development mode is a different path. Those
+saves apply in place and never reload the window, so live terminals, agent sessions, and
+browser tabs keep running through them.
 
 Use the CLI that came with the desktop build. If `quirky` isn't on your path in an external
 terminal, enable **Shell command** under **Settings → General**.
@@ -69,9 +102,12 @@ export or package diagnostic to decide what else to bind or whether to update th
 
 Worktrees can be on different commits. The installed build checks imports and required host
 capabilities before applying edits, but you still need to check that the versions behave correctly
-together. Keep top-level code free of subscriptions and writes. Compatible component edits can
-preserve React state; changing hooks or touching an unsafe initialization path can block the swap
-instead of reloading the window. Style changes can reach other views through shared CSS.
+together. Keep top-level code free of subscriptions and writes. Compatible edits applied by a
+save stay inside the mode you are already in. They swap the module in place without reloading
+the window, so live terminals, agent sessions, and browser tabs are not disturbed, and
+compatible component edits can preserve React state. Changing hooks or touching an unsafe
+initialization path can block that swap instead of reloading the window. Style changes can
+reach other views through shared CSS.
 
 ### Keep stateful actions behind an installed owner
 
@@ -154,7 +190,12 @@ can keep updating.
 
 Use `quirky dev reset` or **Reset local modules** in Settings to restore installed modules without
 leaving local development mode. **Disable local development** (`quirky dev mode off`) switches back
-to the stock renderer. If the renderer is stuck, use the native **View → Reset Local Modules…**
-menu and choose **Reset and Load Stock**. This can discard unsaved renderer work. If you can't use
-the menu, quit and relaunch with `open -a Quirky --args --no-local-modules` to keep local development
-off for that launch.
+to the stock renderer, and it goes through the same unsaved-work check as enabling, so a refusal
+there means the same park, finish, save, or close list applies. Disabling also clears the source
+bindings and their approvals.
+
+If the renderer is stuck, use the native **View → Reset Local Modules…** menu and choose
+**Reset and Load Stock**. That is the recovery path, not a normal switch: it clears approvals and
+loads the installed renderer without the mode-switch check, so it can discard unsaved renderer
+work. If you can't use the menu, quit and relaunch with
+`open -a Quirky --args --no-local-modules` to keep local development off for that launch.

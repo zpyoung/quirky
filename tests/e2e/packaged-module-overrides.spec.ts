@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { LocalModuleBindingStatus } from '../../src/shared/local-modules/control'
 import {
+  measureWatchedSave,
   sampleMemory,
   sampleResources,
   snapshotHeap,
@@ -70,6 +71,7 @@ type Sample = {
   marker: string
   root: StressRoot
   writeAt: number
+  matchedAt: number
   observedAt: number
   saveToPaintMs: number
   bindingRevision: number
@@ -277,7 +279,7 @@ if (reportDirectory !== undefined) {
       await worktreeRowSurface(page, primary).click({ timeout: TIMEOUT })
       const terminal = await terminalIdentity(page, join(proof.directory, 'terminal-before'))
       log('baseline-identities', { rendererPid, terminal })
-      const checkIdentities = async (): Promise<void> => {
+      const checkDocumentIdentity = async (): Promise<void> => {
         expect(
           navigations.slice(initialNavigations),
           'no main-frame navigation after startup'
@@ -287,6 +289,9 @@ if (reportDirectory !== undefined) {
         expect(await win.evaluate((window) => window.webContents.getOSProcessId())).toBe(
           rendererPid
         )
+      }
+      const checkIdentities = async (): Promise<void> => {
+        await checkDocumentIdentity()
         expect(await terminalPane(page).getAttribute('data-pty-id', { timeout: TIMEOUT })).toBe(
           terminal.ptyId
         )
@@ -341,11 +346,12 @@ if (reportDirectory !== undefined) {
       const save = (root: Root, marker: string) =>
         writeSource(proof, root, editSource(proof, root, marker))
       const saveVisible = async (root: Root, marker: string): Promise<void> => {
-        const [observedAt, writeAt] = await Promise.all([
+        const timing = await measureWatchedSave(
+          marker,
           observeStableMarker(page, root, marker),
           save(root, marker)
-        ])
-        log(`watched save ${marker}`, { writeAt, observedAt })
+        )
+        log(`watched save ${marker}`, timing)
       }
       const detach = async (root: Root): Promise<void> => {
         await accept(`detach ${root}`, driver.command({ action: 'detach', id: bindingId(root) }))
@@ -404,7 +410,9 @@ if (reportDirectory !== undefined) {
       await expect(switchRow(menu, 'B1')).toHaveAttribute('aria-checked', resetFromOptions)
 
       // Settings has not been opened. C must use the latest approved bytes on its first lazy load.
+      const settingsShell = page.locator('.settings-view-shell')
       const shortcutsPane = page.locator(SHORTCUTS_SECTION)
+      await expect(settingsShell).not.toBeAttached({ timeout: TIMEOUT })
       await expect(shortcutsPane).not.toBeAttached({ timeout: TIMEOUT })
       await attach('C', 'C1')
       const c1Revision = (await settledStatus(driver)).bindings.find(
@@ -413,7 +421,8 @@ if (reportDirectory !== undefined) {
       if (c1Revision === undefined) {
         throw new Error('C1 was not published before the first Settings load')
       }
-      await save('C', 'C2')
+      const c2Write = save('C', 'C2')
+      await c2Write
       await expect
         .poll(
           async () =>
@@ -424,16 +433,37 @@ if (reportDirectory !== undefined) {
         .toBeGreaterThan(c1Revision)
       const allAttached = await settledStatus(driver)
       expect(allAttached.bindings.map(({ id }) => id).sort()).toEqual(ROOTS.map(bindingId).sort())
+      log('C2 acknowledged before first Settings open', {
+        revision: allAttached.revision,
+        binding: allAttached.bindings.find(({ id }) => id === bindingId('C'))
+      })
       await markers(page, query, 'A1', 'B1')
       await query.close()
       await closeBoard()
+      const settingsQuery = shortcutsPane.getByPlaceholder('Search command or keys', {
+        exact: true
+      })
+      const closeSettingsButton = page.getByRole('button', { name: 'Close settings', exact: true })
       const openShortcuts = async (): Promise<void> => {
         await page.getByRole('button', { name: /^(Help|Account)$/ }).click({ timeout: TIMEOUT })
         await page.getByRole('menuitem', { name: SHORTCUTS_TITLE, exact: true }).click({
           timeout: TIMEOUT
         })
+        await expect(closeSettingsButton, 'the shortcut menu item opens Settings').toBeVisible({
+          timeout: TIMEOUT
+        })
+        await expect(
+          shortcutsPane.getByRole('heading', { name: 'Shortcuts', level: 2, exact: true }),
+          'Settings opens on the Shortcuts section'
+        ).toBeVisible({ timeout: TIMEOUT })
+        await expect(settingsQuery, 'the Shortcuts pane mounts its own search field').toBeVisible({
+          timeout: TIMEOUT
+        })
       }
-      const closeSettings = page.getByRole('button', { name: 'Close settings', exact: true })
+      const closeShortcuts = async (): Promise<void> => {
+        await closeSettingsButton.click({ timeout: TIMEOUT })
+        await expect(shortcutsPane).not.toBeAttached({ timeout: TIMEOUT })
+      }
       const firstShortcutsRender = await page.evaluateHandle(
         ({ selector, title }) => {
           const headings = new Set<string>()
@@ -464,19 +494,40 @@ if (reportDirectory !== undefined) {
       )
       try {
         await openShortcuts()
-        await observeStableMarker(page, 'C', 'C2')
+        log(
+          'first Shortcuts paint',
+          await measureWatchedSave('C2', observeStableMarker(page, 'C', 'C2'), c2Write)
+        )
         expect(
           await firstShortcutsRender.evaluate(({ headings }) => [...headings]),
           'only the latest approved heading should render on first open'
         ).toEqual([`${SHORTCUTS_TITLE} C2`])
+      } catch (error) {
+        const details = await firstShortcutsRender
+          .evaluate(
+            ({ headings }, selector) => ({
+              observedHeadings: [...headings],
+              settingsMounted: Boolean(document.querySelector('.settings-view-shell')),
+              settingsTitle: document
+                .querySelector('.settings-view-shell header [aria-current="page"]')
+                ?.textContent?.trim(),
+              mountedSections: Array.from(
+                document.querySelectorAll('[data-settings-section]'),
+                (section) => section.getAttribute('data-settings-section')
+              ),
+              shortcutHeadings: Array.from(document.querySelectorAll(selector), (heading) =>
+                heading.textContent?.trim()
+              )
+            }),
+            SHORTCUTS_HEADING_SELECTOR
+          )
+          .catch((diagnosticError) => ({ error: String(diagnosticError) }))
+        log('first Shortcuts open diagnosis', { url: page.url(), ...details })
+        throw error
       } finally {
         await firstShortcutsRender.evaluate(({ monitor }) => monitor.disconnect())
         await firstShortcutsRender.dispose()
       }
-      const settingsQuery = shortcutsPane.getByRole('textbox', {
-        name: 'Find shortcuts',
-        exact: true
-      })
       const matchingShortcut = shortcutsPane.getByText('Go to File', { exact: true })
       const excludedShortcut = shortcutsPane.getByText('Force Reload', { exact: true })
       const shortcutQuery = 'go to'
@@ -493,17 +544,23 @@ if (reportDirectory !== undefined) {
       try {
         await saveVisible('C', 'C3')
         expect(
-          await settingsInput.evaluate((input) => ({
-            connected: input.isConnected,
-            focused: document.activeElement === input
-          }))
-        ).toEqual({ connected: true, focused: true })
+          await settingsQuery.evaluate(
+            (input, original) => ({
+              same: input === original,
+              connected: input.isConnected,
+              focused: document.activeElement === input
+            }),
+            settingsInput
+          ),
+          'C3 must preserve the mounted, focused Shortcuts search field'
+        ).toEqual({ same: true, connected: true, focused: true })
         await checkShortcutQuery()
+        await checkDocumentIdentity()
         await screenshot('03b-third-worktree')
       } finally {
         await settingsInput.dispose()
       }
-      await closeSettings.click({ timeout: TIMEOUT })
+      await closeShortcuts()
       await boardButton.click({ timeout: TIMEOUT })
       query = await openLiveQuery(page)
       await markers(page, query, 'A1', 'B1')
@@ -511,13 +568,14 @@ if (reportDirectory !== undefined) {
 
       // A2 may be coalesced. The coordinator's unit test orders stale completions; no build
       // delays or manual submissions are available to this installed product proof.
+      const a3Observation = observeStableMarker(page, 'A', 'A3')
+      const b2Observation = observeStableMarker(page, 'B', 'B2')
+      const a2Write = save('A', 'A2')
+      const b2Write = save('B', 'B2')
+      const a3Write = Promise.all([a2Write, b2Write]).then(() => save('A', 'A3'))
       await Promise.all([
-        observeStableMarker(page, 'A', 'A3').then(() => query.check()),
-        observeStableMarker(page, 'B', 'B2').then(() => query.check()),
-        (async () => {
-          await Promise.all([save('A', 'A2'), save('B', 'B2')])
-          await save('A', 'A3')
-        })()
+        measureWatchedSave('A3', a3Observation, a3Write).then(() => query.check()),
+        measureWatchedSave('B2', b2Observation, b2Write).then(() => query.check())
       ])
       await settledStatus(driver)
       await markers(page, query, 'A3', 'B2')
@@ -659,15 +717,17 @@ if (reportDirectory !== undefined) {
       await settledStatus(driver)
       await markers(page, query, 'A1', 'B1')
       // A renderer-rejected edit is quarantined. Resume after correcting the file, not by reattaching.
-      await save('A', 'A-recovered')
-      await accept(
-        'resume A after a quarantined edit',
-        driver.command({
-          action: 'resume',
-          id: bindingId('A')
-        })
-      )
-      await observeStableMarker(page, 'A', 'A-recovered')
+      const recoveryObservation = observeStableMarker(page, 'A', 'A-recovered')
+      const recoveryWrite = save('A', 'A-recovered')
+      await Promise.all([
+        measureWatchedSave('A-recovered', recoveryObservation, recoveryWrite),
+        recoveryWrite.then(() =>
+          accept(
+            'resume A after a quarantined edit',
+            driver.command({ action: 'resume', id: bindingId('A') })
+          )
+        )
+      ])
       await markers(page, query, 'A-recovered', 'B1')
       await saveVisible('A', 'A1')
       await proveHelperGraph(page, cdp, proof, driver, accept, query)
@@ -679,14 +739,11 @@ if (reportDirectory !== undefined) {
         phase: Sample['phase'],
         swap?: number
       ): Promise<Sample> => {
-        const [observedAt, writeAt] = await Promise.all([
+        const timing = await measureWatchedSave(
+          marker,
           observeStableMarker(page, root, marker),
           save(root, marker)
-        ])
-        expect(
-          observedAt,
-          `${marker} must be observed after the file write`
-        ).toBeGreaterThanOrEqual(writeAt)
+        )
         const [status, resources] = await Promise.all([
           settledStatus(driver),
           swap === undefined ? undefined : sampleResources(page, cdp),
@@ -709,9 +766,8 @@ if (reportDirectory !== undefined) {
           root,
           marker,
           phase,
-          writeAt,
-          observedAt,
-          saveToPaintMs: observedAt - writeAt,
+          ...timing,
+          saveToPaintMs: timing.observedAt - timing.writeAt,
           bindingRevision: binding.activeRevision,
           windowRevision: index.activeRevision,
           compileMs,
@@ -793,7 +849,7 @@ if (reportDirectory !== undefined) {
       await expect(
         shortcutsPane.getByRole('heading', { name: `${SHORTCUTS_TITLE} C3`, level: 3, exact: true })
       ).toHaveCount(0)
-      await closeSettings.click({ timeout: TIMEOUT })
+      await closeShortcuts()
       expect(await terminalIdentity(page, join(proof.directory, 'terminal-after'))).toEqual(
         terminal
       )

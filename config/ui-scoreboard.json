@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "local-modules-settings",
+      "sourceSha": "4e16f516f3e2e51ead218a43b564105c46bdf34e",
+      "runId": 50117712086,
+      "specs": ["tests/e2e/local-modules-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "packaged-module-overrides",
       "sourceSha": "233a894f9ddbda2ae611ac072e031a6ee96183b1",
       "runId": 50057860528,

@@ -1,4 +1,3 @@
-/// <reference lib="es2024.promise" />
 import type { CDPSession, Locator, Page } from '@stablyai/playwright-test'
 import { runProcess } from '@quirky/process-host'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -9,6 +8,7 @@ import type {
   LocalModuleStatus
 } from '../../../src/shared/local-modules/control'
 import { quotePosixShell } from '../../../src/shared/shell-argument-quoting'
+import { measureWatchedSave, observePaintedText } from './local-modules-measurements'
 import type { LocalModulesProductDriver } from './local-modules-product-driver'
 import { replaceLocalModuleSource } from './local-modules-project'
 import { expect } from './quirky-app'
@@ -241,37 +241,14 @@ export async function markers(
   await query.check()
 }
 
-export async function observeStableMarker(page: Page, root: Root, marker: string): Promise<number> {
+export function observeStableMarker(page: Page, root: Root, marker: string) {
   const { selector, text } =
     root === 'C'
       ? { selector: SHORTCUTS_HEADING_SELECTOR, text: `${SHORTCUTS_TITLE} ${marker}` }
       : root === 'A'
         ? { selector: `${MENU_SELECTOR} span`, text: `Projects ${marker}` }
         : { selector: `${MENU_SELECTOR} button[role="switch"]`, text: `${ROW} ${marker}` }
-  const handle = await page.waitForFunction(
-    async ({ selector, text }) => {
-      const matches = (node: Element): boolean =>
-        node.isConnected && node.getClientRects().length > 0 && node.textContent?.trim() === text
-      const node = [...document.querySelectorAll(selector)].find(matches)
-      if (!node) {
-        return false
-      }
-      for (let i = 0; i < 2; i++) {
-        const frame = Promise.withResolvers<void>()
-        requestAnimationFrame(() => frame.resolve())
-        await frame.promise
-        if (!matches(node)) {
-          return false
-        }
-      }
-      return true
-    },
-    { selector, text },
-    { timeout: TIMEOUT }
-  )
-  const observedAt = performance.now()
-  await handle.dispose()
-  return observedAt
+  return observePaintedText(page, selector, text, TIMEOUT)
 }
 
 export function appliedIndex(status: LocalModuleStatus) {
@@ -437,7 +414,11 @@ export async function proveHelperGraph(
   cdp.on('Debugger.scriptParsed', scriptParsed)
   await cdp.send('Debugger.enable')
   try {
-    await Promise.all([observeStableMarker(page, 'B', 'B1-GRAPH'), writeSource(proof, 'B', child)])
+    await measureWatchedSave(
+      'B1-GRAPH',
+      observeStableMarker(page, 'B', 'B1-GRAPH'),
+      writeSource(proof, 'B', child)
+    )
     const compiled = (await driver.snapshot()).modules.find(({ id }) => id === MODULES.B)
     const scriptId = compiled ? scripts.get(compiled.url) : undefined
     if (!scriptId) {
@@ -484,10 +465,11 @@ export async function proveHelperGraph(
   expect(childBinding).toBeDefined()
   expect(blocked.blockers).toEqual([childBinding?.id])
   await markers(page, query, 'A1', 'B1-GRAPH')
-  await Promise.all([
+  await measureWatchedSave(
+    'B1',
     observeStableMarker(page, 'B', 'B1'),
     writeSource(proof, 'B', editSource(proof, 'B', 'B1'))
-  ])
+  )
   await accept(
     'detach the helper after removing its only consumer',
     driver.command({

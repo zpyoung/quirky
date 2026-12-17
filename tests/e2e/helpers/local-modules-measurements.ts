@@ -1,6 +1,87 @@
+/// <reference lib="es2024.promise" />
 import type { CDPSession, ElectronApplication, Page } from '@stablyai/playwright-test'
 import { closeSync, openSync, writeSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
+import { expect } from './quirky-app'
+
+type PaintObservation = { matchedAt: number; observedAt: number }
+
+export async function observePaintedText(
+  page: Page,
+  selector: string,
+  text: string,
+  timeout: number
+): Promise<PaintObservation> {
+  // Keep the polling predicate synchronous: Playwright can accept a pending Promise as truthy.
+  const handle = await page
+    .waitForFunction(
+      ({ selector, text }) => {
+        let match: Element | undefined
+        for (const node of document.querySelectorAll(selector)) {
+          if (
+            node.textContent?.trim() !== text ||
+            node.getClientRects().length === 0 ||
+            getComputedStyle(node).visibility !== 'visible'
+          ) {
+            continue
+          }
+          if (match) {
+            return undefined
+          }
+          match = node
+        }
+        return match
+      },
+      { selector, text },
+      { timeout }
+    )
+    .catch((cause) => {
+      throw new Error(`Did not reach one visible "${text}" at ${selector}`, { cause })
+    })
+
+  const matchedAt = performance.now()
+  try {
+    const stable = await handle.evaluate(
+      async (node, { selector, text }) => {
+        for (let frame = 0; frame < 2; frame++) {
+          const { promise, resolve } = Promise.withResolvers<void>()
+          requestAnimationFrame(() => resolve())
+          await promise
+          if (
+            !node?.isConnected ||
+            !node.matches(selector) ||
+            node.textContent?.trim() !== text ||
+            node.getClientRects().length === 0 ||
+            getComputedStyle(node).visibility !== 'visible'
+          ) {
+            return false
+          }
+        }
+        return true
+      },
+      { selector, text }
+    )
+    const observedAt = performance.now()
+    expect(stable, `"${text}" must stay on the same visible element across two frames`).toBe(true)
+    return { matchedAt, observedAt }
+  } finally {
+    await handle.dispose()
+  }
+}
+
+export async function measureWatchedSave(
+  marker: string,
+  observation: Promise<PaintObservation>,
+  write: Promise<number>
+): Promise<PaintObservation & { writeAt: number }> {
+  const [{ matchedAt, observedAt }, writeAt] = await Promise.all([observation, write])
+  // Check the initial match, not just the later paint timestamp: the frame wait could hide a
+  // marker that was already visible before the save.
+  expect(matchedAt, `${marker} appeared before its file write completed`).toBeGreaterThanOrEqual(
+    writeAt
+  )
+  return { writeAt, matchedAt, observedAt }
+}
 
 type RuntimeStats = {
   active: number

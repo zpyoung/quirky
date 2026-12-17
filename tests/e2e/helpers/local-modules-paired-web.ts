@@ -1,0 +1,263 @@
+import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { readBundledWebClientFiles } from '../../../src/shared/bundled-web-client-manifest'
+import { LOCAL_MODULE_SCHEME } from '../../../src/shared/local-modules/artifacts'
+import { LOCAL_MODULES_CHANNELS } from '../../../src/shared/local-modules/control'
+import type { RuntimeWorktreePsSummary } from '../../../src/shared/runtime-worktree-contracts'
+import {
+  DIRECTORY,
+  LINKED_PROPERTY,
+  NOTE_TEXT,
+  PROJECT,
+  SHARED_STYLE,
+  STYLE_PROPERTY,
+  TIMEOUT,
+  TOOLBAR,
+  activateWorkspace,
+  addNotesFolder,
+  bindingId,
+  createLocalModulesFolder,
+  dismissObstructingNotifications,
+  editSharedStyle,
+  expectConvergence,
+  expectFolderIcon,
+  expectHidden,
+  expectNotesEditor,
+  expectPackagedEntry,
+  noteRow,
+  openExplorer,
+  rootStyle,
+  screenshot,
+  toolbarTitle,
+  writeFolderExplorerModules
+} from './local-modules-project'
+import {
+  createLocalModulesProductDriver,
+  stubLocalModuleApproval
+} from './local-modules-product-driver'
+import {
+  createDesktopMobilePairingOffer,
+  createRuntimeDesktopPairingOffer,
+  launchPairedWebClient
+} from './paired-electron-client'
+import { pairMobileClient } from './paired-mobile-client'
+import { expect, test } from './quirky-app'
+
+export async function expectPairedWebIsStock(
+  page: Page,
+  installedFiles: { has: (file: string) => boolean }
+) {
+  const title = toolbarTitle(page)
+  await expect(title).toHaveText(PROJECT)
+  await expect(title).toHaveCSS('z-index', 'auto')
+  await expect(title).toHaveCSS(LINKED_PROPERTY, '')
+  await expect(title).toHaveCSS('background-image', 'none')
+  await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, '')
+  const { bundles, ...isolation } = await page.evaluate((scheme) => {
+    const artifacts: string[] = []
+    const bundles: string[] = []
+    for (const { name } of performance.getEntriesByType('resource')) {
+      if (name.startsWith(`${scheme}:`) || name.includes('/local-assets/')) {
+        artifacts.push(name)
+      }
+      const url = new URL(name)
+      if (
+        url.origin === location.origin &&
+        /^\/(?:assets|cmaps|standard_fonts|wasm)\//.test(url.pathname)
+      ) {
+        const bundle = url.pathname.slice(1)
+        if (!bundles.includes(bundle)) {
+          bundles.push(bundle)
+        }
+      }
+    }
+    return {
+      runtime: Reflect.has(globalThis, '__quirkyLocalModules'),
+      bridge: Boolean(window.api.localModules),
+      artifacts,
+      bundles
+    }
+  }, LOCAL_MODULE_SCHEME)
+  expect(isolation).toEqual({ runtime: false, bridge: false, artifacts: [] })
+  expect(
+    bundles.some((file) => file.endsWith('.js')),
+    'the paired browser must load the web bundle'
+  ).toBe(true)
+  expect(bundles.filter((file) => !installedFiles.has(file))).toEqual([])
+}
+
+export async function openPairedFolder(page: Page, workspace: string, folder: string) {
+  // A loaded page or a saved pairing credential does not mean the host answered an RPC.
+  await page.waitForFunction(() => Boolean(window.api?.repos), undefined, { timeout: TIMEOUT })
+  const repo = await page.evaluate(
+    async (path) => (await window.api.repos.list()).find((entry) => entry.path === path),
+    folder
+  )
+  expect(repo, 'the authenticated browser catalog must include the ordinary folder').toMatchObject({
+    kind: 'folder',
+    displayName: PROJECT
+  })
+  const toggle = page.getByRole('button', { name: 'Toggle sidebar', exact: true })
+  await expect(toggle).toBeVisible({ timeout: TIMEOUT })
+  if (!(await page.locator('[data-sidebar-resize-handle]').isVisible())) {
+    await toggle.click({ timeout: TIMEOUT })
+  }
+  await activateWorkspace(page, workspace)
+  await openExplorer(page, 'web')
+  await expect(noteRow(page)).toBeVisible({ timeout: TIMEOUT })
+}
+
+export async function attachPairedWebFailure(page: Page, info: TestInfo) {
+  // Preserve the original failure if the renderer crashed before it could report these.
+  await Promise.allSettled([
+    (async () => {
+      const ui = await page.evaluate(() => ({
+        readyState: document.readyState,
+        bridge: Boolean(window.api?.repos),
+        headings: Array.from(document.querySelectorAll('h1, h2, [role="alert"]'), (node) =>
+          node.textContent?.trim()
+        ),
+        entries: Array.from(
+          document.querySelectorAll('script[src]'),
+          (node) => new URL(node.getAttribute('src') ?? '', document.baseURI).pathname
+        ),
+        worktreeLists: document.querySelectorAll('[role="listbox"][aria-label="Worktrees"]').length
+      }))
+      const errors = (await page.pageErrors()).map((error) => error.message)
+      await info.attach('paired-web-diagnostics', {
+        contentType: 'application/json',
+        body: JSON.stringify({ path: new URL(page.url()).pathname, errors, ui }, null, 2)
+      })
+    })(),
+    page
+      .screenshot({
+        timeout: 5_000,
+        animations: 'disabled',
+        mask: [page.getByLabel('Pairing URL or code')]
+      })
+      .then((body) => info.attach('paired-web-failure', { body, contentType: 'image/png' }))
+  ])
+}
+
+export async function runPairedWebLocalModulesTest(
+  fixtures: {
+    electronApp: ElectronApplication
+    registerPostElectronShutdownCleanup(cleanup: () => unknown): void
+  },
+  info: TestInfo
+) {
+  const { electronApp, registerPostElectronShutdownCleanup } = fixtures
+  test.setTimeout(180_000)
+  const quirkyPage = await electronApp.firstWindow({ timeout: TIMEOUT })
+  await expectPackagedEntry(electronApp, quirkyPage, 'local-index.html')
+  await quirkyPage.waitForLoadState('domcontentloaded')
+  const driver = await createLocalModulesProductDriver(electronApp, quirkyPage)
+  const source = await createLocalModulesFolder([TOOLBAR, SHARED_STYLE])
+  registerPostElectronShutdownCleanup(source.dispose)
+  const data = await createLocalModulesFolder([])
+  registerPostElectronShutdownCleanup(data.dispose)
+  const workspace = await addNotesFolder(quirkyPage, data)
+  await openExplorer(quirkyPage)
+  await expect(toolbarTitle(quirkyPage)).toHaveText(PROJECT)
+
+  const appPath = await electronApp.evaluate(({ app }) => app.getAppPath())
+  const installedRoot = join(`${appPath}.unpacked`, 'out', 'renderer')
+  const installedFiles = readBundledWebClientFiles(installedRoot)
+  if (!installedFiles) {
+    throw new Error('The installed browser client has no pinned resource manifest')
+  }
+
+  const offer = await createRuntimeDesktopPairingOffer(quirkyPage)
+  const web = await test.step('Launch the packaged paired web client', () =>
+    launchPairedWebClient(electronApp, offer, { waitForWorkspace: false }))
+  try {
+    await test.step('Open the ordinary folder from the paired browser', async () => {
+      const url = new URL('/web-index.html', offer.webClientUrl)
+      await expect
+        .poll(
+          () => {
+            const current = new URL(web.page.url())
+            return {
+              entry: `${current.origin}${current.pathname}`,
+              clean: !current.hash && !current.search
+            }
+          },
+          { timeout: TIMEOUT, message: 'the installed browser must consume its pairing link' }
+        )
+        .toEqual({ entry: url.href, clean: true })
+      const response = await web.page.request.get(url.href, { timeout: TIMEOUT })
+      expect(response.status(), 'the paired host must serve its packaged web document').toBe(200)
+      expect(await response.text()).toBe(
+        await readFile(join(installedRoot, 'web-index.html'), 'utf8')
+      )
+      await dismissObstructingNotifications(web.page)
+      await openPairedFolder(web.page, workspace, data.root)
+      await expectPairedWebIsStock(web.page, installedFiles)
+    })
+    // Exchange/authenticate the web offer before minting a second client's credential.
+    const phone = pairMobileClient(await createDesktopMobilePairingOffer(quirkyPage))
+    const phoneWorkspace = async () => {
+      const { worktrees }: { worktrees: RuntimeWorktreePsSummary[] } = await phone.call(
+        'worktree.ps',
+        { limit: 200 }
+      )
+      return worktrees.find((row) => row.path === data.root)
+    }
+    try {
+      expect(await phoneWorkspace()).toMatchObject({ worktreeId: workspace, path: data.root })
+      const documents = await Promise.all(
+        [quirkyPage, web.page].map((page) => page.evaluate(() => performance.timeOrigin))
+      )
+      const { directoryId, styleId } =
+        await test.step('Activate the directory and CSS only on desktop', async () => {
+          await writeFolderExplorerModules(source, 'paired isolation')
+          await editSharedStyle(source, 'paired-isolation')
+          const restoreApproval = await stubLocalModuleApproval(electronApp)
+          try {
+            const directoryId = bindingId(await driver.cli(['attach', DIRECTORY], source.root))
+            const styleId = bindingId(await driver.cli(['attach', SHARED_STYLE], source.root))
+            await expectConvergence(driver, ['index'])
+            await expect(toolbarTitle(quirkyPage)).toHaveText(`${PROJECT} · paired isolation`, {
+              timeout: TIMEOUT
+            })
+            await expect(toolbarTitle(quirkyPage)).toHaveCSS('z-index', '31415')
+            await expect(toolbarTitle(quirkyPage)).toHaveCSS(LINKED_PROPERTY, 'linked')
+            await expectFolderIcon(quirkyPage, 12)
+            await expect(rootStyle(quirkyPage)).toHaveCSS(STYLE_PROPERTY, 'paired-isolation')
+            return { directoryId, styleId }
+          } finally {
+            await restoreApproval()
+          }
+        })
+      await test.step('Read the note in stock web and reject the phone snapshot while overrides are active', async () => {
+        await expectPairedWebIsStock(web.page, installedFiles)
+        await noteRow(web.page).dblclick({ timeout: TIMEOUT })
+        await expectNotesEditor(web.page, NOTE_TEXT)
+        await expectPairedWebIsStock(web.page, installedFiles)
+        expect(await phoneWorkspace()).toMatchObject({ worktreeId: workspace, path: data.root })
+        expect(await phone.request(LOCAL_MODULES_CHANNELS.snapshot)).toMatchObject({
+          ok: false,
+          error: { code: 'forbidden' }
+        })
+        await screenshot(web.page, info, 'packaged-local-paired-web-stock')
+      })
+      await driver.cli(['detach', directoryId])
+      await driver.cli(['detach', styleId])
+      await expectConvergence(driver, ['index'])
+      expect(
+        await Promise.all(
+          [quirkyPage, web.page].map((page) => page.evaluate(() => performance.timeOrigin))
+        )
+      ).toEqual(documents)
+      await expectHidden(electronApp)
+    } finally {
+      phone.dispose()
+    }
+  } catch (error) {
+    await attachPairedWebFailure(web.page, info)
+    throw error
+  } finally {
+    await web.dispose()
+  }
+}
