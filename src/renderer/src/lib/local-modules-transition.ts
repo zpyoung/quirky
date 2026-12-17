@@ -35,6 +35,7 @@ type TransitionHold = {
   id: string
   timer: ReturnType<typeof setTimeout>
   ready: boolean
+  scope: LocalModuleTransitionRequest['scope']
   savedState: AppState | undefined
 }
 
@@ -85,7 +86,17 @@ function hasUnsavedChatComposerDraft(): boolean {
   return false
 }
 
-function collectBlockers(entry: Entry, state: AppState, composing: boolean): string[] {
+/**
+ * Reports what would stop a renderer switch. The `drafts` scope reports only input a component
+ * remount would lose; live terminals, agents, browser tabs and preference saves survive one.
+ */
+function collectBlockers(
+  entry: Entry,
+  state: AppState,
+  composing: boolean,
+  scope: LocalModuleTransitionRequest['scope']
+): string[] {
+  const draftsOnly = scope === 'drafts'
   const blockers: string[] = []
   if (
     hasVisibleOverlay({ ignoreMatches: '[role="menu"], [role="listbox"]', ignoreDismissed: true })
@@ -95,10 +106,10 @@ function collectBlockers(entry: Entry, state: AppState, composing: boolean): str
   if (composing) {
     blockers.push('Finish composing text before switching renderers.')
   }
-  if (entry === 'popout' && document.querySelector('.xterm')) {
+  if (!draftsOnly && entry === 'popout' && document.querySelector('.xterm')) {
     blockers.push('Close the Dashboard terminal preview before switching renderers.')
   }
-  if (entry === 'space' && state.workspaceSpaceScanning) {
+  if (!draftsOnly && entry === 'space' && state.workspaceSpaceScanning) {
     blockers.push('Wait for the Space scan to finish before switching renderers.')
   }
   // Auxiliary windows mirror the workspace; only the index owns its checkpoint and live tabs.
@@ -106,12 +117,12 @@ function collectBlockers(entry: Entry, state: AppState, composing: boolean): str
     return blockers
   }
 
-  if (!shouldPersistWorkspaceSession(state) || !state.persistedUIReady) {
+  if (!draftsOnly && (!shouldPersistWorkspaceSession(state) || !state.persistedUIReady)) {
     blockers.push(
       'The workspace or UI state is not ready to save. Wait for startup or resolve its error.'
     )
   }
-  if (Object.keys(state.persistedUIWriteInFlightCounts).length > 0) {
+  if (!draftsOnly && Object.keys(state.persistedUIWriteInFlightCounts).length > 0) {
     blockers.push('Wait for pending window preferences to save before switching renderers.')
   }
   if (
@@ -149,6 +160,9 @@ function collectBlockers(entry: Entry, state: AppState, composing: boolean): str
     blockers.push(
       'Wait for chat drafts to save, or clear unsaved chat drafts before switching renderers.'
     )
+  }
+  if (draftsOnly) {
+    return blockers
   }
   if (
     Object.values(state.ptyIdsByTabId).some((ids) => ids.length > 0) ||
@@ -227,11 +241,12 @@ export function installLocalModuleTransition(entry: Entry): () => void {
       window.removeEventListener(event, blockInput, true)
     }
   }
-  const blockersFor = (state: AppState): string[] =>
+  const blockersFor = (state: AppState, scope: LocalModuleTransitionRequest['scope']): string[] =>
     collectBlockers(
       entry,
       state,
-      compositionTarget instanceof Node && compositionTarget.isConnected
+      compositionTarget instanceof Node && compositionTarget.isConnected,
+      scope
     )
   const onBeforeUnload = (event: BeforeUnloadEvent): void => {
     if (!hold) {
@@ -241,12 +256,12 @@ export function installLocalModuleTransition(entry: Entry): () => void {
     if (
       !hold.ready ||
       workspaceStateChanged(hold.savedState, state) ||
-      blockersFor(state).length > 0
+      blockersFor(state, hold.scope).length > 0
     ) {
       preventUnloadAndScheduleShutdownCheckpointReset(event, window)
     }
   }
-  const onRequest = async ({ id, phase }: LocalModuleTransitionRequest): Promise<void> => {
+  const onRequest = async ({ id, phase, scope }: LocalModuleTransitionRequest): Promise<void> => {
     if (phase === 'release') {
       if (hold?.id === id) {
         release()
@@ -260,7 +275,7 @@ export function installLocalModuleTransition(entry: Entry): () => void {
     let checkpoint: TransitionHold | undefined
     try {
       const state = useAppStore.getState()
-      const blockers = blockersFor(state)
+      const blockers = blockersFor(state, scope)
       if (phase === 'inspect' || blockers.length > 0) {
         bridge.respond({ id, blockers })
         return
@@ -271,6 +286,7 @@ export function installLocalModuleTransition(entry: Entry): () => void {
         id,
         timer: setTimeout(release, LOCAL_MODULE_TRANSITION_HOLD_MS),
         ready: false,
+        scope,
         savedState: entry === 'index' ? state : undefined
       }
       hold = checkpoint
@@ -294,7 +310,7 @@ export function installLocalModuleTransition(entry: Entry): () => void {
         return
       }
       const current = useAppStore.getState()
-      const lateBlockers = blockersFor(current)
+      const lateBlockers = blockersFor(current, scope)
       if (workspaceStateChanged(checkpoint.savedState, current)) {
         lateBlockers.push(WORKSPACE_CHANGED)
       }
