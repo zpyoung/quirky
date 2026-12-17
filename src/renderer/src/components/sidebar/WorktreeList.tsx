@@ -59,10 +59,13 @@ type WorktreeListProps = {
 }
 
 // Switch point: this host's window lists main's inputs; a paired web client builds its own view.
-const useSidebarListModel =
-  QUIRKY_SIDEBAR_INPUTS_IS_MAIN && !isPairedWebClientWindow()
+function selectSidebarListModelHook():
+  | typeof useMainSidebarListModel
+  | typeof useWindowSidebarListModel {
+  return QUIRKY_SIDEBAR_INPUTS_IS_MAIN && !isPairedWebClientWindow()
     ? useMainSidebarListModel
     : useWindowSidebarListModel
+}
 
 const WorktreeList = React.memo(function WorktreeList({
   scrollOffsetRef,
@@ -130,6 +133,7 @@ const WorktreeList = React.memo(function WorktreeList({
     () => buildWorktreeManualOrderCatalog({ worktrees: allWorktrees, folderWorkspaces }),
     [allWorktrees, folderWorkspaces]
   )
+  const useSidebarListModel = selectSidebarListModelHook()
   const {
     visibleWorktrees,
     activityHiddenCount: activityHiddenWorktreeCount,

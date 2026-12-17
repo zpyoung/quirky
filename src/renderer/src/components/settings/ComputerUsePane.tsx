@@ -22,24 +22,26 @@ type PermissionDefinition = {
   icon: ReactNode
 }
 
-const PERMISSIONS: PermissionDefinition[] = [
-  {
-    id: 'accessibility',
-    labelKey: 'auto.components.settings.ComputerUsePane.6b5a2cd3a5',
-    labelDefault: 'Accessibility',
-    descriptionKey: 'auto.components.settings.ComputerUsePane.4d03dec2d0',
-    descriptionDefault: 'Read app interface trees and perform requested actions.',
-    icon: <Accessibility className="size-4" />
-  },
-  {
-    id: 'screenshots',
-    labelKey: 'auto.components.settings.ComputerUsePane.07bbe4c4cb',
-    labelDefault: 'Screenshots',
-    descriptionKey: 'auto.components.settings.ComputerUsePane.0c9a33f468',
-    descriptionDefault: 'Capture app windows so agents can inspect visual state.',
-    icon: <Camera className="size-4" />
-  }
-]
+function permissionDefinitions(): PermissionDefinition[] {
+  return [
+    {
+      id: 'accessibility',
+      labelKey: 'auto.components.settings.ComputerUsePane.6b5a2cd3a5',
+      labelDefault: 'Accessibility',
+      descriptionKey: 'auto.components.settings.ComputerUsePane.4d03dec2d0',
+      descriptionDefault: 'Read app interface trees and perform requested actions.',
+      icon: <Accessibility className="size-4" />
+    },
+    {
+      id: 'screenshots',
+      labelKey: 'auto.components.settings.ComputerUsePane.07bbe4c4cb',
+      labelDefault: 'Screenshots',
+      descriptionKey: 'auto.components.settings.ComputerUsePane.0c9a33f468',
+      descriptionDefault: 'Capture app windows so agents can inspect visual state.',
+      icon: <Camera className="size-4" />
+    }
+  ]
+}
 
 function statusLabel(status: ComputerUsePermissionStatus | undefined): string {
   switch (status) {
@@ -76,10 +78,11 @@ export function ComputerUsePane(): React.JSX.Element {
     () => new Map(states.map((state) => [state.id, state.status] as const)),
     [states]
   )
-  const grantedCount = PERMISSIONS.filter(
+  const permissions = useMemo(permissionDefinitions, [])
+  const grantedCount = permissions.filter(
     (permission) => stateById.get(permission.id) === 'granted'
   ).length
-  const allGranted = grantedCount === PERMISSIONS.length
+  const allGranted = grantedCount === permissions.length
   const checking = loading && states.length === 0
   const setupUnavailable = helperUnavailableReason !== null
   const resetAccessDisabled =
@@ -103,7 +106,7 @@ export function ComputerUsePane(): React.JSX.Element {
             'auto.components.settings.computerUseSummary.permissionsTitle',
             'Finish setup to use local apps.'
           )
-  const missingCount = PERMISSIONS.length - grantedCount
+  const missingCount = permissions.length - grantedCount
   const summaryDescription = checking
     ? translate(
         'auto.components.settings.computerUseSummary.checkingDescription',
@@ -325,7 +328,7 @@ export function ComputerUsePane(): React.JSX.Element {
 
           <div className="space-y-2">
             <div className="divide-y divide-border/60 rounded-lg border border-border/60">
-              {PERMISSIONS.map((permission) => {
+              {permissions.map((permission) => {
                 const status = stateById.get(permission.id)
                 const pending = pendingId === permission.id
 
