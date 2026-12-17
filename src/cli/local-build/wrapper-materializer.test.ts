@@ -112,4 +112,13 @@ describe('materializeLocalCliWrapper', () => {
     expect(() => materialize()).toThrow(/not a local CLI wrapper/)
     expect(readFileSync(wrapperPath, 'utf8')).toContain('foreign')
   })
+
+  it('quotes a manifest path that contains an apostrophe', () => {
+    const quoted = join(outDir, "it's")
+    mkdirSync(quoted)
+    const nested = join(quoted, 'index.js')
+    writeFileSync(nested, '')
+    const { wrapperPath } = materialize({ outDir: quoted, bundlePath: nested })
+    expect(readFileSync(wrapperPath, 'utf8')).toContain("it'\\''s")
+  })
 })

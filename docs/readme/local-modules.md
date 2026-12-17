@@ -398,8 +398,31 @@ Every command first checks the host with a read-only status call, and refuses if
   it explicitly is how you deliberately aim a local build at another host.
 
 Use the installed `quirky` for recovery. Commands without a manifest behave exactly as before.
-[ASK: which command or script produces the manifest and CLI bundle for a local CLI build; the
-wrapper writer is `src/cli/local-build/wrapper-materializer.ts` but no caller was found.]
+
+### Build one
+
+An isolated build produces the local CLI for you when the approved overlay changes anything under
+`src/cli/`. Pass `--cli` to build it for any other overlay:
+
+```sh
+node config/scripts/local-modules-isolated-build.mjs --baseline <checkout> --overlay <overlay.json> \
+  --out <dir> --plan <planId> --installed-commit <sha> --cli [--installed-cli <path>]
+```
+
+After the app build, the script compiles the CLI inside the materialized source (it runs
+`config/scripts/build-cli.mjs` directly, because `pnpm run build:cli` also links a global command),
+then writes `<out>/bin/quirky-local-<first 12 characters of the build ID>` and its manifest next to
+it. The manifest records the baseline's version as `installedVersion`, the approved overlay IDs and
+digests, and a `targetInstance` derived from the build's profile directory. The script prints the
+wrapper's path as `cliPath` and saves it in `isolated-build.json`.
+
+- The wrapper isn't on your `PATH` and the installed `quirky` is never replaced. Pass
+  `--installed-cli` so the script can also refuse an output directory beside it.
+- The wrapper needs a Node binary. When the script runs under the app's own binary, it looks for
+  `node` on `PATH` and refuses if there is none.
+- The script carries its own copy of the wrapper writer, because it can't import TypeScript at
+  runtime. A test holds it to the same build ID, wrapper and refusals as
+  `src/cli/local-build/wrapper-materializer.ts`.
 
 ## Reload windows safely
 
