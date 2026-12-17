@@ -99,6 +99,15 @@ export function startLocalModules(profileDirectory: string): void {
       recover(document && { contents: document.contents, reason: 'apply' })
     },
     consent: (plan) => approveLocalModuleActivation(getTrustedUIRendererWindow(), instance, plan),
+    reboot: (entries) => {
+      const affected = [...connected].filter(([, { entry }]) => entry && entries.includes(entry))
+      reloadDesktopWindows(affected.map(([id]) => id)).catch(() => {
+        // a vetoed reload must not leave revoked code running
+        for (const [, document] of affected) {
+          recover({ contents: document.contents, reason: 'apply' })
+        }
+      })
+    },
     safety: (plan) => safety(plan),
     executors: {
       'reload-windows': (execution) => guardedBoot(execution),

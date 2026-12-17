@@ -236,6 +236,8 @@ export type ActivationVersion = { build: LocalModuleBuild; epoch: number }
 export type ActivationPlanInput = {
   graph: LocalModuleGraph
   revision: number
+  /** Protected overlays already approved for a boot; they stay linkable while unchanged. */
+  bootApproved?: ReadonlyMap<string, string>
   /** Every binding proposed for the next graph, including unchanged ones. */
   versions: ReadonlyMap<string, ActivationVersion>
   /** The builds currently live, to tell a changed module from an unchanged one. */
@@ -292,7 +294,8 @@ export function planActivation({
   graph,
   revision,
   versions,
-  active
+  active,
+  bootApproved = new Map()
 }: ActivationPlanInput): LocalModuleActivationPlan {
   const installedFactsForGraph = facts(graph)
   const changed = changedEntries(graph, versions, active)
@@ -337,7 +340,7 @@ export function planActivation({
       ])
     )
     try {
-      planGraph(graph, partial)
+      planGraph(graph, partial, { bootApproved })
     } catch (error) {
       if (!(error instanceof GraphPlanError)) {
         throw error

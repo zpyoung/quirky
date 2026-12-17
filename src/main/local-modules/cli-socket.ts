@@ -109,8 +109,6 @@ export function serveLocalModules(
       reply({ ok: false, error: 'The Quirky desktop is handling too many local module requests.' })
       return
     }
-    // Dropping a connection does not cancel an approved command or free its dispatch slot.
-    pending += 1
     const { handshake } = request.data
     if (handshake && handshake.protocol !== LOCAL_MODULE_CLI_PROTOCOL) {
       reply({
@@ -126,6 +124,8 @@ export function serveLocalModules(
       })
       return
     }
+    // Dropping a connection does not cancel an approved command or free its dispatch slot.
+    pending += 1
     try {
       if (localModuleCliProfileKey(profileDirectory) !== metadata.profile) {
         throw new Error(

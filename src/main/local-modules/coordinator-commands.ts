@@ -48,7 +48,10 @@ type CommandOptions = {
   invalidate: (binding: Binding, reason: string, stopWatch?: boolean) => void
   dropReplacement: (id: string, reason: string) => void
   pin: (binding: Binding, version: BindingVersion | undefined, revision: number) => void
-  publication: Pick<RevisionPublication, 'plan' | 'planWithout' | 'activationPlan'>
+  publication: Pick<
+    RevisionPublication,
+    'plan' | 'planWithout' | 'activationPlan' | 'bootApproved' | 'approveBoot'
+  >
   recovery: Pick<
     BindingRecovery,
     'reset' | 'currentGeneration' | 'revokeRoot' | 'transact' | 'hasFault' | 'clearError'

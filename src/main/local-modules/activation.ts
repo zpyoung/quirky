@@ -4,6 +4,7 @@ import type {
   LocalModuleGraph,
   LocalModuleSnapshot
 } from '../../shared/local-modules/artifacts'
+import type { LocalModuleWindowEntry } from '../../shared/local-modules/activation-plan'
 import type { LocalModuleWindowStatus } from '../../shared/local-modules/control'
 import type { LocalModuleArtifactStore } from './artifact-store'
 import type { BindingVersion } from './binding-state'
@@ -41,10 +42,22 @@ type ActivationOptions = {
   artifacts: LocalModuleArtifactStore
   windows: () => LocalModuleWindowStatus[]
   publish: (snapshot: LocalModuleSnapshot) => void
+  /**
+   * Reloads windows of these entries after their booted protected code was removed or replaced,
+   * since a running window can only defer root changes and would otherwise keep revoked code.
+   */
+  reboot?: (entries: readonly LocalModuleWindowEntry[]) => void
 }
 
-export function createActivation({ artifacts, windows, publish }: ActivationOptions) {
+function bootedRoots(graph: ActivatedGraph): Map<string, string> {
+  return new Map(
+    graph.plan.modules.filter(({ kind }) => kind === 'root').map(({ id, digest }) => [id, digest])
+  )
+}
+
+export function createActivation({ artifacts, windows, publish, reboot }: ActivationOptions) {
   let current = INSTALLED
+  let booted: { entries: readonly LocalModuleWindowEntry[]; roots: Map<string, string> } | undefined
   const leases = new Map<number, WindowLease>()
 
   function offer(windowId: number, graph: ActivatedGraph): WindowLease {
@@ -105,6 +118,18 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
         : artifactSnapshot
     commitWorkers()
     current = { snapshot: published, versions, plan, owners }
+    const roots = bootedRoots(current)
+    const stale = booted && [...booted.roots].some(([id, digest]) => roots.get(id) !== digest)
+    const replacedEntries =
+      booted && stale ? booted.entries.filter((entry) => !plan.boot?.entries.includes(entry)) : []
+    booted = plan.boot
+      ? { entries: plan.boot.entries, roots }
+      : stale || roots.size === 0
+        ? undefined
+        : booted
+    if (replacedEntries.length > 0) {
+      queueMicrotask(() => reboot?.(replacedEntries))
+    }
     for (const id of participants) {
       offer(id, current)
     }
@@ -209,6 +234,7 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
       artifacts.dispose()
       resetWorkers()
       current = INSTALLED
+      booted = undefined
     }
   }
 }

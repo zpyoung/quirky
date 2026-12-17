@@ -1,6 +1,7 @@
 import type { LocalModuleSnapshot } from '../../shared/local-modules/artifacts'
 import type { LocalModuleDiagnostic, LocalModuleStatus } from '../../shared/local-modules/control'
 import { createActivation } from './activation'
+import type { LocalModuleWindowEntry } from '../../shared/local-modules/activation-plan'
 import type {
   ActivationConsent,
   ActivationExecutors,
@@ -29,6 +30,8 @@ export type LocalModuleCoordinatorOptions = {
   /** Unsaved-work check for the windows a plan affects, run before consent and again at commit. */
   safety?: ActivationSafetyCheck
   executors?: ActivationExecutors
+  /** Reloads windows whose booted protected code was revoked; see createActivation. */
+  reboot?: (entries: readonly LocalModuleWindowEntry[]) => void
 }
 
 export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOptions) {
@@ -45,6 +48,7 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
       () => buildHost?.readStylesMetadata()
     ),
     windows: options.windows,
+    reboot: options.reboot,
     publish(snapshot) {
       options.publish(snapshot)
       builds.retryBlockedBindings()
@@ -154,6 +158,7 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
   function invalidate(binding: Binding, reason: string, stopWatch = false): void {
     binding.epoch = ++epoch
     binding.staged = undefined
+    publication.revokeBoot(binding.id)
     builds.clearBlocked(binding)
     clearTimeout(binding.timer)
     binding.timer = undefined

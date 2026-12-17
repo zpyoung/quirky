@@ -40,6 +40,8 @@ export type LocalModuleGraphPlan = {
 export type GraphPlanOptions = {
   /** Bindings whose protected overlays were approved for a guarded window boot. */
   bootBindings?: ReadonlySet<string>
+  /** Protected overlays already approved for a boot, by module ID and digest; new bytes need a new plan. */
+  bootApproved?: ReadonlyMap<string, string>
 }
 
 export class GraphPlanError extends Error {
@@ -250,13 +252,14 @@ function collectOverlays(
 function resolveOverlays(
   graph: ProposedGraph,
   overlays: ReadonlyMap<string, Overlay>,
-  bootBindings: ReadonlySet<string>
+  bootBindings: ReadonlySet<string>,
+  bootApproved: ReadonlyMap<string, string>
 ): LocalModuleBuild['modules'] {
   const modules: LocalModuleBuild['modules'] = []
   const hasModule = (id: string): boolean => graph.entry(id) !== undefined
   for (const overlay of overlays.values()) {
     const { entry, bindingId } = overlay
-    const boot = bootBindings.has(bindingId)
+    const boot = bootBindings.has(bindingId) || bootApproved.get(entry.id) === entry.digest
     checkTarget(entry, graph.installed.entry(entry.id), boot)
     const variant = graph.installed.variants.get(entry.id)?.[0]
     if (variant && !boot) {
@@ -403,7 +406,8 @@ function traceImpact(
   graph: ProposedGraph,
   roots: Iterable<string>,
   record: (id: string) => void,
-  bindingId?: string
+  bindingId?: string,
+  bootOverlay: (id: string) => boolean = () => false
 ): void {
   const queue: LinkPath[] = []
   const visited = new Set<string>()
@@ -423,7 +427,8 @@ function traceImpact(
       continue
     }
     if (protectedRoot(entry)) {
-      if (bindingId !== undefined) {
+      // an approved boot overlay starts its own walk; reaching any other root still needs a plan
+      if (bindingId !== undefined && !(path.dependency === undefined && bootOverlay(path.id))) {
         const chain = importChain(path)
         throw new GraphPlanError(
           `Changing ${chain.at(-1)} reaches protected initialization in ${path.id} and requires a host reload: ${chain.join(' → ')}.`,
@@ -463,12 +468,12 @@ export function previewImpact(graph: LocalModuleGraph, ids: string[]): string[] 
 export function planGraph(
   graph: LocalModuleGraph,
   builds: ReadonlyMap<string, LocalModuleBuild>,
-  { bootBindings = new Set() }: GraphPlanOptions = {}
+  { bootBindings = new Set(), bootApproved = new Map() }: GraphPlanOptions = {}
 ): LocalModuleGraphPlan {
   const installed = indexInstalled(graph)
   const overlays = collectOverlays(installed, builds)
   const proposed = new ProposedGraph(installed, overlays)
-  const modules = resolveOverlays(proposed, overlays, bootBindings)
+  const modules = resolveOverlays(proposed, overlays, bootBindings, bootApproved)
   validateLinks(proposed, modules)
   const byBinding = new Map<string, string[]>()
   for (const [id, { bindingId }] of overlays) {
@@ -487,7 +492,11 @@ export function planGraph(
           bindingIdsByModule.set(id, new Set([bindingId]))
         }
       },
-      bootBindings.has(bindingId) ? undefined : bindingId
+      bootBindings.has(bindingId) ? undefined : bindingId,
+      (id) => {
+        const overlay = overlays.get(id)
+        return overlay !== undefined && bootApproved.get(id) === overlay.entry.digest
+      }
     )
   }
   const impacted = Array.from(bindingIdsByModule.keys()).sort()

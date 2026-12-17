@@ -31,7 +31,7 @@ type ActivationCommandOptions = {
   bindings: Map<string, Binding>
   host: () => LocalModuleBuildHost
   status: (error?: string) => LocalModuleStatus
-  publication: Pick<RevisionPublication, 'activationPlan'>
+  publication: Pick<RevisionPublication, 'activationPlan' | 'bootApproved' | 'approveBoot'>
   recovery: Pick<BindingRecovery, 'transact'>
 }
 
@@ -124,7 +124,10 @@ export function createActivationCommands({
       const graphPlan = planGraph(
         host().graph,
         new Map([...versions].map(([id, { build }]) => [id, build])),
-        { bootBindings: boot ? new Set([binding.id]) : undefined }
+        {
+          bootBindings: boot ? new Set([binding.id]) : undefined,
+          bootApproved: publication.bootApproved()
+        }
       )
       if (commitOptions.remount?.length) {
         graphPlan.remount = [...commitOptions.remount].sort()
@@ -139,6 +142,9 @@ export function createActivationCommands({
         binding.activeRevision = revision
         binding.staged = undefined
         binding.diagnostics = undefined
+        if (boot) {
+          publication.approveBoot(binding.id, version)
+        }
         committed = revision
       })
       return applied ? { ok: true, revision: committed } : RETRY

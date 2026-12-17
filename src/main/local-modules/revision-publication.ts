@@ -32,6 +32,10 @@ type BuildOutcome = 'done' | 'recompile' | typeof RETRY
 
 export type RevisionPublication = {
   plan: (versions: ReadonlyMap<string, BindingVersion>) => LocalModuleGraphPlan
+  /** Protected overlays approved for a boot, by module ID and digest. */
+  bootApproved: () => ReadonlyMap<string, string>
+  approveBoot: (bindingId: string, version: BindingVersion) => void
+  revokeBoot: (bindingId: string) => void
   activationPlan: (
     versions: ReadonlyMap<string, BindingVersion>,
     graph?: ActivatedGraph
@@ -79,9 +83,31 @@ export function createRevisionPublication({
   invalidate,
   settle
 }: PublicationOptions): RevisionPublication {
+  const bootApprovals = new Map<string, { digest: string; bindingId: string }>()
+
+  function bootApproved(): ReadonlyMap<string, string> {
+    return new Map([...bootApprovals].map(([id, { digest }]) => [id, digest]))
+  }
+
+  function approveBoot(bindingId: string, version: BindingVersion): void {
+    for (const { id, kind, digest } of version.build.modules) {
+      if (kind === 'root') {
+        bootApprovals.set(id, { digest, bindingId })
+      }
+    }
+  }
+
+  function revokeBoot(bindingId: string): void {
+    for (const [id, approval] of bootApprovals) {
+      if (approval.bindingId === bindingId) {
+        bootApprovals.delete(id)
+      }
+    }
+  }
+
   function plan(versions: ReadonlyMap<string, BindingVersion>) {
     const builds = new Map([...versions].map(([id, { build }]) => [id, build]))
-    return planGraph(host().graph, builds)
+    return planGraph(host().graph, builds, { bootApproved: bootApproved() })
   }
 
   function activationPlan(
@@ -94,7 +120,8 @@ export function createRevisionPublication({
       versions: new Map(
         [...versions].map(([id, { build }]) => [id, { build, epoch: build.epoch }])
       ),
-      active: new Map([...graph.versions].map(([id, { build }]) => [id, build]))
+      active: new Map([...graph.versions].map(([id, { build }]) => [id, build])),
+      bootApproved: bootApproved()
     })
   }
 
@@ -296,5 +323,13 @@ export function createRevisionPublication({
     return stage(binding, version, staged)
   }
 
-  return { plan, activationPlan, planWithout, commitBuild }
+  return {
+    plan,
+    bootApproved,
+    approveBoot,
+    revokeBoot,
+    activationPlan,
+    planWithout,
+    commitBuild
+  }
 }
