@@ -26,7 +26,10 @@ export function partitionIdleChildAgents(childAgents: DashboardAgentRowData[]): 
 
 const QUIET_CHILD_STATES: ReadonlySet<AgentDotState> = new Set(['idle', 'done', 'unverifiable'])
 
-const SUMMARY_STATE_RANK = new Map(SUMMARY_STATE_ORDER.map((state, rank) => [state, rank]))
+function summaryStateRank(state: AgentDotState): number {
+  const rank = SUMMARY_STATE_ORDER.indexOf(state)
+  return rank === -1 ? Infinity : rank
+}
 
 /** Each parent's most urgent non-quiet descendant state, so a collapsed parent still signals live sub-agent work. */
 export function buildCollapsedChildAgentSignalStates(
@@ -47,7 +50,7 @@ export function buildCollapsedChildAgentSignalStates(
     visiting.add(paneKey)
     let best = Infinity
     for (const child of childrenByParentPaneKey.get(paneKey) ?? []) {
-      const childRank = SUMMARY_STATE_RANK.get(getAgentDotState(child)) ?? Infinity
+      const childRank = summaryStateRank(getAgentDotState(child))
       best = Math.min(best, childRank, bestDescendantRank(child.paneKey))
     }
     visiting.delete(paneKey)

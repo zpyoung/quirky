@@ -25,14 +25,14 @@ import { cn } from '@/lib/utils'
 
 type TerminalThemeTarget = 'dark' | 'light'
 
-let lastEditedTerminalThemeTarget: TerminalThemeTarget | null = null
+const lastEditedTerminalThemeTargets = new Map<'last', TerminalThemeTarget>()
 
 function rememberTerminalThemeTarget(target: TerminalThemeTarget): void {
-  lastEditedTerminalThemeTarget = target
+  lastEditedTerminalThemeTargets.set('last', target)
 }
 
 export function resetTerminalThemeTargetMemoryForTests(): void {
-  lastEditedTerminalThemeTarget = null
+  lastEditedTerminalThemeTargets.delete('last')
 }
 
 function isCustomizedTheme(themeName: string, defaultThemeName: string): boolean {
@@ -48,8 +48,9 @@ function getInitialTerminalThemeTarget(
   if (preferredTarget) {
     return preferredTarget
   }
-  if (lastEditedTerminalThemeTarget) {
-    return lastEditedTerminalThemeTarget
+  const lastEditedTarget = lastEditedTerminalThemeTargets.get('last')
+  if (lastEditedTarget) {
+    return lastEditedTarget
   }
   const customizedDark = isCustomizedTheme(settings.terminalThemeDark, DEFAULT_TERMINAL_THEME_DARK)
   const customizedLight = isCustomizedTheme(

@@ -35,10 +35,13 @@ type AutoRenameBranchFromWorkSettingProps = {
   settingsSearchQuery?: string
 }
 
-const BUILT_IN_BRANCH_NAME_PROMPT = buildBranchNamePrompt({
-  firstPrompt: '{first agent prompt}',
-  assistantMessage: '{agent initial response, when available}'
-})
+function builtInBranchNamePrompt(): string {
+  return buildBranchNamePrompt({
+    firstPrompt: '{first agent prompt}',
+    assistantMessage: '{agent initial response, when available}'
+  })
+}
+
 export function shouldOpenAutoRenameBranchAdvanced(searchQuery: string): boolean {
   return (
     normalizeSettingsSearchQuery(searchQuery) !== '' &&
@@ -329,7 +332,7 @@ function BuiltInBranchNamePromptLink({
       >
         <div>
           <pre className="scrollbar-sleek max-h-72 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-background px-3 py-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
-            {BUILT_IN_BRANCH_NAME_PROMPT}
+            {builtInBranchNamePrompt()}
           </pre>
         </div>
       </PopoverContent>
