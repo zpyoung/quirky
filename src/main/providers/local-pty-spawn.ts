@@ -3,7 +3,12 @@ import { mkdir } from 'node:fs/promises'
 import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../shared/jcode-runtime-dir'
 import { SessionNotFoundError } from '../daemon/daemon-errors'
 import { prepareMacosTccLoginShell } from './macos-tcc-login-shell'
-import { finalizeLocalPtySpawnEnvironment } from './local-pty-finalize-environment'
+import {
+  finalizeLocalPtySpawnEnvironment,
+  finalizeLocalPtySpawnEnvironmentRouted
+} from './local-pty-finalize-environment'
+import { sharedWorkerRouter } from '../local-modules/worker-router'
+import { terminalStartupPolicyService } from '../local-modules/services/terminal-startup-policy-service'
 import { normalizeLocalCallerSessionId } from './local-pty-launch-helpers'
 import { createLocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
@@ -80,12 +85,14 @@ export async function spawnLocalPty(
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
     enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
-    const historyResult = finalizeLocalPtySpawnEnvironment({
-      spawn: args,
-      getOptions,
-      plan,
-      env: finalEnv
-    })
+    const finalizeArgs = { spawn: args, getOptions, plan, env: finalEnv }
+    let historyResult
+    if (sharedWorkerRouter().hasActiveService(terminalStartupPolicyService)) {
+      historyResult = await finalizeLocalPtySpawnEnvironmentRouted(finalizeArgs)
+      throwIfCanceled()
+    } else {
+      historyResult = finalizeLocalPtySpawnEnvironment(finalizeArgs)
+    }
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
     const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])

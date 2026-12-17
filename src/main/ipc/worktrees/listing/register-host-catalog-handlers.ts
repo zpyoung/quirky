@@ -20,7 +20,7 @@ import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspace-space-a
 import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
-  buildFolderDetectedWorktrees
+  buildFolderDetectedWorktreesRouted
 } from './folder-workspace-catalog'
 import { isFolderWorkspaceIdForRepo } from '../folder-workspace-model'
 import {
@@ -36,7 +36,10 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
 
   ipcMain.handle(
     'worktrees:listKnownForExecutionHost',
-    (_event, args: ListKnownWorktreesForExecutionHostArgs): HostQualifiedKnownWorktreeResult => {
+    async (
+      _event,
+      args: ListKnownWorktreesForExecutionHostArgs
+    ): Promise<HostQualifiedKnownWorktreeResult> => {
       // Why: a malformed invoke must fail closed as `rejected`, not throw out of the handler. `ssh:` is inert —
       // it owns no repo, so every guard below still rejects it.
       const requestedRepoId = args?.repoId ?? ''
@@ -81,7 +84,7 @@ export function registerHostCatalogHandlers(context: WorktreeIpcContext): void {
               projectWorktreeLineageWithHostPeers(
                 store,
                 repo,
-                buildFolderDetectedWorktrees(store, repo)
+                await buildFolderDetectedWorktreesRouted(store, repo)
               )
             )
       }

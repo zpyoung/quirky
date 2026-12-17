@@ -7,7 +7,9 @@ import {
   markAntigravityWorkspaceTrusted,
   markCodexProjectTrusted,
   markCopilotFolderTrusted,
+  markCopilotFolderTrustedRouted,
   markCursorWorkspaceTrusted,
+  markCursorWorkspaceTrustedRouted,
   markKimiWorkspaceTrusted
 } from './agent-trust-presets'
 import { awaitAgentTrustWriteWithinDeadline } from './agent-trust-write-deadline'
@@ -16,6 +18,8 @@ import {
   grantClaudeWorkspaceTrust
 } from './claude/claude-folder-trust-file'
 import { isTooBroadToPreTrust } from '../shared/home-or-filesystem-root'
+import { sharedWorkerRouter } from './local-modules/worker-router'
+import { agentTrustPlanService } from './local-modules/services/agent-trust-plan-service'
 
 /**
  * What the host that runs the agent knows about where that agent reads trust. Relay-safe:
@@ -97,6 +101,10 @@ function wouldTrustAHome(storedPath: string, homes: readonly string[]): boolean 
   return withResolvedForm(storedPath).some((form) => isTooBroadToPreTrust(form, homeForms))
 }
 
+function isAgentTrustPlanRouted(): boolean {
+  return sharedWorkerRouter().hasActiveService(agentTrustPlanService)
+}
+
 async function writePreset(
   preset: AgentTrustPreset,
   storedPath: string,
@@ -113,9 +121,13 @@ async function writePreset(
     case 'codex':
       return markCodexProjectTrusted(storedPath, host.codexConfigFiles())
     case 'cursor':
-      return markCursorWorkspaceTrusted(storedPath, host.agentHome)
+      return isAgentTrustPlanRouted()
+        ? markCursorWorkspaceTrustedRouted(storedPath, host.agentHome)
+        : markCursorWorkspaceTrusted(storedPath, host.agentHome)
     case 'copilot':
-      return markCopilotFolderTrusted(storedPath, host.agentHome)
+      return isAgentTrustPlanRouted()
+        ? markCopilotFolderTrustedRouted(storedPath, host.agentHome)
+        : markCopilotFolderTrusted(storedPath, host.agentHome)
     case 'qoder-cn':
       return markQoderWorkspaceTrusted(storedPath, host.agentHome, '.qoder-cn')
     case 'qoder':
