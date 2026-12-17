@@ -4,7 +4,7 @@ import {
   agentPickerBlankTerminalMatches,
   searchAgentPickerEntries
 } from './agent-picker-search'
-import { AGENT_CATALOG, type AgentCatalogEntry } from './agent-catalog'
+import { getAgentCatalog, type AgentCatalogEntry } from './agent-catalog'
 
 const agents = [
   entry('claude', 'Claude', 'claude'),
@@ -24,11 +24,13 @@ afterEach(() => {
 
 describe('agent picker search', () => {
   it.each(['oh-my-pi', 'oh my pi', 'OH-MY-PI'])('finds OMP by its project name: %s', (query) => {
-    expect(searchAgentPickerEntries(AGENT_CATALOG, query).map((agent) => agent.id)).toEqual(['omp'])
+    expect(searchAgentPickerEntries(getAgentCatalog(), query).map((agent) => agent.id)).toEqual([
+      'omp'
+    ])
   })
 
   it('does not offer unavailable OMP through a search alias', () => {
-    const available = AGENT_CATALOG.filter((agent) => agent.id !== 'omp')
+    const available = getAgentCatalog().filter((agent) => agent.id !== 'omp')
     expect(searchAgentPickerEntries(available, 'oh-my-pi')).toEqual([])
   })
 
@@ -66,9 +68,9 @@ describe('agent picker search', () => {
   })
 
   it('resolves catalog commands to the first entry owning that command', () => {
-    for (const agent of AGENT_CATALOG) {
-      const owner = AGENT_CATALOG.find((candidate) => candidate.cmd === agent.cmd)
-      expect(searchAgentPickerEntries(AGENT_CATALOG, agent.cmd)[0]?.id).toBe(owner?.id)
+    for (const agent of getAgentCatalog()) {
+      const owner = getAgentCatalog().find((candidate) => candidate.cmd === agent.cmd)
+      expect(searchAgentPickerEntries(getAgentCatalog(), agent.cmd)[0]?.id).toBe(owner?.id)
     }
   })
 
@@ -80,7 +82,7 @@ describe('agent picker search', () => {
     ['Qoder CLI China', 'qoder-cn'],
     ['qwen', 'qwen-code']
   ] as const)('resolves explicit identity or command %s to %s', (query, expected) => {
-    expect(searchAgentPickerEntries(AGENT_CATALOG, query)[0]?.id).toBe(expected)
+    expect(searchAgentPickerEntries(getAgentCatalog(), query)[0]?.id).toBe(expected)
   })
 
   it('keeps a stable default for a shared binary while explicit CN remains selectable', () => {

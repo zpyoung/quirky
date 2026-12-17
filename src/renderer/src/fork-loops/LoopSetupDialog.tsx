@@ -37,28 +37,30 @@ const COST_REPORTING_AGENTS: readonly string[] = ['claude', 'codex']
 const AUTO_NAME_MAX_LENGTH = 48
 const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
-const INITIAL_DRAFT: LoopSetupDraft = {
-  name: '',
-  agent: null,
-  preset: 'until-done',
-  prompt: '',
-  repeatQueue: false,
-  queueItems: [],
-  intervalMinutes: '30',
-  anchor: 'from-end',
-  sessionPolicy: defaultSessionPolicyForPreset('until-done'),
-  maxIterations: DEFAULT_MAX_ITERATIONS,
-  maxActiveMinutes: '',
-  maxCostUsd: '',
-  checkCommand: '',
-  checkTimeoutSeconds: DEFAULT_CHECK_TIMEOUT_SECONDS,
-  checkRunWhen: 'every-iteration',
-  evaluatorCondition: '',
-  protectedPaths: '',
-  noProgress: true,
-  checkpointCommits: false,
-  askBeforeNext: false,
-  resumeAtLimitReset: false
+function createInitialDraft(): LoopSetupDraft {
+  return {
+    name: '',
+    agent: null,
+    preset: 'until-done',
+    prompt: '',
+    repeatQueue: false,
+    queueItems: [],
+    intervalMinutes: '30',
+    anchor: 'from-end',
+    sessionPolicy: defaultSessionPolicyForPreset('until-done'),
+    maxIterations: DEFAULT_MAX_ITERATIONS,
+    maxActiveMinutes: '',
+    maxCostUsd: '',
+    checkCommand: '',
+    checkTimeoutSeconds: DEFAULT_CHECK_TIMEOUT_SECONDS,
+    checkRunWhen: 'every-iteration',
+    evaluatorCondition: '',
+    protectedPaths: '',
+    noProgress: true,
+    checkpointCommits: false,
+    askBeforeNext: false,
+    resumeAtLimitReset: false
+  }
 }
 
 function autoName(draft: LoopSetupDraft): string {
@@ -206,7 +208,7 @@ function LoopSetupForm({
   worktreeId: string
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
-  const [draft, setDraft] = useState<LoopSetupDraft>(INITIAL_DRAFT)
+  const [draft, setDraft] = useState<LoopSetupDraft>(createInitialDraft)
   const [submitting, setSubmitting] = useState(false)
   const { agents, isLocalHost, target } = useSelectableAgents(worktreeId)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)

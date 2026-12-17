@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { AGENT_CATALOG, AgentIcon } from '@/lib/agent-catalog'
+import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
 import { AGENT_FAVICON_ASSETS } from '@/lib/agent-favicon-assets'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 
@@ -25,7 +25,7 @@ describe('AgentIcon', () => {
   it('uses the bundled DeepSeek whale for observed DeepSeek Build sessions without adding it to the launch catalog', () => {
     const markup = renderToStaticMarkup(<AgentIcon agent="dsb" />)
     expect(markup).toContain(AGENT_FAVICON_ASSETS.dsh)
-    expect(AGENT_CATALOG.map((agent) => agent.id)).not.toContain('dsb')
+    expect(getAgentCatalog().map((agent) => agent.id)).not.toContain('dsb')
   })
 
   it('renders bundled favicons for favicon-domain agents instead of the remote Google service', () => {

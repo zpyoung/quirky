@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_CATALOG } from '@/lib/agent-catalog'
+import { getAgentCatalog } from '@/lib/agent-catalog'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { AutomationEditorSettingsSidebar } from './AutomationEditorSettingsSidebar'
 
@@ -69,7 +69,7 @@ function renderSidebar(onDraftChange: (updater: (d: AutomationDraft) => Automati
       worktrees={[]}
       settings={null}
       draft={DRAFT}
-      visibleAgents={AGENT_CATALOG}
+      visibleAgents={getAgentCatalog()}
       launchOverridesGate="supported"
       allowChat
       pickerTriggerClassName=""

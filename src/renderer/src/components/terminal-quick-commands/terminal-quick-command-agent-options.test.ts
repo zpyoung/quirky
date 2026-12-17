@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_CATALOG } from '@/lib/agent-catalog'
+import { getAgentCatalog } from '@/lib/agent-catalog'
 import { supportsTerminalAgentQuickCommand } from '../../../../shared/terminal-quick-commands'
 import { getTerminalQuickCommandAgentOptions } from './terminal-quick-command-agent-options'
 
@@ -25,7 +25,7 @@ describe('terminal quick command agent options', () => {
 
   it('keeps the same agent set as the global catalog', () => {
     expect(new Set(getTerminalQuickCommandAgentOptions().map((entry) => entry.id))).toEqual(
-      new Set(AGENT_CATALOG.map((entry) => entry.id))
+      new Set(getAgentCatalog().map((entry) => entry.id))
     )
   })
 })
