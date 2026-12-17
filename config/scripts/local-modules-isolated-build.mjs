@@ -20,6 +20,7 @@ import {
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { checkDependencyOverlays } from './local-modules-isolated-build-dependencies.mjs'
+import { linkBaselineModules } from './local-modules-isolated-build-source.mjs'
 import { rebuildNativeTargets } from './local-modules-isolated-build-native.mjs'
 import { IsolatedBuildRefusal } from './local-modules-isolated-build-refusal.mjs'
 import { DEV_BUNDLE_ID } from './dev-electron-bundle-identity.mjs'
@@ -423,11 +424,7 @@ export async function materializeSource({
     }
   }
   for (const dir of linkModules ? packageDirs : []) {
-    const modules = path.join(baseline, dir, 'node_modules')
-    if (existsSync(modules)) {
-      mkdirSync(path.join(sourceDir, dir), { recursive: true })
-      symlinkSync(realpathSync(modules), path.join(sourceDir, dir, 'node_modules'))
-    }
+    linkBaselineModules({ baseline, sourceDir, dir })
   }
   for (const { id, bytes } of overlays) {
     const target = path.join(sourceDir, id)
