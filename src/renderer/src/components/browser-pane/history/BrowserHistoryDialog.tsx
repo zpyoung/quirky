@@ -52,22 +52,24 @@ export default function BrowserHistoryDialog(
 }
 
 // Why cached per locale: the UI language can change while the app runs.
-let historyFormats: {
-  locale: string
+type HistoryFormats = {
   dateFormat: Intl.DateTimeFormat
   timeFormat: Intl.DateTimeFormat
-} | null = null
+}
 
-function getHistoryFormats(): NonNullable<typeof historyFormats> {
+const historyFormatsByLocale = new Map<string, HistoryFormats>()
+
+function getHistoryFormats(): HistoryFormats {
   const locale = getIntlLocale()
-  if (historyFormats?.locale !== locale) {
-    historyFormats = {
-      locale,
+  let formats = historyFormatsByLocale.get(locale)
+  if (!formats) {
+    formats = {
       dateFormat: new Intl.DateTimeFormat(locale, { dateStyle: 'full' }),
       timeFormat: new Intl.DateTimeFormat(locale, { timeStyle: 'short' })
     }
+    historyFormatsByLocale.set(locale, formats)
   }
-  return historyFormats
+  return formats
 }
 
 function formatDayHeading(startsAt: number, now: number, dateFormat: Intl.DateTimeFormat): string {

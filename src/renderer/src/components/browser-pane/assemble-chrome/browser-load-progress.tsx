@@ -16,12 +16,14 @@ const TRICKLE_STEPS: [atMs: number, scale: number][] = [
   [15_000, 0.85],
   [TRICKLE_MS, 0.9]
 ]
-const TRICKLE_KEYFRAMES: Keyframe[] = TRICKLE_STEPS.map(([atMs, scale]) => ({
-  offset: atMs / TRICKLE_MS,
-  transform: `scaleX(${scale})`,
-  opacity: atMs === 0 ? 0 : 1,
-  easing: 'ease-out'
-}))
+function trickleKeyframes(): Keyframe[] {
+  return TRICKLE_STEPS.map(([atMs, scale]) => ({
+    offset: atMs / TRICKLE_MS,
+    transform: `scaleX(${scale})`,
+    opacity: atMs === 0 ? 0 : 1,
+    easing: 'ease-out'
+  }))
+}
 // Reduced motion: a still, dimmed full-width line that still reads as "working".
 const STILL_KEYFRAMES: Keyframe[] = [
   { transform: 'scaleX(1)', opacity: 0 },
@@ -55,7 +57,7 @@ export function BrowserLoadProgress({
       animations.forEach((animation) => animation.cancel())
       // Why fill forwards: a slow page holds at its last frame, and a finished animation costs
       // nothing per frame, even in a hidden tab.
-      bar.animate(reducedMotion ? STILL_KEYFRAMES : TRICKLE_KEYFRAMES, {
+      bar.animate(reducedMotion ? STILL_KEYFRAMES : trickleKeyframes(), {
         id,
         duration: reducedMotion ? 150 : TRICKLE_MS,
         // A motion-preference switch mid-load swaps the animation without hiding it again.

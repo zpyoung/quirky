@@ -26,9 +26,12 @@ const CARD_HEIGHT_PX_BY_ID: Record<string, number> = {
   b: 120,
   c: 92
 }
-const VISUAL_HEIGHT_PX =
-  WORKSPACES.reduce((height, ws) => height + CARD_HEIGHT_PX_BY_ID[ws.id], 0) +
-  CARD_GAP_PX * (WORKSPACES.length - 1)
+function getVisualHeightPx(): number {
+  return (
+    WORKSPACES.reduce((height, ws) => height + CARD_HEIGHT_PX_BY_ID[ws.id], 0) +
+    CARD_GAP_PX * (WORKSPACES.length - 1)
+  )
+}
 
 function CodexInlineIcon(): JSX.Element {
   return (
@@ -112,7 +115,7 @@ export function WorkspacesAnimatedVisual(props: { reducedMotion: boolean }): JSX
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card p-2.5 text-foreground">
-      <div className="relative" style={{ height: VISUAL_HEIGHT_PX }}>
+      <div className="relative" style={{ height: getVisualHeightPx() }}>
         {WORKSPACES.map((ws) => {
           const isSelected = ws.id === SELECTED_ID
           const runningAgentIndex = running.get(ws.id) ?? -1
