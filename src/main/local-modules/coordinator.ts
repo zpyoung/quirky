@@ -217,6 +217,11 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
     acknowledge: recovery.acknowledge,
     disconnect: activation.disconnect,
     windowStatus: activation.windowStatus,
+    /** The approved root of a live binding, for routes that rebuild its sources elsewhere. */
+    sourceRoot: (bindingId: string) => {
+      const binding = bindings.get(bindingId)
+      return binding && !binding.revoked ? binding.grant.scope.root : undefined
+    },
     dispose() {
       closed = true
       clearBindings('The local module coordinator was closed.')

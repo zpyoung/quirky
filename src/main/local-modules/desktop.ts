@@ -25,6 +25,7 @@ import { isRendererDocumentNavigation } from '../window/renderer-document-naviga
 import { serveLocalModules } from './cli-socket'
 import { createLocalModuleCoordinator } from './coordinator'
 import { createGuardedBootExecutor, createWindowSafetyCheck } from './guarded-boot'
+import { createDesktopIsolatedBuildExecutor } from './isolated-build-host'
 import {
   createModuleMode,
   desktopEntryPath,
@@ -94,8 +95,16 @@ export function startLocalModules(profileDirectory: string): void {
     consent: (plan) => approveLocalModuleActivation(getTrustedUIRendererWindow(), instance, plan),
     safety: (plan) => safety(plan),
     executors: {
-      'reload-windows': (execution) => guardedBoot(execution)
+      'reload-windows': (execution) => guardedBoot(execution),
+      'replace-service': ({ commit }) => commit(),
+      'isolated-build': (execution) => isolatedBuild(execution)
     }
+  })
+  const isolatedBuilds = new AbortController()
+  const isolatedBuild = createDesktopIsolatedBuildExecutor({
+    coordinatorSourceRoot: (bindingId) => coordinator.sourceRoot(bindingId),
+    signal: isolatedBuilds.signal,
+    report: (line) => console.info(`[local modules] isolated build: ${line}`)
   })
   const safety = createWindowSafetyCheck({
     windowStatus: () => coordinator.windowStatus(),
@@ -345,6 +354,7 @@ export function startLocalModules(profileDirectory: string): void {
   }
 
   function dispose(): void {
+    isolatedBuilds.abort()
     stopCli?.()
     ipcMain.removeHandler(channels.command)
     ipcMain.removeHandler(channels.snapshot)
