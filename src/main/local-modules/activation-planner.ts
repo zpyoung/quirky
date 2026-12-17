@@ -309,6 +309,21 @@ function classify(
     const [first] = walk.chains
     const root = first?.[0] ?? id
     const why = graph.modules[root]?.reason ?? 'protected initialization'
+    const unbootable =
+      installedGraph.boot === true
+        ? walk.chains.find(([blocking]) => {
+            const candidate = blocking === undefined ? undefined : installedGraph.modules[blocking]
+            return candidate !== undefined && candidate.bootFactory !== true
+          })
+        : undefined
+    if (unbootable) {
+      return {
+        ...base,
+        action: 'isolated-build',
+        reason: `Changing ${id} reaches ${unbootable[0]}, which a window boot cannot evaluate from local source (${why}); build it in an isolated host.`,
+        chains: [unbootable]
+      }
+    }
     return {
       ...base,
       action: 'reload-windows',

@@ -114,6 +114,8 @@ export const LocalModuleEntrySchema = z.strictObject({
   reason: z.string().max(8192).optional(),
   /** 1-based source line of the statement that forced the classification. */
   line: z.int().positive().optional(),
+  /** A protected root the companion can also evaluate as a registry factory at a guarded boot. */
+  bootFactory: z.boolean().optional(),
   /** React refresh families with their full hook signature digest, for remount planning. */
   families: z
     .array(z.strictObject({ name: z.string().max(MAX_ID_LENGTH), signature: digest }))
@@ -125,6 +127,8 @@ export type LocalModuleEntry = z.infer<typeof LocalModuleEntrySchema>
 export const LocalModuleGraphSchema = z
   .strictObject({
     abi: z.literal(LOCAL_MODULE_ABI),
+    /** The companion ships boot factories; roots without one cannot change through a window boot. */
+    boot: z.boolean().optional(),
     modules: recordInput.pipe(z.record(LocalModuleIdSchema, LocalModuleEntrySchema)),
     packages: recordInput.pipe(z.record(dependencyKey, exportNames))
   })
