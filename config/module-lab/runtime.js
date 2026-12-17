@@ -770,6 +770,16 @@ export function startLocalModules(refresh) {
       renderFailure(error, info?.componentStack, false)
       console.error(error, info?.componentStack)
     },
+    /**
+     * The digest of the overlay implementation this window has evaluated for a module, or
+     * undefined when the window runs the installed code or never evaluated the module.
+     */
+    loadedDigest(id) {
+      const source = current.overlay.get(id)
+      if (source && !source.pseudo && current.definitions.has(id) && registry.hasLayer(id)) {
+        return source.digest
+      }
+    },
     stats() {
       const census = registry.namespace(listenerCensus)?.readStoreListenerCount
       return {
