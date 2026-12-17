@@ -3,10 +3,10 @@ import ts from 'typescript-api'
 import { hasBinaryFileExtension } from '../../src/shared/binary-file-extensions.ts'
 import {
   LOCAL_MODULE_ABI,
-  LOCAL_MODULE_FONT_WORKER_ID,
   LocalModuleBuildInputSchema,
   LocalModuleCompiledEntrySchema
 } from '../../src/shared/local-modules/artifacts.ts'
+import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services.ts'
 import { compile, digest, factoryLinkArguments, factorySource, isUrlAsset } from './transform.mjs'
 import { compileStyle, compileUtilities } from './styles.mjs'
 
@@ -170,7 +170,7 @@ function workerBody(id, source) {
 }
 
 function targetFor(id, installed, variant) {
-  if (id === LOCAL_MODULE_FONT_WORKER_ID) {
+  if (LOCAL_MODULE_SERVICE_MODULE_IDS.has(id)) {
     return 'worker'
   }
   if (

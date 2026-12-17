@@ -10,6 +10,7 @@ import {
   LOCAL_MODULE_ORIGIN,
   LocalModuleGraphSchema
 } from '../../src/shared/local-modules/artifacts'
+import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services'
 import {
   desktopCompanionHtml,
   nativeLoaderScript,
@@ -123,9 +124,11 @@ describe('installed local module companion', () => {
       'src/renderer/src/worker-helper.ts',
       `export function result() { return self.navigator.hardwareConcurrency }`
     )
-    file(LOCAL_MODULE_FONT_WORKER_ID, `export function run(names: string[]) { return names }`)
+    for (const id of LOCAL_MODULE_SERVICE_MODULE_IDS) {
+      file(id, `export function run(input: string) { return input }`)
+    }
     const companion = createLocalModulePlugins(fixture, {
-      backendWorkers: [LOCAL_MODULE_FONT_WORKER_ID]
+      backendWorkers: [...LOCAL_MODULE_SERVICE_MODULE_IDS]
     })
     const { output, graph } = await buildCompanion({ index, popout, space }, companion, [
       {
@@ -162,6 +165,9 @@ describe('installed local module companion', () => {
       exports: ['run']
     })
     expect(graph.modules[LOCAL_MODULE_FONT_WORKER_ID].chunk).toBeUndefined()
+    for (const id of LOCAL_MODULE_SERVICE_MODULE_IDS) {
+      expect(graph.modules[id]).toMatchObject({ kind: 'worker', exports: ['run'] })
+    }
 
     const indexHtml = getHtmlAsset(output, 'index')
     const html = desktopCompanionHtml(indexHtml, 'local-assets/index-loaders.js')
