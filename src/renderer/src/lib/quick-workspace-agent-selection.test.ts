@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../shared/tui-agent-selection'
-import { AGENT_CATALOG } from './agent-catalog'
+import { getAgentCatalog } from './agent-catalog'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
@@ -8,7 +8,7 @@ import {
 
 describe('pickQuickWorkspaceAgent', () => {
   it('keeps the fallback order in sync with the desktop agent catalog', () => {
-    expect(TUI_AGENT_AUTO_PICK_ORDER).toEqual(AGENT_CATALOG.map((agent) => agent.id))
+    expect(TUI_AGENT_AUTO_PICK_ORDER).toEqual(getAgentCatalog().map((agent) => agent.id))
     expect(new Set(TUI_AGENT_AUTO_PICK_ORDER).size).toBe(TUI_AGENT_AUTO_PICK_ORDER.length)
   })
 

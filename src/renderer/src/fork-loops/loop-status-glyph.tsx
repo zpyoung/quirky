@@ -1,7 +1,7 @@
 import React from 'react'
 import { Repeat } from 'lucide-react'
 import { useStore } from 'zustand'
-import { createStore } from 'zustand/vanilla'
+import { createStore, type StoreApi } from 'zustand/vanilla'
 import { StateIndicatorTooltip } from '@/components/StateIndicatorTooltip'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
@@ -90,14 +90,25 @@ type GlyphLoopIndex = {
 
 // Why a separate store: one app-store listener per sidebar card is O(cards) work on every app
 // store notification; this keeps the app store at one listener however many cards mount.
-const glyphLoopIndex = createStore<GlyphLoopIndex>(() => ({
-  loopsById: undefined,
-  byWorktree: new Map()
-}))
-let glyphLoopIndexSubscribed = false
+// keyed containers keep one store and one subscription across hot swaps of this module
+const glyphLoopIndexStores = new Map<'index', StoreApi<GlyphLoopIndex>>()
+const glyphLoopIndexSubscriptions = new Set<'app-store'>()
+
+function getGlyphLoopIndex(): StoreApi<GlyphLoopIndex> {
+  let store = glyphLoopIndexStores.get('index')
+  if (!store) {
+    store = createStore<GlyphLoopIndex>(() => ({
+      loopsById: undefined,
+      byWorktree: new Map()
+    }))
+    glyphLoopIndexStores.set('index', store)
+  }
+  return store
+}
 
 function syncGlyphLoopIndex(): void {
   const loopsById = useAppStore.getState().loopsById
+  const glyphLoopIndex = getGlyphLoopIndex()
   if (loopsById === glyphLoopIndex.getState().loopsById) {
     return
   }
@@ -107,13 +118,13 @@ function syncGlyphLoopIndex(): void {
 function ensureGlyphLoopIndex(): void {
   // Why the method checks: upstream card suites mock useAppStore as a bare selector hook.
   if (
-    glyphLoopIndexSubscribed ||
+    glyphLoopIndexSubscriptions.has('app-store') ||
     typeof useAppStore.getState !== 'function' ||
     typeof useAppStore.subscribe !== 'function'
   ) {
     return
   }
-  glyphLoopIndexSubscribed = true
+  glyphLoopIndexSubscriptions.add('app-store')
   syncGlyphLoopIndex()
   useAppStore.subscribe(syncGlyphLoopIndex)
 }
@@ -183,7 +194,7 @@ export function useLoopGlyph(
   className?: string
 ): React.JSX.Element | null {
   ensureGlyphLoopIndex()
-  const picked = useStore(glyphLoopIndex, (index) => index.byWorktree.get(worktreeId) ?? null)
+  const picked = useStore(getGlyphLoopIndex(), (index) => index.byWorktree.get(worktreeId) ?? null)
   if (!picked) {
     return null
   }
