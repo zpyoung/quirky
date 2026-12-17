@@ -12,6 +12,7 @@ import {
   readdirSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -49,7 +50,12 @@ const SAFE_ENV_KEYS = [
 ]
 const USAGE = `Usage: local-modules-isolated-build.mjs --baseline <checkout> --overlay <manifest.json>
   --out <dir> --plan <planId> --installed-commit <sha> [--digest-manifest <file>]
-  [--approve-dependency <name[@version]>]... [--launch] [--web]`
+  [--approve-dependency <name[@version]>]... [--launch] [--web] [--cli] [--installed-cli <path>]`
+const CLI_OVERLAY_PREFIX = 'src/cli/'
+const CLI_BUNDLE = path.join('out', 'cli', 'index.js')
+const LOCAL_CLI_PROTOCOL = 1
+const LOCAL_CLI_WRAPPER_PREFIX = 'quirky-local-'
+const LOCAL_CLI_WRAPPER_MARKER = '# quirky-local-build wrapper'
 const DEPENDENCY_APPROVAL = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(@[0-9A-Za-z.+-]+)?$/u
 
 /** A refusal the caller can act on; exitCode separates baseline, overlay and build failures. */
@@ -61,14 +67,15 @@ export class IsolatedBuildRefusal extends Error {
 }
 
 export function parseArgs(argv) {
-  const options = { launch: false, web: false, approvedDependencies: [] }
+  const options = { launch: false, web: false, cli: false, approvedDependencies: [] }
   const valued = {
     '--baseline': 'baseline',
     '--overlay': 'overlay',
     '--out': 'out',
     '--plan': 'plan',
     '--installed-commit': 'installedCommit',
-    '--digest-manifest': 'digestManifest'
+    '--digest-manifest': 'digestManifest',
+    '--installed-cli': 'installedCli'
   }
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index]
@@ -76,6 +83,8 @@ export function parseArgs(argv) {
       options.launch = true
     } else if (arg === '--web') {
       options.web = true
+    } else if (arg === '--cli') {
+      options.cli = true
     } else if (arg === '--approve-dependency') {
       const value = argv[++index]
       if (value === undefined || !DEPENDENCY_APPROVAL.test(value)) {
@@ -303,6 +312,7 @@ export function localBuildIdentity({ outDir, planId, ports = {}, baseEnv = proce
     QUIRKY_DEV_MACOS_BUNDLE_ID: LOCAL_BUILD_BUNDLE_ID,
     QUIRKY_DEV_STABLE_NAME: '1',
     QUIRKY_LOCAL_BUILD_PLAN: planId,
+    QUIRKY_LOCAL_BUILD_INSTANCE: localBuildInstance(profileDir),
     pnpm_config_verify_deps_before_run: 'false',
     npm_config_verify_deps_before_run: 'false'
   })
@@ -710,6 +720,204 @@ export async function checkDependencyOverlays({
   return { additions: verdict.additions }
 }
 
+/** The instance id this build's local CLI wrapper is pinned to; stable for one profile directory. */
+export function localBuildInstance(profileDir) {
+  return `localbuild-${sha256Hex(path.resolve(profileDir)).slice(0, 12)}`
+}
+
+/** Mirrors computeLocalCliBuildId in src/cli/local-build/build-id.ts; a test holds the two equal. */
+export function computeLocalCliBuildId(overlays, installedVersion) {
+  const ordered = overlays
+    .map(({ id, digest }) => [id, digest])
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+  return sha256Hex(JSON.stringify([installedVersion, ordered]))
+}
+
+function quotePosixShell(value) {
+  return `'${value.replace(/'/gu, "'\\''")}'`
+}
+
+function canonicalPath(target) {
+  const absolute = path.resolve(target)
+  try {
+    return realpathSync(absolute)
+  } catch {
+    const parent = path.dirname(absolute)
+    return parent === absolute
+      ? absolute
+      : path.join(canonicalPath(parent), absolute.slice(parent.length))
+  }
+}
+
+function isInside(parent, child) {
+  const relation = path.relative(parent, child)
+  return relation === '' || (!relation.startsWith('..') && !path.isAbsolute(relation))
+}
+
+/**
+ * Mirrors materializeLocalCliWrapper in src/cli/local-build/wrapper-materializer.ts, which this
+ * script cannot import at runtime. Writes `<outDir>/bin/quirky-local-<buildId12>` and its manifest;
+ * refuses PATH directories, the installed CLI and files it did not write.
+ */
+export function materializeLocalCliWrapper({
+  outDir,
+  manifest,
+  bundlePath,
+  nodePath,
+  installedCliPath,
+  pathEnv = process.env.PATH ?? ''
+}) {
+  if (manifest.buildId !== computeLocalCliBuildId(manifest.overlays, manifest.installedVersion)) {
+    throw new IsolatedBuildRefusal(
+      'The local CLI build manifest buildId does not match its overlays.'
+    )
+  }
+  const out = canonicalPath(outDir)
+  const binDir = path.join(out, 'bin')
+  const wrapperPath = path.join(
+    binDir,
+    `${LOCAL_CLI_WRAPPER_PREFIX}${manifest.buildId.slice(0, 12)}`
+  )
+  const bundle = canonicalPath(bundlePath)
+  if (!isInside(out, bundle)) {
+    throw new IsolatedBuildRefusal(
+      'The local CLI bundle must be inside the build output directory.'
+    )
+  }
+  if (installedCliPath) {
+    const installed = canonicalPath(installedCliPath)
+    if (canonicalPath(wrapperPath) === installed || isInside(path.dirname(installed), binDir)) {
+      throw new IsolatedBuildRefusal('Refusing to write next to or over the installed Quirky CLI.')
+    }
+  }
+  const pathDirs = pathEnv
+    .split(path.delimiter)
+    .filter((entry) => path.isAbsolute(entry))
+    .map(canonicalPath)
+  if (pathDirs.includes(binDir)) {
+    throw new IsolatedBuildRefusal('Refusing to write the local CLI into a directory on PATH.')
+  }
+  const existing = lstatSync(wrapperPath, { throwIfNoEntry: false })
+  if (
+    existing &&
+    (!existing.isFile() || !readFileSync(wrapperPath, 'utf8').includes(LOCAL_CLI_WRAPPER_MARKER))
+  ) {
+    throw new IsolatedBuildRefusal('Refusing to overwrite a file that is not a local CLI wrapper.')
+  }
+
+  mkdirSync(binDir, { recursive: true, mode: 0o755 })
+  const manifestPath = path.join(out, `manifest-${manifest.buildId.slice(0, 12)}.json`)
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 })
+  const script = [
+    '#!/bin/sh',
+    LOCAL_CLI_WRAPPER_MARKER,
+    `exec ${quotePosixShell(nodePath)} ${quotePosixShell(bundle)} --local-build-manifest ${quotePosixShell(manifestPath)} "$@"`,
+    ''
+  ].join('\n')
+  const staged = `${wrapperPath}.tmp-${process.pid}`
+  writeFileSync(staged, script, { mode: 0o755 })
+  renameSync(staged, wrapperPath)
+  return { wrapperPath, manifestPath }
+}
+
+/** A plain Node binary for the wrapper; the app's own binary is Electron and would open a window. */
+export function resolveWrapperNode(env = process.env, execPath = process.execPath) {
+  if (!process.versions.electron) {
+    return execPath
+  }
+  for (const dir of (env.PATH ?? '').split(path.delimiter)) {
+    const candidate = path.join(dir, 'node')
+    if (path.isAbsolute(dir) && existsSync(candidate)) {
+      return candidate
+    }
+  }
+  throw new IsolatedBuildRefusal(
+    'The local CLI wrapper needs a Node binary on PATH, and none was found.',
+    4
+  )
+}
+
+export function wantsLocalCli(options, overlays) {
+  return options.cli === true || overlays.some(({ id }) => id.startsWith(CLI_OVERLAY_PREFIX))
+}
+
+function readInstalledVersion(baseline, readFile = readFileSync) {
+  let version
+  try {
+    version = JSON.parse(readFile(path.join(baseline, 'package.json'), 'utf8')).version
+  } catch {
+    version = undefined
+  }
+  if (typeof version !== 'string' || version.length === 0 || version.length > 128) {
+    throw new IsolatedBuildRefusal(
+      'The baseline package.json has no version, so the local CLI build cannot be tied to the installed release.',
+      2
+    )
+  }
+  return version
+}
+
+/**
+ * Builds the CLI bundle inside the materialized source and writes the versioned wrapper. Runs the
+ * compile and bin check directly because `pnpm run build:cli` also links a global command.
+ */
+async function buildLocalCli({
+  options,
+  baseline,
+  outDir,
+  sourceDir,
+  overlays,
+  profileDir,
+  env,
+  report,
+  run,
+  nodePath
+}) {
+  const steps = [
+    ['config/scripts/build-cli.mjs'],
+    ['config/scripts/verify-cli-bin.mjs', '--fix-executable', '--fix-package-json']
+  ]
+  for (const args of steps) {
+    report(`building local CLI: node ${args.join(' ')}`)
+    const code = await run(process.execPath, args, { cwd: sourceDir, env: nodeEnv(env), report })
+    if (code !== 0) {
+      throw new IsolatedBuildRefusal(
+        `The local CLI build step "node ${args.join(' ')}" failed with exit code ${code}; nothing was changed in the installed CLI.`,
+        4
+      )
+    }
+  }
+  const bundlePath = path.join(sourceDir, CLI_BUNDLE)
+  if (!existsSync(bundlePath)) {
+    throw new IsolatedBuildRefusal(
+      `The CLI build finished without producing ${CLI_BUNDLE}; nothing was changed in the installed CLI.`,
+      4
+    )
+  }
+  const installedVersion = readInstalledVersion(baseline)
+  const manifestOverlays = overlays.map(({ id, digest }) => ({ id, digest }))
+  const manifest = {
+    buildId: computeLocalCliBuildId(manifestOverlays, installedVersion),
+    installedVersion,
+    protocols: [LOCAL_CLI_PROTOCOL],
+    overlays: manifestOverlays,
+    targetInstance: localBuildInstance(profileDir)
+  }
+  const { wrapperPath, manifestPath } = materializeLocalCliWrapper({
+    outDir,
+    manifest,
+    bundlePath,
+    nodePath,
+    installedCliPath: options.installedCli,
+    pathEnv: env.PATH ?? ''
+  })
+  return {
+    cliPath: wrapperPath,
+    cliManifestPath: manifestPath,
+    cliInstance: manifest.targetInstance
+  }
+}
+
 /** The app binary is Electron; it runs scripts as plain Node only with this flag. */
 function nodeEnv(env) {
   return process.versions.electron ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env
@@ -858,6 +1066,22 @@ export async function runIsolatedBuild(options, deps = {}) {
         4
       )
     }
+    let cli
+    if (wantsLocalCli(options, overlays)) {
+      cli = await buildLocalCli({
+        options,
+        baseline,
+        outDir,
+        sourceDir,
+        overlays,
+        profileDir: identity.profileDir,
+        env: buildEnv,
+        report,
+        run,
+        nodePath: resolveWrapperNode(env)
+      })
+      report(`local CLI: ${cli.cliPath}`)
+    }
     const startedAt = now()
     let pid
     if (options.launch) {
@@ -881,6 +1105,7 @@ export async function runIsolatedBuild(options, deps = {}) {
       bundleId: identity.bundleId,
       startedAt,
       ...(webBundle ? { webBundle } : {}),
+      ...(cli ?? {}),
       ...(pid ? { pid } : {})
     }
     writeFileSync(path.join(outDir, RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`)

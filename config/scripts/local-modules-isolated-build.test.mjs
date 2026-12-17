@@ -1,8 +1,21 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { afterEach, describe, expect, it } from 'vitest'
+import { computeLocalCliBuildId as computeBuildIdInTs } from '../../src/cli/local-build/build-id'
+import { materializeLocalCliWrapper as materializeInTs } from '../../src/cli/local-build/wrapper-materializer'
+import { LocalCliBuildManifestSchema } from '../../src/shared/local-modules/cli-build'
+import { LocalModuleCliInstanceSchema } from '../../src/shared/local-modules/cli-transport'
 import { evaluateIsolatedBuildDependencies } from '../../src/main/local-modules/isolated-build-dependencies'
 import {
   LOCAL_BUILD_APP_NAME,
@@ -10,13 +23,17 @@ import {
   RECORD_FILE,
   checkDependencyOverlays,
   checkOutputDir,
+  computeLocalCliBuildId,
   evaluateDependencyPolicy,
   localBuildIdentity,
+  localBuildInstance,
+  materializeLocalCliWrapper,
   parseArgs,
   readApprovedOverlays,
   runIsolatedBuild,
   sha256Hex,
-  verifyBaseline
+  verifyBaseline,
+  wantsLocalCli
 } from './local-modules-isolated-build.mjs'
 
 const COMMIT = 'a'.repeat(40)
@@ -610,6 +627,235 @@ describe('runIsolatedBuild', () => {
 
       expect(runs.every(({ args }) => args[0] !== 'install')).toBe(true)
       expect(lstatSync(path.join(out, 'source/node_modules')).isSymbolicLink()).toBe(true)
+    })
+  })
+})
+
+const REQUIRED_ARGS = ['--baseline', '/b', '--overlay', '/o.json', '--out', '/out', '--plan', 'p']
+
+describe('local CLI build', () => {
+  const overlays = [
+    { id: 'src/cli/b.ts', digest: 'b'.repeat(64) },
+    { id: 'src/cli/a.ts', digest: 'a'.repeat(64) }
+  ]
+
+  function manifestFor(profileDir = '/work/out/profile') {
+    return {
+      buildId: computeLocalCliBuildId(overlays, '1.2.3'),
+      installedVersion: '1.2.3',
+      protocols: [1],
+      overlays,
+      targetInstance: localBuildInstance(profileDir)
+    }
+  }
+
+  function outputWithBundle() {
+    const outDir = tempDir()
+    const bundlePath = path.join(outDir, 'source/out/cli/index.js')
+    mkdirSync(path.dirname(bundlePath), { recursive: true })
+    writeFileSync(bundlePath, '')
+    return { outDir, bundlePath }
+  }
+
+  describe('agreement with the TypeScript materializer', () => {
+    it('derives the same build id for any overlay order', () => {
+      expect(computeLocalCliBuildId(overlays, '1.2.3')).toBe(computeBuildIdInTs(overlays, '1.2.3'))
+      expect(computeLocalCliBuildId([...overlays].reverse(), '1.2.3')).toBe(
+        computeBuildIdInTs(overlays, '1.2.3')
+      )
+      expect(computeLocalCliBuildId(overlays, '1.2.4')).not.toBe(
+        computeBuildIdInTs(overlays, '1.2.3')
+      )
+    })
+
+    it('writes the same wrapper and manifest bytes, including a path with a quote', () => {
+      const manifest = manifestFor()
+      expect(LocalCliBuildManifestSchema.parse(manifest)).toEqual(manifest)
+      const written = []
+      for (const materialize of [materializeLocalCliWrapper, materializeInTs]) {
+        const outDir = path.join(tempDir(), "it's out")
+        const bundlePath = path.join(outDir, 'cli.js')
+        mkdirSync(outDir)
+        writeFileSync(bundlePath, '')
+        const result = materialize({
+          outDir,
+          manifest,
+          bundlePath,
+          nodePath: '/usr/local/bin/node',
+          installedCliPath: path.join(tempDir(), 'quirky'),
+          pathEnv: '/usr/bin'
+        })
+        written.push({
+          wrapper: readFileSync(result.wrapperPath, 'utf8').replaceAll(
+            realpathSync(outDir),
+            '<out>'
+          ),
+          manifest: readFileSync(result.manifestPath, 'utf8'),
+          name: path.basename(result.wrapperPath),
+          mode: statSync(result.wrapperPath).mode & 0o777
+        })
+      }
+      expect(written[0]).toEqual(written[1])
+    })
+
+    it('refuses what the TypeScript materializer refuses', () => {
+      const manifest = manifestFor()
+      const { outDir, bundlePath } = outputWithBundle()
+      const base = {
+        outDir,
+        manifest,
+        bundlePath,
+        nodePath: '/usr/local/bin/node',
+        installedCliPath: path.join(tempDir(), 'quirky'),
+        pathEnv: '/usr/bin'
+      }
+      const cases = [
+        { manifest: { ...manifest, buildId: 'f'.repeat(64) } },
+        { pathEnv: path.join(outDir, 'bin') },
+        { bundlePath: path.join(tempDir(), 'index.js') },
+        { installedCliPath: path.join(outDir, 'bin', 'quirky') }
+      ]
+      for (const overrides of cases) {
+        const input = { ...base, ...overrides }
+        expect(() => materializeLocalCliWrapper(input)).toThrow()
+        expect(() => materializeInTs(input)).toThrow()
+      }
+    })
+
+    it('refuses to overwrite a file it did not write', () => {
+      const { outDir, bundlePath } = outputWithBundle()
+      const input = {
+        outDir,
+        manifest: manifestFor(),
+        bundlePath,
+        nodePath: '/usr/local/bin/node',
+        pathEnv: '/usr/bin'
+      }
+      const { wrapperPath } = materializeLocalCliWrapper(input)
+      writeFileSync(wrapperPath, '#!/bin/sh\necho foreign\n')
+      expect(() => materializeLocalCliWrapper(input)).toThrow(/not a local CLI wrapper/)
+      expect(readFileSync(wrapperPath, 'utf8')).toContain('foreign')
+    })
+  })
+
+  it('derives a valid instance id from the profile directory only', () => {
+    const instance = localBuildInstance('/work/a/profile')
+    expect(LocalModuleCliInstanceSchema.safeParse(instance).success).toBe(true)
+    expect(instance).toBe(localBuildInstance('/work/a/profile'))
+    expect(instance).not.toBe(localBuildInstance('/work/b/profile'))
+    expect(localBuildIdentity({ outDir: '/work/a', planId: 'c'.repeat(64) }).env).toMatchObject({
+      QUIRKY_LOCAL_BUILD_INSTANCE: instance
+    })
+  })
+
+  it('builds the CLI only for a src/cli overlay or an explicit request', () => {
+    expect(wantsLocalCli({}, [{ id: 'src/cli/a.ts' }])).toBe(true)
+    expect(wantsLocalCli({}, [{ id: 'src/main/a.ts' }])).toBe(false)
+    expect(wantsLocalCli({ cli: true }, [{ id: 'src/main/a.ts' }])).toBe(true)
+    expect(parseArgs(['--cli', '--installed-cli', '/bin/quirky', ...REQUIRED_ARGS])).toMatchObject({
+      cli: true,
+      installedCli: '/bin/quirky'
+    })
+  })
+
+  describe('isolated build', () => {
+    function cliSetup(id) {
+      const baseline = gitBaseline({
+        'package.json': JSON.stringify({ version: '1.2.3' }),
+        [id]: 'old'
+      })
+      const root = tempDir()
+      writeTree(root, { [id]: 'approved' })
+      const manifest = path.join(tempDir(), 'overlay.json')
+      writeFileSync(manifest, JSON.stringify([{ id, root, digest: sha256Hex('approved') }]))
+      const out = path.join(tempDir(), 'out')
+      return {
+        out,
+        options: {
+          baseline,
+          overlay: manifest,
+          out,
+          plan: 'c'.repeat(64),
+          installedCommit: COMMIT,
+          launch: false
+        },
+        git: fakeGit({ files: ['package.json', id] })
+      }
+    }
+
+    function cliDeps(git, { produceBundle = true } = {}) {
+      const runs = []
+      return {
+        runs,
+        deps: {
+          exec: git.exec,
+          // the real build writes the bundle inside the materialized source
+          run: async (command, args, { cwd }) => {
+            runs.push(args.join(' '))
+            if (produceBundle && args[0] === 'config/scripts/build-cli.mjs') {
+              mkdirSync(path.join(cwd, 'out/cli'), { recursive: true })
+              writeFileSync(path.join(cwd, 'out/cli/index.js'), '')
+            }
+            return 0
+          },
+          report: () => {},
+          env: { PATH: '/usr/bin', HOME: '/Users/dev' },
+          now: () => '2026-12-17T00:00:00.000Z',
+          maxProfilePath: 1000
+        }
+      }
+    }
+
+    it('writes a versioned wrapper pinned to the build instance and records its path', async () => {
+      const { options, out, git } = cliSetup('src/cli/a.ts')
+      const { deps: injected, runs } = cliDeps(git)
+      const record = await runIsolatedBuild(options, injected)
+
+      expect(runs.some((step) => step.startsWith('config/scripts/build-cli.mjs'))).toBe(true)
+      expect(runs.every((step) => !step.includes('build:cli'))).toBe(true)
+      const manifestOverlays = [{ id: 'src/cli/a.ts', digest: sha256Hex('approved') }]
+      const buildId = computeLocalCliBuildId(manifestOverlays, '1.2.3')
+      expect(record.cliPath).toBe(path.join(out, 'bin', `quirky-local-${buildId.slice(0, 12)}`))
+      const manifest = LocalCliBuildManifestSchema.parse(
+        JSON.parse(readFileSync(record.cliManifestPath, 'utf8'))
+      )
+      expect(manifest).toEqual({
+        buildId,
+        installedVersion: '1.2.3',
+        protocols: [1],
+        overlays: manifestOverlays,
+        targetInstance: localBuildInstance(path.join(out, 'profile'))
+      })
+      expect(readFileSync(record.cliPath, 'utf8')).toContain(
+        `--local-build-manifest '${record.cliManifestPath}'`
+      )
+      expect(JSON.parse(readFileSync(path.join(out, RECORD_FILE), 'utf8')).cliPath).toBe(
+        record.cliPath
+      )
+    })
+
+    it('leaves the CLI alone when the overlay does not touch it', async () => {
+      const { options, out, git } = cliSetup('src/main/a.ts')
+      const { deps: injected, runs } = cliDeps(git)
+      const record = await runIsolatedBuild(options, injected)
+
+      expect(runs.some((step) => step.includes('build-cli.mjs'))).toBe(false)
+      expect(record).not.toHaveProperty('cliPath')
+      expect(() => lstatSync(path.join(out, 'bin'))).toThrow()
+    })
+
+    it('builds the CLI on request for a non-CLI overlay', async () => {
+      const { options, git } = cliSetup('src/main/a.ts')
+      const { deps: injected } = cliDeps(git)
+      const record = await runIsolatedBuild({ ...options, cli: true }, injected)
+      expect(record.cliPath).toContain('/bin/quirky-local-')
+    })
+
+    it('refuses when the build produces no bundle', async () => {
+      const { options, out, git } = cliSetup('src/cli/a.ts')
+      const { deps: injected } = cliDeps(git, { produceBundle: false })
+      await expect(runIsolatedBuild(options, injected)).rejects.toThrow(/out\/cli\/index\.js/)
+      expect(() => lstatSync(path.join(out, 'bin'))).toThrow()
     })
   })
 })
