@@ -23,6 +23,7 @@ on:
             contracts,
             regressions,
             macos-contracts,
+            local-modules,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -35,6 +36,17 @@ concurrency:
   group: local-checks-${{ github.event.pull_request.number || github.ref }}${{ inputs.diagnostics && format('-{0}', inputs.diagnostics) || '' }}
   cancel-in-progress: true
 jobs:
+  local-modules:
+    if: inputs.diagnostics == 'local-modules'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - run: pnpm run build:packages
+      - run: pnpm exec vitest run --config config/vitest.config.ts local-modules
   lock:
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: macos-15
