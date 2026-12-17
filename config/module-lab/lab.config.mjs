@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import { parseAst } from 'vite'
+import { hasBinaryFileExtension } from '../../src/shared/binary-file-extensions.ts'
 import { electronViteConfig } from '../../electron.vite.config.ts'
 import { ModuleExportResolver } from '../../src/main/local-modules/module-resolution.ts'
 import {
@@ -11,7 +12,7 @@ import {
   LocalModuleGraphSchema
 } from '../../src/shared/local-modules/artifacts.ts'
 import { LOCAL_MODULE_SERVICE_MODULE_IDS } from '../../src/shared/local-modules/services.ts'
-import { createInstalledStylePlugin } from './styles.mjs'
+import { compileStyleModule, createInstalledStylePlugin } from './styles.mjs'
 import {
   BOOT_FACTORIES_FILE,
   BOOT_PROVIDERS_SPECIFIER,
@@ -84,6 +85,63 @@ function companionPolicy(html) {
 
 function sortedNames(names) {
   return [...new Set(names)].filter((name) => name !== '*' && name !== '__esModule').sort()
+}
+
+const rendererData = /^src\/(?:renderer\/src|shared)\//
+// matches the compiler, which exports only the default for JSON above this size
+const maxNamedJsonBytes = 10 * 1000
+const reservedNames = new Set(
+  'arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield undefined NaN Infinity __proto__ __esModule localModuleLifecycle localModuleRequires'.split(
+    ' '
+  )
+)
+
+function identifierNames(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return []
+  }
+  return Object.keys(value).filter(
+    (name) => /^[A-Za-z_$][\w$]*$/.test(name) && !reservedNames.has(name)
+  )
+}
+
+/**
+ * The exports the live compiler gives an overlay of a JSON, CSS Modules, ?raw or ?inline module,
+ * so the installed graph records the same helper shape and an unchanged overlay stays a no-op.
+ * Returns undefined for sources the compiler routes to a window boot instead.
+ */
+async function loaderExports(root, id) {
+  const split = id.indexOf('?')
+  const path = split === -1 ? id : id.slice(0, split)
+  const query = split === -1 ? undefined : id.slice(split + 1)
+  const file = resolve(root, path)
+  if (query !== undefined) {
+    const loadable =
+      (query === 'raw' && !hasBinaryFileExtension(path)) || (query === 'inline' && isUrlAsset(path))
+    return loadable && existsSync(file) ? ['default'] : undefined
+  }
+  if (!rendererData.test(path) || !existsSync(file)) {
+    return undefined
+  }
+  try {
+    if (path.endsWith('.json')) {
+      const raw = readFileSync(file, 'utf8')
+      const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw
+      const names =
+        Buffer.byteLength(text) > maxNamedJsonBytes ? [] : identifierNames(JSON.parse(text))
+      return sortedNames(['default', ...names])
+    }
+    if (path.endsWith('.module.css')) {
+      // an empty design is enough because only the scoped class names matter
+      const compiled = await compileStyleModule(id, readFileSync(file, 'utf8'), '')
+      return compiled.unsupported
+        ? undefined
+        : sortedNames(['default', ...identifierNames(Object.fromEntries(compiled.classes))])
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
 }
 
 function installedEntry(root, id, kind, imports, exports, chunk) {
@@ -579,7 +637,15 @@ export function createLocalModulePlugins(
         }
         for (const [rawId, chunk] of included) {
           const id = localId(root, rawId)
-          if (!id || modules.get(id)?.kind === 'style') {
+          if (!id) {
+            continue
+          }
+          const loaded = await loaderExports(root, id)
+          if (loaded) {
+            modules.set(id, installedEntry(root, id, 'helper', [], loaded, chunk.fileName))
+            continue
+          }
+          if (modules.get(id)?.kind === 'style') {
             continue
           }
           const source = transformed.get(rawId)
