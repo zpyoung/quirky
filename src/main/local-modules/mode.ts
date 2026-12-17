@@ -6,7 +6,7 @@ import { LOCAL_MODULES_STOCK_ENTRY_ARGUMENT } from '../../shared/local-modules/c
 import { translateMain } from '../i18n/main-i18n'
 import { mainWindowLoadErrorCode } from '../window/main-window-load-error-code'
 import { isRendererDocumentNavigation } from '../window/renderer-document-navigation'
-import { checkLocalModuleTransition } from './transition'
+import { checkLocalModuleTransition, type LocalModuleTransitionScope } from './transition'
 
 const STOCK_ENTRIES = ['index', 'popout', 'space'] as const
 type DesktopEntry = (typeof STOCK_ENTRIES)[number]
@@ -153,6 +153,44 @@ function loadEntry(target: DesktopWindow, fileName: string): Promise<void> {
     void load.then(clear, clear)
   }
   return load
+}
+
+function liveTargetsById(windowIds: readonly number[]): DesktopWindow[] {
+  const wanted = new Set(windowIds)
+  return [...desktopWindows.values()].filter(
+    (target) => isLive(target) && wanted.has(target.contents.id)
+  )
+}
+
+export function isDesktopWindowOpen(windowId: number): boolean {
+  return liveTargetsById([windowId]).length > 0
+}
+
+/** Asks the given windows (by web contents id) what would be lost; empty means nothing blocks. */
+export async function inspectDesktopWindows(
+  windowIds: readonly number[],
+  scope?: LocalModuleTransitionScope
+): Promise<string[]> {
+  const windows = liveTargetsById(windowIds).map(({ window }) => window)
+  try {
+    await checkLocalModuleTransition(windows, 'inspect', scope)
+    return []
+  } catch (error) {
+    return (error instanceof Error ? error.message : String(error)).split('\n')
+  }
+}
+
+/** Checkpoints the given windows and holds their input; the returned release must be called. */
+export function checkpointDesktopWindows(windowIds: readonly number[]): Promise<() => void> {
+  return checkLocalModuleTransition(
+    liveTargetsById(windowIds).map(({ window }) => window),
+    'checkpoint'
+  )
+}
+
+/** Reloads only the given windows onto the local entry, with the unload guard mode switching uses. */
+export async function reloadDesktopWindows(windowIds: readonly number[]): Promise<void> {
+  await Promise.all(liveTargetsById(windowIds).map((target) => loadGuarded(target, true)))
 }
 
 export function loadDesktopEntry(
