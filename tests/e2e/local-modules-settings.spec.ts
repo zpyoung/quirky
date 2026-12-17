@@ -5,6 +5,13 @@ import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/pla
 import type { BaseWindow, MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import type { LocalModuleResult } from '../../src/shared/local-modules/control'
 import { quirkyCliResult } from './helpers/compiled-quirky-cli'
+import {
+  installLocalModulePlanHost,
+  PLAN_BINDING_ID,
+  PLAN_ENTRY,
+  PLAN_MODULE,
+  stagedPlan
+} from './helpers/local-modules-settings-plan'
 import { createVisualThemeSource, THEME_MODULE_ID } from './helpers/local-modules-visual-sources'
 import { expect, test } from './helpers/quirky-app'
 
@@ -96,13 +103,21 @@ async function previewSelection(section: Locator, root: string): Promise<Locator
 
 async function capture(page: Page, section: Locator, testInfo: TestInfo, theme: 'light' | 'dark') {
   await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
-  await section.getByRole('heading', { name: 'Local modules', exact: true }).evaluate((element) => {
+  await captureTarget(
+    page,
+    section.getByRole('heading', { name: 'Local modules', exact: true }),
+    testInfo,
+    `local-modules-${theme}`
+  )
+}
+
+async function captureTarget(page: Page, target: Locator, testInfo: TestInfo, name: string) {
+  await target.evaluate((element) => {
     element.scrollIntoView({ block: 'start' })
   })
   const cdp = await page.context().newCDPSession(page)
   try {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const name = `local-modules-${theme}`
     const path = testInfo.outputPath('appearance-screenshots', `${name}.png`)
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, Buffer.from(data, 'base64'))
@@ -254,4 +269,86 @@ test('previews, approves, rolls back and resets local modules without reloading 
       BrowserWindow.getAllWindows().every((window) => !window.isVisible() && !window.isFocused())
     )
   ).toBe(true)
+})
+
+test('explains a staged plan and sends only the route the human picks', async ({
+  electronApp,
+  quirkyPage: page
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1040 })
+  const host = await installLocalModulePlanHost(electronApp)
+  try {
+    const reloadPlan = stagedPlan('a'.repeat(64), 'reload-windows', {
+      chains: [
+        [PLAN_ENTRY, PLAN_MODULE],
+        ['src/renderer/src/components/sidebar/Other.tsx', PLAN_MODULE]
+      ],
+      windows: ['index', 'popout'],
+      stateAtRisk: ['unsaved-draft'],
+      alternatives: ['remount']
+    })
+    await host.setPlan(reloadPlan)
+
+    await page.getByRole('button', { name: 'Account', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await page.getByRole('button', { name: 'Developer', exact: true }).click()
+    const section = page.getByRole('region', { name: 'Local modules', exact: true })
+    const panel = section
+      .locator(`[data-local-module-binding="${PLAN_BINDING_ID}"]`)
+      .getByRole('region', { name: 'Reload affected windows', exact: true })
+    const buttons = () => panel.getByRole('button').allInnerTexts()
+    const applyRequests = async () =>
+      (await host.commands()).filter((command) => command.action === 'apply')
+
+    await expect(panel).toBeVisible()
+    await expect(panel).toContainText('The module is imported by the window entry.')
+    await expect(panel).toContainText(`${PLAN_ENTRY} → ${PLAN_MODULE}`)
+    await expect(panel).toContainText('Main window, Pop-out windows')
+    await expect(panel).toContainText('Unsaved drafts')
+    await expect(panel).toContainText('Allow windows to reload')
+    await expect
+      .poll(async () => (await buttons()).filter((name) => !name.startsWith('Other chains')))
+      .toEqual(['Keep current', 'Reload affected windows', 'Apply with reset'])
+    await captureTarget(page, panel, testInfo, 'local-modules-plan-reload-windows')
+
+    await host.queue({ error: 'The plan is stale.', blockers: ['source-b'] })
+    await panel.getByRole('button', { name: 'Apply with reset', exact: true }).click()
+    await expect(panel.getByRole('alert')).toContainText('The plan is stale.')
+    await expect(panel.getByRole('alert')).toContainText('source-b')
+    expect(await applyRequests()).toEqual([
+      { action: 'apply', planId: reloadPlan.id, route: 'remount' }
+    ])
+    await captureTarget(page, panel, testInfo, 'local-modules-plan-apply-error')
+
+    await host.queue({}, true)
+    await panel.getByRole('button', { name: 'Reload affected windows', exact: true }).click()
+    await expect(panel).toHaveCount(0)
+    expect((await applyRequests()).at(-1)).toEqual({
+      action: 'apply',
+      planId: reloadPlan.id,
+      route: 'reload-windows'
+    })
+
+    const remountPlan = stagedPlan('c'.repeat(64), 'remount', {
+      stateAtRisk: ['component-state']
+    })
+    await host.setPlan(remountPlan)
+    const remountPanel = section
+      .locator(`[data-local-module-binding="${PLAN_BINDING_ID}"]`)
+      .getByRole('region', { name: 'Remount affected views', exact: true })
+    await expect(remountPanel).toBeVisible()
+    await expect(remountPanel).toContainText('Open view state')
+    await expect(remountPanel.getByRole('button').allInnerTexts()).resolves.toEqual([
+      'Keep current',
+      'Apply with reset'
+    ])
+    await captureTarget(page, remountPanel, testInfo, 'local-modules-plan-remount')
+
+    const applied = (await applyRequests()).length
+    await remountPanel.getByRole('button', { name: 'Keep current', exact: true }).click()
+    await expect(remountPanel).toHaveCount(0)
+    expect((await applyRequests()).length).toBe(applied)
+  } finally {
+    await host.restore()
+  }
 })
