@@ -215,6 +215,7 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
     snapshot: activation.snapshot,
     acknowledge: recovery.acknowledge,
     disconnect: activation.disconnect,
+    windowStatus: activation.windowStatus,
     dispose() {
       closed = true
       clearBindings('The local module coordinator was closed.')

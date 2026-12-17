@@ -24,12 +24,17 @@ import { quitTeardownStartGate } from '../quit-teardown-start-gate'
 import { isRendererDocumentNavigation } from '../window/renderer-document-navigation'
 import { serveLocalModules } from './cli-socket'
 import { createLocalModuleCoordinator } from './coordinator'
+import { createGuardedBootExecutor, createWindowSafetyCheck } from './guarded-boot'
 import {
   createModuleMode,
   desktopEntryPath,
   isLocalModulesAvailable,
   LOCAL_MODULE_AUXILIARY_PARTITIONS,
-  registeredDesktopEntry
+  registeredDesktopEntry,
+  checkpointDesktopWindows,
+  inspectDesktopWindows,
+  isDesktopWindowOpen,
+  reloadDesktopWindows
 } from './mode'
 import { installLocalModuleProtocol } from './module-protocol'
 import { approveLocalModuleActivation, approveLocalModuleSource } from './native-approval'
@@ -86,7 +91,30 @@ export function startLocalModules(profileDirectory: string): void {
       const document = windowId === undefined ? undefined : connected.get(windowId)
       recover(document && { contents: document.contents, reason: 'apply' })
     },
-    consent: (plan) => approveLocalModuleActivation(getTrustedUIRendererWindow(), instance, plan)
+    consent: (plan) => approveLocalModuleActivation(getTrustedUIRendererWindow(), instance, plan),
+    safety: (plan) => safety(plan),
+    executors: {
+      'reload-windows': (execution) => guardedBoot(execution)
+    }
+  })
+  const safety = createWindowSafetyCheck({
+    windowStatus: () => coordinator.windowStatus(),
+    inspect: inspectDesktopWindows
+  })
+  const guardedBoot = createGuardedBootExecutor({
+    windowStatus: () => coordinator.windowStatus(),
+    checkpoint: checkpointDesktopWindows,
+    reload: reloadDesktopWindows,
+    isWindowOpen: isDesktopWindowOpen,
+    async rollback(bindingIds) {
+      for (const id of bindingIds) {
+        await coordinator.command({ action: 'rollback', id })
+      }
+    },
+    recover: (windowId) => {
+      const document = connected.get(windowId)
+      recover(document && { contents: document.contents, reason: 'apply' })
+    }
   })
 
   function companionEntry(contents: WebContents, url: string): DesktopEntry | undefined {
