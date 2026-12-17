@@ -133,8 +133,22 @@ export async function routeWebRuntimeConnectionFrame(
     isRuntimeFailureResponse(response) &&
     response.error.code === 'unauthorized'
   ) {
-    context.authRejected({ kind: 'rejected', type: null, errorCode: 'unauthorized' })
-    return
+    const matchedMethod =
+      context.subscriptions.get(response.id)?.method ?? context.pending.get(response.id)?.method
+    const errorData: unknown = response.error.data
+    // caller_not_allowed is an explicit per-method denial for an authenticated
+    // caller, not a revoked pairing: fall through so only its caller sees it.
+    const isMethodDenial =
+      matchedMethod !== undefined &&
+      !!errorData &&
+      typeof errorData === 'object' &&
+      'reason' in errorData &&
+      errorData.reason === 'caller_not_allowed'
+    if (!isMethodDenial) {
+      console.warn('[web] Unauthorized response', { phase: state, method: matchedMethod ?? null })
+      context.authRejected({ kind: 'rejected', type: null, errorCode: 'unauthorized' })
+      return
+    }
   }
 
   const subscription = context.subscriptions.get(response.id)

@@ -163,6 +163,82 @@ export async function openPairedFolder(page: Page, workspace: string, folder: st
   await expect(noteRow(page)).toBeVisible({ timeout: TIMEOUT })
 }
 
+const WEB_AUTH_DENIAL_PHASES = {
+  connecting: true,
+  handshaking: true,
+  migrating: true,
+  connected: true,
+  'auth-failed': true,
+  startup: true,
+  request: true,
+  subscription: true
+}
+const WEB_AUTH_DENIAL_CODES = { unauthorized: true, forbidden: true }
+const WEB_AUTH_DENIAL_REASONS = {
+  caller_not_allowed: true,
+  unauthorized: true,
+  forbidden: true,
+  'device-revoked': true,
+  'device-downgraded': true,
+  'insecure-origin': true
+}
+const WEB_AUTH_DENIAL_METHOD = /^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/
+
+function webAuthDenialField(text: string, keys: readonly string[]) {
+  for (const key of keys) {
+    const match = new RegExp(`\\b${key}\\b\\s*[:=]\\s*"?([A-Za-z0-9_.-]+)"?`).exec(text)
+    if (match) {
+      return match[1]
+    }
+  }
+  return undefined
+}
+
+// Why allowlists only: console text can carry pairing material, so the attachment keeps predefined field values and never raw lines.
+function sanitizedWebAuthDenials(messages: readonly { text(): string }[]) {
+  const denials: { phase: string; method: string; code: string; reason: string }[] = []
+  for (const message of messages) {
+    if (denials.length >= 20) {
+      break
+    }
+    let text: string
+    try {
+      text = message.text()
+    } catch {
+      continue
+    }
+    if (
+      !/^\s*\[web\]/i.test(text) ||
+      !/(auth|unauthorized|forbidden|denied|caller_not_allowed)/i.test(text)
+    ) {
+      continue
+    }
+    const phase = webAuthDenialField(text, ['phase', 'state', 'stage'])
+    const method = webAuthDenialField(text, ['method', 'rpcMethod', 'rpc'])
+    const code = webAuthDenialField(text, ['code', 'errorCode', 'error'])
+    const reason = webAuthDenialField(text, ['reason'])
+    const denial = {
+      phase: phase && phase in WEB_AUTH_DENIAL_PHASES ? phase : 'other',
+      method: method && WEB_AUTH_DENIAL_METHOD.test(method) ? method : 'other',
+      code: code && code in WEB_AUTH_DENIAL_CODES ? code : 'other',
+      reason: reason && reason in WEB_AUTH_DENIAL_REASONS ? reason : 'other'
+    }
+    if (
+      denials.some(
+        (entry) =>
+          entry.phase === denial.phase &&
+          entry.method === denial.method &&
+          entry.code === denial.code &&
+          entry.reason === denial.reason
+      )
+    ) {
+      continue
+    }
+    denials.push(denial)
+  }
+  return denials
+}
+
 export async function attachPairedWebFailure(page: Page, info: TestInfo) {
   // Preserve the original failure if the renderer crashed before it could report these.
   await Promise.allSettled([
@@ -191,20 +267,56 @@ export async function attachPairedWebFailure(page: Page, info: TestInfo) {
         REFUSED_BROWSER_TOAST
       )
       const probe = await page.evaluate(async () => {
+        const pick = (value: unknown, allowed: readonly string[]) =>
+          typeof value === 'string' && allowed.includes(value) ? value : null
         try {
           const timeout = Promise.withResolvers()
           setTimeout(() => timeout.reject(new Error('probe timeout')), 5_000)
           const repos = await Promise.race([window.api.repos.list(), timeout.promise])
-          return { reposList: 'ok', count: Array.isArray(repos) ? repos.length : -1 }
-        } catch {
-          return { reposList: 'failed', count: -1 }
+          return {
+            reposList: 'ok',
+            count: Array.isArray(repos) ? repos.length : -1,
+            errorCode: null,
+            errorReason: null
+          }
+        } catch (error) {
+          const source = error !== null && typeof error === 'object' ? error : {}
+          const data = 'data' in source ? source.data : undefined
+          const reason =
+            'reason' in source
+              ? source.reason
+              : data !== null && typeof data === 'object' && 'reason' in data
+                ? data.reason
+                : undefined
+          return {
+            reposList: 'failed',
+            count: -1,
+            errorCode: pick('code' in source ? source.code : undefined, [
+              'unauthorized',
+              'forbidden',
+              'method_not_found',
+              'runtime_error'
+            ]),
+            errorReason: pick(reason, [
+              'caller_not_allowed',
+              'unauthorized',
+              'forbidden',
+              'device-revoked',
+              'device-downgraded',
+              'insecure-origin'
+            ])
+          }
         }
       })
+      const webAuthDenials = await page
+        .consoleMessages()
+        .then((messages) => sanitizedWebAuthDenials(messages))
+        .catch(() => [])
       const pageErrorCount = (await page.pageErrors()).length
       await info.attach('paired-web-diagnostics', {
         contentType: 'application/json',
         body: JSON.stringify(
-          { path: sanitizedPathKind(page.url()), pageErrorCount, ui, probe },
+          { path: sanitizedPathKind(page.url()), pageErrorCount, ui, probe, webAuthDenials },
           null,
           2
         )
