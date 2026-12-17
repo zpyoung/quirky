@@ -49,7 +49,7 @@ const SAFE_ENV_KEYS = [
 ]
 const USAGE = `Usage: local-modules-isolated-build.mjs --baseline <checkout> --overlay <manifest.json>
   --out <dir> --plan <planId> --installed-commit <sha> [--digest-manifest <file>]
-  [--approve-dependency <name[@version]>]... [--launch]`
+  [--approve-dependency <name[@version]>]... [--launch] [--web]`
 const DEPENDENCY_APPROVAL = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(@[0-9A-Za-z.+-]+)?$/u
 
 /** A refusal the caller can act on; exitCode separates baseline, overlay and build failures. */
@@ -61,7 +61,7 @@ export class IsolatedBuildRefusal extends Error {
 }
 
 export function parseArgs(argv) {
-  const options = { launch: false, approvedDependencies: [] }
+  const options = { launch: false, web: false, approvedDependencies: [] }
   const valued = {
     '--baseline': 'baseline',
     '--overlay': 'overlay',
@@ -74,6 +74,8 @@ export function parseArgs(argv) {
     const arg = argv[index]
     if (arg === '--launch') {
       options.launch = true
+    } else if (arg === '--web') {
+      options.web = true
     } else if (arg === '--approve-dependency') {
       const value = argv[++index]
       if (value === undefined || !DEPENDENCY_APPROVAL.test(value)) {
@@ -739,10 +741,11 @@ async function installApprovedDependencies({ sourceDir, env, report, run }) {
   }
 }
 
-async function buildSource({ sourceDir, env, report, run }) {
+async function buildSource({ sourceDir, env, report, run, web = false }) {
   const steps = [
     ['pnpm', ['run', 'build:packages']],
-    [process.execPath, ['config/scripts/run-electron-vite-build.mjs']]
+    [process.execPath, ['config/scripts/run-electron-vite-build.mjs']],
+    ...(web ? [['pnpm', ['run', 'build:web-from-renderer']]] : [])
   ]
   for (const [command, args] of steps) {
     report(`building: ${path.basename(command)} ${args.join(' ')}`)
@@ -847,7 +850,14 @@ export async function runIsolatedBuild(options, deps = {}) {
     if (additions.length > 0) {
       await installApprovedDependencies({ sourceDir, env: buildEnv, report, run })
     }
-    await buildSource({ sourceDir, env: buildEnv, report, run })
+    await buildSource({ sourceDir, env: buildEnv, report, run, web: options.web })
+    const webBundle = options.web ? path.join(sourceDir, 'out', 'web') : undefined
+    if (webBundle && !existsSync(path.join(webBundle, 'index.html'))) {
+      throw new IsolatedBuildRefusal(
+        'The web projection finished without producing out/web/index.html; nothing was changed in the installed app.',
+        4
+      )
+    }
     const startedAt = now()
     let pid
     if (options.launch) {
@@ -870,6 +880,7 @@ export async function runIsolatedBuild(options, deps = {}) {
       profileDir: identity.profileDir,
       bundleId: identity.bundleId,
       startedAt,
+      ...(webBundle ? { webBundle } : {}),
       ...(pid ? { pid } : {})
     }
     writeFileSync(path.join(outDir, RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`)

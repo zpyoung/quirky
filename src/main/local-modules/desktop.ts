@@ -25,7 +25,8 @@ import { isRendererDocumentNavigation } from '../window/renderer-document-naviga
 import { serveLocalModules } from './cli-socket'
 import { createLocalModuleCoordinator } from './coordinator'
 import { createGuardedBootExecutor, createWindowSafetyCheck } from './guarded-boot'
-import { createDesktopIsolatedBuildExecutor } from './isolated-build-host'
+import { createDevWebRoute } from './dev-web/dev-web-route'
+import { createDesktopIsolatedBuildDeps } from './isolated-build-host'
 import {
   createModuleMode,
   desktopEntryPath,
@@ -97,14 +98,22 @@ export function startLocalModules(profileDirectory: string): void {
     executors: {
       'reload-windows': (execution) => guardedBoot(execution),
       'replace-service': ({ commit }) => commit(),
-      'isolated-build': (execution) => isolatedBuild(execution)
+      'isolated-build': (execution) => isolatedBuildRoute(execution)
     }
   })
   const isolatedBuilds = new AbortController()
-  const isolatedBuild = createDesktopIsolatedBuildExecutor({
-    coordinatorSourceRoot: (bindingId) => coordinator.sourceRoot(bindingId),
+  const reportIsolatedBuild = (line: string): void =>
+    console.info(`[local modules] isolated build: ${line}`)
+  const isolatedBuildRoute = createDevWebRoute({
+    isolatedBuild: createDesktopIsolatedBuildDeps({
+      coordinatorSourceRoot: (bindingId) => coordinator.sourceRoot(bindingId),
+      signal: isolatedBuilds.signal,
+      report: reportIsolatedBuild
+    }),
+    hostId: instance,
+    hostCapabilities: () => [],
     signal: isolatedBuilds.signal,
-    report: (line) => console.info(`[local modules] isolated build: ${line}`)
+    report: reportIsolatedBuild
   })
   const safety = createWindowSafetyCheck({
     windowStatus: () => coordinator.windowStatus(),

@@ -207,6 +207,11 @@ describe('checkOutputDir', () => {
 describe('parseArgs', () => {
   const required = ['--baseline', '/b', '--overlay', '/o', '--out', '/out', '--plan', 'p']
 
+  it('enables the web projection only with --web', () => {
+    expect(parseArgs(required).web).toBe(false)
+    expect(parseArgs([...required, '--web']).web).toBe(true)
+  })
+
   it('collects repeated dependency approvals', () => {
     const options = parseArgs([
       ...required,
@@ -458,6 +463,51 @@ describe('runIsolatedBuild', () => {
     expect(JSON.parse(readFileSync(path.join(out, RECORD_FILE), 'utf8')).profileDir).toBe(
       path.join(out, 'profile')
     )
+  })
+
+  it('projects the web bundle after the renderer build only when asked', async () => {
+    const files = ['package.json', 'src/a.ts', 'src/keep.ts']
+    const { options } = setup()
+    const plain = deps(fakeGit({ files }))
+    const withoutWeb = await runIsolatedBuild({ ...options, launch: false }, plain.deps)
+    expect(plain.runs.some(({ args }) => args.includes('build:web-from-renderer'))).toBe(false)
+    expect(withoutWeb).not.toHaveProperty('webBundle')
+
+    const second = setup()
+    const web = deps(fakeGit({ files }))
+    const projecting = {
+      ...web.deps,
+      // the real projection writes out/web inside the materialized source
+      run: async (command, args, { cwd }) => {
+        web.runs.push({ command, args })
+        if (args.includes('build:web-from-renderer')) {
+          mkdirSync(path.join(cwd, 'out/web'), { recursive: true })
+          writeFileSync(path.join(cwd, 'out/web/index.html'), '<html></html>')
+        }
+        return 0
+      }
+    }
+    const record = await runIsolatedBuild(
+      { ...second.options, launch: false, web: true },
+      projecting
+    )
+
+    const order = web.runs.map(({ args }) => args.join(' '))
+    expect(order.findIndex((step) => step.includes('run-electron-vite-build'))).toBeLessThan(
+      order.findIndex((step) => step.includes('build:web-from-renderer'))
+    )
+    expect(record.webBundle).toBe(path.join(second.out, 'source/out/web'))
+    expect(JSON.parse(readFileSync(path.join(second.out, RECORD_FILE), 'utf8')).webBundle).toBe(
+      record.webBundle
+    )
+  })
+
+  it('refuses a web build whose projection leaves no index.html', async () => {
+    const { options } = setup()
+    const { deps: injected } = deps(fakeGit({ files: ['package.json', 'src/a.ts', 'src/keep.ts'] }))
+    await expect(
+      runIsolatedBuild({ ...options, launch: false, web: true }, injected)
+    ).rejects.toThrow(/index\.html/)
   })
 
   it('accepts a fresh output directory that only holds the overlay manifest', async () => {

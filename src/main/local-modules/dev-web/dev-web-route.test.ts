@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   LocalModuleActivationGroup,
@@ -110,6 +113,7 @@ describe('createDevWebRoute', () => {
 
     expect(spawned).toHaveLength(1)
     expect(spawned[0].args).toContain('--launch')
+    expect(spawned[0].args).not.toContain('--web')
     expect(started).toHaveLength(0)
   })
 
@@ -121,6 +125,7 @@ describe('createDevWebRoute', () => {
     ).resolves.toEqual({ ok: true })
 
     expect(spawned[0].args).not.toContain('--launch')
+    expect(spawned[0].args).toContain('--web')
     expect(started).toHaveLength(1)
     expect(started[0]).toMatchObject({
       bundleDir: '/out/build/source/out/web',
@@ -167,6 +172,38 @@ describe('createDevWebRoute', () => {
 
   it('fails without a server when the build has no web bundle', async () => {
     const { deps, started } = setup({ locateBundle: async () => undefined })
+
+    const outcome = await createDevWebRoute(deps)(execution('src/renderer/src/web/page.tsx'))
+
+    expect(outcome.ok).toBe(false)
+    expect(started).toHaveLength(0)
+  })
+
+  it('serves the web bundle named by the build record', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dev-web-route-'))
+    try {
+      mkdirSync(join(root, 'web'))
+      writeFileSync(join(root, 'web', 'index.html'), '<html></html>')
+      const { deps, started } = setup({
+        locateBundle: undefined,
+        readBuildRecord: async () => ({ appPath: root, webBundle: join(root, 'web') })
+      })
+
+      await expect(
+        createDevWebRoute(deps)(execution('src/renderer/src/web/page.tsx'))
+      ).resolves.toEqual({ ok: true })
+
+      expect(started[0].bundleDir).toBe(join(root, 'web'))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('fails when the record names no web bundle', async () => {
+    const { deps, started } = setup({
+      locateBundle: undefined,
+      readBuildRecord: async () => ({ appPath: '/out/build/source/out' })
+    })
 
     const outcome = await createDevWebRoute(deps)(execution('src/renderer/src/web/page.tsx'))
 
