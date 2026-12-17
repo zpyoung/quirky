@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resolveSelection } from '../main/local-modules/selection'
+import type { LocalModuleActivationPlan } from '../shared/local-modules/activation-plan'
 import type { LocalModuleStatus } from '../shared/local-modules/control'
 import { main } from './index'
 import { callLocalModules } from './local-modules-client'
@@ -18,6 +19,32 @@ const status: LocalModuleStatus = {
   revision: 7,
   bindings: [],
   windows: []
+}
+const planId = 'a'.repeat(64)
+const plan: LocalModuleActivationPlan = {
+  version: 1,
+  id: planId,
+  installedBuild: 'b'.repeat(64),
+  graphRevision: 7,
+  sources: [],
+  groups: [
+    {
+      moduleIds: [`${sidebar}/SidebarFilter.tsx`],
+      action: 'reload-windows',
+      reason: 'Exports a store read by the preload bridge',
+      chain: [`${sidebar}/SidebarFilter.tsx`, 'src/preload/index.ts'],
+      chains: [],
+      owners: ['sidebar-filter'],
+      windows: ['index'],
+      services: [],
+      stateAtRisk: ['unsaved-draft'],
+      missingCapabilities: [],
+      alternatives: ['remount']
+    }
+  ],
+  action: 'reload-windows',
+  consent: ['reset-state', 'reload-windows'],
+  automatic: false
 }
 const socket = vi.mocked(callLocalModules)
 let fixture: string | undefined
@@ -285,5 +312,126 @@ describe('quirky dev', () => {
       expect.stringContaining('the CLI cannot approve it for you')
     )
     expect(socket).not.toHaveBeenCalled()
+  })
+
+  it('explains a cwd-relative file against the enclosing root', async () => {
+    const root = sourceRoot('explain checkout', true)
+    const cwd = join(root, sidebar)
+
+    await main(['dev', 'explain', './SidebarFilter.tsx', '--json'], cwd)
+
+    expect(socket).toHaveBeenCalledExactlyOnceWith(
+      { action: 'explain', root, path: `${sidebar}/SidebarFilter.tsx` },
+      undefined
+    )
+  })
+
+  it('explains a root-relative file when --root is given', async () => {
+    const cwd = sourceRoot('shell workspace', true)
+    const root = sourceRoot('other folder')
+
+    await main(
+      ['dev', 'explain', `${sidebar}/SidebarFilter.tsx`, '--root', '../other folder', '--json'],
+      cwd
+    )
+
+    expect(socket).toHaveBeenCalledExactlyOnceWith(
+      { action: 'explain', root, path: `${sidebar}/SidebarFilter.tsx` },
+      undefined
+    )
+  })
+
+  it('sends plan and apply requests with an optional route', async () => {
+    await main(['dev', 'plan', 'sidebar-filter', '--json'])
+    await main(['dev', 'apply', planId, '--json'])
+    await main(['dev', 'apply', planId, '--route', 'remount', '--json'])
+
+    expect(socket.mock.calls.map(([command]) => command)).toEqual([
+      { action: 'plan', id: 'sidebar-filter' },
+      { action: 'apply', planId },
+      { action: 'apply', planId, route: 'remount' }
+    ])
+  })
+
+  it.each([
+    { args: ['explain', '/Users/fixture/a.ts'], reason: /relative local module selection/u },
+    { args: ['explain', './src/../main/a.ts'], reason: /parent traversal/u },
+    { args: ['apply', 'not-a-plan'], reason: /64-character plan ID/u },
+    { args: ['apply', 'A'.repeat(64)], reason: /64-character plan ID/u },
+    { args: ['apply', 'a'.repeat(64), '--route', 'blocked'], reason: /--route must be one of/u },
+    { args: ['apply', 'a'.repeat(64), '--route', 'teleport'], reason: /--route must be one of/u }
+  ])('rejects $args before contacting a desktop instance', async ({ args, reason }) => {
+    await main(['dev', ...args, '--json'], process.cwd())
+
+    expect(output()).toMatchObject({ ok: false, error: { message: expect.stringMatching(reason) } })
+    expect(socket).not.toHaveBeenCalled()
+  })
+
+  it('prints the plan group reason, chain and alternatives', async () => {
+    socket.mockResolvedValueOnce({ status, plan })
+
+    await main(['dev', 'plan', 'sidebar-filter'])
+
+    const text = String(vi.mocked(console.log).mock.lastCall?.[0])
+    expect(text).toContain(`Plan ${planId}: reload-windows`)
+    expect(text).toContain('reason: Exports a store read by the preload bridge')
+    expect(text).toContain(`${sidebar}/SidebarFilter.tsx -> src/preload/index.ts`)
+    expect(text).toContain('alternatives: remount')
+  })
+
+  it('shows a binding staged plan and revisions in status', async () => {
+    socket.mockResolvedValueOnce({
+      status: {
+        ...status,
+        bindings: [
+          {
+            id: 'sidebar-filter',
+            root: '/Users/fixture/checkout',
+            selection: `${sidebar}/SidebarFilter.tsx`,
+            moduleIds: [`${sidebar}/SidebarFilter.tsx`],
+            state: 'active',
+            revisions: { staged: 7, active: 6, lastGood: 6 },
+            plan
+          }
+        ]
+      }
+    })
+
+    await main(['dev', 'status'])
+
+    const text = String(vi.mocked(console.log).mock.lastCall?.[0])
+    expect(text).toContain(`staged plan ${planId}: reload-windows`)
+    expect(text).toContain('Exports a store read by the preload bridge')
+    expect(text).toContain('staged r7, active r6, lastGood r6')
+  })
+
+  it('tells the user to update when the desktop rejects an unknown action', async () => {
+    socket.mockRejectedValueOnce(new Error('Invalid or unauthorized local modules CLI request.'))
+
+    await main(['dev', 'plan', 'sidebar-filter', '--json'])
+
+    expect(output()).toMatchObject({
+      ok: false,
+      error: { message: 'This Quirky build does not support `quirky dev plan`; update the app.' }
+    })
+  })
+
+  it('leaves the same host rejection untouched for older actions', async () => {
+    socket.mockRejectedValueOnce(new Error('Invalid or unauthorized local modules CLI request.'))
+
+    await main(['dev', 'status', '--json'])
+
+    expect(output()).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('Invalid or unauthorized') }
+    })
+  })
+
+  it('states that apply cannot approve consent', async () => {
+    await main(['dev', 'apply', '--help'])
+
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining('the CLI cannot approve it for you')
+    )
   })
 })
