@@ -35,7 +35,8 @@ import {
 } from './artifact-list-view'
 
 const EMPTY_ARTIFACTS: readonly LocalArtifact[] = []
-const EMPTY_SELECTION = { selectedIds: new Set<string>(), anchorId: null }
+const EMPTY_SELECTION_IDS = new Set<string>()
+const EMPTY_SELECTION = { selectedIds: EMPTY_SELECTION_IDS, anchorId: null }
 const UNAVAILABLE_ARTIFACTS = 'unavailable'
 
 type ListState = {

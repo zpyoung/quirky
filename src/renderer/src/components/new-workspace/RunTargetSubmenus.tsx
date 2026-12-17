@@ -12,7 +12,9 @@ import {
 } from './run-target-options'
 import { COMBOBOX_POPOVER_SURFACE } from './type-ahead-combobox-styles'
 
-const SUBMENU_CONTENT = cn('w-72 p-1', COMBOBOX_POPOVER_SURFACE)
+function submenuContentClassName(): string {
+  return cn('w-72 p-1', COMBOBOX_POPOVER_SURFACE)
+}
 
 /** The "Per-Workspace Environment" row and its nested recipe list. */
 export function RecipesSubmenuRow({
@@ -59,7 +61,7 @@ export function RecipesSubmenuRow({
         side="right"
         align="start"
         sideOffset={6}
-        className={SUBMENU_CONTENT}
+        className={submenuContentClassName()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         {/* Why: submenu rows track their own hover — without it they were the
@@ -141,7 +143,7 @@ export function AddHostSubmenuRow({
         side="right"
         align="end"
         sideOffset={6}
-        className={SUBMENU_CONTENT}
+        className={submenuContentClassName()}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div role="listbox" aria-label={addHostLabel} onMouseLeave={() => setHoveredKey(null)}>
