@@ -434,4 +434,65 @@ describe('quirky dev', () => {
       expect.stringContaining('the CLI cannot approve it for you')
     )
   })
+
+  describe('--local-build-manifest', () => {
+    const manifest = {
+      buildId: 'c'.repeat(64),
+      installedVersion: '1.2.3',
+      protocols: [1],
+      overlays: [],
+      targetInstance: desktop
+    }
+
+    function manifestFile(content: unknown): string {
+      const root = sourceRoot('manifest')
+      const path = join(root, 'manifest.json')
+      writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content))
+      return path
+    }
+
+    it('passes a valid manifest to the local modules client', async () => {
+      const path = manifestFile(manifest)
+
+      await main(['dev', 'status', '--local-build-manifest', path, '--json'])
+
+      expect(socket).toHaveBeenCalledExactlyOnceWith({ action: 'status' }, undefined, manifest)
+    })
+
+    it.each([
+      { name: 'unknown fields', content: { ...manifest, extra: true } },
+      { name: 'a malformed instance', content: { ...manifest, targetInstance: 'main' } },
+      { name: 'non-JSON text', content: 'not json' },
+      { name: 'an oversized file', content: ' '.repeat(70 * 1024) }
+    ])('refuses a manifest with $name before contacting a desktop', async ({ content }) => {
+      const path = manifestFile(content)
+
+      await main(['dev', 'status', '--local-build-manifest', path, '--json'])
+
+      expect(output()).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('--local-build-manifest') }
+      })
+      expect(socket).not.toHaveBeenCalled()
+    })
+
+    it('refuses a missing manifest file', async () => {
+      await main([
+        'dev',
+        'status',
+        '--local-build-manifest',
+        '/nonexistent/manifest.json',
+        '--json'
+      ])
+
+      expect(output()).toMatchObject({ ok: false })
+      expect(socket).not.toHaveBeenCalled()
+    })
+
+    it('leaves the client call unchanged without the flag', async () => {
+      await main(['dev', 'status', '--instance', desktop, '--json'])
+
+      expect(socket).toHaveBeenCalledExactlyOnceWith({ action: 'status' }, desktop)
+    })
+  })
 })
