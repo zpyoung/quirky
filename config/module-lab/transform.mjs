@@ -27,6 +27,7 @@ import {
   MODULE_PATH,
   RUNTIME,
   firstParty,
+  fullPackageProvider,
   isRendererModule,
   isUrlAsset,
   plainStyle
