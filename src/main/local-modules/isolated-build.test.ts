@@ -48,7 +48,7 @@ function setup(spawnResult: { exitCode: number | null; timedOut: boolean }, line
   const written: unknown[] = []
   const report = vi.fn()
   const deps: IsolatedBuildDeps = {
-    scriptPath: '/app/local-modules-isolated-build.mjs',
+    fileExists: () => true,
     nodePath: '/app/node',
     installedCommit: COMMIT,
     sourceRoot: (bindingId) => (bindingId === 'binding-1' ? '/checkout' : undefined),
@@ -81,7 +81,7 @@ describe('createIsolatedBuildExecutor', () => {
     expect(requests).toHaveLength(1)
     expect(requests[0].command).toBe('/app/node')
     expect(requests[0].args).toEqual([
-      '/app/local-modules-isolated-build.mjs',
+      '/checkout/config/scripts/local-modules-isolated-build.mjs',
       '--baseline',
       '/checkout',
       '--overlay',
@@ -179,6 +179,37 @@ describe('createIsolatedBuildExecutor', () => {
 
     expect(outcome).toMatchObject({ ok: false, reason: expect.stringContaining('binding-1') })
     expect(requests).toEqual([])
+  })
+
+  it('runs the script from the baseline and refuses a baseline that lacks it', async () => {
+    const { deps, requests, written } = setup({ exitCode: 0, timedOut: false })
+    deps.chooseBaseline = async () => ({ checkout: '/old' })
+    deps.fileExists = (path) => path !== '/old/config/scripts/local-modules-isolated-build.mjs'
+
+    const outcome = await createIsolatedBuildExecutor(deps)(execution().value)
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('predates isolated builds')
+    })
+    expect(requests).toEqual([])
+    expect(written).toEqual([])
+  })
+
+  it('passes each approved dependency as its own argument', async () => {
+    const { deps, requests } = setup({ exitCode: 0, timedOut: false })
+    deps.approvedDependencies = () => ['left-pad@1.3.0', '@scope/pkg']
+
+    await createIsolatedBuildExecutor(deps)(execution().value)
+
+    expect(requests[0].args).toEqual(
+      expect.arrayContaining([
+        '--approve-dependency',
+        'left-pad@1.3.0',
+        '--approve-dependency',
+        '@scope/pkg'
+      ])
+    )
   })
 
   it('passes the owner abort signal to the spawner', async () => {
