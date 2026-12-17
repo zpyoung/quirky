@@ -1,5 +1,6 @@
 import {
   LOCAL_MODULE_ABI,
+  type LocalModuleSnapshot,
   type LocalModuleBuild,
   type LocalModuleCompiledEntry,
   type LocalModuleEntry,
@@ -30,6 +31,15 @@ export type LocalModuleGraphPlan = {
   impacted: string[]
   chatOverride: boolean
   bindingIdsByModule: ReadonlyMap<string, ReadonlySet<string>>
+  /** Approved by an activation plan: modules whose component identity may reset. */
+  remount?: string[]
+  /** Approved by an activation plan: entries that boot this revision's protected overlays. */
+  boot?: LocalModuleSnapshot['boot']
+}
+
+export type GraphPlanOptions = {
+  /** Bindings whose protected overlays were approved for a guarded window boot. */
+  bootBindings?: ReadonlySet<string>
 }
 
 export class GraphPlanError extends Error {
@@ -138,7 +148,7 @@ class ProposedGraph {
   }
 }
 
-function protectedRoot({ id, kind }: LocalModuleEntry): boolean {
+export function protectedRoot({ id, kind }: LocalModuleEntry): boolean {
   const source = sourceModuleId(id)
   return (
     kind === 'root' ||
@@ -150,9 +160,13 @@ function protectedRoot({ id, kind }: LocalModuleEntry): boolean {
 
 function checkTarget(
   entry: LocalModuleCompiledEntry,
-  installed: LocalModuleEntry | undefined
+  installed: LocalModuleEntry | undefined,
+  boot: boolean
 ): void {
   const { id, kind } = entry
+  if (boot && moduleBootable(entry, installed)) {
+    return
+  }
   if (protectedRoot(entry) || (installed && protectedRoot(installed))) {
     throw new GraphPlanError(`${id} is a protected module and requires a host reload.`, id, [id])
   }
@@ -192,6 +206,18 @@ function checkTarget(
   }
 }
 
+/** Renderer roots that a fresh window boot can evaluate; main, preload and workers never can. */
+function moduleBootable(entry: LocalModuleEntry, installed: LocalModuleEntry | undefined): boolean {
+  const source = sourceModuleId(entry.id)
+  return (
+    source.startsWith(RENDERER) &&
+    !source.startsWith(`${RENDERER}web/`) &&
+    entry.kind !== 'worker' &&
+    installed?.kind !== 'worker' &&
+    !/[?&](?:worker|sharedworker)(?:[&=]|$)/.test(entry.id)
+  )
+}
+
 function collectOverlays(
   installed: InstalledIndex,
   builds: ReadonlyMap<string, LocalModuleBuild>
@@ -223,15 +249,17 @@ function collectOverlays(
 
 function resolveOverlays(
   graph: ProposedGraph,
-  overlays: ReadonlyMap<string, Overlay>
+  overlays: ReadonlyMap<string, Overlay>,
+  bootBindings: ReadonlySet<string>
 ): LocalModuleBuild['modules'] {
   const modules: LocalModuleBuild['modules'] = []
   const hasModule = (id: string): boolean => graph.entry(id) !== undefined
   for (const overlay of overlays.values()) {
     const { entry, bindingId } = overlay
-    checkTarget(entry, graph.installed.entry(entry.id))
+    const boot = bootBindings.has(bindingId)
+    checkTarget(entry, graph.installed.entry(entry.id), boot)
     const variant = graph.installed.variants.get(entry.id)?.[0]
-    if (variant) {
+    if (variant && !boot) {
       throw new GraphPlanError(
         `${entry.id} has an installed loader variant ${variant} and requires a host reload.`,
         entry.id,
@@ -434,12 +462,13 @@ export function previewImpact(graph: LocalModuleGraph, ids: string[]): string[] 
 
 export function planGraph(
   graph: LocalModuleGraph,
-  builds: ReadonlyMap<string, LocalModuleBuild>
+  builds: ReadonlyMap<string, LocalModuleBuild>,
+  { bootBindings = new Set() }: GraphPlanOptions = {}
 ): LocalModuleGraphPlan {
   const installed = indexInstalled(graph)
   const overlays = collectOverlays(installed, builds)
   const proposed = new ProposedGraph(installed, overlays)
-  const modules = resolveOverlays(proposed, overlays)
+  const modules = resolveOverlays(proposed, overlays, bootBindings)
   validateLinks(proposed, modules)
   const byBinding = new Map<string, string[]>()
   for (const [id, { bindingId }] of overlays) {
@@ -458,7 +487,7 @@ export function planGraph(
           bindingIdsByModule.set(id, new Set([bindingId]))
         }
       },
-      bindingId
+      bootBindings.has(bindingId) ? undefined : bindingId
     )
   }
   const impacted = Array.from(bindingIdsByModule.keys()).sort()

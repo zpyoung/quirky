@@ -1,3 +1,4 @@
+import type { LocalModuleActivationPlan } from '../../shared/local-modules/activation-plan'
 import type {
   LocalModuleBuild,
   LocalModuleBuildInput,
@@ -42,6 +43,8 @@ export type Binding = {
   timer?: ReturnType<typeof setTimeout>
   stopWatch?: () => void
   first?: PromiseWithResolvers<string | undefined>
+  /** A built change that needs more than a compatible refresh; the active version keeps running. */
+  staged?: { version: BindingVersion; plan: LocalModuleActivationPlan }
 }
 
 export function grantSelection(scope: LocalModuleSelection): Grant {
@@ -148,13 +151,20 @@ export function bindingStatus(
         ? 'building'
         : binding.paused
           ? 'paused'
-          : diagnostics
+          : diagnostics && !binding.staged
             ? 'error'
             : 'active',
     activeRevision,
     pendingRevision: pending ? revision + 1 : undefined,
     diagnostics,
-    timing: compileMs !== undefined || commitMs !== undefined ? { compileMs, commitMs } : undefined
+    timing: compileMs !== undefined || commitMs !== undefined ? { compileMs, commitMs } : undefined,
+    revisions: {
+      desired: pending || binding.staged ? revision + 1 : activeRevision,
+      staged: binding.staged ? binding.staged.plan.graphRevision + 1 : undefined,
+      active: activeRevision,
+      lastGood: activeRevision
+    },
+    plan: binding.staged?.plan
   }
 }
 

@@ -1,6 +1,11 @@
 import type { LocalModuleSnapshot } from '../../shared/local-modules/artifacts'
 import type { LocalModuleDiagnostic, LocalModuleStatus } from '../../shared/local-modules/control'
 import { createActivation } from './activation'
+import type {
+  ActivationConsent,
+  ActivationExecutors,
+  ActivationSafetyCheck
+} from './activation-executors'
 import { createArtifactStore } from './artifact-store'
 import { createBindingBuildQueue } from './binding-build-queue'
 import { createBindingRecovery } from './binding-recovery'
@@ -19,6 +24,11 @@ export type LocalModuleCoordinatorOptions = {
   publish: (snapshot: LocalModuleSnapshot) => void
   windows: () => LocalModuleStatus['windows']
   recover: (windowId?: number) => void
+  /** Native consent for plans beyond a compatible refresh; absent means such plans cannot apply. */
+  consent?: ActivationConsent
+  /** Unsaved-work check for the windows a plan affects, run before consent and again at commit. */
+  safety?: ActivationSafetyCheck
+  executors?: ActivationExecutors
 }
 
 export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOptions) {

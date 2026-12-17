@@ -88,13 +88,21 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
       }
     }
     const participants = windows().map(({ id }) => id)
-    const published = artifacts.publish(
+    const artifactSnapshot = artifacts.publish(
       revision,
       plan.modules,
       owners,
       plan.chatOverride,
       participants
     )
+    const published: LocalModuleSnapshot =
+      plan.remount?.length || plan.boot
+        ? Object.freeze({
+            ...artifactSnapshot,
+            ...(plan.remount?.length ? { remount: plan.remount } : {}),
+            ...(plan.boot ? { boot: plan.boot } : {})
+          })
+        : artifactSnapshot
     commitWorkers()
     current = { snapshot: published, versions, plan, owners }
     for (const id of participants) {

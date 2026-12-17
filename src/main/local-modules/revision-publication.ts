@@ -1,5 +1,8 @@
+import type { LocalModuleActivationPlan } from '../../shared/local-modules/activation-plan'
 import type { LocalModulePreview } from '../../shared/local-modules/control'
 import { readSetChanged, type ActivatedGraph } from './activation'
+import { describeAction } from './activation-executors'
+import { planActivation } from './activation-planner'
 import { bindingConflicts, sameVersion, type Binding, type BindingVersion } from './binding-state'
 import { verifyLocalModuleRoot, type LocalModuleBuildHost } from './build-host'
 import { GraphPlanError, planGraph, type LocalModuleGraphPlan } from './graph-plan'
@@ -29,6 +32,10 @@ type BuildOutcome = 'done' | 'recompile' | typeof RETRY
 
 export type RevisionPublication = {
   plan: (versions: ReadonlyMap<string, BindingVersion>) => LocalModuleGraphPlan
+  activationPlan: (
+    versions: ReadonlyMap<string, BindingVersion>,
+    graph?: ActivatedGraph
+  ) => LocalModuleActivationPlan
   planWithout: (versions: Map<string, BindingVersion>, removed: Set<string>) => RemovalPlan
   commitBuild: (
     binding: Binding,
@@ -75,6 +82,39 @@ export function createRevisionPublication({
   function plan(versions: ReadonlyMap<string, BindingVersion>) {
     const builds = new Map([...versions].map(([id, { build }]) => [id, build]))
     return planGraph(host().graph, builds)
+  }
+
+  function activationPlan(
+    versions: ReadonlyMap<string, BindingVersion>,
+    graph = activation.current()
+  ): LocalModuleActivationPlan {
+    return planActivation({
+      graph: host().graph,
+      revision: graph.snapshot.revision,
+      versions: new Map(
+        [...versions].map(([id, { build }]) => [id, { build, epoch: build.epoch }])
+      ),
+      active: new Map([...graph.versions].map(([id, { build }]) => [id, build]))
+    })
+  }
+
+  function stage(
+    binding: Binding,
+    version: BindingVersion,
+    staged: LocalModuleActivationPlan
+  ): BuildOutcome {
+    const deciding = staged.groups.find((group) => group.action === staged.action)
+    binding.staged = { version, plan: staged }
+    binding.diagnostics = [
+      {
+        message:
+          `${deciding?.reason ?? ''} Apply plan ${staged.id} to ${describeAction(staged.action)}, or keep the current version.`.trim(),
+        moduleId: deciding?.moduleIds[0],
+        importChain: deciding?.chain.length ? deciding.chain : undefined
+      }
+    ]
+    settle(binding)
+    return 'done'
   }
 
   function planWithout(versions: Map<string, BindingVersion>, removed: Set<string>) {
@@ -126,6 +166,7 @@ export function createRevisionPublication({
       `binding ${binding.id}`
     )
     if (!replacing && sameVersion(binding.active, version)) {
+      binding.staged = undefined
       binding.diagnostics = undefined
       settle(binding)
       return 'done'
@@ -138,6 +179,12 @@ export function createRevisionPublication({
     } catch (error) {
       if (base !== graph && error instanceof GraphPlanError) {
         return 'recompile'
+      }
+      if (error instanceof GraphPlanError && !replacing) {
+        const staged = activationPlan(versions, graph)
+        if (staged.action !== 'refresh' && staged.action !== 'blocked') {
+          return stage(binding, version, staged)
+        }
       }
       throw error
     }
@@ -155,7 +202,14 @@ export function createRevisionPublication({
         throw error
       }
     }
+    if (!replacing && version.build.modules.some(({ families }) => families?.length)) {
+      const staged = activationPlan(versions, graph)
+      if (staged.action === 'remount') {
+        return stage(binding, version, staged)
+      }
+    }
     const applied = await activation.apply(versions, proposed, valid, (revision) => {
+      binding.staged = undefined
       if (replacing) {
         replacements.delete(binding.id)
         bindings.set(binding.id, binding)
@@ -171,5 +225,5 @@ export function createRevisionPublication({
     return applied ? 'done' : RETRY
   }
 
-  return { plan, planWithout, commitBuild }
+  return { plan, activationPlan, planWithout, commitBuild }
 }

@@ -109,7 +109,16 @@ export const LocalModuleEntrySchema = z.strictObject({
   chunk: LocalModuleIdSchema.optional(),
   annotated: z.boolean().optional(),
   compilerOutput: z.boolean().optional(),
-  requires: exportNames.optional()
+  requires: exportNames.optional(),
+  /** Why the build classified this module, such as the root reason for a protected module. */
+  reason: z.string().max(8192).optional(),
+  /** 1-based source line of the statement that forced the classification. */
+  line: z.int().positive().optional(),
+  /** React refresh families with their full hook signature digest, for remount planning. */
+  families: z
+    .array(z.strictObject({ name: z.string().max(MAX_ID_LENGTH), signature: digest }))
+    .max(MAX_MODULES)
+    .optional()
 })
 export type LocalModuleEntry = z.infer<typeof LocalModuleEntrySchema>
 
@@ -207,7 +216,19 @@ export const LocalModuleSnapshotSchema = z
   .strictObject({
     revision: LocalModuleRevisionSchema,
     modules: z.array(LocalModuleSnapshotModuleSchema).max(MAX_MODULES),
-    chatOverride: z.boolean()
+    chatOverride: z.boolean(),
+    /** Modules whose component identity may reset in this revision, approved by an activation plan. */
+    remount: z.array(LocalModuleIdSchema).max(MAX_MODULES).optional(),
+    /** Entries whose next boot evaluates this revision's root overlays; live windows defer them. */
+    boot: z
+      .strictObject({
+        planId: digest,
+        entries: z
+          .array(z.enum(['index', 'popout', 'space']))
+          .min(1)
+          .max(3)
+      })
+      .optional()
   })
   .refine(({ modules }) => hasUniqueModuleIds(modules), {
     path: ['modules'],

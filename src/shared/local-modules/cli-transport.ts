@@ -14,6 +14,12 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { createNdjsonParser, NDJSON_MAX_LINE_BYTES } from '../main-process-ndjson-framer'
 import { unixSocketPathFits } from '../unix-socket-path-limit'
+import {
+  LocalModuleActivationActionSchema,
+  LocalModuleActivationPlanSchema,
+  LocalModuleTargetSchema,
+  LocalModuleWindowEntrySchema
+} from './activation-plan'
 import { LocalModuleRevisionSchema } from './artifacts'
 import { LocalModuleCommandSchema, type LocalModuleResult } from './control'
 
@@ -53,6 +59,26 @@ const timing = z.object({
   deliveryMs: z.number().optional(),
   commitMs: z.number().optional()
 })
+const revisionStates = z.object({
+  desired: revision,
+  staged: revision,
+  active: revision,
+  lastGood: revision
+})
+const explanation = z.object({
+  moduleId: z.string(),
+  target: LocalModuleTargetSchema,
+  installed: z.boolean(),
+  digest: z.string().optional(),
+  kind: z.string().optional(),
+  reason: z.string().optional(),
+  line: z.number().optional(),
+  loaderVariants: z.array(z.string()),
+  importers: z.number(),
+  action: LocalModuleActivationActionSchema,
+  chain: moduleIds,
+  windows: z.array(LocalModuleWindowEntrySchema)
+})
 export const LocalModuleResultSchema = z.object({
   status: z.object({
     enabled: z.boolean(),
@@ -68,7 +94,10 @@ export const LocalModuleResultSchema = z.object({
         activeRevision: revision,
         pendingRevision: revision,
         diagnostics: z.array(diagnostic).optional(),
-        timing: timing.optional()
+        timing: timing.optional(),
+        revisions: revisionStates.optional(),
+        // A newer host's plan shape must not make an older CLI reject the whole status.
+        plan: LocalModuleActivationPlanSchema.optional().catch(undefined)
       })
     ),
     windows: z.array(
@@ -92,7 +121,9 @@ export const LocalModuleResultSchema = z.object({
       diagnostics: z.array(diagnostic).optional()
     })
     .optional(),
-  blockers: moduleIds.optional()
+  blockers: moduleIds.optional(),
+  plan: LocalModuleActivationPlanSchema.optional().catch(undefined),
+  explanations: z.array(explanation).optional().catch(undefined)
 }) satisfies z.ZodType<LocalModuleResult>
 
 export const LocalModuleCliResponseSchema = z.discriminatedUnion('ok', [

@@ -1,10 +1,23 @@
 import { randomUUID } from 'node:crypto'
+import {
+  staleActivationReason,
+  type LocalModuleActivationPlan
+} from '../../shared/local-modules/activation-plan'
+import { isSafeLocalModuleId } from '../../shared/local-modules/artifacts'
 import type {
   LocalModuleCommand,
   LocalModulePreview,
   LocalModuleResult,
   LocalModuleStatus
 } from '../../shared/local-modules/control'
+import {
+  describeAction,
+  unavailableRoute,
+  type ActivationCommitOptions,
+  type ActivationExecutor,
+  type ActivationOutcome
+} from './activation-executors'
+import { explainModule } from './activation-planner'
 import type { BindingBuildQueue } from './binding-build-queue'
 import { describeError, type BindingRecovery } from './binding-recovery'
 import {
@@ -23,7 +36,7 @@ import {
   type LocalModuleBuildHost
 } from './build-host'
 import type { LocalModuleCoordinatorOptions } from './coordinator'
-import { previewImpact } from './graph-plan'
+import { planGraph, previewImpact } from './graph-plan'
 import {
   checkOverlap,
   RETRY,
@@ -32,6 +45,8 @@ import {
   type RevisionPublication
 } from './revision-publication'
 import { rescan, resolveSelection, type LocalModuleSelection } from './selection'
+
+const MAX_EXPLAINED = 512
 
 type SelectionCommand = Extract<LocalModuleCommand, { action: 'preview' | 'attach' }>
 
@@ -47,7 +62,7 @@ type CommandOptions = {
   invalidate: (binding: Binding, reason: string, stopWatch?: boolean) => void
   dropReplacement: (id: string, reason: string) => void
   pin: (binding: Binding, version: BindingVersion | undefined, revision: number) => void
-  publication: Pick<RevisionPublication, 'plan' | 'planWithout'>
+  publication: Pick<RevisionPublication, 'plan' | 'planWithout' | 'activationPlan'>
   recovery: Pick<
     BindingRecovery,
     'reset' | 'currentGeneration' | 'revokeRoot' | 'transact' | 'hasFault' | 'clearError'
@@ -325,6 +340,171 @@ export function createCoordinatorCommands({
     )
   }
 
+  async function explain(root: string, path: string): Promise<LocalModuleResult> {
+    if (!options.available()) {
+      return { status: status('The installed build has no local module graph to explain.') }
+    }
+    const graph = host().graph
+    let ids: string[]
+    try {
+      const scope = await resolveSelection({
+        cwd: root,
+        root,
+        selectors: [path],
+        installedResourceIds: host().installedResourceIds
+      })
+      ids = matchIds(scope)
+    } catch (error) {
+      // Selections cover replaceable sources only; explain still reports host-only paths.
+      const id = path.replace(/^\.\//u, '')
+      if (!isSafeLocalModuleId(id)) {
+        throw error
+      }
+      ids = [id]
+    }
+    if (ids.length === 0) {
+      return { status: status(`No source modules match ${path}.`), explanations: [] }
+    }
+    return {
+      status: status(),
+      explanations: ids.slice(0, MAX_EXPLAINED).map((id) => explainModule(graph, id))
+    }
+  }
+
+  function proposedVersions(binding: Binding, staged: BindingVersion): Map<string, BindingVersion> {
+    const versions = new Map(activation.current().versions)
+    versions.set(binding.id, staged)
+    return versions
+  }
+
+  function planFor(id: string): LocalModuleResult {
+    const binding = bindings.get(id)
+    if (!binding || binding.revoked) {
+      return { status: status(`No local module binding ${id}.`) }
+    }
+    const versions = binding.staged
+      ? proposedVersions(binding, binding.staged.version)
+      : new Map(activation.current().versions)
+    return { status: status(), bindingId: id, plan: publication.activationPlan(versions) }
+  }
+
+  async function commitPlan(
+    binding: Binding,
+    version: BindingVersion,
+    approved: LocalModuleActivationPlan,
+    commitOptions: ActivationCommitOptions,
+    current: () => boolean
+  ): Promise<ActivationOutcome> {
+    const outcome = await recovery.transact<ActivationOutcome>(current, async (valid) => {
+      if (binding.staged?.plan !== approved || bindings.get(binding.id) !== binding) {
+        return { ok: false, reason: 'The staged change was replaced before it could apply.' }
+      }
+      const versions = proposedVersions(binding, version)
+      const stale = staleActivationReason(approved, publication.activationPlan(versions))
+      if (stale) {
+        return { ok: false, reason: `Plan ${approved.id} is stale: ${stale}` }
+      }
+      const boot = commitOptions.bootEntries?.length ? commitOptions.bootEntries : undefined
+      const graphPlan = planGraph(
+        host().graph,
+        new Map([...versions].map(([id, { build }]) => [id, build])),
+        { bootBindings: boot ? new Set([binding.id]) : undefined }
+      )
+      if (commitOptions.remount?.length) {
+        graphPlan.remount = [...commitOptions.remount].sort()
+      }
+      if (boot) {
+        graphPlan.boot = { planId: approved.id, entries: boot }
+      }
+      let committed: number | undefined
+      const applied = await activation.apply(versions, graphPlan, valid, (revision) => {
+        binding.previous = binding.active
+        binding.active = version
+        binding.activeRevision = revision
+        binding.staged = undefined
+        binding.diagnostics = undefined
+        committed = revision
+      })
+      return applied ? { ok: true, revision: committed } : RETRY
+    })
+    return outcome ?? { ok: false, reason: 'Local module request was invalidated.' }
+  }
+
+  const remount: ActivationExecutor = ({ groups, commit }) =>
+    commit({
+      remount: groups
+        .filter(({ action }) => action === 'remount')
+        .flatMap(({ moduleIds }) => moduleIds)
+    })
+
+  async function apply(planId: string, current: () => boolean): Promise<LocalModuleResult> {
+    const binding = [...bindings.values()].find((candidate) => candidate.staged?.plan.id === planId)
+    const staged = binding?.staged
+    if (!binding || !staged) {
+      return {
+        status: status(
+          'No staged plan has that ID. It was applied, replaced by a newer save or discarded; run quirky dev plan <binding-id> for the current plan.'
+        )
+      }
+    }
+    const approved = staged.plan
+    const recheck = (): string | undefined => {
+      if (!current() || bindings.get(binding.id) !== binding || binding.staged !== staged) {
+        return 'The staged change was replaced.'
+      }
+      return staleActivationReason(
+        approved,
+        publication.activationPlan(proposedVersions(binding, staged.version))
+      )
+    }
+    const refuse = (message: string, blockers?: string[]): LocalModuleResult => ({
+      status: status(message),
+      bindingId: binding.id,
+      plan: approved,
+      ...(blockers?.length ? { blockers } : {})
+    })
+    let stale = recheck()
+    if (stale) {
+      return refuse(`Plan ${planId} is stale: ${stale} Review the current plan.`)
+    }
+    if (approved.action === 'blocked' || approved.action === 'refresh') {
+      return refuse(`Plan ${planId} has no route to apply; keep the current version.`)
+    }
+    const executor = approved.action === 'remount' ? remount : options.executors?.[approved.action]
+    if (!executor) {
+      const unavailable = unavailableRoute(approved.action)
+      return refuse(unavailable.ok ? '' : unavailable.reason)
+    }
+    const before = (await options.safety?.(approved)) ?? []
+    if (before.length) {
+      return refuse(`Cannot ${describeAction(approved.action)} yet.`, before)
+    }
+    if (approved.consent.length > 0 && !((await options.consent?.(approved)) ?? false)) {
+      return refuse('The activation plan was not approved.')
+    }
+    stale = recheck()
+    if (stale) {
+      return refuse(`Plan ${planId} changed during approval: ${stale} Review the current plan.`)
+    }
+    const after = (await options.safety?.(approved)) ?? []
+    if (after.length) {
+      return refuse(`Cannot ${describeAction(approved.action)} yet.`, after)
+    }
+    const version = staged.version
+    const outcome = await executor({
+      plan: approved,
+      groups: approved.groups,
+      builds: new Map(
+        [...proposedVersions(binding, version)].map(([id, { build }]) => [id, build])
+      ),
+      isCurrent: () => recheck() === undefined,
+      commit: (commitOptions = {}) => commitPlan(binding, version, approved, commitOptions, current)
+    })
+    return outcome.ok
+      ? { status: status(), bindingId: binding.id, plan: approved }
+      : refuse(outcome.reason)
+  }
+
   async function command(request: LocalModuleCommand): Promise<LocalModuleResult> {
     const current = recovery.currentGeneration()
     try {
@@ -343,6 +523,12 @@ export function createCoordinatorCommands({
         case 'reset':
           recovery.reset()
           return { status: status() }
+        case 'explain':
+          return await explain(request.root, request.path)
+        case 'plan':
+          return planFor(request.id)
+        case 'apply':
+          return await apply(request.planId, current)
         case 'preview':
         case 'attach':
           return await select(request, current)
