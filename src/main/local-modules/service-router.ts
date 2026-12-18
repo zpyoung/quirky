@@ -19,7 +19,7 @@ const WORKER_ENTRY = 'local-module-worker-entry.js'
 const STARTUP_TIMEOUT_MS = 5_000
 const REQUEST_TIMEOUT_MS = 60_000
 const DRAIN_TIMEOUT_MS = 10_000
-const MAX_WORKER_GENERATIONS = 4
+const MAX_GENERATIONS_PER_SERVICE = 2
 const MAX_PENDING_REQUESTS = 64
 
 export class LocalModuleWorkerError extends Error {
@@ -269,7 +269,12 @@ export function createServiceRouter({
   startupTimeoutMs?: number
 }) {
   const generations = new Map<string, number>()
-  const slots = new PluginWorkerSlotPool(MAX_WORKER_GENERATIONS)
+  const slots = new Map(
+    services.map((service) => [
+      service.descriptor.id,
+      new PluginWorkerSlotPool(MAX_GENERATIONS_PER_SERVICE)
+    ])
+  )
   const active = new Map<string, ServiceGeneration>()
   let staging: Stage | undefined
   let onFailure: ServiceFailureHandler | undefined
@@ -301,7 +306,11 @@ export function createServiceRouter({
         stage.controller.signal,
         AbortSignal.timeout(startupTimeoutMs)
       ])
-      const slot = await slots.acquire(slotSignal).catch(() => {
+      const pool = slots.get(id)
+      if (!pool) {
+        throw new LocalModuleWorkerError(moduleId, 'service is not registered')
+      }
+      const slot = await pool.acquire(slotSignal).catch(() => {
         requireCurrentStage()
         throw new LocalModuleWorkerError(
           moduleId,
