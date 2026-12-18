@@ -14,11 +14,13 @@ import {
   expectWindowsConverged,
   openLocalPopout,
   openLocalSpace,
+  readInstalledGraph,
   readLoadedDigests,
   readProtectedTsxIds,
   routesByModule,
   stubLocalModuleActivationApproval,
   tallyRoutes,
+  unexplainedUnevaluated,
   withCoverageChange,
   writeCoverageExercise,
   type CoverageExercise
@@ -133,6 +135,10 @@ test.describe('packaged local modules source coverage', () => {
       }
       const path = await writeCoverageExercise(exercise, info.outputDir)
       await info.attach('coverage-exercise', { path, contentType: 'application/json' })
+      expect(
+        unexplainedUnevaluated(await readInstalledGraph(electronApp), notEvaluated),
+        'a module no window evaluated must sit behind a lazy import'
+      ).toEqual([])
       expect(mismatched, 'a window evaluated an implementation other than the changed one').toEqual(
         []
       )

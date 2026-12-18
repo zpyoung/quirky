@@ -25,6 +25,10 @@ import {
   openBoard,
   openPopout,
   readShortcutsHeading,
+  SHARED_EXPORT_B,
+  SHARED_HELPER,
+  sharedHelperSource,
+  sharedImporterSource,
   STORE_ENTRY,
   STORE_HELPER,
   storeHelperSource,
@@ -32,6 +36,7 @@ import {
   stagedPlan,
   throwingStoreHelperSource,
   watchNavigations,
+  writeSharedHelper,
   writeStoreHelper,
   type RoutesCli,
   type RoutesFixture
@@ -573,6 +578,90 @@ if (reportDirectory !== undefined) {
 
         await writeSource(rig, 'A', editSource(rig, 'A', 'A2'))
         await markers(page, query, 'A2', 'B1')
+        await expectHidden(electronApp)
+      })
+    } finally {
+      await approvals.restore()
+    }
+  })
+
+  test('refuses a shared helper edit that removes an export another worktree imports, until that importer detaches', async ({
+    rig,
+    electronApp
+  }, info) => {
+    const { page, cli, driver, approvals } = await launch(electronApp, rig)
+    try {
+      const query = await openBoard(page)
+      const shared =
+        await test.step('Compose a shared helper with importers from two other worktrees', async () => {
+          await writeSharedHelper(rig, sharedHelperSource(rig, true))
+          const helper = await attachModule(cli, rig.checkouts.C, SHARED_HELPER)
+          await writeSource(rig, 'A', sharedImporterSource(rig, 'A'))
+          const a = await attachModule(cli, rig.checkouts.A, MODULES.A)
+          await writeSource(rig, 'B', sharedImporterSource(rig, 'B'))
+          const b = await attachModule(cli, rig.checkouts.B, MODULES.B)
+          await markers(page, query, 'SA1', 'SB1')
+          return { helper, a, b }
+        })
+      const publishedDigest = async (): Promise<string | undefined> =>
+        (await driver.snapshot()).modules.find(({ id }) => id === SHARED_HELPER)?.digest
+      const composed = await publishedDigest()
+      expect(composed).toBeDefined()
+
+      await test.step('Refuse the removal, naming the importer chain, and keep all three running', async () => {
+        await writeSharedHelper(rig, sharedHelperSource(rig, false))
+        await expect
+          .poll(
+            async () =>
+              JSON.stringify(
+                (await cli.status()).bindings.find(({ id }) => id === shared.helper)?.diagnostics ??
+                  []
+              ),
+            { timeout: TIMEOUT, message: 'the helper edit is rejected' }
+          )
+          .toContain(SHARED_EXPORT_B)
+        const status = await cli.status()
+        const refused = status.bindings
+          .find(({ id }) => id === shared.helper)
+          ?.diagnostics?.find(({ message }) => message.includes(SHARED_EXPORT_B))
+        expect(
+          refused?.importChain,
+          'the chain runs from the importing worktree to the helper'
+        ).toEqual([MODULES.B, SHARED_HELPER])
+        expect(refused?.moduleId).toBe(MODULES.B)
+        expect(refused?.message).toContain(MODULES.B)
+        expect(refused?.message).toContain(SHARED_HELPER)
+        expect(
+          bindingFor(status, rig.checkouts.B, MODULES.B)?.id,
+          'the importer is binding B'
+        ).toBe(shared.b)
+        for (const id of [shared.helper, shared.a, shared.b]) {
+          expect(status.bindings.find((binding) => binding.id === id)?.state).toBe('active')
+        }
+        expect(status.bindings.find(({ id }) => id === shared.a)?.diagnostics).toBeUndefined()
+        expect(status.bindings.find(({ id }) => id === shared.b)?.diagnostics).toBeUndefined()
+        expect(await publishedDigest(), 'the running helper is the one both importers use').toBe(
+          composed
+        )
+        await markers(page, query, 'SA1', 'SB1')
+        await screenshot(page, info, 'routes-08-shared-export-refused')
+      })
+
+      await test.step('Detach the importer and apply the removal', async () => {
+        await cli.ok(['detach', shared.b])
+        await markers(page, query, 'SA1')
+        // a save is what retries a refused build; detaching only frees the export
+        await writeSharedHelper(rig, `${sharedHelperSource(rig, false)}\n`)
+        await expect
+          .poll(publishedDigest, { timeout: TIMEOUT, message: 'the removal is published' })
+          .not.toBe(composed)
+        const status = await cli.status()
+        const helper = status.bindings.find(({ id }) => id === shared.helper)
+        expect(helper?.state).toBe('active')
+        expect(helper?.diagnostics).toBeUndefined()
+        expect(helper?.plan).toBeUndefined()
+        expect(status.bindings.find(({ id }) => id === shared.a)?.state).toBe('active')
+        await markers(page, query, 'SA1')
         await expectHidden(electronApp)
       })
     } finally {

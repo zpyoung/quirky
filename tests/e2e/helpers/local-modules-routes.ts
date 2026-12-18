@@ -16,6 +16,7 @@ import type {
 import {
   BOARD,
   boardFilter,
+  editSource,
   MODULES,
   openLiveQuery,
   ROOTS,
@@ -41,10 +42,15 @@ import { expect } from './quirky-app'
 export const STORE_HELPER = 'src/renderer/src/lib/http-link-in-group-availability.ts'
 export const STORE_ENTRY = 'src/renderer/src/store/index.ts'
 export const MISSING_EXPORT = 'MissingToggleRow'
+/** A pure helper imported by the sidebar filter and many other components, none of them protected. */
+export const SHARED_HELPER = 'src/renderer/src/lib/repo-search.ts'
+export const SHARED_EXPORT_A = 'sharedProbeA'
+export const SHARED_EXPORT_B = 'sharedProbeB'
 
 export type RoutesFixture = NestedProofFiles & {
   checkouts: Record<Root, string>
   storeSource: string
+  sharedSource: string
   projects: { path: string; displayName: string }[]
   notesPath: string
   styleFolder: LocalModulesFolder
@@ -102,6 +108,7 @@ export async function createRoutesFixture(reportDirectory: string): Promise<Rout
       source[root] = await readFile(join(checkout, MODULES[root]), 'utf8')
     }
     const storeSource = await readFile(join(checkouts.C, STORE_HELPER), 'utf8')
+    const sharedSource = await readFile(join(checkouts.C, SHARED_HELPER), 'utf8')
     const projects = ['Alpha Module Lab', 'Beta Module Lab'].map((displayName, index) => ({
       path: join(directory, `project-${index}`),
       displayName
@@ -135,6 +142,7 @@ export async function createRoutesFixture(reportDirectory: string): Promise<Rout
       source,
       checkouts,
       storeSource,
+      sharedSource,
       projects,
       notesPath,
       styleFolder,
@@ -168,6 +176,38 @@ export function missingExportParentSource(fixture: RoutesFixture): string {
     `import { FilterToggleRow, ${MISSING_EXPORT} } from './FilterToggleRow'`
   )
   return `${imported}\nexport const missingExportProbe = ${MISSING_EXPORT}\n`
+}
+
+/** The shared helper with both probe exports, or with `sharedProbeB` removed. */
+export function sharedHelperSource(fixture: RoutesFixture, withB: boolean): string {
+  const exports = [`export const ${SHARED_EXPORT_A} = 'SA1'`]
+  if (withB) {
+    exports.push(`export const ${SHARED_EXPORT_B} = 'SB1'`)
+  }
+  return `${fixture.sharedSource}\n${exports.join('\n')}\n`
+}
+
+/** Importer edit that renders `sharedProbeA` or `sharedProbeB` next to its normal label. */
+export function sharedImporterSource(fixture: RoutesFixture, root: 'A' | 'B'): string {
+  const placeholder = 'SHARED_PROBE'
+  const rendered = editSource(fixture, root, placeholder)
+  const name = root === 'A' ? SHARED_EXPORT_A : SHARED_EXPORT_B
+  const used = replaceLocalModuleSource(rendered, `{' ${placeholder}'}`, `{' ' + ${name}}`)
+  return root === 'A'
+    ? replaceLocalModuleSource(
+        used,
+        "import { searchRepos } from '@/lib/repo-search'",
+        `import { searchRepos, ${name} } from '@/lib/repo-search'`
+      )
+    : replaceLocalModuleSource(
+        used,
+        "import { cn } from '@/lib/utils'",
+        `import { cn } from '@/lib/utils'\nimport { ${name} } from '@/lib/repo-search'`
+      )
+}
+
+export function writeSharedHelper(fixture: RoutesFixture, text: string): Promise<void> {
+  return writeFile(join(fixture.checkouts.C, SHARED_HELPER), text)
 }
 
 export function storeHelperSource(fixture: RoutesFixture, marker: string): string {

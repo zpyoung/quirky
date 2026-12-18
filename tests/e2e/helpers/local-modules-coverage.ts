@@ -4,6 +4,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
+  LocalModuleGraphSchema,
+  type LocalModuleGraph
+} from '../../../src/shared/local-modules/artifacts'
+import {
   mostDisruptive,
   type LocalModuleActivationAction,
   type LocalModuleActivationPlan
@@ -15,6 +19,12 @@ const EXCEPTIONS_FILE = 'config/local-modules-coverage-exceptions.json'
 const FORCED_IMPORT_TIMEOUT_MS = 10_000
 
 export type CoverageEntry = 'index' | 'popout' | 'space'
+
+const WINDOW_ENTRY_MODULES: Record<CoverageEntry, string> = {
+  index: 'src/renderer/src/main.tsx',
+  popout: 'src/renderer/src/popout.tsx',
+  space: 'src/renderer/src/space.tsx'
+}
 
 const exceptionsFile = z.object({
   exceptions: z.array(z.object({ id: z.string().optional(), route: z.string() }))
@@ -245,4 +255,61 @@ export async function expectWindowsConverged(
       { timeout }
     )
     .toEqual(entries.map(() => true))
+}
+
+/** The module graph the packaged app ships, which is what its windows were built from. */
+export async function readInstalledGraph(app: ElectronApplication): Promise<LocalModuleGraph> {
+  const resources = await app.evaluate(() => process.resourcesPath)
+  const path = join(resources, 'app.asar.unpacked', 'out', 'local-modules', 'graph.json')
+  return LocalModuleGraphSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+}
+
+function importChains(graph: LocalModuleGraph, includeLazy: boolean): Map<string, string[]> {
+  const chains = new Map<string, string[]>()
+  const queue: string[] = []
+  for (const root of Object.values(WINDOW_ENTRY_MODULES)) {
+    if (!Object.hasOwn(graph.modules, root)) {
+      throw new Error(`The installed graph has no window entry module ${root}`)
+    }
+    chains.set(root, [root])
+    queue.push(root)
+  }
+  for (const id of queue) {
+    const chain = chains.get(id)
+    for (const edge of graph.modules[id]?.imports ?? []) {
+      if (
+        !chain ||
+        (edge.lazy && !includeLazy) ||
+        chains.has(edge.key) ||
+        !Object.hasOwn(graph.modules, edge.key)
+      ) {
+        continue
+      }
+      chains.set(edge.key, [...chain, edge.key])
+      queue.push(edge.key)
+    }
+  }
+  return chains
+}
+
+/**
+ * A module no window evaluated is only acceptable behind a lazy import. Returns one line per module
+ * that a window entry imports statically, or that no entry reaches at all, with its import chain
+ * and the window error.
+ */
+export function unexplainedUnevaluated(
+  graph: LocalModuleGraph,
+  notEvaluated: CoverageExercise['notEvaluated']
+): string[] {
+  const staticChains = importChains(graph, false)
+  const reachable = importChains(graph, true)
+  return notEvaluated.flatMap(({ id, reason }) => {
+    const chain = staticChains.get(id)
+    if (chain) {
+      return [`${id} is imported statically through ${chain.join(' -> ')} (${reason})`]
+    }
+    return reachable.has(id)
+      ? []
+      : [`${id} is not reachable from any window entry, even through a lazy import (${reason})`]
+  })
 }
