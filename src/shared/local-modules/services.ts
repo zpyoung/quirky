@@ -9,6 +9,12 @@ export const LOCAL_MODULE_AGENT_TRUST_PLAN_WORKER_ID =
   'src/main/local-modules/services/agent-trust-plan.worker.ts'
 export const LOCAL_MODULE_TERMINAL_STARTUP_POLICY_WORKER_ID =
   'src/main/local-modules/services/terminal-startup-policy.worker.ts'
+export const LOCAL_MODULE_WORKTREE_FOLDER_RENAME_PLAN_WORKER_ID =
+  'src/main/local-modules/services/worktree-folder-rename-plan.worker.ts'
+export const LOCAL_MODULE_AGENT_CLI_UPDATE_PLAN_WORKER_ID =
+  'src/main/local-modules/services/agent-cli-update-plan.worker.ts'
+export const LOCAL_MODULE_IMPORT_SETTINGS_FILL_WORKER_ID =
+  'src/main/local-modules/services/import-settings-fill.worker.ts'
 
 export type LocalModuleServiceDescriptor = {
   /** Stable, versioned service name; a breaking payload change needs a new id. */
@@ -49,6 +55,24 @@ export const LOCAL_MODULE_SERVICES = [
   {
     id: 'terminal.startup-policy.v1',
     moduleId: LOCAL_MODULE_TERMINAL_STARTUP_POLICY_WORKER_ID,
+    version: 1,
+    capabilities: ['pure']
+  },
+  {
+    id: 'worktrees.folder-rename-plan.v1',
+    moduleId: LOCAL_MODULE_WORKTREE_FOLDER_RENAME_PLAN_WORKER_ID,
+    version: 1,
+    capabilities: ['pure']
+  },
+  {
+    id: 'agent.cli-update-plan.v1',
+    moduleId: LOCAL_MODULE_AGENT_CLI_UPDATE_PLAN_WORKER_ID,
+    version: 1,
+    capabilities: ['pure']
+  },
+  {
+    id: 'persistence.import-settings-fill.v1',
+    moduleId: LOCAL_MODULE_IMPORT_SETTINGS_FILL_WORKER_ID,
     version: 1,
     capabilities: ['pure']
   }

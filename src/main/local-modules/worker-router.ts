@@ -3,9 +3,12 @@ import type { LocalModuleBuild } from '../../shared/local-modules/artifacts'
 import { localModuleServiceDescriptor } from '../../shared/local-modules/services'
 import { run as installedFontList } from './font-list.worker'
 import { agentTrustPlanService } from './services/agent-trust-plan-service'
+import { agentCliUpdatePlanService } from './services/agent-cli-update-plan-service'
 import { folderWorkspaceOrderService } from './services/folder-workspace-order-service'
 import { gitStatusParseService } from './services/git-status-parse-service'
+import { importSettingsFillService } from './services/import-settings-fill-service'
 import { terminalStartupPolicyService } from './services/terminal-startup-policy-service'
+import { worktreeFolderRenamePlanService } from './services/worktree-folder-rename-plan-service'
 import {
   createServiceRouter,
   LocalModuleWorkerError,
@@ -44,7 +47,10 @@ export function createWorkerRouter({
       gitStatusParseService,
       folderWorkspaceOrderService,
       agentTrustPlanService,
-      terminalStartupPolicyService
+      terminalStartupPolicyService,
+      worktreeFolderRenamePlanService,
+      agentCliUpdatePlanService,
+      importSettingsFillService
     ],
     entryPath,
     drainTimeoutMs
