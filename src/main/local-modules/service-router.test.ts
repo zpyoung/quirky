@@ -204,3 +204,27 @@ it('reports a service active only while a worker generation serves it', async ()
   subject.reset()
   expect(subject.hasActive(alpha)).toBe(false)
 })
+
+it('keeps every registered service active at once and replaces one while the rest stay up', async () => {
+  const definitions = Array.from({ length: 8 }, (_, index) => service(`svc${index}`))
+  const subject = createServiceRouter({ services: definitions, entryPath })
+  resets.push(subject.reset)
+
+  ;(await subject.stage(definitions.map((definition) => tagged(definition, 'v1')))).commit()
+  for (const definition of definitions) {
+    expect(subject.hasActive(definition)).toBe(true)
+  }
+
+  const [replaced, ...others] = definitions
+  ;(
+    await subject.stage([
+      tagged(replaced, 'v2'),
+      ...others.map((definition) => tagged(definition, 'v1'))
+    ])
+  ).commit()
+  await expect(subject.route(replaced, [])).resolves.toEqual(['v2'])
+  await expect(subject.route(others[0], [])).resolves.toEqual(['v1'])
+
+  ;(await subject.stage([tagged(replaced, 'v3'), ...others.map((d) => tagged(d, 'v1'))])).commit()
+  await expect(subject.route(replaced, [])).resolves.toEqual(['v3'])
+})

@@ -31,6 +31,8 @@ const MAX_SOURCE_BYTES = 16 * MIB
 const MAX_BUILD_INPUT_BYTES = 64 * MIB
 const MAX_BUILD_ARTIFACT_BYTES = 128 * MIB
 const MAX_METADATA_BYTES = 64 * MIB
+const LOADER_QUERY =
+  /^[a-z0-9_-]+(?:=[a-z0-9_-][a-z0-9_.-]*)?(?:&[a-z0-9_-]+(?:=[a-z0-9_-][a-z0-9_.-]*)?)*$/i
 const NOT_RUNTIME_SOURCE = /(?:\.d\.[cm]?ts|\.(?:test|spec)\.[cm]?[jt]sx?)$/u
 
 type Root = Pick<LocalModuleSelection, 'root' | 'rootIdentity'>
@@ -182,8 +184,14 @@ function verifyBuild(
     throw new Error('Local module compiler returned the wrong build version.')
   }
   let total = 0
+  const approved = new Map(sources)
   for (const module of build.modules) {
-    const expected = sources.get(module.id)
+    const split = module.id.indexOf('?')
+    const physical = split === -1 ? module.id : module.id.slice(0, split)
+    const expected =
+      split === -1 || LOADER_QUERY.test(module.id.slice(split + 1))
+        ? approved.get(physical)
+        : undefined
     if (expected === undefined) {
       throw new Error(`Local module compiler emitted an unauthorized ID: ${module.id}`)
     }
@@ -205,7 +213,7 @@ function verifyBuild(
     if (module.style && digest(module.style.body) !== module.style.hash) {
       throw new Error(`Local module style hash mismatch: ${module.id}`)
     }
-    sources.delete(module.id)
+    sources.delete(physical)
   }
   for (const [id, sourceDigest] of sources) {
     const baseline = installed.sourceDigests.get(id)
