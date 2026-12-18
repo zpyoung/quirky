@@ -43,25 +43,6 @@ export function markCursorWorkspaceTrusted(workspacePath: string, home: string):
   writeCursorWorkspaceTrust(absPath, home, cursorWorkspaceSlug(absPath))
 }
 
-const PLANNED_CURSOR_SLUG = /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/
-
-/**
- * Same writes as `markCursorWorkspaceTrusted`, with the trust directory name planned by the
- * agent-trust service. A slug that is not a plain dash-joined name is never used as a path.
- */
-export async function markCursorWorkspaceTrustedRouted(
-  workspacePath: string,
-  home: string
-): Promise<void> {
-  const absPath = canonicalize(workspacePath)
-  const plan = await planAgentTrustRouted({ kind: 'cursor-slug', workspacePath: absPath })
-  const slug =
-    plan.kind === 'cursor-slug' && PLANNED_CURSOR_SLUG.test(plan.slug)
-      ? plan.slug
-      : cursorWorkspaceSlug(absPath)
-  writeCursorWorkspaceTrust(absPath, home, slug)
-}
-
 function writeCursorWorkspaceTrust(absPath: string, home: string, slug: string): void {
   if (!slug) {
     return

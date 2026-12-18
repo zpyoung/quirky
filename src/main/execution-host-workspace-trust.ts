@@ -9,7 +9,6 @@ import {
   markCopilotFolderTrusted,
   markCopilotFolderTrustedRouted,
   markCursorWorkspaceTrusted,
-  markCursorWorkspaceTrustedRouted,
   markKimiWorkspaceTrusted
 } from './agent-trust-presets'
 import { awaitAgentTrustWriteWithinDeadline } from './agent-trust-write-deadline'
@@ -121,9 +120,8 @@ async function writePreset(
     case 'codex':
       return markCodexProjectTrusted(storedPath, host.codexConfigFiles())
     case 'cursor':
-      return isAgentTrustPlanRouted()
-        ? markCursorWorkspaceTrustedRouted(storedPath, host.agentHome)
-        : markCursorWorkspaceTrusted(storedPath, host.agentHome)
+      // the trust directory is a write path, so its name always comes from the installed rules
+      return markCursorWorkspaceTrusted(storedPath, host.agentHome)
     case 'copilot':
       return isAgentTrustPlanRouted()
         ? markCopilotFolderTrustedRouted(storedPath, host.agentHome)

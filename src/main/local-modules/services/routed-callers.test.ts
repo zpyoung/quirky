@@ -41,8 +41,7 @@ import {
 import {
   markCopilotFolderTrusted,
   markCopilotFolderTrustedRouted,
-  markCursorWorkspaceTrusted,
-  markCursorWorkspaceTrustedRouted
+  markCursorWorkspaceTrusted
 } from '../../agent-trust-presets'
 import { createLocalPtyLaunchPlan } from '../../providers/local-pty-launch-plan'
 import {
@@ -150,29 +149,6 @@ describe('agent trust presets', () => {
     markCursorWorkspaceTrusted(workspace, home)
     expect(JSON.parse(cursorMarker()).workspacePath).toBe(workspace)
     expect(route).not.toHaveBeenCalled()
-  })
-
-  it('cursor uses the slug the service plans', async () => {
-    route.mockReturnValue({ kind: 'cursor-slug', slug: 'planned-slug' })
-    await markCursorWorkspaceTrustedRouted(workspace, home)
-    expect(JSON.parse(cursorMarker('planned-slug')).workspacePath).toBe(workspace)
-    expect(route).toHaveBeenCalledWith(TRUST_ID, { kind: 'cursor-slug', workspacePath: workspace })
-  })
-
-  it.each([['../../escape'], ['a/b'], ['']])(
-    'cursor ignores a planned slug that is not a plain name: %j',
-    async (slug) => {
-      route.mockReturnValue({ kind: 'cursor-slug', slug })
-      await markCursorWorkspaceTrustedRouted(workspace, home)
-      expect(cursorMarker()).toContain(workspace)
-    }
-  )
-
-  it('cursor falls back to the installed slug when the service fails', async () => {
-    route.mockRejectedValue(new Error('worker crashed'))
-    await markCursorWorkspaceTrustedRouted(workspace, home)
-    expect(route).toHaveBeenCalledOnce()
-    expect(cursorMarker()).toContain(workspace)
   })
 
   const seedCopilot = (): void => {
