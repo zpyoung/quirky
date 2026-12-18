@@ -471,7 +471,7 @@ function scopeSelectors(text, localName, inheritedGlobal) {
  * Compiles a CSS Module the way the installed build scopes it: local classes become
  * `_name_hash_line` with the hash taken from the marked source. Features whose scoping this
  * compiler does not reproduce (composes, keyframes, ids, escapes) return `unsupported` so the
- * caller can route the edit through a window boot instead of guessing.
+ * caller can route the edit through an isolated build instead of guessing.
  *
  * @returns {Promise<{body: string, imports: object[], classes: [string, string][]} | {unsupported: string}>}
  */

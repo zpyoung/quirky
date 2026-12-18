@@ -247,10 +247,10 @@ function loaderFor(id) {
     if (query === 'inline' && isUrlAsset(path)) {
       return 'inline'
     }
-    return query === 'url' && isUrlAsset(path) ? 'asset' : 'window-boot'
+    return query === 'url' && isUrlAsset(path) ? 'asset' : 'isolated-build'
   }
   if (path.endsWith('.wasm')) {
-    return 'window-boot'
+    return 'isolated-build'
   }
   if (RENDERER_DATA.test(path)) {
     if (path.endsWith('.json')) {
@@ -366,7 +366,7 @@ function assetBase64(source, binary) {
   return binary ? source : Buffer.from(source).toString('base64')
 }
 
-function windowBootEntry({ id, digestOfSource }, installed, why) {
+function isolatedBuildEntry({ id, digestOfSource }, installed, why) {
   return {
     id,
     digest: digestOfSource,
@@ -375,7 +375,7 @@ function windowBootEntry({ id, digestOfSource }, installed, why) {
     exports: installed?.exports ?? [],
     body: '',
     hash: digest(''),
-    reason: `requires a window boot: ${why}`
+    reason: `requires an isolated build: ${why}`
   }
 }
 
@@ -384,9 +384,9 @@ async function buildEntry(
   designCss,
   transformOptions
 ) {
-  if (target === 'window-boot') {
+  if (target === 'isolated-build') {
     const query = id.includes('?') ? `${id.slice(id.indexOf('?'))} variant` : 'this loader'
-    return windowBootEntry({ id, digestOfSource }, installed, `${query} is not evaluated live`)
+    return isolatedBuildEntry({ id, digestOfSource }, installed, `${query} is not evaluated live`)
   }
   if (target === 'json') {
     const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source
@@ -427,7 +427,7 @@ async function buildEntry(
   if (target === 'style-module') {
     const compiled = await compileStyleModule(id, source, designCss)
     if (compiled.unsupported) {
-      return windowBootEntry(
+      return isolatedBuildEntry(
         { id, digestOfSource },
         installed,
         `CSS Modules ${compiled.unsupported} is not scoped live`

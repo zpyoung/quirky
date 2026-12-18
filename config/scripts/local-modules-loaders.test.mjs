@@ -163,7 +163,7 @@ describe('local module loaders', () => {
       kind: 'root',
       body: '',
       exports: ['default', 'spin'],
-      reason: expect.stringMatching(/^requires a window boot/)
+      reason: expect.stringMatching(/^requires an isolated build/)
     })
   })
 
@@ -188,7 +188,7 @@ describe('local module loaders', () => {
         kind: 'root',
         body: '',
         imports: [],
-        reason: expect.stringMatching(/^requires a window boot/)
+        reason: expect.stringMatching(/^requires an isolated build/)
       })
     }
   })

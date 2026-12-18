@@ -169,7 +169,7 @@ describe('local module compiler', () => {
     ).toMatchObject({
       kind: 'root',
       body: '',
-      reason: expect.stringMatching(/requires a window boot/)
+      reason: expect.stringMatching(/requires an isolated build/)
     })
     expect(
       compiledModules(await compile({ 'src/preload/index.ts': installed }, 4)).get(
