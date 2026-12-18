@@ -5,12 +5,12 @@ import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { runProcess, spawnProcess } from '@quirky/process-host'
+import { spawnProcess } from '@quirky/process-host'
 import { forceTerminateProcessTree } from '@quirky/process-host/process-tree-termination'
 import type { ActivationExecutor } from './activation-executors'
+import { readGitBaselineState } from './baseline-integrity'
 import {
   createIsolatedBuildExecutor,
-  type IsolatedBuildBaselineState,
   type IsolatedBuildDeps,
   type IsolatedBuildOverlay,
   type IsolatedBuildProcessResult,
@@ -19,8 +19,6 @@ import {
 
 const PLAN_DIRECTORY_ID_LENGTH = 12
 const KILL_SETTLE_FALLBACK_MS = 5_000
-const GIT_READ_TIMEOUT_MS = 30_000
-const GIT_READ_MAX_BYTES = 16 * 1024 * 1024
 const FULL_SHA = /^[0-9a-f]{40}$/u
 
 export type DesktopIsolatedBuildOptions = {
@@ -209,50 +207,6 @@ export function spawnIsolatedBuildProcess(
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-async function runGit(checkout: string, args: readonly string[]): Promise<string | undefined> {
-  // fsmonitor and optional locks are disabled so reading status never executes repo-configured hooks
-  const result = await runProcess({
-    program: 'git',
-    args: ['-c', 'core.fsmonitor=false', '--no-optional-locks', ...args],
-    cwd: checkout,
-    timeoutMs: GIT_READ_TIMEOUT_MS,
-    maxOutputBytes: GIT_READ_MAX_BYTES
-  })
-  return result.code === 0 && !result.timedOut && !result.outputTruncated
-    ? result.stdout
-    : undefined
-}
-
-/**
- * HEAD and every modified, staged or untracked path of a Git baseline, read by running git only.
- * Undefined when the folder is not a readable Git checkout. A rename or copy reports both paths.
- */
-export async function readGitBaselineState(
-  checkout: string
-): Promise<IsolatedBuildBaselineState | undefined> {
-  const head = (await runGit(checkout, ['rev-parse', 'HEAD']))?.trim()
-  const status = await runGit(checkout, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])
-  if (head === undefined || status === undefined) {
-    return undefined
-  }
-  const fields = status.split('\0')
-  const dirtyPaths: string[] = []
-  for (let index = 0; index < fields.length; index += 1) {
-    const field = fields[index]
-    if (field.length < 4) {
-      continue
-    }
-    dirtyPaths.push(field.slice(3))
-    if (field[0] === 'R' || field[0] === 'C' || field[1] === 'R' || field[1] === 'C') {
-      index += 1
-      if (fields[index]) {
-        dirtyPaths.push(fields[index])
-      }
-    }
-  }
-  return { head, dirtyPaths }
 }
 
 /** True only when every file the manifest lists is present in the checkout with the listed sha256. */
