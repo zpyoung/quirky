@@ -49,17 +49,23 @@ type ActivationOptions = {
   reboot?: (entries: readonly LocalModuleWindowEntry[]) => void
 }
 
-function bootedRoots(plan: ActivatedGraph['plan']): Map<string, string> {
-  return new Map(
-    plan.modules.filter(({ kind }) => kind === 'root').map(({ id, digest }) => [id, digest])
+type BootedEntry = { modules: ReadonlyMap<string, { kind: string; digest: string }> }
+
+/**
+ * A booted document keeps what it evaluated at boot: a protected root that changed or disappeared,
+ * or any booted overlay that was revoked, leaves it running code the current graph no longer has.
+ */
+function bootOutdated(booted: BootedEntry, plan: ActivatedGraph['plan']): boolean {
+  const now = new Map(plan.modules.map((module) => [module.id, module.digest]))
+  return [...booted.modules].some(
+    ([id, { kind, digest }]) => !now.has(id) || (kind === 'root' && now.get(id) !== digest)
   )
 }
 
 export function createActivation({ artifacts, windows, publish, reboot }: ActivationOptions) {
   let current = INSTALLED
-  let booted:
-    | { boot: NonNullable<LocalModuleSnapshot['boot']>; roots: Map<string, string> }
-    | undefined
+  const booted = new Map<LocalModuleWindowEntry, BootedEntry>()
+  let lastBootPlanId: string | undefined
   const leases = new Map<number, WindowLease>()
 
   function offer(windowId: number, graph: ActivatedGraph): WindowLease {
@@ -110,15 +116,25 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
       plan.chatOverride,
       participants
     )
-    const roots = bootedRoots(plan)
-    const stale = booted && [...booted.roots].some(([id, digest]) => roots.get(id) !== digest)
-    const replacedEntries =
-      booted && stale
-        ? booted.boot.entries.filter((entry) => !plan.boot?.entries.includes(entry))
-        : []
-    booted = plan.boot ? { boot: plan.boot, roots } : stale || roots.size === 0 ? undefined : booted
-    // new windows of a booted entry must start the selected generation after unrelated publications
-    const boot = plan.boot ?? booted?.boot
+    const replacedEntries: LocalModuleWindowEntry[] = []
+    for (const [entry, state] of booted) {
+      if (!plan.boot?.entries.includes(entry) && bootOutdated(state, plan)) {
+        booted.delete(entry)
+        replacedEntries.push(entry)
+      }
+    }
+    if (plan.boot) {
+      const modules = new Map(plan.modules.map(({ id, kind, digest }) => [id, { kind, digest }]))
+      for (const entry of plan.boot.entries) {
+        booted.set(entry, { modules })
+      }
+      lastBootPlanId = plan.boot.planId
+    }
+    // new windows of every booted entry must keep starting its generation after unrelated publications
+    const boot =
+      booted.size > 0 && lastBootPlanId !== undefined
+        ? { planId: plan.boot?.planId ?? lastBootPlanId, entries: [...booted.keys()] }
+        : undefined
     const published: LocalModuleSnapshot =
       plan.remount?.length || boot
         ? Object.freeze({
@@ -236,7 +252,7 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
       artifacts.dispose()
       resetWorkers()
       current = INSTALLED
-      booted = undefined
+      booted.clear()
     }
   }
 }
