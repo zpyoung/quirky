@@ -5,17 +5,17 @@ import { useAppStore } from '@/store'
 import { countDeletableCleanupCandidates } from '../workspace-cleanup/workspace-cleanup-deletable-count'
 
 const BACKGROUND_SCAN_DELAY_MS = 30_000
-let backgroundScanScheduled = false
+const backgroundScanState = new Map<'scheduled', boolean>()
 
 /** One idle scan per session, so the footer has something to count before the dialog is ever opened. */
 function useCleanupScanForFooter(): void {
   const hydrate = useAppStore((state) => state.hydrateWorkspaceCleanupFromCache)
   const scan = useAppStore((state) => state.scanWorkspaceCleanup)
   useEffect(() => {
-    if (backgroundScanScheduled) {
+    if (backgroundScanState.get('scheduled')) {
       return
     }
-    backgroundScanScheduled = true
+    backgroundScanState.set('scheduled', true)
     let timer: number | undefined
     void hydrate()
       .catch(() => false)
@@ -32,7 +32,7 @@ function useCleanupScanForFooter(): void {
       })
     return () => {
       window.clearTimeout(timer)
-      backgroundScanScheduled = false
+      backgroundScanState.set('scheduled', false)
     }
   }, [hydrate, scan])
 }

@@ -1,0 +1,889 @@
+{
+  "exceptions": [
+    {
+      "id": "src/renderer/src/app-shell/AppBackgroundServices.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/app-shell/AppRootSurfaces.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/app-shell/AppWorkspaceShell.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/app-shell/HistorySwipeIndicator.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/app-shell/app-rail/DockToolContent.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/NewWorkspaceComposerCard.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/NewWorkspaceComposerModal.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/TerminalLegacyEditorSurface.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/artifacts/ArtifactListTable.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/artifacts/ArtifactsPage.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/automations/AutomationListLocalRow.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/automations/AutomationsListPanel.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/automations/automation-page-parts.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/avatar/blocks/AvatarBlockView.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/avatar/blocks/ClaimChip.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/browser-pane/assemble-chrome/browser-load-progress.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/browser-pane/history/BrowserHistoryDialog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat-plugin/ChatReleaseControllerBridge.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat-plugin/chat-release-loader.ts",
+      "route": "reload-windows",
+      "justification": "Dynamic import with a non-literal specifier, which the module linker cannot resolve live."
+    },
+    {
+      "id": "src/renderer/src/components/chat/composer/ModeChip.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/composer/editor/ComposerEditor.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/header/ChatHeader.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/markdown/ChatMarkdown.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/markdown/blocks/CodeBlock.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/markdown/blocks/MermaidBlock.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/markdown/components.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/panels/AgentDock.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/panels/view-render/view-runtime.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/session/BackgroundTasksPanel.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/turn/ChatBrowserPageButton.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/visuals/DirectiveVisualFrame.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/chat/workflows/workflow-env.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/cmd-j/palette-live-status.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/contextual-tours/ContextualTourOverlaySurface.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/crash-report/CrashReportDialog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/dashboard/AgentDashboardDrawer.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/dictation/dictation-capture-worklet.ts",
+      "route": "reload-windows",
+      "justification": "Audio worklet entry: it loads through a ?worker&url module URL that the host build resolves, so an edit needs a rebuilt host."
+    },
+    {
+      "id": "src/renderer/src/components/dictation/dictation-capture-worklet.ts?worker&url",
+      "route": "reload-windows",
+      "justification": "Audio worklet entry: it loads through a ?worker&url module URL that the host build resolves, so an edit needs a rebuilt host."
+    },
+    {
+      "id": "src/renderer/src/components/editor/ChangesModeView.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/ConflictComponents.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/DiffSectionBody.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/ExternalFileChangeCompareDialog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/IpynbCellOutputs.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/IpynbMarkdownImage.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/LargeDiffFallback.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/MarkdownPreviewImage.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/MonacoCodeExcerpt.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/PdfViewer.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/RichMarkdownErrorBoundary.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/csv/csv-preview-worker-client.ts",
+      "route": "reload-windows",
+      "justification": "Constructs a native Worker with new URL(), which the module linker cannot rebind live."
+    },
+    {
+      "id": "src/renderer/src/components/editor/csv/csv-preview.worker.ts",
+      "route": "isolated-build",
+      "justification": "Worker entry: it loads in its own worker context, which the host build owns and a renderer module swap cannot replace."
+    },
+    {
+      "id": "src/renderer/src/components/editor/csv/csv-preview.worker.ts?worker&url",
+      "route": "isolated-build",
+      "justification": "Worker entry: it loads in its own worker context, which the host build owns and a renderer module swap cannot replace."
+    },
+    {
+      "id": "src/renderer/src/components/editor/diff-navigation-context.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/markdown-preview-document-engine.ts",
+      "route": "reload-windows",
+      "justification": "Bundled into the markdown preview worker chunk, which the build classifies as root with the worker entry."
+    },
+    {
+      "id": "src/renderer/src/components/editor/markdown-preview-document.worker.ts",
+      "route": "isolated-build",
+      "justification": "Worker entry: it loads in its own worker context, which the host build owns and a renderer module swap cannot replace."
+    },
+    {
+      "id": "src/renderer/src/components/editor/markdown-preview-document.worker.ts?worker&url",
+      "route": "isolated-build",
+      "justification": "Worker entry: it loads in its own worker context, which the host build owns and a renderer module swap cannot replace."
+    },
+    {
+      "id": "src/renderer/src/components/editor/markdown-preview-table-chunks.ts",
+      "route": "reload-windows",
+      "justification": "Bundled into the markdown preview worker chunk, which the build classifies as root with the worker entry."
+    },
+    {
+      "id": "src/renderer/src/components/editor/markdown-preview-tree-content.ts",
+      "route": "reload-windows",
+      "justification": "Bundled into the markdown preview worker chunk, which the build classifies as root with the worker entry."
+    },
+    {
+      "id": "src/renderer/src/components/editor/rich-markdown-heading-slash-commands.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/rich-markdown-slash-command-catalog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/editor/use-markdown-preview-document.ts",
+      "route": "reload-windows",
+      "justification": "Constructs a native Worker with new URL(), which the module linker cannot rebind live."
+    },
+    {
+      "id": "src/renderer/src/components/feature-tips/feature-tip-session-panel-demo.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/feature-wall/AgentCapabilitiesSetupAction.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/feature-wall/FeatureWallSetupWorkflowActions.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/feature-wall/WorkbenchAnimatedVisual.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/feature-wall/WorkspacesAnimatedVisual.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/feature-wall/editor-animated-toolbar-icons.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/github-item-dialog/edit-item-fields/gh-edit-section-assignees.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/github-item-dialog/edit-item-fields/gh-edit-section-labels.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/github-project/GhAuthErrorHelp.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/github/CommentCodeContext.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/import-from-orca/ImportFromOrcaReport.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/issues/IssueList.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/issues/issue-display.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/issues/workflows/AutomationRunPanes.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/issues/workflows/AutomationView.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/issues/workflows/WorkflowReviewView.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/issues/workflows/workflow-editor-file-diff.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/issues/workflows/workflow-editor-step-fields.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/jira-issue-markdown.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/link-routing-preference-dialog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/native-chat/NativeChatPaneFileDropSurface.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/new-workspace/RunTargetSubmenus.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/onboarding/ThemeStep.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/repo/repo-icon.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/right-sidebar/AiVaultPanelSearch.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/right-sidebar/ai-vault-subagent-expansion.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/right-sidebar/checks-panel/review-comment-markdown.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/right-sidebar/file-explorer-row-context-menu.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/right-sidebar/right-sidebar-panel-content.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/AntigravityChatSignInRow.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/AntigravityProviderSignInArea.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/AutoRenameBranchFromWorkSetting.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/ComputerUsePane.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/DeveloperPermissionsPane.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/MercuryChangesSetting.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/MercuryMigrationSetting.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/MercurySpendControls.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/NativeChatProvidersSetting.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/RepositoryIconTabs.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/SettingsSection.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/TerminalThemeSections.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/integration-card-presentation.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/runtime-servers-page-context.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/settings-content-scroll-element.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/settings-host-scope-context.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/ssh-hosts-header-slot.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/settings/workspace-cleanup/workspace-cleanup-rule-rows.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/LinearAgentSkillSetupPrompt.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/ProjectHeaderActions.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/SidebarNav.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/StatusIndicator.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/WorkspaceCleanupFooter.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/WorkspaceKanbanLaneGrid.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/WorktreeCardStatusSlot.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/WorktreeList.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/comment-markdown-code-renderers.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/comment-markdown-element-renderers.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/comment-markdown-github-attachment-media.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/comment-markdown-lazy.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/index.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/local-base-ref-suggestion-toast.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/workspace-filter-option-row.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/worktree-card-idle-child-agents.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/skills/SkillDetailDialog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/skills/SkillFreshnessUpdateDialogHost.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/skills/SkillRow.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/stats/StatsPane.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/status-bar/StatusBarSurface.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/status-bar/icons.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/tab-group/RetainedPaneHost.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/tab-group/TabGroupEditorSlot.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/tab-group/tab-drag-context.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/task-page-localized-options.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/task-page-source-context.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/terminal-pane/ClaudeOldTerminalBanner.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/terminal-pane/CodexSharedServerBanner.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/terminal-pane/TerminalErrorToast.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/terminal-pane/TerminalPaneSurface.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/terminal-quick-commands/TerminalQuickCommandContentSection.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/ui/input.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/ui/popover.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/ui/textarea.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/components/ui/toggle-group.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/fork-loops/LoopSetupDialog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/fork-loops/loop-status-glyph.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/hooks/MacosTccPromptNoticeHost.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/lib/agent-catalog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/lib/local-modules-capabilities.ts",
+      "route": "reload-windows",
+      "justification": "Capability bridge installed by every window entry; the build forces it to root so grants bind before any module runs."
+    },
+    {
+      "id": "src/renderer/src/lib/open-in-app-catalog.tsx",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."
+    },
+    {
+      "id": "src/renderer/src/main.tsx",
+      "route": "reload-windows",
+      "justification": "Window entry point: the renderer boots here, so an edit reloads the window it starts."
+    },
+    {
+      "id": "src/renderer/src/popout.tsx",
+      "route": "reload-windows",
+      "justification": "Window entry point: the renderer boots here, so an edit reloads the window it starts."
+    },
+    {
+      "id": "src/renderer/src/space.tsx",
+      "route": "reload-windows",
+      "justification": "Window entry point: the renderer boots here, so an edit reloads the window it starts."
+    },
+    {
+      "id": "src/renderer/src/store/index.ts",
+      "route": "reload-windows",
+      "justification": "Protected host initialization: the store builds its slices and host bindings here, so only a window reload rebinds them."
+    },
+    {
+      "id": "src/renderer/src/store/slices/terminal-quick-command-hosts.ts",
+      "route": "reload-windows",
+      "justification": "Protected host initialization: the store builds its slices and host bindings here, so only a window reload rebinds them."
+    },
+    {
+      "id": "src/renderer/src/web/preload-api/web-runtime-credentials.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "id": "src/renderer/src/web/preload-api/web-runtime-session.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "id": "src/renderer/src/web/web-device-key-support.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "id": "src/renderer/src/web/web-e2ee-v2-host-latch.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "id": "src/renderer/src/web/web-e2ee.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "id": "src/renderer/src/web/web-runtime-client.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "id": "src/renderer/src/web/web-runtime-environment.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "id": "src/renderer/src/web/web-runtime-subscription-registry.ts",
+      "route": "isolated-build",
+      "justification": "Web client module: the browser build ships separately from the desktop renderer, so only an isolated build replaces it."
+    },
+    {
+      "glob": "src/**/*.json",
+      "route": "reload-windows",
+      "justification": "JSON data files (locale catalogs, grammars, language tables) fall outside the module compiler source set and stay in the host build."
+    },
+    {
+      "glob": "src/renderer/src/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: renderer root)."
+    },
+    {
+      "glob": "src/renderer/src/app-shell/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: app-shell)."
+    },
+    {
+      "glob": "src/renderer/src/attention/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: attention)."
+    },
+    {
+      "glob": "src/renderer/src/components/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: components)."
+    },
+    {
+      "glob": "src/renderer/src/fork-heimdall/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: fork-heimdall)."
+    },
+    {
+      "glob": "src/renderer/src/fork-loops/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: fork-loops)."
+    },
+    {
+      "glob": "src/renderer/src/hooks/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: hooks)."
+    },
+    {
+      "glob": "src/renderer/src/i18n/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: i18n)."
+    },
+    {
+      "glob": "src/renderer/src/lib/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: lib)."
+    },
+    {
+      "glob": "src/renderer/src/runtime/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: runtime)."
+    },
+    {
+      "glob": "src/renderer/src/ssh/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: ssh)."
+    },
+    {
+      "glob": "src/renderer/src/store/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: store)."
+    },
+    {
+      "glob": "src/shared/**/*.ts",
+      "route": "reload-windows",
+      "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it (src area: shared)."
+    }
+  ]
+}

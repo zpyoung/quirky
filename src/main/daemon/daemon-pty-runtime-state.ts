@@ -121,6 +121,8 @@ export abstract class DaemonPtyRuntimeState {
     this.sleepRestoreSessionIds.delete(sessionId)
   })
   protected activeSessionIds = new Set<string>()
+  /** Sessions handed to another client; their stream events are not re-emitted from here. */
+  protected detachedSessionIds = new Set<string>()
   protected getSizeUnsupported = false
   protected sessionsAwaitingDaemonRecovery = new Set<string>()
   protected sessionIncarnations = new Map<string, string>()

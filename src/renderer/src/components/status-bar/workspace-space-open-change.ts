@@ -12,12 +12,18 @@ import { ipcOrRuntimeTargetForHostId } from '@/runtime/runtime-client-target'
 import { openUncommittedEntry } from '../right-sidebar/source-control/listing/open-uncommitted-entry'
 import { translate } from '@/i18n/i18n'
 
+export function isWorkspaceSpaceWindow(): boolean {
+  // Packaged windows use file URLs, so match the full filename rather than the entire path.
+  const { pathname } = window.location
+  return pathname.endsWith('/space.html') || pathname.endsWith('/local-space.html')
+}
+
 export function openWorkspaceSpaceChange(
-  worktree: WorkspaceSpaceWorktree,
+  worktree: Pick<WorkspaceSpaceWorktree, 'worktreeId' | 'executionHostId'>,
   entry: GitStatusEntry
 ): void {
   const change = { path: entry.path, area: entry.area }
-  if (window.location.pathname.endsWith('/space.html')) {
+  if (isWorkspaceSpaceWindow()) {
     void window.api.workspaceSpace.revealWorktree?.(
       worktree.worktreeId,
       worktree.executionHostId,

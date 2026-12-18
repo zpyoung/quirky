@@ -317,6 +317,33 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       adapter2.dispose()
     })
 
+    it('detachSession stops managing one session without killing it', async () => {
+      const first = await adapter.spawn({ cols: 80, rows: 24 })
+      const firstSubprocess = lastSubprocess
+      const second = await adapter.spawn({ cols: 80, rows: 24 })
+      expect(adapter.getActiveSessionIds().sort()).toEqual([first.id, second.id].sort())
+
+      adapter.detachSession(first.id)
+      adapter.detachSession(first.id)
+
+      expect(adapter.getActiveSessionIds()).toEqual([second.id])
+      expect(adapter.hasPty(first.id)).toBe(false)
+      expect(firstSubprocess.kill).not.toHaveBeenCalled()
+      expect(firstSubprocess.forceKill).not.toHaveBeenCalled()
+
+      const seen: string[] = []
+      adapter.onData((payload) => seen.push(`${payload.id}:${payload.data}`))
+      firstSubprocess._simulateData('while-detached')
+      lastSubprocess._simulateData('other-session')
+      await waitFor(() => seen.includes(`${second.id}:other-session`))
+      expect(seen).toEqual([`${second.id}:other-session`])
+
+      const reattached = await adapter.spawn({ cols: 80, rows: 24, sessionId: first.id })
+      expect(reattached.isReattach).toBe(true)
+      firstSubprocess._simulateData('after-reattach')
+      await waitFor(() => seen.includes(`${first.id}:after-reattach`))
+    })
+
     it('preserves the live session dimensions instead of forcing 80×24', async () => {
       const { id } = await adapter.spawn({ cols: 137, rows: 41 })
 

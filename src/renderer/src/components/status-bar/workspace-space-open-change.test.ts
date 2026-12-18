@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitStatusEntry } from '../../../../shared/git-status-types'
 
 const mocks = vi.hoisted(() => ({
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
   gitStatus: vi.fn(),
   openEntry: vi.fn(),
+  revealWorktree: vi.fn(),
   error: vi.fn()
 }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.state } }))
@@ -26,7 +27,7 @@ vi.mock('../right-sidebar/source-control/listing/open-uncommitted-entry', () => 
 }))
 vi.mock('sonner', () => ({ toast: { error: mocks.error } }))
 
-import { revealWorkspaceSpaceChange } from './workspace-space-open-change'
+import { openWorkspaceSpaceChange, revealWorkspaceSpaceChange } from './workspace-space-open-change'
 
 const entry: GitStatusEntry = { path: 'src/app.ts', area: 'staged', status: 'modified' }
 
@@ -35,6 +36,57 @@ beforeEach(() => {
   mocks.getWorktree.mockReturnValue(mocks.worktree)
   mocks.gitStatus.mockResolvedValue({ entries: [entry] })
   mocks.activate.mockReturnValue({ primaryTabId: null })
+})
+
+describe('Space change reveal routing', () => {
+  const workspace = { worktreeId: 'same-id', executionHostId: 'runtime:server' } as const
+
+  function stubWindow(pathname: string): void {
+    vi.stubGlobal('window', {
+      location: { pathname },
+      api: { workspaceSpace: { revealWorktree: mocks.revealWorktree } }
+    })
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    '/space.html',
+    '/local-space.html',
+    '/app.asar/renderer/space.html',
+    '/app.asar/renderer/local-space.html'
+  ])('asks the main window to reveal the change from %s', (pathname) => {
+    stubWindow(pathname)
+    openWorkspaceSpaceChange(workspace, entry)
+
+    expect(mocks.revealWorktree).toHaveBeenCalledWith('same-id', 'runtime:server', {
+      path: 'src/app.ts',
+      area: 'staged'
+    })
+    expect(mocks.gitStatus).not.toHaveBeenCalled()
+    expect(mocks.activate).not.toHaveBeenCalled()
+  })
+
+  it.each(['/index.html', '/local-popout.html', '/not-space.html', '/space.html.bak'])(
+    'opens the diff in the current window from %s',
+    async (pathname) => {
+      stubWindow(pathname)
+      openWorkspaceSpaceChange(workspace, entry)
+
+      await vi.waitFor(() =>
+        expect(mocks.openEntry).toHaveBeenCalledWith(
+          mocks.state,
+          'same-id',
+          '/server/workspace',
+          entry,
+          { preview: true, runtimeEnvironmentId: 'server' }
+        )
+      )
+      expect(mocks.revealWorktree).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe('Space change inspection', () => {

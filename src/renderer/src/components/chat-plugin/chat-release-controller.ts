@@ -4,7 +4,6 @@ import type {
   ChatReleaseRef,
   ChatReleaseStatus
 } from '../../../../shared/chat-plugin/chat-release-status'
-import { chatSlotsSettled, subscribeChatSlotsSettled } from './chat-activation-gate'
 import { listMountedChatSlots, subscribeMountedChatSlots } from './chat-mounted-slots'
 import {
   abandonChatReleaseLoad,
@@ -13,6 +12,7 @@ import {
   unloadChatReleaseStyles,
   type ChatReleaseLoadResult
 } from './chat-release-loader'
+import { ChatReleaseSuspension } from './chat-release-suspension'
 import type { ChatViewModule } from './chat-view-contract'
 import {
   dismissChatViewRollbackNotice,
@@ -32,6 +32,12 @@ export const CHAT_RELEASE_CONFIRM_FALLBACK_MS = 50_000
 const MAX_STARTUP_FALLBACK_HOPS = 4
 
 type ChatViewRelease = ChatReleaseRef | 'bundled'
+
+export type ChatReleasePresentation = {
+  isOverridden(): boolean
+  subscribe(listener: () => void): () => void
+  trialStarting(starting: boolean): void
+}
 
 function releaseKey(release: ChatViewRelease | null): string | null {
   if (release === null) {
@@ -93,19 +99,26 @@ class ChatReleaseController {
   private avatarKey: string | null = null
   private avatarRun = 0
   private unsubscribeChanged: (() => void) | null = null
+  private unsubscribePresentation: (() => void) | undefined
+  private localOverride = false
   private readonly modules = new Map<string, ChatViewModule>()
   private readonly offeredCandidates = new Set<string>()
   private readonly abandonedSwaps = new Set<string>()
-  private readonly settleWaiters = new Set<() => void>()
+  private readonly suspension = new ChatReleaseSuspension(() => this.disposed)
 
-  constructor(private readonly api: ChatReleaseApi) {}
+  constructor(
+    private readonly api: ChatReleaseApi,
+    private readonly presentation?: ChatReleasePresentation
+  ) {}
 
   start(): void {
+    if (this.presentation) {
+      this.localOverride = this.presentation.isOverridden()
+      this.unsubscribePresentation = this.presentation.subscribe(() => this.syncPresentation())
+    }
     this.unsubscribeChanged = this.api.onChanged((status) => {
       this.latest = status
-      for (const recheck of this.settleWaiters) {
-        recheck()
-      }
+      this.suspension.recheck()
       this.evaluate()
     })
     void this.boot()
@@ -115,9 +128,35 @@ class ChatReleaseController {
     this.disposed = true
     this.unsubscribeChanged?.()
     this.unsubscribeChanged = null
+    this.unsubscribePresentation?.()
     this.clearConfirm()
-    for (const recheck of this.settleWaiters) {
-      recheck()
+    this.suspension.recheck()
+  }
+
+  private syncPresentation(): void {
+    this.localOverride = this.presentation?.isOverridden() ?? false
+    const shown = releaseKey(this.shown)
+    if (shown !== null && shown !== 'bundled') {
+      this.applyStyles(shown)
+    }
+    if (this.avatarShown !== null && this.avatarShown !== shown) {
+      this.applyStyles(this.avatarShown)
+    }
+    if (this.localOverride) {
+      this.clearConfirm()
+    } else if (shown !== null && this.latest?.trial?.releaseId === shown) {
+      // A shadowed interval never counts toward a trial's visible quiet period.
+      this.armConfirm(shown)
+    }
+    this.suspension.recheck()
+    this.evaluate()
+  }
+
+  private applyStyles(releaseId: string): void {
+    if (this.localOverride) {
+      applyChatReleaseStyles(releaseId, false)
+    } else {
+      applyChatReleaseStyles(releaseId)
     }
   }
 
@@ -188,7 +227,7 @@ class ChatReleaseController {
 
   private show(module: ChatViewModule, release: ChatReleaseRef): void {
     const previous = releaseKey(this.shown)
-    applyChatReleaseStyles(release.releaseId)
+    this.applyStyles(release.releaseId)
     this.shown = release
     this.abandonedSwaps.clear()
     setActiveChatView(module, release)
@@ -230,7 +269,12 @@ class ChatReleaseController {
       return
     }
     const candidate = status.candidate
-    if (!status.trial && candidate && !this.offeredCandidates.has(candidate.releaseId)) {
+    if (
+      !this.localOverride &&
+      !status.trial &&
+      candidate &&
+      !this.offeredCandidates.has(candidate.releaseId)
+    ) {
       this.offeredCandidates.add(candidate.releaseId)
       this.run(() => this.activateCandidate(candidate))
     }
@@ -314,7 +358,7 @@ class ChatReleaseController {
       module = loaded.module
     }
     const stillWanted = (): boolean => this.latest !== null && effectiveKey(this.latest) === key
-    if (!(await this.waitUntilSettled(stillWanted))) {
+    if (!(await this.suspension.waitUntilSettled(stillWanted))) {
       if (entry) {
         this.unloadIfUnused(entry.releaseId)
       }
@@ -332,47 +376,53 @@ class ChatReleaseController {
 
   private async activateCandidate(entry: ChatReleaseLoadable): Promise<void> {
     const loaded = await this.load(entry)
+    if (this.localOverride) {
+      this.offeredCandidates.delete(entry.releaseId)
+      if (loaded.ok) {
+        this.unloadIfUnused(entry.releaseId)
+      }
+      return
+    }
     if (!loaded.ok) {
       await this.api.reportFailure(entry.releaseId, loaded.reason, loaded.detail)
       return
     }
-    const stillWanted = (): boolean =>
-      this.latest !== null &&
-      this.latest.candidate?.releaseId === entry.releaseId &&
-      this.latest.trial === null &&
-      effectiveKey(this.latest) === releaseKey(this.shown)
-    if (!(await this.waitUntilSettled(stillWanted))) {
+    let shadowed = false
+    const stillWanted = (): boolean => {
+      if (this.localOverride) {
+        shadowed = true
+        return false
+      }
+      return (
+        this.latest !== null &&
+        this.latest.candidate?.releaseId === entry.releaseId &&
+        this.latest.trial === null &&
+        effectiveKey(this.latest) === releaseKey(this.shown)
+      )
+    }
+    if (
+      !(await this.suspension.waitUntilSettled(stillWanted)) ||
+      this.disposed ||
+      this.localOverride
+    ) {
+      if (shadowed || this.localOverride) {
+        this.offeredCandidates.delete(entry.releaseId)
+      }
       this.unloadIfUnused(entry.releaseId)
       return
     }
-    const trialStatus = await this.api.beginTrial(entry.releaseId)
-    if (this.disposed) {
-      return
+    this.presentation?.trialStarting(true)
+    try {
+      const trialStatus = await this.api.beginTrial(entry.releaseId)
+      if (this.disposed) {
+        return
+      }
+      this.latest = trialStatus
+      this.show(loaded.module, refOf(entry))
+      this.armConfirm(entry.releaseId)
+    } finally {
+      this.presentation?.trialStarting(false)
     }
-    this.latest = trialStatus
-    this.show(loaded.module, refOf(entry))
-    this.armConfirm(entry.releaseId)
-  }
-
-  private waitUntilSettled(stillWanted: () => boolean): Promise<boolean> {
-    return new Promise((resolve) => {
-      let unsubscribe = (): void => {}
-      const recheck = (): void => {
-        if (this.disposed || !stillWanted()) {
-          finish(false)
-        } else if (chatSlotsSettled().settled) {
-          finish(true)
-        }
-      }
-      const finish = (result: boolean): void => {
-        unsubscribe()
-        this.settleWaiters.delete(recheck)
-        resolve(result)
-      }
-      this.settleWaiters.add(recheck)
-      unsubscribe = subscribeChatSlotsSettled(recheck)
-      recheck()
-    })
   }
 
   /**
@@ -382,6 +432,9 @@ class ChatReleaseController {
    */
   private armConfirm(releaseId: string): void {
     this.clearConfirm()
+    if (this.localOverride) {
+      return
+    }
     const confirmNow = (): void => {
       this.clearConfirm()
       void this.confirm(releaseId)
@@ -410,7 +463,7 @@ class ChatReleaseController {
   }
 
   private async confirm(releaseId: string): Promise<void> {
-    if (this.disposed || releaseKey(this.shown) !== releaseId) {
+    if (this.disposed || this.localOverride || releaseKey(this.shown) !== releaseId) {
       return
     }
     try {
@@ -419,7 +472,7 @@ class ChatReleaseController {
       console.warn('[chat-release] confirming the trial failed', error)
       return
     }
-    if (!this.disposed && releaseKey(this.shown) === releaseId) {
+    if (!this.disposed && !this.localOverride && releaseKey(this.shown) === releaseId) {
       dismissChatViewRollbackNotice()
     }
   }
@@ -453,7 +506,7 @@ class ChatReleaseController {
       return
     }
     const previous = this.avatarShown
-    applyChatReleaseStyles(wanted.releaseId)
+    this.applyStyles(wanted.releaseId)
     this.avatarShown = wanted.releaseId
     setAvatarChatViewOverride({ module: loaded.module, release: refOf(wanted) })
     if (previous !== null && previous !== wanted.releaseId) {
@@ -487,12 +540,12 @@ class ChatReleaseController {
  * Starts the Chat release sequence for this window and returns its stop function. Without the
  * preload bridge (web client) nothing runs and the registry already shows the bundled view.
  */
-export function startChatReleaseController(): () => void {
+export function startChatReleaseController(presentation?: ChatReleasePresentation): () => void {
   const api = readChatReleaseApi()
   if (!api) {
     return () => {}
   }
-  const controller = new ChatReleaseController(api)
+  const controller = new ChatReleaseController(api, presentation)
   controller.start()
   return () => controller.stop()
 }

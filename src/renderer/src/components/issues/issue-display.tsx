@@ -208,15 +208,15 @@ export function IssueLabelChip({
   )
 }
 
-const AGENT_NAMES = new Map<string, string>(Object.entries(TUI_AGENT_DISPLAY_NAMES))
-
 /** Short filer or worker name for rows and activity: "you", "Claude", or a generic agent. */
 export function issueActorLabel(actor: IssueActor): string {
   if (actor.kind === 'human') {
     return translate('issues.actor.you', 'you')
   }
   if (actor.kind === 'agent') {
-    return AGENT_NAMES.get(actor.tool) ?? actor.tool
+    return (
+      new Map<string, string>(Object.entries(TUI_AGENT_DISPLAY_NAMES)).get(actor.tool) ?? actor.tool
+    )
   }
   return translate('issues.actor.agent', 'Agent')
 }

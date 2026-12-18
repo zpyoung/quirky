@@ -1,0 +1,127 @@
+name: Local modules isolated build
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/local-modules-isolated-build.yml'
+      - 'config/scripts/local-modules-isolated-build*.mjs'
+      - 'config/scripts/macos-native-addon.cjs'
+      - 'native/macos-history-swipe/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-modules-isolated-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated-build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      OUT: /tmp/qlb-ci
+      HISTORY_SWIPE: native/macos-history-swipe/history-swipe-lift.m
+      MAIN_FILE: src/main/index.ts
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+          cache-electron-package: 'true'
+      - name: Create the baseline worktree at HEAD
+        shell: bash
+        run: |
+          base="$RUNNER_TEMP/baseline"
+          git worktree add --detach "$base" HEAD
+          # the isolated build links the baseline's dependency trees instead of reinstalling
+          find . -maxdepth 3 -name node_modules -type d -not -path './node_modules/*' -prune -print |
+            while read -r dir; do
+              mkdir -p "$base/$(dirname "$dir")"
+              ln -s "$PWD/$dir" "$base/$dir"
+            done
+          printf 'BASE=%s\n' "$base" >> "$GITHUB_ENV"
+          printf 'REPORT=%s\n' "$RUNNER_TEMP/isolated-build-report" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/isolated-build-report"
+      - name: Write an overlay that changes one main file and one native source
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/overlay-root"
+          for file in "$MAIN_FILE" "$HISTORY_SWIPE"; do
+            mkdir -p "$root/$(dirname "$file")"
+            cp "$BASE/$file" "$root/$file"
+          done
+          printf '\n// isolated-build-ci\n' >> "$root/$MAIN_FILE"
+          # a data symbol so the rebuilt addon differs byte for byte, not just in its source
+          printf '\n__attribute__((used)) static const char kIsolatedBuildCiMarker[] = "isolated-build-ci";\n' >> "$root/$HISTORY_SWIPE"
+          jq -n --arg root "$root" \
+            --arg main "$MAIN_FILE" --arg mainDigest "$(shasum -a 256 "$root/$MAIN_FILE" | cut -d' ' -f1)" \
+            --arg native "$HISTORY_SWIPE" --arg nativeDigest "$(shasum -a 256 "$root/$HISTORY_SWIPE" | cut -d' ' -f1)" \
+            '[{id: $main, root: $root, digest: $mainDigest}, {id: $native, root: $root, digest: $nativeDigest}]' \
+            > "$RUNNER_TEMP/overlay.json"
+          cat "$RUNNER_TEMP/overlay.json"
+      - name: Snapshot production state
+        shell: bash
+        run: |
+          support="$HOME/Library/Application Support"
+          { ls -d "$support"/[Qq]uirky* 2>/dev/null | while read -r path; do stat -f '%N %m' "$path"; done; } > "$REPORT/production-before.txt" || true
+          cat "$REPORT/production-before.txt"
+      - name: Run the isolated build without launching
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          rm -rf "$OUT"
+          plan="$(printf 'isolated-build-ci' | shasum -a 256 | cut -d' ' -f1)"
+          commit="$(git -C "$BASE" rev-parse HEAD)"
+          set -o pipefail
+          node "$BASE/config/scripts/local-modules-isolated-build.mjs" \
+            --baseline "$BASE" --overlay "$RUNNER_TEMP/overlay.json" --out "$OUT" \
+            --plan "$plan" --installed-commit "$commit" --native \
+            > "$REPORT/record.stdout" 2> >(tee "$REPORT/isolated-build.log" >&2)
+          cp "$OUT/isolated-build.json" "$REPORT/isolated-build.json"
+      - name: Assert the build is isolated and the native addon was rebuilt
+        shell: bash
+        run: |
+          set -euo pipefail
+          record="$REPORT/isolated-build.json"
+          jq -e '.bundleId | endswith(".localbuild")' "$record"
+          jq -e --arg out "$OUT" '.profileDir == ($out + "/profile")' "$record"
+          test -f "$OUT/profile/quirky-local-build-profile.json"
+          jq -e '.native.arch == "arm64" and (.native.electronVersion | length > 0)' "$record"
+
+          addon="$OUT/source/out/native/quirky_history_swipe.node"
+          test -f "$addon"
+          recorded="$(jq -r '.native.targets[] | select(.name == "macos-history-swipe") | .sha256' "$record")"
+          actual="$(shasum -a 256 "$addon" | cut -d' ' -f1)"
+          test "$recorded" = "$actual"
+          grep -q isolated-build-ci "$addon"
+          # the checkout's own addon was built from the unchanged source by the install step
+          if [ -f out/native/quirky_history_swipe.node ]; then
+            baseline_hash="$(shasum -a 256 out/native/quirky_history_swipe.node | cut -d' ' -f1)"
+            test "$baseline_hash" != "$actual"
+          fi
+
+          codesign --verify --deep --strict "$addon"
+          codesign -dv "$addon" 2>&1 | tee "$REPORT/addon-signature.txt"
+          grep -q 'Signature=adhoc' "$REPORT/addon-signature.txt"
+          lipo -archs "$addon" | grep -qx arm64
+
+          test -z "$(git -C "$BASE" status --porcelain --untracked-files=no)"
+          grep -q isolated-build-ci "$OUT/source/$MAIN_FILE"
+          ! grep -q isolated-build-ci "$BASE/$MAIN_FILE"
+      - name: Assert installed and production paths were not written
+        shell: bash
+        run: |
+          support="$HOME/Library/Application Support"
+          { ls -d "$support"/[Qq]uirky* 2>/dev/null | while read -r path; do stat -f '%N %m' "$path"; done; } > "$REPORT/production-after.txt" || true
+          diff "$REPORT/production-before.txt" "$REPORT/production-after.txt"
+          test ! -e "$support/Quirky Local Build"
+      - name: Upload the isolated build record and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: local-modules-isolated-build
+          path: ${{ runner.temp }}/isolated-build-report
+          if-no-files-found: warn

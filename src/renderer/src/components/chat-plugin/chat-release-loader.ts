@@ -75,10 +75,14 @@ function appendHeldStylesheet(
   })
 }
 
-/** Makes a loaded release's stylesheets affect the document; call right before its view shows. */
-export function applyChatReleaseStyles(releaseId: string): void {
+/** Shows or holds a loaded release's stylesheets without refetching them on a view swap. */
+export function applyChatReleaseStyles(releaseId: string, visible = true): void {
   for (const link of releaseStyleLinks(releaseId)) {
-    link.removeAttribute('media')
+    if (visible) {
+      link.removeAttribute('media')
+    } else {
+      link.media = HELD_MEDIA
+    }
   }
 }
 

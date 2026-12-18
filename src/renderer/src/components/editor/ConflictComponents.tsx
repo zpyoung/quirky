@@ -38,7 +38,7 @@ export const CONFLICT_HINT_MAP: Record<GitConflictKind, string> = {
 }
 
 const EMPTY_CONFLICT_REVIEW_ENTRIES: readonly ConflictReviewEntry[] = []
-let conflictReviewFileTreeCollapsedPreference = false
+const conflictReviewPreferences = new Map<'fileTreeCollapsed', boolean>()
 type ConflictNavigationDirection = 'previous' | 'next'
 type ConflictReviewPanelEntry = ConflictReviewEntry & {
   liveEntry?: GitStatusEntry
@@ -226,7 +226,7 @@ export function ConflictReviewPanel({
   onReturnToSourceControl: () => void
 }): React.JSX.Element {
   const [fileTreeCollapsed, setFileTreeCollapsedState] = React.useState(
-    () => conflictReviewFileTreeCollapsedPreference
+    () => conflictReviewPreferences.get('fileTreeCollapsed') ?? false
   )
   const snapshotEntries = file.conflictReview?.entries ?? EMPTY_CONFLICT_REVIEW_ENTRIES
   const liveEntriesByPath = React.useMemo(
@@ -250,7 +250,7 @@ export function ConflictReviewPanel({
     file.conflictReview?.snapshotTimestamp ?? renderStartTime
   ).toLocaleTimeString()
   const setFileTreeCollapsed = React.useCallback((collapsed: boolean) => {
-    conflictReviewFileTreeCollapsedPreference = collapsed
+    conflictReviewPreferences.set('fileTreeCollapsed', collapsed)
     setFileTreeCollapsedState(collapsed)
   }, [])
 

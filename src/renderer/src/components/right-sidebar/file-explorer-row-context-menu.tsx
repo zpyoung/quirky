@@ -47,8 +47,6 @@ import {
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 
-const isMac = navigator.userAgent.includes('Mac')
-
 function stopRightButtonMenuSelection(event: React.PointerEvent): void {
   if (event.button !== 2) {
     return
@@ -290,7 +288,7 @@ export function FileExplorerRowContextMenu({
         <Pencil />
         {translate('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}
         <ContextMenuShortcut>
-          {isMac
+          {navigator.userAgent.includes('Mac')
             ? '↩'
             : translate('auto.components.right.sidebar.FileExplorerRow.a06551beee', 'Enter')}
         </ContextMenuShortcut>

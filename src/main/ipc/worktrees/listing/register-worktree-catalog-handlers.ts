@@ -14,7 +14,7 @@ import {
   listDisconnectedSshWorktrees,
   stampAndMergeVisibleDetectedWorktree
 } from './ssh-worktree-fallback'
-import { listVisibleFolderWorkspaces } from './folder-workspace-catalog'
+import { listVisibleFolderWorkspacesRouted } from './folder-workspace-catalog'
 import {
   applyFreshDetectedWorktreeScanSideEffects,
   listDetectedGitWorktrees
@@ -108,7 +108,7 @@ export function registerWorktreeCatalogHandlers(context: WorktreeIpcContext): vo
       try {
         const pendingAtScan = snapshotPendingWorktreeRemovals()
         if (isFolderRepo(repo)) {
-          return listVisibleFolderWorkspaces(store, repo)
+          return await listVisibleFolderWorkspacesRouted(store, repo)
         }
         // An `ssh:` repo is not served here, so it lists from metadata, never from this machine.
         if (connectionId) {
@@ -179,7 +179,7 @@ export function registerWorktreeCatalogHandlers(context: WorktreeIpcContext): vo
     try {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
       if (isFolderRepo(repo)) {
-        return listVisibleFolderWorkspaces(store, repo)
+        return await listVisibleFolderWorkspacesRouted(store, repo)
       }
       // An `ssh:` repo is not served here, so it lists from metadata, never from this machine.
       if (connectionId) {

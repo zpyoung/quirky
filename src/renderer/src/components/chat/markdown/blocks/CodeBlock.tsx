@@ -10,31 +10,58 @@ export const LINE_NUMBER_THRESHOLD = 8
 export const COLLAPSE_THRESHOLD = 20
 const COPIED_MS = 1200
 
-const baseTheme = createCssVariablesTheme({ name: 'chat-markdown', variablePrefix: '--shiki-' })
-
-/** Shiki's css-variables theme has no number or type variable, so those scopes get their own. */
-const cssVarsTheme = {
-  ...baseTheme,
-  tokenColors: [
-    ...(baseTheme.tokenColors ?? []),
-    { scope: ['constant.numeric'], settings: { foreground: 'var(--shiki-token-number)' } },
-    {
-      scope: ['entity.name.type', 'support.type', 'support.class', 'entity.other.inherited-class'],
-      settings: { foreground: 'var(--shiki-token-type)' }
-    }
-  ]
+function buildCssVarsTheme() {
+  const baseTheme = createCssVariablesTheme({ name: 'chat-markdown', variablePrefix: '--shiki-' })
+  return {
+    ...baseTheme,
+    tokenColors: [
+      ...(baseTheme.tokenColors ?? []),
+      { scope: ['constant.numeric'], settings: { foreground: 'var(--shiki-token-number)' } },
+      {
+        scope: [
+          'entity.name.type',
+          'support.type',
+          'support.class',
+          'entity.other.inherited-class'
+        ],
+        settings: { foreground: 'var(--shiki-token-type)' }
+      }
+    ]
+  }
 }
 
-const THEMES: [typeof cssVarsTheme, typeof cssVarsTheme] = [cssVarsTheme, cssVarsTheme]
+type CssVarsTheme = ReturnType<typeof buildCssVarsTheme>
+type CodePlugin = ReturnType<typeof createCodePlugin>
+
+const highlighterState = new Map<'themes', [CssVarsTheme, CssVarsTheme]>()
+const pluginState = new Map<'plugin', CodePlugin>()
+
+/** Shiki's css-variables theme has no number or type variable, so those scopes get their own. */
+function chatThemes(): [CssVarsTheme, CssVarsTheme] {
+  let themes = highlighterState.get('themes')
+  if (!themes) {
+    const theme = buildCssVarsTheme()
+    themes = [theme, theme]
+    highlighterState.set('themes', themes)
+  }
+  return themes
+}
 
 /** Shiki highlighter whose colours are `--shiki-*` variables that chat-markdown.css maps onto the `--hljs-*` tokens. */
-export const codePlugin = createCodePlugin({ themes: THEMES })
+export function getCodePlugin(): CodePlugin {
+  let plugin = pluginState.get('plugin')
+  if (!plugin) {
+    plugin = createCodePlugin({ themes: chatThemes() })
+    pluginState.set('plugin', plugin)
+  }
+  return plugin
+}
 
-type CodeLanguage = Parameters<typeof codePlugin.supportsLanguage>[0]
+type CodeLanguage = Parameters<CodePlugin['supportsLanguage']>[0]
 
 /** Narrows a fence's language to the names the highlighter accepts; callers check `supportsLanguage` first. */
 function highlighterLanguage(language: string): CodeLanguage {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only reached for names `codePlugin.supportsLanguage` accepted
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only reached for names `getCodePlugin().supportsLanguage` accepted
   return language as CodeLanguage
 }
 
@@ -81,10 +108,10 @@ function useHighlighted(code: string, language: string, enabled: boolean): Highl
   // a cached result is returned synchronously, so a remounted block does not flash back to plain text
   const [result, setResult] = useState<HighlightResult | null>(() =>
     enabled
-      ? codePlugin.highlight({
+      ? getCodePlugin().highlight({
           code,
           language: highlighterLanguage(language),
-          themes: THEMES,
+          themes: chatThemes(),
           isIncomplete: false
         })
       : null
@@ -95,8 +122,8 @@ function useHighlighted(code: string, language: string, enabled: boolean): Highl
       return
     }
     let live = true
-    const ready = codePlugin.highlight(
-      { code, language: highlighterLanguage(language), themes: THEMES, isIncomplete: false },
+    const ready = getCodePlugin().highlight(
+      { code, language: highlighterLanguage(language), themes: chatThemes(), isIncomplete: false },
       (next) => {
         if (live) {
           setResult(next)
@@ -199,7 +226,7 @@ export function CodeBlock({ code, language, meta, isIncomplete, lineNodes }: Cod
     !isIncomplete &&
     !diff &&
     language !== '' &&
-    codePlugin.supportsLanguage(highlighterLanguage(language))
+    getCodePlugin().supportsLanguage(highlighterLanguage(language))
   const highlighted = useHighlighted(code, language, highlightable)
   const [expanded, setExpanded] = useState(false)
   const collapsible = !isIncomplete && lines.length > COLLAPSE_THRESHOLD

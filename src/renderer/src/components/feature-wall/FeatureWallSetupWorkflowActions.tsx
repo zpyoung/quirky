@@ -232,22 +232,26 @@ export function useSetupTargetWorktree(): Worktree | null {
   )
 }
 
-let pendingSetupGuideTourCancel: (() => void) | null = null
-let setupGuideTourRequestSequence = 0
+const setupGuideTourRequestState = new Map<'cancel' | 'sequence', (() => void) | number>()
 
 function createSetupGuideTourRequestId(): string {
-  setupGuideTourRequestSequence += 1
-  return `setup-guide-tour-${setupGuideTourRequestSequence}`
+  const previous = setupGuideTourRequestState.get('sequence')
+  const next = (typeof previous === 'number' ? previous : 0) + 1
+  setupGuideTourRequestState.set('sequence', next)
+  return `setup-guide-tour-${next}`
 }
 
 export function cancelPendingSetupGuideTourRequest(): void {
-  pendingSetupGuideTourCancel?.()
-  pendingSetupGuideTourCancel = null
+  const cancel = setupGuideTourRequestState.get('cancel')
+  if (typeof cancel === 'function') {
+    cancel()
+  }
+  setupGuideTourRequestState.delete('cancel')
 }
 
 export function requestSetupGuideTourWhenReady(args: RequestContextualTourWhenReadyArgs): void {
   cancelPendingSetupGuideTourRequest()
-  pendingSetupGuideTourCancel = requestContextualTourWhenReady(args)
+  setupGuideTourRequestState.set('cancel', requestContextualTourWhenReady(args))
 }
 
 export function isSetupGuideWorkspaceComposerRequestCurrent(requestId: string): boolean {

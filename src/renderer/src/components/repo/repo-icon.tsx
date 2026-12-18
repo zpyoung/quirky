@@ -28,7 +28,18 @@ import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getRepoLucideIconOptions = createLocalizedCatalog(() => [
+type LocalizedCatalogStore<T> = Map<'catalog', () => T>
+
+function readLocalizedCatalog<T>(store: LocalizedCatalogStore<T>, build: () => T): T {
+  let catalog = store.get('catalog')
+  if (!catalog) {
+    catalog = createLocalizedCatalog(build)
+    store.set('catalog', catalog)
+  }
+  return catalog()
+}
+
+const getRepoLucideIconOptionsBuild = () => [
   {
     name: 'Folder',
     label: translate('auto.components.repo.repo.icon.bed2674f9d', 'Folder'),
@@ -125,7 +136,15 @@ export const getRepoLucideIconOptions = createLocalizedCatalog(() => [
     icon: Shapes
   },
   { name: 'Box', label: translate('auto.components.repo.repo.icon.0ad395d475', 'Box'), icon: Box }
-])
+]
+
+const getRepoLucideIconOptionsStore: LocalizedCatalogStore<
+  ReturnType<typeof getRepoLucideIconOptionsBuild>
+> = new Map()
+
+export function getRepoLucideIconOptions(): ReturnType<typeof getRepoLucideIconOptionsBuild> {
+  return readLocalizedCatalog(getRepoLucideIconOptionsStore, getRepoLucideIconOptionsBuild)
+}
 
 export function getRepoLucideIcon(name: string | null | undefined): LucideIcon {
   return getRepoLucideIconOptions().find((option) => option.name === name)?.icon ?? Folder

@@ -398,6 +398,23 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['events'],
     load: async () => (await import('./handlers/events.js')).EVENTS_HANDLERS
   },
+  {
+    name: 'dev',
+    keys: [
+      'dev status',
+      'dev mode',
+      'dev preview',
+      'dev attach',
+      'dev rollback',
+      'dev resume',
+      'dev detach',
+      'dev reset',
+      'dev explain',
+      'dev plan',
+      'dev apply'
+    ],
+    load: async () => (await import('./handlers/dev.js')).DEV_HANDLERS
+  },
   ...CHAT_HANDLER_GROUPS,
   ...ADMIN_HANDLER_GROUPS,
   // after every hand-written group, so a hand-written command is never shadowed

@@ -38,6 +38,7 @@ import { registerDocPreviewGrantHandlers } from '../ipc/doc-preview-grant-ipc'
 import { registerLocalArtifactsHandlers } from '../ipc/local-artifacts'
 import { registerAppThemeBackgroundHandlers } from '../ipc/app-theme-background'
 import { registerChatReleaseHandlers } from '../ipc/chat-release'
+import { startLocalModules } from '../local-modules/desktop'
 import { installChatReleaseProtocolHandler } from '../chat-plugin/chat-release-protocol'
 import { startChatReleaseService } from '../chat-plugin/chat-release-service'
 import { chatReleaseRoot } from '../chat-plugin/chat-release-store'
@@ -222,6 +223,10 @@ export async function initializeReadyFoundation(): Promise<void> {
     registerLocalArtifactsHandlers(profile.profileDirectory)
     registerAppThemeBackgroundHandlers(profile.profileDirectory)
     registerChatReleaseHandlers(chatRelease)
+    if (!(is.dev && process.env.ELECTRON_RENDERER_URL)) {
+      // Install the protocol before any desktop renderer can commit its first document.
+      startLocalModules(profile.profileDirectory)
+    }
   }
   // Why: browser sessions serve desktop webviews and runtime profile commands, so init at app startup rather than via a renderer IPC path.
   initializeBrowserSessionsForApp({

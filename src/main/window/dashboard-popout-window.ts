@@ -1,6 +1,12 @@
 import { app, BrowserWindow, nativeTheme, type WebContents, type Event } from 'electron'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
+import {
+  desktopEntryArguments,
+  loadDesktopEntry,
+  LOCAL_MODULE_AUXILIARY_PARTITIONS,
+  registerDesktopEntry
+} from '../local-modules/mode'
 import type { Store } from '../persistence'
 import { isBackgroundLaunch, showWindowWithoutStealingFocus } from './foreground-activation-policy'
 import { rectHasVisibleAreaOnAnyDisplay } from './window-bounds-validation'
@@ -20,7 +26,6 @@ const MIN_WIDTH = 480
 const MIN_HEIGHT = 360
 const DEFAULT_WIDTH = 960
 const DEFAULT_HEIGHT = 720
-const DASHBOARD_POPOUT_PARTITION = 'quirky-dashboard-popout'
 
 // Why: singleton — the dashboard is a companion surface, so a second "Pop Out"
 // request focuses the existing window rather than spawning duplicates.
@@ -99,13 +104,15 @@ function broadcastPopoutOpenChanged(open: boolean): void {
   }
 }
 
-function loadDashboardPopout(window: BrowserWindow): void {
-  // Why: mirror loadMainWindow's dev/prod branch — the dev server serves the
-  // second HTML entry, prod loads the emitted file.
+async function loadDashboardPopout(window: BrowserWindow): Promise<void> {
   if (is.dev && process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(`${process.env.ELECTRON_RENDERER_URL}/popout.html`)
-  } else {
-    void window.loadFile(join(__dirname, '../renderer/popout.html'))
+    return
+  }
+  try {
+    await loadDesktopEntry(window, 'popout.html', join(__dirname, '../renderer/popout.html'))
+  } catch (error) {
+    console.error('[dashboard-popout] Window load failed', error)
   }
 }
 
@@ -171,7 +178,8 @@ export function createOrFocusDashboardPopout(
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,
       // Why: Chromium shares zoom by origin; a separate in-memory session keeps pop-out zoom window-local.
-      partition: DASHBOARD_POPOUT_PARTITION,
+      partition: LOCAL_MODULE_AUXILIARY_PARTITIONS.popout,
+      additionalArguments: desktopEntryArguments('popout'),
       // Why: the dashboard is plain DOM — no <webview> guests — so keep the
       // guest-embedding surface off for this window. For the same reason it is
       // deliberately not stamped with the browser-host id: no guest of ours can
@@ -186,6 +194,7 @@ export function createOrFocusDashboardPopout(
   )
   window.webContents.session.setPermissionCheckHandler(() => false)
   dashboardPopoutWindow = window
+  registerDesktopEntry(window, 'popout')
   broadcastPopoutOpenChanged(true)
 
   // Why: uiZoomLevel is the app-wide UI zoom; without this the pop-out always
@@ -287,7 +296,7 @@ export function createOrFocusDashboardPopout(
     broadcastPopoutOpenChanged(false)
   })
 
-  loadDashboardPopout(window)
+  void loadDashboardPopout(window)
   return window
 }
 

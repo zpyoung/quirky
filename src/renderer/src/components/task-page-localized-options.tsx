@@ -59,41 +59,77 @@ export function LinearIcon({ className }: { className?: string }): React.JSX.Ele
   )
 }
 
-export const getGitLabMRFilters = createLocalizedCatalog(
-  (): { id: GitLabTaskFilter; label: string }[] => [
-    { id: 'opened', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
-    { id: 'merged', label: translate('auto.components.TaskPage.37a82eaaf8', 'Merged') },
-    { id: 'closed', label: translate('auto.components.TaskPage.d09bf34db7', 'Closed') },
-    { id: 'all', label: translate('auto.components.TaskPage.c2268a9982', 'All') }
-  ]
-)
+type LocalizedCatalogStore<T> = Map<'catalog', () => T>
+
+function readLocalizedCatalog<T>(store: LocalizedCatalogStore<T>, build: () => T): T {
+  let catalog = store.get('catalog')
+  if (!catalog) {
+    catalog = createLocalizedCatalog(build)
+    store.set('catalog', catalog)
+  }
+  return catalog()
+}
+
+const getGitLabMRFiltersBuild = (): { id: GitLabTaskFilter; label: string }[] => [
+  { id: 'opened', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
+  { id: 'merged', label: translate('auto.components.TaskPage.37a82eaaf8', 'Merged') },
+  { id: 'closed', label: translate('auto.components.TaskPage.d09bf34db7', 'Closed') },
+  { id: 'all', label: translate('auto.components.TaskPage.c2268a9982', 'All') }
+]
+
+const getGitLabMRFiltersStore: LocalizedCatalogStore<ReturnType<typeof getGitLabMRFiltersBuild>> =
+  new Map()
+
+export function getGitLabMRFilters(): ReturnType<typeof getGitLabMRFiltersBuild> {
+  return readLocalizedCatalog(getGitLabMRFiltersStore, getGitLabMRFiltersBuild)
+}
 
 // who the MR list is narrowed to, chosen alongside its state; null lists everyone's
-export const getGitLabMRInvolvementFilters = createLocalizedCatalog(
-  (): { id: GitLabMRInvolvement | null; label: string }[] => [
-    {
-      id: null,
-      label: translate('auto.components.TaskPage.gitlabInvolvementEveryone', 'Everyone')
-    },
-    { id: 'authored', label: translate('auto.components.TaskPage.7698af5263', 'Mine') },
-    {
-      id: 'reviewing',
-      label: translate('auto.components.TaskPage.gitlabInvolvementReviewing', 'Reviewing')
-    }
-  ]
-)
+const getGitLabMRInvolvementFiltersBuild = (): {
+  id: GitLabMRInvolvement | null
+  label: string
+}[] => [
+  {
+    id: null,
+    label: translate('auto.components.TaskPage.gitlabInvolvementEveryone', 'Everyone')
+  },
+  { id: 'authored', label: translate('auto.components.TaskPage.7698af5263', 'Mine') },
+  {
+    id: 'reviewing',
+    label: translate('auto.components.TaskPage.gitlabInvolvementReviewing', 'Reviewing')
+  }
+]
 
-export const getGitLabIssueFilters = createLocalizedCatalog(
-  (): { id: GitLabIssueFilter; label: string }[] => [
-    { id: 'opened', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
-    {
-      id: 'assigned-to-me',
-      label: translate('auto.components.TaskPage.94f0339621', 'Assigned to me')
-    }
-  ]
-)
+const getGitLabMRInvolvementFiltersStore: LocalizedCatalogStore<
+  ReturnType<typeof getGitLabMRInvolvementFiltersBuild>
+> = new Map()
 
-export const getIssueTaskQueryPresets = createLocalizedCatalog((): TaskQueryPreset[] => [
+export function getGitLabMRInvolvementFilters(): ReturnType<
+  typeof getGitLabMRInvolvementFiltersBuild
+> {
+  return readLocalizedCatalog(
+    getGitLabMRInvolvementFiltersStore,
+    getGitLabMRInvolvementFiltersBuild
+  )
+}
+
+const getGitLabIssueFiltersBuild = (): { id: GitLabIssueFilter; label: string }[] => [
+  { id: 'opened', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
+  {
+    id: 'assigned-to-me',
+    label: translate('auto.components.TaskPage.94f0339621', 'Assigned to me')
+  }
+]
+
+const getGitLabIssueFiltersStore: LocalizedCatalogStore<
+  ReturnType<typeof getGitLabIssueFiltersBuild>
+> = new Map()
+
+export function getGitLabIssueFilters(): ReturnType<typeof getGitLabIssueFiltersBuild> {
+  return readLocalizedCatalog(getGitLabIssueFiltersStore, getGitLabIssueFiltersBuild)
+}
+
+const getIssueTaskQueryPresetsBuild = (): TaskQueryPreset[] => [
   {
     id: 'issues',
     label: translate('auto.components.TaskPage.606a85c774', 'Open'),
@@ -104,9 +140,17 @@ export const getIssueTaskQueryPresets = createLocalizedCatalog((): TaskQueryPres
     label: translate('auto.components.TaskPage.94f0339621', 'Assigned to me'),
     query: getTaskPresetQuery('my-issues')
   }
-])
+]
 
-const getPRTaskQueryPresets = createLocalizedCatalog((): TaskQueryPreset[] => [
+const getIssueTaskQueryPresetsStore: LocalizedCatalogStore<
+  ReturnType<typeof getIssueTaskQueryPresetsBuild>
+> = new Map()
+
+export function getIssueTaskQueryPresets(): ReturnType<typeof getIssueTaskQueryPresetsBuild> {
+  return readLocalizedCatalog(getIssueTaskQueryPresetsStore, getIssueTaskQueryPresetsBuild)
+}
+
+const getPRTaskQueryPresetsBuild = (): TaskQueryPreset[] => [
   {
     id: 'prs',
     label: translate('auto.components.TaskPage.606a85c774', 'Open'),
@@ -122,37 +166,56 @@ const getPRTaskQueryPresets = createLocalizedCatalog((): TaskQueryPreset[] => [
     label: translate('auto.components.TaskPage.524f095d55', 'Needs review'),
     query: getTaskPresetQuery('review')
   }
-])
+]
 
-export const getGitHubPRStateChips = createLocalizedCatalog(
-  (): { id: GitHubPRStateChip; label: string }[] => [
-    { id: 'open', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
-    { id: 'merged', label: translate('auto.components.TaskPage.37a82eaaf8', 'Merged') },
-    { id: 'closed', label: translate('auto.components.TaskPage.d09bf34db7', 'Closed') },
-    { id: 'all', label: translate('auto.components.TaskPage.c2268a9982', 'All') }
-  ]
-)
+const getPRTaskQueryPresetsStore: LocalizedCatalogStore<
+  ReturnType<typeof getPRTaskQueryPresetsBuild>
+> = new Map()
+
+function getPRTaskQueryPresets(): ReturnType<typeof getPRTaskQueryPresetsBuild> {
+  return readLocalizedCatalog(getPRTaskQueryPresetsStore, getPRTaskQueryPresetsBuild)
+}
+
+const getGitHubPRStateChipsBuild = (): { id: GitHubPRStateChip; label: string }[] => [
+  { id: 'open', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
+  { id: 'merged', label: translate('auto.components.TaskPage.37a82eaaf8', 'Merged') },
+  { id: 'closed', label: translate('auto.components.TaskPage.d09bf34db7', 'Closed') },
+  { id: 'all', label: translate('auto.components.TaskPage.c2268a9982', 'All') }
+]
+
+const getGitHubPRStateChipsStore: LocalizedCatalogStore<
+  ReturnType<typeof getGitHubPRStateChipsBuild>
+> = new Map()
+
+export function getGitHubPRStateChips(): ReturnType<typeof getGitHubPRStateChipsBuild> {
+  return readLocalizedCatalog(getGitHubPRStateChipsStore, getGitHubPRStateChipsBuild)
+}
 
 // same who choices and labels as GitLab MRs
-export const getGitHubPRWhoChips = createLocalizedCatalog(
-  (): { id: GitHubPRWhoChip; label: string }[] => [
-    {
-      id: 'everyone',
-      label: translate('auto.components.TaskPage.gitlabInvolvementEveryone', 'Everyone')
-    },
-    { id: 'mine', label: translate('auto.components.TaskPage.7698af5263', 'Mine') },
-    {
-      id: 'reviewing',
-      label: translate('auto.components.TaskPage.gitlabInvolvementReviewing', 'Reviewing')
-    }
-  ]
-)
+const getGitHubPRWhoChipsBuild = (): { id: GitHubPRWhoChip; label: string }[] => [
+  {
+    id: 'everyone',
+    label: translate('auto.components.TaskPage.gitlabInvolvementEveryone', 'Everyone')
+  },
+  { id: 'mine', label: translate('auto.components.TaskPage.7698af5263', 'Mine') },
+  {
+    id: 'reviewing',
+    label: translate('auto.components.TaskPage.gitlabInvolvementReviewing', 'Reviewing')
+  }
+]
+
+const getGitHubPRWhoChipsStore: LocalizedCatalogStore<ReturnType<typeof getGitHubPRWhoChipsBuild>> =
+  new Map()
+
+export function getGitHubPRWhoChips(): ReturnType<typeof getGitHubPRWhoChipsBuild> {
+  return readLocalizedCatalog(getGitHubPRWhoChipsStore, getGitHubPRWhoChipsBuild)
+}
 
 export function getGitHubTaskKindPresets(kind: GitHubTaskKind): TaskQueryPreset[] {
   return kind === 'prs' ? getPRTaskQueryPresets() : getIssueTaskQueryPresets()
 }
 
-export const getSourceOptions = createLocalizedCatalog((): SourceOption[] => [
+const getSourceOptionsBuild = (): SourceOption[] => [
   {
     id: 'github',
     label: translate('auto.components.TaskPage.acef77f7ca', 'GitHub'),
@@ -173,92 +236,151 @@ export const getSourceOptions = createLocalizedCatalog((): SourceOption[] => [
     label: translate('auto.components.TaskPage.9cd11ba218', 'Jira'),
     Icon: ({ className }) => <JiraIcon className={className} />
   }
-])
+]
 
-export const getJiraPresets = createLocalizedCatalog((): JiraPreset[] => [
+const getSourceOptionsStore: LocalizedCatalogStore<ReturnType<typeof getSourceOptionsBuild>> =
+  new Map()
+
+export function getSourceOptions(): ReturnType<typeof getSourceOptionsBuild> {
+  return readLocalizedCatalog(getSourceOptionsStore, getSourceOptionsBuild)
+}
+
+const getJiraPresetsBuild = (): JiraPreset[] => [
   { id: 'assigned', label: translate('auto.components.TaskPage.1301d376f1', 'Assigned') },
   { id: 'reported', label: translate('auto.components.TaskPage.bd9965df51', 'Reported') },
   { id: 'all', label: translate('auto.components.TaskPage.4b6e40e42c', 'All Open') },
   { id: 'done', label: translate('auto.components.TaskPage.18451e99df', 'Done') }
-])
+]
 
-export const getGitHubModeButtons = createLocalizedCatalog((): GitHubModeButton[] => [
+const getJiraPresetsStore: LocalizedCatalogStore<ReturnType<typeof getJiraPresetsBuild>> = new Map()
+
+export function getJiraPresets(): ReturnType<typeof getJiraPresetsBuild> {
+  return readLocalizedCatalog(getJiraPresetsStore, getJiraPresetsBuild)
+}
+
+const getGitHubModeButtonsBuild = (): GitHubModeButton[] => [
   { id: 'prs', label: translate('auto.components.TaskPage.137e2a8a01', 'PRs') },
   { id: 'issues', label: translate('auto.components.TaskPage.dfc0c79bd8', 'Issues') },
   { id: 'project', label: translate('auto.components.TaskPage.727069bee5', 'Projects') }
-])
+]
 
-export const getLinearModeOptions = createLocalizedCatalog(
-  (): { id: LinearMode; label: string }[] => [
-    { id: 'issues', label: translate('auto.components.TaskPage.dfc0c79bd8', 'Issues') },
-    { id: 'projects', label: translate('auto.components.TaskPage.727069bee5', 'Projects') },
-    { id: 'views', label: translate('auto.components.TaskPage.e78ec261ed', 'Views') },
-    {
-      id: 'in-quirky',
-      label: translate('auto.components.TaskPage.linearModeHasWorktree', 'Has Workspace')
-    }
-  ]
-)
+const getGitHubModeButtonsStore: LocalizedCatalogStore<
+  ReturnType<typeof getGitHubModeButtonsBuild>
+> = new Map()
 
-export const getLinearViewOptions = createLocalizedCatalog(
-  (): {
-    id: LinearViewMode
-    label: string
-    Icon: typeof List
-  }[] => {
-    const entries: Record<LinearViewMode, { label: string; Icon: typeof List }> = {
-      list: { label: translate('auto.components.TaskPage.a6f7e93d7f', 'List'), Icon: List },
-      board: { label: translate('auto.components.TaskPage.d747aed72f', 'Board'), Icon: LayoutGrid }
-    }
-    return LINEAR_VIEW_MODES.map((id) => ({ id, ...entries[id] }))
+export function getGitHubModeButtons(): ReturnType<typeof getGitHubModeButtonsBuild> {
+  return readLocalizedCatalog(getGitHubModeButtonsStore, getGitHubModeButtonsBuild)
+}
+
+const getLinearModeOptionsBuild = (): { id: LinearMode; label: string }[] => [
+  { id: 'issues', label: translate('auto.components.TaskPage.dfc0c79bd8', 'Issues') },
+  { id: 'projects', label: translate('auto.components.TaskPage.727069bee5', 'Projects') },
+  { id: 'views', label: translate('auto.components.TaskPage.e78ec261ed', 'Views') },
+  {
+    id: 'in-quirky',
+    label: translate('auto.components.TaskPage.linearModeHasWorktree', 'Has Workspace')
   }
-)
+]
 
-export const getLinearGroupOptions = createLocalizedCatalog(
-  (): { id: LinearGroupBy; label: string }[] => {
-    const labels: Record<LinearGroupBy, string> = {
-      none: translate('auto.components.TaskPage.50387522d7', 'No grouping'),
-      status: translate('auto.components.TaskPage.154b0fa623', 'Status'),
-      assignee: translate('auto.components.TaskPage.d2a876ca53', 'Assignee'),
-      priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
-      team: translate('auto.components.TaskPage.a98cbe7664', 'Team')
-    }
-    return LINEAR_GROUP_BY_OPTIONS.map((id) => ({ id, label: labels[id] }))
+const getLinearModeOptionsStore: LocalizedCatalogStore<
+  ReturnType<typeof getLinearModeOptionsBuild>
+> = new Map()
+
+export function getLinearModeOptions(): ReturnType<typeof getLinearModeOptionsBuild> {
+  return readLocalizedCatalog(getLinearModeOptionsStore, getLinearModeOptionsBuild)
+}
+
+const getLinearViewOptionsBuild = (): {
+  id: LinearViewMode
+  label: string
+  Icon: typeof List
+}[] => {
+  const entries: Record<LinearViewMode, { label: string; Icon: typeof List }> = {
+    list: { label: translate('auto.components.TaskPage.a6f7e93d7f', 'List'), Icon: List },
+    board: { label: translate('auto.components.TaskPage.d747aed72f', 'Board'), Icon: LayoutGrid }
   }
-)
+  return LINEAR_VIEW_MODES.map((id) => ({ id, ...entries[id] }))
+}
 
-export const getLinearOrderOptions = createLocalizedCatalog(
-  (): { id: LinearOrderBy; label: string }[] => {
-    const labels: Record<LinearOrderBy, string> = {
-      priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
-      updated: translate('auto.components.TaskPage.f362667d55', 'Updated'),
-      identifier: translate('auto.components.TaskPage.d8a517ad89', 'Identifier')
-    }
-    return LINEAR_ORDER_BY_OPTIONS.map((id) => ({ id, label: labels[id] }))
+const getLinearViewOptionsStore: LocalizedCatalogStore<
+  ReturnType<typeof getLinearViewOptionsBuild>
+> = new Map()
+
+export function getLinearViewOptions(): ReturnType<typeof getLinearViewOptionsBuild> {
+  return readLocalizedCatalog(getLinearViewOptionsStore, getLinearViewOptionsBuild)
+}
+
+const getLinearGroupOptionsBuild = (): { id: LinearGroupBy; label: string }[] => {
+  const labels: Record<LinearGroupBy, string> = {
+    none: translate('auto.components.TaskPage.50387522d7', 'No grouping'),
+    status: translate('auto.components.TaskPage.154b0fa623', 'Status'),
+    assignee: translate('auto.components.TaskPage.d2a876ca53', 'Assignee'),
+    priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
+    team: translate('auto.components.TaskPage.a98cbe7664', 'Team')
   }
-)
+  return LINEAR_GROUP_BY_OPTIONS.map((id) => ({ id, label: labels[id] }))
+}
 
-export const getLinearDisplayProperties = createLocalizedCatalog(
-  (): { id: LinearDisplayProperty; label: string }[] => {
-    const labels: Record<LinearDisplayProperty, string> = {
-      state: translate('auto.components.TaskPage.154b0fa623', 'Status'),
-      priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
-      assignee: translate('auto.components.TaskPage.d2a876ca53', 'Assignee'),
-      team: translate('auto.components.TaskPage.a98cbe7664', 'Team'),
-      labels: translate('auto.components.TaskPage.d0ca4aa1d0', 'Labels'),
-      updated: translate('auto.components.TaskPage.f362667d55', 'Updated')
-    }
-    return LINEAR_DISPLAY_PROPERTIES.map((id) => ({ id, label: labels[id] }))
+const getLinearGroupOptionsStore: LocalizedCatalogStore<
+  ReturnType<typeof getLinearGroupOptionsBuild>
+> = new Map()
+
+export function getLinearGroupOptions(): ReturnType<typeof getLinearGroupOptionsBuild> {
+  return readLocalizedCatalog(getLinearGroupOptionsStore, getLinearGroupOptionsBuild)
+}
+
+const getLinearOrderOptionsBuild = (): { id: LinearOrderBy; label: string }[] => {
+  const labels: Record<LinearOrderBy, string> = {
+    priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
+    updated: translate('auto.components.TaskPage.f362667d55', 'Updated'),
+    identifier: translate('auto.components.TaskPage.d8a517ad89', 'Identifier')
   }
-)
+  return LINEAR_ORDER_BY_OPTIONS.map((id) => ({ id, label: labels[id] }))
+}
 
-export const getLinearPriorityLabels = createLocalizedCatalog((): Record<number, string> => ({
+const getLinearOrderOptionsStore: LocalizedCatalogStore<
+  ReturnType<typeof getLinearOrderOptionsBuild>
+> = new Map()
+
+export function getLinearOrderOptions(): ReturnType<typeof getLinearOrderOptionsBuild> {
+  return readLocalizedCatalog(getLinearOrderOptionsStore, getLinearOrderOptionsBuild)
+}
+
+const getLinearDisplayPropertiesBuild = (): { id: LinearDisplayProperty; label: string }[] => {
+  const labels: Record<LinearDisplayProperty, string> = {
+    state: translate('auto.components.TaskPage.154b0fa623', 'Status'),
+    priority: translate('auto.components.TaskPage.c8d5bec5f7', 'Priority'),
+    assignee: translate('auto.components.TaskPage.d2a876ca53', 'Assignee'),
+    team: translate('auto.components.TaskPage.a98cbe7664', 'Team'),
+    labels: translate('auto.components.TaskPage.d0ca4aa1d0', 'Labels'),
+    updated: translate('auto.components.TaskPage.f362667d55', 'Updated')
+  }
+  return LINEAR_DISPLAY_PROPERTIES.map((id) => ({ id, label: labels[id] }))
+}
+
+const getLinearDisplayPropertiesStore: LocalizedCatalogStore<
+  ReturnType<typeof getLinearDisplayPropertiesBuild>
+> = new Map()
+
+export function getLinearDisplayProperties(): ReturnType<typeof getLinearDisplayPropertiesBuild> {
+  return readLocalizedCatalog(getLinearDisplayPropertiesStore, getLinearDisplayPropertiesBuild)
+}
+
+const getLinearPriorityLabelsBuild = (): Record<number, string> => ({
   0: translate('auto.components.TaskPage.713179dfdc', 'No priority'),
   1: translate('auto.components.TaskPage.f373ab1a4f', 'Urgent'),
   2: translate('auto.components.TaskPage.345b169f1f', 'High'),
   3: translate('auto.components.TaskPage.7fd59c18d8', 'Medium'),
   4: translate('auto.components.TaskPage.69591944e7', 'Low')
-}))
+})
+
+const getLinearPriorityLabelsStore: LocalizedCatalogStore<
+  ReturnType<typeof getLinearPriorityLabelsBuild>
+> = new Map()
+
+export function getLinearPriorityLabels(): ReturnType<typeof getLinearPriorityLabelsBuild> {
+  return readLocalizedCatalog(getLinearPriorityLabelsStore, getLinearPriorityLabelsBuild)
+}
 
 export function getLinearPriorityLabel(priority: number): string {
   return getLinearPriorityLabels()[priority] ?? `P${priority}`

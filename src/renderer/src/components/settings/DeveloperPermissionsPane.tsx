@@ -20,7 +20,10 @@ import type {
 import { Button } from '../ui/button'
 import { translate } from '@/i18n/i18n'
 import { DeveloperPermissionActions } from './DeveloperPermissionActions'
+import { LocalModulesPane } from './LocalModulesPane'
 import { LocalNetworkConnectionTest } from './LocalNetworkConnectionTest'
+import { SearchableSetting } from './SearchableSetting'
+import { getLocalModulesSearchEntry } from './developer-permissions-search'
 import {
   developerPermissionStatusClass,
   developerPermissionStatusLabel
@@ -31,6 +34,7 @@ export { getDeveloperPermissionsPaneSearchEntries } from './developer-permission
 
 type DeveloperPermissionsPaneProps = {
   highlightedSettingId?: string | null
+  showMacPermissions?: boolean
 }
 
 type PermissionDefinition = {
@@ -41,189 +45,240 @@ type PermissionDefinition = {
   icon: ReactNode
 }
 
-const PERMISSIONS: PermissionDefinition[] = [
-  {
-    id: 'microphone',
-    get label() {
-      return translate('auto.components.settings.DeveloperPermissionsPane.16381e040a', 'Microphone')
+function permissionDefinitions(): PermissionDefinition[] {
+  return [
+    {
+      id: 'microphone',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.16381e040a',
+          'Microphone'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.cc8151d9fa',
+          'Voice input, transcription, audio recording, sox, ffmpeg, and Whisper CLIs.'
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionRequest',
+          'Request'
+        )
+      },
+      icon: <Mic className="size-4" />
     },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.cc8151d9fa',
-        'Voice input, transcription, audio recording, sox, ffmpeg, and Whisper CLIs.'
-      )
+    {
+      id: 'camera',
+      get label() {
+        return translate('auto.components.settings.DeveloperPermissionsPane.e5b5f3d6b9', 'Camera')
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.550cfa3750',
+          'Webcam capture and camera-driven local test apps.'
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionRequest',
+          'Request'
+        )
+      },
+      icon: <Camera className="size-4" />
     },
-    get actionLabel() {
-      return translate('auto.components.settings.DeveloperPermissionsPane.actionRequest', 'Request')
+    {
+      id: 'screen',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.f24f31a884',
+          'Screen Recording'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.0639db5496',
+          'Screenshot, visual automation, and UI inspection tools.'
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
+          'Open Settings'
+        )
+      },
+      icon: <MonitorUp className="size-4" />
     },
-    icon: <Mic className="size-4" />
-  },
-  {
-    id: 'camera',
-    get label() {
-      return translate('auto.components.settings.DeveloperPermissionsPane.e5b5f3d6b9', 'Camera')
+    {
+      id: 'accessibility',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.5b2f22ca2d',
+          'Accessibility'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.9f35980756',
+          'Keystroke injection, window control, and UI automation tools.'
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionRequest',
+          'Request'
+        )
+      },
+      icon: <Accessibility className="size-4" />
     },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.550cfa3750',
-        'Webcam capture and camera-driven local test apps.'
-      )
+    {
+      id: 'full-disk-access',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.c566bca278',
+          'Full Disk Access'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.7ca17b62c8',
+          "macOS names Quirky when the agents it runs read other apps' data, because Quirky is the responsible process for terminal commands. Grant this to Quirky to reduce those prompts. Then quit and reopen Quirky."
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
+          'Open Settings'
+        )
+      },
+      icon: <HardDrive className="size-4" />
     },
-    get actionLabel() {
-      return translate('auto.components.settings.DeveloperPermissionsPane.actionRequest', 'Request')
+    {
+      id: 'automation',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.e119f0d66b',
+          'Automation'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.4a73f5217a',
+          'Apple Events for scripts that control other local apps.'
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionTriggerPrompt',
+          'Trigger Prompt'
+        )
+      },
+      icon: <Workflow className="size-4" />
     },
-    icon: <Camera className="size-4" />
-  },
-  {
-    id: 'screen',
-    get label() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.f24f31a884',
-        'Screen Recording'
-      )
+    {
+      id: 'local-network',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.e7bb06007c',
+          'Local Network'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.f903bf20b5',
+          "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Quirky."
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionRequestAccess',
+          'Request Access'
+        )
+      },
+      icon: <Network className="size-4" />
     },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.0639db5496',
-        'Screenshot, visual automation, and UI inspection tools.'
-      )
+    {
+      id: 'usb',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.bf51e4a542',
+          'USB Devices'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.dfbc12c8c8',
+          'Hardware debugging and device tools that talk to USB devices.'
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
+          'Open Settings'
+        )
+      },
+      icon: <Usb className="size-4" />
     },
-    get actionLabel() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
-        'Open Settings'
-      )
-    },
-    icon: <MonitorUp className="size-4" />
-  },
-  {
-    id: 'accessibility',
-    get label() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.5b2f22ca2d',
-        'Accessibility'
-      )
-    },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.9f35980756',
-        'Keystroke injection, window control, and UI automation tools.'
-      )
-    },
-    get actionLabel() {
-      return translate('auto.components.settings.DeveloperPermissionsPane.actionRequest', 'Request')
-    },
-    icon: <Accessibility className="size-4" />
-  },
-  {
-    id: 'full-disk-access',
-    get label() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.c566bca278',
-        'Full Disk Access'
-      )
-    },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.7ca17b62c8',
-        "macOS names Quirky when the agents it runs read other apps' data, because Quirky is the responsible process for terminal commands. Grant this to Quirky to reduce those prompts. Then quit and reopen Quirky."
-      )
-    },
-    get actionLabel() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
-        'Open Settings'
-      )
-    },
-    icon: <HardDrive className="size-4" />
-  },
-  {
-    id: 'automation',
-    get label() {
-      return translate('auto.components.settings.DeveloperPermissionsPane.e119f0d66b', 'Automation')
-    },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.4a73f5217a',
-        'Apple Events for scripts that control other local apps.'
-      )
-    },
-    get actionLabel() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.actionTriggerPrompt',
-        'Trigger Prompt'
-      )
-    },
-    icon: <Workflow className="size-4" />
-  },
-  {
-    id: 'local-network',
-    get label() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.e7bb06007c',
-        'Local Network'
-      )
-    },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.f903bf20b5',
-        "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Quirky."
-      )
-    },
-    get actionLabel() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.actionRequestAccess',
-        'Request Access'
-      )
-    },
-    icon: <Network className="size-4" />
-  },
-  {
-    id: 'usb',
-    get label() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.bf51e4a542',
-        'USB Devices'
-      )
-    },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.dfbc12c8c8',
-        'Hardware debugging and device tools that talk to USB devices.'
-      )
-    },
-    get actionLabel() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
-        'Open Settings'
-      )
-    },
-    icon: <Usb className="size-4" />
-  },
-  {
-    id: 'bluetooth',
-    get label() {
-      return translate('auto.components.settings.DeveloperPermissionsPane.b2210b1b4f', 'Bluetooth')
-    },
-    get description() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.4cfaa7e98a',
-        'Bluetooth device tools and local hardware experiments.'
-      )
-    },
-    get actionLabel() {
-      return translate(
-        'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
-        'Open Settings'
-      )
-    },
-    icon: <Bluetooth className="size-4" />
-  }
-]
+    {
+      id: 'bluetooth',
+      get label() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.b2210b1b4f',
+          'Bluetooth'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.4cfaa7e98a',
+          'Bluetooth device tools and local hardware experiments.'
+        )
+      },
+      get actionLabel() {
+        return translate(
+          'auto.components.settings.DeveloperPermissionsPane.actionOpenSettings',
+          'Open Settings'
+        )
+      },
+      icon: <Bluetooth className="size-4" />
+    }
+  ]
+}
 
 export function DeveloperPermissionsPane({
-  highlightedSettingId = null
+  highlightedSettingId = null,
+  showMacPermissions = true
 }: DeveloperPermissionsPaneProps): React.JSX.Element {
+  const command = window.api?.localModules?.command
+  const localModules = command ? getLocalModulesSearchEntry() : null
+  const highlightModules = highlightedSettingId === localModules?.targetSectionId
+  return (
+    <div className="space-y-5">
+      {command && localModules && (
+        <SearchableSetting
+          {...localModules}
+          id={localModules.targetSectionId}
+          forceVisible={highlightModules}
+        >
+          <LocalModulesPane
+            command={command}
+            pickFolder={window.api.repos.pickFolder}
+            highlighted={highlightModules}
+          />
+        </SearchableSetting>
+      )}
+      {showMacPermissions && (
+        <MacDeveloperPermissionsPane highlightedSettingId={highlightedSettingId} />
+      )}
+    </div>
+  )
+}
+
+function MacDeveloperPermissionsPane({
+  highlightedSettingId
+}: {
+  highlightedSettingId: string | null
+}): React.JSX.Element {
   const [states, setStates] = useState<DeveloperPermissionState[]>([])
   const [loading, setLoading] = useState(true)
   const [pendingId, setPendingId] = useState<DeveloperPermissionId | null>(null)
@@ -340,7 +395,7 @@ export function DeveloperPermissionsPane({
       </div>
 
       <div className="divide-y divide-border/60 rounded-lg border border-border/60">
-        {PERMISSIONS.map((permission) => {
+        {permissionDefinitions().map((permission) => {
           const state = stateById.get(permission.id)
           const status = state?.status
           const pending = pendingId === permission.id

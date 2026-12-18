@@ -21,15 +21,17 @@ import { translate } from '@/i18n/i18n'
 // Why: Escape should dismiss interactive nested overlays (e.g. the terminal
 // preview dialog) before this companion sheet, which is excluded by its own
 // data attribute because Radix marks it role="dialog" as well.
-const AGENT_BOARD_ESCAPE_BLOCKING_OVERLAY_SELECTOR = [
-  '[data-slot="dropdown-menu-content"][data-state="open"]',
-  '[data-slot="context-menu-content"][data-state="open"]',
-  '[data-slot="popover-content"][data-state="open"]',
-  '[role="dialog"][data-state="open"]:not([data-agent-dashboard-sheet])',
-  '[role="alertdialog"][data-state="open"]',
-  '[role="menu"][data-state="open"]',
-  '[role="listbox"][data-state="open"]'
-].join(', ')
+function agentBoardEscapeBlockingOverlaySelector(): string {
+  return [
+    '[data-slot="dropdown-menu-content"][data-state="open"]',
+    '[data-slot="context-menu-content"][data-state="open"]',
+    '[data-slot="popover-content"][data-state="open"]',
+    '[role="dialog"][data-state="open"]:not([data-agent-dashboard-sheet])',
+    '[role="alertdialog"][data-state="open"]',
+    '[role="menu"][data-state="open"]',
+    '[role="listbox"][data-state="open"]'
+  ].join(', ')
+}
 
 /** The in-window Agent Dashboard body. Mounted only while open so the live
  *  snapshot derivation stays off the hot path when the drawer is closed. */
@@ -184,7 +186,7 @@ export function AgentDashboardDrawer({
       if (event.key !== 'Escape') {
         return
       }
-      if (document.querySelector(AGENT_BOARD_ESCAPE_BLOCKING_OVERLAY_SELECTOR)) {
+      if (document.querySelector(agentBoardEscapeBlockingOverlaySelector())) {
         return
       }
       event.preventDefault()

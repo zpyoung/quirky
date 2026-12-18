@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { installWindowVisibilityInterval } from '@/lib/window-visibility-interval'
 import { findUniqueWorktreeById } from '@/store/github/worktree-refresh'
 import { getGitHubRepoLookupIndex } from '@/store/slices/github-repo-lookup-index'
+import { isWorkspaceSpaceWindow } from './workspace-space-open-change'
 
 /** Re-reads the worktree's current linked issue in this window's store; fresh-gated by fetchIssue. */
 export function refreshLinkedIssueForWorktree(
@@ -35,7 +36,7 @@ export function WorkspaceSpaceIssueFreshness({
       return
     }
     // Why: the separate Space window shows the main window's published issueCache, so the main window does the read.
-    const isSpaceWindow = window.location.pathname.endsWith('/space.html')
+    const isSpaceWindow = isWorkspaceSpaceWindow()
     return installWindowVisibilityInterval({
       run: () =>
         isSpaceWindow

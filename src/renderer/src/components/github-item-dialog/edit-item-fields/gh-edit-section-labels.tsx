@@ -5,17 +5,19 @@ import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { GitHubLabelsSettingsLink } from './github-labels-settings-link'
 
-const checkIcon = (
-  <svg className="size-2.5" viewBox="0 0 12 12" fill="none">
-    <path
-      d="M2 6l3 3 5-5"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-)
+function CheckIcon(): React.JSX.Element {
+  return (
+    <svg className="size-2.5" viewBox="0 0 12 12" fill="none">
+      <path
+        d="M2 6l3 3 5-5"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
 
 export function GHEditSectionLabelsColumn({
   localLabels,
@@ -76,7 +78,7 @@ export function GHEditSectionLabelsColumn({
                           : 'border-input'
                       )}
                     >
-                      {localLabels.includes(label) && checkIcon}
+                      {localLabels.includes(label) && <CheckIcon />}
                     </span>
                     {label}
                   </button>
@@ -177,7 +179,7 @@ export function GHEditSectionLabelsPill({
                       : 'border-input'
                   )}
                 >
-                  {localLabels.includes(label) && checkIcon}
+                  {localLabels.includes(label) && <CheckIcon />}
                 </span>
                 {label}
               </button>

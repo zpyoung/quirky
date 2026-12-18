@@ -41,10 +41,10 @@ type _DiscoveryStatusEmittedSync =
   Exclude<DiscoveryState['status'], 'idle' | 'detecting'> extends DiscoveryStatusEmitted
     ? DiscoveryStatusEmitted extends Exclude<DiscoveryState['status'], 'idle' | 'detecting'>
       ? true
-      : never
-    : never
-const _discoveryStatusEmittedSyncCheck: _DiscoveryStatusEmittedSync = true
-void _discoveryStatusEmittedSyncCheck
+      : false
+    : false
+export type DiscoveryStatusEmittedSyncCheck<Synced extends true = _DiscoveryStatusEmittedSync> =
+  Synced
 
 export function ThemeStep({ theme, onThemeChange, settings, updateSettings }: ThemeStepProps) {
   const [importing, setImporting] = useState(false)

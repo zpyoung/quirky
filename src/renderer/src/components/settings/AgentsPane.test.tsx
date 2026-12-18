@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/constants'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import { AGENT_CATALOG } from '@/lib/agent-catalog'
+import { getAgentCatalog } from '@/lib/agent-catalog'
 import { useAppStore } from '../../store'
 import { getAgentGeneratedTabTitlesTitle } from './agent-generated-tab-title-copy'
 import { getAgentStatusHooksTitle } from './agent-status-hooks-copy'
@@ -540,7 +540,7 @@ describe('AgentsPane', () => {
   })
 
   it('keeps catalog agent ids, labels, and commands discoverable in settings search', () => {
-    for (const agent of AGENT_CATALOG) {
+    for (const agent of getAgentCatalog()) {
       expect(matchesSettingsSearch(agent.id, getAgentsPaneSearchEntries())).toBe(true)
       expect(matchesSettingsSearch(agent.label, getAgentsPaneSearchEntries())).toBe(true)
       expect(matchesSettingsSearch(agent.cmd, getAgentsPaneSearchEntries())).toBe(true)

@@ -45,27 +45,46 @@ const REMOTE_TERMINAL_CLOSED_MARKER = 'Remote terminal was closed.'
 function tokenPattern(source: string): { match: RegExp; replaceAll: RegExp } {
   return { match: new RegExp(source), replaceAll: new RegExp(source, 'g') }
 }
-// Capture the leading boundary so replacement can restore it.
-const TERMINAL_HOST_GONE = tokenPattern('(^|[^a-z0-9_])terminal_host_gone(?=$|[^a-z0-9_])')
 const LEGACY_TERMINAL_HOST_GONE_PATTERN =
   /(^|[^a-z])connect (?:ENOENT|ECONNREFUSED) [^\r\n]*quirky-terminal-host-v[^\r\n]*/i
-// A reattach the host answered "no such session" for: the SSH provider's expiry token, the relay's
-// raw not-found string when nothing mapped it, or a daemon generation old enough to still refuse a
-// pane respawning onto an id it is tearing down (#18046). None proves the shell died — the copy
-// says only that this pane lost its session.
-const UNREATTACHABLE_SESSIONS = [
-  'SSH_SESSION_EXPIRED:[ \\t]*\\S*(?:[ \\t]+SSH_PTY_IDENTITY_MISMATCH)?',
-  'PTY "[^"\\r\\n]*" not found(?: \\(identity mismatch\\))?',
-  '(?:SessionNotFoundError: )?Session not found: \\S+'
-].map(tokenPattern)
-// The relay answered and proved the shell is still running — only its output delivery was retired.
-// Deliberately NOT one of the sources above: that copy says to open a new terminal, which here
-// abandons a live agent.
-const SOURCE_RESTORE_REQUIRED = tokenPattern(
-  'SSH_PTY_SOURCE_RESTORE_REQUIRED(?::[ \\t]*\\S*(?:[ \\t]+\\S+)?)?'
-)
-// The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
-const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
+type TokenPattern = ReturnType<typeof tokenPattern>
+type TerminalErrorTokens = {
+  terminalHostGone: TokenPattern
+  unreattachableSessions: TokenPattern[]
+  sourceRestoreRequired: TokenPattern
+  ownerHostMismatch: TokenPattern
+}
+
+const terminalErrorTokenCache = new Map<'tokens', TerminalErrorTokens>()
+
+function getTerminalErrorTokens(): TerminalErrorTokens {
+  let tokens = terminalErrorTokenCache.get('tokens')
+  if (!tokens) {
+    tokens = {
+      // Capture the leading boundary so replacement can restore it.
+      terminalHostGone: tokenPattern('(^|[^a-z0-9_])terminal_host_gone(?=$|[^a-z0-9_])'),
+      // A reattach the host answered "no such session" for: the SSH provider's expiry token, the relay's
+      // raw not-found string when nothing mapped it, or a daemon generation old enough to still refuse a
+      // pane respawning onto an id it is tearing down (#18046). None proves the shell died — the copy
+      // says only that this pane lost its session.
+      unreattachableSessions: [
+        'SSH_SESSION_EXPIRED:[ \\t]*\\S*(?:[ \\t]+SSH_PTY_IDENTITY_MISMATCH)?',
+        'PTY "[^"\\r\\n]*" not found(?: \\(identity mismatch\\))?',
+        '(?:SessionNotFoundError: )?Session not found: \\S+'
+      ].map(tokenPattern),
+      // The relay answered and proved the shell is still running — only its output delivery was retired.
+      // Deliberately NOT one of the sources above: that copy says to open a new terminal, which here
+      // abandons a live agent.
+      sourceRestoreRequired: tokenPattern(
+        'SSH_PTY_SOURCE_RESTORE_REQUIRED(?::[ \\t]*\\S*(?:[ \\t]+\\S+)?)?'
+      ),
+      // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
+      ownerHostMismatch: tokenPattern('terminal_pane_owner_host_mismatch')
+    }
+    terminalErrorTokenCache.set('tokens', tokens)
+  }
+  return tokens
+}
 
 /** A single error line the SSH reconnect banner already covers — hide instead of stacking under/over it. */
 export function isSshReconnectOwnedTerminalError(error: string): boolean {
@@ -92,16 +111,17 @@ export function shouldOfferDaemonRestart(error: string): boolean {
 }
 
 export function isExplainedTerminalError(error: string): boolean {
+  const tokens = getTerminalErrorTokens()
   return error
     .split('\n')
     .some(
       (line) =>
         LEGACY_TERMINAL_HOST_GONE_PATTERN.test(line) ||
         [
-          TERMINAL_HOST_GONE,
-          SOURCE_RESTORE_REQUIRED,
-          OWNER_HOST_MISMATCH,
-          ...UNREATTACHABLE_SESSIONS
+          tokens.terminalHostGone,
+          tokens.sourceRestoreRequired,
+          tokens.ownerHostMismatch,
+          ...tokens.unreattachableSessions
         ].some((pattern) => pattern.match.test(line))
     )
 }
@@ -134,7 +154,7 @@ function humanizeUnreattachableSession(error: string): string {
     "Quirky couldn't reattach to this pane's terminal session on the host. Open a new terminal to continue."
   )
   // Why a replacer: a translation containing `$&` or `$1` would otherwise be read as a substitution.
-  return UNREATTACHABLE_SESSIONS.reduce(
+  return getTerminalErrorTokens().unreattachableSessions.reduce(
     (message, pattern) => message.replace(pattern.replaceAll, () => explanation),
     error
   )
@@ -182,13 +202,13 @@ export function humanizeTerminalError(error: string): string {
       "Quirky couldn't verify this terminal's owner."
     )
   )
-  humanized = humanized.replace(SOURCE_RESTORE_REQUIRED.replaceAll, () =>
+  humanized = humanized.replace(getTerminalErrorTokens().sourceRestoreRequired.replaceAll, () =>
     translate(
       'auto.components.terminal.pane.TerminalErrorToast.sourceRestoring',
       'Reconnecting this terminal — its output is being re-established. The session is still running.'
     )
   )
-  humanized = humanized.replace(OWNER_HOST_MISMATCH.replaceAll, () =>
+  humanized = humanized.replace(getTerminalErrorTokens().ownerHostMismatch.replaceAll, () =>
     translate(
       'auto.components.terminal.pane.TerminalErrorToast.ownerHostMismatch',
       "This terminal's saved session belongs to another host connection, so Quirky can't reattach it here. Open a new terminal to continue."
@@ -214,7 +234,7 @@ export function humanizeTerminalError(error: string): string {
     .split('\n')
     .map((line) =>
       line
-        .replace(TERMINAL_HOST_GONE.replaceAll, (_match, prefix: string) =>
+        .replace(getTerminalErrorTokens().terminalHostGone.replaceAll, (_match, prefix: string) =>
           prefix.concat(explanation)
         )
         .replace(LEGACY_TERMINAL_HOST_GONE_PATTERN, (_match, prefix: string) =>

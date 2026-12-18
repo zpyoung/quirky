@@ -41,7 +41,7 @@ const loadSetProjectLocationDialog = (): Promise<typeof SetProjectLocationDialog
 
 const SetProjectLocationDialog = lazyWithRetry(
   () =>
-    loadSetProjectLocationDialog().then((module) => ({
+    import('@/components/new-workspace/SetProjectLocationDialog').then((module) => ({
       default: module.SetProjectLocationDialog
     })),
   { reloadKey: 'set-project-location-dialog' }

@@ -38,18 +38,13 @@ import { translate } from '@/i18n/i18n'
 import { useEditablePluginCommands } from '@/store/plugin-panels'
 import { buildShortcutDefinitionCatalog } from './shortcut-definition-catalog'
 import { getClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
+import { getShortcutPlatform } from '@/lib/shortcut-platform'
 import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
 
-const isMac = navigator.userAgent.includes('Mac')
-const platform: NodeJS.Platform = isMac
-  ? 'darwin'
-  : navigator.userAgent.includes('Windows')
-    ? 'win32'
-    : 'linux'
-
 export function ShortcutsPane(): React.JSX.Element {
   useTranslation()
+  const platform = getShortcutPlatform()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const terminalShortcutPolicy = useAppStore(
     (state) => state.settings?.terminalShortcutPolicy ?? 'quirky-first'
@@ -87,7 +82,7 @@ export function ShortcutsPane(): React.JSX.Element {
   )
   const [shortcutQuery, setShortcutQuery] = useState('')
   const [shortcutFilter, setShortcutFilter] = useState<ShortcutFilter>('all')
-  const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: isMac })
+  const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: platform === 'darwin' })
   const missionControlConflictMessage = translate(
     'auto.components.settings.shortcutDefinitionCatalog.missionControlConflict',
     'Blocked by Mission Control. Remap here or change it in System Settings.'
@@ -118,6 +113,7 @@ export function ShortcutsPane(): React.JSX.Element {
         macCapturedDigitChords,
         localizedDefinitions,
         missionControlConflictMessage,
+        platform,
         pluginCommands
       ]
     )
@@ -152,6 +148,7 @@ export function ShortcutsPane(): React.JSX.Element {
       keybindings,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
+      platform,
       searchQuery,
       shortcutFilter,
       shortcutQuery,

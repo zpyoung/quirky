@@ -154,56 +154,58 @@ type AgentCapabilitySetupRow = {
   icon: ReactNode
 }
 
-const AGENT_CAPABILITY_SETUP_ROWS: readonly AgentCapabilitySetupRow[] = [
-  {
-    id: 'orchestration',
-    get title() {
-      return translate(
-        'auto.components.feature.wall.AgentCapabilitiesSetupAction.ac07f8887f',
-        'Agent Orchestration'
-      )
+function getAgentCapabilitySetupRows(): readonly AgentCapabilitySetupRow[] {
+  return [
+    {
+      id: 'orchestration',
+      get title() {
+        return translate(
+          'auto.components.feature.wall.AgentCapabilitiesSetupAction.ac07f8887f',
+          'Agent Orchestration'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.feature.wall.AgentCapabilitiesSetupAction.c61c91e642',
+          'Let agents coordinate through Quirky to keep large, multi-step tasks moving to completion.'
+        )
+      },
+      icon: <Workflow className="size-4" />
     },
-    get description() {
-      return translate(
-        'auto.components.feature.wall.AgentCapabilitiesSetupAction.c61c91e642',
-        'Let agents coordinate through Quirky to keep large, multi-step tasks moving to completion.'
-      )
+    {
+      id: 'browserUse',
+      get title() {
+        return translate(
+          'auto.components.feature.wall.AgentCapabilitiesSetupAction.e638da007a',
+          'Agent Browser Use'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.feature.wall.AgentCapabilitiesSetupAction.5e8fe5a72d',
+          "Give agents direct access to Quirky's browser so they can test pages, capture screenshots, and act on what they see."
+        )
+      },
+      icon: <Globe2 className="size-4" />
     },
-    icon: <Workflow className="size-4" />
-  },
-  {
-    id: 'browserUse',
-    get title() {
-      return translate(
-        'auto.components.feature.wall.AgentCapabilitiesSetupAction.e638da007a',
-        'Agent Browser Use'
-      )
-    },
-    get description() {
-      return translate(
-        'auto.components.feature.wall.AgentCapabilitiesSetupAction.5e8fe5a72d',
-        "Give agents direct access to Quirky's browser so they can test pages, capture screenshots, and act on what they see."
-      )
-    },
-    icon: <Globe2 className="size-4" />
-  },
-  {
-    id: 'computerUse',
-    get title() {
-      return translate(
-        'auto.components.feature.wall.AgentCapabilitiesSetupAction.362a07517d',
-        'Computer Use'
-      )
-    },
-    get description() {
-      return translate(
-        'auto.components.feature.wall.AgentCapabilitiesSetupAction.1b51644c2d',
-        'Let agents control the desktop, moving the cursor, clicking, and typing in any app.'
-      )
-    },
-    icon: <MonitorCog className="size-4" />
-  }
-]
+    {
+      id: 'computerUse',
+      get title() {
+        return translate(
+          'auto.components.feature.wall.AgentCapabilitiesSetupAction.362a07517d',
+          'Computer Use'
+        )
+      },
+      get description() {
+        return translate(
+          'auto.components.feature.wall.AgentCapabilitiesSetupAction.1b51644c2d',
+          'Let agents control the desktop, moving the cursor, clicking, and typing in any app.'
+        )
+      },
+      icon: <MonitorCog className="size-4" />
+    }
+  ]
+}
 
 function AgentCapabilitySetupControls(props: {
   featureSetup: OnboardingFeatureSetupSelection
@@ -277,7 +279,7 @@ function AgentCapabilitySetupChecklist(props: {
   return (
     <section className="mt-6">
       <div className="grid gap-3 md:grid-cols-3">
-        {AGENT_CAPABILITY_SETUP_ROWS.map((row) => {
+        {getAgentCapabilitySetupRows().map((row) => {
           const selected = props.value[row.id]
           const installStatus = props.installStatus[row.id]
           return (

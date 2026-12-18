@@ -125,15 +125,18 @@ export function useSettingsPageEffects(
 
   // Why: route window close/quit through the discard dialog; a bare beforeunload veto shows no UI and reads as an unquittable window.
   useEffect(() => {
-    return registerWindowCloseGuard(() => {
-      if (isIntentionalAppRestartInProgress()) {
-        return true
-      }
-      if (!hasUnsavedSourceControlAiPromptChangesRef.current) {
-        return true
-      }
-      return promptDiscardSourceControlAiPromptChanges()
-    })
+    return registerWindowCloseGuard(
+      () => {
+        if (
+          isIntentionalAppRestartInProgress() ||
+          !hasUnsavedSourceControlAiPromptChangesRef.current
+        ) {
+          return true
+        }
+        return promptDiscardSourceControlAiPromptChanges()
+      },
+      () => !hasUnsavedSourceControlAiPromptChangesRef.current
+    )
   }, [hasUnsavedSourceControlAiPromptChangesRef, promptDiscardSourceControlAiPromptChanges])
 
   useEffect(() => {

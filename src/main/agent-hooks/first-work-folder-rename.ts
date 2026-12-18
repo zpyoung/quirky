@@ -13,6 +13,12 @@ import {
 } from '../../shared/worktree/id'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { planWorktreeFolderRename } from '../ipc/worktree-folder-rename-target'
+import { computeWorktreePath } from '../ipc/worktree-logic'
+import { sharedWorkerRouter } from '../local-modules/worker-router'
+import {
+  planWorktreeFolderRenameRouted,
+  worktreeFolderRenamePlanService
+} from '../local-modules/services/worktree-folder-rename-plan-service'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
 import type { HostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 
@@ -27,6 +33,35 @@ export type FirstWorkFolderRenameDeps = {
   /** True when the path already exists — git worktree move refuses a taken dest. */
   pathExists: (path: string) => Promise<boolean>
   moveWorktree: (repoPath: string, oldPath: string, newPath: string) => Promise<void>
+}
+
+type FolderRenameArgs = Parameters<typeof planWorktreeFolderRename>[0]
+
+/**
+ * Same plan as `planWorktreeFolderRename`, decided by the folder-rename service while a
+ * generation serves it. The destination path always comes from the installed path rules.
+ */
+async function planFolderRename(
+  args: FolderRenameArgs
+): Promise<ReturnType<typeof planWorktreeFolderRename>> {
+  if (!sharedWorkerRouter().hasActiveService(worktreeFolderRenamePlanService)) {
+    return planWorktreeFolderRename(args)
+  }
+  let newPath: string
+  try {
+    newPath = computeWorktreePath(args.newLeaf, args.repoPath, args.settings)
+  } catch {
+    return planWorktreeFolderRename(args)
+  }
+  const { plan } = await planWorktreeFolderRenameRouted({
+    repoId: args.repoId,
+    oldWorktreePath: args.oldWorktreePath,
+    worktreeIdSuffix: args.worktreeIdSuffix,
+    newPath,
+    platform: args.platform,
+    isRemote: args.isRemote
+  })
+  return plan
 }
 
 /**
@@ -48,7 +83,7 @@ export async function renameWorktreeFolderOnFirstWork(
   if (!repo || !parsed) {
     return false
   }
-  const plan = planWorktreeFolderRename({
+  const plan = await planFolderRename({
     repoId: repo.id,
     repoPath: repo.path,
     oldWorktreePath: parsed.worktreePath,

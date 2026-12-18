@@ -30,6 +30,12 @@ import {
   type AgentCliUpdatePlan,
   homebrewCliUpdate
 } from './agent-cli-update-plans'
+import { sharedWorkerRouter } from '../local-modules/worker-router'
+import {
+  agentCliUpdatePlanService,
+  planAgentCliUpdateInstalled,
+  planAgentCliUpdateRouted
+} from '../local-modules/services/agent-cli-update-plan-service'
 
 type Settings = Parameters<typeof resolveHostStructuredAgentLaunchEnvironment>[1] &
   Partial<Pick<GlobalSettings, 'disabledTuiAgents'>>
@@ -130,13 +136,18 @@ async function readReleaseState(
   return { cli, installed, latest }
 }
 
-function updatePlan(agent: AgentCliUpdateAgent, state: ReleaseState): AgentCliUpdatePlan {
-  const brew = homebrewCliUpdate(state.cli.realPath)
-  if (brew) {
-    return { kind: 'command', command: `brew upgrade ${brew.cask ? '--cask ' : ''}${brew.keg}` }
+function updatePlan(
+  agent: AgentCliUpdateAgent,
+  state: ReleaseState
+): AgentCliUpdatePlan | Promise<AgentCliUpdatePlan> {
+  const input = {
+    agent,
+    installedVersion: state.installed,
+    homebrew: homebrewCliUpdate(state.cli.realPath)
   }
-  const plan = AGENT_CLI_UPDATE_DEFINITIONS[agent].plan
-  return typeof plan === 'function' ? plan(state.installed) : plan
+  return sharedWorkerRouter().hasActiveService(agentCliUpdatePlanService)
+    ? planAgentCliUpdateRouted(input)
+    : planAgentCliUpdateInstalled(input)
 }
 
 async function readUpdate(
@@ -147,7 +158,7 @@ async function readUpdate(
   if (!state?.latest || compareAppVersions(state.installed, state.latest) >= 0) {
     return null
   }
-  const plan = updatePlan(agent, state)
+  const plan = await updatePlan(agent, state)
   return {
     agent,
     installedVersion: state.installed,
@@ -203,7 +214,7 @@ async function updateAgentCli(
   if (before.latest && compareAppVersions(before.installed, before.latest) >= 0) {
     return { ok: true }
   }
-  const plan = updatePlan(agent, before)
+  const plan = await updatePlan(agent, before)
   if (plan.kind !== 'update') {
     return { ok: false, reason: 'not_available' }
   }

@@ -14,35 +14,49 @@ export type OpenInAppPreset = {
   iconClassName?: string
 }
 
-export const getOpenInAppPresets = createLocalizedCatalog(() => [
-  {
-    id: 'vscode',
-    label: translate('auto.lib.open.in.app.catalog.173553f73a', 'VS Code'),
-    command: BUILT_IN_EDITOR_COMMANDS.vscode,
-    faviconDomain: 'code.visualstudio.com'
-  },
-  {
-    id: 'cursor',
-    label: translate('auto.lib.open.in.app.catalog.d62b12e98a', 'Cursor'),
-    command: BUILT_IN_EDITOR_COMMANDS.cursor,
-    faviconDomain: 'cursor.com'
-  },
-  {
-    id: 'zed',
-    label: translate('auto.lib.open.in.app.catalog.f8b8ca2711', 'Zed'),
-    command: BUILT_IN_EDITOR_COMMANDS.zed,
-    faviconDomain: 'zed.dev',
-    // Why: Zed's favicon is a black transparent mark, which disappears on dark menus.
-    iconClassName: 'dark:invert'
-  },
-  {
-    id: 'devin-desktop',
-    label: translate('settings.openInApp.preset.devinDesktop', 'Devin Desktop'),
-    // Why: Devin Desktop (formerly Windsurf) installs this launcher; `devin` is the Devin CLI agent.
-    command: 'devin-desktop',
-    faviconDomain: 'devin.ai'
+function buildOpenInAppPresets(): OpenInAppPreset[] {
+  return [
+    {
+      id: 'vscode',
+      label: translate('auto.lib.open.in.app.catalog.173553f73a', 'VS Code'),
+      command: BUILT_IN_EDITOR_COMMANDS.vscode,
+      faviconDomain: 'code.visualstudio.com'
+    },
+    {
+      id: 'cursor',
+      label: translate('auto.lib.open.in.app.catalog.d62b12e98a', 'Cursor'),
+      command: BUILT_IN_EDITOR_COMMANDS.cursor,
+      faviconDomain: 'cursor.com'
+    },
+    {
+      id: 'zed',
+      label: translate('auto.lib.open.in.app.catalog.f8b8ca2711', 'Zed'),
+      command: BUILT_IN_EDITOR_COMMANDS.zed,
+      faviconDomain: 'zed.dev',
+      // Why: Zed's favicon is a black transparent mark, which disappears on dark menus.
+      iconClassName: 'dark:invert'
+    },
+    {
+      id: 'devin-desktop',
+      label: translate('settings.openInApp.preset.devinDesktop', 'Devin Desktop'),
+      // Why: Devin Desktop (formerly Windsurf) installs this launcher; `devin` is the Devin CLI agent.
+      command: 'devin-desktop',
+      faviconDomain: 'devin.ai'
+    }
+  ]
+}
+
+// keyed container keeps the locale cache across hot swaps of this module
+const openInAppCatalogs = new Map<'presets', () => OpenInAppPreset[]>()
+
+export function getOpenInAppPresets(): OpenInAppPreset[] {
+  let catalog = openInAppCatalogs.get('presets')
+  if (!catalog) {
+    catalog = createLocalizedCatalog(buildOpenInAppPresets)
+    openInAppCatalogs.set('presets', catalog)
   }
-])
+  return catalog()
+}
 
 export function getOpenInAppPreset(
   application: Pick<OpenInApplication, 'command'>

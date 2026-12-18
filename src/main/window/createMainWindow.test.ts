@@ -105,39 +105,20 @@ describe('createMainWindow', () => {
   })
 
   it('enables renderer sandboxing and opens external links safely', () => {
-    // Why every handler and not the last one: two modules register `will-navigate` on this
-    // webContents, and keeping one slot per event let whichever registered last stand in for both.
-    const windowHandlers: Record<string, ((...args: any[]) => void)[]> = {}
-    const fire = (event: string, ...args: any[]): void => {
-      for (const handler of windowHandlers[event] ?? []) {
-        handler(...args)
-      }
-    }
-    let windowOpenHandler: (...args: any[]) => unknown = () => undefined
-    const record = (event: string, handler: (...args: any[]) => void): void => {
-      ;(windowHandlers[event] ??= []).push(handler)
-    }
-    const webContents = {
+    type WindowOpenHandler = (details: { url: string }) => Electron.WindowOpenHandlerResponse
+    const webContents = Object.assign(new EventEmitter(), {
       getURL: vi.fn(() => 'file:///opt/quirky/renderer/index.html'),
       isDestroyed: vi.fn(() => false),
       mainFrame: {},
-      on: vi.fn((event, handler) => {
-        record(event, handler)
-      }),
-      once: vi.fn((event, handler) => {
-        record(event, handler)
-      }),
       setZoomLevel: vi.fn(),
       setBackgroundThrottling: vi.fn(),
       invalidate: vi.fn(),
-      setWindowOpenHandler: vi.fn((handler) => {
-        windowOpenHandler = handler
-      }),
+      setWindowOpenHandler: vi.fn<(handler: WindowOpenHandler) => void>(),
       send: vi.fn(),
       isDevToolsOpened: vi.fn(),
       openDevTools: vi.fn(),
       closeDevTools: vi.fn()
-    }
+    })
     const browserWindowInstance = {
       webContents,
       on: vi.fn(),
@@ -182,31 +163,32 @@ describe('createMainWindow', () => {
       expect(browserWindowOptions.frame).toBe(false)
     }
 
-    expect(windowOpenHandler({ url: 'https://example.com' })).toEqual({ action: 'deny' })
-    expect(windowOpenHandler({ url: 'localhost:3000' })).toEqual({ action: 'deny' })
-    expect(windowOpenHandler({ url: 'file:///etc/passwd' })).toEqual({ action: 'deny' })
-    expect(windowOpenHandler({ url: 'not a url' })).toEqual({ action: 'deny' })
+    const windowOpenHandler = webContents.setWindowOpenHandler.mock.lastCall?.[0]
+    expect(windowOpenHandler?.({ url: 'https://example.com' })).toEqual({ action: 'deny' })
+    expect(windowOpenHandler?.({ url: 'localhost:3000' })).toEqual({ action: 'deny' })
+    expect(windowOpenHandler?.({ url: 'file:///etc/passwd' })).toEqual({ action: 'deny' })
+    expect(windowOpenHandler?.({ url: 'not a url' })).toEqual({ action: 'deny' })
 
     expect(openExternalMock).toHaveBeenCalledTimes(2)
     expect(openExternalMock).toHaveBeenCalledWith('https://example.com/')
     expect(openExternalMock).toHaveBeenCalledWith('http://localhost:3000/')
 
     const preventDefault = vi.fn()
-    fire('will-navigate', { preventDefault } as never, 'https://example.com/docs')
+    webContents.emit('will-navigate', { preventDefault }, 'https://example.com/docs')
     expect(preventDefault).toHaveBeenCalledTimes(1)
     expect(openExternalMock).toHaveBeenCalledTimes(3)
     expect(openExternalMock).toHaveBeenLastCalledWith('https://example.com/docs')
 
     const localhostPreventDefault = vi.fn()
-    fire('will-navigate', { preventDefault: localhostPreventDefault } as never, 'localhost:3000')
+    webContents.emit('will-navigate', { preventDefault: localhostPreventDefault }, 'localhost:3000')
     expect(localhostPreventDefault).toHaveBeenCalledTimes(1)
     expect(openExternalMock).toHaveBeenCalledTimes(4)
     expect(openExternalMock).toHaveBeenLastCalledWith('http://localhost:3000/')
 
     const fileNavigationPreventDefault = vi.fn()
-    fire(
+    webContents.emit(
       'will-navigate',
-      { preventDefault: fileNavigationPreventDefault } as never,
+      { preventDefault: fileNavigationPreventDefault },
       'file:///etc/passwd'
     )
     expect(fileNavigationPreventDefault).toHaveBeenCalledTimes(1)
@@ -214,12 +196,9 @@ describe('createMainWindow', () => {
 
     const allowBlankEvent = { preventDefault: vi.fn() }
     const allowBlankPrefs = { partition: 'persist:quirky-browser' }
-    fire(
-      'will-attach-webview',
-      allowBlankEvent as never,
-      allowBlankPrefs as never,
-      { src: 'data:text/html,' } as never
-    )
+    webContents.emit('will-attach-webview', allowBlankEvent, allowBlankPrefs, {
+      src: 'data:text/html,'
+    })
     expect(allowBlankEvent.preventDefault).not.toHaveBeenCalled()
     expect(allowBlankPrefs).toMatchObject({
       disableHtmlFullscreenWindowResize: true,
@@ -233,37 +212,34 @@ describe('createMainWindow', () => {
     )
     const allowRouteEvent = { preventDefault: vi.fn() }
     const allowRoutePrefs = { partition: 'persist:quirky-browser-v1-route-partition' }
-    fire(
-      'will-attach-webview',
-      allowRouteEvent as never,
-      allowRoutePrefs as never,
-      { src: 'about:blank' } as never
-    )
+    webContents.emit('will-attach-webview', allowRouteEvent, allowRoutePrefs, {
+      src: 'about:blank'
+    })
     expect(allowRouteEvent.preventDefault).not.toHaveBeenCalled()
     expect(allowRoutePrefs).toMatchObject({
       partition: 'persist:quirky-browser-v1-route-partition',
       sandbox: true
     })
     const denyRouteNavigationEvent = { preventDefault: vi.fn() }
-    fire(
+    webContents.emit(
       'will-attach-webview',
-      denyRouteNavigationEvent as never,
-      { partition: 'persist:quirky-browser-v1-route-partition' } as never,
-      { src: 'https://example.com/' } as never
+      denyRouteNavigationEvent,
+      { partition: 'persist:quirky-browser-v1-route-partition' },
+      { src: 'https://example.com/' }
     )
     expect(denyRouteNavigationEvent.preventDefault).toHaveBeenCalledOnce()
 
     const denyInlineHtmlEvent = { preventDefault: vi.fn() }
-    fire(
+    webContents.emit(
       'will-attach-webview',
-      denyInlineHtmlEvent as never,
-      { partition: 'persist:quirky-browser' } as never,
-      { src: 'data:text/html,<script>alert(1)</script>' } as never
+      denyInlineHtmlEvent,
+      { partition: 'persist:quirky-browser' },
+      { src: 'data:text/html,<script>alert(1)</script>' }
     )
     expect(denyInlineHtmlEvent.preventDefault).toHaveBeenCalledTimes(1)
 
     const guest = Object.assign(new EventEmitter(), { marker: 'guest' })
-    fire('did-attach-webview', {} as never, guest as never)
+    webContents.emit('did-attach-webview', {}, guest)
     expect(attachGuestPoliciesMock).toHaveBeenCalledWith(guest)
     expect(attachRouteGuestMock).toHaveBeenCalledWith(guest)
     expect(attachGuestPoliciesMock.mock.invocationCallOrder[0]).toBeLessThan(
@@ -278,18 +254,18 @@ describe('createMainWindow', () => {
       partition: 'persist:quirky-browser',
       preload: '/tmp/untrusted-preload.js'
     }
-    fire(
+    webContents.emit(
       'will-attach-webview',
-      { preventDefault: vi.fn() } as never,
-      hardenedPrefs as never,
-      untrustedPreloadParams as never
+      { preventDefault: vi.fn() },
+      hardenedPrefs,
+      untrustedPreloadParams
     )
     expect(untrustedPreloadParams.preload).toBeUndefined()
     expect(hardenedPrefs.preload).toMatch(/browser-window-close-preload\.js$/)
     expect(hardenedPrefs.preload).not.toContain('untrusted-preload')
 
     const secondGuest = Object.assign(new EventEmitter(), { marker: 'second-guest' })
-    fire('did-attach-webview', {} as never, secondGuest as never)
+    webContents.emit('did-attach-webview', {}, secondGuest)
     expect(attachGuestPoliciesMock).toHaveBeenLastCalledWith(secondGuest)
     expect(attachRouteGuestMock).toHaveBeenLastCalledWith(secondGuest)
     guest.emit('destroyed')
@@ -300,17 +276,10 @@ describe('createMainWindow', () => {
   // client-placed page is its own guest before it interprets the first session snapshot, and
   // Electron never answers a sendSync that lands before its listener exists.
   it('stamps the browser host id into the renderer that owns the guests, and strips it from a guest that carries one', () => {
-    const windowHandlers: Record<string, (...args: any[]) => void> = {}
-    const webContents = {
+    const webContents = Object.assign(new EventEmitter(), {
       getURL: vi.fn(() => 'file:///opt/quirky/renderer/index.html'),
       isDestroyed: vi.fn(() => false),
       mainFrame: {},
-      on: vi.fn((event, handler) => {
-        windowHandlers[event] = handler
-      }),
-      once: vi.fn((event, handler) => {
-        windowHandlers[event] = handler
-      }),
       setZoomLevel: vi.fn(),
       setBackgroundThrottling: vi.fn(),
       invalidate: vi.fn(),
@@ -319,7 +288,7 @@ describe('createMainWindow', () => {
       isDevToolsOpened: vi.fn(),
       openDevTools: vi.fn(),
       closeDevTools: vi.fn()
-    }
+    })
     browserWindowMock.mockImplementation(function () {
       return {
         webContents,
@@ -350,11 +319,9 @@ describe('createMainWindow', () => {
       partition: 'persist:quirky-browser',
       additionalArguments: [...(stamped ?? [])]
     }
-    windowHandlers['will-attach-webview'](
-      { preventDefault: vi.fn() } as never,
-      guestPreferences as never,
-      { src: 'data:text/html,' } as never
-    )
+    webContents.emit('will-attach-webview', { preventDefault: vi.fn() }, guestPreferences, {
+      src: 'data:text/html,'
+    })
 
     expect(readBrowserClientHostIdArgument(guestPreferences.additionalArguments ?? [])).toBeNull()
   })
@@ -539,7 +506,6 @@ describe('createMainWindow', () => {
 
   it('runs a full repaint when the renderer relays a genuine window reveal (STA-2383)', () => {
     vi.useFakeTimers()
-    const windowHandlers = new Map<string, ((...args: any[]) => void)[]>()
     let windowSize: [number, number] = [1200, 800]
     const webContents = {
       on: vi.fn(),
@@ -553,14 +519,8 @@ describe('createMainWindow', () => {
       openDevTools: vi.fn(),
       closeDevTools: vi.fn()
     }
-    const browserWindowInstance = {
+    const browserWindowInstance = Object.assign(new EventEmitter(), {
       webContents,
-      on: vi.fn((event: string, handler: (...args: any[]) => void) => {
-        const handlers = windowHandlers.get(event) ?? []
-        handlers.push(handler)
-        windowHandlers.set(event, handlers)
-      }),
-      once: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isMaximized: vi.fn(() => false),
       isFullScreen: vi.fn(() => false),
@@ -572,7 +532,7 @@ describe('createMainWindow', () => {
       show: vi.fn(),
       loadFile: vi.fn(() => Promise.resolve()),
       loadURL: vi.fn(() => Promise.resolve())
-    }
+    })
     browserWindowMock.mockImplementation(function () {
       return browserWindowInstance
     })
@@ -612,7 +572,7 @@ describe('createMainWindow', () => {
     vi.advanceTimersByTime(32)
     expect(browserWindowInstance.setSize).toHaveBeenCalledTimes(3)
 
-    windowHandlers.get('closed')?.[0]?.()
+    browserWindowInstance.emit('closed')
     expect(ipcMain.removeListener).toHaveBeenCalledWith('ui:window-revealed', revealHandler)
   })
 
