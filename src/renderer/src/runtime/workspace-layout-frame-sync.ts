@@ -242,7 +242,7 @@ export function openWorkspaceLayoutFrameSync(
       fullBuilt,
       workspaceBuilt,
       rowFieldsTaken,
-      withOwnView: source.withOwnView,
+      ...(source.withOwnView ? { withOwnView: source.withOwnView } : {}),
       selectTakenMovedTabs: (state) => withMovedTabsSelected(state, selectionsTaken)
     })
   }

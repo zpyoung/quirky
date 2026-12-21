@@ -1,9 +1,12 @@
 import type { applyBrowserRecordUpdates } from './apply-browser-records'
+import type { applyTerminalRecordUpdates } from './apply-terminal-records'
 import { withWorktreeEntry } from './state-equality-core'
 import { sameGroups, sameUnifiedTabs } from './state-equality-files'
 import { sameBrowserTabs as sameBrowserWorkspaces, sameTerminalTabs } from './state-equality-tabs'
 
-type WorktreeRecordContext = ReturnType<typeof applyBrowserRecordUpdates>
+type WorktreeRecordContext = ReturnType<
+  typeof applyBrowserRecordUpdates<ReturnType<typeof applyTerminalRecordUpdates>>
+>
 
 /** Commit worktree-scoped tab collections and retain client-owned placement metadata. */
 export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
