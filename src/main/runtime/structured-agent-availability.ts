@@ -9,8 +9,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import { onAgentsRefreshedOnHost } from '../preflight/workspace-agent-detection'
 import { onManagedRuntimeReleasesChanged } from '../node-runtime/managed-runtime-installation'
-import { observeStructuredAgentLaunch } from './structured-agent-launch-support'
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from './structured-agent-runtime-metadata'
+import {
+  observeDeclaredAgentLaunch,
+  observeStructuredAgentLaunch
+} from './structured-agent-launch-support'
+import { structuredAgentRoster } from './structured-agent-roster'
 import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-registration-types'
 import { recaptureHostShellEnvironment } from './structured-agent-shell-environment'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -41,11 +44,25 @@ const HOST_LOCATION: AgentSessionExecutionLocation = {
 type HealthRuntime = Parameters<typeof observeStructuredAgentLaunch>[2]
 
 async function observeHostAgent(
-  { definition: { agent }, supportsLocation }: StructuredAgentRuntimeMetadata,
+  { definition: { agent }, supportsLocation, declaredLaunchCheck }: StructuredAgentRuntimeMetadata,
   runtime: HealthRuntime
 ): Promise<AgentSessionAgentAvailability> {
   if (!supportsLocation(HOST_LOCATION)) {
     return { agent, state: 'refused', reason: 'agent' }
+  }
+  if (declaredLaunchCheck) {
+    const detail = await observeDeclaredAgentLaunch(
+      agent,
+      declaredLaunchCheck,
+      homedir(),
+      runtime
+    ).catch(() => 'inconclusive' as const)
+    if (detail === 'inconclusive') {
+      return { agent, state: 'unknown' }
+    }
+    return detail
+      ? { agent, state: 'refused', reason: 'agent', detail }
+      : { agent, state: 'available' }
   }
   // A failed probe or an unrunnable Command setting says nothing about the installed release.
   const seen = await observeStructuredAgentLaunch(
@@ -60,6 +77,16 @@ async function observeHostAgent(
   return seen === 'supported'
     ? { agent, state: 'available' }
     : { agent, state: 'refused', reason: 'agent' }
+}
+
+/** An agent with stored chats that this host no longer runs, so a client can say why. */
+function absentAgentRows(): AgentSessionAgentAvailability[] {
+  return structuredAgentRoster.absentAgents().map(({ agent, reason }) => ({
+    agent,
+    state: 'refused',
+    reason: 'agent',
+    detail: { kind: reason }
+  }))
 }
 
 /** The runtime's snapshot: taken after a fresh shell capture, initially and on launch settings or
@@ -78,10 +105,11 @@ export function installStructuredAgentAvailability(
       .catch(() => undefined)
       .then(() =>
         Promise.all(
-          STRUCTURED_AGENT_RUNTIME_METADATA.map((agent) => observeHostAgent(agent, runtime))
+          structuredAgentRoster.metadata().map((agent) => observeHostAgent(agent, runtime))
         )
       )
-      .then((agents) => {
+      .then((observed) => {
+        const agents = [...observed, ...absentAgentRows()]
         // A newer pass supersedes this one, so nothing is owed after it.
         if (mine === pass) {
           latest = agents
@@ -96,6 +124,7 @@ export function installStructuredAgentAvailability(
   })
   onAgentsRefreshedOnHost(() => derive(false))
   onManagedRuntimeReleasesChanged(() => derive(false))
+  structuredAgentRoster.subscribe(() => derive(false))
   derive()
   return {
     /** Reads the latest snapshot and every later one; returns the release. */

@@ -5,6 +5,8 @@ import {
 } from './tui-agent-launch-defaults'
 import { AUTO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
 import type { TuiAgent } from './tui-agent'
+import { isPluginAgentId } from './plugins/plugin-agent-id'
+import type { PluginAgentDriver } from './plugins/plugin-agent-manifest'
 
 /** A chat's own permission choice. Saved in chat records and settings: never rename a value. */
 export type AgentChatPermissionMode = 'ask' | 'accept-edits' | 'auto' | 'full-access'
@@ -93,17 +95,39 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT = new Map<string, AgentChatPermission
   ['antigravity', ANTIGRAVITY_CHAT_PERMISSION_MODES]
 ])
 
-/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions. */
-export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
-  return AGENT_CHAT_PERMISSION_MODES_BY_AGENT.get(agent) ?? null
+// A plugin agent's modes follow its driver. Pi's protocol asks no permission, so it can't offer Ask.
+const PLUGIN_AGENT_PERMISSION_MODES: Record<PluginAgentDriver, AgentChatPermissionModeSupport> = {
+  acp: ACP_CHAT_PERMISSION_MODES,
+  'pi-rpc': { modes: ['full-access'] }
 }
 
-/** The saved choice if this agent offers it; anything else asks, never grants more access. */
+const pluginAgentDrivers = new Map<string, PluginAgentDriver>()
+
+/** Records which driver runs a plugin agent, from whoever registers it or reads its row. */
+export function notePluginAgentPermissionDriver(agent: string, driver: PluginAgentDriver): void {
+  pluginAgentDrivers.set(agent, driver)
+}
+
+/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.
+ *  A plugin agent whose driver is unrecorded offers the generic ACP modes. */
+export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+  const listed = AGENT_CHAT_PERMISSION_MODES_BY_AGENT.get(agent)
+  if (listed || !isPluginAgentId(agent)) {
+    return listed ?? null
+  }
+  return PLUGIN_AGENT_PERMISSION_MODES[pluginAgentDrivers.get(agent) ?? 'acp']
+}
+
+/** The saved choice if this agent offers it; anything else asks, never grants more access. An agent
+ *  that can't ask reads as the only access it has. */
 export function savedChatPermissionMode(
   support: AgentChatPermissionModeSupport,
   intent: unknown
 ): AgentChatPermissionMode {
-  return support.modes.find((mode) => mode === intent) ?? 'ask'
+  return (
+    support.modes.find((mode) => mode === intent) ??
+    (support.modes.includes('ask') ? 'ask' : (support.modes[0] ?? 'ask'))
+  )
 }
 
 /** The one rule for whether the chat's model runs `auto`: its listed row, or the listed CLI default
@@ -168,7 +192,7 @@ export function closestPermissionModeWithin(
       return candidate
     }
   }
-  return 'ask'
+  return savedChatPermissionMode(support, 'ask')
 }
 
 export function offeredChatPermissionModes(

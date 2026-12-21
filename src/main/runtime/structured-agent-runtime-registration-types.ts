@@ -1,5 +1,7 @@
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session-record'
 import type { AgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import type { AgentSessionAvailabilityDetail } from '../../shared/agent-session-agent-availability'
+import type { PluginAgentDriver } from '../../shared/plugins/plugin-agent-manifest'
 import type { applyStructuredCodexWorkspaceTrust } from '../agent-workspace-trust-spawn'
 import type { StructuredAgentCliConversations } from '../native-chat/structured-agent-cli-conversations'
 import type {
@@ -79,7 +81,24 @@ export type StructuredAgentLaunchCheck = {
   versionArgs?: readonly string[]
 }
 
+/** What a client is told about a plugin's agent; a built-in has none. */
+export type PluginAgentPresentation = {
+  displayName: string
+  icon?: string
+  plugin: { key: string; name: string }
+  driver: PluginAgentDriver
+}
+
+/** A plugin agent's own checks before a start: why it can't, `inconclusive` when its release could
+ *  not be read, or null when it can. */
+export type DeclaredAgentLaunchCheck = (launch: {
+  env: Record<string, string>
+  cwd: string
+}) => Promise<AgentSessionAvailabilityDetail | 'inconclusive' | null>
+
 export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
+  presentation?: PluginAgentPresentation
+  declaredLaunchCheck?: DeclaredAgentLaunchCheck
   definition: StructuredAgentDefinition
   /** How this agent's models are listed before any session of it runs. Required: an agent that
    *  cannot list says so, rather than being left out of the shared catalog. */

@@ -73,7 +73,7 @@ export async function acquireAcpStructuredSession(input: {
 }> {
   const { acquire, deps, generation } = input
   const { spec } = deps
-  const agentName = acpAgentName(spec.agent)
+  const agentName = acpAgentName(spec)
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
   const events = acquire.events

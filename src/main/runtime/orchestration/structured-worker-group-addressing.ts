@@ -21,6 +21,7 @@ import {
   resolveStructuredWorkerAuthority,
   structuredWorkerAgent
 } from '../structured-worker-authority'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import {
   STRUCTURED_WORKER_INCARNATION_PREFIX,
   structuredWorkerIdentityFromRow
@@ -64,8 +65,13 @@ export function listAddressableStructuredWorkers(
     .map((identity) => ({
       handle: identity.handle,
       worktreeId: identity.worktreeId,
-      agentIdentity: structuredWorkerAgent(identity)
+      agentIdentity: terminalAgentIdentity(structuredWorkerAgent(identity))
     }))
+}
+
+/** Agent groups name terminal agents, so a plugin's worker is in none. */
+function terminalAgentIdentity(agent: string) {
+  return isTuiAgent(agent) ? agent : undefined
 }
 
 /**

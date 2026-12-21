@@ -15,6 +15,7 @@ import type {
   StructuredAgentModelCatalogContext,
   StructuredAgentRuntimeRegistration
 } from './structured-agent-runtime-registrations'
+import type { StructuredAgentRoster } from './structured-agent-roster'
 import type { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
 import { agentDrivesSession } from '../native-chat/agent-session-wire/structured-agent-session-provider-support'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -40,7 +41,7 @@ export async function attachAgentModelCatalogPersistenceOnce(
 
 type CatalogRegistration = Pick<StructuredAgentRuntimeRegistration, 'definition' | 'modelCatalog'>
 
-/** What the catalog service learns from the registration list, the only agent roster. */
+/** What the catalog service learns from the roster's registrations. */
 export function registeredModelCatalogDiscovery(
   registrations: readonly CatalogRegistration[],
   context: StructuredAgentModelCatalogContext
@@ -68,6 +69,29 @@ export function registeredModelCatalogDiscovery(
   return { probes, listingNamesConfiguredModel, listsInChatFolder }
 }
 
+/** The discovery of the roster's registrations, rewritten in place as agents come and go: the
+ *  catalog service keeps the same objects for its whole life. */
+function followingModelCatalogDiscovery(
+  roster: Pick<StructuredAgentRoster, 'registrations' | 'subscribe'>,
+  context: StructuredAgentModelCatalogContext,
+  onChange: () => void
+): ReturnType<typeof registeredModelCatalogDiscovery> & { release: () => void } {
+  const discovery = registeredModelCatalogDiscovery(roster.registrations(), context)
+  const release = roster.subscribe(() => {
+    const next = registeredModelCatalogDiscovery(roster.registrations(), context)
+    for (const agent of Object.keys(discovery.probes)) {
+      delete discovery.probes[agent]
+    }
+    Object.assign(discovery.probes, next.probes)
+    for (const key of ['listingNamesConfiguredModel', 'listsInChatFolder'] as const) {
+      discovery[key].clear()
+      next[key].forEach((agent) => discovery[key].add(agent))
+    }
+    onChange()
+  })
+  return { ...discovery, release }
+}
+
 /**
  * The host-deps slice for the catalog surface: hydrates the store from disk
  * once, then builds the service — or nothing, when the runtime cannot name
@@ -77,7 +101,7 @@ export function registeredModelCatalogDiscovery(
 export async function modelCatalogHostDeps(input: {
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'listRecords'>
   agents: Pick<StructuredAgentRegistry, 'definition'>
-  registrations: readonly CatalogRegistration[]
+  roster: Pick<StructuredAgentRoster, 'registrations' | 'subscribe'>
   deps: StructuredAgentModelCatalogContext['deps']
   environment: StructuredAgentModelCatalogContext['environment']
 }): Promise<{ modelCatalog?: AgentModelCatalogService }> {
@@ -86,6 +110,12 @@ export async function modelCatalogHostDeps(input: {
   if (!deps.resolveAgentAccountHome) {
     return {}
   }
+  let service: AgentModelCatalogService | undefined
+  const { release, ...discovery } = followingModelCatalogDiscovery(
+    input.roster,
+    { deps, environment: input.environment },
+    () => void service?.prewarm()
+  )
   const modelCatalog = createAgentModelCatalogService({
     store: agentModelCatalogStore,
     getRecord: (sessionId) => input.store.getRecord(sessionId) ?? undefined,
@@ -98,12 +128,18 @@ export async function modelCatalogHostDeps(input: {
     workspaceMayOverrideDefaultModel,
     hasChatRecords: (agent) =>
       input.store.listRecords().some((record) => record.provider === agent),
-    ...registeredModelCatalogDiscovery(input.registrations, {
-      deps,
-      environment: input.environment
-    })
+    ...discovery
   })
-  return { modelCatalog }
+  service = modelCatalog
+  return {
+    modelCatalog: {
+      ...modelCatalog,
+      stop: () => {
+        release()
+        modelCatalog.stop()
+      }
+    }
+  }
 }
 
 /** The installed host lists what a changed account or agent setting made cold; with no host yet,
