@@ -1,0 +1,12 @@
+{
+  "name": "quirky-pi-bolt",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test manifest.test.mjs"
+  },
+  "devDependencies": {
+    "@quirky/plugin-sdk": "file:./sdk"
+  }
+}
