@@ -14,6 +14,10 @@ on:
         description: Build the packaged startup split trial bundle
         type: boolean
         default: false
+      candidate_trial:
+        description: Build the local modules candidate split trial bundle
+        type: boolean
+        default: false
       runner:
         type: string
         default: ubuntu-latest
@@ -72,7 +76,7 @@ jobs:
 
       - name: Resolve release build identity
         id: identity
-        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && !inputs.startup_trial
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && !inputs.startup_trial && !inputs.candidate_trial
         run: |
           RELEASE_TAG="v$(node -p 'require("./package.json").version')"
           export RELEASE_TAG
@@ -85,9 +89,10 @@ jobs:
           JAVASCRIPT_BUILD_SCRIPT: ${{ inputs.dev_build && 'build:release:javascript:parallel' || 'build:release:javascript' }}
           QUIRKY_CLI_BUILD_COMPILER: ${{ inputs.dev_build && 'tsrs' || 'bun' }}
           QUIRKY_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
-          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.startup_trial) && 'dev' || '' }}
-          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.startup_trial && github.sha || '' }}
+          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.startup_trial || inputs.candidate_trial) && 'dev' || '' }}
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ (inputs.startup_trial || inputs.candidate_trial) && github.sha || '' }}
           QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.startup_trial && '1' || '' }}
+          QUIRKY_MODULE_CANDIDATE: ${{ inputs.candidate_trial && '1' || '' }}
         run: |
           pnpm run "$JAVASCRIPT_BUILD_SCRIPT"
           node config/scripts/release-javascript-artifact.mjs pack
@@ -95,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.supported == 'true'
         with:
-          name: ${{ inputs.startup_trial && format('startup-javascript-{0}', github.run_attempt) || 'release-javascript' }}
+          name: ${{ inputs.startup_trial && format('startup-javascript-{0}', github.run_attempt) || inputs.candidate_trial && format('candidate-javascript-{0}', github.run_attempt) || 'release-javascript' }}
           path: .build/release-javascript/
           compression-level: 0
           retention-days: 7

@@ -50,7 +50,7 @@ on:
       trial:
         description: Build timing trial; current builds locally on dispatch, control is the A/B baseline
         type: choice
-        options: [current, control, pnpm, parallel, combined, split]
+        options: [current, control, pnpm, parallel, combined, split, candidate-split]
         default: current
 
 permissions:
@@ -72,6 +72,13 @@ jobs:
       ref: ${{ github.sha }}
       startup_trial: true
 
+  candidate-javascript:
+    if: ${{ inputs.module_experiment && inputs.trial == 'candidate-split' }}
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+      candidate_trial: true
+
   packaged-startup:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
@@ -92,10 +99,10 @@ jobs:
             printf 'QUIRKY_E2E_PACKAGED_EXECUTABLE=%s/quirky-packaged-module-lab/mac-arm64/Quirky.app/Contents/MacOS/Quirky\n' "$RUNNER_TEMP"
           } >> "$GITHUB_ENV"
           printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
-      - name: Limit the split trial to the startup package
-        if: inputs.trial == 'split' && inputs.module_experiment
+      - name: Match each split trial to its package
+        if: (inputs.trial == 'split' && inputs.module_experiment) || (inputs.trial == 'candidate-split' && !inputs.module_experiment)
         run: |
-          echo '::error::The split trial requires module_experiment=false.'
+          echo '::error::The split trial requires module_experiment=false; candidate-split requires true.'
           exit 1
       - name: Require main for the pnpm store trial
         if: contains(fromJSON('["pnpm","combined"]'), inputs.trial) && github.ref != 'refs/heads/main'
@@ -120,6 +127,12 @@ jobs:
               "$*" "$status" "$((SECONDS - started))" "$(sort -n "$samples" | tail -1)" | tee -a "$GITHUB_STEP_SUMMARY"
             return "$status"
           }
+          package_startup() {
+            node config/scripts/pinned-node-downloads.mjs darwin-arm64 &&
+            pnpm exec electron-builder --config config/electron-builder.config.cjs \
+              --mac dir --arm64 --publish never -c.mac.identity=- \
+              -c.directories.output="$RUNNER_TEMP/quirky-packaged-startup"
+          }
           BASH
           printf 'setup-started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/install-node-dependencies
@@ -127,8 +140,8 @@ jobs:
         with:
           native-runtime: electron
           cache-electron-package: 'true'
-          # control, parallel and split match macOS PRs, which use no pnpm store.
-          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","split"]'), inputs.trial) && 'false' || 'true' }}
+          # control, parallel and both split trials match macOS PRs, which use no pnpm store.
+          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","split","candidate-split"]'), inputs.trial) && 'false' || 'true' }}
           cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
       - uses: ./.github/actions/install-mobile-dependencies
       - name: Report dependency setup
@@ -151,15 +164,35 @@ jobs:
           printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
           measure_build pnpm run build:native
           measure_build pnpm run verify:computer-native
+      - name: Build the ad-hoc startup package
+        id: stock-package
+        if: steps.split-native.outcome == 'skipped'
+        shell: bash
+        env:
+          QUALIFY_LOCAL_MODULES: ${{ inputs.module_experiment }}
+          NODE_OPTIONS: --max-old-space-size=4096
+          # Only the watchdog sampling lane needs retained function names.
+          QUIRKY_MAIN_KEEP_NAMES: ${{ !inputs.module_experiment && '1' || '' }}
+          BUILD_SCRIPT: ${{ contains(fromJSON('["parallel","combined"]'), inputs.trial) && 'build:release:parallel' || 'build:release' }}
+        run: |
+          . "$RUNNER_TEMP/measure-build.sh"
+          build_startup_package() {
+            measure_build pnpm run "$BUILD_SCRIPT" && package_startup
+          }
+          if [ "$QUALIFY_LOCAL_MODULES" = true ]; then
+            { time QUIRKY_SKIP_MODULE_COMPANION=1 build_startup_package; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
+          else
+            build_startup_package
+          fi
       - name: Wait for this run's portable JavaScript
         id: split-wait
-        if: *split
+        if: &joins steps.split-native.outcome == 'success' || inputs.trial == 'candidate-split'
         timeout-minutes: 20
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT: startup-javascript-${{ github.run_attempt }}
-          PRODUCER: split-javascript / bundle
+          ARTIFACT: &artifact ${{ inputs.trial == 'candidate-split' && 'candidate' || 'startup' }}-javascript-${{ github.run_attempt }}
+          PRODUCER: ${{ inputs.trial == 'candidate-split' && 'candidate' || 'split' }}-javascript / bundle
         run: |
           # polled because `needs` would hold the native build until the producer finished
           started=$(date +%s)
@@ -200,59 +233,46 @@ jobs:
           printf 'found=%s\n' "$found" >> "$GITHUB_OUTPUT"
           printf 'Split wait for `%s`: %s s.\n\n' "$ARTIFACT" "$((found - started))" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@v8
-        if: *split
+        if: *joins
         with:
-          name: startup-javascript-${{ github.run_attempt }}
+          name: *artifact
           path: .build/release-javascript
           digest-mismatch: error
       - name: Restore the portable JavaScript
         id: split-restore
-        if: *split
+        if: *joins
         shell: bash
         env:
           FOUND: ${{ steps.split-wait.outputs.found }}
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
           QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.sha }}
-          QUIRKY_MAIN_KEEP_NAMES: '1'
+          QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.trial != 'candidate-split' && '1' || '' }}
+          QUIRKY_MODULE_CANDIDATE: ${{ inputs.trial == 'candidate-split' && '1' || '' }}
         run: |
           started=$(date +%s)
           printf 'started=%s\n' "$started" >> "$GITHUB_OUTPUT"
           printf 'Split transfer: %s s.\n\n' "$((started - FOUND))" | tee -a "$GITHUB_STEP_SUMMARY"
-          node config/scripts/release-javascript-artifact.mjs restore
-          pnpm run verify:built-skills-cli
-      - name: Build the ad-hoc startup package
-        id: stock-package
+          {
+            node config/scripts/release-javascript-artifact.mjs restore &&
+            pnpm run verify:built-skills-cli
+          } 2>&1 | tee "${QUIRKY_LAB_REPORT_DIR:-$RUNNER_TEMP}/renderer-build.log"
+      - name: Package the split startup build
+        if: *split
         shell: bash
         env:
-          QUALIFY_LOCAL_MODULES: ${{ inputs.module_experiment }}
           NODE_OPTIONS: --max-old-space-size=4096
-          # Only the watchdog sampling lane needs retained function names.
-          QUIRKY_MAIN_KEEP_NAMES: ${{ !inputs.module_experiment && '1' || '' }}
-          BUILD_SCRIPT: ${{ contains(fromJSON('["parallel","combined"]'), inputs.trial) && 'build:release:parallel' || 'build:release' }}
+          QUIRKY_MAIN_KEEP_NAMES: '1'
           NATIVE_STARTED: ${{ steps.split-native.outputs.started }}
           ASSEMBLY_STARTED: ${{ steps.split-restore.outputs.started }}
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
-          build_startup_package() {
-            { [ -n "$ASSEMBLY_STARTED" ] || measure_build pnpm run "$BUILD_SCRIPT"; } &&
-            node config/scripts/pinned-node-downloads.mjs darwin-arm64 &&
-            pnpm exec electron-builder --config config/electron-builder.config.cjs \
-              --mac dir --arm64 --publish never -c.mac.identity=- \
-              -c.directories.output="$RUNNER_TEMP/quirky-packaged-startup"
-          }
-          if [ "$QUALIFY_LOCAL_MODULES" = true ]; then
-            { time QUIRKY_SKIP_MODULE_COMPANION=1 build_startup_package; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
-          else
-            build_startup_package
-          fi
-          if [ -n "$ASSEMBLY_STARTED" ]; then
-            finished=$(date +%s)
-            printf 'Split assembly (restore, skills CLI check, packaging): %s s. Native start to package: %s s.\n\n' \
-              "$((finished - ASSEMBLY_STARTED))" "$((finished - NATIVE_STARTED))" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+          package_startup
+          finished=$(date +%s)
+          printf 'Split assembly (restore, skills CLI check, packaging): %s s. Native start to package: %s s.\n\n' \
+            "$((finished - ASSEMBLY_STARTED))" "$((finished - NATIVE_STARTED))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the release JavaScript with local modules
         id: module-renderer
-        if: inputs.module_experiment
+        if: inputs.module_experiment && inputs.trial != 'candidate-split'
         timeout-minutes: 30
         shell: bash
         env:
@@ -402,7 +422,7 @@ jobs:
           { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
       - name: Check local source coverage
         id: module-coverage
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-renderer.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.module_experiment && (steps.module-renderer.outcome == 'success' || steps.split-restore.outcome == 'success') }}
         timeout-minutes: 10
         shell: bash
         run: |
@@ -416,7 +436,7 @@ jobs:
         env:
           STARTED: ${{ steps.module-evidence.outputs.started }}
           STOCK_PACKAGE: ${{ steps.stock-package.outcome }}
-          CANDIDATE_BUILD: ${{ steps.module-renderer.outcome }}
+          CANDIDATE_BUILD: ${{ inputs.trial == 'candidate-split' && steps.split-restore.outcome || steps.module-renderer.outcome }}
           CANDIDATE_PACKAGE: ${{ steps.module-candidate.outcome }}
           LAUNCH_COST: ${{ steps.module-measure.outcome }}
           MODULE_PROOF: ${{ steps.module-proof.outcome }}

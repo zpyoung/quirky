@@ -102,7 +102,12 @@ function startupConfigurationFixture() {
     QUIRKY_MAIN_KEEP_NAMES: '1',
     QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
   }
-  return { root, env, devEnv, startupEnv }
+  const candidateEnv = {
+    ...devEnv,
+    QUIRKY_MODULE_CANDIDATE: '1',
+    QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
+  }
+  return { root, env, devEnv, startupEnv, candidateEnv }
 }
 
 describe('release JavaScript configuration', () => {
@@ -198,17 +203,52 @@ describe('release JavaScript configuration', () => {
       message
     )
   })
+
+  it('marks source-bound development builds as explicit candidate bundles', () => {
+    const { root, devEnv, candidateEnv } = startupConfigurationFixture()
+    expect(releaseJavascriptConfiguration(root, candidateEnv)).toStrictEqual({
+      ...releaseJavascriptConfiguration(root, devEnv),
+      moduleCandidate: true
+    })
+  })
+
+  it.each([
+    [
+      {
+        QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: '',
+        QUIRKY_BUILD_IDENTITY: 'stable'
+      },
+      'requires development identity'
+    ],
+    [{ QUIRKY_MAIN_KEEP_NAMES: '1' }, 'must not retain main names'],
+    [{ QUIRKY_SKIP_MODULE_COMPANION: '1' }, 'requires the local module companion'],
+    [{ QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: '' }, 'requires its source SHA'],
+    [
+      { QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: 'b'.repeat(40) },
+      'Release checkout differs from bundle source'
+    ]
+  ])('rejects a candidate bundle configured with %o', (overrides, message) => {
+    const { root, candidateEnv } = startupConfigurationFixture()
+    expect(() => releaseJavascriptConfiguration(root, { ...candidateEnv, ...overrides })).toThrow(
+      message
+    )
+  })
 })
 
 describe('release JavaScript transfer', () => {
   it.each([
     ['startup', 'ordinary'],
-    ['ordinary', 'startup']
+    ['ordinary', 'startup'],
+    ['candidate', 'ordinary'],
+    ['ordinary', 'candidate'],
+    ['candidate', 'startup'],
+    ['startup', 'candidate']
   ])('refuses to restore a %s development bundle as %s', (packed, restored) => {
-    const { root, devEnv, startupEnv } = startupConfigurationFixture()
+    const { root, devEnv, startupEnv, candidateEnv } = startupConfigurationFixture()
     const configurations = {
       ordinary: releaseJavascriptConfiguration(root, devEnv),
-      startup: releaseJavascriptConfiguration(root, startupEnv)
+      startup: releaseJavascriptConfiguration(root, startupEnv),
+      candidate: releaseJavascriptConfiguration(root, candidateEnv)
     }
     const options = fixture()
     packReleaseJavascript({ ...options, configuration: configurations[packed] })
