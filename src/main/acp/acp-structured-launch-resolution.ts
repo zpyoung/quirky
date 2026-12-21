@@ -28,6 +28,7 @@ import {
   resolveInstalledRuntimeRelease
 } from '../node-runtime/managed-runtime-release'
 import { hasExplicitTuiLaunchCommand } from '../../shared/tui-agent-launch-command-override'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import type { JournalLoad } from '../native-chat/agent-session-journal/journal-open'
 import {
@@ -157,7 +158,10 @@ export function resolveAcpLaunchCommand(
       return preferred
     }
   }
-  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+  if (
+    !managedRuntime ||
+    (isTuiAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent))
+  ) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -281,6 +285,7 @@ export function acpStructuredLaunchPart(
     }
     const { env, envToDelete, command } = resolved
     const program = acpLaunchSpecForProgram(spec, command)
+    await spec.verifyLaunch?.({ command, cwd, env })
     const visuals = spec.visualsSkill ? await basis.visuals() : null
     // Asked for the agent's own channel first: the release check below can still take it away.
     const attempted = await basis.sharedSkills(

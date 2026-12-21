@@ -42,7 +42,7 @@ export async function copyAcpConversation(
     track: (connection: AcpStructuredConnection) => void
   }
 ): Promise<AiVaultConversationCopy> {
-  const name = acpAgentName(deps.spec.agent)
+  const name = acpAgentName(deps.spec)
   let slot: (AcpStoredSessionProcess & { finalize(id: string): Promise<void> }) | undefined
   const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout

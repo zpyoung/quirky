@@ -23,7 +23,7 @@ import {
   resolveStructuredAgentSessionAdoption,
   structuredAdoptionConflictError
 } from '../native-chat/structured-agent-session-history-adoption'
-import { structuredAgentRuntimeMetadata } from './structured-agent-runtime-metadata'
+import { structuredAgentSessionHistory } from './structured-agent-roster'
 import type {
   StructuredAgentTranscriptImport,
   StructuredAgentTranscriptImportSettings
@@ -47,7 +47,7 @@ export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {
   location: AgentSessionExecutionLocation
   options?: Readonly<Record<string, string>>
 }): AgentSessionAttachParams | null {
-  const history = structuredAgentRuntimeMetadata(input.agent)?.sessionHistory
+  const history = structuredAgentSessionHistory(input.agent)
   const replay =
     input.resumeFrom && input.callerKey && input.host && history
       ? findCommittedStructuredAgentSessionAdoptionReplay({

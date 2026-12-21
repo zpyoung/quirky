@@ -140,11 +140,40 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
       return source?.settled ? source.settled(record, budgetMs) : source?.read(record)
     },
     onChange: (listener) => {
-      const stops = this.adapters().flatMap((adapter) =>
-        adapter.atRestCommands ? [adapter.atRestCommands.onChange(listener)] : []
-      )
-      return () => stops.forEach((stop) => stop())
+      // Follows the registry: an agent added later is heard too.
+      const stops = new Map<StructuredAgentSessionAdapter, () => void>()
+      const follow = (): void => {
+        const adapters = new Set(this.adapters())
+        for (const [adapter, stop] of stops) {
+          if (!adapters.has(adapter)) {
+            stop()
+            stops.delete(adapter)
+          }
+        }
+        for (const adapter of adapters) {
+          if (adapter.atRestCommands && !stops.has(adapter)) {
+            stops.set(adapter, adapter.atRestCommands.onChange(listener))
+          }
+        }
+      }
+      follow()
+      const stopFollowing = this.agents.subscribe(follow)
+      return () => {
+        stopFollowing()
+        stops.forEach((stop) => stop())
+      }
     }
+  }
+
+  subscribeSubagentTranscript: NonNullable<
+    StructuredAgentSessionAdapter['subscribeSubagentTranscript']
+  > = async (input) => {
+    const adapter = this.liveOwnerOrNull(input.sessionId)
+    if (!adapter?.subscribeSubagentTranscript) {
+      input.onFrame({ type: 'ended', reason: adapter ? 'unsupported' : 'session-closed' })
+      return { unsubscribe: async () => {} }
+    }
+    return adapter.subscribeSubagentTranscript(input)
   }
 
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) =>

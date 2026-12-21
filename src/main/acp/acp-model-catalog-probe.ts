@@ -82,6 +82,7 @@ export function createAcpModelCatalogProbe(
       ...deps,
       resolveWorkingDirectory: () => cwd
     })
+    await spec.verifyLaunch?.({ command, cwd, env })
     await spec.account.prepare?.(env)
     const release = await probeAcpLaunchVersion(
       spec,

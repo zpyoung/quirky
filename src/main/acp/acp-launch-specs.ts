@@ -16,6 +16,8 @@ import { openCodeStoredUserMessagesReader } from '../opencode/opencode-acp-store
 import type { AcpStoredUserMessagesReader } from './acp-recovery-history'
 import { isStableCliVersionFrom, isStableCliVersionOnLine } from '../agent-cli-version-probe'
 import type { TuiAgent } from '../../shared/tui-agent'
+import { isTuiAgent } from '../../shared/tui-agent-config'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionModelOption } from '../../shared/agent-session-wire'
 import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
 import type { InitializeResponse, ModelInfo } from './generated/acp-protocol.generated'
@@ -180,7 +182,16 @@ export type AcpStartupModelInput = {
 
 export type AcpLaunchSpec = {
   /** The Quirky agent id, which names the agent's records, its catalog label and its settings. */
-  agent: TuiAgent
+  agent: StructuredAgentId
+  /** A declared agent's own name; a built-in's is in the shared name table. */
+  displayName?: string
+  /** A declared agent's checks before any spawn, on the resolved program and the environment it
+   *  runs with; throws the refusal. */
+  verifyLaunch?(launch: {
+    command: string
+    cwd: string
+    env: Record<string, string>
+  }): Promise<void>
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
@@ -262,7 +273,10 @@ export type AcpLaunchSpec = {
   launchGate?: AcpLaunchGate
 }
 
-const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
+/** A spec of the built-in table, whose agents terminals run too. */
+export type BuiltinAcpLaunchSpec = AcpLaunchSpec & { agent: TuiAgent }
+
+const GROK_LAUNCH_SPEC: BuiltinAcpLaunchSpec = {
   agent: 'grok',
   command: 'grok',
   // `--always-approve` only for full access, as the chat's permission mode chooses.
@@ -305,8 +319,8 @@ const OPENCODE_2X_LINE = { major: 2, floor: '2.0.14' } as const
 // `opencode acp` on 1.x serves in-process; on 2.x it starts a private `opencode serve --stdio` child
 // with this environment and ends it with stdin, so both lines run the chat's own account.
 function openCodeLaunchSpec(
-  row: Pick<AcpLaunchSpec, 'agent' | 'command' | 'supportsVersion' | 'modelDiscovery'>
-): AcpLaunchSpec {
+  row: Pick<BuiltinAcpLaunchSpec, 'agent' | 'command' | 'supportsVersion' | 'modelDiscovery'>
+): BuiltinAcpLaunchSpec {
   return {
     ...row,
     // OpenCode has no bypass flag: full access answers each permission request yes.
@@ -358,7 +372,7 @@ const OPENCODE2_LAUNCH_SPEC = openCodeLaunchSpec({
 })
 
 // OMP serves ACP through `omp acp`; its environment reaches it as the user set it.
-const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
+const OMP_LAUNCH_SPEC: BuiltinAcpLaunchSpec = {
   agent: 'omp',
   command: 'omp',
   // Full access answers each permission request yes.
@@ -450,9 +464,11 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',
   launchGate: ANTIGRAVITY_LAUNCH_GATE
-} satisfies AcpLaunchSpec
+} satisfies BuiltinAcpLaunchSpec
 
-export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
+const isBuiltinSpec = (spec: AcpLaunchSpec): spec is BuiltinAcpLaunchSpec => isTuiAgent(spec.agent)
+
+export const ACP_LAUNCH_SPECS: readonly BuiltinAcpLaunchSpec[] = [
   GROK_LAUNCH_SPEC,
   OPENCODE_LAUNCH_SPEC,
   OPENCODE2_LAUNCH_SPEC,
@@ -462,8 +478,8 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   KIMI_LAUNCH_SPEC,
   CURSOR_LAUNCH_SPEC,
   HERMES_LAUNCH_SPEC
-]
+].filter(isBuiltinSpec)
 
-export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
+export function acpLaunchSpecFor(agent: string): BuiltinAcpLaunchSpec | null {
   return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
 }
