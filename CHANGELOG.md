@@ -12,6 +12,26 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1221.0] - 2026-12-21
+
+### Added
+
+- **Local modules can hot reload across several checkouts.** The installed desktop app now defines how a local module is selected, activated and reloaded, and trusted modules from multiple worktrees can run side by side. The module protocol is installed before the first navigation, and the packaged CLI keeps its dependencies.
+
+### Changed
+
+- **Direct dev invocations stay local.** Running the app's dev commands directly now routes to the CLI and keeps the work on the desktop.
+- **Duplicate navigation keys are gone.** Keys superseded by the shared Developer labels were dropped.
+- **Lazy loading is observable through CDP.** Startup no longer reads imported properties to detect it.
+
+### Fixed
+
+- **Browser pairing survives a denied permission.** An explicit per-method denial no longer drops a paired browser, helper subscriptions wait for the primary pairing, and recovered documents are inspected.
+- **The local code bridge no longer reaches paired browser clients.**
+- **Module loading edge cases.** Factory modules use the pinned TypeScript default for interop, flattened module providers are preserved, and cold factory state is deferred. Hot reload handles races, deferred capability changes and worker retention.
+- **Local module builds are steadier.** Builds rescan after watch registration, keep first-build errors, and wait out brief renderer stalls. Only approved image types are published, getter reads stay out of refresh, and named utilities ship with their stylesheet.
+- **Module strings register locally**, and superseded package checks are cancelled.
+
 ## [2026.1217.0] - 2026-12-17
 
 ### Changed
