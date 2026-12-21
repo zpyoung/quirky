@@ -2,7 +2,6 @@
 // main reads both, moves the tabs as it would within one, and writes back only what each
 // partition's records changed. A window save no longer carries the move.
 
-import { randomUUID } from 'node:crypto'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type {
@@ -77,11 +76,7 @@ export function moveTabAcrossPartitions(
     command.toWorkspace,
     loadedTo.layout.workspaces[command.toWorkspace]
   )
-  const moved = moveTabToWorkspace(joined, command, {
-    mintId: randomUUID,
-    mintLeafId: randomUUID,
-    now: Date.now
-  })
+  const moved = moveTabToWorkspace(joined, command)
   if (!moved.ok) {
     return { value: { ok: false, code: moved.code }, sessions: null }
   }

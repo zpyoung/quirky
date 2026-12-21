@@ -60,11 +60,12 @@ function gateServerWorkspaces(
   }
 }
 
-/** Workspaces this server's stream draws: ones the window holds that it mirrors from this server. */
+/**
+ * Workspaces this server's stream draws: every one it owns, visited here or not. The sidebar, Cmd-J
+ * and agent rows read their tabs, and once gated nothing else writes them.
+ */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
-  return (state) => (key) =>
-    (key in state.groupsByWorktree || key in state.unifiedTabsByWorktree) &&
-    mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
+  return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
 function openServerFrames(

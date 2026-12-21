@@ -174,6 +174,31 @@ describe('the window drawn from layout frames', () => {
     sync.close()
   })
 
+  it('forgets how to resume the agent of a tab main closed without asking the window', async () => {
+    const { store, sync, layouts, frames } = await bootWithFrames('local', localDesktopSession())
+    sync.start()
+    const { sleepingAgentSessionsByPaneKey } = store.getState()
+    const [paneKey, record] = Object.entries(sleepingAgentSessionsByPaneKey).find(
+      ([, entry]) => entry.worktreeId === GIT_KEY
+    )!
+    const closed = structuredClone(layouts[GIT_KEY]!)
+    const gone = closed.tabs.find((tab) => tab.entityId === record.tabId)!
+    closed.tabs = closed.tabs.filter((tab) => tab !== gone)
+    closed.groups = closed.groups.map((group) => ({
+      ...group,
+      tabIds: group.tabIds.filter((id) => id !== gone.id)
+    }))
+
+    stream.onFrame!(frames.records(GIT_KEY, closed))
+    await flushMicrotasks()
+
+    expect(store.getState().tabsByWorktree[GIT_KEY]?.some((tab) => tab.id === record.tabId)).toBe(
+      false
+    )
+    expect(store.getState().sleepingAgentSessionsByPaneKey).not.toHaveProperty([paneKey])
+    sync.close()
+  })
+
   it('keeps the window’s pane remount generation through a structure frame: it is the window’s', async () => {
     const { store, sync, layouts, frames } = await bootWithFrames('local', localDesktopSession())
     sync.start()

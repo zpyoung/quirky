@@ -26,6 +26,7 @@ import type { WorkspaceLayoutChangeFrame } from '../../../shared/workspace-layou
 import { liveTitleUpdates } from './workspace-layout-frame-changes'
 import { terminalLayoutsWithReboundFrames } from './workspace-layout-frame-bindings'
 import { terminalLayoutsWithFramePaneTrees } from './workspace-layout-frame-pane-trees'
+import { retireTabsFramesClosed } from './frame-closed-terminal-tabs'
 import { showFramePaneStarts } from './workspace-layout-frame-pane-starts'
 import {
   fullLayoutFrameBuildPatch,
@@ -215,6 +216,10 @@ export function openWorkspaceLayoutFrameSync(
     }
     if (workspaceBuilt.length > 0) {
       show(workspaceLayoutFrameBuildPatch(store.getState(), cache, workspaceBuilt, holds))
+    }
+    // A server's closed tabs are swept as session.tabs retracts them.
+    if (source.target.kind === 'local') {
+      retireTabsFramesClosed(state, store.getState, [...fullBuilt, ...workspaceBuilt])
     }
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
