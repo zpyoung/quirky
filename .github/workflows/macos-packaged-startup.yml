@@ -75,7 +75,7 @@ jobs:
 
   candidate-javascript:
     if: &candidate >-
-      ${{ inputs.module_experiment && (inputs.trial == 'candidate-split' ||
+      ${{ inputs.module_experiment == true && (inputs.trial == 'candidate-split' ||
       (github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
       github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1')) }}
     uses: ./.github/workflows/release-javascript.yml
@@ -190,11 +190,15 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          VARIANT: ${{ steps.portable.outputs.variant }}
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
           measure_build pnpm run build:native
-          measure_build pnpm run verify:computer-native
+          # the stock lane of the same run already verifies this helper source
+          if [ "$VARIANT" != candidate ]; then
+            measure_build pnpm run verify:computer-native
+          fi
       - name: Build the ad-hoc startup package
         id: stock-package
         if: steps.split-native.outcome == 'skipped'

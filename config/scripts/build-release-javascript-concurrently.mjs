@@ -5,17 +5,16 @@ import { resolvePnpmCliInvocation } from './pnpm-cli-invocation.mjs'
 import { withRolldownThreadLimit } from './rolldown-thread-limit.mjs'
 
 /**
- * Builds the same outputs as `build:release:javascript`, running the slow local-module companion
- * alongside the web and mobile bundles once the stock renderer it extends exists.
+ * Builds the same outputs as `build:release:javascript`, compiling the slow local-module companion
+ * alongside the other bundles. It writes nothing beside the stock renderer until that build ends.
  */
 const companionBuild = fileURLToPath(new URL('../module-lab/build.mjs', import.meta.url))
 const pnpm = resolvePnpmCliInvocation()
 
-function run(program, args, env = {}) {
-  const label = args.at(-1)
+function start(label, program, args, { env = {}, stdio = 'inherit' } = {}) {
   const started = performance.now()
-  return new Promise((resolve, reject) => {
-    const child = spawn(program, args, { stdio: 'inherit', env: { ...process.env, ...env } })
+  const child = spawn(program, args, { stdio, env: { ...process.env, ...env } })
+  const done = new Promise((resolve, reject) => {
     child.once('error', reject)
     child.once('exit', (code, signal) => {
       const seconds = ((performance.now() - started) / 1000).toFixed(1)
@@ -27,26 +26,42 @@ function run(program, args, env = {}) {
       }
     })
   })
+  return { child, done }
 }
 
-const runScript = (name, env) => run(pnpm.command, [...pnpm.prefixArgs, 'run', name], env)
+const runScript = (name, env) =>
+  start(name, pnpm.command, [...pnpm.prefixArgs, 'run', name], { env }).done
 
-async function buildClients() {
+async function buildStock(companion) {
+  try {
+    await runScript('build:electron-vite', { QUIRKY_SKIP_MODULE_COMPANION: '1' })
+  } catch (error) {
+    companion.kill()
+    throw error
+  }
+  if (companion.connected) {
+    companion.send('renderer-ready')
+  }
   await runScript('verify:built-skills-cli')
   await runScript('build:web-from-renderer')
   await runScript('build:mobile-web')
 }
 
 await runScript('build:cli')
-await runScript('build:electron-vite', { QUIRKY_SKIP_MODULE_COMPANION: '1' })
-const results = await Promise.allSettled([
-  run(process.execPath, [companionBuild], {
-    ...withRolldownThreadLimit(process.env),
-    NODE_OPTIONS: appendBuildOldSpaceOption(process.env.NODE_OPTIONS),
-    NODE_ENV: 'production'
-  }),
-  buildClients()
-])
+const companion = start(
+  'module companion',
+  process.execPath,
+  [companionBuild, '--await-renderer'],
+  {
+    env: {
+      ...withRolldownThreadLimit(process.env),
+      NODE_OPTIONS: appendBuildOldSpaceOption(process.env.NODE_OPTIONS),
+      NODE_ENV: 'production'
+    },
+    stdio: ['inherit', 'inherit', 'inherit', 'ipc']
+  }
+)
+const results = await Promise.allSettled([companion.done, buildStock(companion.child)])
 for (const { reason } of results.filter(({ status }) => status === 'rejected')) {
   console.error(reason)
   process.exitCode = 1
