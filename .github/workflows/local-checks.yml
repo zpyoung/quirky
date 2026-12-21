@@ -52,6 +52,9 @@ jobs:
           src/cli/avatar-cli-parity.test.ts
           src/cli/specs/cli-command-names-parity.test.ts
           src/main/startup/cli-launch-redirect.test.ts
+          src/main/quirkyd/quirkyd-runtime-entry-artifacts.test.ts
+          src/main/ipc/worktrees-canonical-ssh-listing.test.ts
+          src/main/daemon/daemon-client-handoff.test.ts
           src/cli/handler-group-manifest.test.ts
           src/cli/index.test.ts
           src/main/startup/main-process-ready-

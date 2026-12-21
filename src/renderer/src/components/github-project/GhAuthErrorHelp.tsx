@@ -39,7 +39,9 @@ function refreshCommandForHost(host: string | null | undefined): string {
 // AGENTS.md requires platform-specific shell guidance. The env-shadow
 // remediation needs different commands per host shell — bash/zsh on
 // macOS/Linux vs PowerShell on Windows.
-const IS_WINDOWS = typeof navigator !== 'undefined' && /Win(dows|32|64)/i.test(navigator.userAgent)
+function isWindowsHost(): boolean {
+  return typeof navigator !== 'undefined' && /Win(dows|32|64)/i.test(navigator.userAgent)
+}
 
 export function reloadQuirkyRenderer(): void {
   void window.api.app.reload().catch((error) => {
@@ -51,7 +53,7 @@ export function reloadQuirkyRenderer(): void {
 }
 
 function findEnvVarCommand(varName: string): { label: string; command: string } {
-  if (IS_WINDOWS) {
+  if (isWindowsHost()) {
     return {
       label: translate(
         'auto.components.github.project.GhAuthErrorHelp.df636f5886',
@@ -70,7 +72,7 @@ function findEnvVarCommand(varName: string): { label: string; command: string } 
 }
 
 function unsetEnvVarCommand(varName: string): { label: string; command: string } {
-  if (IS_WINDOWS) {
+  if (isWindowsHost()) {
     // Persistent removal at the user scope; the user still needs a fresh
     // shell/Quirky relaunch for the change to take effect.
     return {
@@ -194,7 +196,7 @@ export function buildRemediation(
       : ' After unsetting it, run `gh auth login` to sign in normally, then retry.'
     return {
       summary: `\`${varName}\` is set in your environment, so \`gh\` is using that token instead of your keyring login. \`gh auth refresh\` cannot modify env-supplied tokens — that's why running it didn't help.`,
-      detail: IS_WINDOWS
+      detail: isWindowsHost()
         ? `Find where \`${varName}\` is set (System or User environment variables, or your PowerShell profile), remove it, then restart Quirky so the new environment is picked up.${fallback}`
         : `Find where \`${varName}\` is exported (commonly \`~/.zshrc\`, \`~/.zshenv\`, \`~/.bashrc\`, \`~/.profile\`, or your shell's secrets manager), remove it, then restart Quirky so the new environment is picked up.${fallback}`,
       commands: [findEnvVarCommand(varName), unsetEnvVarCommand(varName)],
@@ -210,7 +212,7 @@ export function buildRemediation(
     return {
       summary: `Quirky inherited \`${varName}\` from your shell, and \`gh\` is using that token. \`gh auth refresh\` doesn't apply to env-supplied tokens.`,
       detail: `Unset \`${varName}\` in the shell that launches Quirky${
-        IS_WINDOWS ? ' (or in your user environment variables)' : ' (or in your shell rc file)'
+        isWindowsHost() ? ' (or in your user environment variables)' : ' (or in your shell rc file)'
       }, then restart Quirky.`,
       commands: [findEnvVarCommand(varName), unsetEnvVarCommand(varName)],
       docsUrl: 'https://cli.github.com/manual/gh_help_environment'

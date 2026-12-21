@@ -4,6 +4,7 @@ import {
   LOCAL_MODULE_ABI,
   LOCAL_MODULE_FONT_WORKER_ID as fontWorker
 } from '../../src/shared/local-modules/artifacts'
+import { LOCAL_MODULE_GIT_STATUS_PARSE_WORKER_ID as gitStatusWorker } from '../../src/shared/local-modules/services'
 import { createLocalModuleCompiler } from '../module-lab/compiler.mjs'
 
 const dir = 'src/renderer/src/local-modules-fixture/'
@@ -74,6 +75,65 @@ describe('local module compiler', () => {
     expect(modules.get(title)).toMatchObject({ kind: 'component', digest: hash(corrected) })
   })
 
+  it('emits one signature per refresh family that changes when a hook is added', async () => {
+    const compile = createCompiler()
+    const body = (hooks) => `import { useState } from 'react'
+      export function Title() { ${hooks} return <h2>title</h2> }
+      export function Static() { return <p>static</p> }`
+    const before = compiledModules(await compile({ [title]: body('useState(0);') })).get(title)
+    const after = compiledModules(await compile({ [title]: body('useState(0); useState(1);') }, 2))
+    const added = after.get(title)
+    const byName = (entry) => Object.fromEntries(entry.families.map((f) => [f.name, f.signature]))
+    expect(Object.keys(byName(before))).toEqual(['Title', 'Static'])
+    expect(byName(before).Title).toMatch(/^[a-f0-9]{64}$/)
+    expect(byName(added).Title).not.toBe(byName(before).Title)
+    expect(byName(added).Static).toBe(byName(before).Static)
+    const helper = compiledModules(
+      await compile({ [`${dir}plain.ts`]: 'export const label = "plain"' }, 3)
+    ).get(`${dir}plain.ts`)
+    expect(helper).not.toHaveProperty('families')
+  })
+
+  it('preserves the reset requirement of a hook selected inside a memoized component', async () => {
+    const compile = createCompiler()
+    const source = `import React from 'react'
+      export const Panel = React.memo(function Panel({ select }) {
+        const useModel = select()
+        return <p>{useModel()}</p>
+      })`
+    const entry = compiledModules(await compile({ [title]: source })).get(title)
+    expect(entry.families).toContainEqual(
+      expect.objectContaining({ name: 'Panel', forceReset: true })
+    )
+  })
+
+  it('never emits a family named after a call expression source', async () => {
+    const schema = `${dir}schema.tsx`
+    const installed = {
+      id: schema,
+      digest: hash('installed'),
+      kind: 'root',
+      bootFactory: true,
+      imports: [],
+      exports: ['ActionSchema', 'Panel']
+    }
+    const compile = createLocalModuleCompiler(
+      { abi: LOCAL_MODULE_ABI, boot: true, modules: { [schema]: installed }, packages: {} },
+      { designCss: '', env: {}, define: {} }
+    )
+    const source = `const Base = { object: () => ({ strict: () => ({}) }) }
+      export const ActionSchema = Base.object({ kind: 'x', ${'padding: 1, '.repeat(200)} }).strict()
+      export function Panel() { return null }`
+    const entry = compiledModules(await compile({ ...version, sources: { [schema]: source } })).get(
+      schema
+    )
+    expect(entry.families).toContainEqual(expect.objectContaining({ name: 'Panel' }))
+    for (const { name } of entry.families) {
+      expect(name.length).toBeLessThanOrEqual(1024)
+      expect(name).toMatch(/^[\w$.]+$/)
+    }
+  })
+
   it('emits changed barrel and lazy edges without reading helpers or packages', async () => {
     const compile = createCompiler()
     const importer = `${dir}entry.ts`
@@ -129,11 +189,98 @@ describe('local module compiler', () => {
       await compile({ [root]: 'export const revision = "edited"' }, 2),
       /store\/index\.ts: Reload required/
     )
-    expectFailure(
-      await compile({ [worklet]: 'export const revision = "edited"' }, 3),
-      /Reload required: .*audio\.ts\?worker&url/
+    expect(
+      compiledModules(await compile({ [worklet]: 'export const revision = "edited"' }, 3)).get(
+        workletVariant
+      )
+    ).toMatchObject({
+      kind: 'root',
+      body: '',
+      reason: expect.stringMatching(/requires an isolated build/)
+    })
+    expect(
+      compiledModules(await compile({ 'src/preload/index.ts': installed }, 4)).get(
+        'src/preload/index.ts'
+      )
+    ).toMatchObject({ kind: 'root', body: '' })
+  })
+
+  it('stages host-target sources as metadata-only roots without compiling or running them', async () => {
+    const compile = createCompiler()
+    const throwing = 'throw new Error("must never run")\nimport "./missing"'
+    const ids = [
+      'src/main/x.ts',
+      'src/preload/x.ts',
+      'src/cli/x.ts',
+      'package.json',
+      'pnpm-lock.yaml',
+      'mobile/src/x.ts',
+      'native/quirky-sidecar/src/main.rs'
+    ]
+    const modules = compiledModules(
+      await compile(Object.fromEntries(ids.map((id) => [id, throwing])))
     )
-    expectFailure(await compile({ 'src/preload/index.ts': installed }, 4), /Host update required/)
+    expect(modules.size).toBe(ids.length)
+    for (const id of ids) {
+      expect(modules.get(id)).toEqual({
+        id,
+        digest: hash(throwing),
+        kind: 'root',
+        imports: [],
+        exports: [],
+        body: '',
+        hash: hash(''),
+        reason: expect.stringMatching(/^host target \w+: requires an isolated build$/)
+      })
+    }
+    expect(modules.get('src/cli/x.ts')?.reason).toContain('host target cli')
+    expect(modules.get('native/quirky-sidecar/src/main.rs')?.reason).toContain('host target native')
+  })
+
+  it('compiles an installed root as a boot factory only when the window boot can evaluate it', async () => {
+    const bootable = `${dir}startup.ts`
+    const native = `${dir}native-startup.ts`
+    const installed =
+      'window.addEventListener("resize", () => {}); export const label = "installed"'
+    const entry = (id, bootFactory) => ({
+      id,
+      digest: hash(installed),
+      kind: 'root',
+      imports: [],
+      exports: ['label'],
+      ...(bootFactory ? { bootFactory } : {})
+    })
+    const compile = createLocalModuleCompiler(
+      {
+        abi: LOCAL_MODULE_ABI,
+        boot: true,
+        modules: { [bootable]: entry(bootable, true), [native]: entry(native) },
+        packages: {}
+      },
+      { designCss: '', env: {}, define: {} }
+    )
+    const edited = installed.replace('installed', 'edited')
+    const modules = compiledModules(
+      await compile({ ...version, sequence: 1, sources: { [bootable]: edited } })
+    )
+    expect(modules.get(bootable)).toMatchObject({
+      kind: 'root',
+      digest: hash(edited),
+      exports: ['label'],
+      body: expect.stringMatching(/^globalThis\.__quirkyLocalModules\.define\(/)
+    })
+    expectFailure(
+      await compile({ ...version, sequence: 2, sources: { [native]: edited } }),
+      /native-startup\.ts: Reload required.*isolated build/
+    )
+    expectFailure(
+      await compile({
+        ...version,
+        sequence: 3,
+        sources: { [bootable]: `await Promise.resolve(); ${edited}` }
+      }),
+      /startup\.ts: Reload required.*top-level await.*isolated build/
+    )
   })
 
   it('compiles only the routed standalone worker and never executes its module', async () => {
@@ -149,10 +296,11 @@ describe('local module compiler', () => {
       exports: ['run']
     })
     expect(worker?.hash).toBe(hash(worker.body))
-    expectFailure(
-      await compile({ 'src/main/local-modules/other.worker.ts': source }, 2),
-      /Host update required/
-    )
+    expect(
+      compiledModules(await compile({ 'src/main/local-modules/other.worker.ts': source }, 2)).get(
+        'src/main/local-modules/other.worker.ts'
+      )
+    ).toMatchObject({ kind: 'root', body: '', reason: expect.stringContaining('isolated build') })
     expectFailure(
       await compile({ [fontWorker]: `${source}\nexport const another = 1` }, 3),
       /must export only run/
@@ -165,6 +313,26 @@ describe('local module compiler', () => {
       await compile({ [fontWorker]: `${source}\nawait Promise.resolve()` }, 5),
       /top-level await/
     )
+  })
+
+  it('compiles every routed service worker and refuses unlisted worker sources', async () => {
+    const compile = createCompiler()
+    const source = `export function run(text: string) { return text.split('\\n') }`
+    const worker = compiledModules(await compile({ [gitStatusWorker]: source })).get(
+      gitStatusWorker
+    )
+    expect(worker).toMatchObject({
+      kind: 'worker',
+      digest: hash(source),
+      imports: [],
+      exports: ['run']
+    })
+    expect(
+      compiledModules(
+        await compile({ 'src/main/local-modules/services/unlisted.worker.ts': source }, 2)
+      ).get('src/main/local-modules/services/unlisted.worker.ts')
+    ).toMatchObject({ kind: 'root', body: '' })
+    expectFailure(await compile({ [gitStatusWorker]: `import './x'\n${source}` }, 3), /standalone/)
   })
 
   it('hashes binary and UTF-8 asset bytes and includes encoded CSS edges in the revision', async () => {

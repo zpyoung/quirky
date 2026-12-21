@@ -23,7 +23,8 @@ export type LocalModuleArtifactStore = {
     modules: LocalModuleBuild['modules'],
     owners: ReadonlyMap<string, string>,
     chatOverride: boolean,
-    windows: number[]
+    windows: number[],
+    bootRoots?: ReadonlyMap<string, string>
   ): LocalModuleSnapshot
   retain(windowId: number, revision: number): void
   acknowledge(windowId: number, revision: number, failed?: boolean, installed?: boolean): void
@@ -163,13 +164,20 @@ export function createArtifactStore(
     modules: LocalModuleBuild['modules'],
     owners: ReadonlyMap<string, string>,
     chatOverride: boolean,
-    windowIds: number[]
+    windowIds: number[],
+    bootRoots?: ReadonlyMap<string, string>
   ): LocalModuleSnapshot {
     LocalModuleRevisionSchema.parse(revision)
     if (current && revision <= current.revision) {
       throw new Error('Local module revisions must increase')
     }
-    const { snapshot, artifacts } = content.stage(revision, modules, owners, chatOverride)
+    const { snapshot, artifacts } = content.stage(
+      revision,
+      modules,
+      owners,
+      chatOverride,
+      bootRoots
+    )
 
     // Only a complete, validated revision enters the serving table.
     const previous = current

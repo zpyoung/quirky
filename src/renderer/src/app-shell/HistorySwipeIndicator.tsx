@@ -18,7 +18,6 @@ import type {
 } from '../../../shared/history-swipe/history-swipe-gesture'
 
 const HIDE_MS = 180
-const isMacDesktop = isMac && !isPairedWebClientWindow()
 
 type Bounds = { left: number; top: number; width: number; height: number }
 type Shown = HistorySwipeIndicatorState & { bounds: Bounds; tracking: boolean }
@@ -191,5 +190,6 @@ function MacHistorySwipeIndicator(): React.JSX.Element | null {
 
 /** Safari-style back/forward arrow that follows a two-finger swipe (macOS desktop only). */
 export function HistorySwipeIndicator(): React.JSX.Element | null {
+  const isMacDesktop = isMac && !isPairedWebClientWindow()
   return isMacDesktop ? <MacHistorySwipeIndicator /> : null
 }

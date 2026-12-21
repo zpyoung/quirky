@@ -1,5 +1,11 @@
 import { z } from 'zod'
 import {
+  LocalModuleActivationActionSchema,
+  type LocalModuleActivationPlan,
+  type LocalModuleExplanation,
+  type LocalModuleRevisionStates
+} from './activation-plan'
+import {
   LocalModuleBindingIdSchema,
   LocalModuleRevisionSchema,
   type LocalModuleAck,
@@ -53,7 +59,16 @@ export const LocalModuleCommandSchema = z
       z.strictObject({ action: z.literal('rollback'), id: LocalModuleBindingIdSchema }),
       z.strictObject({ action: z.literal('resume'), id: LocalModuleBindingIdSchema }),
       z.strictObject({ action: z.literal('reset') }),
-      z.strictObject({ action: z.literal('mode'), enabled: z.boolean() })
+      z.strictObject({ action: z.literal('mode'), enabled: z.boolean() }),
+      z.strictObject({ action: z.literal('explain'), root: pathInput, path: pathInput }),
+      z.strictObject({ action: z.literal('plan'), id: LocalModuleBindingIdSchema }),
+      // Requests execution only; main still asks the human for any consent the plan needs.
+      z.strictObject({
+        action: z.literal('apply'),
+        planId: z.string().regex(/^[a-f0-9]{64}$/),
+        // One of the plan's own route or the alternatives its deciding groups list.
+        route: LocalModuleActivationActionSchema.optional()
+      })
     ])
   )
   .refine(
@@ -97,6 +112,9 @@ export type LocalModuleBindingStatus = {
   pendingRevision?: number
   diagnostics?: LocalModuleDiagnostic[]
   timing?: LocalModuleTiming
+  revisions?: LocalModuleRevisionStates
+  /** A staged change that needs more than a compatible refresh, awaiting an explicit apply. */
+  plan?: LocalModuleActivationPlan
 }
 
 export type LocalModuleWindowStatus = {
@@ -112,6 +130,10 @@ export type LocalModuleStatus = {
   enabled: boolean
   available: boolean
   instance: string
+  /** Host identity for local CLI builds; older hosts omit these. */
+  protocol?: number
+  version?: string
+  isolated?: boolean
   revision: number
   bindings: LocalModuleBindingStatus[]
   windows: LocalModuleWindowStatus[]
@@ -123,6 +145,8 @@ export type LocalModuleResult = {
   bindingId?: string
   preview?: LocalModulePreview
   blockers?: string[]
+  plan?: LocalModuleActivationPlan
+  explanations?: LocalModuleExplanation[]
 }
 
 export type LocalModulesApi = {

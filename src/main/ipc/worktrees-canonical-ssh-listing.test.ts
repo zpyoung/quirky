@@ -222,7 +222,7 @@ it.each(['git', 'folder'] as const)(
       hostWorktreeTarget({ id: parentId, hostId: 'local' }),
       expect.anything()
     )
-    const parent = mocks.handlers.get('worktrees:listKnownForExecutionHost')!(null, {
+    const parent = await mocks.handlers.get('worktrees:listKnownForExecutionHost')!(null, {
       repoId: parentRepo.id,
       executionHostId: 'ssh:host-a'
     })

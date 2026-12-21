@@ -57,7 +57,10 @@ function repositoryPath(id: string): string {
   return query === -1 ? id : id.slice(0, query)
 }
 
-function checkKind(module: LocalModuleCompiledEntry): void {
+function checkKind(
+  module: LocalModuleCompiledEntry,
+  bootRoots?: ReadonlyMap<string, string>
+): void {
   if (module.kind === 'worker') {
     return
   }
@@ -67,7 +70,10 @@ function checkKind(module: LocalModuleCompiledEntry): void {
   const { id } = module
   const path = repositoryPath(id)
   if (
-    module.kind === 'root' ||
+    (module.kind === 'root' &&
+      (bootRoots?.get(id) !== module.digest ||
+        !/^src\/renderer\/src\/(?!web\/).+\.[cm]?[jt]sx?$/.test(id) ||
+        !module.body)) ||
     !(path.startsWith('src/renderer/src/') || path.startsWith('src/shared/')) ||
     /\.worker\.[cm]?[jt]sx?$/i.test(path)
   ) {
@@ -137,7 +143,8 @@ export function createArtifactContent(
     revision: number,
     modules: LocalModuleBuild['modules'],
     owners: ReadonlyMap<string, string>,
-    chatOverride: boolean
+    chatOverride: boolean,
+    bootRoots?: ReadonlyMap<string, string>
   ): { snapshot: LocalModuleSnapshot; artifacts: ReadonlySet<Artifact> } {
     if (modules.length > MAX_MODULES) {
       throw new Error('Too many local modules in revision')
@@ -252,7 +259,7 @@ export function createArtifactContent(
       if (selected.has(module.id)) {
         throw new Error(`Duplicate local module: ${module.id}`)
       }
-      checkKind(module)
+      checkKind(module, bootRoots)
       const bindingId = LocalModuleBindingIdSchema.safeParse(owners.get(module.id))
       if (!bindingId.success) {
         throw new Error(`Missing authorized binding for local module: ${module.id}`)

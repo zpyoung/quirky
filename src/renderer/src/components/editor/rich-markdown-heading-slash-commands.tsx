@@ -13,7 +13,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Heading 1',
     aliases: ['h1', 'title'],
-    icon: icon(Heading1),
+    get icon() {
+      return icon(Heading1)
+    },
     group: 'Headings',
     get description() {
       return translate(
@@ -36,7 +38,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Heading 2',
     aliases: ['h2'],
-    icon: icon(Heading2),
+    get icon() {
+      return icon(Heading2)
+    },
     group: 'Headings',
     get description() {
       return translate(
@@ -59,7 +63,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Heading 3',
     aliases: ['h3'],
-    icon: icon(Heading3),
+    get icon() {
+      return icon(Heading3)
+    },
     group: 'Headings',
     get description() {
       return translate(
@@ -82,7 +88,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Heading 4',
     aliases: ['h4'],
-    icon: icon(Heading4),
+    get icon() {
+      return icon(Heading4)
+    },
     group: 'Headings',
     get description() {
       return translate(
@@ -105,7 +113,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Heading 5',
     aliases: ['h5'],
-    icon: icon(Heading5),
+    get icon() {
+      return icon(Heading5)
+    },
     group: 'Headings',
     get description() {
       return translate(
@@ -130,7 +140,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Toggle H1',
     aliases: ['toggle-h1', 'toggle heading', 'details heading', 'collapse heading'],
-    icon: icon(ChevronRight),
+    get icon() {
+      return icon(ChevronRight)
+    },
     group: 'Toggle headings',
     get description() {
       return translate(
@@ -152,7 +164,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Toggle H2',
     aliases: ['toggle-h2'],
-    icon: icon(ChevronRight),
+    get icon() {
+      return icon(ChevronRight)
+    },
     group: 'Toggle headings',
     get description() {
       return translate(
@@ -174,7 +188,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Toggle H3',
     aliases: ['toggle-h3'],
-    icon: icon(ChevronRight),
+    get icon() {
+      return icon(ChevronRight)
+    },
     group: 'Toggle headings',
     get description() {
       return translate(
@@ -196,7 +212,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Toggle H4',
     aliases: ['toggle-h4'],
-    icon: icon(ChevronRight),
+    get icon() {
+      return icon(ChevronRight)
+    },
     group: 'Toggle headings',
     get description() {
       return translate(
@@ -218,7 +236,9 @@ export const headingSlashCommands: SlashCommand[] = [
     },
     englishLabel: 'Toggle H5',
     aliases: ['toggle-h5'],
-    icon: icon(ChevronRight),
+    get icon() {
+      return icon(ChevronRight)
+    },
     group: 'Toggle headings',
     get description() {
       return translate(

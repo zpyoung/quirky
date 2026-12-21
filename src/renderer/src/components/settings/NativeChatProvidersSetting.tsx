@@ -27,7 +27,18 @@ import {
 } from './AntigravityProviderSignInArea'
 import { getHostRuntimeLabel, getRuntimeSentenceLabel } from './accounts-pane-runtime'
 
-const enqueueProviderUpdate = createAgentSettingsUpdateQueue()
+type ProviderUpdateQueue = ReturnType<typeof createAgentSettingsUpdateQueue>
+
+const providerUpdateQueues = new Map<'providers', ProviderUpdateQueue>()
+
+function enqueueProviderUpdate(...args: Parameters<ProviderUpdateQueue>): Promise<void> {
+  let queue = providerUpdateQueues.get('providers')
+  if (!queue) {
+    queue = createAgentSettingsUpdateQueue()
+    providerUpdateQueues.set('providers', queue)
+  }
+  return queue(...args)
+}
 
 // The agents listed here are this computer's, so their downloaded programs are too.
 const CHAT_HOST: RuntimeClientTarget = { kind: 'local' }

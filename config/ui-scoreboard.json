@@ -3,8 +3,8 @@
   "entries": [
     {
       "id": "local-modules-settings",
-      "sourceSha": "a64f22b9e01a2024a40581604de6ef90ef467495",
-      "runId": 50151200410,
+      "sourceSha": "5f9ac212431dd0105eff83a3b721e9128c8bc77c",
+      "runId": 50179350350,
       "specs": [
         "tests/e2e/local-modules-settings.spec.ts",
         "tests/e2e/local-modules-web-isolation.spec.ts"

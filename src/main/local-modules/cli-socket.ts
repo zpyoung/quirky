@@ -26,6 +26,15 @@ import { writeSecureJsonFile } from '../../shared/secure-file'
 const MAX_CONNECTIONS = 16
 const MAX_PENDING_COMMANDS = 8
 
+function hostIdentity(): { protocol: number; version?: string; isolated?: true } {
+  const version = process.env.QUIRKY_APP_VERSION?.trim()
+  return {
+    protocol: LOCAL_MODULE_CLI_PROTOCOL,
+    ...(version ? { version } : {}),
+    ...(process.env.QUIRKY_LOCAL_BUILD_PLAN ? { isolated: true as const } : {})
+  }
+}
+
 export function serveLocalModules(
   profileDirectory: string,
   instance: string,
@@ -100,6 +109,21 @@ export function serveLocalModules(
       reply({ ok: false, error: 'The Quirky desktop is handling too many local module requests.' })
       return
     }
+    const { handshake } = request.data
+    if (handshake && handshake.protocol !== LOCAL_MODULE_CLI_PROTOCOL) {
+      reply({
+        ok: false,
+        error: `This desktop speaks local modules protocol ${LOCAL_MODULE_CLI_PROTOCOL}; the CLI build speaks ${handshake.protocol}. Use the installed quirky CLI.`
+      })
+      return
+    }
+    if (handshake && handshake.instance !== metadata.instance) {
+      reply({
+        ok: false,
+        error: `This desktop is ${metadata.instance}, but the CLI build targets ${handshake.instance}.`
+      })
+      return
+    }
     // Dropping a connection does not cancel an approved command or free its dispatch slot.
     pending += 1
     try {
@@ -108,7 +132,8 @@ export function serveLocalModules(
           'The Quirky profile changed. Restart this desktop instance before retrying.'
         )
       }
-      reply({ ok: true, result: await command(request.data.command) })
+      const result = await command(request.data.command)
+      reply({ ok: true, result: { ...result, status: { ...result.status, ...hostIdentity() } } })
     } catch (error) {
       const message =
         error instanceof Error ? error.message.slice(0, 2048) : 'Local modules command failed.'

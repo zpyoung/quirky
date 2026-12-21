@@ -1,12 +1,17 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { AutomationCreateInput } from '../../shared/automations-types'
 import type { Store } from '../persistence/loading-store/store'
 import type { Repo } from '../../shared/repo-types'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
-import { isLegacyTerminalDefaultSetting } from '../persistence/applying-settings/terminal-settings-migrations'
+import { sharedWorkerRouter } from '../local-modules/worker-router'
+import {
+  importSettingsFillService,
+  selectImportedSettingsInstalled,
+  selectImportedSettingsRouted
+} from '../local-modules/services/import-settings-fill-service'
 import { ImportFailure } from './import-failure'
+import { remapFolderKeys } from './remap-folder-keys'
 import { ORCA_AUTOMATION_CREATION_KEY_PREFIX, type ImportPlan } from './plan'
 
 // the live app's async profile-state authority rejects synchronous flushes
@@ -163,13 +168,18 @@ export async function applyImportPlan(
   }
 
   try {
+    // selected before any write so the await cannot interleave with the setter calls
+    const settingsFill =
+      plan.settings !== null && sharedWorkerRouter().hasActiveService(importSettingsFillService)
+        ? (await selectImportedSettingsRouted(settingsFillInput(store, plan, options))).fill
+        : undefined
     const projectsBefore = new Set(store.getProjects().map((project) => project.id))
     applyGroups(store, plan, idMap, undo, record)
     applyRepos(store, plan, groupId, undo, record)
     applyFolderWorkspaces(store, plan, idMap, undo, record)
     applyProjectsAndSetups(store, plan, projectsBefore, undo, record)
     applyWorktrees(store, plan, groupId, undo, record)
-    applyScalarState(store, plan, options, secretsImported, undo, record)
+    applyScalarState(store, plan, options, settingsFill, secretsImported, undo, record)
     applySsh(store, plan, undo, record)
     applyAutomations(store, plan, undo, record)
     applyLineageAndNames(store, plan, idMap, undo, record)
@@ -341,10 +351,23 @@ function applyWorktrees(
   }
 }
 
+function settingsFillInput(
+  store: ImportStore,
+  plan: ImportPlan,
+  options: ApplyOptions
+): Parameters<typeof selectImportedSettingsInstalled>[0] {
+  return {
+    imported: Object.fromEntries(Object.entries(plan.settings ?? {})),
+    current: Object.fromEntries(Object.entries(store.getSettings())),
+    defaults: Object.fromEntries(Object.entries(options.defaultSettings))
+  }
+}
+
 function applyScalarState(
   store: ImportStore,
   plan: ImportPlan,
   options: ApplyOptions,
+  settingsFill: Record<string, unknown> | undefined,
   secretsImported: string[],
   undo: Undo,
   record: Recorder
@@ -352,16 +375,10 @@ function applyScalarState(
   const settingsBefore = store.getSettings()
   const updates: Partial<GlobalSettings> = {}
   if (plan.settings !== null) {
-    for (const key of Object.keys(plan.settings) as (keyof GlobalSettings)[]) {
-      if (
-        key !== 'claudeManagedAccounts' &&
-        key !== 'codexManagedAccounts' &&
-        !isLegacyTerminalDefaultSetting(key, plan.settings[key]) &&
-        isDeepStrictEqual(settingsBefore[key], options.defaultSettings[key])
-      ) {
-        Object.assign(updates, { [key]: plan.settings[key] })
-      }
-    }
+    Object.assign(
+      updates,
+      settingsFill ?? selectImportedSettingsInstalled(settingsFillInput(store, plan, options)).fill
+    )
     record('settings', 'settings')
   }
   if (plan.claudeAccounts.length > 0) {
@@ -513,25 +530,4 @@ function applyLineageAndNames(
       record('workspaceLineageByChildKey', lineage.childWorkspaceKey)
     }
   }
-}
-
-function remapFolderKeys<T extends { childWorkspaceKey: string; parentWorkspaceKey: string }>(
-  lineage: T,
-  folderIds: Record<string, string>
-): T | null {
-  const remap = (key: string): string | null => {
-    if (!key.startsWith('folder:')) {
-      return key
-    }
-    const mapped = folderIds[key.slice('folder:'.length)]
-    return mapped === undefined ? null : `folder:${mapped}`
-  }
-  const child = remap(lineage.childWorkspaceKey)
-  const parent = remap(lineage.parentWorkspaceKey)
-  if (child === null || parent === null) {
-    return null
-  }
-  const childKey: T['childWorkspaceKey'] = child
-  const parentKey: T['parentWorkspaceKey'] = parent
-  return { ...lineage, childWorkspaceKey: childKey, parentWorkspaceKey: parentKey }
 }

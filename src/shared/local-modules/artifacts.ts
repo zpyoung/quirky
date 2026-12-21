@@ -109,13 +109,32 @@ export const LocalModuleEntrySchema = z.strictObject({
   chunk: LocalModuleIdSchema.optional(),
   annotated: z.boolean().optional(),
   compilerOutput: z.boolean().optional(),
-  requires: exportNames.optional()
+  requires: exportNames.optional(),
+  /** Why the build classified this module, such as the root reason for a protected module. */
+  reason: z.string().max(8192).optional(),
+  /** 1-based source line of the statement that forced the classification. */
+  line: z.int().positive().optional(),
+  /** A guarded boot can evaluate this module even if the edit adds initialization effects. */
+  bootFactory: z.boolean().optional(),
+  /** React refresh families with their full hook signature digest, for remount planning. */
+  families: z
+    .array(
+      z.strictObject({
+        name: z.string().max(MAX_ID_LENGTH),
+        signature: digest,
+        forceReset: z.boolean().optional()
+      })
+    )
+    .max(MAX_MODULES)
+    .optional()
 })
 export type LocalModuleEntry = z.infer<typeof LocalModuleEntrySchema>
 
 export const LocalModuleGraphSchema = z
   .strictObject({
     abi: z.literal(LOCAL_MODULE_ABI),
+    /** The companion ships boot factories; roots without one cannot change through a window boot. */
+    boot: z.boolean().optional(),
     modules: recordInput.pipe(z.record(LocalModuleIdSchema, LocalModuleEntrySchema)),
     packages: recordInput.pipe(z.record(dependencyKey, exportNames))
   })
@@ -207,7 +226,21 @@ export const LocalModuleSnapshotSchema = z
   .strictObject({
     revision: LocalModuleRevisionSchema,
     modules: z.array(LocalModuleSnapshotModuleSchema).max(MAX_MODULES),
-    chatOverride: z.boolean()
+    chatOverride: z.boolean(),
+    /** Modules whose component identity may reset in this revision, approved by an activation plan. */
+    remount: z.array(LocalModuleIdSchema).max(MAX_MODULES).optional(),
+    /** Entries whose next boot evaluates this revision's root overlays; live windows defer them. */
+    boot: z
+      .strictObject({
+        planId: digest,
+        entries: z
+          .array(z.enum(['index', 'popout', 'space']))
+          .min(1)
+          .max(3),
+        /** The plan each entry booted with; a document started under another plan waits for its reload. */
+        plans: z.partialRecord(z.enum(['index', 'popout', 'space']), digest).optional()
+      })
+      .optional()
   })
   .refine(({ modules }) => hasUniqueModuleIds(modules), {
     path: ['modules'],

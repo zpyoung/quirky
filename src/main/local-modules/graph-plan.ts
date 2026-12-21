@@ -1,5 +1,6 @@
 import {
   LOCAL_MODULE_ABI,
+  type LocalModuleSnapshot,
   type LocalModuleBuild,
   type LocalModuleCompiledEntry,
   type LocalModuleEntry,
@@ -30,6 +31,19 @@ export type LocalModuleGraphPlan = {
   impacted: string[]
   chatOverride: boolean
   bindingIdsByModule: ReadonlyMap<string, ReadonlySet<string>>
+  /** Only roots admitted by checkTarget for an approved boot can enter the artifact store. */
+  bootRoots?: ReadonlyMap<string, string>
+  /** Approved by an activation plan: modules whose component identity may reset. */
+  remount?: string[]
+  /** Approved by an activation plan: entries that boot this revision's protected overlays. */
+  boot?: LocalModuleSnapshot['boot']
+}
+
+export type GraphPlanOptions = {
+  /** Bindings whose protected overlays were approved for a guarded window boot. */
+  bootBindings?: ReadonlySet<string>
+  /** Protected overlays already approved for a boot, by module ID and digest; new bytes need a new plan. */
+  bootApproved?: ReadonlyMap<string, string>
 }
 
 export class GraphPlanError extends Error {
@@ -138,7 +152,7 @@ class ProposedGraph {
   }
 }
 
-function protectedRoot({ id, kind }: LocalModuleEntry): boolean {
+export function protectedRoot({ id, kind }: LocalModuleEntry): boolean {
   const source = sourceModuleId(id)
   return (
     kind === 'root' ||
@@ -150,9 +164,13 @@ function protectedRoot({ id, kind }: LocalModuleEntry): boolean {
 
 function checkTarget(
   entry: LocalModuleCompiledEntry,
-  installed: LocalModuleEntry | undefined
+  installed: LocalModuleEntry | undefined,
+  boot: boolean
 ): void {
   const { id, kind } = entry
+  if (boot && moduleBootable(entry, installed)) {
+    return
+  }
   if (protectedRoot(entry) || (installed && protectedRoot(installed))) {
     throw new GraphPlanError(`${id} is a protected module and requires a host reload.`, id, [id])
   }
@@ -192,6 +210,18 @@ function checkTarget(
   }
 }
 
+/** Renderer roots that a fresh window boot can evaluate; main, preload and workers never can. */
+function moduleBootable(entry: LocalModuleEntry, installed: LocalModuleEntry | undefined): boolean {
+  const source = sourceModuleId(entry.id)
+  return (
+    source.startsWith(RENDERER) &&
+    !source.startsWith(`${RENDERER}web/`) &&
+    entry.kind !== 'worker' &&
+    installed?.kind !== 'worker' &&
+    !/[?&](?:worker|sharedworker)(?:[&=]|$)/.test(entry.id)
+  )
+}
+
 function collectOverlays(
   installed: InstalledIndex,
   builds: ReadonlyMap<string, LocalModuleBuild>
@@ -223,15 +253,18 @@ function collectOverlays(
 
 function resolveOverlays(
   graph: ProposedGraph,
-  overlays: ReadonlyMap<string, Overlay>
+  overlays: ReadonlyMap<string, Overlay>,
+  bootBindings: ReadonlySet<string>,
+  bootApproved: ReadonlyMap<string, string>
 ): LocalModuleBuild['modules'] {
   const modules: LocalModuleBuild['modules'] = []
   const hasModule = (id: string): boolean => graph.entry(id) !== undefined
   for (const overlay of overlays.values()) {
     const { entry, bindingId } = overlay
-    checkTarget(entry, graph.installed.entry(entry.id))
+    const boot = bootBindings.has(bindingId) || bootApproved.get(entry.id) === entry.digest
+    checkTarget(entry, graph.installed.entry(entry.id), boot)
     const variant = graph.installed.variants.get(entry.id)?.[0]
-    if (variant) {
+    if (variant && !boot) {
       throw new GraphPlanError(
         `${entry.id} has an installed loader variant ${variant} and requires a host reload.`,
         entry.id,
@@ -434,38 +467,54 @@ export function previewImpact(graph: LocalModuleGraph, ids: string[]): string[] 
 
 export function planGraph(
   graph: LocalModuleGraph,
-  builds: ReadonlyMap<string, LocalModuleBuild>
+  builds: ReadonlyMap<string, LocalModuleBuild>,
+  { bootBindings = new Set(), bootApproved = new Map() }: GraphPlanOptions = {}
 ): LocalModuleGraphPlan {
   const installed = indexInstalled(graph)
   const overlays = collectOverlays(installed, builds)
   const proposed = new ProposedGraph(installed, overlays)
-  const modules = resolveOverlays(proposed, overlays)
+  const modules = resolveOverlays(proposed, overlays, bootBindings, bootApproved)
   validateLinks(proposed, modules)
   const byBinding = new Map<string, string[]>()
-  for (const [id, { bindingId }] of overlays) {
+  let bootRoots: Map<string, string> | undefined
+  for (const [id, { bindingId, entry }] of overlays) {
     append(byBinding, bindingId, id)
+    if (entry.kind === 'root') {
+      bootRoots ??= new Map()
+      bootRoots.set(id, entry.digest)
+    }
   }
   const bindingIdsByModule = new Map<string, Set<string>>()
+  const approved = (id: string): boolean => {
+    const digest = bootApproved.get(id)
+    return digest !== undefined && digest === overlays.get(id)?.entry.digest
+  }
   for (const [bindingId, ids] of byBinding) {
+    const record = (id: string): void => {
+      const owners = bindingIdsByModule.get(id)
+      if (owners) {
+        owners.add(bindingId)
+      } else {
+        bindingIdsByModule.set(id, new Set([bindingId]))
+      }
+    }
+    const guarded = bootBindings.has(bindingId) ? undefined : bindingId
+    // separate walks, so a root an approved overlay reaches is still checked for unapproved bytes
     traceImpact(
       proposed,
-      ids,
-      (id) => {
-        const owners = bindingIdsByModule.get(id)
-        if (owners) {
-          owners.add(bindingId)
-        } else {
-          bindingIdsByModule.set(id, new Set([bindingId]))
-        }
-      },
-      bindingId
+      ids.filter((id) => !approved(id)),
+      record,
+      guarded
     )
+    // approved bytes already booted every window that evaluates the roots they reach
+    traceImpact(proposed, ids.filter(approved), record)
   }
   const impacted = Array.from(bindingIdsByModule.keys()).sort()
   return {
     modules,
     impacted,
     chatOverride: impacted.some((id) => id.startsWith(CHAT)),
+    ...(bootRoots && { bootRoots }),
     bindingIdsByModule
   }
 }

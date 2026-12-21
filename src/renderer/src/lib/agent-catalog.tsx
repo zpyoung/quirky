@@ -32,10 +32,17 @@ export type AgentCatalogEntry = {
   homepageUrl: string
 }
 
-export const getAgentCatalog = createLocalizedCatalog(buildAgentCatalogEntries)
+// keyed container keeps the locale cache across hot swaps of this module
+const agentCatalogs = new Map<'entries', () => AgentCatalogEntry[]>()
 
-// Why: tests and a few legacy call sites still import a catalog snapshot.
-export const AGENT_CATALOG: AgentCatalogEntry[] = getAgentCatalog()
+export function getAgentCatalog(): AgentCatalogEntry[] {
+  let catalog = agentCatalogs.get('entries')
+  if (!catalog) {
+    catalog = createLocalizedCatalog(buildAgentCatalogEntries)
+    agentCatalogs.set('entries', catalog)
+  }
+  return catalog()
+}
 
 export function getAgentLabel(agent: TerminalAgent): string {
   return getAgentCatalog().find((entry) => entry.id === agent)?.label ?? formatAgentTypeLabel(agent)

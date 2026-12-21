@@ -340,6 +340,192 @@ export async function compileStyle(id, source, designCss) {
   }
 }
 
+const IDENT_CHAR = /[\w\u0080-\uffff-]/
+const SELECTOR_LIST_PSEUDOS = new Set([
+  'not',
+  'is',
+  'where',
+  'has',
+  'matches',
+  '-webkit-any',
+  '-moz-any',
+  'host',
+  'host-context',
+  'slotted'
+])
+const KEYFRAME_REFERENCE = /^(?:-\w+-)?animation(?:-name)?$/i
+
+class UnsupportedStyleModule extends Error {}
+
+function stringHash(text) {
+  let hash = 5381
+  for (let index = text.length; index;) {
+    hash = (hash * 33) ^ text.charCodeAt(--index)
+  }
+  return hash >>> 0
+}
+
+function closingParen(text, open) {
+  let depth = 0
+  for (let index = open; index < text.length; index++) {
+    const char = text[index]
+    if (char === '"' || char === "'") {
+      index = quoteEnd(text, index)
+    } else if (char === '(') {
+      depth++
+    } else if (char === ')' && --depth === 0) {
+      return index
+    }
+  }
+  throw new UnsupportedStyleModule('unbalanced selector')
+}
+
+function quoteEnd(text, start) {
+  for (let index = start + 1; index < text.length; index++) {
+    if (text[index] === '\\') {
+      index++
+    } else if (text[index] === text[start]) {
+      return index
+    }
+  }
+  throw new UnsupportedStyleModule('unterminated string in selector')
+}
+
+function scopeSelectors(text, localName, inheritedGlobal) {
+  let output = ''
+  let global = inheritedGlobal
+  let index = 0
+  while (index < text.length) {
+    const char = text[index]
+    if (char === '\\') {
+      throw new UnsupportedStyleModule('escaped selector')
+    }
+    if (char === '"' || char === "'") {
+      const end = quoteEnd(text, index)
+      output += text.slice(index, end + 1)
+      index = end + 1
+    } else if (char === '[') {
+      let end = index
+      while (text[end] !== ']') {
+        end = text[end] === '"' || text[end] === "'" ? quoteEnd(text, end) + 1 : end + 1
+        if (end >= text.length) {
+          throw new UnsupportedStyleModule('unbalanced attribute selector')
+        }
+      }
+      output += text.slice(index, end + 1)
+      index = end + 1
+    } else if (char === ',') {
+      global = inheritedGlobal
+      output += char
+      index++
+    } else if (char === '.') {
+      let end = index + 1
+      while (end < text.length && IDENT_CHAR.test(text[end])) {
+        end++
+      }
+      if (end === index + 1) {
+        throw new UnsupportedStyleModule('unparsable class selector')
+      }
+      const name = text.slice(index + 1, end)
+      output += global ? `.${name}` : `.${localName(name)}`
+      index = end
+    } else if (char === '#' && !global) {
+      throw new UnsupportedStyleModule('id selector')
+    } else if (char === ':') {
+      let end = index + 1
+      if (text[end] === ':') {
+        end++
+      }
+      const nameStart = end
+      while (end < text.length && IDENT_CHAR.test(text[end])) {
+        end++
+      }
+      const name = text.slice(nameStart, end).toLowerCase()
+      if (text[end] !== '(') {
+        if (name === 'global' || name === 'local') {
+          global = name === 'global'
+          index = end
+          while (/\s/.test(text[index] ?? '')) {
+            index++
+          }
+        } else {
+          output += text.slice(index, end)
+          index = end
+        }
+        continue
+      }
+      const close = closingParen(text, end)
+      const inner = text.slice(end + 1, close)
+      if (name === 'global' || name === 'local') {
+        output += scopeSelectors(inner, localName, name === 'global')
+      } else if (SELECTOR_LIST_PSEUDOS.has(name)) {
+        output += `${text.slice(index, end + 1)}${scopeSelectors(inner, localName, global)})`
+      } else if (name === 'nth-child' || name === 'nth-last-child') {
+        const of = /\sof\s/.exec(inner)
+        output += of
+          ? `${text.slice(index, end + 1)}${inner.slice(0, of.index + of[0].length)}${scopeSelectors(inner.slice(of.index + of[0].length), localName, global)})`
+          : text.slice(index, close + 1)
+      } else {
+        output += text.slice(index, close + 1)
+      }
+      index = close + 1
+    } else {
+      output += char
+      index++
+    }
+  }
+  return output
+}
+
+/**
+ * Compiles a CSS Module the way the installed build scopes it: local classes become
+ * `_name_hash_line` with the hash taken from the marked source. Features whose scoping this
+ * compiler does not reproduce (composes, keyframes, ids, escapes) return `unsupported` so the
+ * caller can route the edit through an isolated build instead of guessing.
+ *
+ * @returns {Promise<{body: string, imports: object[], classes: [string, string][]} | {unsupported: string}>}
+ */
+export async function compileStyleModule(id, source, designCss) {
+  const { body, imports } = await compileStyle(id, source, designCss)
+  const hashInput = markStyleSource(id, body)
+  const hash = stringHash(hashInput).toString(36).slice(0, 5)
+  const classes = new Map()
+  const localName = (name) => {
+    let scoped = classes.get(name)
+    if (scoped === undefined) {
+      const line = hashInput.slice(0, hashInput.indexOf(`.${name}`)).split(/[\r\n]/).length
+      scoped = `_${name}_${hash}_${line}`
+      classes.set(name, scoped)
+    }
+    return scoped
+  }
+  try {
+    const css = parse(body, { from: id })
+    css.walkAtRules((rule) => {
+      if (/^(?:-\w+-)?keyframes$|^(?:value|scope|counter-style)$/i.test(cssUnescape(rule.name))) {
+        throw new UnsupportedStyleModule(`@${rule.name}`)
+      }
+    })
+    css.walkDecls((declaration) => {
+      if (/^composes$/i.test(declaration.prop) || KEYFRAME_REFERENCE.test(declaration.prop)) {
+        throw new UnsupportedStyleModule(declaration.prop)
+      }
+    })
+    css.walkRules((rule) => {
+      if (/^:(?:export|import)\b/.test(rule.selector)) {
+        throw new UnsupportedStyleModule(rule.selector)
+      }
+      rule.selector = scopeSelectors(rule.selector, localName, false)
+    })
+    return { body: css.toString(), imports, classes: [...classes] }
+  } catch (error) {
+    if (error instanceof UnsupportedStyleModule) {
+      return { unsupported: error.message }
+    }
+    throw error
+  }
+}
+
 function utilityCandidates(id, source, installed) {
   const tree = ts.createSourceFile(id, source, ts.ScriptTarget.Latest)
   const found = new Set()

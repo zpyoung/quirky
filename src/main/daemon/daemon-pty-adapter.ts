@@ -131,6 +131,13 @@ export class DaemonPtyAdapter extends DaemonPtyDaemonRecovery implements IPtyPro
         return
       }
 
+      if (
+        (event.event === 'data' || event.event === 'exit') &&
+        this.detachedSessionIds.has(event.sessionId)
+      ) {
+        return
+      }
+
       if (event.event === 'data') {
         this.markSessionDirty(event.sessionId)
         emitPtyListeners(this.dataListeners, (listener) =>
@@ -221,6 +228,32 @@ export class DaemonPtyAdapter extends DaemonPtyDaemonRecovery implements IPtyPro
         )
       }
     })
+  }
+
+  /**
+   * Stops this adapter managing one session without ending it: no kill, no history removal, no
+   * tombstone, so the PTY and its recovery history stay intact for whichever client took over.
+   * Idempotent, and leaves every other session on this adapter untouched.
+   * Data and exit events for the id are dropped until a later spawn or attach reclaims it.
+   */
+  detachSession(sessionId: string): void {
+    this.detachedSessionIds.add(sessionId)
+    this.activeSessionIds.delete(sessionId)
+    this.sessionIncarnations.delete(sessionId)
+    this.inputClosedIncarnations.delete(sessionId)
+    this.clearSessionAwaitingDaemonRecovery(sessionId)
+    this.dirtySessionVersions.delete(sessionId)
+    this.pausedProducerSessionIds.delete(sessionId)
+    this.producerResumesOwedOnReconnect.delete(sessionId)
+    this.backgroundedSessionIds.delete(sessionId)
+    this.sessionsNeedingFullCheckpoint.delete(sessionId)
+    this.sessionsNeedingLiveCheckpoint.delete(sessionId)
+    this.sessionsNeedingContinuityCheckpoint.delete(sessionId)
+    this.overlayDeadlineWarnedSessionIds.delete(sessionId)
+    this.periodicDeadlineWarnedSessionIds.delete(sessionId)
+    this.nonFinalAdmissionDeniedSessionIds.delete(sessionId)
+    this.lastFullCheckpointAt.delete(sessionId)
+    this.stopCheckpointTimerIfIdle()
   }
 
   async terminalLimit(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null> {

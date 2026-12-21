@@ -1,4 +1,14 @@
 import {
+  bootSelects,
+  createBootState,
+  entryOfLocation,
+  planBoot,
+  rootSources,
+  rootsAreRelevant,
+  rootsMatchBoot,
+  whenFirstCommit
+} from './boot-runtime.js'
+import {
   createModuleRegistry,
   factoryDefinition,
   isFactory,
@@ -8,12 +18,15 @@ import {
 import { createRefreshTransactions } from './refresh-transaction.js'
 import { createRevisionQueue, waitFor } from './revision-queue.js'
 import { registerState, stageState } from './state-runtime.js'
+import { createStableValues } from './stable-runtime.js'
 import { activateModuleStyles, stageStyles } from './style-runtime.js'
 
 const installed = { revision: 0, modules: [], chatOverride: false }
 const artifactOrigin = 'quirky-local-module://artifact/'
 const artifactUrlPattern = /quirky-local-module:\/\/artifact\/[a-z0-9._/-]+/gi
 const deliveryTimeout = 15_000
+const bootCommitTimeout = 15_000
+const bootStyleTimeout = 10_000
 const listenerCensus = 'src/renderer/src/store/store-listener-census.ts'
 
 function validateArtifact(url, id) {
@@ -62,7 +75,7 @@ function firstArtifactFrame(error) {
 function changedSources(next, previous) {
   const changed = []
   for (const [id, source] of next) {
-    if (!sameArtifact(source, previous.get(id))) {
+    if (!source.pseudo && !sameArtifact(source, previous.get(id))) {
       changed.push(source)
     }
   }
@@ -78,7 +91,7 @@ export function startLocalModules(refresh) {
   const host = window
   const document = host.document
   const api = host.api?.localModules
-  const refreshTransactions = createRefreshTransactions(refresh)
+  const refreshTransactions = createRefreshTransactions(refresh, host)
   const registry = createModuleRegistry(importLazy)
   const scripts = new WeakMap()
   const pendingUrls = new Map()
@@ -88,6 +101,12 @@ export function startLocalModules(refresh) {
   const failedRevisions = new Set()
   const queue = createRevisionQueue(reconcile)
   const initial = Promise.withResolvers()
+  const boot = {
+    entry: entryOfLocation(host.location),
+    options: Promise.withResolvers(),
+    decision: Promise.withResolvers(),
+    settled: false
+  }
   let current = { snapshot: installed, overlay: new Map(), definitions: new Map(), urls: new Map() }
   let gate
   let capabilityVersion = 0
@@ -96,10 +115,15 @@ export function startLocalModules(refresh) {
   let presentedGate
   let committing
   let acknowledgedRevision
+  let bootState
+  let bootRevision
+  let bootPlanId
+  let offered = false
   let updates = 0
   let closed = false
 
   refresh.injectIntoGlobalHook(host)
+  refreshTransactions.observeRoots()
 
   function define(id, imports, factory, exports, reexports, locals) {
     const delivery = scripts.get(document.currentScript)
@@ -171,9 +195,13 @@ export function startLocalModules(refresh) {
     if (closed) {
       return
     }
+    const message = explain(error)
+    if (bootState && !flags?.deferred) {
+      console.error('[local modules] Cannot apply revision', revision, failedId, message)
+    }
     api?.acknowledge({
       revision,
-      error: explain(error),
+      error: message,
       ...(failedId === undefined ? {} : { failedId }),
       ...flags
     })
@@ -217,14 +245,26 @@ export function startLocalModules(refresh) {
       if (source.styleUrl) {
         validateArtifact(source.styleUrl, source.id)
       }
-      overlay.set(source.id, source)
+      if (source.kind === 'root') {
+        // a root only ever applies at a boot, so a window keeps just the ones it booted with
+        const booted = bootState?.roots.get(source.id)
+        if (booted && sameArtifact(source, booted)) {
+          overlay.set(source.id, bootState.tag(source))
+        }
+      } else {
+        overlay.set(source.id, bootState ? bootState.tag(source) : source)
+      }
     }
+    bootState?.fill(overlay)
     return overlay
   }
 
   function receive(snapshot) {
     if (queue.offer(snapshot)) {
-      offeredIds = new Set(snapshot.modules.map(({ id }) => id))
+      offered = true
+      offeredIds = new Set(
+        snapshot.modules.filter(({ kind }) => kind !== 'root').map(({ id }) => id)
+      )
       initial.resolve()
       for (const revisions of [failedRevisions, deferrals]) {
         for (const revision of revisions.keys()) {
@@ -282,12 +322,19 @@ export function startLocalModules(refresh) {
         definitions.set(id, cached)
       }
     }
+    for (const [id, source] of overlay) {
+      if (source.pseudo && !definitions.has(id)) {
+        definitions.set(id, { url: source.url, definition: registry.bootDefinition(id) })
+      }
+    }
     const resolved = new Map()
     for (const [id, cached] of definitions) {
       resolved.set(id, cached.definition)
     }
+    const approvedRemounts = new Set(snapshot.remount)
     let plan
     let styles
+    let remount
     const states = []
     try {
       if (!sameSnapshot) {
@@ -304,6 +351,7 @@ export function startLocalModules(refresh) {
             Promise.all(
               [...plan.native].map(async ([id, importer]) => {
                 try {
+                  bootState?.checkNative(id, importer)
                   await registry.loadNative(id)
                 } catch (error) {
                   throw moduleFailure(
@@ -352,7 +400,8 @@ export function startLocalModules(refresh) {
               slot.item.kind,
               !slot.causes.size,
               slot.module.exports,
-              slot.definition
+              slot.definition,
+              approvedRemounts.has(id)
             )
           }
           if (slot?.item.kind === 'stateful') {
@@ -373,13 +422,14 @@ export function startLocalModules(refresh) {
       }
       // After this point, a render failure needs a compensating revision, not a discarded stage.
       signal.throwIfAborted()
+      remount = react.measureRemount()
       committing = { changes }
       staged.commit()
       const urls = sameSnapshot
         ? previous.urls
         : new Map(
             snapshot.modules
-              .filter((source) => isFactory(source.kind))
+              .filter((source) => isFactory(source.kind) || source.kind === 'root')
               .map((source) => [source.url, source])
           )
       current = { snapshot, overlay, definitions, urls }
@@ -397,6 +447,7 @@ export function startLocalModules(refresh) {
         updates++
       }
       react.commit()
+      remount?.finish()
       if (snapshot.chatOverride && (!sameSnapshot || presentedGate !== capabilityVersion)) {
         presentedGate = capabilityVersion
         notifyChat()
@@ -447,9 +498,115 @@ export function startLocalModules(refresh) {
     host.dispatchEvent(new CustomEvent('quirky:local-chat', { detail: runtime.chatOverride }))
   }
 
+  function linkStyles(urls) {
+    return Promise.all(
+      urls.map(
+        (href) =>
+          new Promise((resolve) => {
+            const link = document.createElement('link')
+            link.rel = 'stylesheet'
+            link.href = href
+            link.addEventListener('load', resolve, { once: true })
+            link.addEventListener('error', resolve, { once: true })
+            setTimeout(resolve, bootStyleTimeout)
+            document.head.append(link)
+          })
+      )
+    )
+  }
+
+  function bootFailed(revision, error) {
+    if (!bootState) {
+      console.error('[local modules] Window boot failed:', explain(error))
+    }
+    boot.failed = true
+    failedRevisions.add(revision)
+    report(revision, error, error?.failedId ?? error?.moduleId)
+    boot.decision.resolve({ boot: true })
+  }
+
+  // The first render must not hold the revision queue, because the entry waits for the queue
+  // to settle before it renders at all.
+  async function acknowledgeBoot(snapshot, committed) {
+    try {
+      await committed
+      if (!closed && !failedRevisions.has(snapshot.revision)) {
+        api?.acknowledge({ revision: snapshot.revision })
+        acknowledgedRevision = snapshot.revision
+      }
+      boot.decision.resolve({ boot: true })
+    } catch (error) {
+      bootFailed(snapshot.revision, error)
+    } finally {
+      bootRevision = undefined
+    }
+  }
+
+  async function bootWindow(snapshot) {
+    // evaluating the entry cannot be rolled back, so a newer snapshot never aborts it
+    const { signal } = new AbortController()
+    try {
+      const options = await boot.options.promise
+      await options.loadBoot()
+      const planned = planBoot({
+        entryModule: options.module,
+        sources: snapshot.modules,
+        registry
+      })
+      bootState = createBootState({ entryModule: options.module, planned, registry })
+      bootPlanId = entryPlan(snapshot)
+      demanded.add(options.module)
+      bootRevision = snapshot.revision
+      await linkStyles(options.styles ?? [])
+      const commit = whenFirstCommit(host, bootCommitTimeout)
+      commit.promise.catch(() => {})
+      try {
+        await transact(snapshot, signal)
+      } catch (error) {
+        commit.cancel()
+        throw error
+      }
+      void acknowledgeBoot(snapshot, commit.promise)
+    } catch (error) {
+      bootFailed(snapshot.revision, error)
+    }
+  }
+
+  function entryPlan(snapshot) {
+    return snapshot.boot?.plans?.[boot.entry] ?? snapshot.boot?.planId
+  }
+
+  function unappliedRoots(snapshot) {
+    if (!rootsAreRelevant(snapshot, boot.entry)) {
+      return
+    }
+    const booted = bootState?.roots ?? new Map()
+    const roots = rootSources(snapshot)
+    if (!rootsMatchBoot(snapshot, booted)) {
+      const names = (roots.length ? roots : [...booted.values()]).map(({ id }) => id)
+      return `Reload this window to evaluate root modules: ${names.slice(0, 3).join(', ')}`
+    }
+    // a document started before this entry's boot plan keeps its code until the reload starts it
+    const planId = bootSelects(snapshot, boot.entry) ? entryPlan(snapshot) : undefined
+    if (planId !== undefined && planId !== bootPlanId) {
+      return `Reload this window to start plan ${planId}`
+    }
+  }
+
   async function reconcile(snapshot, signal) {
     let attempted = snapshot
     try {
+      if (boot.failed) {
+        return
+      }
+      if (boot.entry && !boot.settled) {
+        boot.settled = true
+        if (bootSelects(snapshot, boot.entry)) {
+          await bootWindow(snapshot)
+          return
+        }
+        boot.decision.resolve({ boot: false })
+      }
       const deferred = deferrals.get(snapshot.revision)
       const sameDeferral =
         deferred?.version === capabilityVersion &&
@@ -459,6 +616,12 @@ export function startLocalModules(refresh) {
           attempted = current.snapshot
           await transact(current.snapshot, signal)
         }
+        return
+      }
+      const rootReason = unappliedRoots(snapshot)
+      if (rootReason) {
+        deferrals.set(snapshot.revision, { version: capabilityVersion })
+        report(snapshot.revision, rootReason, undefined, { deferred: true })
         return
       }
 
@@ -493,6 +656,7 @@ export function startLocalModules(refresh) {
       if (
         !closed &&
         !failedRevisions.has(snapshot.revision) &&
+        bootRevision !== snapshot.revision &&
         (acknowledgedRevision !== snapshot.revision || revalidate)
       ) {
         api?.acknowledge({ revision: snapshot.revision })
@@ -523,7 +687,8 @@ export function startLocalModules(refresh) {
   }
 
   async function importInstalled(id, load) {
-    if (!registry.hasCompleteProvider(id) && !registry.hasLayer(id)) {
+    if (!bootState?.omega.has(id) && !registry.hasCompleteProvider(id) && !registry.hasLayer(id)) {
+      bootState?.checkNative(id, id)
       const pending = registry.loadNative(id, load)
       if (pending) {
         await pending
@@ -569,7 +734,11 @@ export function startLocalModules(refresh) {
     register: refreshTransactions.register,
     signatures: refreshTransactions.signatures,
     baseline: registry.baseline,
+    bootFactory: registry.bootFactory,
+    bootNative: registry.bootNative,
+    provideBoot() {},
     registerState,
+    stable: createStableValues(),
     loaded(id, imports, read) {
       registry.loaded(id, imports, read)
       nativeVersion++
@@ -578,6 +747,24 @@ export function startLocalModules(refresh) {
     },
     importInstalled,
     define,
+    /**
+     * The fixed first module of a companion page. It evaluates the installed entry unless the
+     * first snapshot asks this entry to boot, in which case `loadBoot` supplies the factories and
+     * the entry module is evaluated through the registry instead, before any installed code runs.
+     */
+    bootstrap(options, loadNative, loadBoot) {
+      if (!boot.entry) {
+        boot.entry = options.entry
+        if (offered) {
+          boot.settled = true
+          boot.decision.resolve({ boot: false })
+        }
+      }
+      boot.options.resolve({ ...options, loadBoot })
+      return boot.decision.promise.then(({ boot: selected }) =>
+        selected || closed ? undefined : loadNative()
+      )
+    },
     async beforeFirstRender() {
       await initial.promise
       await queue.settled()
@@ -601,6 +788,16 @@ export function startLocalModules(refresh) {
       renderFailure(error, info?.componentStack, false)
       console.error(error, info?.componentStack)
     },
+    /**
+     * The digest of the overlay implementation this window has evaluated for a module, or
+     * undefined when the window runs the installed code or never evaluated the module.
+     */
+    loadedDigest(id) {
+      const source = current.overlay.get(id)
+      if (source && !source.pseudo && current.definitions.has(id) && registry.hasLayer(id)) {
+        return source.digest
+      }
+    },
     stats() {
       const census = registry.namespace(listenerCensus)?.readStoreListenerCount
       return {
@@ -621,6 +818,7 @@ export function startLocalModules(refresh) {
     () => {
       closed = true
       initial.resolve()
+      boot.decision.resolve({ boot: false })
       queue.close()
       unsubscribe?.()
       host.removeEventListener('error', browserError)
@@ -632,9 +830,13 @@ export function startLocalModules(refresh) {
     void fetchLatest().catch((error) => {
       console.error('Could not read local module snapshot', error)
       initial.resolve()
+      boot.settled = true
+      boot.decision.resolve({ boot: false })
     })
   } else {
     initial.resolve()
+    boot.settled = true
+    boot.decision.resolve({ boot: false })
   }
   return runtime
 }

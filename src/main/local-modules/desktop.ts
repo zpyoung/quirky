@@ -26,18 +26,31 @@ import { isRendererDocumentNavigation } from '../window/renderer-document-naviga
 import { serveLocalModules } from './cli-socket'
 import { createLocalModuleCoordinator } from './coordinator'
 import {
+  createGuardedBootExecutor,
+  createWindowSafetyCheck,
+  type BootFailure
+} from './guarded-boot'
+import { createDevWebRoute } from './dev-web/dev-web-route'
+import { createDesktopIsolatedBuildDeps } from './isolated-build-host'
+import {
   createModuleMode,
   desktopEntryPath,
   isLocalModulesAvailable,
   LOCAL_MODULE_AUXILIARY_PARTITIONS,
-  registeredDesktopEntry
+  registeredDesktopEntry,
+  checkpointDesktopWindows,
+  inspectDesktopWindows,
+  isDesktopWindowOpen,
+  recoverDesktopWindowsToStock,
+  reloadDesktopWindows
 } from './mode'
 import { installLocalModuleProtocol } from './module-protocol'
-import { approveLocalModuleSource } from './native-approval'
+import { approveLocalModuleActivation, approveLocalModuleSource } from './native-approval'
 
 type DesktopEntry = NonNullable<LocalModuleWindowStatus['entry']>
 type ConnectedDocument = { contents: WebContents; frame: WebFrameMain; entry: DesktopEntry }
 type RendererFailure = { contents: WebContents; reason: 'gone' | 'hung' | 'apply' }
+type BootWatch = { windows: ReadonlySet<number>; failures: BootFailure[] }
 
 // Matches the chat release hang grace: a transient stall must not crash the companion or drop approvals.
 const COMPANION_HANG_THRESHOLD_MS = 10_000
@@ -57,7 +70,12 @@ export function startLocalModules(profileDirectory: string): void {
   if (quitTeardownStartGate.hasStarted()) {
     return
   }
-  const instance = `desktop-${process.pid}`
+  const localBuildInstance = process.env.QUIRKY_LOCAL_BUILD_INSTANCE
+  // an isolated build is named before launch so its local CLI can target it explicitly
+  const instance =
+    localBuildInstance && /^localbuild-[a-f0-9]{12}$/u.test(localBuildInstance)
+      ? localBuildInstance
+      : `desktop-${process.pid}`
   const fileUrl = (fileName: string): string => pathToFileURL(desktopEntryPath(fileName)).href
   const stockIndex = fileUrl('index.html')
   const companion = {
@@ -67,6 +85,7 @@ export function startLocalModules(profileDirectory: string): void {
   }
   const connected = new Map<number, ConnectedDocument>()
   const failedDocuments = new Set<number>()
+  const bootWatches = new Set<BootWatch>()
   let stopCli: (() => void) | undefined
 
   const mode = createModuleMode(profileDirectory, reset, { watchWindow, dispose })
@@ -89,8 +108,73 @@ export function startLocalModules(profileDirectory: string): void {
     recover: (windowId) => {
       const document = windowId === undefined ? undefined : connected.get(windowId)
       recover(document && { contents: document.contents, reason: 'apply' })
+    },
+    consent: (plan) => approveLocalModuleActivation(getTrustedUIRendererWindow(), instance, plan),
+    reboot: (entries) => {
+      const affected = [...connected].filter(([, { entry }]) => entry && entries.includes(entry))
+      // a vetoed reload keeps the window and its drafts; it loads installed code on its next reload
+      reloadDesktopWindows(affected.map(([id]) => id)).catch((error: unknown) =>
+        console.warn(
+          '[local modules] a window kept removed local code after a vetoed reload',
+          error
+        )
+      )
+    },
+    safety: (plan) => safety(plan),
+    executors: {
+      'reload-windows': (execution) => guardedBoot(execution),
+      'replace-service': ({ commit }) => commit(),
+      'isolated-build': (execution) => isolatedBuildRoute(execution)
     }
   })
+  const isolatedBuilds = new AbortController()
+  const reportIsolatedBuild = (line: string): void =>
+    console.info(`[local modules] isolated build: ${line}`)
+  const isolatedBuildRoute = createDevWebRoute({
+    isolatedBuild: createDesktopIsolatedBuildDeps({
+      coordinatorSourceRoot: (bindingId) => coordinator.sourceRoot(bindingId),
+      signal: isolatedBuilds.signal,
+      report: reportIsolatedBuild
+    }),
+    hostId: instance,
+    hostCapabilities: () => [],
+    signal: isolatedBuilds.signal,
+    report: reportIsolatedBuild
+  })
+  const safety = createWindowSafetyCheck({
+    windowStatus: () => coordinator.windowStatus(),
+    inspect: inspectDesktopWindows
+  })
+  const guardedBoot = createGuardedBootExecutor({
+    windowStatus: () => coordinator.windowStatus(),
+    checkpoint: checkpointDesktopWindows,
+    reload: reloadDesktopWindows,
+    isWindowOpen: isDesktopWindowOpen,
+    observe(windowIds) {
+      const watch: BootWatch = { windows: new Set(windowIds), failures: [] }
+      bootWatches.add(watch)
+      return { failures: () => watch.failures, dispose: () => bootWatches.delete(watch) }
+    },
+    recover(windowIds) {
+      for (const id of windowIds) {
+        failedDocuments.add(id)
+        disconnect(id)
+      }
+      recoverDesktopWindowsToStock(windowIds)
+    }
+  })
+
+  /** Hands a boot failure to the guarded attempt watching this window, if any. */
+  function observeBootFailure(windowId: number, revision: number, error: string): boolean {
+    let observed = false
+    for (const watch of bootWatches) {
+      if (watch.windows.has(windowId)) {
+        watch.failures.push({ windowId, revision, error })
+        observed = true
+      }
+    }
+    return observed
+  }
 
   function companionEntry(contents: WebContents, url: string): DesktopEntry | undefined {
     const entry = registeredDesktopEntry(contents)
@@ -124,6 +208,15 @@ export function startLocalModules(profileDirectory: string): void {
   function recover(failure?: RendererFailure): void {
     if (failure) {
       const id = failure.contents.id
+      if (failure.reason !== 'apply') {
+        observeBootFailure(
+          id,
+          Number.MAX_SAFE_INTEGER,
+          failure.reason === 'gone'
+            ? 'The window renderer exited while starting the new code.'
+            : 'The window stopped responding while starting the new code.'
+        )
+      }
       failedDocuments.add(id)
       disconnect(id)
       if (failure.reason !== 'apply') {
@@ -263,9 +356,15 @@ export function startLocalModules(profileDirectory: string): void {
       return
     }
     const ack = LocalModuleAckSchema.safeParse(payload)
-    if (ack.success) {
-      coordinator.acknowledge(sender.id, ack.data)
+    if (!ack.success) {
+      return
     }
+    const { revision, error, deferred } = ack.data
+    // a guarded boot restores its own candidate; ordinary recovery would clear every binding
+    if (error !== undefined && !deferred && observeBootFailure(sender.id, revision, error)) {
+      return
+    }
+    coordinator.acknowledge(sender.id, ack.data)
   }
 
   if (isLocalModulesAvailable()) {
@@ -335,6 +434,7 @@ export function startLocalModules(profileDirectory: string): void {
   }
 
   function dispose(): void {
+    isolatedBuilds.abort()
     stopCli?.()
     ipcMain.removeHandler(channels.command)
     ipcMain.removeHandler(channels.snapshot)

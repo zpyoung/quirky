@@ -4,6 +4,7 @@ import type {
   LocalModuleGraph,
   LocalModuleSnapshot
 } from '../../shared/local-modules/artifacts'
+import type { LocalModuleWindowEntry } from '../../shared/local-modules/activation-plan'
 import type { LocalModuleWindowStatus } from '../../shared/local-modules/control'
 import type { LocalModuleArtifactStore } from './artifact-store'
 import type { BindingVersion } from './binding-state'
@@ -41,10 +42,32 @@ type ActivationOptions = {
   artifacts: LocalModuleArtifactStore
   windows: () => LocalModuleWindowStatus[]
   publish: (snapshot: LocalModuleSnapshot) => void
+  /**
+   * Reloads windows of these entries after their booted protected code was removed or replaced,
+   * since a running window can only defer root changes and would otherwise keep revoked code.
+   */
+  reboot?: (entries: readonly LocalModuleWindowEntry[]) => void
 }
 
-export function createActivation({ artifacts, windows, publish }: ActivationOptions) {
+type BootedEntry = {
+  planId: string
+  modules: ReadonlyMap<string, { kind: string; digest: string }>
+}
+
+/**
+ * A booted document keeps what it evaluated at boot: a protected root that changed or disappeared,
+ * or any booted overlay that was revoked, leaves it running code the current graph no longer has.
+ */
+function bootOutdated(booted: BootedEntry, plan: ActivatedGraph['plan']): boolean {
+  const now = new Map(plan.modules.map((module) => [module.id, module.digest]))
+  return [...booted.modules].some(
+    ([id, { kind, digest }]) => !now.has(id) || (kind === 'root' && now.get(id) !== digest)
+  )
+}
+
+export function createActivation({ artifacts, windows, publish, reboot }: ActivationOptions) {
   let current = INSTALLED
+  const booted = new Map<LocalModuleWindowEntry, BootedEntry>()
   const leases = new Map<number, WindowLease>()
 
   function offer(windowId: number, graph: ActivatedGraph): WindowLease {
@@ -78,7 +101,8 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
     versions: ReadonlyMap<string, BindingVersion>,
     plan: LocalModuleGraphPlan,
     commitWorkers: () => void,
-    commit?: (revision: number) => void
+    commit?: (revision: number) => void,
+    bootModules?: ReadonlySet<string>
   ): void {
     const revision = current.snapshot.revision + 1
     const owners = new Map<string, string>()
@@ -88,15 +112,56 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
       }
     }
     const participants = windows().map(({ id }) => id)
-    const published = artifacts.publish(
+    const artifactSnapshot = artifacts.publish(
       revision,
       plan.modules,
       owners,
       plan.chatOverride,
-      participants
+      participants,
+      plan.bootRoots
     )
+    const replacedEntries: LocalModuleWindowEntry[] = []
+    for (const [entry, state] of booted) {
+      if (!plan.boot?.entries.includes(entry) && bootOutdated(state, plan)) {
+        booted.delete(entry)
+        replacedEntries.push(entry)
+      }
+    }
+    if (plan.boot) {
+      // only code the boot had to start pins the window; live overlays can still come and go
+      const modules = new Map(
+        plan.modules
+          .filter(({ id, kind }) => !bootModules || bootModules.has(id) || kind === 'root')
+          .map(({ id, kind, digest }) => [id, { kind, digest }])
+      )
+      for (const entry of plan.boot.entries) {
+        booted.set(entry, { planId: plan.boot.planId, modules })
+      }
+    }
+    // new windows of every booted entry must keep starting its generation after unrelated publications
+    const plans: Partial<Record<LocalModuleWindowEntry, string>> = {}
+    for (const [entry, { planId }] of booted) {
+      plans[entry] = planId
+    }
+    const [first] = booted.values()
+    const boot: LocalModuleSnapshot['boot'] = first && {
+      planId: plan.boot?.planId ?? first.planId,
+      entries: [...booted.keys()],
+      plans
+    }
+    const published: LocalModuleSnapshot =
+      plan.remount?.length || boot
+        ? Object.freeze({
+            ...artifactSnapshot,
+            ...(plan.remount?.length ? { remount: plan.remount } : {}),
+            ...(boot ? { boot } : {})
+          })
+        : artifactSnapshot
     commitWorkers()
     current = { snapshot: published, versions, plan, owners }
+    if (replacedEntries.length > 0) {
+      queueMicrotask(() => reboot?.(replacedEntries))
+    }
     for (const id of participants) {
       offer(id, current)
     }
@@ -108,7 +173,8 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
     versions: ReadonlyMap<string, BindingVersion>,
     plan: LocalModuleGraphPlan,
     isCurrent: () => boolean,
-    commit: (revision: number) => void
+    commit: (revision: number) => void,
+    bootModules?: ReadonlySet<string>
   ): Promise<boolean> {
     const stage = await stageWorkers(plan.modules)
     let committed = false
@@ -123,7 +189,8 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
           stage.commit()
           committed = true
         },
-        commit
+        commit,
+        bootModules
       )
       return true
     } finally {
@@ -201,6 +268,7 @@ export function createActivation({ artifacts, windows, publish }: ActivationOpti
       artifacts.dispose()
       resetWorkers()
       current = INSTALLED
+      booted.clear()
     }
   }
 }

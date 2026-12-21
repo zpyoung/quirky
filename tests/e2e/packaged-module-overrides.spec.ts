@@ -57,6 +57,7 @@ import {
   type RestoreLocalModuleApproval
 } from './helpers/local-modules-product-driver'
 import { addLocalModulesProjects, replaceLocalModuleSource } from './helpers/local-modules-project'
+import { stagedPlan } from './helpers/local-modules-routes'
 import { expect, test as appTest } from './helpers/quirky-app'
 import { worktreeRowSurface } from './worktree-row-locators'
 
@@ -680,21 +681,23 @@ if (reportDirectory !== undefined) {
         root: aCheckout,
         selection: STORE_DEPENDENCY
       })
-      log('reject store initialization importer chain', protectedRoot)
-      expect(protectedRoot.status.error).toMatch(/reload/i)
+      log('stage store initialization importer chain', protectedRoot)
+      // a change that reaches store creation is staged for an explicit window reload, never applied live
+      expect(protectedRoot.status.error).toBeUndefined()
       expect(JSON.stringify(protectedRoot)).toContain(STORE_DEPENDENCY)
       expect(JSON.stringify(protectedRoot)).toContain(PROTECTED_STORE)
       const protectedBindingId = protectedRoot.bindingId
       if (!protectedBindingId) {
-        throw new Error('Rejected STORE_DEPENDENCY attach returned no bindingId')
+        throw new Error('Staged STORE_DEPENDENCY attach returned no bindingId')
       }
       const protectedBinding = protectedRoot.status.bindings.find(
         ({ id }) => id === protectedBindingId
       )
-      expect(protectedBinding).toMatchObject({ state: 'error' })
+      expect(protectedBinding?.plan?.action).toBe('reload-windows')
+      expect(protectedBinding?.plan?.automatic).toBe(false)
       expect(protectedBinding?.activeRevision).toBeUndefined()
       await accept(
-        'detach rejected STORE_DEPENDENCY binding',
+        'detach staged STORE_DEPENDENCY binding',
         driver.command({ action: 'detach', id: protectedBindingId })
       )
       expect((await driver.status()).bindings.some(({ id }) => id === protectedBindingId)).toBe(
@@ -728,22 +731,17 @@ if (reportDirectory !== undefined) {
           '  useState(0)\n  const [open, setOpen]'
         )
       )
-      const incompatible = await watchDiagnostic('A', /hook signature/i)
-      expect(incompatible.state).toBe('paused')
+      const incompatible = await stagedPlan(driver, bindingId('A'), 'remount')
+      expect(incompatible.automatic).toBe(false)
+      expect(incompatible.groups).toContainEqual(
+        expect.objectContaining({ action: 'remount', moduleIds: [MODULES.A] })
+      )
       await settledStatus(driver)
       await markers(page, query, 'A1', 'B1')
-      // A renderer-rejected edit is quarantined. Resume after correcting the file, not by reattaching.
-      const recoveryObservation = observeStableMarker(page, 'A', 'A-recovered')
-      const recoveryWrite = save('A', 'A-recovered')
-      await Promise.all([
-        measureWatchedSave('A-recovered', recoveryObservation, recoveryWrite),
-        recoveryWrite.then(() =>
-          accept(
-            'resume A after a quarantined edit',
-            driver.command({ action: 'resume', id: bindingId('A') })
-          )
-        )
-      ])
+      await saveVisible('A', 'A-recovered')
+      expect(
+        (await driver.status()).bindings.find(({ id }) => id === bindingId('A'))?.plan
+      ).toBeUndefined()
       await markers(page, query, 'A-recovered', 'B1')
       await saveVisible('A', 'A1')
       await proveHelperGraph(page, cdp, proof, driver, accept, query)

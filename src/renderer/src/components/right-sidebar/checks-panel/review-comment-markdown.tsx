@@ -37,7 +37,7 @@ import {
 import React from 'react'
 import type { Components } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/sidebar/CommentMarkdown'
-import { compactCommentMarkdownComponents } from '@/components/sidebar/comment-markdown-element-renderers'
+import { getCompactCommentMarkdownComponents } from '@/components/sidebar/comment-markdown-element-renderers'
 import { isMermaidPre, renderMermaidFence } from '@/components/sidebar/comment-mermaid-fence'
 
 const icons = new Map<string, LucideIcon>([
@@ -89,9 +89,6 @@ const severityIcons = new Map<string, LucideIcon>([
   ['risk-urgent', ShieldAlert]
 ])
 
-const CompactImage = compactCommentMarkdownComponents.img
-const CompactPre = compactCommentMarkdownComponents.pre
-
 // Bound the diagram so a tall one cannot take over the sidebar; click expands it.
 const diagramClassName =
   'my-1 max-w-full overflow-hidden rounded border border-border/50 p-1.5 [&_.mermaid-block_svg]:max-h-60 [&_.mermaid-block_pre]:my-0 [&_.mermaid-block_pre]:max-h-32 [&_.mermaid-block_pre]:overflow-auto [&_.mermaid-block_pre]:rounded [&_.mermaid-block_pre]:bg-accent [&_.mermaid-block_pre]:p-1.5 [&_.mermaid-block_pre]:font-mono [&_.mermaid-block_pre]:text-[10px]'
@@ -99,6 +96,7 @@ const diagramClassName =
 const components: Components = {
   // Review bots (Greptile) post Mermaid diagrams; show them as diagrams, with the source until they render.
   pre: ({ children }) => {
+    const CompactPre = getCompactCommentMarkdownComponents().pre
     const source = CompactPre ? <CompactPre>{children}</CompactPre> : <pre>{children}</pre>
     const code = React.Children.toArray(children)[0]
     return isMermaidPre(children) && React.isValidElement<{ children?: React.ReactNode }>(code)
@@ -119,6 +117,7 @@ const components: Components = {
       ? (icons.get(name) ?? (severity ? severityIcons.get(severity) : undefined))
       : undefined
     if (!Icon) {
+      const CompactImage = getCompactCommentMarkdownComponents().img
       return CompactImage ? <CompactImage src={src} alt={alt} /> : null
     }
 

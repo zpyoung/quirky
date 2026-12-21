@@ -417,6 +417,63 @@ describe('local module build host', () => {
     await expect(build).resolves.toMatchObject({ modules: [] })
   })
 
+  describe('loader variant outputs', () => {
+    const SVG = 'src/shared/feature/icon.svg'
+
+    function variantEntry(
+      id: string,
+      source: string,
+      overrides: Partial<LocalModuleCompiledEntry> = {}
+    ): LocalModuleCompiledEntry {
+      return { ...javascript(source, 'export default 1', id), ...overrides }
+    }
+
+    async function buildWith(
+      outputs: (source: string) => LocalModuleCompiledEntry[],
+      sources: Record<string, string> = { [ID]: 'const a = 1' }
+    ): Promise<unknown> {
+      await installGraph()
+      const selected = await sourceRoot('variants')
+      host.watch(selected.root, 'a', vi.fn(), vi.fn(), selected)
+      const request = { ...input('a', 'const a = 1'), sources }
+      const build = host.build(request, selected.root)
+      const compiler = await spawned.next()
+      compiler.reply(await compiler.requests.next(), outputs('const a = 1'))
+      return build
+    }
+
+    it('accepts several variant outputs of one selected source that carry its digest', async () => {
+      await expect(
+        buildWith((source) => [
+          variantEntry(`${ID}?raw`, source),
+          variantEntry(`${ID}?inline&x=1.2`, source)
+        ])
+      ).resolves.toMatchObject({ modules: [{ id: `${ID}?raw` }, { id: `${ID}?inline&x=1.2` }] })
+    })
+
+    it('rejects a variant of a source that was not selected', async () => {
+      await expect(buildWith((source) => [variantEntry(`${SVG}?inline`, source)])).rejects.toThrow(
+        'unauthorized ID'
+      )
+    })
+
+    it('rejects a query outside the compiler grammar', async () => {
+      await expect(
+        buildWith((source) => [variantEntry(`${ID}?raw#frag`, source)])
+      ).rejects.toThrow()
+    })
+
+    it('rejects an empty query outside the compiler grammar', async () => {
+      await expect(buildWith((source) => [variantEntry(`${ID}?`, source)])).rejects.toThrow()
+    })
+
+    it('rejects a variant whose digest differs from its physical source', async () => {
+      await expect(
+        buildWith((source) => [variantEntry(`${ID}?raw`, source, { digest: sha256('other') })])
+      ).rejects.toThrow('source hash mismatch')
+    })
+  })
+
   it('selects only installed renderer images in resources and validates binary source and installed bytes', async () => {
     const id = 'resources/app-icons/blue.png'
     const base = Buffer.from([0, 90, 249])

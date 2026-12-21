@@ -227,12 +227,14 @@ function StatsSummaryCards({ summary }: { summary: StatsSummary }): React.JSX.El
   )
 }
 
-const statsSummarySchema = z.object({
-  totalAgentsSpawned: z.number(),
-  totalPRsCreated: z.number(),
-  totalAgentTimeMs: z.number(),
-  firstEventAt: z.number().nullable()
-})
+function statsSummarySchema() {
+  return z.object({
+    totalAgentsSpawned: z.number(),
+    totalPRsCreated: z.number(),
+    totalAgentTimeMs: z.number(),
+    firstEventAt: z.number().nullable()
+  })
+}
 
 export function RemoteStatsPane({
   environmentId,
@@ -256,7 +258,7 @@ export function RemoteStatsPane({
       ).then(
         (reply) => {
           if (!controller.signal.aborted) {
-            setSummary(statsSummarySchema.safeParse(reply).data ?? null)
+            setSummary(statsSummarySchema().safeParse(reply).data ?? null)
           }
         },
         () => {

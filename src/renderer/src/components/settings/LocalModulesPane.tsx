@@ -231,6 +231,12 @@ export function LocalModulesPane({
     }
   }
 
+  function applyStatus(next: LocalModuleStatus): void {
+    readVersion.current += 1
+    setStatus(next)
+    setReadProblem(null)
+  }
+
   function changeDraft(next: LocalModuleDraft): void {
     setDraft(next)
     setReviewed(null)
@@ -446,6 +452,8 @@ export function LocalModulesPane({
                     key={binding.id}
                     binding={binding}
                     disabled={locked}
+                    command={command}
+                    onStatus={applyStatus}
                     onReplace={(source) => replace(source, false)}
                     onAction={(action, id) => void execute({ action, id })}
                   />

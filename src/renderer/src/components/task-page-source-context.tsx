@@ -19,7 +19,6 @@ import {
   type TaskSourceHostAvailability
 } from './task-source-context-summary'
 import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
-import { cn } from '@/lib/utils'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 export function isGitLabMRFilter(
   value: GitLabTaskFilter | GitLabIssueFilter
@@ -177,25 +176,12 @@ export function getTaskPageRepoCacheInput(repo: Repo): {
 }
 
 // Why: opaque sticky headers and a padding-gap cover prevent vertical and horizontal bleed.
-export const GITHUB_TASK_STICKY_ID_HEADER_CLASS = cn(
+export const GITHUB_TASK_STICKY_ID_HEADER_CLASS =
   // Why: full-height flex keeps the sticky fill from shrinking around its label.
-  'sticky left-3 z-30 flex items-center before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
-  GITHUB_TASK_HEADER_SURFACE_CLASS
-)
-export const GITHUB_TASK_STICKY_TITLE_HEADER_CLASS = cn(
-  'sticky left-[92px] z-30 flex items-center border-r border-border/40 before:absolute before:-left-2 before:top-0 before:bottom-0 before:w-2 before:bg-inherit',
-  GITHUB_TASK_HEADER_SURFACE_CLASS
-)
-export const GITHUB_TASK_STICKY_ID_CELL_CLASS = cn(
-  'sticky left-3 z-20 flex items-center before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
-  GITHUB_TASK_ROW_SURFACE_CLASS,
-  GITHUB_TASK_ROW_HOVER_SURFACE_CLASS
-)
-export const GITHUB_TASK_STICKY_TITLE_CELL_CLASS = cn(
-  'sticky left-[92px] z-20 flex min-w-0 flex-col justify-center border-r border-border/40 pr-2 before:absolute before:-left-2 before:top-0 before:bottom-0 before:w-2 before:bg-inherit',
-  GITHUB_TASK_ROW_SURFACE_CLASS,
-  GITHUB_TASK_ROW_HOVER_SURFACE_CLASS
-)
+  `sticky left-3 z-30 flex items-center before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit ${GITHUB_TASK_HEADER_SURFACE_CLASS}`
+export const GITHUB_TASK_STICKY_TITLE_HEADER_CLASS = `sticky left-[92px] z-30 flex items-center border-r border-border/40 before:absolute before:-left-2 before:top-0 before:bottom-0 before:w-2 before:bg-inherit ${GITHUB_TASK_HEADER_SURFACE_CLASS}`
+export const GITHUB_TASK_STICKY_ID_CELL_CLASS = `sticky left-3 z-20 flex items-center before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit ${GITHUB_TASK_ROW_SURFACE_CLASS} ${GITHUB_TASK_ROW_HOVER_SURFACE_CLASS}`
+export const GITHUB_TASK_STICKY_TITLE_CELL_CLASS = `sticky left-[92px] z-20 flex min-w-0 flex-col justify-center border-r border-border/40 pr-2 before:absolute before:-left-2 before:top-0 before:bottom-0 before:w-2 before:bg-inherit ${GITHUB_TASK_ROW_SURFACE_CLASS} ${GITHUB_TASK_ROW_HOVER_SURFACE_CLASS}`
 export function formatRelativeTime(input: string): string {
   return formatUiRelativeTimeFromDate(input)
 }

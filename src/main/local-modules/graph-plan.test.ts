@@ -334,6 +334,35 @@ describe('local module graph planning', () => {
     expect(error.message).toContain('requires a host reload')
   })
 
+  it('keeps an approved boot overlay that reaches a protected root, and only those bytes', () => {
+    const store = `${SRC}store/index.ts`
+    const helper = `${SRC}lib/availability.ts`
+    const other = `${SRC}lib/other.ts`
+    const graph = baseline([
+      installed(store, {
+        kind: 'root',
+        imports: [
+          edge('../lib/availability', helper, ['value']),
+          edge('../lib/other', other, ['x'])
+        ]
+      }),
+      installed(helper, { exports: ['value'] }),
+      installed(other, { exports: ['x'] })
+    ])
+    const a = patch(helper, { exports: ['value'] })
+    expect(refusal(() => planGraph(graph, builds({ a: [a] }))).moduleId).toBe(store)
+    const bootApproved = new Map([[helper, a.digest]])
+    expect(planGraph(graph, builds({ a: [a] }), { bootApproved }).modules).toEqual([a])
+    const changed = patch(helper, { exports: ['value'], digest: 'c'.repeat(64) })
+    expect(
+      refusal(() => planGraph(graph, builds({ a: [changed] }), { bootApproved }))
+    ).toMatchObject({ moduleId: store, dependentBindingIds: ['a'] })
+    const sibling = patch(other, { exports: ['x'] })
+    expect(
+      refusal(() => planGraph(graph, builds({ a: [a, sibling] }), { bootApproved }))
+    ).toMatchObject({ moduleId: store, importChain: [store, other], dependentBindingIds: ['a'] })
+  })
+
   it('stops rerun propagation at lazy links and installed lifecycle boundaries', () => {
     const store = `${SRC}store/index.ts`
     const owner = `${SRC}store/actions.ts`

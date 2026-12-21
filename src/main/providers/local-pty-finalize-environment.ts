@@ -20,18 +20,66 @@ import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import { getShellLaunchConfig } from './local-pty-shell-ready'
 import type { PtySpawnOptions } from './pty-provider-contract'
+import {
+  applyTerminalStartupPolicyRouted,
+  type TerminalStartupPolicyResult
+} from '../local-modules/services/terminal-startup-policy-service'
 
-export function finalizeLocalPtySpawnEnvironment(args: {
+type PlannedStartupPolicy = { shellPath: string } & TerminalStartupPolicyResult
+
+// The key set comes from the installed seeding so a worker can only supply keys it would add.
+function applyPlannedStartupEnv(
+  env: Record<string, string>,
+  planned: Record<string, string>
+): void {
+  const seeded: Record<string, string> = {}
+  seedStartupPromptSuppressionEnv(seeded, { hasStartupCommand: true })
+  for (const key of Object.keys(seeded)) {
+    if (env[key] === undefined && planned[key] === seeded[key]) {
+      env[key] = planned[key]
+    }
+  }
+}
+
+type FinalizeArgs = {
   spawn: PtySpawnOptions
   getOptions: () => LocalPtyProviderOptions
   plan: LocalPtyLaunchPlan
   env: Record<string, string>
-}): HistoryInjectionResult | null {
-  const { spawn, getOptions, plan, env } = args
-  seedStartupPromptSuppressionEnv(env, {
+}
+
+/**
+ * Same finalization as `finalizeLocalPtySpawnEnvironment`, with the shell startup policy
+ * decided by the terminal startup-policy service. Environment mutation, history injection and
+ * the launch plan stay in this process.
+ */
+export async function finalizeLocalPtySpawnEnvironmentRouted(
+  args: FinalizeArgs
+): Promise<HistoryInjectionResult | null> {
+  const { spawn, plan, env } = args
+  const shellPath = plan.shellPath
+  const policy = await applyTerminalStartupPolicyRouted({
+    shellPath,
     hasStartupCommand: Boolean(spawn.command),
-    envToDelete: spawn.envToDelete
+    envToDelete: spawn.envToDelete,
+    env
   })
+  return finalizeLocalPtySpawnEnvironment(args, { shellPath, ...policy })
+}
+
+export function finalizeLocalPtySpawnEnvironment(
+  args: FinalizeArgs,
+  startupPolicy?: PlannedStartupPolicy
+): HistoryInjectionResult | null {
+  const { spawn, getOptions, plan, env } = args
+  if (startupPolicy) {
+    applyPlannedStartupEnv(env, startupPolicy.env)
+  } else {
+    seedStartupPromptSuppressionEnv(env, {
+      hasStartupCommand: Boolean(spawn.command),
+      envToDelete: spawn.envToDelete
+    })
+  }
   const requestedEnv = spawn.env
   promoteAgentTeamsShimPath(
     env,
@@ -84,7 +132,10 @@ export function finalizeLocalPtySpawnEnvironment(args: {
   }
   plan.getFallbackShellReadyConfig = (shell) => {
     const wrapperStartupCommand =
-      codexStartupCommand !== undefined && supportsPosixShellStartupCommand(shell)
+      codexStartupCommand !== undefined &&
+      (startupPolicy?.shellPath === shell
+        ? startupPolicy.supportsStartupCommand
+        : supportsPosixShellStartupCommand(shell))
         ? codexStartupCommand
         : undefined
     // Why no line-editor widening here (unlike the daemon and relay): a Codex

@@ -7,6 +7,11 @@ const projectRoot = resolve(import.meta.dirname, '../..')
 const rendererDir = join(projectRoot, 'out/renderer')
 const companionDir = join(projectRoot, 'out/local-modules')
 const desktopEntries = ['index', 'popout', 'space']
+const entryModules = {
+  index: 'src/renderer/src/main.tsx',
+  popout: 'src/renderer/src/popout.tsx',
+  space: 'src/renderer/src/space.tsx'
+}
 const assetsDir = 'local-assets'
 const bootstrapFile = `${assetsDir}/runtime.js`
 const htmlBootstrap = '<!-- quirky-local-module-bootstrap -->'
@@ -49,7 +54,7 @@ function scriptEntry(html) {
   return match[1]
 }
 
-export function nativeLoaderScript(entry, output, entryRoots, modules) {
+function reachableChunks(entry, output, entryRoots) {
   const pending = [entry]
   const chunks = new Set()
   for (const fileName of pending) {
@@ -66,7 +71,11 @@ export function nativeLoaderScript(entry, output, entryRoots, modules) {
     chunks.add(fileName)
     pending.push(...chunk.imports, ...chunk.dynamicImports)
   }
+  return chunks
+}
 
+export function nativeLoaderScript(entry, output, entryRoots, modules) {
+  const chunks = reachableChunks(entry, output, entryRoots)
   const idsByChunk = new Map()
   const assets = []
   for (const { id, chunk, kind } of Object.values(modules)) {
@@ -103,14 +112,46 @@ for (const id of ${JSON.stringify(ids)}) { runtime.provideLoader(id, load${numbe
 })();\n`
 }
 
-export function desktopCompanionHtml(html, loader) {
+/**
+ * Stylesheets the entry's chunks need that the page does not already link. A guarded boot never
+ * runs the dynamic imports that would have loaded them, so the bootstrap links them up front.
+ */
+export function bootStylesheets(html, entry, output, entryRoots) {
+  const styles = new Set()
+  for (const fileName of reachableChunks(entry, output, entryRoots)) {
+    for (const css of output.get(fileName).viteMetadata?.importedCss ?? []) {
+      if (!html.includes(css)) {
+        styles.add(css)
+      }
+    }
+  }
+  return [...styles].sort()
+}
+
+/**
+ * The fixed module the page loads first. It lets the runtime choose between the installed entry
+ * and a guarded boot before any application module evaluates.
+ */
+export function bootstrapScript({ entry, module, native, providers, factories, styles }) {
+  const local = (file) => `./${file.slice(assetsDir.length + 1)}`
+  const options = JSON.stringify({
+    entry,
+    module,
+    // Link elements resolve against the document, unlike the imports below.
+    styles
+  })
+  return `await globalThis.__quirkyLocalModules.bootstrap(${options}, () => import(${JSON.stringify(local(native))}), () => Promise.all([import(${JSON.stringify(local(providers))}), import(${JSON.stringify(local(factories))})]));\n`
+}
+
+export function desktopCompanionHtml(html, loader, bootstrap) {
   if (!html.includes(htmlBootstrap)) {
     throw new Error('Missing desktop companion bootstrap position')
   }
-  return html.replace(
+  const page = html.replace(
     htmlBootstrap,
     `<script src="./${bootstrapFile}"></script>\n    <script src="./${loader}"></script>`
   )
+  return bootstrap ? page.replace(`src="./${scriptEntry(html)}"`, `src="./${bootstrap}"`) : page
 }
 
 function minifyClassicScript(minify, fileName, source) {
@@ -177,17 +218,39 @@ async function buildCompanion(mode) {
     desktopEntries.map((name) => [name, assetText(output.get(`${name}.html`))])
   )
   const roots = new Set([...htmlByEntry.values()].map(scriptEntry))
+  const { BOOT_FACTORIES_FILE, BOOT_PROVIDERS_SPECIFIER } = await import('./transform.mjs')
+  const providers = graph.boot
+    ? [...output.values()].find(
+        (file) => file.type === 'chunk' && file.moduleIds.includes(`\0${BOOT_PROVIDERS_SPECIFIER}`)
+      )
+    : undefined
+  if (graph.boot && (!providers || !output.has(BOOT_FACTORIES_FILE))) {
+    throw new Error('The local module graph claims a guarded boot but the boot chunks are missing')
+  }
   const pages = [...htmlByEntry].map(([name, html]) => {
     const loader = `${assetsDir}/${name}-loaders.js`
+    const native = scriptEntry(html)
+    const bootstrap = providers ? `${assetsDir}/${name}-boot.js` : undefined
     return {
       name,
-      html: desktopCompanionHtml(html, loader),
+      html: desktopCompanionHtml(html, loader, bootstrap),
       loader,
       loaderCode: minifyClassicScript(
         minifySync,
         loader,
-        nativeLoaderScript(scriptEntry(html), output, roots, graph.modules)
-      )
+        nativeLoaderScript(native, output, roots, graph.modules)
+      ),
+      bootstrap,
+      bootstrapCode:
+        bootstrap &&
+        bootstrapScript({
+          entry: name,
+          module: entryModules[name],
+          native,
+          providers: providers.fileName,
+          factories: BOOT_FACTORIES_FILE,
+          styles: bootStylesheets(html, native, output, roots)
+        })
     }
   })
 
@@ -209,12 +272,22 @@ async function buildCompanion(mode) {
     if (name.startsWith(`${assetsDir}/`)) {
       const destination = join(rendererDir, name)
       mkdirSync(dirname(destination), { recursive: true })
-      writeFileSync(destination, file.type === 'chunk' ? file.code : file.source)
+      writeFileSync(
+        destination,
+        file.type === 'chunk'
+          ? file.code
+          : name === BOOT_FACTORIES_FILE
+            ? minifyClassicScript(minifySync, name, assetText(file))
+            : file.source
+      )
     }
   }
   writeFileSync(join(rendererDir, bootstrapFile), runtime)
   for (const page of pages) {
     writeFileSync(join(rendererDir, page.loader), page.loaderCode)
+    if (page.bootstrap) {
+      writeFileSync(join(rendererDir, page.bootstrap), page.bootstrapCode)
+    }
     writeFileSync(join(rendererDir, `local-${page.name}.html`), page.html)
   }
   writeFileSync(join(companionDir, 'styles.json'), stylesText)

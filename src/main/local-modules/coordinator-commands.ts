@@ -5,6 +5,7 @@ import type {
   LocalModuleResult,
   LocalModuleStatus
 } from '../../shared/local-modules/control'
+import { createActivationCommands } from './activation-commands'
 import type { BindingBuildQueue } from './binding-build-queue'
 import { describeError, type BindingRecovery } from './binding-recovery'
 import {
@@ -47,7 +48,10 @@ type CommandOptions = {
   invalidate: (binding: Binding, reason: string, stopWatch?: boolean) => void
   dropReplacement: (id: string, reason: string) => void
   pin: (binding: Binding, version: BindingVersion | undefined, revision: number) => void
-  publication: Pick<RevisionPublication, 'plan' | 'planWithout'>
+  publication: Pick<
+    RevisionPublication,
+    'plan' | 'planWithout' | 'activationPlan' | 'bootApproved' | 'approveBoot'
+  >
   recovery: Pick<
     BindingRecovery,
     'reset' | 'currentGeneration' | 'revokeRoot' | 'transact' | 'hasFault' | 'clearError'
@@ -209,7 +213,7 @@ export function createCoordinatorCommands({
     if (existing && (!original || original === existing)) {
       const error = existing.first
         ? await existing.first.promise
-        : !existing.active
+        : !existing.active && !existing.staged
           ? existing.diagnostics?.[0]?.message
           : undefined
       return {
@@ -329,6 +333,16 @@ export function createCoordinatorCommands({
     )
   }
 
+  const activationCommands = createActivationCommands({
+    options,
+    activation,
+    bindings,
+    host,
+    status,
+    publication,
+    recovery
+  })
+
   async function command(request: LocalModuleCommand): Promise<LocalModuleResult> {
     const current = recovery.currentGeneration()
     try {
@@ -347,6 +361,12 @@ export function createCoordinatorCommands({
         case 'reset':
           recovery.reset()
           return { status: status() }
+        case 'explain':
+          return await activationCommands.explain(request.root, request.path)
+        case 'plan':
+          return activationCommands.planFor(request.id)
+        case 'apply':
+          return await activationCommands.apply(request.planId, request.route, current)
         case 'preview':
         case 'attach':
           return await select(request, current)

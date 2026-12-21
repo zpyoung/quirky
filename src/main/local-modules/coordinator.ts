@@ -1,6 +1,12 @@
 import type { LocalModuleSnapshot } from '../../shared/local-modules/artifacts'
 import type { LocalModuleDiagnostic, LocalModuleStatus } from '../../shared/local-modules/control'
 import { createActivation } from './activation'
+import type { LocalModuleWindowEntry } from '../../shared/local-modules/activation-plan'
+import type {
+  ActivationConsent,
+  ActivationExecutors,
+  ActivationSafetyCheck
+} from './activation-executors'
 import { createArtifactStore } from './artifact-store'
 import { createBindingBuildQueue } from './binding-build-queue'
 import { createBindingRecovery } from './binding-recovery'
@@ -19,6 +25,13 @@ export type LocalModuleCoordinatorOptions = {
   publish: (snapshot: LocalModuleSnapshot) => void
   windows: () => LocalModuleStatus['windows']
   recover: (windowId?: number) => void
+  /** Native consent for plans beyond a compatible refresh; absent means such plans cannot apply. */
+  consent?: ActivationConsent
+  /** Unsaved-work check for the windows a plan affects, run before consent and again at commit. */
+  safety?: ActivationSafetyCheck
+  executors?: ActivationExecutors
+  /** Reloads windows whose booted protected code was revoked; see createActivation. */
+  reboot?: (entries: readonly LocalModuleWindowEntry[]) => void
 }
 
 export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOptions) {
@@ -35,6 +48,7 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
       () => buildHost?.readStylesMetadata()
     ),
     windows: options.windows,
+    reboot: options.reboot,
     publish(snapshot) {
       options.publish(snapshot)
       builds.retryBlockedBindings()
@@ -143,6 +157,8 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
 
   function invalidate(binding: Binding, reason: string, stopWatch = false): void {
     binding.epoch = ++epoch
+    binding.staged = undefined
+    publication.revokeBoot(binding.id)
     builds.clearBlocked(binding)
     clearTimeout(binding.timer)
     binding.timer = undefined
@@ -205,6 +221,12 @@ export function createLocalModuleCoordinator(options: LocalModuleCoordinatorOpti
     snapshot: activation.snapshot,
     acknowledge: recovery.acknowledge,
     disconnect: activation.disconnect,
+    windowStatus: activation.windowStatus,
+    /** The approved root of a live binding, for routes that rebuild its sources elsewhere. */
+    sourceRoot: (bindingId: string) => {
+      const binding = bindings.get(bindingId)
+      return binding && !binding.revoked ? binding.grant.scope.root : undefined
+    },
     dispose() {
       closed = true
       clearBindings('The local module coordinator was closed.')

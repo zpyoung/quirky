@@ -6,14 +6,15 @@ import { cn } from '@/lib/utils'
 import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
 
-let pythonLanguageRegistrationPromise: Promise<void> | null = null
+const languageRegistrations = new Map<'python', Promise<void>>()
 
 async function ensureColorizationLanguage(language: string): Promise<void> {
   if (language !== 'python') {
     return
   }
-  pythonLanguageRegistrationPromise ??=
-    import('monaco-editor/esm/vs/basic-languages/python/python.js').then(
+  let registration = languageRegistrations.get('python')
+  if (!registration) {
+    registration = import('monaco-editor/esm/vs/basic-languages/python/python.js').then(
       ({ conf, language: pythonTokens }) => {
         // Why: notebook excerpts colorize without mounting Monaco editors. Load
         // Python tokens only on demand so non-notebook users do not pay at startup.
@@ -28,7 +29,9 @@ async function ensureColorizationLanguage(language: string): Promise<void> {
         monaco.languages.setMonarchTokensProvider('python', pythonTokens)
       }
     )
-  await pythonLanguageRegistrationPromise
+    languageRegistrations.set('python', registration)
+  }
+  await registration
 }
 
 /** Monaco token HTML per line; loads lazy tokenizers (e.g. Python) before colorizing. */
