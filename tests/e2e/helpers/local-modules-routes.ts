@@ -169,12 +169,11 @@ export function hookedChildSource(fixture: RoutesFixture, marker: string): strin
 
 /** Parent edit importing a name the child does not export. */
 export function missingExportParentSource(fixture: RoutesFixture): string {
-  const imported = replaceLocalModuleSource(
+  return replaceLocalModuleSource(
     fixture.source.A,
     "import { FilterToggleRow } from './FilterToggleRow'",
-    `import { FilterToggleRow, ${MISSING_EXPORT} } from './FilterToggleRow'`
+    `import { ${MISSING_EXPORT} as FilterToggleRow } from './FilterToggleRow'`
   )
-  return `${imported}\nexport const missingExportProbe = ${MISSING_EXPORT}\n`
 }
 
 /** The shared helper with both probe exports, or with `sharedProbeB` removed. */

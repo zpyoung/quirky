@@ -617,6 +617,10 @@ if (reportDirectory !== undefined) {
         (await driver.snapshot()).modules.find(({ id }) => id === SHARED_HELPER)?.digest
       const composed = await publishedDigest()
       expect(composed).toBeDefined()
+      const activeRevision = (await cli.status()).bindings.find(
+        ({ id }) => id === shared.helper
+      )?.activeRevision
+      expect(activeRevision).toBeDefined()
 
       await test.step('Refuse the removal, naming the importer chain, and keep all three running', async () => {
         await writeSharedHelper(rig, sharedHelperSource(rig, false))
@@ -645,11 +649,16 @@ if (reportDirectory !== undefined) {
           bindingFor(status, rig.checkouts.B, MODULES.B)?.id,
           'the importer is binding B'
         ).toBe(shared.b)
-        for (const id of [shared.helper, shared.a, shared.b]) {
-          expect(status.bindings.find((binding) => binding.id === id)?.state).toBe('active')
+        expect(status.bindings.find(({ id }) => id === shared.helper)).toMatchObject({
+          state: 'error',
+          activeRevision,
+          revisions: { active: activeRevision, lastGood: activeRevision }
+        })
+        for (const id of [shared.a, shared.b]) {
+          const importer = status.bindings.find((binding) => binding.id === id)
+          expect(importer?.state).toBe('active')
+          expect(importer?.diagnostics).toBeUndefined()
         }
-        expect(status.bindings.find(({ id }) => id === shared.a)?.diagnostics).toBeUndefined()
-        expect(status.bindings.find(({ id }) => id === shared.b)?.diagnostics).toBeUndefined()
         expect(await publishedDigest(), 'the running helper is the one both importers use').toBe(
           composed
         )
