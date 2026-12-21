@@ -1,6 +1,36 @@
 {
   "exceptions": [
     {
+      "id": "src/renderer/src/components/contextual-tours/ContextualTourArrow.tsx",
+      "route": "reload-windows",
+      "justification": "The placement transforms snapshot width and height from an imported size object at initialization. Its properties may be getters in another checkout."
+    },
+    {
+      "id": "src/renderer/src/components/error-boundaries/RecoverableRenderErrorBoundary.tsx",
+      "route": "reload-windows",
+      "justification": "The class evaluates React.Component as a base at definition time and owns error recovery state. Replace it at document boot, not during a failing render."
+    },
+    {
+      "id": "src/renderer/src/components/feature-wall/agents-orchestration/OrchestrationPage.tsx",
+      "route": "reload-windows",
+      "justification": "Top-level reads of the imported command timing array would run its property accessors again before a replacement commits."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/CommentMarkdown.tsx",
+      "route": "reload-windows",
+      "justification": "Building the sanitizer copies imported schema properties and nested arrays into the plugin list. Accessors and iterators must not run during staging."
+    },
+    {
+      "id": "src/renderer/src/components/sidebar/worktree-tags/TagSwatchRow.tsx",
+      "route": "reload-windows",
+      "justification": "Constructing SWATCHES spreads an imported palette. A replacement palette can provide a custom iterator, so this executes at boot."
+    },
+    {
+      "id": "src/renderer/src/fork-heimdall-objective/objective-enrollment-model.ts",
+      "route": "reload-windows",
+      "justification": "Enrollment reads options from three imported schemas at module scope. Those property reads cannot be assumed to be inert during activation."
+    },
+    {
       "id": "src/renderer/src/app-shell/AppBackgroundServices.tsx",
       "route": "reload-windows",
       "justification": "Effectful module initialization: the module runs top-level side effects when imported, so an edit reloads the windows that evaluate it."

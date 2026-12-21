@@ -57,6 +57,7 @@ import {
   type RestoreLocalModuleApproval
 } from './helpers/local-modules-product-driver'
 import { addLocalModulesProjects, replaceLocalModuleSource } from './helpers/local-modules-project'
+import { stagedPlan } from './helpers/local-modules-routes'
 import { expect, test as appTest } from './helpers/quirky-app'
 import { worktreeRowSurface } from './worktree-row-locators'
 
@@ -730,22 +731,17 @@ if (reportDirectory !== undefined) {
           '  useState(0)\n  const [open, setOpen]'
         )
       )
-      const incompatible = await watchDiagnostic('A', /hook signature/i)
-      expect(incompatible.state).toBe('paused')
+      const incompatible = await stagedPlan(driver, bindingId('A'), 'remount')
+      expect(incompatible.automatic).toBe(false)
+      expect(incompatible.groups).toContainEqual(
+        expect.objectContaining({ action: 'remount', moduleIds: [MODULES.A] })
+      )
       await settledStatus(driver)
       await markers(page, query, 'A1', 'B1')
-      // A renderer-rejected edit is quarantined. Resume after correcting the file, not by reattaching.
-      const recoveryObservation = observeStableMarker(page, 'A', 'A-recovered')
-      const recoveryWrite = save('A', 'A-recovered')
-      await Promise.all([
-        measureWatchedSave('A-recovered', recoveryObservation, recoveryWrite),
-        recoveryWrite.then(() =>
-          accept(
-            'resume A after a quarantined edit',
-            driver.command({ action: 'resume', id: bindingId('A') })
-          )
-        )
-      ])
+      await saveVisible('A', 'A-recovered')
+      expect(
+        (await driver.status()).bindings.find(({ id }) => id === bindingId('A'))?.plan
+      ).toBeUndefined()
       await markers(page, query, 'A-recovered', 'B1')
       await saveVisible('A', 'A1')
       await proveHelperGraph(page, cdp, proof, driver, accept, query)

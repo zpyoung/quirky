@@ -275,11 +275,13 @@ export function initializationEffects(id, file, resolveEdge) {
     if (isMember(node)) {
       return ts.isMetaProperty(unwrap(node.expression)) && memberName(node) === 'env'
     }
+    if (ts.isObjectLiteralExpression(node)) {
+      return !node.properties.some(
+        (property) => ts.isGetAccessorDeclaration(property) || ts.isSetAccessorDeclaration(property)
+      )
+    }
     return (
-      ts.isLiteralExpression(node) ||
-      ts.isMetaProperty(node) ||
-      ts.isArrayLiteralExpression(node) ||
-      ts.isObjectLiteralExpression(node)
+      ts.isLiteralExpression(node) || ts.isMetaProperty(node) || ts.isArrayLiteralExpression(node)
     )
   }
   function pureName(name) {
@@ -366,8 +368,6 @@ export function initializationEffects(id, file, resolveEdge) {
     if (ts.isObjectLiteralExpression(node)) {
       return node.properties.every(
         (property) =>
-          !ts.isGetAccessorDeclaration(property) &&
-          !ts.isSetAccessorDeclaration(property) &&
           !(ts.isPropertyAssignment(property) && property.name.text === '__proto__') &&
           pureName(property.name) &&
           (ts.isSpreadAssignment(property)

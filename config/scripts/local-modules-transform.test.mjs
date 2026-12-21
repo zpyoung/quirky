@@ -418,6 +418,20 @@ describe('local module transform', () => {
     expect(() => factorySource(ID, compile(ID, source))).toThrow(reason)
   })
 
+  it('does not invoke a deferred label getter while installing a module', () => {
+    const label = 'export const copy = { get label() { return translate() } }'
+    let calls = 0
+    const translate = () => `Translated ${++calls}`
+    const source = `import { translate } from "./labels"; ${label}`
+    const installed = instantiate(ID, compile(ID, source), { './labels': { translate } })
+    expect(calls).toBe(0)
+    expect(installed.copy.label).toBe('Translated 1')
+    for (const read of ['copy.label', 'copy["label"]', '{ ...copy }']) {
+      const compiled = compile(ID, `${source}; export const text = ${read}`)
+      expect(() => factorySource(ID, compiled)).toThrow(/effectful module initialization/)
+    }
+  })
+
   it('keeps plain local inert member reads, spreads and destructuring in the factory', () => {
     const compiled = compile(
       ID,

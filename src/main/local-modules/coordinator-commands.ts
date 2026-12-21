@@ -213,7 +213,7 @@ export function createCoordinatorCommands({
     if (existing && (!original || original === existing)) {
       const error = existing.first
         ? await existing.first.promise
-        : !existing.active
+        : !existing.active && !existing.staged
           ? existing.diagnostics?.[0]?.message
           : undefined
       return {

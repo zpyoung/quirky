@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { allowedRoutes } from '../../src/shared/local-modules/activation-plan'
 import {
   createLocalModulesProductDriver,
@@ -59,15 +60,21 @@ test.describe('packaged local modules source coverage', () => {
     // the folder is a checkout of the packaged sources holding only the changed files
     const source = await createLocalModulesFolder(ids)
     registerPostElectronShutdownCleanup(source.dispose)
+    const expectedDigests = new Map<string, string>()
     for (const id of ids) {
-      await source.write(id, withCoverageChange(id, source.source(id)))
+      const edited = withCoverageChange(id, source.source(id))
+      expectedDigests.set(id, createHash('sha256').update(edited).digest('hex'))
+      await source.write(id, edited)
     }
 
     const restoreSource = await stubLocalModuleApproval(electronApp)
     const restoreActivation = await stubLocalModuleActivationApproval(electronApp)
     try {
-      const attached = await driver.cli(['attach', RENDERER_ROOT], source.root)
+      const attached = await driver.cli(['attach', RENDERER_ROOT, '--root', source.root])
       const id = bindingId(attached)
+      expect(new Set(attached.preview?.moduleIds), 'selected the entire coverage cohort').toEqual(
+        new Set(ids)
+      )
 
       const planned = await driver.cli(['plan', id])
       const plan = planned.plan
@@ -75,6 +82,25 @@ test.describe('packaged local modules source coverage', () => {
         throw new Error(`No activation plan for binding ${id}`)
       }
       const routes = routesByModule(plan, ids)
+      // Compatible groups publish immediately; only the remaining changes need approval.
+      const live = await driver.snapshot()
+      for (const module of live.modules) {
+        if (
+          module.bindingId === id &&
+          module.digest === expectedDigests.get(module.id) &&
+          !routes.get(module.id)
+        ) {
+          routes.set(module.id, 'refresh')
+        }
+      }
+      await info.attach('coverage-plan', {
+        body: JSON.stringify({
+          plan,
+          revision: live.revision,
+          live: live.modules.map(({ id }) => id)
+        }),
+        contentType: 'application/json'
+      })
       const unrouted = ids.filter((moduleId) => {
         const route = routes.get(moduleId)
         return route === undefined || route === 'blocked'
@@ -100,8 +126,10 @@ test.describe('packaged local modules source coverage', () => {
 
       const snapshot = await driver.snapshot()
       const overlay = new Map(snapshot.modules.map((module) => [module.id, module.digest]))
-      const missing = ids.filter((moduleId) => !overlay.has(moduleId))
-      expect(missing, 'every changed module must be published in the snapshot').toEqual([])
+      const missing = ids.filter(
+        (moduleId) => overlay.get(moduleId) !== expectedDigests.get(moduleId)
+      )
+      expect(missing, 'every changed source digest must be published in the snapshot').toEqual([])
 
       const windows = await readLoadedDigests(electronApp, ids, true)
       expect(windows.map(({ entry }) => entry).sort()).toEqual(['index', 'popout', 'space'])

@@ -22,7 +22,6 @@ import {
   ROOTS,
   SHORTCUTS_HEADING_SELECTOR,
   SHORTCUTS_TITLE,
-  terminalPane,
   type NestedProofFiles,
   type Root
 } from './local-modules-nested-proof'
@@ -422,7 +421,7 @@ export async function attachModule(
 
 /** Waits for a binding to stage a plan of the given action and returns that plan. */
 export async function stagedPlan(
-  cli: RoutesCli,
+  cli: Pick<RoutesCli, 'status'>,
   bindingId: string,
   action: LocalModuleActivationPlan['action']
 ): Promise<LocalModuleActivationPlan> {
@@ -501,7 +500,7 @@ async function hasLiveTerminal(page: Page): Promise<boolean> {
 
 /** Closes the shell a workspace opens on activation; a live terminal vetoes a window reload. */
 export async function closeLiveTerminals(page: Page): Promise<void> {
-  await expect(terminalPane(page)).toHaveAttribute('data-pty-id', /\S+/, { timeout: TIMEOUT })
+  await expect.poll(() => hasLiveTerminal(page), { timeout: TIMEOUT }).toBe(true)
   const tab = page.getByTestId('sortable-tab')
   await expect(tab).toHaveCount(1, { timeout: TIMEOUT })
   await tab.hover({ timeout: TIMEOUT })

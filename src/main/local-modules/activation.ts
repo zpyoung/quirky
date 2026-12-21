@@ -114,7 +114,8 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
       plan.modules,
       owners,
       plan.chatOverride,
-      participants
+      participants,
+      plan.bootRoots
     )
     const replacedEntries: LocalModuleWindowEntry[] = []
     for (const [entry, state] of booted) {

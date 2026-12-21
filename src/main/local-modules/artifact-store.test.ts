@@ -305,6 +305,29 @@ describe('local module artifact delivery', () => {
     expect(fetchArtifact(entryFor(snapshot).url).status).toBe(200)
   })
 
+  it('publishes only the approved renderer root bytes for a guarded boot', async () => {
+    const store = storeFor()
+    const root = compilation('src/renderer/src/main.tsx', 'register("entry")', 'root')
+    const approved = new Map([[root.id, root.digest]])
+    const owners = new Map([[root.id, 'binding']])
+    expect(() => publish(store, 1, [root])).toThrow('Host-only')
+    const snapshot = store.publish(1, [root], owners, false, [7], approved)
+    expect(await fetchArtifact(entryFor(snapshot, root.id).url).text()).toBe(root.body)
+    const changed = compilation(root.id, 'register("changed")', 'root')
+    expect(() => store.publish(2, [changed], owners, false, [7], approved)).toThrow('Host-only')
+    const preload = compilation('src/preload/index.ts', 'register("preload")', 'root')
+    expect(() =>
+      store.publish(
+        2,
+        [preload],
+        new Map([[preload.id, 'binding']]),
+        false,
+        [7],
+        new Map([[preload.id, preload.digest]])
+      )
+    ).toThrow('Host-only')
+  })
+
   it('publishes installed resources/ images and refuses host files', async () => {
     const store = storeFor()
     const imageId = 'resources/app-icons/blue.png'

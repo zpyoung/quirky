@@ -88,6 +88,14 @@ export function createActivationCommands({
       return { status: status(`No local module binding ${id}.`) }
     }
     const staged = binding.staged
+    if (!staged && !binding.active) {
+      return {
+        status: status(
+          binding.diagnostics?.[0]?.message ?? 'No build of this binding is active yet.'
+        ),
+        bindingId: id
+      }
+    }
     const current = activation.current()
     // with nothing staged, explain how the running version was activated over the rest
     const others = new Map([...current.versions].filter(([bindingId]) => bindingId !== id))

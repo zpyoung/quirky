@@ -31,6 +31,8 @@ export type LocalModuleGraphPlan = {
   impacted: string[]
   chatOverride: boolean
   bindingIdsByModule: ReadonlyMap<string, ReadonlySet<string>>
+  /** Only roots admitted by checkTarget for an approved boot can enter the artifact store. */
+  bootRoots?: ReadonlyMap<string, string>
   /** Approved by an activation plan: modules whose component identity may reset. */
   remount?: string[]
   /** Approved by an activation plan: entries that boot this revision's protected overlays. */
@@ -476,8 +478,13 @@ export function planGraph(
   const modules = resolveOverlays(proposed, overlays, bootBindings, bootApproved)
   validateLinks(proposed, modules)
   const byBinding = new Map<string, string[]>()
-  for (const [id, { bindingId }] of overlays) {
+  let bootRoots: Map<string, string> | undefined
+  for (const [id, { bindingId, entry }] of overlays) {
     append(byBinding, bindingId, id)
+    if (entry.kind === 'root') {
+      bootRoots ??= new Map()
+      bootRoots.set(id, entry.digest)
+    }
   }
   const bindingIdsByModule = new Map<string, Set<string>>()
   for (const [bindingId, ids] of byBinding) {
@@ -504,6 +511,7 @@ export function planGraph(
     modules,
     impacted,
     chatOverride: impacted.some((id) => id.startsWith(CHAT)),
+    ...(bootRoots && { bootRoots }),
     bindingIdsByModule
   }
 }
