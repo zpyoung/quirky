@@ -16,6 +16,7 @@ import {
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
 } from './runtime-compatibility-test-fixture'
+import { localRuntimeApi } from './local-runtime-call.test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 
 const LOCAL = { kind: 'local' } as const
@@ -52,12 +53,11 @@ type SubscriptionCallbacks = {
 const runtimeEnvironmentCall = vi.fn()
 const runtimeEnvironmentTransportCall = vi.fn()
 const runtimeEnvironmentSubscribe = vi.fn()
-const claudeListLocal = vi.fn()
-const codexListLocal = vi.fn()
-const claudeSelectLocal = vi.fn()
-const codexSelectLocal = vi.fn()
-const claudeRemoveLocal = vi.fn()
-const codexRemoveLocal = vi.fn()
+const listAccountsLocal = vi.fn()
+const selectClaudeLocal = vi.fn()
+const selectCodexLocal = vi.fn()
+const removeClaudeLocal = vi.fn()
+const removeCodexLocal = vi.fn()
 const unsubscribe = vi.fn()
 
 let subscriptionCallbacks: SubscriptionCallbacks | null = null
@@ -69,12 +69,11 @@ beforeEach(() => {
     runtimeEnvironmentCall,
     runtimeEnvironmentTransportCall,
     runtimeEnvironmentSubscribe,
-    claudeListLocal,
-    codexListLocal,
-    claudeSelectLocal,
-    codexSelectLocal,
-    claudeRemoveLocal,
-    codexRemoveLocal,
+    listAccountsLocal,
+    selectClaudeLocal,
+    selectCodexLocal,
+    removeClaudeLocal,
+    removeCodexLocal,
     unsubscribe
   ]) {
     mock.mockReset()
@@ -97,19 +96,20 @@ beforeEach(() => {
         call: runtimeEnvironmentTransportCall,
         subscribe: runtimeEnvironmentSubscribe
       },
-      claudeAccounts: {
-        list: claudeListLocal,
-        select: claudeSelectLocal,
-        remove: claudeRemoveLocal
-      },
-      codexAccounts: {
-        list: codexListLocal,
-        select: codexSelectLocal,
-        remove: codexRemoveLocal
-      }
+      runtime: localRuntimeApi({
+        'accounts.list': (params) => listAccountsLocal(params),
+        'accounts.selectClaude': (params) => selectClaudeLocal(params),
+        'accounts.selectCodex': (params) => selectCodexLocal(params),
+        'accounts.removeClaude': (params) => removeClaudeLocal(params),
+        'accounts.removeCodex': (params) => removeCodexLocal(params)
+      })
     }
   })
 })
+
+function localReply(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { claude: emptyClaudeState(), codex: emptyCodexState(), ...overrides }
+}
 
 async function flushMicrotasks(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -117,8 +117,7 @@ async function flushMicrotasks(): Promise<void> {
 
 describe('watchProviderAccounts', () => {
   it('reads local services once when no runtime environment is active', async () => {
-    claudeListLocal.mockResolvedValue(emptyClaudeState())
-    codexListLocal.mockResolvedValue(emptyCodexState())
+    listAccountsLocal.mockResolvedValue(localReply())
     const snapshots: ProviderAccountsSnapshot[] = []
 
     watchProviderAccounts(LOCAL, {
@@ -131,17 +130,13 @@ describe('watchProviderAccounts', () => {
 
     expect(snapshots).toHaveLength(1)
     expect(snapshots[0]?.rateLimits).toBeNull()
-    expect(claudeListLocal).toHaveBeenCalledTimes(1)
-    expect(codexListLocal).toHaveBeenCalledTimes(1)
+    expect(listAccountsLocal).toHaveBeenCalledExactlyOnceWith({ refreshUsage: false })
     expect(runtimeEnvironmentSubscribe).not.toHaveBeenCalled()
   })
 
   it('does not deliver a late local snapshot after close', async () => {
-    let resolveClaude: (state: ClaudeRateLimitAccountsState) => void = () => {}
-    claudeListLocal.mockImplementation(
-      () => new Promise<ClaudeRateLimitAccountsState>((resolve) => (resolveClaude = resolve))
-    )
-    codexListLocal.mockResolvedValue(emptyCodexState())
+    let resolveList: (reply: unknown) => void = () => {}
+    listAccountsLocal.mockImplementation(() => new Promise((resolve) => (resolveList = resolve)))
     const snapshots: ProviderAccountsSnapshot[] = []
 
     const watcher = watchProviderAccounts(LOCAL, {
@@ -149,7 +144,7 @@ describe('watchProviderAccounts', () => {
       onError: () => {}
     })
     watcher.close()
-    resolveClaude(emptyClaudeState())
+    resolveList(localReply())
     await flushMicrotasks()
 
     expect(snapshots).toHaveLength(0)
@@ -157,8 +152,9 @@ describe('watchProviderAccounts', () => {
 
   it('keeps a healthy local provider snapshot when the other provider fails', async () => {
     const codexState = { ...emptyCodexState(), activeAccountId: 'codex-local' }
-    claudeListLocal.mockRejectedValue(new Error('Claude keychain unavailable'))
-    codexListLocal.mockResolvedValue(codexState)
+    listAccountsLocal.mockResolvedValue(
+      localReply({ codex: codexState, listErrors: { claude: 'Claude keychain unavailable' } })
+    )
     const snapshots: ProviderAccountsSnapshot[] = []
     const errors: unknown[] = []
 
@@ -184,8 +180,9 @@ describe('watchProviderAccounts', () => {
 
   it('keeps a healthy Claude snapshot when only Codex fails', async () => {
     const claudeState = { ...emptyClaudeState(), activeAccountId: 'claude-local' }
-    claudeListLocal.mockResolvedValue(claudeState)
-    codexListLocal.mockRejectedValue(new Error('Codex home missing'))
+    listAccountsLocal.mockResolvedValue(
+      localReply({ claude: claudeState, listErrors: { codex: 'Codex home missing' } })
+    )
     const snapshots: ProviderAccountsSnapshot[] = []
     const errors: unknown[] = []
 
@@ -208,8 +205,11 @@ describe('watchProviderAccounts', () => {
   })
 
   it('aggregates errors without a snapshot when both local providers fail', async () => {
-    claudeListLocal.mockRejectedValue(new Error('Claude keychain unavailable'))
-    codexListLocal.mockRejectedValue(new Error('Codex home missing'))
+    listAccountsLocal.mockResolvedValue(
+      localReply({
+        listErrors: { claude: 'Claude keychain unavailable', codex: 'Codex home missing' }
+      })
+    )
     const snapshots: ProviderAccountsSnapshot[] = []
     const errors: unknown[] = []
 
@@ -251,7 +251,7 @@ describe('watchProviderAccounts', () => {
     })
 
     expect(snapshots.map((s) => s.codex.activeAccountId)).toEqual(['codex-ready', 'codex-refresh'])
-    expect(claudeListLocal).not.toHaveBeenCalled()
+    expect(listAccountsLocal).not.toHaveBeenCalled()
 
     watcher.close()
     expect(unsubscribe).toHaveBeenCalledTimes(1)
@@ -284,31 +284,22 @@ describe('watchProviderAccounts', () => {
 
 describe('fetchProviderAccountsSnapshot', () => {
   it('deduplicates concurrent local reads but does not cache completed snapshots', async () => {
-    let resolveClaude!: (state: ClaudeRateLimitAccountsState) => void
-    let resolveCodex!: (state: CodexRateLimitAccountsState) => void
-    claudeListLocal.mockImplementation(
-      () => new Promise<ClaudeRateLimitAccountsState>((resolve) => (resolveClaude = resolve))
-    )
-    codexListLocal.mockImplementation(
-      () => new Promise<CodexRateLimitAccountsState>((resolve) => (resolveCodex = resolve))
-    )
+    let resolveList!: (reply: unknown) => void
+    listAccountsLocal.mockImplementation(() => new Promise((resolve) => (resolveList = resolve)))
 
     const first = fetchProviderAccountsSnapshot(LOCAL)
     const second = fetchProviderAccountsSnapshot(LOCAL)
 
     expect(second).toBe(first)
-    expect(claudeListLocal).toHaveBeenCalledTimes(1)
-    expect(codexListLocal).toHaveBeenCalledTimes(1)
+    await flushMicrotasks()
+    expect(listAccountsLocal).toHaveBeenCalledTimes(1)
 
-    resolveClaude(emptyClaudeState())
-    resolveCodex(emptyCodexState())
+    resolveList(localReply())
     await Promise.all([first, second])
 
-    claudeListLocal.mockResolvedValue(emptyClaudeState())
-    codexListLocal.mockResolvedValue(emptyCodexState())
+    listAccountsLocal.mockResolvedValue(localReply())
     await fetchProviderAccountsSnapshot(LOCAL)
-    expect(claudeListLocal).toHaveBeenCalledTimes(2)
-    expect(codexListLocal).toHaveBeenCalledTimes(2)
+    expect(listAccountsLocal).toHaveBeenCalledTimes(2)
   })
 
   it('isolates in-flight snapshots by remote account owner', async () => {
@@ -333,14 +324,8 @@ describe('fetchProviderAccountsSnapshot', () => {
   })
 
   it('does not share a local read with a remote environment named local', async () => {
-    let resolveClaude!: (state: ClaudeRateLimitAccountsState) => void
-    let resolveCodex!: (state: CodexRateLimitAccountsState) => void
-    claudeListLocal.mockImplementation(
-      () => new Promise<ClaudeRateLimitAccountsState>((resolve) => (resolveClaude = resolve))
-    )
-    codexListLocal.mockImplementation(
-      () => new Promise<CodexRateLimitAccountsState>((resolve) => (resolveCodex = resolve))
-    )
+    let resolveList!: (reply: unknown) => void
+    listAccountsLocal.mockImplementation(() => new Promise((resolve) => (resolveList = resolve)))
 
     const local = fetchProviderAccountsSnapshot(LOCAL)
     const remote = fetchProviderAccountsSnapshot({ kind: 'environment', environmentId: 'local' })
@@ -352,8 +337,7 @@ describe('fetchProviderAccountsSnapshot', () => {
       ok: true,
       result: { type: 'ready', snapshot: snapshotFixture('remote-local') }
     })
-    resolveClaude(emptyClaudeState())
-    resolveCodex(emptyCodexState())
+    resolveList(localReply())
 
     await expect(remote).resolves.toMatchObject({
       codex: { activeAccountId: 'codex-remote-local' }
@@ -385,11 +369,12 @@ describe('fetchProviderAccountsSnapshot', () => {
 
   it('resolves partial local snapshots so one healthy provider is still usable', async () => {
     const codexState = { ...emptyCodexState(), activeAccountId: 'codex-local' }
-    claudeListLocal.mockRejectedValue(new Error('Claude keychain unavailable'))
-    codexListLocal.mockResolvedValue(codexState)
+    listAccountsLocal.mockResolvedValue(
+      localReply({ codex: codexState, listErrors: { claude: 'Claude keychain unavailable' } })
+    )
 
     // Why: one-shot consumers (status bar menus) must keep the healthy provider
-    // even when the sibling list rejects instead of seeing a rejected promise.
+    // even when the sibling roster is unreadable instead of seeing a rejected promise.
     await expect(fetchProviderAccountsSnapshot(LOCAL)).resolves.toEqual({
       claude: emptyClaudeState(),
       codex: codexState,
@@ -400,27 +385,25 @@ describe('fetchProviderAccountsSnapshot', () => {
 })
 
 describe('provider account mutations', () => {
-  it('routes select through local IPC with the full runtime target when local', async () => {
-    codexSelectLocal.mockResolvedValue(emptyCodexState())
-    claudeSelectLocal.mockResolvedValue(emptyClaudeState())
+  it('runs select and remove on this machine when local', async () => {
+    selectCodexLocal.mockResolvedValue(emptyCodexState())
+    selectClaudeLocal.mockResolvedValue(emptyClaudeState())
+    removeCodexLocal.mockResolvedValue(emptyCodexState())
+    removeClaudeLocal.mockResolvedValue(emptyClaudeState())
 
     await selectCodexProviderAccount(LOCAL, {
       accountId: 'acc-1',
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-    await selectClaudeProviderAccount(LOCAL, { accountId: null, runtime: 'host', wslDistro: null })
-
-    expect(codexSelectLocal).toHaveBeenCalledWith({
-      accountId: 'acc-1',
-      runtime: 'wsl',
-      wslDistro: 'Ubuntu'
-    })
-    expect(claudeSelectLocal).toHaveBeenCalledWith({
-      accountId: null,
       runtime: 'host',
       wslDistro: null
     })
+    await selectClaudeProviderAccount(LOCAL, { accountId: null, runtime: 'host', wslDistro: null })
+    await removeCodexProviderAccount(LOCAL, 'codex-1')
+    await removeClaudeProviderAccount(LOCAL, 'claude-1')
+
+    expect(selectCodexLocal).toHaveBeenCalledWith({ accountId: 'acc-1' })
+    expect(selectClaudeLocal).toHaveBeenCalledWith({ accountId: null })
+    expect(removeCodexLocal).toHaveBeenCalledWith({ accountId: 'codex-1' })
+    expect(removeClaudeLocal).toHaveBeenCalledWith({ accountId: 'claude-1' })
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
   })
 
@@ -459,9 +442,9 @@ describe('provider account mutations', () => {
       // targeting is a desktop-local concept and must not leak into params.
       params: { accountId: 'server-codex-2' }
     })
-    expect(codexSelectLocal).not.toHaveBeenCalled()
-    expect(claudeSelectLocal).not.toHaveBeenCalled()
-    expect(codexRemoveLocal).not.toHaveBeenCalled()
-    expect(claudeRemoveLocal).not.toHaveBeenCalled()
+    expect(selectCodexLocal).not.toHaveBeenCalled()
+    expect(selectClaudeLocal).not.toHaveBeenCalled()
+    expect(removeCodexLocal).not.toHaveBeenCalled()
+    expect(removeClaudeLocal).not.toHaveBeenCalled()
   })
 })

@@ -1,7 +1,5 @@
-import type { ChildProcess } from 'node:child_process'
 import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence'
-import type { SenderScopedRequestCancellations } from '../sender-scoped-request-cancellation'
 import { cleanupLocalTransferPath, syncAndCloseDownloadFile } from './filesystem-download-promotion'
 
 export type DownloadSession = {
@@ -15,20 +13,14 @@ export type DownloadSession = {
 
 export type FilesystemHandlerContext = {
   store: Store
-  activeTextSearches: Map<string, ChildProcess>
   downloadSessions: Map<string, DownloadSession>
-  listFilesCancellations: SenderScopedRequestCancellations
   closeDownloadSession: (
     transferId: string,
     cleanupTemp: boolean
   ) => Promise<DownloadSession | null>
 }
 
-export function createFilesystemHandlerContext(
-  store: Store,
-  listFilesCancellations: SenderScopedRequestCancellations
-): FilesystemHandlerContext {
-  const activeTextSearches = new Map<string, ChildProcess>()
+export function createFilesystemHandlerContext(store: Store): FilesystemHandlerContext {
   const downloadSessions = new Map<string, DownloadSession>()
 
   const closeDownloadSession = async (
@@ -58,9 +50,7 @@ export function createFilesystemHandlerContext(
 
   return {
     store,
-    activeTextSearches,
     downloadSessions,
-    listFilesCancellations,
     closeDownloadSession
   }
 }

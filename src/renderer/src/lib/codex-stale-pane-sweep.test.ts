@@ -5,6 +5,7 @@ import {
   resetCodexStalePaneSweepForTests,
   sweepRestoredCodexPanesForStaleAccounts
 } from './codex-stale-pane-sweep'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const ACCOUNT_A = 'account-a@example.com'
 const ACCOUNT_B = 'account-b@example.com'
@@ -55,15 +56,20 @@ describe('notifyCodexPaneBoundForStaleSweep', () => {
             .fn()
             .mockResolvedValue({ foregroundProcess: 'codex', hasChildProcesses: false })
         },
+        runtime: localRuntimeApi({
+          'accounts.list': () => ({
+            claude: { accounts: [], activeAccountId: null },
+            codex: {
+              accounts: [
+                { id: 'account-a', email: ACCOUNT_A },
+                { id: 'account-b', email: ACCOUNT_B }
+              ],
+              activeAccountId: 'account-b'
+            }
+          })
+        }),
         codexAccounts: {
           ...originalWindow?.api?.codexAccounts,
-          list: vi.fn().mockResolvedValue({
-            accounts: [
-              { id: 'account-a', email: ACCOUNT_A },
-              { id: 'account-b', email: ACCOUNT_B }
-            ],
-            activeAccountId: 'account-b'
-          }),
           listStalePanes: vi.fn().mockResolvedValue([])
         }
       }

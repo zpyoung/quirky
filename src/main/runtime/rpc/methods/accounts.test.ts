@@ -1,3 +1,8 @@
+import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
+import {
+  RuntimeAccountController,
+  type RuntimeAccountServices
+} from '../../runtime-account-controller'
 import { describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -100,6 +105,34 @@ describe('account RPC methods', () => {
       list.handler(list.params?.parse({ refreshUsage: false }), { runtime })
     ).resolves.toBe(snapshot)
     expect(runtime.refreshAccountsForMobile).not.toHaveBeenCalled()
+  })
+
+  it('gives this window the readable roster when the other provider fails to list', async () => {
+    const controller = new RuntimeAccountController()
+    const codex = { accounts: [], activeAccountId: 'codex-a' }
+    controller.setServices({
+      claudeAccounts: {
+        listAccounts: () => {
+          throw new Error('keychain unavailable')
+        }
+      },
+      codexAccounts: { listAccounts: () => codex },
+      rateLimits: { getState: () => null }
+    } as unknown as RuntimeAccountServices)
+    const runtime = {
+      getAccountsSnapshot: () => controller.getSnapshot(),
+      getAccountsSnapshotWithListErrors: () => controller.getSnapshotWithListErrors()
+    } as unknown as QuirkyRuntimeService
+    const list = method('accounts.list')
+    if (isStreamingMethod(list)) {
+      throw new Error('accounts.list must be a request method')
+    }
+    const params = list.params?.parse({ refreshUsage: false })
+
+    await expect(
+      list.handler(params, { runtime, caller: DESKTOP_RPC_CALLER })
+    ).resolves.toMatchObject({ codex, listErrors: { claude: 'keychain unavailable' } })
+    await expect(list.handler(params, { runtime })).rejects.toThrow('keychain unavailable')
   })
 
   it('forwards a client idempotency key when consuming a Codex reset credit', async () => {

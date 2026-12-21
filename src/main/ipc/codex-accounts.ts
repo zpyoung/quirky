@@ -1,6 +1,5 @@
 import { ipcMain } from 'electron'
 import type { CodexAccountAddTarget, CodexAccountService } from '../codex-accounts/service'
-import type { CodexAccountSelectionTarget } from '../codex-accounts/runtime-selection'
 import { broadcastCodexPendingLoginUrl } from './codex-pending-login-url-broadcast'
 import { listRecordedCodexPaneLanes } from '../codex/codex-pane-account-registry'
 import { forgetStaleCodexPanes, listStaleCodexPanes } from '../codex/codex-stale-pane-accounts'
@@ -34,7 +33,6 @@ export function registerCodexAccountHandlers(
     }
     forgetStaleCodexPanes(args.ptyIds.filter((ptyId): ptyId is string => typeof ptyId === 'string'))
   })
-  ipcMain.handle('codexAccounts:list', () => codexAccounts.listAccounts())
   ipcMain.handle('codexAccounts:add', (_event, args?: CodexAccountAddTarget) =>
     codexAccounts.addAccount(args)
   )
@@ -49,20 +47,5 @@ export function registerCodexAccountHandlers(
       codexAccounts.reauthenticateAccount(args.accountId, {
         activateIfSelectionWasEmpty: args.activateIfSelectionWasEmpty === true
       })
-  )
-  ipcMain.handle('codexAccounts:remove', (_event, args: { accountId: string }) =>
-    codexAccounts.removeAccount(args.accountId)
-  )
-  ipcMain.handle(
-    'codexAccounts:select',
-    (_event, args: { accountId: string | null } & CodexAccountSelectionTarget) => {
-      if (!args.runtime) {
-        // Why: older renderer surfaces selected by account id only. Let the
-        // service infer the account's runtime instead of treating missing
-        // runtime as Windows/host and rejecting valid WSL accounts.
-        return codexAccounts.selectAccount(args.accountId)
-      }
-      return codexAccounts.selectAccountForTarget(args.accountId, args)
-    }
   )
 }

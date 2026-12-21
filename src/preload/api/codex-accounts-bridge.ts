@@ -3,7 +3,6 @@ import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '../../shared/codex-auth
 import type { PreloadApi } from '../api-types'
 
 export const codexAccountsApi = {
-  list: () => ipcRenderer.invoke('codexAccounts:list'),
   add: (args?: { runtime?: 'host' | 'wsl'; wslDistro?: string | null }) =>
     ipcRenderer.invoke('codexAccounts:add', args),
   cancelPendingLogin: (): Promise<boolean> =>
@@ -17,12 +16,6 @@ export const codexAccountsApi = {
   },
   reauthenticate: (args: { accountId: string; activateIfSelectionWasEmpty?: boolean }) =>
     ipcRenderer.invoke('codexAccounts:reauthenticate', args),
-  remove: (args: { accountId: string }) => ipcRenderer.invoke('codexAccounts:remove', args),
-  select: (args: {
-    accountId: string | null
-    runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
-  }) => ipcRenderer.invoke('codexAccounts:select', args),
   listStalePanes: (args: {
     ptyIds: string[]
   }): Promise<

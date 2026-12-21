@@ -846,6 +846,23 @@ describe('file RPC methods', () => {
     expect(response).toMatchObject({ ok: true, result: ['src/index.ts'] })
   })
 
+  it('forwards a Quick Open name filter to the listing', async () => {
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      listRuntimeFiles: vi.fn().mockResolvedValue([])
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: FILE_METHODS })
+
+    await dispatcher.dispatch(
+      makeRequest('files.listAll', { worktree: 'id:wt-1', nameFilter: 'app' })
+    )
+
+    expect(runtime.listRuntimeFiles).toHaveBeenCalledWith('id:wt-1', {
+      excludePaths: undefined,
+      nameFilter: 'app'
+    })
+  })
+
   it('passes the request-scoped transport budget to paired Quick Open', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',

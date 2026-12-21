@@ -8,6 +8,7 @@ import {
   hasInstalledAgentSkillNamed,
   notifyInstalledAgentSkillsRefreshed
 } from './useInstalledAgentSkills'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 afterEach(() => {
   _installedAgentSkillDiscoveryInternalsForTests.reset()
@@ -206,7 +207,7 @@ describe('discoverInstalledAgentSkills', () => {
     discover.mockReturnValueOnce(firstScan.promise)
     discover.mockReturnValueOnce(secondScan.promise)
     vi.stubGlobal('window', {
-      api: { skills: { discover } }
+      api: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     const backgroundRefresh =
@@ -232,7 +233,7 @@ describe('discoverInstalledAgentSkills', () => {
       .fn<() => Promise<SkillDiscoveryResult>>()
       .mockResolvedValue(discoveryResult([skill({ name: 'quirky-linear' })]))
     vi.stubGlobal('window', {
-      api: { skills: { discover } },
+      api: { runtime: localRuntimeApi({ 'skills.discover': discover }) },
       dispatchEvent: vi.fn(),
       CustomEvent: class {}
     })
@@ -265,7 +266,7 @@ describe('discoverInstalledAgentSkills', () => {
       .mockResolvedValueOnce(hostResult)
       .mockResolvedValueOnce(wslResult)
     vi.stubGlobal('window', {
-      api: { skills: { discover } }
+      api: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await expect(
@@ -292,7 +293,7 @@ describe('discoverInstalledAgentSkills', () => {
       .fn()
       .mockResolvedValueOnce(orchestrationResult)
       .mockResolvedValueOnce(computerUseResult)
-    vi.stubGlobal('window', { api: { skills: { discover } } })
+    vi.stubGlobal('window', { api: { runtime: localRuntimeApi({ 'skills.discover': discover }) } })
 
     await _installedAgentSkillDiscoveryInternalsForTests.discoverInstalledAgentSkills(
       false,
@@ -327,7 +328,7 @@ describe('discoverInstalledAgentSkills', () => {
     const wslResult = discoveryResult([skill({ name: 'wsl-skill' })])
     const discover = vi.fn().mockResolvedValueOnce(wslResult)
     vi.stubGlobal('window', {
-      api: { skills: { discover } }
+      api: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await expect(
@@ -351,7 +352,7 @@ describe('discoverInstalledAgentSkills', () => {
       .mockResolvedValueOnce(genericHostResult)
       .mockResolvedValueOnce(projectHostResult)
     vi.stubGlobal('window', {
-      api: { skills: { discover } }
+      api: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await expect(

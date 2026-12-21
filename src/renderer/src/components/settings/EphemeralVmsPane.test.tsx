@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EphemeralVmsPane } from './EphemeralVmsPane'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 vi.mock('@/components/terminal-pane/TerminalPane', () => ({
   default: () => {
@@ -87,9 +88,7 @@ describe('EphemeralVmsPane', () => {
             checks: []
           })
         },
-        skills: {
-          discover: vi.fn().mockResolvedValue({ skills: [] })
-        },
+        runtime: localRuntimeApi({ 'skills.discover': () => ({ skills: [] }) }),
         cli: {
           getInstallStatus: vi.fn().mockResolvedValue({ state: 'installed', pathConfigured: true }),
           getWslInstallStatus: vi

@@ -174,11 +174,11 @@ export function createLocalFilesystemProvider(
       return runBundledRipgrepTextSearch({
         options: searchOptions,
         rootPath,
-        resultRootPath: rootPath,
+        // results name the root the caller asked about, not its symlink target
+        resultRootPath: searchOptions.rootPath,
         wslDistro,
         wslDistroForOutput,
         signal,
-        // Why: request abort owns cancellation; only the renderer IPC search keeps a by-id registry.
         onSpawn: () => () => undefined
       })
     },

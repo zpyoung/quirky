@@ -226,6 +226,7 @@ export const FILE_METHODS = [
       const maxContentBytes = pairedClientContentBudget({ caller, clientKind, requestId })
       return runtime.listRuntimeFiles(params.worktree, {
         ...(params.candidatePaths === undefined ? {} : { candidatePaths: params.candidatePaths }),
+        ...(params.nameFilter === undefined ? {} : { nameFilter: params.nameFilter }),
         excludePaths: params.excludePaths,
         ...(params.includeIgnored === undefined ? {} : { includeIgnored: params.includeIgnored }),
         ...(params.followSymlinks === undefined ? {} : { followSymlinks: params.followSymlinks }),

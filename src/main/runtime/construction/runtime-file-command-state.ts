@@ -66,7 +66,7 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
     }
   }>
   protected abstract resolveHostedReviewTarget(args: {
-    repoSelector: string
+    repoSelector: RuntimeRepoSelector
     worktreeSelector?: string
   }): Promise<{
     repo: Repo
@@ -268,7 +268,8 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
 
   protected readonly gitHubReviewMutations = new RuntimeGitHubReviewMutationCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
+    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
+    getNotifier: () => this.notifier
   })
 
   protected readonly gitHubIssueComments = new RuntimeGitHubIssueCommentCommands({

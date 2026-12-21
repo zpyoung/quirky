@@ -1,6 +1,7 @@
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
+  ProviderAccountListErrors,
   ProviderAccountPresentationEdit
 } from '../../../shared/managed-account-types'
 import type { RateLimitState } from '../../../shared/rate-limit-types'
@@ -61,12 +62,11 @@ function providerAccountsLoadError(provider: 'Claude' | 'Codex', cause: unknown)
 }
 
 // Watches the provider-account snapshot for whichever runtime owns accounts.
-// Local: one-shot reads of the desktop services (they have no push channel
-// here; the pane refetches after each mutation). Remote: a live
+// Local: a one-shot read (the pane refetches after each mutation). Remote: a live
 // accounts.subscribe stream — the ready message carries the current snapshot
 // synchronously and later broadcasts deliver refreshed usage. accounts.list is
-// deliberately avoided: it blocks behind provider usage refreshes on the
-// server and can hang for minutes behind broken auth.
+// deliberately avoided there: with usage refresh it blocks behind broken auth
+// for minutes, and hosts too old to skip the refresh ignore the flag.
 export function watchProviderAccounts(
   target: RuntimeClientTarget,
   handlers: {
@@ -78,50 +78,52 @@ export function watchProviderAccounts(
 ): ProviderAccountsWatcher {
   if (target.kind === 'local') {
     let closed = false
-    void Promise.allSettled([
-      window.api.claudeAccounts.list(),
-      window.api.codexAccounts.list()
-    ]).then(([claudeResult, codexResult]) => {
-      if (closed) {
-        return
-      }
-
-      const claudeError =
-        claudeResult.status === 'rejected'
-          ? providerAccountsLoadError('Claude', claudeResult.reason)
-          : null
-      const codexError =
-        codexResult.status === 'rejected'
-          ? providerAccountsLoadError('Codex', codexResult.reason)
-          : null
-      if (claudeError && codexError) {
-        const errors = [claudeError, codexError]
-        handlers.onError(new AggregateError(errors, errors.map((error) => error.message).join(' ')))
-        return
-      }
-
-      const failedProviders: ('claude' | 'codex')[] = []
-      if (claudeError) {
-        failedProviders.push('claude')
-      }
-      if (codexError) {
-        failedProviders.push('codex')
-      }
-      handlers.onSnapshot({
-        claude:
-          claudeResult.status === 'fulfilled' ? claudeResult.value : emptyClaudeAccountsState(),
-        codex: codexResult.status === 'fulfilled' ? codexResult.value : emptyCodexAccountsState(),
-        rateLimits: null,
-        ...(failedProviders.length > 0 ? { failedProviders } : {})
-      })
-      // Why: publish the healthy provider first so one-shot consumers keep it,
-      // but re-check closed since an onSnapshot handler may close the watcher.
-      for (const error of [claudeError, codexError]) {
-        if (error && !closed) {
+    void callRuntimeRpc<ProviderAccountsSnapshot & { listErrors?: ProviderAccountListErrors }>(
+      target,
+      'accounts.list',
+      { refreshUsage: false }
+    ).then(
+      ({ claude, codex, listErrors }) => {
+        if (closed) {
+          return
+        }
+        const errors = [
+          ...(listErrors?.claude ? [providerAccountsLoadError('Claude', listErrors.claude)] : []),
+          ...(listErrors?.codex ? [providerAccountsLoadError('Codex', listErrors.codex)] : [])
+        ]
+        if (errors.length === 2) {
+          handlers.onError(
+            new AggregateError(errors, errors.map((error) => error.message).join(' '))
+          )
+          return
+        }
+        const failedProviders: ('claude' | 'codex')[] = []
+        if (listErrors?.claude) {
+          failedProviders.push('claude')
+        }
+        if (listErrors?.codex) {
+          failedProviders.push('codex')
+        }
+        handlers.onSnapshot({
+          claude: listErrors?.claude ? emptyClaudeAccountsState() : claude,
+          codex: listErrors?.codex ? emptyCodexAccountsState() : codex,
+          rateLimits: null,
+          ...(failedProviders.length > 0 ? { failedProviders } : {})
+        })
+        // Why: publish the healthy provider first so one-shot consumers keep it,
+        // but re-check closed since an onSnapshot handler may close the watcher.
+        for (const error of errors) {
+          if (!closed) {
+            handlers.onError(error)
+          }
+        }
+      },
+      (error: unknown) => {
+        if (!closed) {
           handlers.onError(error)
         }
       }
-    })
+    )
     return {
       close: () => {
         closed = true
@@ -236,64 +238,64 @@ export function fetchProviderAccountsSnapshot(
   return request
 }
 
-export async function selectClaudeProviderAccount(
+export function selectClaudeProviderAccount(
   target: RuntimeClientTarget,
   selection: ProviderAccountSelection
 ): Promise<ClaudeRateLimitAccountsState> {
-  if (target.kind === 'environment') {
-    return callRuntimeRpc<ClaudeRateLimitAccountsState>(
-      target,
-      'accounts.selectClaude',
-      { accountId: selection.accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
-    )
-  }
-  return window.api.claudeAccounts.select(selection)
+  return callRuntimeRpc<ClaudeRateLimitAccountsState>(
+    target,
+    'accounts.selectClaude',
+    { accountId: selection.accountId },
+    { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+  )
 }
 
-export async function selectCodexProviderAccount(
+export function selectCodexProviderAccount(
   target: RuntimeClientTarget,
   selection: ProviderAccountSelection
 ): Promise<CodexRateLimitAccountsState> {
-  if (target.kind === 'environment') {
-    return callRuntimeRpc<CodexRateLimitAccountsState>(
-      target,
-      'accounts.selectCodex',
-      { accountId: selection.accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
-    )
-  }
-  return window.api.codexAccounts.select(selection)
+  return callRuntimeRpc<CodexRateLimitAccountsState>(
+    target,
+    'accounts.selectCodex',
+    { accountId: selection.accountId },
+    { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+  )
 }
 
-export async function removeClaudeProviderAccount(
+export function removeClaudeProviderAccount(
   target: RuntimeClientTarget,
   accountId: string
 ): Promise<ClaudeRateLimitAccountsState> {
-  if (target.kind === 'environment') {
-    return callRuntimeRpc<ClaudeRateLimitAccountsState>(
-      target,
-      'accounts.removeClaude',
-      { accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
-    )
-  }
-  return window.api.claudeAccounts.remove({ accountId })
+  return callRuntimeRpc<ClaudeRateLimitAccountsState>(
+    target,
+    'accounts.removeClaude',
+    { accountId },
+    { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+  )
 }
 
-export async function removeCodexProviderAccount(
+export function removeCodexProviderAccount(
   target: RuntimeClientTarget,
   accountId: string
 ): Promise<CodexRateLimitAccountsState> {
-  if (target.kind === 'environment') {
-    return callRuntimeRpc<CodexRateLimitAccountsState>(
-      target,
-      'accounts.removeCodex',
-      { accountId },
-      { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
-    )
+  return callRuntimeRpc<CodexRateLimitAccountsState>(
+    target,
+    'accounts.removeCodex',
+    { accountId },
+    { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+  )
+}
+
+/** This machine's account rosters; null for one that could not be read. */
+export async function readOwnProviderAccountRosters(): Promise<{
+  claude: ClaudeRateLimitAccountsState | null
+  codex: CodexRateLimitAccountsState | null
+}> {
+  const snapshot = await fetchProviderAccountsSnapshot({ kind: 'local' }).catch(() => null)
+  return {
+    claude: snapshot?.failedProviders?.includes('claude') ? null : (snapshot?.claude ?? null),
+    codex: snapshot?.failedProviders?.includes('codex') ? null : (snapshot?.codex ?? null)
   }
-  return window.api.codexAccounts.remove({ accountId })
 }
 
 export async function updateProviderAccountPresentation<P extends 'claude' | 'codex'>(

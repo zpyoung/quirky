@@ -12,6 +12,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from '@/components/confirmation-dialog'
 import { useAppStore } from '@/store'
 import SkillsPage from './SkillsPage'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -39,9 +40,8 @@ function discoveryResult(names: string[]): SkillDiscoveryResult {
   return { skills: names.map((name) => skill(name)), sources: [], scannedAt: 1 }
 }
 
-function skillsApi(discover: ReturnType<typeof vi.fn>) {
+function skillsApi() {
   return {
-    discover,
     deleteSupported: () => Promise.resolve(true)
   }
 }
@@ -172,7 +172,11 @@ describe('SkillsPage', () => {
     useAppStore.setState({ closeSkillsPage })
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
     await renderPage()
     await flushMicrotasks()
@@ -201,7 +205,11 @@ describe('SkillsPage', () => {
     } satisfies SkillDiscoveryResult)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
 
     await renderPage()
@@ -229,7 +237,11 @@ describe('SkillsPage', () => {
     )
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     setRuntimeOwner('env-1')
 
@@ -255,7 +267,11 @@ describe('SkillsPage', () => {
     )
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
 
     await renderPage()
@@ -283,7 +299,11 @@ describe('SkillsPage', () => {
     })
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -305,7 +325,11 @@ describe('SkillsPage', () => {
     const call = vi.fn()
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     useAppStore.setState({ runtimeEnvironmentCatalogSettled: false })
 
@@ -321,7 +345,11 @@ describe('SkillsPage', () => {
     const discover = vi.fn().mockResolvedValue(discoveryResult(['alpha', 'beta']))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
 
     await renderPage()
@@ -356,7 +384,11 @@ describe('SkillsPage', () => {
     } satisfies SkillDiscoveryResult)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
 
     await renderPage()
@@ -376,7 +408,11 @@ describe('SkillsPage', () => {
     useAppStore.setState({ closeSkillsPage })
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
 
     await renderPage()
@@ -402,7 +438,11 @@ describe('SkillsPage', () => {
     const discover = vi.fn().mockResolvedValue(discoveryResult(['alpha', 'beta', 'gamma']))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
 
     await renderPage()
@@ -427,7 +467,11 @@ describe('SkillsPage', () => {
     } satisfies SkillDiscoveryResult)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
 
     await renderPage()
@@ -445,7 +489,11 @@ describe('SkillsPage', () => {
       .mockResolvedValueOnce(discoveryResult(['beta']))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
 
     await renderPage()
@@ -469,7 +517,11 @@ describe('SkillsPage', () => {
       )
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -491,7 +543,11 @@ describe('SkillsPage', () => {
       .mockResolvedValueOnce(discoveryResult(['alpha']))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -511,7 +567,11 @@ describe('SkillsPage', () => {
       .mockRejectedValueOnce(new Error('host unavailable'))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -566,7 +626,11 @@ describe('SkillsPage sharing switch', () => {
     const discover = vi.fn().mockResolvedValue(sharingSkills())
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        skills: skillsApi(),
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
     setUnshared(unshared)
     await renderPage()
@@ -648,7 +712,7 @@ describe('SkillsPage sharing switch', () => {
     })
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(vi.fn()), runtimeEnvironments: { call } }
+      value: { skills: skillsApi(), runtimeEnvironments: { call } }
     })
     setRuntimeOwner('env-1')
 
@@ -696,7 +760,7 @@ describe('SkillsPage sharing switch', () => {
     })
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(vi.fn()), runtimeEnvironments: { call } }
+      value: { skills: skillsApi(), runtimeEnvironments: { call } }
     })
     setRuntimeOwner('env-1')
     await renderPage()
@@ -729,7 +793,7 @@ describe('SkillsPage sharing switch', () => {
     })
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: skillsApi(vi.fn()), runtimeEnvironments: { call } }
+      value: { skills: skillsApi(), runtimeEnvironments: { call } }
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     setRuntimeOwner('env-1')

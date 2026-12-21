@@ -44,9 +44,6 @@ export const fsRename: PreloadStub = vi.fn()
 export const fsDeletePath: PreloadStub = vi.fn()
 export const fsStat: PreloadStub = vi.fn()
 export const fsPathExists: PreloadStub = vi.fn()
-export const fsSearch: PreloadStub = vi.fn()
-export const fsListFiles: PreloadStub = vi.fn()
-export const fsCancelListFiles: PreloadStub = vi.fn()
 export const fsDownloadFile: PreloadStub = vi.fn()
 export const fsSaveDownloadedFile: PreloadStub = vi.fn()
 export const fsStartDownloadedFile: PreloadStub = vi.fn()
@@ -61,6 +58,7 @@ export const runtimeEnvironmentCall: RuntimeRpcStub = vi.fn()
 export const runtimeEnvironmentTransportCall: RuntimeRpcStub = vi.fn()
 export const runtimeEnvironmentSubscribe: RuntimeSubscribeStub = vi.fn()
 export const runtimeCall: PreloadStub = vi.fn()
+export const runtimeCancelCall: PreloadStub = vi.fn()
 
 /** Registers the stubbed window.api fs/runtime surface shared by the runtime file client suites. */
 export function installRuntimeFileClientEnvironment(): void {
@@ -80,10 +78,6 @@ export function installRuntimeFileClientEnvironment(): void {
     fsDeletePath.mockReset()
     fsStat.mockReset()
     fsPathExists.mockReset()
-    fsSearch.mockReset()
-    fsListFiles.mockReset()
-    fsCancelListFiles.mockReset()
-    fsCancelListFiles.mockResolvedValue(undefined)
     fsDownloadFile.mockReset()
     fsSaveDownloadedFile.mockReset()
     fsStartDownloadedFile.mockReset()
@@ -100,6 +94,7 @@ export function installRuntimeFileClientEnvironment(): void {
     runtimeEnvironmentTransportCall.mockReset()
     runtimeEnvironmentSubscribe.mockReset()
     runtimeCall.mockReset()
+    runtimeCancelCall.mockReset()
     runtimeEnvironmentTransportCall.mockImplementation((args: { method: string }) => {
       if (args.method === 'status.get') {
         return Promise.resolve({
@@ -130,9 +125,6 @@ export function installRuntimeFileClientEnvironment(): void {
           deletePath: fsDeletePath,
           stat: fsStat,
           pathExists: fsPathExists,
-          search: fsSearch,
-          listFiles: fsListFiles,
-          cancelListFiles: fsCancelListFiles,
           downloadFile: fsDownloadFile,
           saveDownloadedFile: fsSaveDownloadedFile,
           startDownloadedFile: fsStartDownloadedFile,
@@ -144,7 +136,7 @@ export function installRuntimeFileClientEnvironment(): void {
           uploadExternalFileToRuntime: fsUploadExternalFileToRuntime,
           grantRuntimeFilePreview: fsGrantRuntimeFilePreview
         },
-        runtime: { call: runtimeCall },
+        runtime: { call: runtimeCall, cancelCall: runtimeCancelCall },
         runtimeEnvironments: {
           cancelSubscription: vi.fn().mockResolvedValue(undefined),
           call: runtimeEnvironmentTransportCall,

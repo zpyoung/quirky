@@ -16,14 +16,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 export { isNestedWorktreePath, getNestedWorktreeExcludePaths } from './quick-open-nested-worktrees'
-import { createBrowserUuid } from '@/lib/browser-uuid'
 import { isQuickOpenRemoteQueryTooLarge } from '@/components/quick-open-search'
 import { QUICK_OPEN_LISTING_MAX_RESULTS } from '../../../shared/quick-open-listing-limits'
-import {
-  cancelRuntimeFileList,
-  listRuntimeFiles,
-  searchRuntimeFilePaths
-} from '@/runtime/runtime-file-search-client'
+import { listRuntimeFiles, searchRuntimeFilePaths } from '@/runtime/runtime-file-search-client'
 import { debounceRuntimeFileRequest } from '@/runtime/runtime-file-request-debounce'
 import { splitFileNameFilterTokens } from '../../../shared/file-name-filter-tokens'
 import {
@@ -193,7 +188,6 @@ export function useRuntimeFileListForWorktree({
     setLoadingRequest({ requestKey, loading: true })
 
     const excludePaths = excludeRequest.paths.length > 0 ? excludeRequest.paths : undefined
-    const requestToken = createBrowserUuid()
     const requestAbortController = new AbortController()
     const requestOperationOwner = operationOwnerRef.current
     const requestContext = {
@@ -210,7 +204,6 @@ export function useRuntimeFileListForWorktree({
         followSymlinks,
         rootPath: worktreePath,
         excludePaths,
-        requestToken,
         maxResults: QUICK_OPEN_LISTING_MAX_RESULTS,
         ...(nameFilter ? { nameFilter } : {}),
         signal: requestAbortController.signal
@@ -231,7 +224,6 @@ export function useRuntimeFileListForWorktree({
               query: remoteQuery,
               limit: 32,
               excludePaths,
-              ...(connectionId ? { requestToken } : {}),
               signal: requestAbortController.signal
             })
           )
@@ -299,12 +291,9 @@ export function useRuntimeFileListForWorktree({
     return () => {
       cancelled = true
       requestAbortController.abort()
-      // Why #7721: switching workspaces (or closing the palette) must abort
-      // the previous full-tree scan host- and relay-side. Over SSH, abandoned
-      // scans otherwise stack up and starve fs.readDir/fs.stat past their
-      // 30s timeout ("Could not load files for this workspace").
+      // Why #7721: switching workspaces (or closing the palette) must stop the previous
+      // full-tree scan; abandoned scans otherwise stack up on the host.
       clearQuickOpenRecentCache(eligibleRecentCache, true)
-      cancelRuntimeFileList(requestContext, requestToken)
     }
   }, [
     enabled,

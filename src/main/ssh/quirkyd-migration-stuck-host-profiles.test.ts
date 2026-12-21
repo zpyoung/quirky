@@ -337,9 +337,7 @@ describe('"Move anyway"', () => {
       createdAt: 1
     })
     // The desktop's older copy disagrees with the host's.
-    state.workspaceSession.tabsByWorktree[worktreeId] = [
-      { ...host.tabsByWorktree[worktreeId]![0]!, id: 'older-tab' }
-    ]
+    openTerminal(state.workspaceSession, worktreeId, 'older-tab')
     return state
   }
 

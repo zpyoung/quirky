@@ -2,19 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
 import { markRestoredStaleCodexSessionsForRestart } from './codex-session-restart'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 // Why one shared email: doAddAccount has no duplicate-email check, so one OpenAI
 // login used in two ChatGPT workspaces produces two accounts with equal labels.
 const SHARED_EMAIL = 'shared@example.com'
 const FALLBACK_LABEL = 'Codex account'
 
+const listRoster = vi.fn()
+
 function seedRoster(
   accounts: { id: string; email: string; workspaceLabel?: string | null }[]
 ): void {
-  vi.mocked(window.api.codexAccounts.list).mockResolvedValue({
-    accounts,
-    activeAccountId: 'account-b'
-  } as never)
+  listRoster.mockReturnValue({
+    claude: { accounts: [], activeAccountId: null },
+    codex: { accounts, activeAccountId: 'account-b' }
+  })
 }
 
 function noticeFor(ptyId: string): unknown {
@@ -59,9 +62,9 @@ describe('stale Codex panes are decided by account id, not label', () => {
             .mockResolvedValue({ foregroundProcess: 'codex', hasChildProcesses: false }),
           confirmForegroundProcess: vi.fn().mockResolvedValue(null)
         },
+        runtime: localRuntimeApi({ 'accounts.list': () => listRoster() }),
         codexAccounts: {
           ...originalWindow?.api?.codexAccounts,
-          list: vi.fn(),
           listStalePanes: vi.fn().mockResolvedValue([])
         }
       }
@@ -97,7 +100,9 @@ describe('stale Codex panes are decided by account id, not label', () => {
   })
 
   it('keeps the prompt when the roster read fails and every label collapses', async () => {
-    vi.mocked(window.api.codexAccounts.list).mockRejectedValue(new Error('roster unavailable'))
+    listRoster.mockImplementation(() => {
+      throw new Error('roster unavailable')
+    })
     vi.mocked(window.api.codexAccounts.listStalePanes).mockResolvedValue([
       { ptyId: 'pty-1', launchAccountId: 'account-a', activeAccountId: 'account-b' }
     ])

@@ -140,3 +140,6 @@ export type ClaudeManagedAccountRuntimeSelection = {
   host: string | null
   wsl: Record<string, string | null>
 }
+
+/** A provider whose roster this machine could not read; its half of the listing is empty. */
+export type ProviderAccountListErrors = Partial<Record<'claude' | 'codex', string>>

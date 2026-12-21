@@ -24,6 +24,7 @@ import {
   notifyInstalledAgentSkillsRefreshed,
   useInstalledAgentSkillNames
 } from './useInstalledAgentSkills'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
@@ -221,7 +222,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValue(scan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -241,7 +242,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValue(scan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -264,7 +265,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValue(scan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -286,7 +287,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValueOnce(wslScan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -326,7 +327,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValueOnce(forcedScan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -369,7 +370,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValueOnce(forcedScan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -396,7 +397,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe({ runtime: 'wsl', wslDistro: 'Ubuntu' })
@@ -419,7 +420,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe({ projectRuntime: projectWslRuntime })
@@ -448,7 +449,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'quirky-linear' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -486,7 +487,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'quirky-linear' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -513,7 +514,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'quirky-linear' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -540,7 +541,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValueOnce(forcedScan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -580,7 +581,7 @@ describe('useInstalledAgentSkill', () => {
       .mockReturnValueOnce(wslScan.promise)
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -615,7 +616,10 @@ describe('useInstalledAgentSkill', () => {
     )
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover }, runtimeEnvironments: { call } }
+      value: {
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     setRuntimeOwner('env-1')
 
@@ -650,7 +654,10 @@ describe('useInstalledAgentSkill', () => {
     const call = vi.fn()
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover }, runtimeEnvironments: { call } }
+      value: {
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     setRuntimeOwner('env-1', ['env-1', 'env-2'])
 
@@ -669,7 +676,10 @@ describe('useInstalledAgentSkill', () => {
     const call = vi.fn()
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover }, runtimeEnvironments: { call } }
+      value: {
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     // Why: a focused remote is already known here, so a missing gate resolves to
     // the local host and caches a client scan under the local key.
@@ -696,7 +706,10 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover }, runtimeEnvironments: { call: vi.fn() } }
+      value: {
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call: vi.fn() }
+      }
     })
     useAppStore.setState({
       settings: null,
@@ -719,7 +732,7 @@ describe('useInstalledAgentSkill', () => {
       .mockRejectedValue(new Error('runtime host unreachable'))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe({ projectRuntime: projectWslRuntime })
@@ -745,7 +758,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -781,7 +794,10 @@ describe('useInstalledAgentSkill', () => {
     )
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover }, runtimeEnvironments: { call } }
+      value: {
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     setRuntimeOwner('env-1')
     useAppStore.getState().setRuntimeEnvironments([runtimeEnvironment()])
@@ -823,7 +839,10 @@ describe('useInstalledAgentSkill', () => {
     })
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover }, runtimeEnvironments: { call } }
+      value: {
+        runtime: localRuntimeApi({ 'skills.discover': discover }),
+        runtimeEnvironments: { call }
+      }
     })
     setRuntimeOwner('env-1')
     useAppStore.getState().setRuntimeEnvironments([runtimeEnvironment()])
@@ -861,7 +880,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbeUnderSuspense()
@@ -891,7 +910,7 @@ describe('useInstalledAgentSkill', () => {
       .mockRejectedValue(new Error('refresh failed'))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     await renderProbe()
@@ -921,7 +940,7 @@ describe('useInstalledAgentSkill', () => {
       .mockResolvedValue(discoveryResult([skill({ name: 'linear-tickets' })]))
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { skills: { discover } }
+      value: { runtime: localRuntimeApi({ 'skills.discover': discover }) }
     })
 
     const { discoverInstalledAgentSkills } = _installedAgentSkillDiscoveryInternalsForTests

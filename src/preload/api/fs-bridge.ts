@@ -20,7 +20,6 @@ import type {
   AgentSessionAttachmentProgress,
   AgentSessionAttachmentUploadTarget
 } from '../../shared/agent-session-attachments'
-import type { SearchResult } from '../../shared/code-search-types'
 import type { FsChangedPayload, FsWatchPausedPayload } from '../../shared/filesystem-entry-types'
 import type {
   ImportItemResult,
@@ -126,11 +125,6 @@ export const fsApi = {
     ipcRenderer.invoke('fs:finishDownloadedFile', args),
   cancelDownloadedFile: (args: { transferId: string }): Promise<{ ok: true }> =>
     ipcRenderer.invoke('fs:cancelDownloadedFile', args),
-  listMarkdownDocuments: (args: {
-    rootPath: string
-    connectionId?: string
-  }): Promise<{ filePath: string; relativePath: string; basename: string; name: string }[]> =>
-    ipcRenderer.invoke('fs:listMarkdownDocuments', args),
   writeFile: (
     args: {
       filePath: string
@@ -192,35 +186,6 @@ export const fsApi = {
     connectionId?: string
     access?: LocalFileAccess
   }): Promise<boolean> => ipcRenderer.invoke('fs:pathExists', args),
-  listFiles: (args: {
-    rootPath: string
-    connectionId?: string
-    excludePaths?: string[]
-    requestToken?: string
-    maxResults?: number
-    searchQuery?: string
-    candidatePaths?: string[]
-    includeIgnored?: boolean
-    allowLegacyIncludeIgnored?: boolean
-    followSymlinks?: boolean
-    nameFilter?: string
-  }): Promise<string[]> => ipcRenderer.invoke('fs:listFiles', args),
-  cancelListFiles: (args: { requestToken: string }): Promise<void> =>
-    ipcRenderer.invoke('fs:cancelListFiles', args),
-  cancelSearch: (args: { requestToken: string }): Promise<void> =>
-    ipcRenderer.invoke('fs:cancelSearch', args),
-  search: (args: {
-    requestToken?: string
-    query: string
-    rootPath: string
-    caseSensitive?: boolean
-    wholeWord?: boolean
-    useRegex?: boolean
-    includePattern?: string
-    excludePattern?: string
-    maxResults?: number
-    connectionId?: string
-  }): Promise<SearchResult> => ipcRenderer.invoke('fs:search', args),
   importExternalPaths: (
     args: {
       sourcePaths: string[]

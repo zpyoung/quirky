@@ -1,40 +1,25 @@
+import { isAbsolute } from 'node:path'
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@quirky/process-host'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as BundledRipgrepPath from '../ripgrep/bundled-ripgrep-path'
+import type { RuntimeStore } from '../runtime/runtime-store-contract'
+import type { SearchResult } from '../../shared/code-search-types'
+import { createLocalFilesystemProvider } from './local-filesystem-provider'
 
 const {
-  handleMock,
   resolveAuthorizedPathMock,
   bundledRipgrepCommandMock,
-  getLocalGitOptionsForRegisteredWorktreeMock,
   spawnMock,
   parseWslPathMock,
   toWindowsWslPathMock
 } = vi.hoisted(() => ({
-  handleMock: vi.fn(),
   resolveAuthorizedPathMock: vi.fn(),
   bundledRipgrepCommandMock: vi.fn(),
-  getLocalGitOptionsForRegisteredWorktreeMock: vi.fn(),
   spawnMock: vi.fn(),
   parseWslPathMock: vi.fn((_value: string): { distro: string } | null => null),
   toWindowsWslPathMock: vi.fn((value: string) => value)
-}))
-
-const handlers = new Map<string, (event: unknown, args: unknown) => unknown>()
-
-vi.mock('electron', () => ({
-  app: { getPath: () => '/quirky-test-user-data' },
-  ipcMain: {
-    handle: handleMock
-  },
-  shell: {
-    trashItem: vi.fn()
-  }
-}))
-
-vi.mock('../git/runner', () => ({
-  gitExecFileAsync: vi.fn()
 }))
 
 vi.mock('../ripgrep/bundled-ripgrep-spawn', () => ({
@@ -47,41 +32,26 @@ vi.mock('../wsl', () => ({
   toWindowsWslPath: toWindowsWslPathMock
 }))
 
-vi.mock('./filesystem-auth', () => ({
-  resolveAuthorizedPath: resolveAuthorizedPathMock
-}))
-
-vi.mock('./filesystem-path-containment', () => ({
-  isENOENT: vi.fn(() => false),
-  validateGitRelativeFilePath: vi.fn((value: string) => value)
-}))
-
-vi.mock('./registered-worktree-roots-cache', () => ({
-  resolveRegisteredWorktreePath: vi.fn(async (value: string) => value)
-}))
-
-vi.mock('./filesystem-list-files', () => ({
-  listQuickOpenFiles: vi.fn()
-}))
-
-vi.mock('./filesystem-mutations', () => ({
-  registerFilesystemMutationHandlers: vi.fn()
-}))
-
 vi.mock('../ripgrep/bundled-ripgrep-path', async (importOriginal) => ({
   ...(await importOriginal<typeof BundledRipgrepPath>()),
   bundledRipgrepCommand: bundledRipgrepCommandMock
 }))
 
-vi.mock('./local-worktree-runtime-options', () => ({
-  getLocalGitOptionsForRegisteredWorktree: getLocalGitOptionsForRegisteredWorktreeMock
+vi.mock('../ipc/local-worktree-runtime-options', () => ({
+  getLocalGitOptionsForRegisteredWorktree: () => ({})
 }))
 
-vi.mock('./markdown-documents', () => ({
-  listMarkdownDocuments: vi.fn()
-}))
-
-import { registerFilesystemHandlers } from './filesystem'
+function search(query: string, signal?: AbortSignal, rootPath = '/repo'): Promise<SearchResult> {
+  const provider = createLocalFilesystemProvider({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization and git options are injected or mocked, so the store is never read.
+    requireStore: () => ({}) as RuntimeStore,
+    resolveAuthorizedPath: resolveAuthorizedPathMock
+  })
+  if (!provider.search) {
+    throw new Error('local provider has no search')
+  }
+  return provider.search({ rootPath, query }, { signal })
+}
 
 function createMockProcess(): ChildProcess {
   const p = new EventEmitter() as unknown as ChildProcess
@@ -104,15 +74,10 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
-describe('filesystem rg search timeout', () => {
+describe('local filesystem content search', () => {
   beforeEach(() => {
-    handlers.clear()
     vi.clearAllMocks()
-    handleMock.mockImplementation((channel, handler) => {
-      handlers.set(channel, handler)
-    })
     resolveAuthorizedPathMock.mockImplementation(async (value: string) => value)
-    getLocalGitOptionsForRegisteredWorktreeMock.mockReturnValue({})
     parseWslPathMock.mockReturnValue(null)
     bundledRipgrepCommandMock.mockImplementation((options?: { wsl?: boolean }) =>
       options?.wsl ? '/bundled/linux/rg' : '/bundled/rg'
@@ -123,17 +88,7 @@ describe('filesystem rg search timeout', () => {
     spawnMock.mockImplementationOnce(() => {
       throw Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' })
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: all store access is mocked for this handler.
-    registerFilesystemHandlers({} as never)
-    await expect(
-      handlers.get('fs:search')!(
-        { sender: { id: 7 } },
-        {
-          rootPath: '/repo',
-          query: 'needle'
-        }
-      )
-    ).rejects.toThrow('EMFILE')
+    await expect(search('needle')).rejects.toThrow('EMFILE')
   })
 
   it('settles and detaches when rg ignores the timeout kill', async () => {
@@ -142,12 +97,8 @@ describe('filesystem rg search timeout', () => {
     try {
       const child = createMockProcess()
       spawnMock.mockReturnValue(child)
-      registerFilesystemHandlers({} as never)
 
-      const promise = handlers.get('fs:search')!(
-        { sender: { id: 7 } },
-        { rootPath: '/repo', query: 'ok' }
-      ) as Promise<{ truncated: boolean }>
+      const promise = search('ok') as Promise<{ truncated: boolean }>
 
       await Promise.resolve()
       await Promise.resolve()
@@ -176,15 +127,11 @@ describe('filesystem rg search timeout', () => {
       Object.defineProperty(child, 'pid', { value: undefined })
       Object.defineProperties(child, { stdout: { value: undefined }, stderr: { value: undefined } })
       spawnMock.mockReturnValue(child)
-      registerFilesystemHandlers({} as never)
 
       // Why a root that exists: an ENOENT spawn failure is also what a vanished workspace looks
       // like, so this stays about the binary only while the search root is reachable.
       resolveAuthorizedPathMock.mockImplementation(async () => process.cwd())
-      const promise = handlers.get('fs:search')!(
-        { sender: { id: 7 } },
-        { rootPath: '/repo', query: 'ok' }
-      ) as Promise<unknown>
+      const promise = search('ok') as Promise<unknown>
       await flushMicrotasks()
       const error = Object.assign(new Error('spawn rg ENOENT'), { code: 'ENOENT' })
       if (order === 'error-first') {
@@ -206,12 +153,8 @@ describe('filesystem rg search timeout', () => {
     const child = createMockProcess()
     Object.defineProperty(child, 'pid', { value: 1 })
     spawnMock.mockReturnValue(child)
-    registerFilesystemHandlers({} as never)
 
-    const promise = handlers.get('fs:search')!(
-      { sender: { id: 7 } },
-      { rootPath: '/repo', query: 'ok' }
-    ) as Promise<{ files: unknown[] }>
+    const promise = search('ok') as Promise<{ files: unknown[] }>
     await flushMicrotasks()
     child.emit('error', new Error('post-spawn failure'))
 
@@ -224,12 +167,8 @@ describe('filesystem rg search timeout', () => {
     const child = createMockProcess()
     Object.defineProperty(child, 'pid', { value: 1 })
     spawnMock.mockReturnValue(child)
-    registerFilesystemHandlers({} as never)
 
-    const promise = handlers.get('fs:search')!(
-      { sender: { id: 7 } },
-      { rootPath: '/repo', query: 'ok' }
-    ) as Promise<unknown>
+    const promise = search('ok') as Promise<unknown>
     await flushMicrotasks()
     child.emit('close', 97, null)
 
@@ -240,15 +179,87 @@ describe('filesystem rg search timeout', () => {
     const child = createMockProcess()
     Object.defineProperty(child, 'pid', { value: 1 })
     spawnMock.mockReturnValue(child)
-    registerFilesystemHandlers({} as never)
 
-    const promise = handlers.get('fs:search')!(
-      { sender: { id: 7 } },
-      { rootPath: '/repo', query: 'ok' }
-    ) as Promise<unknown>
+    const promise = search('ok') as Promise<unknown>
     await flushMicrotasks()
     child.emit('close', 127, null)
 
     await expect(promise).rejects.toThrow(BUNDLED_ERROR)
+  })
+
+  it('rejects an abort that lands before authorization completes, without spawning', async () => {
+    let authorize: ((path: string) => void) | undefined
+    resolveAuthorizedPathMock.mockReturnValue(
+      new Promise<string>((resolve) => {
+        authorize = resolve
+      })
+    )
+    const controller = new AbortController()
+    const rejection = expect(search('needle', controller.signal)).rejects.toMatchObject({
+      name: 'AbortError'
+    })
+    controller.abort()
+    authorize?.('/repo')
+    await rejection
+    expect(spawnMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps lexical workspace result paths while executing inside its authorized canonical root', async () => {
+    const child = createMockProcess()
+    resolveAuthorizedPathMock.mockResolvedValue('/private/tmp/workspace')
+    spawnMock.mockReturnValue(child)
+    const result = search('needle', undefined, '/tmp/workspace')
+    await flushMicrotasks()
+    child.stdout?.emit(
+      'data',
+      `${JSON.stringify({
+        type: 'match',
+        data: {
+          path: { text: './example.txt' },
+          lines: { text: 'needle\n' },
+          line_number: 1,
+          submatches: [{ match: { text: 'needle' }, start: 0, end: 6 }]
+        }
+      })}\n`
+    )
+    child.emit('close', 0, null)
+    await expect(result).resolves.toMatchObject({
+      files: [{ filePath: '/tmp/workspace/example.txt', relativePath: 'example.txt' }]
+    })
+    expect(spawnMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ cwd: '/private/tmp/workspace' })
+    )
+  })
+
+  it('kills a real local search process when the caller abandons the request', async () => {
+    const binary = await vi.importActual<typeof BundledRipgrepPath>(
+      '../ripgrep/bundled-ripgrep-path'
+    )
+    const program = binary.bundledRipgrepCommand()
+    expect(isAbsolute(program)).toBe(true)
+    const child = spawnProcess({ program, args: ['--json', '--line-buffered', 'needle', '-'] })
+    const exited = new Promise((resolve) => child.once('close', resolve))
+    spawnMock.mockReturnValueOnce(child)
+    const controller = new AbortController()
+    const outcome = search('fixture', controller.signal).then(
+      () => null,
+      (error: unknown) => error
+    )
+    try {
+      const output = new Promise((resolve, reject) => {
+        child.stdout.once('data', resolve)
+        child.once('error', reject)
+      })
+      child.stdin.write(`needle\n${'x'.repeat(65_536)}\n`)
+      await output
+      controller.abort()
+      expect(await outcome).toMatchObject({ name: 'AbortError' })
+      await exited
+      expect(child.signalCode).toBe('SIGTERM')
+    } finally {
+      child.kill()
+    }
   })
 })

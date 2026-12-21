@@ -3,12 +3,10 @@ import type { PathStat } from '../../shared/path-stat'
 import type { PathExistenceResult } from '../../shared/path-existence-batch'
 import type { RuntimeFileReadChunkResult } from '../../shared/runtime-types'
 import type { BrowserViewerFileUploadRequest } from '../../shared/browser-viewer-file-transfer'
-import type { SearchOptions, SearchResult } from '../../shared/code-search-types'
 import type {
   DirEntry,
   FsChangedPayload,
-  FsWatchPausedPayload,
-  MarkdownDocument
+  FsWatchPausedPayload
 } from '../../shared/filesystem-entry-types'
 import type {
   ImportItemResult,
@@ -127,10 +125,6 @@ export type FilesystemApi = {
       transferId: string
     }) => Promise<{ canceled: false; destinationPath: string }>
     cancelDownloadedFile: (args: { transferId: string }) => Promise<{ ok: true }>
-    listMarkdownDocuments: (args: {
-      rootPath: string
-      connectionId?: string
-    }) => Promise<MarkdownDocument[]>
     writeFile: (
       args: {
         filePath: string
@@ -196,24 +190,6 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
     }) => Promise<boolean>
-    listFiles: (args: {
-      rootPath: string
-      connectionId?: string
-      excludePaths?: string[]
-      requestToken?: string
-      maxResults?: number
-      searchQuery?: string
-      candidatePaths?: string[]
-      includeIgnored?: boolean
-      allowLegacyIncludeIgnored?: boolean
-      followSymlinks?: boolean
-      nameFilter?: string
-    }) => Promise<string[]>
-    cancelListFiles: (args: { requestToken: string }) => Promise<void>
-    cancelSearch: (args: { requestToken: string }) => Promise<void>
-    search: (
-      args: SearchOptions & { connectionId?: string; requestToken?: string }
-    ) => Promise<SearchResult>
     importExternalPaths: (
       args: {
         sourcePaths: string[]

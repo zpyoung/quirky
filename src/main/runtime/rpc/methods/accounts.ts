@@ -114,7 +114,7 @@ export const ACCOUNT_METHODS = [
     name: 'accounts.list',
     permission: 'workspace',
     params: ListAccountsParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, caller }) => {
       // Why: ensure the snapshot reflects the latest provider state before
       // returning. Desktop polling pauses when the window is unfocused and
       // inactive-account caches only fill on AccountsPane open, so without
@@ -128,7 +128,9 @@ export const ACCOUNT_METHODS = [
           undefined
         )
       }
-      return runtime.getAccountsSnapshot()
+      return caller?.kind === 'desktop'
+        ? runtime.getAccountsSnapshotWithListErrors()
+        : runtime.getAccountsSnapshot()
     }
   }),
   defineMethod({

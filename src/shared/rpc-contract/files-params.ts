@@ -124,6 +124,8 @@ export const FileSearch = WorktreeSelector.extend({
 // means there is more" was true for desktop and merely incidental for web and mobile, which were
 // saved by `remoteFileContentBudget` defaulting the cap inside `listRuntimeFiles`.
 export const FileListAll = WorktreeSelector.extend({
+  // optional: an older host strips it and answers with the unfiltered listing
+  nameFilter: z.string().optional(),
   candidatePaths: z
     .array(z.string().max(64 * 1024))
     .max(100)

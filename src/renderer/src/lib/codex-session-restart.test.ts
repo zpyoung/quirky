@@ -23,6 +23,7 @@ import {
 } from '@/runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
 import { liveRemoteEvidence } from './codex-session-restart-test-fixture'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const ACCOUNT_A = 'account-a@example.com'
 const ACCOUNT_B = 'account-b@example.com'
@@ -100,12 +101,17 @@ describe('markLiveCodexSessionsForRestart', () => {
           inspectProcess: vi.fn(),
           confirmForegroundProcess: vi.fn().mockResolvedValue(null)
         },
+        runtime: localRuntimeApi({
+          'accounts.list': () => ({
+            claude: { accounts: [], activeAccountId: null },
+            codex: {
+              accounts: [{ id: 'account-a', email: ACCOUNT_A }],
+              activeAccountId: null
+            }
+          })
+        }),
         codexAccounts: {
           ...originalWindow?.api?.codexAccounts,
-          list: vi.fn().mockResolvedValue({
-            accounts: [{ id: 'account-a', email: ACCOUNT_A }],
-            activeAccountId: null
-          }),
           listStalePanes: vi.fn().mockResolvedValue([])
         },
         runtimeEnvironments: {
@@ -516,9 +522,14 @@ describe('markLiveCodexSessionsForRestart lane scoping', () => {
             .fn()
             .mockResolvedValue({ foregroundProcess: 'codex', hasChildProcesses: true })
         },
+        runtime: localRuntimeApi({
+          'accounts.list': () => ({
+            claude: { accounts: [], activeAccountId: null },
+            codex: { accounts: [], activeAccountId: null }
+          })
+        }),
         codexAccounts: {
           ...originalWindow?.api?.codexAccounts,
-          list: vi.fn().mockResolvedValue({ accounts: [], activeAccountId: null }),
           listStalePanes: vi.fn().mockResolvedValue([]),
           listRecordedPaneLanes: vi.fn().mockResolvedValue({})
         },
@@ -883,15 +894,20 @@ describe('markRestoredStaleCodexSessionsForRestart', () => {
             .mockResolvedValue({ foregroundProcess: 'codex', hasChildProcesses: false }),
           confirmForegroundProcess: vi.fn().mockResolvedValue(null)
         },
+        runtime: localRuntimeApi({
+          'accounts.list': () => ({
+            claude: { accounts: [], activeAccountId: null },
+            codex: {
+              accounts: [
+                { id: 'account-a', email: ACCOUNT_A },
+                { id: 'account-b', email: ACCOUNT_B }
+              ],
+              activeAccountId: 'account-b'
+            }
+          })
+        }),
         codexAccounts: {
           ...originalWindow?.api?.codexAccounts,
-          list: vi.fn().mockResolvedValue({
-            accounts: [
-              { id: 'account-a', email: ACCOUNT_A },
-              { id: 'account-b', email: ACCOUNT_B }
-            ],
-            activeAccountId: 'account-b'
-          }),
           listStalePanes: vi.fn().mockResolvedValue([])
         }
       }

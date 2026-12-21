@@ -8,7 +8,6 @@ import type { ZcodePlanCredentialsStatus } from '../../shared/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../shared/minimax-credentials-status'
 
 export type CodexAccountsApi = {
-  list: () => Promise<CodexRateLimitAccountsState>
   add: (args?: {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
@@ -21,12 +20,6 @@ export type CodexAccountsApi = {
     accountId: string
     /** Local-only: activate the re-authed account when its runtime lane had no selection. */
     activateIfSelectionWasEmpty?: boolean
-  }) => Promise<CodexRateLimitAccountsState>
-  remove: (args: { accountId: string }) => Promise<CodexRateLimitAccountsState>
-  select: (args: {
-    accountId: string | null
-    runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
   }) => Promise<CodexRateLimitAccountsState>
   /** Live PTYs whose baked CODEX_HOME still points at a deselected account. */
   listStalePanes: (args: { ptyIds: string[] }) => Promise<
@@ -43,7 +36,6 @@ export type CodexAccountsApi = {
 }
 
 export type ClaudeAccountsApi = {
-  list: () => Promise<ClaudeRateLimitAccountsState>
   add: (args?: {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
@@ -57,12 +49,6 @@ export type ClaudeAccountsApi = {
   }) => Promise<ClaudeRateLimitAccountsState>
   /** The pending sign-in's link once Claude hands it over; null if it ends without one. */
   waitForSignInLink: () => Promise<string | null>
-  remove: (args: { accountId: string }) => Promise<ClaudeRateLimitAccountsState>
-  select: (args: {
-    accountId: string | null
-    runtime?: 'host' | 'wsl'
-    wslDistro?: string | null
-  }) => Promise<ClaudeRateLimitAccountsState>
 }
 
 export type GrokAccountsApi = {

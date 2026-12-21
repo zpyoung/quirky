@@ -3,12 +3,6 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { getAppEnvironment } from '../../shared/app-environment'
 import type { Store } from '../persistence'
-import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import {
-  SkillDiscoveryTargetSchema,
-  type SkillDiscoveryResult,
-  type SkillDiscoveryTarget
-} from '../../shared/skills'
 import type {
   GuardedSkillUpdateResult,
   SkillFreshnessInventory,
@@ -20,11 +14,7 @@ import { inventorySkillFreshness } from '../skills/skill-freshness-inventory'
 import { applyGuardedBundledSkillUpdates } from '../skills/apply-guarded-bundled-skill-updates'
 import { SkillUpdateRunner } from '../skills/skill-update-run'
 import { skillUpdateFailedNames } from '../skills/skill-update-outcome'
-import {
-  clearSkillDiscoveryCaches,
-  discoverSkillsOnTarget,
-  resolveSkillDiscoveryTarget
-} from '../skills/skill-discovery-target'
+import { clearSkillDiscoveryCaches } from '../skills/skill-discovery-target'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import type { IpcHandleListener, IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
@@ -41,21 +31,9 @@ const guardedSkillUpdateOffersSchema = z
   .min(1)
   .max(32)
 
-export function registerSkillsHandlers(
-  store: Store,
-  runtime?: QuirkyRuntimeService,
-  ipc?: IpcHandleRegistrar
-): void {
+export function registerSkillsHandlers(store: Store, ipc?: IpcHandleRegistrar): void {
   const handle = (channel: string, listener: IpcHandleListener): void =>
     handleMainWindowSkillIpc(channel, listener, ipc)
-  const discover = async (target?: SkillDiscoveryTarget): Promise<SkillDiscoveryResult> => {
-    const parsedTarget = target ? SkillDiscoveryTargetSchema.parse(target) : undefined
-    const resolvedTarget = resolveSkillDiscoveryTarget(parsedTarget)
-    return discoverSkillsOnTarget(resolvedTarget, store.getRepos(), {
-      providerRootOverrides: await runtime?.resolveSkillDiscoveryProviderRoots(resolvedTarget),
-      refresh: parsedTarget?.refresh === true
-    })
-  }
   const scanInventory = (): Promise<SkillFreshnessInventory> =>
     // Why: the update command targets this machine's global homes. WSL and SSH
     // inventories stay out until their installer rail has an equivalent proof.
@@ -80,11 +58,6 @@ export function registerSkillsHandlers(
       }
     }
   })
-
-  handle(
-    'skills:discover',
-    async (_event, target?: SkillDiscoveryTarget): Promise<SkillDiscoveryResult> => discover(target)
-  )
 
   handle('skills:freshnessInventory', async (): Promise<SkillFreshnessInventory> => {
     return scanInventory()
