@@ -66,6 +66,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'agentSession.subscribe': internal(CHAT_STREAM),
   'agentSession.subscribeAvailability': internal(CHAT_STREAM),
   'agentSession.subscribeStatus': internal(CHAT_STREAM),
+  'agentSession.subscribeSubagentTranscript': internal(CHAT_STREAM),
   'agentSession.subscribeTurnCompletions': internal(CHAT_STREAM),
   'agentSession.unsubscribe': internal(CHAT_STREAM),
 

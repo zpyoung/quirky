@@ -16,6 +16,7 @@ import {
   AGENT_LAUNCH_UNSTARTED_TAB_CLIENT_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
 import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-agent-data'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import {
@@ -80,6 +81,10 @@ describe('mobile runtime client capabilities', () => {
   it('reads plugin agent icons and details, and claims no host capability', () => {
     expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(PLUGIN_AGENTS_CLIENT_CAPABILITY)
     expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(PLUGIN_AGENTS_RUNTIME_CAPABILITY)
+  })
+
+  it('reads agent data, so the host sends it', () => {
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY)
   })
 
   it('reads an options report with no model', () => {

@@ -40,6 +40,10 @@ import {
   projectMentionItemHistory
 } from './structured-agent-session-mention-item-capability'
 import {
+  clientReadsAgentData,
+  projectAgentDataHistory
+} from './structured-agent-session-agent-data-capability'
+import {
   projectConsultItemEvent,
   projectConsultItemHistory
 } from './structured-agent-session-consult-item-capability'
@@ -306,23 +310,26 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
-      return projectMentionItemHistory(
+      return projectAgentDataHistory(
         ctx,
-        projectConsultItemHistory(
+        projectMentionItemHistory(
           ctx,
-          projectSkillUseItemHistory(
+          projectConsultItemHistory(
             ctx,
-            projectSwitchItemHistory(
+            projectSkillUseItemHistory(
               ctx,
-              projectV1ItemHistory(
+              projectSwitchItemHistory(
                 ctx,
-                projectTurnItemHistory(
-                  projectQueuedImageCardHistory(
-                    projectBackgroundTaskHistory(await host.history(params), ctx),
-                    ctx
-                  ),
+                projectV1ItemHistory(
                   ctx,
-                  host.sessionAgent(params.sessionId)
+                  projectTurnItemHistory(
+                    projectQueuedImageCardHistory(
+                      projectBackgroundTaskHistory(await host.history(params), ctx),
+                      ctx
+                    ),
+                    ctx,
+                    host.sessionAgent(params.sessionId)
+                  )
                 )
               )
             )
@@ -351,6 +358,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
         readsPromptSuggestions: ctx.clientCapabilities?.includes(
           AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY
         ),
+        readsAgentData: clientReadsAgentData(ctx),
         id: subscriptionId,
         sessionId: params.sessionId,
         projectQueuePublication: (publication) =>

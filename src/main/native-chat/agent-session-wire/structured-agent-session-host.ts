@@ -528,6 +528,7 @@ export class StructuredAgentSessionHost {
     this.backgroundTasks.currentRequests(...args)
 
   subscribe = (input: AgentSessionSubscribeInput) => this.backgroundTasks.subscribe(input)
+  subscribeSubagentTranscript = this.clientDelivery.subagentTranscripts.open
 
   settleLateDispatch = this.mutations.settleLateDispatch
   /** What the live child holds changed with no row: every reader re-derives current work. */

@@ -1,3 +1,4 @@
+import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from '../../shared/agent-session-agent-data'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../shared/agent-session-current-requests-capability'
 import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
@@ -100,5 +101,7 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   // Same build as its host, so it reads every quick-command prompt the host stores.
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
   // The renderer draws a plugin agent's icon and says why it can't start.
-  PLUGIN_AGENTS_CLIENT_CAPABILITY
+  PLUGIN_AGENTS_CLIENT_CAPABILITY,
+  // The renderer reads the values an agent publishes beside its chat.
+  AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY
 ] as const
