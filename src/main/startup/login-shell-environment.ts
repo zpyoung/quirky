@@ -196,7 +196,8 @@ export function captureLoginShellEnvironment(
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
         spawnShellAndReadEnvironment(probeShell, probeEnv, options.timeoutMs))
     const capture = spawner(shell, env)
-      .then((environment): LoginShellEnvironmentCapture =>
+      // async on purpose: settling sooner lets a late caller miss this run and start another shell
+      .then(async (environment): Promise<LoginShellEnvironmentCapture> =>
         environment ? { status: 'captured', env: environment } : fellBack
       )
       .catch(() => fellBack)
