@@ -25,6 +25,11 @@ import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import { PiRpcSessionStartup } from './rpc-session-startup'
+import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
+import { PiRpcAgentData } from './rpc-agent-data'
+import { PiRpcSubagents } from './rpc-subagents'
+import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
+import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
 
 export type PiRpcConnection = Pick<
   JsonlRpcAgentConnection,
@@ -53,6 +58,10 @@ export type PiRpcSessionDeps = {
     outcome: AgentSessionDispatchOutcome
   }) => void
   logger: StructuredAgentSessionLogger
+  /** A plugin agent's profile; absent, built-in Pi. */
+  profile?: PiRpcAgentProfile
+  /** The child work the host holds the chat's process open for. */
+  onChildWorkEvidence?: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
 }
 
 /** One child owns its transport, dialect, dialogs and timeline, including shutdown retries. */
@@ -61,6 +70,10 @@ export class PiRpcSession {
   readonly lane: JsonlRpcTimelineLane
   readonly turns: PiRpcTurns
   readonly dialogs: PiRpcDialogCallbacks
+  readonly profile: PiRpcAgentProfile
+  readonly transcripts: PiRpcSubagentTranscripts
+  private readonly data: PiRpcAgentData
+  private readonly subagents: PiRpcSubagents
   readonly selected = new Map<string, string>()
   /** The sends this child holds: each from its handover until its settlement. */
   readonly heldSends = new Set<string>()
@@ -83,14 +96,22 @@ export class PiRpcSession {
     /** A new Pi session starts on its config's model; a resumed or forked one keeps its own. */
     readonly resolvesConfig = false
   ) {
+    this.profile = deps.profile ?? builtInPiRpcProfile()
+    const name = this.profile.displayName
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
-      throw new Error('Pi structured chat requires the shared timeline sink')
+      throw new Error(`${name} structured chat requires the shared timeline sink`)
     }
+    const diagnose = (message: string, error?: unknown) =>
+      deps.logger.warn(message, {
+        scope: 'pi-extension-data',
+        sessionId: input.identity.sessionId,
+        ...(error === undefined ? {} : { error })
+      })
     this.lane = new JsonlRpcTimelineLane({
       sink,
       sessionId: input.identity.sessionId,
-      agent: 'pi',
+      agent: this.profile.agent,
       generation,
       namespace: input.identity.sessionId,
       pauseReading: () => this.connection?.pauseReading(),
@@ -102,16 +123,34 @@ export class PiRpcSession {
           providerIdentity: { provider: 'quirky', clientMessageId }
         })
     })
+    this.data = new PiRpcAgentData({
+      apply: (events) => this.lane.apply(events),
+      journal: () => sink.journalItems(),
+      diagnostic: diagnose
+    })
+    this.subagents = new PiRpcSubagents({
+      apply: (events) => this.lane.apply(events),
+      publish: (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence),
+      settled: (runId) => this.transcripts.finish(runId)
+    })
+    this.transcripts = new PiRpcSubagentTranscripts({
+      request: (command, params) => this.connection.request(command, params, { timeoutMs: 5_000 }),
+      hasFinished: (runId) => this.subagents.hasFinished(runId),
+      diagnostic: diagnose
+    })
     this.turns = new PiRpcTurns({
       lane: this.lane,
       generation,
+      agentName: name,
+      data: this.data,
+      subagents: this.subagents,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       settled: (id, outcome) => this.settle(id, outcome),
       idle: () => this.dialogs.cancelAll(),
       failed: (error) => this.fail(error),
       diagnostic: (error) =>
-        deps.logger.warn('Pi context usage could not be read', {
+        deps.logger.warn(`${name} context usage could not be read`, {
           scope: 'pi-context-usage',
           sessionId: input.identity.sessionId,
           error
@@ -120,22 +159,29 @@ export class PiRpcSession {
     this.dialogs = new PiRpcDialogCallbacks(
       this.lane,
       (frame) => this.connection.send(frame),
-      (error) => this.fail(error)
+      (error) => this.fail(error),
+      this.data,
+      name
     )
     this.connection = (
       deps.openConnection ?? ((spec, handlers) => new JsonlRpcAgentConnection(spec, handlers))
     )(launch, {
-      onRecord: (frame) =>
-        frame.type === 'extension_ui_request'
-          ? this.dialogs.receive(frame)
-          : this.turns.receive(frame),
+      onRecord: (frame) => {
+        if (frame.type === 'extension_ui_request') {
+          this.dialogs.receive(frame)
+        } else if (frame.type === 'subagent_entries' || frame.type === 'subagent_events') {
+          this.transcripts.receive(frame)
+        } else {
+          this.turns.receive(frame)
+        }
+      },
       onClose: (error) => this.fail(error),
       onDiagnostic: (message) =>
         deps.logger.warn(message, { scope: 'pi-rpc', sessionId: input.identity.sessionId }),
       onExit: (error) => {
         this.exitDelivery = this.exit(error)
           .catch((cause: unknown) =>
-            deps.logger.error('Pi exit publication failed', {
+            deps.logger.error(`${name} exit publication failed`, {
               scope: 'pi-exit',
               sessionId: input.identity.sessionId,
               error: cause
@@ -182,7 +228,7 @@ export class PiRpcSession {
     void this.startup
       .readAfterOpen(this.generation, result.reportedOptions)
       .catch((error: unknown) =>
-        this.deps.logger.warn('Pi startup reports failed', {
+        this.deps.logger.warn(`${this.profile.displayName} startup reports failed`, {
           scope: 'pi-startup-reports',
           sessionId: this.input.identity.sessionId,
           error
@@ -204,7 +250,8 @@ export class PiRpcSession {
 
   fail(error: Error): void {
     this.failedCause ??= error
-    this.deps.logger.error('Pi RPC session failed', {
+    const name = this.profile.displayName
+    this.deps.logger.error(`${name} RPC session failed`, {
       scope: 'pi-rpc',
       sessionId: this.input.identity.sessionId,
       error
@@ -215,14 +262,14 @@ export class PiRpcSession {
     void this.close(false)
       .then((result) => {
         if (result.root !== 'exited') {
-          this.deps.logger.warn('Pi process exit is unverifiable', {
+          this.deps.logger.warn(`${name} process exit is unverifiable`, {
             scope: 'pi-stop',
             sessionId: this.input.identity.sessionId
           })
         }
       })
       .catch((cause: unknown) =>
-        this.deps.logger.error('Pi process cleanup failed', {
+        this.deps.logger.error(`${name} process cleanup failed`, {
           scope: 'pi-stop',
           sessionId: this.input.identity.sessionId,
           error: cause
@@ -239,6 +286,7 @@ export class PiRpcSession {
       this.releaseAfterExit = () => {
         this.releaseAfterExit = undefined
         void this.lane.drained().then(() => {
+          this.data.dispose()
           this.lane.dispose()
           resolve()
         })
@@ -259,6 +307,10 @@ export class PiRpcSession {
     this.failedCause ??= error
     this.dialogs.cancelAll()
     this.turns.end()
+    this.transcripts.close()
+    this.subagents.ended(observedAt)
+    // Owed values land before the seal: a sealed lane ignores them.
+    this.data.flush()
     // The lane is sealed once finalized, so the end event travels with the final transfer.
     this.lane.finalize({
       type: 'session.ended',
@@ -270,10 +322,13 @@ export class PiRpcSession {
         this.lane.drained(),
         new Promise<void>((resolve) => {
           timer = setTimeout(() => {
-            this.deps.logger.warn('Pi final timeline did not drain before exit publication', {
-              scope: 'pi-exit-drain',
-              sessionId: this.input.identity.sessionId
-            })
+            this.deps.logger.warn(
+              `${this.profile.displayName} final timeline did not drain before exit publication`,
+              {
+                scope: 'pi-exit-drain',
+                sessionId: this.input.identity.sessionId
+              }
+            )
             resolve()
           }, 2_000)
           timer.unref()

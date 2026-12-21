@@ -80,6 +80,8 @@ export type ProviderTimelineEvent =
     }
   /** A turn began. `turn` is the provider's turn id when it has one; the assembler mints one otherwise. */
   | { type: 'turn.open'; turn?: string; at: number }
+  /** The open turn turned out to be the agent's own. Changes only that, and only on the open turn. */
+  | { type: 'turn.revise'; turn: string; startedBy: 'agent' }
   /** The provider ended a turn. Absent `turn` means the open turn, else the one a person stopped
    *  that the provider had not ended yet. A turn already over (another writer's Stop, a newer
    *  turn) takes it too: what it left open settles, its row stays, and the open turn's text and
@@ -99,8 +101,15 @@ export type ProviderTimelineEvent =
    *  started it, which closes as usual: no turn's end settles that row; its own updates do, and the
    *  session's end leaves one still in flight `unverifiable`. */
   | ({ type: 'item.open'; item: string; body: ProviderTimelineItemBody } & Produced & Joined)
-  /** The item's whole current body. Content may be replaced; a settled tool keeps its terminal body. */
-  | ({ type: 'item.update'; item: string; body: ProviderTimelineItemBody } & Produced & Joined)
+  /** The item's whole current body. Content may be replaced; a settled tool keeps its terminal body.
+   *  `scope: 'conversation'` writes a row that belongs to no turn, whichever is open. */
+  | ({
+      type: 'item.update'
+      item: string
+      body: ProviderTimelineItemBody
+      scope?: 'conversation'
+    } & Produced &
+      Joined)
   /** The item's whole terminal body; it replaces any text streamed into the same item. */
   | ({ type: 'item.close'; item: string; body: ProviderTimelineItemBody } & Produced & Joined)
   /** Streamed text. */

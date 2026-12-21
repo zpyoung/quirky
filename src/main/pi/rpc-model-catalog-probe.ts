@@ -10,7 +10,8 @@ import type {
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import { buildPiRpcLaunch, piRpcSessionlessEnvironment } from './rpc-launch'
-import { piRpcVersionSupported, resolvePiRpcInvocation } from './rpc-launch-resolution'
+import { probePiRpcRelease, resolvePiRpcInvocation } from './rpc-launch-resolution'
+import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
 import { PI_UNMAPPED_THINKING_LEVELS } from './rpc-options'
 
 export type PiModelCatalogProbeDeps = {
@@ -19,6 +20,8 @@ export type PiModelCatalogProbeDeps = {
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   resolveCommand?: typeof resolveCliCommand
+  /** A plugin agent's profile; absent, built-in Pi. */
+  profile?: PiRpcAgentProfile
   /** Test seams; production runs the shared supervised listing. */
   probeVersion?: typeof probeAgentCliVersion
   runListing?: typeof runAgentModelCatalogListing
@@ -38,35 +41,38 @@ export function piModelCatalogFromListing(stdout: string): AgentModelCatalogSucc
   }))
 }
 
-/** Lists Pi's models with `pi --list-models`, under the binary and environment its chats run. */
+/** Lists an agent's models with `--list-models`, under the binary and environment its chats run. */
 export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentModelCatalogProbe {
   return async (accountHome, options): Promise<AgentModelCatalogSuccess> => {
     const cwd = deps.homePath ?? homedir()
+    const profile =
+      deps.profile ?? builtInPiRpcProfile(deps.resolveCommandSettings?.(), deps.resolveCommand)
     const { env, command } = await resolvePiRpcInvocation({
       accountDir: requireLegacyAgentSessionAccountHome(accountHome).path,
       resolveEnvironment: deps.resolveEnvironment,
-      commandSettings: deps.resolveCommandSettings?.(),
-      resolveCommand: deps.resolveCommand,
+      profile,
       refreshEnvironmentAfterMiss: deps.refreshEnvironmentAfterMiss,
       resolveWorkingDirectory: () => cwd
     })
-    if (!(await piRpcVersionSupported({ command, cwd, env }, deps.probeVersion))) {
-      throw new Error(`pi at ${command} does not run structured chats`)
+    const name = profile.agent === 'pi' ? 'pi' : profile.displayName
+    if (!(await probePiRpcRelease({ command, cwd, env }, profile, deps)).supported) {
+      throw new Error(`${name} at ${command} does not run structured chats`)
     }
     // The chat launch's own env rules; only the arguments differ.
     const launch = buildPiRpcLaunch({
       command,
       cwd,
       ...piRpcSessionlessEnvironment(env),
-      fullAccess: true
+      fullAccess: true,
+      displayName: profile.displayName
     })
     const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
-      { ...launch, args: ['--list-models'] },
+      { ...launch, args: [...profile.extraArgs, '--list-models'] },
       { site: 'pi-model-catalog-probe', signal: options?.signal }
     )
     const models = piModelCatalogFromListing(stdout)
     if (models.length === 0) {
-      throw new Error('pi listed no models')
+      throw new Error(`${name} listed no models`)
     }
     return { models, origin: 'probe' }
   }
