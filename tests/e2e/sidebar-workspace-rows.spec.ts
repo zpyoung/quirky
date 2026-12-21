@@ -13,6 +13,7 @@ import {
   WorkspaceRowsSnapshotSchema,
   type WorkspaceRow
 } from '../../src/shared/sidebar-list/workspace-rows'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.skip(
   !SIDEBAR_INPUTS_BUILD,
@@ -42,11 +43,16 @@ test('main lists the window’s git and folder workspaces and follows its metada
 
   const { worktreeId, folderKey } = await quirkyPage.evaluate(async (parentPath) => {
     const store = window.__store!
-    const group = await window.api.projectGroups.create({
-      name: 'Rows folder project',
-      parentPath,
-      createdFrom: 'folder-scan'
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: 'Rows folder project',
+          parentPath,
+          createdFrom: 'folder-scan'
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
     const folder = await store
       .getState()

@@ -9,6 +9,9 @@ const { ipcMain } = await vi.hoisted(async () => {
 })
 vi.mock('electron', () => ({ ipcMain }))
 vi.mock('../ipc/worktree-change-invalidators', () => ({ runWorktreeChangeInvalidators: vi.fn() }))
+vi.mock('../ipc/worktree-base-directory-watcher', () => ({
+  scheduleCurrentWorktreeBaseDirectoryWatcherSync: vi.fn()
+}))
 vi.mock('./renderer-document-navigation', () => ({ registerRendererDocumentNavigation: vi.fn() }))
 vi.mock('./session-tab-close-request-relay', () => ({
   requestSessionTabCloseFromRenderer: vi.fn()

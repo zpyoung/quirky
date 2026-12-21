@@ -1,4 +1,6 @@
 import { ipcRenderer } from 'electron'
+import { callOwnRuntime } from './own-runtime-call'
+import type { RunApprovedWorktreeSetupResult } from '../../shared/worktree/create-types'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
@@ -12,7 +14,24 @@ import type { PreloadApi } from '../api-types'
 
 export const worktreesApi = {
   list: (args) => ipcRenderer.invoke('worktrees:list', args),
-  listRetiredNames: (args) => ipcRenderer.invoke('worktrees:listRetiredNames', args),
+  listRetiredNames: async ({ repoId }) => {
+    try {
+      const reply = await callOwnRuntime<{
+        retiredNamesByRepo: Record<string, string[]>
+        retiredNameTiersByRepo: Record<string, number>
+      }>('worktree.listRetiredNames', { repo: `id:${repoId}` })
+      return {
+        names: reply.retiredNamesByRepo[repoId] ?? [],
+        exhaustedTiers: reply.retiredNameTiersByRepo[repoId] ?? 0
+      }
+    } catch (error) {
+      // a repo that is gone has retired nothing
+      if (error instanceof Error && error.message === 'repo_not_found') {
+        return { names: [], exhaustedTiers: 0 }
+      }
+      throw error
+    }
+  },
 
   listDetected: (args) => ipcRenderer.invoke('worktrees:listDetected', args),
 
@@ -30,7 +49,11 @@ export const worktreesApi = {
 
   adoptProvisionedRoot: (args) => ipcRenderer.invoke('worktrees:adoptProvisionedRoot', args),
 
-  runApprovedSetup: (args) => ipcRenderer.invoke('worktrees:runApprovedSetup', args),
+  runApprovedSetup: ({ worktreeId, approvedSetupHash }) =>
+    callOwnRuntime<RunApprovedWorktreeSetupResult>('worktree.runApprovedSetup', {
+      worktree: `id:${worktreeId}`,
+      approvedSetupHash
+    }),
 
   onCreateProgress: (callback: (data: CreateWorktreeProgressEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: CreateWorktreeProgressEvent) =>
@@ -39,11 +62,18 @@ export const worktreesApi = {
     return () => ipcRenderer.removeListener('createWorktree:progress', listener)
   },
 
-  prefetchCreateBase: (args) => ipcRenderer.invoke('worktrees:prefetchCreateBase', args),
+  prefetchCreateBase: async ({ repoId, baseBranch }) => {
+    // an optimistic warm-up: the real create awaits the same refresh and reports its failures
+    await callOwnRuntime('worktree.prefetchCreateBase', {
+      repo: `id:${repoId}`,
+      baseBranch
+    }).catch(() => undefined)
+  },
 
   resolvePrBase: (args) => ipcRenderer.invoke('worktrees:resolvePrBase', args),
 
-  resolveMrBase: (args) => ipcRenderer.invoke('worktrees:resolveMrBase', args),
+  resolveMrBase: ({ repoId, ...args }) =>
+    callOwnRuntime('worktree.resolveMrBase', { repo: `id:${repoId}`, ...args }),
 
   previewNestedRemoval: (args) => ipcRenderer.invoke('worktrees:previewNestedRemoval', args),
 
@@ -56,7 +86,7 @@ export const worktreesApi = {
 
   updateMeta: (args) => ipcRenderer.invoke('worktrees:updateMeta', args),
 
-  listLineage: () => ipcRenderer.invoke('worktrees:listLineage'),
+  listLineage: () => callOwnRuntime('worktree.lineageList'),
 
   updateLineage: (args) => ipcRenderer.invoke('worktrees:updateLineage', args),
 

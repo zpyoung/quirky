@@ -10,6 +10,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const folderWorkspacesUpdate = vi.fn()
 const folderWorkspacesList = vi.fn()
@@ -86,13 +87,13 @@ function stubFolderWorkspaceApis(): void {
     return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
   })
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       folderWorkspaces: {
         update: folderWorkspacesUpdate,
         list: folderWorkspacesList
       },
       runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-    }
+    })
   })
 }
 

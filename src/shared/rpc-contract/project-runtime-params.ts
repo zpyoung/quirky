@@ -79,15 +79,16 @@ export const ProjectHostSetupCreate = z.object({
 export const ProjectHostSetupUpdate = z.object({
   setupId: requiredString('Missing setup ID'),
   hostId: RequestedHostId.optional(),
+  // plain strings: an empty one clears the field
   updates: z.object({
-    displayName: OptionalString,
-    path: OptionalString,
-    worktreeBasePath: OptionalString,
+    displayName: z.string().optional(),
+    path: z.string().optional(),
+    worktreeBasePath: z.string().optional(),
     setupState: z.enum(['ready', 'not-set-up', 'setting-up', 'error', 'unsupported']).optional(),
     setupMethod: z
       .enum(['legacy-repo', 'imported-existing-folder', 'cloned', 'provisioned'])
       .optional(),
-    gitUsername: OptionalString,
+    gitUsername: z.string().optional(),
     kind: z.enum(['git', 'folder']).optional()
   })
 })

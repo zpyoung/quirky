@@ -6,6 +6,8 @@ import path from 'node:path'
 import { test, expect } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
 import type { Page } from '@stablyai/playwright-test'
+import type { ProjectGroup } from '../../../src/shared/project-group-types'
+import type { FolderWorkspace } from '../../../src/shared/folder-workspace-types'
 
 const tempRoots: string[] = []
 
@@ -193,16 +195,29 @@ async function seedFolderWorkspace(
       throw new Error('window.__store is not available')
     }
     store.getState().setGroupBy('repo')
-    const group = await window.api.projectGroups.create({
-      name: args.groupName,
-      parentPath: args.parentPath
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: args.groupName,
+          parentPath: args.parentPath
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
-    const workspace = await window.api.folderWorkspaces.create({
-      projectGroupId: group.id,
-      name: args.workspaceName,
-      folderPath: args.folderPath
-    })
+    const workspace = await window.api.runtime
+      .call({
+        method: 'folderWorkspace.create',
+        params: {
+          projectGroupId: group.id,
+          name: args.workspaceName,
+          folderPath: args.folderPath
+        }
+      })
+      .then(
+        (reply) =>
+          (reply as { result: { folderWorkspace: FolderWorkspace } }).result.folderWorkspace
+      )
     await store.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: null, throwOnError: true })
     return { groupId: group.id, folderWorktreeId: `folder:${workspace.id}` }
   }, args)

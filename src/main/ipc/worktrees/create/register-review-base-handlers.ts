@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitHubPrStartPoint } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
 import { gitExecFileAsync } from '../../../git/runner'
@@ -20,7 +20,7 @@ import { resolveGitHubReviewHeadRemote } from '../../../github/review-head-remot
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 
 export function registerReviewBaseHandlers(context: WorktreeIpcContext): void {
-  const { store, runtime } = context
+  const { store } = context
 
   ipcMain.handle(
     'worktrees:resolvePrBase',
@@ -85,31 +85,6 @@ export function registerReviewBaseHandlers(context: WorktreeIpcContext): void {
             localGitOptions: localGhOptions,
             gitExec
           })
-      })
-    }
-  )
-
-  ipcMain.handle(
-    'worktrees:resolveMrBase',
-    async (
-      _event,
-      args: {
-        repoId: string
-        mrIid: number
-        sourceBranch?: string
-        targetBranch?: string
-        isCrossRepository?: boolean
-      }
-    ): Promise<
-      | { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget }
-      | { error: string }
-    > => {
-      return runtime.resolveManagedMrBase({
-        repoSelector: `id:${args.repoId}`,
-        mrIid: args.mrIid,
-        sourceBranch: args.sourceBranch,
-        targetBranch: args.targetBranch,
-        isCrossRepository: args.isCrossRepository
       })
     }
   )

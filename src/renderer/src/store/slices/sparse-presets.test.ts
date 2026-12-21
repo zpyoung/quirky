@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import type { AppState } from '../types'
 import { createSparsePresetsSlice } from './sparse-presets'
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 
 vi.mock('sonner', () => ({
   toast: {
@@ -19,8 +20,28 @@ const mockApi = {
   }
 }
 
+type PresetParams = { repo: string; presetId?: string; repoHostId?: string }
+
+const repoIdOf = (params: PresetParams): string => params.repo.replace(/^id:/, '')
+
+const runtime = localRuntimeApi({
+  'repo.sparsePresets': async (params: PresetParams) => ({
+    presets: await mockApi.sparsePresets.list({ repoId: repoIdOf(params) })
+  }),
+  'repo.saveSparsePreset': async ({ repo, repoHostId: _owner, ...preset }: PresetParams) => ({
+    preset: await mockApi.sparsePresets.save({ ...preset, repoId: repoIdOf({ repo }) })
+  }),
+  'repo.removeSparsePreset': async (params: PresetParams) => {
+    await mockApi.sparsePresets.remove({
+      repoId: repoIdOf(params),
+      presetId: params.presetId
+    })
+    return { removed: true }
+  }
+})
+
 // @ts-expect-error -- test shim
-globalThis.window = { api: mockApi }
+globalThis.window = { api: { runtime } }
 
 function createTestStore() {
   return create<AppState>()(

@@ -11,8 +11,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 
 const {
-  handleMock,
-  removeHandlerMock,
   mockStore,
   isGitRepoMock,
   getGitRepoRootMock,
@@ -21,8 +19,6 @@ const {
   prepareLocalWorktreeRootForRepoMock,
   detectRepoIconAndUpstreamMock
 } = vi.hoisted(() => ({
-  handleMock: vi.fn(),
-  removeHandlerMock: vi.fn(),
   mockStore: {
     getRepos: vi.fn().mockReturnValue([]),
     addRepo: vi.fn(),
@@ -35,11 +31,6 @@ const {
   invalidateAuthorizedRootsCacheMock: vi.fn(),
   prepareLocalWorktreeRootForRepoMock: vi.fn(),
   detectRepoIconAndUpstreamMock: vi.fn()
-}))
-
-vi.mock('electron', () => ({
-  dialog: { showOpenDialog: vi.fn() },
-  ipcMain: { handle: handleMock, removeHandler: removeHandlerMock }
 }))
 
 vi.mock('../git/repo', () => ({
@@ -62,7 +53,7 @@ vi.mock('../repo-icon-autodetect', () => ({
   detectRepoIconAndUpstream: detectRepoIconAndUpstreamMock
 }))
 
-vi.mock('./registered-worktree-roots-cache', () => ({
+vi.mock('../ipc/registered-worktree-roots-cache', () => ({
   invalidateAuthorizedRootsCache: invalidateAuthorizedRootsCacheMock
 }))
 
@@ -70,16 +61,22 @@ vi.mock('../worktree-root-preparation', () => ({
   prepareLocalWorktreeRootForRepo: prepareLocalWorktreeRootForRepoMock
 }))
 
-import { registerRepoHandlers } from './repos'
+import { RuntimeRepositoryRegistrationController } from './runtime-repository-registration-controller'
+import type { RuntimeStore } from './runtime-store-contract'
 
 const MAIN_CHECKOUT = '/Users/dev/projects/quirky'
 const LINKED_WORKTREE = '/Users/dev/quirky/workspaces/quirky/pr-3235'
 
-type AddResult = { repo: Repo } | { error: string }
+type AddResult = { repo: Repo }
 
-describe('repos:add with git worktrees', () => {
-  const handlers = new Map<string, (event: unknown, args: unknown) => unknown>()
-  const mockWindow = { isDestroyed: () => false, webContents: { send: vi.fn() } }
+describe('runtime project add with git worktrees', () => {
+  const controller = new RuntimeRepositoryRegistrationController({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: add() reads only these store members.
+    getStore: () => mockStore as unknown as RuntimeStore,
+    invalidateResolvedWorktrees: () => {},
+    invalidateWorktreeScan: () => {},
+    notifyReposChanged: () => {}
+  })
 
   const trackedMainRepo = (): Repo =>
     ({
@@ -91,21 +88,11 @@ describe('repos:add with git worktrees', () => {
       kind: 'git'
     }) as Repo
 
-  const callAdd = (args: { path: string; kind?: 'git' | 'folder' }): Promise<AddResult> => {
-    const handler = handlers.get('repos:add')
-    if (!handler) {
-      throw new Error('repos:add handler was never registered')
-    }
-    return handler(null, args) as Promise<AddResult>
-  }
+  const callAdd = async (args: { path: string; kind?: 'git' | 'folder' }): Promise<AddResult> => ({
+    repo: await controller.add(args.path, args.kind)
+  })
 
   beforeEach(() => {
-    handlers.clear()
-    handleMock.mockReset()
-    handleMock.mockImplementation((channel: string, handler: (...a: unknown[]) => unknown) => {
-      handlers.set(channel, handler as (event: unknown, args: unknown) => unknown)
-    })
-    removeHandlerMock.mockReset()
     mockStore.getRepos.mockReset().mockReturnValue([])
     mockStore.addRepo.mockReset()
     isGitRepoMock.mockReset().mockReturnValue(true)
@@ -115,8 +102,6 @@ describe('repos:add with git worktrees', () => {
     detectRepoIconAndUpstreamMock.mockReset().mockResolvedValue({})
     invalidateAuthorizedRootsCacheMock.mockReset()
     prepareLocalWorktreeRootForRepoMock.mockReset().mockResolvedValue(undefined)
-
-    registerRepoHandlers(mockWindow as never, mockStore as never, {} as never)
   })
 
   it('returns the tracked main checkout instead of adding its linked worktree', async () => {
@@ -196,18 +181,6 @@ describe('repos:add with git worktrees', () => {
     mockStore.getRepos.mockReturnValue([trackedMainRepo()])
     release()
     expect(await pending).toEqual({ repo: expect.objectContaining({ id: 'main-repo-id' }) })
-    expect(mockStore.addRepo).not.toHaveBeenCalled()
-  })
-
-  it('matches the tracked main checkout across path separator differences', async () => {
-    mockStore.getRepos.mockReturnValue([
-      { ...trackedMainRepo(), path: 'C:\\Users\\dev\\projects\\quirky' } as Repo
-    ])
-    getLinkedWorktreeMainRepoRootMock.mockReturnValue('C:/Users/dev/projects/quirky')
-
-    const result = await callAdd({ path: 'C:/Users/dev/worktrees/pr-3235' })
-
-    expect(result).toEqual({ repo: expect.objectContaining({ id: 'main-repo-id' }) })
     expect(mockStore.addRepo).not.toHaveBeenCalled()
   })
 

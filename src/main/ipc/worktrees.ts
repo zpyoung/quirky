@@ -3,11 +3,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { QuirkyRuntimeService, RuntimeWorktreeLifecycleEvent } from '../runtime/quirky-runtime'
 import { createSenderScopedRequestCancellations } from './sender-scoped-request-cancellation'
 import { registerWorktreeCreateHandlers } from './worktrees/create/register-worktree-create-handlers'
-import { registerWorktreePrefetchHandler } from './worktrees/create/register-worktree-prefetch-handler'
 import { registerReviewBaseHandlers } from './worktrees/create/register-review-base-handlers'
-import { registerWorktreeHookCheckHandler } from './hooks/register-worktree-hook-check-handler'
-import { registerWorktreeHookFileHandlers } from './hooks/register-worktree-hook-file-handlers'
-import { registerWorktreeHookInspectionHandler } from './hooks/register-worktree-hook-inspection-handler'
 import { registerWorktreeHookRunnerHandler } from './hooks/register-worktree-hook-runner-handler'
 import { registerDetectedWorktreeHandlers } from './worktrees/listing/register-detected-worktree-handlers'
 import { registerHostCatalogHandlers } from './worktrees/listing/register-host-catalog-handlers'
@@ -31,31 +27,22 @@ let disposeSparseCheckoutCacheInvalidation: (() => void) | undefined
 const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:listAll',
   'worktrees:list',
-  'worktrees:listRetiredNames',
   'worktrees:listDetected',
   'worktrees:listKnownForExecutionHost',
   'worktrees:forgetRemovedForExecutionHost',
   'worktrees:cancelListDetected',
   'worktrees:create',
   'worktrees:adoptProvisionedRoot',
-  'worktrees:runApprovedSetup',
-  'worktrees:prefetchCreateBase',
   'worktrees:resolvePrBase',
-  'worktrees:resolveMrBase',
   'worktrees:remove',
   'worktrees:previewNestedRemoval',
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'worktrees:updateMeta',
-  'worktrees:listLineage',
   'worktrees:updateLineage',
   'worktrees:persistSortOrder',
   'worktrees:getBranchRenameFailureOutput',
-  'hooks:check',
-  'hooks:inspectSetupScriptImports',
-  'hooks:createIssueCommandRunner',
-  'hooks:readIssueCommand',
-  'hooks:writeIssueCommand'
+  'hooks:createIssueCommandRunner'
 ] as const
 
 export function registerWorktreeHandlers(
@@ -87,14 +74,10 @@ export function registerWorktreeHandlers(
   registerWorktreeCatalogHandlers(context)
   registerHostCatalogHandlers(context)
   registerDetectedWorktreeHandlers(context)
-  registerWorktreePrefetchHandler(context)
   registerWorktreeCreateHandlers(context)
   registerReviewBaseHandlers(context)
   registerWorktreeRemovalHandlers(context)
   registerWorktreeForgetHandlers(context)
   registerWorktreeMetadataHandlers(context)
-  registerWorktreeHookCheckHandler(context)
   registerWorktreeHookRunnerHandler(context)
-  registerWorktreeHookInspectionHandler(context)
-  registerWorktreeHookFileHandlers(context)
 }

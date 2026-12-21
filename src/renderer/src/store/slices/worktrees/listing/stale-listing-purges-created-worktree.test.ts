@@ -15,19 +15,27 @@ import {
 } from '../../store-test-helpers'
 import { createStoreCascadesMockApi } from '../../store-cascades-test-harness'
 import {
+  readStructuredAgentLaunchRecord,
   resetStructuredAgentLaunchPersistenceForTests,
   writeStructuredAgentLaunchRecord
 } from '@/lib/structured-agent-session-launch-persistence'
-import {
-  hasStructuredAgentSessionLaunchCancellationTombstone,
-  resetStructuredAgentLaunchRegistryForTests
-} from '@/lib/structured-agent-session-launch-registry'
+import { resetStructuredAgentLaunchRegistryForTests } from '@/lib/structured-agent-session-launch-registry'
 
 vi.mock('sonner', () => ({
   toast: { warning: vi.fn(), info: vi.fn(), success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }
 }))
 
-createStoreCascadesMockApi()
+const mockApi = createStoreCascadesMockApi()
+
+/** This machine's host is told to close the chat, so the window keeps no record of the launch. */
+async function expectLaunchCancelledOnHost(): Promise<void> {
+  expect(readStructuredAgentLaunchRecord(SESSION_ID)).toBeUndefined()
+  await vi.waitFor(() =>
+    expect(mockApi.runtime.call).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'session.tabs.close' })
+    )
+  )
+}
 
 const REPO_ID = TEST_REPO.id
 const EXISTING_ID = `${REPO_ID}::/tmp/wt-existing`
@@ -148,11 +156,12 @@ function applyListing(
 // publishing it (see detected-provider-listing.ts). The client keeps no fence of its own.
 describe('an authoritative listing that omits a just-created worktree', () => {
   beforeEach(() => {
+    mockApi.runtime.call.mockClear()
     resetStructuredAgentLaunchPersistenceForTests()
     resetStructuredAgentLaunchRegistryForTests()
   })
 
-  it('cancels its pending structured launch, wipes its tabs and clears the selection (detected already knew it)', () => {
+  it('cancels its pending structured launch, wipes its tabs and clears the selection (detected already knew it)', async () => {
     const store = createTestStore()
     seedCreatedWorkspaceWithPendingLaunch(store, true)
     const existingRow = store.getState().worktreesByRepo[REPO_ID]![0]!
@@ -160,13 +169,13 @@ describe('an authoritative listing that omits a just-created worktree', () => {
     expect(applyListing(store, [existingRow])).toBe('applied')
 
     const state = store.getState()
-    expect(hasStructuredAgentSessionLaunchCancellationTombstone(CREATED_ID, SESSION_ID)).toBe(true)
+    await expectLaunchCancelledOnHost()
     expect(state.activeWorktreeId).toBeNull()
     expect(state.unifiedTabsByWorktree[CREATED_ID]).toBeUndefined()
     expect(state.tabsByWorktree[CREATED_ID]).toBeUndefined()
   })
 
-  it('does the same when only its tabs made it "known" (hydration purge never completed)', () => {
+  it('does the same when only its tabs made it "known" (hydration purge never completed)', async () => {
     const store = createTestStore()
     seedCreatedWorkspaceWithPendingLaunch(store, false)
     expect(store.getState().hasHydratedWorktreePurge).toBe(false)
@@ -175,7 +184,7 @@ describe('an authoritative listing that omits a just-created worktree', () => {
     expect(applyListing(store, [existingRow])).toBe('applied')
 
     const state = store.getState()
-    expect(hasStructuredAgentSessionLaunchCancellationTombstone(CREATED_ID, SESSION_ID)).toBe(true)
+    await expectLaunchCancelledOnHost()
     expect(state.activeWorktreeId).toBeNull()
     expect(state.unifiedTabsByWorktree[CREATED_ID]).toBeUndefined()
   })
@@ -188,7 +197,7 @@ describe('an authoritative listing that omits a just-created worktree', () => {
     expect(applyListing(store, [...rows])).toBe('applied')
 
     const state = store.getState()
-    expect(hasStructuredAgentSessionLaunchCancellationTombstone(CREATED_ID, SESSION_ID)).toBe(false)
+    expect(readStructuredAgentLaunchRecord(SESSION_ID)).toBeDefined()
     expect(state.activeWorktreeId).toBe(CREATED_ID)
     expect(state.unifiedTabsByWorktree[CREATED_ID]).toHaveLength(2)
   })
@@ -206,6 +215,7 @@ describe('a listing versioned before an applied create', () => {
   const after = { epoch: HOST, sequence: 8 }
 
   beforeEach(() => {
+    mockApi.runtime.call.mockClear()
     resetStructuredAgentLaunchPersistenceForTests()
     resetStructuredAgentLaunchRegistryForTests()
   })
@@ -222,7 +232,7 @@ describe('a listing versioned before an applied create', () => {
     ).toEqual(createReply)
   }
 
-  it('is not applied: no purge, no tombstone, rows and selection untouched', () => {
+  it('is not applied: no purge, no cancel, rows and selection untouched', () => {
     const store = createTestStore()
     seedWithAppliedCreate(store)
     const existingRow = store.getState().worktreesByRepo[REPO_ID]![0]!
@@ -230,7 +240,7 @@ describe('a listing versioned before an applied create', () => {
     expect(applyListing(store, [existingRow], before)).toBe('superseded')
 
     const state = store.getState()
-    expect(hasStructuredAgentSessionLaunchCancellationTombstone(CREATED_ID, SESSION_ID)).toBe(false)
+    expect(readStructuredAgentLaunchRecord(SESSION_ID)).toBeDefined()
     expect(state.activeWorktreeId).toBe(CREATED_ID)
     expect(state.unifiedTabsByWorktree[CREATED_ID]).toHaveLength(2)
     expect(state.worktreesByRepo[REPO_ID]!.map((w) => w.id)).toEqual([EXISTING_ID, CREATED_ID])
@@ -275,14 +285,14 @@ describe('a listing versioned before an applied create', () => {
     ).toEqual(restarted)
   })
 
-  it('an unstamped listing from an older host keeps the pre-stamp behavior', () => {
+  it('an unstamped listing from an older host keeps the pre-stamp behavior', async () => {
     const store = createTestStore()
     seedWithAppliedCreate(store)
     const existingRow = store.getState().worktreesByRepo[REPO_ID]![0]!
 
     expect(applyListing(store, [existingRow])).toBe('applied')
 
-    expect(hasStructuredAgentSessionLaunchCancellationTombstone(CREATED_ID, SESSION_ID)).toBe(true)
+    await expectLaunchCancelledOnHost()
     expect(store.getState().activeWorktreeId).toBeNull()
   })
 })

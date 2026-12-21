@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../shared/repo-types'
-import { hydrateRepo } from '../../persistence/tracking-repos/repo-hydration'
+import type { Repo } from '../../shared/repo-types'
+import { hydrateRepo } from '../persistence/tracking-repos/repo-hydration'
 
 const mocks = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, args: unknown) => unknown>(),
   hasHooks: vi.fn(),
   inspectHooks: vi.fn(),
   loadHooks: vi.fn(),
@@ -13,35 +12,26 @@ const mocks = vi.hoisted(() => ({
   localFileRead: vi.fn(),
   localStat: vi.fn()
 }))
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (event: unknown, args: unknown) => unknown) =>
-      mocks.handlers.set(channel, handler)
-  }
-}))
-vi.mock('../../hooks', () => ({
+vi.mock('../hooks', () => ({
   hasHooksFile: mocks.hasHooks,
   loadHooks: mocks.loadHooks,
   getEffectiveHooks: mocks.effectiveHooks,
   hasUnrecognizedQuirkyYamlKeys: () => false,
   parseQuirkyYaml: () => ({ issueCommand: 'shared' })
 }))
-vi.mock('../../workspace-hook-inspection', () => ({
+vi.mock('../workspace-hook-inspection', () => ({
   inspectWorkspaceHooks: mocks.inspectHooks
 }))
-vi.mock('../../issue-command-file', () => ({
+vi.mock('../issue-command-file', () => ({
   readIssueCommand: mocks.localRead,
   readIssueCommandWithTrust: mocks.localRead,
   writeIssueCommand: mocks.localWrite
-}))
-vi.mock('../../project-runtime-git-options', () => ({
-  getLocalProjectWorktreeGitOptions: () => ({})
 }))
 vi.mock('node:fs/promises', () => ({
   readFile: mocks.localFileRead,
   stat: mocks.localStat
 }))
-vi.mock('../../../shared/setup-script-imports', () => ({
+vi.mock('../../shared/setup-script-imports', () => ({
   inspectSetupScriptImportCandidates: async (
     read: (path: string) => Promise<unknown>,
     options?: { fileExists: (path: string) => Promise<boolean> }
@@ -51,20 +41,15 @@ vi.mock('../../../shared/setup-script-imports', () => ({
     return []
   }
 }))
-vi.mock('../../effective-hook-config', () => ({
+vi.mock('../effective-hook-config', () => ({
   getEffectiveSetupRunPolicy: () => 'manual',
   getDefaultTabCommandTrustContent: () => undefined
 }))
-import { RuntimeRepositoryHooksCommands } from '../../runtime/runtime-repository-hooks-commands'
-import { RuntimeRepositoryIssueCommand } from '../../runtime/runtime-repository-issue-command'
-import { getRepoExecutionHostId } from '../../../shared/execution-host'
-import { registerWorktreeHookCheckHandler } from './register-worktree-hook-check-handler'
-import { registerWorktreeHookFileHandlers } from './register-worktree-hook-file-handlers'
-import { registerWorktreeHookInspectionHandler } from './register-worktree-hook-inspection-handler'
+import { RuntimeRepositoryHooksCommands } from './runtime-repository-hooks-commands'
+import { RuntimeRepositoryIssueCommand } from './runtime-repository-issue-command'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.handlers.clear()
   mocks.localRead.mockResolvedValue({ localContent: 'wrong host' })
   mocks.localWrite.mockResolvedValue(undefined)
   mocks.localFileRead.mockResolvedValue('wrong host')
@@ -104,23 +89,6 @@ const owners = [
   target: string | null
 }[]
 
-const channels = [
-  'hooks:check',
-  'hooks:readIssueCommand',
-  'hooks:writeIssueCommand',
-  'hooks:inspectSetupScriptImports'
-] as const
-
-function register(repo: Repo): void {
-  const context = { store: { getRepos: () => [repo], getRepo: () => repo } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These adapters only read the provided store accessors.
-  registerWorktreeHookCheckHandler(context as never)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These adapters only read the provided store accessors.
-  registerWorktreeHookFileHandlers(context as never)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These adapters only read the provided store accessors.
-  registerWorktreeHookInspectionHandler(context as never)
-}
-
 function makeRepo(fields: Pick<Repo, 'connectionId' | 'executionHostId'>): Repo {
   return hydrateRepo(
     {
@@ -133,6 +101,16 @@ function makeRepo(fields: Pick<Repo, 'connectionId' | 'executionHostId'>): Repo 
     },
     new Map()
   )
+}
+
+function commandsFor(repo: Repo) {
+  return {
+    hooks: new RuntimeRepositoryHooksCommands({ resolveRepo: async () => repo }),
+    issue: new RuntimeRepositoryIssueCommand({
+      resolveRepo: async () => repo,
+      getLocalGitArgs: () => []
+    })
+  }
 }
 
 const localCalls = [
@@ -156,34 +134,12 @@ function expectRoute(target: string | null): void {
   }
 }
 
-describe.each(owners)('desktop hooks: $label', ({ fields, target }) => {
-  it.each(channels)('routes %s to the stored owner', async (channel) => {
-    const repo = makeRepo(fields)
-    register(repo)
-    const result = Promise.resolve(
-      mocks.handlers.get(channel)!(null, {
-        repoId: repo.id,
-        hostId: getRepoExecutionHostId(repo),
-        content: 'save'
-      })
-    )
-    await (channel === 'hooks:writeIssueCommand' && target
-      ? expect(result).rejects.toThrow('Remote filesystem unavailable')
-      : result)
-    expectRoute(target)
-  })
-})
-
 describe.each(owners)('runtime hooks: $label', ({ fields, target }) => {
   it.each(['get', 'check', 'inspect', 'read', 'write'] as const)(
     'routes %s to the stored owner',
     async (method) => {
       const repo = makeRepo(fields)
-      const hooks = new RuntimeRepositoryHooksCommands({ resolveRepo: async () => repo })
-      const issue = new RuntimeRepositoryIssueCommand({
-        resolveRepo: async () => repo,
-        getLocalGitArgs: () => []
-      })
+      const { hooks, issue } = commandsFor(repo)
       if (method === 'get') {
         await hooks.getRepoHooks(repo.id)
       } else if (method === 'check') {
@@ -192,6 +148,8 @@ describe.each(owners)('runtime hooks: $label', ({ fields, target }) => {
         await hooks.inspectRepoSetupScriptImports(repo.id)
       } else if (method === 'read') {
         await issue.read(repo.id)
+      } else if (target) {
+        await expect(issue.write(repo.id, 'save')).rejects.toThrow('Remote filesystem unavailable')
       } else {
         await issue.write(repo.id, 'save')
       }
@@ -200,30 +158,14 @@ describe.each(owners)('runtime hooks: $label', ({ fields, target }) => {
   )
 })
 
-it('refuses an unreachable canonical SSH write without touching local files', async () => {
-  const repo = makeRepo({ executionHostId: 'ssh:host-a' })
-  register(repo)
-  await expect(
-    mocks.handlers.get('hooks:writeIssueCommand')!(null, {
-      repoId: repo.id,
-      hostId: 'ssh:host-a',
-      content: 'save'
-    })
-  ).rejects.toThrow('Remote filesystem unavailable')
-  expect(mocks.localWrite).not.toHaveBeenCalled()
-})
-
-it.each(channels)('keeps folder repositories out of %s', async (channel) => {
+it('keeps folder repositories out of every hook operation', async () => {
   const repo = { ...makeRepo({ executionHostId: 'ssh:host-a' }), kind: 'folder' as const }
-  register(repo)
-  await mocks.handlers.get(channel)!(null, {
-    repoId: repo.id,
-    hostId: 'ssh:host-a',
-    content: 'save'
-  })
-  expect(mocks.hasHooks).not.toHaveBeenCalled()
-  expect(mocks.inspectHooks).not.toHaveBeenCalled()
-  expect(mocks.localRead).not.toHaveBeenCalled()
-  expect(mocks.localWrite).not.toHaveBeenCalled()
-  expect(mocks.localFileRead).not.toHaveBeenCalled()
+  const { hooks, issue } = commandsFor(repo)
+  await hooks.checkRepoHooks(repo.id)
+  await hooks.inspectRepoSetupScriptImports(repo.id)
+  await issue.read(repo.id)
+  await issue.write(repo.id, 'save')
+  for (const method of localCalls) {
+    expect(method).not.toHaveBeenCalled()
+  }
 })

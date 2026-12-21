@@ -125,14 +125,6 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle('worktrees:listLineage', async () => {
-    await runtime.hydrateInferredWorktreeLineage()
-    return {
-      lineage: store.getAllWorktreeLineage(),
-      workspaceLineage: store.getAllWorkspaceLineage()
-    }
-  })
-
   ipcMain.handle(
     'worktrees:updateLineage',
     async (_event, args: { worktreeId: string; parentWorktreeId?: string; noParent?: boolean }) => {

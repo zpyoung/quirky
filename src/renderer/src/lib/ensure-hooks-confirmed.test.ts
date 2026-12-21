@@ -12,6 +12,7 @@ import {
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
 } from '@/runtime/runtime-compatibility-test-fixture'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
 
 const hooksCheckMock = vi.fn()
@@ -22,10 +23,10 @@ const runtimeEnvironmentTransportCallMock = vi.fn()
 function installHooksApiMock(): void {
   vi.stubGlobal('window', {
     api: {
-      hooks: {
-        check: hooksCheckMock,
-        readIssueCommand: readIssueCommandMock
-      },
+      runtime: localRuntimeApi({
+        'repo.hooksCheck': hooksCheckMock,
+        'repo.issueCommandRead': readIssueCommandMock
+      }),
       runtimeEnvironments: {
         call: runtimeEnvironmentTransportCallMock
       }
@@ -257,7 +258,7 @@ describe('ensureHooksConfirmed', () => {
     expect(pending).toHaveLength(0)
   })
 
-  it('checks SSH repo hooks through local IPC even when a runtime is focused', async () => {
+  it('checks SSH repo hooks on this machine even when a runtime is focused', async () => {
     const { state, pending } = createTestState({
       settings: { activeRuntimeEnvironmentId: 'env-1' },
       repos: [
@@ -277,7 +278,7 @@ describe('ensureHooksConfirmed', () => {
     const decision = await ensureHooksConfirmed(state, 'repo-1', 'archive')
 
     expect(decision).toBe('run')
-    expect(hooksCheckMock).toHaveBeenCalledWith({ repoId: 'repo-1', hostId: 'ssh:ssh-1' })
+    expect(hooksCheckMock).toHaveBeenCalledWith({ repo: 'repo-1', repoHostId: 'ssh:ssh-1' })
     expect(pending).toHaveLength(0)
   })
 
@@ -299,7 +300,7 @@ describe('ensureHooksConfirmed', () => {
     const decision = await ensureHooksConfirmed(state, 'repo-1', 'archive', 'ssh:ssh-1')
 
     expect(decision).toBe('run')
-    expect(hooksCheckMock).toHaveBeenCalledWith({ repoId: 'repo-1', hostId: 'ssh:ssh-1' })
+    expect(hooksCheckMock).toHaveBeenCalledWith({ repo: 'repo-1', repoHostId: 'ssh:ssh-1' })
     expect(runtimeEnvironmentCallMock).not.toHaveBeenCalled()
   })
 
@@ -675,7 +676,7 @@ describe('ensureHooksConfirmed', () => {
     expect(pending).toHaveLength(1)
   })
 
-  it('fails closed when window.api.hooks.check throws', async () => {
+  it('fails closed when hook inspection throws', async () => {
     const { state, pending } = createTestState()
     hooksCheckMock.mockRejectedValue(new Error('boom'))
 

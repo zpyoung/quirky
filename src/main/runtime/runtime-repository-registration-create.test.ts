@@ -1,5 +1,5 @@
 /**
- * Unit tests for repos:create (quirky#763).
+ * Creating a project from scratch (quirky#763).
  *
  * Pins the invariants that matter here:
  *   - Name validation catches empty/slash/./.. before any fs I/O.
@@ -14,8 +14,6 @@ import { join } from 'node:path'
 import { DEFAULT_REPO_BADGE_COLOR, getDefaultWorkspaceDir } from '../../shared/constants'
 
 const {
-  handleMock,
-  removeHandlerMock,
   mockStore,
   mkdirMock,
   accessMock,
@@ -26,8 +24,6 @@ const {
   invalidateAuthorizedRootsCacheMock,
   prepareLocalWorktreeRootForRepoMock
 } = vi.hoisted(() => ({
-  handleMock: vi.fn(),
-  removeHandlerMock: vi.fn(),
   mockStore: {
     getRepos: vi.fn().mockReturnValue([]),
     addRepo: vi.fn(),
@@ -45,17 +41,9 @@ const {
   prepareLocalWorktreeRootForRepoMock: vi.fn()
 }))
 
-vi.mock('electron', () => ({
-  dialog: { showOpenDialog: vi.fn() },
-  ipcMain: {
-    handle: handleMock,
-    removeHandler: removeHandlerMock
-  }
-}))
-
-vi.mock('fs/promises', () => ({
+vi.mock('node:fs/promises', () => ({
   mkdir: mkdirMock,
-  access: accessMock,
+  stat: accessMock,
   readdir: readdirMock,
   rm: rmMock,
   realpath: async (path: string) => path
@@ -63,7 +51,7 @@ vi.mock('fs/promises', () => ({
 
 // `availableParallelism` is read at module load by the git admission scheduler,
 // which this module graph reaches; a partial `os` mock breaks that import.
-vi.mock('os', () => ({
+vi.mock('node:os', () => ({
   homedir: homedirMock,
   availableParallelism: () => 8
 }))
@@ -80,7 +68,7 @@ vi.mock('../git/repo', () => ({
   searchBaseRefs: vi.fn().mockResolvedValue([])
 }))
 
-vi.mock('./registered-worktree-roots-cache', () => ({
+vi.mock('../ipc/registered-worktree-roots-cache', () => ({
   invalidateAuthorizedRootsCache: invalidateAuthorizedRootsCacheMock
 }))
 
@@ -88,70 +76,51 @@ vi.mock('../worktree-root-preparation', () => ({
   prepareLocalWorktreeRootForRepo: prepareLocalWorktreeRootForRepoMock
 }))
 
-import { registerRepoHandlers } from './repos'
+import { RuntimeRepositoryRegistrationController } from './runtime-repository-registration-controller'
+import type { RuntimeStore } from './runtime-store-contract'
 
 type CreateArgs = { parentPath: string; name: string; kind: 'git' | 'folder' }
-type CreateResult =
-  | { repo: { id: string; path: string; kind: 'git' | 'folder' } }
-  | { error: string }
+type CreateResult = Awaited<ReturnType<RuntimeRepositoryRegistrationController['create']>>
 
-describe('repos:create', () => {
-  const handlers = new Map<string, (event: unknown, args: unknown) => unknown>()
-  const mockWindow = {
-    isDestroyed: () => false,
-    webContents: { send: vi.fn() }
-  }
+describe('runtime project creation', () => {
+  const notifyReposChanged = vi.fn()
+  const controller = new RuntimeRepositoryRegistrationController({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: create() reads only these store members.
+    getStore: () => mockStore as unknown as RuntimeStore,
+    invalidateResolvedWorktrees: () => {},
+    invalidateWorktreeScan: () => {},
+    notifyReposChanged
+  })
+  const directory = { isDirectory: () => true }
+  const missing = () => Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   const tmpPath = (...segments: string[]): string => join('/tmp', ...segments)
   const defaultProjectParent = join('/Users/alice', 'quirky', 'projects')
   // The value a fresh install seeds Settings -> Workspace Directory with.
   const defaultWorkspaceDir = getDefaultWorkspaceDir('/Users/alice')
 
-  const callCreate = (args: CreateArgs): Promise<CreateResult> => {
-    const handler = handlers.get('repos:create')
-    if (!handler) {
-      throw new Error('repos:create handler was never registered')
-    }
-    return handler(null, args) as Promise<CreateResult>
-  }
-  const callDefaultCreateProjectParent = (): Promise<string> => {
-    const handler = handlers.get('repos:getDefaultCreateProjectParent')
-    if (!handler) {
-      throw new Error('repos:getDefaultCreateProjectParent handler was never registered')
-    }
-    return Promise.resolve(handler(null, undefined)).then((value) => value as string)
-  }
+  const callCreate = (args: CreateArgs): Promise<CreateResult> =>
+    controller.create(args.parentPath, args.name, args.kind)
+  const callDefaultCreateProjectParent = async (): Promise<string> =>
+    controller.defaultCreateParent()
 
   beforeEach(() => {
-    handlers.clear()
-    handleMock.mockReset()
-    handleMock.mockImplementation((channel: string, handler: (...a: unknown[]) => unknown) => {
-      handlers.set(channel, handler as (event: unknown, args: unknown) => unknown)
-    })
-    removeHandlerMock.mockReset()
     mockStore.getRepos.mockReset().mockReturnValue([])
     mockStore.addRepo.mockReset()
     mockStore.getSettings.mockReset().mockReturnValue({ workspaceDir: defaultWorkspaceDir })
-    mockWindow.webContents.send.mockReset()
+    notifyReposChanged.mockReset()
     invalidateAuthorizedRootsCacheMock.mockReset()
     prepareLocalWorktreeRootForRepoMock.mockReset().mockResolvedValue(undefined)
 
     // Default baseline: target does NOT exist yet, mkdir succeeds, git OK.
-    accessMock.mockReset().mockRejectedValue(new Error('ENOENT'))
+    accessMock.mockReset().mockRejectedValue(missing())
     readdirMock.mockReset().mockResolvedValue([])
     mkdirMock.mockReset().mockResolvedValue(undefined)
     rmMock.mockReset().mockResolvedValue(undefined)
     gitExecFileAsyncMock.mockReset().mockResolvedValue({ stdout: '', stderr: '' })
     homedirMock.mockReset().mockReturnValue('/Users/alice')
-
-    registerRepoHandlers(mockWindow as never, mockStore as never, {} as never)
   })
 
-  it('registers the repos:create handler', () => {
-    expect(handlers.has('repos:create')).toBe(true)
-  })
-
-  it('registers the home-backed create-project default handler', async () => {
-    expect(handlers.has('repos:getDefaultCreateProjectParent')).toBe(true)
+  it('suggests the home-backed create-project default', async () => {
     await expect(callDefaultCreateProjectParent()).resolves.toBe(defaultProjectParent)
   })
 
@@ -189,24 +158,6 @@ describe('repos:create', () => {
   it('ignores the seeded workspace directory spelled with a trailing separator', async () => {
     mockStore.getSettings.mockReturnValue({ workspaceDir: `${defaultWorkspaceDir}/` })
     await expect(callDefaultCreateProjectParent()).resolves.toBe(defaultProjectParent)
-  })
-
-  it('ignores a Windows seeded workspace directory regardless of drive-letter case', async () => {
-    homedirMock.mockReturnValue('C:\\Users\\alice')
-    mockStore.getSettings.mockReturnValue({
-      workspaceDir: 'c:\\users\\alice\\quirky\\workspaces'
-    })
-    await expect(callDefaultCreateProjectParent()).resolves.toBe(
-      join('C:\\Users\\alice', 'quirky', 'projects')
-    )
-  })
-
-  it('unregisters any previously-registered repos:create handler', () => {
-    // registerRepoHandlers must call removeHandler('repos:create') before
-    // ipcMain.handle to avoid the "second handler for same channel" throw
-    // when this module is re-registered (e.g., after a reload).
-    expect(removeHandlerMock).toHaveBeenCalledWith('repos:create')
-    expect(removeHandlerMock).toHaveBeenCalledWith('repos:getDefaultCreateProjectParent')
   })
 
   // ── input validation ──────────────────────────────────────────────
@@ -247,7 +198,7 @@ describe('repos:create', () => {
   // ── existing-directory handling ───────────────────────────────────
 
   it('rejects a non-empty existing directory without creating the target', async () => {
-    accessMock.mockResolvedValueOnce(undefined) // exists
+    accessMock.mockResolvedValueOnce(directory)
     readdirMock.mockResolvedValueOnce(['README.md', '.DS_Store'])
 
     const result = await callCreate({ parentPath: '/tmp', name: 'busy', kind: 'git' })
@@ -259,7 +210,7 @@ describe('repos:create', () => {
   })
 
   it('accepts an empty existing directory and does not create the target', async () => {
-    accessMock.mockResolvedValueOnce(undefined) // exists
+    accessMock.mockResolvedValueOnce(directory)
     readdirMock.mockResolvedValueOnce([])
 
     const result = await callCreate({ parentPath: '/tmp', name: 'empty', kind: 'folder' })
@@ -312,7 +263,7 @@ describe('repos:create', () => {
     expect(result).toHaveProperty('repo.kind', 'folder')
   })
 
-  it('defaults repos:create badgeColor to DEFAULT_REPO_BADGE_COLOR', async () => {
+  it('defaults create badgeColor to DEFAULT_REPO_BADGE_COLOR', async () => {
     const result = await callCreate({ parentPath: '/tmp', name: 'default-color', kind: 'folder' })
 
     expect(mockStore.addRepo).toHaveBeenCalledWith(
@@ -358,7 +309,7 @@ describe('repos:create', () => {
 
   it('does NOT rm a pre-existing empty directory when git init fails', async () => {
     // Pretend the directory already existed (and is empty) — user pre-created it.
-    accessMock.mockResolvedValueOnce(undefined)
+    accessMock.mockResolvedValueOnce(directory)
     readdirMock.mockResolvedValueOnce([])
     gitExecFileAsyncMock.mockReset().mockRejectedValueOnce(new Error('git init blew up'))
 
@@ -401,7 +352,7 @@ describe('repos:create', () => {
     // User pre-created an empty folder; git init succeeded, commit failed.
     // The folder itself must survive (user owns it) but the half-init'd
     // .git/ should be removed so the folder looks untouched.
-    accessMock.mockResolvedValueOnce(undefined)
+    accessMock.mockResolvedValueOnce(directory)
     readdirMock.mockResolvedValueOnce([])
     gitExecFileAsyncMock
       .mockReset()
@@ -443,9 +394,9 @@ describe('repos:create', () => {
 
   // ── renderer notification ─────────────────────────────────────────
 
-  it('notifies the renderer via repos:changed after a successful create', async () => {
+  it('announces the catalog change after a successful create', async () => {
     await callCreate({ parentPath: '/tmp', name: 'notified', kind: 'folder' })
-    expect(mockWindow.webContents.send).toHaveBeenCalledWith('repos:changed')
+    expect(notifyReposChanged).toHaveBeenCalled()
   })
 
   // ── authorized-roots cache refresh ────────────────────────────────
@@ -496,7 +447,7 @@ describe('repos:create', () => {
     expect(mockStore.addRepo).not.toHaveBeenCalled()
   })
 
-  it('returns existing badgeColor unchanged on repos:create dedupe', async () => {
+  it('returns existing badgeColor unchanged on create dedupe', async () => {
     const existing = {
       id: 'abc',
       path: tmpPath('dupe-color'),

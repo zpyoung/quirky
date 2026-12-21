@@ -8,6 +8,7 @@ import {
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposProjectGroupCreateRaceTests(): void {
   const projectGroup: ProjectGroup = {
@@ -43,7 +44,7 @@ export function registerReposProjectGroupCreateRaceTests(): void {
     })
     const list = vi.fn(async () => [refreshedGroup])
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         projectGroups: { create, list },
         runtimeEnvironments: {
           call: async (request: RuntimeEnvironmentCallRequest) => {
@@ -62,7 +63,7 @@ export function registerReposProjectGroupCreateRaceTests(): void {
             }
           }
         }
-      }
+      })
     })
     const store = createTestStore()
     store.setState({

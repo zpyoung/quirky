@@ -1,4 +1,5 @@
 import type { Repo } from '../../shared/repo-types'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import type { RuntimeRepoSearchRefs } from '../../shared/runtime-types'
 import { isFolderRepo } from '../../shared/repo-kind'
 import {
@@ -10,14 +11,14 @@ import { getBaseRefDefault, getRemoteCount, searchBaseRefDetails } from '../git/
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
 
 type RuntimeRepositoryRefQueryDependencies = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
 }
 
 export class RuntimeRepositoryRefQueries {
   constructor(private readonly deps: RuntimeRepositoryRefQueryDependencies) {}
 
   async search(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     query: string,
     limit: number,
     includeQualifiedRefs = true
@@ -46,7 +47,7 @@ export class RuntimeRepositoryRefQueries {
   }
 
   async getDefault(
-    repoSelector: string
+    repoSelector: RuntimeRepoSelector
   ): Promise<{ defaultBaseRef: string | null; remoteCount: number }> {
     const repo = await this.deps.resolveRepo(repoSelector)
     if (isFolderRepo(repo)) {

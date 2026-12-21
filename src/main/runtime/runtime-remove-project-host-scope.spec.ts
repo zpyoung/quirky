@@ -124,6 +124,14 @@ export function registerRuntimeRemoveProjectHostScopeTests(): void {
       expect(repos.map((repo) => repo.projectGroupId)).toEqual([undefined, undefined])
     })
 
+    it('moves the row on the host the window names', async () => {
+      const { runtime, repos } = createRuntime()
+
+      await runtime.moveProjectToGroup({ selector: 'dup', hostId: 'ssh:ssh-1' }, 'group-1')
+
+      expect(repos.map((repo) => repo.projectGroupId)).toEqual([undefined, 'group-1'])
+    })
+
     it('moves the SSH row a paired client names by its connection', async () => {
       const { runtime, repos } = createRuntime()
 

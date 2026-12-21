@@ -3,7 +3,6 @@ import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../shared/review-head-tracking-
 import { getPullRequestPushTargetMock, gitExecFileAsyncMock } from './worktrees-test-module-mocks'
 import { handlers, harnessRepo, setupWorktreeHandlers, store } from './worktrees-test-harness'
 import { ORIGIN_HEAD_COMPONENT, ORIGIN_REMOTE_URL } from './worktrees-test-fixtures'
-import type { WorktreeRuntimeStub } from './worktrees-test-runtime-stub'
 
 vi.mock('electron', async () =>
   (await import('./worktrees-test-module-mocks')).electronModuleMock()
@@ -86,10 +85,8 @@ vi.mock('./pty/provider/state-cleanup', async () =>
 )
 
 describe('registerWorktreeHandlers', () => {
-  let runtimeStub: WorktreeRuntimeStub
-
   beforeEach(() => {
-    runtimeStub = setupWorktreeHandlers()
+    setupWorktreeHandlers()
   })
 
   it('resolves a fork PR base even when push-target discovery fails', async () => {
@@ -219,31 +216,6 @@ describe('registerWorktreeHandlers', () => {
     expect(result).toMatchObject({
       error:
         'Failed to fetch origin/feat/onboarding-model-choice-782: fatal: unable to access repo: Could not resolve host: github.com'
-    })
-  })
-
-  it('delegates GitLab MR base resolution through the runtime implementation', async () => {
-    runtimeStub.resolveManagedMrBase.mockResolvedValueOnce({
-      baseBranch: 'fork-mr-sha',
-      pushTarget: { remoteName: 'origin', branchName: 'feature/mr' }
-    })
-
-    const result = await handlers['worktrees:resolveMrBase'](null, {
-      repoId: 'repo-1',
-      mrIid: 42,
-      sourceBranch: 'feature/mr',
-      isCrossRepository: true
-    })
-
-    expect(runtimeStub.resolveManagedMrBase).toHaveBeenCalledWith({
-      repoSelector: 'id:repo-1',
-      mrIid: 42,
-      sourceBranch: 'feature/mr',
-      isCrossRepository: true
-    })
-    expect(result).toMatchObject({
-      baseBranch: 'fork-mr-sha',
-      pushTarget: { remoteName: 'origin', branchName: 'feature/mr' }
     })
   })
 })

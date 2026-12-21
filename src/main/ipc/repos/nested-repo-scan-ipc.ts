@@ -2,19 +2,11 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { isAbsolute } from 'node:path'
 import type { z } from 'zod'
 import type { NestedRepoScanResult } from '../../../shared/project-group-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
 import { scanNestedRepos } from '../../project-groups/nested-repo-discovery'
+import { rememberCompletedNestedRepoScan } from '../../project-groups/completed-nested-repo-scans'
 import type { ProjectGroupScanNestedArgs } from './repo-ipc-arg-schemas'
 
 export const activeNestedRepoScans = new Map<string, AbortController>()
-type CompletedNestedRepoScan = {
-  scan: NestedRepoScanResult
-  parentPath: string
-  connectionId: string | null
-}
-const completedNestedRepoScans = new Map<string, CompletedNestedRepoScan>()
-const MAX_COMPLETED_NESTED_SCAN_RESULTS = 50
-
 function validateNestedRepoScanRoot(path: string, connectionId?: string): void {
   if (connectionId) {
     return
@@ -24,51 +16,7 @@ function validateNestedRepoScanRoot(path: string, connectionId?: string): void {
   }
 }
 
-function rememberCompletedNestedRepoScan(
-  scanId: string | undefined,
-  context: { parentPath: string; connectionId?: string },
-  scan: NestedRepoScanResult
-): void {
-  if (!scanId) {
-    return
-  }
-  completedNestedRepoScans.set(scanId, {
-    scan,
-    parentPath: scan.selectedPath,
-    connectionId: context.connectionId ?? null
-  })
-  while (completedNestedRepoScans.size > MAX_COMPLETED_NESTED_SCAN_RESULTS) {
-    const oldestScanId = completedNestedRepoScans.keys().next().value
-    if (!oldestScanId) {
-      break
-    }
-    completedNestedRepoScans.delete(oldestScanId)
-  }
-}
-
-export function getCompletedNestedRepoScan(args: {
-  scanId?: string
-  parentPath: string
-  connectionId?: string
-}): NestedRepoScanResult | undefined {
-  if (!args.scanId) {
-    return undefined
-  }
-  const completed = completedNestedRepoScans.get(args.scanId)
-  if (!completed) {
-    return undefined
-  }
-  if (
-    completed.connectionId !== (args.connectionId ?? null) ||
-    normalizeRuntimePathForComparison(completed.parentPath) !==
-      normalizeRuntimePathForComparison(args.parentPath)
-  ) {
-    return undefined
-  }
-  return completed.scan
-}
-
-export async function scanNestedReposForIpc(args: {
+async function scanNestedReposForIpc(args: {
   path: string
   connectionId?: string
   options?: unknown
@@ -111,11 +59,9 @@ export async function runNestedRepoScanForIpc(
           }
         : undefined
     })
-    rememberCompletedNestedRepoScan(
-      args.scanId,
-      { parentPath: args.path, connectionId: args.connectionId },
-      scan
-    )
+    if (args.scanId) {
+      rememberCompletedNestedRepoScan(args.scanId, scan)
+    }
     return scan
   } finally {
     if (args.scanId && activeNestedRepoScans.get(args.scanId) === controller) {

@@ -1,8 +1,3 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import * as issueCommandFile from '../issue-command-file'
-import * as projectGitOptions from '../project-runtime-git-options'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createIssueCommandRunnerScriptMock,
@@ -117,65 +112,6 @@ describe('registerWorktreeHandlers', () => {
     setupWorktreeHandlers()
   })
 
-  it.each(['command', ' '])(
-    'preserves local file writes with an unavailable runtime: %j',
-    async (content) => {
-      const root = mkdtempSync(join(tmpdir(), 'quirky-runtime-ignore-'))
-      const repo = {
-        id: 'repo-1',
-        path: root,
-        displayName: 'local',
-        badgeColor: '#000',
-        addedAt: 0
-      }
-      mkdirSync(join(root, '.quirky'))
-      writeFileSync(join(root, '.quirky', 'issue-command'), 'old command\n')
-      store.getRepo.mockReturnValue(repo)
-      store.getRepos.mockReturnValue([repo])
-      const resolver = vi
-        .spyOn(projectGitOptions, 'getLocalProjectWorktreeGitOptions')
-        .mockImplementation(() => {
-          throw new Error('Project runtime requires repair')
-        })
-      try {
-        await handlers['hooks:writeIssueCommand'](null, { repoId: repo.id, content })
-        if (content.trim()) {
-          expect(readFileSync(join(root, '.quirky', 'issue-command'), 'utf8')).toBe('command\n')
-          expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe('.quirky\n')
-        } else {
-          expect(existsSync(join(root, '.quirky', 'issue-command'))).toBe(false)
-          expect(existsSync(join(root, '.gitignore'))).toBe(false)
-          expect(resolver).not.toHaveBeenCalled()
-        }
-      } finally {
-        resolver.mockRestore()
-        rmSync(root, { recursive: true, force: true })
-      }
-    }
-  )
-
-  it('forwards the resolved WSL options when writing a local override', async () => {
-    const resolveOptions = vi
-      .spyOn(projectGitOptions, 'getLocalProjectWorktreeGitOptions')
-      .mockReturnValue({ wslDistro: 'Ubuntu' })
-    const write = vi.spyOn(issueCommandFile, 'writeIssueCommand').mockResolvedValue(undefined)
-    try {
-      await handlers['hooks:writeIssueCommand'](null, { repoId: 'repo-1', content: 'command' })
-      const options = write.mock.calls[0]?.[2]
-      expect(typeof options).toBe('function')
-      expect(typeof options === 'function' ? options() : options).toEqual({ wslDistro: 'Ubuntu' })
-      expect(resolveOptions).toHaveBeenCalledWith(store, expect.objectContaining({ id: 'repo-1' }))
-      expect(write).toHaveBeenCalledExactlyOnceWith(
-        '/workspace/repo',
-        'command',
-        expect.any(Function)
-      )
-    } finally {
-      resolveOptions.mockRestore()
-      write.mockRestore()
-    }
-  })
-
   it('creates an issue-command runner for an existing repo/worktree pair', async () => {
     const result = await handlers['hooks:createIssueCommandRunner'](null, {
       repoId: 'repo-1',
@@ -198,26 +134,6 @@ describe('registerWorktreeHandlers', () => {
         QUIRKY_WORKTREE_PATH: '/workspace/improve-dashboard'
       }
     })
-  })
-
-  it('rejects SSH issue-command writes, which this process does not serve', async () => {
-    const repo = {
-      id: 'repo-ssh',
-      path: '/remote/repo',
-      displayName: 'ssh',
-      badgeColor: '#000',
-      addedAt: 0,
-      connectionId: 'conn-1',
-      worktreeBaseRef: null
-    }
-    store.getRepo.mockReturnValue(repo)
-
-    await expect(
-      handlers['hooks:writeIssueCommand'](null, {
-        repoId: 'repo-ssh',
-        content: 'quirky issue command'
-      })
-    ).rejects.toThrow('Remote filesystem unavailable')
   })
 })
 

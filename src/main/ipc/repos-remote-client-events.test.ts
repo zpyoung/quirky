@@ -16,7 +16,7 @@ const { handleMock, mockStore } = vi.hoisted(() => ({
     addRepo: vi.fn(),
     updateRepo: vi.fn(),
     removeProjectForHost: vi.fn(),
-    reorderRepos: vi.fn().mockReturnValue(true)
+    reorderReposForHost: vi.fn().mockReturnValue(true)
   }
 }))
 
@@ -67,7 +67,7 @@ beforeEach(() => {
   })
   mainWindow.webContents.send.mockReset()
   mockStore.removeProjectForHost.mockReset()
-  mockStore.reorderRepos.mockReset().mockReturnValue(true)
+  mockStore.reorderReposForHost.mockReset().mockReturnValue(true)
 })
 
 describe('repo IPC mutations notify paired clients', () => {
@@ -89,7 +89,10 @@ describe('repo IPC mutations notify paired clients', () => {
     const notify = vi.fn()
     await registerHandlersWithNotifier(notify)
 
-    handlers.get('repos:reorder')!(null, { orderedIds: ['repo-1', 'repo-2'] })
+    handlers.get('repos:reorderForHost')!(null, {
+      orderedIds: ['repo-1', 'repo-2'],
+      hostId: 'local'
+    })
 
     expect(notify).toHaveBeenCalledTimes(1)
   })

@@ -261,14 +261,14 @@ export function useCreateProjectDefaults({
     const runtimeEnvironmentId = activeRuntimeEnvironmentId?.trim()
     const gen = ++createGitProbeGenRef.current
     setCreateGitAvailability('checking')
-    const probe = runtimeEnvironmentId
-      ? callRuntimeRpc<{ available: boolean }>(
-          { kind: 'environment', environmentId: runtimeEnvironmentId },
-          'repo.gitAvailable',
-          undefined,
-          { timeoutMs: RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS }
-        ).then((result) => result.available)
-      : window.api.repos.isGitAvailable()
+    const probe = callRuntimeRpc<{ available: boolean }>(
+      runtimeEnvironmentId
+        ? { kind: 'environment', environmentId: runtimeEnvironmentId }
+        : { kind: 'local' },
+      'repo.gitAvailable',
+      undefined,
+      runtimeEnvironmentId ? { timeoutMs: RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS } : {}
+    ).then((result) => result.available)
     const timeoutMs = runtimeEnvironmentId
       ? RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS
       : LOCAL_GIT_AVAILABILITY_TIMEOUT_MS

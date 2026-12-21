@@ -6,7 +6,7 @@ import type * as GitRunner from '../git/runner'
 import type * as RepoModule from '../git/repo'
 
 const { reposMocks, moduleMocks } = await vi.hoisted(async () => {
-  const moduleMocks = await import('./repos-remote-test-harness')
+  const moduleMocks = await import('../ipc/repos-remote-test-harness')
   return { reposMocks: moduleMocks.createReposIpcMocks(), moduleMocks }
 })
 
@@ -18,35 +18,48 @@ vi.mock('../git/runner', async (importOriginal) =>
   moduleMocks.gitRunnerModuleMock(reposMocks, await importOriginal<typeof GitRunner>())
 )
 vi.mock('../git/worktree', () => moduleMocks.gitWorktreeModuleMock(reposMocks))
-vi.mock('./registered-worktree-roots-cache', () =>
+vi.mock('../ipc/registered-worktree-roots-cache', () =>
   moduleMocks.registeredWorktreeRootsCacheModuleMock(reposMocks)
 )
 vi.mock('../worktree-root-preparation', () =>
   moduleMocks.worktreeRootPreparationModuleMock(reposMocks)
 )
 
-import { registerRepoHandlers } from './repos'
+import { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
+import type { RuntimeStore } from './runtime-store-contract'
+import { scanNestedRepos } from '../project-groups/nested-repo-discovery'
+import { rememberCompletedNestedRepoScan } from '../project-groups/completed-nested-repo-scans'
 import { clearGitCapabilityStateForTests } from '../git/git-capability-state'
 import { resetSshProviderAuthorities } from '../ssh/ssh-provider-authority'
 import { getGitRepoRoot, isGitRepo } from '../git/repo'
-import { createRepoHandlerHarness, resetProjectGroupMocks } from './repos-remote-test-harness'
+import { resetProjectGroupMocks } from '../ipc/repos-remote-test-harness'
 
-const { handleMock, mockStore, listWorktreeGraphMock } = reposMocks
+const { mockStore, listWorktreeGraphMock } = reposMocks
 
 beforeEach(() => {
   clearGitCapabilityStateForTests()
   resetSshProviderAuthorities()
 })
 
-describe('projectGroups IPC validation', () => {
-  const { handlers, mockWindow, captureHandlers } = createRepoHandlerHarness()
+type ImportArgs = Parameters<RuntimeNestedRepoImport['import']>[0]
 
+function importNested(args: ImportArgs) {
+  return new RuntimeNestedRepoImport({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the harness store covers every call the import makes.
+    getStore: () => mockStore as unknown as RuntimeStore,
+    invalidateResolvedWorktrees: vi.fn(),
+    invalidateWorktreeScan: vi.fn(),
+    notifyReposChanged: vi.fn()
+  }).import(args)
+}
+
+async function scanAsShown(path: string, scanId: string): Promise<void> {
+  rememberCompletedNestedRepoScan(scanId, await scanNestedRepos({ path }))
+}
+
+describe('runtime nested repo import', () => {
   beforeEach(() => {
-    captureHandlers(handleMock)
-    mockWindow.webContents.send.mockReset()
     resetProjectGroupMocks(reposMocks, { isGitRepo, getGitRepoRoot })
-
-    registerRepoHandlers(mockWindow as never, mockStore as never, {} as never)
   })
 
   const group = {
@@ -82,12 +95,9 @@ describe('projectGroups IPC validation', () => {
   it('uses completed scan ids as an allowlist for nested imports', async () => {
     mockStore.createProjectGroup.mockReturnValue(group)
     await withNestedTree(['api', join('node_modules', 'hidden')], async (root) => {
-      await handlers.get('projectGroups:scanNested')!(
-        { sender: { send: vi.fn() } },
-        { path: root, scanId: 'scan-import-allowlist' }
-      )
+      await scanAsShown(root, 'scan-import-allowlist')
 
-      const result = await handlers.get('projectGroups:importNested')!(null, {
+      const result = await importNested({
         parentPath: root,
         groupName: 'Platform',
         projectPaths: [join(root, 'api'), join(root, 'node_modules', 'hidden')],
@@ -106,13 +116,10 @@ describe('projectGroups IPC validation', () => {
   it('does not reuse a completed nested scan id for a different parent path', async () => {
     mockStore.createProjectGroup.mockReturnValue(group)
     await withNestedTree([join('platform', 'api'), join('other', 'api')], async (root) => {
-      await handlers.get('projectGroups:scanNested')!(
-        { sender: { send: vi.fn() } },
-        { path: join(root, 'platform'), scanId: 'scan-parent-context' }
-      )
+      await scanAsShown(join(root, 'platform'), 'scan-parent-context')
       mockStore.addRepo.mockClear()
 
-      const result = await handlers.get('projectGroups:importNested')!(null, {
+      const result = await importNested({
         parentPath: join(root, 'other'),
         groupName: 'Other',
         projectPaths: [join(root, 'platform', 'api')],
@@ -127,7 +134,7 @@ describe('projectGroups IPC validation', () => {
 
   it('refuses nested imports on an SSH target and never inspects the path locally', async () => {
     await expect(
-      handlers.get('projectGroups:importNested')!(null, {
+      importNested({
         parentPath: '/srv/platform',
         groupName: 'Platform',
         projectPaths: ['/srv/platform/api'],
@@ -149,7 +156,7 @@ describe('projectGroups IPC validation', () => {
     await withNestedTree(names, async (root) => {
       const selectedPaths = [names[2], names[41], names[86]].map((name) => join(root, name))
 
-      const result = await handlers.get('projectGroups:importNested')!(null, {
+      const result = await importNested({
         parentPath: root,
         groupName: 'Platform',
         projectPaths: selectedPaths,
@@ -204,7 +211,7 @@ describe('projectGroups IPC validation', () => {
         }
       ])
 
-      const result = await handlers.get('projectGroups:importNested')!(null, {
+      const result = await importNested({
         parentPath,
         groupName: '',
         projectPaths: [firstWorktreePath, secondWorktreePath],
@@ -234,7 +241,7 @@ describe('projectGroups IPC validation', () => {
         throw new Error(`secret backend path ${join(root, 'api')}`)
       })
 
-      const result = await handlers.get('projectGroups:importNested')!(null, {
+      const result = await importNested({
         parentPath: root,
         groupName: 'Platform',
         projectPaths: [join(root, 'api')],

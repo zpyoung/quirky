@@ -26,6 +26,7 @@ import type { StructuredAgentId } from '../../../shared/agent-session-provider-h
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { structuredAgentProxyOverlay } from '../structured-agent-shell-environment'
 import { enrichMissingRepoGitRemoteIdentities } from '../../repo-git-remote-identity-enrichment'
+import { enrichRepoGitUsernames } from '../../repo-git-username-enrichment'
 import {
   ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
   onNativeChatUnsharedSkillPathsChange
@@ -320,6 +321,20 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
         this.notifyReposChanged()
       }
     })
+  }
+
+  enrichRepoGitUsernames(): void {
+    const store = this.store
+    if (!store?.setResolvedRepoGitUsername) {
+      return
+    }
+    enrichRepoGitUsernames(
+      {
+        getRepos: () => store.getRepos(),
+        setResolvedRepoGitUsername: store.setResolvedRepoGitUsername.bind(store)
+      },
+      { onChanged: () => this.notifyReposChanged() }
+    )
   }
 
   /** The host pushes no phone notification for this workspace; see the module. */

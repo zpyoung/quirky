@@ -25,31 +25,22 @@ import {
 const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:listAll',
   'worktrees:list',
-  'worktrees:listRetiredNames',
   'worktrees:listDetected',
   'worktrees:listKnownForExecutionHost',
   'worktrees:forgetRemovedForExecutionHost',
   'worktrees:cancelListDetected',
   'worktrees:create',
   'worktrees:adoptProvisionedRoot',
-  'worktrees:prefetchCreateBase',
   'worktrees:resolvePrBase',
-  'worktrees:resolveMrBase',
   'worktrees:remove',
   'worktrees:previewNestedRemoval',
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'worktrees:updateMeta',
-  'worktrees:listLineage',
   'worktrees:updateLineage',
-  'worktrees:runApprovedSetup',
   'worktrees:persistSortOrder',
   'worktrees:getBranchRenameFailureOutput',
-  'hooks:check',
-  'hooks:inspectSetupScriptImports',
-  'hooks:createIssueCommandRunner',
-  'hooks:readIssueCommand',
-  'hooks:writeIssueCommand'
+  'hooks:createIssueCommandRunner'
 ] as const
 
 vi.mock('electron', async () =>
@@ -139,9 +130,9 @@ describe('registerWorktreeHandlers', () => {
     runtimeStub = setupWorktreeHandlers()
   })
 
-  it('clears the GitLab MR base handler before re-registering IPC handlers', () => {
-    expect(removeHandlerMock).toHaveBeenCalledWith('worktrees:resolveMrBase')
-    expect(handlers['worktrees:resolveMrBase']).toBeDefined()
+  it('clears the GitHub PR base handler before re-registering IPC handlers', () => {
+    expect(removeHandlerMock).toHaveBeenCalledWith('worktrees:resolvePrBase')
+    expect(handlers['worktrees:resolvePrBase']).toBeDefined()
   })
 
   it('clears the branch rename failure-output handler before re-registering IPC handlers', () => {

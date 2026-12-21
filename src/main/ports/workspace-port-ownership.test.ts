@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { killWorkspacePort } from './workspace-port-ownership'
+import { killWorkspacePort, scanWorkspacePortProbes } from './workspace-port-ownership'
 
 const scanWorkspacePortsMock = vi.hoisted(() => vi.fn())
 
@@ -27,6 +27,23 @@ function workspacePortScan(pid: number, port: number) {
 }
 
 const worktrees = [{ id: 'repo::/repo', repoId: 'repo', displayName: 'main', path: '/repo' }]
+
+describe('scanWorkspacePortProbes', () => {
+  it('shares one scan between concurrent callers asking about the same workspaces', async () => {
+    const gate = Promise.withResolvers<ReturnType<typeof workspacePortScan>>()
+    scanWorkspacePortsMock.mockReturnValue(gate.promise)
+
+    const scans = [scanWorkspacePortProbes(worktrees), scanWorkspacePortProbes(worktrees)]
+    gate.resolve(workspacePortScan(123, 5173))
+
+    await expect(Promise.all(scans)).resolves.toEqual([
+      workspacePortScan(123, 5173),
+      workspacePortScan(123, 5173)
+    ])
+    expect(scanWorkspacePortsMock).toHaveBeenCalledTimes(1)
+    scanWorkspacePortsMock.mockReset()
+  })
+})
 
 describe('killWorkspacePort', () => {
   afterEach(() => {

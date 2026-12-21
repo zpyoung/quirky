@@ -5,6 +5,7 @@ import { expect, test } from './helpers/quirky-app'
 import { makeResourceManagerFixtureVisible } from './helpers/resource-manager-visible-fixture'
 import { waitForSessionReady } from './helpers/store'
 import { createRestartSession } from './helpers/quirky-restart'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
@@ -28,11 +29,16 @@ for (const theme of ['dark', 'light'] as const) {
         const state = window.__store!.getState()
         await state.updateSettingsOrThrow({ theme })
         for (const [index, folder] of folders.entries()) {
-          const group = await window.api.projectGroups.create({
-            name: index === 0 ? 'Documentation' : 'Product',
-            parentPath: folder.folderPath,
-            createdFrom: 'folder-scan'
-          })
+          const group = await window.api.runtime
+            .call({
+              method: 'projectGroup.create',
+              params: {
+                name: index === 0 ? 'Documentation' : 'Product',
+                parentPath: folder.folderPath,
+                createdFrom: 'folder-scan'
+              }
+            })
+            .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
           await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
           if (!group) {
             throw new Error('Could not create project group')
@@ -93,11 +99,16 @@ test('names a folder terminal recovered from the daemon after restart without an
     await launched.page.evaluate(async (folderPath) => {
       const state = window.__store!.getState()
       await state.updateSettingsOrThrow({ theme: 'dark' })
-      const group = await window.api.projectGroups.create({
-        name: 'Documentation',
-        parentPath: folderPath,
-        createdFrom: 'folder-scan'
-      })
+      const group = await window.api.runtime
+        .call({
+          method: 'projectGroup.create',
+          params: {
+            name: 'Documentation',
+            parentPath: folderPath,
+            createdFrom: 'folder-scan'
+          }
+        })
+        .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
       await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
       if (!group) {
         throw new Error('Could not create project group')

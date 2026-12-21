@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { Repo } from '../../shared/repo-types'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import { normalizeSparseDirectories } from '../ipc/sparse-checkout-directories'
 import type { RuntimeStore } from './runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 type RuntimeRepositorySparsePresetDependencies = {
   getStore: () => RuntimeStore | null
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
 }
 
 function normalizeName(name: string): string {
@@ -42,7 +43,7 @@ function normalizeDirectories(directories: string[]): string[] {
 export class RuntimeRepositorySparsePresets {
   constructor(private readonly deps: RuntimeRepositorySparsePresetDependencies) {}
 
-  async list(repoSelector: string) {
+  async list(repoSelector: RuntimeRepoSelector) {
     const store = this.deps.getStore()
     if (!store?.getSparsePresets) {
       throw new Error('runtime_unavailable')
@@ -51,7 +52,10 @@ export class RuntimeRepositorySparsePresets {
     return store.getSparsePresets(repo.id)
   }
 
-  async save(repoSelector: string, args: { id?: string; name: string; directories: string[] }) {
+  async save(
+    repoSelector: RuntimeRepoSelector,
+    args: { id?: string; name: string; directories: string[] }
+  ) {
     const store = this.deps.getStore()
     if (!store?.getSparsePresets || !store.saveSparsePreset) {
       throw new Error('runtime_unavailable')
@@ -74,7 +78,7 @@ export class RuntimeRepositorySparsePresets {
     })
   }
 
-  async remove(repoSelector: string, presetId: string): Promise<void> {
+  async remove(repoSelector: RuntimeRepoSelector, presetId: string): Promise<void> {
     const store = this.deps.getStore()
     if (!store?.removeSparsePreset) {
       throw new Error('runtime_unavailable')

@@ -37,9 +37,6 @@ const mockApi = {
     remove: vi.fn(),
     forgetLocal: vi.fn().mockResolvedValue({ ok: false, error: 'unused in this scenario' })
   },
-  hooks: {
-    check: vi.fn().mockResolvedValue({ hasHooks: false, hooks: null, mayNeedUpdate: false })
-  },
   workspaceCleanup: {
     scan: vi.fn(),
     dismiss: vi.fn().mockResolvedValue(undefined),

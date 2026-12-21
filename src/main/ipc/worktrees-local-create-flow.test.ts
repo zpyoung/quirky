@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Repo } from '../../shared/repo-types'
+import { prefetchWorktreeCreateBase } from '../worktree-create-base-prefetch'
+import { getWorktreeCreatePrefetchGitOptions } from '../project-runtime-git-options'
 import { resolve } from 'node:path'
 import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../shared/setup-agent-sequencing'
 import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
@@ -117,6 +120,19 @@ describe('registerWorktreeHandlers', () => {
     runtimeStub = setupWorktreeHandlers()
   })
 
+  async function prefetchBase({ repoId, baseBranch }: { repoId: string; baseBranch?: string }) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case seeds the row getRepo answers with.
+    const repo = store.getRepo(repoId) as Repo
+    await prefetchWorktreeCreateBase({
+      repo,
+      baseBranch,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub covers every runtime call the warm-up makes.
+      runtime: runtimeStub as never,
+      gitOptions: getWorktreeCreatePrefetchGitOptions(store as never, repo),
+      prepareCheckout: async () => {}
+    })
+  }
+
   it('starts username and base-ref probes concurrently', async () => {
     const events: string[] = []
     let resolveUsername!: (value: string) => void
@@ -186,7 +202,7 @@ describe('registerWorktreeHandlers', () => {
     )
     runtimeStub.hasRemoteTrackingRef.mockResolvedValue(true)
 
-    await handlers['worktrees:prefetchCreateBase'](null, { repoId: 'repo-1' })
+    await prefetchBase({ repoId: 'repo-1' })
 
     expect(getBaseRefDefaultMock).toHaveBeenCalledWith('/workspace/repo')
     expect(runtimeStub.resolveRemoteTrackingBase).toHaveBeenCalledWith(
@@ -207,7 +223,7 @@ describe('registerWorktreeHandlers', () => {
   it('uses the runtime remote fetch cache when prefetching a local branch base', async () => {
     runtimeStub.resolveRemoteTrackingBase.mockResolvedValue(null)
 
-    await handlers['worktrees:prefetchCreateBase'](null, {
+    await prefetchBase({
       repoId: 'repo-1',
       baseBranch: 'main'
     })
@@ -219,7 +235,7 @@ describe('registerWorktreeHandlers', () => {
   it('prefetches origin for local branch bases containing slashes', async () => {
     runtimeStub.resolveRemoteTrackingBase.mockResolvedValue(null)
 
-    await handlers['worktrees:prefetchCreateBase'](null, {
+    await prefetchBase({
       repoId: 'repo-1',
       baseBranch: 'Jinwoo-H/vm-improve-2'
     })
@@ -232,7 +248,7 @@ describe('registerWorktreeHandlers', () => {
   it('does not prefetch the whole remote for an existing commit SHA base', async () => {
     const sha = 'a'.repeat(40)
 
-    await handlers['worktrees:prefetchCreateBase'](null, {
+    await prefetchBase({
       repoId: 'repo-1',
       baseBranch: sha
     })

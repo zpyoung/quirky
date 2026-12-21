@@ -77,7 +77,7 @@ import { getManagedServerActions } from './managed-server-actions-registry'
 import type { WorktreeSortOrderUpdate } from '../../shared/worktree/sort-order-update'
 import { isDesktopBrowserBridgeHostEnabled } from './desktop-browser-bridge/desktop-browser-bridge-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../shared/desktop-browser-bridge-protocol'
-import { darkSwitchRuntimeCapabilities } from './dark-switch-runtime-capabilities'
+import { mainOwnedStateRuntimeCapabilities } from './main-owned-state-runtime-capabilities'
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
 import { mercuryProfilesCapabilities } from '../mercury/mercury-profiles-host'
@@ -199,7 +199,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (isDesktopBrowserBridgeHostEnabled()) {
       capabilities.push(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
     }
-    capabilities.push(...darkSwitchRuntimeCapabilities())
+    capabilities.push(...mainOwnedStateRuntimeCapabilities())
     capabilities.push(...mercuryToolsCapabilities())
     // Why not static: only a desktop host runs the avatar; `quirky serve` and paired hosts never do.
     capabilities.push(...avatarRuntimeCapabilities())

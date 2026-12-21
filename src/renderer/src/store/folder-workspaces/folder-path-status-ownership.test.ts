@@ -4,6 +4,7 @@ import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type * as RuntimeRpcClient from '@/runtime/runtime-rpc-client'
 import { makeFolderWorkspace } from '@/components/worktree-jump-palette-test-fixtures'
 import { createTestStore } from '../slices/store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const mocks = vi.hoisted(() => ({ getPathStatus: vi.fn(), callRuntimeRpc: vi.fn() }))
 
@@ -25,7 +26,7 @@ const request = { scope: 'folder-workspace', folderWorkspaceId: folders[0].id } 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('window', {
-    api: { folderWorkspaces: { getPathStatus: mocks.getPathStatus } }
+    api: answerLocalCatalogCalls({ folderWorkspaces: { getPathStatus: mocks.getPathStatus } })
   })
 })
 

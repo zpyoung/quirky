@@ -22,6 +22,7 @@
  * to go, so neither a rig that deletes nothing nor one that deletes everything
  * can pass.
  */
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -40,9 +41,9 @@ const mockApi = {
     remove: vi.fn(),
     forgetLocal: vi.fn().mockResolvedValue({ ok: false, error: 'unused in this scenario' })
   },
-  hooks: {
-    check: vi.fn().mockResolvedValue({ hasHooks: false, hooks: null, mayNeedUpdate: false })
-  },
+  runtime: localRuntimeApi({
+    'repo.hooksCheck': () => ({ hasHooks: false, hooks: null, mayNeedUpdate: false })
+  }),
   workspaceCleanup: {
     scan: vi.fn(),
     dismiss: vi.fn().mockResolvedValue(undefined),

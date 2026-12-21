@@ -73,6 +73,7 @@ export function createMobileRpcSurfaceRuntime() {
   const updateGitHubIssueBySlug: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
   const updateGitHubIssueTypeBySlug: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
   const updateGitHubPullRequestBySlug: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
+  const announceGitHubWorkItemMutation: MobileRpcMock = vi.fn()
   const updateRepoIssue: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
   const listRepoLabels: MobileRpcMock = vi.fn().mockResolvedValue(['bug'])
   const listRepoAssignableUsers: MobileRpcMock = vi.fn().mockResolvedValue([{ login: 'alex' }])
@@ -157,6 +158,7 @@ export function createMobileRpcSurfaceRuntime() {
     updateGitHubIssueBySlug,
     updateGitHubIssueTypeBySlug,
     updateGitHubPullRequestBySlug,
+    announceGitHubWorkItemMutation,
     updateRepoIssue,
     listRepoLabels,
     listRepoAssignableUsers,

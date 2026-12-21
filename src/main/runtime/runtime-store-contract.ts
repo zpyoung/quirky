@@ -8,6 +8,7 @@ export type RuntimeStore = {
   getSshTargets?: Store['getSshTargets']
   getRepo: Store['getRepo']
   addRepo: Store['addRepo']
+  setResolvedRepoGitUsername?: Store['setResolvedRepoGitUsername']
   updateRepo: Store['updateRepo']
   addRetiredWorktreeName?: Store['addRetiredWorktreeName']
   mergeRetiredWorktreeNames?: Store['mergeRetiredWorktreeNames']

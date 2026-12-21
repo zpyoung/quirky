@@ -70,7 +70,7 @@ function fixture(fields: Pick<Repo, 'connectionId' | 'executionHostId'>) {
     getAllWorkspaceLineage: () => ({}),
     removeWorktreeLineage: vi.fn(),
     captureNativeLocalWorktreeMetadataScanExpectation: () => undefined,
-    // Read by main's switch-on layout purge after a listing.
+    // Read by main's layout purge after a listing.
     getWorkspaceSessionHostIds: () => ['local'],
     getWorkspaceSession: () => getDefaultWorkspaceSession(),
     removeWorkspaceSessionStateForWorktree: vi.fn()

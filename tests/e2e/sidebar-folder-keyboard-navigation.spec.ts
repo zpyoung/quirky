@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test('cycles visible folder workspaces with shortcuts and focused list arrows', async ({
   quirkyPage,
@@ -18,11 +19,16 @@ test('cycles visible folder workspaces with shortcuts and focused list arrows', 
 
   const ids = await quirkyPage.evaluate(async (parentPath) => {
     const store = window.__store!
-    const group = await window.api.projectGroups.create({
-      name: 'Folder project',
-      parentPath,
-      createdFrom: 'folder-scan'
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: 'Folder project',
+          parentPath,
+          createdFrom: 'folder-scan'
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
     const folder = await store.getState().createFolderWorkspace(
       {

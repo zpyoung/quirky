@@ -1,3 +1,4 @@
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 /**
  * A workspace's unsent chat drafts die only with a user's delete, by keys read before the host
  * round trip. The host announces a removal before it replies, and a listing purge that lands first
@@ -22,13 +23,13 @@ vi.mock('@/lib/agent-status', async (importOriginal) => {
   return { ...actual, detectAgentStatusFromTitle: vi.fn().mockReturnValue(null) }
 })
 
-const mockApi = {
+const mockApi = answerLocalCatalogCalls({
   worktrees: { list: vi.fn(), remove: vi.fn(), updateMeta: vi.fn().mockResolvedValue({}) },
   repos: { removeForHost: vi.fn() },
   folderWorkspaces: { delete: vi.fn() },
   pty: { kill: vi.fn() },
   runtimeEnvironments: { call: vi.fn().mockResolvedValue({ ok: true, result: {} }) }
-}
+})
 // @ts-expect-error -- minimal window.api stub for the store under test
 globalThis.window = { api: mockApi }
 

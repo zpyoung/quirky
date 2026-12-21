@@ -10,6 +10,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { getSetupScriptPromptDismissalKey } from '../../lib/setup-script-prompt'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const localRepo: Repo = {
   id: 'local-repo',
@@ -172,7 +173,7 @@ beforeEach(() => {
   })
 
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       repos: { list: reposList },
       projects: { list: projectsList, listHostSetups: listHostSetups },
       projectGroups: { list: projectGroupsList },
@@ -181,7 +182,7 @@ beforeEach(() => {
         call: runtimeEnvironmentTransportCall,
         list: runtimeEnvironmentsList
       }
-    },
+    }),
     dispatchEvent: dispatchEventMock
   })
 })

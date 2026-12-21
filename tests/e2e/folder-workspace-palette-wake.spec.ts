@@ -9,6 +9,7 @@ import {
   waitForActivePanePtyId,
   waitForActiveTerminalManager
 } from './helpers/terminal'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
@@ -26,11 +27,16 @@ for (const selection of ['workspace', 'tab'] as const) {
     const folders = await quirkyPage.evaluate(async (folderPath) => {
       const store = window.__store!
       await store.getState().updateSettingsOrThrow({ defaultTuiAgent: 'blank' })
-      const group = await window.api.projectGroups.create({
-        name: 'Folder wake regression',
-        parentPath: folderPath,
-        createdFrom: 'folder-scan'
-      })
+      const group = await window.api.runtime
+        .call({
+          method: 'projectGroup.create',
+          params: {
+            name: 'Folder wake regression',
+            parentPath: folderPath,
+            createdFrom: 'folder-scan'
+          }
+        })
+        .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
       await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
       const target = await store
         .getState()

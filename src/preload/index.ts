@@ -21,8 +21,6 @@ import { pluginsApi } from './api/plugins-bridge'
 import { reposApi } from './api/repos-bridge'
 import { projectsApi } from './api/projects-bridge'
 import { projectGroupsApi } from './api/project-groups-bridge'
-import { folderWorkspacesApi } from './api/folder-workspaces-bridge'
-import { sparsePresetsApi } from './api/sparse-presets-bridge'
 import { worktreesApi } from './api/worktrees-bridge'
 import { workspaceCleanupApi } from './api/workspace-cleanup-bridge'
 import { workspaceSpaceApi } from './api/workspace-space-bridge'
@@ -31,8 +29,6 @@ import { ptyApi } from './api/pty-bridge'
 import { crashReportsApi } from './api/crash-reports-bridge'
 import { exportApi } from './api/export-bridge'
 import { ghApi } from './api/gh-bridge'
-import { hostedReviewApi } from './api/hosted-review-bridge'
-import { glApiBridge } from './api/gl-bridge'
 import { jiraApi } from './api/jira-bridge'
 import { settingsApi } from './api/settings-bridge'
 import { appThemeBackgroundApi } from './api/app-theme-background-bridge'
@@ -117,8 +113,6 @@ const api = {
   repos: reposApi,
   projects: projectsApi,
   projectGroups: projectGroupsApi,
-  folderWorkspaces: folderWorkspacesApi,
-  sparsePresets: sparsePresetsApi,
   worktrees: worktreesApi,
   workspaceCleanup: workspaceCleanupApi,
   workspaceSpace: workspaceSpaceApi,
@@ -127,8 +121,6 @@ const api = {
   crashReports: crashReportsApi,
   export: exportApi,
   gh: ghApi,
-  hostedReview: hostedReviewApi,
-  gl: glApiBridge,
   jira: jiraApi,
   settings: settingsApi,
   appThemeBackground: appThemeBackgroundApi,

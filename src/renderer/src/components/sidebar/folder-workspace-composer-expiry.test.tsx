@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
 
+import type {
+  FolderWorkspacePathStatus,
+  FolderWorkspacePathStatusRequest
+} from '../../../../shared/folder-workspace-path-status'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
@@ -8,6 +12,7 @@ import type { FolderWorkspacePathStatusCacheEntry } from '@/store/repos/repo-sta
 import { useAppStore } from '@/store'
 import { getFolderWorkspaceStatusRequestSnapshot } from '@/store/folder-workspaces/folder-path-status'
 import { useFolderWorkspaceComposerPathStatus } from './folder-workspace-composer-path-status'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const initialState = useAppStore.getInitialState()
 const group: ProjectGroup = {
@@ -23,7 +28,8 @@ const group: ProjectGroup = {
   updatedAt: 0
 }
 const request = { scope: 'project-group', projectGroupId: group.id } as const
-const getPathStatus = vi.fn<Window['api']['folderWorkspaces']['getPathStatus']>()
+const getPathStatus =
+  vi.fn<(request: FolderWorkspacePathStatusRequest) => Promise<FolderWorkspacePathStatus>>()
 let originalApi: PropertyDescriptor | undefined
 
 function unrelatedEntries(): Record<string, FolderWorkspacePathStatusCacheEntry> {
@@ -51,7 +57,7 @@ beforeEach(() => {
   originalApi = Object.getOwnPropertyDescriptor(window, 'api')
   Object.defineProperty(window, 'api', {
     configurable: true,
-    value: { folderWorkspaces: { getPathStatus } }
+    value: answerLocalCatalogCalls({ folderWorkspaces: { getPathStatus } })
   })
   useAppStore.setState(
     {
