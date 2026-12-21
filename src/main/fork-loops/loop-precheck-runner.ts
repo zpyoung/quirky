@@ -305,7 +305,7 @@ async function runSshPrecheck(
   }
   try {
     const remoteCommand = `cd ${quotePosixShell(target.cwd)} && ${precheck.command}`
-    const channel = await connection.exec(remoteCommand)
+    const channel = await connection.execWithClosedStdin(remoteCommand)
     if (signal?.aborted) {
       channel.close()
       return failedPrecheckResult(precheck, startedAt, PRECHECK_ABORTED_ERROR)

@@ -10,7 +10,10 @@ import {
   recordFederationAckCheckpoint
 } from '../../runtime/orchestration/federation-ack-checkpoints'
 import { bindCoordinatorMutationPayload } from '../../runtime/orchestration/dispatch-message-binding'
-import { resolveFederatedLifecycleSettlementCapability } from '../../runtime/orchestration/federation-sync-capability'
+import {
+  armHomeAutoReleaseForOlderHost,
+  resolveFederatedLifecycleSettlementCapability
+} from '../../runtime/orchestration/federation-sync-capability'
 import { getOrchestrationPeerCapabilityCache } from '../../runtime/orchestration/orchestration-peer-capability-cache'
 import {
   parseFederatedLifecycle,
@@ -244,7 +247,12 @@ async function syncFederatedDispatchPages(
       {
         dispatchId,
         throughSequence: acknowledgmentCursor,
-        ...(settlements.length > 0 ? { settlements } : {})
+        ...(settlements.length > 0
+          ? {
+              settlements,
+              ...(db.workerAutoReleaseEnabled?.() !== false ? { autoRelease: true } : {})
+            }
+          : {})
       },
       15_000,
       { orchestrationRequestId: `relay_ack_${dispatchId}_${cursor}` },
@@ -270,6 +278,12 @@ async function syncFederatedDispatchPages(
     pulled.runtimeEpoch
   )
   db.updateFederatedDispatchRuntimeEpoch(dispatchId, pulled.runtimeEpoch)
+  if (isCurrent()) {
+    // Best effort: without a deadline the worker keeps manual release, as before.
+    await armHomeAutoReleaseForOlderHost(runtime, dispatchId, currentServer.pairingRevision).catch(
+      () => undefined
+    )
+  }
   const toWorker =
     db.getWorkerDispatch(dispatchId)?.state === 'ready'
       ? db.listPendingFederationRelay(dispatchId, 'to_worker')
