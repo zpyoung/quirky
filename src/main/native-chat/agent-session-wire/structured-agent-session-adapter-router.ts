@@ -157,7 +157,11 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
         }
       }
       follow()
-      const stopFollowing = this.agents.subscribe(follow)
+      const stopFollowing = this.agents.subscribe(() => {
+        follow()
+        // A resting chat's menu gains or loses commands as its agent joins or leaves.
+        listener()
+      })
       return () => {
         stopFollowing()
         stops.forEach((stop) => stop())

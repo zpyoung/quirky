@@ -173,9 +173,38 @@ describe('structured agent roster', () => {
     expect(roster.revision()).toBe(1)
 
     names.displayName = 'Bolt'
+    roster.noteChanged()
     expect(roster.revision()).toBe(2)
 
     await roster.remove(TEST_PI_AGENT)
+    expect(roster.revision()).toBe(3)
+  })
+
+  it('raises its revision when an agent leaves and returns as it was, with no read between', async () => {
+    const roster = createStructuredAgentRoster()
+    const registration = testPluginRegistration()
+    roster.add(registration)
+    const before = roster.revision()
+
+    const removal = roster.remove(TEST_PI_AGENT)
+    await removal
+    roster.add(registration)
+
+    expect(roster.revision()).toBe(before + 2)
+  })
+
+  it('raises its revision for a changed driver or capability', () => {
+    const roster = createStructuredAgentRoster()
+    const registration = testPluginRegistration()
+    roster.add(registration)
+
+    registration.presentation!.driver = 'acp'
+    roster.noteChanged()
+    expect(roster.revision()).toBe(2)
+
+    registration.definition.capabilities.imagePrompts =
+      !registration.definition.capabilities.imagePrompts
+    roster.noteChanged()
     expect(roster.revision()).toBe(3)
   })
 })

@@ -53,9 +53,23 @@ export function installPluginAgentRegistration(input: {
 
   const join = (approved: ApprovedPluginAgent): void => {
     const { agent } = approved
+    const { driver } = approved.harness
     const entry = { latest: approved }
+    // While a replacement is pending, the adapter built for the old driver is handed nothing.
+    const approvedForDriver = (): ApprovedPluginAgent | undefined => {
+      const now = approvedById().get(agent)
+      return now?.harness.driver === driver ? now : undefined
+    }
     const registration = declaredAgentRegistration(
-      { agent, approved: () => approvedById().get(agent), latest: () => entry.latest },
+      {
+        agent,
+        approved: approvedForDriver,
+        reread: async () => {
+          await approvals.rows()
+          return approvedForDriver()
+        },
+        latest: () => entry.latest
+      },
       createPiRpcRegistration
     )
     roster.add(registration)
@@ -82,7 +96,11 @@ export function installPluginAgentRegistration(input: {
       try {
         if (!entry) {
           join(next)
-        } else if (JSON.stringify(entry.latest) !== JSON.stringify(next)) {
+        } else if (
+          // An entry still on its old driver waits for the next pass to remove it.
+          entry.latest.harness.driver === next.harness.driver &&
+          JSON.stringify(entry.latest) !== JSON.stringify(next)
+        ) {
           entry.latest = next
           changed = true
         }

@@ -6,6 +6,7 @@ import { notePluginAgentPermissionDriver } from '../../shared/agent-chat-permiss
 import type { ApprovedPluginAgent } from '../../shared/plugins/plugin-approval'
 import { declaredAcpLaunchSpec } from '../acp/acp-declared-launch-spec'
 import { isStableCliVersionFrom } from '../agent-cli-version-probe'
+import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import {
   checkDeclaredAgentLaunch,
   checkDeclaredProgram,
@@ -35,8 +36,10 @@ export type PiRpcAgentProfile = {
 
 export type DeclaredAgentSource = {
   agent: string
-  /** The approval that holds now; undefined once it no longer does. */
+  /** The approval that holds now, as last read; undefined once it no longer does. */
   approved(): ApprovedPluginAgent | undefined
+  /** `approved` after reading the plugin's files again; rejects when they can't be read. */
+  reread(): Promise<ApprovedPluginAgent | undefined>
   /** The last approval seen, for names that outlive it. */
   latest(): ApprovedPluginAgent
 }
@@ -68,19 +71,50 @@ export function declaredAgentRegistration(
   const declaredLaunchCheck: DeclaredAgentLaunchCheck = ({ env, cwd }) =>
     checkDeclaredAgentLaunch({ approved: source.approved(), env, cwd })
 
+  // The approval that last cleared the program: what the program is run with comes from it too.
+  let cleared: ApprovedPluginAgent | undefined
+  const runs = () => (cleared ?? current()).harness
+  const clearProgram = (approved: ApprovedPluginAgent | undefined) => {
+    const declared = checkDeclaredProgram(approved)
+    if ('refusal' in declared) {
+      throw declaredLaunchRefusalError(name(), declared.refusal)
+    }
+    cleared = declared.approved
+    return declared
+  }
+  // A start or resume never runs on the cached approval: the files may have changed since.
+  const clearStart = async () => {
+    let approved: ApprovedPluginAgent | undefined
+    try {
+      approved = await source.reread()
+    } catch (error) {
+      console.warn(`[plugin-agents] ${agent} could not be checked against its approval`, error)
+      throw new AgentSessionPreSpawnError(
+        new Error(`${name()} could not be checked against its approval.`, { cause: error })
+      )
+    }
+    return clearProgram(approved)
+  }
+
   if (presentation.driver === 'acp') {
     const spec = declaredAcpLaunchSpec({
       agent,
       displayName: name,
       command: () => source.approved()?.resolvedPath ?? current().harness.command,
-      args: () => current().harness.args,
+      args: () => runs().args,
       verifyLaunch: async ({ command, env, cwd }) => {
-        const refusal = await declaredLaunchCheck({ env, cwd })
+        const { approved } = await clearStart()
+        const refusal = await checkDeclaredAgentLaunch({ approved, env, cwd })
         if (refusal) {
           throw declaredLaunchRefusalError(name(), refusal)
         }
-        // Only the program the approval names is ever spawned.
-        if (command !== source.approved()?.resolvedPath) {
+        // Only the program the approval names is spawned, and not one revoked during the check.
+        const now = source.approved()
+        if (
+          command !== approved.resolvedPath ||
+          now?.fingerprint !== approved.fingerprint ||
+          now.problem
+        ) {
           throw declaredLaunchRefusalError(name(), { kind: 'approval-needed' })
         }
       }
@@ -93,18 +127,12 @@ export function declaredAgentRegistration(
     get displayName() {
       return name()
     },
-    resolveCommand: () => {
-      const declared = checkDeclaredProgram(source.approved())
-      if ('refusal' in declared) {
-        throw declaredLaunchRefusalError(name(), declared.refusal)
-      }
-      return declared.program
-    },
+    resolveCommand: () => clearProgram(source.approved()).program,
     get extraArgs() {
-      return current().harness.args
+      return runs().args
     },
     get versionArgs() {
-      return current().harness.version.args
+      return runs().version.args
     },
     checkVersion: (output) => {
       const { label, supported } = current().harness.version
@@ -119,8 +147,22 @@ export function declaredAgentRegistration(
       return pi !== null && isStableCliVersionFrom(pi, PI_SKILL_FLAG_FIRST_VERSION)
     }
   }
+  const piRpc = createPiRpcRegistration(profile)
   return {
-    ...createPiRpcRegistration(profile),
+    ...piRpc,
+    // The driver names its program synchronously, right after it reads the environment.
+    createAdapter: (context) =>
+      piRpc.createAdapter({
+        ...context,
+        environment: {
+          ...context.environment,
+          resolveAgentEnvironment: async (id) => {
+            const env = await context.environment.resolveAgentEnvironment(id)
+            await clearStart()
+            return env
+          }
+        }
+      }),
     presentation,
     declaredLaunchCheck,
     // Built-in Pi imports terminal sessions, so one never appears under two agents.

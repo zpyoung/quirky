@@ -7,6 +7,7 @@ import type { AgentSessionAgentAvailability } from '../../shared/agent-session-a
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import { PrioritySemaphore } from '../../shared/priority-semaphore'
 import { onAgentsRefreshedOnHost } from '../preflight/workspace-agent-detection'
 import { onManagedRuntimeReleasesChanged } from '../node-runtime/managed-runtime-installation'
 import {
@@ -40,6 +41,9 @@ const HOST_LOCATION: AgentSessionExecutionLocation = {
   workspaceId: '',
   workspaceKind: 'folder'
 }
+
+// A check may run the agent's program, and plugins can add many agents.
+const CHECKS_AT_ONCE = 4
 
 type HealthRuntime = Parameters<typeof observeStructuredAgentLaunch>[2]
 
@@ -98,20 +102,32 @@ export function installStructuredAgentAvailability(
   const readers = new Set<StructuredAgentAvailabilityReader>()
   let latest: readonly AgentSessionAgentAvailability[] | undefined
   let pass = 0
+  const checks = new PrioritySemaphore(CHECKS_AT_ONCE)
+  /** Null for an agent whose pass was superseded before its turn came. */
+  const observeInTurn = async (agent: StructuredAgentRuntimeMetadata, mine: number) => {
+    const release = await checks.acquire(0)
+    try {
+      return mine === pass ? await observeHostAgent(agent, runtime) : null
+    } finally {
+      release()
+    }
+  }
   const derive = (capture = true): void => {
     const mine = ++pass
     // Explicit Refresh already captured; first use and settings changes need fresh facts.
     void (capture ? recaptureHostShellEnvironment() : Promise.resolve())
       .catch(() => undefined)
-      .then(() =>
-        Promise.all(
-          structuredAgentRoster.metadata().map((agent) => observeHostAgent(agent, runtime))
+      .then(async () => {
+        // Changes made in one tick share the pass the last of them asked for.
+        if (mine !== pass) {
+          return
+        }
+        const observed = await Promise.all(
+          structuredAgentRoster.metadata().map((agent) => observeInTurn(agent, mine))
         )
-      )
-      .then((observed) => {
-        const agents = [...observed, ...absentAgentRows()]
         // A newer pass supersedes this one, so nothing is owed after it.
         if (mine === pass) {
+          const agents = [...observed.flatMap((row) => row ?? []), ...absentAgentRows()]
           latest = agents
           readers.forEach((read) => read(agents))
         }
