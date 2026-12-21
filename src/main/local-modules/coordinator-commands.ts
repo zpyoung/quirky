@@ -150,7 +150,7 @@ export function createCoordinatorCommands({
     }
     try {
       builds.watch(binding)
-      builds.scheduleBuild(binding, true, scope)
+      builds.scheduleBuild(binding, true)
     } catch (error) {
       builds.watchFailed(binding, error)
     }
@@ -207,7 +207,11 @@ export function createCoordinatorCommands({
       return { status: status(), preview }
     }
     if (existing && (!original || original === existing)) {
-      const error = await existing.first?.promise
+      const error = existing.first
+        ? await existing.first.promise
+        : !existing.active
+          ? existing.diagnostics?.[0]?.message
+          : undefined
       return {
         status: status(error),
         bindingId: bindings.get(existing.id) === existing ? existing.id : undefined,

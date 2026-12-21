@@ -220,6 +220,7 @@ describe('desktop local module control', () => {
     stopLocalModules()
     process.argv = originalArgv
     vi.unstubAllEnvs()
+    vi.useRealTimers()
   })
 
   it('rejects auxiliary windows, lookalike files, and non-main frames for commands', async () => {
@@ -383,7 +384,13 @@ describe('desktop local module control', () => {
       if (reason === 'gone') {
         main.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
       } else {
+        vi.useFakeTimers()
         main.emit('unresponsive')
+        expect(host.command).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(9_999)
+        expect(host.command).not.toHaveBeenCalled()
+        expect(main.webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(1)
       }
       expect(host.command).toHaveBeenCalledWith({ action: 'reset' })
       expect(enabledDuringReset).toBe(true)
@@ -403,6 +410,69 @@ describe('desktop local module control', () => {
       })
     }
   )
+
+  it('does not crash or reset a companion that responds within the hang grace', async () => {
+    vi.useFakeTimers()
+    const main = open(1, `${renderer}local-index.html`, 'index')
+    await invoke(channels.snapshot, main.webContents)
+
+    main.emit('unresponsive')
+    vi.advanceTimersByTime(9_999)
+    main.emit('responsive')
+    vi.advanceTimersByTime(60_000)
+
+    expect(host.command).not.toHaveBeenCalled()
+    expect(main.webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+    expect(ports().windows()).toEqual([{ id: 1, entry: 'index' }])
+    await expect(invoke(channels.snapshot, main.webContents)).resolves.toEqual(current)
+  })
+
+  it('ignores a replaced document hang timer and crashes only after a sustained hang', async () => {
+    vi.useFakeTimers()
+    const main = open(1, `${renderer}local-index.html`, 'index')
+    await invoke(channels.snapshot, main.webContents)
+
+    main.emit('unresponsive')
+    vi.advanceTimersByTime(5_000)
+    main.webContents.navigate(`${renderer}local-index.html`)
+    await invoke(channels.snapshot, main.webContents)
+    vi.advanceTimersByTime(60_000)
+    expect(host.command).not.toHaveBeenCalled()
+    expect(main.webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+    expect(ports().windows()).toEqual([{ id: 1, entry: 'index' }])
+
+    main.emit('unresponsive')
+    vi.advanceTimersByTime(5_000)
+    main.emit('unresponsive')
+    vi.advanceTimersByTime(4_999)
+    expect(main.webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(host.command).toHaveBeenCalledExactlyOnceWith({ action: 'reset' })
+    expect(main.webContents.forcefullyCrashRenderer).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(60_000)
+    expect(host.command).toHaveBeenCalledTimes(1)
+    expect(main.webContents.forcefullyCrashRenderer).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a pending hang when the renderer is gone or the watcher is disposed', async () => {
+    vi.useFakeTimers()
+    const main = open(1, `${renderer}local-index.html`, 'index')
+    const popout = open(2, `${renderer}local-popout.html`, 'popout')
+    await invoke(channels.snapshot, main.webContents)
+    await invoke(channels.snapshot, popout.webContents)
+
+    main.emit('unresponsive')
+    main.webContents.emit('render-process-gone', {}, { reason: 'crashed' })
+    vi.advanceTimersByTime(60_000)
+    expect(host.command).toHaveBeenCalledExactlyOnceWith({ action: 'reset' })
+    expect(main.webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+
+    popout.emit('unresponsive')
+    stopLocalModules()
+    vi.advanceTimersByTime(60_000)
+    expect(host.command).toHaveBeenCalledTimes(1)
+    expect(popout.webContents.forcefullyCrashRenderer).not.toHaveBeenCalled()
+  })
 
   it('loads stock if an auxiliary companion crashes before the first document commits', () => {
     const popout = open(1, 'about:blank', 'popout')

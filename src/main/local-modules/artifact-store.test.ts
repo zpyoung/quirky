@@ -305,6 +305,32 @@ describe('local module artifact delivery', () => {
     expect(fetchArtifact(entryFor(snapshot).url).status).toBe(200)
   })
 
+  it('publishes installed resources/ images and refuses host files', async () => {
+    const store = storeFor()
+    const imageId = 'resources/app-icons/blue.png'
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const snapshot = publish(store, 1, [compilation(imageId, png, 'asset')])
+    const entry = entryFor(snapshot, imageId)
+    expect(entry.kind).toBe('asset')
+    const response = fetchArtifact(entry.url)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toBe('image/png')
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(png)
+
+    const invalid: LocalModuleCompiledEntry[] = [
+      compilation('resources/app-icons/host.cjs', Buffer.from('host code'), 'asset'),
+      compilation('resources/app-icons/readme.txt', Buffer.from('text'), 'asset'),
+      compilation('resources/node_modules/blue.png', png, 'asset'),
+      compilation(`${imageId}?url`, png, 'asset'),
+      compilation(imageId, png, 'component'),
+      compilation('src/main/secret.png', png, 'asset')
+    ]
+    for (const candidate of invalid) {
+      expect(() => publish(store, 2, [candidate])).toThrow('Host-only module')
+    }
+    expect(fetchArtifact(entry.url).status).toBe(200)
+  })
+
   it('checks binary hashes and leases linked stylesheet resources at their authored cascade position', async () => {
     const iconId = 'src/renderer/src/icon.svg'
     const installedIconId = 'installed-package/assets/base.svg'

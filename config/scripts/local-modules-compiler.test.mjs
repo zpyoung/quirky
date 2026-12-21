@@ -205,6 +205,30 @@ describe('local module compiler', () => {
     expect(stylesheet?.hash).toBe(hash(stylesheet.body))
   })
 
+  it('emits a new utility on the same save and removes it without recompiling the consumer', async () => {
+    const compile = createCompiler()
+    const sheet = 'src/renderer/src/assets/main.css'
+    const component = 'export function Title() { return <h2 className="local-title">proof</h2> }'
+    const css = '@tailwind utilities; @utility local-title { letter-spacing: 3px; }'
+    const together = compiledModules(await compile({ [title]: component, [sheet]: css }))
+    expect(together.get(sheet).body).toMatch(/\.local-title\s*\{[^}]*letter-spacing: 3px/)
+    const separate = compiledModules(await compile({ [sheet]: css }, 2))
+    expect(separate.get(sheet).body).toBe(together.get(sheet).body)
+    const removed = compiledModules(
+      await compile({ [sheet]: '@tailwind utilities;', [title]: component }, 3)
+    )
+    expect(removed.get(sheet).body).not.toContain('.local-title')
+    expect(removed.get(title).style?.body ?? '').not.toContain('.local-title')
+  })
+
+  it('refuses functional utility definitions rather than publishing missing styles', async () => {
+    const compile = createCompiler()
+    expectFailure(
+      await compile({ [`${dir}panel.css`]: '@utility tab-* { tab-size: --value(integer); }' }),
+      /functional @utility definitions require a rebuild/
+    )
+  })
+
   it('stages renderer utility CSS as a separately hashed artifact', async () => {
     const compile = createCompiler(
       {},

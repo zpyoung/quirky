@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -101,7 +102,10 @@ function moduleIn(snapshot: LocalModuleSnapshot, id: string) {
   return snapshot.modules.find((entry) => entry.id === id)
 }
 
-function fixture(approve: LocalModuleCoordinatorOptions['approve'] = async () => true) {
+function fixture(
+  approve: LocalModuleCoordinatorOptions['approve'] = async () => true,
+  onWatch?: (root: string) => void
+) {
   const watched = new Map<
     string,
     { root: string; changed: () => void; lost: (error: Error) => void }
@@ -168,6 +172,7 @@ function fixture(approve: LocalModuleCoordinatorOptions['approve'] = async () =>
       return { bindingId: id, epoch, sequence, baseRevision, modules }
     },
     watch(root, id, changed, lost) {
+      onWatch?.(root)
       watched.set(id, { root, changed, lost })
       return () => {
         watched.delete(id)
@@ -274,6 +279,25 @@ describe('local module coordinator', () => {
     expect(h.watched.size).toBe(0)
   })
 
+  it('reads the latest edit made during watcher registration in the first build', async () => {
+    const root = join(directory, 'source')
+    let edited = false
+    const h = fixture(undefined, (watchedRoot) => {
+      if (edited) {
+        return
+      }
+      edited = true
+      writeFileSync(join(watchedRoot, A), source('edited-during-watch'))
+    })
+    await put(root, A, source('before'))
+    const result = await h.attach(root, A)
+    expect(result.status.error).toBeUndefined()
+    expect(binding(result, bindingId(result))?.state).toBe('active')
+    expect(h.requests).toHaveLength(1)
+    expect(h.requests[0]?.sources[A]).toBe(source('edited-during-watch'))
+    expect(moduleIn(h.snapshot(), A)?.digest).toBe(digest(source('edited-during-watch')))
+  })
+
   it('deduplicates canonical selection, requires explicit observed replacement, and preserves live code on compile failure', async () => {
     const a = join(directory, 'left')
     const b = join(directory, 'right')
@@ -315,6 +339,32 @@ describe('local module coordinator', () => {
     expect(binding(replaced, id)).toMatchObject({ root: b, activeRevision: original.revision + 1 })
     expect(moduleIn(h.snapshot(), A)?.digest).toBe(digest(source('right')))
     expect([...h.watched.values()].map(({ root }) => root)).toEqual([b])
+  })
+
+  it('reports a failed first build on repeated attach until a fixed save activates the binding', async () => {
+    const root = join(directory, 'left')
+    const h = fixture()
+    const failed = await h.attach(root, A, 'syntax error')
+    const id = bindingId(failed)
+    expect(failed.status.error).toMatch(/syntax error/i)
+    expect(binding(failed, id)?.diagnostics?.[0]?.message).toMatch(/syntax error/i)
+    expect(h.snapshot().modules).toEqual([])
+
+    const repeated = await h.attach(root, A)
+    expect(repeated.bindingId).toBe(id)
+    expect(repeated.status.error).toMatch(/syntax error/i)
+    expect(binding(repeated, id)?.diagnostics?.[0]?.message).toMatch(/syntax error/i)
+    expect(h.snapshot().modules).toEqual([])
+
+    const recovered = h.offered()
+    await h.save(root, A, source('fixed'))
+    expect(moduleIn(await recovered, A)?.digest).toBe(digest(source('fixed')))
+
+    const attached = await h.attach(root, A)
+    expect(attached.status.error).toBeUndefined()
+    expect(bindingId(attached)).toBe(id)
+    expect(binding(attached, id)).toMatchObject({ state: 'active' })
+    expect(moduleIn(h.snapshot(), A)?.digest).toBe(digest(source('fixed')))
   })
 
   it('does not replace against a revision that changed while the native grant was pending', async () => {
