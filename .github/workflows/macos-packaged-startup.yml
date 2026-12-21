@@ -463,6 +463,7 @@ jobs:
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/integration-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-integration.log"
+      # behavior with an eight-minute limit each, not timing, so two apps can share the runner
       - name: Qualify activation routes and multi-worktree composition
         id: module-routes
         if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && matrix.lane.routes }}
@@ -481,7 +482,7 @@ jobs:
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/routes-playwright.json"
           {
             time pnpm exec playwright test tests/e2e/packaged-local-modules-routes.spec.ts \
-              --config tests/playwright.config.ts --project=electron-headless --workers=1 --shard="$SHARD" \
+              --config tests/playwright.config.ts --project=electron-headless --workers=2 --shard="$SHARD" \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/routes-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-routes.log"
       - name: Exercise every protected renderer file from local source
