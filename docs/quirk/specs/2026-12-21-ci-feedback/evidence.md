@@ -62,7 +62,7 @@ Bounds are estimates from observed timings. They overlap, so don't add them. "PR
 
 | Rank, plan step                 | Decision                            | Wall-clock bound, sample                                   | Runner minutes       | Confidence |
 | ------------------------------- | ----------------------------------- | ---------------------------------------------------------- | -------------------- | ---------- |
-| 1. PR 2B shard balance          | Go: trial                           | ≤90 s median on slowest unit shard, 8 runs                 | About neutral        | Medium     |
+| 1. PR 2B shard balance          | No-go: runner variance, not weights | 1–3 s over a reshuffle control, replay of 4 runs           | About neutral        | Medium     |
 | 2. PR 2A parallel Electron Vite | Go: trial                           | Under the 23–38 s step (6 jobs); candidate under 197 s (2) | Unknown              | Low        |
 | 3. PR 3 Rust cache, read-only   | Go: trial                           | About 15–20 s per build, 1 warm sample                     | About 0.3 per build  | Low        |
 | 4. PR 2B module cache           | No-go to enable; measure new pushes | 48 s on 1 same-SHA run                                     | Unknown              | Low        |
@@ -122,3 +122,37 @@ The seed-average final finish was slower in all 200 seeds at both levels.
 **Retry caveat:** iOS WebView adoption failed twice on #1160's final head. `PR checks passed` succeeded on attempt three at 40.5 minutes; replay timings use first attempts.
 
 **Uncertainty:** model start-time error is 3 seconds median and 209 seconds at the 90th percentile. It assumes unchanged push timing and no workflow-restructuring overhead.
+
+## Shard weights follow-up (runner variance)
+
+**No weight change was made: the slowest shard is slow because its runner is slow.** `ci-shard-timings.json`, `ci-shard-assignment.mjs` and nightly precedence are unchanged.
+
+The sample is four full 14-shard PR runs: 50802552485, 50814459419, 50826432050 and 50835316391 (one #1161 revision, three #1160 revisions). Each contributes 13 ordinary shards, with integration shard 1 excluded. All four planned with the nightly weights (run 50587833137), so `ci-shard-timings.json`, the fallback when no nightly snapshot restores, wasn't used.
+
+**Runner speed**
+
+- The slowest shard's runner speed factor was 1.18–1.40 (above 1 is slower than average), and that shard finished last in all four runs.
+- Startup time per Vitest worker (68–125 ms) doesn't depend on the files, yet correlates 0.98 with test-step time.
+- In the three #1160 runs, one file list varied by up to 1.56× between runs. Shard position explained 18% of within-run variance, no more than chance.
+- Test step ≈ (module worker-seconds + worker startup) / 3 workers, plus 2–14 s. Imports are about 70% of module time.
+
+**Replay**
+
+Refreshed weights beat a ±1% reshuffle of the nightly weights by only 1–3 s on the slowest shard. Each plan was replayed with the observed runner speeds, so compare these figures with each other, not with observed times. A raw replay misleads because a run's own plan carries its runners' speeds.
+
+| Plan                                   | Slowest step, speed-adjusted |
+| -------------------------------------- | ---------------------------- |
+| Nightly, as run                        | 503 s                        |
+| Nightly, reshuffled ±1% (control)      | 492 s                        |
+| Checked-in fallback                    | 494 s                        |
+| Refreshed from the other three PR runs | 490 s                        |
+
+**Limits**
+
+- Three of the four revisions come from one PR, so the held-out test is weak across code changes.
+- Replay assumes a file costs the same on any shard. Transforms are shared within a shard, so that isn't exact.
+- The data can't tell whether the speed factor comes from hardware or host contention.
+- Some suites are under-weighted, mostly on import time, for an unestablished reason. Totals are close (13,146 weighted against 13,404 measured worker-seconds) and the gaps don't move shard time.
+- Nightly weights take a median of up to five runs, so a step change needs three successful nightlies to show.
+
+Closing the 65–131 s gap between the slowest and mean shard would need work distribution that reacts to runner speed, which wasn't evaluated.
