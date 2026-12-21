@@ -306,6 +306,52 @@ describe('approved remount of a changed hook signature', () => {
     expect(document.activeElement).toBe(replacement)
     expect(scroller.scrollTop).toBe(40)
   })
+
+  it('requires consent for forceReset on a re-created family with the same hook signature', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const states = new Map([['Draft', 'typed text']])
+    const { runtime, refresh, mount, offer, deliver, ack } = fixture((keys) => {
+      for (const key of keys) {
+        states.delete(key.split(' ').at(-1))
+      }
+    })
+    const id = moduleId('draft')
+    const types = installFamilies(runtime, id, { Draft: 'useState{text}' })
+    mount({ current: { child: fiber(types.Draft) } })
+    const factory = (_module, exports, _require, register, sign) => {
+      exports.Draft = function Patched() {
+        return 'Draft'
+      }
+      sign()(exports.Draft, 'useState{text}', true)
+      register(exports.Draft, 'Draft')
+    }
+
+    const unapproved = source(id, 1, 'component')
+    offer(snapshot(1, [unapproved]))
+    await deliver(unapproved, factory, ['Draft'])
+    expect(await ack(1)).toMatchObject({
+      failedId: id,
+      error: expect.stringContaining('Hook signature changed')
+    })
+    expect(refresh.families.get(`${id} Draft`).current).toBe(types.Draft)
+    expect(states.get('Draft')).toBe('typed text')
+    expect(info).not.toHaveBeenCalledWith(expect.stringContaining('[local modules] remounted'))
+
+    const approved = source(id, 2, 'component')
+    offer(snapshot(2, [approved], [id]))
+    await deliver(approved, factory, ['Draft'])
+    expect(await ack(2)).toEqual({ revision: 2 })
+    const approvedType = refresh.families.get(`${id} Draft`).current
+    expect(approvedType).not.toBe(types.Draft)
+    expect(refresh.signatures.get(approvedType)).toEqual({
+      key: 'useState{text}',
+      forceReset: true
+    })
+    expect(states.has('Draft')).toBe(false)
+    expect(info).toHaveBeenCalledWith(
+      expect.stringContaining('[local modules] remounted 1 instance')
+    )
+  })
 })
 
 describe('module-scope lazy components', () => {

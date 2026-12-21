@@ -29,7 +29,7 @@ function declaredSignatureFunctions(file, refreshSig) {
  *
  * @param {string} code compiled module code containing the refresh registration calls
  * @param {{ refreshReg: string, refreshSig: string }} names the allocated registration identifiers
- * @returns {{ name: string, signature: string }[]}
+ * @returns {{ name: string, signature: string, forceReset?: boolean }[]}
  */
 export function refreshFamilies(code, { refreshReg, refreshSig }) {
   if (!code.includes(refreshReg)) {
@@ -128,7 +128,11 @@ export function refreshFamilies(code, { refreshReg, refreshSig }) {
     } else if (expression) {
       keys = collect(expression, [])
     }
-    families.set(name, createHash('sha256').update(keys.join('\n---\n')).digest('hex'))
+    families.set(name, {
+      name,
+      signature: createHash('sha256').update(keys.join('\n---\n')).digest('hex'),
+      ...(keys.some((key) => key.startsWith('reset:')) && { forceReset: true })
+    })
   }
-  return [...families].map(([name, signature]) => ({ name, signature }))
+  return [...families.values()]
 }

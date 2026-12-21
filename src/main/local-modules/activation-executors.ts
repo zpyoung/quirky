@@ -35,6 +35,12 @@ export type ActivationOutcome =
       revision?: number
       /** False once the committed versions are no longer live, such as after a window quarantined them. */
       live?: () => boolean
+      /**
+       * Puts only the candidate binding back on the version, staged plan and boot approvals it had
+       * before this commit, as a boot of the same entries. Resolves the restored revision, or
+       * undefined when the binding moved on and there is nothing to restore.
+       */
+      restore?: (reason: string) => Promise<number | undefined>
     }
   | { ok: false; reason: string }
 

@@ -101,7 +101,8 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
     versions: ReadonlyMap<string, BindingVersion>,
     plan: LocalModuleGraphPlan,
     commitWorkers: () => void,
-    commit?: (revision: number) => void
+    commit?: (revision: number) => void,
+    bootModules?: ReadonlySet<string>
   ): void {
     const revision = current.snapshot.revision + 1
     const owners = new Map<string, string>()
@@ -127,7 +128,12 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
       }
     }
     if (plan.boot) {
-      const modules = new Map(plan.modules.map(({ id, kind, digest }) => [id, { kind, digest }]))
+      // only code the boot had to start pins the window; live overlays can still come and go
+      const modules = new Map(
+        plan.modules
+          .filter(({ id, kind }) => !bootModules || bootModules.has(id) || kind === 'root')
+          .map(({ id, kind, digest }) => [id, { kind, digest }])
+      )
       for (const entry of plan.boot.entries) {
         booted.set(entry, { planId: plan.boot.planId, modules })
       }
@@ -167,7 +173,8 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
     versions: ReadonlyMap<string, BindingVersion>,
     plan: LocalModuleGraphPlan,
     isCurrent: () => boolean,
-    commit: (revision: number) => void
+    commit: (revision: number) => void,
+    bootModules?: ReadonlySet<string>
   ): Promise<boolean> {
     const stage = await stageWorkers(plan.modules)
     let committed = false
@@ -182,7 +189,8 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
           stage.commit()
           committed = true
         },
-        commit
+        commit,
+        bootModules
       )
       return true
     } finally {

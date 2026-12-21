@@ -153,13 +153,13 @@ function entryOfUrl(url: string): CoverageEntry | undefined {
 }
 
 /**
- * Reads the digest each local window evaluated for every id. With `force`, an id the window has
- * not evaluated is imported through the module registry first, which evaluates lazy features.
+ * Exercises lazy features only in windows that can reach them. Importing another entry would
+ * mount a second application into the same document.
  */
 export async function readLoadedDigests(
   app: ElectronApplication,
   ids: readonly string[],
-  force: boolean
+  graph: LocalModuleGraph
 ): Promise<WindowDigests[]> {
   const results: WindowDigests[] = []
   for (const page of app.windows()) {
@@ -167,8 +167,9 @@ export async function readLoadedDigests(
     if (!entry) {
       continue
     }
+    const reachable = importChains(graph, true, [WINDOW_ENTRY_MODULES[entry]])
     const read = await page.evaluate(
-      async ({ ids, force, timeout }) => {
+      async ({ ids, timeout }) => {
         const runtime: unknown = Reflect.get(globalThis, '__quirkyLocalModules')
         const usable = (
           value: unknown
@@ -187,7 +188,7 @@ export async function readLoadedDigests(
         }
         const digests: Record<string, string | null> = {}
         const errors: Record<string, string> = {}
-        for (const id of ids) {
+        for (const { id, force } of ids) {
           let digest = runtime.loadedDigest(id) ?? null
           if (digest === null && force) {
             try {
@@ -206,7 +207,10 @@ export async function readLoadedDigests(
         }
         return { digests, errors }
       },
-      { ids: [...ids], force, timeout: FORCED_IMPORT_TIMEOUT_MS }
+      {
+        ids: ids.map((id) => ({ id, force: reachable.has(id) })),
+        timeout: FORCED_IMPORT_TIMEOUT_MS
+      }
     )
     results.push({ entry, ...read })
   }
@@ -264,10 +268,14 @@ export async function readInstalledGraph(app: ElectronApplication): Promise<Loca
   return LocalModuleGraphSchema.parse(JSON.parse(await readFile(path, 'utf8')))
 }
 
-function importChains(graph: LocalModuleGraph, includeLazy: boolean): Map<string, string[]> {
+function importChains(
+  graph: LocalModuleGraph,
+  includeLazy: boolean,
+  roots = Object.values(WINDOW_ENTRY_MODULES)
+): Map<string, string[]> {
   const chains = new Map<string, string[]>()
   const queue: string[] = []
-  for (const root of Object.values(WINDOW_ENTRY_MODULES)) {
+  for (const root of roots) {
     if (!Object.hasOwn(graph.modules, root)) {
       throw new Error(`The installed graph has no window entry module ${root}`)
     }

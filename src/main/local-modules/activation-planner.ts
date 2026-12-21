@@ -137,12 +137,16 @@ function classify(
   if (walk.chains.length > 0) {
     const [first] = walk.chains
     const root = first?.[0] ?? id
-    const why = graph.modules[root]?.reason ?? 'protected initialization'
+    const why =
+      graph.modules[root]?.reason ??
+      (graph.modules[root]?.families?.some((family) => family.forceReset)
+        ? 'an importer requires a component reset'
+        : 'protected initialization')
     const unbootable =
       installedGraph.boot === true
         ? walk.chains.find(([blocking]) => {
             const candidate = blocking === undefined ? undefined : installedGraph.modules[blocking]
-            return candidate !== undefined && candidate.bootFactory !== true
+            return candidate?.kind === 'root' && candidate.bootFactory !== true
           })
         : undefined
     if (unbootable) {
@@ -163,11 +167,16 @@ function classify(
       chains: walk.chains
     }
   }
-  if (hookSignatureChanged(previous, entry)) {
+  const forceReset =
+    entry.families?.some((family) => family.forceReset) ||
+    previous?.families?.some((family) => family.forceReset)
+  if (forceReset || hookSignatureChanged(previous, entry)) {
     return {
       ...base,
-      action: 'remount',
-      reason: `${id} changed a component's hooks; its mounted instances reset.`,
+      action: entry.kind === 'component' ? 'remount' : 'reload-windows',
+      reason: forceReset
+        ? `${id} uses a hook React cannot refresh in place; its mounted instances reset.`
+        : `${id} changed a component's hooks; its mounted instances reset.`,
       chains: [[id]]
     }
   }

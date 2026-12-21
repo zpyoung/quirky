@@ -35,7 +35,11 @@ function setup() {
     publish: (snapshot) => published.push(snapshot),
     reboot: (entries) => reboots.push([...entries])
   })
-  async function publish(modules: Module[], boot?: LocalModuleSnapshot['boot']): Promise<void> {
+  async function publish(
+    modules: Module[],
+    boot?: LocalModuleSnapshot['boot'],
+    bootModules?: ReadonlySet<string>
+  ): Promise<void> {
     // SAFETY: install reads only build.modules from each binding version
     const version = { build: { modules } } as unknown as BindingVersion
     const plan: LocalModuleGraphPlan = {
@@ -49,7 +53,8 @@ function setup() {
       new Map([['binding', version]]),
       plan,
       () => true,
-      () => {}
+      () => {},
+      bootModules
     )
     await Promise.resolve()
   }
@@ -96,6 +101,21 @@ describe('booted window entries', () => {
 
     expect(reboots).toEqual([['index']])
     expect(published.at(-1)?.boot).toBeUndefined()
+  })
+
+  it('keeps a booted window when a live overlay the boot did not need detaches', async () => {
+    const { publish, reboots, published } = setup()
+    await publish(
+      [module('store-helper', 'helper', '1'), module('panel', 'component', '2')],
+      { planId: PLAN_A, entries: ['index'] },
+      new Set(['store-helper'])
+    )
+    await publish([module('store-helper', 'helper', '1')])
+
+    expect(reboots).toEqual([])
+    expect(published.at(-1)?.boot?.entries).toEqual(['index'])
+    await publish([])
+    expect(reboots).toEqual([['index']])
   })
 
   it('does not reboot when a booted helper refreshes in place', async () => {

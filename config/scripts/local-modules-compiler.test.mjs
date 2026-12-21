@@ -94,6 +94,19 @@ describe('local module compiler', () => {
     expect(helper).not.toHaveProperty('families')
   })
 
+  it('preserves the reset requirement of a hook selected inside a memoized component', async () => {
+    const compile = createCompiler()
+    const source = `import React from 'react'
+      export const Panel = React.memo(function Panel({ select }) {
+        const useModel = select()
+        return <p>{useModel()}</p>
+      })`
+    const entry = compiledModules(await compile({ [title]: source })).get(title)
+    expect(entry.families).toContainEqual(
+      expect.objectContaining({ name: 'Panel', forceReset: true })
+    )
+  })
+
   it('never emits a family named after a call expression source', async () => {
     const schema = `${dir}schema.tsx`
     const installed = {

@@ -102,11 +102,17 @@ export function planBoot({ entryModule, sources, registry }) {
       queue.push(id)
     }
   }
+  const expanded = new Set()
   for (const id of queue) {
     for (const parent of importers.get(id) ?? []) {
       admit(parent)
     }
-    for (const mate of registry.chunkMates(id)) {
+    const mates = registry.chunkMates(id)
+    if (expanded.has(mates)) {
+      continue
+    }
+    expanded.add(mates)
+    for (const mate of mates) {
       if (registry.bootDefinition(mate)) {
         admit(mate)
       }
@@ -141,14 +147,15 @@ export function createBootState({ entryModule, planned, registry }) {
         roots.set(id, source)
         protectedIds.add(id)
       }
-    } else {
-      const placeholder = pseudoSource(
-        id,
-        registry.bootKind(id),
-        registry.bootDefinition(id).imports
-      )
+    }
+    // A detached live overlay returns to its installed factory without loading the native entry.
+    const baseline = registry.bootDefinition(id)
+    if (baseline) {
+      const placeholder = pseudoSource(id, registry.bootKind(id), baseline.imports)
       pseudo.set(id, placeholder)
-      artifacts.set(id, placeholder)
+      if (!source) {
+        artifacts.set(id, placeholder)
+      }
       if (placeholder.protected) {
         protectedIds.add(id)
       }

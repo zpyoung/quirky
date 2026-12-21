@@ -25,7 +25,11 @@ import { quitTeardownStartGate } from '../quit-teardown-start-gate'
 import { isRendererDocumentNavigation } from '../window/renderer-document-navigation'
 import { serveLocalModules } from './cli-socket'
 import { createLocalModuleCoordinator } from './coordinator'
-import { createGuardedBootExecutor, createWindowSafetyCheck } from './guarded-boot'
+import {
+  createGuardedBootExecutor,
+  createWindowSafetyCheck,
+  type BootFailure
+} from './guarded-boot'
 import { createDevWebRoute } from './dev-web/dev-web-route'
 import { createDesktopIsolatedBuildDeps } from './isolated-build-host'
 import {
@@ -37,6 +41,7 @@ import {
   checkpointDesktopWindows,
   inspectDesktopWindows,
   isDesktopWindowOpen,
+  recoverDesktopWindowsToStock,
   reloadDesktopWindows
 } from './mode'
 import { installLocalModuleProtocol } from './module-protocol'
@@ -45,6 +50,7 @@ import { approveLocalModuleActivation, approveLocalModuleSource } from './native
 type DesktopEntry = NonNullable<LocalModuleWindowStatus['entry']>
 type ConnectedDocument = { contents: WebContents; frame: WebFrameMain; entry: DesktopEntry }
 type RendererFailure = { contents: WebContents; reason: 'gone' | 'hung' | 'apply' }
+type BootWatch = { windows: ReadonlySet<number>; failures: BootFailure[] }
 
 // Matches the chat release hang grace: a transient stall must not crash the companion or drop approvals.
 const COMPANION_HANG_THRESHOLD_MS = 10_000
@@ -79,6 +85,7 @@ export function startLocalModules(profileDirectory: string): void {
   }
   const connected = new Map<number, ConnectedDocument>()
   const failedDocuments = new Set<number>()
+  const bootWatches = new Set<BootWatch>()
   let stopCli: (() => void) | undefined
 
   const mode = createModuleMode(profileDirectory, reset, { watchWindow, dispose })
@@ -143,16 +150,31 @@ export function startLocalModules(profileDirectory: string): void {
     checkpoint: checkpointDesktopWindows,
     reload: reloadDesktopWindows,
     isWindowOpen: isDesktopWindowOpen,
-    async rollback(bindingIds) {
-      for (const id of bindingIds) {
-        await coordinator.command({ action: 'rollback', id })
-      }
+    observe(windowIds) {
+      const watch: BootWatch = { windows: new Set(windowIds), failures: [] }
+      bootWatches.add(watch)
+      return { failures: () => watch.failures, dispose: () => bootWatches.delete(watch) }
     },
-    recover: (windowId) => {
-      const document = connected.get(windowId)
-      recover(document && { contents: document.contents, reason: 'apply' })
+    recover(windowIds) {
+      for (const id of windowIds) {
+        failedDocuments.add(id)
+        disconnect(id)
+      }
+      recoverDesktopWindowsToStock(windowIds)
     }
   })
+
+  /** Hands a boot failure to the guarded attempt watching this window, if any. */
+  function observeBootFailure(windowId: number, revision: number, error: string): boolean {
+    let observed = false
+    for (const watch of bootWatches) {
+      if (watch.windows.has(windowId)) {
+        watch.failures.push({ windowId, revision, error })
+        observed = true
+      }
+    }
+    return observed
+  }
 
   function companionEntry(contents: WebContents, url: string): DesktopEntry | undefined {
     const entry = registeredDesktopEntry(contents)
@@ -186,6 +208,15 @@ export function startLocalModules(profileDirectory: string): void {
   function recover(failure?: RendererFailure): void {
     if (failure) {
       const id = failure.contents.id
+      if (failure.reason !== 'apply') {
+        observeBootFailure(
+          id,
+          Number.MAX_SAFE_INTEGER,
+          failure.reason === 'gone'
+            ? 'The window renderer exited while starting the new code.'
+            : 'The window stopped responding while starting the new code.'
+        )
+      }
       failedDocuments.add(id)
       disconnect(id)
       if (failure.reason !== 'apply') {
@@ -325,9 +356,15 @@ export function startLocalModules(profileDirectory: string): void {
       return
     }
     const ack = LocalModuleAckSchema.safeParse(payload)
-    if (ack.success) {
-      coordinator.acknowledge(sender.id, ack.data)
+    if (!ack.success) {
+      return
     }
+    const { revision, error, deferred } = ack.data
+    // a guarded boot restores its own candidate; ordinary recovery would clear every binding
+    if (error !== undefined && !deferred && observeBootFailure(sender.id, revision, error)) {
+      return
+    }
+    coordinator.acknowledge(sender.id, ack.data)
   }
 
   if (isLocalModulesAvailable()) {

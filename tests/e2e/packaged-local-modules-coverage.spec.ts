@@ -131,7 +131,8 @@ test.describe('packaged local modules source coverage', () => {
       )
       expect(missing, 'every changed source digest must be published in the snapshot').toEqual([])
 
-      const windows = await readLoadedDigests(electronApp, ids, true)
+      const graph = await readInstalledGraph(electronApp)
+      const windows = await readLoadedDigests(electronApp, ids, graph)
       expect(windows.map(({ entry }) => entry).sort()).toEqual(['index', 'popout', 'space'])
       const mismatched: string[] = []
       const notEvaluated: CoverageExercise['notEvaluated'] = []
@@ -164,7 +165,7 @@ test.describe('packaged local modules source coverage', () => {
       const path = await writeCoverageExercise(exercise, info.outputDir)
       await info.attach('coverage-exercise', { path, contentType: 'application/json' })
       expect(
-        unexplainedUnevaluated(await readInstalledGraph(electronApp), notEvaluated),
+        unexplainedUnevaluated(graph, notEvaluated),
         'a module no window evaluated must sit behind a lazy import'
       ).toEqual([])
       expect(mismatched, 'a window evaluated an implementation other than the changed one').toEqual(

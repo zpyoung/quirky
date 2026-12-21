@@ -114,11 +114,17 @@ export const LocalModuleEntrySchema = z.strictObject({
   reason: z.string().max(8192).optional(),
   /** 1-based source line of the statement that forced the classification. */
   line: z.int().positive().optional(),
-  /** A protected root the companion can also evaluate as a registry factory at a guarded boot. */
+  /** A guarded boot can evaluate this module even if the edit adds initialization effects. */
   bootFactory: z.boolean().optional(),
   /** React refresh families with their full hook signature digest, for remount planning. */
   families: z
-    .array(z.strictObject({ name: z.string().max(MAX_ID_LENGTH), signature: digest }))
+    .array(
+      z.strictObject({
+        name: z.string().max(MAX_ID_LENGTH),
+        signature: digest,
+        forceReset: z.boolean().optional()
+      })
+    )
     .max(MAX_MODULES)
     .optional()
 })

@@ -75,7 +75,8 @@ export function bootRegistration(id, compiled, imports) {
  * must evaluate would import it and refuse instead of keeping the installed copy.
  */
 export function bootNativeRegistration(id, imports) {
-  const keys = [...new Set(imports.map(({ key }) => key))]
+  // Instrumented lazy imports re-enter the registry; only static edges bind native dependencies.
+  const keys = [...new Set(imports.filter(({ lazy }) => !lazy).map(({ key }) => key))]
   return `${RUNTIME}.bootNative(${JSON.stringify(id)},${JSON.stringify(keys)});`
 }
 
@@ -107,7 +108,7 @@ export function bootProviderRequests(compiled, imports) {
  * the same member selection the installed modules use so tree shaking keeps its result.
  * `providers` maps a registry key to `{ specifier, names }`.
  */
-export function bootProviderSource(providers) {
+function bootProviderSource(providers, loaders) {
   // marks the module as loaded, and keeps it from being an empty chunk when nothing needs a provider
   const lines = [`${RUNTIME}.provide(${JSON.stringify(BOOT_PROVIDERS_SPECIFIER)});`]
   let serial = 0
@@ -132,5 +133,73 @@ export function bootProviderSource(providers) {
       `{let members;${RUNTIME}.provide(${literal},()=>members??=({${getters}}),${JSON.stringify(members)});}`
     )
   }
+  for (const [key, specifier] of loaders) {
+    lines.push(
+      `${RUNTIME}.provideLazy(${JSON.stringify(key)},()=>import(${JSON.stringify(specifier)}));`
+    )
+  }
   return lines.join('\n')
+}
+
+/**
+ * Walks the renderer graph from the entry modules and decides which modules a guarded boot can
+ * evaluate through the registry. A module is bootable unless it needs native evaluation, and a
+ * module a native one imports can never change at a boot because that importer would keep the
+ * installed copy.
+ */
+export function analyzeBoot(modules) {
+  const poisoned = new Set()
+  const pending = []
+  for (const [id, record] of modules) {
+    if (!record.bootable) {
+      poisoned.add(id)
+      pending.push(id)
+    }
+  }
+  for (const id of pending) {
+    for (const target of modules.get(id)?.staticTargets ?? []) {
+      if (modules.has(target) && !poisoned.has(target)) {
+        poisoned.add(target)
+        pending.push(target)
+      }
+    }
+  }
+  const providers = new Map()
+  const loaders = new Map()
+  const registrations = []
+  const bootFactories = new Set()
+  for (const id of [...modules.keys()].sort()) {
+    const record = modules.get(id)
+    if (record.registration) {
+      registrations.push(record.registration)
+    }
+    if (!record.bootable) {
+      // Give Vite a separate entry so a native leaf never pulls in the installed app around it.
+      if (record.file) {
+        loaders.set(id, record.file)
+      }
+      continue
+    }
+    for (const [key, specifier] of record.lazy) {
+      loaders.set(key, specifier)
+    }
+    if (!poisoned.has(id)) {
+      bootFactories.add(id)
+    }
+    for (const [key, { specifier, names }] of record.requests) {
+      let provider = providers.get(key)
+      if (!provider) {
+        provider = { specifier, names: new Set() }
+        providers.set(key, provider)
+      }
+      for (const name of names) {
+        provider.names.add(name)
+      }
+    }
+  }
+  return {
+    bootFactories,
+    providers: bootProviderSource(providers, loaders),
+    factories: registrations.join('\n')
+  }
 }

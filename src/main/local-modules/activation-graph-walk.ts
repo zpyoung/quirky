@@ -153,7 +153,9 @@ export function walkImporters(
   const blocked: string[] = []
   for (const current of queue) {
     const entry = graph.modules[current]
-    if ((entry && protectedRoot(entry)) || (current === id && kind === 'root')) {
+    // Remount consent names the edited module, not a different component its edit re-evaluates.
+    const resetsImporter = current !== id && entry?.families?.some((family) => family.forceReset)
+    if (resetsImporter || (entry && protectedRoot(entry)) || (current === id && kind === 'root')) {
       blocked.push(current)
       continue
     }

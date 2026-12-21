@@ -17,7 +17,8 @@ export type RevisionActivation = {
     versions: ReadonlyMap<string, BindingVersion>,
     plan: LocalModuleGraphPlan,
     isCurrent: () => boolean,
-    commit: (revision: number) => void
+    commit: (revision: number) => void,
+    bootModules?: ReadonlySet<string>
   ) => Promise<boolean>
 }
 
@@ -34,8 +35,15 @@ export type RevisionPublication = {
   plan: (versions: ReadonlyMap<string, BindingVersion>) => LocalModuleGraphPlan
   /** Overlays approved for a boot, by module ID and digest. */
   bootApproved: () => ReadonlyMap<string, string>
-  /** Approves these modules' bytes in the version, after a window boot started them. */
-  approveBoot: (bindingId: string, version: BindingVersion, moduleIds: ReadonlySet<string>) => void
+  /**
+   * Approves these modules' bytes in the version, after a window boot started them. Returns an
+   * undo that puts back exactly the approvals the binding held before.
+   */
+  approveBoot: (
+    bindingId: string,
+    version: BindingVersion,
+    moduleIds: ReadonlySet<string>
+  ) => () => void
   revokeBoot: (bindingId: string) => void
   activationPlan: (
     versions: ReadonlyMap<string, BindingVersion>,
@@ -94,10 +102,17 @@ export function createRevisionPublication({
     bindingId: string,
     version: BindingVersion,
     moduleIds: ReadonlySet<string>
-  ): void {
+  ): () => void {
+    const prior = [...bootApprovals].filter(([, approval]) => approval.bindingId === bindingId)
     for (const { id, digest } of version.build.modules) {
       if (moduleIds.has(id)) {
         bootApprovals.set(id, { digest, bindingId })
+      }
+    }
+    return () => {
+      revokeBoot(bindingId)
+      for (const [id, approval] of prior) {
+        bootApprovals.set(id, approval)
       }
     }
   }

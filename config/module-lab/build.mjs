@@ -137,7 +137,8 @@ export function bootstrapScript({ entry, module, native, providers, factories, s
   const options = JSON.stringify({
     entry,
     module,
-    styles: styles.map((file) => local(file))
+    // Link elements resolve against the document, unlike the imports below.
+    styles
   })
   return `await globalThis.__quirkyLocalModules.bootstrap(${options}, () => import(${JSON.stringify(local(native))}), () => Promise.all([import(${JSON.stringify(local(providers))}), import(${JSON.stringify(local(factories))})]));\n`
 }

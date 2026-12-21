@@ -423,5 +423,32 @@ describe('local module activation through the coordinator', () => {
       expect(moduleIn(h.snapshot(), SHARED)?.digest).toBe(digest(source('s1')))
       expect(binding(result, id)).toMatchObject({ activeRevision: revision + 1, plan: undefined })
     })
+
+    it('restores only the candidate binding and its staged plan when its boot fails', async () => {
+      let restored: number | undefined
+      const run = vi.fn<ActivationExecutor>(async ({ commit }) => {
+        const committed = await commit({ bootEntries: ['index'] })
+        if (!committed.ok) {
+          return committed
+        }
+        restored = await committed.restore?.('boot threw')
+        return { ok: false, reason: 'boot threw' }
+      })
+      const consent = vi.fn<ActivationConsent>(async () => true)
+      const h = fixture({ consent, executors: { 'reload-windows': run } })
+      const id = bindingId(await h.attach(join(directory, 'shared'), SHARED, source('s1')))
+      const plan = await h.staged(id)
+      const revision = h.snapshot().revision
+
+      const result = await h.command({ action: 'apply', planId: plan.id })
+      expect(result.status.error).toBe('boot threw')
+      expect(restored).toBe(revision + 2)
+      expect(moduleIn(h.snapshot(), SHARED)).toBeUndefined()
+      // every window that tried the candidate restarts on the restored version
+      expect(h.snapshot().boot?.entries).toEqual(['index'])
+      expect(h.snapshot().boot?.planId).not.toBe(plan.id)
+      const staged = binding(await h.command({ action: 'status' }), id)?.plan
+      expect(staged?.groups.flatMap(({ moduleIds }) => moduleIds)).toContain(SHARED)
+    })
   })
 })

@@ -188,6 +188,20 @@ export function checkpointDesktopWindows(windowIds: readonly number[]): Promise<
   )
 }
 
+/**
+ * Clears every binding and loads the installed renderer in the given windows once; a window that
+ * vetoes the unload keeps its document.
+ */
+export function recoverDesktopWindowsToStock(windowIds: readonly number[]): void {
+  const mode = activeMode
+  // the first recovery clears bindings and selects stock; later windows only load stock
+  for (const target of mode?.enabled() ? liveTargetsById(windowIds) : []) {
+    if (!mode?.recoverLoad(target)) {
+      startStockLoad(target)
+    }
+  }
+}
+
 /** Reloads only the given windows onto the local entry, with the unload guard mode switching uses. */
 export async function reloadDesktopWindows(windowIds: readonly number[]): Promise<void> {
   await Promise.all(liveTargetsById(windowIds).map((target) => loadGuarded(target, true)))

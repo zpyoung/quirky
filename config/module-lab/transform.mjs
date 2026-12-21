@@ -39,7 +39,7 @@ export {
   BOOT_PROVIDERS_SPECIFIER,
   bootNativeRegistration,
   bootProviderRequests,
-  bootProviderSource,
+  analyzeBoot,
   bootRegistration,
   fullPackageProvider,
   isRendererModule,

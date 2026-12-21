@@ -512,6 +512,7 @@ export function startLocalModules(refresh) {
   }
 
   function bootFailed(revision, error) {
+    console.error('[local modules] Window boot failed:', explain(error))
     boot.failed = true
     failedRevisions.add(revision)
     report(revision, error, error?.failedId ?? error?.moduleId)
@@ -680,7 +681,7 @@ export function startLocalModules(refresh) {
   }
 
   async function importInstalled(id, load) {
-    if (!registry.hasCompleteProvider(id) && !registry.hasLayer(id)) {
+    if (!bootState?.omega.has(id) && !registry.hasCompleteProvider(id) && !registry.hasLayer(id)) {
       bootState?.checkNative(id, id)
       const pending = registry.loadNative(id, load)
       if (pending) {
@@ -728,6 +729,7 @@ export function startLocalModules(refresh) {
     signatures: refreshTransactions.signatures,
     baseline: registry.baseline,
     bootFactory: registry.bootFactory,
+    bootNative: registry.bootNative,
     provideBoot() {},
     registerState,
     stable: createStableValues(),

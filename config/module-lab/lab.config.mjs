@@ -2,6 +2,8 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import { parseAst } from 'vite'
+import { renderChatHostModulesSource } from '../build-plugins/chat-host-modules.ts'
+import { scanChatHostImports } from '../build-plugins/chat-module-boundary.ts'
 import { hasBinaryFileExtension } from '../../src/shared/binary-file-extensions.ts'
 import { electronViteConfig } from '../../electron.vite.config.ts'
 import { ModuleExportResolver } from '../../src/main/local-modules/module-resolution.ts'
@@ -18,7 +20,7 @@ import {
   BOOT_PROVIDERS_SPECIFIER,
   bootNativeRegistration,
   bootProviderRequests,
-  bootProviderSource,
+  analyzeBoot,
   bootRegistration,
   compile,
   digest,
@@ -40,6 +42,7 @@ const signedChatOrigin = 'quirky-chat-release://release'
 const chatBridge = 'src/renderer/src/components/chat-plugin/ChatReleaseControllerBridge.tsx'
 const capabilityBridge = 'src/renderer/src/lib/local-modules-capabilities.ts'
 const bootModuleId = `\0${BOOT_PROVIDERS_SPECIFIER}`
+const chatHostId = 'virtual:quirky-chat-host-modules'
 const bootWaveSize = 64
 
 function filePart(id) {
@@ -308,61 +311,6 @@ async function namespaceExports(context, included, rawId) {
   )
 }
 
-/**
- * Walks the renderer graph from the entry modules and decides which modules a guarded boot can
- * evaluate through the registry. A module is bootable unless it needs native evaluation, and a
- * module a native one imports can never change at a boot because that importer would keep the
- * installed copy.
- */
-function analyzeBoot(modules) {
-  const poisoned = new Set()
-  const pending = []
-  for (const [id, record] of modules) {
-    if (!record.bootable) {
-      poisoned.add(id)
-      pending.push(id)
-    }
-  }
-  for (const id of pending) {
-    for (const target of modules.get(id)?.targets ?? []) {
-      if (modules.has(target) && !poisoned.has(target)) {
-        poisoned.add(target)
-        pending.push(target)
-      }
-    }
-  }
-  const providers = new Map()
-  const registrations = []
-  const bootRoots = new Set()
-  for (const id of [...modules.keys()].sort()) {
-    const record = modules.get(id)
-    if (record.registration) {
-      registrations.push(record.registration)
-    }
-    if (!record.bootable) {
-      continue
-    }
-    if (record.root && !poisoned.has(id)) {
-      bootRoots.add(id)
-    }
-    for (const [key, { specifier, names }] of record.requests) {
-      let provider = providers.get(key)
-      if (!provider) {
-        provider = { specifier, names: new Set() }
-        providers.set(key, provider)
-      }
-      for (const name of names) {
-        provider.names.add(name)
-      }
-    }
-  }
-  return {
-    bootRoots,
-    providers: bootProviderSource(providers),
-    factories: registrations.join('\n')
-  }
-}
-
 export function createLocalModulePlugins(
   sourceRoot,
   { entryPreamble = () => '', backendWorkers = [], bootEntries = [] } = {}
@@ -438,11 +386,16 @@ export function createLocalModulePlugins(
       if (!resolutions.has(spec)) {
         resolutions.set(spec, undefined)
         pending.push(
-          context.resolve(spec, rawId).then((target) => {
-            if (target && !target.external) {
-              resolutions.set(spec, { id: target.id, local: localId(root, target.id) })
-            }
-          })
+          context
+            .resolve(
+              rawId === chatHostId && spec.startsWith('src/') ? resolve(root, spec) : spec,
+              rawId
+            )
+            .then((target) => {
+              if (target && !target.external) {
+                resolutions.set(spec, { id: target.id, local: localId(root, target.id) })
+              }
+            })
         )
       }
     }
@@ -455,24 +408,51 @@ export function createLocalModulePlugins(
   }
 
   async function crawlModule(context, id) {
-    const file = resolve(root, filePart(id))
+    const file = id === chatHostId ? id : resolve(root, filePart(id))
     let compiled
     try {
-      compiled = compileModule(id, readFileSync(file, 'utf8'))
-    } catch {
+      if (id === chatHostId) {
+        // The installed Chat table imports the native store. Link the same table to boot factories instead.
+        const imports = await scanChatHostImports(
+          root,
+          async (spec, importer) => (await context.resolve(spec, importer))?.id ?? null
+        )
+        compiled = compile(
+          'src/renderer/src/chat-host-modules.js',
+          renderChatHostModulesSource(imports, ''),
+          environment
+        )
+      } else {
+        compiled = compileModule(id, readFileSync(file, 'utf8'))
+      }
+    } catch (error) {
+      if (id === chatHostId) {
+        throw error
+      }
       return { bootable: false, targets: [] }
     }
     const { imports, resolutions } = await resolveEdges(context, file, compiled)
     const targets = []
-    for (const { spec, key } of imports) {
-      if (resolutions.get(spec)?.local && isRendererModule(key)) {
+    const staticTargets = []
+    const lazy = new Map()
+    for (const edge of imports) {
+      const { spec, key } = edge
+      const target = resolutions.get(spec)
+      if (key === chatHostId || (target?.local && isRendererModule(key))) {
         targets.push(key)
+        if (!edge.lazy) {
+          staticTargets.push(key)
+        }
+      } else if (edge.lazy && target) {
+        lazy.set(key, target.local ? target.id : spec)
       }
     }
     const record = {
+      file,
+      lazy,
       bootable: false,
-      root: compiled.kind === 'root',
       targets,
+      staticTargets,
       registration: bootNativeRegistration(id, imports)
     }
     if (!compiled.bootable) {
@@ -480,6 +460,9 @@ export function createLocalModulePlugins(
     }
     const requests = new Map()
     for (const [key, { spec, names }] of bootProviderRequests(compiled, imports)) {
+      if (key === chatHostId) {
+        continue
+      }
       const target = resolutions.get(spec)
       // a relative specifier only resolves from the importing file, so the boot module needs the path
       const specifier = /^[./]/.test(spec) ? target?.id : spec
@@ -741,7 +724,7 @@ export function createLocalModulePlugins(
         if (boot) {
           this.emitFile({ type: 'asset', fileName: BOOT_FACTORIES_FILE, source: boot.factories })
           for (const [id, entry] of modules) {
-            if (entry.kind === 'root' && boot.bootRoots.has(id)) {
+            if (boot.bootFactories.has(id)) {
               modules.set(id, { ...entry, bootFactory: true })
             }
           }

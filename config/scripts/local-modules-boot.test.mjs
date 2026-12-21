@@ -1,7 +1,9 @@
+import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createModuleRegistry } from '../module-lab/module-registry.js'
 import { planBoot } from '../module-lab/boot-runtime.js'
 import { startLocalModules } from '../module-lab/runtime.js'
+import { bootNativeRegistration } from '../module-lab/transform-boot.mjs'
 
 vi.mock('../module-lab/style-runtime.js', () => ({
   activateModuleStyles: vi.fn(),
@@ -265,6 +267,37 @@ describe('guarded window boot', () => {
       planBoot({ entryModule, sources: [{ id: rootModule, kind: 'root' }], registry })
     ).toThrow(/parent\.tsx.*isolated build/)
     expect(planBoot({ entryModule, sources: [], registry }).omega).toEqual(new Set([entryModule]))
+  })
+
+  it('refuses a guarded boot that must evaluate a native-only parent of a root overlay', async () => {
+    const overlay = rootOverlay()
+    const { runtime, acks } = windowFixture(snapshot(9, [overlay], ['index']), 'index')
+    runtime.bootFactory(entryModule, 'root', () => [
+      [edge('./parent', parentModule, [])],
+      () => {},
+      []
+    ])
+    runtime.bootFactory(rootModule, 'root', () => [[], () => {}, ['value']])
+    const loadNative = vi.fn(async () => {})
+    const loadBoot = vi.fn(async () => {
+      runInNewContext(
+        bootNativeRegistration(parentModule, [edge('./store-root', rootModule, [])]),
+        {
+          __quirkyLocalModules: runtime
+        }
+      )
+    })
+    await runtime.bootstrap({ entry: 'index', module: entryModule }, loadNative, loadBoot)
+    await settle()
+    expect(loadBoot).toHaveBeenCalledOnce()
+    expect(loadNative).not.toHaveBeenCalled()
+    expect(acks).toEqual([
+      expect.objectContaining({
+        revision: 9,
+        failedId: parentModule,
+        error: expect.stringMatching(/parent\.tsx.*isolated build/)
+      })
+    ])
   })
 
   it('evaluates every module of an installed chunk that holds a booted module', () => {

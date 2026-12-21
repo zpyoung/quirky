@@ -380,7 +380,7 @@ function isolatedBuildEntry({ id, digestOfSource }, installed, why) {
 }
 
 async function buildEntry(
-  { id, source, digestOfSource, target, binary, bootRoot, installed },
+  { id, source, digestOfSource, target, binary, boot, installed },
   designCss,
   transformOptions
 ) {
@@ -491,19 +491,11 @@ async function buildEntry(
       hash: digest(body)
     }
   }
-  const compiled = compile(
-    id,
-    (bootRoot ? rendererEntryPreamble(id) : '') + source,
-    transformOptions
-  )
-  if (bootRoot && !compiled.bootable) {
+  const compiled = compile(id, rendererEntryPreamble(id) + source, transformOptions)
+  const bootRoot = installed?.kind === 'root' || compiled.kind === 'root'
+  if (bootRoot && (!boot || !installed?.bootFactory || !compiled.bootable)) {
     throw new Error(
       `Reload required: ${compiled.rootReason ?? 'the module cannot be evaluated by a window boot'}; it needs an isolated build.`
-    )
-  }
-  if (compiled.kind === 'root' && !bootRoot) {
-    throw new Error(
-      `Reload required: ${compiled.rootReason ?? 'the module is not a safe factory boundary.'}`
     )
   }
   const kind = bootRoot ? 'root' : compiled.kind
@@ -640,8 +632,7 @@ export function createLocalModuleCompiler(graph, { designCss, env, define }) {
               continue
             }
             const target = targetFor(outId, installed, boot)
-            const bootRoot = target === 'renderer' && installed?.kind === 'root'
-            const sourceKey = `${graph.abi}:${target}${bootRoot ? ':boot' : ''}:${outId}:${sourceHash}`
+            const sourceKey = `${graph.abi}:${target}:${outId}:${sourceHash}`
             let artifact = cache.get(sourceKey)
             if (!artifact) {
               const entry = LocalModuleCompiledEntrySchema.parse(
@@ -652,7 +643,7 @@ export function createLocalModuleCompiler(graph, { designCss, env, define }) {
                     digestOfSource: sourceHash,
                     target,
                     binary,
-                    bootRoot,
+                    boot,
                     installed
                   },
                   designCss,

@@ -6,7 +6,11 @@ import type {
 } from '../../shared/local-modules/activation-plan'
 import type { LocalModuleWindowStatus } from '../../shared/local-modules/control'
 import type { ActivationCommit, ActivationExecution } from './activation-executors'
-import { createGuardedBootExecutor, createWindowSafetyCheck } from './guarded-boot'
+import {
+  createGuardedBootExecutor,
+  createWindowSafetyCheck,
+  type BootFailure
+} from './guarded-boot'
 
 function plan(
   action: LocalModuleActivationAction,
@@ -49,6 +53,7 @@ function harness(options: { ackAfterReload?: boolean; current?: () => boolean } 
   let clock = 0
   let status = windows.map((window) => ({ ...window }))
   const calls: string[] = []
+  const failures: BootFailure[] = []
   const deps = {
     windowStatus: () => status,
     checkpoint: vi.fn(async (ids: readonly number[]) => {
@@ -64,8 +69,11 @@ function harness(options: { ackAfterReload?: boolean; current?: () => boolean } 
       }
     }),
     isWindowOpen: () => true,
-    rollback: vi.fn(async (ids: readonly string[]) => void calls.push(`rollback:${ids.join(',')}`)),
-    recover: vi.fn((id: number) => void calls.push(`recover:${id}`)),
+    observe: vi.fn((_ids: readonly number[]) => ({
+      failures: () => failures,
+      dispose: () => void calls.push('dispose')
+    })),
+    recover: vi.fn((ids: readonly number[]) => void calls.push(`recover:${ids.join(',')}`)),
     now: () => clock,
     sleep: async (ms: number) => {
       clock += ms
@@ -85,7 +93,13 @@ function harness(options: { ackAfterReload?: boolean; current?: () => boolean } 
     }
     return createGuardedBootExecutor(deps)(execution)
   }
-  return { deps, commit, calls, run }
+  return {
+    deps,
+    commit,
+    calls,
+    run,
+    failures
+  }
 }
 
 describe('guarded boot executor', () => {
@@ -94,7 +108,7 @@ describe('guarded boot executor', () => {
     const outcome = await run(plan('reload-windows', ['index', 'popout']))
     expect(outcome).toEqual({ ok: true, revision: 5 })
     expect(commit).toHaveBeenCalledWith({ bootEntries: ['index', 'popout'] })
-    expect(calls).toEqual(['checkpoint:1,2', 'commit', 'reload:1,2', 'release'])
+    expect(calls).toEqual(['checkpoint:1,2', 'commit', 'reload:1,2', 'dispose', 'release'])
   })
 
   it('stops before commit when a window cannot checkpoint', async () => {
@@ -117,22 +131,82 @@ describe('guarded boot executor', () => {
     expect(calls).toContain('release')
   })
 
-  it('rolls back and recovers each unacknowledged window once on timeout', async () => {
+  it('loads the installed renderer once in unacknowledged windows when nothing can be restored', async () => {
     const { deps, calls, run } = harness({ ackAfterReload: false })
     const outcome = await run(plan('reload-windows', ['index', 'space']))
-    expect(outcome.ok).toBe(false)
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('did not start on the new code in time')
+    })
     expect(deps.reload).toHaveBeenCalledTimes(1)
-    expect(calls.filter((call) => call.startsWith('rollback'))).toEqual(['rollback:binding-1'])
-    expect(calls.filter((call) => call.startsWith('recover'))).toEqual(['recover:1', 'recover:3'])
+    expect(calls.filter((call) => call.startsWith('recover'))).toEqual(['recover:1,3'])
   })
 
-  it('rolls back and recovers when a reload is vetoed', async () => {
+  it('recovers a window that vetoed its reload without reloading it again', async () => {
     const { deps, run } = harness()
     deps.reload.mockRejectedValueOnce(new Error('A window could not unload safely.'))
     const outcome = await run(plan('reload-windows', ['index']))
-    expect(outcome.ok).toBe(false)
-    expect(deps.rollback).toHaveBeenCalledTimes(1)
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/^A window could not/)
+    })
+    expect(deps.reload).toHaveBeenCalledTimes(1)
+    expect(deps.recover).toHaveBeenCalledWith([1])
+  })
+
+  it('reports the first boot error and restarts the windows once on the restored candidate', async () => {
+    const { deps, commit, calls, run, failures } = harness({ ackAfterReload: false })
+    const restore = vi.fn(async (_reason: string) => {
+      calls.push('restore')
+      return 6
+    })
+    commit.mockImplementationOnce(async () => {
+      calls.push('commit')
+      return { ok: true, revision: 5, restore }
+    })
+    deps.reload.mockImplementationOnce(async (ids: readonly number[]) => {
+      calls.push(`reload:${ids.join(',')}`)
+      // an older revision's failure is not this attempt's
+      failures.push({ windowId: 1, revision: 4, error: 'stale' })
+      failures.push({ windowId: 1, revision: 5, error: 'boot threw: broken store' })
+      failures.push({ windowId: 2, revision: 5, error: 'second error' })
+    })
+    deps.reload.mockImplementationOnce(async (ids: readonly number[]) => {
+      calls.push(`reload:${ids.join(',')}`)
+      acknowledgeAll(deps, ids, 6)
+    })
+    const outcome = await run(plan('reload-windows', ['index', 'popout']))
+    expect(outcome).toEqual({
+      ok: false,
+      reason: 'boot threw: broken store The previous version was restored.'
+    })
+    expect(restore).toHaveBeenCalledWith('boot threw: broken store')
+    expect(calls).toEqual([
+      'checkpoint:1,2',
+      'commit',
+      'reload:1,2',
+      'restore',
+      'reload:1,2',
+      'dispose',
+      'release'
+    ])
+    expect(deps.recover).not.toHaveBeenCalled()
+  })
+
+  it('loads the installed renderer when the restored version also fails to start', async () => {
+    const { deps, commit, run, failures } = harness({ ackAfterReload: false })
+    commit.mockResolvedValueOnce({ ok: true, revision: 5, restore: async () => 6 })
+    deps.reload.mockImplementation(async () => {
+      failures.push({ windowId: 1, revision: failures.length ? 6 : 5, error: 'still broken' })
+    })
+    const outcome = await run(plan('reload-windows', ['index']))
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('restored as the installed renderer')
+    })
+    expect(deps.reload).toHaveBeenCalledTimes(2)
     expect(deps.recover).toHaveBeenCalledTimes(1)
+    expect(deps.recover).toHaveBeenCalledWith([1])
   })
 
   it('fails when the windows confirmed a newer revision that withdrew the candidate', async () => {
@@ -147,14 +221,26 @@ describe('guarded boot executor', () => {
     expect(deps.recover).not.toHaveBeenCalled()
   })
 
-  it('returns the commit refusal without reloading or rolling back', async () => {
+  it('returns the commit refusal without reloading or recovering', async () => {
     const { deps, commit, run } = harness()
     commit.mockResolvedValueOnce({ ok: false, reason: 'stale' })
     expect(await run(plan('reload-windows', ['index']))).toEqual({ ok: false, reason: 'stale' })
     expect(deps.reload).not.toHaveBeenCalled()
-    expect(deps.rollback).not.toHaveBeenCalled()
+    expect(deps.recover).not.toHaveBeenCalled()
   })
 })
+
+function acknowledgeAll(
+  deps: { windowStatus: () => LocalModuleWindowStatus[] },
+  ids: readonly number[],
+  revision: number
+): void {
+  for (const window of deps.windowStatus()) {
+    if (ids.includes(window.id)) {
+      window.activeRevision = revision
+    }
+  }
+}
 
 describe('window safety check', () => {
   function check() {

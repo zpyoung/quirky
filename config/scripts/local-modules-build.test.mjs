@@ -479,7 +479,15 @@ describe('installed local module companion', () => {
     expect(graph.modules[`${prefix}waits.ts`].bootFactory).toBeUndefined()
     // the native-only module imports this one, so its installed copy would never see an overlay
     expect(graph.modules[`${prefix}shared-effect.ts`].bootFactory).toBeUndefined()
-    expect(graph.modules[`${prefix}helper.ts`].bootFactory).toBeUndefined()
+    const compiler = createLocalModuleCompiler(graph, { designCss: '', env: {}, define: {} })
+    const reply = await compiler({
+      bindingId: 'fixture',
+      epoch: 0,
+      sequence: 1,
+      baseRevision: 0,
+      sources: { [`${prefix}helper.ts`]: `export const helper = 2; throw new Error('bad startup')` }
+    })
+    expect(reply).toMatchObject({ ok: true, build: { modules: [{ kind: 'root' }] } })
 
     const factories = String(output.get('local-assets/quirky-boot-factories.js').source)
     expect(factories).toContain(`bootFactory("${prefix}effect.ts","root"`)
@@ -505,8 +513,17 @@ describe('installed local module companion', () => {
       native,
       providers: providers.fileName,
       factories: 'local-assets/quirky-boot-factories.js',
-      styles: []
+      styles: ['local-assets/theme.css']
     })
+    let stylesheet
+    const document = 'file:///out/renderer/local-index.html'
+    const runtime = {
+      bootstrap: ({ styles }) => {
+        stylesheet = new URL(styles[0], document).href
+      }
+    }
+    await runInNewContext(`(async()=>{${script}})()`, { __quirkyLocalModules: runtime })
+    expect(stylesheet).toBe('file:///out/renderer/local-assets/theme.css')
     expect(script).toContain(`import("./${native.slice('local-assets/'.length)}")`)
     expect(script).toContain('import("./quirky-boot-factories.js")')
     expect(script).toContain(`"module":"${prefix}index.ts"`)

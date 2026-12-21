@@ -16,6 +16,16 @@ export type WindowSafetyCheckDeps = {
   inspect(windowIds: readonly number[], scope?: LocalModuleTransitionScope): Promise<string[]>
 }
 
+export type BootFailure = { windowId: number; revision: number; error: string }
+
+export type BootObservation = {
+  /** Failures in arrival order, so the first one explains the attempt. */
+  failures(): readonly BootFailure[]
+  dispose(): void
+}
+
+type Confirmation = { failed: number[]; error?: string }
+
 export type GuardedBootDeps = {
   windowStatus(): LocalModuleWindowStatus[]
   /**
@@ -30,10 +40,16 @@ export type GuardedBootDeps = {
   reload(windowIds: readonly number[]): Promise<void>
   /** False once a window has closed; a closed window is not waited for. */
   isWindowOpen(windowId: number): boolean
-  /** Revokes the candidate behind these bindings so the live graph returns to the last good one. */
-  rollback(bindingIds: readonly string[]): Promise<void>
-  /** Returns one window to a working document, loading the stock renderer if it must. Called at most once per window. */
-  recover(windowId: number): void
+  /**
+   * Watches these windows' authenticated acknowledgements until `dispose`. A failure it reports is
+   * withheld from ordinary recovery, so the attempt can restore only its own candidate.
+   */
+  observe(windowIds: readonly number[]): BootObservation
+  /**
+   * Loads the installed renderer in these windows without overriding an unload veto, and clears
+   * every binding. Called at most once per attempt, after the restore could not start them.
+   */
+  recover(windowIds: readonly number[]): void
   /** Defaults to 20 seconds. */
   ackTimeoutMs?: number
   pollMs?: number
@@ -80,11 +96,16 @@ export function createWindowSafetyCheck({
   }
 }
 
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /**
  * Executor for `reload-windows`. Checkpoints the affected windows, publishes the revision with
  * boot entries, reloads only those windows and waits for each to report the revision active.
- * On failure it revokes the candidate and recovers each unconfirmed window once, never reloading
- * again. A refusal before the commit leaves the live graph untouched.
+ * On failure it puts only the candidate binding back on its previous version, reloads those
+ * windows onto it once, and loads the installed renderer in any that still cannot start. A
+ * refusal before the commit leaves the live graph untouched.
  */
 export function createGuardedBootExecutor(deps: GuardedBootDeps): ActivationExecutor {
   const timeoutMs = deps.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS
@@ -92,10 +113,17 @@ export function createGuardedBootExecutor(deps: GuardedBootDeps): ActivationExec
   const now = deps.now ?? Date.now
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)))
 
-  async function unconfirmed(windowIds: readonly number[], revision: number): Promise<number[]> {
+  async function unconfirmed(
+    windowIds: readonly number[],
+    revision: number,
+    observation: BootObservation
+  ): Promise<Confirmation> {
     const deadline = now() + timeoutMs
     let waiting = [...windowIds]
     for (;;) {
+      const failure = observation
+        .failures()
+        .find(({ windowId, revision: failed }) => failed >= revision && waiting.includes(windowId))
       const status = deps.windowStatus()
       waiting = waiting.filter((id) => {
         if (!deps.isWindowOpen(id)) {
@@ -104,14 +132,63 @@ export function createGuardedBootExecutor(deps: GuardedBootDeps): ActivationExec
         const window = status.find((candidate) => candidate.id === id)
         return !window || window.error !== undefined || (window.activeRevision ?? -1) < revision
       })
-      const failed = waiting.filter((id) => status.find((window) => window.id === id)?.error)
+      const statusError = status.find(({ id, error }) => waiting.includes(id) && error)?.error
+      const error = failure?.error ?? statusError
       if (waiting.length === 0) {
-        return []
+        return { failed: [] }
       }
-      if (failed.length > 0 || now() >= deadline) {
-        return waiting
+      if (error !== undefined) {
+        return { failed: waiting, error }
+      }
+      if (now() >= deadline) {
+        return {
+          failed: waiting,
+          error: 'A reloaded window did not start on the new code in time.'
+        }
       }
       await sleep(pollMs)
+    }
+  }
+
+  async function start(
+    windowIds: readonly number[],
+    revision: number,
+    observation: BootObservation
+  ): Promise<Confirmation> {
+    try {
+      await deps.reload(windowIds)
+    } catch (error) {
+      return { failed: [...windowIds], error: message(error) }
+    }
+    return unconfirmed(windowIds, revision, observation)
+  }
+
+  async function recoverCandidate(
+    windowIds: readonly number[],
+    failure: Confirmation,
+    restore: ((reason: string) => Promise<number | undefined>) | undefined,
+    observation: BootObservation
+  ): Promise<{ ok: false; reason: string }> {
+    const first = failure.error ?? 'A reloaded window could not start the new code.'
+    console.warn(`[local modules] window boot failed: ${first}`)
+    let restored: number | undefined
+    try {
+      restored = await restore?.(first)
+    } catch (error) {
+      console.warn(`[local modules] could not restore the previous version: ${message(error)}`)
+    }
+    // every window that ran or tried the candidate restarts once on the restored version
+    const retry = restored === undefined ? failure : await start(windowIds, restored, observation)
+    if (retry.failed.length === 0) {
+      return { ok: false, reason: `${first} The previous version was restored.` }
+    }
+    if (retry !== failure) {
+      console.warn(`[local modules] the restored version did not start: ${retry.error ?? ''}`)
+    }
+    deps.recover(retry.failed)
+    return {
+      ok: false,
+      reason: `${first} Local module bindings were cleared and the previous version was restored as the installed renderer.`
     }
   }
 
@@ -126,8 +203,9 @@ export function createGuardedBootExecutor(deps: GuardedBootDeps): ActivationExec
     }
     const release = await deps.checkpoint(windowIds).catch((error: unknown) => error)
     if (typeof release !== 'function') {
-      return { ok: false, reason: release instanceof Error ? release.message : String(release) }
+      return { ok: false, reason: message(release) }
     }
+    const observation = deps.observe(windowIds)
     try {
       if (!isCurrent()) {
         return { ok: false, reason: stale }
@@ -137,44 +215,27 @@ export function createGuardedBootExecutor(deps: GuardedBootDeps): ActivationExec
       if (!committed.ok) {
         return committed
       }
-      const revision = committed.revision
-      const bindingIds = plan.sources.map(({ bindingId }) => bindingId)
-      let failed: number[]
-      let reason: string
-      if (revision === undefined) {
-        failed = windowIds
-        reason = 'The new revision was not reported, so the reloaded windows could not be verified.'
-      } else {
-        try {
-          await deps.reload(windowIds)
-          failed = await unconfirmed(windowIds, revision)
-          reason =
-            'A reloaded window did not start on the new code in time; the previous version was restored.'
-        } catch (error) {
-          failed = windowIds
-          reason = `${error instanceof Error ? error.message : String(error)} The previous version was restored.`
+      const outcome =
+        committed.revision === undefined
+          ? {
+              failed: windowIds,
+              error:
+                'The new revision was not reported, so the reloaded windows could not be verified.'
+            }
+          : await start(windowIds, committed.revision, observation)
+      if (outcome.failed.length > 0) {
+        return await recoverCandidate(windowIds, outcome, committed.restore, observation)
+      }
+      if (committed.live?.() === false) {
+        // the windows confirmed a newer revision that no longer carries the approved candidate
+        return {
+          ok: false,
+          reason: 'A window rejected the new code, so the previous version was restored.'
         }
       }
-      if (failed.length === 0) {
-        if (committed.live?.() === false) {
-          // the windows confirmed a newer revision that no longer carries the approved candidate
-          return {
-            ok: false,
-            reason: 'A window rejected the new code, so the previous version was restored.'
-          }
-        }
-        return { ok: true, revision }
-      }
-      await deps.rollback(bindingIds).catch(() => undefined)
-      for (const id of failed) {
-        try {
-          deps.recover(id)
-        } catch {
-          // recovery of one window must not stop the others
-        }
-      }
-      return { ok: false, reason }
+      return { ok: true, revision: committed.revision }
     } finally {
+      observation.dispose()
       release()
     }
   }

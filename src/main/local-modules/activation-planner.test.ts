@@ -150,6 +150,43 @@ describe('activation planning', () => {
     expect(same).toMatchObject({ action: 'refresh', automatic: true })
   })
 
+  it('remounts a force-reset component even when its hook signature is unchanged', () => {
+    const family = (signature: string) => [{ name: 'Page', signature, forceReset: true }]
+    const graph = graphOf([
+      installed(PAGE, 'component', [], { families: family(SIGNATURE_BEFORE) })
+    ])
+    const result = plan(graph, [edited(graph, PAGE, { families: family(SIGNATURE_BEFORE) })])
+    expect(result).toMatchObject({ action: 'remount', automatic: false, consent: ['reset-state'] })
+    expect(only(result)).toMatchObject({
+      action: 'remount',
+      moduleIds: [PAGE],
+      alternatives: ['reload-windows', 'isolated-build'],
+      stateAtRisk: ['component-state', 'unsaved-draft']
+    })
+    expect(allowedRoutes(result)).toEqual(['remount', 'reload-windows', 'isolated-build'])
+  })
+
+  it('reloads the windows for a helper changed under a force-reset component, naming PAGE first', () => {
+    const helper = `${SRC}page-helper.ts`
+    const graph = graphOf([
+      installed(PAGE, 'component', [helper], {
+        families: [{ name: 'Page', signature: SIGNATURE_BEFORE, forceReset: true }]
+      }),
+      installed(helper, 'helper')
+    ])
+    const result = plan(graph, [edited(graph, helper)])
+    const group = only(result)
+    expect(result).toMatchObject({
+      action: 'reload-windows',
+      automatic: false,
+      consent: ['reset-state', 'reload-windows']
+    })
+    expect(group.moduleIds).toEqual([helper])
+    expect(group.chain).toEqual([PAGE, helper])
+    expect(group.chains).toEqual([[PAGE, helper]])
+    expect(allowedRoutes(result)).toEqual(['reload-windows', 'isolated-build'])
+  })
+
   it('sends main-process files to an isolated build and routes only installed workers to a service replacement', () => {
     const mainFile = 'src/main/menu.ts'
     const worker = `${SRC}workers/font-list.worker.ts`

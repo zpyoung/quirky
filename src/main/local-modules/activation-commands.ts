@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import {
   allowedRoutes,
   requiredConsent,
   staleActivationReason,
   type LocalModuleActivationAction,
-  type LocalModuleActivationPlan
+  type LocalModuleActivationPlan,
+  type LocalModuleWindowEntry
 } from '../../shared/local-modules/activation-plan'
 import { isSafeLocalModuleId } from '../../shared/local-modules/artifacts'
 import type { LocalModuleResult, LocalModuleStatus } from '../../shared/local-modules/control'
@@ -24,6 +26,8 @@ import { RETRY, type RevisionActivation, type RevisionPublication } from './revi
 import { resolveSelection } from './selection'
 
 const MAX_EXPLAINED = 512
+
+type CandidatePrior = Pick<Binding, 'active' | 'previous' | 'staged'>
 
 type ActivationCommandOptions = {
   options: LocalModuleCoordinatorOptions
@@ -145,36 +149,117 @@ export function createActivationCommands({
       if (boot) {
         graphPlan.boot = { planId: approved.id, entries: boot }
       }
+      const reloaded = new Set(
+        approved.groups
+          .filter(({ action }) => action === 'reload-windows')
+          .flatMap(({ moduleIds }) => moduleIds)
+      )
+      const bootModules = boot
+        ? new Set([...reloaded, ...publication.bootApproved().keys()])
+        : undefined
+      const prior: CandidatePrior = {
+        active: binding.active,
+        previous: binding.previous,
+        staged: binding.staged
+      }
       let committed: number | undefined
-      const applied = await activation.apply(versions, graphPlan, valid, (revision) => {
-        binding.previous = binding.active
-        binding.active = version
-        binding.activeRevision = revision
-        binding.staged = undefined
-        binding.diagnostics = undefined
-        if (boot) {
-          publication.approveBoot(
-            binding.id,
-            version,
-            new Set(
-              approved.groups
-                .filter(({ action }) => action === 'reload-windows')
-                .flatMap(({ moduleIds }) => moduleIds)
-            )
-          )
-        }
-        committed = revision
-      })
-      return applied
-        ? {
-            ok: true,
-            revision: committed,
-            live: () =>
-              bindings.get(binding.id) === binding && binding.active === version && !binding.revoked
+      let undoApproval: (() => void) | undefined
+      const applied = await activation.apply(
+        versions,
+        graphPlan,
+        valid,
+        (revision) => {
+          binding.previous = binding.active
+          binding.active = version
+          binding.activeRevision = revision
+          binding.staged = undefined
+          binding.diagnostics = undefined
+          if (boot) {
+            undoApproval = publication.approveBoot(binding.id, version, reloaded)
           }
-        : RETRY
+          committed = revision
+        },
+        bootModules
+      )
+      if (!applied) {
+        return RETRY
+      }
+      return {
+        ok: true,
+        revision: committed,
+        live: () =>
+          bindings.get(binding.id) === binding && binding.active === version && !binding.revoked,
+        ...(boot && {
+          restore: (reason: string) =>
+            restoreCandidate(
+              binding,
+              version,
+              prior,
+              boot,
+              approved.id,
+              reason,
+              current,
+              undoApproval
+            )
+        })
+      }
     })
     return outcome ?? { ok: false, reason: 'Local module request was invalidated.' }
+  }
+
+  /**
+   * Returns a booted candidate's binding to the version, staged plan and boot approvals it had
+   * before its commit, published as a boot of the same entries so every window that ran or tried
+   * the candidate restarts on that version. Other bindings keep their live versions.
+   */
+  async function restoreCandidate(
+    binding: Binding,
+    version: BindingVersion,
+    prior: CandidatePrior,
+    entries: LocalModuleWindowEntry[],
+    planId: string,
+    reason: string,
+    current: () => boolean,
+    undoApproval: (() => void) | undefined
+  ): Promise<number | undefined> {
+    return recovery.transact<number | undefined>(current, async (valid) => {
+      if (bindings.get(binding.id) !== binding || binding.active !== version || binding.revoked) {
+        return undefined
+      }
+      undoApproval?.()
+      undoApproval = undefined
+      const versions = new Map(activation.current().versions)
+      if (prior.active) {
+        versions.set(binding.id, prior.active)
+      } else {
+        versions.delete(binding.id)
+      }
+      const graphPlan = planGraph(
+        host().graph,
+        new Map([...versions].map(([id, { build }]) => [id, build])),
+        { bootBindings: new Set([binding.id]), bootApproved: publication.bootApproved() }
+      )
+      graphPlan.boot = {
+        planId: createHash('sha256').update(`${planId}\nrestore`).digest('hex'),
+        entries
+      }
+      let restored: number | undefined
+      const applied = await activation.apply(
+        versions,
+        graphPlan,
+        valid,
+        (revision) => {
+          binding.active = prior.active
+          binding.previous = prior.previous
+          binding.activeRevision = prior.active ? revision : undefined
+          binding.staged = prior.staged
+          binding.diagnostics = [{ message: reason }]
+          restored = revision
+        },
+        new Set(publication.bootApproved().keys())
+      )
+      return applied ? restored : RETRY
+    })
   }
 
   const remount: ActivationExecutor = ({ groups, commit }) =>
