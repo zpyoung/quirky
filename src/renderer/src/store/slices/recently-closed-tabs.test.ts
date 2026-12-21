@@ -52,9 +52,8 @@ import { loadMainLayoutModel } from '@/runtime/main-loaded-layout-frames.test-fi
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout-frame-sync'
 import { endLayoutFramePositions } from '@/runtime/layout-frame-position'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace-session'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -83,12 +82,8 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-/** A layout-owner build's main, applying the window's commands, with its frames drawn into
- *  `store`; nothing to open otherwise. */
+/** Main applying the window's commands, with its frames drawn into `store`. */
 async function mainWithFrames(store: ReturnType<typeof createTestStore>): Promise<() => void> {
-  if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    return () => {}
-  }
   layoutApplyTestTransport.reset()
   layoutApplyTestTransport.useMainModel(
     loadMainLayoutModel('local', buildWorkspaceSessionPayload(store.getState()))
@@ -103,7 +98,7 @@ async function mainWithFrames(store: ReturnType<typeof createTestStore>): Promis
   }
 }
 
-/** The user names and colors the tab; a layout-owner build's main frame draws both. */
+/** The user names and colors the tab; main's frame draws both. */
 async function titleAndColor(store: ReturnType<typeof createTestStore>, tabId: string) {
   store.getState().setTabCustomTitle(tabId, 'build shell')
   store.getState().setTabColor(tabId, '#ff0000')
@@ -394,14 +389,11 @@ describe('restoreRecentlyClosedTabPosition', () => {
       { groupId: 'captured-group', groupIndex: 0 }
     )
 
-    // A switch-on build also marks the reorder as one main already made.
-    expect(reordered).toHaveBeenCalledWith(
-      'captured-group',
-      ['captured-tab', 'captured-sibling'],
-      QUIRKY_LAYOUT_OWNER_IS_MAIN
-        ? { recordInteraction: false, layoutOwnerHandled: true }
-        : { recordInteraction: false }
-    )
+    // The window also marks the reorder as one main already made.
+    expect(reordered).toHaveBeenCalledWith('captured-group', ['captured-tab', 'captured-sibling'], {
+      recordInteraction: false,
+      layoutOwnerHandled: true
+    })
   })
 
   it('does not reuse a stale flat index after group drag reordering', async () => {

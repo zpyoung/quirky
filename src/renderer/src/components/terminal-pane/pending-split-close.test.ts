@@ -2,7 +2,6 @@ import { expect, it, vi } from 'vitest'
 import { makeCloseTestTab, preparePendingSplitClose } from './pending-split-close-test-fixture'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import { flushPtySideEffects } from './pty-transport-test-harness'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 const replyFor = (kind: 'reattach' | 'cold-restore-new' | 'ordinary-fresh') => ({
   id: 'pty-restored',
@@ -211,16 +210,9 @@ it('commits the explicit split close in main by its leaf without waiting for its
   Object.assign(window.api, { session: { ...window.api.session, closeTerminalSurface } })
   p.actions.executeClosePane(1, 'user')
   await p.mainAnswered()
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    expect(p.sentPaneCloses()).toEqual([
-      { type: 'closePane', workspace: 'workspace', tabId: p.tabId, leafId: p.leafId }
-    ])
-  } else {
-    expect(closeTerminalSurface).toHaveBeenCalledExactlyOnceWith({
-      worktreeId: 'workspace',
-      target: { kind: 'pane', tabId: p.tabId, leafId: p.leafId }
-    })
-  }
+  expect(p.sentPaneCloses()).toEqual([
+    { type: 'closePane', workspace: 'workspace', tabId: p.tabId, leafId: p.leafId }
+  ])
   expect(p.transports.has(1)).toBe(false)
   expect(p.state.terminalLayoutsByTabId[p.tabId].ptyIdsByLeafId?.[p.leafId]).toBeUndefined()
   expect(window.api.pty.kill).toHaveBeenCalledExactlyOnceWith('pty-restored')

@@ -31,7 +31,6 @@ import { NO_OBSERVING_PROVIDER_REASON } from '../../../../shared/pty-liveness-ve
 import { buildControllerTerminalIdentities } from '../../quirky-runtime-build-controller-terminal-identities'
 import { retireOrchestrationAuthorityAbsentFromInventory } from '../../runtime-restored-orchestration-authority-sweep'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
 
 export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends QuirkyRuntimeWithRefreshPtyWorktreeRecordsFromController {
@@ -316,8 +315,8 @@ export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerIn
       allLivePtyIds,
       terminalIdentityByPtyId: controllerIdentityByPtyId,
       queriedHostIds,
-      // Switch point: main places live terminals itself and must skip ones being killed.
-      ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { exitingPtyIds: exitingPtyIdsOf(sessions) } : {})
+      // Main places live terminals itself and must skip ones being killed.
+      exitingPtyIds: exitingPtyIdsOf(sessions)
     }
   }
 }

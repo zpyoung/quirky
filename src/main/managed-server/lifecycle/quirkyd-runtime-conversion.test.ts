@@ -152,6 +152,26 @@ describe('converting an SSH host into a managed server', () => {
           createdAt: 1
         }
       ]
+      // The tab bar lists the terminal; a load sweeps an unbound one it does not list.
+      session.unifiedTabs = {
+        [worktreeId]: [
+          {
+            id: tabId,
+            entityId: tabId,
+            groupId: 'group-1',
+            worktreeId,
+            contentType: 'terminal',
+            label: 'Agent',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      }
+      session.tabGroups = {
+        [worktreeId]: [{ id: 'group-1', worktreeId, activeTabId: tabId, tabOrder: [tabId] }]
+      }
       session.terminalLayoutsByTabId[tabId] = {
         root: { type: 'leaf', leafId },
         activeLeafId: leafId,

@@ -3,12 +3,11 @@ import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
 import { shouldSeedWorktreePrimaryTerminal } from '../../shared/worktree-first-surface'
 import { buildObservedSetupCommand } from './orchestration/setup-completion-signal'
 import { buildSetupRunnerCommand } from '../../shared/setup-runner-command'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import type { DefaultTerminalTab } from '../../shared/workspace-layout/workspace-layout-command-types'
 
 type TerminalResult = { handle: string }
 export type WorktreeProvisionTerminalOptions = {
-  /** The pane main already wrote (layout-owner build): the terminal starts in it. */
+  /** The pane main already wrote: the terminal starts in it. */
   tabId?: string
   leafId?: string
   title?: string
@@ -75,8 +74,8 @@ export async function createWorktreeDefaultTabTerminals(
   if (startupHandle && first) {
     await dressAsDefaultTab(host, worktreeId, startupHandle, first)
   }
-  // Switch point: main writes the tabs first, then starts each terminal in its pane.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && host.applyDefaultTabs) {
+  // Main writes the tabs first, then starts each terminal in its pane.
+  if (host.applyDefaultTabs) {
     return startDefaultTabsInLayout(
       host,
       host.applyDefaultTabs,
@@ -239,8 +238,8 @@ export async function provisionWorktreeTerminals(
         title: 'Setup',
         command,
         env,
-        // Switch point: a setup main could not start stays in its pane, showing why.
-        ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        // A setup main could not start stays in its pane, showing why.
+        keepPaneOnStartFailure: true as const,
         ...surfacing
       })
       setupTerminalHandle = setupTerminal.handle

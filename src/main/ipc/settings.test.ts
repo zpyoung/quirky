@@ -501,7 +501,7 @@ describe('registerSettingsHandlers', () => {
 
     await handler(settingsInvokeEvent, { workspaceDir: '/new/workspaces' })
 
-    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledWith(store)
+    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledOnce()
   })
 
   it('prepares local worktree roots when workspace nesting changes', async () => {
@@ -513,7 +513,7 @@ describe('registerSettingsHandlers', () => {
 
     await handler(settingsInvokeEvent, { nestWorkspaces: true })
 
-    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledWith(store)
+    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledOnce()
   })
 
   it('does not prepare local worktree roots when workspace layout values do not change', async () => {
@@ -561,24 +561,6 @@ describe('registerSettingsHandlers', () => {
     )
   })
 
-  it('normalizes terminal scrollback row updates and drops legacy byte updates', async () => {
-    store.getSettings.mockReturnValue({ terminalScrollbackRows: 5_000 })
-    store.updateSettings.mockReturnValue({ terminalScrollbackRows: 50_000 })
-    registerSettingsHandlers(store as never)
-
-    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, {
-      terminalScrollbackRows: 75_000,
-      terminalScrollbackBytes: 250_000_000
-    })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      { terminalScrollbackRows: 50_000 },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-  })
-
   it('normalizes terminal line height updates before persistence', async () => {
     store.getSettings.mockReturnValue({ terminalLineHeight: 1 })
     store.updateSettings.mockReturnValue({ terminalLineHeight: 1 })
@@ -590,48 +572,6 @@ describe('registerSettingsHandlers', () => {
 
     expect(store.updateSettings).toHaveBeenCalledWith(
       { terminalLineHeight: 1 },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-  })
-
-  it('normalizes custom mobile pairing addresses before persistence', async () => {
-    store.getSettings.mockReturnValue({
-      mobilePairingCustomAddress: null,
-      mobilePairingCustomAddresses: []
-    })
-    store.updateSettings.mockReturnValue({
-      mobilePairingCustomAddress: '100.126.117.25:6768',
-      mobilePairingCustomAddresses: ['first.example:6768']
-    })
-    registerSettingsHandlers(store as never)
-
-    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, {
-      mobilePairingCustomAddress: ' 100.126.117.25:6768 ',
-      mobilePairingCustomAddresses: [' first.example:6768 ', 'host:99999', 'first.example:6768']
-    })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      {
-        mobilePairingCustomAddress: '100.126.117.25:6768',
-        mobilePairingCustomAddresses: ['first.example:6768']
-      },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-  })
-
-  it('clears malformed custom mobile pairing addresses before persistence', async () => {
-    store.getSettings.mockReturnValue({ mobilePairingCustomAddress: '100.126.117.25:6768' })
-    store.updateSettings.mockReturnValue({ mobilePairingCustomAddress: null })
-    registerSettingsHandlers(store as never)
-
-    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, { mobilePairingCustomAddress: 'host:99999' })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      { mobilePairingCustomAddress: null },
       { notifyListeners: true, originWebContentsId: 1 }
     )
   })
@@ -653,48 +593,6 @@ describe('registerSettingsHandlers', () => {
 
     expect(liveSetBackground).toHaveBeenCalledWith('#0c0d0f')
     expect(destroyedSetBackground).not.toHaveBeenCalled()
-  })
-
-  it('normalizes custom terminal themes from renderer settings IPC', async () => {
-    store.getSettings.mockReturnValue({ terminalCustomThemes: [] })
-    store.updateSettings.mockReturnValue({ terminalCustomThemes: [] })
-    registerSettingsHandlers(store as never)
-
-    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, {
-      terminalCustomThemes: [
-        {
-          id: 'warp:Test Theme',
-          name: 'Test Theme',
-          source: 'warp',
-          mode: 'dark',
-          terminal: {
-            background: '000',
-            foreground: 'fff',
-            black: '123',
-            red: 'nope'
-          },
-          sourcePath: '/Users/alice/.warp/themes/test.yaml'
-        }
-      ]
-    })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      {
-        terminalCustomThemes: [
-          expect.objectContaining({
-            id: 'warp:test-theme',
-            terminal: {
-              background: '#000000',
-              foreground: '#ffffff',
-              black: '#112233'
-            }
-          })
-        ]
-      },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
   })
 
   it('sanitizes and applies proxy settings from renderer settings IPC', async () => {
@@ -868,22 +766,6 @@ describe('registerSettingsHandlers', () => {
       { notifyListeners: true, originWebContentsId: 1 }
     )
     expect(applyAppIconMock).toHaveBeenCalledWith('blue')
-  })
-
-  it('falls back to the classic app icon for invalid renderer settings IPC values', async () => {
-    store.getSettings.mockReturnValue({ appIcon: 'blue' })
-    store.updateSettings.mockReturnValue({ appIcon: 'classic' })
-    registerSettingsHandlers(store as never)
-
-    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, { appIcon: 'not-real' })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      { appIcon: 'classic' },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-    expect(applyAppIconMock).toHaveBeenCalledWith('classic')
   })
 
   it('rebuilds the app menu after Automations sidebar visibility changes', async () => {

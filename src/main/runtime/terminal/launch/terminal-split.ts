@@ -9,7 +9,6 @@ import {
   splitRetryUnknownError,
   type RendererSplit
 } from './terminal-split-retry'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { Worktree } from '../../../../shared/worktree/types'
 
 export abstract class QuirkyRuntimeWithSplitTerminal extends QuirkyRuntimeWithStopExplicitlyClosedTabPtys {
@@ -58,8 +57,8 @@ export abstract class QuirkyRuntimeWithSplitTerminal extends QuirkyRuntimeWithSt
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
     const direction = opts.direction ?? 'horizontal'
-    // Switch point: main writes the split and starts its terminal; the window attaches to it.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN && this.ownsTabLayout(leaf.worktreeId, leaf.tabId)) {
+    // Main writes the split and starts its terminal; the window attaches to it.
+    if (this.ownsTabLayout(leaf.worktreeId, leaf.tabId)) {
       if (opts.retrySplit) {
         throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)
       }

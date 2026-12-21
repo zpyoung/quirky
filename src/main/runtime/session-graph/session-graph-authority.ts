@@ -1,7 +1,6 @@
 import type { QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../terminal/launch/terminal-workspace-scope'
 import { QuirkyRuntimeWithHasTerminalsForWorktree } from './session-graph-reload-lifecycle'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/runtime-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import type { FolderWorkspace } from '../../../shared/folder-workspace-types'
 import {
@@ -81,10 +80,8 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
     this.rejectAllWaiters('terminal_handle_stale')
     this.refreshWritableFlags()
     this.markSessionTabsInventoryPublished()
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      this.headlessGraphFallbackAvailable = true
-      startedMainTerminalSurfaces(this)?.republish({ force: true })
-    }
+    this.headlessGraphFallbackAvailable = true
+    startedMainTerminalSurfaces(this)?.republish({ force: true })
   }
 
   assertGraphReady(): void {

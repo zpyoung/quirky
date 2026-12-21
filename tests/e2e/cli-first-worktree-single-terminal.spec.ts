@@ -1,7 +1,7 @@
 /**
  * A terminal the CLI starts in a worktree the window never opened shows as that one tab on the
  * first visit, and again after a relaunch: no empty workspace, no second "Terminal 1" beside it
- * (layout-owner build only; main holds the tab before the window ever draws the workspace).
+ * (main holds the tab before the window ever draws the workspace).
  */
 
 import type { Page } from '@stablyai/playwright-test'

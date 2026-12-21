@@ -1,7 +1,5 @@
 import { useAppStore } from '@/store'
 import { shouldRetainDisposedPaneSpawn } from './disposed-spawn-retention'
-import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import type { IpcPtyTransportOptions } from '../pty-transport-types'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
@@ -10,37 +8,17 @@ export function isDeferredSplitInputHold(session: ConnectPanePtySession): boolea
   return Boolean(session.deps.cwdPromise || session.deps.preconnectInput?.length)
 }
 
-/**
- * Deferred splits and plain shells hold keys typed before their PTY binds (a first spawn can wait
- * seconds on the host).
- * Why not panes with startup work: held keys would flush ahead of the startup command or an agent
- * resume (sleeping record or live status entry), so a typed prompt would run as a shell command or
- * corrupt the launch line. A pane main starts is excluded too: main picks its launch, unseen here.
- */
-function holdsInputUntilConnect(session: ConnectPanePtySession): boolean {
-  if (isDeferredSplitInputHold(session)) {
-    return true
-  }
-  const state = useAppStore.getState()
-  return (
-    !session.paneStartup &&
-    !session.getSleepingRecordForPane(state) &&
-    !findColdRestoreResumeSource(session, state) &&
-    !QUIRKY_LAYOUT_OWNER_IS_MAIN
-  )
-}
-
 /** The spawn/attach options a pane hands its PTY transport. */
 export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPtyTransportOptions {
   return {
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
-    ...(holdsInputUntilConnect(session)
+    ...(isDeferredSplitInputHold(session)
       ? {
           bufferInputUntilConnect: true,
           // a resume source can land between mount and bind; keys must not flush ahead of it
-          releasePreconnectInput: () => holdsInputUntilConnect(session)
+          releasePreconnectInput: () => isDeferredSplitInputHold(session)
         }
       : {}),
     ...(session.deps.preconnectInput?.length

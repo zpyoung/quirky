@@ -165,7 +165,7 @@ function workspaceSessionWrites(authority: DelayedAuthority): number {
   ).length
 }
 
-describe('duplicate-terminal pane repair at load (layout-owner builds)', () => {
+describe('duplicate-terminal pane repair at load', () => {
   it('moves the dropped pane’s agent status and orchestration row, then writes one pane', async () => {
     const directory = seededDirectory()
     const { store } = await load(directory)

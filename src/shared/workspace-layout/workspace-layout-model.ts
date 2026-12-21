@@ -55,7 +55,7 @@ export type LayoutTab = LayoutTerminalTab | LayoutContentTab
 
 export type LayoutGroup = { id: string; tabOrder: string[] }
 
-/** An open editor file minus its unsaved draft (the view's), what its tab and workspace hold, and the untitled flags no layout command clears. */
+/** An open editor file minus its unsaved draft and untitled flags (the view's) and what its tab and workspace hold. */
 export type LayoutEditorFile = Omit<
   PersistedOpenFile,
   | 'dirtyDraftContent'

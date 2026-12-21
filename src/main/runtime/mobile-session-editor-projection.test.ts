@@ -1,21 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ownedEditorFileId } from '../../shared/workspace-session-pane-ownership'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
 import {
   buildHeadlessMobileSessionEditorTabs,
   retireHeadlessEditorTab
 } from './mobile-session-editor-projection'
-
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
-
-beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
-})
 
 const WT = 'repo-1::/Users/dev/quirky'
 const FILE = '/Users/dev/quirky/notes.ts'
@@ -63,7 +52,7 @@ function activeOwnedSession(): WorkspaceSessionState {
 }
 
 describe('headless editor tabs under an owned id', () => {
-  it('lists and retires the unified tab with the layout-owner switch on', () => {
+  it('lists and retires the unified tab', () => {
     const session = ownedSession()
     expect(buildHeadlessMobileSessionEditorTabs(WT, session)).toEqual([
       expect.objectContaining({ id: 'tab-1', filePath: FILE, color: '#ff0000', isPinned: true })
@@ -104,13 +93,6 @@ describe('headless editor tabs under an owned id', () => {
 
     expect(retired?.activeFileIdByWorktree?.[WT]).toBeNull()
   })
-
-  it('keeps matching by path alone with the switch off', () => {
-    mocks.layoutOwnerIsMain = false
-    expect(buildHeadlessMobileSessionEditorTabs(WT, ownedSession())).toEqual([
-      expect.objectContaining({ id: FILE, color: null, isPinned: false })
-    ])
-  })
 })
 
 const ENV = 'env-1'
@@ -147,7 +129,7 @@ function twoOwnerSession(): WorkspaceSessionState {
   }
 }
 
-describe('two owners of one path on a headless host, layout-owner build', () => {
+describe('two owners of one path on a headless host', () => {
   it("lists each record under its own owner's tab", () => {
     expect(buildHeadlessMobileSessionEditorTabs(WT, twoOwnerSession())).toEqual([
       expect.objectContaining({ id: 'tab-runtime', isDirty: true, isActive: false }),

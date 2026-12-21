@@ -1,5 +1,4 @@
 import { paneIdentity } from './runtime-terminal-pane-identity'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../shared/worktree-first-surface'
 import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
 import type { Repo } from '../../shared/repo-types'
@@ -33,15 +32,7 @@ type Ports = {
   provision: (
     options: WorktreeTerminalProvisioningArgs
   ) => Promise<{ setupSpawned: boolean; setupTerminalHandle: string | null }>
-  activate: (
-    repoId: string,
-    worktreeId: string,
-    startup?: WorktreeStartupLaunch,
-    // Only work main tried to start and failed; the host window retries it where the user sees it.
-    failedSetup?: CreateWorktreeResult['setup'],
-    failedDefaultTabs?: CreateWorktreeResult['defaultTabs'],
-    providesInitialSurface?: boolean
-  ) => void
+  activate: (repoId: string, worktreeId: string, providesInitialSurface: boolean) => void
 }
 
 export type RuntimeLocalWorktreeTerminalStartupResult = {
@@ -102,13 +93,10 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     setup = { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } }
   }
 
-  // Switch point: main starts the agent even with no terminal service, so its pane shows why not.
-  if (sequencedStartup && (ports.canSpawn || QUIRKY_LAYOUT_OWNER_IS_MAIN)) {
+  // main starts the agent even with no terminal service, so its pane shows why not.
+  if (sequencedStartup) {
     try {
       const launchRuntime = args.startupLaunchRuntime
-      if (launchRuntime instanceof Error && !QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        throw launchRuntime
-      }
       const terminal = await ports.createTerminal(`id:${worktree.id}`, {
         command: sequencedStartup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
@@ -125,8 +113,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ...(sequencedStartup.viewMode ? { viewMode: sequencedStartup.viewMode } : {}),
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
         telemetry: sequencedStartup.telemetry,
-        // Switch point: a start main could not make stays in its pane, showing why.
-        ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        // a start main could not make stays in its pane, showing why.
+        keepPaneOnStartFailure: true as const,
         ...ownerSurfacing(shouldActivate)
       })
       if (args.draftPaste) {
@@ -145,53 +133,29 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     }
   }
 
-  // Switch point: a failed agent start keeps its pane, so no extra shell is seeded beside it.
-  const startupPaneHeld =
-    didSpawnStartup || (QUIRKY_LAYOUT_OWNER_IS_MAIN && Boolean(sequencedStartup))
+  // a failed agent start keeps its pane, so no extra shell is seeded beside it.
+  const startupPaneHeld = didSpawnStartup || Boolean(sequencedStartup)
   if (shouldActivate) {
     const provisionInBackground = ports.provisionInBackground?.() === true
-    // Why: a failed agent start hands the whole create to the window, which seeds the agent's tab
-    // first and lays setup and default tabs around it; main provisioning first would leave it no tab.
-    const agentStartFailed = Boolean(sequencedStartup && ports.canSpawn && !didSpawnStartup)
-    // Switch point: main provisions whether or not a window is open; no window takes over.
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN && agentStartFailed && !provisionInBackground) {
-      ports.activate(repo.id, worktree.id, startup, setup, defaultTabs)
-    } else {
-      let failedSetup: CreateWorktreeResult['setup']
-      const runtimeWillProvision =
-        ports.canSpawn &&
-        (request.awaitTerminalProvisioning === true ||
-          provisionInBackground ||
-          Boolean(setup || defaultTabs))
-      if (runtimeWillProvision) {
-        const provisioned = await ports.provision({
-          ...provisionArgs(
-            { ...args, setup },
-            startupTerminalHandle,
-            startupPaneHeld,
-            wrappedSetupCommand
-          ),
-          ...(provisionInBackground ? { surfaceOwner: false as const } : {})
-        })
-        didSpawnSetup = provisioned.setupSpawned
-        setupTerminalHandle = provisioned.setupTerminalHandle
-        if (setup && !didSpawnSetup) {
-          failedSetup = {
-            ...setup,
-            ...(didSpawnStartup && wrappedSetupCommand ? { command: wrappedSetupCommand } : {})
-          }
-        }
-      }
-      ports.activate(
-        repo.id,
-        worktree.id,
-        // Switch point: a start main could not make stays main's to show, never the window's.
-        QUIRKY_LAYOUT_OWNER_IS_MAIN ? undefined : startup && !didSpawnStartup ? startup : undefined,
-        QUIRKY_LAYOUT_OWNER_IS_MAIN ? undefined : failedSetup,
-        undefined,
-        ...(args.promisedAgentChat && !startup ? ([true] as const) : [])
-      )
+    const runtimeWillProvision =
+      ports.canSpawn &&
+      (request.awaitTerminalProvisioning === true ||
+        provisionInBackground ||
+        Boolean(setup || defaultTabs))
+    if (runtimeWillProvision) {
+      const provisioned = await ports.provision({
+        ...provisionArgs(
+          { ...args, setup },
+          startupTerminalHandle,
+          startupPaneHeld,
+          wrappedSetupCommand
+        ),
+        ...(provisionInBackground ? { surfaceOwner: false as const } : {})
+      })
+      didSpawnSetup = provisioned.setupSpawned
+      setupTerminalHandle = provisioned.setupTerminalHandle
     }
+    ports.activate(repo.id, worktree.id, args.promisedAgentChat === true && !startup)
   } else if (ports.canSpawn && (setup || defaultTabs || didSpawnStartup)) {
     const provisioning = ports.provision({
       ...provisionArgs(

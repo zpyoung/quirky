@@ -1,11 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../shared/constants'
 import { collectLeafIds } from '../../shared/terminal-pane-layout-tree'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../shared/runtime-types'
 import { QuirkyRuntimeService } from './quirky-runtime'
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const WORKTREE_ID = 'repo::/worktree'
 const LEFT = '11111111-1111-4111-8111-111111111111'
@@ -112,7 +110,7 @@ function splitRuntime(): { runtime: QuirkyRuntimeService; session: () => Workspa
 const panes = (session: WorkspaceSessionState) =>
   collectLeafIds(session.terminalLayoutsByTabId.tab?.root)
 
-describe('layout-owner build: main closes an exited split pane itself', () => {
+describe('main closes an exited split pane itself', () => {
   it('closes a split pane whose shell exited cleanly', async () => {
     const { runtime, session } = splitRuntime()
     await runtime.onPtyExit('pty-right', 0, undefined, { providerExitObserved: true })

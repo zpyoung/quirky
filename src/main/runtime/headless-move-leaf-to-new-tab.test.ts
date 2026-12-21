@@ -1,3 +1,4 @@
+import type { LayoutApplyReply } from '../../shared/workspace-layout/workspace-layout-command-types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from './quirky-runtime-test-mocks.spec'
 import { setRuntimeDesktopSurface } from './runtime-desktop-surface'
@@ -9,7 +10,6 @@ import {
   makeWorkspaceSessionWithHeadlessTerminal
 } from './quirky-runtime-test-fixtures.spec'
 import type { RuntimeStore } from './runtime-store-contract'
-import type { RuntimeNotifier } from './runtime-notifier-contract'
 import { planTerminalLeafMove } from '../persistence/terminal-topology/terminal-leaf-move'
 import type { TerminalLeafMoveRequest } from '../../shared/terminal-leaf-move'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
@@ -292,22 +292,8 @@ describe('moveMobileSessionLeafToNewTab on a headless host', () => {
 
 describe('moveMobileSessionLeafToNewTab on a host with a window', () => {
   afterEach(() => setRuntimeDesktopSurface(null))
-  async function setupWithWindow(movePaneToNewTab?: RuntimeNotifier['movePaneToNewTab']) {
+  async function setupWithWindow(reply: LayoutApplyReply) {
     const context = await setup()
-    context.runtime.setNotifier({
-      worktreesChanged: vi.fn(),
-      reposChanged: vi.fn(),
-      activateWorktree: vi.fn(),
-      createTerminal: vi.fn(),
-      splitTerminal: vi.fn(),
-      renameTerminal: vi.fn(),
-      focusTerminal: vi.fn(),
-      closeTerminal: vi.fn(),
-      terminalFitOverrideChanged: vi.fn(),
-      terminalDriverChanged: vi.fn(),
-      sleepWorktree: vi.fn(),
-      ...(movePaneToNewTab ? { movePaneToNewTab } : {})
-    })
     setRuntimeDesktopSurface({
       showNotification: () => false,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move only asks whether a live window exists.
@@ -316,47 +302,42 @@ describe('moveMobileSessionLeafToNewTab on a host with a window', () => {
       removeIpcListener: () => {}
     })
     context.runtime.attachWindow(TEST_WINDOW_ID)
-    return context
+    const applyLayoutCommand = vi
+      .spyOn(context.runtime, 'applyLayoutCommand')
+      .mockResolvedValue(reply)
+    return { ...context, applyLayoutCommand }
   }
 
-  it('has the window move the pane under the tab id the client drew, and answers with its result', async () => {
-    const movePaneToNewTab = vi.fn(async () => ({ status: 'moved' as const, ptyId: 'sibling-pty' }))
-    const { getSession, commit, move } = await setupWithWindow(movePaneToNewTab)
-    const before = getSession()
+  it('moves the pane in the layout under the tab id the client drew', async () => {
+    const { commit, move, applyLayoutCommand } = await setupWithWindow({
+      ok: true,
+      result: { tabId: 'host-new-tab', ptyId: 'sibling-pty' }
+    })
     await expect(move('host-new-tab', { targetGroupId: 'group-1', index: 0 })).resolves.toEqual({
       status: 'moved',
       ptyId: 'sibling-pty'
     })
-    expect(movePaneToNewTab).toHaveBeenCalledWith({
-      worktreeId: TEST_WORKTREE_ID,
-      sourceTabId: 'host-tab',
-      targetTabId: 'host-new-tab',
+    expect(applyLayoutCommand).toHaveBeenCalledWith({
+      type: 'movePaneToNewTab',
+      workspace: TEST_WORKTREE_ID,
+      tabId: 'host-tab',
       leafId: SIBLING_LEAF_ID,
-      targetGroupId: 'group-1',
-      index: 0
+      groupId: 'group-1',
+      index: 0,
+      windowDetach: { ptyId: 'sibling-pty', tabId: 'host-new-tab' }
     })
-    // The window commits through its own leaf-move IPC; main does not write the layout here.
-    expect(commit).not.toHaveBeenCalled()
-    expect(getSession()).toBe(before)
-  })
-
-  it('leaves the pane to the client when the window cannot be asked to move it', async () => {
-    const { commit, move } = await setupWithWindow()
-    await expect(move()).resolves.toEqual({ status: 'not_held' })
+    // the layout command is the whole move, so nothing commits it a second time
     expect(commit).not.toHaveBeenCalled()
   })
 
-  it.each(['renderer_unavailable', 'terminal_pane_move_timeout'])(
-    'refuses the move when the window cannot answer (%s), so the client puts the pane back',
-    async (reason) => {
-      const { commit, move } = await setupWithWindow(() => Promise.reject(new Error(reason)))
-      await expect(move('host-new-tab')).resolves.toEqual({
-        status: 'refused',
-        reason: 'pane_unavailable'
-      })
-      expect(commit).not.toHaveBeenCalled()
-    }
-  )
+  it.each([
+    ['last_pane', 'last_pane'],
+    ['tab_not_found', 'pane_unavailable']
+  ] as const)('refuses the move when the layout refuses it (%s)', async (code, reason) => {
+    const { commit, move } = await setupWithWindow({ ok: false, code })
+    await expect(move('host-new-tab')).resolves.toEqual({ status: 'refused', reason })
+    expect(commit).not.toHaveBeenCalled()
+  })
 })
 
 /** A session whose worktree also has an editor open beside its two terminal tabs. */

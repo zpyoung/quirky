@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-// With QUIRKY_LAYOUT_OWNER=main, a simulator tab's open and close reach main as commands, so the
+// A simulator tab's open and close reach main as commands, so the
 // window's next save changes nothing in main's model (what the save-divergence detector checks).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
@@ -24,23 +24,15 @@ import { createStoreCascadesMockApi } from '@/store/slices/store-cascades-test-h
 type LayoutLoad = ReturnType<typeof loadWorkspaceLayoutWithoutReport>
 
 type Mocks = {
-  layoutOwnerIsMain: boolean
   store: ReturnType<typeof createTestStore> | null
   main: LayoutLoad | null
   sent: LayoutCommand[]
 }
 
 const mocks = vi.hoisted((): Mocks => ({
-  layoutOwnerIsMain: true,
   store: null,
   main: null,
   sent: []
-}))
-
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/store', () => ({
   get useAppStore() {
@@ -165,7 +157,6 @@ function seed(groups: TabGroup[], layout: TabGroupLayoutNode): void {
 }
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.sent = []
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   mocks.store = createTestStore()
@@ -179,7 +170,7 @@ function sentTypes(): string[] {
   return mocks.sent.map((command) => command.type)
 }
 
-describe('simulator tabs in a layout-owner build', () => {
+describe('simulator tabs', () => {
   it('starts with main holding the window’s layout', () => {
     expectSaveTeachesMainNothing()
   })
@@ -284,16 +275,6 @@ describe('simulator tabs in a layout-owner build', () => {
     const tabId = ensureSimulatorTab(remote, { placement: 'rightSplit' })
     expect(tabId).toBeTruthy()
     store().getState().closeUnifiedTab(tabId!)
-    await settled()
-    expect(mocks.sent).toEqual([])
-  })
-
-  it('sends nothing with the switch off', async () => {
-    mocks.layoutOwnerIsMain = false
-    const inGroup = ensureSimulatorTab(WORKTREE, { placement: 'activeGroup' })
-    store().getState().closeUnifiedTab(inGroup!)
-    const split = ensureSimulatorTab(WORKTREE, { placement: 'rightSplit' })
-    store().getState().closeUnifiedTab(split!)
     await settled()
     expect(mocks.sent).toEqual([])
   })

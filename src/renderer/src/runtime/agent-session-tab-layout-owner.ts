@@ -1,4 +1,4 @@
-// Chat (agent-session) tabs in a layout-owner build (E2-5). The window still draws a chat's tab
+// Chat (agent-session) tabs (E2-5). The window still draws a chat's tab
 // first, from its own launch or from this machine's host listing the chat; main records each open,
 // close and prop change under the window's ids, so a window save no longer teaches main a chat tab.
 // Nothing to undo on any answer: the window's next save carries a change main could not take.

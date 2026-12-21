@@ -54,7 +54,6 @@ import {
 } from '../runtime/agent-status-observed-pane-identity'
 import { startAgentStateRulesOverride } from '../runtime/agent-state-rules/agent-state-rules-override'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 
 export function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -141,14 +140,12 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
   )
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
-  // Switch point: main keeps the resume record of each pane it holds from the status it accepts.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    agentHookServer.subscribeEnrichedStatus((enriched) =>
-      runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
-    )
-    agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
-    agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
-  }
+  // Main keeps the resume record of each pane it holds from the status it accepts.
+  agentHookServer.subscribeEnrichedStatus((enriched) =>
+    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+  )
+  agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
+  agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
   forwardRuntimeAskEventsToRenderer(runtime, () => state.mainWindow, getDashboardPopoutWindow)
   state.heimdall = startHeimdall(runtime, store, state.isServeMode)
   bindHostedReviewVerbStore(runtime, store)

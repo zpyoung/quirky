@@ -16,7 +16,6 @@ import type { ExecutionHostId } from '../../../shared/execution-host'
 import { applyLayout, keepFrozen, topologyCommitContext } from './terminal-topology-commit'
 import { applyLayoutRenames } from './terminal-layout-renames-commit'
 import { isTerminalClose, keptOnWriteFailure } from './terminal-close-write-failure'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { moveTabAcrossPartitions } from './cross-partition-tab-move'
 import { writeRestorable } from './restorable-write'
 import { raisingBindingGenerations } from './layout-command-binding-generations'
@@ -76,8 +75,8 @@ export class LayoutCommandPersistence {
       (hostId) => context.sessions.getWorkspaceSession(hostId),
       applyLayout(resolved, command, topologyCommitContext(context))
     )
-    // Switch point: a terminal close stands once applied, as the switch-off window shows it.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN && context.writeLater && isTerminalClose(command)) {
+    // A terminal close stands once applied, as the window shows it.
+    if (context.writeLater && isTerminalClose(command)) {
       return keptOnWriteFailure(
         (mutate) => context.runtime.runDurableMutation(mutate),
         writingOnly(resolved, commit),

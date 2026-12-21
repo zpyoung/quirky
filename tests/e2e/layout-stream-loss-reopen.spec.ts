@@ -1,5 +1,5 @@
 /**
- * The window's layout stream from main ends mid-session and reopens (layout-owner build only).
+ * The window's layout stream from main ends mid-session and reopens.
  * The window keeps working through it: no tab or pane is lost or shown twice, main's own changes
  * show again once the stream is back, the window's later changes apply, and a relaunch keeps them.
  */

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 import type { Worktree } from '../../shared/worktree/types'
 import { startRuntimeLocalWorktreeTerminals } from './runtime-local-worktree-terminal-startup'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 
 const repo: Repo = {
   id: 'repo-1',
@@ -196,11 +195,6 @@ describe('startRuntimeLocalWorktreeTerminals default shell seeding', () => {
       ports
     })
     expect(createTerminal).toHaveBeenCalledTimes(1)
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      expect(ports.provision).not.toHaveBeenCalled()
-      expect(ports.activate).toHaveBeenCalledWith(repo.id, worktree.id, startup, setup, defaultTabs)
-      return
-    }
     // Main keeps the agent's pane to show the failure and lays setup and default tabs out itself.
     expect(createTerminal).toHaveBeenCalledWith(
       `id:${worktree.id}`,

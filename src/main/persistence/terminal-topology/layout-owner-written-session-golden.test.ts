@@ -17,8 +17,6 @@ import {
   FIXTURE_GIT_WORKTREE_ID,
   openTopologyStore
 } from './terminal-topology-profile-fixture'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: () => ({ hosts: [] }),
   sshConfigHostsToTargets: () => []
@@ -128,8 +126,7 @@ function writtenSession(directory: string): string {
   return `${JSON.stringify(profile.workspaceSession, null, 2)}\n`
 }
 
-// Proves the current switch-off code reads a switch-on save, not that older released builds do.
-describe('the session a layout-owner build writes (downgrade probe, ledger L8)', () => {
+describe('the session main writes to disk', () => {
   it('is the checked-in golden, byte for byte', async () => {
     expect(WORKTREE).toBe(FIXTURE_GIT_WORKTREE_ID)
     const directory = mkdtempSync(join(tmpdir(), 'quirky-layout-owner-golden-'))
@@ -174,11 +171,8 @@ describe('the session a layout-owner build writes (downgrade probe, ledger L8)',
     }
     const golden = JSON.parse(readFileSync(LAYOUT_OWNER_WRITTEN_SESSION_GOLDEN_PATH, 'utf8'))
     // Re-serialized so the formatter's line breaks do not count; key order and values do.
-    expect(
-      written,
-      `the switch-on save format changed: regenerate with ${UPDATE_ENV}=1, then the switch-off ` +
-        'restore tests (layout-owner-written-session-switch-off-load, ' +
-        'layout-owner-written-session-hydration) must still pass: they are the downgrade proof'
-    ).toBe(`${JSON.stringify(golden, null, 2)}\n`)
+    expect(written, `the save format changed; if intended, regenerate with ${UPDATE_ENV}=1`).toBe(
+      `${JSON.stringify(golden, null, 2)}\n`
+    )
   })
 })

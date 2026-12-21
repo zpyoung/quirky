@@ -1,5 +1,5 @@
 // One desktop scenario and the replies CLI, paired desktops and quirkyd read about it, normalised so
-// a switch-off capture and a switch-on run compare byte for byte.
+// a run compares byte for byte with the recorded capture.
 import { readFileSync } from 'node:fs'
 import { vi } from 'vitest'
 import { QuirkyRuntimeService } from '../../quirky-runtime-test-mocks.spec'

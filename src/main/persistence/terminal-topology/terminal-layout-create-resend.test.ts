@@ -13,8 +13,6 @@ import {
   FIXTURE_GIT_WORKTREE_ID,
   openTopologyStore
 } from './terminal-topology-profile-fixture'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: () => ({ hosts: [] }),
   sshConfigHostsToTargets: () => []
@@ -59,7 +57,7 @@ const create: CommandOf<'createTerminalTab'> = {
   leafId: NEW_LEAF
 }
 
-describe('layout-owner build: a create sent again after its close', () => {
+describe('a create sent again after its close', () => {
   it('refuses a tab main recorded closed, and writes nothing', async () => {
     const store = await openStore()
     await store.applyLayoutCommand(create)

@@ -1,8 +1,6 @@
-// Layout-owner build: main's one start of a restored pane, shared by a client's first view and a
+// Main's one start of a restored pane, shared by a client's first view and a
 // CLI or orchestration trigger.
 import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 // Fragments stay side-effect ordered: mocks, then lifecycle, then fixtures.
 const { QuirkyRuntimeService } = await import('./quirky-runtime-test-mocks.spec')
@@ -37,7 +35,7 @@ function windowlessRuntime() {
   return { runtime, spawn, started, getSession, setSession }
 }
 
-describe('a restored pane with no live terminal, on a host with no window (layout-owner build)', () => {
+describe('a restored pane with no live terminal, on a host with no window', () => {
   it('starts once from its stored terminal for a client first view and a CLI trigger together', async () => {
     const { runtime, spawn, started } = windowlessRuntime()
 

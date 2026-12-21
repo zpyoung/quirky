@@ -58,7 +58,7 @@ function generatedTitleChanges(
 }
 
 /**
- * A layout-owner build's terminal tab changes from any caller (CLI rename, templates, agent
+ * The terminal tab changes from any caller (CLI rename, templates, agent
  * titles, an ended launch agent): main changes its copy and its frame draws the change. The
  * window's own action runs only for a tab main is not asked about or a paired server holds.
  */

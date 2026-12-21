@@ -5,7 +5,7 @@ import { expectPaneToClose } from '@/runtime/layout-owner-pane-intents'
 import { closeAfterLastPaneRefusal } from './layout-owner-last-pane-refusal'
 
 /**
- * The user's pane close in a layout-owner build: main closes the pane first, and the window removes
+ * The user's pane close: main closes the pane first, and the window removes
  * it when main's frame drops it (the frame reconciler runs the user's close). False when a paired
  * server owns the workspace; the caller closes as today.
  */

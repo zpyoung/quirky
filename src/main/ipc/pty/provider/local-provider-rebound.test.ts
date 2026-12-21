@@ -1,36 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const switchState = vi.hoisted(() => ({ on: true }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return switchState.on
-  }
-}))
+import { describe, expect, it, vi } from 'vitest'
 
 import { rebindLocalProviderListeners } from './listener-lifecycle'
 import { onLocalPtyProviderRebound } from './local-provider-rebound'
 
-afterEach(() => {
-  switchState.on = true
-})
-
 describe('a replaced terminal provider (a terminal service restart)', () => {
-  it('tells main to show the live terminals it reports, in a layout-owner build', () => {
+  it('tells main to show the live terminals it reports', () => {
     const listener = vi.fn()
     const stop = onLocalPtyProviderRebound(listener)
     rebindLocalProviderListeners()
     stop()
     rebindLocalProviderListeners()
     expect(listener).toHaveBeenCalledOnce()
-  })
-
-  it('tells no one in a window-owned build', () => {
-    switchState.on = false
-    const listener = vi.fn()
-    const stop = onLocalPtyProviderRebound(listener)
-    rebindLocalProviderListeners()
-    stop()
-    expect(listener).not.toHaveBeenCalled()
   })
 
   it('one failing listener does not stop the others', () => {

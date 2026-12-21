@@ -60,6 +60,34 @@ function manifest(): QuirkydMigrationManifest {
         }
       ]
     },
+    unifiedTabs: {
+      ...session.unifiedTabs,
+      [FOLDER_KEY]: [
+        {
+          id: 'tab-folder',
+          entityId: 'tab-folder',
+          groupId: 'group-folder',
+          worktreeId: FOLDER_KEY,
+          contentType: 'terminal',
+          label: 'Folder terminal',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 8
+        }
+      ]
+    },
+    tabGroups: {
+      ...session.tabGroups,
+      [FOLDER_KEY]: [
+        {
+          id: 'group-folder',
+          worktreeId: FOLDER_KEY,
+          activeTabId: 'tab-folder',
+          tabOrder: ['tab-folder']
+        }
+      ]
+    },
     terminalLayoutsByTabId: {
       ...session.terminalLayoutsByTabId,
       'tab-folder': {

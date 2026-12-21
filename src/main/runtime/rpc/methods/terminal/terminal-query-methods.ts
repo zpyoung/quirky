@@ -1,6 +1,5 @@
 import { pairedClientContentBudget } from '../../remote-content-budget'
 import { defineMethod } from '../../core'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-rpc-content-budget'
 import {
   TerminalHandle,
@@ -21,9 +20,9 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     params: TerminalListParams,
     handler: async (params, { runtime }) => {
-      // Switch point: main places the swept workspace's live terminals itself, so this listing
+      // Main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
+      if (params.placeUnshownLiveTerminals && params.worktree) {
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
       const includePreview = params.includePreview !== false

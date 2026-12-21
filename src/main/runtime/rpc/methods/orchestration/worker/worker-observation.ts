@@ -12,7 +12,6 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../orchestration/types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 
 /** Observe a worker terminal, re-minting a live handle from the recorded process incarnation when the durable handle went stale, so a still-running worker is never reported missing and leaked. */
 export async function inspectWorkerTerminal(
@@ -115,8 +114,8 @@ export async function inspectWorkerTerminal(
         terminalHandle: effectiveHandle
       }
     }
-    // Switch point: main's rows carry the host's verdict; `connected` alone is the old word.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN && terminal.verdict === 'unverifiable') {
+    // Main's rows carry the host's verdict; `connected` alone is the old word.
+    if (terminal.verdict === 'unverifiable') {
       return {
         terminal,
         exact,
@@ -129,12 +128,11 @@ export async function inspectWorkerTerminal(
     return {
       terminal,
       exact,
-      status:
-        QUIRKY_LAYOUT_OWNER_IS_MAIN && terminal.verdict
-          ? terminal.verdict
-          : terminal.connected === false
-            ? 'exited'
-            : 'live',
+      status: terminal.verdict
+        ? terminal.verdict
+        : terminal.connected === false
+          ? 'exited'
+          : 'live',
       agentWait,
       terminalHandle: effectiveHandle
     }

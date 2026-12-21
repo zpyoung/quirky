@@ -34,14 +34,7 @@ import {
 } from './frame-drawn-server-workspaces'
 
 const hoisted = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   refresh: vi.fn<(environmentId: string, worktreeId: string) => Promise<void>>()
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return hoisted.layoutOwnerIsMain
-  }
 }))
 vi.mock('../../store', () => ({ useAppStore: { setState: vi.fn() } }))
 vi.mock('../web-runtime-session-snapshot', () => ({
@@ -141,7 +134,6 @@ const flushMicrotasks = () => new Promise<void>((resolve) => queueMicrotask(reso
 
 describe('frame-drawn server workspaces', () => {
   beforeEach(() => {
-    hoisted.layoutOwnerIsMain = true
     hoisted.refresh.mockReset()
     resetWebSessionTabsSyncTestState()
     resetFrameDrawnServerWorkspacesForTests()
@@ -267,8 +259,11 @@ describe('frame-drawn server workspaces', () => {
     recordWebSessionCloseIntent(owner, WT, 'host-tab-gone', NOW)
     recordWebSessionFocusIntent(owner, WT, 'host-tab-1', LEAF_ID)
 
-    // Nothing but layout changed, so the store is untouched.
-    expect(applyWebSessionTabsSnapshot(store, shell('b', 2), ENV, NOW)).toBe(store)
+    // The focus this client asked for is shown; the frames' tree stays.
+    const patch = applyWebSessionTabsSnapshot(store, shell('b', 2), ENV, NOW)
+    expect(patch.activeTabIdByWorktree?.[WT]).toBe(MIRRORED_TAB_ID)
+    expect(Object.hasOwn(patch, 'tabsByWorktree')).toBe(false)
+    expect(Object.hasOwn(patch, 'layoutByWorktree')).toBe(false)
     expect(
       resolveHostSessionTabIdForWebSessionTab(store, {
         environmentId: ENV,
@@ -278,14 +273,5 @@ describe('frame-drawn server workspaces', () => {
     ).toBe('host-tab-1')
     expect(isWebSessionCloseIntentPending(owner, WT, 'host-tab-gone', NOW)).toBe(false)
     expect(peekWebSessionFocusIntent(owner, WT)).toBeNull()
-  })
-
-  it('changes nothing with the switch off', () => {
-    hoisted.layoutOwnerIsMain = false
-    setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
-    const patch = applyWebSessionTabsSnapshot(makeState(), shell('a', 1), ENV, NOW)
-
-    expect(patch.tabsByWorktree?.[WT]?.[0]?.id).toBe(MIRRORED_TAB_ID)
-    expect(mirroredTerminalHandle(ENV, WT, 'host-tab-1', LEAF_ID)).toBeNull()
   })
 })

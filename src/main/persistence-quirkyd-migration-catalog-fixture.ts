@@ -211,6 +211,33 @@ export function dormantState(): QuirkydMigrationDormantStatePayload {
           }
         ]
       },
+      // The tab bar lists the terminal; a load sweeps an unbound one it does not list.
+      unifiedTabs: {
+        [DORMANT_WORKTREE_ID]: [
+          {
+            id: 'tab-dormant',
+            entityId: 'tab-dormant',
+            groupId: 'group-dormant',
+            worktreeId: DORMANT_WORKTREE_ID,
+            contentType: 'terminal',
+            label: 'Dormant terminal',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 7
+          }
+        ]
+      },
+      tabGroups: {
+        [DORMANT_WORKTREE_ID]: [
+          {
+            id: 'group-dormant',
+            worktreeId: DORMANT_WORKTREE_ID,
+            activeTabId: 'tab-dormant',
+            tabOrder: ['tab-dormant']
+          }
+        ]
+      },
       terminalLayoutsByTabId: {
         'tab-dormant': {
           root: { type: 'leaf', leafId: DORMANT_LEAF_ID },

@@ -1,4 +1,4 @@
-// A drag-out in a layout-owner build, end to end: a real store, main's model answering the
+// A drag-out, end to end: a real store, main's model answering the
 // window's `movePaneToNewTab` through the layout transport, and main's frame drawing the result.
 // The importing test file installs the transport mocks (see layout-apply-test-transport).
 

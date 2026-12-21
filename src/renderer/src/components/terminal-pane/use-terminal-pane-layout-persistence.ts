@@ -12,7 +12,6 @@ import {
   sanitizeTerminalLayoutPaneTitles
 } from '../../../../shared/terminal-pane-title-sanitization'
 import type { TerminalPaneStartupController } from './use-terminal-pane-startup-actions'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { sendLayoutCommandToOwner } from '@/runtime/layout-owner-command'
 import { notePendingPaneTitleRename } from '@/runtime/pending-pane-title-renames'
 import { removeRetainedTerminalScrollback } from './terminal-mount-scrollback'
@@ -243,9 +242,8 @@ export function useTerminalPaneLayoutPersistence(controller: TerminalPaneStartup
         }
         showPaneTitle(paneId, title)
       }
-      // Switch point: main renames the pane and its frame draws the title.
+      // Main renames the pane and its frame draws the title.
       if (
-        QUIRKY_LAYOUT_OWNER_IS_MAIN &&
         leafId &&
         sendLayoutCommandToOwner(
           worktreeId,

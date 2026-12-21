@@ -1,4 +1,4 @@
-// Layout-owner build: terminal-pane-tab-detach-commit.test.ts's roll-forward outcomes, with main's
+// Terminal-pane-tab-detach-commit.test.ts's roll-forward outcomes, with main's
 // `movePaneToNewTab` answered (and its frame drawn) after what the user did meanwhile.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
@@ -18,8 +18,6 @@ import {
   WT,
   type DetachStore
 } from './terminal-pane-tab-detach-main.test-fixture'
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -98,7 +96,7 @@ function expectMainTabClosed(): void {
   })
 }
 
-describe('detachTerminalPaneToTab rolls main’s committed move forward (layout-owner build)', () => {
+describe('detachTerminalPaneToTab rolls main’s committed move forward', () => {
   it('closes main’s new tab, without a toast, when the user closed the pane meanwhile', async () => {
     const store = await seeded()
     let paneIds = [1, 2]

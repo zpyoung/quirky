@@ -3,7 +3,6 @@ import type { QuirkyRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHan
 import type { QuirkyRuntimeWithResolveWaiter as ResolveWaiterMethods } from '../quirky-runtime-resolve-waiter'
 import { QuirkyRuntimeWithStopTerminalsForProject } from '../terminal/stop/project-terminal-stop'
 import type { RuntimeRendererReloadFence } from '../quirky-runtime-core'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/runtime-types'
 
 export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRuntimeWithStopTerminalsForProject {
@@ -194,10 +193,8 @@ export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRun
     }
     this.graphReloadLifecycle.settleActive('cancelled')
     // Why: a closed window never republishes, so a serve host must take its graph back (#27292).
-    // Switch point: main holds every pane it owns, so it takes the graph back from a closed window.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN || this.servesHeadlessGraph) {
-      this.headlessGraphFallbackAvailable = true
-    }
+    // Main holds every pane it owns, so it takes the graph back from a closed window.
+    this.headlessGraphFallbackAvailable = true
     if (this.shouldRestoreHeadlessGraph(windowId)) {
       this.pendingHeadlessPromotionWindowId = null
       this.restoreHeadlessGraphAuthority()

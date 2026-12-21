@@ -11,7 +11,6 @@ import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { captureWorkerExitTail } from '../../../fork-heimdall/orchestration/worker-exit-tail-capture'
 import type { PtyLivenessVerdict } from '../../../../shared/pty-liveness-verdict'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
 
@@ -48,7 +47,7 @@ export abstract class QuirkyRuntimeWithOnPtyExit extends QuirkyRuntimeWithOnClie
        * also drives the SSH surface decision and the liveness verdict: node-pty reports real exits
        * as -1, so the numeric code alone cannot tell a dead process from a failed stop. */
       providerExitObserved?: boolean
-      /** A window's view of the pane was showing when it ended (layout-owner build). */
+      /** A window's view of the pane was showing when it ended. */
       viewShown?: boolean
     } = {}
   ): void | Promise<void> {
@@ -255,13 +254,11 @@ export abstract class QuirkyRuntimeWithOnPtyExit extends QuirkyRuntimeWithOnClie
             ptyId,
             incarnationId,
             exactSurfaces,
-            // Switch point: main decides an exited split pane's close.
-            QUIRKY_LAYOUT_OWNER_IS_MAIN
-              ? exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, {
-                  ...options,
-                  endVouched
-                })
-              : undefined
+            // Main decides an exited split pane's close.
+            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, {
+              ...options,
+              endVouched
+            })
           )
         } catch (error) {
           console.error('[runtime] failed to publish terminal retirement:', error)

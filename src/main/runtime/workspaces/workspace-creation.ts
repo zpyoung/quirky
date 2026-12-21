@@ -22,7 +22,7 @@ import {
   withRuntimeWorkspaceCreate,
   type RuntimeWorkspaceCreateEvents
 } from '../../workspace-create-session'
-import { createdWorkspaceActivationCallbacks } from './workspace-create-activation'
+import { createdWorkspaceActivation } from './workspace-create-activation'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { resolveManagedWorktreeCreateStartup } from './managed-worktree-create-startup'
 import {
@@ -105,7 +105,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
       draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
     })
-    const activationCallbacks = createdWorkspaceActivationCallbacks(
+    const activateCreatedWorkspace = createdWorkspaceActivation(
       this.notifyActivateWorktree.bind(this),
       args.navigation
     )
@@ -134,7 +134,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
           invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
           notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
           emitCreated: (event) => this.emitWorktreeLifecycle(event),
-          activate: activationCallbacks.folder
+          activate: activateCreatedWorkspace
         }
       })
     }
@@ -255,7 +255,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
         pasteDraft: (handle, draft) => this.pasteStartupDraftWhenReady(handle, draft),
         sendFollowup: (handle, followup) => this.sendStartupFollowupWhenReady(handle, followup),
         provision: (options) => this.provisionManagedWorktreeTerminals(options, worktree),
-        activate: activationCallbacks.local
+        activate: activateCreatedWorkspace
       }
     })
     warning = terminalWarning

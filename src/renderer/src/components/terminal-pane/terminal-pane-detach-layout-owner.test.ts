@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn<typeof sendLayoutCommandToOwner>(),
   toastError: vi.fn()
 }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/layout-owner-command', () => ({ sendLayoutCommandToOwner: mocks.send }))
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
@@ -94,7 +93,7 @@ describe('moveLeafThroughLayoutOwner', () => {
   })
 })
 
-describe('detachTerminalPaneToTab in a layout-owner build', () => {
+describe('detachTerminalPaneToTab', () => {
   function detach(store: ReturnType<typeof createStore>) {
     return detachTerminalPaneToTab({
       getStore: () => store,

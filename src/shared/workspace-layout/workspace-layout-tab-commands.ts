@@ -1,10 +1,9 @@
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { terminalDockPatchFragment } from '../fork-terminal-dock/terminal-dock-patch'
 import { filterRecord, omitStoredFields, withoutKey } from './stored-record-fields'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from './tab-order'
 import { getNextTerminalOrdinal } from './terminal-tab-ordinal'
 import { layoutContainsLeafId } from './terminal-pane-tree'
-import { editorTabShowsFile, keptAfterEditorClose } from './workspace-layout-editor-tab-file'
+import { keptAfterEditorClose } from './workspace-layout-editor-tab-file'
 import {
   applied,
   boundPtyIds,
@@ -69,7 +68,7 @@ export function createTerminalTab(
     terminal: { defaultTitle: `Terminal ${ordinal}`, ...command.creation },
     panes: { root: { type: 'leaf', leafId } }
   }
-  const placed = placeNewTab(workspace, command.workspace, tab, command, context)
+  const placed = placeNewTab(workspace, command.workspace, tab, command)
   const paneKey = paneKeyOf(id, leafId)
   if (command.adopt) {
     // Its terminal already runs: the pane binds to it and nothing starts.
@@ -104,12 +103,7 @@ export function closeTab(
   ) {
     next = {
       ...next,
-      editorFiles: next.editorFiles.filter(
-        // Why the switch: shipped builds close through this code too.
-        QUIRKY_LAYOUT_OWNER_IS_MAIN
-          ? keptAfterEditorClose(workspace, next, tab.entityId)
-          : (file) => !editorTabShowsFile(tab.entityId, file, next.worktreeId)
-      )
+      editorFiles: next.editorFiles.filter(keptAfterEditorClose(workspace, next, tab.entityId))
     }
   }
   if (next.editorViews) {
@@ -276,8 +270,7 @@ export function placeContentTab(
   model: WorkspaceLayoutModel,
   key: string,
   tab: LayoutContentTab,
-  placement: TabPlacement & { dirtyTabIds?: string[] },
-  context: LayoutContext
+  placement: TabPlacement & { dirtyTabIds?: string[] }
 ): { model: WorkspaceLayoutModel; refused: RefusedClose[] } {
   const workspace = workspaceOrEmpty(model, key)
   const anchor = placement.afterTabId
@@ -306,8 +299,7 @@ export function placeContentTab(
         groupId: group?.id ?? placement.groupId,
         afterTabId: placement.afterTabId,
         index: placement.index
-      },
-      context
+      }
     )
   )
   if (!preview) {

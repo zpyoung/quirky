@@ -14,7 +14,7 @@ type TabPinActions<Item extends PinnableItem> = {
 }
 
 /**
- * The tab bar's pin in a layout-owner build: main changes its copy and its frame draws the pin.
+ * The tab bar's pin: main changes its copy and its frame draws the pin.
  * The window's own action runs when main is not asked or a paired server holds the tab. A tab's
  * rename and color go to main from their store actions.
  */

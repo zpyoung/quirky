@@ -6,9 +6,8 @@ import {
   stubTooltip
 } from './tab-bar-windows-shell-launch-render-stubs'
 import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -468,13 +467,9 @@ describe('TabBar context menu wiring', () => {
     ;(sortable[0].props.onTogglePin as () => void)()
     await layoutApplyTestTransport.settle()
 
-    // A layout-owner build has main unpin it (tab-bar-layout-owner-props.test.ts); main's frame
+    // Main unpins it (tab-bar-layout-owner-props.test.ts); main's frame
     // draws the unpin, so the window does not unpin it itself.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      expect(unpinTabMock).not.toHaveBeenCalled()
-    } else {
-      expect(unpinTabMock).toHaveBeenCalledWith('unified-term-1')
-    }
+    expect(unpinTabMock).not.toHaveBeenCalled()
     expect(pinTabMock).not.toHaveBeenCalled()
   })
 

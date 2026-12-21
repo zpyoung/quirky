@@ -12,17 +12,10 @@ import { layoutCommandsOf } from '@/runtime/layout-apply-test-double'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(async (_target: unknown, _method: string, _params: unknown) => ({
     ok: true,
     result: {}
   }))
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('sonner', () => ({
@@ -43,7 +36,6 @@ let store: ReturnType<typeof createTestStore>
 let main: WorkspaceLayoutModel
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   store = createTestStore()
   seedStore(store, {
@@ -128,7 +120,7 @@ function onlyTabOf(groupId: string): string {
   return group.tabOrder[0]!
 }
 
-describe('open to the side in a layout-owner build', () => {
+describe('open to the side', () => {
   it('makes each new split in main with its tab, so main and the window agree after every step', () => {
     openFile('/a.ts')
     applySent()
@@ -266,18 +258,6 @@ describe('open to the side in a layout-owner build', () => {
 
     expect(applySent().map((command) => 'split' in command)).toEqual([false, false, false])
     expect(mainView()).toEqual(windowView())
-  })
-
-  it('sends nothing with the switch off', () => {
-    mocks.layoutOwnerIsMain = false
-    openFile('/a.ts')
-    const side = store.getState().createEmptySplitGroup(WT, ROOT, 'right')!
-    openFile('/b.ts', { targetGroupId: side })
-    store.getState().createTab(WT, undefined, undefined, {
-      split: { sourceGroupId: ROOT, splitDirection: 'down' }
-    })
-
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 })
 

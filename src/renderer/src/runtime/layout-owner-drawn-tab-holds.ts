@@ -1,4 +1,4 @@
-// Tabs this window drew, closed or moved before main answered, in a layout-owner build: frames
+// Tabs this window drew, closed or moved before main answered,: frames
 // keep each as the window shows it until main's answer is in, then redraw its workspaces, so a
 // frame sent before main had the change neither drops a just-drawn tab nor brings back a closed one.
 

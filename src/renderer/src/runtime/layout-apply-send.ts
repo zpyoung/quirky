@@ -230,7 +230,7 @@ function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnT
 }
 
 /**
- * A layout command in a layout-owner build: main applies it first, then, once the window has the
+ * A layout command: main applies it first, then, once the window has the
  * frame with main's change, `apply` shows main's result. `asToday` runs instead only when a paired
  * server may hold the tab (#18202). Any other refusal (main's copy lacking the target too), and a
  * call that threw, is logged and `refused`: main's frame stays what is drawn, since a window save

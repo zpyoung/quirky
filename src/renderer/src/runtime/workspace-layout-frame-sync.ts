@@ -1,5 +1,4 @@
-// The window's layout slices drawn from main's layout stream (design phase E2b), in a layout-owner
-// build only. Main publishes every workspace it holds; this window shows a frame's workspace when
+// The window's layout slices drawn from main's layout stream. Main publishes every workspace it holds; this window shows a frame's workspace when
 // it writes that workspace to a partition this machine owns (a paired server's stay the mirror's)
 // and holds it (startup restore keeps only workspaces the catalog knows; a first visit adds one).
 //

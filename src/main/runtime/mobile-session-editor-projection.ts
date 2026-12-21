@@ -9,7 +9,6 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../shared/runtime-types'
 import type { Tab } from '../../shared/tab-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { editorRowHost } from '../../shared/session-tab-file-host'
 import {
   editorTabNamesFile,
@@ -120,9 +119,7 @@ export function retireHeadlessEditorTab(
   force = false
 ): WorkspaceSessionState | null {
   const files = session.openFilesByWorktree?.[worktreeId] ?? []
-  const file = QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? findListedEditorFile(files, session, worktreeId, tab)
-    : files.find((candidate) => candidate.filePath === tab.filePath)
+  const file = findListedEditorFile(files, session, worktreeId, tab)
   if (!file) {
     return null
   }

@@ -145,7 +145,7 @@ function applyCommand(
     case 'promotePreviewTab':
       return promotePreviewTab(model, command)
     case 'moveTabToWorkspace':
-      return moveTabToWorkspace(model, command, context)
+      return moveTabToWorkspace(model, command)
     case 'renameEditorFiles':
       return renameEditorFiles(model, command)
     case 'openBrowserTab':

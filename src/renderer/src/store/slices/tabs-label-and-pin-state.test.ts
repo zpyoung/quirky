@@ -2,8 +2,15 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status'
 import { createTabsSliceMockApi } from './tabs-slice-test-harness'
 import { createTestStore } from './store-test-helpers'
+import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
+
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
 
 vi.mock('@/lib/agent-status', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentStatusModule>()
@@ -87,7 +94,8 @@ vi.mock('@/lib/agent-status', async (importOriginal) => {
 
         const updated = store.getState().unifiedTabsByWorktree[WT][0]
         expect(updated.isPinned).toBe(true)
-        expect(updated.isPreview).toBe(false)
+        // Main stores the preview flag only while it is true.
+        expect(updated.isPreview).toBeUndefined()
       })
 
       it('moves pinned tabs before unpinned siblings', () => {
@@ -123,7 +131,8 @@ vi.mock('@/lib/agent-status', async (importOriginal) => {
         expect(store.getState().groupsByWorktree[WT][0].tabOrder).toEqual([t3.id, t2.id, t1.id])
       })
 
-      it('syncs isPinned to the TerminalTab in tabsByWorktree (reconcile echo guard)', () => {
+      it('syncs isPinned to the TerminalTab in tabsByWorktree (reconcile echo guard)', async () => {
+        layoutApplyTestTransport.reset()
         // Why: reconcile derives pin from tabsByWorktree[*].isPinned; without syncing, a host snapshot re-computes isPinned:false and un-pins during the echo window.
         const tab = store.getState().createUnifiedTab(WT, 'terminal')
         store.setState((state) => ({
@@ -151,11 +160,15 @@ vi.mock('@/lib/agent-status', async (importOriginal) => {
         store.getState().unpinTab(tab.id, { recordInteraction: false })
         expect(store.getState().tabsByWorktree[WT][0].isPinned).toBe(false)
         store.getState().setTabColor(tab.entityId, '#ff0000', { recordInteraction: false })
-        expect(store.getState().tabsByWorktree[WT][0].color).toBe('#ff0000')
+        expect(layoutApplyTestTransport.sentOfType('setTabProps')).toEqual([
+          expect.objectContaining({ tabId: tab.id, color: '#ff0000' })
+        ])
+        await layoutApplyTestTransport.settle()
         expect(interaction).not.toHaveBeenCalled()
         store.getState().pinTab(tab.id)
         store.getState().unpinTab(tab.id)
         store.getState().setTabColor(tab.entityId, null)
+        await layoutApplyTestTransport.settle()
         expect(interaction).toHaveBeenCalledTimes(3)
       })
     })

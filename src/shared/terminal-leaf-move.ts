@@ -17,7 +17,7 @@ export type TerminalLeafMoveResult =
   | {
       status: 'moved'
       ptyId: string | null
-      /** The new tab's id when main named it (layout-owner builds); else the request's. */
+      /** The new tab's id when main named it; else the request's. */
       tabId?: string
     }
   /** Main's session never held the leaf, so there is nothing to move there. */
@@ -33,20 +33,6 @@ export type TerminalLeafMoveResult =
         /** A host window had no open pane to move, or could not move it. */
         | 'pane_unavailable'
     }
-
-/** Main asks its window to move a client's pane; the window names the new tab as the client did. */
-export type TerminalPaneMoveToNewTabRequest = {
-  requestId: string
-  worktreeId: string
-  sourceTabId: string
-  targetTabId: string
-  leafId: string
-  /** The drop's group and position in the host's order; without them the tab joins its source's group. */
-  targetGroupId?: string
-  index?: number
-}
-
-export type TerminalPaneMoveToNewTabReply = { requestId: string; result: TerminalLeafMoveResult }
 
 /** The moved pane's key before and after; only valid requests reach here. */
 export function terminalLeafMovePaneKeys(request: TerminalLeafMoveRequest): {

@@ -11,7 +11,6 @@ import {
 } from './agent-status'
 import type { GeneratedTabTitleUpdate } from './terminal-tab-title-batch'
 import { createTestStore, makeTab, makeUnifiedTab } from './store-test-helpers'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { layoutApplyTestDouble } from '@/runtime/layout-apply-test-double'
 
 const BASE_TIME = 2_000_000
@@ -241,7 +240,7 @@ describe('setAgentStatuses', () => {
         return [worktreeId, [makeTab({ id: `tab-${index}`, worktreeId })]]
       })
     )
-    // Tab-bar entries, so a layout-owner build sends the titles to main.
+    // Tab-bar entries, so the window sends the titles to main.
     const unifiedTabsByWorktree = Object.fromEntries(
       Array.from({ length: paneCount }, (_, index) => {
         const worktreeId = `wt-${index}`
@@ -271,32 +270,23 @@ describe('setAgentStatuses', () => {
     const outcomes = store.getState().setAgentStatuses(updates)
 
     expect(outcomes).toEqual(Array(paneCount).fill(true))
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      // Main takes the batch's titles in one rename; its frame (not modelled here) is their one
-      // store write, so the window writes only the statuses.
-      await vi.waitFor(() =>
-        expect(
-          main.commands.flatMap((command) =>
-            command.type === 'renameTabs' ? command.renames.map((rename) => rename.title) : []
-          )
-        ).toContain('Refactor remote startup module 99')
-      )
-      for (let turn = 0; turn < 10; turn += 1) {
-        await Promise.resolve()
-      }
-      unsubscribe()
-      expect(publications).toBe(1)
+    // Main takes the batch's titles in one rename; its frame (not modelled here) is their one
+    // store write, so the window writes only the statuses.
+    await vi.waitFor(() =>
       expect(
-        main.commands.map((command) => (command.type === 'renameTabs' ? command.renames.length : 0))
-      ).toEqual([paneCount])
-      return
-    }
-    expect(store.getState().tabsByWorktree['wt-99']?.[0]?.generatedTitle).toBe(
-      'Refactor remote startup module 99'
+        main.commands.flatMap((command) =>
+          command.type === 'renameTabs' ? command.renames.map((rename) => rename.title) : []
+        )
+      ).toContain('Refactor remote startup module 99')
     )
+    for (let turn = 0; turn < 10; turn += 1) {
+      await Promise.resolve()
+    }
     unsubscribe()
-    expect(publications).toBe(2)
-    expect(main.commands).toEqual([])
+    expect(publications).toBe(1)
+    expect(
+      main.commands.map((command) => (command.type === 'renameTabs' ? command.renames.length : 0))
+    ).toEqual([paneCount])
   })
 
   it('coalesces batch freshness requests while preserving standalone scheduling', async () => {

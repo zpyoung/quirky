@@ -24,11 +24,8 @@ const SPLIT = {
   direction: 'vertical'
 } as const
 
-async function registeredMethods(layoutOwnerIsMain: boolean) {
+async function registeredMethods() {
   vi.resetModules()
-  vi.doMock('../../../../shared/layout-owner-switch', () => ({
-    QUIRKY_LAYOUT_OWNER_IS_MAIN: layoutOwnerIsMain
-  }))
   const { ALL_RPC_METHODS } = await import('./index')
   return eraseRpcMethods(ALL_RPC_METHODS)
 }
@@ -73,21 +70,17 @@ function runtimeHolding(hostId: string) {
 
 afterEach(() => {
   frozen.workspaces.clear()
-  vi.doUnmock('../../../../shared/layout-owner-switch')
   vi.resetModules()
 })
 
 describe('layout.apply', () => {
-  it('is not registered in a window-owned build, and never advertised or open to phones', async () => {
-    const methods = await registeredMethods(false)
-
-    expect(methods.some((method) => method.name === 'layout.apply')).toBe(false)
+  it('is never advertised with the static capabilities or open to phones', () => {
     expect(RUNTIME_CAPABILITIES.some((capability) => capability.startsWith('layout'))).toBe(false)
     expect(MOBILE_RPC_METHOD_ALLOWLIST.has('layout.apply')).toBe(false)
   })
 
-  it('is registered in a layout-owner build; a split keeps only a valid window pane id', async () => {
-    const apply = (await registeredMethods(true)).find((method) => method.name === 'layout.apply')
+  it('is registered; a split keeps only a valid window pane id', async () => {
+    const apply = (await registeredMethods()).find((method) => method.name === 'layout.apply')
     if (!apply || isStreamingMethod(apply)) {
       throw new Error('layout.apply is not a request method')
     }
@@ -437,7 +430,7 @@ describe('layout.apply', () => {
   })
 
   it('takes an open into a new split under the window’s group id, on every open kind', async () => {
-    const apply = (await registeredMethods(true)).find((method) => method.name === 'layout.apply')
+    const apply = (await registeredMethods()).find((method) => method.name === 'layout.apply')
     const parse = (command: Record<string, unknown>) => apply?.params?.safeParse({ command })
     const split = { besideGroupId: 'g1', direction: 'right' }
     const opens = [

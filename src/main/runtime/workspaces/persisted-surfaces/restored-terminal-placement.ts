@@ -11,7 +11,6 @@ import {
   recordPtySurface,
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../../pty-recorded-surface-topology'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { WindowLayoutCommand } from '../../runtime-layout-apply'
 import {
   placeUnshownLiveTerminals,
@@ -91,7 +90,7 @@ export abstract class QuirkyRuntimeWithRestoredTerminalPlacement extends QuirkyR
    */
   async placeUnshownLiveTerminalsOf(worktreeSelector: string): Promise<void> {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector)
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN || !worktreeId) {
+    if (!worktreeId) {
       return
     }
     try {
@@ -110,7 +109,7 @@ export abstract class QuirkyRuntimeWithRestoredTerminalPlacement extends QuirkyR
    */
   protected livePlacementSettledFor(command: WindowLayoutCommand): Promise<unknown> | null {
     const pass = this.placementPass
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN || !('initial' in command) || !command.initial || !pass) {
+    if (!('initial' in command) || !command.initial || !pass) {
       return null
     }
     // A sweep's pass places only its own workspace's terminals: another workspace waits for none.

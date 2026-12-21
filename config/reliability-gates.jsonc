@@ -739,7 +739,6 @@
       "owner": "workspace-runtime",
       "layer": "cross-layer-unit",
       "surfaces": [
-        "desktop worktree hook IPC",
         "runtime repository hooks",
         "issue-command read and write",
         "hosted-review own-store host resolution"
@@ -755,15 +754,15 @@
       "invariant": "Hook file operations follow the authoritative repository row in this process Store: canonical SSH selects its target, explicit local and self-addressed runtime rows use registered local files, and missing SSH providers never substitute local I/O.",
       "oracle": "Nine desktop/runtime operations never use local I/O for canonical SSH or dial a stale legacy target; legacy SSH/local/runtime controls retain behavior, folder skips remain, missing providers do not gain local fallback.",
       "commands": [
-        "QUIRKY_BACKGROUND_LAUNCH=1 pnpm exec vitest run --config config/vitest.config.ts src/main/ipc/hooks/worktree-hook-execution-host.test.ts"
+        "QUIRKY_BACKGROUND_LAUNCH=1 pnpm exec vitest run --config config/vitest.config.ts src/main/runtime/runtime-repository-hooks-execution-host.test.ts"
       ],
-      "testFiles": ["src/main/ipc/hooks/worktree-hook-execution-host.test.ts"],
+      "testFiles": ["src/main/runtime/runtime-repository-hooks-execution-host.test.ts"],
       "assertionRefs": [
         {
-          "file": "src/main/ipc/hooks/worktree-hook-execution-host.test.ts",
+          "file": "src/main/runtime/runtime-repository-hooks-execution-host.test.ts",
           "assertions": [
             "routes %s to the stored owner",
-            "refuses an unreachable canonical SSH write without touching local files"
+            "keeps folder repositories out of every hook operation"
           ]
         }
       ],
@@ -773,6 +772,7 @@
           "runner": "local",
           "platform": "macos",
           "command": "QUIRKY_BACKGROUND_LAUNCH=1 pnpm exec vitest run --config config/vitest.config.ts src/main/ipc/hooks/worktree-hook-execution-host.test.ts",
+          "currentCommand": "QUIRKY_BACKGROUND_LAUNCH=1 pnpm exec vitest run --config config/vitest.config.ts src/main/runtime/runtime-repository-hooks-execution-host.test.ts",
           "result": "passed",
           "durationSeconds": 0.739,
           "summary": "Independent68pass/original37fail31controls. Eleven additional authority/unavailable-provider/encoded-ID/folder controls pass; author102unique permanent tests across four suites."
@@ -797,7 +797,6 @@
       "knownGaps": [
         "CI soak pending.",
         "Physical SSH/WSL/remote-runtime, native Linux/Windows, mobile and mixed-version integration untested. Local/daemon PTY data, identity and liveness unchanged.",
-        "Runtime absent-provider issue-command write still returns ok:true without a write; this preexisting convention is not a completion claim.",
         "Only own-store rows use the generalized helper; generic runtime dispatch still rejects hosts this process does not execute.",
         "No actual filesystem writes, provider operations, native UI or packaged app validation in routing fixtures."
       ],

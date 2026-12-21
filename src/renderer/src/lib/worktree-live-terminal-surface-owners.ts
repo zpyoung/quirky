@@ -6,7 +6,6 @@ import type {
 } from '../../../shared/runtime-types'
 import { worktreeIdsEqual } from '../../../shared/worktree/id'
 import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 
 /** The exact surface the execution host records as owning a live PTY. */
 export type LiveTerminalSurfaceOwner = {
@@ -126,9 +125,9 @@ export async function readWorktreeLiveTerminalSurfaceOwners(
       limit: OWNER_LISTING_LIMIT,
       requireFreshPtyLiveness: true,
       includeVisualLayouts: false,
-      // Switch point: main shows the workspace's unshown live terminals first, so the listing
+      // Main shows the workspace's unshown live terminals first, so the listing
       // names main's panes for them and this sweep only reads it.
-      ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { placeUnshownLiveTerminals: true } : {})
+      placeUnshownLiveTerminals: true
     }
   })
   if (!response.ok || !isScopedTerminalListResult(response.result)) {

@@ -3,7 +3,7 @@ import { expectPaneToClose } from '@/runtime/layout-owner-pane-intents'
 import { useAppStore } from '@/store'
 
 /**
- * A split pane whose terminal ended, in a layout-owner build: main saw the exit and closes the
+ * A split pane whose terminal ended,: main saw the exit and closes the
  * pane by the same rule, so the window only expects main's frame to drop it. False when a paired
  * server owns the workspace; the caller closes as today.
  */

@@ -15,8 +15,6 @@ import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/terminal-pane-admission'
 
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const REPO_ID = 'repo-1'
 const WORKTREE_ID = `${REPO_ID}::/workspace`
 const TAB_ID = 'tab-1'
@@ -253,7 +251,7 @@ function setup(listing: WindowListing) {
   return { runtime, handle, dropPane }
 }
 
-describe("a tab close by a main-side split's handle while the window's list lags, in a layout-owner build", () => {
+describe("a tab close by a main-side split's handle while the window's list lags", () => {
   it.each<WindowListing>(['pane-without-terminal', 'no-new-pane'])(
     "closes the tab on main's own record of the pane (%s)",
     async (listing) => {

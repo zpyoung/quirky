@@ -1,5 +1,5 @@
 /**
- * A workspace's default tabs are applied once, even across a crash (layout-owner build only).
+ * A workspace's default tabs are applied once, even across a crash.
  *
  * The window marks a workspace's default tabs applied before its tabs' terminals start; the mark
  * reached disk only through the window's debounced save or a terminal's first start. The crash

@@ -182,8 +182,7 @@ test('old-phone-on-new-server: create, activate, rename, focus, close, open a fi
     })
     await record('phone closes the pinned tab', closedPinned)
 
-    // A headless server refuses with runtime_error "renderer_unavailable" (no window to open in),
-    // except in a layout-owner build, whose main opens it: the README tab is listed from the restart.
+    // A headless server's main opens it with no window: the README tab is listed from the restart.
     const opened = await reply(phone, 'files.open', { worktree, relativePath: 'README.md' })
     await record('phone opens a file', opened)
 

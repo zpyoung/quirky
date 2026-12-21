@@ -1,6 +1,5 @@
 // Layout-owner builds: the runtime graph carries main's own panes for every workspace main owns,
 // and main republishes them when the Store's layout changes, whether or not a window publishes.
-// Only switch-on code reaches this module, so a window-owned build bundles none of it.
 
 import type { PaneStartFactOf } from '../../pane-start-statuses'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/stable-pane-id'

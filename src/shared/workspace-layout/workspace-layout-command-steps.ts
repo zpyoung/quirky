@@ -1,12 +1,10 @@
 // Steps every command shares: lookups, placing a tab in the one tab order, and result shapes.
 
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { insertTabIdIntoOrder } from './tab-order'
 import { collectLayoutLeafIdsInOrder } from './terminal-pane-tree'
 import type {
   LayoutApplyResult,
   LayoutCommandResult,
-  LayoutContext,
   LayoutEffects,
   LayoutRefusalCode
 } from './workspace-layout-command-types'
@@ -116,17 +114,6 @@ export function locatePane(
 export type TabPlacement = { groupId?: string; afterTabId?: string; index?: number }
 
 /**
- * The group a workspace with none gets. Switch point: the sender's (the window keeps its emptied
- * group), else the workspace's root group id, which the window and the Loader mint too.
- */
-function firstGroupId(key: string, placement: TabPlacement, context: LayoutContext): string {
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    return placement.groupId ?? workspaceRootGroupId(key)
-  }
-  return context.mintId()
-}
-
-/**
  * Puts a new tab in the one tab order: the named group, else the anchor's, else the first; a
  * workspace with no group gets one. Pinned tabs stay ahead of unpinned ones.
  */
@@ -134,8 +121,7 @@ export function placeNewTab(
   workspace: WorkspaceLayout,
   key: string,
   tab: LayoutTab,
-  placement: TabPlacement,
-  context: LayoutContext
+  placement: TabPlacement
 ): WorkspaceLayout {
   const tabs = [...workspace.tabs, tab]
   const anchorGroup = placement.afterTabId
@@ -147,7 +133,8 @@ export function placeNewTab(
     workspace.groups[0]
   const groups = [...workspace.groups]
   if (!group) {
-    group = { id: firstGroupId(key, placement, context), tabOrder: [] }
+    // The window and the Loader mint the same root group id; a sender's emptied group keeps its own.
+    group = { id: placement.groupId ?? workspaceRootGroupId(key), tabOrder: [] }
     groups.push(group)
   }
   let tabOrder: string[]

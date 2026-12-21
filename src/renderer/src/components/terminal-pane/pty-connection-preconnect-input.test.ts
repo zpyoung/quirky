@@ -36,14 +36,6 @@ let transportFactoryQueue: MockTransport[] = []
 let createdTransportOptions: Record<string, unknown>[] = []
 let storeSubscribers: ((state: StoreState) => void)[] = []
 
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
 vi.mock('@/runtime/sync-runtime-graph', () => ({ scheduleRuntimeGraphSync }))
 
 vi.mock('@/store', () => ({
@@ -111,20 +103,8 @@ describe('connectPanePty pre-connect input', () => {
   })
 
   afterEach(async () => {
-    layoutOwner.isMain = false
     clearWorktreeSleepIntent('wt-1')
     await restoreTerminalTestGlobals()
-  })
-
-  it('holds keys typed before an ordinary pane has a PTY', async () => {
-    const transport = createMockTransport('pty-1')
-    transportFactoryQueue.push(transport)
-
-    const binding = connectPlainPane()
-    await flushAsyncTicks(20)
-
-    expect(createdTransportOptions[0]?.bufferInputUntilConnect).toBe(true)
-    binding.dispose()
   })
 
   // Why: held keys would flush ahead of the startup command, so a typed prompt would run in the shell.
@@ -186,36 +166,11 @@ describe('connectPanePty pre-connect input', () => {
   })
 
   it('keeps today’s drop for a pane main starts, whose launch this window cannot see', async () => {
-    layoutOwner.isMain = true
     transportFactoryQueue.push(createMockTransport())
 
     const binding = connectPlainPane()
 
     expect(createdTransportOptions[0]?.bufferInputUntilConnect).toBeUndefined()
-    binding.dispose()
-  })
-
-  it('stops releasing held keys once a resume source lands before the first bind', async () => {
-    transportFactoryQueue.push(createMockTransport())
-
-    const binding = connectPlainPane()
-    const release = createdTransportOptions[0]?.releasePreconnectInput
-    expect(typeof release).toBe('function')
-    expect(typeof release === 'function' && release()).toBe(true)
-
-    const paneKey = makePaneKey('tab-1', leafIdForPane(1))
-    mockStoreState.agentStatusByPaneKey[paneKey] = {
-      state: 'working',
-      prompt: '',
-      agentType: 'claude',
-      paneKey,
-      updatedAt: 1_000,
-      stateStartedAt: 1_000,
-      stateHistory: [],
-      providerSession: { key: 'session_id', id: 'session-1' }
-    }
-
-    expect(typeof release === 'function' && release()).toBe(false)
     binding.dispose()
   })
 

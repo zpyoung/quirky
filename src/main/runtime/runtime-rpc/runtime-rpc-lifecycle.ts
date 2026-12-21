@@ -1,7 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../shared/agent-launch-runtime-capability'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../terminal/adoption/unshown-live-terminal-placement'
 import type { RuntimeTransportMetadata } from '../../../shared/runtime-bootstrap'
 import { watchRuntimeMetadataOwnership } from '../runtime-metadata-ownership-watch'
@@ -316,10 +315,8 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
           socket.device.deviceId,
           socket.clientCapabilities
         )
-        // Switch point: a client attaching sees every live terminal of this host in a tab.
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          void placeUnshownLiveTerminalsBestEffort(this.runtime)
-        }
+        // A client attaching sees every live terminal of this host in a tab.
+        void placeUnshownLiveTerminalsBestEffort(this.runtime)
         // Why once per socket: only phones send runtime.clientCapabilities.update.
         if (socket.device.scope === 'runtime') {
           this.runtime.sidebarFacts?.noteRuntimeClient(

@@ -1,5 +1,5 @@
 // Which terminal tabs and panes main's layout frames hold, for readers outside the frame sync. Its
-// own module so those readers do not pull the frame sync into window-owned builds.
+// own module so those readers do not pull the frame sync into their import graph.
 
 import type { PublishedTab } from '../../../shared/workspace-layout/workspace-layout-published'
 

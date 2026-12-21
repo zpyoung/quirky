@@ -20,7 +20,6 @@ import type { SleepingAgentSessionRecord } from '../../../../shared/agent-sessio
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { parseExecutionHostId } from '../../../../shared/execution-host'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
 
 export abstract class QuirkyRuntimeWithWorktreeSleepResumeRecording extends QuirkyRuntimeWithStopTerminalsForWorktree {
@@ -48,8 +47,8 @@ export abstract class QuirkyRuntimeWithWorktreeSleepResumeRecording extends Quir
           (session) => applyWorktreeSleepResumeRecords(session, capture, stoppedPtyIds)
         )
       try {
-        // Switch point: a status accepted before the sleep is saved is written before it, as in the window.
-        await (QUIRKY_LAYOUT_OWNER_IS_MAIN ? this.inResumeRecordOrder(commit) : commit())
+        // A status accepted before the sleep is saved is written before it, as in the window.
+        await this.inResumeRecordOrder(commit)
       } catch (error) {
         // Why: the PTYs already stopped; a lost record costs the resume, not the sleep.
         console.error('[runtime] could not record slept agent sessions', { worktreeId, error })
@@ -71,7 +70,7 @@ export abstract class QuirkyRuntimeWithWorktreeSleepResumeRecording extends Quir
   }
 
   /**
-   * A layout-owner build's resume record of a pane main holds, from the hook status main accepted:
+   * The resume record of a pane main holds, from the hook status main accepted:
    * the window's rule, so a pane the window never opened still resumes after a quit. In order, so
    * each status reads the record the one before it wrote.
    */
@@ -132,7 +131,7 @@ export abstract class QuirkyRuntimeWithWorktreeSleepResumeRecording extends Quir
     }
   }
 
-  /** A layout-owner build's quit capture of the agents of the panes one partition holds. */
+  /** The quit capture of the agents of the panes one partition holds. */
   quitResumeRecordsFor(session: WorkspaceSessionState): SleepingAgentSessionRecord[] {
     const statuses = (this.getAgentProviderSessionSnapshotFn?.() ?? []).flatMap((row) => {
       const status = resumeStatusFromHookRow(row, this.previousHookStatusByPaneKey.get(row.paneKey))

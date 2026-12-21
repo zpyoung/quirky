@@ -118,7 +118,7 @@ export class StoreRuntimeState {
   readonly workspaceSessionWriteListeners = new Set<WorkspaceSessionWriteListener>()
   /** Observers of each durable mutation's end; see notifyWorkspaceSessionOperationEnded. */
   readonly workspaceSessionOperationListeners = new Set<WorkspaceSessionOperationListener>()
-  /** `${hostId}\0${leafId}` → its pane's binding generation, in memory only (layout-owner builds). */
+  /** `${hostId}\0${leafId}` → its pane's binding generation, in memory only. */
   readonly ptyBindingGenerations = new Map<string, number>()
   /** Observers of every write; see WriteSchedulingOperations.onStateWritten. */
   readonly stateWriteListeners = new Set<StateWriteListener>()

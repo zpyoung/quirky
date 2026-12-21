@@ -4,7 +4,6 @@ import {
   ensureWorktreePortBlock,
   isPortRangeExhausted
 } from '../ports/workspace-port-block-assignment'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../shared/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
 import { getProjectHostSetupWorktreeMeta } from '../../shared/project-host-setup-lookup'
@@ -49,13 +48,7 @@ type RuntimeFolderWorktreeCreateDeps = {
     path: string
     branch: string
   }) => void
-  activate: (
-    repoId: string,
-    worktreeId: string,
-    setup?: CreateWorktreeResult['setup'],
-    startup?: WorktreeStartupLaunch,
-    providesInitialSurface?: boolean
-  ) => void
+  activate: (repoId: string, worktreeId: string, providesInitialSurface: boolean) => void
 }
 
 export async function createRuntimeFolderWorktree(args: {
@@ -165,7 +158,7 @@ export async function createRuntimeFolderWorktree(args: {
   let setupReceipt: CreateWorktreeResult['setupReceipt']
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
-  // Switch point: main starts the agent even with no terminal service, so its pane shows why not.
+  // Main starts the agent even with no terminal service, so its pane shows why not.
   if (prepared.setup) {
     const started = await startRuntimeLocalWorktreeTerminals({
       ...args,
@@ -174,9 +167,7 @@ export async function createRuntimeFolderWorktree(args: {
       request: { ...request, awaitTerminalProvisioning: true },
       ports: {
         ...deps,
-        canSpawn: deps.ptySpawnAvailable,
-        activate: (repoId, id, startup, failedSetup, _defaultTabs, providesInitialSurface) =>
-          deps.activate(repoId, id, failedSetup, startup, providesInitialSurface)
+        canSpawn: deps.ptySpawnAvailable
       }
     })
     warning = started.warning
@@ -198,12 +189,9 @@ export async function createRuntimeFolderWorktree(args: {
         surface: 'background'
       }
     }
-  } else if (args.startup && (deps.ptySpawnAvailable || QUIRKY_LAYOUT_OWNER_IS_MAIN)) {
+  } else if (args.startup) {
     try {
       const launchRuntime = args.startupLaunchRuntime
-      if (launchRuntime instanceof Error && !QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        throw launchRuntime
-      }
       const terminal = await deps.createTerminal(`id:${worktree.id}`, {
         command: args.startup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
@@ -219,8 +207,8 @@ export async function createRuntimeFolderWorktree(args: {
         ...(args.startup.viewMode ? { viewMode: args.startup.viewMode } : {}),
         startupCommandDelivery: args.startup.startupCommandDelivery,
         telemetry: args.startup.telemetry,
-        // Switch point: a start main could not make stays in its pane, showing why.
-        ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        // A start main could not make stays in its pane, showing why.
+        keepPaneOnStartFailure: true as const,
         ...(shouldActivate ? {} : { surfaceOwner: false })
       })
       if (args.draftPaste) {
@@ -245,26 +233,15 @@ export async function createRuntimeFolderWorktree(args: {
     }
   }
   if (!prepared.setup && shouldActivate) {
-    deps.activate(
-      repo.id,
-      worktree.id,
-      undefined,
-      // Switch point: a start main could not make stays main's to show, never the window's.
-      QUIRKY_LAYOUT_OWNER_IS_MAIN
-        ? undefined
-        : args.startup && !didSpawnStartup
-          ? args.startup
-          : undefined,
-      ...(args.promisedAgentChat && !args.startup ? ([true] as const) : [])
-    )
+    deps.activate(repo.id, worktree.id, args.promisedAgentChat === true && !args.startup)
   }
   if (
     !prepared.setup &&
     (!shouldActivate || deps.provisionInBackground?.() === true) &&
     deps.ptySpawnAvailable &&
     shouldSeedWorktreePrimaryTerminal({
-      // Switch point: a failed agent start keeps its pane, so no shell is seeded beside it.
-      hasPrimarySurface: didSpawnStartup || (QUIRKY_LAYOUT_OWNER_IS_MAIN && Boolean(args.startup)),
+      // A failed agent start keeps its pane, so no shell is seeded beside it.
+      hasPrimarySurface: didSpawnStartup || Boolean(args.startup),
       // Background attribution-only creates have historically omitted the shell.
       callerProvidesSurface: args.promisedAgentChat === true || args.createdWithAgent !== undefined
     })

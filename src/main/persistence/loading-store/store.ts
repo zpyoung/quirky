@@ -17,7 +17,6 @@ import {
   type StoreDomainOperations
 } from './store-domain-composition'
 import type { PersistedState } from '../../../shared/persisted-state-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import {
   bindPersistedTabTerminalPanes,
@@ -132,11 +131,9 @@ export class Store {
     // Load is the only place an orphaned repo id can be swept: every removal path needs the repo to
     // still be registered, so rows outlive their owner without one (#17776).
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(this.state))
-      this.runtime.state = this.state
-    }
+    dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
+    this.state = bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(this.state))
+    this.runtime.state = this.state
     // Imported snapshots cannot own the live hook server or write their source file.
     if (!imported) {
       // A committed migration whose blob install failed or was cut short is finished here; shell

@@ -1,10 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { HEADLESS_LEAF_ID, TEST_WORKTREE_ID } from '../../quirky-runtime-test-fixtures.spec'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import type { PaneStartStatuses } from '../../pane-start-statuses'
 import { SURFACE_TAB_ID, surfaceRuntime } from './terminal-surface-replies.test-fixture'
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const PANE_KEY = makePaneKey(SURFACE_TAB_ID, HEADLESS_LEAF_ID)
 
@@ -43,8 +41,8 @@ async function firstPaneRow(
   return row && { connected: row.connected, writable: row.writable, verdict: row.verdict }
 }
 
-// Layout-owner build: a terminal.list row carries the host's verdict; a pane with a status is never live.
-describe("main's pane verdicts (switch on)", () => {
+// A terminal.list row carries the host's verdict; a pane with a status is never live.
+describe("main's pane verdicts", () => {
   // Every status main publishes on a bound pane (PaneStartStatus), and the sleeping record.
   it.each(['starting', 'failed', 'sleeping', 'resuming', 'held', 'sleeping record'] as const)(
     'a %s pane whose terminal still runs is not connected and never live',

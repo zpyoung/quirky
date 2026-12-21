@@ -1,4 +1,4 @@
-// A stand-in for main's `layout.apply` and `layout.subscribe` in switch-on renderer tests. It answers
+// A stand-in for main's `layout.apply` and `layout.subscribe` in renderer tests. It answers
 // each command the window sends (accept, apply to main's model, leave pending, or refuse) and, when
 // applying, emits main's frame at the reply's stream position, as main does.
 //

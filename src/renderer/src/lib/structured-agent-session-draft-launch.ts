@@ -1,6 +1,7 @@
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { useAppStore } from '@/store'
+import { recordLayoutApply } from '@/runtime/layout-apply-send'
 import {
   deleteNativeChatComposerDraft,
   readNativeChatComposerDraft,
@@ -145,6 +146,11 @@ export function switchStructuredDraftEngine(args: {
   }
   if (tab.isPinned) {
     placed.pinTab(replacement.id, { recordInteraction: false })
+    recordLayoutApply(placed, worktreeId, {
+      type: 'setTabProps',
+      tabId: replacement.id,
+      isPinned: true
+    })
   }
   placed.closeUnifiedTab(tab.id, { recordInteraction: false })
   return { sessionId: handle.sessionId }

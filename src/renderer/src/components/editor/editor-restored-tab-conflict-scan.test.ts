@@ -30,7 +30,7 @@ function openRestoredDirtyTab(
     worktreeId: 'wt-1'
   }
 ): void {
-  // A layout-owner build keys a floating workspace's file by its owner, not its path.
+  // The window keys a floating workspace's file by its owner, not its path.
   const fileId = store.getState().openFile({
     filePath,
     ...owner,

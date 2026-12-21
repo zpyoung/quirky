@@ -16,17 +16,10 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(async (_target: unknown, _method: string, _params: unknown) => ({
     ok: true,
     result: {}
   }))
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('sonner', () => ({
@@ -47,7 +40,6 @@ let store: ReturnType<typeof createTestStore>
 let main: WorkspaceLayoutModel
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   _resetLayoutOwnerPaneIntentsForTests()
   store = createTestStore()
@@ -104,7 +96,7 @@ function setChatLeaf(tabId: string, chatLeafId: string | null): void {
   store.getState().setTabLayout(tabId, chatLeafId ? { ...layout, chatLeafId } : layout)
 }
 
-describe('the chat pane in a layout-owner build', () => {
+describe('the chat pane', () => {
   it('records each chat pane the window picks in main, so its save changes none', () => {
     const tabId = heldTab()
 
@@ -126,14 +118,10 @@ describe('the chat pane in a layout-owner build', () => {
     expect(isTabPaneTreeHeld(tabId)).toBe(true)
   })
 
-  it('sends nothing for a write that keeps the chat pane, or with the switch off', () => {
+  it('sends nothing for a write that keeps the chat pane', () => {
     const tabId = heldTab()
     const layout = store.getState().terminalLayoutsByTabId[tabId]!
     store.getState().setTabLayout(tabId, { ...layout, expandedLeafId: LEAF })
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
-
-    mocks.layoutOwnerIsMain = false
-    setChatLeaf(tabId, LEAF)
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

@@ -1,4 +1,4 @@
-// Layout-owner build: terminal-pane-tab-detach.test.ts's drag-out outcomes, reached through
+// Terminal-pane-tab-detach.test.ts's drag-out outcomes, reached through
 // main's `movePaneToNewTab` and the frame that draws its result.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status'
@@ -19,8 +19,6 @@ import {
   WT,
   type DetachStore
 } from './terminal-pane-tab-detach-main.test-fixture'
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -61,7 +59,7 @@ function movedRow(store: DetachStore) {
   return store.getState().tabsByWorktree[WT]?.find((tab) => tab.id === mainMovedTabId())
 }
 
-describe('detachTerminalPaneToTab, main moving the pane (layout-owner build)', () => {
+describe('detachTerminalPaneToTab, main moving the pane', () => {
   it.each([LEAF_1, LEAF_2])('moves chat mode only with its owning leaf %s', async (chatLeafId) => {
     const store = await seeded({ ...splitLayout(), chatLeafId })
 

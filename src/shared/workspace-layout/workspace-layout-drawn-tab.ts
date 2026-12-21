@@ -45,5 +45,5 @@ export function openDrawnTab(
     color: null
   }
   const target = withSendersGroup(model, key, command.groupId)
-  return applied(placeContentTab(target, key, tab, command, context).model, { tabId: tab.id })
+  return applied(placeContentTab(target, key, tab, command).model, { tabId: tab.id })
 }

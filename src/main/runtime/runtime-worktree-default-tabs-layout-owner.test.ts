@@ -5,8 +5,6 @@ import {
   type WorktreeTerminalProvisioningHost
 } from './runtime-worktree-terminal-provisioning'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const DEFAULT_TABS = {
   runCommands: true,
   tabs: [
@@ -48,7 +46,7 @@ function provision(host: WorktreeTerminalProvisioningHost, startup: boolean) {
   })
 }
 
-describe('layout-owner build: a worktree’s default tabs, window or none', () => {
+describe('a worktree’s default tabs, window or none', () => {
   it('writes every tab with its title and colour in one command, then starts each in its pane', async () => {
     const { host, applied, createTerminal } = fakeHost()
     await provision(host, false)

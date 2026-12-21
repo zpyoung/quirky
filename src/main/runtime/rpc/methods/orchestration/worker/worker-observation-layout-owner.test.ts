@@ -3,10 +3,6 @@ import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import { inspectWorkerTerminal } from './worker-observation'
 
-vi.mock('../../../../../../shared/layout-owner-switch', () => ({
-  QUIRKY_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const DISPATCH_ID = 'ctx-worker'
 const TERMINAL_HANDLE = 'term-worker'
 
@@ -31,8 +27,8 @@ function harness(row: { connected: boolean; verdict?: 'live' | 'unverifiable' | 
   return { runtime, db }
 }
 
-// Layout-owner build: the row's verdict, not `connected`, says whether the worker's terminal lives.
-describe('inspectWorkerTerminal reads the row verdict (switch on)', () => {
+// The row's verdict, not `connected`, says whether the worker's terminal lives.
+describe('inspectWorkerTerminal reads the row verdict', () => {
   it('a disconnected row the host cannot verify is unverifiable, not exited', async () => {
     const { runtime, db } = harness({ connected: false, verdict: 'unverifiable' })
 

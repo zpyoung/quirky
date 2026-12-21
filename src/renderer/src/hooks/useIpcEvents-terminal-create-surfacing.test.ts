@@ -451,6 +451,7 @@ describe('useIpcEvents updater integration', () => {
 
     expect(createTab).toHaveBeenCalledWith('wt-2', undefined, undefined, {
       initialPtyId: 'pty-bg',
+      initialLeafId: '55555555-5555-4555-8555-555555555555',
       activate: false,
       launchAgent: 'codex'
     })

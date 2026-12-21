@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeSyncWindowGraph } from '../../../shared/runtime-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import type { AppState } from '../store/types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 
@@ -108,23 +107,15 @@ async function captureGraph(): Promise<RuntimeSyncWindowGraph> {
 }
 
 /**
- * What this publication reports of the window's terminal panes. A window-owned build lists them;
- * with the switch on, main lists this app's panes and the window reports only what it shows or
- * parks (mountedLeaves), so the PTY id is main's binding and is not reported here.
+ * What this publication reports of the window's terminal panes: main lists this app's panes and
+ * the window reports only what it shows or parks (mountedLeaves), without main's PTY binding.
  */
 function reportedPanes(graph: RuntimeSyncWindowGraph): Record<string, unknown>[] {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN ? (graph.mountedLeaves ?? []) : graph.leaves
+  return graph.mountedLeaves ?? []
 }
 
 function reportedTabIds(graph: RuntimeSyncWindowGraph): string[] {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? (graph.mountedLeaves ?? []).map((leaf) => leaf.tabId)
-    : graph.tabs.map((tab) => tab.tabId)
-}
-
-/** The window's PTY claim, which only a window-owned build reports. */
-function withPty(ptyId: string): { ptyId?: string } {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN ? {} : { ptyId }
+  return (graph.mountedLeaves ?? []).map((leaf) => leaf.tabId)
 }
 
 describe('syncRuntimeGraph background automation tabs', () => {
@@ -136,7 +127,7 @@ describe('syncRuntimeGraph background automation tabs', () => {
     const graph = await captureGraph()
 
     expect(reportedPanes(graph)).toContainEqual(
-      expect.objectContaining({ tabId: 'auto-tab-1', leafId: LEAF, ...withPty(AUTO_PTY) })
+      expect.objectContaining({ tabId: 'auto-tab-1', leafId: LEAF })
     )
     expect(reportedTabIds(graph)).toContain('auto-tab-1')
     // Why: the no-live-transport anomaly must stay scoped to mounted tabs; an

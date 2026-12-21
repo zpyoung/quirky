@@ -11,7 +11,6 @@ import {
   getKnownGitHead
 } from '../git/branch-compare-state'
 import { recordDroppedEditorFilesInLayoutOwner } from '../tabs/editor-tab-layout-owner'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 
 export function createGitStatusActions(
   set: EditorSet,
@@ -71,7 +70,7 @@ export function createGitStatusActions(
         get().setConflictOperation(worktreeId, status.conflictOperation)
         return
       }
-      const filesBefore = QUIRKY_LAYOUT_OWNER_IS_MAIN ? get().openFiles : null
+      const filesBefore = get().openFiles
       set((s) => {
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
         const prevEntries = s.gitStatusByWorktree[worktreeId] ?? []
@@ -280,7 +279,7 @@ export function createGitStatusActions(
         }
       })
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && filesBefore && filesBefore !== get().openFiles) {
+      if (filesBefore && filesBefore !== get().openFiles) {
         recordDroppedEditorFilesInLayoutOwner(get(), filesBefore, worktreeId)
       }
     },

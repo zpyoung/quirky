@@ -1,5 +1,4 @@
 import {
-  getConnectionExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -8,7 +7,6 @@ import {
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { Repo } from '../../shared/repo-types'
 import { getFolderWorkspaceHostId } from '../../shared/folder-workspace-execution-host'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../shared/workspace-session-partition-owner'
@@ -18,7 +16,7 @@ import type { RuntimeStore } from './runtime-store-contract'
 import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
 
 /**
- * Where a layout-owner build routes a folder: the rule the window stamps and saves its rows by, so
+ * Where main routes a folder: the rule the window stamps and saves its rows by, so
  * both sides pick one partition. It reads no repos, so a mixed-host folder never throws here;
  * terminal starts still refuse it.
  */
@@ -49,20 +47,7 @@ export class RuntimeWorkspaceSessionController {
       if (!workspace) {
         return null
       }
-      // Switch point: a window-owned build keeps today's routing, which throws on a mixed-host folder.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        return layoutOwnerFolderHostId(workspace, store)
-      }
-      // An explicit host is authoritative for folder workspaces. The connection
-      // id is only a legacy fallback for records written before host ids existed.
-      if (workspace.executionHostId != null) {
-        const parsedHostId = parseExecutionHostId(workspace.executionHostId)?.id
-        if (!parsedHostId) {
-          return null
-        }
-        return parsedHostId
-      }
-      return getConnectionExecutionHostId(this.deps.resolveFolderConnectionId(workspace))
+      return layoutOwnerFolderHostId(workspace, store)
     }
     const resolvedWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
     const repoId = getRepoIdFromWorktreeId(resolvedWorktreeId)
@@ -83,7 +68,7 @@ export class RuntimeWorkspaceSessionController {
     worktreeId: string,
     repos?: readonly Repo[]
   ): ExecutionHostId | null {
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
+    if (!splitWorktreeId(worktreeId)) {
       return null
     }
     // Why: routing is hot; only a registered repo can have a twin, and getRepo skips hydrating every row.
@@ -220,15 +205,7 @@ export class RuntimeWorkspaceSessionController {
     )
     const folderHostIdByWorkspaceId = new Map(
       (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
-        }
-        const explicitHostId =
-          workspace.executionHostId != null
-            ? (parseExecutionHostId(workspace.executionHostId)?.id ?? null)
-            : null
-        const connectionId = explicitHostId ? null : this.deps.resolveFolderConnectionId(workspace)
-        return [workspace.id, explicitHostId ?? getConnectionExecutionHostId(connectionId)] as const
+        return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
       })
     )
     const hostIds = new Set<ExecutionHostId>(['local'])

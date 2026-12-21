@@ -5,8 +5,6 @@ import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import { QuirkyRuntimeService } from '../../quirky-runtime'
 import { notifyLocalPtyProviderRebound } from '../../../ipc/pty/provider/local-provider-rebound'
 
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const FOLDER: FolderWorkspace = {
   id: 'notes-1',
   projectGroupId: 'group-1',
@@ -73,7 +71,7 @@ function runtimeWithLiveTerminal(
   return { runtime, applyLayoutCommand, live }
 }
 
-describe('main’s startup pass over the host census, layout-owner build', () => {
+describe('main’s startup pass over the host census', () => {
   it('shows a live terminal of a project-group folder workspace in a tab bound to it', async () => {
     const { runtime, applyLayoutCommand } = runtimeWithLiveTerminal(FOLDER_KEY)
 

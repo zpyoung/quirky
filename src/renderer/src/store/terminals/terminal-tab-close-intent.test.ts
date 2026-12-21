@@ -9,7 +9,6 @@ import {
 } from '../slices/store-test-helpers'
 import { createStoreCascadesMockApi } from '../slices/store-cascades-test-harness'
 import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
@@ -19,23 +18,16 @@ vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
 
 type CloseReason = 'user' | 'cleanup'
 
-/** The closes main was told to record: `closeTabs` intents with the switch on, else today's call. */
+/** The closes main was told to record: its `closeTabs` intents. */
 function sentCloses(
   closeTerminalSurface: ReturnType<typeof vi.fn>
 ): { worktreeId: string; tabId: string; reason: CloseReason }[] {
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    // Main hears each close once: never also through today's call.
-    expect(closeTerminalSurface).not.toHaveBeenCalled()
-    return layoutApplyTestTransport.sentOfType('closeTabs').map((command) => ({
-      worktreeId: command.workspace,
-      tabId: command.tabIds[0]!,
-      reason: command.recordClose === 'cleanup' ? 'cleanup' : 'user'
-    }))
-  }
-  return closeTerminalSurface.mock.calls.map(([args]) => ({
-    worktreeId: args.worktreeId,
-    tabId: args.target.tabId,
-    reason: args.reason
+  // Main hears each close once: never also through today's call.
+  expect(closeTerminalSurface).not.toHaveBeenCalled()
+  return layoutApplyTestTransport.sentOfType('closeTabs').map((command) => ({
+    worktreeId: command.workspace,
+    tabId: command.tabIds[0]!,
+    reason: command.recordClose === 'cleanup' ? 'cleanup' : 'user'
   }))
 }
 

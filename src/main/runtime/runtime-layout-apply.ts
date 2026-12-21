@@ -93,9 +93,10 @@ export async function applyWindowLayoutCommand(
     const reply = await store.applyLayoutCommand(
       {
         ...command,
-        // Why: main mints the new tab's id, so the window's is not carried.
+        // Main mints the new tab's id unless a paired client already drew the tab under one.
         windowDetach: {
           ptyId: command.windowDetach?.ptyId ?? null,
+          ...(command.windowDetach?.tabId ? { tabId: command.windowDetach.tabId } : {}),
           ...(command.windowDetach?.startupCwd
             ? { startupCwd: command.windowDetach.startupCwd }
             : {})

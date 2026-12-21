@@ -68,15 +68,16 @@ describe('workspace layout Loader and Serializer', () => {
     }
   )
 
-  it('keeps the untitled flags out of the model, since no layout command clears them', () => {
+  it('keeps the untitled flags as the view’s, since no layout command clears them', () => {
     const stored = localDesktopSession()
     const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/quirky'] ?? []
     Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
     const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
     expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
-    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/quirky']?.[0]).not.toHaveProperty(
-      'isUntitled'
-    )
+    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/quirky']?.[0]).toMatchObject({
+      isUntitled: true,
+      deleteUntouchedOnClose: false
+    })
     expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
   })
 
@@ -118,7 +119,8 @@ describe('workspace layout Loader and Serializer', () => {
       recentTabIds: ['tab-shell', 'tab-agent']
     })
     expect(loaded.desktopView.editorDrafts['repo-1::/Users/dev/quirky']).toEqual({
-      '/Users/dev/quirky/src/app.ts': {
+      // Drafts are keyed by the file's owner, so two hosts' files at one path stay apart.
+      'editor::local:%2FUsers%2Fdev%2Fquirky%2Fsrc%2Fapp.ts': {
         dirtyDraftContent: 'export {}\n',
         lastKnownDiskSignature: 'sig-1'
       }

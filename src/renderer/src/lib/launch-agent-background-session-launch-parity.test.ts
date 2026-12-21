@@ -20,7 +20,7 @@ import {
   launchWorkspaceId
 } from '../../../shared/launch-parity-window-request.test-fixture'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them. The mocked
+// Main's answer to the window's layout commands, as the running app gets them. The mocked
 // client outlives each client's module reset, so its transport is kept here.
 type TransportFixture = typeof TransportFixtureModule
 const main = vi.hoisted((): { transport: TransportFixture['layoutApplyTestTransport'] | null } => ({
@@ -48,8 +48,7 @@ vi.mock('@/components/terminal-pane/pty-data-sidecar-subscriptions', () => ({
 
 const load = perClientLoader(async () => ({
   launch: await import('./launch-agent-background-session'),
-  phone: await import('@/runtime/sync-runtime-graph/mobile-session-snapshots'),
-  switch: await import('../../../shared/layout-owner-switch')
+  phone: await import('@/runtime/sync-runtime-graph/mobile-session-snapshots')
 }))
 
 /** Runs one automation in a local workspace. */
@@ -74,15 +73,13 @@ async function runAutomation(c: AutomationLaunchCase) {
     title: c.title
   })
   const phone = modules.phone.buildMobileSessionTabSnapshots(store.getState(), false)
-  if (modules.switch.QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    // Main takes the run title by tab-bar id, and its frame (not modelled here) draws it.
-    const tabBarId = store.getState().unifiedTabsByWorktree[launchWorkspaceId(c.workspace)]![0]!.id
-    expect(main.transport?.sentOfType('renameTab').at(-1)).toEqual(
-      expect.objectContaining({ tabId: tabBarId, kind: 'custom', title: c.title })
-    )
-    for (const snapshot of phone) {
-      snapshot.tabs = snapshot.tabs.map((tab) => ({ ...tab, title: c.title }))
-    }
+  // Main takes the run title by tab-bar id, and its frame (not modelled here) draws it.
+  const tabBarId = store.getState().unifiedTabsByWorktree[launchWorkspaceId(c.workspace)]![0]!.id
+  expect(main.transport?.sentOfType('renameTab').at(-1)).toEqual(
+    expect.objectContaining({ tabId: tabBarId, kind: 'custom', title: c.title })
+  )
+  for (const snapshot of phone) {
+    snapshot.tabs = snapshot.tabs.map((tab) => ({ ...tab, title: c.title }))
   }
   return { spawn, phone }
 }

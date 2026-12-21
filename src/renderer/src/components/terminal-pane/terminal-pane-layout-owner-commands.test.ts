@@ -11,19 +11,11 @@ const mocks = vi.hoisted(
   (): {
     callRuntimeRpc: ReturnType<typeof vi.fn>
     ownerEnvironmentId: string | null
-    layoutOwnerIsMain: boolean
   } => ({
     callRuntimeRpc: vi.fn(),
-    ownerEnvironmentId: null,
-    layoutOwnerIsMain: false
+    ownerEnvironmentId: null
   })
 )
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
 
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => ({}) } }))
@@ -35,7 +27,6 @@ describe('equalizeTerminalPanes', () => {
   beforeEach(() => {
     mocks.callRuntimeRpc.mockReset()
     mocks.ownerEnvironmentId = null
-    mocks.layoutOwnerIsMain = false
     _resetLayoutFramePositionForTests()
   })
 
@@ -47,7 +38,8 @@ describe('equalizeTerminalPanes', () => {
     }
   }
 
-  it('a window-owned build equalizes at once, without asking main', () => {
+  it('equalizes at once, without asking main, where a paired server owns the workspace', () => {
+    mocks.ownerEnvironmentId = 'env-1'
     const current = manager()
     const then = vi.fn()
 
@@ -61,8 +53,7 @@ describe('equalizeTerminalPanes', () => {
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
-  it('a layout-owner build leaves the sizes to main’s frame, then focuses', async () => {
-    mocks.layoutOwnerIsMain = true
+  it('leaves the sizes to main’s frame, then focuses', async () => {
     beginLayoutFramePositions()
     mocks.callRuntimeRpc.mockResolvedValue({ ok: true, result: {} })
     const current = manager()
@@ -80,8 +71,7 @@ describe('equalizeTerminalPanes', () => {
     expect(current.equalizePaneSizes).not.toHaveBeenCalled()
   })
 
-  it('a layout-owner build equalizes itself when no frame is coming', async () => {
-    mocks.layoutOwnerIsMain = true
+  it('equalizes itself when no frame is coming', async () => {
     beginLayoutFramePositions()
     endLayoutFramePositions()
     mocks.callRuntimeRpc.mockResolvedValue({ ok: true, result: {} })

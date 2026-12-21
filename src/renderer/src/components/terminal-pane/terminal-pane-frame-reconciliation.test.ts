@@ -118,7 +118,7 @@ describe('reconcileMountedPanesToLayout', () => {
     expect(manager.getActivePane()?.leafId).toBe(C)
   })
 
-  it('leaves focus on the source pane for the window’s startup split, as switch-off does', () => {
+  it('leaves focus on the source pane for the window’s startup split', () => {
     manager.setActivePane(manager.getNumericIdForLeaf(A)!, { focus: false })
     expectPaneToMountUnfocused(TAB, C)
 

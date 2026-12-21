@@ -19,7 +19,7 @@ vi.mock('@/lib/agent-status', async (importOriginal) => {
   return { ...actual, detectAgentStatusFromTitle: vi.fn().mockReturnValue(null) }
 })
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string, params: unknown) =>
   method === 'layout.apply' ? layoutApplyTestTransport.call(params) : undefined
 )

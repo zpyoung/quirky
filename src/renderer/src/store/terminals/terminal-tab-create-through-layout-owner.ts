@@ -1,4 +1,4 @@
-// Terminal tab creates in a layout-owner build (phase C3). Main writes each tab under the ids the
+// Terminal tab creates (phase C3). Main writes each tab under the ids the
 // window drew it with, before any later command from this window names its pane, so a split of a
 // just-created pane finds it. The window still draws first: its callers act on the tab at once
 // (select, retitle, anchor, mount, launch). Main's copy reaches the window through layout frames.

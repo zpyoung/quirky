@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
 import { executeWorktreeCreation } from './worktree-creation-flow-execute'
 import { launchStructuredWorktreeSession } from './worktree-creation-structured-session'
 import {
@@ -19,10 +20,16 @@ vi.mock('./worktree-creation-structured-session', () => ({
   }))
 }))
 vi.mock('./worktree-creation-completion', () => ({ completeWorktreeCreation: vi.fn() }))
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
 
 const initialState = useAppStore.getState()
 registerWorktreeActivationReset()
 afterEach(() => {
+  layoutApplyTestTransport.reset()
   vi.restoreAllMocks()
   useAppStore.setState(initialState, true)
 })
@@ -73,7 +80,12 @@ describe('native chat creation completed in the background', () => {
       const state = useAppStore.getState()
       const tabs = state.tabsByWorktree[worktree.id]
       expect(tabs).toHaveLength(1)
-      expect(tabs[0].customTitle).toBe('Setup')
+      expect(layoutApplyTestTransport.sentOfType('createTerminalTab')).toEqual([
+        expect.objectContaining({ workspace: worktree.id, tabId: tabs[0].id })
+      ])
+      expect(layoutApplyTestTransport.sentOfType('renameTab')).toEqual([
+        expect.objectContaining({ tabId: tabs[0].id, kind: 'custom', title: 'Setup' })
+      ])
       expect(state.pendingStartupByTabId[tabs[0].id]).toMatchObject({
         command: 'bash /tmp/setup-runner.sh'
       })

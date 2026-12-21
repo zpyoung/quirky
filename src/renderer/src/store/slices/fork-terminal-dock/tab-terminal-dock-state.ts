@@ -16,7 +16,6 @@ import {
   writeTerminalDockPaneState
 } from '@/components/terminal-pane/fork-terminal-dock/terminal-dock-pane-state'
 import { recordLayoutApply } from '@/runtime/layout-apply-send'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { findTabAndWorktree, patchTab } from '../tab-group-state'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 import { pruneExpiredTerminalDockPendingMutations } from '@/runtime/fork-terminal-dock/web-session-terminal-dock-reconcile'
@@ -189,7 +188,7 @@ function mirrorTerminalDockPruneToHost(
 /** Main keeps this machine's dock records in its layout; a paired server's go to that server. */
 function sendTabTerminalDock(state: AppState, tabId: string, patch: DockMirrorPatch): void {
   const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && found?.tab.contentType === 'terminal') {
+  if (found?.tab.contentType === 'terminal') {
     recordLayoutApply(state, found.worktreeId, { type: 'setTabProps', tabId, terminalDock: patch })
   }
 }

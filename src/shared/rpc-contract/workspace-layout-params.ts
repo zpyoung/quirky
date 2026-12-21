@@ -309,7 +309,7 @@ const RenameEditorFilesCommand = z.object({
 })
 
 /**
- * A window's layout command (`layout.apply`, registered only in a layout-owner build). The window
+ * A window's layout command (`layout.apply`, registered only). The window
  * names what it acts on; main mints every new id but a created terminal tab's
  * (see CreateTerminalTabCommand), a browser tab's and page's, which the window already shows
  * (see OpenBrowserTabCommand), an editor tab's (see OpenEditorTabCommand), a chat tab's (see

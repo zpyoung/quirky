@@ -46,7 +46,6 @@ import { stampRuntimeSourceEnv } from '../../shared/runtime-source-env'
 import { adoptWslHostLoginEnvironmentLogged } from './quirkyd-wsl-host-login-environment'
 import { installQuirkydProcessErrorGuards } from './quirkyd-process-error-guards'
 import { quirkydWsPortOptions } from './quirkyd-ws-port-policy'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoption/unshown-live-terminal-placement'
 import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
 import { startQuirkydEventLoopWatchdog } from '../server/quirkyd-event-loop-watchdog'
@@ -294,12 +293,10 @@ async function startQuirkydRuntime(
   startAgentStateRulesOverride(profileStore, (rules) =>
     console.info(`[quirkyd] agent state rules ${rules.version} (${rules.source})`)
   )
-  // Switch point: main's load repair, here too, now that this runtime can move pane owners.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    const { repairDuplicatePtyPanesOnStart } = await import('../runtime/moved-pane-owner-rekey')
-    // Awaited: it queues behind any in-flight write, and must land before reconcile and RPC.
-    await repairDuplicatePtyPanesOnStart(profileStore, runtime)
-  }
+  // Main's load repair, here too, now that this runtime can move pane owners.
+  const { repairDuplicatePtyPanesOnStart } = await import('../runtime/moved-pane-owner-rekey')
+  // Awaited: it queues behind any in-flight write, and must land before reconcile and RPC.
+  await repairDuplicatePtyPanesOnStart(profileStore, runtime)
 
   // Why here too and not only on the desktop: nothing else republishes `session.tabs` when a
   // pane's status row changes, and quirkyd's whole job is serving paired clients.
@@ -339,10 +336,8 @@ async function startQuirkydRuntime(
 
   await runtime.refreshRestoredOrchestrationAuthority()
   await runtime.reconcileLegacyWorkerTerminals()
-  // Switch point: main shows live terminals no pane shows, before any client attaches.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    await placeUnshownLiveTerminalsBestEffort(runtime)
-  }
+  // Main shows live terminals no pane shows, before any client attaches.
+  await placeUnshownLiveTerminalsBestEffort(runtime)
   // Hook rows hydrated and the PTY runtime registered: stored sort tiers can be checked.
   runtime.agentTransitions.seedRestoredRows()
   void runtime.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())

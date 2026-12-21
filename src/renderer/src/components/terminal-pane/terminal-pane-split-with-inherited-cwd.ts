@@ -9,7 +9,6 @@ import {
 import type { PtyTransport } from './pty-transport-types'
 import { resolveSplitCwd, type PaneCwdMap } from './resolve-split-cwd'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { splitPaneFirstSize, splitPaneInMain } from './terminal-pane-split-in-main'
 
 type SplitArgs = {
@@ -34,26 +33,24 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
   if (splitWebRuntimeTerminal(ptyId, args.direction, sourcePane)) {
     return
   }
-  // Switch point: main writes the split and starts its terminal; main's frame draws the pane.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    const cwd = splitCwd(args, ptyId)
-    const asToday = (): void => splitLocally(args, () => cwd)
-    if (
-      splitPaneInMain(
-        {
-          worktreeId: args.worktreeId,
-          tabId: args.tabId,
-          sourceLeafId: args.pane.leafId,
-          direction: args.direction,
-          cwd: 'cwd' in cwd ? cwd.cwd : cwd.cwdPromise,
-          initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
-          telemetry: { source: args.source }
-        },
-        asToday
-      )
-    ) {
-      return
-    }
+  // Main writes the split and starts its terminal; main's frame draws the pane.
+  const cwd = splitCwd(args, ptyId)
+  const asToday = (): void => splitLocally(args, () => cwd)
+  if (
+    splitPaneInMain(
+      {
+        worktreeId: args.worktreeId,
+        tabId: args.tabId,
+        sourceLeafId: args.pane.leafId,
+        direction: args.direction,
+        cwd: 'cwd' in cwd ? cwd.cwd : cwd.cwdPromise,
+        initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
+        telemetry: { source: args.source }
+      },
+      asToday
+    )
+  ) {
+    return
   }
   if (isHostTabPane(sourcePane)) {
     notifyHostTabSplitRefused(sourcePane)

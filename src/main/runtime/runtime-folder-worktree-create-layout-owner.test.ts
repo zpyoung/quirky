@@ -3,8 +3,6 @@ import type { Repo } from '../../shared/repo-types'
 import { createRuntimeFolderWorktree } from './runtime-folder-worktree-create'
 import type { HostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 type CreateArgs = Parameters<typeof createRuntimeFolderWorktree>[0]
 
 const repo: Repo = {
@@ -40,7 +38,7 @@ function createDeps() {
   return { createTerminal, deps }
 }
 
-describe('layout-owner build: a folder create whose agent failed to start', () => {
+describe('a folder create whose agent failed to start', () => {
   it('hands the window no start to retry', async () => {
     const { createTerminal, deps } = createDeps()
     createTerminal.mockRejectedValueOnce(new Error('pty unavailable'))

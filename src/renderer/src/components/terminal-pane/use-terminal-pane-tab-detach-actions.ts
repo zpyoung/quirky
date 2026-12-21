@@ -52,7 +52,6 @@ export function useTerminalPaneTabDetachActions(controller: TerminalPaneBindingC
         sourceTabId: tabId,
         targetGroupId: target.groupId,
         targetIndex: target.index,
-        ...(target.targetTabId ? { targetTabId: target.targetTabId } : {}),
         worktreeId
       })
     },

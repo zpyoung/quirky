@@ -1,5 +1,4 @@
 import { app } from 'electron'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { registerAppHandlers } from '../app'
 import { registerCliHandlers } from '../cli'
 import { registerPreflightHandlers } from '../preflight'
@@ -11,10 +10,7 @@ import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generati
 import { registerFilesystemWatcherHandlers } from '../filesystem-watcher-handlers'
 import { registerUsageProviderHandlers } from '../usage-provider-handlers'
 import { registerGitHubHandlers } from '../github'
-import { registerGitLabHandlers } from '../gitlab'
-import { registerHostedReviewHandlers } from '../hosted-review'
-import { registerJiraHandlers } from '../jira'
-import { registerJiraIssueSummaryGenerationHandlers } from '../jira-issue-summary-generation'
+import { registerJiraUserSearchHandlers } from '../jira-user-search'
 import { registerCrashReportingHandlers } from '../crash-reporting'
 import { registerExportHandlers } from '../export'
 import { registerStatsHandlers } from '../stats'
@@ -160,13 +156,9 @@ export function registerCoreHandlers(
 
   registerAppHandlers(store, {
     quitResumeRecordsFor: (session) => runtime.quitResumeRecordsFor(session),
-    // Switch point: main derives what the next startup reconnects instead of taking the window's.
-    ...(QUIRKY_LAYOUT_OWNER_IS_MAIN
-      ? {
-          reconnectFactsFor: (session, partition) =>
-            runtime.shutdownReconnectFactsFor(session, partition)
-        }
-      : {}),
+    // Main derives what the next startup reconnects instead of taking the window's.
+    reconnectFactsFor: (session, partition) =>
+      runtime.shutdownReconnectFactsFor(session, partition),
     onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
     // Why here, not onBeforeRelaunch: restart and profile switches quit through will-quit, which closes it.
     onBeforeRelaunchExit: () => closeNotificationDismissalsBeforeRelaunch(runtime)
@@ -185,10 +177,7 @@ export function registerCoreHandlers(
   registerCursorAccountHandlers()
   registerRateLimitHandlers(rateLimits, codexAccounts)
   registerGitHubHandlers(store, stats, runtime)
-  registerGitLabHandlers(store)
-  registerHostedReviewHandlers(store, stats)
-  registerJiraHandlers()
-  registerJiraIssueSummaryGenerationHandlers(store, commitMessageAgentEnv)
+  registerJiraUserSearchHandlers()
   if (crashReports) {
     registerCrashReportingHandlers(crashReports)
   }
@@ -210,7 +199,7 @@ export function registerCoreHandlers(
   runtime.setSettingsWriteEffects(createDesktopSettingsEffects(store, agentAwakeService))
   registerForkSessionHandoffHandlers()
   registerSessionInfoIpcHandlers()
-  registerLazySkillsHandlers(store, runtime)
+  registerLazySkillsHandlers(store)
   if (automations) {
     registerAutomationHandlers(store, automations)
   }

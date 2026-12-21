@@ -1,9 +1,9 @@
 /**
- * A switch-on desktop paired to a switch-on `quirky serve` reports the group it shows in each server
+ * A desktop paired to a `quirky serve` reports the group it shows in each server
  * workspace its frames draw (`layout.reportView`), so a file the CLI opens on the server lands in
  * that group, whichever of the workspace's groups the server's saved view names (H5c-v).
  *
- * Run (switch-on build: QUIRKY_LAYOUT_OWNER=main ... --mode e2e):
+ * Run (--mode e2e build):
  *   pnpm exec playwright test tests/e2e/paired-desktop-server-file-open-group.spec.ts \
  *     --config tests/playwright.config.ts --project electron-headless --workers=2
  */
@@ -151,7 +151,7 @@ async function showGroupOnDesktop(
     .toBe(groupId)
 }
 
-test.describe('a file opened on a switch-on server lands in the group a paired desktop shows', () => {
+test.describe('a file opened on a server lands in the group a paired desktop shows', () => {
   test('each CLI open follows the group the desktop switched to', async ({
     testRepoPath
   }, testInfo) => {

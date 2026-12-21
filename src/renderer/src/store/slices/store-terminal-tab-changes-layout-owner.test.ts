@@ -14,7 +14,6 @@ import { createStoreCascadesMockApi } from './store-cascades-test-harness'
 type Reply = { ok: boolean; result?: object; code?: string }
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(
     async (
       _target: unknown,
@@ -28,12 +27,6 @@ const mocks = vi.hoisted(() => ({
       }
     ): Promise<Reply> => ({ ok: true, result: {} })
   )
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('sonner', () => ({
@@ -111,13 +104,12 @@ const answered = async (): Promise<void> => {
 }
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockReset()
   mocks.callRuntimeRpc.mockResolvedValue({ ok: true, result: {} })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
-describe('a terminal tab’s own changes in a layout-owner build', () => {
+describe('a terminal tab’s own changes', () => {
   it('renames in main by tab-bar id, and leaves showing the title to main’s frame', async () => {
     const { store, tabId, tabBarId } = storeWithTab()
 
@@ -407,16 +399,6 @@ describe('a terminal tab’s own changes in a layout-owner build', () => {
     const tab = store.getState().createTab(WORKTREE)
 
     store.getState().setTabCustomTitle(tab.id, 'Build')
-
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
-    expect(row(store).customTitle).toBe('Build')
-  })
-
-  it('acts as today with the switch off', () => {
-    mocks.layoutOwnerIsMain = false
-    const { store, tabId } = storeWithTab()
-
-    store.getState().setTabCustomTitle(tabId, 'Build')
 
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
     expect(row(store).customTitle).toBe('Build')

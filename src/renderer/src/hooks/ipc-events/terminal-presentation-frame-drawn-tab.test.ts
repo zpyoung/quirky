@@ -20,7 +20,6 @@ function testStore(): ReturnType<typeof createTestStore> {
 }
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('../../store', () => ({
   useAppStore: {
@@ -99,9 +98,9 @@ beforeEach(() => {
   mocks.callRuntimeRpc.mockClear()
 })
 
-// Main writes a CLI or phone terminal's tab before revealing it, so in a layout-owner build its
+// Main writes a CLI or phone terminal's tab before revealing it, so its
 // frame can draw the tab first; the reveal must reuse it under main's id, never add a second.
-describe('revealing a terminal main created, in a layout-owner build', () => {
+describe('revealing a terminal main created', () => {
   it('shows the tab its frame drew, bound to main’s terminal, instead of a second one', () => {
     const { store, reveal, replyTerminalCreate } = setup()
 

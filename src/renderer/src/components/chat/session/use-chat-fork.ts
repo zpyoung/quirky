@@ -22,7 +22,6 @@ import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-s
 import { completedChatResponses } from '../../../../../shared/agent-session-fork-boundary'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import { AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import type {
   AgentSessionCompletedFork,
   AgentSessionForkFailure
@@ -78,7 +77,6 @@ function placeSideChat(worktreeId: string, sourceTabId: string, forkTabId: strin
   }
   const groupId = source.groupId
   if (
-    !QUIRKY_LAYOUT_OWNER_IS_MAIN ||
     !dropTabThroughLayoutOwner(worktreeId, {
       kind: 'split',
       tabId: forkTabId,

@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store'
 import { makePaneKey, parsePaneKey, type PaneKey } from '../../../shared/stable-pane-id'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import type { AgentType } from '../../../shared/agent-status-types'
 import { bindAutomationTerminal } from '@/lib/automation-terminal-ownership'
 import { createBrowserUuid } from '@/lib/browser-uuid'
@@ -100,8 +99,8 @@ export async function adoptAgentBackgroundSessionTab(args: {
     initialPtyId: ptyId,
     activate: false,
     recordInteraction: false,
-    // Switch point: main records the tab under the pane id its terminal already runs as.
-    ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { initialLeafId: parsePaneKey(args.paneKey)?.leafId } : {})
+    // Main records the tab under the pane id its terminal already runs as.
+    initialLeafId: parsePaneKey(args.paneKey)?.leafId
   })
   const paneKey = args.paneKey
   store.registerAgentLaunchConfig(paneKey, args.launchConfig, launchRegistration)

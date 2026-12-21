@@ -15,9 +15,7 @@ import { useTerminalParkMountIntent } from './use-terminal-park-mount-intent'
 import { prepareTerminalPaneMount } from './terminal-pane-mount-preparation'
 import { createTerminalPaneManagerOptions } from './terminal-pane-manager-options'
 import { restoreTerminalPaneLayout } from './terminal-pane-layout-restore'
-import { runTerminalPaneBootstrapSplits } from './terminal-pane-mount-bootstrap'
 import { runBootstrapSplitInMain } from './terminal-pane-bootstrap-split-in-main'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
 import { cleanupTerminalPaneMount } from './terminal-pane-mount-cleanup'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
@@ -223,24 +221,15 @@ function mountTerminalPane(
     inlineScrollback: preparation.inlineScrollback
   })
   const issueCommandSplit = deps.consumeTabIssueCommandSplit(deps.tabId)
-  // Switch point: main writes a startup split and starts its command; its frame draws the pane.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    runBootstrapSplitInMain({
-      manager,
-      worktreeId: deps.worktreeId,
-      tabId: deps.tabId,
-      ptyDeps,
-      issueCommandSplit,
-      isActive: deps.isActive
-    })
-  } else {
-    runTerminalPaneBootstrapSplits({
-      manager,
-      ptyDeps,
-      issueCommandSplit,
-      isActive: deps.isActive
-    })
-  }
+  // Main writes a startup split and starts its command; its frame draws the pane.
+  runBootstrapSplitInMain({
+    manager,
+    worktreeId: deps.worktreeId,
+    tabId: deps.tabId,
+    ptyDeps,
+    issueCommandSplit,
+    isActive: deps.isActive
+  })
   shouldPersistLayout = true
   preparation.syncCanExpandState()
   preparation.syncPaneCount()
@@ -258,8 +247,7 @@ function mountTerminalPane(
       showPaneTitle: deps.showPaneTitle,
       persistLayoutSnapshot: deps.persistLayoutSnapshot,
       syncCanExpandState: preparation.syncCanExpandState,
-      queueResizeAll,
-      detachPaneToNewTab: deps.detachPaneToNewTab
+      queueResizeAll
     },
     ptyDeps
   })

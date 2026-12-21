@@ -84,7 +84,7 @@ function mainProjection(
   return rest
 }
 
-describe('session.tabs rows from main (layout-owner build, before D3b)', () => {
+describe('session.tabs rows from main (before D3b)', () => {
   it("takes main's terminal rows and name, with the window's theme, status and draft", () => {
     const theme = { mode: 'dark' as const, theme: {} }
     const agentStatus = null

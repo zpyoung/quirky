@@ -12,7 +12,7 @@ import { reconcileMountedPanesToLayout } from './terminal-pane-frame-reconciliat
 import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
 /**
- * A layout-owner build's mounted local tab follows main's pane tree, which frames write to the
+ * The mounted local tab follows main's pane tree, which frames write to the
  * store. A paired server's tab keeps the host-authoritative reconciler; a tab the window's own
  * command holds waits for that command's answer.
  */
