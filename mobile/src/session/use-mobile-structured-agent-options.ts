@@ -50,6 +50,8 @@ const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
 
 export function useMobileStructuredAgentOptions(args: {
   agent: string | null
+  /** The chat's own host, whose driver for a plugin agent narrows the modes it offers. */
+  agentHostId?: string | null
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
@@ -61,6 +63,7 @@ export function useMobileStructuredAgentOptions(args: {
   hostSupport: Pick<StructuredAgentSessionHostSupport, 'permissionModes' | 'interactionMode'> | null
 }) {
   const { agent, client, enabled, fence, mutate, optionStamp, sessionId, hostSupport } = args
+  const agentHostId = args.agentHostId ?? null
   // Every agent's seed, as on the desktop: a built-in list or the provider-default pill.
   const optionCatalog = useMemo(
     () => (agent ? structuredAgentSessionSeedCatalog(agent) : null),
@@ -213,14 +216,21 @@ export function useMobileStructuredAgentOptions(args: {
       return [...shown, legacyHostPermissionDescriptor()]
     }
     // Until the driver is known nothing else is offered, because Pi's protocol can't ask.
-    if (agent !== null && isPluginAgentId(agent) && mobilePluginAgentDriver(agent) === null) {
-      return withPermissionChoices(shown, (value, current) => value === current)
+    if (agent !== null && isPluginAgentId(agent)) {
+      const driver = mobilePluginAgentDriver(agent, agentHostId)
+      if (driver === null) {
+        return withPermissionChoices(shown, (value, current) => value === current)
+      }
+      if (driver === 'pi-rpc') {
+        return withPermissionChoices(shown, (value) => value === 'full-access')
+      }
     }
     return fullAccessRequiresDesktop
       ? withPermissionChoices(shown, (value) => value !== 'full-access')
       : shown
   }, [
     agent,
+    agentHostId,
     fullAccessRequiresDesktop,
     hostAgentsVersion,
     interactionModeHost,
@@ -241,6 +251,10 @@ export function useMobileStructuredAgentOptions(args: {
         (fullAccessRequiresDesktop &&
           id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
           encoded === 'full-access') ||
+        (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+          encoded !== 'full-access' &&
+          agent !== null &&
+          mobilePluginAgentDriver(agent, agentHostId) === 'pi-rpc') ||
         !canSetStructuredAgentSessionOption(
           structuredAgentSessionOptionView({ ...currentState, interactionModeHost }, undefined, {}),
           id,
@@ -337,6 +351,7 @@ export function useMobileStructuredAgentOptions(args: {
     },
     [
       agent,
+      agentHostId,
       client,
       createdHere,
       fullAccessRequiresDesktop,

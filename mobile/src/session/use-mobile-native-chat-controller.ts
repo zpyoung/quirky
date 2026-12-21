@@ -21,7 +21,7 @@ import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-ac
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import { useMobileHostAgentFeed } from './use-mobile-host-agent-feed'
-import { useMobilePluginAgentName } from './use-mobile-plugin-agent'
+import { useMobileAgentHostId, useMobilePluginAgentName } from './use-mobile-plugin-agent'
 import { mobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
 import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-session-live-agent'
 import { useMobileChatOutbox } from './use-mobile-chat-outbox'
@@ -106,12 +106,14 @@ export function useMobileNativeChatController(args: {
     tabAgent: activeChatAgent
   })
   const hostName = useHostDescriptor(hostId)?.machineName ?? 'this host'
+  // A relayed server has no agents provider above its screens, so the session keeps its list current.
   const hostAgents = useMobileHostAgentFeed(
     client,
     hostId,
-    activeChatStructured && agentSessionHostSupport?.pluginAgents === true
+    (activeChatStructured || relay !== undefined) && agentSessionHostSupport?.pluginAgents === true
   )
-  const pluginAgentName = useMobilePluginAgentName(chatAgent)
+  const agentHostId = useMobileAgentHostId(hostId)
+  const pluginAgentName = useMobilePluginAgentName(chatAgent, agentHostId)
   const agentUnavailable = mobilePluginAgentUnavailable({
     agent: chatAgent,
     name: pluginAgentName ?? chatAgent ?? '',
@@ -133,6 +135,7 @@ export function useMobileNativeChatController(args: {
       resolvedAgent: activeChatResolution?.agent ?? null,
       transcriptPath: activeChatResolution?.transcriptPath ?? null,
       sessionId: activeChatSessionId,
+      agentHostId,
       sourceIdentity,
       draftKey: promptScopeKey,
       queueSettingsClient: relay?.desktopClient ?? client,
@@ -382,6 +385,7 @@ export function useMobileNativeChatController(args: {
     showNativeChat,
     showNativeChatRef,
     nativeChatAgent: chatAgent,
+    nativeChatHostId: hostId,
     nativeChatAgentUnavailable: agentUnavailable,
     chatComposerText,
     setChatComposerText,

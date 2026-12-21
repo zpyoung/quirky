@@ -1,8 +1,8 @@
 /**
- * The phone's one lookup for a plugin agent's name and icon, given host and agent id: the host's
- * listed row, then the name kept for an agent it no longer lists, then the id. Built-in agents are
- * never looked up here, so they keep their own names and icons. Every driver seen here also decides
- * which permission modes that agent's chats offer.
+ * The phone's one lookup for a plugin agent's name, icon and driver, given host and agent id: the
+ * host's listed row, then what was kept for an agent it no longer lists, then the id. Built-in
+ * agents are never looked up here, so they keep their own names and icons. Every driver seen here
+ * also decides which permission modes that agent's chats offer.
  */
 
 import { notePluginAgentPermissionDriver } from '../../../src/shared/agent-chat-permission-mode'
@@ -97,7 +97,7 @@ export function storedMobileHostAgents(hostId: string): Record<string, MobileSto
   return Object.fromEntries(hosts.get(hostId)?.kept ?? [])
 }
 
-/** A caller with no host asks every one: a plugin agent's id is the same on all of them. */
+/** A name or icon caller with no host asks every one: a plugin agent's id is the same on all. */
 function searched(hostId: string | null | undefined): HostAgents[] {
   if (!hostId) {
     return [...hosts.values()]
@@ -133,9 +133,16 @@ export function mobilePluginAgentName(agentId: string, hostId?: string | null): 
   )
 }
 
-/** The driver of a plugin agent, or null while no row has named it. */
-export function mobilePluginAgentDriver(agentId: string): PluginAgentDriver | null {
-  return mobilePluginAgentRow(agentId)?.driver ?? keptAgent(agentId)?.driver ?? null
+/** The driver this host runs a plugin agent on, or null while it has named none. Another host's
+ *  answer never stands in, because it decides what a chat is allowed to do. */
+export function mobilePluginAgentDriver(
+  agentId: string,
+  hostId: string | null | undefined
+): PluginAgentDriver | null {
+  if (!hostId) {
+    return null
+  }
+  return mobilePluginAgentRow(agentId, hostId)?.driver ?? keptAgent(agentId, hostId)?.driver ?? null
 }
 
 /** What a sentence calls a chat's agent. */

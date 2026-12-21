@@ -16,7 +16,7 @@ import {
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
-import { useMobilePluginAgentName } from './use-mobile-plugin-agent'
+import { useMobileAgentHostId, useMobilePluginAgentName } from './use-mobile-plugin-agent'
 import { useMobileHarnessSwitchRoster } from './use-mobile-harness-switch-roster'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
@@ -180,9 +180,10 @@ export function useMobileNativeChatSessionOptionController(args: {
     pickMessageAgent,
     roster
   ])
-  const pluginName = useMobilePluginAgentName(agent)
+  const agentHostId = useMobileAgentHostId(hostId)
+  const pluginName = useMobilePluginAgentName(agent, agentHostId)
   const agentLabel =
-    activeChatStructured && agent ? (pluginName ?? mobileHarnessLabel(agent)) : null
+    activeChatStructured && agent ? (pluginName ?? mobileHarnessLabel(agent, agentHostId)) : null
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
       activeChatStructured

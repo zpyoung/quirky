@@ -197,6 +197,7 @@ export function pendingSkillChangesNote(
 /** The notes the menu draws around its skill rows; none unless a skill row is showing. */
 export function mobileComposerMenuNotes(input: {
   agent: string | null
+  agentHostId?: string | null
   structured: MobileComposerStructuredCatalog | undefined
   rows: readonly (NativeChatPickerItem | { kind: 'file' } | MobilePeerMenuRow)[]
 }): MobileComposerMenuNotes {
@@ -204,7 +205,7 @@ export function mobileComposerMenuNotes(input: {
   if (skills.length === 0 || !input.agent) {
     return NO_NOTES
   }
-  const engineName = mobileChatAgentName(input.agent)
+  const engineName = mobileChatAgentName(input.agent, input.agentHostId)
   const versionGated = input.structured?.reported?.some(
     (entry) => entry.kind === 'skill' && entry.pickToUseReason === 'cli-version'
   )

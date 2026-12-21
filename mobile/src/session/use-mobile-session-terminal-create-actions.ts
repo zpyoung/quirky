@@ -4,6 +4,7 @@ import { triggerSuccess, triggerError } from '../platform/haptics'
 import { buildTerminalSendParams } from '../terminal/terminal-send-request'
 import { terminalRecordsEqual } from './mobile-terminal-records'
 import { mobilePluginAgentName } from './mobile-host-agent-directory'
+import { useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import { isTuiAgent } from '../../../src/shared/tui-agent-config'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-type-label'
 import {
@@ -53,6 +54,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     fetchSessionTabs
   } = scope
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
+  const agentHostId = useMobileScreenAgentHostId()
 
   type CreateOutcome =
     | 'created'
@@ -75,7 +77,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     const sourceOutcome = (value: CreateOutcome): CreateOutcome | undefined =>
       sourceFork || chatLaunch || pickerLaunch ? value : undefined
     const agentName = sourceFork
-      ? (mobilePluginAgentName(sourceFork.agent, scope.hostId) ??
+      ? (mobilePluginAgentName(sourceFork.agent, agentHostId) ??
         formatAgentTypeLabel(sourceFork.agent))
       : ''
     const { isRouteCurrent, isCurrent } = captureCreateOwner(sourceFork?.sessionId)

@@ -1,6 +1,7 @@
 import { useContext, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-type-label'
+import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { MobileAgentIcon } from '../components/MobileAgentIcon'
@@ -15,8 +16,9 @@ import { MobilePluginAgentTag } from './MobilePluginAgentTag'
 import { MobilePluginAgentUnavailableNotice } from './MobilePluginAgentUnavailableNotice'
 import { mobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
 import { useMobileHostAgentFeed } from './use-mobile-host-agent-feed'
-import { MobileHostIdContext } from './use-mobile-plugin-agent'
-import type { MobileNewTabChatOption } from './mobile-new-tab-agent-options'
+import { MobileHostIdContext, useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
+import { mobilePluginAgentName } from './mobile-host-agent-directory'
+import { openChatEngines, type MobileNewTabChatOption } from './mobile-new-tab-agent-options'
 import {
   attemptForSubmission,
   attemptHeldAfter,
@@ -40,6 +42,8 @@ type SendOutcome =
 export type MobileNewChatComposerProps = {
   /** The Chat entry as it was tapped; null while the composer is closed. */
   start: MobileNewTabChatOption | null
+  /** The host lists plugin agents, so the choices follow its list while the composer is open. */
+  pluginAgentsSupported?: boolean
   client: RpcClient | null
   worktreeId: string
   onClose: () => void
@@ -64,6 +68,7 @@ export function MobileNewChatComposer(props: MobileNewChatComposerProps) {
 
 function NewChatComposerBody({
   start,
+  pluginAgentsSupported,
   client,
   worktreeId,
   onClose,
@@ -85,12 +90,21 @@ function NewChatComposerBody({
   const t = useMobileTranslation()
   const hostId = useContext(MobileHostIdContext)
   const hostName = useHostDescriptor(hostId ?? undefined)?.machineName ?? 'this host'
-  const hostAgents = useMobileHostAgentFeed(client, hostId, start.pluginAgents !== undefined)
+  const agentHostId = useMobileScreenAgentHostId()
+  const hostAgents = useMobileHostAgentFeed(
+    client,
+    hostId,
+    pluginAgentsSupported === true || start.pluginAgents !== undefined
+  )
+  const engines = openChatEngines(start, hostAgents?.agents, engine)
   // The live list's name, else the one the Chat entry was read with; undefined for a built-in.
-  const pluginName = (agent: string): string | undefined => {
-    const listed = start.pluginAgents?.find((plugin) => plugin.agent === agent)
-    return listed && (hostAgents?.agents?.get(agent)?.displayName ?? listed.name)
-  }
+  const pluginName = (agent: string): string | undefined =>
+    isPluginAgentId(agent)
+      ? (hostAgents?.agents?.get(agent)?.displayName ??
+        start.pluginAgents?.find((plugin) => plugin.agent === agent)?.name ??
+        mobilePluginAgentName(agent, agentHostId) ??
+        agent)
+      : undefined
   const unavailable = mobilePluginAgentUnavailable({
     agent: engine,
     name: (engine && pluginName(engine)) || (engine ?? ''),
@@ -138,7 +152,7 @@ function NewChatComposerBody({
         ) : (
           <>
             <ChipRow label="Engine">
-              {start.engines.map((candidate) => (
+              {engines.map((candidate) => (
                 <Chip
                   key={candidate}
                   selected={candidate === engine}
@@ -165,7 +179,7 @@ function NewChatComposerBody({
           </>
         )}
       </ScrollView>
-      {start.pluginAgents ? (
+      {engines.some(isPluginAgentId) ? (
         <Text style={styles.viewNote}>
           {t('session.pluginAgent.viewNote', 'Custom chat views only show on the desktop.')}
         </Text>

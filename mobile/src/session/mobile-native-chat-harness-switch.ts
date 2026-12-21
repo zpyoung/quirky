@@ -43,8 +43,8 @@ export function mobileHarnessSheetTitle(hostName: string): string {
   return `Switch engine on ${hostName}`
 }
 
-export function mobileHarnessLabel(agent: string): string {
-  return mobilePluginAgentName(agent) ?? switchItemAgentLabel(agent)
+export function mobileHarnessLabel(agent: string, agentHostId?: string | null): string {
+  return mobilePluginAgentName(agent, agentHostId) ?? switchItemAgentLabel(agent)
 }
 
 /** One harness the host lists, with what the sheet needs to preselect its model. */
@@ -116,6 +116,7 @@ export function mobileHarnessRows(args: {
   hostName: string
   currentAgent: string
   entries: readonly MobileHarnessRosterEntry[]
+  agentHostId?: string | null
 }): MobileHarnessRow[] {
   const offered = args.entries.filter(
     (entry) => entry.agent === args.currentAgent || entry.switchedOffInChat !== true
@@ -127,7 +128,7 @@ export function mobileHarnessRows(args: {
       : entry.defaultModelLabel
     return {
       agent: entry.agent,
-      label: entry.displayName ?? mobileHarnessLabel(entry.agent),
+      label: entry.displayName ?? mobileHarnessLabel(entry.agent, args.agentHostId),
       current,
       ...(isPluginAgentId(entry.agent) ? { fromPlugin: true as const } : {}),
       detail: current ? 'Current' : modelDetail,
@@ -243,6 +244,7 @@ export async function requestMobileHarnessSwitch(args: {
   /** Null when the chat's own harness is not known yet; the copy then names no source. */
   currentAgent: string | null
   hostName: string
+  agentHostId?: string | null
   mode: MobileHarnessSwitchMode
 }): Promise<MobileHarnessSwitchOutcome> {
   const { client, sessionId, fence, agent } = args
@@ -250,8 +252,10 @@ export async function requestMobileHarnessSwitch(args: {
     return { status: 'failed', message: "Couldn't switch engine. The chat isn't ready." }
   }
   const context: Settlement = {
-    fromLabel: args.currentAgent ? mobileHarnessLabel(args.currentAgent) : 'This chat',
-    toLabel: mobileHarnessLabel(agent),
+    fromLabel: args.currentAgent
+      ? mobileHarnessLabel(args.currentAgent, args.agentHostId)
+      : 'This chat',
+    toLabel: mobileHarnessLabel(agent, args.agentHostId),
     hostName: args.hostName
   }
   const fields = { agent, ...mobileHarnessSwitchFlags(args.mode) }

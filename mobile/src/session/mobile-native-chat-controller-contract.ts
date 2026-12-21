@@ -42,6 +42,8 @@ export type MobileNativeChatController = {
   showNativeChatRef: MutableRefObject<boolean>
   /** Resolved agent for the active chat tab (names the empty-state copy). */
   nativeChatAgent: string | null
+  /** The paired host this chat belongs to, for a surface drawn outside that host's routes. */
+  nativeChatHostId?: string
   /** Why the chat's plugin agent can't run; absent for a runnable or built-in agent. */
   nativeChatAgentUnavailable?: MobilePluginAgentUnavailable | null
   chatComposerText: string

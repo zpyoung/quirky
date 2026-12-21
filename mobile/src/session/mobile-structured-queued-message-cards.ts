@@ -110,6 +110,7 @@ export function mobileQueuedMessageCards(
     agentWorking?: boolean
     agentName?: string
     agent?: string
+    agentHostId?: string | null
     statedFailures?: readonly AgentSessionFailureFact[]
   } = {}
 ): MobileQueuedMessageCard[] {
@@ -156,7 +157,11 @@ export function mobileQueuedMessageCards(
       attribution: ping
         ? `${agentMessageLead(source)} @@${ping.ping.handle}`
         : draft.agent
-          ? [mobileHarnessLabel(draft.agent), draft.options?.model, draft.options?.effort]
+          ? [
+              mobileHarnessLabel(draft.agent, facts.agentHostId),
+              draft.options?.model,
+              draft.options?.effort
+            ]
               .filter(Boolean)
               .join(' · ')
           : agentMessageAttribution('From', source),

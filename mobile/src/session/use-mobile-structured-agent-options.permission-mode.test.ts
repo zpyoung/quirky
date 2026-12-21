@@ -52,6 +52,8 @@ type ProbeProps = {
   fence: number
   optionStamp: string
   agent?: string
+  /** The chat's own host, where a plugin agent's driver is read. */
+  agentHostId?: string
   hostAdvertisesPermissionModes?: boolean | null
 }
 
@@ -62,6 +64,7 @@ async function mountOptions(props: ProbeProps) {
   function Probe(probe: ProbeProps): null {
     rendered.current = useMobileStructuredAgentOptions({
       agent: probe.agent ?? 'codex',
+      agentHostId: probe.agentHostId,
       client: probe.client,
       sessionId: 'session-1',
       enabled: true,
@@ -140,6 +143,7 @@ describe("a plugin agent's permissions on the phone", () => {
     const options = await mountOptions({
       client: optionsClient('full-access').client,
       agent,
+      agentHostId: 'host-1',
       fence: 1,
       optionStamp: ''
     })
@@ -155,6 +159,7 @@ describe("a plugin agent's permissions on the phone", () => {
     const options = await mountOptions({
       client: optionsClient('full-access').client,
       agent,
+      agentHostId: 'host-1',
       fence: 1,
       optionStamp: ''
     })
@@ -163,6 +168,39 @@ describe("a plugin agent's permissions on the phone", () => {
       publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { driver: 'acp' })])
     })
     expect(options.offered()).toEqual(['ask', 'full-access'])
+    await options.unmount()
+  })
+
+  it("never offers Ask where the chat's own host runs pi-rpc, whatever another host runs", async () => {
+    const agent = 'shared-p0000000003'
+    publishMobileHostAgentRows('host-pi', [pluginAgentRow(agent, { driver: 'pi-rpc' })])
+    publishMobileHostAgentRows('host-acp', [pluginAgentRow(agent, { driver: 'acp' })])
+    vi.mocked(mutate).mockClear()
+
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'host-pi',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.offered()).toEqual(['full-access'])
+    await options.pick('ask')
+    expect(mutate).not.toHaveBeenCalled()
+    await options.unmount()
+  })
+
+  it("takes no driver from another host while the chat's own has named none", async () => {
+    const agent = 'elsewhere-p0000000004'
+    publishMobileHostAgentRows('host-acp', [pluginAgentRow(agent, { driver: 'acp' })])
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      agentHostId: 'host-silent',
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.offered()).toEqual(['full-access'])
     await options.unmount()
   })
 })
