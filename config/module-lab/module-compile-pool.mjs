@@ -3,21 +3,26 @@ import { Worker } from 'node:worker_threads'
 import { factoryInput } from './factory.mjs'
 
 const maxThreads = 6
+const compileWorker = new URL('./module-compile-worker.mjs', import.meta.url)
 
 /**
  * Runs `compile` from transform.mjs on worker threads with the same results and error messages.
- * The threads hold the process open until `close`.
+ * The threads hold the process open until `close`, which throws if one of them stopped early,
+ * because a caller may have treated that module as merely unsupported.
  */
-export function createModuleCompilePool(options) {
+export function createModuleCompilePool(options, worker = compileWorker) {
   const size = Math.max(1, Math.min(maxThreads, availableParallelism() - 1))
   const lanes = []
+  let closing = false
+  let crash
 
   function startLane() {
-    const thread = new Worker(new URL('./module-compile-worker.mjs', import.meta.url), {
-      workerData: options
-    })
+    const thread = new Worker(worker, { workerData: options })
     const lane = { thread, jobs: [] }
     const retire = (error) => {
+      if (!closing) {
+        crash ??= error
+      }
       const index = lanes.indexOf(lane)
       if (index !== -1) {
         lanes.splice(index, 1)
@@ -57,7 +62,11 @@ export function createModuleCompilePool(options) {
       })
     },
     async close() {
+      closing = true
       await Promise.all([...lanes].map(({ thread }) => thread.terminate()))
+      if (crash) {
+        throw crash
+      }
     }
   }
 }

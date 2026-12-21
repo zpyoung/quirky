@@ -90,6 +90,13 @@ describe('local module transform', () => {
     }
   })
 
+  it('reports a compile thread that stopped early when the pool closes', async () => {
+    const exits = new URL('data:text/javascript,process.exit(3)')
+    const pool = createModuleCompilePool({}, exits)
+    await expect(pool.compile(ID, 'export const value = 1')).rejects.toThrow('exited with 3')
+    await expect(pool.close()).rejects.toThrow('exited with 3')
+  })
+
   it('normalizes aliases and Vite root paths without probing for extensions or index files', () => {
     expect(resolveEdge(ID, './sub/../helper')).toBe('src/renderer/src/components/helper')
     expect(resolveEdge(ID, '@renderer/settings/')).toBe('src/renderer/src/settings')
