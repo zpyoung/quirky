@@ -48,7 +48,17 @@ on:
       trial:
         description: Build timing trial; current keeps normal behavior, control is the A/B baseline
         type: choice
-        options: [current, control, pnpm, parallel, combined]
+        options:
+          [
+            current,
+            control,
+            pnpm,
+            parallel,
+            combined,
+            builder-archive,
+            node-archive,
+            rust-downloads
+          ]
         default: current
 
 permissions:
@@ -106,8 +116,8 @@ jobs:
         with:
           native-runtime: electron
           cache-electron-package: 'true'
-          # control and parallel match macOS PRs, which use no pnpm store.
-          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel"]'), inputs.trial) && 'false' || 'true' }}
+          # control, parallel and the archive trials match macOS PRs, which use no pnpm store.
+          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","builder-archive","node-archive","rust-downloads"]'), inputs.trial) && 'false' || 'true' }}
           cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
       - uses: ./.github/actions/install-mobile-dependencies
       - name: Report dependency setup
@@ -119,6 +129,61 @@ jobs:
         run: |
           printf 'Trial `%s` on `%s`: pnpm store exact hit %s, root and mobile setup %s s.\n\n' \
             "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Archive trials read the cache warmer's exact keys and never save; compare each with control.
+      - name: Start the archive restore trial
+        id: archive-trial
+        if: ${{ !inputs.module_experiment && contains(fromJSON('["builder-archive","node-archive","rust-downloads"]'), inputs.trial) }}
+        shell: bash
+        env:
+          TRIAL: ${{ inputs.trial }}
+        run: |
+          if [ "$TRIAL" = node-archive ]; then
+            printf 'QUIRKY_NODE_RUNTIME_CACHE_DIR=%s/Library/Caches/quirky-node-runtime\n' "$HOME" >> "$GITHUB_ENV"
+          fi
+          printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
+      # The path list is part of the cache version, so this archive cannot be restored without Electron.
+      - name: Restore Electron and builder downloads
+        id: builder-archive
+        if: ${{ !inputs.module_experiment && inputs.trial == 'builder-archive' }}
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-builder-mac-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Restore the pinned Node runtime
+        id: node-archive
+        if: ${{ !inputs.module_experiment && inputs.trial == 'node-archive' }}
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/Library/Caches/quirky-node-runtime
+          key: quirky-node-runtime-mac-${{ hashFiles('src/shared/node-runtime-pin.ts') }}
+      - name: Restore the Rust release archive
+        id: rust-archive
+        if: ${{ !inputs.module_experiment && inputs.trial == 'rust-downloads' }}
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/quirky-sidecar/target
+            native/quirky-terminal-host/target
+          key: rust-release-mac-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
+      - name: Report the archive restore
+        if: ${{ steps.archive-trial.outcome == 'success' }}
+        shell: bash
+        env:
+          TRIAL: ${{ inputs.trial }}
+          HIT: ${{ steps.builder-archive.outputs.cache-hit || steps.node-archive.outputs.cache-hit || steps.rust-archive.outputs.cache-hit }}
+          STARTED: ${{ steps.archive-trial.outputs.started }}
+        run: |
+          # The Rust key omits the runner image and Xcode, so restored build output is never reused.
+          if [ "$TRIAL" = rust-downloads ]; then
+            rm -rf native/quirky-sidecar/target native/quirky-terminal-host/target
+          fi
+          printf 'Trial `%s`: archive exact hit %s, restore %s s.\n\n' \
+            "$TRIAL" "${HIT:-false}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the ad-hoc startup package
         id: stock-package
         shell: bash
