@@ -89,11 +89,23 @@ describe('Pi agent data', () => {
 
   it('stays within a mebibyte a session', () => {
     const big = 'x'.repeat(16 * 1024)
-    const rows = Array.from({ length: 64 }, (_, index) => saved(`tool:${index}`, big))
+    const rows = Array.from({ length: 61 }, (_, index) => saved(`tool:${index}`, big))
     const h = harness(rows)
     h.status('new', 'value')
     h.data.flush()
     expect(h.written().map((body) => body.key)).toEqual(['tool:0', 'status:new'])
+  })
+
+  it('counts the session limit as the values are sent, escapes included', () => {
+    const h = harness()
+    for (let index = 0; index < 20; index += 1) {
+      h.status(`${index}`, '\u0001'.repeat(16 * 1024))
+    }
+    h.data.flush()
+    const live = new Map(h.written().map((body) => [body.key, body]))
+    const sent = [...live.values()].filter((body) => !body.removed)
+    expect(sent.length).toBeGreaterThan(0)
+    expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThanOrEqual(1024 * 1024)
   })
 
   it('keeps a long tool call id distinct within the key limit', () => {
