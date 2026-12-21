@@ -1,3 +1,4 @@
+import type { MobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileChatRewind } from './use-mobile-chat-rewind'
 import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
@@ -41,6 +42,8 @@ export type MobileNativeChatController = {
   showNativeChatRef: MutableRefObject<boolean>
   /** Resolved agent for the active chat tab (names the empty-state copy). */
   nativeChatAgent: string | null
+  /** Why the chat's plugin agent can't run; absent for a runnable or built-in agent. */
+  nativeChatAgentUnavailable?: MobilePluginAgentUnavailable | null
   chatComposerText: string
   setChatComposerText: Dispatch<SetStateAction<string>>
   getChatComposerEditGeneration: () => number

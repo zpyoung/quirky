@@ -1,3 +1,4 @@
+import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import { switchItemAgentLabel } from '../../../src/shared/agent-session-switch-item'
 import type { AgentSessionAgentAvailability } from '../../../src/shared/agent-session-agent-availability'
 import {
@@ -8,6 +9,8 @@ import {
 import { structuredAgentSessionPayloadFingerprint } from '../../../src/shared/structured-agent-session-mutation'
 import type { RpcClient } from '../transport/rpc-client'
 import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import { translate } from '../i18n/mobile-i18n'
+import { mobilePluginAgentName } from './mobile-host-agent-directory'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from './structured-session-operation-id'
@@ -41,12 +44,14 @@ export function mobileHarnessSheetTitle(hostName: string): string {
 }
 
 export function mobileHarnessLabel(agent: string): string {
-  return switchItemAgentLabel(agent)
+  return mobilePluginAgentName(agent) ?? switchItemAgentLabel(agent)
 }
 
 /** One harness the host lists, with what the sheet needs to preselect its model. */
 export type MobileHarnessRosterEntry = {
   agent: string
+  /** The host's name for a plugin's agent. */
+  displayName?: string
   availability: AgentSessionAgentAvailability | null
   /** The model its listing marks as default, when the host has one. */
   defaultModelLabel: string | null
@@ -65,6 +70,7 @@ export type MobileHarnessRow = {
   agent: string
   label: string
   current: boolean
+  fromPlugin?: true
   /** The preselected model, or "Current" on the chat's own harness. */
   detail: string | null
   disabledReason: string | null
@@ -76,6 +82,23 @@ function unavailableReason(
 ): string | null {
   if (availability?.state !== 'refused') {
     return null
+  }
+  const { detail } = availability
+  switch (detail?.kind) {
+    case 'version-unsupported':
+      return translate('session.pluginAgent.row.version', "Version {{found}} isn't supported", {
+        found: detail.found ?? ''
+      })
+    case 'approval-needed':
+      return translate('session.pluginAgent.row.approvalNeeded', 'Needs approval on {{host}}', {
+        host: hostName
+      })
+    case 'plugin-off':
+      return translate('session.pluginAgent.row.pluginOff', 'Plugin is off on {{host}}', {
+        host: hostName
+      })
+    case 'program-missing':
+      return `Not installed on ${hostName}`
   }
   switch (availability.reason) {
     case 'not-installed':
@@ -104,8 +127,9 @@ export function mobileHarnessRows(args: {
       : entry.defaultModelLabel
     return {
       agent: entry.agent,
-      label: mobileHarnessLabel(entry.agent),
+      label: entry.displayName ?? mobileHarnessLabel(entry.agent),
       current,
+      ...(isPluginAgentId(entry.agent) ? { fromPlugin: true as const } : {}),
       detail: current ? 'Current' : modelDetail,
       disabledReason: current ? null : unavailableReason(entry.availability, args.hostName)
     }

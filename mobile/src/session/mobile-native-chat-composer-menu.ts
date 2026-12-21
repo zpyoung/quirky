@@ -21,7 +21,7 @@ import {
   type SlashCommandSuggestion
 } from '../../../src/shared/native-chat-slash-commands'
 import { structuredSessionSlashCommands } from '../../../src/shared/structured-agent-session-composer'
-import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
+import { mobileChatAgentName } from './mobile-host-agent-directory'
 import { getMobileNativeChatCommands } from './mobile-native-chat-send-classification'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
@@ -204,7 +204,7 @@ export function mobileComposerMenuNotes(input: {
   if (skills.length === 0 || !input.agent) {
     return NO_NOTES
   }
-  const engineName = tuiAgentDisplayName(input.agent) ?? input.agent
+  const engineName = mobileChatAgentName(input.agent)
   const versionGated = input.structured?.reported?.some(
     (entry) => entry.kind === 'skill' && entry.pickToUseReason === 'cli-version'
   )

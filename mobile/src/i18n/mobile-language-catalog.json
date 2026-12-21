@@ -69,6 +69,97 @@
     "ko": "에이전트 계정 사용량을 보려면 데스크톱을 페어링하세요.",
     "zh": "请先配对一台电脑，才能查看智能体账户使用情况"
   },
+  "session.pluginAgent.absent": {
+    "es": "{{name}} no está disponible en {{host}}.",
+    "fr": "{{name}} n’est pas disponible sur {{host}}.",
+    "ja": "{{host}}では{{name}}を利用できません。",
+    "ko": "{{host}}에서 {{name}}을(를) 사용할 수 없습니다.",
+    "zh": "{{host}} 上无法使用 {{name}}。"
+  },
+  "session.pluginAgent.approvalNeeded": {
+    "es": "{{name}} necesita aprobación en {{host}}.",
+    "fr": "{{name}} doit être approuvé sur {{host}}.",
+    "ja": "{{host}}で{{name}}の承認が必要です。",
+    "ko": "{{host}}에서 {{name}} 승인이 필요합니다.",
+    "zh": "{{name}} 需要在 {{host}} 上批准。"
+  },
+  "session.pluginAgent.installHint": {
+    "es": "El plugin proporcionó este comando. Quirky no lo ejecuta por ti.",
+    "fr": "Le plugin a fourni cette commande. Quirky ne l’exécute pas pour vous.",
+    "ja": "このコマンドはプラグインが提供したものです。Quirkyが代わりに実行することはありません。",
+    "ko": "플러그인이 제공한 명령입니다. Quirky가 대신 실행하지 않습니다.",
+    "zh": "此命令由插件提供。Quirky 不会替你运行。"
+  },
+  "session.pluginAgent.pluginOff": {
+    "es": "El plugin {{name}} está desactivado en {{host}}.",
+    "fr": "Le plugin {{name}} est désactivé sur {{host}}.",
+    "ja": "{{host}}で{{name}}プラグインがオフになっています。",
+    "ko": "{{host}}에서 {{name}} 플러그인이 꺼져 있습니다.",
+    "zh": "{{host}} 上的 {{name}} 插件已关闭。"
+  },
+  "session.pluginAgent.programMissing": {
+    "es": "{{name}} no está instalado en {{host}}.",
+    "fr": "{{name}} n’est pas installé sur {{host}}.",
+    "ja": "{{host}}に{{name}}がインストールされていません。",
+    "ko": "{{host}}에 {{name}}이(가) 설치되어 있지 않습니다.",
+    "zh": "{{host}} 上未安装 {{name}}。"
+  },
+  "session.pluginAgent.refused": {
+    "es": "{{name}} no puede iniciarse en {{host}}.",
+    "fr": "{{name}} ne peut pas démarrer sur {{host}}.",
+    "ja": "{{host}}で{{name}}を起動できません。",
+    "ko": "{{host}}에서 {{name}}을(를) 시작할 수 없습니다.",
+    "zh": "{{name}} 无法在 {{host}} 上启动。"
+  },
+  "session.pluginAgent.row.approvalNeeded": {
+    "es": "Necesita aprobación en {{host}}",
+    "fr": "Approbation requise sur {{host}}",
+    "ja": "{{host}}で承認が必要",
+    "ko": "{{host}}에서 승인 필요",
+    "zh": "需要在 {{host}} 上批准"
+  },
+  "session.pluginAgent.row.pluginOff": {
+    "es": "El plugin está desactivado en {{host}}",
+    "fr": "Plugin désactivé sur {{host}}",
+    "ja": "{{host}}でプラグインがオフ",
+    "ko": "{{host}}에서 플러그인이 꺼짐",
+    "zh": "{{host}} 上的插件已关闭"
+  },
+  "session.pluginAgent.row.version": {
+    "es": "La versión {{found}} no es compatible",
+    "fr": "La version {{found}} n’est pas prise en charge",
+    "ja": "バージョン{{found}}はサポートされていません",
+    "ko": "버전 {{found}}은(는) 지원되지 않습니다",
+    "zh": "不支持版本 {{found}}"
+  },
+  "session.pluginAgent.tag": {
+    "es": "plugin",
+    "fr": "plugin",
+    "ja": "プラグイン",
+    "ko": "플러그인",
+    "zh": "插件"
+  },
+  "session.pluginAgent.version": {
+    "es": "{{name}} {{found}} no es compatible en {{host}}. Este plugin admite {{supported}}.",
+    "fr": "{{name}} {{found}} n’est pas pris en charge sur {{host}}. Ce plugin prend en charge {{supported}}.",
+    "ja": "{{host}}の{{name}} {{found}}はサポートされていません。このプラグインは{{supported}}に対応しています。",
+    "ko": "{{host}}의 {{name}} {{found}}은(는) 지원되지 않습니다. 이 플러그인은 {{supported}}을(를) 지원합니다.",
+    "zh": "{{host}} 上不支持 {{name}} {{found}}。此插件支持 {{supported}}。"
+  },
+  "session.pluginAgent.versionUnknown": {
+    "es": "Esta versión de {{name}} en {{host}} no es compatible.",
+    "fr": "Cette version de {{name}} sur {{host}} n’est pas prise en charge.",
+    "ja": "{{host}}のこのバージョンの{{name}}はサポートされていません。",
+    "ko": "{{host}}의 이 {{name}} 버전은 지원되지 않습니다.",
+    "zh": "不支持 {{host}} 上此版本的 {{name}}。"
+  },
+  "session.pluginAgent.viewNote": {
+    "es": "Las vistas de chat personalizadas solo se muestran en el escritorio.",
+    "fr": "Les vues de chat personnalisées ne s’affichent que sur ordinateur.",
+    "ja": "カスタムチャットビューはデスクトップでのみ表示されます。",
+    "ko": "사용자 지정 채팅 보기는 데스크톱에서만 표시됩니다.",
+    "zh": "自定义聊天视图仅在桌面端显示。"
+  },
   "settings.appearance.language.footer": {
     "es": "Las solicitudes de permiso usan el idioma del dispositivo.",
     "fr": "Les demandes d'autorisation utilisent la langue de l'appareil.",

@@ -41,6 +41,7 @@ import { MobileNativeChatRowOverlaysHost } from './MobileNativeChatRowOverlaysHo
 import { MobileNativeChatDebateExportSheet } from './MobileNativeChatDebateExportSheet'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
+import { useMobilePluginAgentName } from './use-mobile-plugin-agent'
 import {
   MobileNativeChatConsultContext,
   type MobileNativeChatConsult
@@ -137,6 +138,7 @@ export function MobileNativeChatOverlay({
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
   const agent = controller.nativeChatAgent ?? ''
+  const agentName = useMobilePluginAgentName(agent) ?? tuiAgentDisplayName(agent) ?? agent
   const fullContent = useMobileNativeChatMessageDetail(
     session.messages,
     controller.nativeChatItemSource
@@ -289,10 +291,7 @@ export function MobileNativeChatOverlay({
                     {...(canQuote
                       ? {
                           onQuote: (text: string) => {
-                            const reply = nativeChatReplyFor(
-                              text,
-                              tuiAgentDisplayName(agent) ?? agent
-                            )
+                            const reply = nativeChatReplyFor(text, agentName)
                             if (reply) {
                               controller.setChatComposerText((draft) =>
                                 withNativeChatReply(
@@ -334,7 +333,7 @@ export function MobileNativeChatOverlay({
           }
         : composerTray,
     [
-      agent,
+      agentName,
       canQuote,
       composerAccessory,
       composerTray,
@@ -402,14 +401,14 @@ export function MobileNativeChatOverlay({
       consultActions
         ? {
             actions: consultActions,
-            leadLabel: tuiAgentDisplayName(agent) ?? (agent === '' ? 'the lead' : agent),
+            leadLabel: agent === '' ? 'the lead' : agentName,
             openPeerSession: onOpenPeerSession ?? null,
             openDebateExport: (round, destination) =>
               setExportReview({ round, destination, surfaceId: sendSurfaceId }),
             reportError: onConsultError ?? (() => {})
           }
         : null,
-    [agent, consultActions, onConsultError, onOpenPeerSession, sendSurfaceId]
+    [agent, agentName, consultActions, onConsultError, onOpenPeerSession, sendSurfaceId]
   )
   if (!controller.showNativeChat) {
     return null
@@ -430,7 +429,7 @@ export function MobileNativeChatOverlay({
       !controller.nativeChatQuestion &&
       !controller.nativeChatPermission &&
       inputLockReason === null
-        ? { onReply: putReplyInComposer, replyAgent: tuiAgentDisplayName(agent) ?? agent }
+        ? { onReply: putReplyInComposer, replyAgent: agentName }
         : {})}
     >
       <View style={styles.overlay}>
@@ -536,6 +535,7 @@ export function MobileNativeChatOverlay({
                       keyboardInset={keyboardInset}
                       transcriptHidden={transcriptHidden}
                       peerSession={controller.nativeChatConsult?.peerSession}
+                      agentUnavailable={controller.nativeChatAgentUnavailable ?? null}
                     />
                   </MobileNativeChatConsultContext.Provider>
                 </MobileNativeChatReplyRevealsContext.Provider>

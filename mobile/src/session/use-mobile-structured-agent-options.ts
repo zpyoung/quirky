@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSessionConversationCommand } from '../../../src/shared/agent-session-conversation-command'
+import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
 import { structuredAgentSessionSeedCatalog } from '../../../src/shared/structured-agent-session-seed-catalog'
 import type {
@@ -27,6 +28,9 @@ import {
 } from '../../../src/shared/agent-chat-permission-mode'
 import { legacyHostPermissionDescriptor } from '../../../src/shared/structured-agent-session-permission-option'
 import type { RpcClient } from '../transport/rpc-client'
+import { mobilePluginAgentDriver } from './mobile-host-agent-directory'
+import { withPermissionChoices } from './mobile-permission-choices'
+import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import {
   callAgentSession,
@@ -201,26 +205,28 @@ export function useMobileStructuredAgentOptions(args: {
     optionState.permissionMode === null
   const fullAccessRequiresDesktop = agentChatPermissionModes(agent ?? '')?.localExplicitFullAccess
   const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
+  // A plugin agent's row, which can arrive after the options, decides the modes it offers.
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   const optionSnapshot = useMemo(() => {
     const shown = structuredAgentSessionShownSnapshot({ ...optionState, interactionModeHost })
     if (legacyHostPermissions) {
       return [...shown, legacyHostPermissionDescriptor()]
     }
+    // Until the driver is known nothing else is offered, because Pi's protocol can't ask.
+    if (agent !== null && isPluginAgentId(agent) && mobilePluginAgentDriver(agent) === null) {
+      return withPermissionChoices(shown, (value, current) => value === current)
+    }
     return fullAccessRequiresDesktop
-      ? shown.map((descriptor) =>
-          descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
-          descriptor.kind.type === 'select'
-            ? {
-                ...descriptor,
-                kind: {
-                  ...descriptor.kind,
-                  choices: descriptor.kind.choices.filter(({ value }) => value !== 'full-access')
-                }
-              }
-            : descriptor
-        )
+      ? withPermissionChoices(shown, (value) => value !== 'full-access')
       : shown
-  }, [fullAccessRequiresDesktop, interactionModeHost, legacyHostPermissions, optionState])
+  }, [
+    agent,
+    fullAccessRequiresDesktop,
+    hostAgentsVersion,
+    interactionModeHost,
+    legacyHostPermissions,
+    optionState
+  ])
 
   const setStructuredOption = useCallback(
     async (id: string, value: SessionOptionValue): Promise<boolean> => {
