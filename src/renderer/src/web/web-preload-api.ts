@@ -110,7 +110,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'speech'> & {
     gh: createGitHubApi(),
     gl: createGitLabApi(),
     hostedReview: createRuntimeNamespaceApi('hostedReview'),
-    linear: createRuntimeNamespaceApi('linear'),
     jira: createWebJiraApi(),
     hooks: createHooksApi(),
     stats: {

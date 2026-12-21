@@ -33,7 +33,6 @@ import { exportApi } from './api/export-bridge'
 import { ghApi } from './api/gh-bridge'
 import { hostedReviewApi } from './api/hosted-review-bridge'
 import { glApiBridge } from './api/gl-bridge'
-import { linearApi } from './api/linear-bridge'
 import { jiraApi } from './api/jira-bridge'
 import { settingsApi } from './api/settings-bridge'
 import { appThemeBackgroundApi } from './api/app-theme-background-bridge'
@@ -130,7 +129,6 @@ const api = {
   gh: ghApi,
   hostedReview: hostedReviewApi,
   gl: glApiBridge,
-  linear: linearApi,
   jira: jiraApi,
   settings: settingsApi,
   appThemeBackground: appThemeBackgroundApi,
