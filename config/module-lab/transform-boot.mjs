@@ -173,18 +173,16 @@ export function analyzeBoot(modules) {
     if (record.registration) {
       registrations.push(record.registration)
     }
-    if (!record.bootable) {
-      // Give Vite a separate entry so a native leaf never pulls in the installed app around it.
+    if (poisoned.has(id)) {
+      // A factory can request a shared dependency before its native parent initializes the chunk.
       if (record.file) {
         loaders.set(id, record.file)
       }
       continue
     }
+    bootFactories.add(id)
     for (const [key, specifier] of record.lazy) {
       loaders.set(key, specifier)
-    }
-    if (!poisoned.has(id)) {
-      bootFactories.add(id)
     }
     for (const [key, { specifier, names }] of record.requests) {
       let provider = providers.get(key)
