@@ -189,6 +189,39 @@ jobs:
             ${{ runner.arch == 'ARM64' && '--maxWorkers=4' || '' }}
           test -s ci-shards/unit-assignment.json
 
+      # Restored entries keep the producer's mtime, so newer entries are transforms this run redid.
+      - name: Record unit module cache reuse
+        if: ${{ !cancelled() && steps.module-cache.outputs.key != '' }}
+        continue-on-error: true
+        run: |
+          node --input-type=module -e '
+          import { readdirSync, readFileSync, statSync } from "node:fs";
+          import { join, relative } from "node:path";
+          import { writeAssignment } from "./config/scripts/ci-shard-assignment.mjs";
+          const report = "ci-shards/unit-module-cache.json";
+          const preparedAt = statSync(report).mtimeMs;
+          const { available, producerSourceSha = null, reason = null } = JSON.parse(readFileSync(report, "utf8"));
+          const cache = process.env.QUIRKY_UNIT_MODULE_CACHE_PATH;
+          const entries = readdirSync(cache).filter((name) => /^[a-f0-9]{40}$/.test(name));
+          const writtenFiles = entries
+            .filter((name) => statSync(join(cache, name)).mtimeMs >= preparedAt)
+            .map((name) => {
+              const encoded = readFileSync(join(cache, name), "utf8").split("\n//# vitestCache=").pop();
+              const table = JSON.parse(Buffer.from(encoded, "base64"));
+              return relative(process.cwd(), String(table[table[0].file ?? table[0].id]));
+            })
+            .sort();
+          writeAssignment("ci-shards/unit-module-cache-inventory.json", {
+            available,
+            producerSourceSha,
+            reason,
+            sincePrepareMs: Math.round(Date.now() - preparedAt),
+            entries: entries.length,
+            untouched: entries.length - writtenFiles.length,
+            written: writtenFiles.length,
+            writtenFiles
+          });'
+
       - name: Seal unit module cache
         id: module-cache-seal
         if: >-
