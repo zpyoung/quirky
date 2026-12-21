@@ -107,7 +107,13 @@ function startupConfigurationFixture() {
     QUIRKY_MODULE_CANDIDATE: '1',
     QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
   }
-  return { root, env, devEnv, startupEnv, candidateEnv }
+  const stockEnv = {
+    ...devEnv,
+    QUIRKY_MODULE_STOCK: '1',
+    QUIRKY_SKIP_MODULE_COMPANION: '1',
+    QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
+  }
+  return { root, env, devEnv, startupEnv, candidateEnv, stockEnv }
 }
 
 describe('release JavaScript configuration', () => {
@@ -233,6 +239,36 @@ describe('release JavaScript configuration', () => {
       message
     )
   })
+
+  it('marks source-bound development builds without the companion as stock control bundles', () => {
+    const { root, devEnv, stockEnv } = startupConfigurationFixture()
+    expect(releaseJavascriptConfiguration(root, stockEnv)).toStrictEqual({
+      ...releaseJavascriptConfiguration(root, devEnv),
+      moduleStock: true
+    })
+  })
+
+  it.each([
+    [
+      {
+        QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: '',
+        QUIRKY_BUILD_IDENTITY: 'stable'
+      },
+      'requires development identity'
+    ],
+    [{ QUIRKY_MAIN_KEEP_NAMES: '1' }, 'requires the local module companion'],
+    [
+      { QUIRKY_MODULE_CANDIDATE: '1', QUIRKY_SKIP_MODULE_COMPANION: '' },
+      'must not be a candidate or retain main names'
+    ],
+    [{ QUIRKY_SKIP_MODULE_COMPANION: '' }, 'must skip the local module companion'],
+    [{ QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: '' }, 'requires its source SHA']
+  ])('rejects a stock control bundle configured with %o', (overrides, message) => {
+    const { root, stockEnv } = startupConfigurationFixture()
+    expect(() => releaseJavascriptConfiguration(root, { ...stockEnv, ...overrides })).toThrow(
+      message
+    )
+  })
 })
 
 describe('release JavaScript transfer', () => {
@@ -262,6 +298,30 @@ describe('release JavaScript transfer', () => {
     restoreReleaseJavascript({ ...options, configuration: configurations[packed] })
     expect(readFileSync(join(options.root, 'out', 'main', 'index.js'), 'utf8')).toBe(
       'main/index.js'
+    )
+  })
+
+  it('moves a stock control bundle only without companion output and never as a candidate', () => {
+    const { root, candidateEnv, stockEnv } = startupConfigurationFixture()
+    const stock = releaseJavascriptConfiguration(root, stockEnv)
+    const options = fixture()
+    const out = join(options.root, 'out')
+    expect(() => packReleaseJavascript({ ...options, configuration: stock })).toThrow(
+      'contains companion output'
+    )
+    rmSync(join(out, 'local-modules'), { recursive: true })
+    for (const entry of ['index', 'popout', 'space']) {
+      rmSync(join(out, 'renderer', `local-${entry}.html`))
+    }
+    packReleaseJavascript({ ...options, configuration: stock })
+    expect(() =>
+      restoreReleaseJavascript({
+        ...options,
+        configuration: releaseJavascriptConfiguration(root, candidateEnv)
+      })
+    ).toThrow('JavaScript build configuration differs')
+    expect(restoreReleaseJavascript({ ...options, configuration: stock }).configuration).toEqual(
+      stock
     )
   })
 

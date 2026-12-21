@@ -177,21 +177,24 @@ it('splits startup JavaScript only for first-attempt own-repo PRs and manual spl
   expect(manual('parallel')).toBe('false')
 })
 
-it('splits candidate JavaScript only for module qualification of first-attempt own-repo PRs', () => {
-  const builds = portableJavascriptBuilds('candidate-javascript')
-  const qualify = (options = {}) => builds({ ...options, inputs: { module_experiment: true } })
-  const manual = (trial, module_experiment = true) =>
-    builds({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
+it.each(['candidate-javascript', 'stock-javascript'])(
+  'splits %s only for module qualification of first-attempt own-repo PRs',
+  (job) => {
+    const builds = portableJavascriptBuilds(job)
+    const qualify = (options = {}) => builds({ ...options, inputs: { module_experiment: true } })
+    const manual = (trial, module_experiment = true) =>
+      builds({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
 
-  expect(qualify()).toBe('true')
-  expect(builds()).toBe('false')
-  expect(qualify({ draft: true })).toBe('false')
-  expect(qualify({ head: 'contributor/quirky' })).toBe('false')
-  expect(qualify({ attempt: '2' })).toBe('false')
-  expect(manual('candidate-split')).toBe('true')
-  expect(manual('candidate-split', false)).toBe('false')
-  expect(manual('control')).toBe('false')
-})
+    expect(qualify()).toBe('true')
+    expect(builds()).toBe('false')
+    expect(qualify({ draft: true })).toBe('false')
+    expect(qualify({ head: 'contributor/quirky' })).toBe('false')
+    expect(qualify({ attempt: '2' })).toBe('false')
+    expect(manual('candidate-split')).toBe('true')
+    expect(manual('candidate-split', false)).toBe('false')
+    expect(manual('control')).toBe('false')
+  }
+)
 
 it('runs every packaged qualification stage exactly once across the parallel lanes', () => {
   const { lane } = packagedStartup.jobs['packaged-startup'].strategy.matrix

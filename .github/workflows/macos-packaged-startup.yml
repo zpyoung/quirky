@@ -83,6 +83,13 @@ jobs:
       ref: ${{ github.sha }}
       candidate_trial: true
 
+  stock-javascript:
+    if: *candidate
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+      stock_trial: true
+
   packaged-startup:
     name: packaged-startup${{ inputs.module_experiment && format(' ({0})', matrix.lane.name) || '' }}
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
@@ -130,14 +137,16 @@ jobs:
         env:
           STARTUP: *split
           CANDIDATE: *candidate
-          BUILDS_STOCK: ${{ contains(matrix.lane.stages, 'stock') }}
+          NEEDS_STOCK: ${{ contains(matrix.lane.stages, 'stock') }}
         run: |
           variant=
+          stock=false
           if [ "$STARTUP" = true ]; then variant=startup; fi
-          if [ "$CANDIDATE" = true ]; then variant=candidate; fi
-          host_only=false
-          if [ -n "$variant" ] && [ "$BUILDS_STOCK" != true ]; then host_only=true; fi
-          printf 'variant=%s\nhost-only=%s\n' "$variant" "$host_only" | tee -a "$GITHUB_OUTPUT"
+          if [ "$CANDIDATE" = true ]; then
+            variant=candidate
+            stock="$NEEDS_STOCK"
+          fi
+          printf 'variant=%s\nstock=%s\n' "$variant" "$stock" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -164,6 +173,49 @@ jobs:
           }
           BASH
           printf 'setup-started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
+      # needs only the runner's own Node, Swift and Rust, so it overlaps the dependency install;
+      # npm because pnpm is not installed yet
+      - name: Build native helpers for the portable JavaScript
+        id: split-native
+        background: true
+        if: &joins steps.portable.outputs.variant != ''
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          # one lane per workflow verifies this helper source
+          VERIFY: ${{ steps.portable.outputs.variant == 'startup' || steps.portable.outputs.stock == 'true' }}
+        run: |
+          . "$RUNNER_TEMP/measure-build.sh"
+          printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
+          measure_build npm run build:native
+          if [ "$VERIFY" = true ]; then
+            measure_build npm run verify:computer-native
+          fi
+      - name: Prepare the signed older compatibility host
+        id: module-baseline
+        background: true
+        if: ${{ inputs.module_experiment && contains(matrix.lane.stages, 'integration') }}
+        shell: bash
+        env:
+          # Same Developer ID baseline as the signed qualification workflow.
+          PREVIOUS: 2026.1212.0
+          PREVIOUS_SHA256: 69dc5a4b7c753d19c84fe06bf05b57c16c6cb2b29f24122c5fab782ea9cef85e
+          TEAM_ID: 89BDXMGPG6
+        run: |
+          dir="$RUNNER_TEMP/quirky-local-modules-previous"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 --max-time 420 -o "$dir/quirky.zip" \
+            "https://github.com/zpyoung/quirky/releases/download/v$PREVIOUS/Quirky-$PREVIOUS-arm64-mac.zip"
+          printf '%s  %s\n' "$PREVIOUS_SHA256" "$dir/quirky.zip" | shasum -a 256 -c -
+          ditto -x -k "$dir/quirky.zip" "$dir"
+          app="$dir/Quirky.app"
+          codesign --verify --deep --strict "$app"
+          signature="$(codesign -dv --verbose=2 "$app" 2>&1)"
+          grep -qx "TeamIdentifier=$TEAM_ID" <<<"$signature"
+          grep -qx "Identifier=com.zpyoung.quirky" <<<"$signature"
+          executable="$app/Contents/MacOS/Quirky"
+          test -x "$executable"
+          printf 'executable=%s\n' "$executable" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/install-node-dependencies
         id: node-dependencies
         with:
@@ -172,9 +224,9 @@ jobs:
           # control, parallel and both split trials match macOS PRs, which use no pnpm store.
           cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","split","candidate-split"]'), inputs.trial) && 'false' || 'true' }}
           cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
-      # only the mobile web bundle needs these, and host-only lanes restore it prebuilt
+      # only the mobile web bundle needs these, and the portable JavaScript includes it prebuilt
       - uses: ./.github/actions/install-mobile-dependencies
-        if: steps.portable.outputs.host-only != 'true'
+        if: steps.portable.outputs.variant == ''
       - name: Report dependency setup
         shell: bash
         env:
@@ -184,24 +236,10 @@ jobs:
         run: |
           printf 'Trial `%s` on `%s`: pnpm store exact hit %s, dependency setup %s s.\n\n' \
             "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Build native helpers for the portable JavaScript
-        id: split-native
-        if: steps.portable.outputs.host-only == 'true'
-        shell: bash
-        env:
-          NODE_OPTIONS: --max-old-space-size=4096
-          VARIANT: ${{ steps.portable.outputs.variant }}
-        run: |
-          . "$RUNNER_TEMP/measure-build.sh"
-          printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
-          measure_build pnpm run build:native
-          # the stock lane of the same run already verifies this helper source
-          if [ "$VARIANT" != candidate ]; then
-            measure_build pnpm run verify:computer-native
-          fi
+      - wait: split-native
       - name: Build the ad-hoc startup package
         id: stock-package
-        if: steps.split-native.outcome == 'skipped'
+        if: steps.portable.outputs.variant == ''
         shell: bash
         env:
           QUALIFY_LOCAL_MODULES: ${{ inputs.module_experiment }}
@@ -219,16 +257,16 @@ jobs:
           else
             build_startup_package
           fi
-      - name: Wait for this run's portable JavaScript
-        id: split-wait
-        if: &joins steps.portable.outputs.variant != ''
+      - name: Wait for this run's stock control JavaScript
+        id: stock-wait
+        if: &stock steps.portable.outputs.stock == 'true'
         timeout-minutes: 20
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT: &artifact ${{ steps.portable.outputs.variant }}-javascript-${{ github.run_attempt }}
-          PRODUCER: ${{ steps.portable.outputs.variant == 'candidate' && 'candidate' || 'split' }}-javascript / bundle
-        run: |
+          ARTIFACT: &stock-artifact stock-javascript-${{ github.run_attempt }}
+          PRODUCER: stock-javascript / bundle
+        run: &await-javascript |
           # polled because `needs` would hold the native build until the producer finished
           started=$(date +%s)
           run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -267,6 +305,42 @@ jobs:
           found=$(date +%s)
           printf 'found=%s\n' "$found" >> "$GITHUB_OUTPUT"
           printf 'Split wait for `%s`: %s s.\n\n' "$ARTIFACT" "$((found - started))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@v8
+        if: *stock
+        with:
+          name: *stock-artifact
+          path: ${{ runner.temp }}/stock-javascript
+          digest-mismatch: error
+      - name: Package the stock control
+        id: stock-portable-package
+        if: *stock
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.sha }}
+          QUIRKY_MODULE_STOCK: '1'
+          QUIRKY_SKIP_MODULE_COMPANION: '1'
+        run: |
+          . "$RUNNER_TEMP/measure-build.sh"
+          {
+            time {
+              node config/scripts/release-javascript-artifact.mjs restore "$RUNNER_TEMP/stock-javascript" &&
+              pnpm run verify:built-skills-cli &&
+              package_startup
+            }
+          } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
+          test -x "$QUIRKY_LAB_STOCK_EXECUTABLE"
+      - name: Wait for this run's portable JavaScript
+        id: split-wait
+        if: *joins
+        timeout-minutes: 20
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: &artifact ${{ steps.portable.outputs.variant }}-javascript-${{ github.run_attempt }}
+          PRODUCER: ${{ steps.portable.outputs.variant == 'candidate' && 'candidate' || 'split' }}-javascript / bundle
+        run: *await-javascript
       - uses: actions/download-artifact@v8
         if: *joins
         with:
@@ -365,34 +439,10 @@ jobs:
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-proof.log"
           test -s "$QUIRKY_LAB_REPORT_DIR/nested-overrides/nested-proof.json"
-      - name: Prepare the signed older compatibility host
-        id: module-baseline
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'integration') }}
-        timeout-minutes: 8
-        shell: bash
-        env:
-          # Same Developer ID baseline as the signed qualification workflow.
-          PREVIOUS: 2026.1212.0
-          PREVIOUS_SHA256: 69dc5a4b7c753d19c84fe06bf05b57c16c6cb2b29f24122c5fab782ea9cef85e
-          TEAM_ID: 89BDXMGPG6
-        run: |
-          dir="$RUNNER_TEMP/quirky-local-modules-previous"
-          mkdir -p "$dir"
-          curl -fsSL --retry 3 -o "$dir/quirky.zip" \
-            "https://github.com/zpyoung/quirky/releases/download/v$PREVIOUS/Quirky-$PREVIOUS-arm64-mac.zip"
-          printf '%s  %s\n' "$PREVIOUS_SHA256" "$dir/quirky.zip" | shasum -a 256 -c -
-          ditto -x -k "$dir/quirky.zip" "$dir"
-          app="$dir/Quirky.app"
-          codesign --verify --deep --strict "$app"
-          signature="$(codesign -dv --verbose=2 "$app" 2>&1)"
-          grep -qx "TeamIdentifier=$TEAM_ID" <<<"$signature"
-          grep -qx "Identifier=com.zpyoung.quirky" <<<"$signature"
-          executable="$app/Contents/MacOS/Quirky"
-          test -x "$executable"
-          printf 'QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE=%s\n' "$executable" >> "$GITHUB_ENV"
+      - wait: module-baseline
       - name: Qualify local modules across windows, workers and paired clients
         id: module-integration
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-baseline.outcome == 'success' && contains(matrix.lane.stages, 'integration') }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && steps.module-baseline.outcome == 'success' && contains(matrix.lane.stages, 'integration') }}
         timeout-minutes: 20
         shell: bash
         env:
@@ -400,6 +450,7 @@ jobs:
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
           DEBUG: 'pw:browser'
+          QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE: ${{ steps.module-baseline.outputs.executable }}
         run: |
           test -f out/main/index.js
           test -f out/cli/index.js
@@ -473,7 +524,7 @@ jobs:
         env:
           STARTED: ${{ steps.module-evidence.outputs.started }}
           LANE: ${{ matrix.lane.name }}
-          STOCK_PACKAGE: ${{ steps.stock-package.outcome }}
+          STOCK_PACKAGE: ${{ steps.portable.outputs.stock == 'true' && steps.stock-portable-package.outcome || steps.stock-package.outcome }}
           CANDIDATE_BUILD: ${{ steps.portable.outputs.variant != '' && steps.split-restore.outcome || steps.module-renderer.outcome }}
           CANDIDATE_PACKAGE: ${{ steps.module-candidate.outcome }}
           LAUNCH_COST: ${{ steps.module-measure.outcome }}

@@ -32,10 +32,9 @@ const REQUIRED_FILES = [
   'renderer/.quirky-web-client-files.json',
   'web/web-index.html',
   'mobile-web/manifest.json',
-  'package.json',
-  ...LOCAL_MODULE_COMPILER_FILES,
-  ...LOCAL_MODULE_RENDERER_FILES
+  'package.json'
 ]
+const COMPANION_FILES = [...LOCAL_MODULE_COMPILER_FILES, ...LOCAL_MODULE_RENDERER_FILES]
 const NATIVE_FILE = /\.(?:node|exe|dll|dylib|so(?:\.\d+)*|a)$/i
 const ARCHIVE_NAME = 'release-javascript.tar.gz'
 
@@ -94,6 +93,20 @@ export function releaseJavascriptConfiguration(root, env = process.env) {
       `${variant} bundle requires the local module companion`
     )
   }
+  const moduleStock = env.QUIRKY_MODULE_STOCK === '1'
+  if (moduleStock) {
+    assert.equal(identity, 'dev', 'Stock control bundle requires development identity')
+    assert(
+      !moduleCandidate && env.QUIRKY_MAIN_KEEP_NAMES !== '1',
+      'Stock control bundle must not be a candidate or retain main names'
+    )
+    assert(env.QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA, 'Stock control bundle requires its source SHA')
+    assert.equal(
+      env.QUIRKY_SKIP_MODULE_COMPANION,
+      '1',
+      'Stock control bundle must skip the local module companion'
+    )
+  }
   // omitted rather than false so ordinary builds keep their exact manifest configuration
   return {
     sourceSha,
@@ -101,7 +114,8 @@ export function releaseJavascriptConfiguration(root, env = process.env) {
     packageManager,
     identity,
     ...(mainKeepNames && { mainKeepNames }),
-    ...(moduleCandidate && { moduleCandidate })
+    ...(moduleCandidate && { moduleCandidate }),
+    ...(moduleStock && { moduleStock })
   }
 }
 
@@ -133,10 +147,16 @@ export function javascriptInventory(directory, prefix = '', { excludeHostOutput 
     })
 }
 
-function verifyRequiredFiles(files) {
+function verifyRequiredFiles(files, { moduleStock }) {
   const present = new Set(files.map((file) => file.path))
-  for (const file of REQUIRED_FILES) {
+  for (const file of [...REQUIRED_FILES, ...(moduleStock ? [] : COMPANION_FILES)]) {
     assert(present.has(file), `Missing JavaScript output: ${file}`)
+  }
+  if (moduleStock) {
+    const companion = files.find(
+      ({ path }) => COMPANION_FILES.includes(path) || path.startsWith('renderer/local-assets/')
+    )
+    assert(!companion, `Stock control bundle contains companion output: ${companion?.path}`)
   }
 }
 
@@ -144,7 +164,7 @@ export function packReleaseJavascript({ root = process.cwd(), artifactDir, confi
   configuration ??= releaseJavascriptConfiguration(root)
   const out = join(root, 'out')
   const files = javascriptInventory(out)
-  verifyRequiredFiles(files)
+  verifyRequiredFiles(files, configuration)
   mkdirSync(artifactDir, { recursive: true })
   const archive = join(artifactDir, ARCHIVE_NAME)
   command(getTarProgram(), ['-czf', archive, '-C', root, 'out'], root)
@@ -180,7 +200,7 @@ export function restoreReleaseJavascript({ root = process.cwd(), artifactDir, co
     command(getTarProgram(), ['-xzf', archive, '-C', temporary], root)
     const staged = join(temporary, 'out')
     const files = javascriptInventory(staged)
-    verifyRequiredFiles(files)
+    verifyRequiredFiles(files, configuration)
     assert.deepEqual(files, manifest.files, 'JavaScript file inventory differs')
     rmSync(join(root, 'out'), { recursive: true, force: true })
     renameSync(staged, join(root, 'out'))

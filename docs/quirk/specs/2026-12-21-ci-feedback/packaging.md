@@ -13,11 +13,13 @@ Feedback runs from run creation to last job completion. Splitting saved 158 s fo
 
 Transfer took 10 s busy. The quiet split spent 115 s on native helpers, 22 s waiting and 11 s downloading. A superseded run is excluded.
 
-## Both PR packages build their JavaScript on Linux
+## PR packages build their JavaScript on Linux
 
 This applies to ready, same-repository PRs on their first attempt, and to manual `split` (startup) and `candidate-split` (local modules) dispatches. Other runs build locally, including PR reruns, because a failed-jobs rerun doesn't rebuild the artifact.
 
-The stock control package is always built on its macOS lane. The three packages keep their own settings: startup retains main-process names for watchdog sampling, the candidate includes the local-module companion, and stock has neither. A bundle packed for one is refused by the others.
+The three packages keep their own settings: startup retains main-process names for watchdog sampling, the candidate includes the local-module companion, and stock has neither. Each has its own Linux job, and a bundle packed for one is refused by the others. The stock bundle is also refused if it contains any companion output.
+
+Native helpers need only the runner's own Node, Swift and Rust, so they build while dependencies install.
 
 The companion renderer takes over a minute on one thread, so the Linux bundle compiles it alongside the stock renderer and writes it once that build ends.
 
@@ -33,4 +35,4 @@ One macOS job used to run every stage in sequence. Hosted macOS runs five jobs a
 | `nested-overrides` | Nested override proof, second half of the activation routes        |
 | `integration`      | Windows, workers and paired clients, first half of the routes      |
 
-The `launch-cost` lane runs the Swift helper tests through its stock build, so the other two only build the helpers. Launch cost compares stock and candidate on one runner, so it can't be split. Playwright shards the routes, so a new test lands in a lane automatically. `ci-draft-pr-admission.test.mjs` fails if the lanes stop covering every stage. Dispatch with `trial=control` to run everything in one job.
+The `launch-cost` lane runs the Swift helper tests, so the other two only build the helpers. It packages and measures both stock and candidate, because launch cost compares them on one runner. Playwright shards the routes, so a new test lands in a lane automatically. `ci-draft-pr-admission.test.mjs` fails if the lanes stop covering every stage. Dispatch with `trial=control` to run everything in one job.
