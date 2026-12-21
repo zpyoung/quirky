@@ -154,6 +154,43 @@ Limits: 16 KiB a value, 256 keys and 1 MiB a session. Past a value limit, cut an
 
 `CONFIG:` new host capability `plugins.agents.v1` and client capability `plugins.agents.client.v1`. Register both in `src/shared/agent-session-runtime-capabilities.ts` or its surface sibling, the three client lists (`src/main/ipc/desktop-renderer-runtime-capabilities.ts`, `src/shared/electron-remote-runtime-client-capabilities.ts`, `mobile/src/transport/mobile-runtime-client-capabilities.ts`) and `src/shared/protocol-version-published-capabilities.test.ts`. A host discards a client list above 64 entries.
 
+- **Host capability:** new clients show approval states, install help and the plugin-off footer only when the host has it.
+- **Client capability:** the host sends `icon` and `detail` only to clients that have it. It is **not** required to see a plugin chat, or released apps would lose chats [SC-13](logic.md#behavior-and-scenarios) says they show.
+- **Audience:** `clientReadsStructuredSessionAgent` (`src/main/runtime/rpc/methods/structured-agent-session-policy.ts:80`) lets any id through except `pi` and the known engines. A plugin agent id must go through `clientRendersStructuredAgent` instead, which needs `registered-agents.v1`, and also the Pi dialog capability when its driver is `pi-rpc`. That hides the chat from older paired desktops and shows "Update to view" on older phones.
+
+### Shapes for approvals, transcripts and the roster signal
+
+`CONTRACT:` in `src/shared/plugins/plugin-approval.ts`
+
+```ts
+export type ApprovedPluginAgent = {
+  agent: string; pluginKey: string; pluginName: string; harness: PluginAgentHarness
+  rootDir: string; fingerprint: string; resolvedPath: string | null
+  iconDataUrl?: string; problem?: 'program-missing' | 'changed'
+}
+export type ApprovedPluginView = {
+  viewKey: string; pluginKey: string; title: string; fingerprint: string; contentHash: string
+  entryUrl: string; styleUrl?: string; requires: readonly string[]; defaultFor: readonly string[]
+}
+// IPC plugins:approvals and RPC plugins.approvals: no params -> PluginApprovalRow[]
+// IPC plugins:decideApproval and RPC plugins.decideApproval: PluginApprovalDecision -> PluginApprovalRow
+```
+
+`PluginAgentHarness` is the parsed manifest entry, exported from `plugin-agent-manifest.ts`.
+
+`SCHEMA:` `src/shared/agent-session-subagent-transcript.ts` (new), for `agentSession.subscribeSubagentTranscript`
+
+```
+params: { sessionId: string, runId: string (1..128) }
+frames: { type: "entries", reset: boolean, messages: { role: string, text: string, at?: number }[] }
+        { type: "streaming", text: string }
+        { type: "ended", reason: "finished" | "session-closed" | "unsupported" }
+```
+
+**Roster signal.** The availability subscription (`agentSession.subscribeAvailability`) sends an optional `rosterRevision: number` in each snapshot. It rises whenever an agent is added, removed, or changes its name or icon. A client reads `agentSession.agents` again when the number changes. Older clients strip the field.
+
+**Agent data on a subscription** is a full snapshot of current values in the first frame, then `{ set: AgentDataValue[], removed: string[] }` in later frames.
+
 ## Approvals
 
 Justified by [SC-1, SC-7, SC-11 and SC-12](logic.md#behavior-and-scenarios).
@@ -177,7 +214,7 @@ export type PluginApprovals = {
 - **Invariant:** a decision on one subject never changes another subject or `disabledPlugins`.
 - **Resolution** happens before approval. Extract `resolveCommandPath` from `src/main/plugins/plugin-service-runner.ts:58-83` for both users, and use the login-shell PATH.
 
-**The base consent.** Today an installed API 2 plugin asks again on any byte change, and one fingerprint covers everything (`authorizeSource`, `plugin-source-identity.ts:15`). A plugin that contributes only `agentHarnesses` and `chatViews` skips base consent, because each part has its own approval and it is granted nothing else. A plugin that also has a worker, panels, services or other contributions keeps base consent unchanged, and its agents and views need both.
+**The base consent.** Today an installed API 2 plugin asks again on any byte change, and one fingerprint covers everything (`authorizeSource`, `plugin-source-identity.ts:15`). A plugin whose parts are all approved separately skips base consent. That means no `main`, no `profileSetup`, no `requires` or capabilities beyond the four names above, and no other contribution. `getPluginActivationState` (`src/shared/plugins/plugin-consent-state.ts:18`) returns `approved` for it unless it is disabled, so lists and Settings don't ask for a consent that grants nothing. A plugin that also has a worker, panels, services or other contributions keeps base consent unchanged, and its agents and views need both. `quirky plugin approve <key>` with no `--agent` or `--view` walks through base consent first, then each part.
 
 **Storage.** Add the three settings keys to `src/shared/global-settings-types.ts`, `default-global-settings.ts`, the renderer-write filter in `src/main/ipc/settings.ts:54-56` (`pluginApprovals` and `pluginViewsOff`; `chatViewByAgent` stays writable), the removal cleanup in `src/main/ipc/plugins.ts:259-272`, and the refresh keys in `quirkyd-plugins.ts:22-28`.
 
@@ -186,7 +223,11 @@ export type PluginApprovals = {
 | Caller | Route | Rule |
 |---|---|---|
 | Desktop dialogs | new IPC `plugins:approvals`, `plugins:decideApproval` | local desktop only |
-| `quirky plugin approve` | new RPC `plugins.approvals`, `plugins.decideApproval`, permission `host-admin` | refuses any context with `clientKind`, `pairedDeviceId` or `clientId`, as `peerCatalog` tests for (`plugin-client-protocol.ts`), and any agent, avatar or bot caller: `scope_denied` |
+| `quirky plugin approve` | new RPC `plugins.approvals`, `plugins.decideApproval`, permission `host-admin` | see below |
+
+The RPC accepts only the `local-cli` caller (`src/main/runtime/rpc/rpc-caller-identity.ts`). It refuses a paired device, the avatar, and a verified terminal agent (`verifiedTerminalAgent` over the call's orchestration evidence, as `methods/plugins.ts:389` uses it): `scope_denied`.
+
+**On a desktop host the RPC decides nothing.** It opens the approval dialog in that app and returns `opened-in-app`. Only headless `quirkyd` accepts a decision over RPC. An agent's own shell reaches the same socket as yours and looks the same to the host, so on a Mac with the app the dialog is the only way to approve.
 
 `COMMAND:`
 
@@ -194,7 +235,7 @@ export type PluginApprovals = {
 quirky plugin approve <plugin key> [--agent <id> | --view <id>]
 ```
 
-It prints the row's details, needs an interactive terminal on stdin and stdout, and asks the person to type `yes`. It refuses when `readInjectedAgentSessionId()` returns an id or `QUIRKY_PANE_KEY` marks an agent's pane, because an agent must not approve a program for itself. There is no flag that skips the question. This stops accidents and ordinary agent use; a program already running as you can still edit your settings, and the docs say so.
+On a headless host it prints the row's details, needs an interactive terminal on stdin and stdout, and asks the person to type `yes`. It refuses when `readInjectedAgentSessionId()` returns an id. No flag skips the question. These are guards, not a barrier: an agent running as you on a headless host could still call the socket or edit your settings. The command's help and the docs say so. Views are approved only on the desktop that shows them.
 
 ## The runtime roster
 
@@ -214,6 +255,7 @@ export type StructuredAgentRoster = {
 }
 ```
 
+- It replaces the immutable `StructuredAgentRegistry` as the host's lookup and keeps that class's checks.
 - It starts with today's static catalog. Built-ins can't be removed or replaced: `structured_agent_builtin`.
 - **`add`** works before or after the session host exists. It runs the same checks as `StructuredAgentRegistry` (duplicates, declared capabilities without methods).
 - **`remove`** stops that agent's sessions, closes its adapter, then drops the registration, in that order. The router reads adapters through the registry, so dropping first hides the adapter from `closeAll`.
@@ -224,7 +266,13 @@ Move these from the static arrays to the roster: `structured-agent-session-runti
 
 `src/main/plugins/plugin-agent-registration.ts` (new) reconciles `approvedAgents()` with the roster on every plugin or approval change. Disable and removal arrive as bare events, so it compares sets. Plugins initialize after the session host may exist, so chats restored before that must become usable when their agent arrives.
 
-**Launch.** Every start resolves the command again and compares the fingerprint. A difference refuses the start with `approval-needed` detail and starts nothing. Then it checks the version.
+**Launch.** Every start checks in this order and starts nothing on a failure:
+
+1. The program resolves, else `program-missing`.
+2. The fingerprint still matches, else `approval-needed`.
+3. The version is supported, else `version-unsupported`.
+
+An approved agent whose program is missing or changed stays in the roster, unavailable, so the picker can show why.
 
 **Turning a plugin off.** `applyPluginEnablement` and `removePlugin` callers first ask the roster for running turns. The desktop shows a confirmation. The RPC path returns `plugin_agent_busy` unless the caller passes `stopRunning: true`.
 
@@ -251,16 +299,29 @@ Built-in Pi becomes one profile with today's behavior. Replace each hard-coded `
 
 - A plugin agent's resume handle names its own id. Pi's check at `rpc-launch-resolution.ts:186` compares with the profile.
 - The account home is `~/.pi/agent`, or `PI_CODING_AGENT_DIR` when set.
-- Pi's terminal history import stays with built-in Pi, so one session never appears under two agents.
+- **Shared session files.** A plugin `pi-rpc` agent sets `sessionHistory.rowAgents` to `['pi']`, both live and through `absent()`. `HISTORY_ROW_OWNERS` (`src/main/ai-vault/structured-session-ownership.ts:145`) already allows several owners for one row. So while a Pi-Bolt chat owns a session file, a terminal `pi --session` on that file is refused, and its history row opens the chat.
+- Its `transcriptImport` is null. Built-in Pi keeps importing terminal sessions, so one never appears under two agents.
 
-**Self-started turns.** Confirmed live on 2026-12-21 with Pi-Bolt 1.5.0 and Pi 1.5.2: one prompt, two `agent_start` events. Event order: `agent_start`, `turn_start`, a custom message, then the assistant.
+**Self-started turns.** Confirmed live on 2026-12-21 with Pi-Bolt 1.5.0 and Pi 1.5.2. Recordings: `src/main/pi/__fixtures__/pi-bolt-1.5.0-session.jsonl` and `pi-bolt-1.5.0-self-start-race.jsonl` (host output only).
 
-- In `PiRpcTurns.receive` (`rpc-turns.ts:117`), an unrequested `agent_start` opens a turn that names itself, the shape `decideTurnOpen` already writes when no user item is pending.
-- **Race.** When a send is waiting, `agent_start` alone doesn't say whose turn it is. The first `message_start` decides: role `user` accepts the send, and role `custom` leaves the send waiting and marks the turn as self-started. A waiting send must never be reported as accepted by a turn it didn't start.
+| Run | Order of events |
+|---|---|
+| A prompt | reply `disposition: "started"`, `agent_start`, then messages `system` (first run only), `user`, `assistant` |
+| Self-started | `agent_start`, then messages `custom`, `assistant`, with no reply before it |
+| A prompt sent during a self-started run | reply `disposition: "queued"`, then the `user` message inside the **same** run |
+
+- An unrequested `agent_start` opens a turn instead of throwing (`rpc-turns.ts:117`).
+- **The first `user` or `custom` message decides whose turn it is.** Skip `system` and every other role. Until then the turn is undecided and carries no label.
+- `custom` first: set `startedBy: 'agent'` and leave any waiting send waiting.
+- `user` first: accept the send, as today.
+- **A `user` message inside a self-started turn splits it.** End the self-started turn as completed and open a new one for the send, before `input.accepted`. Otherwise `decideOpener` (`provider-timeline-turn-decisions.ts:189`) hands the existing turn to the send. A waiting send must never be reported as accepted by a turn it didn't start.
+
+`SCHEMA:` `AgentJournalTurnLifecycle` (`src/shared/agent-session-journal-types.ts:275`) gains `startedBy?: 'agent'`. Only the Pi driver sets it, and only once a `custom` message decides. A turn that names itself is **not** enough: ordinary sends look like that for a moment, and other drivers open such turns too.
+
 - Commands that need an idle agent keep refusing during such a turn.
-- The idle sweep (`structured-agent-session-idle-sweep.ts`) must not stop a child with an unfinished background subagent. The driver reports one from `Agent` tool details and clears it on the completion message or child exit.
+- The idle sweep (`structured-agent-session-idle-sweep.ts`) must not stop a child with an unfinished background subagent. It reads `childWorkOpen`, which comes from the status feed over the journal. So the driver writes a `background-task` block (`NativeChatBackgroundTaskBlock`, `src/shared/native-chat-types.ts`), as Claude's driver does in `claude-background-task-row-lifecycle.ts`. It opens when an `Agent` tool result has `details.status: "background"` with an `agentId`. It settles on a custom message with `customType: "subagent-notification"` that names that id, or when the child exits. Check that message's `details` against the real extension before relying on a field, and record it as a fixture.
 
-**Agent data.** Write the keys in the table above from `rpc-dialog-callbacks.ts`, `rpc-messages.ts` and `rpc-turns.ts`. Coalesce to one write per key every 250 ms, always writing the last value and flushing at turn end and exit. `set_editor_text` is ignored without a reply. Malformed extension data is dropped with a diagnostic and never ends the session.
+**Agent data.** Write the keys in the table above from `rpc-dialog-callbacks.ts`, `rpc-messages.ts` and `rpc-turns.ts`. Coalesce to one write per key every 250 ms, always writing the last value. Flush before `turn.end` is applied and before the lane is sealed on exit, because a sealed lane ignores events. `set_editor_text` is ignored without a reply. Malformed extension data is dropped with a diagnostic and never ends the session.
 
 **Subagent transcripts.** Add optional adapter methods to subscribe and unsubscribe, forwarded by the router, and a streaming RPC `agentSession.subscribeSubagentTranscript` modelled on `agentSession.subscribeAvailability`. Frames go to subscribers, not the journal. At most 8 run at once; the ninth gets `subagent_stream_limit`. Unsubscribe on stream close and child exit. An agent that rejects the command returns `subagent_stream_unsupported`, as regular Pi does.
 
@@ -275,7 +336,9 @@ Built-in Pi becomes one profile with today's behavior. Replace each hard-coded `
 
 Justified by [SC-6](logic.md#behavior-and-scenarios).
 
-- Write with `item.update` at thread scope under `agent-data:<key>`. The same key stays one row across restarts.
+- Timeline events can't ask for thread scope today: `ProviderTimelineJoin` (`provider-timeline-event.ts:54`) joins a turn or a provider thread, and a row keeps its first scope for good. Add `scope?: 'conversation'` to `item.update`, add `agent-data` to `ProviderTimelineItemBody`, and have the context resolve it to `AGENT_JOURNAL_THREAD_SCOPE`.
+- The key is `agent-data:<key>`. Pi's identity namespace is the session id, so the same key stays one row across restarts. Session limits are counted from the journal when a chat opens.
+- A `json` value past its limit no longer parses. Readers must check the payload's truncation field first.
 - Send current values in `agentData` beside the page, as `latestTurn` is. Position is the row's creation, so an early status would otherwise fall off the tail page.
 - Leave these rows out of history page counts and out of every drawn projection.
 - Send both only to clients with the client capability, following `structured-agent-session-mention-item-capability.ts`.
@@ -304,9 +367,9 @@ Justified by SC-2, SC-3, SC-5, SC-11, SC-13 and [Screens](logic.md#screens).
 - `agent.launch` accepts a plugin agent only for a chat. A terminal launch returns `plugin_agent_chat_only`.
 - An agent outside the built-in list must never be recorded, launched or named as Claude.
 
-**Self-started turns.** `RC/chat/chat-turns.ts` starts a drawn turn only at a user message, so this one merges into the previous turn. A turn that names itself starts a new drawn turn with the label from the mock. The file is at its size limit, so extract first.
+**Self-started turns.** `RC/chat/chat-turns.ts` starts a drawn turn only at a user message, so this one merges into the previous turn. A turn with `startedBy: 'agent'` starts a new drawn turn with the label from the mock, in the existing transcript row style. The file is at its size limit, so extract first.
 
-**Unavailable agent.** When the agent is absent, off, unapproved, missing or the wrong version, the transcript stays and a footer replaces the composer, modelled on `RC/chat/consult/PeerSessionFooter.tsx`. It gives the reason, the install command where there is one, and a switch to another agent. Switching must work with no source adapter. The phone uses its existing send-disabled state with the same text.
+**Unavailable agent.** When the agent is absent, off, unapproved, missing or the wrong version, the transcript stays and a footer replaces the composer, modelled on `RC/chat/consult/PeerSessionFooter.tsx`. It gives the reason, the install command where there is one, and a switch to another agent. The install box uses the existing Card styles (`src/renderer/src/components/ui/card.tsx`) with a copy button. Switching must work with no source adapter. The phone uses its existing send-disabled state with the same text.
 
 **Approval dialogs.** Two dialogs match *Allow the agent* and *Allow the chat view*, opened from Settings, Plugins. Closing one decides nothing.
 
@@ -334,7 +397,35 @@ export function useAgentData(prefix?: string): readonly ChatViewAgentData[]
 export const ChatHeader, ChatTimeline, ChatTimelineItem, ChatComposer, ChatRequestCard, ChatSubagentList: ComponentType<…>
 ```
 
-- The item, request and option types are the kit's own and additive only. Items carry `kind: string`, and an unknown kind is valid.
+- The types below are the kit's own and additive only. An unknown item `kind` is valid.
+
+`SCHEMA:` in the same file
+
+```
+ChatViewAgent       { id, name, iconUrl?, fromPlugin: boolean }
+ChatViewItem        { id, kind: "message"|"reasoning"|"tool"|"diff"|"request"|"plan"|"turn"|"status"|string,
+                      role?: "user"|"assistant", text?, turnId?, at?, tool?: ChatViewTool, startedByAgent?: true }
+ChatViewTool        { callId, name, title?, state: "running"|"done"|"failed", input?: unknown, output?: string }
+ChatViewRequest     { id, kind: "approval"|"question", title, detail?, choices: { id, label }[], allowsText: boolean }
+ChatViewAnswer      { choiceIds: string[], text?: string }
+ChatViewModelOption { id, label }
+ChatViewOption      { id, label, value, choices: { id, label }[] }
+ChatViewSubagent    { id, name, state: "running"|"done"|"failed"|"stopped", summary?, tokens?, runId? }
+ChatViewTranscript  { state: "loading"|"live"|"ended"|"unsupported", messages: { role, text }[], close() }
+ChatViewAgentData   { key, format: "text"|"lines"|"json", value: unknown, truncated: boolean, updatedAt }
+ChatSendResult      "sent" | "queued" | "refused"
+QueuedChatMessage   { id, text }
+
+ChatHeader        { title?, trailing?: ReactNode }
+ChatTimeline      { items?, renderItem?: (item) => ReactNode | undefined }   // undefined: draw the default
+ChatTimelineItem  { item }
+ChatComposer      { above?: ReactNode, placeholder? }
+ChatRequestCard   { request, onAnswer? }
+ChatSubagentList  { subagents?, onOpen? }
+```
+
+Optional data props default to the hooks' data.
+- `startedByAgent` reads the turn's `startedBy` field.
 - All hooks read one session controller supplied by the slot. Calling a hook outside a view throws `chat_view_kit_outside_view`.
 - Actions follow the same host checks as the built-in Chat. The kit adds no permission.
 - `ChatTimeline` owns scroll position and `ChatComposer` owns the draft, under today's keys (`native-chat-reading-position-store.ts`, `structuredAgentSessionDraftScopeKey`). The slot supplies `data-native-chat-root` and `data-chat-view`. A view that replaces either piece loses that carry-over, and the docs say so.
@@ -357,15 +448,15 @@ export const ChatHeader, ChatTimeline, ChatTimelineItem, ChatComposer, ChatReque
 
 Justified by SC-7 to SC-10.
 
-- **Serving.** A new scheme, `quirky-plugin-view://<fingerprint>/<file>`, follows `src/main/chat-plugin/chat-release-protocol.ts`: only the approved entry and style, hashed again on every read. For a linked folder, serve the verified development build (`plugin-dev-build.ts`) by its content hash. Register it where the release scheme is registered (`startup/main-process-preflight.ts:377`, `main-process-ready-foundation.ts:220`).
-- **Globals.** The view gets `react`, `react/jsx-runtime`, `react-dom` and the kit, through a separate global from `__quirkyChatHost`. This is a contract, not a security barrier: the view shares the window.
+- **Serving.** A new scheme, `quirky-plugin-view://<content hash>/<file>`, follows `src/main/chat-plugin/chat-release-protocol.ts`: only the approved entry and style, hashed again on every read. The address uses the content hash, not the approval fingerprint, because a linked folder keeps one fingerprint across edits and `import()` would return the old module. For a linked folder, serve the verified development build (`plugin-dev-build.ts`). Register it where the release scheme is registered (`startup/main-process-preflight.ts:377`, `main-process-ready-foundation.ts:220`).
+- **Globals.** The view gets `react`, `react/jsx-runtime`, `react-dom` and the kit, through `globalThis.__quirkyChatViewKit1`, separate from `__quirkyChatHost`. The build writes `chat-view.requires.json` beside the entry: a sorted list of `module#name` strings, which `ApprovedPluginView.requires` carries. This is a contract, not a security barrier: the view shares the window.
 - **Checks before running:** approval, kit major, every name the bundle requires, and no bundled React. `quirky plugin pack` and `dev` keep React external and fail if a copy is bundled. Main also scans the file for React's internals marker and reports `bundled-react`.
 - **Styles** load with the view and unload when its last tab closes.
 
 **Which view draws a tab**, first match wins:
 
 1. Chat is off in Plugins: the disabled surface, as today.
-2. A local-modules Chat override, or `QUIRKY_PLUGIN_RECOVERY=1`: built-in.
+2. A local-modules Chat override, or `QUIRKY_PLUGIN_RECOVERY=1`: built-in. The renderer can't read that variable, so main returns no approved views in recovery mode.
 3. This chat's View menu choice, kept on this desktop by session id.
 4. `settings.chatViewByAgent` for the chat's **current** agent (`RC/chat/session/use-live-chat-agent.ts`), not the one the tab opened with.
 5. The view whose `defaultFor` names the agent.
@@ -424,7 +515,7 @@ No tests, typechecks, lint or builds run on the Mac. Task checks run on the chec
 | Manifest and ids | each limit and rejected form; the version label on Pi-Bolt's real output; no built-in id matches the plugin pattern |
 | Approvals | independence of agent and view; a Homebrew upgrade doesn't ask; changed args, path or bundled bytes do; a stale fingerprint; paired, agent and non-interactive callers refused |
 | Roster | add before and after the host exists; remove during a turn; restored chats waiting for a late agent; session-file ownership after removal |
-| Pi driver | regular Pi unchanged; a replay of the recorded Pi-Bolt session (`src/main/pi/__fixtures__/pi-bolt-1.5.0-rpc.jsonl`, copied from the live probe); a self-started turn with and without a waiting send; every data key; oversized and malformed data |
+| Pi driver | regular Pi unchanged; a replay of both recordings above; a self-started turn alone, with a send already waiting, and split by a send that arrives during it; every data key; oversized and malformed data |
 | Clients | names, icons and fallbacks; no Claude fallback; no terminal fallback; a self-started turn drawn separately; the footer for each reason; roster refresh |
 | Views | the selection order; each refused load; crash keeps the draft and turn; freeze writes the setting before reload; Avatar and the signed channel unchanged |
 
