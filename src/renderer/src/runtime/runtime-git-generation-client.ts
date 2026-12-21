@@ -1,9 +1,7 @@
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { antigravityGenerationCompatibilityError } from './antigravity-generation-compatibility'
 import {
+  callRuntimeGit,
   getRuntimeCommitMessageSettings,
-  resolveLocalWorktreePath,
-  type RuntimeDiscoverCommitMessageModelsResult,
   type RuntimeGenerateCommitMessageOverrides,
   type RuntimeGenerateCommitMessageResult,
   type RuntimeGeneratePullRequestFieldsOverrides,
@@ -11,42 +9,34 @@ import {
   type RuntimeGitContext,
   type RuntimePullRequestGenerationInput
 } from './runtime-git-client-context'
-import { callRuntimeRpc } from './runtime-rpc-client'
-import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 
-export async function generateRuntimeCommitMessage(
+const GENERATION_TIMEOUT = { timeoutMs: 75_000 }
+const CANCEL_TIMEOUT = { timeoutMs: 5_000 }
+
+async function generate<TResult>(
   context: RuntimeGitContext,
-  overrides?: RuntimeGenerateCommitMessageOverrides
-): Promise<RuntimeGenerateCommitMessageResult> {
-  const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    return window.api.git.generateCommitMessage({
-      worktreePath: resolveLocalWorktreePath(context),
-      // Why: the workspace suffix is part of the worktree metadata key.
-      ...(context.worktreeId ? { worktreeId: context.worktreeId } : {}),
-      repoId: context.worktreeId ? getRepoIdFromWorktreeId(context.worktreeId) : undefined,
-      connectionId: context.connectionId,
-      ...(overrides?.sourceControlAiResolvedParams
-        ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
-        : {}),
-      ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
-      ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
-    }) as Promise<RuntimeGenerateCommitMessageResult>
-  }
-  const compatibilityError = await antigravityGenerationCompatibilityError(
-    target.environmentId,
-    context,
-    'commitMessage',
-    overrides
-  )
+  operation: 'commitMessage' | 'pullRequest',
+  method: 'git.generateCommitMessage' | 'git.generatePullRequestFields',
+  input: Partial<RuntimePullRequestGenerationInput>,
+  overrides: RuntimeGenerateCommitMessageOverrides | undefined
+): Promise<TResult | { success: false; error: string }> {
+  const compatibilityError =
+    context.target.kind === 'environment'
+      ? await antigravityGenerationCompatibilityError(
+          context.target.environmentId,
+          context,
+          operation,
+          overrides
+        )
+      : null
   if (compatibilityError) {
     return { success: false, error: compatibilityError }
   }
-  return callRuntimeRpc<RuntimeGenerateCommitMessageResult>(
-    target,
-    'git.generateCommitMessage',
+  return callRuntimeGit<TResult>(
+    context,
+    method,
     {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...input,
       ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
       ...(overrides?.sourceControlAiResolvedParams
         ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
@@ -54,117 +44,33 @@ export async function generateRuntimeCommitMessage(
       ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
       ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
     },
-    { timeoutMs: 75_000 }
+    GENERATION_TIMEOUT
   )
 }
 
-export async function discoverRuntimeCommitMessageModels(
+export function generateRuntimeCommitMessage(
   context: RuntimeGitContext,
-  agentId: string
-): Promise<RuntimeDiscoverCommitMessageModelsResult> {
-  const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    return window.api.git.discoverCommitMessageModels({
-      agentId,
-      worktreePath: resolveLocalWorktreePath(context),
-      connectionId: context.connectionId
-    }) as Promise<RuntimeDiscoverCommitMessageModelsResult>
-  }
-  return callRuntimeRpc<RuntimeDiscoverCommitMessageModelsResult>(
-    target,
-    'git.discoverCommitMessageModels',
-    {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      agentId,
-      ...(context.prefs?.agentCmdOverrides
-        ? { agentCmdOverrides: context.prefs.agentCmdOverrides }
-        : {})
-    },
-    { timeoutMs: 75_000 }
-  )
+  overrides?: RuntimeGenerateCommitMessageOverrides
+): Promise<RuntimeGenerateCommitMessageResult> {
+  return generate(context, 'commitMessage', 'git.generateCommitMessage', {}, overrides)
 }
 
 export async function cancelRuntimeGenerateCommitMessage(
   context: RuntimeGitContext
 ): Promise<void> {
-  const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    await window.api.git.cancelGenerateCommitMessage({
-      worktreePath: resolveLocalWorktreePath(context),
-      connectionId: context.connectionId
-    })
-    return
-  }
-  await callRuntimeRpc(
-    target,
-    'git.cancelGenerateCommitMessage',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-    { timeoutMs: 5_000 }
-  )
+  await callRuntimeGit(context, 'git.cancelGenerateCommitMessage', {}, CANCEL_TIMEOUT)
 }
 
-export async function generateRuntimePullRequestFields(
+export function generateRuntimePullRequestFields(
   context: RuntimeGitContext,
   input: RuntimePullRequestGenerationInput,
   overrides?: RuntimeGeneratePullRequestFieldsOverrides
 ): Promise<RuntimeGeneratePullRequestFieldsResult> {
-  const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    return window.api.git.generatePullRequestFields({
-      worktreePath: resolveLocalWorktreePath(context),
-      // Why: the workspace suffix is part of the worktree metadata key.
-      ...(context.worktreeId ? { worktreeId: context.worktreeId } : {}),
-      repoId: context.worktreeId ? getRepoIdFromWorktreeId(context.worktreeId) : undefined,
-      connectionId: context.connectionId,
-      ...input,
-      ...(overrides?.sourceControlAiResolvedParams
-        ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
-        : {}),
-      ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
-      ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
-    }) as Promise<RuntimeGeneratePullRequestFieldsResult>
-  }
-  const compatibilityError = await antigravityGenerationCompatibilityError(
-    target.environmentId,
-    context,
-    'pullRequest',
-    overrides
-  )
-  if (compatibilityError) {
-    return { success: false, error: compatibilityError }
-  }
-  return callRuntimeRpc<RuntimeGeneratePullRequestFieldsResult>(
-    target,
-    'git.generatePullRequestFields',
-    {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...input,
-      ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
-      ...(overrides?.sourceControlAiResolvedParams
-        ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
-        : {}),
-      ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
-      ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
-    },
-    { timeoutMs: 75_000 }
-  )
+  return generate(context, 'pullRequest', 'git.generatePullRequestFields', input, overrides)
 }
 
 export async function cancelRuntimeGeneratePullRequestFields(
   context: RuntimeGitContext
 ): Promise<void> {
-  const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    await window.api.git.cancelGeneratePullRequestFields({
-      worktreePath: resolveLocalWorktreePath(context),
-      connectionId: context.connectionId
-    })
-    return
-  }
-  await callRuntimeRpc(
-    target,
-    'git.cancelGeneratePullRequestFields',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-    { timeoutMs: 5_000 }
-  )
+  await callRuntimeGit(context, 'git.cancelGeneratePullRequestFields', {}, CANCEL_TIMEOUT)
 }

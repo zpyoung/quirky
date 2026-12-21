@@ -39,8 +39,7 @@ import type { DesktopLocalModulesApi } from './api/local-modules-bridge'
 import type { EmulatorApi } from './api/emulator-api'
 import type { EphemeralVmApi } from './api/ephemeral-vm-api'
 import type { ExportApi, FilesystemApi } from './api/filesystem-api'
-import type { GitInspectionApi } from './api/git-inspection-api'
-import type { GitOperationApi } from './api/git-operation-api'
+import type { GitUpkeepApi } from './api/git-upkeep-api'
 import type { GithubAccountApi } from './api/github-account-api'
 import type { GithubPullRequestApi } from './api/github-pull-request-api'
 import type { GithubWorkItemApi } from './api/github-work-item-api'
@@ -176,7 +175,7 @@ export type PreloadApi = {
   aiVault: AiVaultApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']
-  git: Merged<GitInspectionApi & GitOperationApi>
+  git: GitUpkeepApi
   ui: Merged<
     UiCommandEventApi & UiWindowApi & UiActionBridgeApi & AgentActivityBridgeApi & HistorySwipeUiApi
   >

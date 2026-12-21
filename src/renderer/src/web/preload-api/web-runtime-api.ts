@@ -1,20 +1,50 @@
 import type { PreloadApi } from '../../../../preload/api-types'
 import type { RuntimeSyncWindowGraph } from '../../../../shared/runtime-types'
+import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
+import { callAbortableRuntimeEnvironment } from '../../runtime/abortable-runtime-environment-call'
 import { callRuntimeEnvelope, getRemoteRuntimeStatus } from './web-runtime-calls'
 import {
   getClientForEnvironment,
   manuallyDisconnectedEnvironmentIds,
-  requireActiveEnvironment
+  requireActiveEnvironment,
+  updateEnvironmentFromResponse
 } from './web-runtime-session'
 import { noopUnsubscribe } from './web-storage'
+
+const cancellableCalls = new Map<string, AbortController>()
+
+/** Over the subscription bridge, so a cancel stops the server's work and not only the wait for it. */
+async function callCancellable(
+  callId: string,
+  method: string,
+  params: unknown
+): Promise<RuntimeRpcResponse<unknown>> {
+  const environment = requireActiveEnvironment()
+  const controller = new AbortController()
+  cancellableCalls.set(callId, controller)
+  try {
+    const response = await callAbortableRuntimeEnvironment(
+      environment.id,
+      method,
+      params,
+      // The bridge has no deadline of its own.
+      30_000,
+      controller.signal
+    )
+    updateEnvironmentFromResponse(environment, response)
+    return response
+  } finally {
+    cancellableCalls.delete(callId)
+  }
+}
 
 export function createWebRuntimeApi(): NonNullable<Partial<PreloadApi>['runtime']> {
   return {
     syncWindowGraph: async (_graph: RuntimeSyncWindowGraph) => getRemoteRuntimeStatus(),
     getStatus: () => getRemoteRuntimeStatus(),
-    call: ({ method, params }) => callRuntimeEnvelope(method, params),
-    // The page never calls its own machine; the server call it proxies cannot be recalled.
-    cancelCall: () => {},
+    call: ({ method, params, callId }) =>
+      callId ? callCancellable(callId, method, params) : callRuntimeEnvelope(method, params),
+    cancelCall: (callId) => cancellableCalls.get(callId)?.abort(),
     subscribe: async ({ method, params }, callback) => {
       const environment = requireActiveEnvironment()
       const subscription = await getClientForEnvironment(environment).subscribe(method, params, {

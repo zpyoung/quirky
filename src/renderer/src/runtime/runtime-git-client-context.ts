@@ -1,12 +1,11 @@
-import type {
-  CommitMessageAgentCapability,
-  CommitMessageModelCapability
-} from '../../../shared/commit-message-agent-spec'
 import { getCommitMessageModelDiscoveryHostKeyForScope } from '../../../shared/commit-message-host-key'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import type { HostedReviewProvider } from '../../../shared/hosted-review'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control-ai'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
+import { callRuntimeRpc } from './runtime-rpc-client'
+import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 
 export type RuntimeGenerateCommitMessageResult =
@@ -38,17 +37,6 @@ export type RuntimeGitPrefs = Partial<
     'commitMessageAi' | 'sourceControlAi' | 'agentCmdOverrides' | 'defaultTuiAgent'
   >
 >
-
-export type RuntimeDiscoverCommitMessageModelsResult =
-  | {
-      success: true
-      capability: CommitMessageAgentCapability
-      models: CommitMessageModelCapability[]
-      defaultModelId: string
-      /** Missing only when an older remote runtime produced the response. */
-      catalogOrigin?: 'probe' | 'spec'
-    }
-  | { success: false; error: string }
 
 export type RuntimeGitContext = {
   /** Transport to the worktree's owner. */
@@ -112,4 +100,28 @@ export function getRuntimeCommitMessageSettings(
       : {}),
     commitMessageDiscoveryHostKey: getCommitMessageModelDiscoveryHostKeyForScope(scope)
   }
+}
+
+/** The workspace a context names; a bare path stands in where the caller has no workspace row. */
+export function runtimeGitWorktreeSelector(
+  context: Pick<RuntimeGitContext, 'worktreeId' | 'worktreePath'>
+): string {
+  return context.worktreeId
+    ? toRuntimeWorktreeSelector(context.worktreeId)
+    : `path:${context.worktreePath}`
+}
+
+/** Runs one Git method on the workspace's own host, this machine included. */
+export function callRuntimeGit<TResult>(
+  context: RuntimeGitContext,
+  method: Extract<RpcMethodName, `git.${string}`>,
+  params: Record<string, unknown>,
+  options: { timeoutMs: number; signal?: AbortSignal }
+): Promise<TResult> {
+  return callRuntimeRpc<TResult>(
+    context.target,
+    method,
+    { worktree: runtimeGitWorktreeSelector(context), ...params },
+    options
+  )
 }
