@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger
 } from '../ui/dropdown-menu'
 import { SettingsSwitch } from './SettingsFormControls'
+import { PluginApprovalRowStatus } from './plugin-approval-row-status'
 
 export type PluginLogsState = {
   loading: boolean
@@ -263,6 +264,7 @@ export function PluginSettingsRow({
                 'No description provided.'
               )}
           </p>
+          <PluginApprovalRowStatus pluginKey={plugin.pluginKey} />
           <PluginSettingsSlots plugin={plugin} />
           {plugin.pluginApi === 2 && plugin.status === 'disabled' ? (
             <PluginDataPurge plugin={plugin} />

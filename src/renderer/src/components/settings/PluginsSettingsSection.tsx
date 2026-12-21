@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { PluginHostInstallSource, PluginHostListEntry } from '../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { PARTS_ONLY_CONSENT_PREFIX } from '../../../../shared/plugins/plugin-consent-state'
 import { translate } from '@/i18n/i18n'
 import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
 import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
@@ -21,6 +22,9 @@ import { PluginInstallDialog } from './PluginInstallDialog'
 import { PluginRemoveDialog } from './PluginRemoveDialog'
 import { PluginRollbackDialog } from './PluginRollbackDialog'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
+import { PluginApprovalContext } from './plugin-approval-context'
+import { PluginApprovalDialogs } from './plugin-approval-dialogs'
+import { usePluginApprovals } from './plugin-approval-state'
 import { getPluginsSectionPresentation } from './plugins-search'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
@@ -170,6 +174,21 @@ export function PluginsSettingsSection({
     setBusyPluginKeys
   })
   const pluginLogs = usePluginLogs(mounted, mountedRef, plugins)
+  const approvals = usePluginApprovals(mounted && settings.pluginSystemEnabled, plugins)
+  const { openWaiting } = approvals
+
+  // Why: base consent grants such a plugin nothing, so its review goes to the parts instead.
+  const partsOnlyReviewKey = plugins.find(
+    (plugin) =>
+      plugin.pluginKey === consentPluginId &&
+      plugin.consentFingerprint?.startsWith(PARTS_ONLY_CONSENT_PREFIX)
+  )?.pluginKey
+  useEffect(() => {
+    if (partsOnlyReviewKey) {
+      setConsentPluginId(null)
+      openWaiting(partsOnlyReviewKey)
+    }
+  }, [partsOnlyReviewKey, openWaiting])
 
   const sectionPresentation = getPluginsSectionPresentation()
 
@@ -179,7 +198,8 @@ export function PluginsSettingsSection({
 
   const selectedConsentPlugin =
     plugins.find((plugin) => plugin.pluginKey === consentPluginId) ?? null
-  const consentPlugin = selectedConsentPlugin?.consentFingerprint ? selectedConsentPlugin : null
+  const consentPlugin =
+    !partsOnlyReviewKey && selectedConsentPlugin?.consentFingerprint ? selectedConsentPlugin : null
   const removePlugin = plugins.find((plugin) => plugin.pluginKey === removePluginId) ?? null
 
   const toggleFeature = async (): Promise<void> => {
@@ -234,6 +254,9 @@ export function PluginsSettingsSection({
       applyCompletedMutation(nextPlugins)
       if (mountedRef.current) {
         setConsentPluginId(null)
+        if (decision === 'approve') {
+          openWaiting(pluginKey)
+        }
       }
     } finally {
       if (mountedRef.current) {
@@ -381,7 +404,18 @@ export function PluginsSettingsSection({
       <div className="mb-4">
         <ChatPluginSettingsRow settings={settings} updateSettings={updateSettings} />
       </div>
-      {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
+      {approvals.loadFailed ? (
+        <p className="mb-4 text-xs text-destructive">
+          {translate(
+            'auto.components.settings.PluginApproval.loadFailed',
+            'Could not load plugin approvals.'
+          )}
+        </p>
+      ) : null}
+      <PluginApprovalContext.Provider value={approvals.context}>
+        {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
+      </PluginApprovalContext.Provider>
+      <PluginApprovalDialogs approvals={approvals} plugins={plugins} />
       <PluginInstallDialog
         open={installOpen}
         onOpenChange={setInstallOpen}
