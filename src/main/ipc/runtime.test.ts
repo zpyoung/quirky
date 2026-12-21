@@ -261,6 +261,36 @@ describe('registerRuntimeHandlers', () => {
     })
   })
 
+  it('aborts the handler of a call the window cancels, and no other window’s', async () => {
+    let handlerSignal: AbortSignal | undefined
+    const runtime = {
+      getRuntimeId: vi.fn().mockReturnValue('runtime-1'),
+      getRuntimeGitStatus: vi.fn((_worktree: string, options: { signal: AbortSignal }) => {
+        handlerSignal = options.signal
+        return new Promise((_resolve, reject) => {
+          options.signal.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      })
+    }
+    registerRuntimeHandlers(runtime as never)
+    const call = handleMock.mock.calls.find(([channel]) => channel === 'runtime:call')![1]
+    const cancel = onMock.mock.calls.find(([channel]) => channel === 'runtime:cancelCall')![1]
+    const event = runtimeCallEvent()
+
+    const pending = call(event, {
+      method: 'git.status',
+      params: { worktree: 'id:wt' },
+      callId: 'call-1'
+    })
+    await vi.waitFor(() => expect(handlerSignal).toBeDefined())
+    cancel({ sender: { id: 2 } }, { callId: 'call-1' })
+    expect(handlerSignal!.aborted).toBe(false)
+    cancel(event, { callId: 'call-1' })
+
+    expect(handlerSignal!.aborted).toBe(true)
+    expect(await pending).toMatchObject({ ok: false })
+  })
+
   it('registers local runtime streaming subscription lifecycle handlers', () => {
     registerRuntimeHandlers({ syncWindowGraph: vi.fn(), getStatus: vi.fn() } as never)
 

@@ -1,6 +1,6 @@
+import { pairedClientContentBudget } from '../../remote-content-budget'
 import { defineMethod } from '../../core'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
-import { remoteFileContentBudget } from '../files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-rpc-content-budget'
 import {
   TerminalHandle,
@@ -174,9 +174,9 @@ export const TERMINAL_QUERY_METHODS = [
     name: 'terminal.readKittyFile',
     permission: 'workspace',
     params: TerminalReadKittyFile,
-    handler: async (params, { runtime, signal, clientKind, requestId }) => {
+    handler: async (params, { runtime, signal, clientKind, caller, requestId }) => {
       const result = await runtime.readKittyFile(params.terminal, params, signal)
-      const budget = remoteFileContentBudget(clientKind, requestId)
+      const budget = pairedClientContentBudget({ caller, clientKind, requestId })
       if (budget !== undefined && remoteRpcResultExceedsContentBudget(result, budget)) {
         throw new Error('Kitty image file exceeds the connection reply limit')
       }

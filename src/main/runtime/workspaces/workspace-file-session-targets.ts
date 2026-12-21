@@ -455,6 +455,10 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     executionHostId: ExecutionHostId
     localGitOptions?: { wslDistro?: string }
   }> {
+    const folder = await this.resolveFolderWorkspaceTarget(worktreeSelector)
+    if (folder) {
+      return folder
+    }
     const store = this.requireStore()
     const worktree = await this.resolveWorktreeSelector(worktreeSelector)
     const routing = resolveWorktreeHostRouting(store.getRepos(), worktree)
@@ -470,6 +474,22 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
         ? getLocalProjectWorktreeGitOptions(store, repo)
         : {}
     return { worktree, repo, executionHostId, localGitOptions }
+  }
+
+  /**
+   * A folder workspace has no repo row to disagree with; its own inference already threw on an
+   * ambiguous one, and it is never hosted by a runtime environment. Null for any other selector.
+   */
+  private async resolveFolderWorkspaceTarget(
+    worktreeSelector: string
+  ): Promise<{ worktree: ResolvedWorktree; executionHostId: ExecutionHostId } | null> {
+    const scope = await this.resolveFolderWorkspaceLaunchScope(worktreeSelector)
+    return scope?.folderWorkspace
+      ? {
+          worktree: this.folderWorkspaceToResolvedWorktree(scope.folderWorkspace),
+          executionHostId: getConnectionExecutionHostId(scope.connectionId)
+        }
+      : null
   }
 
   // Why: same defect as `resolveRuntimeGitTarget` above, in ~30 filesystem dispatches. `getRepo(id)`
@@ -489,14 +509,9 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
         executionHostId: LOCAL_EXECUTION_HOST_ID
       }
     }
-    const folderScope = await this.resolveFolderWorkspaceLaunchScope(worktreeSelector)
-    if (folderScope?.folderWorkspace) {
-      // A folder workspace has no repo row to disagree with; its own inference already threw on an
-      // ambiguous one, and it is never hosted by a runtime environment.
-      return {
-        worktree: this.folderWorkspaceToResolvedWorktree(folderScope.folderWorkspace),
-        executionHostId: getConnectionExecutionHostId(folderScope.connectionId)
-      }
+    const folder = await this.resolveFolderWorkspaceTarget(worktreeSelector)
+    if (folder) {
+      return folder
     }
 
     const store = this.requireStore()

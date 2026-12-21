@@ -1,5 +1,5 @@
+import { pairedClientContentBudget } from '../remote-content-budget'
 import { defineMethod } from '../core'
-import { remoteFileContentBudget } from './files-remote-content-budget'
 import {
   TerminalArtifactFile,
   TerminalArtifactFileChunk,
@@ -23,8 +23,8 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
     name: 'files.readTerminalArtifactPreview',
     permission: 'workspace',
     params: TerminalArtifactFile,
-    handler: async (params, { runtime, clientId, clientKind, requestId }) => {
-      const budget = remoteFileContentBudget(clientKind, requestId)
+    handler: async (params, { runtime, clientId, clientKind, caller, requestId }) => {
+      const budget = pairedClientContentBudget({ caller, clientKind, requestId })
       return budget === undefined
         ? runtime.readTerminalArtifactPreview(
             params.worktree,

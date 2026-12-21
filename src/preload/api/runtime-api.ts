@@ -31,7 +31,13 @@ export type RuntimeApi = {
       graph: RuntimeRendererSyncWindowGraph
     ) => Promise<RuntimeSyncWindowGraphResult>
     getStatus: () => Promise<RuntimeStatus>
-    call: (args: { method: string; params?: unknown }) => Promise<RuntimeRpcResponse<unknown>>
+    /** `callId` names the call for `cancelCall`. */
+    call: (args: {
+      method: string
+      params?: unknown
+      callId?: string
+    }) => Promise<RuntimeRpcResponse<unknown>>
+    cancelCall: (callId: string) => void
     subscribe: (
       args: { method: string; params?: unknown },
       callback: (response: RuntimeRpcResponse<unknown>) => void

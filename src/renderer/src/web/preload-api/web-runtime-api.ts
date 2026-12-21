@@ -13,6 +13,8 @@ export function createWebRuntimeApi(): NonNullable<Partial<PreloadApi>['runtime'
     syncWindowGraph: async (_graph: RuntimeSyncWindowGraph) => getRemoteRuntimeStatus(),
     getStatus: () => getRemoteRuntimeStatus(),
     call: ({ method, params }) => callRuntimeEnvelope(method, params),
+    // The page never calls its own machine; the server call it proxies cannot be recalled.
+    cancelCall: () => {},
     subscribe: async ({ method, params }, callback) => {
       const environment = requireActiveEnvironment()
       const subscription = await getClientForEnvironment(environment).subscribe(method, params, {

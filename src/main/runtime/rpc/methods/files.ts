@@ -1,12 +1,10 @@
+import { pairedClientContentBudget } from '../remote-content-budget'
 import { defineMethod, defineStreamingMethod } from '../core'
 import { runFileWatchStream } from './file-watch-stream-lifecycle'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 import { dirListingPageCache } from './files-read-dir-page'
 import { FILE_STAGED_SAVE_METHODS } from './files-staged-save-methods'
-import {
-  assertDirListingWithinRemoteBudget,
-  remoteFileContentBudget
-} from './files-remote-content-budget'
+import { assertDirListingWithinRemoteBudget } from './files-remote-content-budget'
 import { limitQuickOpenSearchReplyBySerializedBytes } from '../../../../shared/quick-open-transport-budget'
 import {
   FileOpen,
@@ -48,7 +46,7 @@ export const FILE_METHODS = [
     name: 'files.searchPaths',
     permission: 'workspace',
     params: FilePathSearch,
-    handler: async (params, { runtime, signal, clientKind, requestId }) => {
+    handler: async (params, { runtime, signal, clientKind, caller, requestId }) => {
       if (params.mode !== 'quick-open') {
         return runtime.searchMobileFilePaths(params.worktree, params.query, params.limit)
       }
@@ -64,7 +62,7 @@ export const FILE_METHODS = [
           ...(params.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {})
         }
       )
-      const maxContentBytes = remoteFileContentBudget(clientKind, requestId)
+      const maxContentBytes = pairedClientContentBudget({ caller, clientKind, requestId })
       return maxContentBytes === undefined
         ? result
         : limitQuickOpenSearchReplyBySerializedBytes(result, maxContentBytes)
@@ -105,14 +103,14 @@ export const FILE_METHODS = [
     name: 'files.readDocPreview',
     permission: 'workspace',
     params: DocPreviewFileRead,
-    handler: async (params, { runtime, clientKind, requestId }) =>
+    handler: async (params, { runtime, clientKind, caller, requestId }) =>
       runtime.readDocPreviewFile(
         params.worktree,
         params.relativePath,
         params.entryRelativePath,
         params.implicitRootRelativePath,
         params.authorizedRootRelativePaths,
-        remoteFileContentBudget(clientKind, requestId)
+        pairedClientContentBudget({ caller, clientKind, requestId })
       )
   }),
   defineMethod({
@@ -151,8 +149,8 @@ export const FILE_METHODS = [
     name: 'files.readPreview',
     permission: 'workspace',
     params: FileOpen,
-    handler: async (params, { runtime, clientKind, requestId }) => {
-      const budget = remoteFileContentBudget(clientKind, requestId)
+    handler: async (params, { runtime, clientKind, caller, requestId }) => {
+      const budget = pairedClientContentBudget({ caller, clientKind, requestId })
       return budget === undefined
         ? runtime.readFileExplorerPreview(params.worktree, params.relativePath)
         : runtime.readFileExplorerPreview(params.worktree, params.relativePath, budget)
@@ -174,14 +172,14 @@ export const FILE_METHODS = [
     name: 'files.readDir',
     permission: 'workspace',
     params: FileDirRead,
-    handler: async (params, { runtime, clientKind, requestId, connectionId }) => {
+    handler: async (params, { runtime, clientKind, caller, requestId, connectionId }) => {
       const list = () =>
         params.followSymlinks === undefined
           ? runtime.readFileExplorerDir(params.worktree, params.relativePath)
           : runtime.readFileExplorerDir(params.worktree, params.relativePath, {
               followSymlinks: params.followSymlinks
             })
-      const budget = remoteFileContentBudget(clientKind, requestId)
+      const budget = pairedClientContentBudget({ caller, clientKind, requestId })
       if (params.after === undefined && params.limit === undefined) {
         return assertDirListingWithinRemoteBudget(await list(), budget)
       }
@@ -202,7 +200,7 @@ export const FILE_METHODS = [
     name: 'files.search',
     permission: 'workspace',
     params: FileSearch,
-    handler: async (params, { runtime, clientKind, requestId, signal }) =>
+    handler: async (params, { runtime, clientKind, caller, requestId, signal }) =>
       limitSearchResultToContentBudget(
         await runtime.searchRuntimeFiles(
           params.worktree,
@@ -217,15 +215,15 @@ export const FILE_METHODS = [
           },
           { signal }
         ),
-        remoteFileContentBudget(clientKind, requestId)
+        pairedClientContentBudget({ caller, clientKind, requestId })
       )
   }),
   defineMethod({
     name: 'files.listAll',
     permission: 'workspace',
     params: FileListAll,
-    handler: async (params, { runtime, clientKind, requestId, signal }) => {
-      const maxContentBytes = remoteFileContentBudget(clientKind, requestId)
+    handler: async (params, { runtime, clientKind, caller, requestId, signal }) => {
+      const maxContentBytes = pairedClientContentBudget({ caller, clientKind, requestId })
       return runtime.listRuntimeFiles(params.worktree, {
         ...(params.candidatePaths === undefined ? {} : { candidatePaths: params.candidatePaths }),
         excludePaths: params.excludePaths,
