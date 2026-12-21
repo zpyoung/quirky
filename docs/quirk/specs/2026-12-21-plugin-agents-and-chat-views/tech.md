@@ -57,7 +57,7 @@ contributes.agentHarnesses[] (max 4)
   driver   "pi-rpc" | "acp"
   command  bare name, or "./"-prefixed plugin-relative path
   args     string[] (max 32, each at most 1024 characters)
-  version  { args: string[] (default ["--version"]), label: string (1..40), supported: semver range }
+  version  { args: string[] (default ["--version"]), label: string (1..40), supported: string }
   install? string, at most 512, one line
 contributes.chatViews[] (max 1)
   id       harness id pattern
@@ -68,6 +68,7 @@ contributes.chatViews[] (max 1)
 ```
 
 - **`version.label`** is literal text. The version is the first semver after it in the first 4 KiB of output, so `Pi-Bolt` selects `1.5.0` in `Pi-Bolt 1.5.0, Pi 1.10.0, darwin-arm64, JIT off`. There is no plugin-supplied regular expression, because one could hang the host.
+- **`version.supported`** is space-separated comparators on full versions, such as `>=1.5.0 <2.0.0`, all of which must hold. It has no `^`, `~`, `||` or `x`. A small closed form is deliberate, as with `engines`.
 - **`command`** rejects absolute paths, `..`, and any other form with a slash.
 - **`args`** for `pi-rpc` rejects every flag `buildPiRpcLaunch` rejects (`src/main/pi/rpc-launch.ts`), at parse time. The driver adds `--mode rpc`.
 - A contribution without its contract and capability, or the reverse, is a manifest error naming the missing part.
