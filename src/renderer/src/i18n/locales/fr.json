@@ -20562,11 +20562,9 @@
   },
   "rendererRecovery": {
     "reload": "Recharger",
-    "copyCommands": "Copier les commandes",
     "quit": "Quitter",
     "stalledDetail": "Quirky a rechargé la fenêtre après un crash, mais le chargement n'a jamais été terminé.",
     "crashLoopDetail": "Quirky a tenté de récupérer {{recoveryCount}} fois de suite, sans succès.",
-    "driverFallback": "Si cela ne résout pas le problème, la cause est généralement un pilote graphique.",
     "genericDetail": "Il s'agit souvent d'un problème de pilote graphique ou d'installation. Rechargez pour réessayer, ou quittez et relancez Quirky.",
     "title": "Quirky ne parvient toujours pas à charger",
     "stalledMessage": "La fenêtre de l'application a cessé de répondre lors du rechargement après un crash.",

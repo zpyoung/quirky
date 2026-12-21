@@ -6,8 +6,6 @@ export const NATIVE_IME_E2E_SPEC = 'tests/e2e/terminal-ibus-hangul-native.spec.t
 // Needs the packaged quirkyd slot, which only its own job builds.
 export const QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC = 'tests/e2e/quirkyd-serve-mode-switch.spec.ts'
 // Windows-only; its own job runs it on a Windows runner.
-export const WINDOWS_MISSING_APPDATA_E2E_SPEC = 'tests/e2e/windows-missing-appdata-startup.spec.ts'
-// Windows-only; the same Windows job runs it.
 export const WINDOWS_COPY_FILE_E2E_SPEC = 'tests/e2e/file-explorer-copy-file-windows.spec.ts'
 // Needs out/quirkyd, which only the mode-switch job builds; it runs there beside that spec.
 export const LAYOUT_ORACLE_HEADLESS_E2E_SPEC = 'tests/e2e/workspace-layout-oracle-headless.spec.ts'
@@ -18,7 +16,6 @@ export const DEDICATED_E2E_SPECS = [
   NATIVE_IME_E2E_SPEC,
   QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC,
   LAYOUT_ORACLE_HEADLESS_E2E_SPEC,
-  WINDOWS_MISSING_APPDATA_E2E_SPEC,
   WINDOWS_COPY_FILE_E2E_SPEC
 ]
 const dedicatedSpecs = new Set(DEDICATED_E2E_SPECS)
@@ -26,7 +23,6 @@ const dedicatedSpecs = new Set(DEDICATED_E2E_SPECS)
 const OWN_BUILD_E2E_SPECS = new Set([
   NODE_NETWORK_E2E_SPEC,
   NATIVE_IME_E2E_SPEC,
-  WINDOWS_MISSING_APPDATA_E2E_SPEC,
   WINDOWS_COPY_FILE_E2E_SPEC
 ])
 

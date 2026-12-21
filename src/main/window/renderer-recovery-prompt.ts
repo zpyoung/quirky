@@ -1,6 +1,5 @@
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../i18n/main-i18n'
-import type { InstallDirAclPoisonDiagnosis } from '../startup/windows-install-dir-acl-recovery'
 import type { RecoveryExhaustionCause } from './renderer-recovery-reload-watchdog'
 import type { RendererLaunchProbeResult } from './renderer-launch-failure-probe'
 
@@ -12,11 +11,9 @@ export type RendererRecoveryPromptDeps = {
   /** Shown with failure 'low-commit'. */
   availableCommitMB?: number
   isQuitting: () => boolean
-  diagnose: () => InstallDirAclPoisonDiagnosis | null
   /** Re-checks spawn headroom so a launch-failed prompt can name the process limit. */
   probeLaunchCapacity?: () => Promise<RendererLaunchProbeResult>
   showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
-  copyToClipboard: (text: string) => void | Promise<void>
   reload: () => void
   quit: () => void
 }
@@ -30,45 +27,35 @@ export async function presentRendererRecoveryPrompt(
   if (deps.isQuitting()) {
     return
   }
-  // Probed once: Copy Commands re-shows the box and must not spawn again. The loop re-checks quitting after it.
   const launchProbe = launchFailed ? await deps.probeLaunchCapacity?.() : undefined
-  // Copying must preserve the only available recovery surface.
-  while (!deps.isQuitting()) {
-    const diagnosis = lowCommit ? null : deps.diagnose()
-    // Why no Restart button: relaunching needs a free process slot too, and app.relaunch fails silently without one.
-    const buttons = [
-      launchFailed
-        ? translateMain('rendererRecovery.tryAgain', 'Try Again')
-        : translateMain('rendererRecovery.reload', 'Reload')
-    ]
-    if (diagnosis) {
-      buttons.push(translateMain('rendererRecovery.copyCommands', 'Copy Commands'))
-    }
-    buttons.push(translateMain('rendererRecovery.quit', 'Quit'))
-    const content = launchFailed
-      ? describeLaunchFailure(deps.recentRecoveryCount, launchProbe, diagnosis)
-      : lowCommit
-        ? describeLowCommit(deps.availableCommitMB ?? 0)
-        : describeRendererCrash(stalled, deps.recentRecoveryCount, diagnosis)
-    const { response } = await deps.showMessageBox({
-      type: 'error',
-      buttons,
-      defaultId: 0,
-      // Escape retries instead of destroying the session.
-      cancelId: 0,
-      title: translateMain('rendererRecovery.title', 'Quirky keeps failing to load'),
-      ...content
-    })
-    if (response === 1 && diagnosis) {
-      await deps.copyToClipboard(diagnosis.commands.join('\r\n'))
-      continue
-    }
-    if (response === 0) {
-      deps.reload()
-    } else if (response === buttons.length - 1) {
-      deps.quit()
-    }
+  if (deps.isQuitting()) {
     return
+  }
+  // Why no Restart button: relaunching needs a free process slot too, and app.relaunch fails silently without one.
+  const buttons = [
+    launchFailed
+      ? translateMain('rendererRecovery.tryAgain', 'Try Again')
+      : translateMain('rendererRecovery.reload', 'Reload'),
+    translateMain('rendererRecovery.quit', 'Quit')
+  ]
+  const content = launchFailed
+    ? describeLaunchFailure(deps.recentRecoveryCount, launchProbe)
+    : lowCommit
+      ? describeLowCommit(deps.availableCommitMB ?? 0)
+      : describeRendererCrash(stalled, deps.recentRecoveryCount)
+  const { response } = await deps.showMessageBox({
+    type: 'error',
+    buttons,
+    defaultId: 0,
+    // Escape retries instead of destroying the session.
+    cancelId: 0,
+    title: translateMain('rendererRecovery.title', 'Quirky keeps failing to load'),
+    ...content
+  })
+  if (response === 0) {
+    deps.reload()
+  } else if (response === buttons.length - 1) {
+    deps.quit()
   }
 }
 
@@ -92,8 +79,7 @@ function describeLowCommit(availableMB: number): PromptContent {
 
 function describeLaunchFailure(
   attempts: number,
-  probe: RendererLaunchProbeResult | undefined,
-  diagnosis: InstallDirAclPoisonDiagnosis | null
+  probe: RendererLaunchProbeResult | undefined
 ): PromptContent {
   const message = translateMain(
     'rendererRecovery.launchFailedMessage',
@@ -110,19 +96,14 @@ function describeLaunchFailure(
           'rendererRecovery.processLimitDetail',
           'The system refused to create a new process because your user account reached its process limit. This is often caused by runaway terminals, dev servers, or agents. Close some of them, then click Try Again.'
         )
-      : (diagnosis?.detail ??
-        translateMain(
+      : translateMain(
           'rendererRecovery.launchFailedGenericDetail',
           'The system refused to start it. Free up memory or close other apps, then click Try Again. If this keeps happening, reinstall Quirky.'
-        ))
+        )
   return { message, detail: `${retried}\n\n${cause}` }
 }
 
-function describeRendererCrash(
-  stalled: boolean,
-  recoveryCount: number,
-  diagnosis: InstallDirAclPoisonDiagnosis | null
-): PromptContent {
+function describeRendererCrash(stalled: boolean, recoveryCount: number): PromptContent {
   const recoveryDetail = stalled
     ? translateMain(
         'rendererRecovery.stalledDetail',
@@ -133,15 +114,10 @@ function describeRendererCrash(
         'Quirky tried to recover {{recoveryCount}} times in a row without success.',
         { recoveryCount }
       )
-  const causeDetail = diagnosis
-    ? `${diagnosis.detail}\n\n${translateMain(
-        'rendererRecovery.driverFallback',
-        'If that does not help, the cause is usually a graphics driver.'
-      )}`
-    : translateMain(
-        'rendererRecovery.genericDetail',
-        'This is often a graphics-driver or installation problem. Reload to try again, or quit and relaunch Quirky.'
-      )
+  const causeDetail = translateMain(
+    'rendererRecovery.genericDetail',
+    'This is often a graphics-driver or installation problem. Reload to try again, or quit and relaunch Quirky.'
+  )
   return {
     message: stalled
       ? translateMain(
