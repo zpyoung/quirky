@@ -28,6 +28,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: local-modules-package-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   qualify:
     if: github.event.pull_request.draft != true
