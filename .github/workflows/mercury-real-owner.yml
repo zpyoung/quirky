@@ -59,6 +59,15 @@ jobs:
           native-runtime: node
           node-version: '24'
 
+      - name: Record shadow macOS evidence
+        id: mac-evidence
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/macos-evidence
+        with:
+          job-name: supervision and integration against pinned gateways
+
       - name: Exercise Avatar connections independently of the installed gateway version
         run: |
           pnpm exec vitest run --config config/vitest.config.ts \
@@ -233,3 +242,12 @@ jobs:
           path: ${{ runner.temp }}/${{ env.MERCURY_EVIDENCE_DIR }}
           retention-days: 90
           if-no-files-found: warn
+
+      - name: Keep shadow macOS evidence
+        if: success() && steps.mac-evidence.outputs.path != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.mac-evidence.outputs.artifact-name }}
+          path: ${{ steps.mac-evidence.outputs.path }}
+          retention-days: 2

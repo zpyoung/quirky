@@ -72,6 +72,9 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.changes.outputs.should_run != 'false' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+    permissions:
+      actions: read
+      contents: read
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -84,6 +87,14 @@ jobs:
           cache-electron-package: 'true'
       - name: Install the pinned Electron binary for native updater probes
         run: node config/scripts/install-electron-package-binary.mjs
+      - name: Record shadow macOS evidence
+        id: mac-evidence
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/macos-evidence
+        with:
+          job-name: updater
       - name: Exercise native application registry and update shutdown
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
@@ -106,3 +117,11 @@ jobs:
           src/cli/runtime/mac-packaged-cli.test.ts
           src/main/cli/packaged-cli-assets.test.ts
           src/packages/process-host/src/macos-capture-custody.test.ts
+      - name: Keep shadow macOS evidence
+        if: success() && steps.mac-evidence.outputs.path != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.mac-evidence.outputs.artifact-name }}
+          path: ${{ steps.mac-evidence.outputs.path }}
+          retention-days: 2
