@@ -129,7 +129,7 @@ The mock settles flow and wording. Quirky's style guide settles the look. Names,
 
 | Screen | State | Acceptance |
 |---|---|---|
-| Allow the agent | default | Matches mock: exact command, location and full-access warning |
+| Allow the agent | default | Matches mock: exact command, location and full-access warning. No version: finding it would run the program before you approve it |
 | Allow the agent | command-changed | Matches mock: shows the new and old command |
 | Allow the agent | error | Matches mock: says the choice wasn't saved and why |
 | Allow the chat view | default | Matches mock: Allow stays off until the box is checked |
@@ -282,4 +282,5 @@ Status: Approved 2026-12-21, including mock v1. Tech spec: [tech.md](tech.md), r
 - **2026-12-21, starter view.** The kit covers the core conversation, not every feature of today's Chat. The View menu covers the rest.
 - **2026-12-21, earlier apps (SC-13).** Released apps can't show a plugin agent's name. The owner accepted their current behavior.
 - **2026-12-21, approving on a Mac with the app (SC-12).** The host can't tell an agent's shell from the owner's, so when the desktop app is running the command leaves the approval to the app, even with its window closed. Only a server host takes the decision in the terminal.
+- **2026-12-21, no version in the approval dialog (Screens).** The mock shows the program's version. Reading it means running the program, so it can't come before approval.
 - **2026-12-21, limits found in the code.** Plugins are capped at 50 MB, so Pi-Bolt can't be bundled. A freeze turns off every open plugin view, because the cause can't be told apart.
