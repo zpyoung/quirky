@@ -219,6 +219,7 @@ export function initializationEffects(id, file, resolveEdge) {
   const { imported, localNames } = scope
   const stable = new Set()
   const components = new Set()
+  const localData = new Set()
   for (const statement of file.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name) {
       components.add(statement.name.text)
@@ -265,6 +266,22 @@ export function initializationEffects(id, file, resolveEdge) {
     }
     return false
   }
+  // A read, spread or destructure can invoke a getter even without a call expression.
+  function plainData(expression) {
+    const node = unwrap(expression)
+    if (ts.isIdentifier(node)) {
+      return localData.has(node.text) || global(node, 'Math') || global(node, 'Number')
+    }
+    if (isMember(node)) {
+      return ts.isMetaProperty(unwrap(node.expression)) && memberName(node) === 'env'
+    }
+    return (
+      ts.isLiteralExpression(node) ||
+      ts.isMetaProperty(node) ||
+      ts.isArrayLiteralExpression(node) ||
+      ts.isObjectLiteralExpression(node)
+    )
+  }
   function pureName(name) {
     return !name || !ts.isComputedPropertyName(name) || pure(name.expression)
   }
@@ -277,6 +294,10 @@ export function initializationEffects(id, file, resolveEdge) {
       node.members.every(
         (member) =>
           !ts.isClassStaticBlockDeclaration(member) &&
+          !(
+            (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member)) &&
+            modifier(member, ts.SyntaxKind.StaticKeyword)
+          ) &&
           !ts.getDecorators(member)?.length &&
           pureName(member.name) &&
           (!modifier(member, ts.SyntaxKind.StaticKeyword) ||
@@ -307,6 +328,7 @@ export function initializationEffects(id, file, resolveEdge) {
     }
     if (isMember(node)) {
       return (
+        plainData(node.expression) &&
         pure(node.expression) &&
         (!ts.isElementAccessExpression(node) || pure(node.argumentExpression))
       )
@@ -324,8 +346,11 @@ export function initializationEffects(id, file, resolveEdge) {
     if (ts.isTypeOfExpression(node)) {
       return ts.isIdentifier(unwrap(node.expression)) || pure(node.expression)
     }
-    if (ts.isVoidExpression(node) || ts.isSpreadElement(node)) {
+    if (ts.isVoidExpression(node)) {
       return pure(node.expression)
+    }
+    if (ts.isSpreadElement(node)) {
+      return pure(node.expression) && plainData(node.expression)
     }
     if (ts.isBinaryExpression(node)) {
       const operator = node.operatorToken.kind
@@ -341,9 +366,12 @@ export function initializationEffects(id, file, resolveEdge) {
     if (ts.isObjectLiteralExpression(node)) {
       return node.properties.every(
         (property) =>
+          !ts.isGetAccessorDeclaration(property) &&
+          !ts.isSetAccessorDeclaration(property) &&
+          !(ts.isPropertyAssignment(property) && property.name.text === '__proto__') &&
           pureName(property.name) &&
           (ts.isSpreadAssignment(property)
-            ? pure(property.expression)
+            ? pure(property.expression) && plainData(property.expression)
             : ts.isPropertyAssignment(property)
               ? pure(property.initializer)
               : ts.isShorthandPropertyAssignment(property)
@@ -398,14 +426,24 @@ export function initializationEffects(id, file, resolveEdge) {
       literalString(expression.right) !== undefined
     )
   }
-  function bindingIsPure(binding) {
-    if (!pureName(binding.propertyName) || (binding.initializer && !pure(binding.initializer))) {
+  function bindingIsPure({ name, initializer }) {
+    if (!initializer || !pure(initializer)) {
       return false
     }
+    if (ts.isIdentifier(name)) {
+      if (plainData(initializer)) {
+        localData.add(name.text)
+      }
+      return true
+    }
     return (
-      ts.isIdentifier(binding.name) ||
-      binding.name.elements.every(
-        (element) => !ts.isBindingElement(element) || bindingIsPure(element)
+      plainData(initializer) &&
+      name.elements.every(
+        (element) =>
+          !ts.isBindingElement(element) ||
+          (ts.isIdentifier(element.name) &&
+            pureName(element.propertyName) &&
+            (!element.initializer || pure(element.initializer)))
       )
     )
   }

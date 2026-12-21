@@ -34,6 +34,11 @@ on:
       - 'electron.vite.config.ts'
       - 'package.json'
       - 'pnpm-lock.yaml'
+  workflow_call:
+    inputs:
+      module_experiment:
+        type: boolean
+        required: true
   workflow_dispatch:
     inputs:
       module_experiment:

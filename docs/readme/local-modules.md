@@ -203,7 +203,9 @@ save stay inside the mode you are already in. They swap the module in place with
 the window, so live terminals, agent sessions, and browser tabs are not disturbed, and
 compatible component edits can preserve React state. Changing a component's hooks produces a
 remount plan, and touching a module that runs at startup produces a reload plan. Neither applies
-until you approve it. Style changes can reach other views through shared CSS.
+until you approve it. Style changes can reach other views through shared CSS. A named Tailwind
+utility such as `@utility local-title` ships with its stylesheet, even when a different worktree
+supplies the component that uses it. Functional definitions such as `@utility tab-*` require a rebuild.
 
 ### Keep stateful actions behind an installed owner
 

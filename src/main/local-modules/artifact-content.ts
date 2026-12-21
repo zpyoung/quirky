@@ -14,6 +14,7 @@ import {
   type LocalModuleSnapshot,
   type LocalModuleSnapshotModule
 } from '../../shared/local-modules/artifacts'
+import { isLocalModuleResourceAsset } from './selection'
 
 const MAX_MODULES = 32_768
 const MAX_ARTIFACT_BYTES = 32 * 1024 * 1024
@@ -58,6 +59,9 @@ function repositoryPath(id: string): string {
 
 function checkKind(module: LocalModuleCompiledEntry): void {
   if (module.kind === 'worker') {
+    return
+  }
+  if (module.kind === 'asset' && isLocalModuleResourceAsset(module.id)) {
     return
   }
   const { id } = module

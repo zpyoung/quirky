@@ -1,0 +1,40 @@
+name: Packaged local modules
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/local-modules-package.yml'
+      - '.github/workflows/macos-packaged-startup.yml'
+      - 'config/module-lab/**'
+      - 'config/scripts/local-modules-*'
+      - 'config/build-plugins/renderer-react-compiler.ts'
+      - 'config/scripts/run-electron-vite-build.mjs'
+      - 'config/scripts/project-renderer-web-client.mjs'
+      - 'config/electron-builder.config.cjs'
+      - 'electron.vite.config.ts'
+      - 'src/main/local-modules/**'
+      - 'src/shared/local-modules/**'
+      - 'src/**/local-modules-*'
+      - 'src/**/LocalModule*'
+      - 'src/cli/handlers/dev.ts'
+      - 'src/cli/specs/dev.ts'
+      - 'tests/e2e/packaged-module-overrides.spec.ts'
+      - 'tests/e2e/packaged-local-modules-*.spec.ts'
+      - 'tests/e2e/helpers/local-modules-*.ts'
+      - 'tests/e2e/helpers/packaged-old-quirky.ts'
+      - 'tests/e2e/helpers/quirky-app.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-modules-package-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/macos-packaged-startup.yml
+    with:
+      module_experiment: true

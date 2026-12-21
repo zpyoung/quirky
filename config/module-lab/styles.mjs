@@ -291,6 +291,7 @@ export async function compileStyle(id, source, designCss) {
   const linked = scanStyleDependencies(id, source, installed.packages)
   const css = parse(linked.body, { from: id })
   let usesTailwind = /\btheme\(/.test(linked.body)
+  const utilities = []
   css.walkAtRules((rule) => {
     const name = cssUnescape(rule.name).toLowerCase()
     if (name === 'import') {
@@ -313,6 +314,12 @@ export async function compileStyle(id, source, designCss) {
       rule.remove()
     } else if (name === 'source' || TAILWIND_DIRECTIVE.test(name)) {
       rule.name = name
+      if (name === 'utility') {
+        if (rule.params.endsWith('-*')) {
+          throw new Error(`${id}: functional @utility definitions require a rebuild`)
+        }
+        utilities.push(rule.params)
+      }
       usesTailwind = true
     }
   })
@@ -320,12 +327,15 @@ export async function compileStyle(id, source, designCss) {
     return { body: css.toString(), imports: linked.imports }
   }
   const prefix = id === APP_CSS ? '' : `@theme {}\n@reference "${DESIGN_REFERENCE}";\n`
-  const pipeline = await compile(`${prefix}${css}`, {
+  // Emit named utilities with their defining sheet. Consumers may be in another binding.
+  const outlet =
+    utilities.length && id !== APP_CSS ? '\n@layer utilities { @tailwind utilities; }' : ''
+  const pipeline = await compile(`${prefix}${css}${outlet}`, {
     polyfills: 0,
     loadStylesheet: async (key) => loadDesign(key, installed)
   })
   return {
-    body: pipeline.build(id === APP_CSS ? installed.candidates : []),
+    body: pipeline.build(id === APP_CSS ? installed.candidates.concat(utilities) : utilities),
     imports: linked.imports
   }
 }

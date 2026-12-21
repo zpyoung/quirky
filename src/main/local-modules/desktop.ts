@@ -19,6 +19,7 @@ import {
   type LocalModuleResult,
   type LocalModuleWindowStatus
 } from '../../shared/local-modules/control'
+import { createRendererHangWatch } from '../chat-plugin/chat-release-recovery'
 import { getTrustedUIRendererWindow } from '../ipc/ui'
 import { quitTeardownStartGate } from '../quit-teardown-start-gate'
 import { isRendererDocumentNavigation } from '../window/renderer-document-navigation'
@@ -44,6 +45,9 @@ import { approveLocalModuleActivation, approveLocalModuleSource } from './native
 type DesktopEntry = NonNullable<LocalModuleWindowStatus['entry']>
 type ConnectedDocument = { contents: WebContents; frame: WebFrameMain; entry: DesktopEntry }
 type RendererFailure = { contents: WebContents; reason: 'gone' | 'hung' | 'apply' }
+
+// Matches the chat release hang grace: a transient stall must not crash the companion or drop approvals.
+const COMPANION_HANG_THRESHOLD_MS = 10_000
 
 function isLiveMainFrame(contents: WebContents, frame: WebFrameMain | null): frame is WebFrameMain {
   return (
@@ -217,12 +221,25 @@ export function startLocalModules(profileDirectory: string): void {
     let loadingCompanion = false
     let committedCompanion = false
     let closing = false
+    const hangWatch = createRendererHangWatch({
+      thresholdMs: COMPANION_HANG_THRESHOLD_MS,
+      onHung: () => {
+        if (closing || !(loadingCompanion || committedCompanion || connected.has(id))) {
+          return
+        }
+        loadingCompanion = false
+        committedCompanion = false
+        recover({ contents, reason: 'hung' })
+      }
+    })
 
     function onNavigationStart(url: string): void {
+      hangWatch.responsive()
       loadingCompanion = companionEntry(contents, url) !== undefined
     }
 
     function onNavigation(_navigation: Event, url: string): void {
+      hangWatch.responsive()
       loadingCompanion = false
       committedCompanion = companionEntry(contents, url) !== undefined
       failedDocuments.delete(id)
@@ -249,6 +266,7 @@ export function startLocalModules(profileDirectory: string): void {
 
     function onRendererGone(): void {
       const wasCompanion = loadingCompanion || committedCompanion || connected.has(id)
+      hangWatch.responsive()
       loadingCompanion = false
       committedCompanion = false
       if (wasCompanion && !closing) {
@@ -260,17 +278,17 @@ export function startLocalModules(profileDirectory: string): void {
 
     function onUnresponsive(): void {
       if ((loadingCompanion || committedCompanion || connected.has(id)) && !closing) {
-        loadingCompanion = false
-        committedCompanion = false
-        recover({ contents, reason: 'hung' })
+        hangWatch.unresponsive()
       }
     }
 
     function dispose(): void {
+      hangWatch.dispose()
       disconnect(id)
       failedDocuments.delete(id)
       window.removeListener('close', onClose)
       window.removeListener('unresponsive', onUnresponsive)
+      window.removeListener('responsive', hangWatch.responsive)
       contents.removeListener('did-navigate', onNavigation)
       contents.removeListener('did-stop-loading', onStopLoading)
       contents.removeListener('will-prevent-unload', onUnloadPrevented)
@@ -279,6 +297,7 @@ export function startLocalModules(profileDirectory: string): void {
 
     window.on('close', onClose)
     window.on('unresponsive', onUnresponsive)
+    window.on('responsive', hangWatch.responsive)
     contents.on('did-navigate', onNavigation)
     contents.on('did-stop-loading', onStopLoading)
     contents.on('will-prevent-unload', onUnloadPrevented)

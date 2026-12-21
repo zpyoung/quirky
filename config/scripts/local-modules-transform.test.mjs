@@ -387,6 +387,26 @@ describe('local module transform', () => {
       /effectful module initialization/
     ],
     [
+      'const state = { get value() { window.addEventListener("change", () => {}) } }; export const read = state.value',
+      /effectful module initialization/
+    ],
+    [
+      'import { settings } from "./owner"; export const theme = settings.theme',
+      /effectful module initialization/
+    ],
+    [
+      'import { settings } from "./owner"; const alias = settings; export const theme = alias["theme"]',
+      /effectful module initialization/
+    ],
+    [
+      'import { settings } from "./owner"; export const copy = { ...settings }',
+      /effectful module initialization/
+    ],
+    [
+      'import { settings } from "./owner"; export const { theme } = settings',
+      /effectful module initialization/
+    ],
+    [
       'export const start = () => new Worker(new URL("./view.worker.ts", import.meta.url), { type: "module" })',
       /native worker construction/
     ],
@@ -396,6 +416,22 @@ describe('local module transform', () => {
     ]
   ])('refuses to generate an executable factory for %s', (source, reason) => {
     expect(() => factorySource(ID, compile(ID, source))).toThrow(reason)
+  })
+
+  it('keeps plain local inert member reads, spreads and destructuring in the factory', () => {
+    const compiled = compile(
+      ID,
+      `
+      const config = { theme: 'dark', zoom: 1 }
+      export const { zoom } = config
+      export const theme = config.theme
+      export const spread = { ...config }
+      `
+    )
+    const namespace = instantiate(ID, compiled)
+    expect(namespace.theme).toBe('dark')
+    expect(namespace.zoom).toBe(1)
+    expect(namespace.spread).toEqual({ theme: 'dark', zoom: 1 })
   })
 
   it('records the exact installed worker edge without turning the worker constructor into a factory', () => {
