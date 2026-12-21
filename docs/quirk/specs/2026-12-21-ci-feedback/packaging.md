@@ -19,7 +19,7 @@ This applies to ready, same-repository PRs on their first attempt, and to manual
 
 The three packages keep their own settings: startup retains main-process names for watchdog sampling, the candidate includes the local-module companion, and stock has neither. Each has its own Linux job, and a bundle packed for one is refused by the others. The stock bundle is also refused if it contains any companion output.
 
-Native helpers need only the runner's own Node, Swift and Rust, so they build while dependencies install.
+Native helpers need only the runner's own Node, Swift and Rust, so they build while dependencies install. Their tests run while the app packages, and finish before anything is measured.
 
 The Linux bundle compiles the companion renderer alongside the stock one and writes it once that build ends. More than half of its time went to emitting each of about 10,000 modules twice on one thread. Every build now emits a module once, on worker threads.
 
@@ -35,4 +35,4 @@ One macOS job used to run every stage in sequence. Hosted macOS runs five jobs a
 | `nested-overrides` | Nested override proof, second half of the activation routes        |
 | `integration`      | Windows, workers and paired clients, first half of the routes      |
 
-The `launch-cost` lane runs the Swift helper tests, so the other two only build the helpers. It packages and measures both stock and candidate, because launch cost compares them on one runner. Playwright shards the routes, so a new test lands in a lane automatically. `ci-draft-pr-admission.test.mjs` fails if the lanes stop covering every stage. Dispatch with `trial=control` to run everything in one job.
+The `launch-cost` lane runs the Swift helper tests, so the other two only build the helpers. It packages and measures both stock and candidate, because launch cost compares them on one runner. Playwright shards the routes, so a new test lands in a lane automatically. Route tests in a lane share three source checkouts, which are reset and checked clean before each test. Running them two at a time didn't help: three tests took 193 s, against 171 and 185 s one at a time. `ci-draft-pr-admission.test.mjs` fails if the lanes stop covering every stage. Dispatch with `trial=control` to run everything in one job.

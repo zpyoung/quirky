@@ -35,3 +35,14 @@ export async function removeSourceCheckouts(created: string[]): Promise<unknown[
   )
   return results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))
 }
+
+/** Returns reused checkouts to their commit, and fails if a tracked, new or ignored file remains. */
+export async function resetSourceCheckouts(paths: string[]): Promise<void> {
+  await Promise.all(
+    paths.map(async (path) => {
+      await git(['reset', '--hard', '--quiet'], path)
+      await git(['clean', '-ffdxq'], path)
+      expect(await git(['status', '--porcelain', '--ignored'], path), `${path} is clean`).toBe('')
+    })
+  )
+}

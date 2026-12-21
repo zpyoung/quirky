@@ -182,15 +182,10 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          # one lane per workflow verifies this helper source
-          VERIFY: ${{ steps.portable.outputs.variant == 'startup' || steps.portable.outputs.stock == 'true' }}
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
           measure_build npm run build:native
-          if [ "$VERIFY" = true ]; then
-            measure_build npm run verify:computer-native
-          fi
       - uses: ./.github/actions/install-node-dependencies
         id: node-dependencies
         with:
@@ -212,6 +207,15 @@ jobs:
           printf 'Trial `%s` on `%s`: pnpm store exact hit %s, dependency setup %s s.\n\n' \
             "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - wait: split-native
+      # one lane per workflow verifies this helper source, while it packages
+      - name: Verify the native helpers
+        id: verify-native
+        background: true
+        if: steps.portable.outputs.variant == 'startup' || steps.portable.outputs.stock == 'true'
+        shell: bash
+        run: |
+          . "$RUNNER_TEMP/measure-build.sh"
+          measure_build pnpm run verify:computer-native
       - name: Prepare the signed older compatibility host
         id: module-baseline
         background: true
@@ -407,6 +411,7 @@ jobs:
               -c.directories.output="$RUNNER_TEMP/quirky-packaged-module-lab"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/candidate-package.log"
           test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
+      - wait: verify-native
       - name: Measure packaged launch and idle cost
         id: module-measure
         if: ${{ inputs.module_experiment && contains(matrix.lane.stages, 'measure') }}
@@ -463,7 +468,6 @@ jobs:
               --config tests/playwright.config.ts --project=electron-headless --workers=1 \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/integration-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-integration.log"
-      # behavior with an eight-minute limit each, not timing, so two apps can share the runner
       - name: Qualify activation routes and multi-worktree composition
         id: module-routes
         if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && matrix.lane.routes }}
@@ -482,7 +486,7 @@ jobs:
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/routes-playwright.json"
           {
             time pnpm exec playwright test tests/e2e/packaged-local-modules-routes.spec.ts \
-              --config tests/playwright.config.ts --project=electron-headless --workers=2 --shard="$SHARD" \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 --shard="$SHARD" \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/routes-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-routes.log"
       # after the launch measurements, so its load can't skew them

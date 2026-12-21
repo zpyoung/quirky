@@ -5,8 +5,9 @@ import { resolvePnpmCliInvocation } from './pnpm-cli-invocation.mjs'
 import { withRolldownThreadLimit } from './rolldown-thread-limit.mjs'
 
 /**
- * Builds the same outputs as `build:release:javascript`, compiling the slow local-module companion
- * alongside the other bundles. It writes nothing beside the stock renderer until that build ends.
+ * Builds the same outputs as `build:release:javascript`, with the slow local-module companion and
+ * the independent mobile bundle alongside the others. The companion writes nothing beside the
+ * stock renderer until that build ends.
  */
 const companionBuild = fileURLToPath(new URL('../module-lab/build.mjs', import.meta.url))
 const pnpm = resolvePnpmCliInvocation()
@@ -45,7 +46,6 @@ async function buildStock(companion) {
   }
   await runScript('verify:built-skills-cli')
   await runScript('build:web-from-renderer')
-  await runScript('build:mobile-web')
 }
 
 const companion = start(
@@ -61,7 +61,11 @@ const companion = start(
     stdio: ['inherit', 'inherit', 'inherit', 'ipc']
   }
 )
-const results = await Promise.allSettled([companion.done, buildStock(companion.child)])
+const results = await Promise.allSettled([
+  companion.done,
+  buildStock(companion.child),
+  runScript('build:mobile-web')
+])
 for (const { reason } of results.filter(({ status }) => status === 'rejected')) {
   console.error(reason)
   process.exitCode = 1

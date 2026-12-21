@@ -35,7 +35,12 @@ import {
   TIMEOUT,
   type LocalModulesFolder
 } from './local-modules-project'
-import { addSourceCheckouts, git, removeSourceCheckouts } from './local-modules-source-checkouts'
+import {
+  addSourceCheckouts,
+  git,
+  removeSourceCheckouts,
+  resetSourceCheckouts
+} from './local-modules-source-checkouts'
 import { expect } from './quirky-app'
 
 /** A helper that the store module imports, so editing it needs a window reload. */
@@ -57,33 +62,61 @@ export type RoutesFixture = NestedProofFiles & {
   dispose(): Promise<void>
 }
 
+export type RoutesCheckouts = { directory: string; dispose(): Promise<void> }
+
 /**
- * Three real git worktrees of the checked-out source (one per source root), a non-Git folder
- * holding a shared stylesheet, and two seeded projects for the workspace filter to list.
+ * Three real git worktrees of the checked-out source, one per source root. Each writes the whole
+ * repository, so the tests of one worker share them and `createRoutesFixture` resets them.
  */
-export async function createRoutesFixture(reportDirectory: string): Promise<RoutesFixture> {
-  const artifacts = resolve(reportDirectory, 'activation-routes')
-  await mkdir(artifacts, { recursive: true })
+export async function createRoutesCheckouts(): Promise<RoutesCheckouts> {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-routes-')))
   const created: string[] = []
-  let styleFolder: LocalModulesFolder | undefined
   const dispose = async (): Promise<void> => {
     const errors = await removeSourceCheckouts(created)
     await rm(directory, { recursive: true, force: true }).catch((error) => errors.push(error))
+    if (errors.length > 0) {
+      throw new AggregateError(errors, 'Activation routes checkout cleanup failed')
+    }
+  }
+  try {
+    await addSourceCheckouts(
+      ROOTS.map((root) => join(directory, root)),
+      await git(['rev-parse', 'HEAD']),
+      created
+    )
+    return { directory, dispose }
+  } catch (error) {
+    await dispose().catch(() => undefined)
+    throw error
+  }
+}
+
+/**
+ * Clean source checkouts, a non-Git folder holding a shared stylesheet, and two seeded projects
+ * for the workspace filter to list.
+ */
+export async function createRoutesFixture(
+  reportDirectory: string,
+  { directory }: RoutesCheckouts
+): Promise<RoutesFixture> {
+  const artifacts = resolve(reportDirectory, 'activation-routes')
+  await mkdir(artifacts, { recursive: true })
+  const projectDirectory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-local-projects-')))
+  let styleFolder: LocalModulesFolder | undefined
+  const dispose = async (): Promise<void> => {
+    const errors: unknown[] = []
+    await rm(projectDirectory, { recursive: true, force: true }).catch((error) =>
+      errors.push(error)
+    )
     await styleFolder?.dispose().catch((error) => errors.push(error))
     if (errors.length > 0) {
       throw new AggregateError(errors, 'Activation routes fixture cleanup failed')
     }
   }
   try {
-    const sourceSha = await git(['rev-parse', 'HEAD'])
     const checkouts = { A: '', B: '', C: '' }
     const source = { A: '', B: '', C: '' }
-    await addSourceCheckouts(
-      ROOTS.map((root) => join(directory, root)),
-      sourceSha,
-      created
-    )
+    await resetSourceCheckouts(ROOTS.map((root) => join(directory, root)))
     for (const root of ROOTS) {
       const checkout = join(directory, root)
       checkouts[root] = checkout
@@ -92,7 +125,7 @@ export async function createRoutesFixture(reportDirectory: string): Promise<Rout
     const storeSource = await readFile(join(checkouts.C, STORE_HELPER), 'utf8')
     const sharedSource = await readFile(join(checkouts.C, SHARED_HELPER), 'utf8')
     const projects = ['Alpha Module Lab', 'Beta Module Lab'].map((displayName, index) => ({
-      path: join(directory, `project-${index}`),
+      path: join(projectDirectory, `project-${index}`),
       displayName
     }))
     for (const project of projects) {
