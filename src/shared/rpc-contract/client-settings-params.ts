@@ -153,5 +153,8 @@ export const SettingsUpdate = z
   .strict()
   .default({})
 
+/** Any setting, from this machine's own window; the host drops the ones with their own writer. */
+export const OwnWindowSettingsUpdate = z.record(z.string(), z.unknown())
+
 export type PublicSettingKey = keyof z.output<typeof SettingsUpdate>
 export const PUBLIC_SETTING_KEYS = SettingsUpdate.def.innerType.keyof().options

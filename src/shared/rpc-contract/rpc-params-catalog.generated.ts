@@ -314,6 +314,7 @@ import {
 import { ClientEventsSubscribeParams, ClientEventsUnsubscribeParams } from './client-events-params'
 import {
   NativeChatSessionOptionsMutation,
+  OwnWindowSettingsUpdate,
   PRBotAuthorOverrideUpdate,
   SettingsUpdate
 } from './client-settings-params'
@@ -1941,6 +1942,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'settings.mutateAgentLaunch': AgentLaunchSettingsMutation,
   'settings.mutateNativeChatSessionOptions': NativeChatSessionOptionsMutation,
   'settings.update': SettingsUpdate,
+  'settings.updateOwnWindow': OwnWindowSettingsUpdate,
   'settings.updatePRBotAuthorOverride': PRBotAuthorOverrideUpdate,
   'settings.updateTerminalQuickCommands': TerminalQuickCommandsUpdate,
   'sidebarInputs.activityFacts': null,

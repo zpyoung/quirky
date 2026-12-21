@@ -27,6 +27,7 @@ import {
   PUBLIC_SETTING_KEYS,
   type PublicSettingKey
 } from '../../shared/rpc-contract/client-settings-params'
+import { sanitizeOwnWindowSettingsUpdate } from './own-window-settings-update'
 import type { RuntimeStore } from './runtime-store-contract'
 import {
   agentLaunchSettingsMutationUpdates,
@@ -42,6 +43,14 @@ import type {
   RuntimeHostDisplayLabelOverrides
 } from './runtime-client-settings-shape'
 
+/** What a saved setting changes in the app around this runtime; a headless server has none. */
+export type SettingsWriteEffects = {
+  /** Called before the save; the returned step runs once it is stored. */
+  beginWrite: () => (updates: Partial<GlobalSettings>) => Promise<void>
+}
+
+type HostSettings = ReturnType<RuntimeStore['getSettings']>
+
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
   private reconciliationTail: Promise<void> = Promise.resolve()
@@ -49,10 +58,15 @@ export class RuntimeClientSettingsController {
   constructor(
     private readonly store: Pick<
       RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
+      'getSettings' | 'updateSettings' | 'updateSettingsAndFlush' | 'runDurableMutation'
     > | null,
-    private readonly notifyReposChanged: (() => void) | undefined = undefined
+    private readonly notifyReposChanged: (() => void) | undefined = undefined,
+    private effects: SettingsWriteEffects | undefined = undefined
   ) {}
+
+  setEffects(effects: SettingsWriteEffects): void {
+    this.effects = effects
+  }
 
   get(): RuntimeClientSettings {
     if (!this.store?.getSettings) {
@@ -140,47 +154,83 @@ export class RuntimeClientSettingsController {
     updates: RuntimeClientSettingsUpdate,
     recordChangedSettings?: (keys: readonly PublicSettingKey[]) => void
   ): Promise<RuntimeClientSettings> {
+    const { newChatEngine, ...otherUpdates } = updates
+    // Legacy clients can select an agent or a shell, but cannot select None.
+    const { before, after } = await this.write({
+      ...otherUpdates,
+      ...(newChatEngine !== undefined ? { newChatEngine: newChatEngine ?? undefined } : {}),
+      ...(updates.nativeChatPermissionMode !== undefined
+        ? { agentNativeChatPermissionModes: {} }
+        : {}),
+      ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {})
+    })
+    const changed = PUBLIC_SETTING_KEYS.filter(
+      (key) => Object.hasOwn(updates, key) && !isDeepStrictEqual(before[key], after[key])
+    )
+    if (changed.length > 0) {
+      recordChangedSettings?.(changed)
+    }
+    return this.get()
+  }
+
+  /** This machine's window: every setting but those with a writer of their own; returns them all. */
+  async updateFromOwnWindow(
+    updates: Partial<GlobalSettings>,
+    originWebContentsId: number | undefined
+  ): Promise<HostSettings> {
+    if (!this.store?.getSettings) {
+      throw new Error('runtime_unavailable')
+    }
+    await this.write(await sanitizeOwnWindowSettingsUpdate(this.store, updates), {
+      userInitiated: true,
+      originWebContentsId
+    })
+    return this.store.getSettings()
+  }
+
+  /** The one write every caller goes through, with what a saved setting changes on this host. */
+  private async write(
+    updates: Partial<GlobalSettings>,
+    source: { userInitiated?: true; originWebContentsId?: number } = {}
+  ): Promise<{ before: HostSettings; after: HostSettings }> {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
-    const beforeSettings = this.store.getSettings()
-    const before = beforeSettings.agentStatusHooksEnabled !== false
-    const { newChatEngine, ...otherUpdates } = updates
-    // Legacy clients can select an agent or a shell, but cannot select None.
-    this.store.updateSettings(
-      {
-        ...otherUpdates,
-        ...(newChatEngine !== undefined ? { newChatEngine: newChatEngine ?? undefined } : {}),
-        ...(updates.nativeChatPermissionMode !== undefined
-          ? { agentNativeChatPermissionModes: {} }
-          : {}),
-        ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {})
-      },
-      { notifyListeners: true }
-    )
-    const settings = this.store.getSettings()
-    if (recordChangedSettings) {
-      const changed = PUBLIC_SETTING_KEYS.filter(
-        (key) =>
-          Object.hasOwn(updates, key) && !isDeepStrictEqual(beforeSettings[key], settings[key])
-      )
-      if (changed.length > 0) {
-        recordChangedSettings(changed)
-      }
+    const before = this.store.getSettings()
+    const applyEffects = this.effects?.beginWrite()
+    const options = {
+      notifyListeners: true,
+      ...(source.originWebContentsId === undefined
+        ? {}
+        : { originWebContentsId: source.originWebContentsId })
     }
+    const mustBeOnDisk =
+      'alwaysForceDeleteWorktrees' in updates || 'alwaysForceDeletePreservedBranches' in updates
+    if (mustBeOnDisk && this.store.updateSettingsAndFlush) {
+      await this.store.updateSettingsAndFlush(updates, options)
+    } else {
+      this.store.updateSettings(updates, options)
+    }
+    const after = this.store.getSettings()
     // nesting moves the worktree roots the base-directory watcher follows
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
+    await applyEffects?.(updates)
     if (
-      (typeof updates.agentStatusHooksEnabled === 'boolean' &&
-        before !== updates.agentStatusHooksEnabled) ||
-      (updates.disabledTuiAgents !== undefined &&
-        !haveSameDisabledTuiAgents(beforeSettings.disabledTuiAgents, settings.disabledTuiAgents))
+      ('agentStatusHooksEnabled' in updates &&
+        (before.agentStatusHooksEnabled !== false) !== (after.agentStatusHooksEnabled !== false)) ||
+      ('disabledTuiAgents' in updates &&
+        !haveSameDisabledTuiAgents(before.disabledTuiAgents, after.disabledTuiAgents))
     ) {
-      await this.reconcileManagedAgentHooks()
+      const reconciled = this.reconcileManagedAgentHooks(source.userInitiated)
+      await (source.userInitiated
+        ? reconciled.catch((error: unknown) =>
+            console.warn('[settings] failed to reconcile managed agent hooks:', error)
+          )
+        : reconciled)
     }
-    return this.get()
+    return { before, after }
   }
 
   getTerminalQuickCommands(): TerminalQuickCommand[] {
@@ -281,7 +331,7 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  private reconcileManagedAgentHooks(): Promise<void> {
+  private reconcileManagedAgentHooks(userInitiated?: true): Promise<void> {
     const generation = ++this.reconciliationGeneration
     const reconciliation = this.reconciliationTail.then(async () => {
       if (generation !== this.reconciliationGeneration) {
@@ -292,6 +342,7 @@ export class RuntimeClientSettingsController {
         return
       }
       await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
+        ...(userInitiated ? { userInitiated } : {}),
         shouldHydrateShellPath: getAppEnvironment().isPackaged(),
         shouldContinue: (agent) => {
           const current = this.store?.getSettings()

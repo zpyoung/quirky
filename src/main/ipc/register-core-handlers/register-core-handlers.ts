@@ -40,6 +40,7 @@ import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser'
 import { registerBrowserServerDownloadCopyHandlers } from '../browser-server-download-copy-ipc'
 import { setTrustedBrowserRendererWebContentsId } from '../browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
+import { createDesktopSettingsEffects } from '../desktop-settings-effects'
 import { registerSettingsHandlers } from '../settings'
 import { registerForkSessionHandoffHandlers } from '../../fork-session-handoff/session-lineage-ipc'
 import { registerSessionInfoIpcHandlers } from '../../fork-session-info/session-info-ipc'
@@ -208,6 +209,7 @@ export function registerCoreHandlers(
   registerTerminalRenderDesyncEvidenceHandler()
   registerComputerUsePermissionHandlers()
   registerSettingsHandlers(store, agentAwakeService)
+  runtime.setSettingsWriteEffects(createDesktopSettingsEffects(store, agentAwakeService))
   registerForkSessionHandoffHandlers()
   registerSessionInfoIpcHandlers()
   registerLazySkillsHandlers(store, runtime)

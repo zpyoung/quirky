@@ -3,6 +3,13 @@ import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode
 } from '../../../../shared/computer-awake-mode'
+import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { normalizeOpenInApplications } from '../../../../shared/open-in-applications'
+import { normalizeTaskProviderSettings } from '../../../../shared/task-providers'
+import { normalizeTerminalQuickCommands } from '../../../../shared/terminal-quick-commands'
+import { assertTerminalQuickCommandsStorable } from '../../../../shared/terminal-quick-command-prompt-limit'
+import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal-scrollback-policy'
+import { createBrowserUuid } from '../../lib/browser-uuid'
 import { normalizeTerminalCursorStyleDefault } from '../../../../shared/terminal-cursor-style-settings'
 import { mergeSettings } from './web-preference-normalization'
 import {
@@ -20,6 +27,33 @@ import {
   webRuntimeState
 } from './web-runtime-session'
 import { noopUnsubscribe } from './web-storage'
+
+/** This page keeps its own copy of these; a desktop's go through its host's persistence. */
+function normalizeBrowserStoredSettings(
+  updates: Partial<GlobalSettings>,
+  current: GlobalSettings
+): void {
+  if ('terminalQuickCommands' in updates) {
+    updates.terminalQuickCommands = normalizeTerminalQuickCommands(updates.terminalQuickCommands)
+    assertTerminalQuickCommandsStorable(updates.terminalQuickCommands)
+  }
+  if ('visibleTaskProviders' in updates || 'defaultTaskSource' in updates) {
+    Object.assign(updates, normalizeTaskProviderSettings({ ...current, ...updates }))
+  }
+  if ('openInApplications' in updates) {
+    updates.openInApplications = normalizeOpenInApplications(updates.openInApplications, {
+      createId: createBrowserUuid
+    })
+  }
+  if ('terminalScrollbackRows' in updates) {
+    updates.terminalScrollbackRows = normalizeDesktopTerminalScrollbackRows(
+      updates.terminalScrollbackRows
+    )
+  }
+  if ('agentDefaultArgs' in updates || 'agentDefaultEnv' in updates) {
+    updates.agentYoloDefaultsMigrated = true
+  }
+}
 
 export function createWebSettingsApi(): Partial<PreloadApi> {
   return {
@@ -74,6 +108,7 @@ export function createWebSettingsApi(): Partial<PreloadApi> {
             )
           )
         }
+        normalizeBrowserStoredSettings(sanitizedUpdates, getStoredSettings())
         const localUpdates = { ...sanitizedUpdates }
         if (runtimeEnvironment) {
           delete localUpdates.worktreeVisibilityDefaults

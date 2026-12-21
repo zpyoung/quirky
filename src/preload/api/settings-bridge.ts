@@ -5,6 +5,7 @@ import type {
   WarpThemeImportSource
 } from '../../shared/terminal-custom-themes'
 import type { PreloadApi } from '../api-types'
+import { callOwnRuntime } from './own-runtime-call'
 
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),
@@ -12,7 +13,7 @@ export const settingsApi = {
   // Why: blocking read for the few startup decisions (terminal side-effect authority) that can't wait for async hydration. Call sparingly.
   getSync: () => ipcRenderer.sendSync('settings:get-sync'),
 
-  set: (args: Record<string, unknown>) => ipcRenderer.invoke('settings:set', args),
+  set: (args: Record<string, unknown>) => callOwnRuntime('settings.updateOwnWindow', args),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),
