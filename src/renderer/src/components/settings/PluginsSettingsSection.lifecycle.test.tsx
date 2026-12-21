@@ -167,6 +167,7 @@ function installApi(overrides: Record<string, unknown> = {}): {
         setEnabled: vi.fn().mockResolvedValue([{ ...plugin, status: 'disabled' }]),
         remove: vi.fn().mockResolvedValue([]),
         getLogs: vi.fn().mockResolvedValue([]),
+        approvals: vi.fn().mockResolvedValue([]),
         consent: vi.fn().mockResolvedValue([plugin]),
         install: vi.fn(),
         rollbackMarketplacePlugin: vi.fn().mockResolvedValue({
