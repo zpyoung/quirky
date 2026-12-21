@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../transport/rpc-client'
 import { mobileHostAgentFeed, type MobileHostAgentFeedSnapshot } from './mobile-host-agent-feed'
+import { useMobileAgentHostId } from './use-mobile-plugin-agent'
 
 const noSubscription = (): (() => void) => () => {}
 
@@ -10,7 +11,8 @@ export function useMobileHostAgentFeed(
   hostId: string | null | undefined,
   enabled: boolean
 ): MobileHostAgentFeedSnapshot | null {
-  const feed = enabled && client && hostId ? mobileHostAgentFeed(client, hostId) : null
+  const agentHostId = useMobileAgentHostId(hostId)
+  const feed = enabled && client && agentHostId ? mobileHostAgentFeed(client, agentHostId) : null
   const subscribe = useCallback(
     (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
     [feed]

@@ -5,6 +5,7 @@ import {
   drawableMobileAgentIcon,
   forgetMobileHostAgents,
   mobileChatAgentName,
+  mobilePluginAgentDriver,
   mobilePluginAgentName,
   mobilePluginAgentRow,
   publishMobileHostAgentRows,
@@ -44,6 +45,13 @@ describe('the phone agent lookup', () => {
     publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: 'Pi-Bolt' })])
     expect(mobilePluginAgentName(AGENT, 'host-2')).toBe(AGENT)
     expect(mobilePluginAgentName(AGENT)).toBe('Pi-Bolt')
+  })
+
+  it('reads a driver from the named host alone, and from none where the caller has no host', () => {
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { driver: 'acp' })])
+    expect(mobilePluginAgentDriver(AGENT, 'host-1')).toBe('acp')
+    expect(mobilePluginAgentDriver(AGENT, 'host-2')).toBeNull()
+    expect(mobilePluginAgentDriver(AGENT, null)).toBeNull()
   })
 
   it('keeps a listed name over a restored one', () => {

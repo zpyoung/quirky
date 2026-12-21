@@ -5,6 +5,7 @@ import type { AgentStatusEntry } from '../../../src/shared/agent-status-types'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { isBlankBrowserUrl } from '../browser/browser-url'
 import type { MobileSessionTab } from './mobile-session-route-types'
+import { mobilePluginAgentName } from './mobile-host-agent-directory'
 import {
   mobileChatIdentityOf,
   mobileChatIdentityText
@@ -54,7 +55,10 @@ export function resolveMobileTerminalTabAgentId(
   })
 }
 
-export function getMobileSessionTabTitle(tab: MobileSessionTab): string {
+export function getMobileSessionTabTitle(
+  tab: MobileSessionTab,
+  agentHostId?: string | null
+): string {
   if (tab.type === 'browser') {
     const title = tab.title.trim()
     if (title && !isBlankBrowserUrl(title)) {
@@ -76,7 +80,11 @@ export function getMobileSessionTabTitle(tab: MobileSessionTab): string {
       return tab.title
     }
     const chat = tab.chatProvider === true ? mobileChatIdentityOf(tab) : null
-    return chat ? mobileChatIdentityText(chat) : 'Chat'
+    if (!chat) {
+      return 'Chat'
+    }
+    const pluginName = chat.engine ? mobilePluginAgentName(chat.engine, agentHostId) : null
+    return mobileChatIdentityText(chat, pluginName)
   }
   // Why: strip the leading agent status glyph (✳ etc.) once the tab shows the
   // provider icon. Mobile falls back for glyph-only titles because iOS can

@@ -18,6 +18,7 @@ import {
   type MobileSessionTabRow
 } from './mobile-session-tab-rows'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
+import { useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
 const TILE_SIZE = 34
@@ -61,9 +62,10 @@ export function MobileSessionTabsSidebar({
     quickCommandsSupported,
     showToast
   } = controller
+  const agentHostId = useMobileScreenAgentHostId()
   const tabs = useMemo(
-    () => visibleTabs.map((tab) => buildMobileSessionTabSummary(tab, now)),
-    [visibleTabs, now]
+    () => visibleTabs.map((tab) => buildMobileSessionTabSummary(tab, now, agentHostId)),
+    [visibleTabs, now, agentHostId]
   )
   // Sections hold still while the sheet is shown (closing included), so a row never moves under a finger.
   const [frozenGroups] = useState<ReadonlyMap<string, MobileSessionTabGroup>>(

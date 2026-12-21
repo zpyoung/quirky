@@ -69,6 +69,7 @@ export function useMobileStructuredAgentSession(
 ): StructuredMobileSession {
   const {
     agent,
+    agentHostId,
     appendComposerText,
     client,
     queueSettingsClient,
@@ -120,7 +121,7 @@ export function useMobileStructuredAgentSession(
     enabled,
     stateRef,
     onSendError,
-    ...(agent ? { agentName: mobileChatAgentName(agent) } : {})
+    ...(agent ? { agentName: mobileChatAgentName(agent, agentHostId) } : {})
   })
 
   const optionStamp = useMobileStructuredSessionOptionStamp({
@@ -130,6 +131,7 @@ export function useMobileStructuredAgentSession(
   })
   const options = useMobileStructuredAgentOptions({
     agent,
+    agentHostId,
     client,
     sessionId,
     enabled,
@@ -167,9 +169,9 @@ export function useMobileStructuredAgentSession(
   const transcriptItems = useMemo(
     () =>
       withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items), {
-        agentName: agent ? mobileChatAgentName(agent) : undefined
+        agentName: agent ? mobileChatAgentName(agent, agentHostId) : undefined
       }),
-    [agent, state.items]
+    [agent, agentHostId, state.items]
   )
   const sends = useMobileStructuredSends({
     sessionKey,
@@ -183,12 +185,12 @@ export function useMobileStructuredAgentSession(
     // A message the host recorded and then rejected stays where it was sent, as not sent.
     () =>
       projectStructuredAgentSessionMessages(
-        namePluginAgentsInSwitchItems(transcriptItems),
+        namePluginAgentsInSwitchItems(transcriptItems, agentHostId),
         sends.optimistic,
         state.submissions,
         projectStructuredQuestionMessages
       ),
-    [transcriptItems, sends.optimistic, state.submissions, hostAgentsVersion]
+    [transcriptItems, agentHostId, sends.optimistic, state.submissions, hostAgentsVersion]
   )
   const turnId = runningStructuredAgentSessionTurnId(state)
   const turnTiming = useMobileStructuredAgentTurnTiming(
@@ -377,7 +379,8 @@ export function useMobileStructuredAgentSession(
   const queued = useMobileStructuredQueuedMessageControls({
     agent: agent ?? undefined,
     sessionKey,
-    agentName: agent ? mobileChatAgentName(agent) : undefined,
+    agentName: agent ? mobileChatAgentName(agent, agentHostId) : undefined,
+    agentHostId,
     journalItems: state.items,
     queuedMessages,
     queuePause,
@@ -432,9 +435,10 @@ export function useMobileStructuredAgentSession(
         agent: target,
         currentAgent: agent,
         hostName,
+        agentHostId,
         mode
       }),
-    [agent, client, sessionId, stateRef]
+    [agent, agentHostId, client, sessionId, stateRef]
   )
 
   const visualSource = useMemo<MobileNativeChatVisualSource | null>(

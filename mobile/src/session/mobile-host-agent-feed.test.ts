@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
@@ -92,6 +92,20 @@ describe('the phone host agent feed', () => {
     expect(host.sendRequest).toHaveBeenCalledTimes(2)
   })
 
+  it('tells every reader its copy is old after a reconnect, whatever the revision', async () => {
+    const host = fakeHost()
+    const feed = mobileHostAgentFeed(host.client, 'host-1')
+    feed.subscribe(() => {})
+    host.push(1)
+    await settle()
+    host.setState('disconnected')
+    host.setState('connected')
+    host.push(1)
+    expect(feed.getSnapshot().rosterChanges).toBe(1)
+    host.push(1)
+    expect(feed.getSnapshot().rosterChanges).toBe(1)
+  })
+
   it('keeps the latest availability', () => {
     const host = fakeHost()
     const feed = mobileHostAgentFeed(host.client, 'host-1')
@@ -115,5 +129,57 @@ describe('the phone host agent feed', () => {
     mobileHostAgentFeed(fakeHost().client, 'host-1').subscribe(() => {})
     await settle()
     expect(mobilePluginAgentName(AGENT, 'host-1')).toBe('Pi-Bolt')
+  })
+})
+
+describe('a list read that fails', () => {
+  afterEach(() => vi.useRealTimers())
+
+  async function openWithFailingReads(failures: number) {
+    vi.useFakeTimers()
+    const host = fakeHost()
+    for (let index = 0; index < failures; index += 1) {
+      host.sendRequest.mockRejectedValueOnce(new Error('timeout'))
+    }
+    const feed = mobileHostAgentFeed(host.client, 'host-1')
+    feed.subscribe(() => {})
+    host.push(1)
+    await vi.advanceTimersByTimeAsync(0)
+    return { host, feed }
+  }
+
+  it('is retried by itself, further apart each time, until it succeeds', async () => {
+    const { host, feed } = await openWithFailingReads(2)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(host.sendRequest).toHaveBeenCalledTimes(3)
+    expect(feed.getSnapshot().agents?.get(AGENT)?.displayName).toBe('Pi-Bolt')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('is retried at most every 30 seconds', async () => {
+    const { host } = await openWithFailingReads(100)
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    const before = host.sendRequest.mock.calls.length
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(host.sendRequest.mock.calls.length - before).toBe(10)
+  })
+
+  it('stops being retried once the host disconnects', async () => {
+    const { host } = await openWithFailingReads(100)
+    host.setState('disconnected')
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(host.sendRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops its retry when a newer read starts', async () => {
+    const { host } = await openWithFailingReads(1)
+    host.push(2)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(host.sendRequest).toHaveBeenCalledTimes(2)
   })
 })

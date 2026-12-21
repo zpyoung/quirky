@@ -50,6 +50,8 @@ export type MobileNewTabChatOption = {
   engine: string | null
   /** The engines that are plugin agents, with the names the host gave them. */
   pluginAgents?: readonly { agent: string; name: string }[]
+  /** Plugin agents the host's Chat engines setting hides, should the host list them later. */
+  switchedOffPluginAgents?: readonly string[]
   model?: string
   unavailable?: 'no-engine' | 'ssh'
   opensByDefault?: true
@@ -151,6 +153,9 @@ export function buildMobileNewTabChatOption(
       unavailable: options.ssh ? 'ssh' : 'no-engine'
     }
   }
+  const switchedOffPluginAgents = Object.entries(
+    readNativeChatProviders(settings?.nativeChatProviders)
+  ).flatMap(([agent, enabled]) => (enabled === false && isPluginAgentId(agent) ? [agent] : []))
   const pluginAgents = engines.filter(isPluginAgentId).map((agent) => ({
     agent,
     name: options.registeredAgents?.find((row) => row.agent === agent)?.displayName ?? agent
@@ -161,6 +166,7 @@ export function buildMobileNewTabChatOption(
     engines: [engine, ...engines.filter((candidate) => candidate !== engine)],
     engine,
     ...(pluginAgents.length > 0 ? { pluginAgents } : {}),
+    ...(switchedOffPluginAgents.length > 0 ? { switchedOffPluginAgents } : {}),
     ...(settings?.defaultAgentOpensChat === true ? { opensByDefault: true as const } : {}),
     ...('model' in resolved && resolved.model ? { model: resolved.model } : {})
   }
@@ -223,4 +229,27 @@ export function buildMobileNewTabOptions(
       ...(options.ssh ? { ssh: true as const } : {})
     }))
   ]
+}
+
+/** The engines an open new-chat screen offers as the host's list changes: the built-in ones it
+ *  opened with, the plugin agents listed now, and the selected one even once it is gone. */
+export function openChatEngines(
+  start: MobileNewTabChatOption,
+  listed: ReadonlyMap<string, unknown> | null | undefined,
+  selected: string | null
+): readonly string[] {
+  if (!listed) {
+    return start.engines
+  }
+  const kept = start.engines.filter(
+    (agent) => agent === selected || !isPluginAgentId(agent) || listed.has(agent)
+  )
+  const gained = [...listed.keys()].filter(
+    (agent) =>
+      isPluginAgentId(agent) &&
+      !start.engines.includes(agent) &&
+      !start.switchedOffPluginAgents?.includes(agent)
+  )
+  const engines = [...kept, ...gained]
+  return selected && !engines.includes(selected) ? [...engines, selected] : engines
 }

@@ -7,7 +7,8 @@ import type { MobileNewTabChatOption } from './mobile-new-tab-agent-options'
 
 const AGENT = 'pi-bolt-p0123456789'
 const feed = vi.hoisted(() => ({
-  snapshot: null as unknown
+  snapshot: null as unknown,
+  enabled: false
 }))
 
 vi.mock('react-native', () => ({
@@ -39,7 +40,10 @@ vi.mock('./mobile-new-chat-launch', () => ({
   NEW_CHAT_NO_ENGINE_MESSAGE: 'none'
 }))
 vi.mock('./use-mobile-host-agent-feed', () => ({
-  useMobileHostAgentFeed: () => feed.snapshot
+  useMobileHostAgentFeed: (_client: unknown, _hostId: unknown, enabled: boolean) => {
+    feed.enabled = enabled
+    return enabled ? feed.snapshot : null
+  }
 }))
 
 const START: MobileNewTabChatOption = {
@@ -51,21 +55,40 @@ const START: MobileNewTabChatOption = {
 }
 let renderer: ReactTestRenderer | null = null
 
-function render(): ReactTestRenderer {
+const props = {
+  start: START,
+  pluginAgentsSupported: true,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every reader of the client is mocked.
+  client: {} as RpcClient,
+  worktreeId: 'w',
+  onClose: vi.fn(),
+  onSend: vi.fn()
+}
+
+function render(start: MobileNewTabChatOption = START): ReactTestRenderer {
   act(() => {
-    renderer = create(
-      createElement(MobileNewChatComposer, {
-        start: START,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every reader of the client is mocked.
-        client: {} as RpcClient,
-        worktreeId: 'w',
-        onClose: vi.fn(),
-        onSend: vi.fn()
-      })
-    )
+    renderer = create(createElement(MobileNewChatComposer, { ...props, start }))
   })
   return renderer!
 }
+
+/** The host's list changes under the open screen. */
+function listAgents(...agents: [string, string][]): void {
+  feed.snapshot = {
+    agents: new Map(agents.map(([agent, displayName]) => [agent, { agent, displayName }])),
+    availability: new Map(),
+    rosterChanges: 1
+  }
+  act(() => renderer!.update(createElement(MobileNewChatComposer, { ...props })))
+}
+
+const chips = () =>
+  byType('Pressable')
+    .filter((node) => node.props.accessibilityState !== undefined)
+    .map((node) => ({
+      label: node.findAll((child) => String(child.type) === 'Text')[0]!.props.children,
+      selected: node.props.accessibilityState.selected
+    }))
 
 const byType = (type: string) => renderer!.root.findAll((node) => String(node.type) === type)
 const texts = () => byType('Text').map((node) => node.props.children)
@@ -99,5 +122,57 @@ describe('a new chat on a plugin agent', () => {
     expect(send().props.disabled).toBe(true)
     expect(byType('TextInput')[0]!.props.value).toBe('hello')
     expect(texts()).toContain("Pi-Bolt isn't installed on studio.")
+  })
+
+  it('gains an agent the host lists while open, keeping the draft and the selected one', () => {
+    render()
+    act(() => byType('TextInput')[0]!.props.onChangeText('hello'))
+    listAgents([AGENT, 'Pi-Bolt'], ['helper-pabcdef0123', 'Helper'])
+    expect(chips()).toEqual([
+      { label: 'Pi-Bolt', selected: true },
+      { label: 'Claude', selected: false },
+      { label: 'Helper', selected: false }
+    ])
+    expect(byType('TextInput')[0]!.props.value).toBe('hello')
+  })
+
+  it('gains its first plugin agent on a screen opened with none', () => {
+    render({ kind: 'chat', label: 'Chat', engines: ['claude'], engine: 'claude' })
+    expect(feed.enabled).toBe(true)
+  })
+
+  it('offers no agent that is switched off in the host chat engines', () => {
+    render({ ...START, switchedOffPluginAgents: ['helper-pabcdef0123'] })
+    feed.snapshot = {
+      agents: new Map([
+        [AGENT, { agent: AGENT }],
+        ['helper-pabcdef0123', { agent: 'helper-pabcdef0123', displayName: 'Helper' }]
+      ]),
+      availability: new Map(),
+      rosterChanges: 1
+    }
+    act(() =>
+      renderer!.update(
+        createElement(MobileNewChatComposer, {
+          ...props,
+          start: { ...START, switchedOffPluginAgents: ['helper-pabcdef0123'] }
+        })
+      )
+    )
+    expect(chips().map((chip) => chip.label)).toEqual(['Pi-Bolt', 'Claude'])
+  })
+
+  it('drops an agent the host no longer lists, unless it is the selected one', () => {
+    render()
+    act(() => byType('TextInput')[0]!.props.onChangeText('hello'))
+    listAgents([AGENT, 'Pi-Bolt'], ['helper-pabcdef0123', 'Helper'])
+    listAgents()
+    expect(chips()).toEqual([
+      { label: 'Pi-Bolt', selected: true },
+      { label: 'Claude', selected: false }
+    ])
+    expect(texts()).toContain("Pi-Bolt isn't available on studio.")
+    expect(byType('TextInput')[0]!.props.value).toBe('hello')
+    expect(send().props.disabled).toBe(true)
   })
 })

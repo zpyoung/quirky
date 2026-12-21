@@ -14,7 +14,8 @@ const NO_NOTICES: ReadonlyMap<string, string> = new Map()
  *  Stop's withdrawal is no failure), so a streaming turn then pays nothing. */
 export function mobileNativeChatUnsentNotices(
   journal: NativeChatTurnJournal | null,
-  agent: string | null | undefined
+  agent: string | null | undefined,
+  agentHostId?: string | null
 ): ReadonlyMap<string, string> {
   const rejected = (journal?.submissions ?? []).filter(
     (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
@@ -23,7 +24,7 @@ export function mobileNativeChatUnsentNotices(
     return NO_NOTICES
   }
   const startFailures = agentSessionVisibleFailureFacts(journal.items)
-  const agentName = agent ? mobileChatAgentName(agent) : undefined
+  const agentName = agent ? mobileChatAgentName(agent, agentHostId) : undefined
   return new Map(
     rejected.map((submission) => [
       agentJournalSubmissionKey(submission.clientMessageId),

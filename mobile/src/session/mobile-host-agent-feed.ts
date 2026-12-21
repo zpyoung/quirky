@@ -1,6 +1,6 @@
 // A plugin host's availability stream and agent list, one per client and kept for its life: a
 // phone has no way to end just this stream. The list is read again when the stream's roster
-// revision changes, and after a reconnect.
+// revision changes, after a reconnect, and by itself after a read that failed.
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
@@ -21,7 +21,7 @@ export type MobileHostAgentFeedSnapshot = {
   /** The agents the host listed; null until a list has been read. */
   agents: ReadonlyMap<string, AgentSessionRegisteredAgent> | null
   availability: ReadonlyMap<string, AgentSessionAgentAvailability> | null
-  /** Counts the roster changes announced since the first frame, for readers holding a copy. */
+  /** Rises when a reader's copy of the roster is old: an announced change, or a new connection. */
   rosterChanges: number
 }
 
@@ -31,6 +31,8 @@ export type MobileHostAgentFeed = {
 }
 
 const STORED_KEY_PREFIX = 'quirky:plugin-agents:'
+const FIRST_RETRY_MS = 1_000
+const MAX_RETRY_MS = 30_000
 const feeds = new WeakMap<RpcClient, MobileHostAgentFeed>()
 
 /** Brings back what was kept about a host's agents, for those it no longer lists. */
@@ -57,6 +59,10 @@ function createFeed(client: RpcClient, hostId: string): MobileHostAgentFeed {
   let seenRevision: number | undefined
   let listedRevision: number | 'unversioned' | null = null
   let latestRead = 0
+  let connected = true
+  let newConnection = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let retryDelay = FIRST_RETRY_MS
   const restored = loadStoredMobileHostAgents(hostId)
   const listeners = new Set<() => void>()
   const update = (next: Partial<MobileHostAgentFeedSnapshot>): void => {
@@ -66,31 +72,52 @@ function createFeed(client: RpcClient, hostId: string): MobileHostAgentFeed {
     }
   }
 
+  const stopRetry = (): void => {
+    clearTimeout(retry)
+    retry = undefined
+  }
+
+  // An idle host sends no further frame, so a failed read can't wait for one.
+  const readFailed = (): void => {
+    listedRevision = null
+    if (connected) {
+      retry = setTimeout(() => void readList(), retryDelay)
+      retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS)
+    }
+  }
+
+  async function keepNames(): Promise<void> {
+    // Only after the restore, or this write would drop what it had not read back yet.
+    await restored
+    const kept = storedMobileHostAgents(hostId)
+    if (Object.keys(kept).length > 0) {
+      await AsyncStorage.setItem(`${STORED_KEY_PREFIX}${hostId}`, JSON.stringify(kept))
+    }
+  }
+
   async function readList(): Promise<void> {
+    stopRetry()
     const read = ++latestRead
+    listedRevision = seenRevision ?? 'unversioned'
+    let rows: AgentSessionRegisteredAgent[] | null = null
     try {
       const verdict = registeredAgentsRead.interpret(await registeredAgentsRead.request(client))
-      if (read !== latestRead) {
-        return
-      }
-      if (!verdict.accepted || !verdict.value) {
-        listedRevision = null
-        return
-      }
-      publishMobileHostAgentRows(hostId, verdict.value)
-      update({ agents: new Map(verdict.value.map((row) => [row.agent, row])) })
-      // Only after the restore, or this write would drop what it had not read back yet.
-      await restored
-      const kept = storedMobileHostAgents(hostId)
-      if (Object.keys(kept).length > 0) {
-        await AsyncStorage.setItem(`${STORED_KEY_PREFIX}${hostId}`, JSON.stringify(kept))
-      }
+      rows = verdict.accepted ? verdict.value : null
     } catch {
-      // The next frame asks again.
-      if (read === latestRead) {
-        listedRevision = null
-      }
+      // Counted as a failed read below.
     }
+    if (read !== latestRead) {
+      return
+    }
+    if (!rows) {
+      readFailed()
+      return
+    }
+    retryDelay = FIRST_RETRY_MS
+    publishMobileHostAgentRows(hostId, rows)
+    update({ agents: new Map(rows.map((row) => [row.agent, row])) })
+    // A name that can't be stored only costs the id showing after a restart.
+    await keepNames().catch(() => undefined)
   }
 
   const onFrame = (raw: unknown): void => {
@@ -99,11 +126,12 @@ function createFeed(client: RpcClient, hostId: string): MobileHostAgentFeed {
       return
     }
     const revision = readAgentSessionRosterRevision(raw)
-    const rosterChanged = seenRevision !== undefined && revision !== seenRevision
+    // A restarted host may count from the same revision, so a new connection is a change too.
+    const rosterChanged = newConnection || (seenRevision !== undefined && revision !== seenRevision)
+    newConnection = false
     seenRevision = revision
     update({ availability, rosterChanges: snapshot.rosterChanges + (rosterChanged ? 1 : 0) })
     if (listedRevision !== (revision ?? 'unversioned')) {
-      listedRevision = revision ?? 'unversioned'
       void readList()
     }
   }
@@ -113,10 +141,15 @@ function createFeed(client: RpcClient, hostId: string): MobileHostAgentFeed {
       listeners.add(listener)
       if (!opened) {
         opened = true
-        // A restarted host may count from the same revision, so a new connection reads again.
         client.onStateChange((state) => {
-          if (state !== 'connected') {
+          connected = state === 'connected'
+          if (!connected) {
+            newConnection = true
             listedRevision = null
+            // A read the old connection still answers is out of date.
+            latestRead += 1
+            retryDelay = FIRST_RETRY_MS
+            stopRetry()
           }
         })
         client.subscribe('agentSession.subscribeAvailability', {}, onFrame)

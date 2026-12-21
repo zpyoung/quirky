@@ -8,6 +8,7 @@ import { styles } from './mobile-session-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { getMobileSessionTabTitle } from './mobile-terminal-tab-agent'
+import { useMobileScreenAgentHostId } from './use-mobile-plugin-agent'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
 export function MobileSessionHeader({
@@ -38,8 +39,9 @@ export function MobileSessionHeader({
     showHeaderMoreButton
   } = controller
   const revealSidebar = useHostSidebarReveal()
+  const agentHostId = useMobileScreenAgentHostId()
   const active = visibleTabs.find((tab) => tab.id === activeSessionTabId)
-  const title = active ? getMobileSessionTabTitle(active) : 'Workspace'
+  const title = active ? getMobileSessionTabTitle(active, agentHostId) : 'Workspace'
   const openTabs = Gesture.Pan()
     .runOnJS(true)
     .activeOffsetX(-18)

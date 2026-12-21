@@ -18,6 +18,7 @@ export function useMobileNativeChatSessionLane({
   resolvedAgent,
   transcriptPath,
   sessionId,
+  agentHostId,
   sourceIdentity,
   draftKey,
   hostSupport,
@@ -37,6 +38,7 @@ export function useMobileNativeChatSessionLane({
   resolvedAgent: string | null
   transcriptPath: string | null
   sessionId: string | null
+  agentHostId?: string | null
   sourceIdentity: Parameters<typeof useMobileNativeChatSession>[0]['sourceIdentity']
   draftKey?: string | null
   hostSupport: StructuredAgentSessionHostSupport | null
@@ -68,6 +70,7 @@ export function useMobileNativeChatSessionLane({
     client,
     ...(queueSettingsClient ? { queueSettingsClient } : {}),
     sessionId: structured ? sessionId : null,
+    agentHostId,
     sourceIdentity,
     ...(draftKey ? { draftKey } : {}),
     hostSupport,
