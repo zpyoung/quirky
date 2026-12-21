@@ -252,6 +252,37 @@ function workerModuleFor(
   return selected
 }
 
+export function createServiceDispatch(active?: ReadonlyMap<string, ServiceGeneration>) {
+  function route<Input, Output>(
+    service: ServiceDefinition<Input, Output>,
+    input: Input | Promise<Input>
+  ): Output | Promise<Output> {
+    const dispatch = (value: Input): Output | Promise<Output> => {
+      const parsed = service.input.safeParse(value)
+      if (!parsed.success) {
+        return Promise.reject(
+          new LocalModuleWorkerError(
+            service.descriptor.moduleId,
+            `invalid ${service.descriptor.id} request`
+          )
+        )
+      }
+      const generation = active?.get(service.descriptor.id)
+      if (!generation) {
+        return service.installed(parsed.data)
+      }
+      return generation.run(parsed.data).then((result) => service.output.parse(result))
+    }
+    return isPromise(input) ? input.then(dispatch) : dispatch(input)
+  }
+
+  function hasActive(service: { readonly descriptor: { readonly id: string } }): boolean {
+    return active?.has(service.descriptor.id) ?? false
+  }
+
+  return { route, hasActive }
+}
+
 /**
  * Routes each installed service to its active worker generation or to the installed
  * implementation. Only installed main-process callers hold a `ServiceDefinition`, so
@@ -450,42 +481,9 @@ export function createServiceRouter({
     }
   }
 
-  /**
-   * Runs one request on the service's active generation, or on the installed
-   * implementation when none is active. Input and worker output are schema-checked;
-   * a request never moves to another generation once sent.
-   */
-  function route<Input, Output>(
-    service: ServiceDefinition<Input, Output>,
-    input: Input | Promise<Input>
-  ): Output | Promise<Output> {
-    const dispatch = (value: Input): Output | Promise<Output> => {
-      const parsed = service.input.safeParse(value)
-      if (!parsed.success) {
-        return Promise.reject(
-          new LocalModuleWorkerError(
-            service.descriptor.moduleId,
-            `invalid ${service.descriptor.id} request`
-          )
-        )
-      }
-      const generation = active.get(service.descriptor.id)
-      if (!generation) {
-        return service.installed(parsed.data)
-      }
-      return generation.run(parsed.data).then((result) => service.output.parse(result))
-    }
-    return isPromise(input) ? input.then(dispatch) : dispatch(input)
-  }
-
   function setFailureHandler(handler: ServiceFailureHandler | undefined): void {
     onFailure = handler
   }
 
-  /** True while a worker generation (not the installed implementation) serves the service. */
-  function hasActive(service: { readonly descriptor: { readonly id: string } }): boolean {
-    return active.has(service.descriptor.id)
-  }
-
-  return { stage, reset, route, hasActive, setFailureHandler }
+  return { stage, reset, ...createServiceDispatch(active), setFailureHandler }
 }

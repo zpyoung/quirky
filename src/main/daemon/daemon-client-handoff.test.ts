@@ -154,8 +154,8 @@ describe('runHandoff', () => {
     ])
     expect(log).toEqual([
       'old.write pty-1:before',
-      'old.write pty-1:during',
       'new.spawn attachOnly=true',
+      'old.write pty-1:during',
       'old.detach pty-1',
       'new.write pty-1:after'
     ])

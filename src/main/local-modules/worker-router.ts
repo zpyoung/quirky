@@ -10,6 +10,7 @@ import { importSettingsFillService } from './services/import-settings-fill-servi
 import { terminalStartupPolicyService } from './services/terminal-startup-policy-service'
 import { worktreeFolderRenamePlanService } from './services/worktree-folder-rename-plan-service'
 import {
+  createServiceDispatch,
   createServiceRouter,
   LocalModuleWorkerError,
   type ServiceDefinition
@@ -37,10 +38,24 @@ export const fontListService: ServiceDefinition<string[], string[]> = {
   installed: installedFontList
 }
 
+type WorkerRouter = {
+  stageWorkers(modules: LocalModuleBuild['modules']): Promise<{ commit(): void; discard(): void }>
+  resetWorkers(): void
+  routeFontList(input: FontInput): string[] | Promise<string[]>
+  route<Input, Output>(
+    service: ServiceDefinition<Input, Output>,
+    input: Input | Promise<Input>
+  ): Output | Promise<Output>
+  hasActiveService(service: { readonly descriptor: { readonly id: string } }): boolean
+  setWorkerFailureHandler(
+    handler: ((error: LocalModuleWorkerError, hash: string) => void) | undefined
+  ): void
+}
+
 export function createWorkerRouter({
   entryPath,
   drainTimeoutMs
-}: { entryPath?: string; drainTimeoutMs?: number } = {}) {
+}: { entryPath?: string; drainTimeoutMs?: number } = {}): WorkerRouter {
   const router = createServiceRouter({
     services: [
       fontListService,
@@ -65,19 +80,24 @@ export function createWorkerRouter({
   }
 }
 
-let shared: ReturnType<typeof createWorkerRouter> | undefined
+let shared: WorkerRouter | undefined
+const { route, hasActive } = createServiceDispatch()
+const installed = { route, hasActiveService: hasActive }
 
-/** Built on first use because the git status service module imports this one. */
-export function sharedWorkerRouter(): ReturnType<typeof createWorkerRouter> {
+// Only the desktop coordinator can instantiate workers. quirkyd uses installed services.
+export function sharedWorkerRouter(): Pick<WorkerRouter, 'route' | 'hasActiveService'> {
+  return shared ?? installed
+}
+
+function desktopRouter(): WorkerRouter {
   shared ??= createWorkerRouter()
   return shared
 }
 
-export const stageWorkers: ReturnType<typeof createWorkerRouter>['stageWorkers'] = (modules) =>
-  sharedWorkerRouter().stageWorkers(modules)
-export const resetWorkers = (): void => sharedWorkerRouter().resetWorkers()
-export const routeFontList: ReturnType<typeof createWorkerRouter>['routeFontList'] = (input) =>
-  sharedWorkerRouter().routeFontList(input)
-export const setWorkerFailureHandler: ReturnType<
-  typeof createWorkerRouter
->['setWorkerFailureHandler'] = (handler) => sharedWorkerRouter().setWorkerFailureHandler(handler)
+export const stageWorkers: WorkerRouter['stageWorkers'] = (modules) =>
+  desktopRouter().stageWorkers(modules)
+export const resetWorkers = (): void => shared?.resetWorkers()
+export const routeFontList: WorkerRouter['routeFontList'] = (input) =>
+  sharedWorkerRouter().route(fontListService, input)
+export const setWorkerFailureHandler: WorkerRouter['setWorkerFailureHandler'] = (handler) =>
+  desktopRouter().setWorkerFailureHandler(handler)
