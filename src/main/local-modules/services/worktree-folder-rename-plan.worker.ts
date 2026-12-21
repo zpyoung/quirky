@@ -15,7 +15,7 @@ function parentOf(path: string): string {
     end -= 1
   }
   const slash = path.lastIndexOf('/', end - 1)
-  if (slash < 0) {
+  if (slash === -1) {
     return '.'
   }
   if (slash === 0) {

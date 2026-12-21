@@ -50,7 +50,6 @@ import {
 } from '../../providers/local-pty-finalize-environment'
 
 const ORDER_ID = 'worktrees.folder-order.v1'
-const TRUST_ID = 'agent.trust.plan.v1'
 const POLICY_ID = 'terminal.startup-policy.v1'
 
 beforeEach(() => {
@@ -234,7 +233,13 @@ describe('local pty startup environment', () => {
 
   it('takes the guards the service plans and nothing else it adds', async () => {
     route.mockImplementation((_id, input) => {
-      if (typeof input !== 'object' || input === null || !('env' in input)) {
+      if (
+        typeof input !== 'object' ||
+        input === null ||
+        !('env' in input) ||
+        typeof input.env !== 'object' ||
+        input.env === null
+      ) {
         throw new Error('unexpected service input')
       }
       return {

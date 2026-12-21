@@ -11,6 +11,7 @@ import {
   selectImportedSettingsRouted
 } from '../local-modules/services/import-settings-fill-service'
 import { ImportFailure } from './import-failure'
+import { remapFolderKeys } from './remap-folder-keys'
 import { ORCA_AUTOMATION_CREATION_KEY_PREFIX, type ImportPlan } from './plan'
 
 // the live app's async profile-state authority rejects synchronous flushes
@@ -529,25 +530,4 @@ function applyLineageAndNames(
       record('workspaceLineageByChildKey', lineage.childWorkspaceKey)
     }
   }
-}
-
-function remapFolderKeys<T extends { childWorkspaceKey: string; parentWorkspaceKey: string }>(
-  lineage: T,
-  folderIds: Record<string, string>
-): T | null {
-  const remap = (key: string): string | null => {
-    if (!key.startsWith('folder:')) {
-      return key
-    }
-    const mapped = folderIds[key.slice('folder:'.length)]
-    return mapped === undefined ? null : `folder:${mapped}`
-  }
-  const child = remap(lineage.childWorkspaceKey)
-  const parent = remap(lineage.parentWorkspaceKey)
-  if (child === null || parent === null) {
-    return null
-  }
-  const childKey: T['childWorkspaceKey'] = child
-  const parentKey: T['parentWorkspaceKey'] = parent
-  return { ...lineage, childWorkspaceKey: childKey, parentWorkspaceKey: parentKey }
 }
