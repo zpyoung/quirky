@@ -34,6 +34,7 @@ const runScript = (name, env) =>
 
 async function buildStock(companion) {
   try {
+    await runScript('build:cli')
     await runScript('build:electron-vite', { QUIRKY_SKIP_MODULE_COMPANION: '1' })
   } catch (error) {
     companion.kill()
@@ -47,7 +48,6 @@ async function buildStock(companion) {
   await runScript('build:mobile-web')
 }
 
-await runScript('build:cli')
 const companion = start(
   'module companion',
   process.execPath,
