@@ -1,3 +1,4 @@
+/// <reference lib="es2024.promise" />
 import { randomBytes } from 'node:crypto'
 import {
   chmodSync,
@@ -41,7 +42,7 @@ import { callLocalModules } from './local-modules-client'
 
 // spies on what the client puts on the wire while keeping the real framer
 vi.mock('../shared/main-process-ndjson-framer', async (importOriginal) => {
-  const actual = await importOriginal<NdjsonFramerModule>()
+  const actual = await importOriginal<typeof NdjsonFramerModule>()
   return { ...actual, encodeNdjson: vi.fn(actual.encodeNdjson) }
 })
 

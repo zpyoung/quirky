@@ -41,7 +41,7 @@ function fakeClient(
 ): HandoffClient {
   const listeners = new Set<(event: PtyDataEvent) => void>()
   return {
-    spawn: vi.fn(async (opts) => {
+    spawn: vi.fn<HandoffClient['spawn']>(async (opts): Promise<PtySpawnResult> => {
       log.push(`${name}.spawn attachOnly=${String(opts.attachOnly)}`)
       if (options.attachError) {
         throw options.attachError
