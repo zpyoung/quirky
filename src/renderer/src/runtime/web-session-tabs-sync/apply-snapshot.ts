@@ -70,6 +70,7 @@ export function applyWebSessionTabsSnapshotWithContext(
       worktreeId,
       frameDrawnPreviousTabIds,
       now,
+      unified,
       batchContext
     )
   }

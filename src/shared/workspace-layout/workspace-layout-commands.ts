@@ -26,7 +26,7 @@ import {
   splitGroup
 } from './workspace-layout-group-commands'
 import { renameEditorFiles } from './workspace-layout-editor-rekey'
-import { openSimulatorTab } from './workspace-layout-simulator-tab'
+import { openDrawnTab } from './workspace-layout-drawn-tab'
 import { updateLegacyPersistence } from './workspace-layout-legacy-persistence'
 import type { WorkspaceLayoutModel } from './workspace-layout-model'
 import {
@@ -57,7 +57,8 @@ const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'openEditorTab',
   'openBrowserTab',
   'openAgentSessionTab',
-  'openSimulatorTab'
+  'openSimulatorTab',
+  'openPluginTab'
 ])
 
 /** A `renameTabs` as the `renameTab` each of its titles is. */
@@ -139,7 +140,8 @@ function applyCommand(
     case 'openEditorTab':
       return openInNewGroup(model, command, (next) => openEditorTab(next, command, context))
     case 'openSimulatorTab':
-      return openInNewGroup(model, command, (next) => openSimulatorTab(next, command, context))
+    case 'openPluginTab':
+      return openInNewGroup(model, command, (next) => openDrawnTab(next, command, context))
     case 'promotePreviewTab':
       return promotePreviewTab(model, command)
     case 'moveTabToWorkspace':

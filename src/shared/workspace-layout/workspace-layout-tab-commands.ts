@@ -1,4 +1,5 @@
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
+import { terminalDockPatchFragment } from '../fork-terminal-dock/terminal-dock-patch'
 import { filterRecord, omitStoredFields, withoutKey } from './stored-record-fields'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from './tab-order'
 import { getNextTerminalOrdinal } from './terminal-tab-ordinal'
@@ -208,7 +209,10 @@ export function setTabProps(
   const props = {
     ...(command.color !== undefined ? { color: command.color } : {}),
     ...(command.isPinned !== undefined ? { isPinned: command.isPinned } : {}),
-    ...(command.viewMode !== undefined ? { viewMode: command.viewMode } : {})
+    ...(command.viewMode !== undefined ? { viewMode: command.viewMode } : {}),
+    ...(tab.kind === 'terminal'
+      ? terminalDockPatchFragment(tab.terminalDockByPaneKey, command.terminalDock)
+      : {})
   }
   const next: LayoutTab =
     command.clearLaunchAgent && tab.kind === 'terminal'

@@ -2,6 +2,7 @@
 // not on main's later reply, which a newer drag may have overtaken.
 
 import type { AppState } from '../../types'
+import type { Tab } from '../../../../../shared/tab-types'
 import {
   dropMovedTabSelection,
   pendingMovedTabSelections,
@@ -20,14 +21,22 @@ export function tabSelectionKey(state: SelectionState, worktreeId: string): stri
   return `${state.activeGroupIdByWorktree[worktreeId] ?? ''}|${groups.join(',')}`
 }
 
+type TabSelectionState = Parameters<typeof tabActivationPatch>[0] &
+  Parameters<typeof buildActiveSurfacePatch>[0] &
+  Pick<AppState, 'activeWorktreeId'>
+
 /** `state` with the moved tab selected, as the window's own move selects it; unchanged when
  *  `state` does not show the tab out of its old group. */
 function movedTabSelectionPatch(state: AppState, intent: MovedTabSelection): Partial<AppState> {
-  const { worktreeId } = intent
-  const tab = state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === intent.tabId)
-  if (!tab || tab.groupId === intent.fromGroupId) {
-    return {}
-  }
+  const tab = state.unifiedTabsByWorktree[intent.worktreeId]?.find(
+    (entry) => entry.id === intent.tabId
+  )
+  return tab && tab.groupId !== intent.fromGroupId ? tabSelectionPatch(state, tab) : {}
+}
+
+/** Shows a tab the state holds; only the active workspace's surface follows. */
+export function tabSelectionPatch(state: TabSelectionState, tab: Tab): Partial<AppState> {
+  const { worktreeId } = tab
   // The preview kept, no focus time recorded.
   const selected = tabActivationPatch(state, tab, worktreeId, {
     preservePreview: true,

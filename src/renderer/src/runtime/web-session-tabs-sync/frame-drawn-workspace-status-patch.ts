@@ -1,5 +1,11 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
 import { toWebTerminalSurfaceTabId } from '../../../../shared/terminal-surface-id'
+import { expectMovedTabSelection } from '../layout-owner-pane-intents'
+import { tabSelectionKey, tabSelectionPatch } from '../../store/slices/tabs/moved-tab-selection'
+import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
+import { applyBrowserRecordUpdates, type BrowserRecordInput } from './apply-browser-records'
+import { buildMirroredRuntimePaneTitlePatch } from './runtime-pane-title-patch'
+import { sameBrowserTabs } from './state-equality-tabs'
 import { buildMirroredAgentStatusPatch } from './agent-status-patch'
 import {
   buildRemirroredClosedTabMarkerLiftPatch,
@@ -8,13 +14,86 @@ import {
 import { collectCollidingRetractionPaneKeys } from './retraction-pane-ownership'
 import { isWebSessionTabsWorktreeRemovalFrame } from './session-tabs-inventory-absence'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from './state'
-import { writableWebSessionTabsRecord } from './state-equality-core'
+import { withWorktreeEntry, writableWebSessionTabsRecord } from './state-equality-core'
 import { buildMirroredTerminalTabs } from './terminal-build'
 import { isMirroredTerminalSurfaceId, isTerminalSurfaceTab } from './terminal-surfaces'
 
+type FrameDrawnSnapshotStages = BrowserRecordInput & {
+  honorSnapshotActiveFocus: boolean
+  intentUnifiedTabId: string | null
+  callerFocusIntentTab: RuntimeMobileSessionTabsResult['tabs'][number] | null
+}
+
+/** The tab this client asked for: shown now, or in the frame that first draws it. */
+function requestedFocusPatch(
+  state: WebSessionTabsSyncState,
+  worktreeId: string,
+  { honorSnapshotActiveFocus, intentUnifiedTabId, callerFocusIntentTab }: FrameDrawnSnapshotStages
+): Partial<WebSessionTabsSyncState> {
+  if (!honorSnapshotActiveFocus || !intentUnifiedTabId) {
+    return {}
+  }
+  const tab = state.unifiedTabsByWorktree[worktreeId]?.find(({ id }) => id === intentUnifiedTabId)
+  if (!tab) {
+    expectMovedTabSelection({
+      worktreeId,
+      tabId: intentUnifiedTabId,
+      fromGroupId: '',
+      selection: tabSelectionKey(state, worktreeId)
+    })
+    return {}
+  }
+  const layout = state.terminalLayoutsByTabId[tab.entityId]
+  const leafId = callerFocusIntentTab?.type === 'terminal' ? callerFocusIntentTab.leafId : null
+  return {
+    ...tabSelectionPatch(state, tab),
+    ...(layout && leafId && layoutContainsLeafId(layout.root, leafId)
+      ? {
+          terminalLayoutsByTabId: {
+            ...state.terminalLayoutsByTabId,
+            [tab.entityId]: { ...layout, activeLeafId: leafId }
+          }
+        }
+      : {})
+  }
+}
+
+/** What pages show, which frames do not carry. */
+function browserContentPatch(stages: FrameDrawnSnapshotStages): Partial<WebSessionTabsSyncState> {
+  const { state, worktreeId, nextBrowserTabs } = stages
+  const next = applyBrowserRecordUpdates(stages)
+  const browserTabsByWorktree = withWorktreeEntry(
+    state,
+    'browserTabsByWorktree',
+    worktreeId,
+    nextBrowserTabs,
+    sameBrowserTabs,
+    undefined
+  )
+  return {
+    ...(browserTabsByWorktree !== state.browserTabsByWorktree ? { browserTabsByWorktree } : {}),
+    ...(next.nextBrowserPagesByWorkspace !== state.browserPagesByWorkspace
+      ? { browserPagesByWorkspace: next.nextBrowserPagesByWorkspace }
+      : {}),
+    ...(next.nextRemoteBrowserPageHandlesByPageId !== state.remoteBrowserPageHandlesByPageId
+      ? { remoteBrowserPageHandlesByPageId: next.nextRemoteBrowserPageHandlesByPageId }
+      : {}),
+    ...(next.nextBrowserCertificateFailuresByPageId !== state.browserCertificateFailuresByPageId
+      ? { browserCertificateFailuresByPageId: next.nextBrowserCertificateFailuresByPageId }
+      : {}),
+    ...(next.nextBrowserAudiblePageIds !== state.browserAudiblePageIds
+      ? { browserAudiblePageIds: next.nextBrowserAudiblePageIds }
+      : {}),
+    ...(next.nextBrowserAudioMutedTabIds !== state.browserAudioMutedTabIds
+      ? { browserAudioMutedTabIds: next.nextBrowserAudioMutedTabIds }
+      : {})
+  }
+}
+
 /**
- * A frame-drawn workspace's share of one snapshot: agent status and unread markers only. Its tabs,
- * layout, bindings and focus belong to the layout frames, so none of those slices are written.
+ * A frame-drawn workspace's share of one snapshot: agent status, titles, unread markers, what its
+ * pages show and the focus this client asked for. Its tabs, layout and bindings belong to the
+ * layout frames, so none of those slices are written.
  */
 export function buildFrameDrawnWorkspaceStatusPatch(
   state: WebSessionTabsSyncState,
@@ -23,6 +102,7 @@ export function buildFrameDrawnWorkspaceStatusPatch(
   worktreeId: string,
   previousSnapshotTabIds: ReadonlySet<string>,
   now: number,
+  stages: FrameDrawnSnapshotStages,
   batchContext?: WebSessionTabsBatchContext
 ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
   const currentTerminalTabs = state.tabsByWorktree[worktreeId] ?? []
@@ -46,20 +126,21 @@ export function buildFrameDrawnWorkspaceStatusPatch(
     worktreeId,
     batchContext
   )
+  // Only consulted for titles and for pane bindings retained through a pruned leaf; never written.
+  const mirroredTerminalTabs = buildMirroredTerminalTabs(
+    snapshot,
+    environmentId,
+    new Map(currentTerminalTabs.map((tab) => [tab.id, tab])),
+    state.terminalLayoutsByTabId,
+    state.ptyIdsByTabId,
+    0,
+    now
+  )
   const agentStatusPatch = buildMirroredAgentStatusPatch(
     state,
     currentTerminalTabs,
     terminalSurfaceTabs,
-    // Only consulted for pane bindings retained through a pruned leaf; never written.
-    buildMirroredTerminalTabs(
-      snapshot,
-      environmentId,
-      new Map(currentTerminalTabs.map((tab) => [tab.id, tab])),
-      state.terminalLayoutsByTabId,
-      state.ptyIdsByTabId,
-      0,
-      now
-    ),
+    mirroredTerminalTabs,
     environmentId,
     worktreeId,
     new Set(removalFrame ? [] : retractedTabIds),
@@ -104,6 +185,15 @@ export function buildFrameDrawnWorkspaceStatusPatch(
   }
 
   const patch: Partial<WebSessionTabsSyncState> = {
+    ...browserContentPatch(stages),
+    ...requestedFocusPatch(state, worktreeId, stages),
+    ...buildMirroredRuntimePaneTitlePatch(
+      state,
+      mirroredTerminalTabs,
+      terminalSurfaceTabs,
+      now,
+      batchContext
+    ),
     ...agentStatusPatch,
     ...retractedTabSweepPatch,
     ...remirroredClosedTabLiftPatch,

@@ -5,6 +5,8 @@ import { createBrowserUuid } from './browser-uuid'
 import { hasPluginGroupMember, localProjectKey } from './plugin-project-menu'
 import { navigatePluginPanel, type PanelSlotTarget } from './plugin-panel-navigation'
 import type { ExecutionHostId } from '../../../shared/execution-host'
+import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
+import { recordOpenedDrawnTabInLayoutOwner } from './drawn-tab-layout-owner'
 
 type EnsurePluginTabOptions = {
   targetGroupId?: string
@@ -60,6 +62,10 @@ export function ensurePluginTab(
     ...(targetGroupId ? { targetGroupId } : {}),
     ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {})
   })
+  const drawn = store.getTab(tabId)
+  if (drawn && QUIRKY_LAYOUT_OWNER_IS_MAIN) {
+    recordOpenedDrawnTabInLayoutOwner(useAppStore.getState(), drawn)
+  }
   if (shouldSurface) {
     store.activateTab(tabId)
     store.setActiveTabType('plugin', worktreeId)

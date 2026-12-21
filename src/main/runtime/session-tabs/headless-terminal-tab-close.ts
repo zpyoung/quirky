@@ -15,7 +15,7 @@ import { appendRetiredTerminalSurfaceProofs } from '../../../shared/terminal-ret
 import type { RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
 import type { TerminalPaneLayoutNode } from '../../../shared/terminal-tab-types'
 import type { RuntimeTerminalRename } from '../../../shared/runtime-terminal-contracts'
-import type { TerminalDockPropsPatch } from '../fork-terminal-dock/terminal-dock-session-tab-props'
+import type { TerminalDockPropsPatch } from '../../../shared/fork-terminal-dock/terminal-dock-patch'
 import type { RuntimeSessionTabCloseReason } from '../../../shared/runtime-session-contracts'
 
 export abstract class QuirkyRuntimeWithCloseHeadlessMobileTerminalTab extends QuirkyRuntimeWithCloseStructuredAgentSessionTab {

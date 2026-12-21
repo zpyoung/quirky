@@ -13,7 +13,7 @@ import {
 import { isExecutionHostAliasForWorktree } from './worktree-execution-host-alias'
 import { folderWorkspaceToWorktree } from '../../../shared/folder-workspace-worktree'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
-import { recordOpenedSimulatorTabInLayoutOwner } from './simulator-tab-layout-owner'
+import { recordOpenedDrawnTabInLayoutOwner } from './drawn-tab-layout-owner'
 
 type EnsureSimulatorTabOptions = {
   targetGroupId?: string
@@ -189,7 +189,7 @@ function recordOpenedSimulatorTab(tabId: string): void {
   const state = useAppStore.getState()
   const tab = state.getTab(tabId)
   if (tab) {
-    recordOpenedSimulatorTabInLayoutOwner(state, tab)
+    recordOpenedDrawnTabInLayoutOwner(state, tab)
   }
 }
 

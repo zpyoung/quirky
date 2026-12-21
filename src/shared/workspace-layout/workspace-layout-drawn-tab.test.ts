@@ -84,3 +84,54 @@ describe('a simulator tab a window drew', () => {
     expect(model.workspaces[WS]?.groups).toHaveLength(1)
   })
 })
+
+describe('a plugin panel tab a window drew', () => {
+  const plugin = (
+    fields: Partial<CommandOf<'openPluginTab'>> = {}
+  ): CommandOf<'openPluginTab'> => ({
+    type: 'openPluginTab',
+    workspace: WS,
+    tabId: 'plug-1',
+    panelKey: 'plugin:acme.hub/main',
+    ...fields
+  })
+
+  it('is held under the window’s id and names its panel, through a save and load', () => {
+    const { model } = build(testContext(), [plugin({ groupId: 'g1', createdAt: 7 })])
+    expect(model.workspaces[WS]?.tabs).toEqual([
+      expect.objectContaining({ id: 'plug-1', kind: 'plugin', entityId: 'plugin:acme.hub/main' })
+    ])
+    expect(model.workspaces[WS]?.groups).toEqual([{ id: 'g1', tabOrder: ['plug-1'] }])
+  })
+
+  it('changes nothing when sent again, and refuses its id for another panel', () => {
+    const ctx = testContext()
+    const { model } = build(ctx, [plugin()])
+    const again = applyLayoutCommand(model, plugin(), ctx)
+    expect(again.ok && again.model).toEqual(model)
+    const other = applyLayoutCommand(model, plugin({ panelKey: 'plugin:acme.hub/other' }), ctx)
+    expect(other.ok ? 'applied' : other.code).toBe('tab_exists')
+  })
+})
+
+describe('a terminal tab’s composer dock', () => {
+  it('patches one pane and forgets another without touching the rest', () => {
+    const ctx = testContext()
+    const { model, results } = build(ctx, [{ type: 'createTerminalTab', workspace: WS }])
+    const tabId = results[0]!.tabId!
+    const dock = (terminalDock: CommandOf<'setTabProps'>['terminalDock']) =>
+      ({ type: 'setTabProps', workspace: WS, tabId, terminalDock }) as const
+    const docked = build(
+      ctx,
+      [
+        dock({ paneKey: 'a', docked: true, gutterRows: 7 }),
+        dock({ paneKey: 'b', docked: true }),
+        dock({ remove: ['b'] })
+      ],
+      model
+    ).model
+    expect(docked.workspaces[WS]?.tabs[0]?.terminalDockByPaneKey).toEqual({
+      a: { docked: true, gutterRows: 7 }
+    })
+  })
+})

@@ -157,6 +157,7 @@ export function openWorkspaceLayoutFrameSync(
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds: LayoutFrameBuildHolds = {
       ...FRAME_BUILD_HOLDS,
+      ...(source.withOwnView ? { withOwnView: source.withOwnView } : {}),
       newRowFields: (tabId) => {
         const fields = takeTabRowFields(tabId)
         if (fields) {
@@ -241,6 +242,7 @@ export function openWorkspaceLayoutFrameSync(
       fullBuilt,
       workspaceBuilt,
       rowFieldsTaken,
+      withOwnView: source.withOwnView,
       selectTakenMovedTabs: (state) => withMovedTabsSelected(state, selectionsTaken)
     })
   }

@@ -16,6 +16,7 @@ import {
   runtimeHostConnectionStateForEntry
 } from './runtime-host-connection-state'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
+import { withClientView } from './server-layout-frame-client-view'
 import { serverHeldPanes, showServerLayoutHeldPanes } from './server-held-panes'
 import { createServerViewReport, onServerControlConnected } from './server-layout-view-report'
 import { openWorkspaceLayoutFrameSync } from './workspace-layout-frame-sync'
@@ -153,6 +154,7 @@ function openServerFrames(
       showHeld()
       return translated
     },
+    withOwnView: (state, built, keys) => withClientView(environmentId, state, built, keys),
     onStatus: (status) => {
       if (status.state === 'lost' || status.state === 'refused') {
         handBack()

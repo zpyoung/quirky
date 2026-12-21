@@ -9,7 +9,17 @@ import { markWebSessionBrowserPlacementAdopted } from '../web-session-browser-pl
 import { mirrorBrowserAgentPageActive } from '../../components/browser-pane/agent-cursor/browser-agent-activity-state'
 import type { WebSessionTabsSyncState, WebSessionTabsBatchContext } from './state'
 
-type BrowserRecordContext = ReturnType<typeof applyTerminalRecordUpdates>
+export type BrowserRecordInput = Pick<
+  ReturnType<typeof applyTerminalRecordUpdates>,
+  | 'state'
+  | 'batchContext'
+  | 'environmentId'
+  | 'worktreeId'
+  | 'mirroredBrowserTabs'
+  | 'removedBrowserWorkspaceIds'
+  | 'retainedBrowserTabs'
+  | 'nextBrowserTabs'
+>
 
 type BrowserAudioRecord = 'browserAudiblePageIds' | 'browserAudioMutedTabIds'
 
@@ -37,7 +47,7 @@ function withAudioFlag(
 }
 
 /** Reconcile browser page records, remote handles, and certificate failures. */
-export function applyBrowserRecordUpdates(context: BrowserRecordContext) {
+export function applyBrowserRecordUpdates<Input extends BrowserRecordInput>(context: Input) {
   const {
     state,
     batchContext,

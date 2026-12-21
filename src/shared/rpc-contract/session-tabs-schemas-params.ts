@@ -33,6 +33,26 @@ const TerminalDockPaneKeySchema = z
   .max(MAX_TERMINAL_DOCK_PANE_KEY_LENGTH)
   .refine(isValidTerminalDockPaneKey, { message: 'Invalid pane key' })
 
+/** One pane's dock state, panes to forget, or both. */
+export const TerminalDockPatchParam = z
+  .object({
+    paneKey: TerminalDockPaneKeySchema.optional(),
+    docked: z.boolean().optional(),
+    gutterRows: z.number().int().min(MIN_GUTTER_ROWS).max(MAX_GUTTER_ROWS).optional(),
+    userUndocked: z.boolean().optional(),
+    remove: z.array(TerminalDockPaneKeySchema).max(MAX_TERMINAL_DOCK_REMOVE_KEYS).optional()
+  })
+  .superRefine((value, ctx) => {
+    if (
+      value.paneKey === undefined &&
+      (value.docked !== undefined ||
+        value.gutterRows !== undefined ||
+        value.userUndocked !== undefined)
+    ) {
+      ctx.addIssue({ code: 'custom', message: 'Setting docked/gutterRows requires paneKey' })
+    }
+  })
+
 export const WorktreeTabSelector = z.object({
   worktree: z
     .unknown()
@@ -180,25 +200,7 @@ export const SetTabProps = WorktreeTabSelector.extend({
   // undefined = leave unchanged. A single-pane set and/or a removal list, never
   // the whole record — the host merges/removes in place, so one client's
   // update can't clobber another pane's entry from a different client.
-  terminalDock: z
-    .object({
-      paneKey: TerminalDockPaneKeySchema.optional(),
-      docked: z.boolean().optional(),
-      gutterRows: z.number().int().min(MIN_GUTTER_ROWS).max(MAX_GUTTER_ROWS).optional(),
-      userUndocked: z.boolean().optional(),
-      remove: z.array(TerminalDockPaneKeySchema).max(MAX_TERMINAL_DOCK_REMOVE_KEYS).optional()
-    })
-    .superRefine((value, ctx) => {
-      if (
-        value.paneKey === undefined &&
-        (value.docked !== undefined ||
-          value.gutterRows !== undefined ||
-          value.userUndocked !== undefined)
-      ) {
-        ctx.addIssue({ code: 'custom', message: 'Setting docked/gutterRows requires paneKey' })
-      }
-    })
-    .optional()
+  terminalDock: TerminalDockPatchParam.optional()
 })
 
 export const CreateTerminalTab = WorktreeTabSelector.extend({

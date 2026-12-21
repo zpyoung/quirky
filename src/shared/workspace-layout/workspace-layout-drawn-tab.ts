@@ -1,5 +1,5 @@
-// A simulator (mobile emulator) tab a window drew: main records it under the window's ids. The
-// emulator itself is the window's; the layout holds only the tab.
+// A simulator (mobile emulator) or plugin panel tab a window drew: main records it under the
+// window's ids. What it shows is the window's; the layout holds only the tab.
 
 import { applied, refuse, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from './workspace-layout-command-types'
@@ -8,14 +8,23 @@ import type { WorkspaceLayoutModel } from './workspace-layout-model'
 import { placeContentTab } from './workspace-layout-tab-commands'
 
 /** The same open again changes nothing; an id another tab holds, or a group main lacks, refuses. */
-export function openSimulatorTab(
+export function openDrawnTab(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'openSimulatorTab'>,
+  command: CommandOf<'openSimulatorTab' | 'openPluginTab'>,
   context: LayoutContext
 ): Applied {
   const key = command.workspace
-  // Only a layout-owner window sends this command, so a taken id is always refused.
-  const drawn = drawnTabOpen(model, key, command.tabId, (tab) => tab.kind === 'simulator', true)
+  const shown =
+    command.type === 'openPluginTab'
+      ? { kind: 'plugin' as const, entityId: command.panelKey }
+      : { kind: 'simulator' as const, entityId: command.tabId }
+  const drawn = drawnTabOpen(
+    model,
+    key,
+    command.tabId,
+    (tab) => tab.kind === shown.kind && tab.entityId === shown.entityId,
+    true
+  )
   if (drawn) {
     return drawn
   }
@@ -30,8 +39,7 @@ export function openSimulatorTab(
   }
   const tab = {
     id: command.tabId,
-    entityId: command.tabId,
-    kind: 'simulator' as const,
+    ...shown,
     createdAt: command.createdAt ?? context.now(),
     customTitle: null,
     color: null

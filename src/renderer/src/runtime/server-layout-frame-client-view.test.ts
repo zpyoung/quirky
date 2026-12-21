@@ -1,0 +1,238 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as AgentStatusModule from '@/lib/agent-status'
+import { makePaneKey } from '../../../shared/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
+import type { Tab } from '../../../shared/tab-types'
+import type { PublishedTab } from '../../../shared/workspace-layout/workspace-layout-published'
+import { createStoreSessionMockApi } from '../store/slices/store-session-test-harness'
+import { _resetServerPublishedTabsForTests } from './server-layout-frame-client-view'
+import {
+  CAPABLE,
+  ENV,
+  HOST_GROUP,
+  LEAF_ID,
+  NOW,
+  SECOND_LEAF_ID,
+  WT,
+  createFakeLayoutStreams,
+  createServerHarness,
+  mirrorSnapshot,
+  serverLayout,
+  serverTerminalTab,
+  sessionTabs,
+  settle,
+  surface,
+  type TestStore
+} from './server-layout-frames.test-fixture'
+import { _resetLayoutOwnerPaneIntentsForTests } from './layout-owner-pane-intents'
+import {
+  recordWebSessionFocusIntent,
+  resetWebSessionFocusIntentForTests
+} from './web-session-focus-intent'
+import { resetFrameDrawnServerWorkspacesForTests } from './web-session-tabs-sync/frame-drawn-server-workspaces'
+import { resetMirroredTerminalHandlesForTests } from './web-session-tabs-sync/mirrored-terminal-handle-index'
+import { resetWebSessionTabsSyncTestState } from './web-session-tabs-sync-test-harness'
+
+type Subscribe = (...args: never[]) => { close: () => void }
+const hoisted = vi.hoisted((): { owners: Map<string, string>; subscribe: Subscribe | null } => ({
+  owners: new Map(),
+  subscribe: null
+}))
+
+vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/agent-status', async (importOriginal) => {
+  const actual = await importOriginal<typeof AgentStatusModule>()
+  return { ...actual, detectAgentStatusFromTitle: vi.fn().mockReturnValue(null) }
+})
+vi.mock('./runtime-layout-client', () => ({
+  subscribeRuntimeLayout: (...args: never[]) => hoisted.subscribe!(...args)
+}))
+vi.mock('./web-session-tabs-sync/mirrored-workspace-owner', () => ({
+  mirroredRuntimeEnvironmentIdForWorkspace: (_state: unknown, key: string) =>
+    hoisted.owners.get(key) ?? null
+}))
+
+createStoreSessionMockApi()
+
+const streams = createFakeLayoutStreams()
+hoisted.subscribe = streams.subscribe
+
+const TAB_1 = toWebTerminalSurfaceTabId('host-tab-1')
+const TAB_2 = toWebTerminalSurfaceTabId('host-tab-2')
+const CLIENT_GROUP = 'client-group'
+const { setServers, mirroredStore, install, uninstallAll } = createServerHarness(hoisted)
+
+const terminalOne = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+const terminalTwo = serverTerminalTab('host-tab-2', SECOND_LEAF_ID, 'server-pty-2')
+
+/** A workspace the server's frames draw, with the tabs it publishes now. */
+async function drawnStore(tabs: PublishedTab[]): Promise<{
+  store: TestStore
+  publish: (tabs: PublishedTab[]) => Promise<void>
+}> {
+  const store = mirroredStore()
+  install(store)
+  setServers(store, [CAPABLE])
+  const stream = streams.openTo(ENV)
+  let seq = 0
+  const publish = async (next: PublishedTab[]): Promise<void> => {
+    seq += 1
+    streams.send(stream, {
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: serverLayout(next) }],
+      seq,
+      epoch: 'e'
+    })
+    await settle()
+  }
+  await publish(tabs)
+  return { store, publish }
+}
+
+function addClientTab(store: TestStore, tab: Partial<Tab> & Pick<Tab, 'id' | 'contentType'>): void {
+  const state = store.getState()
+  store.setState({
+    unifiedTabsByWorktree: {
+      ...state.unifiedTabsByWorktree,
+      [WT]: [
+        ...state.unifiedTabsByWorktree[WT]!,
+        {
+          entityId: tab.id,
+          groupId: HOST_GROUP,
+          worktreeId: WT,
+          label: tab.id,
+          customLabel: null,
+          color: null,
+          sortOrder: 9,
+          createdAt: NOW,
+          ...tab
+        }
+      ]
+    },
+    groupsByWorktree: {
+      ...state.groupsByWorktree,
+      [WT]: state.groupsByWorktree[WT]!.map((group) => ({
+        ...group,
+        tabOrder: [...group.tabOrder, tab.id],
+        activeTabId: tab.id
+      }))
+    }
+  })
+}
+
+const shownIds = (store: TestStore): string[] =>
+  (store.getState().unifiedTabsByWorktree[WT] ?? []).map((tab) => tab.id)
+
+beforeEach(() => {
+  hoisted.owners.clear()
+  streams.all.length = 0
+  resetWebSessionTabsSyncTestState()
+  resetFrameDrawnServerWorkspacesForTests()
+  resetMirroredTerminalHandlesForTests()
+  resetWebSessionFocusIntentForTests()
+  _resetServerPublishedTabsForTests()
+  _resetLayoutOwnerPaneIntentsForTests()
+})
+afterEach(uninstallAll)
+
+describe('a paired client’s own view of a workspace server frames draw', () => {
+  it('keeps a tab only this client has, still showing, when the server adds one of its own', async () => {
+    const { store, publish } = await drawnStore([terminalOne])
+    addClientTab(store, { id: 'plugin-tab', contentType: 'plugin', entityId: 'plugin:acme/main' })
+
+    await publish([terminalOne, terminalTwo])
+
+    expect(shownIds(store).toSorted()).toEqual([TAB_1, TAB_2, 'plugin-tab'].toSorted())
+    const [group] = store.getState().groupsByWorktree[WT]!
+    expect(group!.activeTabId).toBe('plugin-tab')
+    expect(store.getState().activeTabTypeByWorktree[WT]).toBe('plugin')
+  })
+
+  it('drops a tab the server published once it leaves the frames', async () => {
+    const plugin: PublishedTab = {
+      id: 'server-plugin',
+      kind: 'plugin',
+      entityId: 'plugin:acme/main',
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const { store, publish } = await drawnStore([terminalOne, plugin])
+    expect(shownIds(store)).toContain('server-plugin')
+
+    await publish([terminalOne])
+
+    expect(shownIds(store)).toEqual([TAB_1])
+  })
+
+  it('leaves a tab in the group this client moved it to', async () => {
+    const { store, publish } = await drawnStore([terminalOne, terminalTwo])
+    const state = store.getState()
+    const [group] = state.groupsByWorktree[WT]!
+    store.setState({
+      groupsByWorktree: {
+        ...state.groupsByWorktree,
+        [WT]: [
+          { ...group!, tabOrder: [TAB_1], activeTabId: TAB_1 },
+          { id: CLIENT_GROUP, worktreeId: WT, tabOrder: [TAB_2], activeTabId: TAB_2 }
+        ]
+      },
+      layoutByWorktree: {
+        ...state.layoutByWorktree,
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: group!.id },
+          second: { type: 'leaf', groupId: CLIENT_GROUP }
+        }
+      }
+    })
+
+    await publish([terminalOne, { ...terminalTwo, customTitle: 'renamed on the server' }])
+
+    expect(
+      store.getState().groupsByWorktree[WT]!.map((entry) => [entry.id, entry.tabOrder])
+    ).toEqual([
+      [group!.id, [TAB_1]],
+      [CLIENT_GROUP, [TAB_2]]
+    ])
+    const moved = store.getState().unifiedTabsByWorktree[WT]!.find((tab) => tab.id === TAB_2)
+    expect(moved).toMatchObject({ groupId: CLIENT_GROUP, customLabel: 'renamed on the server' })
+  })
+
+  it('shows the tab this client created, whichever stream names it first', async () => {
+    const { store, publish } = await drawnStore([terminalOne])
+    recordWebSessionFocusIntent({ environmentId: ENV }, WT, 'host-tab-2')
+    mirrorSnapshot(
+      store,
+      ENV,
+      sessionTabs(
+        [
+          surface('host-tab-1', LEAF_ID, 'terminal-1'),
+          surface('host-tab-2', SECOND_LEAF_ID, 'terminal-2')
+        ],
+        2
+      )
+    )
+    expect(shownIds(store)).toEqual([TAB_1])
+
+    await publish([terminalOne, terminalTwo])
+
+    expect(store.getState().groupsByWorktree[WT]![0]!.activeTabId).toBe(TAB_2)
+  })
+
+  it('names a server’s composer dock by this client’s tab id', async () => {
+    const { store } = await drawnStore([
+      {
+        ...terminalOne,
+        terminalDockByPaneKey: {
+          [makePaneKey('host-tab-1', LEAF_ID)]: { docked: true, gutterRows: 6 }
+        }
+      }
+    ])
+    expect(store.getState().unifiedTabsByWorktree[WT]![0]!.terminalDockByPaneKey).toEqual({
+      [makePaneKey(TAB_1, LEAF_ID)]: { docked: true, gutterRows: 6 }
+    })
+  })
+})

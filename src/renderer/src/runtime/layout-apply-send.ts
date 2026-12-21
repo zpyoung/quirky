@@ -9,6 +9,7 @@ import { holdTabPaneTree } from '@/runtime/layout-owner-pane-intents'
 import { holdDrawnTabs, type DrawnTabHold } from '@/runtime/layout-owner-drawn-tab-holds'
 import { releaseLayoutApplyHolds } from '@/runtime/layout-apply-hold-release'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session-resume'
+import type { TerminalDockPropsPatch } from '../../../shared/fork-terminal-dock/terminal-dock-patch'
 import type { SplitRatioIntent } from '../../../shared/workspace-layout/split-ratio-intents'
 import type { PaneSide } from '../../../shared/workspace-layout/terminal-pane-tree'
 import type { LayoutEditorFile } from '../../../shared/workspace-layout/workspace-layout-model'
@@ -51,6 +52,7 @@ export type WindowLayoutCommand =
       isPinned?: boolean
       viewMode?: 'terminal' | 'chat'
       clearLaunchAgent?: true
+      terminalDock?: TerminalDockPropsPatch
     }
   | {
       type: 'movePaneToNewTab'
@@ -108,6 +110,16 @@ export type WindowLayoutCommand =
   | {
       type: 'openSimulatorTab'
       tabId: string
+      groupId: string
+      afterTabId?: string
+      index?: number
+      createdAt: number
+      split?: NewGroupSplit
+    }
+  | {
+      type: 'openPluginTab'
+      tabId: string
+      panelKey: string
       groupId: string
       afterTabId?: string
       index?: number
@@ -176,6 +188,7 @@ function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnT
     case 'promotePreviewTab':
     case 'openAgentSessionTab':
     case 'openSimulatorTab':
+    case 'openPluginTab':
     case 'createTerminalTab':
       return [{ workspace: worktreeId, ids: [command.tabId] }]
     case 'openBrowserPage':

@@ -152,8 +152,7 @@ const ENTRY_FIELDS = {
   isPreview: tab('isPreview'),
   agentSessionAgent: tab('agentSessionAgent'),
   lastFocusedAt: own('view', 'lastFocusedAt'),
-  // fork terminal dock state: the layout model has no field for it yet
-  terminalDockByPaneKey: 'unwritten'
+  terminalDockByPaneKey: tab('terminalDockByPaneKey')
 } as const
 
 const TERMINAL_ENTRY = {

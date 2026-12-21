@@ -3,6 +3,7 @@
 // place server ids become desktop ids; layout.apply maps back through the same rules. Frames carry
 // no terminal handle: a pane binds the handle session.tabs gives its (host tab, leaf) surface.
 
+import { remapTerminalDockRecordTabId } from './fork-terminal-dock/web-session-terminal-dock-reconcile'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -100,6 +101,16 @@ function desktopPane(
     : rest
 }
 
+/** Dock records name their pane by tab id, which differs between the server and this desktop. */
+function dockUnderTabIds(
+  tab: PublishedTab,
+  tabId: (id: string) => string
+): Pick<PublishedTab, 'terminalDockByPaneKey'> {
+  return tab.terminalDockByPaneKey
+    ? { terminalDockByPaneKey: remapTerminalDockRecordTabId(tab.terminalDockByPaneKey, tabId) }
+    : {}
+}
+
 function desktopTab(
   tab: PublishedTab,
   layout: PublishedWorkspaceLayout,
@@ -118,6 +129,7 @@ function desktopTab(
         ? desktopEditorEntityId(tab.entityId, layout, environmentId)
         : tab.entityId,
     executionHostId: host,
+    ...dockUnderTabIds(tab, toWebTerminalSurfaceTabId),
     ...(tab.terminal
       ? {
           terminal: {
@@ -196,6 +208,7 @@ export function desktopLayoutForServer(layout: PublishedWorkspaceLayout): Publis
             ? serverEditorEntityId(tab.entityId, layout)
             : serverTabIdOf(tab.entityId),
         executionHostId: LOCAL_EXECUTION_HOST_ID,
+        ...dockUnderTabIds(tab, serverTabIdOf),
         ...(tab.terminal
           ? {
               terminal: {

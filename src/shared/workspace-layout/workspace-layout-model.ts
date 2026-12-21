@@ -10,7 +10,7 @@ import type { PersistedClientHostedBrowserPage } from '../client-hosted-browser-
 import type { ClosedTerminalTabTombstone } from '../closed-terminal-tab-tombstones'
 import type { EditorTabView } from '../editor-tab-view-types'
 import type { ExecutionHostId } from '../execution-host'
-import type { TabContentType, TabGroupLayoutNode } from '../tab-types'
+import type { Tab, TabContentType, TabGroupLayoutNode } from '../tab-types'
 import type { TerminalGrid, TerminalPaneLayoutNode, TerminalTab } from '../terminal-tab-types'
 import type { PersistedOpenFile } from '../workspace-session-state-types'
 import type { BrowserWorkspace } from '../browser-workspace-types'
@@ -34,6 +34,7 @@ type LayoutTabFields = {
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
   agentSessionAgent?: AgentType
+  terminalDockByPaneKey?: Tab['terminalDockByPaneKey']
 }
 
 /** Creation fields only a terminal tab carries. */

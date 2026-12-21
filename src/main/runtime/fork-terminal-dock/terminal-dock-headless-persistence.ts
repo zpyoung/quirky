@@ -4,7 +4,7 @@ import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
   terminalDockPatchFragment,
   type TerminalDockPropsPatch
-} from './terminal-dock-session-tab-props'
+} from '../../../shared/fork-terminal-dock/terminal-dock-patch'
 
 /** The paneKeys the host's own PTY registry binds to `tabId`. Populated from
  *  spawn-time bindings rather than RPC input, so a remote client can't forge

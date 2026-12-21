@@ -15,6 +15,8 @@ import {
   removeTerminalDockPaneKeys as removeLocalTerminalDockPaneKeys,
   writeTerminalDockPaneState
 } from '@/components/terminal-pane/fork-terminal-dock/terminal-dock-pane-state'
+import { recordLayoutApply } from '@/runtime/layout-apply-send'
+import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { findTabAndWorktree, patchTab } from '../tab-group-state'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 import { pruneExpiredTerminalDockPendingMutations } from '@/runtime/fork-terminal-dock/web-session-terminal-dock-reconcile'
@@ -184,6 +186,14 @@ function mirrorTerminalDockPruneToHost(
   })
 }
 
+/** Main keeps this machine's dock records in its layout; a paired server's go to that server. */
+function sendTabTerminalDock(state: AppState, tabId: string, patch: DockMirrorPatch): void {
+  const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
+  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && found?.tab.contentType === 'terminal') {
+    recordLayoutApply(state, found.worktreeId, { type: 'setTabProps', tabId, terminalDock: patch })
+  }
+}
+
 type DockSet = Parameters<StateCreator<AppState, [], [], TabTerminalDockSlice>>[0]
 type DockGet = Parameters<StateCreator<AppState, [], [], TabTerminalDockSlice>>[1]
 
@@ -236,6 +246,7 @@ export function createTabTerminalDockActions(
       if (committedPaneState) {
         writeTerminalDockPaneState(patch.paneKey, committedPaneState)
       }
+      sendTabTerminalDock(get(), tabId, normalizedPatch)
       mirrorTabTerminalDockToHost(get(), tabId, normalizedPatch)
     },
 
@@ -271,6 +282,9 @@ export function createTabTerminalDockActions(
       })
       if (removedKeys.length > 0) {
         removeLocalTerminalDockPaneKeys(new Set(removedKeys))
+      }
+      if (removedKeys.length > 0) {
+        sendTabTerminalDock(get(), tabId, { remove: removedKeys })
       }
       mirrorTerminalDockPruneToHost(get(), tabId, removedKeys)
     }

@@ -80,6 +80,7 @@ export function layoutFrameApplyErrors({
   changed,
   fullBuilt,
   rowFieldsTaken,
+  withOwnView,
   selectTakenMovedTabs
 }: LayoutFrameApplyObservation): string[] {
   const keys = changed.filter((key) => key in cache && !fullBuilt.includes(key))
@@ -92,7 +93,8 @@ export function layoutFrameApplyErrors({
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
-      held: { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
+      held: { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld },
+      ...(withOwnView ? { withOwnView } : {})
     })
   })
   const whole = fullBuilt.length === 0
