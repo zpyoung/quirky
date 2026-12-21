@@ -21,6 +21,8 @@ export const pluginsApi = {
   listLanguagePacks: () => ipcRenderer.invoke('plugins:listLanguagePacks'),
   consent: (args: PluginConsentRequest): Promise<PluginHostListEntry[]> =>
     ipcRenderer.invoke('plugins:consent', args),
+  approvals: () => ipcRenderer.invoke('plugins:approvals'),
+  decideApproval: (decision) => ipcRenderer.invoke('plugins:decideApproval', decision),
   setEnabled: (args: { pluginKey: string; enabled: boolean }): Promise<PluginHostListEntry[]> =>
     ipcRenderer.invoke('plugins:setEnabled', args),
   readPanelEntry: (args: {

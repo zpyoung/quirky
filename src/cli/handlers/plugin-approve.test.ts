@@ -1,0 +1,161 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { PluginApprovalRow } from '../../shared/plugins/plugin-approval'
+import { RuntimeClient } from '../runtime-client'
+import { pluginApprove } from './plugin-approve'
+
+const agent: PluginApprovalRow = {
+  pluginKey: 'lab.pibolt',
+  pluginName: 'Pi-Bolt',
+  pluginVersion: '1.0.0',
+  subject: { kind: 'agent', id: 'pi-bolt' },
+  title: 'Pi-Bolt',
+  state: 'pending',
+  fingerprint: 'sha256-agent',
+  agent: {
+    driver: 'pi-rpc',
+    commandLine: ['pi-bolt', 'a b', '\u001b[2J'],
+    resolvedPath: '/opt/bin/pi-bolt',
+    fullAccess: true
+  }
+}
+const view: PluginApprovalRow = {
+  pluginKey: 'lab.pibolt',
+  pluginName: 'Pi-Bolt',
+  pluginVersion: '1.0.0',
+  subject: { kind: 'view', id: 'board' },
+  title: 'Board',
+  state: 'pending',
+  fingerprint: 'sha256-view',
+  view: { linked: false, defaultFor: [] }
+}
+
+type Host = { window?: boolean; basePending?: boolean; answers?: string[]; interactive?: boolean }
+
+function fixture({ window = false, basePending = false, answers = [], interactive = true }: Host) {
+  const client = new RuntimeClient('/temporary-profile')
+  const decided: unknown[] = []
+  const consented: unknown[] = []
+  vi.spyOn(client, 'call').mockImplementation(async (name, params) => {
+    const ok = (result: unknown) => ({
+      ok: true as const,
+      id: 'test',
+      _meta: { runtimeId: 'fixture' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each stubbed method returns the shape its caller reads.
+      result: result as never
+    })
+    if (name === 'plugins.approvals') {
+      return ok([agent, view])
+    }
+    if (name === 'plugins.list') {
+      return ok([
+        {
+          pluginKey: 'lab.pibolt',
+          status: basePending ? 'pending' : 'idle',
+          needsReconsent: false,
+          consentFingerprint: 'sha256-base',
+          capabilities: [{ kind: 'storage', description: 'Store data' }],
+          services: []
+        }
+      ])
+    }
+    if (name === 'plugins.consent') {
+      consented.push(params)
+      return ok([])
+    }
+    if (window) {
+      return ok({ kind: 'opened-in-app' })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: decideApproval is the only other method the command calls.
+    const request = params as { reviewedFingerprint: string; subject: { kind: string } }
+    if (request.subject.kind === 'view') {
+      throw new Error('plugin_approval_unavailable')
+    }
+    if (request.reviewedFingerprint !== 'sha256-agent') {
+      throw new Error('plugin_approval_stale')
+    }
+    decided.push(params)
+    return ok({ kind: 'decided', row: { ...agent, state: 'approved' } })
+  })
+  const printed: string[] = []
+  vi.spyOn(console, 'log').mockImplementation((line: string) => {
+    printed.push(line)
+  })
+  const ask = vi.fn(async () => answers.shift() ?? '')
+  const run = (flags: [string, string][] = [], json = false) =>
+    pluginApprove({ interactive: () => interactive, ask })({
+      client,
+      cwd: '/',
+      json,
+      flags: new Map([['key', 'lab.pibolt'], ...flags])
+    })
+  return { run, ask, decided, consented, output: () => printed.join('\n') }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
+
+it('refuses an agent session before calling the host', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', 'session')
+  const host = fixture({})
+  await expect(host.run()).rejects.toThrow('person')
+  expect(host.decided).toEqual([])
+})
+
+it('leaves the decision to the window when the host has one', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ window: true, basePending: true, interactive: false })
+  await host.run()
+  expect(host.output()).toContain('Finish approving this in Quirky, Settings, Plugins.')
+  expect(host.ask).not.toHaveBeenCalled()
+  expect(host.consented).toEqual([])
+})
+
+it('shows the command and approves only on a typed yes', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ answers: ['yes'] })
+  await host.run()
+  expect(host.output()).toContain('pi-bolt "a b" "\\u001b[2J"')
+  expect(host.output()).toContain('/opt/bin/pi-bolt')
+  expect(host.output()).toContain('Full access')
+  expect(host.output()).toContain('desktop that shows')
+  expect(host.ask).toHaveBeenCalledOnce()
+  expect(host.decided).toEqual([
+    {
+      pluginKey: 'lab.pibolt',
+      subject: { kind: 'agent', id: 'pi-bolt' },
+      reviewedFingerprint: 'sha256-agent',
+      decision: 'approve'
+    }
+  ])
+})
+
+it('changes nothing for any other answer', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ answers: ['y'] })
+  await host.run([['agent', 'pi-bolt']])
+  expect(host.decided).toEqual([])
+})
+
+it('needs an interactive terminal on a host without a window, even with --json', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ interactive: false })
+  await expect(host.run([], true)).rejects.toThrow('interactive terminal')
+  expect(host.decided).toEqual([])
+})
+
+it('walks base consent first and stops when it is not given', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const refused = fixture({ basePending: true, answers: ['no'] })
+  await refused.run()
+  expect(refused.consented).toEqual([])
+  expect(refused.ask).toHaveBeenCalledOnce()
+
+  const allowed = fixture({ basePending: true, answers: ['yes', 'yes'] })
+  await allowed.run()
+  expect(allowed.consented).toEqual([
+    { pluginKey: 'lab.pibolt', reviewedFingerprint: 'sha256-base', decision: 'approve' }
+  ])
+  expect(allowed.decided).toHaveLength(1)
+})

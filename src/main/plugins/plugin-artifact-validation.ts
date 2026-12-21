@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { PLUGIN_AGENT_ICON_MAX_BYTES } from '../../shared/plugins/plugin-agent-manifest'
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import { parsePluginVmRecipeArtifact } from '../../shared/plugins/plugin-vm-recipe-artifact'
 
@@ -45,7 +46,14 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
     ),
     ...c.agents.flatMap((agent) =>
       declaredFile('agent profile', agent.path, PLUGIN_AGENT_PROFILE_MAX_BYTES)
-    )
+    ),
+    ...(c.agentHarnesses ?? []).flatMap((harness) =>
+      declaredFile(`agent "${harness.id}" icon`, harness.icon, PLUGIN_AGENT_ICON_MAX_BYTES)
+    ),
+    ...(c.chatViews ?? []).flatMap(({ id, entry, style }) => [
+      ...declaredFile(`chat view "${id}" entry`, entry, PLUGIN_PANEL_ENTRY_MAX_BYTES),
+      ...declaredFile(`chat view "${id}" style`, style, PLUGIN_PANEL_ENTRY_MAX_BYTES)
+    ])
   ]
 }
 

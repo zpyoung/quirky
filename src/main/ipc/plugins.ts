@@ -25,6 +25,11 @@ import type { PluginService } from '../plugins/plugin-service'
 import { bindPluginPanelOwnerLifecycle } from '../plugins/plugin-panel-owner-lifecycle'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 import { pluginConsentRequestSchema } from '../../shared/plugins/plugin-consent-request'
+import {
+  pluginApprovalDecisionSchema,
+  type PluginApprovalOutcome
+} from '../../shared/plugins/plugin-approval'
+import { removePluginApprovalSettings } from '../plugins/plugin-approval-settings'
 import { normalizePluginIdList } from '../../shared/plugins/plugin-consent-state'
 import {
   isAllowedPluginGitUrl,
@@ -143,6 +148,19 @@ export function registerPluginHandlers(
     })
     return listPluginsForClients(pluginService, true)
   })
+
+  ipcMain.handle('plugins:approvals', async () => {
+    await pluginService.whenReady()
+    return pluginService.approvals.rows()
+  })
+  ipcMain.handle(
+    'plugins:decideApproval',
+    async (_event, args: unknown): Promise<PluginApprovalOutcome> => {
+      await pluginService.whenReady()
+      const decision = pluginApprovalDecisionSchema.parse(args)
+      return { kind: 'decided', row: await pluginService.approvals.decide(decision) }
+    }
+  )
 
   ipcMain.handle('plugins:setEnabled', async (event, args: unknown) => {
     await pluginService.whenReady()
@@ -267,7 +285,12 @@ export function registerPluginHandlers(
       (pluginKey) => pluginKey !== parsed.pluginKey
     )
     store.updateSettings(
-      { pluginConsents: consents, pluginConsentSnapshots: snapshots, disabledPlugins },
+      {
+        pluginConsents: consents,
+        pluginConsentSnapshots: snapshots,
+        disabledPlugins,
+        ...removePluginApprovalSettings(settings, parsed.pluginKey)
+      },
       { notifyListeners: true, originWebContentsId: event.sender.id }
     )
     await pluginService.refresh()
