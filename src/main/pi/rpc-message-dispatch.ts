@@ -17,11 +17,11 @@ import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
 
 type DispatchInput = Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
 
-function exited(): AgentSessionDispatchOutcome {
+function exited(agentName: string): AgentSessionDispatchOutcome {
   return {
     state: 'rejected',
     ...agentSessionFailureWords(agentSessionFailureFact('providerExited'), {
-      agentName: 'Pi',
+      agentName,
       surface: 'rejection'
     })
   }
@@ -33,11 +33,12 @@ export async function dispatchPiRpcMessage(
   logger: PiRpcSessionDeps['logger'],
   isCurrent: () => boolean
 ): Promise<AgentSessionDispatchOutcome> {
+  const agentName = session.profile.displayName
   let prompt
   try {
-    prompt = await preparePiRpcPrompt(input.body)
+    prompt = await preparePiRpcPrompt(input.body, undefined, undefined, agentName)
   } catch (error) {
-    logger.warn('Pi prompt could not be prepared', {
+    logger.warn(`${agentName} prompt could not be prepared`, {
       scope: 'pi-prompt',
       sessionId: input.sessionId,
       error
@@ -48,13 +49,13 @@ export async function dispatchPiRpcMessage(
         error instanceof PiRpcPromptError || error instanceof ClaudeDispatchContentError
           ? error.failure
           : agentSessionFailureFact('attachmentUnreadable'),
-        { agentName: 'Pi', surface: 'rejection' }
+        { agentName, surface: 'rejection' }
       )
     }
   }
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.connection.closed) {
-    return exited()
+    return exited(agentName)
   }
   input.onInputPreparation?.()
   const model = input.executionOptions?.model ?? session.initialOptions.model
@@ -88,12 +89,13 @@ export async function dispatchPiRpcMessage(
         key,
         value,
         { signal: input.signal },
-        session.optionProof
+        session.optionProof,
+        agentName
       )
     } catch (error) {
       input.signal?.throwIfAborted()
       if (session.connection.closed) {
-        return exited()
+        return exited(agentName)
       }
       if (error instanceof JsonlRpcResponseError) {
         throw withProviderDiagnostic(
@@ -106,7 +108,7 @@ export async function dispatchPiRpcMessage(
   }
   input.signal?.throwIfAborted()
   if (!isCurrent() || session.connection.closed) {
-    return exited()
+    return exited(agentName)
   }
   return session.submit(
     input.clientMessageId,

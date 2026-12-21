@@ -97,7 +97,8 @@ export async function applyPiRpcSessionOption(
   key: string,
   value: string,
   options: { timeoutMs?: number | null; signal?: AbortSignal } = {},
-  proof?: PiRpcOptionProof
+  proof?: PiRpcOptionProof,
+  name = 'Pi'
 ): Promise<Readonly<Record<string, string>>> {
   let command: string
   let params: Record<string, unknown>
@@ -108,12 +109,12 @@ export async function applyPiRpcSessionOption(
     params = model
   } else if (key === 'effort') {
     if (!THINKING_LEVELS.some((level) => level === value)) {
-      throw new Error(`Unsupported Pi thinking level: ${value}`)
+      throw new Error(`Unsupported ${name} thinking level: ${value}`)
     }
     command = 'set_thinking_level'
     params = { level: value }
   } else {
-    throw new Error(`Unsupported Pi option: ${key}`)
+    throw new Error(`Unsupported ${name} option: ${key}`)
   }
   options.signal?.throwIfAborted()
   const token = Symbol(key)
@@ -128,7 +129,7 @@ export async function applyPiRpcSessionOption(
     options.signal
   )
   if (proof && proof.writes.get(key) !== token) {
-    throw new Error('Pi option write was superseded')
+    throw new Error(`${name} option write was superseded`)
   }
   selected.set(key, value)
   proof?.current.set(key, value)

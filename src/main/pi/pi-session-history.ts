@@ -18,3 +18,11 @@ export const PI_SESSION_HISTORY: StructuredAgentSessionHistory = {
     }),
   resumeTargetMatches: sessionFileResumeTargetMatches
 }
+
+/** A plugin agent shares Pi's session files, so it owns Pi's history rows; `binaryNames` adds the
+ *  commands a terminal resume of its own program runs. */
+export function sharedPiSessionHistory(
+  binaryNames: readonly string[]
+): StructuredAgentSessionHistory & { binaryNames: readonly string[] } {
+  return { ...PI_SESSION_HISTORY, binaryNames }
+}

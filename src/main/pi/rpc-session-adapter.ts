@@ -38,30 +38,31 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (
     location,
     agent
-  ) => agent === 'pi' && this.supportsLocation(location)
+  ) => agent === (this.deps.profile?.agent ?? 'pi') && this.supportsLocation(location)
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId
+    const name = this.name
     if (this.acquiring.has(id)) {
-      throw new AgentSessionPreSpawnError(new Error('Pi session already owns a child'))
+      throw new AgentSessionPreSpawnError(new Error(`${name} session already owns a child`))
     }
     this.acquiring.add(id)
     const attempt = this.starts.begin(input.signal)
     let session: PiRpcSession | undefined
     try {
       if (attempt.signal.aborted) {
-        throw new AgentSessionPreSpawnError(new Error('Pi closed while starting'))
+        throw new AgentSessionPreSpawnError(new Error(`${name} closed while starting`))
       }
       if (!(await this.starts.stopFailed(id))) {
         throw new AgentSessionAcquisitionExitUnprovenError(
-          new Error('Previous Pi start has not exited')
+          new Error(`Previous ${name} start has not exited`)
         )
       }
       const previous = this.sessions.get(id)
       if (previous?.connection.closed && previous.connection.rootVerdict === 'exited') {
         this.acknowledgeSessionRelease(id)
       } else if (previous) {
-        throw new AgentSessionPreSpawnError(new Error('Pi session already owns a child'))
+        throw new AgentSessionPreSpawnError(new Error(`${name} session already owns a child`))
       }
       let launch: PiRpcResolvedLaunch
       try {
@@ -73,7 +74,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         throw new AgentSessionPreSpawnError(error)
       }
       if (attempt.signal.aborted) {
-        throw new AgentSessionPreSpawnError(new Error('Pi closed while starting'))
+        throw new AgentSessionPreSpawnError(new Error(`${name} closed while starting`))
       }
       const spec = buildPiRpcLaunch(launch)
       const fresh = !launch.sessionFile && !launch.forkFile
@@ -82,7 +83,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       this.starts.track(attempt, session.connection)
       const spawned = providerSpawnedProcessIdentity(
         input,
-        'Pi RPC',
+        `${name} RPC`,
         this.deps.readProcessStartTime
       )
       if (session.connection.pid !== undefined) {
@@ -90,7 +91,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       }
       const process = await spawned.read(session.connection.pid)
       if (session.connection.closed || attempt.signal.aborted) {
-        throw new Error('Pi exited while starting')
+        throw new Error(`${name} exited while starting`)
       }
       return {
         process,
@@ -126,7 +127,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       session.generation !== input.acquisitionGeneration ||
       session.connection.closed
     ) {
-      throw new Error('Pi child changed before it opened')
+      throw new Error(`${this.name} child changed before it opened`)
     }
     return session.open(input.signal)
   }
@@ -185,7 +186,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       try {
         await session.connection.request('get_state', {}, { timeoutMs: 1_000 })
       } catch (error) {
-        this.deps.logger.warn('Pi checkpoint could not be read before stopping', {
+        this.deps.logger.warn(`${this.name} checkpoint could not be read before stopping`, {
           scope: 'pi-stop-checkpoint',
           sessionId: id,
           error
@@ -216,12 +217,23 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       input.key,
       input.value,
       { signal: input.signal },
-      session.optionProof
+      session.optionProof,
+      this.name
     )
   }
   readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) =>
     this.session(input.sessionId, input.fence).readOptions()
   readCommands = (id: string) => this.sessions.get(id)?.startup.commands
+  subscribeSubagentTranscript: NonNullable<
+    StructuredAgentSessionAdapter['subscribeSubagentTranscript']
+  > = async (input) => {
+    const session = this.sessions.get(input.sessionId)
+    if (!session?.openedLink || session.connection.closed) {
+      input.onFrame({ type: 'ended', reason: 'session-closed' })
+      return { unsubscribe: async () => {} }
+    }
+    return session.transcripts.subscribe(input.runId, input.onFrame)
+  }
   holdsDispatch(id: string): boolean {
     return this.sessions.get(id)?.turns.holdsDispatch ?? false
   }
@@ -243,7 +255,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       return false
     }
     if (result.tree !== 'exited') {
-      throw new AgentSessionAcquisitionRootExitObservedError(new Error('Pi root exit observed'))
+      throw new AgentSessionAcquisitionRootExitObservedError(
+        new Error(`${this.name} root exit observed`)
+      )
     }
     return true
   }
@@ -254,7 +268,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     return this.sessions.has(sessionId)
   }
   forceCloseSession(id: string): Promise<boolean> {
-    this.sessions.get(id)?.fail(new Error('Pi event sink failed'))
+    this.sessions.get(id)?.fail(new Error(`${this.name} event sink failed`))
     return this.closeSession(id, false)
   }
   disposeSession(id: string): Promise<boolean> {
@@ -279,6 +293,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       ...[...this.sessions.values()].map((session) => session.drainObservedExit())
     ])
   }
+  private get name(): string {
+    return this.deps.profile?.displayName ?? 'Pi'
+  }
   private session(id: string, fence: number): PiRpcSession {
     const session = this.sessions.get(id)
     if (
@@ -287,7 +304,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       session.connection.closed ||
       !session.openedLink
     ) {
-      throw new Error('Pi session is not live under this fence')
+      throw new Error(`${this.name} session is not live under this fence`)
     }
     return session
   }

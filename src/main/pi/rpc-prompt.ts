@@ -82,41 +82,42 @@ function imageMime(bytes: Uint8Array): string | null {
 
 async function readImage(
   block: NativeChatImageRefBlock,
-  reads: ImageReads
+  reads: ImageReads,
+  name: string
 ): Promise<{ bytes: Buffer; mimeType: string }> {
   if (block.url) {
-    throw attachmentError('Pi does not accept image URLs', { reason: 'unsupportedType' })
+    throw attachmentError(`${name} does not accept image URLs`, { reason: 'unsupportedType' })
   }
   if (!block.path) {
-    throw attachmentError('Pi image needs a local path', { reason: 'noSource' })
+    throw attachmentError(`${name} image needs a local path`, { reason: 'noSource' })
   }
   const mimeType = MIME_BY_EXTENSION[extname(block.path).toLowerCase()]
   if (!mimeType) {
-    throw attachmentError('Pi image file type is unsupported', { reason: 'unsupportedType' })
+    throw attachmentError(`${name} image file type is unsupported`, { reason: 'unsupportedType' })
   }
   let bytes: Buffer
   try {
     bytes = await reads.readLocal(block.path)
   } catch (error) {
     if (error instanceof ClaudeDispatchContentError) {
-      throw new PiRpcPromptError('Pi image could not be read', error.failure)
+      throw new PiRpcPromptError(`${name} image could not be read`, error.failure)
     }
     throw new PiRpcPromptError(
-      'Pi image could not be read',
+      `${name} image could not be read`,
       agentSessionFailureFact('attachmentUnreadable')
     )
   }
   if (bytes.byteLength === 0) {
-    throw attachmentError('Pi image is empty', { reason: 'empty' })
+    throw attachmentError(`${name} image is empty`, { reason: 'empty' })
   }
   if (bytes.byteLength > MAX_IMAGE_BYTES) {
-    throw attachmentError('Pi image exceeds the size limit', {
+    throw attachmentError(`${name} image exceeds the size limit`, {
       reason: 'tooLarge',
       limit: MAX_IMAGE_BYTES
     })
   }
   if (imageMime(bytes) !== mimeType) {
-    throw attachmentError('Pi image file did not contain a supported image', {
+    throw attachmentError(`${name} image file did not contain a supported image`, {
       reason: 'unsupportedType'
     })
   }
@@ -126,10 +127,11 @@ async function readImage(
 export async function preparePiRpcPrompt(
   body: AgentJournalMessageItem,
   streamingBehavior?: PiRpcPrompt['streamingBehavior'],
-  reads: ImageReads = { readLocal: readClaudeImage }
+  reads: ImageReads = { readLocal: readClaudeImage },
+  name = 'Pi'
 ): Promise<PiRpcPrompt> {
   if (body.role !== 'user') {
-    throw new Error('Pi prompt must be a user message')
+    throw new Error(`${name} prompt must be a user message`)
   }
   const texts: string[] = []
   const images: PiRpcPrompt['images'] = []
@@ -139,15 +141,15 @@ export async function preparePiRpcPrompt(
       texts.push(block.text)
     } else if (block.type === 'image-ref') {
       if (images.length >= MAX_IMAGE_COUNT) {
-        throw attachmentError('Pi prompt has too many images', {
+        throw attachmentError(`${name} prompt has too many images`, {
           reason: 'tooMany',
           limit: MAX_IMAGE_COUNT
         })
       }
-      const { bytes, mimeType } = await readImage(block, reads)
+      const { bytes, mimeType } = await readImage(block, reads, name)
       totalImageBytes += bytes.byteLength
       if (totalImageBytes > MAX_TOTAL_IMAGE_BYTES) {
-        throw attachmentError('Pi images exceed the total size limit', {
+        throw attachmentError(`${name} images exceed the total size limit`, {
           reason: 'totalTooLarge',
           limit: MAX_TOTAL_IMAGE_BYTES
         })
@@ -156,7 +158,7 @@ export async function preparePiRpcPrompt(
     }
   }
   if (texts.length === 0 && images.length === 0) {
-    throw new PiRpcPromptError('Pi prompt is empty', agentSessionFailureFact('emptyMessage'))
+    throw new PiRpcPromptError(`${name} prompt is empty`, agentSessionFailureFact('emptyMessage'))
   }
   const prompt: PiRpcPrompt = {
     type: 'prompt',
@@ -166,7 +168,7 @@ export async function preparePiRpcPrompt(
   }
   if (Buffer.byteLength(JSON.stringify(prompt), 'utf8') > MAX_PROMPT_WIRE_BYTES) {
     throw new PiRpcPromptError(
-      'Pi prompt exceeds the RPC write limit',
+      `${name} prompt exceeds the RPC write limit`,
       agentSessionFailureFact('historyTooLarge')
     )
   }
