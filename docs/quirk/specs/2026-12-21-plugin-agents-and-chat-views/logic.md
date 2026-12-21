@@ -179,8 +179,7 @@ Not in scope:
 
 ## Open questions
 
-- **Does turning off Chat in Plugins also turn off custom views?** Proposed: yes. That switch covers every chat tab, and plugin recovery mode always uses the built-in view.
-- **Three mocked elements have no existing component:** the install command box, the label on a turn the agent started, and the extension status strip. Proposed: build the first two from existing Card and transcript row styles, and keep the strip inside Pi-Bolt's view.
+None.
 
 ## Decisions Locked
 
@@ -219,6 +218,8 @@ Not in scope:
 - You choose a view per agent, and the View menu changes one chat.
 - Kit version 1 lasts at least 90 days beside version 2.
 - The first visible change is the extension status strip.
+- Turning off Chat in Plugins turns off custom views too. Plugin recovery mode always uses the built-in view.
+- The install command box and the label on self-started turns use existing Card and transcript row styles. The status strip stays inside Pi-Bolt's view.
 
 ### Remote and mobile
 
@@ -268,6 +269,6 @@ The research found no measured breakage rates and little first-hand community re
 
 ## Status & amendments
 
-Status: Draft, awaiting review.
+Status: Approved 2026-12-21, including mock v1.
 
 **Amendments:** None.
