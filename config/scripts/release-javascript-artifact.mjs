@@ -80,7 +80,16 @@ export function releaseJavascriptConfiguration(root, env = process.env) {
   } else {
     assert.equal(env.QUIRKY_BUILD_IDENTITY, identity, 'Release build identity differs from version')
   }
-  return { sourceSha, version, packageManager, identity }
+  const mainKeepNames = identity === 'dev' && env.QUIRKY_MAIN_KEEP_NAMES === '1'
+  if (mainKeepNames) {
+    assert(env.QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA, 'Startup bundle requires its source SHA')
+    assert(
+      env.QUIRKY_SKIP_MODULE_COMPANION !== '1',
+      'Startup bundle requires the local module companion'
+    )
+  }
+  // omitted rather than false so non-trial builds keep their exact manifest configuration
+  return { sourceSha, version, packageManager, identity, ...(mainKeepNames && { mainKeepNames }) }
 }
 
 export function javascriptInventory(directory, prefix = '', { excludeHostOutput = false } = {}) {

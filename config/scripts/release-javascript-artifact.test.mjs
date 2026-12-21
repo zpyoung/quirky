@@ -90,6 +90,21 @@ function configurationFixture(version = '1.2.3') {
   return { root, env }
 }
 
+function startupConfigurationFixture() {
+  const { root, env } = configurationFixture()
+  const devEnv = {
+    QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: 'dev',
+    QUIRKY_BUILD_IDENTITY: ''
+  }
+  const { sourceSha } = releaseJavascriptConfiguration(root, devEnv)
+  const startupEnv = {
+    ...devEnv,
+    QUIRKY_MAIN_KEEP_NAMES: '1',
+    QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: sourceSha
+  }
+  return { root, env, devEnv, startupEnv }
+}
+
 describe('release JavaScript configuration', () => {
   it.each([
     ['1.2.3', 'stable'],
@@ -156,9 +171,60 @@ describe('release JavaScript configuration', () => {
       })
     ).toThrow('Release checkout differs from bundle source')
   })
+
+  it('marks only source-bound development builds with retained names as startup bundles', () => {
+    const { root, env, devEnv, startupEnv } = startupConfigurationFixture()
+    const ordinary = releaseJavascriptConfiguration(root, devEnv)
+    expect(Object.keys(ordinary)).toEqual(['sourceSha', 'version', 'packageManager', 'identity'])
+    expect(releaseJavascriptConfiguration(root, startupEnv)).toStrictEqual({
+      ...ordinary,
+      mainKeepNames: true
+    })
+    expect(
+      releaseJavascriptConfiguration(root, { ...env, QUIRKY_MAIN_KEEP_NAMES: '1' })
+    ).toStrictEqual({ ...ordinary, identity: 'stable' })
+  })
+
+  it.each([
+    [{ QUIRKY_SKIP_MODULE_COMPANION: '1' }, 'requires the local module companion'],
+    [{ QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: '' }, 'requires its source SHA'],
+    [
+      { QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: 'b'.repeat(40) },
+      'Release checkout differs from bundle source'
+    ]
+  ])('rejects a startup bundle configured with %o', (overrides, message) => {
+    const { root, startupEnv } = startupConfigurationFixture()
+    expect(() => releaseJavascriptConfiguration(root, { ...startupEnv, ...overrides })).toThrow(
+      message
+    )
+  })
 })
 
 describe('release JavaScript transfer', () => {
+  it.each([
+    ['startup', 'ordinary'],
+    ['ordinary', 'startup']
+  ])('refuses to restore a %s development bundle as %s', (packed, restored) => {
+    const { root, devEnv, startupEnv } = startupConfigurationFixture()
+    const configurations = {
+      ordinary: releaseJavascriptConfiguration(root, devEnv),
+      startup: releaseJavascriptConfiguration(root, startupEnv)
+    }
+    const options = fixture()
+    packReleaseJavascript({ ...options, configuration: configurations[packed] })
+    writeFileSync(join(options.root, 'out', 'main', 'index.js'), 'current build')
+    expect(() =>
+      restoreReleaseJavascript({ ...options, configuration: configurations[restored] })
+    ).toThrow('JavaScript build configuration differs')
+    expect(readFileSync(join(options.root, 'out', 'main', 'index.js'), 'utf8')).toBe(
+      'current build'
+    )
+    restoreReleaseJavascript({ ...options, configuration: configurations[packed] })
+    expect(readFileSync(join(options.root, 'out', 'main', 'index.js'), 'utf8')).toBe(
+      'main/index.js'
+    )
+  })
+
   it('restores development bundles and rejects them for an official build', () => {
     const options = fixture()
     const devConfiguration = { ...configuration, identity: 'dev' }

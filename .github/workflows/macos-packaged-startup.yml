@@ -48,7 +48,7 @@ on:
       trial:
         description: Build timing trial; current keeps normal behavior, control is the A/B baseline
         type: choice
-        options: [current, control, pnpm, parallel, combined]
+        options: [current, control, pnpm, parallel, combined, split]
         default: current
 
 permissions:
@@ -59,10 +59,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  split-javascript:
+    if: inputs.trial == 'split' && !inputs.module_experiment
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+      startup_trial: true
+
   packaged-startup:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: ${{ inputs.module_experiment && 120 || 45 }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Set up local modules qualification evidence
         id: module-evidence
@@ -76,6 +86,11 @@ jobs:
             printf 'QUIRKY_E2E_PACKAGED_EXECUTABLE=%s/quirky-packaged-module-lab/mac-arm64/Quirky.app/Contents/MacOS/Quirky\n' "$RUNNER_TEMP"
           } >> "$GITHUB_ENV"
           printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Limit the split trial to the startup package
+        if: inputs.trial == 'split' && inputs.module_experiment
+        run: |
+          echo '::error::The split trial requires module_experiment=false.'
+          exit 1
       - name: Require main for the pnpm store trial
         if: contains(fromJSON('["pnpm","combined"]'), inputs.trial) && github.ref != 'refs/heads/main'
         run: |
@@ -106,8 +121,8 @@ jobs:
         with:
           native-runtime: electron
           cache-electron-package: 'true'
-          # control and parallel match macOS PRs, which use no pnpm store.
-          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel"]'), inputs.trial) && 'false' || 'true' }}
+          # control, parallel and split match macOS PRs, which use no pnpm store.
+          cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","split"]'), inputs.trial) && 'false' || 'true' }}
           cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
       - uses: ./.github/actions/install-mobile-dependencies
       - name: Report dependency setup
@@ -119,6 +134,86 @@ jobs:
         run: |
           printf 'Trial `%s` on `%s`: pnpm store exact hit %s, root and mobile setup %s s.\n\n' \
             "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build native helpers for the split trial
+        id: split-native
+        if: inputs.trial == 'split'
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          . "$RUNNER_TEMP/measure-build.sh"
+          printf 'started=%s\n' "$(date +%s)" >> "$GITHUB_OUTPUT"
+          measure_build pnpm run build:native
+          measure_build pnpm run verify:computer-native
+      - name: Wait for this run's portable JavaScript
+        id: split-wait
+        if: inputs.trial == 'split'
+        timeout-minutes: 20
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: startup-javascript-${{ github.run_attempt }}
+          PRODUCER: split-javascript / bundle
+        run: |
+          # polled because `needs` would hold the native build until the producer finished
+          started=$(date +%s)
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          missing=0
+          while true; do
+            state="$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq ".jobs[] | select(.name == \"$PRODUCER\") | .conclusion // .status")" || {
+              echo '::error::Could not read the producer job from the GitHub API.'
+              exit 1
+            }
+            case "$state" in
+              success) break ;;
+              queued | in_progress | waiting | pending | requested) ;;
+              '')
+                missing=$((missing + 1))
+                if [ "$missing" -ge 3 ]; then
+                  echo "::error::No producer job '$PRODUCER' in run attempt $GITHUB_RUN_ATTEMPT."
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "::error::Producer job '$PRODUCER' ended as $state."
+                exit 1
+                ;;
+            esac
+            sleep 20
+          done
+          count="$(gh api "$run/artifacts?name=$ARTIFACT" --jq .total_count)" || {
+            echo '::error::Could not list run artifacts from the GitHub API.'
+            exit 1
+          }
+          if [ "$count" != 1 ]; then
+            echo "::error::Producer succeeded without one '$ARTIFACT' artifact (found $count): unsupported ref, or not rebuilt in this attempt, so re-run all jobs."
+            exit 1
+          fi
+          found=$(date +%s)
+          printf 'found=%s\n' "$found" >> "$GITHUB_OUTPUT"
+          printf 'Split wait for `%s`: %s s.\n\n' "$ARTIFACT" "$((found - started))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@v8
+        if: inputs.trial == 'split'
+        with:
+          name: startup-javascript-${{ github.run_attempt }}
+          path: .build/release-javascript
+          digest-mismatch: error
+      - name: Restore the portable JavaScript
+        id: split-restore
+        if: inputs.trial == 'split'
+        shell: bash
+        env:
+          FOUND: ${{ steps.split-wait.outputs.found }}
+          QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.sha }}
+          QUIRKY_MAIN_KEEP_NAMES: '1'
+        run: |
+          started=$(date +%s)
+          printf 'started=%s\n' "$started" >> "$GITHUB_OUTPUT"
+          printf 'Split transfer: %s s.\n\n' "$((started - FOUND))" | tee -a "$GITHUB_STEP_SUMMARY"
+          node config/scripts/release-javascript-artifact.mjs restore
+          pnpm run verify:built-skills-cli
       - name: Build the ad-hoc startup package
         id: stock-package
         shell: bash
@@ -128,10 +223,13 @@ jobs:
           # Only the watchdog sampling lane needs retained function names.
           QUIRKY_MAIN_KEEP_NAMES: ${{ !inputs.module_experiment && '1' || '' }}
           BUILD_SCRIPT: ${{ contains(fromJSON('["parallel","combined"]'), inputs.trial) && 'build:release:parallel' || 'build:release' }}
+          TRIAL: ${{ inputs.trial }}
+          NATIVE_STARTED: ${{ steps.split-native.outputs.started }}
+          ASSEMBLY_STARTED: ${{ steps.split-restore.outputs.started }}
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           build_startup_package() {
-            measure_build pnpm run "$BUILD_SCRIPT" &&
+            { [ "$TRIAL" = split ] || measure_build pnpm run "$BUILD_SCRIPT"; } &&
             node config/scripts/pinned-node-downloads.mjs darwin-arm64 &&
             pnpm exec electron-builder --config config/electron-builder.config.cjs \
               --mac dir --arm64 --publish never -c.mac.identity=- \
@@ -141,6 +239,11 @@ jobs:
             { time QUIRKY_SKIP_MODULE_COMPANION=1 build_startup_package; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
           else
             build_startup_package
+          fi
+          if [ "$TRIAL" = split ]; then
+            finished=$(date +%s)
+            printf 'Split assembly (restore, skills CLI check, packaging): %s s. Native start to package: %s s.\n\n' \
+              "$((finished - ASSEMBLY_STARTED))" "$((finished - NATIVE_STARTED))" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Build the release JavaScript with local modules
         id: module-renderer
