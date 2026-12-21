@@ -243,7 +243,7 @@ export type PluginApprovals = {
 
 The RPC accepts only the `local-cli` caller (`src/main/runtime/rpc/rpc-caller-identity.ts`). It refuses a paired device, the avatar, and a verified terminal agent (`verifiedTerminalAgent` over the call's orchestration evidence, as `methods/plugins.ts:389` uses it): `scope_denied`.
 
-**When the app has a window, the RPC decides nothing.** It returns `opened-in-app` and queues the approval dialog for that window. An agent's own shell reaches the same socket as yours and looks the same to the host, so there the dialog is the only way to approve. A host with no window decides over RPC: `quirkyd`, or the app running as `quirky serve`.
+**The desktop app never decides over RPC, even with its window closed.** It returns `opened-in-app` and queues the approval dialog for the next window. An agent's own shell reaches the same socket as yours and looks the same to the host, so there the dialog is the only way to approve. Only `quirkyd`, or the app running as `quirky serve`, decides over RPC. A host that can't tell which it is doesn't decide.
 
 Opening the dialog is new wiring. Add `openPluginApproval(subject)` to `RuntimeNotifier` and a `ui:openPluginApproval` message that carries the plugin key and subject, and reuse the renderer's `openSettingsTarget` to reach Plugins. Like `ui:openSettings`, keep one pending request for a renderer that isn't ready. It must not show, raise or focus the window. The command prints "Finish approving this in Quirky, Settings, Plugins."
 
