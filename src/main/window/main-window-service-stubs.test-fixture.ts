@@ -1,19 +1,22 @@
+import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { RuntimeNotifier } from '../runtime/runtime-notifier-contract'
 
 type MockFn = ReturnType<typeof vi.fn>
 
-export type MainWindowStub = {
-  id?: number
-  isDestroyed?: MockFn
+type WindowEventsStub = Pick<EventEmitter, 'emit' | 'off' | 'removeListener'> & {
   on: MockFn
   once: MockFn
-  webContents: {
-    id?: number
+}
+
+export type MainWindowStub = WindowEventsStub & {
+  id: number
+  isDestroyed: MockFn
+  webContents: WindowEventsStub & {
+    id: number
     getURL: MockFn
-    isDestroyed?: MockFn
+    isDestroyed: MockFn
     isLoadingMainFrame: MockFn
-    on: MockFn
     send?: MockFn
     reload?: MockFn
     session: {
@@ -32,6 +35,13 @@ type RuntimeStub = {
   markGraphUnavailable: MockFn
 }
 
+function createWindowEventsStub(): WindowEventsStub {
+  return Object.assign(new EventEmitter(), {
+    on: vi.fn(EventEmitter.prototype.on),
+    once: vi.fn(EventEmitter.prototype.once)
+  })
+}
+
 export function createMainWindowServiceStub(
   permissionHandlers: {
     setPermissionRequestHandler: MockFn
@@ -39,25 +49,19 @@ export function createMainWindowServiceStub(
   },
   extraWebContents: { isLoadingMainFrame?: MockFn; on?: MockFn; send?: MockFn } = {}
 ): MainWindowStub {
-  return {
+  return Object.assign(createWindowEventsStub(), {
     id: 1,
     isDestroyed: vi.fn(() => false),
-    on: vi.fn(),
-    once: vi.fn(),
-    webContents: {
+    webContents: Object.assign(createWindowEventsStub(), {
       id: 1,
       getURL: vi.fn(() => 'file:///opt/quirky/renderer/index.html'),
       isDestroyed: vi.fn(() => false),
       isLoadingMainFrame: vi.fn(() => true),
-      on: vi.fn(),
       reload: vi.fn(),
-      session: {
-        setPermissionRequestHandler: permissionHandlers.setPermissionRequestHandler,
-        setPermissionCheckHandler: permissionHandlers.setPermissionCheckHandler
-      },
+      session: permissionHandlers,
       ...extraWebContents
-    }
-  }
+    })
+  })
 }
 
 export function createRuntime(): RuntimeStub {

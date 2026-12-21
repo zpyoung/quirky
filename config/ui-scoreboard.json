@@ -2,6 +2,35 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "local-modules-settings",
+      "sourceSha": "a64f22b9e01a2024a40581604de6ef90ef467495",
+      "runId": 50151200410,
+      "specs": [
+        "tests/e2e/local-modules-settings.spec.ts",
+        "tests/e2e/local-modules-web-isolation.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "packaged-local-modules-qualification",
+      "sourceSha": "a64f22b9e01a2024a40581604de6ef90ef467495",
+      "runId": 50151199705,
+      "specs": [
+        "tests/e2e/packaged-module-overrides.spec.ts",
+        "tests/e2e/packaged-local-modules-integration.spec.ts",
+        "tests/e2e/packaged-local-modules-mobile.spec.ts",
+        "tests/e2e/packaged-local-modules-recovery.spec.ts"
+      ],
+      "artifacts": ["packaged-module-experiment"]
+    },
+    {
+      "id": "packaged-module-overrides",
+      "sourceSha": "233a894f9ddbda2ae611ac072e031a6ee96183b1",
+      "runId": 50057860528,
+      "specs": ["tests/e2e/packaged-module-overrides.spec.ts"],
+      "artifacts": ["packaged-module-experiment"]
+    },
+    {
       "id": "plugin-sidebar-navigation",
       "sourceSha": "ceb4fd3e53a143332bc17b10e9b10d6ba1f60d75",
       "runId": 49820594078,

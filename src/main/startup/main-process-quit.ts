@@ -32,6 +32,7 @@ import { isQuittingForUpdate } from '../updater'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../macos-tcc-prompt-notice'
 import { cancelHistoryGc } from '../terminal-history-gc'
+import { stopLocalModules } from '../local-modules/mode'
 import { shouldQuitWhenAllWindowsClosed } from './window-all-closed-quit-policy'
 import { mainProcessState as state } from './main-process-state'
 import { isDevParentShutdownRequested } from './configure-process'
@@ -119,6 +120,8 @@ function installWillQuitHandler(): void {
     // Layout-owner build: a pane's grid still inside its write burst joins the final save.
     const paneGridFlush = state.runtime?.flushPaneGrids() ?? null
     markHostShuttingDown()
+    // Renderer vetoes are behind us; keep Local Modules running until this point.
+    stopLocalModules()
     state.unsubscribeSystemResumeBroadcast?.()
     state.unsubscribeSystemResumeBroadcast = null
     // Why: renderer guards can still cancel before this committed phase; `log stream` must survive those vetoes.

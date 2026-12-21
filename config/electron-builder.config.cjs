@@ -61,6 +61,15 @@ const { buildMacShipItScheduling } = require('./scripts/macos-shipit-scheduling.
 const { packageMacRustHelpers } = require('./scripts/packaged-rust-helpers.cjs')
 
 const isMacRelease = process.env.QUIRKY_MAC_RELEASE === '1'
+const skipLocalModuleCompanion = process.env.QUIRKY_SKIP_MODULE_COMPANION === '1'
+if (
+  skipLocalModuleCompanion &&
+  (isMacRelease || (process.env.CI !== 'true' && process.env.GITHUB_ACTIONS !== 'true'))
+) {
+  throw new Error(
+    'The local modules companion can only be omitted from an unsigned CI control package.'
+  )
+}
 const localBuildVersion = isMacRelease ? undefined : process.env.QUIRKY_LOCAL_BUILD_VERSION
 const appId = 'com.zpyoung.quirky'
 const featureWallResources = {
@@ -224,6 +233,13 @@ module.exports = {
     '!out/renderer/.vite{,/**/*}',
     // The installed browser serves its allowlisted assets from the unpacked renderer.
     '!out/web{,/**/*}',
+    ...(skipLocalModuleCompanion
+      ? [
+          '!out/local-modules{,/**/*}',
+          '!out/renderer/local-{index,popout,space}.html',
+          '!out/renderer/local-assets{,/**/*}'
+        ]
+      : []),
     // Why: out/electron-dev caches `pnpm dev`'s per-branch Electron.app copies (~270MB each).
     // CI never creates it, but packaging on a machine that has run dev would pack them all.
     '!out/electron-dev{,/**/*}',
@@ -318,6 +334,8 @@ module.exports = {
     'out/main/quirkyd/quirkyd-stale-lock-reclaim.js',
     'out/main/quirkyd/quirkyd-host-identity-reset.js',
     'out/main/chunks/**',
+    // Worker has a real filesystem entry; the OXC addon is installed separately.
+    'out/local-modules/**',
     'out/renderer/**',
     'out/mobile-web/**',
     'resources/**',
@@ -377,6 +395,12 @@ module.exports = {
         'History swipe lift monitor',
         context.packager
       )
+      if (!skipLocalModuleCompanion) {
+        const { installMacCompilerBinding } = await import('./module-lab/package-compiler.mjs')
+        const binding = installMacCompilerBinding(resourcesDir)
+        assertMacArm64Binary(binding)
+        await signMacStandaloneHelper(binding, 'Local modules OXC binding', context.packager)
+      }
       const version = appInfo.version
       let commit = process.env.QUIRKY_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
@@ -460,16 +484,23 @@ module.exports = {
       }
     }
   },
-  afterSign: (context) => {
+  afterSign: async (context) => {
     if (context.electronPlatformName === 'darwin' && isMacRelease) {
-      const appPath = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+      const { productFilename } = context.packager.appInfo
+      const appPath = join(context.appOutDir, `${productFilename}.app`)
+      const contents = join(appPath, 'Contents')
+      const resources = join(contents, 'Resources')
       const teamId = readReleaseMacTeamId()
+      const { MAC_COMPILER_BINDING, verifySignedCompiler } =
+        await import('./module-lab/package-compiler.mjs')
       // The outer app's notary submission includes the nested helpers with their signatures intact.
       assertMacTerminalHostSignature(appPath, context.packager.appInfo.id, teamId)
       assertMacTeamSignatures(teamId, [
         appPath,
-        join(appPath, 'Contents', 'Resources', 'Quirky Computer Use.app')
+        join(resources, 'Quirky Computer Use.app'),
+        join(resources, MAC_COMPILER_BINDING)
       ])
+      await verifySignedCompiler(join(contents, 'MacOS', productFilename), resources)
     }
     if (
       context.electronPlatformName === 'darwin' &&
@@ -537,6 +568,7 @@ module.exports = {
       ...quirkydTemplateMacSignIgnore,
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit.
       '/Contents/Resources/Quirky Computer Use\\.app(?:/|$)',
+      '/Contents/Resources/local-modules-native/',
       '/Contents/MacOS/quirky-(notification-status|keyboard-layout|socket-owner)$',
       macCliNodeSignIgnore,
       ...macTerminalHostSignIgnore

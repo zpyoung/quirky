@@ -140,6 +140,10 @@ docs/**
 validation-screenshots/
 .stably-browser
 
+# Local agent plans and swarm reports
+/.ai_tasks/
+/.claude/.swarm/
+
 # Local scratch notes and PR evidence screenshots (not part of the product).
 /notes/
 /pr-evidence/

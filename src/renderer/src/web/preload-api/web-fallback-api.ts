@@ -11,6 +11,10 @@ export function withFallback<T extends object>(target: T, path: string[]): T {
         }
         return value
       }
+      // localModules is desktop-only; keep window.api.localModules absent on web.
+      if (path.length === 0 && property === 'localModules') {
+        return undefined
+      }
       return createFallbackProxy([...path, String(property)])
     }
   })

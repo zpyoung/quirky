@@ -1,0 +1,243 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import {
+  LOCAL_MODULE_ABI,
+  LOCAL_MODULE_FONT_WORKER_ID as fontWorker
+} from '../../src/shared/local-modules/artifacts'
+import { createLocalModuleCompiler } from '../module-lab/compiler.mjs'
+
+const dir = 'src/renderer/src/local-modules-fixture/'
+const title = `${dir}title.tsx`
+const root = 'src/renderer/src/store/index.ts'
+const version = { bindingId: 'fixture', epoch: 2, sequence: 1, baseRevision: 4 }
+
+function createCompiler(modules = {}, designCss = '') {
+  const compile = createLocalModuleCompiler(
+    { abi: LOCAL_MODULE_ABI, modules, packages: {} },
+    { designCss, env: {}, define: {} }
+  )
+  return (sources, sequence = version.sequence) => compile({ ...version, sequence, sources })
+}
+
+function hash(bytes) {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+function compiledModules(reply) {
+  if (!reply.ok) {
+    throw new Error(reply.error)
+  }
+  return new Map(reply.build.modules.map((entry) => [entry.id, entry]))
+}
+
+function expectFailure(reply, diagnostic) {
+  expect(reply).toEqual({ ok: false, error: expect.stringMatching(diagnostic) })
+}
+
+describe('local module compiler', () => {
+  it('rejects messages that try to name files outside the approved input map', async () => {
+    const compile = createLocalModuleCompiler(
+      { abi: LOCAL_MODULE_ABI, modules: {}, packages: {} },
+      { designCss: '', env: {}, define: {} }
+    )
+    expectFailure(
+      await compile({ ...version, sources: {}, root: '/tmp/checkout' }),
+      /Invalid local module build/
+    )
+    expectFailure(
+      await compile({ ...version, sources: { '../outside.ts': 'export const x = 1' } }),
+      /Unsafe local module ID|Invalid key/
+    )
+    expectFailure(
+      await compile({ ...version, sources: { [`${dir}node_modules/payload.ts`]: '' } }),
+      /approved first-party source/
+    )
+  })
+
+  it('rejects noncanonical encodings instead of hashing different source bytes', async () => {
+    const compile = createCompiler()
+    expectFailure(await compile({ [`${dir}icon.png`]: 'AB==' }), /canonical base64/)
+    expectFailure(await compile({ [title]: '\ud800' }), /UTF-8 source/)
+  })
+
+  it('returns no partial result on a syntax error and can compile the corrected save', async () => {
+    const compile = createCompiler()
+    const other = `${dir}helper.ts`
+    const sources = {
+      [other]: 'export function label() { return "unchanged" }',
+      [title]: 'export function Title( {'
+    }
+    expectFailure(await compile(sources), /title\.tsx:/)
+    const corrected = 'export function Title() { return <h2>fixed</h2> }'
+    const modules = compiledModules(await compile({ ...sources, [title]: corrected }, 2))
+    expect(modules.get(other)?.exports).toEqual(['label'])
+    expect(modules.get(title)).toMatchObject({ kind: 'component', digest: hash(corrected) })
+  })
+
+  it('emits changed barrel and lazy edges without reading helpers or packages', async () => {
+    const compile = createCompiler()
+    const importer = `${dir}entry.ts`
+    const initial = `export { label as title } from './new/helper';
+      export function load() { return import('./new/panel') }`
+    const first = compiledModules(await compile({ [importer]: initial }))
+    expect([...first.keys()]).toEqual([importer])
+    expect(first.get(importer)?.imports).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          spec: './new/helper',
+          key: `${dir}new/helper`,
+          reexport: true,
+          bindings: [{ imported: 'label', exported: 'title' }]
+        }),
+        expect.objectContaining({ spec: './new/panel', key: `${dir}new/panel`, lazy: true })
+      ])
+    )
+
+    const edited = initial.replace('./new/helper', 'local-module-package-not-installed')
+    const second = compiledModules(await compile({ [importer]: edited }, 2)).get(importer)
+    expect(second?.imports).toContainEqual(
+      expect.objectContaining({
+        spec: 'local-module-package-not-installed',
+        key: 'local-module-package-not-installed'
+      })
+    )
+    expect(second?.imports.some(({ spec }) => spec === './new/helper')).toBe(false)
+  })
+
+  it('skips unmodified protected sources but refuses edits even if the new body is pure', async () => {
+    const worklet = `${dir}audio.ts`
+    const workletVariant = `${worklet}?worker&url`
+    const installed = 'export const revision = "installed"'
+    const compile = createCompiler({
+      [root]: {
+        id: root,
+        digest: hash(installed),
+        kind: 'root',
+        imports: [],
+        exports: ['revision']
+      },
+      [workletVariant]: {
+        id: workletVariant,
+        digest: hash(installed),
+        kind: 'root',
+        imports: [],
+        exports: ['default']
+      }
+    })
+    expect(compiledModules(await compile({ [root]: installed, [worklet]: installed })).size).toBe(0)
+    expectFailure(
+      await compile({ [root]: 'export const revision = "edited"' }, 2),
+      /store\/index\.ts: Reload required/
+    )
+    expectFailure(
+      await compile({ [worklet]: 'export const revision = "edited"' }, 3),
+      /Reload required: .*audio\.ts\?worker&url/
+    )
+    expectFailure(await compile({ 'src/preload/index.ts': installed }, 4), /Host update required/)
+  })
+
+  it('compiles only the routed standalone worker and never executes its module', async () => {
+    const compile = createCompiler()
+    const source = `import type { FontName } from 'local-module-worker-types-not-installed';
+      export function run(values: FontName[]) { return values.filter(Boolean) }
+      throw new Error('not for the compiler to execute')`
+    const worker = compiledModules(await compile({ [fontWorker]: source })).get(fontWorker)
+    expect(worker).toMatchObject({
+      kind: 'worker',
+      digest: hash(source),
+      imports: [],
+      exports: ['run']
+    })
+    expect(worker?.hash).toBe(hash(worker.body))
+    expectFailure(
+      await compile({ 'src/main/local-modules/other.worker.ts': source }, 2),
+      /Host update required/
+    )
+    expectFailure(
+      await compile({ [fontWorker]: `${source}\nexport const another = 1` }, 3),
+      /must export only run/
+    )
+    expectFailure(
+      await compile({ [fontWorker]: `import './not-approved'\n${source}` }, 4),
+      /standalone/
+    )
+    expectFailure(
+      await compile({ [fontWorker]: `${source}\nawait Promise.resolve()` }, 5),
+      /top-level await/
+    )
+  })
+
+  it('hashes binary and UTF-8 asset bytes and includes encoded CSS edges in the revision', async () => {
+    const compile = createCompiler()
+    const png = 'resources/local-modules-fixture/texture.png'
+    const svg = `${dir}texture.svg`
+    const css = `${dir}theme.css`
+    const pngBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yVb8AAAAASUVORK5CYII=',
+      'base64'
+    )
+    const svgText = '<svg xmlns="http://www.w3.org/2000/svg"><title>λ</title></svg>'
+    const cssText = '.sample { background-image: url("./texture.svg"); }'
+    const modules = compiledModules(
+      await compile({
+        [png]: pngBytes.toString('base64'),
+        [svg]: svgText,
+        [css]: cssText
+      })
+    )
+    for (const [id, bytes] of [
+      [png, pngBytes],
+      [svg, Buffer.from(svgText)]
+    ]) {
+      expect(modules.get(id)).toMatchObject({
+        kind: 'asset',
+        digest: hash(bytes),
+        hash: hash(bytes),
+        body: bytes.toString('base64')
+      })
+    }
+    const stylesheet = modules.get(css)
+    expect(stylesheet).toMatchObject({
+      kind: 'style',
+      digest: hash(cssText),
+      imports: [expect.objectContaining({ key: svg })]
+    })
+    expect(stylesheet?.hash).toBe(hash(stylesheet.body))
+  })
+
+  it('emits a new utility on the same save and removes it without recompiling the consumer', async () => {
+    const compile = createCompiler()
+    const sheet = 'src/renderer/src/assets/main.css'
+    const component = 'export function Title() { return <h2 className="local-title">proof</h2> }'
+    const css = '@tailwind utilities; @utility local-title { letter-spacing: 3px; }'
+    const together = compiledModules(await compile({ [title]: component, [sheet]: css }))
+    expect(together.get(sheet).body).toMatch(/\.local-title\s*\{[^}]*letter-spacing: 3px/)
+    const separate = compiledModules(await compile({ [sheet]: css }, 2))
+    expect(separate.get(sheet).body).toBe(together.get(sheet).body)
+    const removed = compiledModules(
+      await compile({ [sheet]: '@tailwind utilities;', [title]: component }, 3)
+    )
+    expect(removed.get(sheet).body).not.toContain('.local-title')
+    expect(removed.get(title).style?.body ?? '').not.toContain('.local-title')
+  })
+
+  it('refuses functional utility definitions rather than publishing missing styles', async () => {
+    const compile = createCompiler()
+    expectFailure(
+      await compile({ [`${dir}panel.css`]: '@utility tab-* { tab-size: --value(integer); }' }),
+      /functional @utility definitions require a rebuild/
+    )
+  })
+
+  it('stages renderer utility CSS as a separately hashed artifact', async () => {
+    const compile = createCompiler(
+      {},
+      '@theme { --color-local-proof: #126789; }\n@tailwind utilities;'
+    )
+    const source = 'export function Title() { return <h2 className="bg-local-proof">proof</h2> }'
+    const component = compiledModules(await compile({ [title]: source })).get(title)
+    expect(component?.style?.body).toContain('.bg-local-proof')
+    expect(component?.style?.hash).toBe(hash(component.style.body))
+    expect(component?.hash).toBe(hash(component.body))
+  })
+})

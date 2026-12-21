@@ -23,6 +23,7 @@ on:
             contracts,
             regressions,
             macos-contracts,
+            local-modules,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -35,6 +36,48 @@ concurrency:
   group: local-checks-${{ github.event.pull_request.number || github.ref }}${{ inputs.diagnostics && format('-{0}', inputs.diagnostics) || '' }}
   cancel-in-progress: true
 jobs:
+  local-modules:
+    if: inputs.diagnostics == 'local-modules'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - run: pnpm run build:packages
+      - name: Exercise local modules and their desktop callers
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts local-modules
+          src/cli/avatar-cli-parity.test.ts
+          src/cli/specs/cli-command-names-parity.test.ts
+          src/main/startup/cli-launch-redirect.test.ts
+          src/cli/handler-group-manifest.test.ts
+          src/cli/index.test.ts
+          src/main/startup/main-process-ready-
+          src/main/startup/main-process-quit-
+          src/main/window/createMainWindow
+          src/main/window/privileged-window-navigation.test.ts
+          src/main/system-fonts.test.ts
+          src/main/menu/register-app-menu.test.ts
+          src/renderer/src/components/status-bar/workspace-space-open-change.test.ts
+          src/renderer/src/components/workspace-space/SpaceWindowStatePublisher.test.tsx
+          src/renderer/src/components/window-close-request-coordinator.test.ts
+          src/renderer/src/hooks/useSettingsNavigationMetadata.test.ts
+          src/renderer/src/web/web-runtime-client
+          src/renderer/src/web/preload-api/web-fallback-api.test.ts
+          src/renderer/src/web/web-shell-paths-exist.test.ts
+          src/renderer/src/web/web-runtime-credential-source.test.ts
+          src/renderer/src/web/web-runtime-auth-verdict.test.ts
+          src/renderer/src/web/preload-api/web-runtime-calls-connection-pin.test.ts
+          src/renderer/src/components/chat-plugin/
+          src/renderer/src/components/settings/DeveloperPermissionsPane.test.tsx
+          src/renderer/src/components/settings/developer-permissions-search.test.ts
+          src/renderer/src/components/settings/ChatPluginSettingsRow.test.tsx
+          src/renderer/src/components/tab-bar/TabBarQuickCommandItem.test.tsx
+          src/renderer/src/hooks/use-terminal-quick-command-hosts.test.ts
+          config/scripts/release-javascript-artifact.test.mjs
+          config/scripts/macos-tcc-prompt-localization.test.mjs
   lock:
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: macos-15
