@@ -66,6 +66,9 @@ import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-con
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import { MobileNativeChatDebateControls } from './MobileNativeChatDebateControls'
 import { MobileNativeChatPeerSessionBanner } from './MobileNativeChatPeerSessionBanner'
+import { MobilePluginAgentUnavailableNotice } from './MobilePluginAgentUnavailableNotice'
+import type { MobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
+import { useMobilePluginAgentName } from './use-mobile-plugin-agent'
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 import type { OlderPagePhase } from './use-mobile-older-page-loader'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
@@ -183,6 +186,8 @@ type Props = ComposerTrayProps & {
   /** Set when this chat serves another as its peer: a read-only banner stands where the composer
    *  goes. Undefined until the host says, null for an ordinary chat. */
   peerSession?: MobilePeerSession | null
+  /** Set while a plugin's agent can't run: Send is off, with the reason, and the draft stays. */
+  agentUnavailable?: MobilePluginAgentUnavailable | null
   /** Pixels to lift the composer by when the soft keyboard is open. The route
    *  owns keyboard tracking (the app uses manual lift, not KeyboardAvoidingView). */
   keyboardInset?: number
@@ -257,6 +262,7 @@ export function MobileNativeChatView({
   onRespondPermission,
   composerTray: { content: trayContent, composerInputRef: inputRef } = NO_COMPOSER_TRAY,
   peerSession = null,
+  agentUnavailable = null,
   onOpenFile,
   keyboardInset = 0,
   transcriptHidden = false
@@ -414,7 +420,8 @@ export function MobileNativeChatView({
   ) : (
     tailRows
   )
-  const emptyState = mobileNativeChatEmptyState(status, agent ?? null, error)
+  const pluginName = useMobilePluginAgentName(agent)
+  const emptyState = mobileNativeChatEmptyState(status, pluginName ?? agent ?? null, error)
 
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
   // Why only Send, terminal-backed only: that send types into the agent's prompt and can answer it,
@@ -500,6 +507,9 @@ export function MobileNativeChatView({
         </View>
       ) : null}
       {liveDebate ? <MobileNativeChatDebateControls round={liveDebate} /> : null}
+      {agentUnavailable && !peerSession ? (
+        <MobilePluginAgentUnavailableNotice unavailable={agentUnavailable} />
+      ) : null}
       {/* Directly on the composer, which it tucks into. */}
       {trayContent}
       {peerSession ? (
@@ -529,11 +539,12 @@ export function MobileNativeChatView({
           onMicPressIn={onMicPressIn}
           onMicPressOut={onMicPressOut}
           disabled={lockReason !== null}
-          sendDisabled={expandedPromptOwnsSend && !queueOffline}
+          sendDisabled={agentUnavailable !== null || (expandedPromptOwnsSend && !queueOffline)}
           placeholder={mobileNativeChatComposerPlaceholder(
             lockReason,
             turnIndicator?.afterStop,
-            agent
+            agent,
+            pluginName
           )}
           filePaths={filePaths}
           onNeedFiles={onNeedFiles}

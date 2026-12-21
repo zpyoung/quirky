@@ -20,7 +20,7 @@ import {
 } from '../../../src/shared/agent-session-wire'
 import { readAgentMessageSource } from '../../../src/shared/agent-session-message-source'
 import { readNativeChatPingTurn } from '../../../src/shared/native-chat-ping-turn'
-import { switchItemAgentLabel } from '../../../src/shared/agent-session-switch-item'
+import { mobileHarnessLabel } from './mobile-native-chat-harness-switch'
 import { agentMessageAttribution, agentMessageLead } from './mobile-agent-message-attribution'
 
 export type MobileQueuedMessageCard = {
@@ -156,7 +156,7 @@ export function mobileQueuedMessageCards(
       attribution: ping
         ? `${agentMessageLead(source)} @@${ping.ping.handle}`
         : draft.agent
-          ? [switchItemAgentLabel(draft.agent), draft.options?.model, draft.options?.effort]
+          ? [mobileHarnessLabel(draft.agent), draft.options?.model, draft.options?.effort]
               .filter(Boolean)
               .join(' · ')
           : agentMessageAttribution('From', source),

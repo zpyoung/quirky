@@ -5,6 +5,8 @@ import type { AgentSessionOptionsResult } from '../../../src/shared/agent-sessio
 import type { RpcClient } from '../transport/rpc-client'
 import type { StructuredAgentSessionMutate } from './mobile-structured-agent-session-rpc'
 import { useMobileStructuredAgentOptions } from './use-mobile-structured-agent-options'
+import { publishMobileHostAgentRows } from './mobile-host-agent-directory'
+import { pluginAgentRow } from './mobile-plugin-agent.test-fixture'
 
 function optionsFor(permissionMode?: string): AgentSessionOptionsResult {
   return {
@@ -129,6 +131,40 @@ describe('new ACP chat permissions on the phone', () => {
       await options.unmount()
     }
   )
+})
+
+describe("a plugin agent's permissions on the phone", () => {
+  it('shows a pi-rpc agent full access and never offers Ask', async () => {
+    const agent = 'pi-bolt-p0000000001'
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { driver: 'pi-rpc' })])
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.permission()).toBe('full-access')
+    expect(options.offered()).toEqual(['full-access'])
+    await options.pick('ask')
+    expect(options.permission()).toBe('full-access')
+    await options.unmount()
+  })
+
+  it('offers only the current mode until the agent row names its driver', async () => {
+    const agent = 'other-p0000000002'
+    const options = await mountOptions({
+      client: optionsClient('full-access').client,
+      agent,
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.offered()).toEqual(['full-access'])
+    await act(async () => {
+      publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { driver: 'acp' })])
+    })
+    expect(options.offered()).toEqual(['ask', 'full-access'])
+    await options.unmount()
+  })
 })
 
 // STA-10671: a 1.4.224 host ignores per-chat modes and runs its own Agent Permissions.

@@ -7,7 +7,9 @@ import {
 } from '../../../src/shared/structured-agent-question-projection'
 import { withNativeChatCutTurnNotices } from '../../../src/shared/native-chat-cut-turn-notice'
 import { agentSessionTranscriptRows } from '../../../src/shared/agent-session-context-clear'
-import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
+import { mobileChatAgentName } from './mobile-host-agent-directory'
+import { namePluginAgentsInSwitchItems } from './mobile-plugin-agent-transcript-names'
+import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../src/shared/structured-agent-session-main-agent-working'
 import { isFinalAgentSessionReadRefusal } from '../../../src/shared/structured-agent-session-read-refusal'
 import {
@@ -118,7 +120,7 @@ export function useMobileStructuredAgentSession(
     enabled,
     stateRef,
     onSendError,
-    ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {})
+    ...(agent ? { agentName: mobileChatAgentName(agent) } : {})
   })
 
   const optionStamp = useMobileStructuredSessionOptionStamp({
@@ -165,7 +167,7 @@ export function useMobileStructuredAgentSession(
   const transcriptItems = useMemo(
     () =>
       withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items), {
-        agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
+        agentName: agent ? mobileChatAgentName(agent) : undefined
       }),
     [agent, state.items]
   )
@@ -176,16 +178,17 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     onSendError
   })
+  const hostAgentsVersion = useMobileHostAgentsVersion()
   const messages = useMemo(
     // A message the host recorded and then rejected stays where it was sent, as not sent.
     () =>
       projectStructuredAgentSessionMessages(
-        transcriptItems,
+        namePluginAgentsInSwitchItems(transcriptItems),
         sends.optimistic,
         state.submissions,
         projectStructuredQuestionMessages
       ),
-    [transcriptItems, sends.optimistic, state.submissions]
+    [transcriptItems, sends.optimistic, state.submissions, hostAgentsVersion]
   )
   const turnId = runningStructuredAgentSessionTurnId(state)
   const turnTiming = useMobileStructuredAgentTurnTiming(
@@ -374,7 +377,7 @@ export function useMobileStructuredAgentSession(
   const queued = useMobileStructuredQueuedMessageControls({
     agent: agent ?? undefined,
     sessionKey,
-    agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
+    agentName: agent ? mobileChatAgentName(agent) : undefined,
     journalItems: state.items,
     queuedMessages,
     queuePause,

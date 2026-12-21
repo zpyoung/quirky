@@ -2,7 +2,6 @@ import type { MobileQuickCommandLaunch } from '../terminal/quick-commands'
 import { hostCanPickTerminalLaunchOptions } from './mobile-new-tab-agent-options'
 import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../src/shared/terminal-quick-command-capabilities'
 import type { MobileSessionTab } from './mobile-session-route-types'
-import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-runtime-capability'
 import { hostReadsAgentLaunchSurface } from '../tasks/agent-launch-request'
 import type { RpcClient } from '../transport/rpc-client'
@@ -74,7 +73,7 @@ export async function launchNewTabAgentThroughHost(args: {
   client: RpcClient
   hostCapabilities: readonly string[] | null | undefined
   worktreeId: string
-  agent: TuiAgent
+  agent: string
   options: NewTabAgentLaunchOptions | undefined
   /** Names this launch's pending selection, as it names the "+" lock. */
   lock: string

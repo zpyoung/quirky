@@ -20,6 +20,9 @@ import { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt
 import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-active-resolution'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
+import { useMobileHostAgentFeed } from './use-mobile-host-agent-feed'
+import { useMobilePluginAgentName } from './use-mobile-plugin-agent'
+import { mobilePluginAgentUnavailable } from './mobile-plugin-agent-unavailable'
 import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-session-live-agent'
 import { useMobileChatOutbox } from './use-mobile-chat-outbox'
 import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-snapshot'
@@ -103,6 +106,18 @@ export function useMobileNativeChatController(args: {
     tabAgent: activeChatAgent
   })
   const hostName = useHostDescriptor(hostId)?.machineName ?? 'this host'
+  const hostAgents = useMobileHostAgentFeed(
+    client,
+    hostId,
+    activeChatStructured && agentSessionHostSupport?.pluginAgents === true
+  )
+  const pluginAgentName = useMobilePluginAgentName(chatAgent)
+  const agentUnavailable = mobilePluginAgentUnavailable({
+    agent: chatAgent,
+    name: pluginAgentName ?? chatAgent ?? '',
+    hostName,
+    snapshot: activeChatStructured ? hostAgents : null
+  })
 
   // The lane runs before the drafts hook (fixed hook order); Edit's composer
   // append reaches the drafts state through this ref, set below once they exist.
@@ -272,6 +287,7 @@ export function useMobileNativeChatController(args: {
     canDrain:
       showNativeChat &&
       inputSendable &&
+      agentUnavailable === null &&
       nativeChatSession.status === 'ready' &&
       (activeChatStructured ||
         (!nativeChatDetectedAsk && !legacyNativeChatPermission && !legacyQuestion)),
@@ -313,6 +329,7 @@ export function useMobileNativeChatController(args: {
         invokeAction: structuredNativeChat.invokeStructuredOption
       },
       harness: {
+        rosterChanges: hostAgents?.rosterChanges,
         hostSupport: agentSessionHostSupport,
         hostName,
         sessionId: activeChatSessionId,
@@ -365,6 +382,7 @@ export function useMobileNativeChatController(args: {
     showNativeChat,
     showNativeChatRef,
     nativeChatAgent: chatAgent,
+    nativeChatAgentUnavailable: agentUnavailable,
     chatComposerText,
     setChatComposerText,
     getChatComposerEditGeneration,

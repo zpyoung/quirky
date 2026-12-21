@@ -6,7 +6,7 @@ import { agentSessionVisibleFailureFacts } from '../../../src/shared/agent-sessi
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
 import { dispatchWasWithdrawn } from '../../../src/shared/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionRecordedRejectionParts } from '../../../src/shared/structured-agent-session-rejection-words'
-import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
+import { mobileChatAgentName } from './mobile-host-agent-directory'
 
 const NO_NOTICES: ReadonlyMap<string, string> = new Map()
 
@@ -23,7 +23,7 @@ export function mobileNativeChatUnsentNotices(
     return NO_NOTICES
   }
   const startFailures = agentSessionVisibleFailureFacts(journal.items)
-  const agentName = agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
+  const agentName = agent ? mobileChatAgentName(agent) : undefined
   return new Map(
     rejected.map((submission) => [
       agentJournalSubmissionKey(submission.clientMessageId),

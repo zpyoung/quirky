@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { agentChatPermissionModes } from '../../../src/shared/agent-chat-permission-mode'
+import { pluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
+import {
+  drawableMobileAgentIcon,
+  forgetMobileHostAgents,
+  mobileChatAgentName,
+  mobilePluginAgentName,
+  mobilePluginAgentRow,
+  publishMobileHostAgentRows,
+  restoreStoredMobileHostAgents,
+  storedMobileHostAgents
+} from './mobile-host-agent-directory'
+import { pluginAgentRow } from './mobile-plugin-agent.test-fixture'
+
+const AGENT = pluginAgentId('acme/pi-bolt', 'pi-bolt')
+const PNG = 'data:image/png;base64,AAAA'
+
+beforeEach(forgetMobileHostAgents)
+
+describe('the phone agent lookup', () => {
+  it('has nothing to say about a built-in agent', () => {
+    publishMobileHostAgentRows('host-1', [pluginAgentRow('claude', { displayName: 'Not Claude' })])
+    expect(mobilePluginAgentName('claude', 'host-1')).toBeNull()
+    expect(mobileChatAgentName('claude', 'host-1')).toBe('Claude')
+    expect(storedMobileHostAgents('host-1')).toEqual({})
+  })
+
+  it("reads the host's row, then the stored name of an absent agent, then the id", () => {
+    expect(mobilePluginAgentName(AGENT, 'host-1')).toBe(AGENT)
+
+    publishMobileHostAgentRows('host-1', [
+      pluginAgentRow(AGENT, { displayName: 'Pi-Bolt', icon: PNG })
+    ])
+    expect(mobilePluginAgentName(AGENT, 'host-1')).toBe('Pi-Bolt')
+    expect(mobilePluginAgentRow(AGENT, 'host-1')?.icon).toBe(PNG)
+
+    publishMobileHostAgentRows('host-1', [])
+    expect(mobilePluginAgentName(AGENT, 'host-1')).toBe('Pi-Bolt')
+    expect(mobilePluginAgentRow(AGENT, 'host-1')).toBeUndefined()
+  })
+
+  it('answers from the named host, or from any host where the caller has none', () => {
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: 'Pi-Bolt' })])
+    expect(mobilePluginAgentName(AGENT, 'host-2')).toBe(AGENT)
+    expect(mobilePluginAgentName(AGENT)).toBe('Pi-Bolt')
+  })
+
+  it('keeps a listed name over a restored one', () => {
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(AGENT, { displayName: 'New name' })])
+    restoreStoredMobileHostAgents('host-1', {
+      [AGENT]: { name: 'Old name' },
+      claude: { name: 'Nope' }
+    })
+    expect(storedMobileHostAgents('host-1')).toEqual({ [AGENT]: { name: 'New name' } })
+  })
+
+  it("keeps an absent pi-rpc agent's driver, so its chats still offer no Ask", () => {
+    const agent = pluginAgentId('acme/gone', 'gone')
+    restoreStoredMobileHostAgents('host-1', { [agent]: { name: 'Gone', driver: 'pi-rpc' } })
+    expect(agentChatPermissionModes(agent)?.modes).toEqual(['full-access'])
+    expect(storedMobileHostAgents('host-1')).toEqual({
+      [agent]: { name: 'Gone', driver: 'pi-rpc' }
+    })
+  })
+
+  it('draws only a PNG, because React Native cannot show an SVG as an image', () => {
+    expect(drawableMobileAgentIcon(PNG)).toBe(PNG)
+    expect(drawableMobileAgentIcon('data:image/svg+xml;base64,AAAA')).toBeNull()
+    expect(drawableMobileAgentIcon('https://example.com/icon.png')).toBeNull()
+    expect(drawableMobileAgentIcon(undefined)).toBeNull()
+  })
+})
