@@ -117,6 +117,7 @@ export function startLocalModules(refresh) {
   let acknowledgedRevision
   let bootState
   let bootRevision
+  let bootPlanId
   let offered = false
   let updates = 0
   let closed = false
@@ -546,6 +547,7 @@ export function startLocalModules(refresh) {
         registry
       })
       bootState = createBootState({ entryModule: options.module, planned, registry })
+      bootPlanId = entryPlan(snapshot)
       demanded.add(options.module)
       bootRevision = snapshot.revision
       await linkStyles(options.styles ?? [])
@@ -563,17 +565,25 @@ export function startLocalModules(refresh) {
     }
   }
 
+  function entryPlan(snapshot) {
+    return snapshot.boot?.plans?.[boot.entry] ?? snapshot.boot?.planId
+  }
+
   function unappliedRoots(snapshot) {
     if (!rootsAreRelevant(snapshot, boot.entry)) {
       return
     }
     const booted = bootState?.roots ?? new Map()
     const roots = rootSources(snapshot)
-    if (rootsMatchBoot(snapshot, booted)) {
-      return
+    if (!rootsMatchBoot(snapshot, booted)) {
+      const names = (roots.length ? roots : [...booted.values()]).map(({ id }) => id)
+      return `Reload this window to evaluate root modules: ${names.slice(0, 3).join(', ')}`
     }
-    const names = (roots.length ? roots : [...booted.values()]).map(({ id }) => id)
-    return `Reload this window to evaluate root modules: ${names.slice(0, 3).join(', ')}`
+    // a document started before this entry's boot plan keeps its code until the reload starts it
+    const planId = bootSelects(snapshot, boot.entry) ? entryPlan(snapshot) : undefined
+    if (planId !== undefined && planId !== bootPlanId) {
+      return `Reload this window to start plan ${planId}`
+    }
   }
 
   async function reconcile(snapshot, signal) {

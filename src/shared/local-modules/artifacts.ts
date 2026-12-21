@@ -230,7 +230,9 @@ export const LocalModuleSnapshotSchema = z
         entries: z
           .array(z.enum(['index', 'popout', 'space']))
           .min(1)
-          .max(3)
+          .max(3),
+        /** The plan each entry booted with; a document started under another plan waits for its reload. */
+        plans: z.partialRecord(z.enum(['index', 'popout', 'space']), digest).optional()
       })
       .optional()
   })

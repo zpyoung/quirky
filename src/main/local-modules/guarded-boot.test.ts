@@ -135,6 +135,18 @@ describe('guarded boot executor', () => {
     expect(deps.recover).toHaveBeenCalledTimes(1)
   })
 
+  it('fails when the windows confirmed a newer revision that withdrew the candidate', async () => {
+    const { deps, commit, run } = harness()
+    // a window quarantined the candidate and a compensating revision replaced it before the reload
+    commit.mockResolvedValueOnce({ ok: true, revision: 4, live: () => false })
+    const outcome = await run(plan('reload-windows', ['index']))
+    expect(outcome).toEqual({
+      ok: false,
+      reason: 'A window rejected the new code, so the previous version was restored.'
+    })
+    expect(deps.recover).not.toHaveBeenCalled()
+  })
+
   it('returns the commit refusal without reloading or rolling back', async () => {
     const { deps, commit, run } = harness()
     commit.mockResolvedValueOnce({ ok: false, reason: 'stale' })

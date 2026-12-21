@@ -2,6 +2,7 @@ import { moduleFailure } from './module-registry.js'
 
 const memo = Symbol.for('react.memo')
 const forwardRef = Symbol.for('react.forward_ref')
+const lazy = Symbol.for('react.lazy')
 
 function isType(type) {
   return typeof type === 'function' || (type !== null && typeof type === 'object')
@@ -51,6 +52,10 @@ function typeShape(type, signatures) {
   const [key, unsafe] = hookKey(type, signatures)
   if (type.prototype?.isReactComponent) {
     return { shape: ['class', key], structure: ['class'], unsafe: true, component: false }
+  }
+  if (type.$$typeof === lazy) {
+    // react keeps the resolved component of a lazy family, so a re-created wrapper stays compatible
+    return { shape: ['lazy', key], structure: ['lazy'], unsafe, component: false }
   }
   if (type.$$typeof === memo || type.$$typeof === forwardRef) {
     const nested = typeShape(type.$$typeof === memo ? type.type : type.render, signatures)
@@ -368,7 +373,8 @@ export function createRefreshTransactions(refresh, host) {
               !types.has(type) ||
               (typeof type !== 'function' &&
                 type?.$$typeof !== memo &&
-                type?.$$typeof !== forwardRef)
+                type?.$$typeof !== forwardRef &&
+                type?.$$typeof !== lazy)
             ) {
               throw moduleFailure(
                 id,

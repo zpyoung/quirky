@@ -156,6 +156,13 @@ export function createGuardedBootExecutor(deps: GuardedBootDeps): ActivationExec
         }
       }
       if (failed.length === 0) {
+        if (committed.live?.() === false) {
+          // the windows confirmed a newer revision that no longer carries the approved candidate
+          return {
+            ok: false,
+            reason: 'A window rejected the new code, so the previous version was restored.'
+          }
+        }
         return { ok: true, revision }
       }
       await deps.rollback(bindingIds).catch(() => undefined)

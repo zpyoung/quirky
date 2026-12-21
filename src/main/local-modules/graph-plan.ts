@@ -408,8 +408,7 @@ function traceImpact(
   graph: ProposedGraph,
   roots: Iterable<string>,
   record: (id: string) => void,
-  bindingId?: string,
-  bootOverlay: (id: string) => boolean = () => false
+  bindingId?: string
 ): void {
   const queue: LinkPath[] = []
   const visited = new Set<string>()
@@ -429,8 +428,7 @@ function traceImpact(
       continue
     }
     if (protectedRoot(entry)) {
-      // an approved boot overlay starts its own walk; reaching any other root still needs a plan
-      if (bindingId !== undefined && !(path.dependency === undefined && bootOverlay(path.id))) {
+      if (bindingId !== undefined) {
         const chain = importChain(path)
         throw new GraphPlanError(
           `Changing ${chain.at(-1)} reaches protected initialization in ${path.id} and requires a host reload: ${chain.join(' → ')}.`,
@@ -487,24 +485,29 @@ export function planGraph(
     }
   }
   const bindingIdsByModule = new Map<string, Set<string>>()
+  const approved = (id: string): boolean => {
+    const digest = bootApproved.get(id)
+    return digest !== undefined && digest === overlays.get(id)?.entry.digest
+  }
   for (const [bindingId, ids] of byBinding) {
+    const record = (id: string): void => {
+      const owners = bindingIdsByModule.get(id)
+      if (owners) {
+        owners.add(bindingId)
+      } else {
+        bindingIdsByModule.set(id, new Set([bindingId]))
+      }
+    }
+    const guarded = bootBindings.has(bindingId) ? undefined : bindingId
+    // separate walks, so a root an approved overlay reaches is still checked for unapproved bytes
     traceImpact(
       proposed,
-      ids,
-      (id) => {
-        const owners = bindingIdsByModule.get(id)
-        if (owners) {
-          owners.add(bindingId)
-        } else {
-          bindingIdsByModule.set(id, new Set([bindingId]))
-        }
-      },
-      bootBindings.has(bindingId) ? undefined : bindingId,
-      (id) => {
-        const overlay = overlays.get(id)
-        return overlay !== undefined && bootApproved.get(id) === overlay.entry.digest
-      }
+      ids.filter((id) => !approved(id)),
+      record,
+      guarded
     )
+    // approved bytes already booted every window that evaluates the roots they reach
+    traceImpact(proposed, ids.filter(approved), record)
   }
   const impacted = Array.from(bindingIdsByModule.keys()).sort()
   return {

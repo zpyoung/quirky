@@ -153,11 +153,26 @@ export function createActivationCommands({
         binding.staged = undefined
         binding.diagnostics = undefined
         if (boot) {
-          publication.approveBoot(binding.id, version)
+          publication.approveBoot(
+            binding.id,
+            version,
+            new Set(
+              approved.groups
+                .filter(({ action }) => action === 'reload-windows')
+                .flatMap(({ moduleIds }) => moduleIds)
+            )
+          )
         }
         committed = revision
       })
-      return applied ? { ok: true, revision: committed } : RETRY
+      return applied
+        ? {
+            ok: true,
+            revision: committed,
+            live: () =>
+              bindings.get(binding.id) === binding && binding.active === version && !binding.revoked
+          }
+        : RETRY
     })
     return outcome ?? { ok: false, reason: 'Local module request was invalidated.' }
   }

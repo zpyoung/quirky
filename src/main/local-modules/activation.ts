@@ -49,7 +49,10 @@ type ActivationOptions = {
   reboot?: (entries: readonly LocalModuleWindowEntry[]) => void
 }
 
-type BootedEntry = { modules: ReadonlyMap<string, { kind: string; digest: string }> }
+type BootedEntry = {
+  planId: string
+  modules: ReadonlyMap<string, { kind: string; digest: string }>
+}
 
 /**
  * A booted document keeps what it evaluated at boot: a protected root that changed or disappeared,
@@ -65,7 +68,6 @@ function bootOutdated(booted: BootedEntry, plan: ActivatedGraph['plan']): boolea
 export function createActivation({ artifacts, windows, publish, reboot }: ActivationOptions) {
   let current = INSTALLED
   const booted = new Map<LocalModuleWindowEntry, BootedEntry>()
-  let lastBootPlanId: string | undefined
   const leases = new Map<number, WindowLease>()
 
   function offer(windowId: number, graph: ActivatedGraph): WindowLease {
@@ -127,15 +129,20 @@ export function createActivation({ artifacts, windows, publish, reboot }: Activa
     if (plan.boot) {
       const modules = new Map(plan.modules.map(({ id, kind, digest }) => [id, { kind, digest }]))
       for (const entry of plan.boot.entries) {
-        booted.set(entry, { modules })
+        booted.set(entry, { planId: plan.boot.planId, modules })
       }
-      lastBootPlanId = plan.boot.planId
     }
     // new windows of every booted entry must keep starting its generation after unrelated publications
-    const boot =
-      booted.size > 0 && lastBootPlanId !== undefined
-        ? { planId: plan.boot?.planId ?? lastBootPlanId, entries: [...booted.keys()] }
-        : undefined
+    const plans: Partial<Record<LocalModuleWindowEntry, string>> = {}
+    for (const [entry, { planId }] of booted) {
+      plans[entry] = planId
+    }
+    const [first] = booted.values()
+    const boot: LocalModuleSnapshot['boot'] = first && {
+      planId: plan.boot?.planId ?? first.planId,
+      entries: [...booted.keys()],
+      plans
+    }
     const published: LocalModuleSnapshot =
       plan.remount?.length || boot
         ? Object.freeze({

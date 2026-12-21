@@ -32,9 +32,10 @@ type BuildOutcome = 'done' | 'recompile' | typeof RETRY
 
 export type RevisionPublication = {
   plan: (versions: ReadonlyMap<string, BindingVersion>) => LocalModuleGraphPlan
-  /** Protected overlays approved for a boot, by module ID and digest. */
+  /** Overlays approved for a boot, by module ID and digest. */
   bootApproved: () => ReadonlyMap<string, string>
-  approveBoot: (bindingId: string, version: BindingVersion) => void
+  /** Approves these modules' bytes in the version, after a window boot started them. */
+  approveBoot: (bindingId: string, version: BindingVersion, moduleIds: ReadonlySet<string>) => void
   revokeBoot: (bindingId: string) => void
   activationPlan: (
     versions: ReadonlyMap<string, BindingVersion>,
@@ -89,9 +90,13 @@ export function createRevisionPublication({
     return new Map([...bootApprovals].map(([id, { digest }]) => [id, digest]))
   }
 
-  function approveBoot(bindingId: string, version: BindingVersion): void {
-    for (const { id, kind, digest } of version.build.modules) {
-      if (kind === 'root') {
+  function approveBoot(
+    bindingId: string,
+    version: BindingVersion,
+    moduleIds: ReadonlySet<string>
+  ): void {
+    for (const { id, digest } of version.build.modules) {
+      if (moduleIds.has(id)) {
         bootApprovals.set(id, { digest, bindingId })
       }
     }

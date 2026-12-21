@@ -307,3 +307,29 @@ describe('approved remount of a changed hook signature', () => {
     expect(scroller.scrollTop).toBe(40)
   })
 })
+
+describe('module-scope lazy components', () => {
+  it('refreshes a module that re-creates a lazy component family in place', async () => {
+    const stale = []
+    const { runtime, refresh, offer, deliver, ack } = fixture((keys) => stale.push(...keys))
+    const id = moduleId('background')
+    // the shape React.lazy returns; every evaluation of the module creates a new one
+    const lazyPanel = () => ({ $$typeof: Symbol.for('react.lazy'), _payload: {}, _init() {} })
+    installFamilies(runtime, id, { Draft: 'useState{text}' })
+    runtime.register(lazyPanel(), `${id} Panel`, id)
+    const next = source(id, 1, 'component')
+    const replacement = lazyPanel()
+    offer(snapshot(1, [next]))
+    await deliver(
+      next,
+      (module, exports, require, register, sign) => {
+        familyFactory({ Draft: 'useState{text}' })(module, exports, require, register, sign)
+        register(replacement, 'Panel')
+      },
+      ['Draft']
+    )
+    expect(await ack(1)).toEqual({ revision: 1 })
+    expect(stale).toEqual([])
+    expect(refresh.families.get(`${id} Panel`).current).toBe(replacement)
+  })
+})

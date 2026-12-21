@@ -29,7 +29,14 @@ export type ActivationCommitOptions = {
 }
 
 /** Executors either finish or explain why the route was refused; a refusal leaves live code untouched. */
-export type ActivationOutcome = { ok: true; revision?: number } | { ok: false; reason: string }
+export type ActivationOutcome =
+  | {
+      ok: true
+      revision?: number
+      /** False once the committed versions are no longer live, such as after a window quarantined them. */
+      live?: () => boolean
+    }
+  | { ok: false; reason: string }
 
 export type ActivationCommit = (options?: ActivationCommitOptions) => Promise<ActivationOutcome>
 

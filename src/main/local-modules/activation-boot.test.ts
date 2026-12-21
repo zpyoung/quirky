@@ -71,6 +71,8 @@ describe('booted window entries', () => {
     ])
 
     expect(published.at(-1)?.boot?.entries.toSorted()).toEqual(['index', 'popout'])
+    // each window keeps the plan it booted with, so a later boot elsewhere never stalls it
+    expect(published.at(-1)?.boot?.plans).toEqual({ index: PLAN_A, popout: PLAN_B })
   })
 
   it('reboots every booted entry on reset', async () => {

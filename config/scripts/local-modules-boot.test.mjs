@@ -294,4 +294,26 @@ describe('guarded window boot', () => {
     offer(snapshot(8, [rootOverlay(2)], ['popout']))
     await vi.waitFor(() => expect(acks.at(-1)).toEqual({ revision: 8 }))
   })
+
+  it('keeps a running window on its code when its boot plan changes only a helper', async () => {
+    const { runtime, acks, offer } = windowFixture(snapshot(0), 'index')
+    await runtime.bootstrap(
+      { entry: 'index', module: entryModule },
+      async () => {},
+      async () => {}
+    )
+    // a helper that reaches a protected root cannot apply live; only the reload starts it
+    const helper = {
+      ...rootOverlay(),
+      id: helperModule,
+      kind: 'helper',
+      url: 'quirky-local-module://artifact/v1/helper.js'
+    }
+    offer(snapshot(7, [helper], ['index']))
+    await vi.waitFor(() => expect(acks.some(({ revision }) => revision === 7)).toBe(true))
+    expect(acks.find(({ revision }) => revision === 7)).toMatchObject({
+      deferred: true,
+      error: expect.stringContaining(`start plan ${plan}`)
+    })
+  })
 })
