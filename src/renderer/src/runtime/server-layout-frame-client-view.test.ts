@@ -3,7 +3,10 @@ import type * as AgentStatusModule from '@/lib/agent-status'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import { toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
 import type { Tab } from '../../../shared/tab-types'
-import type { PublishedTab } from '../../../shared/workspace-layout/workspace-layout-published'
+import type {
+  PublishedEditorFile,
+  PublishedTab
+} from '../../../shared/workspace-layout/workspace-layout-published'
 import { createStoreSessionMockApi } from '../store/slices/store-session-test-harness'
 import { _resetServerPublishedTabsForTests } from './server-layout-frame-client-view'
 import {
@@ -68,18 +71,21 @@ const terminalTwo = serverTerminalTab('host-tab-2', SECOND_LEAF_ID, 'server-pty-
 /** A workspace the server's frames draw, with the tabs it publishes now. */
 async function drawnStore(tabs: PublishedTab[]): Promise<{
   store: TestStore
-  publish: (tabs: PublishedTab[]) => Promise<void>
+  publish: (tabs: PublishedTab[], editorFiles?: PublishedEditorFile[]) => Promise<void>
 }> {
   const store = mirroredStore()
   install(store)
   setServers(store, [CAPABLE])
   const stream = streams.openTo(ENV)
   let seq = 0
-  const publish = async (next: PublishedTab[]): Promise<void> => {
+  const publish = async (
+    next: PublishedTab[],
+    editorFiles: PublishedEditorFile[] = []
+  ): Promise<void> => {
     seq += 1
     streams.send(stream, {
       type: 'snapshot',
-      workspaces: [{ key: WT, layout: serverLayout(next) }],
+      workspaces: [{ key: WT, layout: { ...serverLayout(next), editorFiles } }],
       seq,
       epoch: 'e'
     })
@@ -146,6 +152,45 @@ describe('a paired client’s own view of a workspace server frames draw', () =>
     const [group] = store.getState().groupsByWorktree[WT]!
     expect(group!.activeTabId).toBe('plugin-tab')
     expect(store.getState().activeTabTypeByWorktree[WT]).toBe('plugin')
+  })
+
+  it('keeps the unsaved draft of a file it opened before the server took the workspace', async () => {
+    const { store, publish } = await drawnStore([terminalOne])
+    const filePath = '/repo/README.md'
+    addClientTab(store, { id: 'editor-tab', contentType: 'editor', entityId: filePath })
+    store.setState({
+      openFiles: [
+        {
+          id: filePath,
+          filePath,
+          relativePath: 'README.md',
+          worktreeId: WT,
+          language: 'markdown',
+          isDirty: true,
+          mode: 'edit'
+        }
+      ],
+      editorDrafts: { [filePath]: 'unsaved text' }
+    })
+    const served: PublishedTab = {
+      id: 'editor-tab',
+      kind: 'editor',
+      entityId: filePath,
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const editorFiles = [{ filePath, relativePath: 'README.md', language: 'markdown' }]
+
+    await publish([terminalOne, served], editorFiles)
+    await publish([terminalOne, served, terminalTwo], editorFiles)
+
+    const state = store.getState()
+    expect(state.openFiles.map((file) => [file.id, file.isDirty])).toEqual([[filePath, true]])
+    expect(state.editorDrafts).toEqual({ [filePath]: 'unsaved text' })
+    const tab = state.unifiedTabsByWorktree[WT]!.find((entry) => entry.id === 'editor-tab')
+    expect(tab?.entityId).toBe(filePath)
   })
 
   it('drops a tab the server published once it leaves the frames', async () => {

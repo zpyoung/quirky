@@ -159,6 +159,33 @@ function requestedPlacements(view: WorkspaceView, tabs: readonly Tab[]): ClientO
   })
 }
 
+/**
+ * Server file id → the id of this client's unowned record of that file, from before the server took
+ * its workspace (a converted SSH host). The unsaved draft is keyed by that id.
+ */
+function ownFileIds({ state, key, built }: WorkspaceView): Map<string, string> {
+  const tabs = new Map((state.unifiedTabsByWorktree[key] ?? []).map((tab) => [tab.id, tab]))
+  const ids = new Map<string, string>()
+  for (const tab of built.unifiedTabsByWorktree[key] ?? []) {
+    const existing = tabs.get(tab.id)
+    if (tab.contentType !== 'editor' || existing?.contentType !== 'editor') {
+      continue
+    }
+    const served = built.openFiles.find((file) => file.id === tab.entityId)
+    const own = state.openFiles.find(
+      (file) =>
+        file.id === existing.entityId &&
+        file.worktreeId === key &&
+        file.mode === 'edit' &&
+        !file.runtimeEnvironmentId
+    )
+    if (served && own?.filePath === served.filePath) {
+      ids.set(served.id, own.id)
+    }
+  }
+  return ids
+}
+
 function withKey<T>(map: Record<string, T>, key: string, value: T): Record<string, T> {
   return { ...map, [key]: value }
 }
@@ -182,6 +209,10 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
   const pageTabs = clientPageTabs(view)
   const builtBrowsers = view.built.browserTabsByWorktree[key] ?? []
   const renamed = new Map<string, string>()
+  const ownFiles = ownFileIds(view)
+  const openFiles = view.built.openFiles.filter(
+    (file) => file.worktreeId !== key || !ownFiles.has(file.id)
+  )
   const replacedBrowserIds = new Set<string>()
 
   const serverTabs = (view.built.unifiedTabsByWorktree[key] ?? []).map((tab): Tab => {
@@ -193,6 +224,10 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
         replacedBrowserIds.add(tab.entityId)
         return { ...tab, id: own.id, entityId: own.entityId, label: own.label }
       }
+    }
+    const ownFileId = tab.contentType === 'editor' ? ownFiles.get(tab.entityId) : undefined
+    if (ownFileId !== undefined) {
+      return { ...tab, entityId: ownFileId }
     }
     if (tab.contentType === 'editor' && !existingById.has(tab.id)) {
       const own = existing.find(
@@ -215,6 +250,7 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
   if (groups.length === 0) {
     return {
       ...view.built,
+      openFiles,
       unifiedTabsByWorktree: withKey(view.built.unifiedTabsByWorktree, key, serverTabs)
     }
   }
@@ -265,6 +301,7 @@ function workspaceWithClientView(view: WorkspaceView, now: number): LayoutFrameS
   }
   const next: LayoutFrameSlices = {
     ...view.built,
+    openFiles,
     unifiedTabsByWorktree: withKey(
       view.built.unifiedTabsByWorktree,
       key,
