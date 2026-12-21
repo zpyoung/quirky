@@ -312,8 +312,7 @@ export async function proveHelperGraph(
       export function read() { return counter.value }
     `,
     'lazy.ts': `
-      import { counter, increment } from './index'
-      export const onLoad = counter.value
+      import { increment } from './index'
       export const marker = 'LAZY1'
       export function next() { return increment() }
     `,
@@ -331,9 +330,6 @@ export async function proveHelperGraph(
               throw new Error('cycle or barrel lost its live binding')
             }
             const lazy = await load()
-            if (!result && lazy.onLoad !== before + 1) {
-              throw new Error('lazy module evaluated before first use')
-            }
             if ((await load()) !== lazy || lazy.next() !== before + 2 || counter.value !== before + 2) {
               throw new Error('lazy import lost its namespace identity or live binding')
             }
@@ -358,6 +354,9 @@ export async function proveHelperGraph(
     .poll(
       async () => {
         const binding = (await driver.status()).bindings.find(({ id }) => id === bindingId)
+        if (binding?.state === 'error') {
+          throw new Error(JSON.stringify(binding.diagnostics))
+        }
         return { state: binding?.state, moduleIds: binding?.moduleIds.slice().sort() }
       },
       { timeout: TIMEOUT, message: 'the approved directory discovered newly created source files' }
@@ -369,18 +368,21 @@ export async function proveHelperGraph(
         .sort()
     })
 
-  const editLazy = async (marker: string): Promise<void> => {
+  const lazyModule = async () => {
     const id = `${PROBE_DIRECTORY}/lazy.ts`
-    const initial = (await driver.snapshot()).modules.find((module) => module.id === id)
-    if (!initial) {
+    const entry = (await driver.snapshot()).modules.find((module) => module.id === id)
+    if (!entry) {
       throw new Error(`Published graph is missing ${id}`)
     }
+    return entry
+  }
+  const editLazy = async (marker: string): Promise<void> => {
+    const initial = await lazyModule()
     await writeFile(join(directory, 'lazy.ts'), helpers['lazy.ts'].replace('LAZY1', marker))
     await expect
       .poll(
         async () => {
-          const updated = (await driver.snapshot()).modules.find((module) => module.id === id)
-          return Boolean(updated && updated.digest !== initial.digest)
+          return (await lazyModule()).digest !== initial.digest
         },
         {
           timeout: TIMEOUT,
@@ -411,6 +413,8 @@ export async function proveHelperGraph(
       scripts.set(url, scriptId)
     }
   }
+  const { menu } = boardFilter(page)
+  const probe = menu.getByRole('button', { name: 'Probe module graph', exact: true })
   cdp.on('Debugger.scriptParsed', scriptParsed)
   await cdp.send('Debugger.enable')
   try {
@@ -429,19 +433,22 @@ export async function proveHelperGraph(
       'react/compiler-runtime'
     )
     await writeFile(join(proof.artifacts, 'compiler-proof.js'), scriptSource)
+    await markers(page, query, 'A1', 'B1-GRAPH')
+    const first = await lazyModule()
+    await editLazy('LAZY2')
+    const second = await lazyModule()
+    expect(scripts.has(first.url)).toBe(false)
+    expect(scripts.has(second.url)).toBe(false)
+    await probe.click({ timeout: TIMEOUT })
+    await expect(menu.getByText('Graph verified: LAZY2', { exact: true })).toBeVisible({
+      timeout: TIMEOUT
+    })
+    expect(scripts.has(second.url)).toBe(true)
+    expect(scripts.has(first.url)).toBe(false)
   } finally {
     cdp.off('Debugger.scriptParsed', scriptParsed)
     await cdp.send('Debugger.disable')
   }
-
-  await markers(page, query, 'A1', 'B1-GRAPH')
-  const { menu } = boardFilter(page)
-  const probe = menu.getByRole('button', { name: 'Probe module graph', exact: true })
-  await editLazy('LAZY2')
-  await probe.click({ timeout: TIMEOUT })
-  await expect(menu.getByText('Graph verified: LAZY2', { exact: true })).toBeVisible({
-    timeout: TIMEOUT
-  })
   await query.refocus()
   await markers(page, query, 'A1', 'B1-GRAPH')
   await editLazy('LAZY3')
