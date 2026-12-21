@@ -7,6 +7,7 @@ on:
       - '.github/workflows/macos-packaged-startup.yml'
       - '.github/workflows/release-javascript.yml'
       - 'config/scripts/release-javascript-artifact.mjs'
+      - 'config/scripts/build-release-javascript-concurrently.mjs'
       - 'src/main/hang-watchdog/**'
       - 'tests/e2e/macos-packaged-startup.spec.ts'
       - 'tests/e2e/packaged-plugin-pilots.spec.ts'
@@ -73,16 +74,31 @@ jobs:
       startup_trial: true
 
   candidate-javascript:
-    if: ${{ inputs.module_experiment && inputs.trial == 'candidate-split' }}
+    if: &candidate >-
+      ${{ inputs.module_experiment && (inputs.trial == 'candidate-split' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1')) }}
     uses: ./.github/workflows/release-javascript.yml
     with:
       ref: ${{ github.sha }}
       candidate_trial: true
 
   packaged-startup:
+    name: packaged-startup${{ inputs.module_experiment && format(' ({0})', matrix.lane.name) || '' }}
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: ${{ inputs.module_experiment && 120 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # hosted macOS allows five jobs at once, and the Darwin unit job needs one of them
+        lane: >-
+          ${{ fromJSON(!inputs.module_experiment && '[{"name":"startup","stages":[]}]' ||
+          contains(fromJSON('["control","pnpm","parallel","combined"]'), inputs.trial) &&
+          '[{"name":"serial","stages":["stock","measure","overrides","integration","coverage","sizes","inventory"],"routes":"1/1"}]' ||
+          '[{"name":"launch-cost","stages":["stock","measure","coverage","sizes","inventory"]},
+          {"name":"nested-overrides","stages":["overrides"],"routes":"2/2"},
+          {"name":"integration","stages":["integration"],"routes":"1/2"}]') }}
     permissions:
       contents: read
       actions: read
@@ -109,6 +125,19 @@ jobs:
         run: |
           echo '::error::The shared pnpm store is restored only on main; dispatch this trial with --ref main.'
           exit 1
+      - name: Choose where the portable JavaScript is built
+        id: portable
+        env:
+          STARTUP: *split
+          CANDIDATE: *candidate
+          BUILDS_STOCK: ${{ contains(matrix.lane.stages, 'stock') }}
+        run: |
+          variant=
+          if [ "$STARTUP" = true ]; then variant=startup; fi
+          if [ "$CANDIDATE" = true ]; then variant=candidate; fi
+          host_only=false
+          if [ -n "$variant" ] && [ "$BUILDS_STOCK" != true ]; then host_only=true; fi
+          printf 'variant=%s\nhost-only=%s\n' "$variant" "$host_only" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -143,7 +172,9 @@ jobs:
           # control, parallel and both split trials match macOS PRs, which use no pnpm store.
           cache-pnpm-store: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && 'restore-only' || contains(fromJSON('["control","parallel","split","candidate-split"]'), inputs.trial) && 'false' || 'true' }}
           cache-dependency-path: ${{ contains(fromJSON('["pnpm","combined"]'), inputs.trial) && fromJSON('"pnpm-lock.yaml\nmobile/pnpm-lock.yaml"') || 'pnpm-lock.yaml' }}
+      # only the mobile web bundle needs these, and host-only lanes restore it prebuilt
       - uses: ./.github/actions/install-mobile-dependencies
+        if: steps.portable.outputs.host-only != 'true'
       - name: Report dependency setup
         shell: bash
         env:
@@ -151,11 +182,11 @@ jobs:
           STORE_HIT: ${{ steps.node-dependencies.outputs.pnpm-store-cache-hit }}
           STARTED: ${{ steps.measurements.outputs.setup-started }}
         run: |
-          printf 'Trial `%s` on `%s`: pnpm store exact hit %s, root and mobile setup %s s.\n\n' \
+          printf 'Trial `%s` on `%s`: pnpm store exact hit %s, dependency setup %s s.\n\n' \
             "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Build native helpers for the split trial
+      - name: Build native helpers for the portable JavaScript
         id: split-native
-        if: *split
+        if: steps.portable.outputs.host-only == 'true'
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -186,13 +217,13 @@ jobs:
           fi
       - name: Wait for this run's portable JavaScript
         id: split-wait
-        if: &joins steps.split-native.outcome == 'success' || inputs.trial == 'candidate-split'
+        if: &joins steps.portable.outputs.variant != ''
         timeout-minutes: 20
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT: &artifact ${{ inputs.trial == 'candidate-split' && 'candidate' || 'startup' }}-javascript-${{ github.run_attempt }}
-          PRODUCER: ${{ inputs.trial == 'candidate-split' && 'candidate' || 'split' }}-javascript / bundle
+          ARTIFACT: &artifact ${{ steps.portable.outputs.variant }}-javascript-${{ github.run_attempt }}
+          PRODUCER: ${{ steps.portable.outputs.variant == 'candidate' && 'candidate' || 'split' }}-javascript / bundle
         run: |
           # polled because `needs` would hold the native build until the producer finished
           started=$(date +%s)
@@ -200,7 +231,7 @@ jobs:
           missing=0
           while true; do
             state="$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq ".jobs[] | select(.name == \"$PRODUCER\") | .conclusion // .status")" || {
+              --jq ".jobs[] | select(.name == \"$PRODUCER\" or (.name | endswith(\" / $PRODUCER\"))) | .conclusion // .status")" || {
               echo '::error::Could not read the producer job from the GitHub API.'
               exit 1
             }
@@ -219,7 +250,7 @@ jobs:
                 exit 1
                 ;;
             esac
-            sleep 20
+            sleep 5
           done
           count="$(gh api "$run/artifacts?name=$ARTIFACT" --jq .total_count)" || {
             echo '::error::Could not list run artifacts from the GitHub API.'
@@ -246,8 +277,8 @@ jobs:
           FOUND: ${{ steps.split-wait.outputs.found }}
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
           QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.sha }}
-          QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.trial != 'candidate-split' && '1' || '' }}
-          QUIRKY_MODULE_CANDIDATE: ${{ inputs.trial == 'candidate-split' && '1' || '' }}
+          QUIRKY_MAIN_KEEP_NAMES: ${{ steps.portable.outputs.variant == 'startup' && '1' || '' }}
+          QUIRKY_MODULE_CANDIDATE: ${{ steps.portable.outputs.variant == 'candidate' && '1' || '' }}
         run: |
           started=$(date +%s)
           printf 'started=%s\n' "$started" >> "$GITHUB_OUTPUT"
@@ -257,7 +288,7 @@ jobs:
             pnpm run verify:built-skills-cli
           } 2>&1 | tee "${QUIRKY_LAB_REPORT_DIR:-$RUNNER_TEMP}/renderer-build.log"
       - name: Package the split startup build
-        if: *split
+        if: steps.portable.outputs.variant == 'startup'
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -272,7 +303,7 @@ jobs:
             "$((finished - ASSEMBLY_STARTED))" "$((finished - NATIVE_STARTED))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build the release JavaScript with local modules
         id: module-renderer
-        if: inputs.module_experiment && inputs.trial != 'candidate-split'
+        if: inputs.module_experiment && steps.portable.outputs.variant == ''
         timeout-minutes: 30
         shell: bash
         env:
@@ -291,6 +322,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
+          node config/scripts/pinned-node-downloads.mjs darwin-arm64
           {
             time pnpm exec electron-builder --config config/electron-builder.config.cjs \
               --mac dir --arm64 --publish never -c.mac.identity=- \
@@ -299,7 +331,7 @@ jobs:
           test -x "$QUIRKY_E2E_PACKAGED_EXECUTABLE"
       - name: Measure packaged launch and idle cost
         id: module-measure
-        if: inputs.module_experiment
+        if: ${{ inputs.module_experiment && contains(matrix.lane.stages, 'measure') }}
         timeout-minutes: 20
         shell: bash
         env:
@@ -308,7 +340,7 @@ jobs:
           { time node config/module-lab/measure.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/launch-cost.log"
       - name: Prove nested overrides in the packaged app
         id: module-proof
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'overrides') }}
         timeout-minutes: 25
         shell: bash
         env:
@@ -331,7 +363,7 @@ jobs:
           test -s "$QUIRKY_LAB_REPORT_DIR/nested-overrides/nested-proof.json"
       - name: Prepare the signed older compatibility host
         id: module-baseline
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'integration') }}
         timeout-minutes: 8
         shell: bash
         env:
@@ -356,7 +388,7 @@ jobs:
           printf 'QUIRKY_CROSS_VERSION_PACKAGED_EXECUTABLE=%s\n' "$executable" >> "$GITHUB_ENV"
       - name: Qualify local modules across windows, workers and paired clients
         id: module-integration
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-baseline.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-baseline.outcome == 'success' && contains(matrix.lane.stages, 'integration') }}
         timeout-minutes: 20
         shell: bash
         env:
@@ -378,7 +410,7 @@ jobs:
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-integration.log"
       - name: Qualify activation routes and multi-worktree composition
         id: module-routes
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && matrix.lane.routes }}
         timeout-minutes: 25
         shell: bash
         env:
@@ -386,6 +418,7 @@ jobs:
           QUIRKY_BACKGROUND_LAUNCH: '1'
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
           DEBUG: 'pw:browser'
+          SHARD: ${{ matrix.lane.routes }}
         run: |
           test -f out/main/index.js
           test -f out/cli/index.js
@@ -393,12 +426,12 @@ jobs:
           export PLAYWRIGHT_JSON_OUTPUT_FILE="$QUIRKY_LAB_REPORT_DIR/routes-playwright.json"
           {
             time pnpm exec playwright test tests/e2e/packaged-local-modules-routes.spec.ts \
-              --config tests/playwright.config.ts --project=electron-headless --workers=1 \
+              --config tests/playwright.config.ts --project=electron-headless --workers=1 --shard="$SHARD" \
               --reporter=list,json --output "$QUIRKY_LAB_REPORT_DIR/routes-playwright-results"
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-routes.log"
       - name: Exercise every protected renderer file from local source
         id: module-coverage-exercise
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'coverage') }}
         timeout-minutes: 25
         shell: bash
         env:
@@ -415,14 +448,14 @@ jobs:
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/module-coverage-exercise.log"
       - name: Compare installed and compressed package sizes
         id: module-sizes
-        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.module_experiment && steps.module-candidate.outcome == 'success' && contains(matrix.lane.stages, 'sizes') }}
         timeout-minutes: 8
         shell: bash
         run: |
           { time node config/module-lab/package-evidence.mjs; } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/package-sizes.log"
       - name: Check local source coverage
         id: module-coverage
-        if: ${{ !cancelled() && inputs.module_experiment && (steps.module-renderer.outcome == 'success' || steps.split-restore.outcome == 'success') }}
+        if: ${{ !cancelled() && inputs.module_experiment && (steps.module-renderer.outcome == 'success' || steps.split-restore.outcome == 'success') && contains(matrix.lane.stages, 'inventory') }}
         timeout-minutes: 10
         shell: bash
         run: |
@@ -435,8 +468,9 @@ jobs:
         shell: bash
         env:
           STARTED: ${{ steps.module-evidence.outputs.started }}
+          LANE: ${{ matrix.lane.name }}
           STOCK_PACKAGE: ${{ steps.stock-package.outcome }}
-          CANDIDATE_BUILD: ${{ inputs.trial == 'candidate-split' && steps.split-restore.outcome || steps.module-renderer.outcome }}
+          CANDIDATE_BUILD: ${{ steps.portable.outputs.variant != '' && steps.split-restore.outcome || steps.module-renderer.outcome }}
           CANDIDATE_PACKAGE: ${{ steps.module-candidate.outcome }}
           LAUNCH_COST: ${{ steps.module-measure.outcome }}
           MODULE_PROOF: ${{ steps.module-proof.outcome }}
@@ -448,7 +482,7 @@ jobs:
           report="$RUNNER_TEMP/quirky-module-lab-report"
           mkdir -p "$report"
           {
-            printf '## Packaged local modules qualification\n\nSource: `%s`\n\n' "$GITHUB_SHA"
+            printf '## Packaged local modules qualification: %s\n\nSource: `%s`\n\nStages skipped here run in another lane.\n\n' "$LANE" "$GITHUB_SHA"
             if [ -n "$STARTED" ]; then
               printf 'Job elapsed before artifact upload: %s s.\n\n' "$(( $(date +%s) - STARTED ))"
             fi
@@ -469,13 +503,13 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && inputs.module_experiment
         with:
-          name: packaged-module-experiment
+          name: packaged-module-experiment-${{ matrix.lane.name }}
           path: ${{ runner.temp }}/quirky-module-lab-report/
           if-no-files-found: warn
           retention-days: 14
-      - name: Check native sampling and window listener lifetime
+      - name: Check native sampling, listener lifetime and plugin swap timing
         if: ${{ !inputs.module_experiment }}
-        env:
+        env: &startup-tests
           QUIRKY_TRACKER_REPORT: ${{ runner.temp }}/tracker-release.json
           QUIRKY_PIPELINES_REPORT: ${{ runner.temp }}/pipelines-release.json
           QUIRKY_WORKSTREAMS_REPORT: ${{ runner.temp }}/workstreams-release.json
@@ -485,7 +519,14 @@ jobs:
           QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/quirky-packaged-startup/mac-arm64/Quirky.app/Contents/MacOS/Quirky
         run: |
           test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
-          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-pilots.spec.ts tests/e2e/packaged-issues.spec.ts tests/e2e/packaged-pipelines.spec.ts tests/e2e/packaged-workstreams.spec.ts tests/e2e/packaged-plugin-swap.spec.ts --workers=1
+          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts tests/e2e/packaged-plugin-swap.spec.ts --workers=1
+      # these assert behavior, not timing, so two apps can share the runner
+      - name: Check packaged plugin installs and reloads
+        if: ${{ !cancelled() && !inputs.module_experiment }}
+        env: *startup-tests
+        run: |
+          test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
+          pnpm run test:e2e tests/e2e/packaged-plugin-pilots.spec.ts tests/e2e/packaged-issues.spec.ts tests/e2e/packaged-pipelines.spec.ts tests/e2e/packaged-workstreams.spec.ts --workers=2
       - uses: actions/upload-artifact@v7
         if: always() && !inputs.module_experiment
         with:

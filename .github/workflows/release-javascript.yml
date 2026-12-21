@@ -87,6 +87,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           JAVASCRIPT_BUILD_SCRIPT: ${{ inputs.dev_build && 'build:release:javascript:parallel' || 'build:release:javascript' }}
+          CONCURRENT: ${{ inputs.startup_trial || inputs.candidate_trial }}
           QUIRKY_CLI_BUILD_COMPILER: ${{ inputs.dev_build && 'tsrs' || 'bun' }}
           QUIRKY_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.startup_trial || inputs.candidate_trial) && 'dev' || '' }}
@@ -94,7 +95,11 @@ jobs:
           QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.startup_trial && '1' || '' }}
           QUIRKY_MODULE_CANDIDATE: ${{ inputs.candidate_trial && '1' || '' }}
         run: |
-          pnpm run "$JAVASCRIPT_BUILD_SCRIPT"
+          if [ "$CONCURRENT" = true ]; then
+            node config/scripts/build-release-javascript-concurrently.mjs
+          else
+            pnpm run "$JAVASCRIPT_BUILD_SCRIPT"
+          fi
           node config/scripts/release-javascript-artifact.mjs pack
 
       - uses: actions/upload-artifact@v7

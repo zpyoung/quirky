@@ -1,4 +1,3 @@
-import { runProcess } from '@quirky/process-host'
 import { constants } from 'node:fs'
 import {
   access,
@@ -58,6 +57,11 @@ import {
 } from './helpers/local-modules-product-driver'
 import { addLocalModulesProjects, replaceLocalModuleSource } from './helpers/local-modules-project'
 import { stagedPlan } from './helpers/local-modules-routes'
+import {
+  addSourceCheckouts,
+  git,
+  removeSourceCheckouts
+} from './helpers/local-modules-source-checkouts'
 import { expect, test as appTest } from './helpers/quirky-app'
 import { worktreeRowSurface } from './worktree-row-locators'
 
@@ -97,12 +101,6 @@ type Proof = NestedProofFiles & {
   report: Report
 }
 
-async function git(args: string[], cwd = process.cwd()): Promise<string> {
-  const result = await runProcess({ program: 'git', args, cwd, timeoutMs: 45_000 })
-  expect(result.code, `git ${args.join(' ')}: ${result.stderr}`).toBe(0)
-  return result.stdout.trim()
-}
-
 const test = appTest.extend<{ proof: Proof }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
   proof: async ({}, provide, testInfo) => {
@@ -132,18 +130,13 @@ const test = appTest.extend<{ proof: Proof }>({
       await access(executable, constants.X_OK)
       report.sourceSha = await git(['rev-parse', 'HEAD'])
       const source: Record<Root, string> = { A: '', B: '', C: '' }
+      await addSourceCheckouts(
+        ROOTS.map((root) => join(directory, root)),
+        report.sourceSha,
+        created
+      )
       for (const root of ROOTS) {
         const checkout = join(directory, root)
-        await git([
-          '-c',
-          'core.hooksPath=/dev/null',
-          'worktree',
-          'add',
-          '--detach',
-          checkout,
-          report.sourceSha
-        ])
-        created.push(checkout)
         source[root] = await readFile(join(checkout, MODULES[root]), 'utf8')
         const header = join(checkout, SIDEBAR, 'WorkspaceKanbanDrawerHeader.tsx')
         const heading = "                'Workspace board'\n              )}"
@@ -179,13 +172,7 @@ const test = appTest.extend<{ proof: Proof }>({
       }
       await provide({ directory, artifacts, executable, projects, source, report })
     } finally {
-      for (const checkout of created) {
-        try {
-          await git(['worktree', 'remove', '--force', checkout])
-        } catch (error) {
-          cleanupErrors.push(error)
-        }
-      }
+      cleanupErrors.push(...(await removeSourceCheckouts(created)))
       await rm(directory, { recursive: true, force: true }).catch((error) =>
         cleanupErrors.push(error)
       )

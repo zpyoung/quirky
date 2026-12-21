@@ -126,14 +126,15 @@ it('keeps PR compiler checks out of the full benchmark and isolates a manual tim
   }
 })
 
-it('splits startup JavaScript only for first-attempt own-repo PRs and manual split runs', () => {
-  const { workflow } = workflows.find(({ file }) => file === 'macos-packaged-startup.yml')
-  const condition = compileAggregateExpression(workflow.jobs['split-javascript'].if, [
+const packagedStartup = workflows.find(({ file }) => file === 'macos-packaged-startup.yml').workflow
+
+function portableJavascriptBuilds(job) {
+  const condition = compileAggregateExpression(packagedStartup.jobs[job].if, [
     'github',
     'needs',
     'inputs'
   ])
-  const splits = ({
+  return ({
     event = 'pull_request',
     draft = false,
     head = 'zpyoung/quirky',
@@ -158,6 +159,10 @@ it('splits startup JavaScript only for first-attempt own-repo PRs and manual spl
       needs: {},
       inputs
     }).coerceString()
+}
+
+it('splits startup JavaScript only for first-attempt own-repo PRs and manual split runs', () => {
+  const splits = portableJavascriptBuilds('split-javascript')
   const manual = (trial, module_experiment = false) =>
     splits({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
 
@@ -170,4 +175,47 @@ it('splits startup JavaScript only for first-attempt own-repo PRs and manual spl
   expect(manual('split', true)).toBe('false')
   expect(manual('current')).toBe('false')
   expect(manual('parallel')).toBe('false')
+})
+
+it('splits candidate JavaScript only for module qualification of first-attempt own-repo PRs', () => {
+  const builds = portableJavascriptBuilds('candidate-javascript')
+  const qualify = (options = {}) => builds({ ...options, inputs: { module_experiment: true } })
+  const manual = (trial, module_experiment = true) =>
+    builds({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
+
+  expect(qualify()).toBe('true')
+  expect(builds()).toBe('false')
+  expect(qualify({ draft: true })).toBe('false')
+  expect(qualify({ head: 'contributor/quirky' })).toBe('false')
+  expect(qualify({ attempt: '2' })).toBe('false')
+  expect(manual('candidate-split')).toBe('true')
+  expect(manual('candidate-split', false)).toBe('false')
+  expect(manual('control')).toBe('false')
+})
+
+it('runs every packaged qualification stage exactly once across the parallel lanes', () => {
+  const { lane } = packagedStartup.jobs['packaged-startup'].strategy.matrix
+  const evaluate = compileAggregateExpression(`toJSON(${lane.replace(/^\$\{\{|\}\}$/g, '')})`, [
+    'inputs'
+  ])
+  const lanes = (inputs) => JSON.parse(evaluate({ inputs }).coerceString())
+  const serial = lanes({ module_experiment: true, trial: 'control' })
+  const parallel = lanes({ module_experiment: true })
+  const stages = (selected) => selected.flatMap((lane) => lane.stages).sort()
+
+  expect(serial).toHaveLength(1)
+  expect(new Set(stages(serial)).size).toBe(serial[0].stages.length)
+  expect(stages(parallel)).toEqual(stages(serial))
+  const shards = parallel.flatMap((lane) => lane.routes ?? []).sort()
+  expect(shards).toEqual(shards.map((_, index) => `${index + 1}/${shards.length}`))
+  expect(shards.length).toBeGreaterThan(0)
+
+  const conditions = packagedStartup.jobs['packaged-startup'].steps.map((step) => step.if ?? '')
+  for (const stage of serial[0].stages.filter((name) => name !== 'stock')) {
+    expect(
+      conditions.some((condition) => condition.includes(`matrix.lane.stages, '${stage}'`)),
+      stage
+    ).toBe(true)
+  }
+  expect(lanes({ module_experiment: false })).toEqual([{ name: 'startup', stages: [] }])
 })

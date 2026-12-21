@@ -35,6 +35,7 @@ import {
   TIMEOUT,
   type LocalModulesFolder
 } from './local-modules-project'
+import { addSourceCheckouts, git, removeSourceCheckouts } from './local-modules-source-checkouts'
 import { expect } from './quirky-app'
 
 /** A helper that the store module imports, so editing it needs a window reload. */
@@ -56,12 +57,6 @@ export type RoutesFixture = NestedProofFiles & {
   dispose(): Promise<void>
 }
 
-async function git(args: string[], cwd = process.cwd()): Promise<string> {
-  const result = await runProcess({ program: 'git', args, cwd, timeoutMs: 45_000 })
-  expect(result.code, `git ${args.join(' ')}: ${result.stderr}`).toBe(0)
-  return result.stdout.trim()
-}
-
 /**
  * Three real git worktrees of the checked-out source (one per source root), a non-Git folder
  * holding a shared stylesheet, and two seeded projects for the workspace filter to list.
@@ -73,14 +68,7 @@ export async function createRoutesFixture(reportDirectory: string): Promise<Rout
   const created: string[] = []
   let styleFolder: LocalModulesFolder | undefined
   const dispose = async (): Promise<void> => {
-    const errors: unknown[] = []
-    for (const checkout of created) {
-      try {
-        await git(['worktree', 'remove', '--force', checkout])
-      } catch (error) {
-        errors.push(error)
-      }
-    }
+    const errors = await removeSourceCheckouts(created)
     await rm(directory, { recursive: true, force: true }).catch((error) => errors.push(error))
     await styleFolder?.dispose().catch((error) => errors.push(error))
     if (errors.length > 0) {
@@ -91,18 +79,13 @@ export async function createRoutesFixture(reportDirectory: string): Promise<Rout
     const sourceSha = await git(['rev-parse', 'HEAD'])
     const checkouts = { A: '', B: '', C: '' }
     const source = { A: '', B: '', C: '' }
+    await addSourceCheckouts(
+      ROOTS.map((root) => join(directory, root)),
+      sourceSha,
+      created
+    )
     for (const root of ROOTS) {
       const checkout = join(directory, root)
-      await git([
-        '-c',
-        'core.hooksPath=/dev/null',
-        'worktree',
-        'add',
-        '--detach',
-        checkout,
-        sourceSha
-      ])
-      created.push(checkout)
       checkouts[root] = checkout
       source[root] = await readFile(join(checkout, MODULES[root]), 'utf8')
     }
