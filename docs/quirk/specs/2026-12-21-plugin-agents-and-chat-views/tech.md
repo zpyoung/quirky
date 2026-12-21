@@ -1,6 +1,6 @@
 # Tech spec: plugin agents and chat views
 
-Status: Draft, under review.
+Status: Reviewed 2026-12-21, ready to build.
 Logic spec: [logic.md](logic.md). It wins on behavior. This file says where to work and what must hold.
 
 Paths are relative to the repo root. `RC/` is `src/renderer/src/components/`. Line numbers were read on 2026-12-21 and drift, so find the symbol, not the line.
@@ -134,7 +134,9 @@ Justified by [SC-6](logic.md#behavior-and-scenarios). It is a new journal **body
 ```
 body: { kind: "agent-data", key: string (1..128), format: "text" | "lines" | "json",
         payload: AgentJournalBoundedPayload, removed?: true }
-page and subscription field: agentData: { key, format, payload, itemId?, updatedAt }[]
+AgentDataValue = { key, format, payload, itemId?, updatedAt }
+page field, and first subscription frame:  agentData: AgentDataValue[]
+later subscription frames:                 agentDataChange: { set: AgentDataValue[], removed: string[] }
 client capability: agent-session.structured.agent-data.v1
 ```
 
@@ -168,12 +170,15 @@ export type ApprovedPluginAgent = {
   rootDir: string; fingerprint: string; resolvedPath: string | null
   iconDataUrl?: string; problem?: 'program-missing' | 'changed'
 }
+export type PluginApprovalOutcome =
+  | { kind: 'decided'; row: PluginApprovalRow }
+  | { kind: 'opened-in-app' }
 export type ApprovedPluginView = {
   viewKey: string; pluginKey: string; title: string; fingerprint: string; contentHash: string
   entryUrl: string; styleUrl?: string; requires: readonly string[]; defaultFor: readonly string[]
 }
 // IPC plugins:approvals and RPC plugins.approvals: no params -> PluginApprovalRow[]
-// IPC plugins:decideApproval and RPC plugins.decideApproval: PluginApprovalDecision -> PluginApprovalRow
+// IPC plugins:decideApproval and RPC plugins.decideApproval: PluginApprovalDecision -> PluginApprovalOutcome
 ```
 
 `PluginAgentHarness` is the parsed manifest entry, exported from `plugin-agent-manifest.ts`.
@@ -189,7 +194,17 @@ frames: { type: "entries", reset: boolean, messages: { role: string, text: strin
 
 **Roster signal.** The availability subscription (`agentSession.subscribeAvailability`) sends an optional `rosterRevision: number` in each snapshot. It rises whenever an agent is added, removed, or changes its name or icon. A client reads `agentSession.agents` again when the number changes. Older clients strip the field.
 
-**Agent data on a subscription** is a full snapshot of current values in the first frame, then `{ set: AgentDataValue[], removed: string[] }` in later frames.
+**Agent data on a subscription** is a full snapshot first, then changes, in the two fields above.
+
+`CONTRACT:` optional methods on `StructuredAgentSessionAdapter` (`src/main/native-chat/agent-session-wire/structured-agent-session-adapter.ts`)
+
+```ts
+subscribeSubagentTranscript?(input: {
+  sessionId: string; runId: string; onFrame(frame: SubagentTranscriptFrame): void
+}): Promise<{ unsubscribe(): Promise<void> }>
+```
+
+The Pi driver sends `{ type: "subagent_subscribe", runId }` and `subagent_unsubscribe`. Pi answers with `subagent_entries` `{ runId, reset, messages }` and `subagent_events` `{ runId, events }` records.
 
 ## Approvals
 
@@ -200,7 +215,7 @@ Justified by [SC-1, SC-7, SC-11 and SC-12](logic.md#behavior-and-scenarios).
 ```ts
 export type PluginApprovals = {
   rows(): Promise<PluginApprovalRow[]>
-  decide(decision: PluginApprovalDecision): Promise<PluginApprovalRow>
+  decide(decision: PluginApprovalDecision): Promise<PluginApprovalRow>   // storage only; callers apply the route rules
   approvedAgents(): ApprovedPluginAgent[]
   approvedView(viewKey: string): ApprovedPluginView | null
   onChanged(listener: () => void): () => void
@@ -227,7 +242,9 @@ export type PluginApprovals = {
 
 The RPC accepts only the `local-cli` caller (`src/main/runtime/rpc/rpc-caller-identity.ts`). It refuses a paired device, the avatar, and a verified terminal agent (`verifiedTerminalAgent` over the call's orchestration evidence, as `methods/plugins.ts:389` uses it): `scope_denied`.
 
-**On a desktop host the RPC decides nothing.** It opens the approval dialog in that app and returns `opened-in-app`. Only headless `quirkyd` accepts a decision over RPC. An agent's own shell reaches the same socket as yours and looks the same to the host, so on a Mac with the app the dialog is the only way to approve.
+**When the app has a window, the RPC decides nothing.** It returns `opened-in-app` and queues the approval dialog for that window. An agent's own shell reaches the same socket as yours and looks the same to the host, so there the dialog is the only way to approve. A host with no window decides over RPC: `quirkyd`, or the app running as `quirky serve`.
+
+Opening the dialog is new wiring. Add `openPluginApproval(subject)` to `RuntimeNotifier` and a `ui:openPluginApproval` message that carries the plugin key and subject, and reuse the renderer's `openSettingsTarget` to reach Plugins. Like `ui:openSettings`, keep one pending request for a renderer that isn't ready. It must not show, raise or focus the window. The command prints "Finish approving this in Quirky, Settings, Plugins."
 
 `COMMAND:`
 
@@ -235,7 +252,7 @@ The RPC accepts only the `local-cli` caller (`src/main/runtime/rpc/rpc-caller-id
 quirky plugin approve <plugin key> [--agent <id> | --view <id>]
 ```
 
-On a headless host it prints the row's details, needs an interactive terminal on stdin and stdout, and asks the person to type `yes`. It refuses when `readInjectedAgentSessionId()` returns an id. No flag skips the question. These are guards, not a barrier: an agent running as you on a headless host could still call the socket or edit your settings. The command's help and the docs say so. Views are approved only on the desktop that shows them.
+On a host with no window it prints the row's details, needs an interactive terminal on stdin and stdout, and asks the person to type `yes`. It refuses when `readInjectedAgentSessionId()` returns an id. No flag skips the question. These are guards, not a barrier: an agent running as you on such a host could still call the socket or edit your settings. The command's help and the docs say so. Views are approved only on the desktop that shows them.
 
 ## The runtime roster
 
@@ -299,7 +316,7 @@ Built-in Pi becomes one profile with today's behavior. Replace each hard-coded `
 
 - A plugin agent's resume handle names its own id. Pi's check at `rpc-launch-resolution.ts:186` compares with the profile.
 - The account home is `~/.pi/agent`, or `PI_CODING_AGENT_DIR` when set.
-- **Shared session files.** A plugin `pi-rpc` agent sets `sessionHistory.rowAgents` to `['pi']`, both live and through `absent()`. `HISTORY_ROW_OWNERS` (`src/main/ai-vault/structured-session-ownership.ts:145`) already allows several owners for one row. So while a Pi-Bolt chat owns a session file, a terminal `pi --session` on that file is refused, and its history row opens the chat.
+- **Shared session files.** A plugin `pi-rpc` agent sets `sessionHistory.rowAgents` to `['pi']`, both live and through `absent()`. `HISTORY_ROW_OWNERS` (`src/main/ai-vault/structured-session-ownership.ts:145`) already allows several owners for one row. So while a Pi-Bolt chat owns a session file, a terminal `pi --session` on that file is refused, and its history row opens the chat. Resume detection takes program names from `rowAgents`, so it would miss `pi-bolt --session`. Add optional `sessionHistory.binaryNames`, filled from the declared command, and read it in `sessionHistoryBinaryNames` (`src/main/native-chat/structured-agent-cli-conversations.ts`).
 - Its `transcriptImport` is null. Built-in Pi keeps importing terminal sessions, so one never appears under two agents.
 
 **Self-started turns.** Confirmed live on 2026-12-21 with Pi-Bolt 1.5.0 and Pi 1.5.2. Recordings: `src/main/pi/__fixtures__/pi-bolt-1.5.0-session.jsonl` and `pi-bolt-1.5.0-self-start-race.jsonl` (host output only).
@@ -313,17 +330,20 @@ Built-in Pi becomes one profile with today's behavior. Replace each hard-coded `
 - An unrequested `agent_start` opens a turn instead of throwing (`rpc-turns.ts:117`).
 - **The first `user` or `custom` message decides whose turn it is.** Skip `system` and every other role. Until then the turn is undecided and carries no label.
 - `custom` first: set `startedBy: 'agent'` and leave any waiting send waiting.
-- `user` first: accept the send, as today.
-- **A `user` message inside a self-started turn splits it.** End the self-started turn as completed and open a new one for the send, before `input.accepted`. Otherwise `decideOpener` (`provider-timeline-turn-decisions.ts:189`) hands the existing turn to the send. A waiting send must never be reported as accepted by a turn it didn't start.
+- `user` first with a send waiting: accept the send, as today.
+- `user` first with nothing waiting: an extension sent it, so set `startedBy: 'agent'`.
+- **A `user` message inside a self-started turn splits it.** When a send is waiting, end the self-started turn as completed and open a new one for the send, before `input.accepted`. Do it by applying `turn.end`, clearing the active turn and calling `open()`. **Don't call `finish()`**: it runs the idle callback, which cancels open dialogs, and it resets message state. `agent_settled` then ends the second turn as usual. Otherwise `decideOpener` (`provider-timeline-turn-decisions.ts:189`) hands the existing turn to the send. A waiting send must never be reported as accepted by a turn it didn't start.
 
-`SCHEMA:` `AgentJournalTurnLifecycle` (`src/shared/agent-session-journal-types.ts:275`) gains `startedBy?: 'agent'`. Only the Pi driver sets it, and only once a `custom` message decides. A turn that names itself is **not** enough: ordinary sends look like that for a moment, and other drivers open such turns too.
+`SCHEMA:` `AgentJournalTurnLifecycle` (`src/shared/agent-session-journal-types.ts:275`) gains `startedBy?: 'agent'`. The timeline has no way to revise an open turn, so add an event `turn.revise` with `{ turn, startedBy }` to `provider-timeline-event.ts`. It changes only that field, on an open turn, and is dropped otherwise. Only the Pi driver sends it, and only once a message decides. A turn that names itself is **not** enough: ordinary sends look like that for a moment, and other drivers open such turns too.
 
 - Commands that need an idle agent keep refusing during such a turn.
 - The idle sweep (`structured-agent-session-idle-sweep.ts`) must not stop a child with an unfinished background subagent. It reads `childWorkOpen`, which comes from the status feed over the journal. So the driver writes a `background-task` block (`NativeChatBackgroundTaskBlock`, `src/shared/native-chat-types.ts`), as Claude's driver does in `claude-background-task-row-lifecycle.ts`. It opens when an `Agent` tool result has `details.status: "background"` with an `agentId`. It settles on a custom message with `customType: "subagent-notification"` that names that id, or when the child exits. Check that message's `details` against the real extension before relying on a field, and record it as a fixture.
 
 **Agent data.** Write the keys in the table above from `rpc-dialog-callbacks.ts`, `rpc-messages.ts` and `rpc-turns.ts`. Coalesce to one write per key every 250 ms, always writing the last value. Flush before `turn.end` is applied and before the lane is sealed on exit, because a sealed lane ignores events. `set_editor_text` is ignored without a reply. Malformed extension data is dropped with a diagnostic and never ends the session.
 
-**Subagent transcripts.** Add optional adapter methods to subscribe and unsubscribe, forwarded by the router, and a streaming RPC `agentSession.subscribeSubagentTranscript` modelled on `agentSession.subscribeAvailability`. Frames go to subscribers, not the journal. At most 8 run at once; the ninth gets `subagent_stream_limit`. Unsubscribe on stream close and child exit. An agent that rejects the command returns `subagent_stream_unsupported`, as regular Pi does.
+**Subagent list.** Write each `Agent` tool call as the journal's existing subagent block, with producer linkage, as the Claude and Codex drivers do, so today's roster shows it. The run id is the tool call id. Carry it in a new optional `runId` on the roster entry. Name, state, tokens and activity come from the tool's `details`.
+
+**Subagent transcripts.** Add the optional adapter method above to for it, forwarded by the router, and a streaming RPC `agentSession.subscribeSubagentTranscript` modelled on `agentSession.subscribeAvailability`. Frames go to subscribers, not the journal. At most 8 run at once; the ninth gets `subagent_stream_limit`. Unsubscribe on stream close and child exit. An agent that rejects the command returns `subagent_stream_unsupported`, as regular Pi does.
 
 ### ACP
 
@@ -404,13 +424,16 @@ export const ChatHeader, ChatTimeline, ChatTimelineItem, ChatComposer, ChatReque
 ```
 ChatViewAgent       { id, name, iconUrl?, fromPlugin: boolean }
 ChatViewItem        { id, kind: "message"|"reasoning"|"tool"|"diff"|"request"|"plan"|"turn"|"status"|string,
-                      role?: "user"|"assistant", text?, turnId?, at?, tool?: ChatViewTool, startedByAgent?: true }
+                      role?: "user"|"assistant", text?, turnId?, at?, tool?: ChatViewTool,
+                      diff?: { path, patch, truncated: boolean }, startedByAgent?: true }
 ChatViewTool        { callId, name, title?, state: "running"|"done"|"failed", input?: unknown, output?: string }
-ChatViewRequest     { id, kind: "approval"|"question", title, detail?, choices: { id, label }[], allowsText: boolean }
-ChatViewAnswer      { choiceIds: string[], text?: string }
+ChatViewRequest     { id, kind: "approval"|"question", title, detail?,
+                      questions: { id, prompt, choices: { id, label, detail? }[], multiple: boolean, allowsText: boolean }[] }
+ChatViewAnswer      { answers: { questionId, choiceIds: string[], text?: string }[] }     // an approval has one question
 ChatViewModelOption { id, label }
 ChatViewOption      { id, label, value, choices: { id, label }[] }
-ChatViewSubagent    { id, name, state: "running"|"done"|"failed"|"stopped", summary?, tokens?, runId? }
+ChatViewSubagent    { id, name, state: "running"|"idle"|"done"|"failed"|"stopped"|"unknown",
+                      summary?, tokens?, runId? }                 // the roster's "unverifiable" maps to "unknown"
 ChatViewTranscript  { state: "loading"|"live"|"ended"|"unsupported", messages: { role, text }[], close() }
 ChatViewAgentData   { key, format: "text"|"lines"|"json", value: unknown, truncated: boolean, updatedAt }
 ChatSendResult      "sent" | "queued" | "refused"
