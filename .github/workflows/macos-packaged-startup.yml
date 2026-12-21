@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - '.github/workflows/macos-packaged-startup.yml'
+      - '.github/workflows/release-javascript.yml'
+      - 'config/scripts/release-javascript-artifact.mjs'
       - 'src/main/hang-watchdog/**'
       - 'tests/e2e/macos-packaged-startup.spec.ts'
       - 'tests/e2e/packaged-plugin-pilots.spec.ts'
@@ -46,7 +48,7 @@ on:
         type: boolean
         default: false
       trial:
-        description: Build timing trial; current keeps normal behavior, control is the A/B baseline
+        description: Build timing trial; current builds locally on dispatch, control is the A/B baseline
         type: choice
         options: [current, control, pnpm, parallel, combined, split]
         default: current
@@ -60,7 +62,11 @@ concurrency:
 
 jobs:
   split-javascript:
-    if: inputs.trial == 'split' && !inputs.module_experiment
+    # a failed-only rerun has no artifact for its attempt, so PR reruns build locally
+    if: &split >-
+      ${{ !inputs.module_experiment && (inputs.trial == 'split' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == '1')) }}
     uses: ./.github/workflows/release-javascript.yml
     with:
       ref: ${{ github.sha }}
@@ -136,7 +142,7 @@ jobs:
             "$TRIAL" "$GITHUB_SHA" "${STORE_HIT:-none}" "$(( $(date +%s) - STARTED ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build native helpers for the split trial
         id: split-native
-        if: inputs.trial == 'split'
+        if: *split
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -147,7 +153,7 @@ jobs:
           measure_build pnpm run verify:computer-native
       - name: Wait for this run's portable JavaScript
         id: split-wait
-        if: inputs.trial == 'split'
+        if: *split
         timeout-minutes: 20
         shell: bash
         env:
@@ -194,14 +200,14 @@ jobs:
           printf 'found=%s\n' "$found" >> "$GITHUB_OUTPUT"
           printf 'Split wait for `%s`: %s s.\n\n' "$ARTIFACT" "$((found - started))" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@v8
-        if: inputs.trial == 'split'
+        if: *split
         with:
           name: startup-javascript-${{ github.run_attempt }}
           path: .build/release-javascript
           digest-mismatch: error
       - name: Restore the portable JavaScript
         id: split-restore
-        if: inputs.trial == 'split'
+        if: *split
         shell: bash
         env:
           FOUND: ${{ steps.split-wait.outputs.found }}
@@ -223,13 +229,12 @@ jobs:
           # Only the watchdog sampling lane needs retained function names.
           QUIRKY_MAIN_KEEP_NAMES: ${{ !inputs.module_experiment && '1' || '' }}
           BUILD_SCRIPT: ${{ contains(fromJSON('["parallel","combined"]'), inputs.trial) && 'build:release:parallel' || 'build:release' }}
-          TRIAL: ${{ inputs.trial }}
           NATIVE_STARTED: ${{ steps.split-native.outputs.started }}
           ASSEMBLY_STARTED: ${{ steps.split-restore.outputs.started }}
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           build_startup_package() {
-            { [ "$TRIAL" = split ] || measure_build pnpm run "$BUILD_SCRIPT"; } &&
+            { [ -n "$ASSEMBLY_STARTED" ] || measure_build pnpm run "$BUILD_SCRIPT"; } &&
             node config/scripts/pinned-node-downloads.mjs darwin-arm64 &&
             pnpm exec electron-builder --config config/electron-builder.config.cjs \
               --mac dir --arm64 --publish never -c.mac.identity=- \
@@ -240,7 +245,7 @@ jobs:
           else
             build_startup_package
           fi
-          if [ "$TRIAL" = split ]; then
+          if [ -n "$ASSEMBLY_STARTED" ]; then
             finished=$(date +%s)
             printf 'Split assembly (restore, skills CLI check, packaging): %s s. Native start to package: %s s.\n\n' \
               "$((finished - ASSEMBLY_STARTED))" "$((finished - NATIVE_STARTED))" | tee -a "$GITHUB_STEP_SUMMARY"

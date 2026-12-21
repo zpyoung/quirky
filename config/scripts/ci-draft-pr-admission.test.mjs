@@ -125,3 +125,49 @@ it('keeps PR compiler checks out of the full benchmark and isolates a manual tim
     }
   }
 })
+
+it('splits startup JavaScript only for first-attempt own-repo PRs and manual split runs', () => {
+  const { workflow } = workflows.find(({ file }) => file === 'macos-packaged-startup.yml')
+  const condition = compileAggregateExpression(workflow.jobs['split-javascript'].if, [
+    'github',
+    'needs',
+    'inputs'
+  ])
+  const splits = ({
+    event = 'pull_request',
+    draft = false,
+    head = 'zpyoung/quirky',
+    attempt = '1',
+    inputs = {}
+  } = {}) =>
+    condition({
+      github: {
+        event_name: event,
+        repository: 'zpyoung/quirky',
+        run_attempt: attempt,
+        event:
+          event === 'pull_request'
+            ? {
+                pull_request: {
+                  draft,
+                  head: { repo: { full_name: head, fork: head !== 'zpyoung/quirky' } }
+                }
+              }
+            : {}
+      },
+      needs: {},
+      inputs
+    }).coerceString()
+  const manual = (trial, module_experiment = false) =>
+    splits({ event: 'workflow_dispatch', inputs: { trial, module_experiment } })
+
+  expect(splits()).toBe('true')
+  expect(splits({ draft: true })).toBe('false')
+  expect(splits({ head: 'contributor/quirky' })).toBe('false')
+  expect(splits({ inputs: { module_experiment: true } })).toBe('false')
+  expect(splits({ attempt: '2' })).toBe('false')
+  expect(manual('split')).toBe('true')
+  expect(manual('split', true)).toBe('false')
+  expect(manual('current')).toBe('false')
+  expect(manual('parallel')).toBe('false')
+})
