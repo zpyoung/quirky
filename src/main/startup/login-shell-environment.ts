@@ -2,10 +2,7 @@ import { createHash } from 'node:crypto'
 import { win32 as pathWin32 } from 'node:path'
 import { spawnProcess } from '@quirky/process-host'
 import { resolveWindowsShellStartupFamily } from '../../shared/windows-terminal-shell'
-import {
-  resolveProfileLoadingFallbackShell,
-  resolveProfileLoadingShell
-} from './hydrate-shell-path'
+import { resolveProfileLoadingShell } from './hydrate-shell-path'
 import { shellProbeDetached } from './shell-path-probe'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
 
@@ -180,7 +177,6 @@ export function captureLoginShellEnvironment(
 ): Promise<LoginShellEnvironmentCapture> {
   const shell =
     options.shellOverride !== undefined ? options.shellOverride : resolveProfileLoadingShell()
-  const fallback = options.shellOverride === undefined ? resolveProfileLoadingFallbackShell() : null
   const env = processEnvironment(options.env)
   const fellBack: LoginShellEnvironmentCapture = { status: 'fallback', env }
   if (!shell) {
@@ -192,7 +188,7 @@ export function captureLoginShellEnvironment(
       : createHash('sha256')
           .update(JSON.stringify(Object.entries(env).sort(([a], [b]) => a.localeCompare(b))))
           .digest('hex')
-  const entry = cachedEnvironment(`${shell}\0${fallback ?? ''}\0${envKey}`)
+  const entry = cachedEnvironment(`${shell}\0${envKey}`)
   const run = (): Promise<LoginShellEnvironmentCapture> => {
     const startedAt = Date.now()
     const spawner =
@@ -200,10 +196,9 @@ export function captureLoginShellEnvironment(
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
         spawnShellAndReadEnvironment(probeShell, probeEnv, options.timeoutMs))
     const capture = spawner(shell, env)
-      .then(async (environment): Promise<LoginShellEnvironmentCapture> => {
-        const captured = environment ?? (fallback ? await spawner(fallback, env) : null)
-        return captured ? { status: 'captured', env: captured } : fellBack
-      })
+      .then((environment): LoginShellEnvironmentCapture =>
+        environment ? { status: 'captured', env: environment } : fellBack
+      )
       .catch(() => fellBack)
     entry.running = { capture, startedAt }
     void capture.then((result) => {

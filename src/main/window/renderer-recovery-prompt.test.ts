@@ -1,7 +1,6 @@
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { ensureMainI18n, mainI18n } from '../i18n/main-i18n'
-import type { InstallDirAclPoisonDiagnosis } from '../startup/windows-install-dir-acl-recovery'
 import {
   presentRendererRecoveryPrompt,
   type RendererRecoveryPromptDeps
@@ -9,31 +8,19 @@ import {
 
 vi.mock('electron', () => ({ app: { getLocale: () => 'en-US' } }))
 
-const POISON: InstallDirAclPoisonDiagnosis = {
-  detail:
-    "Windows permissions on Quirky's install folder are blocking its own sandboxed processes.",
-  commands: [
-    'icacls "C:\\Quirky" /grant "*S-1-15-2-2:(OI)(CI)(RX)"',
-    'icacls "C:\\Quirky" /grant b'
-  ]
-}
-
 function harness(overrides: Partial<RendererRecoveryPromptDeps> & { responses?: number[] } = {}): {
   run: () => Promise<void>
   shown: MessageBoxOptions[]
-  copied: string[]
   reload: ReturnType<typeof vi.fn>
   quit: ReturnType<typeof vi.fn>
 } {
   const { responses = [0], ...rest } = overrides
   const shown: MessageBoxOptions[] = []
-  const copied: string[] = []
   const reload = vi.fn()
   const quit = vi.fn()
   const deps: RendererRecoveryPromptDeps = {
     recentRecoveryCount: 4,
     isQuitting: () => false,
-    diagnose: () => null,
     showMessageBox: async (options: MessageBoxOptions): Promise<MessageBoxReturnValue> => {
       shown.push(options)
       return {
@@ -41,14 +28,11 @@ function harness(overrides: Partial<RendererRecoveryPromptDeps> & { responses?: 
         checkboxChecked: false
       }
     },
-    copyToClipboard: (text) => {
-      copied.push(text)
-    },
     reload,
     quit,
     ...rest
   }
-  return { run: () => presentRendererRecoveryPrompt(deps), shown, copied, reload, quit }
+  return { run: () => presentRendererRecoveryPrompt(deps), shown, reload, quit }
 }
 
 describe('presentRendererRecoveryPrompt', () => {
@@ -69,24 +53,23 @@ describe('presentRendererRecoveryPrompt', () => {
   })
 
   it.each([
-    { responses: [1, 0], reloads: 1, quits: 0 },
-    { responses: [1, 2], reloads: 0, quits: 1 }
+    { responses: [0], reloads: 1, quits: 0 },
+    { responses: [1], reloads: 0, quits: 1 }
   ])(
     'dispatches translated buttons by response index: $responses',
     async ({ responses, reloads, quits }) => {
       mainI18n.addResourceBundle('en', 'translation', {
-        rendererRecovery: { reload: 'Recharger', copyCommands: 'Copier', quit: 'Quitter' }
+        rendererRecovery: { reload: 'Recharger', quit: 'Quitter' }
       })
-      const { run, shown, copied, reload, quit } = harness({ diagnose: () => POISON, responses })
+      const { run, shown, reload, quit } = harness({ responses })
       await run()
-      expect(shown[0].buttons).toEqual(['Recharger', 'Copier', 'Quitter'])
-      expect(copied).toEqual([POISON.commands.join('\r\n')])
+      expect(shown[0].buttons).toEqual(['Recharger', 'Quitter'])
       expect(reload).toHaveBeenCalledTimes(reloads)
       expect(quit).toHaveBeenCalledTimes(quits)
     }
   )
 
-  it('offers reload and quit with the generic cause when nothing is diagnosed', async () => {
+  it('offers reload and quit with the generic cause', async () => {
     const { run, shown, reload, quit } = harness({ responses: [0] })
     await run()
     expect(shown).toHaveLength(1)
@@ -121,19 +104,6 @@ describe('presentRendererRecoveryPrompt', () => {
     expect(reload).toHaveBeenCalledOnce()
   })
 
-  it('omits Copy Commands on low commit, since its detail would not be shown', async () => {
-    const { run, shown, quit, copied } = harness({
-      failure: 'low-commit',
-      availableCommitMB: 60,
-      diagnose: () => POISON,
-      responses: [1]
-    })
-    await run()
-    expect(shown[0].buttons).toEqual(['Reload', 'Quit'])
-    expect(copied).toEqual([])
-    expect(quit).toHaveBeenCalledOnce()
-  })
-
   it('quits on the last button', async () => {
     const { run, reload, quit } = harness({ responses: [1] })
     await run()
@@ -141,53 +111,10 @@ describe('presentRendererRecoveryPrompt', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
-  it('names the install-permission cause and keeps the driver hint', async () => {
-    const { run, shown } = harness({ diagnose: () => POISON, responses: [0] })
-    await run()
-    expect(shown[0].buttons).toEqual(['Reload', 'Copy Commands', 'Quit'])
-    expect(shown[0].cancelId).toBe(0)
-    expect(shown[0].detail).toContain(POISON.detail)
-    expect(shown[0].detail).toContain('graphics driver')
-  })
-
-  // The window is blank, so dismissing the dialog to copy would leave no way back.
-  it('keeps the dialog up after copying the commands, then still reloads', async () => {
-    const { run, shown, copied, reload, quit } = harness({
-      diagnose: () => POISON,
-      responses: [1, 1, 0]
-    })
-    await run()
-    expect(copied).toEqual([POISON.commands.join('\r\n'), POISON.commands.join('\r\n')])
-    expect(shown).toHaveLength(3)
-    expect(reload).toHaveBeenCalledOnce()
-    expect(quit).not.toHaveBeenCalled()
-  })
-
-  it('quits on the third button once the diagnosis adds one', async () => {
-    const { run, quit, copied } = harness({ diagnose: () => POISON, responses: [2] })
-    await run()
-    expect(quit).toHaveBeenCalledOnce()
-    expect(copied).toEqual([])
-  })
-
   it('shows nothing once the app is already quitting', async () => {
     const { run, shown } = harness({ isQuitting: () => true })
     await run()
     expect(shown).toEqual([])
-  })
-
-  // The repair lands asynchronously, so a prompt raised while it ran must pick up
-  // the settled copy on the next pass rather than keep saying "repairing now".
-  it('re-reads the diagnosis on every pass', async () => {
-    const details = ['repairing now', 'repaired']
-    let pass = 0
-    const { run, shown } = harness({
-      diagnose: () => ({ detail: details[Math.min(pass++, 1)], commands: POISON.commands }),
-      responses: [1, 0]
-    })
-    await run()
-    expect(shown[0].detail).toContain('repairing now')
-    expect(shown[1].detail).toContain('repaired')
   })
 
   describe('after a renderer launch failure', () => {
@@ -225,20 +152,6 @@ describe('presentRendererRecoveryPrompt', () => {
       expect(quit).toHaveBeenCalledOnce()
     })
 
-    it('probes once even when Copy Commands re-shows the box', async () => {
-      const probeLaunchCapacity = vi.fn(async () => 'ok')
-      const { run, shown, reload } = harness({
-        failure: 'launch-failed',
-        diagnose: () => POISON,
-        probeLaunchCapacity,
-        responses: [1, 1, 0]
-      })
-      await run()
-      expect(shown).toHaveLength(3)
-      expect(probeLaunchCapacity).toHaveBeenCalledOnce()
-      expect(reload).toHaveBeenCalledOnce()
-    })
-
     it('shows nothing when the app starts quitting during the probe', async () => {
       let quitting = false
       const { run, shown, reload } = harness({
@@ -263,17 +176,6 @@ describe('presentRendererRecoveryPrompt', () => {
       })
       await run()
       expect(probeLaunchCapacity).not.toHaveBeenCalled()
-    })
-
-    it('keeps the install-permission diagnosis and its copy button', async () => {
-      const { run, shown } = harness({
-        failure: 'launch-failed',
-        diagnose: () => POISON,
-        probeLaunchCapacity: async () => 'ok'
-      })
-      await run()
-      expect(shown[0].buttons).toEqual(['Try Again', 'Copy Commands', 'Quit'])
-      expect(shown[0].detail).toContain(POISON.detail)
     })
   })
 })

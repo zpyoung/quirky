@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, type BrowserWindow, type Tray, type WebContents } from 'electron'
+import { app, dialog, type BrowserWindow, type Tray, type WebContents } from 'electron'
 import { isNativeBrowserPopupWindow } from '../browser/native-browser-popup-windows'
 import type { UpdateCheckOptions } from '../../shared/update-status-types'
 import { recordCrashBreadcrumb } from '../crash-reporting/crash-breadcrumb-store'
@@ -15,10 +15,6 @@ import { mainProcessState as state } from './main-process-state'
 import { getDashboardPopoutWindow } from '../window/dashboard-popout-window'
 import { markUserQuitWindowClose } from '../window/user-quit-window-close'
 import { loadMainWindow } from '../window/createMainWindow'
-import {
-  describeInstallDirAclPoison,
-  isBlockingInstallDirAclRepairInFlight
-} from './windows-install-dir-acl-recovery'
 import {
   presentRendererRecoveryPrompt,
   type RendererRecoveryPromptFailure
@@ -41,9 +37,6 @@ export function focusExistingWindow(request: DesktopActivationRequest = {}): voi
     background: request.background === true,
     getWindow: () => state.mainWindow,
     openWindow,
-    // Why: a 20s blank launch invites a second double-click, and the repair is rewriting
-    // the per-file DACLs a fresh renderer would read. The gated launch opens the window.
-    canOpenWindow: () => !isBlockingInstallDirAclRepairInFlight(),
     warn: console.warn
   })
 }
@@ -184,14 +177,12 @@ export async function showRendererRecoveryPrompt(
     ...(failure ? { failure } : {}),
     ...(availableCommitMB === undefined ? {} : { availableCommitMB }),
     isQuitting: () => state.isQuitting,
-    diagnose: describeInstallDirAclPoison,
     probeLaunchCapacity: () => probeRendererLaunchCapacity(),
     showMessageBox: (options) => {
       const window =
         state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined
       return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options)
     },
-    copyToClipboard: (text) => clipboard.writeText(text),
     reload: () => {
       if (!state.mainWindow || state.mainWindow.isDestroyed()) {
         return

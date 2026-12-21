@@ -112,7 +112,6 @@ import {
   acquireDesktopProfileLockOrExplain,
   handleMainProcessPreflightFailure
 } from './main-process-preflight-failure'
-import { ensureWindowsAppDataPath } from './windows-app-data-path'
 
 export type MainProcessPreflightOptions = {
   focusExistingWindow: (request: { background?: boolean }) => void
@@ -133,8 +132,6 @@ export function runMainProcessPreflight(options: MainProcessPreflightOptions): b
 function initializeMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
   // DNR patterns are translated to V8's linear subset before they run on the request path.
   v8.setFlagsFromString('--enable-experimental-regexp-engine-on-excessive-backtracks')
-  // Why first: every step below, recovery and the instance lock included, may resolve userData.
-  ensureWindowsAppDataPath(app)
   if (runProfileStateRecoveryPreflight()) {
     return false
   }

@@ -107,14 +107,6 @@ export const PR_E2E_SOURCE_ROUTES = [
         ))
   },
   {
-    id: 'startup.windows-missing-appdata',
-    specs: ['tests/e2e/windows-missing-appdata-startup.spec.ts'],
-    matches: (file) =>
-      file === 'tests/e2e/helpers/quirky-serve-cli-host.ts' ||
-      (isProductSource(file) &&
-        /^src\/main\/startup\/(?:windows-app-data-path|main-process-preflight)\.ts$/.test(file))
-  },
-  {
     id: 'clipboard.windows-copy-file',
     specs: ['tests/e2e/file-explorer-copy-file-windows.spec.ts'],
     matches: (file) =>

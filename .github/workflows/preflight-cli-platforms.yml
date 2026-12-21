@@ -50,7 +50,6 @@ jobs:
           src/main/ipc/preflight-agent-detection.test.ts
           src/main/ipc/preflight-agent-refresh.test.ts
           src/main/startup/hydrate-shell-path.test.ts
-          src/main/startup/hydrate-shell-path.windows.test.ts
           src/main/startup/login-shell-environment.test.ts
           src/main/runtime/rpc/methods/preflight.test.ts
           src/packages/process-host/src/process-tree-termination.test.ts

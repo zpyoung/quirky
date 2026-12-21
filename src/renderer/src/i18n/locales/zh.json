@@ -20549,11 +20549,9 @@
   },
   "rendererRecovery": {
     "reload": "重新加载",
-    "copyCommands": "复制命令",
     "quit": "辞职",
     "stalledDetail": "Quirky 在崩溃后重新加载了窗口，但它从未完成加载。",
     "crashLoopDetail": "Quirky 尝试连续恢复 {{recoveryCount}} 次但没有成功。",
-    "driverFallback": "如果这没有帮助，原因通常是图形驱动程序。",
     "genericDetail": "这通常是图形驱动程序或安装问题。重新加载以重试，或退出并重新启动 Quirky。",
     "title": "Quirky 一直无法加载",
     "stalledMessage": "崩溃后重新加载时应用程序窗口停止响应。",
