@@ -122,6 +122,7 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
     case 'question':
     case 'status':
     case 'turn':
+    case 'agent-data':
       return null
   }
   // the parsed body is an open union at runtime: a kind a newer host wrote falls through to here

@@ -23,6 +23,10 @@ import {
   AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from '../../../src/shared/native-chat-shared-skills'
+import {
+  PLUGIN_AGENTS_CLIENT_CAPABILITY,
+  PLUGIN_AGENTS_RUNTIME_CAPABILITY
+} from '../../../src/shared/structured-agent-session-surface-capabilities'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from './mobile-runtime-client-capabilities'
 
 /** Mirrors the host's `parseRuntimeClientCapabilities`, which returns an EMPTY list — silently
@@ -71,6 +75,11 @@ describe('mobile runtime client capabilities', () => {
         PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
       ])
     )
+  })
+
+  it('reads plugin agent icons and details, and claims no host capability', () => {
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(PLUGIN_AGENTS_CLIENT_CAPABILITY)
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(PLUGIN_AGENTS_RUNTIME_CAPABILITY)
   })
 
   it('reads an options report with no model', () => {

@@ -38,7 +38,8 @@ import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../src/shared/nativ
 import {
   CURSOR_HERMES_CHAT_CAPABILITY,
   KIMI_COPILOT_CHAT_CAPABILITY,
-  MERCURY_SUPERVISOR_CHAT_CAPABILITY
+  MERCURY_SUPERVISOR_CHAT_CAPABILITY,
+  PLUGIN_AGENTS_CLIENT_CAPABILITY
 } from '../../../src/shared/structured-agent-session-surface-capabilities'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
@@ -87,7 +88,9 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // It also docks a chat's pane-less ask in its workspace, so the host may register one with no desktop open.
   ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY,
   // The avatar's verified hold card shows the exact request, so the host accepts this phone's Approve.
-  AVATAR_VERIFIED_HOLD_CAPABILITY
+  AVATAR_VERIFIED_HOLD_CAPABILITY,
+  // Reads a plugin agent's icon and why it can't start.
+  PLUGIN_AGENTS_CLIENT_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =

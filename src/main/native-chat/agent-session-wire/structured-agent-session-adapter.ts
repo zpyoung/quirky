@@ -51,6 +51,7 @@ export type {
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session-failure-words'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session-execution-options'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session-question-answer'
+import type { SubagentTranscriptFrame } from '../../../shared/agent-session-subagent-transcript'
 import type { ProviderHistoryWindow } from '../agent-session-journal/journal-submission-reconciler'
 import type {
   StructuredAgentSessionStartupAttempt,
@@ -355,6 +356,13 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
   /** The stops this provider honours for a live session's background work; undefined when the
    *  adapter holds no live session for it. */
   backgroundTaskStops?(sessionId: string): AgentSessionBackgroundTaskStops | undefined
+  /** Streams one subagent's transcript to `onFrame` until unsubscribed. Absent where the agent
+   *  offers none. */
+  subscribeSubagentTranscript?(input: {
+    sessionId: string
+    runId: string
+    onFrame(frame: SubagentTranscriptFrame): void
+  }): Promise<{ unsubscribe(): Promise<void> }>
   /** The provider reported taking a send it has neither answered nor ended, as a queued follow-up
    *  or a silent retry does. Derived from the live child; false with none. */
   holdsDispatch?(sessionId: string): boolean

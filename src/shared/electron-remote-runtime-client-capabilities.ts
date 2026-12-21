@@ -28,7 +28,8 @@ import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from './native-chat-review'
 import {
   CURSOR_HERMES_CHAT_CAPABILITY,
   KIMI_COPILOT_CHAT_CAPABILITY,
-  MERCURY_SUPERVISOR_CHAT_CAPABILITY
+  MERCURY_SUPERVISOR_CHAT_CAPABILITY,
+  PLUGIN_AGENTS_CLIENT_CAPABILITY
 } from './structured-agent-session-surface-capabilities'
 
 // Electron clients can decode client-hosted page placement; becoming a page
@@ -72,5 +73,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   // The renderer shows a restored, unconfirmed agent row as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   // The renderer shows a verified avatar hold's own lines before you approve it.
-  AVATAR_VERIFIED_HOLD_CAPABILITY
+  AVATAR_VERIFIED_HOLD_CAPABILITY,
+  // The renderer draws a plugin agent's icon and says why it can't start.
+  PLUGIN_AGENTS_CLIENT_CAPABILITY
 ] as const
