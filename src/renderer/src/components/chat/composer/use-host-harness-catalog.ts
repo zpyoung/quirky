@@ -4,6 +4,7 @@ import type {
   AgentSessionModelOption
 } from '../../../../../shared/agent-session-wire'
 import { getExecutionHostLabel } from '../../../../../shared/execution-host'
+import { isPluginAgentId } from '../../../../../shared/plugins/plugin-agent-id'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/host-setting-overrides'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import {
@@ -19,6 +20,7 @@ import {
 } from '@/runtime/use-switchable-harnesses'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import type { ComposerPluginAgent } from './composer-types'
 
 const CATALOG_READ = { newLaunch: false, seedsModel: false } as const
 
@@ -37,9 +39,10 @@ export function listedModels(
 /**
  * Reads the host's account-level catalog for `agent` into the snapshot store, and when the host
  * reports its first listing still running, holds a second read until that listing lands. A failed
- * read records nothing: it is not evidence the host has no list.
+ * read records nothing: it is not evidence the host has no list. Answers whether the host said
+ * there is nothing to pick for want of a sign-in.
  */
-async function loadHostCatalog(target: RuntimeClientTarget, agent: string): Promise<void> {
+async function loadHostCatalog(target: RuntimeClientTarget, agent: string): Promise<boolean> {
   const read = (params: { agent: string; waitForListing?: true }) =>
     callStructuredAgentSession<AgentSessionModelCatalogResult>(
       target,
@@ -53,9 +56,30 @@ async function loadHostCatalog(target: RuntimeClientTarget, agent: string): Prom
       catalog = await read({ agent, waitForListing: true })
       recordHostModelCatalogSnapshot(target, agent, null, catalog)
     }
+    return (
+      catalog.unavailable?.reason === 'notSignedIn' ||
+      (catalog.origin !== 'unknown' && catalog.models.length === 0)
+    )
   } catch {
     // the picker settles on the default model
+    return false
   }
+}
+
+/** Asks the host to look for agent programs again, which also refreshes its health snapshot. */
+function refreshHostAgents(target: RuntimeClientTarget): void {
+  const state = useAppStore.getState()
+  void (
+    target.kind === 'environment'
+      ? state.refreshRuntimeDetectedAgents(target.environmentId)
+      : state.refreshDetectedAgents()
+  ).catch(() => undefined)
+}
+
+function openPluginSettings(): void {
+  const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+  openSettingsTarget({ pane: 'plugins', repoId: null })
+  openSettingsPage()
 }
 
 /** Why a harness can't run on `host`, worded for a picker row. */
@@ -111,6 +135,11 @@ export type HostHarnessCatalog = {
   prepare: (agent: string) => void
 }
 
+export type HostPluginAgentFacts = {
+  /** What a picker shows for a plugin's agent; undefined for a built-in. */
+  pluginAgent: (agent: string) => ComposerPluginAgent | undefined
+}
+
 /**
  * The harnesses a host can run and the models each lists, with no chat attached: what a harness
  * and model picker reads, whether it switches a chat or names a peer. `hold` keeps the host's
@@ -119,7 +148,7 @@ export type HostHarnessCatalog = {
 export function useHostHarnessCatalog(
   target: RuntimeClientTarget,
   options: { hold: boolean }
-): HostHarnessCatalog {
+): HostHarnessCatalog & HostPluginAgentFacts {
   const roster = useSwitchableHarnesses(target, { hold: options.hold })
   const settings = useAppStore((state) => state.settings)
   const hostId = executionHostIdForStructuredTarget(target)
@@ -132,17 +161,34 @@ export function useHostHarnessCatalog(
     ReadonlyMap<string, readonly AgentSessionModelOption[] | null>
   >(() => new Map())
   const catalogRequests = useRef(new Set<string>())
-  const prepare = useCallback(
+  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set())
+  const [signedOut, setSignedOut] = useState<ReadonlySet<string>>(() => new Set())
+  const readCatalog = useCallback(
     (agent: string) => {
-      if (listedModels(target, agent) || catalogRequests.current.has(agent)) {
-        return
-      }
       catalogRequests.current.add(agent)
-      void loadHostCatalog(target, agent).then(() =>
+      setAsked((current) => new Set(current).add(agent))
+      void loadHostCatalog(target, agent).then((noSignIn) => {
+        setSignedOut((current) => {
+          const next = new Set(current)
+          if (noSignIn) {
+            next.add(agent)
+          } else {
+            next.delete(agent)
+          }
+          return next
+        })
         setReadCatalogs((current) => new Map(current).set(agent, listedModels(target, agent)))
-      )
+      })
     },
     [target]
+  )
+  const prepare = useCallback(
+    (agent: string) => {
+      if (!listedModels(target, agent) && !catalogRequests.current.has(agent)) {
+        readCatalog(agent)
+      }
+    },
+    [readCatalog, target]
   )
   const modelsOf = useCallback(
     (agent: string) => readCatalogs.get(agent) ?? listedModels(target, agent),
@@ -156,5 +202,47 @@ export function useHostHarnessCatalog(
     () => roster.filter((entry) => !switchedOff(entry.agent)),
     [roster, switchedOff]
   )
-  return { roster, harnesses, switchedOff, hostLabel, modelsOf, catalogSettled, prepare }
+  const remote = target.kind !== 'local'
+  const pluginAgent = useCallback(
+    (agent: string): ComposerPluginAgent | undefined => {
+      if (!isPluginAgentId(agent)) {
+        return undefined
+      }
+      return {
+        status: roster.find((entry) => entry.agent === agent)?.pluginStatus ?? null,
+        models: modelsOf(agent)
+          ? 'listed'
+          : signedOut.has(agent)
+            ? 'signed-out'
+            : catalogSettled(agent)
+              ? 'listed'
+              : asked.has(agent)
+                ? 'loading'
+                : 'unasked',
+        hostLabel,
+        remote,
+        checkAgain: () => {
+          refreshHostAgents(target)
+          setReadCatalogs((current) => {
+            const next = new Map(current)
+            next.delete(agent)
+            return next
+          })
+          readCatalog(agent)
+        },
+        openPlugins: openPluginSettings
+      }
+    },
+    [asked, catalogSettled, hostLabel, modelsOf, readCatalog, remote, roster, signedOut, target]
+  )
+  return {
+    roster,
+    harnesses,
+    switchedOff,
+    hostLabel,
+    modelsOf,
+    catalogSettled,
+    prepare,
+    pluginAgent
+  }
 }

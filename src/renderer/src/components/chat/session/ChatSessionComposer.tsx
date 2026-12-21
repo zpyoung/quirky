@@ -1,9 +1,7 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
-import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import { isAgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
 import {
@@ -21,10 +19,7 @@ import { NativeChatPromptSlotNotices } from '@/components/native-chat/NativeChat
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { readDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
-import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
-import { switchStructuredDraftEngine } from '@/lib/structured-agent-session-draft-launch'
-import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-session-launch-registry'
+import { useChatEngineChoice } from '../composer/use-chat-engine-choice'
 import {
   useHostStructuredAgent,
   useStructuredAgentAcceptsImages
@@ -50,7 +45,6 @@ import { sendConsultRoute } from '../consult/consult-route-send'
 import type { ConsultController } from '../consult/use-consult'
 import type { PeerPickerSource } from '../composer/use-peer-suggestions'
 import type {
-  ComposerEngineChoice,
   ComposerHandle,
   ComposerMentions,
   ComposerQueueMove,
@@ -78,57 +72,6 @@ import {
 import type { ChatForkActions } from './use-chat-fork'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
-
-const NO_ENGINES: readonly string[] = []
-
-/**
- * The engine picker of a chat: open to the engines this workspace's host can run until the first
- * message, then the chat's engine shown and fixed. `noEngine` is a draft with nothing to run on.
- */
-function useChatEngineChoice(args: {
-  sessionId: string
-  agent: AgentType
-  worktreeId: string | undefined
-}): { engineChoice: ComposerEngineChoice; noEngine: boolean; engineUnresolved: boolean } {
-  const { sessionId, agent, worktreeId } = args
-  const draft = useStructuredAgentSessionLaunchDraft(sessionId)
-  const runnable = useAppStore(
-    useShallow((state) =>
-      draft && worktreeId ? listRunnableChatEngines(state, worktreeId) : NO_ENGINES
-    )
-  )
-  // An inventory that has not loaded is not "no engine": the tab's own engine stands until it does.
-  const inventoryKnown = useAppStore((state) =>
-    draft && worktreeId ? readDetectedAgentsForWorktree(state, worktreeId) !== null : true
-  )
-  const settings = useAppStore((state) => state.settings)
-  const listed = draft && inventoryKnown ? runnable : [agent]
-  const current = listed.some((engine) => engine === agent) ? agent : null
-  const replacement =
-    draft && inventoryKnown && current === null && runnable.length > 0
-      ? resolveNewChatEngine({ settings: settings ?? {}, available: runnable }).engine
-      : null
-  useEffect(() => {
-    if (replacement !== null && worktreeId) {
-      switchStructuredDraftEngine({ worktreeId, sessionId, engine: replacement })
-    }
-  }, [replacement, sessionId, worktreeId])
-  const engineChoice: ComposerEngineChoice = {
-    engines: listed.map((id) => ({ id, label: structuredAgentLabel(id) })),
-    current,
-    locked: !draft,
-    onPick: (engine) => {
-      if (worktreeId) {
-        switchStructuredDraftEngine({ worktreeId, sessionId, engine })
-      }
-    }
-  }
-  return {
-    engineChoice,
-    noEngine: draft && inventoryKnown && runnable.length === 0,
-    engineUnresolved: draft && current === null
-  }
-}
 
 function noEngineMessage(): string {
   return translate(
@@ -271,7 +214,9 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
     const { engineChoice, noEngine, engineUnresolved } = useChatEngineChoice({
       sessionId,
       agent,
-      worktreeId
+      target,
+      worktreeId,
+      isVisible
     })
     const hostAgent = useHostStructuredAgent(target, agent)
     const acceptsImages = useStructuredAgentAcceptsImages(target, agent, controller.acceptsImages)

@@ -82,6 +82,8 @@ type AgentLaunchPickerProps = {
   ariaLabel?: string
   onTriggerEnter?: () => void
   clearSelection?: { cleared: boolean; onClear: () => void }
+  /** Opens with nothing selected, for a default this picker does not offer. */
+  highlightNone?: boolean
 }
 
 function agentOf(pick: AgentLaunchPick): TuiAgent | null {
@@ -118,10 +120,13 @@ export default function AgentLaunchPicker({
   id,
   ariaLabel,
   onTriggerEnter,
-  clearSelection
+  clearSelection,
+  highlightNone = false
 }: AgentLaunchPickerProps): React.JSX.Element | null {
   const [open, setOpen] = useState(embedded)
   const [draft, setDraft] = useState(value)
+  const [chosen, setChosen] = useState(false)
+  const unpicked = highlightNone && !chosen
   const [query, setQuery] = useState('')
   const [more, setMore] = useState(false)
   if (open && disabled && !embedded) {
@@ -226,6 +231,7 @@ export default function AgentLaunchPicker({
   const signInRequired = catalog?.unavailable?.reason === 'notSignedIn'
   const status = agent && !chat && !fixedAgent ? unavailable(agent) : undefined
   const canCommit =
+    !unpicked &&
     !disabled &&
     !savingDefault &&
     !status &&
@@ -260,6 +266,7 @@ export default function AgentLaunchPicker({
     setOpen(next)
   }
   const select = (next: AgentLaunchPick['agent'], engine?: TuiAgent) => {
+    setChosen(true)
     setDraft(
       next === draft.agent && engine === draft.engine
         ? draft
@@ -268,6 +275,7 @@ export default function AgentLaunchPicker({
     resetBrowse()
   }
   const pickModel = (nextAgent: TuiAgent, model: AgentSessionModelOption, preserveChat = false) => {
+    setChosen(true)
     const sameAgent = nextAgent === agent
     const next = pickLaunchModel(sameAgent ? draft.overrides : undefined, model)
     setDraft({
@@ -379,6 +387,7 @@ export default function AgentLaunchPicker({
       target={target}
       entries={entries}
       draft={draft}
+      unpicked={unpicked}
       presetAgent={presetAgent}
       agent={agent}
       unavailable={unavailable}

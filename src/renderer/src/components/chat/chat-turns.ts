@@ -1,18 +1,17 @@
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem,
-  AgentJournalTurnLifecycle
+  AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarChatBlock } from '../avatar/blocks/avatar-chat-block'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
+import { closeTurnsFromRecords, moveAfterAgentTurn, type TurnRecord } from './chat-turn-records'
 
 export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
   body: Extract<AgentJournalItemBody, { kind: K }>
@@ -89,6 +88,8 @@ export type ChatTurn = {
   recordRunning: boolean
   /** The host's turn id from the turn's record, or null when the turn has no record. */
   turnId: string | null
+  /** The agent opened this turn itself, with no message of the person's. */
+  startedByAgent?: true
 }
 
 function isKind<K extends AgentJournalItemBody['kind']>(
@@ -124,28 +125,6 @@ function supersedes(
 const noCounter = (): number => 0
 const versionOf = (item: AgentJournalRenderItem): number =>
   item.body.kind === 'plan' || item.body.kind === 'visual' ? item.body.version : 0
-
-function endOf(record: AgentJournalTurnLifecycle): ChatTurnEnd | null {
-  if (record.state === 'running') {
-    return null
-  }
-  const verdict = agentTurnVerdict({ state: record.state, outcome: record.outcome ?? null })
-  const start = record.startedAt ?? record.requestedAt
-  const durationMs =
-    record.durationMs ??
-    (record.completedAt !== undefined && start !== undefined
-      ? Math.max(0, record.completedAt - start)
-      : undefined)
-  const state: ChatTurnEnd['state'] =
-    verdict === 'interruption' || verdict === 'unconfirmed'
-      ? 'interrupted'
-      : verdict === 'failure'
-        ? 'failed'
-        : verdict === 'cancellation' || verdict === 'superseded'
-          ? 'stopped'
-          : 'done'
-  return { state, ...(durationMs === undefined ? {} : { durationMs }) }
-}
 
 function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
   const block: Extract<ChatBlock, { type: 'agents' }> = { type: 'agents', agentIds: [] }
@@ -187,11 +166,9 @@ export function projectChatTurns(
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
   const draftByUserItem = new Map<string, Draft>()
-  const turnRecords: {
-    itemId: string
-    record: AgentJournalTurnLifecycle
-    fallback: Draft | undefined
-  }[] = []
+  const turnRecords: TurnRecord<Draft>[] = []
+  // Turns the agent started, by record: their rows stay with them when a message arrives mid-turn.
+  const agentTurns = new Map<string, Draft>()
   const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
   const calls = new Map<
     string,
@@ -235,7 +212,11 @@ export function projectChatTurns(
     }
     return draft
   }
-  const current = (first: AgentJournalRenderItem): Draft => drafts.at(-1) ?? open(first, null)
+  const current = (first: AgentJournalRenderItem): Draft => {
+    const scope = first.turnScope
+    const own = scope?.kind === 'turn' ? agentTurns.get(scope.turnItemId) : undefined
+    return own ?? drafts.at(-1) ?? open(first, null)
+  }
 
   // a later write of a held identity replaces the item where its first write drew
   const revise = (
@@ -289,6 +270,13 @@ export function projectChatTurns(
     const record = readAgentJournalTurn(body)
     if (record) {
       if (root) {
+        if (record.startedBy === 'agent') {
+          const draft = open(item, null)
+          draft.turn.startedByAgent = true
+          agentTurns.set(item.itemId, draft)
+        } else {
+          moveAfterAgentTurn(drafts, record, draftByUserItem)
+        }
         turnRecords.push({ itemId: item.itemId, record, fallback: drafts.at(-1) })
         lastLeadSequence = Math.max(lastLeadSequence, item.sequence)
       }
@@ -496,18 +484,7 @@ export function projectChatTurns(
     stackPeerCardsInFinishOrder(draft.turn.blocks)
   }
   markPausedOwnerConsults(peerCards, lastLeadSequence)
-  const draftByTurnItem = new Map<string, Draft>()
-  for (const { itemId, record, fallback } of turnRecords) {
-    const draft =
-      (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
-    if (draft) {
-      draftByTurnItem.set(itemId, draft)
-      draft.turn.end = endOf(record)
-      draft.turn.recordRunning = record.state === 'running'
-      draft.turn.turnId = record.turnId
-      draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
-    }
-  }
+  const draftByTurnItem = closeTurnsFromRecords(turnRecords, draftByUserItem)
   for (const { draft, item } of reviewBlocks) {
     const scope = item.turnScope
     const owner = scope?.kind === 'turn' ? (draftByTurnItem.get(scope.turnItemId) ?? draft) : draft

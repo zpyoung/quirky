@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { X, Minimize2, Pin } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../shared/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog'
+import { usePluginAgentDirectoryVersion } from '@/lib/plugin-agent-directory'
 import { chatIdentityLabel, type ChatIdentity } from '../../../../shared/chat-provider'
 import { basename } from '@/lib/path'
 import { isImeCompositionKeyDown } from '@/lib/ime-composition-keyboard-event'
@@ -106,6 +107,8 @@ export default function SortableTab({
   nativeChat,
   namingFailure
 }: SortableTabProps): React.JSX.Element {
+  // A plugin agent's name can arrive after its tab is drawn.
+  usePluginAgentDirectoryVersion()
   const naming = useNativeChatNamingFailure(namingFailure)
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
   const hasUnreadActivity = useAppStore((s) =>

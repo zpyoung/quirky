@@ -211,6 +211,7 @@ export function ChatView({
   )
   const workflowState = workflow?.state ?? null
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
+  const agentName = structuredAgentLabel(agent, hostId)
   const tabTitle = useTabTitle(tabId)
 
   const scroller = useRef<HTMLDivElement | null>(null)
@@ -401,11 +402,9 @@ export function ChatView({
                 {header ?? (
                   <ChatHeader
                     title={
-                      workflowState
-                        ? workflowState.title
-                        : (headerTitle ?? tabTitle ?? structuredAgentLabel(agent))
+                      workflowState ? workflowState.title : (headerTitle ?? tabTitle ?? agentName)
                     }
-                    agentLabel={structuredAgentLabel(agent)}
+                    agentLabel={agentName}
                     modelLabel={modelLabel}
                     status={status}
                     contextUsage={controller.contextUsage}

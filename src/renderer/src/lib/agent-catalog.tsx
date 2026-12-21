@@ -5,6 +5,8 @@ import type { TuiAgent } from '../../../shared/tui-agent'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type { TerminalAgent } from '../../../shared/terminal-agent'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
 import {
   AgentLetterIcon,
   AiderIcon,
@@ -17,6 +19,8 @@ import {
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { AGENT_FAVICON_ASSETS } from './agent-favicon-assets'
 import { buildAgentCatalogEntries } from './agent-catalog-entries'
+import { usePluginAgentDirectoryVersion } from './plugin-agent-directory'
+import { PluginAgentIcon } from './plugin-agent-icon'
 
 export type AgentCatalogEntry = {
   id: TuiAgent
@@ -44,7 +48,7 @@ export function getAgentCatalog(): AgentCatalogEntry[] {
   return catalog()
 }
 
-export function getAgentLabel(agent: TerminalAgent): string {
+export function getAgentLabel(agent: StructuredAgentId): string {
   return getAgentCatalog().find((entry) => entry.id === agent)?.label ?? formatAgentTypeLabel(agent)
 }
 
@@ -141,6 +145,8 @@ export function ChatProviderIcon({
   size?: number
 }): React.JSX.Element {
   const badgeSize = Math.max(8, Math.round(size * 0.65))
+  // A plugin agent's name can arrive after the chat's tab is drawn.
+  usePluginAgentDirectoryVersion()
   return (
     <span
       className="relative inline-flex shrink-0 items-center justify-center"
@@ -154,7 +160,9 @@ export function ChatProviderIcon({
           className="absolute -right-1 -bottom-1 inline-flex rounded-sm bg-background p-px"
           data-chat-engine-badge={engine}
         >
-          {isTuiAgent(engine) || engine === 'dsb' ? (
+          {isPluginAgentId(engine) ? (
+            <PluginAgentIcon agent={engine} size={badgeSize} />
+          ) : isTuiAgent(engine) || engine === 'dsb' ? (
             <AgentIcon agent={engine} size={badgeSize} />
           ) : (
             <AgentLetterIcon

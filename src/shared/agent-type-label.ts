@@ -1,4 +1,5 @@
 import type { AgentType } from './agent-status-types'
+import { isPluginAgentId } from './plugins/plugin-agent-id'
 
 // Shared so the desktop renderer and the mobile app show the same agent name
 // (e.g. native chat's empty state on both surfaces) from one source of truth.
@@ -36,9 +37,19 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   jcode: 'Jcode'
 }
 
+let pluginAgentName: ((agent: string) => string) | undefined
+
+/** How a client that has read its hosts' agent lists names a plugin's agent; unset, the id shows. */
+export function setPluginAgentNameResolver(resolver: (agent: string) => string): void {
+  pluginAgentName = resolver
+}
+
 export function formatAgentTypeLabel(agentType: AgentType | null | undefined): string {
   if (!agentType || agentType === 'unknown') {
     return 'Agent'
+  }
+  if (pluginAgentName && isPluginAgentId(agentType)) {
+    return pluginAgentName(agentType)
   }
   // Capitalize well-known names nicely; pass through custom names as-is
   return WELL_KNOWN_LABELS[agentType] ?? agentType

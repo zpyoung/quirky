@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/native-chat-turn-layout'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { usePluginAgentDirectoryVersion } from '@/lib/plugin-agent-directory'
 import { Button } from '@/components/ui/button'
 import { GitFork } from 'lucide-react'
 import {
@@ -348,6 +349,17 @@ function TurnHarness({ turn }: { turn: ChatTurn }): React.JSX.Element {
   )
 }
 
+/** Says a turn had no message behind it: the agent began it. */
+function AgentStartedLine({ turn }: { turn: ChatTurn }): React.JSX.Element {
+  return (
+    <p data-chat-row="agent-started" className="text-xs text-chat-foreground-faint">
+      {translate('components.chat.turn.continuedOnItsOwn', '{{agent}} continued on its own', {
+        agent: structuredAgentLabel(turn.agent)
+      })}
+    </p>
+  )
+}
+
 /** "Opus is waiting for 2 peers" while peer cards in this turn still run; derived, never stored. */
 function PeersWaitingLine({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   const running = turn.blocks.filter(
@@ -397,6 +409,8 @@ export function Turn({
   expanded: boolean
   onToggle: (turnKey: string) => void
 }): React.JSX.Element {
+  // A plugin agent's name can arrive after the turn is drawn.
+  usePluginAgentDirectoryVersion()
   const end = turn.end
   const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
   const leading = leadCount === -1 ? turn.blocks : turn.blocks.slice(0, leadCount)
@@ -484,6 +498,7 @@ export function Turn({
         <span className="h-px flex-1 bg-border" />
       </div>
       {turn.switched ? <TurnHarness turn={turn} /> : null}
+      {turn.startedByAgent ? <AgentStartedLine turn={turn} /> : null}
       <UserMessage turn={turn} />
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
       <PeersWaitingLine turn={turn} />

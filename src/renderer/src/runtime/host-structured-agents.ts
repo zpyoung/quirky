@@ -7,6 +7,11 @@ import { parseExecutionHostId } from '../../../shared/execution-host'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
 import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
+import {
+  forgetHostPluginAgents,
+  recordHostPluginAgents,
+  resetPluginAgentDirectoryForTests
+} from '@/lib/plugin-agent-directory'
 import { ensureLocalRuntimeCapabilities } from './local-runtime-capabilities'
 import { callRuntimeRpc } from './runtime-rpc-client'
 
@@ -24,6 +29,8 @@ type HostAgentsEntry = {
    *  long as this renderer's main process. */
   runtimeId: string | null
   agents: readonly AgentSessionRegisteredAgent[]
+  /** The host's roster revision when this list was asked for. */
+  rosterRevision?: number
 }
 
 export type HostStructuredAgentsStatuses = ReadonlyMap<string, RuntimeEnvironmentStatus> | undefined
@@ -32,6 +39,8 @@ const entries = new Map<string, HostAgentsEntry>()
 const inflight = new Map<string, Promise<void>>()
 /** Host runtimes whose last read failed, keyed like `inflight`: unlearned but not loading. */
 const failed = new Set<string>()
+/** The latest roster revision each host runtime announced, keyed like `inflight`. */
+const rosterRevisions = new Map<string, number>()
 const listeners = new Set<() => void>()
 let version = 0
 
@@ -90,22 +99,25 @@ export function readHostStructuredAgents(
   )
 }
 
-/** Asks a host for its agents unless its current runtime already answered. Never rejects: a
- *  failed read leaves the host unlearned, and the next status change asks again. */
+/** Asks a host for its agents unless its current runtime already answered at its latest roster
+ *  revision. Never rejects: a failed read keeps what was known, and the next status change asks
+ *  again. */
 export function loadHostStructuredAgents(
   executionHostId: string,
   hostCapabilities: readonly string[] | null | undefined,
   runtimeId: string | null
 ): Promise<void> {
   const host = parseExecutionHostId(executionHostId)
+  const key = hostRuntimeKey(executionHostId, runtimeId)
+  const asked = rosterRevisions.get(key)
+  const entry = entries.get(executionHostId)
   if (
     (host?.kind !== 'local' && host?.kind !== 'runtime') ||
     !hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY) ||
-    entries.get(executionHostId)?.runtimeId === runtimeId
+    (entry?.runtimeId === runtimeId && entry.rosterRevision === asked)
   ) {
     return Promise.resolve()
   }
-  const key = hostRuntimeKey(executionHostId, runtimeId)
   const pending = inflight.get(key)
   if (pending) {
     return pending
@@ -124,7 +136,8 @@ export function loadHostStructuredAgents(
         throw new Error('Invalid registered-agent response')
       }
       failed.delete(key)
-      entries.set(executionHostId, { runtimeId, agents })
+      entries.set(executionHostId, { runtimeId, agents, rosterRevision: asked })
+      recordHostPluginAgents(executionHostId, agents)
       publish()
     })
     .catch((error: unknown) => {
@@ -135,8 +148,29 @@ export function loadHostStructuredAgents(
     .finally(() => {
       inflight.delete(key)
     })
+    // A change announced while this read was out may not be in its answer.
+    .then(() =>
+      !failed.has(key) && rosterRevisions.get(key) !== asked
+        ? loadHostStructuredAgents(executionHostId, hostCapabilities, runtimeId)
+        : undefined
+    )
   inflight.set(key, read)
   return read
+}
+
+/** Records the roster revision a host announced, and reads its agents again when it changed. */
+export function noteHostStructuredAgentsRevision(
+  executionHostId: string,
+  hostCapabilities: readonly string[] | null | undefined,
+  runtimeId: string | null,
+  revision: number
+): Promise<void> {
+  const key = hostRuntimeKey(executionHostId, runtimeId)
+  if (rosterRevisions.get(key) === revision) {
+    return Promise.resolve()
+  }
+  rosterRevisions.set(key, revision)
+  return loadHostStructuredAgents(executionHostId, hostCapabilities, runtimeId)
 }
 
 /** Asks a host again when a launch found its agents unlearned. The startup read runs once per
@@ -164,6 +198,7 @@ export function retainHostStructuredAgents(executionHostIds: ReadonlySet<string>
   for (const id of entries.keys()) {
     if (!executionHostIds.has(id)) {
       entries.delete(id)
+      forgetHostPluginAgents(id)
       removed = true
     }
   }
@@ -187,5 +222,7 @@ export function resetHostStructuredAgentsForTests(): void {
   entries.clear()
   inflight.clear()
   failed.clear()
+  rosterRevisions.clear()
+  resetPluginAgentDirectoryForTests()
   publish()
 }
