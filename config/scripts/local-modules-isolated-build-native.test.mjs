@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { LOCAL_BUILD_BUNDLE_ID, sha256Hex } from './local-modules-isolated-build.mjs'
 import {
   normalizeEntitlements,
   rebuildNativeTargets,

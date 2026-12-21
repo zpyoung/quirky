@@ -112,7 +112,7 @@ describe('local module loaders', () => {
     const raw = `${id}?raw`
     const inline = `${id}?inline`
     const compile = createCompiler([
-      installedEntry(id),
+      installedEntry(id, ['default'], 'asset'),
       installedEntry(raw),
       installedEntry(inline)
     ])
@@ -182,7 +182,7 @@ describe('local module loaders', () => {
       [`${dir}audio.ts`]: 'throw new Error("must never run")',
       [wasm]: Buffer.from([0, 97, 115, 109]).toString('base64')
     })
-    expect([...modules.keys()].sort()).toEqual([shared, url, wasm, worker])
+    expect([...modules.keys()].sort()).toEqual([shared, worker, url, wasm])
     for (const entry of modules.values()) {
       expect(entry).toMatchObject({
         kind: 'root',

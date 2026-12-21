@@ -461,7 +461,10 @@ describe('quirky dev', () => {
 
     it.each([
       { name: 'unknown fields', content: { ...manifest, extra: true } },
-      { name: 'a malformed instance', content: { ...manifest, targetInstance: 'main' } },
+      {
+        name: 'a malformed instance',
+        content: { ...manifest, targetInstance: 'invalid instance!' }
+      },
       { name: 'non-JSON text', content: 'not json' },
       { name: 'an oversized file', content: ' '.repeat(70 * 1024) }
     ])('refuses a manifest with $name before contacting a desktop', async ({ content }) => {

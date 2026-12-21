@@ -33,7 +33,10 @@ import {
   createDefaultLocalQuirkyProfile,
   QUIRKY_PROFILE_INDEX_SCHEMA_VERSION
 } from '../shared/quirky-profiles'
-import { LocalModuleResultSchema } from '../shared/local-modules/cli-transport'
+import {
+  LocalModuleCliResponseSchema,
+  LocalModuleResultSchema
+} from '../shared/local-modules/cli-transport'
 import type { LocalCliBuildManifest } from '../shared/local-modules/cli-build'
 import { encodeNdjson } from '../shared/main-process-ndjson-framer'
 import type * as NdjsonFramerModule from '../shared/main-process-ndjson-framer'
@@ -335,19 +338,32 @@ describe('desktop local modules CLI socket', () => {
     it('refuses a host protocol the build does not speak, and a build protocol the host does not speak', async () => {
       vi.stubEnv('QUIRKY_LOCAL_BUILD_PLAN', 'plan')
       const { instance, endpoint } = await start('protocol')
+      const hostProtocol = new RegExp(`\\b${LOCAL_MODULE_CLI_PROTOCOL}\\b`)
+      const buildProtocol = /\b2\b/
 
-      await expect(
-        callLocalModules({ action: 'reset' }, undefined, buildManifest(instance, [2]))
-      ).rejects.toThrow('protocol 1')
+      const clientFailure = await callLocalModules(
+        { action: 'reset' },
+        undefined,
+        buildManifest(instance, [2])
+      ).catch((error: unknown) => error)
+      expect(clientFailure).toBeInstanceOf(Error)
+      const clientMessage = clientFailure instanceof Error ? clientFailure.message : ''
+      expect(clientMessage).toMatch(hostProtocol)
+      expect(clientMessage).toMatch(buildProtocol)
       const request = {
         version: LOCAL_MODULE_CLI_PROTOCOL,
         token: endpoint.token,
         command: { action: 'reset' },
         handshake: { buildId: 'a'.repeat(64), protocol: 2, instance }
       }
-      await expect(
-        rawRequest(endpoint.socket, `${JSON.stringify(request)}\n`)
-      ).resolves.toMatchObject({ ok: false, error: expect.stringContaining('protocol 2') })
+      const response = LocalModuleCliResponseSchema.parse(
+        await rawRequest(endpoint.socket, `${JSON.stringify(request)}\n`)
+      )
+      expect(response.ok).toBe(false)
+      if (!response.ok) {
+        expect(response.error).toMatch(hostProtocol)
+        expect(response.error).toMatch(buildProtocol)
+      }
       await expect(callLocalModules({ action: 'status' }, instance)).resolves.toMatchObject({
         status: { revision: 0 }
       })

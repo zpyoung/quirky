@@ -95,13 +95,27 @@ describe('local module compiler', () => {
   })
 
   it('never emits a family named after a call expression source', async () => {
-    const compile = createCompiler()
-    const schema = `${dir}schema.ts`
+    const schema = `${dir}schema.tsx`
+    const installed = {
+      id: schema,
+      digest: hash('installed'),
+      kind: 'root',
+      bootFactory: true,
+      imports: [],
+      exports: ['ActionSchema', 'Panel']
+    }
+    const compile = createLocalModuleCompiler(
+      { abi: LOCAL_MODULE_ABI, boot: true, modules: { [schema]: installed }, packages: {} },
+      { designCss: '', env: {}, define: {} }
+    )
     const source = `const Base = { object: () => ({ strict: () => ({}) }) }
       export const ActionSchema = Base.object({ kind: 'x', ${'padding: 1, '.repeat(200)} }).strict()
       export function Panel() { return null }`
-    const entry = compiledModules(await compile({ [schema]: source })).get(schema)
-    for (const { name } of entry.families ?? []) {
+    const entry = compiledModules(await compile({ ...version, sources: { [schema]: source } })).get(
+      schema
+    )
+    expect(entry.families).toContainEqual(expect.objectContaining({ name: 'Panel' }))
+    for (const { name } of entry.families) {
       expect(name.length).toBeLessThanOrEqual(1024)
       expect(name).toMatch(/^[\w$.]+$/)
     }

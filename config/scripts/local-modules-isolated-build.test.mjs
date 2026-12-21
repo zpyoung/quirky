@@ -625,29 +625,29 @@ describe('local CLI build', () => {
     it('writes the same wrapper and manifest bytes, including a path with a quote', () => {
       const manifest = manifestFor()
       expect(LocalCliBuildManifestSchema.parse(manifest)).toEqual(manifest)
+      const outDir = path.join(realpathSync(tempDir()), "it's out")
+      const bundlePath = path.join(outDir, 'cli.js')
+      mkdirSync(outDir)
+      writeFileSync(bundlePath, '')
+      const installedCliPath = path.join(tempDir(), 'quirky')
       const written = []
       for (const materialize of [materializeLocalCliWrapper, materializeInTs]) {
-        const outDir = path.join(tempDir(), "it's out")
-        const bundlePath = path.join(outDir, 'cli.js')
-        mkdirSync(outDir)
-        writeFileSync(bundlePath, '')
         const result = materialize({
           outDir,
           manifest,
           bundlePath,
           nodePath: '/usr/local/bin/node',
-          installedCliPath: path.join(tempDir(), 'quirky'),
+          installedCliPath,
           pathEnv: '/usr/bin'
         })
         written.push({
-          wrapper: readFileSync(result.wrapperPath, 'utf8').replaceAll(
-            realpathSync(outDir),
-            '<out>'
-          ),
+          wrapper: readFileSync(result.wrapperPath, 'utf8'),
           manifest: readFileSync(result.manifestPath, 'utf8'),
           name: path.basename(result.wrapperPath),
           mode: statSync(result.wrapperPath).mode & 0o777
         })
+        rmSync(result.wrapperPath, { force: true })
+        rmSync(result.manifestPath, { force: true })
       }
       expect(written[0]).toEqual(written[1])
     })
@@ -769,7 +769,9 @@ describe('local CLI build', () => {
       expect(runs.every((step) => !step.includes('build:cli'))).toBe(true)
       const manifestOverlays = [{ id: 'src/cli/a.ts', digest: sha256Hex('approved') }]
       const buildId = computeLocalCliBuildId(manifestOverlays, '1.2.3')
-      expect(record.cliPath).toBe(path.join(out, 'bin', `quirky-local-${buildId.slice(0, 12)}`))
+      expect(record.cliPath).toBe(
+        path.join(realpathSync(out), 'bin', `quirky-local-${buildId.slice(0, 12)}`)
+      )
       const manifest = LocalCliBuildManifestSchema.parse(
         JSON.parse(readFileSync(record.cliManifestPath, 'utf8'))
       )

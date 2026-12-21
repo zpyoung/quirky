@@ -432,6 +432,7 @@ describe('local module build host', () => {
       outputs: (source: string) => LocalModuleCompiledEntry[],
       sources: Record<string, string> = { [ID]: 'const a = 1' }
     ): Promise<unknown> {
+      await installGraph()
       const selected = await sourceRoot('variants')
       host.watch(selected.root, 'a', vi.fn(), vi.fn(), selected)
       const request = { ...input('a', 'const a = 1'), sources }
@@ -460,6 +461,9 @@ describe('local module build host', () => {
       await expect(
         buildWith((source) => [variantEntry(`${ID}?raw#frag`, source)])
       ).rejects.toThrow()
+    })
+
+    it('rejects an empty query outside the compiler grammar', async () => {
       await expect(buildWith((source) => [variantEntry(`${ID}?`, source)])).rejects.toThrow()
     })
 
