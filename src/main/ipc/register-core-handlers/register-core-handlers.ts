@@ -10,7 +10,6 @@ import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generati
 import { registerFilesystemWatcherHandlers } from '../filesystem-watcher-handlers'
 import { registerUsageProviderHandlers } from '../usage-provider-handlers'
 import { registerGitHubHandlers } from '../github'
-import { registerJiraUserSearchHandlers } from '../jira-user-search'
 import { registerCrashReportingHandlers } from '../crash-reporting'
 import { registerExportHandlers } from '../export'
 import { registerStatsHandlers } from '../stats'
@@ -177,7 +176,6 @@ export function registerCoreHandlers(
   registerCursorAccountHandlers()
   registerRateLimitHandlers(rateLimits, codexAccounts)
   registerGitHubHandlers(store, stats, runtime)
-  registerJiraUserSearchHandlers()
   if (crashReports) {
     registerCrashReportingHandlers(crashReports)
   }

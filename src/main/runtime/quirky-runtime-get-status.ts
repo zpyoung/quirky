@@ -370,6 +370,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
       invalidateGitScans?: boolean
       sortOrderOnly?: boolean
       sortOrders?: WorktreeSortOrderUpdate[]
+      originWebContentsId?: number
     }
   ): void {
     // Headless hosts invalidate here unless only metadata changed.

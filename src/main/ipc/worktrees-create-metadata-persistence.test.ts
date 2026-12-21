@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { persistRuntimeManagedWorktreeSortOrder } from '../runtime/runtime-managed-worktree-metadata'
+import type { Repo } from '../../shared/repo-types'
+import {
+  resolveRuntimeGitHubWorktreeBase,
+  type RuntimeGitHubWorktreeBaseArgs
+} from '../runtime/runtime-github-worktree-base'
 import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../shared/review-head-tracking-ref'
 import type { DiffComment } from '../../shared/diff-comment-types'
 import {
@@ -31,14 +37,11 @@ const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:cancelListDetected',
   'worktrees:create',
   'worktrees:adoptProvisionedRoot',
-  'worktrees:resolvePrBase',
   'worktrees:remove',
   'worktrees:previewNestedRemoval',
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'worktrees:updateMeta',
-  'worktrees:updateLineage',
-  'worktrees:persistSortOrder',
   'worktrees:getBranchRenameFailureOutput',
   'hooks:createIssueCommandRunner'
 ] as const
@@ -130,10 +133,18 @@ describe('registerWorktreeHandlers', () => {
     runtimeStub = setupWorktreeHandlers()
   })
 
-  it('clears the GitHub PR base handler before re-registering IPC handlers', () => {
-    expect(removeHandlerMock).toHaveBeenCalledWith('worktrees:resolvePrBase')
-    expect(handlers['worktrees:resolvePrBase']).toBeDefined()
-  })
+  const resolvePrBase = (
+    args: Omit<RuntimeGitHubWorktreeBaseArgs, 'repoSelector'> & { repoId: string }
+  ) =>
+    resolveRuntimeGitHubWorktreeBase(
+      { ...args, repoSelector: `id:${args.repoId}` },
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only the store members the harness stubs.
+        store: store as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case seeds the row getRepo answers with.
+        resolveRepo: async () => store.getRepo(args.repoId) as Repo
+      }
+    )
 
   it('clears the branch rename failure-output handler before re-registering IPC handlers', () => {
     expect(removeHandlerMock).toHaveBeenCalledWith('worktrees:getBranchRenameFailureOutput')
@@ -163,23 +174,17 @@ describe('registerWorktreeHandlers', () => {
       id === liveId ? ({ instanceId: 'x' } as never) : undefined
     )
 
-    handlers['worktrees:persistSortOrder'](null, { orderedIds: [liveId, staleId] })
+    persistRuntimeManagedWorktreeSortOrder({
+      orderedIds: [liveId, staleId],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a reorder reads only the store members the harness stubs.
+      store: store as never,
+      invalidateResolved: () => {},
+      notifyChanged: () => {}
+    })
 
     const orderedTargets = store.setWorktreeMeta.mock.calls.map((call) => call[0].id)
     expect(orderedTargets).toContain(liveId)
     expect(orderedTargets).not.toContain(staleId)
-  })
-
-  it('persistSortOrder skips ranks that already represent the requested order', () => {
-    const firstId = 'repo-1::/workspace/first'
-    const secondId = 'repo-1::/workspace/second'
-    store.getWorktreeMeta.mockImplementation((id: string) => ({
-      sortOrder: id === firstId ? 200 : 100
-    }))
-
-    handlers['worktrees:persistSortOrder'](null, { orderedIds: [firstId, secondId] })
-
-    expect(store.setWorktreeMeta).not.toHaveBeenCalled()
   })
 
   it('strips Quirky provenance fields from renderer metadata updates', () => {
@@ -693,7 +698,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 1738,
       headRefName: 'prateek/fix-sidebar-agents-toggle',
@@ -740,7 +745,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 42,
       headRefName: 'feature/add-feature',

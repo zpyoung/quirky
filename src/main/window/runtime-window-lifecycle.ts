@@ -42,7 +42,10 @@ export function registerRuntimeWindowLifecycle(
       if (options?.invalidateGitScans !== false) {
         runWorktreeChangeInvalidators(repoId)
       }
-      send('worktrees:changed', renamed ? { repoId, renamed } : { repoId })
+      const origin = options?.originWebContentsId
+      if (origin === undefined || origin !== mainWebContents.id) {
+        send('worktrees:changed', renamed ? { repoId, renamed } : { repoId })
+      }
     },
     worktreeBaseStatus: (event) => send('worktree:baseStatus', event),
     worktreeRemoteBranchConflict: (event) => send('worktree:remoteBranchConflict', event),

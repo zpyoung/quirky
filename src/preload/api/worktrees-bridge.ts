@@ -70,7 +70,8 @@ export const worktreesApi = {
     }).catch(() => undefined)
   },
 
-  resolvePrBase: (args) => ipcRenderer.invoke('worktrees:resolvePrBase', args),
+  resolvePrBase: ({ repoId, ...args }) =>
+    callOwnRuntime('worktree.resolvePrBase', { repo: `id:${repoId}`, ...args }),
 
   resolveMrBase: ({ repoId, ...args }) =>
     callOwnRuntime('worktree.resolveMrBase', { repo: `id:${repoId}`, ...args }),
@@ -88,9 +89,26 @@ export const worktreesApi = {
 
   listLineage: () => callOwnRuntime('worktree.lineageList'),
 
-  updateLineage: (args) => ipcRenderer.invoke('worktrees:updateLineage', args),
+  updateLineage: async ({ worktreeId, parentWorktreeId, noParent }) => {
+    await callOwnRuntime('worktree.set', {
+      worktree: `id:${worktreeId}`,
+      ...(noParent === true
+        ? { noParent: true }
+        : parentWorktreeId
+          ? { parentWorktree: `id:${parentWorktreeId}` }
+          : {})
+    })
+    // the stored record, which is what the window merges
+    const { lineage } =
+      await callOwnRuntime<Awaited<ReturnType<PreloadApi['worktrees']['listLineage']>>>(
+        'worktree.lineageList'
+      )
+    return lineage[worktreeId] ?? null
+  },
 
-  persistSortOrder: (args) => ipcRenderer.invoke('worktrees:persistSortOrder', args),
+  persistSortOrder: async (args) => {
+    await callOwnRuntime('worktree.persistSortOrder', args)
+  },
 
   getBranchRenameFailureOutput: (args) =>
     ipcRenderer.invoke('worktrees:getBranchRenameFailureOutput', args),

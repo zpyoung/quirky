@@ -9,12 +9,6 @@ import {
 import { DiffCommentChangesSchema } from '../../../../shared/diff-comment-schema'
 import { stripQuirkyProvenanceMetaUpdates } from '../../../worktree-removal-safety'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { notifyWorktreesChanged } from '../../worktree-remote'
-import { parseWorktreeId } from '../../worktree-logic'
-import {
-  writeWorktreeSortOrder,
-  type WorktreeSortOrderRequest
-} from '../../../persistence/worktree-sort-order-write'
 import { readBranchRenameFailureOutputForDisplay } from '../../../agent-hooks/branch-rename-failure-output'
 import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { isRemovedFolderWorkspaceInstance } from '../../../folder-workspace-meta-presence'
@@ -23,13 +17,12 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   isWslMoveSourceHost,
-  isWslMoveWorkspaceBlocked,
   shouldDropWslMoveProjectUpdate,
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 
 export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): void {
-  const { mainWindow, store, runtime } = context
+  const { store, runtime } = context
   ipcMain.handle(
     'worktrees:updateMeta',
     (
@@ -124,34 +117,6 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
       return meta
     }
   )
-
-  ipcMain.handle(
-    'worktrees:updateLineage',
-    async (_event, args: { worktreeId: string; parentWorktreeId?: string; noParent?: boolean }) => {
-      await runtime.updateManagedWorktreeMeta(args.worktreeId, {
-        lineage:
-          args.noParent === true
-            ? { noParent: true }
-            : args.parentWorktreeId
-              ? { parentWorktree: `id:${args.parentWorktreeId}` }
-              : undefined
-      })
-      notifyWorktreesChanged(mainWindow, parseWorktreeId(args.worktreeId).repoId)
-      return store.getWorktreeLineage(args.worktreeId) ?? null
-    }
-  )
-
-  ipcMain.handle('worktrees:persistSortOrder', (_event, args: WorktreeSortOrderRequest) => {
-    if (!Array.isArray(args?.orderedIds) || args.orderedIds.length === 0) {
-      return
-    }
-    writeWorktreeSortOrder(
-      store,
-      args,
-      (worktreeId) => isWslMoveWorkspaceBlocked(store, worktreeId),
-      Date.now()
-    )
-  })
 
   ipcMain.handle(
     'worktrees:getBranchRenameFailureOutput',

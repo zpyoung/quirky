@@ -8,6 +8,7 @@ import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
 import { JiraFavouriteFilterParams } from '../../../../shared/rpc-contract/jira-favourite-filter-params'
 import {
   AssignableUsers,
+  ProjectAssignableUsers,
   GenerateIssueSummary,
   CancelGenerateIssueSummary,
   Connect,
@@ -285,6 +286,17 @@ export const JIRA_METHODS = [
     params: AssignableUsers,
     handler: async (params, { runtime }) =>
       runtime.jiraListAssignableUsers(params.key.trim(), params.query, params.siteId, params.strict)
+  }),
+  defineMethod({
+    name: 'jira.listAssignableUsersForProject',
+    permission: 'workspace',
+    params: ProjectAssignableUsers,
+    handler: async (params, { runtime }) =>
+      runtime.jiraListAssignableUsersForProject(
+        params.projectIdOrKey.trim(),
+        params.query,
+        params.siteId
+      )
   }),
   defineMethod({
     name: 'jira.searchUsers',

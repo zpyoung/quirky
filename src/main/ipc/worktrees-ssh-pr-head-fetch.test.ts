@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Repo } from '../../shared/repo-types'
+import {
+  resolveRuntimeGitHubWorktreeBase,
+  type RuntimeGitHubWorktreeBaseArgs
+} from '../runtime/runtime-github-worktree-base'
 import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../shared/review-head-tracking-ref'
 import { getPullRequestPushTargetMock, gitExecFileAsyncMock } from './worktrees-test-module-mocks'
-import { handlers, harnessRepo, setupWorktreeHandlers, store } from './worktrees-test-harness'
+import { harnessRepo, setupWorktreeHandlers, store } from './worktrees-test-harness'
 import { ORIGIN_HEAD_COMPONENT, ORIGIN_REMOTE_URL } from './worktrees-test-fixtures'
 
 vi.mock('electron', async () =>
@@ -89,6 +94,19 @@ describe('registerWorktreeHandlers', () => {
     setupWorktreeHandlers()
   })
 
+  const resolvePrBase = (
+    args: Omit<RuntimeGitHubWorktreeBaseArgs, 'repoSelector'> & { repoId: string }
+  ) =>
+    resolveRuntimeGitHubWorktreeBase(
+      { ...args, repoSelector: `id:${args.repoId}` },
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only the store members the harness stubs.
+        store: store as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case seeds the row getRepo answers with.
+        resolveRepo: async () => store.getRepo(args.repoId) as Repo
+      }
+    )
+
   it('resolves a fork PR base even when push-target discovery fails', async () => {
     getPullRequestPushTargetMock.mockRejectedValueOnce(new Error('lookup failed'))
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
@@ -101,7 +119,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 1849,
       headRefName: 'feat/onboarding-model-choice-782',
@@ -130,7 +148,7 @@ describe('registerWorktreeHandlers', () => {
     gitExecFileAsyncMock.mockResolvedValue({ stdout: `${ORIGIN_REMOTE_URL}\n`, stderr: '' })
 
     const result = await Promise.resolve(
-      handlers['worktrees:resolvePrBase'](null, {
+      resolvePrBase({
         repoId: 'repo-1',
         prNumber: 1849,
         headRefName: 'feat/x'
@@ -161,7 +179,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 1849,
       headRefName: 'feat/onboarding-model-choice-782'
@@ -203,7 +221,7 @@ describe('registerWorktreeHandlers', () => {
       return { stdout: '', stderr: '' }
     })
 
-    const result = await handlers['worktrees:resolvePrBase'](null, {
+    const result = await resolvePrBase({
       repoId: 'repo-1',
       prNumber: 1849,
       headRefName: 'feat/onboarding-model-choice-782'

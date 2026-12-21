@@ -47,7 +47,8 @@ export type RuntimeNotifier = {
     repoId: string,
     renamed?: { oldWorktreeId: string; newWorktreeId: string },
     // Why: false for metadata-only changes (sort order) that leave Git scan results valid.
-    options?: { invalidateGitScans?: boolean }
+    // `originWebContentsId` is the window that made the change and already shows it.
+    options?: { invalidateGitScans?: boolean; originWebContentsId?: number }
   ): void
   worktreeBaseStatus?(event: WorktreeBaseStatusEvent): void
   worktreeRemoteBranchConflict?(event: WorktreeRemoteBranchConflictEvent): void

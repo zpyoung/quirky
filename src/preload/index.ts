@@ -29,7 +29,6 @@ import { ptyApi } from './api/pty-bridge'
 import { crashReportsApi } from './api/crash-reports-bridge'
 import { exportApi } from './api/export-bridge'
 import { ghApi } from './api/gh-bridge'
-import { jiraApi } from './api/jira-bridge'
 import { settingsApi } from './api/settings-bridge'
 import { appThemeBackgroundApi } from './api/app-theme-background-bridge'
 import { chatReleaseApi } from './api/chat-release-bridge'
@@ -121,7 +120,6 @@ const api = {
   crashReports: crashReportsApi,
   export: exportApi,
   gh: ghApi,
-  jira: jiraApi,
   settings: settingsApi,
   appThemeBackground: appThemeBackgroundApi,
   chatRelease: chatReleaseApi,

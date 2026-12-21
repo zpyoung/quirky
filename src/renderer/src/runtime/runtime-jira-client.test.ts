@@ -62,12 +62,12 @@ beforeEach(() => {
     'jira.lookupIssueSummary': jiraLookupIssueSummaryLocal,
     'jira.searchIssues': jiraSearchIssuesLocal,
     'jira.listAssignableUsers': jiraListAssignableUsersLocal,
+    'jira.listAssignableUsersForProject': jiraProjectUsersLocal,
     'jira.searchUsers': jiraSearchUsersLocal,
     'jira.createIssue': jiraCreateIssueLocal
   })
   vi.stubGlobal('window', {
     api: {
-      jira: { listAssignableUsersForProject: jiraProjectUsersLocal },
       runtime: localRuntime,
       runtimeEnvironments: {
         call: runtimeCall,
@@ -450,7 +450,7 @@ describe('runtime Jira client search bounds', () => {
     )
   })
 
-  it('uses project-scoped search locally and rejects oversized queries before IPC', async () => {
+  it('uses project-scoped search and rejects oversized queries before dispatch', async () => {
     jiraProjectUsersLocal.mockResolvedValue([])
     await jiraListAssignableUsersForProject({ kind: 'local' }, '100', 'Ada', 'site-1')
     expect(jiraProjectUsersLocal).toHaveBeenCalledWith({
@@ -462,28 +462,25 @@ describe('runtime Jira client search bounds', () => {
     expect(jiraProjectUsersLocal).toHaveBeenCalledTimes(1)
   })
 
-  it('falls back to site-wide remote search only when the host supports user fields', async () => {
-    runtimeCall.mockImplementation(async (args: { method: string }) =>
-      args.method === 'status.get'
-        ? createCompatibleRuntimeStatusResponse()
-        : { id: 'rpc-1', ok: true, result: [], _meta: { runtimeId: 'remote-runtime' } }
-    )
-    await jiraListAssignableUsersForProject(
-      { kind: 'environment', environmentId: 'env-1' },
-      '100',
-      'Ada',
-      'site-1'
-    )
-    expect(runtimeCall).toHaveBeenCalledWith(
-      expect.objectContaining({
-        method: 'jira.searchUsers',
-        selector: 'env-1',
-        params: { query: 'Ada', siteId: 'site-1' }
-      })
-    )
-    expect(jiraProjectUsersLocal).not.toHaveBeenCalled()
-    clearRuntimeCompatibilityCacheForTests()
-    runtimeCall.mockReset().mockResolvedValue(createRuntimeStatusWithoutJiraUserFieldsCapability())
+  it.each([
+    ['with user fields', createCompatibleRuntimeStatusResponse(), true],
+    ['without user fields', createRuntimeStatusWithoutJiraUserFieldsCapability(), false]
+  ])('falls back on a server without project search, %s', async (_label, status, searchesSite) => {
+    const _meta = { runtimeId: 'remote-runtime' }
+    runtimeCall.mockImplementation(async (args: { method: string }) => {
+      if (args.method === 'status.get') {
+        return status
+      }
+      return args.method === 'jira.listAssignableUsersForProject'
+        ? {
+            id: 'rpc-1',
+            ok: false,
+            error: { code: 'method_not_found', message: 'Unknown method' },
+            _meta
+          }
+        : { id: 'rpc-2', ok: true, result: [], _meta }
+    })
+
     await expect(
       jiraListAssignableUsersForProject(
         { kind: 'environment', environmentId: 'env-1' },
@@ -492,10 +489,11 @@ describe('runtime Jira client search bounds', () => {
         'site-1'
       )
     ).resolves.toEqual([])
-    expect(runtimeCall).toHaveBeenCalledTimes(1)
-    expect(runtimeCall).not.toHaveBeenCalledWith(
-      expect.objectContaining({ method: 'jira.searchUsers' })
+
+    expect(runtimeCall.mock.calls.some(([args]) => args.method === 'jira.searchUsers')).toBe(
+      searchesSite
     )
+    expect(jiraProjectUsersLocal).not.toHaveBeenCalled()
   })
 
   it('streams image-bearing issue and comment payloads from older remote runtimes', async () => {

@@ -37,6 +37,7 @@ import {
   searchUsers,
   updateIssue
 } from '../jira/issues'
+import { listAssignableUsersForProject } from '../jira/jira-issue-create-metadata'
 
 export class RuntimeJiraCommands {
   constructor(private readonly host: JiraIssueSummaryGenerationHost) {}
@@ -192,6 +193,14 @@ export class RuntimeJiraCommands {
     strict = false
   ): ReturnType<typeof listAssignableUsers> {
     return listAssignableUsers(key, query, siteId, strict)
+  }
+
+  jiraListAssignableUsersForProject(
+    projectIdOrKey: string,
+    query?: string,
+    siteId?: string
+  ): ReturnType<typeof listAssignableUsersForProject> {
+    return listAssignableUsersForProject(projectIdOrKey, query, siteId)
   }
 
   /** Searches all users on the site, for reporter and user-picker create fields. */

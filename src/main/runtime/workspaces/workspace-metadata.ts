@@ -218,7 +218,8 @@ export abstract class QuirkyRuntimeWithCreateManagedRemoteWorktree extends Quirk
 
   persistManagedWorktreeSortOrder(
     orderedIds: string[],
-    hostIds?: readonly string[]
+    hostIds?: readonly string[],
+    originWebContentsId?: number
   ): { updated: number } {
     if (!this.store) {
       throw new Error('runtime_unavailable')
@@ -229,12 +230,11 @@ export abstract class QuirkyRuntimeWithCreateManagedRemoteWorktree extends Quirk
       store: this.store,
       invalidateResolved: () => this.invalidateResolvedWorktreeCache(),
       notifyChanged: (repoId, sortOrders) =>
-        this.notifyWorktreesChanged(
-          repoId,
-          sortOrders
-            ? { invalidateGitScans: false, sortOrderOnly: true, sortOrders }
-            : { invalidateGitScans: false }
-        )
+        this.notifyWorktreesChanged(repoId, {
+          invalidateGitScans: false,
+          ...(sortOrders ? { sortOrderOnly: true, sortOrders } : {}),
+          ...(originWebContentsId === undefined ? {} : { originWebContentsId })
+        })
     })
   }
 

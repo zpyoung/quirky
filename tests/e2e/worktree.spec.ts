@@ -333,13 +333,28 @@ test.describe('Create Workspace', () => {
               repoId: 'e2e-repo'
             }
           }
-          ipcMain.removeHandler('worktrees:resolvePrBase')
           // Why: the fixture repo has no remote and its default branch name
           // depends on the host's git init.defaultBranch (main vs master), so
           // resolve the PR base to HEAD, which always exists regardless.
-          ipcMain.handle('worktrees:resolvePrBase', () => {
+          type InvokeHandler = (event: unknown, args: { method: string }) => unknown
+          const runtimeCall = (
+            ipcMain as unknown as { _invokeHandlers?: Map<string, InvokeHandler> }
+          )._invokeHandlers?.get('runtime:call')
+          if (!runtimeCall) {
+            throw new Error('Missing runtime:call IPC handler')
+          }
+          ipcMain.removeHandler('runtime:call')
+          ipcMain.handle('runtime:call', (event, args) => {
+            if (args.method !== 'worktree.resolvePrBase') {
+              return runtimeCall(event, args)
+            }
             counters.__smartResolvePrBaseCount += 1
-            return { baseBranch: 'HEAD' }
+            return {
+              id: 'e2e',
+              ok: true,
+              result: { baseBranch: 'HEAD' },
+              _meta: { runtimeId: 'e2e' }
+            }
           })
         },
         { title, url }
@@ -433,11 +448,28 @@ test.describe('Create Workspace', () => {
             author: 'e2e',
             repoId: 'e2e-repo'
           })
-          ipcMain.removeHandler('worktrees:resolvePrBase')
           // Why: the fixture repo has no remote and its default branch name
           // depends on the host's git init.defaultBranch (main vs master), so
           // resolve the PR base to HEAD, which always exists regardless.
-          ipcMain.handle('worktrees:resolvePrBase', () => ({ baseBranch: 'HEAD' }))
+          type InvokeHandler = (event: unknown, args: { method: string }) => unknown
+          const runtimeCall = (
+            ipcMain as unknown as { _invokeHandlers?: Map<string, InvokeHandler> }
+          )._invokeHandlers?.get('runtime:call')
+          if (!runtimeCall) {
+            throw new Error('Missing runtime:call IPC handler')
+          }
+          ipcMain.removeHandler('runtime:call')
+          ipcMain.handle('runtime:call', (event, args) => {
+            if (args.method !== 'worktree.resolvePrBase') {
+              return runtimeCall(event, args)
+            }
+            return {
+              id: 'e2e',
+              ok: true,
+              result: { baseBranch: 'HEAD' },
+              _meta: { runtimeId: 'e2e' }
+            }
+          })
         },
         { title, url }
       )

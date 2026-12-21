@@ -3,7 +3,6 @@ import type { Store } from '../persistence/loading-store/store'
 import type { QuirkyRuntimeService, RuntimeWorktreeLifecycleEvent } from '../runtime/quirky-runtime'
 import { createSenderScopedRequestCancellations } from './sender-scoped-request-cancellation'
 import { registerWorktreeCreateHandlers } from './worktrees/create/register-worktree-create-handlers'
-import { registerReviewBaseHandlers } from './worktrees/create/register-review-base-handlers'
 import { registerWorktreeHookRunnerHandler } from './hooks/register-worktree-hook-runner-handler'
 import { registerDetectedWorktreeHandlers } from './worktrees/listing/register-detected-worktree-handlers'
 import { registerHostCatalogHandlers } from './worktrees/listing/register-host-catalog-handlers'
@@ -33,14 +32,11 @@ const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:cancelListDetected',
   'worktrees:create',
   'worktrees:adoptProvisionedRoot',
-  'worktrees:resolvePrBase',
   'worktrees:remove',
   'worktrees:previewNestedRemoval',
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'worktrees:updateMeta',
-  'worktrees:updateLineage',
-  'worktrees:persistSortOrder',
   'worktrees:getBranchRenameFailureOutput',
   'hooks:createIssueCommandRunner'
 ] as const
@@ -75,7 +71,6 @@ export function registerWorktreeHandlers(
   registerHostCatalogHandlers(context)
   registerDetectedWorktreeHandlers(context)
   registerWorktreeCreateHandlers(context)
-  registerReviewBaseHandlers(context)
   registerWorktreeRemovalHandlers(context)
   registerWorktreeForgetHandlers(context)
   registerWorktreeMetadataHandlers(context)
