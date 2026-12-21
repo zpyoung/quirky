@@ -1,5 +1,5 @@
 import type { TabGroup } from '../../../../shared/tab-types'
-import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
+import type { prepareWebSessionTabsSnapshotUnified } from '../web-session-tabs-sync/apply-preparation-unified'
 import { toWebTerminalSurfaceTabId } from '../../../../shared/terminal-surface-id'
 import {
   isWebSessionBrowserPlacementGroupReserved,
@@ -7,8 +7,11 @@ import {
 } from '../web-session-browser-placement'
 import { peekWebSessionTerminalPlacementGroup } from '../web-session-terminal-placement'
 import { reconcileClientOwnedTabPlacement } from '../web-session-client-owned-tab-placement'
-import { buildMirroredHostGroups, retainClientPlacedMirroredTabs } from './layout-groups'
-import { sanitizeRecentTabIds, pushRecentTabId } from './state-equality-core'
+import {
+  buildMirroredHostGroups,
+  retainClientPlacedMirroredTabs
+} from '../web-session-tabs-sync/layout-groups'
+import { sanitizeRecentTabIds, pushRecentTabId } from '../web-session-tabs-sync/state-equality-core'
 
 export function prepareWebSessionTabsSnapshotGroups(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>

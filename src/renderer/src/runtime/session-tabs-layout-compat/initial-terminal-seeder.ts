@@ -1,12 +1,11 @@
 import { useAppStore } from '../../store'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
-import { isFrameDrawnServerWorkspace } from './frame-drawn-server-workspaces'
+import { isFrameDrawnServerWorkspace } from '../web-session-tabs-sync/frame-drawn-server-workspaces'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from '../web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from '../web-runtime-initial-terminal-bootstrap-dispatch'
-import { shouldApplyRecoveredWebSessionTabsSnapshot } from './tracking'
-import { shouldBootstrapInitialWebRuntimeTerminal } from './tracking-decisions'
+import { shouldApplyRecoveredWebSessionTabsSnapshot } from '../web-session-tabs-sync/tracking'
+import { shouldBootstrapInitialWebRuntimeTerminal } from '../web-session-tabs-sync/tracking-decisions'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
-import type { SessionTabsStreamEvent } from './state'
+import type { SessionTabsStreamEvent } from '../web-session-tabs-sync/state'
 
 type SessionTabsFrame = RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' }
 
@@ -38,8 +37,8 @@ export function createInitialTerminalSeeder(
   let disposed = false
 
   const decide = (event: SessionTabsStreamEvent, firstHostAnswer: boolean): boolean => {
-    // Switch point: QUIRKY_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's tabs are not the mirror's to create.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
+    // a frame-drawn workspace's tabs are not the mirror's to create.
+    if (isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
       return false
     }
     const state = useAppStore.getState()

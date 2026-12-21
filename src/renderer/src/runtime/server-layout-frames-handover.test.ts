@@ -55,8 +55,6 @@ const hoisted = vi.hoisted(
     subscribe: null
   })
 )
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/agent-status', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentStatusModule>()
@@ -299,8 +297,8 @@ describe('a terminal handle and the frame that binds its pane, in either order',
   })
 })
 
-describe('a workspace handed back to the mirror', () => {
-  it('is not drawn from the stopped stream’s frames while the stream reconnects', async () => {
+describe('a server workspace while its stream reconnects', () => {
+  it('stays as its frames drew it, whatever session.tabs lists', async () => {
     const other = 'repo::/other-worktree'
     hoisted.owners.set(other, ENV)
     const store = mirroredStore()
@@ -318,7 +316,6 @@ describe('a workspace handed back to the mirror', () => {
     stream.onStatus({ state: 'connecting' })
     await settle()
 
-    // The mirror's first snapshot of the other workspace, after it took it back.
     mirrorSnapshot(store, ENV, {
       ...sessionTabs([surface('host-tab-8', LEAF_ID, 'terminal-8')], 1),
       worktree: other
@@ -326,7 +323,7 @@ describe('a workspace handed back to the mirror', () => {
     await settle()
 
     expect((store.getState().tabsByWorktree[other] ?? []).map((tab) => tab.id)).toEqual([
-      toWebTerminalSurfaceTabId('host-tab-8')
+      toWebTerminalSurfaceTabId('host-tab-9')
     ])
   })
 })

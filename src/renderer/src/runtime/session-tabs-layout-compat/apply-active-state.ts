@@ -1,12 +1,12 @@
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
-import { withWorktreeEntry, sameStringArray } from './state-equality-core'
-import { toVisibleTabType } from './state-equality-files'
+import { withWorktreeEntry, sameStringArray } from '../web-session-tabs-sync/state-equality-core'
+import { toVisibleTabType } from '../web-session-tabs-sync/state-equality-files'
 import {
   collectLayoutGroupIds,
   appendTabGroupLayout,
   pruneTabGroupLayout,
   tabGroupLayoutEqual
-} from './tab-group-layout-tree'
+} from '../web-session-tabs-sync/tab-group-layout-tree'
 
 type ActiveStateContext = ReturnType<typeof applyWorktreeRecordUpdates>
 

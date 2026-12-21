@@ -1,6 +1,9 @@
 import { terminalLayoutEqual } from '../../../../shared/terminal-layout-equality'
 import type { prepareWebSessionTabsSnapshotGroups } from './apply-preparation-groups'
-import { sameStringArray, writableWebSessionTabsRecord } from './state-equality-core'
+import {
+  sameStringArray,
+  writableWebSessionTabsRecord
+} from '../web-session-tabs-sync/state-equality-core'
 
 type TerminalRecordContext = ReturnType<typeof prepareWebSessionTabsSnapshotGroups>
 

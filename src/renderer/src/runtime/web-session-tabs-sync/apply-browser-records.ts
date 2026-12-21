@@ -1,4 +1,4 @@
-import type { applyTerminalRecordUpdates } from './apply-terminal-records'
+import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
 import {
   browserCertificateFailureEqual,
   optionalRuntimeBrowserPlacementsEqual,
@@ -10,7 +10,7 @@ import { mirrorBrowserAgentPageActive } from '../../components/browser-pane/agen
 import type { WebSessionTabsSyncState, WebSessionTabsBatchContext } from './state'
 
 export type BrowserRecordInput = Pick<
-  ReturnType<typeof applyTerminalRecordUpdates>,
+  ReturnType<typeof prepareWebSessionTabsSnapshotUnified>,
   | 'state'
   | 'batchContext'
   | 'environmentId'

@@ -1,13 +1,13 @@
-import { collectCollidingRetractionPaneKeys } from './retraction-pane-ownership'
-import type { WebSessionTabsSyncState } from './state'
+import { collectCollidingRetractionPaneKeys } from '../web-session-tabs-sync/retraction-pane-ownership'
+import type { WebSessionTabsSyncState } from '../web-session-tabs-sync/state'
 import type { applyActiveStateUpdates } from './apply-active-state'
-import { buildMirroredAgentStatusPatch } from './agent-status-patch'
-import { buildMirroredRuntimePaneTitlePatch } from './runtime-pane-title-patch'
+import { buildMirroredAgentStatusPatch } from '../web-session-tabs-sync/agent-status-patch'
+import { buildMirroredRuntimePaneTitlePatch } from '../web-session-tabs-sync/runtime-pane-title-patch'
 import {
   buildRemirroredClosedTabMarkerLiftPatch,
   buildRetractedMirroredTabSweepPatch
-} from './agent-status-primitives'
-import { isWebSessionTabsWorktreeRemovalFrame } from './session-tabs-inventory-absence'
+} from '../web-session-tabs-sync/agent-status-primitives'
+import { isWebSessionTabsWorktreeRemovalFrame } from '../web-session-tabs-sync/session-tabs-inventory-absence'
 import { pruneExpiredTerminalDockPendingMutations } from '../fork-terminal-dock/web-session-terminal-dock-reconcile'
 import { adoptMirroredEditorBuffers } from '../../store/slices/editor/buffers/editor-buffer-record'
 import { buildEditorBufferViewIndex } from '../../store/slices/editor/buffers/editor-buffer-views'

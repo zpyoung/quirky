@@ -1,8 +1,11 @@
-import type { applyBrowserRecordUpdates } from './apply-browser-records'
+import type { applyBrowserRecordUpdates } from '../web-session-tabs-sync/apply-browser-records'
 import type { applyTerminalRecordUpdates } from './apply-terminal-records'
-import { withWorktreeEntry } from './state-equality-core'
-import { sameGroups, sameUnifiedTabs } from './state-equality-files'
-import { sameBrowserTabs as sameBrowserWorkspaces, sameTerminalTabs } from './state-equality-tabs'
+import { withWorktreeEntry } from '../web-session-tabs-sync/state-equality-core'
+import { sameGroups, sameUnifiedTabs } from '../web-session-tabs-sync/state-equality-files'
+import {
+  sameBrowserTabs as sameBrowserWorkspaces,
+  sameTerminalTabs
+} from '../web-session-tabs-sync/state-equality-tabs'
 
 type WorktreeRecordContext = ReturnType<
   typeof applyBrowserRecordUpdates<ReturnType<typeof applyTerminalRecordUpdates>>

@@ -1,5 +1,4 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../local-structured-session-owner'
 import type {
@@ -11,17 +10,15 @@ import { suppressE2eWebRuntimeBrowserSnapshot } from '../web-runtime-browser-cre
 import { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
 import { prepareWebSessionTabsSnapshotBrowser } from './apply-preparation-browser'
 import { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
-import { prepareWebSessionTabsSnapshotGroups } from './apply-preparation-groups'
-import { applyTerminalRecordUpdates } from './apply-terminal-records'
-import { applyBrowserRecordUpdates } from './apply-browser-records'
-import { applyWorktreeRecordUpdates } from './apply-worktree-records'
-import { applyActiveStateUpdates } from './apply-active-state'
-import { buildWebSessionTabsFinalPatch } from './apply-final-patch'
+import { buildSessionTabsLayoutPatch } from '../session-tabs-layout-compat/session-tabs-layout-patch'
 import { isFrameDrawnServerWorkspace } from './frame-drawn-server-workspaces'
 import { buildFrameDrawnWorkspaceStatusPatch } from './frame-drawn-workspace-status-patch'
 import { indexMirroredTerminalSurfaces } from './mirrored-terminal-handle-index'
 
-/** Reconcile one host frame through the staged terminal/browser/layout pipeline. */
+/**
+ * Applies one `session.tabs` snapshot: a streaming server's share is handles, statuses and page
+ * content, and any other source's also goes through the layout compatibility boundary.
+ */
 export function applyWebSessionTabsSnapshotWithContext(
   state: WebSessionTabsSyncState,
   rawSnapshot: RuntimeMobileSessionTabsResult,
@@ -40,9 +37,8 @@ export function applyWebSessionTabsSnapshotWithContext(
     return state
   }
   const worktreeId = rawSnapshot.worktree
-  // Switch point: QUIRKY_LAYOUT_OWNER_IS_MAIN && — every mirror write (single, batch, operations) passes here.
   const previousSnapshotTabIds =
-    QUIRKY_LAYOUT_OWNER_IS_MAIN && options?.contentScope !== 'agent-session'
+    options?.contentScope !== 'agent-session'
       ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot)
       : null
   const frameDrawnPreviousTabIds =
@@ -74,10 +70,5 @@ export function applyWebSessionTabsSnapshotWithContext(
       batchContext
     )
   }
-  const groups = prepareWebSessionTabsSnapshotGroups(unified)
-  const terminalRecords = applyTerminalRecordUpdates(groups)
-  const browserRecords = applyBrowserRecordUpdates(terminalRecords)
-  const worktreeRecords = applyWorktreeRecordUpdates(browserRecords)
-  const activeState = applyActiveStateUpdates(worktreeRecords)
-  return buildWebSessionTabsFinalPatch(activeState)
+  return buildSessionTabsLayoutPatch(unified)
 }

@@ -39,11 +39,11 @@
 1 src/renderer/src/runtime/web-runtime-session-snapshot.ts
 3 src/renderer/src/runtime/web-session-client-owned-tab-placement.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/agent-status-primitives.ts
-8 src/renderer/src/runtime/web-session-tabs-sync/apply-active-state.ts
-18 src/renderer/src/runtime/web-session-tabs-sync/apply-final-patch.ts
-2 src/renderer/src/runtime/web-session-tabs-sync/apply-preparation-groups.ts
-5 src/renderer/src/runtime/web-session-tabs-sync/apply-terminal-records.ts
-4 src/renderer/src/runtime/web-session-tabs-sync/apply-worktree-records.ts
+8 src/renderer/src/runtime/session-tabs-layout-compat/apply-active-state.ts
+18 src/renderer/src/runtime/session-tabs-layout-compat/apply-final-patch.ts
+2 src/renderer/src/runtime/session-tabs-layout-compat/apply-preparation-groups.ts
+5 src/renderer/src/runtime/session-tabs-layout-compat/apply-terminal-records.ts
+4 src/renderer/src/runtime/session-tabs-layout-compat/apply-worktree-records.ts
 2 src/renderer/src/runtime/web-session-tabs-sync/session-tabs-inventory-absence.ts
 1 src/renderer/src/runtime/web-session-terminal-orphan-recovery-surface.ts
 2 src/renderer/src/runtime/web-session-terminal-orphan-topology.ts
