@@ -300,15 +300,33 @@ describe('guarded window boot', () => {
     ])
   })
 
-  it('evaluates every module of an installed chunk that holds a booted module', () => {
-    const registry = createModuleRegistry()
-    const load = async () => {}
-    registry.bootFactory(entryModule, 'root', () => [[], () => {}, []])
-    registry.bootFactory(helperModule, 'helper', () => [[], () => {}, []])
-    registry.provideLoader(entryModule, load)
-    registry.provideLoader(helperModule, load)
-    const { omega } = planBoot({ entryModule, sources: [], registry })
-    expect(omega).toEqual(new Set([entryModule, helperModule]))
+  it('initializes a dependency in a different chunk without executing its native importer', async () => {
+    const { runtime, commitFirstRender, acks } = windowFixture(snapshot(4, [], ['index']), 'index')
+    const read = vi.fn()
+    const native = vi.fn()
+    runtime.bootFactory(entryModule, 'root', () => [
+      [edge('./helper', helperModule, ['label'])],
+      (_module, _exports, load) => read(load('./helper').label),
+      []
+    ])
+    runtime.bootFactory(helperModule, 'helper', () => [
+      [],
+      (_module, exports) => {
+        exports.label = 'ready'
+      },
+      ['label']
+    ])
+    runtime.provideLoader(helperModule, native)
+    const booted = runtime.bootstrap(
+      { entry: 'index', module: entryModule },
+      native,
+      async () => {}
+    )
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('ready'))
+    commitFirstRender()
+    await booted
+    expect(native).not.toHaveBeenCalled()
+    expect(acks).toEqual([{ revision: 4 }])
   })
 
   it('defers a root overlay in a running window that its boot names, and ignores it otherwise', async () => {

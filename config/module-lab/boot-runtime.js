@@ -54,77 +54,59 @@ function pseudoSource(id, kind, imports) {
 }
 
 /**
- * Chooses every module a boot evaluates through the registry instead of natively. A module that
- * is evaluated natively imports its dependencies natively, so anything that reaches an overlay or
- * shares an installed chunk with one must be evaluated here too; the entry always is.
- *
- * Throws a module failure naming the first module that has no factory, because the boot cannot
- * run it and the change needs an isolated build.
- *
- * @param {{ entryModule: string, sources: Array<{id: string, kind: string}>, registry: object }} input
+ * Importing an installed chunk does not initialize every module in it. Resolve first-party
+ * dependencies through their factories on demand, except for the static closure of native code.
  */
 export function planBoot({ entryModule, sources, registry }) {
-  const importers = new Map()
-  const link = (importer, key) => {
-    let parents = importers.get(key)
-    if (!parents) {
-      parents = new Set()
-      importers.set(key, parents)
-    }
-    parents.add(importer)
+  const native = new Map()
+  const edges = registry.bootNativeEdges()
+  for (const id of edges.keys()) {
+    native.set(id, id)
   }
+  for (const [id, owner] of native) {
+    const keys = edges.get(id)
+    if (keys) {
+      for (const key of keys) {
+        if (!native.has(key)) {
+          native.set(key, owner)
+        }
+      }
+    } else {
+      for (const { key, lazy } of registry.bootDefinition(id)?.imports ?? []) {
+        if (!lazy && !native.has(key)) {
+          native.set(key, owner)
+        }
+      }
+    }
+  }
+  const omega = new Set()
   for (const id of registry.bootIds()) {
-    for (const { key } of registry.bootDefinition(id).imports) {
-      link(id, key)
-    }
-  }
-  for (const [id, keys] of registry.bootNativeEdges()) {
-    for (const key of keys) {
-      link(id, key)
+    if (!native.has(id)) {
+      omega.add(id)
     }
   }
   const real = new Map()
-  const omega = new Set([entryModule])
-  const queue = [entryModule]
   for (const source of sources) {
     if (source.kind === 'style' || source.kind === 'worker') {
       continue
     }
-    real.set(source.id, source)
-    queue.push(source.id)
+    const owner = native.get(source.id)
+    if (owner) {
+      throw moduleFailure(
+        owner,
+        `A window boot cannot evaluate ${owner}; this change needs an isolated build`
+      )
+    }
     if (source.kind !== 'asset') {
+      real.set(source.id, source)
       omega.add(source.id)
     }
   }
-  const admit = (id) => {
-    if (!omega.has(id)) {
-      omega.add(id)
-      queue.push(id)
-    }
-  }
-  const expanded = new Set()
-  for (const id of queue) {
-    for (const parent of importers.get(id) ?? []) {
-      admit(parent)
-    }
-    const mates = registry.chunkMates(id)
-    if (expanded.has(mates)) {
-      continue
-    }
-    expanded.add(mates)
-    for (const mate of mates) {
-      if (registry.bootDefinition(mate)) {
-        admit(mate)
-      }
-    }
-  }
-  for (const id of omega) {
-    if (!real.has(id) && !registry.bootDefinition(id)) {
-      throw moduleFailure(
-        id,
-        `A window boot cannot evaluate ${id}; this change needs an isolated build`
-      )
-    }
+  if (!omega.has(entryModule)) {
+    throw moduleFailure(
+      entryModule,
+      `A window boot cannot evaluate ${entryModule}; this change needs an isolated build`
+    )
   }
   return { omega, real }
 }
