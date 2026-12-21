@@ -101,6 +101,12 @@ async function launch(app: ElectronApplication, rig: RoutesFixture) {
   await expect(page.locator('[data-sidebar-header-actions]')).toBeVisible({ timeout: TIMEOUT })
   const workspaces = await addLocalModulesProjects(page, rig.projects)
   const navigations = watchNavigations(page)
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      console.error(message.text().slice(0, 500))
+    }
+  })
+  page.on('pageerror', (error) => console.error(error.message))
   const cli = await createRoutesCli(app)
   const driver = await createLocalModulesProductDriver(app, page)
   const approvals = await stubRouteApprovals(app)
@@ -124,7 +130,7 @@ async function settledOnCurrentRevision(cli: RoutesCli): Promise<void> {
 }
 
 if (reportDirectory !== undefined) {
-  test.describe.configure({ mode: 'serial', timeout: 8 * 60_000 })
+  test.describe.configure({ timeout: 8 * 60_000 })
 
   test('applies compatible edits from three worktrees and a folder live, then remounts only the child', async ({
     rig,
@@ -411,12 +417,16 @@ if (reportDirectory !== undefined) {
           )
           .toBe(true)
 
+        await expectNotesEditor(page, savedText)
         const query = await openBoard(page)
         await markers(page, query, 'A1', 'B1')
         await expect(rootStyle(page)).toHaveCSS(STYLE_PROPERTY, 'D1', { timeout: TIMEOUT })
         await screenshot(page, info, 'routes-05-candidate-booted')
         await closeBoard(page, query)
         expect(await readShortcutsHeading(page)).toBe('Keyboard Shortcuts C1')
+        expect(navigations.length, 'restoring the workspace must not trigger recovery').toBe(
+          reloads + 1
+        )
 
         const reloaded = new Set(secondPlan.groups.flatMap(({ windows }) => windows))
         expect(reloaded.has('index')).toBe(true)

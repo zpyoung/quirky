@@ -5,7 +5,23 @@ import {
   withCoverageChange
 } from './helpers/local-modules-coverage'
 import { stubLocalModuleApproval } from './helpers/local-modules-product-driver'
-import { bindingId, createLocalModulesFolder, expectHidden } from './helpers/local-modules-project'
+import { BOARD, boardFilter } from './helpers/local-modules-nested-proof'
+import {
+  addNotesFolder,
+  bindingId,
+  createLocalModulesFolder,
+  expectHidden,
+  expectNotesEditor,
+  NOTE_TEXT,
+  noteRow,
+  openExplorer
+} from './helpers/local-modules-project'
+import {
+  closeLiveTerminals,
+  readShortcutsHeading,
+  STORE_HELPER,
+  watchNavigations
+} from './helpers/local-modules-routes'
 import { test, expect } from './helpers/quirky-app'
 
 const entry = 'src/renderer/src/main.tsx'
@@ -20,8 +36,14 @@ test('boots an approved entry alongside a component with a dynamically selected 
 }) => {
   const profile = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   const cli = (...args: string[]) => quirkyCliResult<LocalModuleResult>(profile, ['dev', ...args])
-  const folder = await createLocalModulesFolder([entry, list])
+  const folder = await createLocalModulesFolder([entry, list, STORE_HELPER])
   registerPostElectronShutdownCleanup(folder.dispose)
+  await addNotesFolder(page, folder)
+  await openExplorer(page)
+  await noteRow(page).dblclick()
+  await expectNotesEditor(page, NOTE_TEXT)
+  await closeLiveTerminals(page)
+  await folder.write(STORE_HELPER, withCoverageChange(STORE_HELPER, folder.source(STORE_HELPER)))
   await folder.write(
     entry,
     `${folder.source(entry)}\ndocument.documentElement.dataset.localEntry = 'approved'\n`
@@ -45,9 +67,18 @@ test('boots an approved entry alongside a component with a dynamically selected 
       }
     })
     page.on('pageerror', (error) => console.error(error.message))
+    const navigations = watchNavigations(page)
     await cli('apply', plan.id)
     await expect(root).toHaveAttribute('data-local-entry', 'approved')
-    await expect(page.locator('[data-sidebar-header-actions]')).toBeVisible()
+    await expectNotesEditor(page, NOTE_TEXT)
+    await page.getByRole('button', { name: BOARD, exact: true }).click()
+    const { trigger, input, board } = boardFilter(page)
+    await trigger.click()
+    await expect(input).toBeVisible()
+    await input.press('Escape')
+    await board.getByRole('button', { name: 'Close', exact: true }).click()
+    expect(await readShortcutsHeading(page)).toBe('Keyboard Shortcuts')
+    expect(navigations, 'restoring lazy features must not reload the window again').toHaveLength(1)
     await expectHidden(electronApp)
   } finally {
     await restoreActivation()

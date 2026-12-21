@@ -195,9 +195,13 @@ export function startLocalModules(refresh) {
     if (closed) {
       return
     }
+    const message = explain(error)
+    if (bootState && !flags?.deferred) {
+      console.error('[local modules] Cannot apply revision', revision, failedId, message)
+    }
     api?.acknowledge({
       revision,
-      error: explain(error),
+      error: message,
       ...(failedId === undefined ? {} : { failedId }),
       ...flags
     })
@@ -512,7 +516,9 @@ export function startLocalModules(refresh) {
   }
 
   function bootFailed(revision, error) {
-    console.error('[local modules] Window boot failed:', explain(error))
+    if (!bootState) {
+      console.error('[local modules] Window boot failed:', explain(error))
+    }
     boot.failed = true
     failedRevisions.add(revision)
     report(revision, error, error?.failedId ?? error?.moduleId)
